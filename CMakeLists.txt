@@ -28,6 +28,7 @@ target_include_directories(kr_core PUBLIC include PRIVATE src)
 
 if(MSVC)
   target_compile_options(kr_core PRIVATE /W4 /permissive- /utf-8)
+  target_compile_definitions(kr_core PRIVATE _CRT_SECURE_NO_WARNINGS)
   if(KR_WERROR)
     target_compile_options(kr_core PRIVATE /WX)
   endif()

@@ -15,6 +15,7 @@ import argparse
 import glob
 import json
 import os
+import signal
 import subprocess
 import sys
 
@@ -31,6 +32,29 @@ def demo_boards():
         if os.path.isdir(root):
             return [os.path.join(root, d + ".kicad_pcb") for d in DEMOS if os.path.exists(os.path.join(root, d + ".kicad_pcb"))]
     return []
+
+
+def run_tree(cmd, timeout):
+    """Run cmd in its own process group; on timeout kill the whole tree (router included).
+
+    Returns (returncode, stdout, stderr), with returncode None on timeout.
+    """
+    kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True}
+    if os.name == "nt":
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **kwargs)
+    try:
+        out, err = proc.communicate(timeout=timeout)
+        return proc.returncode, out, err
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate()
+        return None, "", ""
 
 
 def main():
@@ -53,23 +77,27 @@ def main():
         ap.error("no boards given (pass paths or --demos)")
     rows = []
     for board in boards:
-        try:
-            proc = subprocess.run([sys.executable, os.path.join(HERE, "kicad_roundtrip.py"), "run", board, args.out,
-                                   args.router] + args.router_args, capture_output=True, text=True, timeout=args.timeout)
-            line = [l for l in proc.stdout.splitlines() if l.startswith("{")]
-            rows.append(json.loads(line[-1]) if line else {"board": os.path.basename(board), "error": proc.stderr[-500:]})
-        except subprocess.TimeoutExpired:
+        cmd = [sys.executable, os.path.join(HERE, "kicad_roundtrip.py"), "run", board, args.out,
+               args.router] + args.router_args
+        code, out, err = run_tree(cmd, args.timeout)
+        if code is None:
             rows.append({"board": os.path.basename(board), "error": "timeout"})
+            continue
+        line = [l for l in out.splitlines() if l.startswith("{")]
+        rows.append(json.loads(line[-1]) if line else {"board": os.path.basename(board), "error": err[-500:]})
     print("| board | routed | nets complete | time (s) | KiCad DRC new violations | unconnected after |")
     print("|---|---|---|---|---|---|")
     for r in rows:
         if "error" in r:
             print(f"| {r['board']} | error: {r['error'][:60]} | | | | |")
             continue
-        ro, d, base = r.get("router", {}), r.get("drc", {}), r["unrouted_baseline"]
-        new_v = (d.get("violations", 0) - base["violations"]) if d else "n/a"
-        types = {k: v - base["violation_types"].get(k, 0) for k, v in d.get("violation_types", {}).items()
-                 if v - base["violation_types"].get(k, 0) > 0}
+        ro, d = r.get("router", {}), r.get("drc", {})
+        new = r.get("new_violations", [])
+        new_v = len(new)
+        types = {}
+        for sig in new:  # count by type, from violations matched by identity
+            t = sig.split("|", 1)[0]
+            types[t] = types.get(t, 0) + 1
         print(f"| {r['board']} | {ro.get('connections_routed')}/{ro.get('connections')} | "
               f"{ro.get('nets_complete')}/{ro.get('nets_to_route')} | {ro.get('seconds', 0):.2f} | "
               f"{new_v}{' ' + json.dumps(types) if types else ''} | {d.get('unconnected')} |")

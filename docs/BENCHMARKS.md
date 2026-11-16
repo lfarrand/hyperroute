@@ -9,8 +9,10 @@ python3 tools/bench.py --router build/kicad-router --demos -- --time-limit-s 600
 Each KiCad demo board is copied and stripped of tracks, vias and copper pours. Copper and
 solder-mask graphics become temporary keepouts. The board is then exported to DSN, routed,
 imported back, and checked with `kicad-cli pcb drc`, using the project's own design rules.
-"New violations" are relative to the unrouted copy, so issues already in the demo (such as a
-silkscreen overlap) are not counted.
+"New violations" are violations in the routed board's report that are absent from the unrouted
+copy's, matched by identity (type plus the UUIDs of the items involved), so issues already in the
+demo are not counted and a fixed violation can't hide a new one. Both boards are checked with the
+project's `.kicad_pro`/`.kicad_dru` rules.
 
 ## v0.1: 2026-11-16, KiCad 10.0.8, 2-core x86-64 VM, single thread
 

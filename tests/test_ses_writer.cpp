@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <sstream>
+#include <stdexcept>
 
 #include "fixtures.hpp"
 #include "kr/dsn_reader.hpp"
@@ -15,7 +16,7 @@ TEST_CASE("ses_token quotes only when needed", "[ses]") {
     CHECK(ses_token("Via[0-1]_600:300_um") == "Via[0-1]_600:300_um");
     CHECK(ses_token("Net (A)") == "\"Net (A)\"");
     CHECK(ses_token("") == "\"\"");
-    CHECK(ses_token("a\"b") == "\"a'b\"");
+    CHECK_THROWS_AS(ses_token("a\"b"), std::invalid_argument);
 }
 
 TEST_CASE("SES output is a well-formed session KiCad can import", "[ses]") {

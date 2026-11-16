@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <set>
+#include <stdexcept>
 
 namespace kr {
 
@@ -11,10 +12,11 @@ std::string ses_token(const std::string& s) {
     for (char c : s)
         if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '(' || c == ')' || c == '"') plain = false;
     if (plain) return s;
-    std::string out = "\"";
-    for (char c : s) out += (c == '"') ? '\'' : c;  // Specctra strings cannot contain the quote char
-    out += '"';
-    return out;
+    // Specctra strings have no escapes, so a name containing the quote character cannot be
+    // written faithfully. Refuse rather than silently rename it to a different net/layer.
+    if (s.find('"') != std::string::npos)
+        throw std::invalid_argument("cannot write identifier '" + s + "' to a session: it contains a double quote");
+    return "\"" + s + "\"";
 }
 
 namespace {

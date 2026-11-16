@@ -54,7 +54,8 @@ neighbours plus a through via to any other layer.
   without sharing.
 - Nets in wider or higher-clearance classes check a disk of cells instead of a single cell.
 - Vias also respect hole clearance, hole-to-hole spacing between the same net's vias, and a
-  ban on drilling through multi-layer pads.
+  ban on drilling through multi-layer pads. Existing vias from the DSN keep their drill (parsed
+  from the padstack name), so hole rules apply against them too.
 
 **Search.** A* with an octile heuristic, a bend penalty (45° < 90° < 135°) and a via cost. Each
 pad joins the net's growing tree in Prim order. The search runs pad→tree when the tree's box
@@ -68,11 +69,14 @@ and reroute only the nets in conflict, with present-congestion cost growing ×1.
 history cost accumulating where conflicts persist.
 
 **Endgame.** Any conflicts left are settled one net at a time: the cheapest conflicting net is
-rerouted with no sharing, keeping whatever connections still fit. Conflicts only ever decrease.
+rerouted with no sharing, keeping whatever connections still fit. A reroute is rejected only if
+it introduces a conflict (a net's conflict count rises), not because other pairs are still in
+conflict. Conflicts only ever decrease.
 Incomplete nets then get one more no-sharing attempt.
 
 **Safety net.** `verify_routes` re-checks the result with exact geometry (tracks, vias, holes,
-pads, keepouts, edge). Any net it flags is removed and reported as unrouted. It has not fired
+pads, keepouts, edge). Touching or overlapping copper is always a violation, even when the
+required clearance is zero. Any net it flags is removed and reported as unrouted. It has not fired
 on the demo boards.
 
 ## Known limitations (v0.1)

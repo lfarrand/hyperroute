@@ -30,8 +30,10 @@ The binary is `build/kicad-router` (`build\Release\kicad-router.exe` with Visual
 2. `kicad-router --input board.dsn --output board.ses`
 3. **File > Import > Specctra Session...** → `board.ses`, then run DRC.
 
-The input is never modified, and `--output` must be a `.ses` file. The session is written to a
-temporary file and renamed into place only when complete.
+The input is never modified: `--output` must be a `.ses` file, and neither it nor `--report` may
+name the input (symlinks and other path aliases included). The session is written to a freshly
+created, uniquely named temporary file and renamed into place only when complete; if that
+rename fails, any existing output is left untouched. Numeric options must be finite and in range.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -84,7 +86,7 @@ unrouted board. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the latest resu
 | Path | What |
 |---|---|
 | `include/kr/`, `src/` | Router library and CLI ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
-| `tests/` | Catch2 unit tests (synthetic boards; about 95% line coverage) |
+| `tests/` | Catch2 unit tests (synthetic boards; about 95% line coverage) and Python tool tests |
 | `tools/` | KiCad round-trip harness and benchmark runner |
 | `docs/` | Architecture, roadmap, benchmark results |
 | `docs/research/` | Archived Grok handover and Specctra notes (reference only, not built) |

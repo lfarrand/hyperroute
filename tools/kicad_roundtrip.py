@@ -24,6 +24,30 @@ import time
 TMP_KEEPOUT = "kr_tmp_keepout"
 
 
+def same_file(a, b):
+    """True if two paths name the same file, resolving symlinks and directory aliases."""
+    if os.path.exists(a) and os.path.exists(b):
+        return os.path.samefile(a, b)
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
+def _remove(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def copy_project_rules(board_path, dest_board_path):
+    """Copy <board>.kicad_pro/.kicad_dru next to dest so KiCad applies the same rules to it."""
+    src_stem = os.path.splitext(board_path)[0]
+    dst_stem = os.path.splitext(dest_board_path)[0]
+    for ext in (".kicad_pro", ".kicad_dru"):
+        _remove(dst_stem + ext)
+        if os.path.exists(src_stem + ext):
+            shutil.copyfile(src_stem + ext, dst_stem + ext)
+
+
 def _pcbnew():
     import pcbnew  # noqa: imported lazily so --help works without KiCad
     return pcbnew
@@ -46,17 +70,15 @@ def prepare(board_path, outdir):
     add_graphic_keepouts(pcbnew, board)
     stripped = os.path.join(outdir, name + ".kicad_pcb")
     dsn = os.path.join(outdir, name + ".dsn")
-    if os.path.abspath(stripped) == os.path.abspath(board_path):
-        raise SystemExit("refusing to overwrite the input board")
+    for out in (stripped, dsn):
+        if same_file(out, board_path):
+            raise SystemExit("refusing to overwrite the input board")
     if not pcbnew.SaveBoard(stripped, board):
         raise SystemExit("SaveBoard failed")
     if not pcbnew.ExportSpecctraDSN(board, dsn):
         raise SystemExit("ExportSpecctraDSN failed")
     # Bring the project's design rules along so DRC judges with the right settings.
-    src_stem = os.path.splitext(board_path)[0]
-    for ext in (".kicad_pro", ".kicad_dru"):
-        if os.path.exists(src_stem + ext):
-            shutil.copyfile(src_stem + ext, os.path.join(outdir, name + ext))
+    copy_project_rules(board_path, stripped)
     return stripped, dsn
 
 
@@ -137,8 +159,8 @@ def add_graphic_keepouts(pcbnew, board):
 
 def import_ses(board_path, ses_path, out_path):
     pcbnew = _pcbnew()
-    if os.path.abspath(out_path) == os.path.abspath(board_path):
-        raise SystemExit("refusing to overwrite the input board")
+    if same_file(out_path, board_path) or same_file(out_path, ses_path):
+        raise SystemExit("refusing to overwrite an input file")
     board = pcbnew.LoadBoard(board_path)
     if not pcbnew.ImportSpecctraSES(board, ses_path):
         raise SystemExit("ImportSpecctraSES failed")
@@ -147,14 +169,41 @@ def import_ses(board_path, ses_path, out_path):
             board.Delete(zone)
     if not pcbnew.SaveBoard(out_path, board):
         raise SystemExit("SaveBoard failed")
+    # KiCad finds project rules by the board's file stem: give the routed board the same ones.
+    copy_project_rules(board_path, out_path)
     return out_path
+
+
+def violation_signature(v):
+    """Stable identity of a DRC violation: its type plus the UUIDs of the items involved."""
+    items = sorted(i.get("uuid") or i.get("description", "") for i in v.get("items", []))
+    return v.get("type", "") + "|" + "|".join(items)
+
+
+def new_violations(routed, baseline):
+    """Violations present after routing that were not present before (by identity, with multiplicity)."""
+    remaining = {}
+    for s in baseline["signatures"]:
+        remaining[s] = remaining.get(s, 0) + 1
+    new = []
+    for s in routed["signatures"]:
+        if remaining.get(s, 0) > 0:
+            remaining[s] -= 1
+        else:
+            new.append(s)
+    return new
 
 
 def drc(board_path, report=None):
     report = report or os.path.splitext(board_path)[0] + ".drc.json"
-    subprocess.run(["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
-                    "--output", report, board_path],
-                   check=False, capture_output=True, text=True)
+    _remove(report)  # never read a previous run's report
+    proc = subprocess.run(["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
+                           "--output", report, board_path],
+                          check=False, capture_output=True, text=True)
+    # Violations alone do not make kicad-cli fail (no --exit-code-violations), so any
+    # nonzero exit or a missing report is a real failure.
+    if proc.returncode != 0 or not os.path.exists(report):
+        raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr.strip()[-500:]}")
     with open(report) as f:
         data = json.load(f)
     by_type = {}
@@ -163,6 +212,7 @@ def drc(board_path, report=None):
     return {
         "violations": len(data.get("violations", [])),
         "violation_types": by_type,
+        "signatures": [violation_signature(v) for v in data.get("violations", [])],
         "unconnected": len(data.get("unconnected_items", [])),
         "report": report,
     }
@@ -190,21 +240,24 @@ def run(board_path, outdir, router, router_args):
     ses = os.path.join(outdir, name + ".ses")
     t0 = time.perf_counter()
     report = os.path.join(outdir, name + ".route.json")
+    routed = os.path.join(outdir, name + ".routed.kicad_pcb")
+    for stale in (ses, report, routed):  # never score a previous run's artifacts
+        _remove(stale)
     cmd = [router, "--input", dsn, "--output", ses, "--report", report] + project_rules(board_path) + list(router_args)
-    proc = subprocess.run(cmd,
-                          capture_output=True, text=True)
+    proc = subprocess.run(cmd, capture_output=True, text=True)
     elapsed = time.perf_counter() - t0
     result = {"board": name, "router_exit": proc.returncode, "route_seconds": round(elapsed, 3),
               "router_stderr": proc.stderr[-2000:]}
-    if os.path.exists(report):
-        with open(report) as f:
-            result["router"] = json.load(f)
-    if os.path.exists(ses):
-        routed = os.path.join(outdir, name + ".routed.kicad_pcb")
-        import_ses(stripped, ses, routed)
-        result["drc"] = drc(routed)
     baseline = drc(stripped, os.path.join(outdir, name + ".unrouted.drc.json"))
     result["unrouted_baseline"] = baseline
+    if proc.returncode not in (0, 2):  # 0 = all routed, 2 = partial; anything else wrote nothing usable
+        result["error"] = f"router exited with {proc.returncode}"
+        return result
+    with open(report) as f:
+        result["router"] = json.load(f)
+    import_ses(stripped, ses, routed)
+    result["drc"] = drc(routed)
+    result["new_violations"] = new_violations(result["drc"], baseline)
     return result
 
 

@@ -20,6 +20,10 @@ struct RItem {
     double drill = 0;  // via drill if known
 };
 
+// Shape distances are clamped at 0, so a zero requirement would accept overlap; touching or
+// overlapping copper (or copper touching a keepout or the board edge) always violates.
+bool too_close(double d, double need, double tol) { return d < need - tol || d <= 0.0; }
+
 std::string describe(const Board& b, const std::string& what, int na, int nb) {
     std::ostringstream ss;
     ss << what << " between " << (na >= 0 ? b.nets[na].name : std::string("<none>")) << " and "
@@ -89,6 +93,12 @@ std::vector<Violation> verify_routes(const Board& b, const RouteResult& r, const
                     break;
                 case StaticItem::Kind::Pad:
                 case StaticItem::Kind::FixedCopper:
+                    // new via hole vs an existing via hole: hole-to-hole applies to any nets
+                    if (it.via && it.drill > 0 && s.drill > 0 &&
+                        norm(it.shape.a - s.shape.a) < (it.drill + s.drill) / 2 + opt.hole_to_hole_um - kTol) {
+                        out.push_back({describe(b, "via holes too close", it.net, s.net), it.net, s.net, it.shape.a});
+                        return;
+                    }
                     if (s.net == it.net && s.net >= 0) {
                         // same net: only forbid drilling a via through a multi-layer pad/via
                         if (it.via && s.multilayer && dist_shape_shape(it.shape, s.shape) < kTol)
@@ -99,7 +109,7 @@ std::vector<Violation> verify_routes(const Board& b, const RouteResult& r, const
                     break;
             }
             double d = dist_shape_shape(it.shape, s.shape);
-            if (d < need - kTol) {
+            if (too_close(d, need, kTol)) {
                 std::ostringstream ss;
                 ss << "clearance " << d << " um < " << need << " um";
                 out.push_back({describe(b, ss.str(), it.net, s.net), it.net, s.net, it.shape.a});
@@ -143,7 +153,7 @@ std::vector<Violation> verify_routes(const Board& b, const RouteResult& r, const
             }
             double need = std::max(ca, detail::net_clearance(b, o.net, opt));
             double d = dist_shape_shape(a.shape, o.shape);
-            if (d < need - kTol) {
+            if (too_close(d, need, kTol)) {
                 std::ostringstream ss;
                 ss << "clearance " << d << " um < " << need << " um";
                 out.push_back({describe(b, ss.str(), a.net, o.net), a.net, o.net, a.shape.a});

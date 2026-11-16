@@ -63,6 +63,12 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
                             "--via-cost", "--time-limit-s", "--stall-iterations"})
         CHECK(cli({opt, "-1"}).code == kExitUsage);
     CHECK(cli({"--max-iterations", "0"}).code == kExitUsage);
+    for (const char* bad : {"nan", "inf", "-inf", "1e20"}) {
+        CHECK(cli({"--max-iterations", bad}).code == kExitUsage);
+        CHECK(cli({"--grid-um", bad}).code == kExitUsage);
+        CHECK(cli({"--time-limit-s", bad}).code == kExitUsage);
+    }
+    CHECK_THAT(cli({"--grid-um", "2e6"}).err, ContainsSubstring("must be between"));
     CHECK_THAT(cli({"--input", "a.dsn", "--output", "b.kicad_pcb"}).err, ContainsSubstring("must end in .ses"));
     CHECK_THAT(cli({"--input", "missing.dsn", "--output", "B.SES"}).err, ContainsSubstring("cannot open"));  // case-insensitive
     CHECK_THAT(cli({"--input", "a.kicad_pcb", "--output", "b.ses"}).err, ContainsSubstring("not the .kicad_pcb"));
@@ -77,6 +83,57 @@ TEST_CASE("cli: never overwrites its input", "[cli]") {
     std::ifstream in(ses);
     std::string content((std::istreambuf_iterator<char>(in)), {});
     CHECK(content == "(session x)");
+}
+
+TEST_CASE("cli: the report may not alias the input or the output", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    std::string out = d.file("board.ses", "previous session");
+    Run r = cli({"--input", dsn, "--output", out, "--report", dsn});
+    CHECK(r.code == kExitUsage);
+    CHECK_THAT(r.err, ContainsSubstring("--report must not be"));
+    CHECK(read_file(dsn) == good_dsn());
+    r = cli({"--input", dsn, "--output", out, "--report", (d.path / "." / "board.ses").string()});
+    CHECK(r.code == kExitUsage);
+    CHECK(read_file(out) == "previous session");
+}
+
+TEST_CASE("cli: temporary files never clobber anything", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    // A file with the old fixed temp name must survive untouched.
+    std::string decoy = d.file("board.ses.tmp", "do not touch");
+    Run r = cli({"--input", dsn, "--output", d.at("board.ses")});
+    CHECK(r.code == kExitOk);
+    CHECK(read_file(decoy) == "do not touch");
+    for (const auto& e : fs::directory_iterator(d.path))
+        CHECK(e.path().filename().string().find(".kr-tmp-") == std::string::npos);
+}
+
+TEST_CASE("cli: a failed replace leaves the existing output alone", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    fs::create_directories(d.path / "taken.ses" / "keep");  // a directory cannot be replaced by a file
+    Run r = cli({"--input", dsn, "--output", d.at("taken.ses")});
+    CHECK(r.code == kExitError);
+    CHECK_THAT(r.err, ContainsSubstring("existing output left unchanged"));
+    CHECK(fs::is_directory(d.path / "taken.ses" / "keep"));
+    for (const auto& e : fs::directory_iterator(d.path))
+        CHECK(e.path().filename().string().find(".kr-tmp-") == std::string::npos);
+}
+
+TEST_CASE("cli: names a session cannot represent are an error, not a rename", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("q.dsn",
+                             "(pcb q (parser (string_quote ')) (structure (layer F.Cu) (layer B.Cu)"
+                             " (boundary (rect pcb 0 0 20000 10000)) (rule (width 250) (clearance 200)))"
+                             " (placement (component I (place A 5000 5000) (place B 15000 5000)))"
+                             " (library (image I (pin P 1 0 0)) (padstack P (shape (circle signal 1600))))"
+                             " (network (net 'odd \"name' (pins A-1 B-1))))");
+    Run r = cli({"--input", dsn, "--output", d.at("q.ses"), "--edge-clearance-um", "300"});
+    CHECK(r.code == kExitError);
+    CHECK_THAT(r.err, ContainsSubstring("double quote"));
+    CHECK_FALSE(fs::exists(d.at("q.ses")));
 }
 
 TEST_CASE("cli: missing or malformed input fails without writing", "[cli]") {

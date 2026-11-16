@@ -155,12 +155,14 @@ TEST_CASE("router: options are honoured", "[router]") {
         CHECK(r.grid_um == 127);
         CHECK(r.nets[0].complete());
     }
-    SECTION("cell budget coarsens the grid") {
-        RouterOptions o = opts();
-        o.max_cells = 2000;
-        RouteResult r = route_board(b, o);
-        CHECK(has_note(r, "grid coarsened"));
-        CHECK(r.grid_um > 200);
+    SECTION("cell budget coarsens the grid and is a hard bound") {
+        for (double cap : {2000.0, 9000.0, 20000.0, 47000.0}) {
+            RouterOptions o = opts();
+            o.max_cells = cap;
+            RouteResult r = route_board(b, o);
+            if (cap < 5000) CHECK(has_note(r, "grid coarsened"));
+            CHECK(static_cast<double>(r.grid_nx) * r.grid_ny * 2 <= cap);
+        }
     }
     SECTION("time limit stops negotiation") {
         RouterOptions o = opts();
@@ -218,6 +220,52 @@ TEST_CASE("router: degenerate boards", "[router]") {
     RouteResult r3 = route_board(b, opts());
     CHECK(r3.nets[0].complete());
     CHECK(verify_routes(b, r3, opts()).empty());
+}
+
+TEST_CASE("existing vias keep their drill: hole rules apply to new copper", "[router][verify]") {
+    BoardSpec s = two_resistors();
+    s.nets = {{"A", {"R1-2", "R2-1"}}, {"X", {}}};
+    s.wiring = "    (via \"Via[0-1]_600:300_um\" 10000 5000 (net X))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.hole_clearance_um = 1500;  // much stricter than copper clearance
+    RouteResult r = route_board(b, o);
+    REQUIRE(r.nets[0].complete());
+    CHECK(verify_routes(b, r, o).empty());
+    for (const auto& w : r.nets[0].wires)
+        for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
+            CHECK(dist_point_segment({10000, 5000}, w.pts[k], w.pts[k + 1]) >= 150 + 1500 + 125 - 1e-6);
+
+    RouteResult bad;
+    bad.nets.resize(b.nets.size());
+    bad.nets[0].vias.push_back({b.nets[0].via, {10000, 5500}});  // holes 200 um apart < 250 um rule
+    o.hole_clearance_um = 0;
+    auto v = verify_routes(b, bad, o);
+    bool found = std::any_of(v.begin(), v.end(), [](const Violation& x) { return x.what.find("via holes too close") != std::string::npos; });
+    CHECK(found);
+}
+
+TEST_CASE("verifier rejects touching copper even at zero clearance", "[verify]") {
+    BoardSpec s = two_resistors();
+    s.clearance = 0;
+    s.nets = {{"A", {"R1-2", "R2-1"}}, {"B", {"R1-1", "R2-2"}}};
+    s.extra_structure = "    (keepout \"\" (rect F.Cu 9000 8000 11000 9000))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.edge_clearance_um = 0;
+    auto has = [&](const RouteResult& r) { return !verify_routes(b, r, o).empty(); };
+    RouteResult r;
+    r.nets.resize(b.nets.size());
+    r.nets[0].wires.push_back({0, 250, {{6000, 3000}, {6000, 7000}}});
+    r.nets[1].wires.push_back({0, 250, {{5000, 6000}, {7000, 6000}}});
+    CHECK(has(r));  // crossing tracks of different nets
+    r.nets[1].wires.clear();
+    CHECK_FALSE(has(r));
+    r.nets[0].wires.push_back({0, 250, {{8000, 8500}, {12000, 8500}}});
+    CHECK(has(r));  // through a keepout
+    r.nets[0].wires.pop_back();
+    r.nets[0].wires.push_back({0, 250, {{12000, 9000}, {12000, 9950}}});
+    CHECK(has(r));  // copper overhanging the board edge
 }
 
 TEST_CASE("verifier catches every class of violation", "[verify]") {

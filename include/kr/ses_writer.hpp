@@ -13,7 +13,8 @@ namespace kr {
 void write_ses(std::ostream& os, const Board& board, const RouteResult& result, const std::string& session_name,
                const std::string& base_design);
 
-// Quote a Specctra token when needed (spaces, parentheses, quotes or empty).
+// Quote a Specctra token when needed (spaces, parentheses or empty). Throws
+// std::invalid_argument for names containing '"', which a session cannot represent.
 std::string ses_token(const std::string& s);
 
 }  // namespace kr

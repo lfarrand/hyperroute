@@ -1,7 +1,11 @@
 #include "kr/cli.hpp"
 
 #include <cctype>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <random>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -52,7 +56,42 @@ bool to_double(const std::string& s, double& v) {
     } catch (...) {
         return false;
     }
-    return pos == s.size();
+    return pos == s.size() && std::isfinite(v);
+}
+
+// True if two paths name the same file: by identity when both exist, otherwise by
+// normalised absolute spelling (symlinked directories are resolved where possible).
+bool same_file(const fs::path& a, const fs::path& b) {
+    std::error_code ec;
+    if (fs::exists(a, ec) && fs::exists(b, ec)) {
+        bool eq = fs::equivalent(a, b, ec);
+        if (!ec) return eq;
+    }
+    auto norm_path = [](const fs::path& p) {
+        std::error_code e;
+        fs::path c = fs::weakly_canonical(p, e);
+        return e ? fs::absolute(p, e).lexically_normal() : c;
+    };
+    return norm_path(a) == norm_path(b);
+}
+
+// Create a new file for writing; fails if the name already exists (C11 "x" mode).
+std::FILE* open_exclusive(const fs::path& p) {
+#ifdef _WIN32
+    return _wfopen(p.c_str(), L"wbx");  // wide API: non-ASCII paths stay intact
+#else
+    return std::fopen(p.c_str(), "wbx");
+#endif
+}
+
+// Random suffix for temporary files.
+std::string random_tag() {
+    std::random_device rd;
+    std::mt19937_64 gen((static_cast<uint64_t>(rd()) << 32) ^ rd() ^
+                        static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::ostringstream o;
+    o << std::hex << gen();
+    return o.str();
 }
 
 std::string json_str(const std::string& s) {
@@ -77,14 +116,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     RouterOptions opt;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
-        auto need = [&](double& dst) -> bool {
+        // Numeric option: finite, within [lo, hi]; anything else is a usage error.
+        auto need = [&](double& dst, double lo, double hi) -> bool {
             if (i + 1 >= args.size() || !to_double(args[i + 1], dst)) {
                 err << "error: " << a << " needs a numeric value\n";
+                return false;
+            }
+            if (dst < lo || dst > hi) {
+                err << "error: " << a << " must be between " << lo << " and " << hi << "\n";
                 return false;
             }
             ++i;
             return true;
         };
+        constexpr double kMaxLength = 1e6;   // um (1 m)
+        constexpr double kMaxCount = 1e6;    // iterations
+        constexpr double kMaxSeconds = 1e7;  // ~116 days
         double v = 0;
         if (a == "-h" || a == "--help") {
             out << kUsage;
@@ -99,31 +146,31 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             (a == "--input" ? input : a == "--output" ? output : report) = args[++i];
         } else if (a == "--grid-um") {
-            if (!need(v) || v < 0) return kExitUsage;
+            if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.grid_um = v;
         } else if (a == "--edge-clearance-um") {
-            if (!need(v) || v < 0) return kExitUsage;
+            if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.edge_clearance_um = v;
         } else if (a == "--min-clearance-um") {
-            if (!need(v) || v < 0) return kExitUsage;
+            if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.min_clearance_um = v;
         } else if (a == "--hole-clearance-um") {
-            if (!need(v) || v < 0) return kExitUsage;
+            if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.hole_clearance_um = v;
         } else if (a == "--hole-to-hole-um") {
-            if (!need(v) || v < 0) return kExitUsage;
+            if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.hole_to_hole_um = v;
         } else if (a == "--max-iterations") {
-            if (!need(v) || v < 1) return kExitUsage;
+            if (!need(v, 1, kMaxCount)) return kExitUsage;
             opt.max_iterations = static_cast<int>(v);
         } else if (a == "--stall-iterations") {
-            if (!need(v) || v < 0) return kExitUsage;
+            if (!need(v, 0, kMaxCount)) return kExitUsage;
             opt.stall_iterations = static_cast<int>(v);
         } else if (a == "--via-cost") {
-            if (!need(v) || v < 0) return kExitUsage;
+            if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.via_cost = v;
         } else if (a == "--time-limit-s") {
-            if (!need(v) || v < 0) return kExitUsage;
+            if (!need(v, 0, kMaxSeconds)) return kExitUsage;
             opt.time_limit_s = v;
         } else if (a == "-v" || a == "--verbose") {
             opt.verbose = true;
@@ -144,8 +191,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --output must end in .ses (refusing to write '" << output << "')\n";
         return kExitUsage;
     }
-    if (fs::exists(out_path, ec) && fs::equivalent(in_path, out_path, ec)) {
+    if (same_file(in_path, out_path)) {
         err << "error: output would overwrite the input file\n";
+        return kExitUsage;
+    }
+    if (!report.empty() && (same_file(report, in_path) || same_file(report, out_path))) {
+        err << "error: --report must not be the input or the output file\n";
         return kExitUsage;
     }
     if (in_path.extension() == ".kicad_pcb") {
@@ -178,32 +229,42 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitError;
     }
 
-    // Write atomically: temp file next to the target, then rename.
-    fs::path tmp = out_path;
-    tmp += ".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) {
-            err << "error: cannot write '" << tmp.string() << "'\n";
-            return kExitError;
-        }
-        write_ses(f, board, res, out_path.filename().string(), in_path.filename().string());
-        f.flush();
-        if (!f) {
-            err << "error: write failed for '" << tmp.string() << "'\n";
-            fs::remove(tmp, ec);
-            return kExitError;
-        }
+    // Write atomically: render the session in memory, create a fresh temporary file next to
+    // the target exclusively ("x": fails if anything, including a symlink, already has the
+    // name), then rename over the target. If the rename fails the old target is left alone.
+    std::ostringstream ses;
+    try {
+        write_ses(ses, board, res, out_path.filename().string(), in_path.filename().string());
+    } catch (const std::exception& e) {
+        err << "error: " << e.what() << "\n";
+        return kExitError;
     }
-    fs::rename(tmp, out_path, ec);
+    const std::string text = ses.str();
+    fs::path tmp;
+    std::FILE* f = nullptr;
+    for (int attempt = 0; attempt < 16 && !f; ++attempt) {
+        tmp = out_path;
+        tmp += ".kr-tmp-" + random_tag();
+        if (same_file(tmp, in_path)) continue;
+        f = open_exclusive(tmp);
+    }
+    if (!f) {
+        err << "error: cannot create a temporary file next to '" << output << "'\n";
+        return kExitError;
+    }
+    bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size();
+    ok = (std::fclose(f) == 0) && ok;
+    if (!ok) {
+        err << "error: write failed for '" << tmp.string() << "'\n";
+        fs::remove(tmp, ec);
+        return kExitError;
+    }
+    fs::rename(tmp, out_path, ec);  // replaces an existing file atomically (POSIX and Windows)
     if (ec) {
-        // Windows cannot rename over an existing file.
-        fs::remove(out_path, ec);
-        fs::rename(tmp, out_path, ec);
-        if (ec) {
-            err << "error: cannot move '" << tmp.string() << "' to '" << output << "': " << ec.message() << "\n";
-            return kExitError;
-        }
+        err << "error: cannot move '" << tmp.string() << "' to '" << output << "': " << ec.message()
+            << " (existing output left unchanged)\n";
+        fs::remove(tmp, ec);
+        return kExitError;
     }
 
     int unrouted = res.connections - res.connections_routed;

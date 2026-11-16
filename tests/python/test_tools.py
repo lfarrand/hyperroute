@@ -1,0 +1,97 @@
+"""Unit tests for tools/kicad_roundtrip.py and tools/bench.py (no KiCad needed)."""
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
+
+import bench  # noqa: E402
+import kicad_roundtrip as kr  # noqa: E402
+
+
+def viol(vtype, *uuids):
+    return {"type": vtype, "items": [{"uuid": u, "description": "x"} for u in uuids]}
+
+
+class ViolationIdentity(unittest.TestCase):
+    def test_signature_ignores_item_order(self):
+        self.assertEqual(kr.violation_signature(viol("clearance", "b", "a")),
+                         kr.violation_signature(viol("clearance", "a", "b")))
+
+    def test_signature_falls_back_to_description(self):
+        v = {"type": "t", "items": [{"description": "pad 1"}]}
+        self.assertEqual(kr.violation_signature(v), "t|pad 1")
+
+    def test_removed_violation_does_not_hide_a_new_one(self):
+        base = {"signatures": [kr.violation_signature(viol("clearance", "a", "b"))]}
+        routed = {"signatures": [kr.violation_signature(viol("clearance", "c", "d"))]}
+        self.assertEqual(len(kr.new_violations(routed, base)), 1)
+
+    def test_multiplicity_is_respected(self):
+        s = kr.violation_signature(viol("silk_overlap", "a"))
+        self.assertEqual(kr.new_violations({"signatures": [s, s]}, {"signatures": [s]}), [s])
+        self.assertEqual(kr.new_violations({"signatures": [s]}, {"signatures": [s, s]}), [])
+
+
+class FileIdentity(unittest.TestCase):
+    def test_same_file_through_aliases(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "board.kicad_pcb")
+            open(f, "w").close()
+            self.assertTrue(kr.same_file(f, os.path.join(d, ".", "board.kicad_pcb")))
+            self.assertFalse(kr.same_file(f, os.path.join(d, "other.kicad_pcb")))
+            if hasattr(os, "symlink"):
+                try:
+                    link = os.path.join(d, "linkdir")
+                    os.symlink(d, link)
+                except OSError:
+                    return  # symlinks unavailable (e.g. Windows without privilege)
+                self.assertTrue(kr.same_file(f, os.path.join(link, "board.kicad_pcb")))
+                self.assertTrue(kr.same_file(os.path.join(d, "new.ses"), os.path.join(link, "new.ses")))
+
+    def test_project_rules_follow_the_board_stem(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "a.kicad_pcb")
+            with open(os.path.join(d, "a.kicad_pro"), "w") as f:
+                json.dump({"board": {"design_settings": {"rules": {"min_copper_edge_clearance": 0.3,
+                                                                    "min_clearance": 0.15,
+                                                                    "min_hole_clearance": 0.25,
+                                                                    "min_hole_to_hole": 0.2}}}}, f)
+            dst = os.path.join(d, "out", "a.routed.kicad_pcb")
+            os.makedirs(os.path.dirname(dst))
+            open(os.path.join(d, "out", "a.routed.kicad_dru"), "w").write("stale")
+            kr.copy_project_rules(src, dst)
+            self.assertTrue(os.path.exists(os.path.join(d, "out", "a.routed.kicad_pro")))
+            self.assertFalse(os.path.exists(os.path.join(d, "out", "a.routed.kicad_dru")))  # stale one removed
+            args = kr.project_rules(src)
+            self.assertEqual(args[args.index("--edge-clearance-um") + 1], "300.0")
+            self.assertIn("--hole-to-hole-um", args)
+            self.assertEqual(kr.project_rules(os.path.join(d, "missing.kicad_pcb")), [])
+
+
+class ProcessTree(unittest.TestCase):
+    def test_timeout_kills_grandchildren(self):
+        with tempfile.TemporaryDirectory() as d:
+            marker = os.path.join(d, "alive")
+            # child spawns a grandchild that would write the marker after 3 s
+            grandchild = f"import time; time.sleep(3); open({marker!r}, 'w').close()"
+            child = f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {grandchild!r}]); time.sleep(30)"
+            t0 = time.time()
+            code, _, _ = bench.run_tree([sys.executable, "-c", child], timeout=1)
+            self.assertIsNone(code)
+            self.assertLess(time.time() - t0, 10)
+            time.sleep(4)
+            self.assertFalse(os.path.exists(marker), "grandchild survived the timeout")
+
+    def test_normal_exit_returns_output(self):
+        code, out, _ = bench.run_tree([sys.executable, "-c", "print('hi')"], timeout=30)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.strip(), "hi")
+
+
+if __name__ == "__main__":
+    unittest.main()

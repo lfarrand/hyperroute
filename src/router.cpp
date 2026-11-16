@@ -260,14 +260,26 @@ private:
         };
         if (cells_for(g) > opt_.max_cells) {
             double ng = g * std::sqrt(cells_for(g) / opt_.max_cells) * 1.01;
+            while (cells_for(ng) > opt_.max_cells) ng *= 1.02;  // the +5 border makes the estimate optimistic
             std::ostringstream ss;
             ss << "grid coarsened from " << g << " um to " << ng << " um to stay under " << opt_.max_cells << " cells";
             note(res, ss.str());
             g = ng;
         }
         Vec2 off{0, 0};
-        if (opt_.grid_um <= 0) g = choose_aligned_pitch(g, off);
-        else off = best_offset(g);
+        if (opt_.grid_um <= 0) {
+            // Alignment only ever shrinks the pitch; keep it only if it still fits the budget.
+            Vec2 aligned_off;
+            double ga = choose_aligned_pitch(g, aligned_off);
+            if (cells_for(ga) <= opt_.max_cells) {
+                g = ga;
+                off = aligned_off;
+            } else {
+                off = best_offset(g);
+            }
+        } else {
+            off = best_offset(g);
+        }
         g_ = g;
         m_ = g_ * kSqrt2 / 2.0;
         // Align the grid with the dominant pad positions so channels between pins land on grid lines.
@@ -1134,6 +1146,7 @@ private:
             }
             if (worst < 0) break;
             stamp_net(worst, -1);
+            std::vector<int> before = conflict_counts(worst);
             if (!out_of_time()) route_net(worst);
             else {
                 states_[worst].conns.clear();
@@ -1141,7 +1154,7 @@ private:
             }
             stamp_net(worst, +1);
             ++resolved;
-            if (clashes_with_others(worst)) {
+            if (introduced_conflicts(worst, before)) {
                 ++clashes;
                 stamp_net(worst, -1);
                 states_[worst].conns.clear();
@@ -1155,9 +1168,10 @@ private:
             if (st.routed >= st.connections) continue;
             NetState saved = st;
             stamp_net(n, -1);
+            std::vector<int> before = conflict_counts(n);
             route_net(n);
             stamp_net(n, +1);
-            if (st.routed <= saved.routed || clashes_with_others(n)) {
+            if (st.routed <= saved.routed || introduced_conflicts(n, before)) {
                 stamp_net(n, -1);
                 st = std::move(saved);
                 stamp_net(n, +1);
@@ -1169,12 +1183,24 @@ private:
                           (clashes ? " (" + std::to_string(clashes) + " clashed and were removed)" : std::string()));
     }
 
-    // Hard mode only checks the routed net's own vertices; check everyone else against it.
-    bool clashes_with_others(int net) const {
-        if (states_[net].conns.empty()) return false;
+    // Conflict count of every net while `skip` is ripped up (its entry is left at 0).
+    std::vector<int> conflict_counts(int skip) const {
+        std::vector<int> c(states_.size(), 0);
         for (std::size_t o = 0; o < states_.size(); ++o)
-            if (static_cast<int>(o) != net && !states_[o].conns.empty() && conflicts(static_cast<int>(o)) > 0) return true;
-        return conflicts(net) > 0;
+            if (static_cast<int>(o) != skip && !states_[o].conns.empty()) c[o] = conflicts(static_cast<int>(o));
+        return c;
+    }
+
+    // Hard mode only checks the rerouted net's own vertices; the reverse direction (others'
+    // vertices near its new segments) is checked here. Only conflicts this net introduced
+    // count: conflicts other pairs already had are left for their own turn.
+    bool introduced_conflicts(int net, const std::vector<int>& before) const {
+        if (states_[net].conns.empty()) return false;
+        if (conflicts(net) > 0) return true;
+        for (std::size_t o = 0; o < states_.size(); ++o)
+            if (static_cast<int>(o) != net && !states_[o].conns.empty() && conflicts(static_cast<int>(o)) > before[o])
+                return true;
+        return false;
     }
 
     // ------------------------------------------------------------- export

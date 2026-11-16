@@ -18,6 +18,7 @@ struct StaticItem {
     int net = -1;          // owning net, -1 = none (blocks every net)
     double clearance = 0;  // clearance of the owning net (0 for edge/keepout)
     bool multilayer = false;
+    double drill = 0;      // > 0: this item is the drilled hole of an existing via
     Shape shape;
 };
 

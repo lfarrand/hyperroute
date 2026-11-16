@@ -63,7 +63,16 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
         it.clearance = net_clearance(b, v.net, opt);
         it.multilayer = true;
         it.shape = Shape::circle(v.pos, b.vias[v.padstack].diameter / 2);
-        items.push_back(std::move(it));
+        items.push_back(it);
+        // Its hole, with hole clearance: keeps other nets' copper (and new vias' holes)
+        // away from the drill as well as from the annular ring.
+        double drill = b.vias[v.padstack].drill;
+        if (drill > 0) {
+            it.shape = Shape::circle(v.pos, drill / 2);
+            it.clearance = opt.hole_clearance_um;
+            it.drill = drill;
+            items.push_back(it);
+        }
     }
     for (const auto& poly : b.boundaries)
         for (std::size_t i = 0; i < poly.size(); ++i) {
