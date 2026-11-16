@@ -91,6 +91,10 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
                 case StaticItem::Kind::Keepout:
                     need = c;
                     break;
+                case StaticItem::Kind::WireKeepout:
+                    if (it.via) return;  // vias may pass through a wire keepout
+                    need = c;
+                    break;
                 case StaticItem::Kind::ViaKeepout:
                     if (!it.via) return;
                     need = c;
@@ -118,6 +122,7 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
                 ss << "clearance " << d << " um < " << need << " um";
                 out.push_back({describe(b, ss.str(), it.net, s.net), it.net, s.net, it.shape.a});
             } else if (it.via && it.drill > 0 && s.kind != StaticItem::Kind::Edge && s.kind != StaticItem::Kind::ViaKeepout &&
+                       s.kind != StaticItem::Kind::WireKeepout &&
                        dist_point_shape(it.shape.a, s.shape) < it.drill / 2 + opt.hole_clearance_um - kTol) {
                 out.push_back({describe(b, "via hole too close to copper", it.net, s.net), it.net, s.net, it.shape.a});
             }

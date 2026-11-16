@@ -79,6 +79,28 @@ TEST_CASE("router: changes layer through vias around a single-layer wall", "[rou
     }
 }
 
+TEST_CASE("router: wire keepouts block tracks but let through vias pass", "[router]") {
+    BoardSpec s;
+    s.layers = 3;
+    s.comps = {{"SMD1", "U1", 4000, 5000}, {"SMD1", "U2", 16000, 5000}};
+    s.nets = {{"A", {"U1-1", "U2-1"}}};
+    // F.Cu wall forces a layer change; the whole inner layer is a wire keepout.
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  9500 -100 10500 -100 10500 10100 9500 10100))\n"
+        "    (wire_keepout \"\" (rect In1.Cu -100 -100 20100 10100))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r = route_board(b, opts());
+    REQUIRE(r.nets[0].complete());
+    CHECK(r.nets[0].vias.size() >= 2);
+    for (const auto& w : r.nets[0].wires) CHECK(w.layer != 1);  // no track on the inner layer
+    CHECK(verify_routes(b, r, opts()).empty());
+
+    RouteResult bad;  // a track inside the wire keepout is still a violation
+    bad.nets.resize(b.nets.size());
+    bad.nets[0].wires.push_back({1, 250, {{2000, 2000}, {3000, 2000}}});
+    CHECK_FALSE(verify_routes(b, bad, opts()).empty());
+}
+
 TEST_CASE("router: multi-pin net builds a tree", "[router]") {
     BoardSpec s;
     s.comps = {{"TP1", "T1", 3000, 3000}, {"TP1", "T2", 17000, 3000}, {"TP1", "T3", 3000, 7000}, {"TP1", "T4", 17000, 7000},

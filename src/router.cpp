@@ -168,6 +168,7 @@ private:
 
     std::vector<int32_t> static_;    // per node: kFree, kBlocked or owning net
     std::vector<uint8_t> near_;      // per node: within a grid margin of some static obstacle
+    std::vector<uint8_t> wire_block_;  // per node: inside a wire keepout (tracks only)
     std::vector<int32_t> edge_slot_; // per node: slot in edge_val_ (near nodes only), -1 = none
     // per slot and direction: kFree / net / kBlocked, or kUnknown until first needed. Atomic
     // because threads fill it lazily; the computed value is the same whichever thread wins.
@@ -423,6 +424,32 @@ private:
             }
     }
 
+    // Track-only blocking (wire keepouts): through vias may still pass these cells.
+    void stamp_wire_block(const Shape& s, int layer, double r) {
+        Box bb = s.bbox().inflated(r + m_);
+        int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
+        int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) {
+                double d = dist_point_shape(center(x, y), s);
+                if (d >= r + m_) continue;
+                for (int l = (layer < 0 ? 0 : layer); l < (layer < 0 ? nl_ : layer + 1); ++l) {
+                    std::size_t i = idx(l, x, y);
+                    near_[i] = 1;
+                    if (d < r) wire_block_[i] = 1;
+                }
+            }
+    }
+
+    bool wire_ok(int l, int x, int y, const std::vector<Offset>& disk) const {
+        for (const auto& o : disk) {
+            int xx = x + o.dx, yy = y + o.dy;
+            if (xx < 0 || yy < 0 || xx >= nx_ || yy >= ny_) return false;
+            if (wire_block_[idx(l, xx, yy)]) return false;
+        }
+        return true;
+    }
+
     static constexpr int32_t kUnknown = std::numeric_limits<int32_t>::min();
 
     // Exact static clearance of the grid edge n -> n+dir for default-class nets:
@@ -458,7 +485,7 @@ private:
             if (it.layer >= 0 && it.layer != l) return;
             if (it.kind == StaticItem::Kind::ViaKeepout) return;
             double need = it.kind == StaticItem::Kind::Edge      ? opt_.edge_clearance_um + w_def_ / 2
-                          : it.kind == StaticItem::Kind::Keepout ? c_def_ + w_def_ / 2
+                          : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout) ? c_def_ + w_def_ / 2
                                                                  : std::max(it.clearance, c_def_) + w_def_ / 2;
             if (dist_segment_shape(a, b, it.shape) >= need - 1e-6) return;
             int owner = ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper) && it.net >= 0)
@@ -477,6 +504,7 @@ private:
         std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
         static_.assign(layer_cells * nl_, kFree);
         near_.assign(layer_cells * nl_, 0);
+        wire_block_.assign(layer_cells * nl_, 0);
         edge_slot_.assign(layer_cells * nl_, -1);
         edge_val_.reset();
         no_via_.assign(layer_cells, 0);
@@ -530,6 +558,9 @@ private:
                     r = c_def_ + w_def_ / 2;
                     stamp_static_shape(it.shape, it.layer, r, -1);
                     stamp_no_via(it.shape, max_dv / 2 + c_def_ + m_);
+                    break;
+                case StaticItem::Kind::WireKeepout:
+                    stamp_wire_block(it.shape, it.layer, c_def_ + w_def_ / 2);
                     break;
                 case StaticItem::Kind::Pad:
                 case StaticItem::Kind::FixedCopper:
@@ -613,7 +644,7 @@ private:
             if (it.kind == StaticItem::Kind::ViaKeepout) return;
             if ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper) && it.net == net) return;
             double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + p.w / 2
-                          : it.kind == StaticItem::Kind::Keepout ? p.c + p.w / 2
+                          : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout) ? p.c + p.w / 2
                                                                  : std::max(p.c, it.clearance) + p.w / 2;
             if (dist_segment_shape(a, b, it.shape) < need - 1e-6) ok = false;
         });
@@ -734,7 +765,8 @@ private:
 
     bool track_ok(const Ctx& cx, int net, int n) const {
         if (is_term(cx, n)) return true;
-        return static_ok(net, node_l(n), node_x(n), node_y(n), plans_[net].track_disk);
+        int l = node_l(n), x = node_x(n), y = node_y(n);
+        return static_ok(net, l, x, y, plans_[net].track_disk) && wire_ok(l, x, y, plans_[net].track_disk);
     }
 
     // Returns occupancy (>=0) if a via of `net` may be placed at (x,y), else -1.
@@ -856,8 +888,8 @@ private:
                 if (!term_nb) {
                     if (single) {
                         int32_t s = static_[nb];
-                        if (s != kFree && s != net) continue;
-                    } else if (!static_ok(net, l, xx, yy, p.track_disk)) {
+                        if ((s != kFree && s != net) || wire_block_[nb]) continue;
+                    } else if (!static_ok(net, l, xx, yy, p.track_disk) || !wire_ok(l, xx, yy, p.track_disk)) {
                         continue;
                     }
                 }

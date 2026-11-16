@@ -13,7 +13,8 @@
 namespace kr::detail {
 
 struct StaticItem {
-    enum class Kind { Pad, Keepout, FixedCopper, Edge, ViaKeepout };
+    // Keepout: no copper at all. WireKeepout: no tracks (vias may pass). ViaKeepout: no vias.
+    enum class Kind { Pad, Keepout, FixedCopper, Edge, ViaKeepout, WireKeepout };
     Kind kind = Kind::Pad;
     int layer = -1;        // -1 = all layers
     int net = -1;          // owning net, -1 = none (blocks every net)

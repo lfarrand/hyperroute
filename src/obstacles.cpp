@@ -43,7 +43,9 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
     }
     for (const auto& ko : b.keepouts) {
         StaticItem it;
-        it.kind = ko.kind == Keepout::Kind::Via ? StaticItem::Kind::ViaKeepout : StaticItem::Kind::Keepout;
+        it.kind = ko.kind == Keepout::Kind::Via    ? StaticItem::Kind::ViaKeepout
+                  : ko.kind == Keepout::Kind::Wire ? StaticItem::Kind::WireKeepout
+                                                   : StaticItem::Kind::Keepout;
         it.layer = ko.layer;
         it.net = -1;
         it.clearance = 0;

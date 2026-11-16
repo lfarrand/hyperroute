@@ -12,7 +12,9 @@
 2. **Planes and pours**: let nets that a pour will connect (GND/power) skip routing or route
    only stubs, then refill zones in the harness.
 3. Per-connection rip-up instead of whole nets in the endgame.
-4. Wire keepouts that still allow vias (currently treated as full keepouts).
+4. ~~Wire keepouts that still allow vias~~ (done). KiCad's DSN export still writes every rule
+   area as a full `keepout`; teaching the harness to emit `wire_keepout`/`via_keepout` from
+   the rule area's flags is a follow-up.
 5. Post-route clean-up: pull-tight and 45° smoothing, removing redundant vias.
 
 ## Next: speed (the goal of the project)

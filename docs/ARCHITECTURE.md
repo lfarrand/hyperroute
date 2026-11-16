@@ -51,6 +51,9 @@ neighbours plus a through via to any other layer.
   touching a near cell is checked exactly against the obstacles (cached per edge). Pad
   terminals are cells whose centre lies inside the pad and clears foreign copper exactly;
   moves to or from a terminal are checked exactly.
+- *Keepouts* follow their DSN kind: `keepout` blocks all copper, `wire_keepout` blocks tracks
+  only (kept in a separate track-only map, so through vias may pass), and `via_keepout`
+  blocks vias only.
 - *Routed tracks and vias* are stamped into an occupancy count at the exact separation
   radius, deduplicated per net. Two segments are closest at an endpoint of one of them, so
   checking every net's vertices against every other net's stamps is complete. A second count
