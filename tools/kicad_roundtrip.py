@@ -234,6 +234,14 @@ def pads(board_path):
     return out
 
 
+def router_command(router, dsn, ses, report, rules_args, router_args):
+    """Command line for a router. A path ending in .jar is taken to be Freerouting (which reads
+    its rules from the DSN); anything else is kicad-router. Returns (kind, argv)."""
+    if router.lower().endswith(".jar"):
+        return "freerouting", ["java", "-jar", router, "-de", dsn, "-do", ses] + list(router_args)
+    return "kicad-router", [router, "--input", dsn, "--output", ses, "--report", report] + list(rules_args) + list(router_args)
+
+
 def run(board_path, outdir, router, router_args):
     stripped, dsn = prepare(board_path, outdir)
     name = os.path.splitext(os.path.basename(board_path))[0]
@@ -243,21 +251,28 @@ def run(board_path, outdir, router, router_args):
     routed = os.path.join(outdir, name + ".routed.kicad_pcb")
     for stale in (ses, report, routed):  # never score a previous run's artifacts
         _remove(stale)
-    cmd = [router, "--input", dsn, "--output", ses, "--report", report] + project_rules(board_path) + list(router_args)
+    kind, cmd = router_command(router, dsn, ses, report, project_rules(board_path), router_args)
     proc = subprocess.run(cmd, capture_output=True, text=True)
     elapsed = time.perf_counter() - t0
-    result = {"board": name, "router_exit": proc.returncode, "route_seconds": round(elapsed, 3),
+    result = {"board": name, "router_kind": kind, "router_exit": proc.returncode, "route_seconds": round(elapsed, 3),
               "router_stderr": proc.stderr[-2000:]}
     baseline = drc(stripped, os.path.join(outdir, name + ".unrouted.drc.json"))
     result["unrouted_baseline"] = baseline
-    if proc.returncode not in (0, 2):  # 0 = all routed, 2 = partial; anything else wrote nothing usable
+    ok_codes = (0, 2) if kind == "kicad-router" else (0,)  # kicad-router: 2 = partial result
+    if proc.returncode not in ok_codes or not os.path.exists(ses):
         result["error"] = f"router exited with {proc.returncode}"
         return result
-    with open(report) as f:
-        result["router"] = json.load(f)
     import_ses(stripped, ses, routed)
     result["drc"] = drc(routed)
     result["new_violations"] = new_violations(result["drc"], baseline)
+    if kind == "kicad-router":
+        with open(report) as f:
+            result["router"] = json.load(f)
+    else:
+        # Freerouting writes no report: derive the same figures from KiCad's DRC.
+        total = baseline["unconnected"]
+        result["router"] = {"connections": total, "connections_routed": total - result["drc"]["unconnected"],
+                            "seconds": elapsed, "nets_complete": None, "nets_to_route": None}
     return result
 
 

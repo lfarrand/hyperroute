@@ -24,7 +24,8 @@
 3. Then GPU: the CPU router is the reference to beat. Candidate first kernel is wavefront
    expansion within a window (see `docs/research/grok-handover`), on Vulkan or wgpu so one
    kernel covers the AMD card on Windows and Apple Silicon.
-4. Benchmark against Freerouting and OrthoRoute on the same boards with the same DRC scoring.
+4. Benchmark against Freerouting (`bench.py` supports it: pass the jar as a second `--router`)
+   and OrthoRoute, on the same boards with the same DRC scoring. Results still to be collected.
 
 ## Later
 Blind, buried and micro vias (partial-span padstacks); differential pairs; length matching;

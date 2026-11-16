@@ -73,6 +73,19 @@ class FileIdentity(unittest.TestCase):
             self.assertEqual(kr.project_rules(os.path.join(d, "missing.kicad_pcb")), [])
 
 
+class RouterCommands(unittest.TestCase):
+    def test_kicad_router_gets_rules_and_report(self):
+        kind, cmd = kr.router_command("build/kicad-router", "b.dsn", "b.ses", "b.json", ["--edge-clearance-um", "300"], ["-v"])
+        self.assertEqual(kind, "kicad-router")
+        self.assertEqual(cmd, ["build/kicad-router", "--input", "b.dsn", "--output", "b.ses", "--report", "b.json",
+                               "--edge-clearance-um", "300", "-v"])
+
+    def test_jar_is_freerouting(self):
+        kind, cmd = kr.router_command("tools/Freerouting-2.2.4.JAR", "b.dsn", "b.ses", "b.json", ["--x"], ["-mp", "20"])
+        self.assertEqual(kind, "freerouting")
+        self.assertEqual(cmd, ["java", "-jar", "tools/Freerouting-2.2.4.JAR", "-de", "b.dsn", "-do", "b.ses", "-mp", "20"])
+
+
 class ProcessTree(unittest.TestCase):
     def test_timeout_kills_grandchildren(self):
         with tempfile.TemporaryDirectory() as d:
