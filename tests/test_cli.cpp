@@ -37,7 +37,7 @@ struct TempDir {
     }
     std::string file(const std::string& name, const std::string& content) const {
         auto p = path / name;
-        std::ofstream(p) << content;
+        std::ofstream(p, std::ios::binary) << content;  // binary: no CRLF translation on Windows
         return p.string();
     }
     std::string at(const std::string& name) const { return (path / name).string(); }
