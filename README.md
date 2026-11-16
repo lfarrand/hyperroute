@@ -47,6 +47,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--stall-iterations N` | 0 | Stop after N passes without fewer conflicts (0 = never). |
 | `--via-cost N` | auto | Via cost in grid steps. |
 | `--time-limit-s N` | none | Stop negotiating after N seconds. |
+| `--threads N` | all cores | Worker threads. The output is identical for any N; the pool is also capped by a memory budget for per-thread search state. |
 | `--report FILE` | | JSON summary (counts, unrouted nets, notes). |
 | `-v` | | Progress and warnings on stderr. |
 

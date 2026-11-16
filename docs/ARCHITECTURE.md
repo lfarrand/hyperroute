@@ -68,6 +68,14 @@ as GND don't degrade to Dijkstra. Searches start in a window around the endpoint
 to the whole board on failure. A pad that fails while sharing is allowed is boxed in by static
 obstacles and is not retried every pass.
 
+**Parallelism.** Each pass groups nets, in order, into batches of up to 32 whose search
+windows (pads plus margin plus stamp reach) don't overlap. A batch is ripped up, routed
+concurrently against the shared maps as they stand, then stamped back in order. Each worker
+has its own search state (`Ctx`). Shared caches are either read-only during a batch or atomic
+and filled with direction-independent values. Batch membership doesn't depend on the thread
+count, so the output is identical for any `--threads` (tested). The no-sharing endgame stays
+sequential.
+
 **Negotiation (PathFinder).** Pass 1 routes every net with sharing allowed. Later passes rip up
 and reroute only the nets in conflict, with present-congestion cost growing ×1.7 per pass and
 history cost accumulating where conflicts persist.
@@ -90,4 +98,5 @@ on the demo boards.
   then reported as having no legal terminal.
 - No copper pours or planes: power nets are routed as tracks.
 - No differential pairs, length matching or curved traces.
-- Single-threaded CPU. About 1 M A* expansions per second; large 4-layer boards take minutes.
+- About 1.7 M A* expansions/s per thread after the inner-loop work; large 4-layer boards
+  still take minutes, so they are where multithreading and later the GPU matter most.
