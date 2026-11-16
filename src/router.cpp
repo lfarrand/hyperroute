@@ -97,7 +97,7 @@ public:
         // Safety net: exact verification, dropping offenders until clean.
         int guard = opt_.verify ? static_cast<int>(b_.nets.size()) + 1 : 0;
         while (guard-- > 0) {
-            auto v = verify_routes(b_, res, opt_);
+            auto v = detail::verify_routes_raw(b_, res, opt_);  // opt_ already includes the margin
             if (v.empty()) break;
             std::map<int, int> hits;
             for (const auto& x : v) {
@@ -1256,7 +1256,7 @@ private:
 }  // namespace
 
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
-    GridRouter r(board, opt);
+    GridRouter r(board, detail::with_margin(opt));
     return r.run();
 }
 

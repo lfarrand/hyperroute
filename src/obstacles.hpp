@@ -22,10 +22,17 @@ struct StaticItem {
     Shape shape;
 };
 
-// Effective clearance of a net after applying the board-wide floor.
+// Effective clearance of a net: the board-wide floor, plus the safety margin.
 double net_clearance(const Board& b, int net, const RouterOptions& opt);
 
+// Options with the safety margin folded into the edge and hole rules. Copper clearances get
+// it inside net_clearance(); apply this exactly once at each public entry point.
+RouterOptions with_margin(const RouterOptions& opt);
+
 std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt);
+
+// verify_routes() with options that already include the safety margin.
+std::vector<Violation> verify_routes_raw(const Board& b, const RouteResult& r, const RouterOptions& opt);
 
 class SpatialIndex {
 public:

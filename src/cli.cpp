@@ -33,6 +33,7 @@ Options:
   --min-clearance-um N   board-wide minimum clearance floor (default 0)
   --hole-clearance-um N  via drill to other-net copper (default 250)
   --hole-to-hole-um N    via drill to drill (default 250)
+  --clearance-margin-um N  safety margin added to every clearance rule (default 10)
   --max-iterations N     negotiation passes (default 40)
   --stall-iterations N   stop after N passes without progress (default 0 = never)
   --via-cost N           via cost in grid steps (default: automatic)
@@ -160,6 +161,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--hole-to-hole-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.hole_to_hole_um = v;
+        } else if (a == "--clearance-margin-um") {
+            if (!need(v, 0, kMaxLength)) return kExitUsage;
+            opt.clearance_margin_um = v;
         } else if (a == "--max-iterations") {
             if (!need(v, 1, kMaxCount)) return kExitUsage;
             opt.max_iterations = static_cast<int>(v);

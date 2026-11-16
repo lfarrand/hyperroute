@@ -6,7 +6,15 @@ namespace kr::detail {
 
 double net_clearance(const Board& b, int net, const RouterOptions& opt) {
     double c = (net >= 0 && net < static_cast<int>(b.nets.size())) ? b.nets[net].clearance : b.default_clearance;
-    return std::max(c, opt.min_clearance_um);
+    return std::max(c, opt.min_clearance_um) + opt.clearance_margin_um;
+}
+
+RouterOptions with_margin(const RouterOptions& opt) {
+    RouterOptions o = opt;
+    o.edge_clearance_um += opt.clearance_margin_um;
+    o.hole_clearance_um += opt.clearance_margin_um;
+    o.hole_to_hole_um += opt.clearance_margin_um;
+    return o;
 }
 
 std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt) {

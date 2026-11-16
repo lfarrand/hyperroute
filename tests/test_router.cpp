@@ -268,6 +268,26 @@ TEST_CASE("verifier rejects touching copper even at zero clearance", "[verify]")
     CHECK(has(r));  // copper overhanging the board edge
 }
 
+TEST_CASE("clearance margin absorbs arc-approximation error", "[verify]") {
+    BoardSpec s = two_resistors();
+    s.nets = {{"A", {"R1-2", "R2-1"}}, {"B", {"R1-1", "R2-2"}}};
+    Board b = read_dsn(make_dsn(s));
+    // net B track 5 um further than the 200 um clearance from net A's pad R1-2 (r = 800 at x = 7540)
+    RouteResult r;
+    r.nets.resize(b.nets.size());
+    double x = 7540 + 800 + 200 + 125 + 5;
+    r.nets[1].wires.push_back({0, 250, {{x, 3000}, {x, 7000}}});
+    RouterOptions o = opts();
+    o.clearance_margin_um = 0;
+    CHECK(verify_routes(b, r, o).empty());
+    o.clearance_margin_um = 10;  // default: needs 210 um
+    CHECK_FALSE(verify_routes(b, r, o).empty());
+    // and the router keeps the margin
+    RouteResult routed = route_board(b, o);
+    o.clearance_margin_um = 9.999;
+    CHECK(verify_routes(b, routed, o).empty());
+}
+
 TEST_CASE("verifier catches every class of violation", "[verify]") {
     BoardSpec s = two_resistors();
     s.nets = {{"A", {"R1-2", "R2-1"}}, {"B", {"R1-1", "R2-2"}}};

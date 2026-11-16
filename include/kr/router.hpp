@@ -22,6 +22,10 @@ struct RouterOptions {
     double min_clearance_um = 0;      // board-wide minimum clearance floor
     double hole_clearance_um = 250;   // via drill to other-net copper
     double hole_to_hole_um = 250;     // drill to drill (any nets)
+    // Added to every clearance rule (copper, edge, hole). KiCad's DSN export approximates
+    // arcs (e.g. rounded-rectangle pad corners) with chords inside the true outline, by up
+    // to its 5 um arc tolerance, and both DSN and SES round coordinates; this absorbs that.
+    double clearance_margin_um = 10;
     int max_iterations = 40;          // negotiation passes
     int stall_iterations = 0;         // stop negotiating after this many passes without fewer conflicts (0 = never)
     double via_cost = 0;              // 0 = automatic (in grid steps)

@@ -33,6 +33,10 @@ std::string describe(const Board& b, const std::string& what, int na, int nb) {
 }  // namespace
 
 std::vector<Violation> verify_routes(const Board& b, const RouteResult& r, const RouterOptions& opt) {
+    return detail::verify_routes_raw(b, r, detail::with_margin(opt));
+}
+
+std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResult& r, const RouterOptions& opt) {
     constexpr double kTol = 1e-3;  // 1 nm
     std::vector<Violation> out;
     std::vector<RItem> items;

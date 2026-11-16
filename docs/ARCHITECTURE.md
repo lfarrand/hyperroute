@@ -30,6 +30,10 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 - A via's span is the min/max layer of its circle shapes. Only full-span (through) vias are
   used in v0.1. The drill is parsed from KiCad's name `Via[a-b]_<dia>:<drill>_um`.
 - Typed clearances (`(clearance 50 (type smd_smd))`) apply between pads only and are ignored.
+- Arcs (rounded-rectangle corners, ovals drawn as polygons) are exported as chords inside the
+  true outline, so pads can be up to KiCad's 5 µm arc tolerance larger than the DSN says. A
+  10 µm safety margin (`--clearance-margin-um`) is added to every clearance rule to cover this
+  and coordinate rounding. Without it, one track on the `video` demo landed 0.8 µm short.
 
 ## Router
 
