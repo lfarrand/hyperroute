@@ -110,6 +110,8 @@ public:
         RouteResult res;
         res.nets.resize(b_.nets.size());
         plan_nets();
+        res.nets_skipped = skipped_;
+        if (skipped_ > 0) note(res, std::to_string(skipped_) + " nets skipped as requested (left to copper pours)");
         choose_grid(res);
         if (nl_ == 0 || nx_ == 0) return res;
         build_static();
@@ -224,6 +226,7 @@ private:
     std::vector<Ctx> ctx_;
     bool hard_ = false;
     int threads_ = 1;
+    int skipped_ = 0;
     std::chrono::steady_clock::time_point deadline_;
     bool has_deadline_ = false;
 
@@ -254,6 +257,10 @@ private:
             const Net& n = b_.nets[i];
             NetPlan& p = plans_[i];
             p.routable = n.pads.size() >= 2;
+            if (p.routable && std::find(opt_.skip_nets.begin(), opt_.skip_nets.end(), n.name) != opt_.skip_nets.end()) {
+                p.routable = false;
+                ++skipped_;
+            }
             p.w = n.width > 0 ? n.width : b_.default_width;
             p.c = detail::net_clearance(b_, static_cast<int>(i), opt_);
             p.via = n.via;

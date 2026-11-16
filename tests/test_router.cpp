@@ -132,6 +132,22 @@ TEST_CASE("router: wide nets neck down to reach fine-pitch pads", "[router]") {
     CHECK(verify_routes(b, r, opts()).empty());
 }
 
+TEST_CASE("router: skipped nets are not routed but still block others", "[router]") {
+    BoardSpec s;
+    s.comps = {{"TP1", "G1", 3000, 5000}, {"TP1", "G2", 17000, 5000}, {"TP1", "A1", 10000, 1500}, {"TP1", "A2", 10000, 8500}};
+    s.nets = {{"GND", {"G1-1", "G2-1"}}, {"A", {"A1-1", "A2-1"}}};
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.skip_nets = {"GND", "NOT-A-NET"};
+    RouteResult r = route_board(b, o);
+    CHECK(r.nets_skipped == 1);
+    CHECK(r.nets_to_route == 1);
+    CHECK(r.nets[0].wires.empty());
+    CHECK(r.nets[0].connections == 0);
+    CHECK(r.nets[1].complete());
+    CHECK(verify_routes(b, r, o).empty());
+}
+
 TEST_CASE("router: multi-pin net builds a tree", "[router]") {
     BoardSpec s;
     s.comps = {{"TP1", "T1", 3000, 3000}, {"TP1", "T2", 17000, 3000}, {"TP1", "T3", 3000, 7000}, {"TP1", "T4", 17000, 7000},

@@ -29,6 +29,9 @@ struct RouterOptions {
     // Neck-down: a wide net that can only reach a pad at the narrowest class width is routed
     // at that width within this distance of the pad (0 = disabled).
     double neckdown_um = 1000;
+    // Nets not to route at all (e.g. ones a copper pour will connect). Their pads still
+    // block other nets.
+    std::vector<std::string> skip_nets;
     int max_iterations = 40;          // negotiation passes
     int stall_iterations = 0;         // stop negotiating after this many passes without fewer conflicts (0 = never)
     double via_cost = 0;              // 0 = automatic (in grid steps)
@@ -82,6 +85,7 @@ struct RouteResult {
     int connections = 0;
     int connections_routed = 0;
     int nets_dropped_by_verifier = 0;
+    int nets_skipped = 0;
     double seconds = 0;
     std::vector<std::string> notes;
 };

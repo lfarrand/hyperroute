@@ -8,8 +8,10 @@ Sub-commands
   import  BOARD SES OUT       import a Specctra session into BOARD and save as OUT
   drc     BOARD [REPORT]      run kicad-cli DRC, print a JSON summary
   pads    BOARD               dump pad centres (nm, DSN axis convention) as JSON - ground truth for tests
-  run     BOARD OUTDIR ROUTER [router args...]
-                              prepare -> route -> import -> DRC, prints one JSON summary line
+  run     BOARD OUTDIR ROUTER [--keep-pours] [router args...]
+                              prepare -> route -> import -> DRC, prints one JSON summary line.
+                              --keep-pours keeps copper pours, leaves their nets to them
+                              (--skip-net) and refills zones before DRC.
 
 Never modifies BOARD: every output goes to OUTDIR / OUT.
 """
@@ -53,19 +55,26 @@ def _pcbnew():
     return pcbnew
 
 
-def prepare(board_path, outdir):
+def prepare(board_path, outdir, keep_pours=False):
     pcbnew = _pcbnew()
     os.makedirs(outdir, exist_ok=True)
     name = os.path.splitext(os.path.basename(board_path))[0]
     board = pcbnew.LoadBoard(board_path)
     for item in list(board.GetTracks()):
         board.Delete(item)
+    pour_nets = []
     for zone in list(board.Zones()):
-        # Drop copper pours. Keep rule areas that restrict routing; drop the rest
-        # (e.g. placement areas), because KiCad's DSN export writes every rule area
-        # as a routing keepout regardless of its "do not allow" flags.
-        restricts = zone.GetIsRuleArea() and (zone.GetDoNotAllowTracks() or zone.GetDoNotAllowVias())
-        if not restricts:
+        # Rule areas: keep those that restrict routing and drop the rest (e.g. placement
+        # areas), because KiCad's DSN export writes every rule area as a routing keepout
+        # regardless of its "do not allow" flags. Copper pours: drop them, or with
+        # keep_pours keep them and leave their nets to the pour.
+        if zone.GetIsRuleArea():
+            if not (zone.GetDoNotAllowTracks() or zone.GetDoNotAllowVias()):
+                board.Delete(zone)
+        elif keep_pours and zone.GetNetname():
+            if zone.GetNetname() not in pour_nets:
+                pour_nets.append(zone.GetNetname())
+        else:
             board.Delete(zone)
     add_graphic_keepouts(pcbnew, board)
     stripped = os.path.join(outdir, name + ".kicad_pcb")
@@ -79,6 +88,8 @@ def prepare(board_path, outdir):
         raise SystemExit("ExportSpecctraDSN failed")
     # Bring the project's design rules along so DRC judges with the right settings.
     copy_project_rules(board_path, stripped)
+    if keep_pours:
+        return stripped, dsn, pour_nets
     return stripped, dsn
 
 
@@ -194,12 +205,13 @@ def new_violations(routed, baseline):
     return new
 
 
-def drc(board_path, report=None):
+def drc(board_path, report=None, refill=False):
     report = report or os.path.splitext(board_path)[0] + ".drc.json"
     _remove(report)  # never read a previous run's report
-    proc = subprocess.run(["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
-                           "--output", report, board_path],
-                          check=False, capture_output=True, text=True)
+    cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", "--output", report]
+    if refill:  # pours must be refilled around the new copper before they can be judged
+        cmd.append("--refill-zones")
+    proc = subprocess.run(cmd + [board_path], check=False, capture_output=True, text=True)
     # Violations alone do not make kicad-cli fail (no --exit-code-violations), so any
     # nonzero exit or a missing report is a real failure.
     if proc.returncode != 0 or not os.path.exists(report):
@@ -242,8 +254,12 @@ def router_command(router, dsn, ses, report, rules_args, router_args):
     return "kicad-router", [router, "--input", dsn, "--output", ses, "--report", report] + list(rules_args) + list(router_args)
 
 
-def run(board_path, outdir, router, router_args):
-    stripped, dsn = prepare(board_path, outdir)
+def run(board_path, outdir, router, router_args, keep_pours=False):
+    if keep_pours:
+        stripped, dsn, pour_nets = prepare(board_path, outdir, keep_pours=True)
+    else:
+        stripped, dsn = prepare(board_path, outdir)
+        pour_nets = []
     name = os.path.splitext(os.path.basename(board_path))[0]
     ses = os.path.join(outdir, name + ".ses")
     t0 = time.perf_counter()
@@ -251,19 +267,21 @@ def run(board_path, outdir, router, router_args):
     routed = os.path.join(outdir, name + ".routed.kicad_pcb")
     for stale in (ses, report, routed):  # never score a previous run's artifacts
         _remove(stale)
-    kind, cmd = router_command(router, dsn, ses, report, project_rules(board_path), router_args)
+    skip = [arg for net in pour_nets for arg in ("--skip-net", net)]
+    kind, cmd = router_command(router, dsn, ses, report, project_rules(board_path) + skip, router_args)
     proc = subprocess.run(cmd, capture_output=True, text=True)
     elapsed = time.perf_counter() - t0
     result = {"board": name, "router_kind": kind, "router_exit": proc.returncode, "route_seconds": round(elapsed, 3),
               "router_stderr": proc.stderr[-2000:]}
-    baseline = drc(stripped, os.path.join(outdir, name + ".unrouted.drc.json"))
+    baseline = drc(stripped, os.path.join(outdir, name + ".unrouted.drc.json"), refill=keep_pours)
     result["unrouted_baseline"] = baseline
     ok_codes = (0, 2) if kind == "kicad-router" else (0,)  # kicad-router: 2 = partial result
     if proc.returncode not in ok_codes or not os.path.exists(ses):
         result["error"] = f"router exited with {proc.returncode}"
         return result
     import_ses(stripped, ses, routed)
-    result["drc"] = drc(routed)
+    result["drc"] = drc(routed, refill=keep_pours)
+    result["pour_nets"] = pour_nets
     result["new_violations"] = new_violations(result["drc"], baseline)
     if kind == "kicad-router":
         with open(report) as f:
@@ -290,7 +308,10 @@ def main(argv):
     elif cmd == "pads" and len(argv) == 3:
         print(json.dumps(pads(argv[2])))
     elif cmd == "run" and len(argv) >= 5:
-        print(json.dumps(run(argv[2], argv[3], argv[4], argv[5:])))
+        extra = argv[5:]
+        keep = "--keep-pours" in extra
+        extra = [a for a in extra if a != "--keep-pours"]
+        print(json.dumps(run(argv[2], argv[3], argv[4], extra, keep_pours=keep)))
     else:
         print(__doc__)
         return 2

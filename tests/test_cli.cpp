@@ -64,6 +64,7 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
         CHECK(cli({opt, "-1"}).code == kExitUsage);
     CHECK(cli({"--max-iterations", "0"}).code == kExitUsage);
     CHECK(cli({"--threads", "0"}).code == kExitUsage);
+    CHECK(cli({"--skip-net"}).code == kExitUsage);
     for (const char* bad : {"nan", "inf", "-inf", "1e20"}) {
         CHECK(cli({"--max-iterations", bad}).code == kExitUsage);
         CHECK(cli({"--grid-um", bad}).code == kExitUsage);
@@ -168,6 +169,10 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     std::string report = read_file(rep);
     CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 1"));
     CHECK_THAT(report, ContainsSubstring("\"unrouted_nets\": []"));
+    // skipping the only net leaves nothing to route
+    Run sk = cli({"--input", dsn, "--output", out, "--skip-net", "A", "--report", rep});
+    CHECK(sk.code == kExitOk);
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"nets_skipped\": 1"));
 }
 
 TEST_CASE("cli: partial results exit with code 2 and list unrouted nets", "[cli]") {

@@ -66,6 +66,8 @@ def main():
     ap.add_argument("--json")
     ap.add_argument("--demos", action="store_true")
     ap.add_argument("--timeout", type=int, default=1800)
+    ap.add_argument("--keep-pours", action="store_true",
+                    help="keep copper pours and leave their nets to them (zones refilled before DRC)")
     ap.add_argument("boards", nargs="*")
     argv = sys.argv[1:]
     router_args = []
@@ -83,6 +85,8 @@ def main():
             label = os.path.splitext(os.path.basename(router))[0]
             outdir = os.path.join(args.out, label) if len(args.router) > 1 else args.out
             extra = args.router_args if not router.lower().endswith(".jar") else []
+            if args.keep_pours:
+                extra = ["--keep-pours"] + extra
             cmd = [sys.executable, os.path.join(HERE, "kicad_roundtrip.py"), "run", board, outdir, router] + extra
             code, out, err = run_tree(cmd, args.timeout)
             if code is None:

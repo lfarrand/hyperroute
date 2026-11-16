@@ -8,8 +8,8 @@
 
 ## Next: quality
 1. ~~Neck-down at pads~~ (done: `--neckdown-um`).
-2. **Planes and pours**: let nets that a pour will connect (GND/power) skip routing or route
-   only stubs, then refill zones in the harness.
+2. ~~Planes and pours~~ (first step done: `--skip-net`, and `--keep-pours` in the harness).
+   Next: drop a via or a short stub to the pour for pads it doesn't reach.
 3. Per-connection rip-up instead of whole nets in the endgame.
 4. ~~Wire keepouts that still allow vias~~ (done). KiCad's DSN export still writes every rule
    area as a full `keepout`; teaching the harness to emit `wire_keepout`/`via_keepout` from

@@ -44,6 +44,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--hole-to-hole-um N` | 250 | Drill to drill. |
 | `--clearance-margin-um N` | 10 | Safety margin added to every clearance rule. KiCad's DSN export approximates arcs (rounded-rectangle pad corners, for example) with chords that sit inside the true outline, by up to its 5 µm tolerance. |
 | `--neckdown-um N` | 1000 | A wide net that can only reach a pad at the narrowest class width is routed at that width within N µm of the pad (0 = off). |
+| `--skip-net NAME` | | Don't route this net (repeatable), e.g. GND when a copper pour connects it. Its pads still block other nets. |
 | `--max-iterations N` | 40 | Negotiation passes. |
 | `--stall-iterations N` | 0 | Stop after N passes without fewer conflicts (0 = never). |
 | `--via-cost N` | auto | Via cost in grid steps. |
@@ -66,7 +67,10 @@ handles them for you (it is also the benchmark harness):
   drops rule areas that don't forbid tracks or vias.
 - **Edge, hole and minimum clearances** live in the `.kicad_pro`; the harness passes them as
   options.
-- **Copper pours** are removed before routing. Power nets are routed as tracks for now.
+- **Copper pours** are removed before routing by default, and their nets are routed as tracks.
+  With `--keep-pours` the harness keeps them instead, passes their nets to the router as
+  `--skip-net`, and refills zones before DRC. Pads a pour doesn't reach stay unconnected for
+  now; on pic_programmer that's 2 GND pads.
 
 ```bash
 python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/kicad-router
