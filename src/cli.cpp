@@ -38,6 +38,7 @@ Options:
   --stall-iterations N   stop after N passes without progress (default 0 = never)
   --via-cost N           via cost in grid steps (default: automatic)
   --time-limit-s N       stop negotiating after N seconds (default: unlimited)
+  --threads N            worker threads (default: all cores; output is the same for any N)
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -173,6 +174,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--via-cost") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.via_cost = v;
+        } else if (a == "--threads") {
+            if (!need(v, 1, 1024)) return kExitUsage;
+            opt.threads = static_cast<int>(v);
         } else if (a == "--time-limit-s") {
             if (!need(v, 0, kMaxSeconds)) return kExitUsage;
             opt.time_limit_s = v;

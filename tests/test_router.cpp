@@ -129,6 +129,49 @@ TEST_CASE("router: impossible crossings on one layer are resolved by the endgame
     }
 }
 
+TEST_CASE("router: output does not depend on the thread count", "[router]") {
+    BoardSpec s;
+    // a grid of independent short nets plus a few long ones, so batches really run in parallel
+    int k = 0;
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 4; ++col) {
+            std::string a = "A" + std::to_string(k), b = "B" + std::to_string(k);
+            s.comps.push_back({"TP1", a, 1500.0 + col * 4500, 1500.0 + row * 3000});
+            s.comps.push_back({"TP1", b, 3500.0 + col * 4500, 2500.0 + row * 3000});
+            s.nets.push_back({"N" + std::to_string(k), {a + "-1", b + "-1"}});
+            ++k;
+        }
+    s.nets.push_back({"LONG", {"A0-1", "B11-1"}});
+    Board b = read_dsn(make_dsn(s));
+    auto run = [&](int threads, int batch) {
+        RouterOptions o = opts();
+        o.threads = threads;
+        o.batch_size = batch;
+        return route_board(b, o);
+    };
+    auto same = [](const RouteResult& x, const RouteResult& y) {
+        if (x.connections_routed != y.connections_routed) return false;
+        for (std::size_t i = 0; i < x.nets.size(); ++i) {
+            if (x.nets[i].wires.size() != y.nets[i].wires.size() || x.nets[i].vias.size() != y.nets[i].vias.size()) return false;
+            for (std::size_t w = 0; w < x.nets[i].wires.size(); ++w) {
+                const auto& p = x.nets[i].wires[w].pts;
+                const auto& q = y.nets[i].wires[w].pts;
+                if (p.size() != q.size()) return false;
+                for (std::size_t j = 0; j < p.size(); ++j)
+                    if (p[j].x != q[j].x || p[j].y != q[j].y) return false;
+            }
+        }
+        return true;
+    };
+    RouteResult one = run(1, 32), four = run(4, 32);
+    CHECK(same(one, four));
+    CHECK(verify_routes(b, four, opts()).empty());
+    RouteResult seq = run(4, 1);  // batch of one = strictly sequential
+    CHECK(verify_routes(b, seq, opts()).empty());
+    CHECK(seq.connections_routed >= 11);
+    CHECK(one.connections_routed >= 11);
+}
+
 TEST_CASE("router: unreachable pads are reported, not routed", "[router]") {
     BoardSpec s = two_resistors();
     s.comps.push_back({"TP1", "OFF", 30000, 5000});  // outside the outline

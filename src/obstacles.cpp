@@ -110,8 +110,7 @@ void SpatialIndex::build(const std::vector<Box>& boxes, double bucket) {
         ny_ = std::max(1, static_cast<int>(std::ceil((area_.y1 - area_.y0) / bucket_)) + 1);
     }
     cells_.assign(static_cast<std::size_t>(nx_) * ny_, {});
-    seen_.assign(boxes_.size(), 0);
-    stamp_ = 0;
+    own_ = QueryScratch{};
     for (std::size_t i = 0; i < boxes_.size(); ++i) {
         const Box& b = boxes_[i];
         if (b.empty()) continue;

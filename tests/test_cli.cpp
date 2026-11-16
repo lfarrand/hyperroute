@@ -63,6 +63,7 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
                             "--via-cost", "--time-limit-s", "--stall-iterations"})
         CHECK(cli({opt, "-1"}).code == kExitUsage);
     CHECK(cli({"--max-iterations", "0"}).code == kExitUsage);
+    CHECK(cli({"--threads", "0"}).code == kExitUsage);
     for (const char* bad : {"nan", "inf", "-inf", "1e20"}) {
         CHECK(cli({"--max-iterations", bad}).code == kExitUsage);
         CHECK(cli({"--grid-um", bad}).code == kExitUsage);
@@ -154,8 +155,9 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     std::string out = d.at("board.ses"), rep = d.at("report.json");
     d.file("board.ses", "old content");  // existing output is replaced
     Run r = cli({"--input", dsn, "--output", out, "--report", rep, "-v", "--grid-um", "100", "--edge-clearance-um", "300",
-                 "--min-clearance-um", "150", "--clearance-margin-um", "5", "--hole-clearance-um", "200", "--hole-to-hole-um", "200", "--max-iterations",
-                 "10", "--stall-iterations", "3", "--via-cost", "8", "--time-limit-s", "60"});
+                 "--min-clearance-um", "150", "--clearance-margin-um", "5", "--hole-clearance-um", "200", "--hole-to-hole-um",
+                 "200", "--max-iterations", "10", "--stall-iterations", "3", "--via-cost", "8", "--time-limit-s", "60",
+                 "--threads", "2"});
     INFO(r.err);
     CHECK(r.code == kExitOk);
     CHECK_THAT(r.out, ContainsSubstring("routed 1/1"));

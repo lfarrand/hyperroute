@@ -25,6 +25,8 @@ add_library(kr_core STATIC
   src/cli.cpp
 )
 target_include_directories(kr_core PUBLIC include PRIVATE src)
+find_package(Threads REQUIRED)
+target_link_libraries(kr_core PUBLIC Threads::Threads)
 
 if(MSVC)
   target_compile_options(kr_core PRIVATE /W4 /permissive- /utf-8)

@@ -36,6 +36,9 @@ struct RouterOptions {
     bool reroute_all = false;         // negotiation: reroute every net each pass (classic PathFinder)
     double max_cells = 60e6;          // grid size cap (all layers); grid is coarsened to fit
     double time_limit_s = 0;          // 0 = unlimited (checked between nets)
+    int threads = 0;                  // worker threads; 0 = all hardware threads (results don't depend on it)
+    int batch_size = 32;              // nets routed concurrently per batch (1 = strictly sequential)
+    double max_scratch_mb = 2048;     // memory budget for per-thread search state; caps the thread count
     bool verify = true;               // exact re-check; drop nets that violate (keep on!)
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
