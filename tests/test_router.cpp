@@ -1,0 +1,301 @@
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+
+#include "fixtures.hpp"
+#include "kr/dsn_reader.hpp"
+#include "kr/router.hpp"
+
+using namespace kr;
+using krtest::BoardSpec;
+using krtest::make_dsn;
+
+namespace {
+bool has_note(const RouteResult& r, const std::string& text) {
+    return std::any_of(r.notes.begin(), r.notes.end(), [&](const std::string& n) { return n.find(text) != std::string::npos; });
+}
+RouterOptions opts() {
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    return o;
+}
+// Two THT resistors with a net between facing pins.
+BoardSpec two_resistors() {
+    BoardSpec s;
+    s.comps = {{"THT2", "R1", 5000, 5000}, {"THT2", "R2", 15000, 5000}};
+    s.nets = {{"A", {"R1-2", "R2-1"}}, {"B", {"R1-1"}}};
+    return s;
+}
+}  // namespace
+
+TEST_CASE("router: two-pin net routes cleanly", "[router]") {
+    Board b = read_dsn(make_dsn(two_resistors()));
+    RouteResult r = route_board(b, opts());
+    CHECK(r.nets_to_route == 1);
+    CHECK(r.connections == 1);
+    CHECK(r.connections_routed == 1);
+    CHECK(r.nets_complete == 1);
+    CHECK(r.nets[0].complete());
+    CHECK_FALSE(r.nets[0].wires.empty());
+    CHECK(r.nets[1].connections == 0);  // single-pad net
+    CHECK(r.grid_um > 0);
+    CHECK(verify_routes(b, r, opts()).empty());
+    // route ends land inside the pads
+    const auto& w = r.nets[0].wires.front();
+    CHECK(w.width == 250);
+}
+
+TEST_CASE("router: is deterministic", "[router]") {
+    Board b = read_dsn(make_dsn(two_resistors()));
+    RouteResult r1 = route_board(b, opts()), r2 = route_board(b, opts());
+    REQUIRE(r1.nets[0].wires.size() == r2.nets[0].wires.size());
+    for (std::size_t i = 0; i < r1.nets[0].wires.size(); ++i) {
+        REQUIRE(r1.nets[0].wires[i].pts.size() == r2.nets[0].wires[i].pts.size());
+        for (std::size_t k = 0; k < r1.nets[0].wires[i].pts.size(); ++k)
+            CHECK(r1.nets[0].wires[i].pts[k].x == r2.nets[0].wires[i].pts[k].x);
+    }
+}
+
+TEST_CASE("router: changes layer through vias around a single-layer wall", "[router]") {
+    BoardSpec s;
+    s.comps = {{"SMD1", "U1", 4000, 5000}, {"SMD1", "U2", 16000, 5000}};
+    s.nets = {{"A", {"U1-1", "U2-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  9500 -100 10500 -100 10500 10100 9500 10100))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r = route_board(b, opts());
+    REQUIRE(r.nets[0].complete());
+    CHECK(r.nets[0].vias.size() >= 2);
+    bool on_bottom = std::any_of(r.nets[0].wires.begin(), r.nets[0].wires.end(), [](const RoutedWire& w) { return w.layer == 1; });
+    CHECK(on_bottom);
+    CHECK(verify_routes(b, r, opts()).empty());
+
+    SECTION("without a via the wall cannot be crossed") {
+        s.with_via = false;
+        Board nv = read_dsn(make_dsn(s));
+        RouteResult rn = route_board(nv, opts());
+        CHECK_FALSE(rn.nets[0].complete());
+        CHECK(rn.connections_routed == 0);
+    }
+}
+
+TEST_CASE("router: multi-pin net builds a tree", "[router]") {
+    BoardSpec s;
+    s.comps = {{"TP1", "T1", 3000, 3000}, {"TP1", "T2", 17000, 3000}, {"TP1", "T3", 3000, 7000}, {"TP1", "T4", 17000, 7000},
+               {"TP1", "T5", 10000, 5000}};
+    s.nets = {{"GND", {"T1-1", "T2-1", "T3-1", "T4-1", "T5-1"}}};
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r = route_board(b, opts());
+    CHECK(r.connections == 4);
+    CHECK(r.connections_routed == 4);
+    CHECK(verify_routes(b, r, opts()).empty());
+}
+
+TEST_CASE("router: crossing nets are negotiated onto separate layers", "[router]") {
+    BoardSpec s;
+    s.comps = {{"TP1", "A1", 3000, 3000}, {"TP1", "A2", 17000, 7000}, {"TP1", "B1", 3000, 7000}, {"TP1", "B2", 17000, 3000},
+               {"TP1", "C1", 10000, 1500}, {"TP1", "C2", 10000, 8500}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}, {"C", {"C1-1", "C2-1"}}};
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r = route_board(b, opts());
+    CHECK(r.connections_routed == 3);
+    CHECK(r.iterations >= 1);
+    CHECK(verify_routes(b, r, opts()).empty());
+}
+
+TEST_CASE("router: impossible crossings on one layer are resolved by the endgame", "[router]") {
+    BoardSpec s;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"TP1", "A1", 3000, 3000}, {"TP1", "A2", 17000, 7000}, {"TP1", "B1", 3000, 7000}, {"TP1", "B2", 17000, 3000}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}};
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 20010 -10 20010 2000 -10 2000))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 8000 20010 8000 20010 10010 -10 10010))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.max_iterations = 4;
+    RouteResult r = route_board(b, o);
+    CHECK(r.connections_routed == 1);  // exactly one of the two fits
+    CHECK(has_note(r, "rerouted without sharing"));
+    CHECK(verify_routes(b, r, o).empty());
+
+    SECTION("reroute_all and stall detection take the same path to a clean result") {
+        o.reroute_all = true;
+        o.stall_iterations = 1;
+        RouteResult r2 = route_board(b, o);
+        CHECK(r2.connections_routed == 1);
+        CHECK(verify_routes(b, r2, o).empty());
+    }
+}
+
+TEST_CASE("router: unreachable pads are reported, not routed", "[router]") {
+    BoardSpec s = two_resistors();
+    s.comps.push_back({"TP1", "OFF", 30000, 5000});  // outside the outline
+    s.nets = {{"A", {"R1-2", "R2-1", "OFF-1"}}, {"B", {"R1-1", "R2-2"}}};
+    // box R2-2 in with a keepout ring
+    s.extra_structure = "    (keepout \"\" (circle signal 2400 17540 5000))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r = route_board(b, opts());
+    CHECK(has_note(r, "outside the board outline"));
+    CHECK(has_note(r, "no legal grid terminal"));
+    CHECK(r.nets[0].connections == 2);
+    CHECK(r.nets[0].connections_routed == 1);
+    CHECK(r.nets[1].connections_routed == 0);
+    CHECK(verify_routes(b, r, opts()).empty());
+}
+
+TEST_CASE("router: options are honoured", "[router]") {
+    Board b = read_dsn(make_dsn(two_resistors()));
+    SECTION("explicit grid") {
+        RouterOptions o = opts();
+        o.grid_um = 127;
+        o.via_cost = 3;
+        RouteResult r = route_board(b, o);
+        CHECK(r.grid_um == 127);
+        CHECK(r.nets[0].complete());
+    }
+    SECTION("cell budget coarsens the grid") {
+        RouterOptions o = opts();
+        o.max_cells = 2000;
+        RouteResult r = route_board(b, o);
+        CHECK(has_note(r, "grid coarsened"));
+        CHECK(r.grid_um > 200);
+    }
+    SECTION("time limit stops negotiation") {
+        RouterOptions o = opts();
+        o.time_limit_s = 1e-9;
+        RouteResult r = route_board(b, o);
+        CHECK(has_note(r, "time limit"));
+    }
+    SECTION("verbose logging reaches the sink") {
+        RouterOptions o = opts();
+        std::vector<std::string> lines;
+        o.verbose = true;
+        o.log = [&](const std::string& l) { lines.push_back(l); };
+        route_board(b, o);
+        CHECK_FALSE(lines.empty());
+    }
+    SECTION("verifier can be disabled") {
+        RouterOptions o = opts();
+        o.verify = false;
+        CHECK(route_board(b, o).nets[0].complete());
+    }
+}
+
+TEST_CASE("router: wide-track classes and existing copper", "[router]") {
+    BoardSpec s = two_resistors();
+    s.comps.push_back({"TP1", "T1", 10000, 8000});
+    s.comps.push_back({"TP1", "T2", 10000, 2000});
+    s.nets = {{"PWR", {"R1-2", "R2-1"}}, {"SIG", {"T1-1", "T2-1"}}};
+    s.classes = "    (class power PWR (rule (width 600) (clearance 300)))\n";
+    s.wiring = "    (wire (path B.Cu 250 4000 7000 16000 7000) (net SIG))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r = route_board(b, opts());
+    CHECK(r.nets[0].complete());
+    CHECK(r.nets[1].complete());
+    for (const auto& w : r.nets[0].wires) CHECK(w.width == 600);
+    CHECK(verify_routes(b, r, opts()).empty());
+}
+
+TEST_CASE("router: degenerate boards", "[router]") {
+    Board empty;
+    RouteResult r = route_board(empty, opts());
+    CHECK(r.connections == 0);
+    CHECK(has_note(r, "no copper layers"));
+
+    Board nopads = read_dsn("(pcb x (structure (layer a)))");
+    RouteResult r2 = route_board(nopads, opts());
+    CHECK(has_note(r2, "nothing to route"));
+
+    // no outline: area comes from the pads
+    Board b = read_dsn(
+        "(pcb x (structure (layer F.Cu) (layer B.Cu) (via V) (rule (width 200) (clearance 200)))"
+        " (placement (component I (place A 0 0) (place B 5000 0)))"
+        " (library (image I (pin P 1 0 0)) (padstack P (shape (circle signal 1000)))"
+        "   (padstack V (shape (circle F.Cu 500)) (shape (circle B.Cu 500))))"
+        " (network (net N (pins A-1 B-1))))");
+    RouteResult r3 = route_board(b, opts());
+    CHECK(r3.nets[0].complete());
+    CHECK(verify_routes(b, r3, opts()).empty());
+}
+
+TEST_CASE("verifier catches every class of violation", "[verify]") {
+    BoardSpec s = two_resistors();
+    s.nets = {{"A", {"R1-2", "R2-1"}}, {"B", {"R1-1", "R2-2"}}};
+    s.extra_structure =
+        "    (keepout \"\" (rect F.Cu 9000 8000 11000 9000))\n"
+        "    (via_keepout \"\" (rect signal 9000 1000 11000 2000))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    auto check = [&](RouteResult r, const std::string& what) {
+        auto v = verify_routes(b, r, o);
+        bool found = std::any_of(v.begin(), v.end(), [&](const Violation& x) { return x.what.find(what) != std::string::npos; });
+        INFO("expected: " << what << ", got " << v.size() << " violations" << (v.empty() ? "" : ": " + v.front().what));
+        CHECK(found);
+    };
+    auto result = [&]() {
+        RouteResult r;
+        r.nets.resize(b.nets.size());
+        return r;
+    };
+    int via = b.nets[0].via;
+    RouteResult r = result();
+    CHECK(verify_routes(b, r, o).empty());
+
+    r = result();  // net A track through net B's pad R1-1 at (2460,5000)
+    r.nets[0].wires.push_back({0, 250, {{2460, 3000}, {2460, 7000}}});
+    check(r, "clearance");
+
+    r = result();  // two nets' tracks crossing
+    r.nets[0].wires.push_back({0, 250, {{6000, 3000}, {6000, 7000}}});
+    r.nets[1].wires.push_back({0, 250, {{5000, 6000}, {7000, 6000}}});
+    check(r, "clearance");
+
+    r = result();
+    r.nets[0].wires.push_back({0, 250, {{19000, 5000}, {21000, 5000}}});
+    check(r, "outside board outline");
+
+    r = result();  // edge clearance
+    r.nets[0].wires.push_back({0, 250, {{3000, 100}, {8000, 100}}});
+    check(r, "clearance");
+
+    r = result();  // keepout
+    r.nets[0].wires.push_back({0, 250, {{8000, 8500}, {12000, 8500}}});
+    check(r, "clearance");
+
+    r = result();  // via keepout
+    r.nets[0].vias.push_back({via, {10000, 1500}});
+    check(r, "clearance");
+
+    r = result();  // via through own through-hole pad
+    r.nets[0].vias.push_back({via, {7540, 5000}});
+    check(r, "via drilled into a through-hole pad");
+
+    r = result();  // same-net vias overlapping
+    r.nets[0].vias.push_back({via, {10000, 5000}});
+    r.nets[0].vias.push_back({via, {10000, 5400}});
+    check(r, "via holes too close");
+
+    r = result();
+    o.hole_to_hole_um = 0;
+    r.nets[0].vias.push_back({via, {10000, 5000}});
+    r.nets[0].vias.push_back({via, {10000, 5400}});
+    check(r, "overlapping vias");
+    o.hole_to_hole_um = 250;
+
+    r = result();  // hole clearance stricter than copper clearance
+    o.hole_clearance_um = 2000;
+    r.nets[0].vias.push_back({via, {10000, 5000}});
+    r.nets[1].wires.push_back({0, 250, {{11500, 3000}, {11500, 7000}}});
+    check(r, "via hole too close to copper");
+    r = result();  // ...and against a pad of another net
+    r.nets[1].vias.push_back({via, {6000, 5000}});
+    check(r, "via hole too close to copper");
+    o.hole_clearance_um = 250;
+
+    r = result();  // single-point wire and unknown via padstack are tolerated
+    r.nets[0].wires.push_back({0, 250, {{10000, 5000}}});
+    r.nets[0].vias.push_back({-1, {12000, 8000}});
+    CHECK(verify_routes(b, r, o).empty());
+}

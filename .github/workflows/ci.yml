@@ -1,0 +1,28 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  build-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        shell: bash
+        # warnings are errors on GCC/Clang; MSVC /W4 is advisory until it has been cleaned
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=${{ matrix.os == 'windows-latest' && 'OFF' || 'ON' }}
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install gcovr
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DKR_COVERAGE=ON
+      - run: cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure
+      - run: gcovr -r . --filter src --filter include build --fail-under-line 90

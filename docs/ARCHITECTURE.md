@@ -1,0 +1,85 @@
+# Architecture (v0.1)
+
+```
+DSN text ──► sexpr ──► dsn_reader ──► Board ──► router ──► RouteResult ──► ses_writer ──► .ses
+                                         │          │
+                                         └─► obstacles (static items + spatial index)
+                                                    └─► verify (exact re-check)
+```
+
+| Module | Role |
+|---|---|
+| `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes. Errors carry line numbers. |
+| `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. |
+| `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
+| `obstacles` | Static copper and keepouts as `StaticItem`s, plus a bucketed `SpatialIndex`. Shared by the router and the verifier. |
+| `router` | Grid router: negotiated congestion with A*. |
+| `verify` | Independent exact clearance checker. |
+| `ses_writer` | Session output: via padstacks in `library_out`, wires and vias in `network_out`, existing wiring re-emitted. |
+| `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
+
+## DSN interpretation (observed from KiCad 10 exports)
+
+- Placement: `world = R(rot) · (mirror_x if back) · pin + (x, y)`. Mirroring is applied
+  before rotation, rotation is counter-clockwise, and y points up. This was checked against
+  `pcbnew` pad positions for every pad of four demo boards.
+- Back-side parts reuse front padstacks; the layer index flips `i → N-1-i`.
+- `REF-PIN` references are split at the first `-` that yields a known reference with that pin,
+  because both parts may contain dashes. Duplicate pad numbers appear as `N@1`, `N@2` and share
+  the net.
+- A via's span is the min/max layer of its circle shapes. Only full-span (through) vias are
+  used in v0.1. The drill is parsed from KiCad's name `Via[a-b]_<dia>:<drill>_um`.
+- Typed clearances (`(clearance 50 (type smd_smd))`) apply between pads only and are ignored.
+
+## Router
+
+**Grid.** Pitch `g` defaults to (narrowest track + smallest clearance)/4, capped so the
+smallest pad contains cell centres. It is then snapped to a divisor of 1.27 mm or 1 mm, with
+an origin offset that puts the most pad centres on grid points. That way the channel between
+2.54 mm pins lands on a grid line. Nodes are `(layer, x, y)`; moves are 8 octilinear
+neighbours plus a through via to any other layer.
+
+**Clearance model.** Every rule is enforced with no reliance on DRC afterwards:
+
+- *Static obstacles* (pads, keepouts, existing copper, board edge) are stamped per layer at
+  the exact required radius. Cells are marked free, owned by one net (its own pads), or
+  blocked. Cells within a √2·g/2 margin of an obstacle are flagged *near*; any grid edge
+  touching a near cell is checked exactly against the obstacles (cached per edge). Pad
+  terminals are cells whose centre lies inside the pad and clears foreign copper exactly;
+  moves to or from a terminal are checked exactly.
+- *Routed tracks and vias* are stamped into an occupancy count at the exact separation
+  radius, deduplicated per net. Two segments are closest at an endpoint of one of them, so
+  checking every net's vertices against every other net's stamps is complete. A second count
+  with a grid margin gives a one-sided test that is safe on its own; it is used when routing
+  without sharing.
+- Nets in wider or higher-clearance classes check a disk of cells instead of a single cell.
+- Vias also respect hole clearance, hole-to-hole spacing between the same net's vias, and a
+  ban on drilling through multi-layer pads.
+
+**Search.** A* with an octile heuristic, a bend penalty (45° < 90° < 135°) and a via cost. Each
+pad joins the net's growing tree in Prim order. The search runs pad→tree when the tree's box
+is a useful heuristic, otherwise tree→pad from the nearby part of the tree, so big nets such
+as GND don't degrade to Dijkstra. Searches start in a window around the endpoints and widen
+to the whole board on failure. A pad that fails while sharing is allowed is boxed in by static
+obstacles and is not retried every pass.
+
+**Negotiation (PathFinder).** Pass 1 routes every net with sharing allowed. Later passes rip up
+and reroute only the nets in conflict, with present-congestion cost growing ×1.7 per pass and
+history cost accumulating where conflicts persist.
+
+**Endgame.** Any conflicts left are settled one net at a time: the cheapest conflicting net is
+rerouted with no sharing, keeping whatever connections still fit. Conflicts only ever decrease.
+Incomplete nets then get one more no-sharing attempt.
+
+**Safety net.** `verify_routes` re-checks the result with exact geometry (tracks, vias, holes,
+pads, keepouts, edge). Any net it flags is removed and reported as unrouted. It has not fired
+on the demo boards.
+
+## Known limitations (v0.1)
+
+- Through vias only; no blind, buried or micro vias.
+- One track width per net. Wide power nets cannot neck down onto fine-pitch pads, which are
+  then reported as having no legal terminal.
+- No copper pours or planes: power nets are routed as tracks.
+- No differential pairs, length matching or curved traces.
+- Single-threaded CPU. About 1 M A* expansions per second; large 4-layer boards take minutes.

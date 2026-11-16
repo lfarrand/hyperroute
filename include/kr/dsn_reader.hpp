@@ -1,0 +1,21 @@
+#pragma once
+#include <string>
+#include <string_view>
+
+#include "kr/board.hpp"
+
+namespace kr {
+
+// Build a Board from DSN text. Throws ParseError on syntax or structural errors.
+// Recoverable oddities (unknown shapes, unresolved pins, partial-span vias...) are
+// recorded in Board::warnings.
+Board read_dsn(std::string_view text);
+
+// Drill diameter (um) encoded in a KiCad via padstack name such as
+// "Via[0-1]_600:300_um"; 0 if the name does not follow that pattern.
+double via_drill_from_name(const std::string& name);
+
+// Read a whole file into a string. Throws std::runtime_error on I/O failure.
+std::string read_file(const std::string& path);
+
+}  // namespace kr

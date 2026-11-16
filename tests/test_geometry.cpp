@@ -1,0 +1,111 @@
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include "kr/geometry.hpp"
+
+using namespace kr;
+using Catch::Approx;
+
+TEST_CASE("rotate is exact for right angles and correct otherwise", "[geometry]") {
+    Vec2 p{2, 1};
+    CHECK(rotate(p, 0).x == 2);
+    CHECK(rotate(p, 90).x == -1);
+    CHECK(rotate(p, 90).y == 2);
+    CHECK(rotate(p, 180).x == -2);
+    CHECK(rotate(p, 270).y == -2);
+    CHECK(rotate(p, -90).x == 1);
+    CHECK(rotate(p, 450).x == -1);
+    Vec2 r = rotate({1, 0}, 45);
+    CHECK(r.x == Approx(std::sqrt(0.5)));
+    CHECK(r.y == Approx(std::sqrt(0.5)));
+}
+
+TEST_CASE("Transform mirrors before rotating and translating", "[geometry]") {
+    Transform t;
+    t.offset = {10, 20};
+    t.rot_deg = 90;
+    t.mirror_x = true;
+    Vec2 p = t.apply(Vec2{1, 0});  // mirror -> (-1,0); rot90 -> (0,-1); +offset
+    CHECK(p.x == Approx(10));
+    CHECK(p.y == Approx(19));
+    Shape s = t.apply(Shape::rect(0, 0, 2, 1));
+    REQUIRE(s.pts.size() == 4);
+    Box b = s.bbox();
+    CHECK(b.x0 == Approx(9));
+    CHECK(b.x1 == Approx(10));
+    CHECK(b.y0 == Approx(18));
+    CHECK(b.y1 == Approx(20));
+}
+
+TEST_CASE("box operations", "[geometry]") {
+    Box b;
+    CHECK(b.empty());
+    b.add(Vec2{1, 2});
+    b.add(Vec2{3, -1});
+    CHECK_FALSE(b.empty());
+    CHECK(b.contains({2, 0}));
+    CHECK_FALSE(b.contains({4, 0}));
+    Box c = b.inflated(1);
+    CHECK(c.x0 == 0);
+    Box d;
+    d.add(Box{});  // adding an empty box is a no-op
+    CHECK(d.empty());
+    d.add(c);
+    CHECK(d.x1 == 4);
+}
+
+TEST_CASE("point and segment distances", "[geometry]") {
+    CHECK(dist_point_segment({0, 1}, {-1, 0}, {1, 0}) == Approx(1));
+    CHECK(dist_point_segment({3, 0}, {-1, 0}, {1, 0}) == Approx(2));
+    CHECK(dist_point_segment({3, 4}, {0, 0}, {0, 0}) == Approx(5));
+    CHECK(segments_intersect({0, 0}, {2, 2}, {0, 2}, {2, 0}));
+    CHECK(segments_intersect({0, 0}, {2, 0}, {1, 0}, {3, 0}));   // collinear overlap
+    CHECK(segments_intersect({0, 0}, {1, 0}, {1, 0}, {1, 1}));   // touching end
+    CHECK(segments_intersect({0, 0}, {2, 0}, {1, -1}, {1, 0}));  // T touch
+    CHECK(segments_intersect({1, 0}, {1, 1}, {0, 0}, {2, 0}));   // T touch, other order
+    CHECK(segments_intersect({0, 0}, {2, 0}, {2, 0}, {2, 3}));
+    CHECK_FALSE(segments_intersect({0, 0}, {1, 0}, {0, 1}, {1, 1}));
+    CHECK(dist_segment_segment({0, 0}, {1, 0}, {0, 2}, {1, 2}) == Approx(2));
+    CHECK(dist_segment_segment({0, 0}, {2, 2}, {0, 2}, {2, 0}) == 0);
+}
+
+TEST_CASE("polygon containment", "[geometry]") {
+    std::vector<Vec2> sq{{0, 0}, {2, 0}, {2, 2}, {0, 2}};
+    CHECK(point_in_polygon({1, 1}, sq));
+    CHECK_FALSE(point_in_polygon({3, 1}, sq));
+    CHECK(dist_point_polyline_closed({1, 3}, sq) == Approx(1));
+}
+
+TEST_CASE("shape distances for every shape kind", "[geometry]") {
+    Shape c = Shape::circle({0, 0}, 1);
+    Shape k = Shape::capsule({0, 0}, {4, 0}, 1);
+    Shape r = Shape::rect(0, 0, 2, 2);
+    CHECK(dist_point_shape({3, 0}, c) == Approx(2));
+    CHECK(dist_point_shape({0.5, 0}, c) == 0);
+    CHECK(point_in_shape({2, 0.5}, k));
+    CHECK(dist_point_shape({2, 3}, k) == Approx(2));
+    CHECK(dist_point_shape({1, 1}, r) == 0);
+    CHECK(dist_point_shape({1, 4}, r) == Approx(2));
+    Shape line = Shape::polygon({{0, 0}, {1, 0}});  // degenerate polygon
+    CHECK(dist_point_shape({0.5, 1}, line) == Approx(1));
+    Shape empty = Shape::polygon({});
+    CHECK(dist_point_shape({0, 0}, empty) > 1e299);
+    CHECK(dist_segment_shape({0, 0}, {1, 1}, empty) > 1e299);
+
+    CHECK(dist_segment_shape({-5, 3}, {5, 3}, c) == Approx(2));
+    CHECK(dist_segment_shape({-5, 3}, {5, 3}, k) == Approx(2));
+    CHECK(dist_segment_shape({1, 1}, {1, 1.5}, r) == 0);            // endpoint inside
+    CHECK(dist_segment_shape({-1, 1}, {3, 1}, r) == 0);             // crossing
+    CHECK(dist_segment_shape({-1, 5}, {3, 5}, r) == Approx(3));
+
+    CHECK(dist_shape_shape(c, Shape::circle({5, 0}, 1)) == Approx(3));
+    CHECK(dist_shape_shape(k, Shape::circle({2, 4}, 1)) == Approx(2));
+    CHECK(dist_shape_shape(r, Shape::rect(5, 0, 6, 1)) == Approx(3));
+    CHECK(dist_shape_shape(r, Shape::rect(1, 1, 3, 3)) == 0);
+    CHECK(dist_shape_shape(r, c) == 0);
+    CHECK(dist_shape_shape(r, Shape::circle({5, 1}, 1)) == Approx(2));
+    CHECK(dist_shape_shape(empty, r) > 1e299);
+    CHECK(c.bbox().x0 == -1);
+    CHECK(k.bbox().x1 == 5);
+    CHECK(Shape::rect(2, 2, 0, 0).bbox().x0 == 0);  // normalised corners
+}

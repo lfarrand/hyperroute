@@ -1,0 +1,96 @@
+# ultrafast-kicad-autorouter
+
+A fast external autorouter for KiCad, built to make PCB iteration quicker. It reads the
+Specctra **DSN** file that KiCad exports and writes a Specctra **session (.ses)** that KiCad
+imports, the same round trip Freerouting uses.
+
+**Status: v0.1, a CPU router.** Every route it emits has passed KiCad's own DRC with no new
+violations on the KiCad demo boards it has been tested on (see [docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
+On dense boards it can leave some connections unrouted; it reports which ones rather than
+emitting copper that breaks the rules. The GPU work described in the research archive comes
+after this CPU baseline is fast and complete enough to measure against
+([docs/ROADMAP.md](docs/ROADMAP.md)).
+
+## Build
+
+Needs CMake 3.20+ and a C++20 compiler (GCC 11+, Clang 14+, MSVC 2022). Tests use Catch2,
+fetched automatically if it isn't installed.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+```
+
+The binary is `build/kicad-router` (`build\Release\kicad-router.exe` with Visual Studio).
+
+## Use with KiCad
+
+1. In the PCB editor: **File > Export > Specctra DSN...** → `board.dsn`
+2. `kicad-router --input board.dsn --output board.ses`
+3. **File > Import > Specctra Session...** → `board.ses`, then run DRC.
+
+The input is never modified, and `--output` must be a `.ses` file. The session is written to a
+temporary file and renamed into place only when complete.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--grid-um N` | auto | Routing grid pitch. Auto picks about a quarter of track+clearance, aligned to inch/mm placement grids. |
+| `--edge-clearance-um N` | 500 | Copper to board edge (KiCad keeps this in the project, not the DSN). |
+| `--min-clearance-um N` | 0 | Board-wide minimum clearance floor. |
+| `--hole-clearance-um N` | 250 | Via drill to other-net copper. |
+| `--hole-to-hole-um N` | 250 | Drill to drill. |
+| `--max-iterations N` | 40 | Negotiation passes. |
+| `--stall-iterations N` | 0 | Stop after N passes without fewer conflicts (0 = never). |
+| `--via-cost N` | auto | Via cost in grid steps. |
+| `--time-limit-s N` | none | Stop negotiating after N seconds. |
+| `--report FILE` | | JSON summary (counts, unrouted nets, notes). |
+| `-v` | | Progress and warnings on stderr. |
+
+Exit codes: `0` everything routed, `2` session written but some connections unrouted,
+`1` error (nothing written), `64` bad command line.
+
+### Things KiCad leaves out of the DSN
+
+KiCad's DSN export omits a few things the router needs to respect. `tools/kicad_roundtrip.py`
+handles them for you (it is also the benchmark harness):
+
+- **Copper text/graphics and solder-mask openings** are not exported. The harness turns them
+  into temporary keepouts before export and removes them after import.
+- **Every rule area is exported as a routing keepout**, even placement-only areas. The harness
+  drops rule areas that don't forbid tracks or vias.
+- **Edge, hole and minimum clearances** live in the `.kicad_pro`; the harness passes them as
+  options.
+- **Copper pours** are removed before routing. Power nets are routed as tracks for now.
+
+```bash
+python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/kicad-router
+```
+
+This writes a routed copy (`out/my_board.routed.kicad_pcb`) and KiCad DRC reports without
+touching the original board. It needs KiCad's Python module (`pcbnew`) and `kicad-cli`.
+
+## Benchmarks
+
+```bash
+python3 tools/bench.py --router build/kicad-router --demos -- --time-limit-s 600
+```
+
+Routes KiCad's bundled demo boards and scores each with `kicad-cli pcb drc`, relative to the
+unrouted board. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the latest results.
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `include/kr/`, `src/` | Router library and CLI ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
+| `tests/` | Catch2 unit tests (synthetic boards; about 95% line coverage) |
+| `tools/` | KiCad round-trip harness and benchmark runner |
+| `docs/` | Architecture, roadmap, benchmark results |
+| `docs/research/` | Archived Grok handover and Specctra notes (reference only, not built) |
+
+## Licence
+
+Not chosen yet. The Specctra notes in `docs/research/` contain reconstructed KiCad source
+(GPL-3.0). The router implements the observed file format independently, so either a GPL or
+a permissive licence remains possible.

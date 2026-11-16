@@ -1,0 +1,85 @@
+#pragma once
+// CPU grid router: octilinear multi-layer A* with negotiated congestion
+// (PathFinder-style rip-up and reroute) and through vias.
+//
+// Output is DRC-clean by construction: clearances are enforced with conservative
+// grid stamps, terminal moves are checked with exact geometry, and the final result
+// is re-checked by an exact verifier; any net that still violates is removed and
+// reported as unrouted rather than emitted.
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "kr/board.hpp"
+
+namespace kr {
+
+struct RouterOptions {
+    double grid_um = 0;               // 0 = automatic
+    double edge_clearance_um = 500;   // copper to board edge
+    double min_clearance_um = 0;      // board-wide minimum clearance floor
+    double hole_clearance_um = 250;   // via drill to other-net copper
+    double hole_to_hole_um = 250;     // drill to drill (any nets)
+    int max_iterations = 40;          // negotiation passes
+    int stall_iterations = 0;         // stop negotiating after this many passes without fewer conflicts (0 = never)
+    double via_cost = 0;              // 0 = automatic (in grid steps)
+    double bend_cost = 0.25;          // extra cost per direction change (grid steps)
+    double astar_weight = 1.0;        // heuristic weight (>1 = faster, slightly less optimal)
+    double pres_growth = 1.7;         // negotiation: present-congestion factor growth per pass
+    double hist_increment = 0.5;      // negotiation: history cost added per conflict per pass
+    bool reroute_all = false;         // negotiation: reroute every net each pass (classic PathFinder)
+    double max_cells = 60e6;          // grid size cap (all layers); grid is coarsened to fit
+    double time_limit_s = 0;          // 0 = unlimited (checked between nets)
+    bool verify = true;               // exact re-check; drop nets that violate (keep on!)
+    bool verbose = false;
+    std::function<void(const std::string&)> log;  // optional log sink
+};
+
+struct RoutedWire {
+    int layer = 0;
+    double width = 0;
+    std::vector<Vec2> pts;
+};
+
+struct RoutedVia {
+    int padstack = -1;
+    Vec2 pos;
+};
+
+struct NetRoute {
+    std::vector<RoutedWire> wires;
+    std::vector<RoutedVia> vias;
+    int connections = 0;          // pin-to-tree connections required
+    int connections_routed = 0;
+    bool complete() const { return connections_routed == connections; }
+};
+
+struct Violation {
+    std::string what;
+    int net_a = -1, net_b = -1;
+    Vec2 where;
+};
+
+struct RouteResult {
+    std::vector<NetRoute> nets;   // parallel to Board::nets
+    double grid_um = 0;
+    int grid_nx = 0, grid_ny = 0;
+    int iterations = 0;
+    int nets_to_route = 0;        // nets with 2+ pads
+    int nets_complete = 0;
+    int connections = 0;
+    int connections_routed = 0;
+    int nets_dropped_by_verifier = 0;
+    double seconds = 0;
+    std::vector<std::string> notes;
+};
+
+RouteResult route_board(const Board& board, const RouterOptions& opt);
+
+// Exact clearance check of routed copper against pads, keepouts, the board edge
+// and other nets' routed copper. Pre-existing pad-to-pad issues are not reported.
+std::vector<Violation> verify_routes(const Board& board, const RouteResult& result, const RouterOptions& opt);
+
+}  // namespace kr

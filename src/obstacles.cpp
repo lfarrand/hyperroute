@@ -1,0 +1,116 @@
+#include "obstacles.hpp"
+
+#include <cmath>
+
+namespace kr::detail {
+
+double net_clearance(const Board& b, int net, const RouterOptions& opt) {
+    double c = (net >= 0 && net < static_cast<int>(b.nets.size())) ? b.nets[net].clearance : b.default_clearance;
+    return std::max(c, opt.min_clearance_um);
+}
+
+std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt) {
+    std::vector<StaticItem> items;
+    int nl = static_cast<int>(b.layers.size());
+    for (const auto& pad : b.pads) {
+        std::vector<bool> on(nl, false);
+        for (const auto& c : pad.copper) {
+            if (c.layer == -1)
+                std::fill(on.begin(), on.end(), true);
+            else if (c.layer < nl)
+                on[c.layer] = true;
+        }
+        int count = 0;
+        for (bool v : on) count += v ? 1 : 0;
+        for (const auto& c : pad.copper) {
+            StaticItem it;
+            it.kind = StaticItem::Kind::Pad;
+            it.layer = c.layer;
+            it.net = pad.net;
+            it.clearance = net_clearance(b, pad.net, opt);
+            it.multilayer = count > 1;
+            it.shape = c.shape;
+            items.push_back(std::move(it));
+        }
+    }
+    for (const auto& ko : b.keepouts) {
+        StaticItem it;
+        it.kind = ko.kind == Keepout::Kind::Via ? StaticItem::Kind::ViaKeepout : StaticItem::Kind::Keepout;
+        it.layer = ko.layer;
+        it.net = -1;
+        it.clearance = 0;
+        it.shape = ko.shape;
+        items.push_back(std::move(it));
+    }
+    for (const auto& w : b.fixed_wires) {
+        for (std::size_t i = 0; i < w.pts.size(); ++i) {
+            if (i + 1 == w.pts.size() && w.pts.size() > 1) break;
+            Vec2 a = w.pts[i], c = w.pts.size() > 1 ? w.pts[i + 1] : w.pts[i];
+            StaticItem it;
+            it.kind = StaticItem::Kind::FixedCopper;
+            it.layer = w.layer;
+            it.net = w.net;
+            it.clearance = net_clearance(b, w.net, opt);
+            it.shape = Shape::capsule(a, c, w.width / 2);
+            items.push_back(std::move(it));
+        }
+    }
+    for (const auto& v : b.fixed_vias) {
+        StaticItem it;
+        it.kind = StaticItem::Kind::FixedCopper;
+        it.layer = -1;
+        it.net = v.net;
+        it.clearance = net_clearance(b, v.net, opt);
+        it.multilayer = true;
+        it.shape = Shape::circle(v.pos, b.vias[v.padstack].diameter / 2);
+        items.push_back(std::move(it));
+    }
+    for (const auto& poly : b.boundaries)
+        for (std::size_t i = 0; i < poly.size(); ++i) {
+            StaticItem it;
+            it.kind = StaticItem::Kind::Edge;
+            it.layer = -1;
+            it.net = -1;
+            it.clearance = opt.edge_clearance_um;
+            it.shape = Shape::capsule(poly[i], poly[(i + 1) % poly.size()], 0);
+            items.push_back(std::move(it));
+        }
+    return items;
+}
+
+void SpatialIndex::build(const std::vector<Box>& boxes, double bucket) {
+    boxes_ = boxes;
+    area_ = Box{};
+    for (const auto& b : boxes_) area_.add(b);
+    if (area_.empty()) area_ = Box{0, 0, 1, 1};
+    bucket_ = bucket > 0 ? bucket : 1000;
+    nx_ = std::max(1, static_cast<int>(std::ceil((area_.x1 - area_.x0) / bucket_)) + 1);
+    ny_ = std::max(1, static_cast<int>(std::ceil((area_.y1 - area_.y0) / bucket_)) + 1);
+    // Keep the bucket table bounded for huge sparse layouts.
+    while (static_cast<double>(nx_) * ny_ > 4e6) {
+        bucket_ *= 2;
+        nx_ = std::max(1, static_cast<int>(std::ceil((area_.x1 - area_.x0) / bucket_)) + 1);
+        ny_ = std::max(1, static_cast<int>(std::ceil((area_.y1 - area_.y0) / bucket_)) + 1);
+    }
+    cells_.assign(static_cast<std::size_t>(nx_) * ny_, {});
+    seen_.assign(boxes_.size(), 0);
+    stamp_ = 0;
+    for (std::size_t i = 0; i < boxes_.size(); ++i) {
+        const Box& b = boxes_[i];
+        if (b.empty()) continue;
+        for (int y = cy(b.y0); y <= cy(b.y1); ++y)
+            for (int x = cx(b.x0); x <= cx(b.x1); ++x) cells_[static_cast<std::size_t>(y) * nx_ + x].push_back(static_cast<int>(i));
+    }
+}
+
+int SpatialIndex::cx(double x) const {
+    int v = static_cast<int>(std::floor((x - area_.x0) / bucket_));
+    return std::clamp(v, 0, nx_ - 1);
+}
+
+int SpatialIndex::cy(double y) const {
+    int v = static_cast<int>(std::floor((y - area_.y0) / bucket_));
+    return std::clamp(v, 0, ny_ - 1);
+}
+
+}  // namespace kr::detail
