@@ -31,6 +31,9 @@ private:
     int line_ = 1;
     char quote_ = '"';
     int depth_ = 0;
+    // Real DSN files nest < 20 deep. The reader recurses per level, so keep the cap well
+    // inside a 1 MB default stack (Windows) to reject hostile input instead of crashing.
+    static constexpr int kMaxDepth = 512;
 
     void skip_space() {
         while (pos_ < text_.size() && is_space(text_[pos_])) {
@@ -41,7 +44,7 @@ private:
 
     SNode read_list() {
         // precondition: text_[pos_] == '('
-        if (++depth_ > 10000) throw ParseError("nesting too deep", line_);
+        if (++depth_ > kMaxDepth) throw ParseError("nesting too deep", line_);
         SNode node;
         node.is_list = true;
         node.line = line_;

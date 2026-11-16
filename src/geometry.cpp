@@ -34,20 +34,20 @@ Shape Shape::rect(double x0, double y0, double x1, double y1) {
 }
 
 Box Shape::bbox() const {
-    Box b;
+    Box box;
     switch (kind) {
         case Kind::Circle:
-            b.add(a);
-            return b.inflated(r);
+            box.add(a);
+            return box.inflated(r);
         case Kind::Capsule:
-            b.add(a);
-            b.add(this->b);
-            return b.inflated(r);
+            box.add(a);
+            box.add(b);
+            return box.inflated(r);
         case Kind::Polygon:
-            for (auto p : pts) b.add(p);
-            return b;
+            for (auto p : pts) box.add(p);
+            return box;
     }
-    return b;
+    return box;
 }
 
 Vec2 rotate(Vec2 p, double deg) {

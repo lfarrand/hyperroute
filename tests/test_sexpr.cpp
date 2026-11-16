@@ -53,8 +53,13 @@ TEST_CASE("sexpr reports malformed input with line numbers", "[sexpr]") {
     } catch (const ParseError& e) {
         CHECK(e.line() == 3);
     }
-    std::string deep(10001, '(');
-    deep += std::string(10001, ')');
+    std::string deep(513, '(');
+    deep += std::string(513, ')');
+    CHECK_THROWS_WITH(parse_sexpr(deep), ContainsSubstring("nesting too deep"));
+    std::string ok(512, '(');
+    ok += std::string(512, ')');
+    CHECK_NOTHROW(parse_sexpr(ok));
+    deep = std::string(100000, '(');  // far beyond the cap: must throw, not overflow the stack
     CHECK_THROWS_WITH(parse_sexpr(deep), ContainsSubstring("nesting too deep"));
 }
 
