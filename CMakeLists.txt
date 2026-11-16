@@ -1,0 +1,60 @@
+cmake_minimum_required(VERSION 3.20)
+project(kicad_router VERSION 0.1.0 DESCRIPTION "Fast autorouter for KiCad via Specctra DSN/SES" LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(KR_BUILD_TESTS "Build unit tests (fetches Catch2 if not installed)" ON)
+option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
+option(KR_WERROR "Treat warnings as errors" OFF)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+add_library(kr_core STATIC
+  src/sexpr.cpp
+  src/geometry.cpp
+  src/board.cpp
+  src/dsn_reader.cpp
+  src/obstacles.cpp
+  src/router.cpp
+  src/verify.cpp
+  src/ses_writer.cpp
+  src/cli.cpp
+)
+target_include_directories(kr_core PUBLIC include PRIVATE src)
+
+if(MSVC)
+  target_compile_options(kr_core PRIVATE /W4 /permissive- /utf-8)
+  target_compile_definitions(kr_core PRIVATE _CRT_SECURE_NO_WARNINGS)
+  if(KR_WERROR)
+    target_compile_options(kr_core PRIVATE /WX)
+  endif()
+else()
+  target_compile_options(kr_core PRIVATE -Wall -Wextra -Wpedantic)
+  if(KR_WERROR)
+    target_compile_options(kr_core PRIVATE -Werror)
+  endif()
+endif()
+
+if(KR_COVERAGE AND NOT MSVC)
+  target_compile_options(kr_core PUBLIC --coverage -O0 -g)
+  target_link_options(kr_core PUBLIC --coverage)
+endif()
+
+add_executable(kicad-router src/main.cpp)
+target_link_libraries(kicad-router PRIVATE kr_core)
+install(TARGETS kicad-router RUNTIME DESTINATION bin)
+
+if(KR_BUILD_TESTS)
+  enable_testing()
+  find_package(Catch2 3 QUIET)
+  if(NOT Catch2_FOUND)
+    include(FetchContent)
+    FetchContent_Declare(Catch2 GIT_REPOSITORY https://github.com/catchorg/Catch2.git GIT_TAG v3.7.1 GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(Catch2)
+  endif()
+  add_subdirectory(tests)
+endif()

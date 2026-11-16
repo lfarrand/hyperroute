@@ -1,0 +1,191 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "fixtures.hpp"
+#include "kr/cli.hpp"
+#include "kr/dsn_reader.hpp"
+#include "kr/sexpr.hpp"
+
+using namespace kr;
+using Catch::Matchers::ContainsSubstring;
+namespace fs = std::filesystem;
+
+namespace {
+struct Run {
+    int code;
+    std::string out, err;
+};
+Run cli(std::vector<std::string> args) {
+    std::ostringstream o, e;
+    int c = run_cli(args, o, e);
+    return {c, o.str(), e.str()};
+}
+struct TempDir {
+    fs::path path;
+    TempDir() {
+        path = fs::temp_directory_path() / ("kr_cli_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+        fs::create_directories(path);
+    }
+    ~TempDir() {
+        std::error_code ec;
+        fs::remove_all(path, ec);
+    }
+    std::string file(const std::string& name, const std::string& content) const {
+        auto p = path / name;
+        std::ofstream(p, std::ios::binary) << content;  // binary: no CRLF translation on Windows
+        return p.string();
+    }
+    std::string at(const std::string& name) const { return (path / name).string(); }
+};
+std::string good_dsn() {
+    krtest::BoardSpec s;
+    s.comps = {{"THT2", "R1", 5000, 5000}, {"THT2", "R2", 15000, 5000}};
+    s.nets = {{"A", {"R1-2", "R2-1"}}};
+    return krtest::make_dsn(s);
+}
+}  // namespace
+
+TEST_CASE("cli: help, version and usage errors", "[cli]") {
+    CHECK(cli({"--help"}).code == kExitOk);
+    CHECK_THAT(cli({"-h"}).out, ContainsSubstring("Usage"));
+    CHECK_THAT(cli({"--version"}).out, ContainsSubstring("0.1.0"));
+    CHECK(cli({}).code == kExitUsage);
+    CHECK(cli({"--input"}).code == kExitUsage);
+    CHECK(cli({"--bogus"}).code == kExitUsage);
+    CHECK(cli({"--grid-um", "abc"}).code == kExitUsage);
+    CHECK(cli({"--grid-um"}).code == kExitUsage);
+    for (const char* opt : {"--grid-um", "--edge-clearance-um", "--min-clearance-um", "--hole-clearance-um", "--hole-to-hole-um",
+                            "--via-cost", "--time-limit-s", "--stall-iterations"})
+        CHECK(cli({opt, "-1"}).code == kExitUsage);
+    CHECK(cli({"--max-iterations", "0"}).code == kExitUsage);
+    for (const char* bad : {"nan", "inf", "-inf", "1e20"}) {
+        CHECK(cli({"--max-iterations", bad}).code == kExitUsage);
+        CHECK(cli({"--grid-um", bad}).code == kExitUsage);
+        CHECK(cli({"--time-limit-s", bad}).code == kExitUsage);
+    }
+    CHECK_THAT(cli({"--grid-um", "2e6"}).err, ContainsSubstring("must be between"));
+    CHECK_THAT(cli({"--input", "a.dsn", "--output", "b.kicad_pcb"}).err, ContainsSubstring("must end in .ses"));
+    CHECK_THAT(cli({"--input", "missing.dsn", "--output", "B.SES"}).err, ContainsSubstring("cannot open"));  // case-insensitive
+    CHECK_THAT(cli({"--input", "a.kicad_pcb", "--output", "b.ses"}).err, ContainsSubstring("not the .kicad_pcb"));
+}
+
+TEST_CASE("cli: never overwrites its input", "[cli]") {
+    TempDir d;
+    std::string ses = d.file("board.ses", "(session x)");
+    Run r = cli({"--input", ses, "--output", ses});
+    CHECK(r.code == kExitUsage);
+    CHECK_THAT(r.err, ContainsSubstring("overwrite the input"));
+    std::ifstream in(ses);
+    std::string content((std::istreambuf_iterator<char>(in)), {});
+    CHECK(content == "(session x)");
+}
+
+TEST_CASE("cli: the report may not alias the input or the output", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    std::string out = d.file("board.ses", "previous session");
+    Run r = cli({"--input", dsn, "--output", out, "--report", dsn});
+    CHECK(r.code == kExitUsage);
+    CHECK_THAT(r.err, ContainsSubstring("--report must not be"));
+    CHECK(read_file(dsn) == good_dsn());
+    r = cli({"--input", dsn, "--output", out, "--report", (d.path / "." / "board.ses").string()});
+    CHECK(r.code == kExitUsage);
+    CHECK(read_file(out) == "previous session");
+}
+
+TEST_CASE("cli: temporary files never clobber anything", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    // A file with the old fixed temp name must survive untouched.
+    std::string decoy = d.file("board.ses.tmp", "do not touch");
+    Run r = cli({"--input", dsn, "--output", d.at("board.ses")});
+    CHECK(r.code == kExitOk);
+    CHECK(read_file(decoy) == "do not touch");
+    for (const auto& e : fs::directory_iterator(d.path))
+        CHECK(e.path().filename().string().find(".kr-tmp-") == std::string::npos);
+}
+
+TEST_CASE("cli: a failed replace leaves the existing output alone", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    fs::create_directories(d.path / "taken.ses" / "keep");  // a directory cannot be replaced by a file
+    Run r = cli({"--input", dsn, "--output", d.at("taken.ses")});
+    CHECK(r.code == kExitError);
+    CHECK_THAT(r.err, ContainsSubstring("existing output left unchanged"));
+    CHECK(fs::is_directory(d.path / "taken.ses" / "keep"));
+    for (const auto& e : fs::directory_iterator(d.path))
+        CHECK(e.path().filename().string().find(".kr-tmp-") == std::string::npos);
+}
+
+TEST_CASE("cli: names a session cannot represent are an error, not a rename", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("q.dsn",
+                             "(pcb q (parser (string_quote ')) (structure (layer F.Cu) (layer B.Cu)"
+                             " (boundary (rect pcb 0 0 20000 10000)) (rule (width 250) (clearance 200)))"
+                             " (placement (component I (place A 5000 5000) (place B 15000 5000)))"
+                             " (library (image I (pin P 1 0 0)) (padstack P (shape (circle signal 1600))))"
+                             " (network (net 'odd \"name' (pins A-1 B-1))))");
+    Run r = cli({"--input", dsn, "--output", d.at("q.ses"), "--edge-clearance-um", "300"});
+    CHECK(r.code == kExitError);
+    CHECK_THAT(r.err, ContainsSubstring("double quote"));
+    CHECK_FALSE(fs::exists(d.at("q.ses")));
+}
+
+TEST_CASE("cli: missing or malformed input fails without writing", "[cli]") {
+    TempDir d;
+    Run r = cli({"--input", d.at("nope.dsn"), "--output", d.at("o.ses")});
+    CHECK(r.code == kExitError);
+    CHECK_FALSE(fs::exists(d.at("o.ses")));
+    std::string bad = d.file("bad.dsn", "(pcb x (structure");
+    r = cli({"--input", bad, "--output", d.at("o.ses")});
+    CHECK(r.code == kExitError);
+    CHECK_THAT(r.err, ContainsSubstring("line"));
+    CHECK_FALSE(fs::exists(d.at("o.ses")));
+}
+
+TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    std::string out = d.at("board.ses"), rep = d.at("report.json");
+    d.file("board.ses", "old content");  // existing output is replaced
+    Run r = cli({"--input", dsn, "--output", out, "--report", rep, "-v", "--grid-um", "100", "--edge-clearance-um", "300",
+                 "--min-clearance-um", "150", "--clearance-margin-um", "5", "--hole-clearance-um", "200", "--hole-to-hole-um", "200", "--max-iterations",
+                 "10", "--stall-iterations", "3", "--via-cost", "8", "--time-limit-s", "60"});
+    INFO(r.err);
+    CHECK(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("routed 1/1"));
+    CHECK_THAT(r.err, ContainsSubstring("board: 2 layers"));
+    CHECK_FALSE(fs::exists(out + ".tmp"));
+    SNode ses = parse_sexpr(read_file(out));
+    CHECK(ses.head() == "session");
+    std::string report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 1"));
+    CHECK_THAT(report, ContainsSubstring("\"unrouted_nets\": []"));
+}
+
+TEST_CASE("cli: partial results exit with code 2 and list unrouted nets", "[cli]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "C", 10000, 5000}};
+    s.nets = {{"N\\x", {"A-1", "B-1"}}, {"M", {"C-1", "A-1"}}};
+    s.extra_structure = "    (keepout \"\" (circle signal 2400 17000 5000))\n";
+    std::string dsn = d.file("p.dsn", krtest::make_dsn(s));
+    std::string rep = d.at("p.json");
+    Run r = cli({"--input", dsn, "--output", d.at("p.ses"), "--report", rep, "--edge-clearance-um", "300"});
+    CHECK(r.code == kExitPartial);
+    CHECK_THAT(r.err, ContainsSubstring("unrouted nets:"));
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"N\\\\x\""));
+    CHECK(fs::exists(d.at("p.ses")));
+}
+
+TEST_CASE("cli: unwritable destinations are errors", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    CHECK(cli({"--input", dsn, "--output", d.at("missing_dir/x.ses")}).code == kExitError);
+    CHECK(cli({"--input", dsn, "--output", d.at("ok.ses"), "--report", d.at("missing_dir/r.json")}).code == kExitError);
+}
