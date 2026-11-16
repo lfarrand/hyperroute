@@ -73,6 +73,13 @@ struct NetPlan {
     int via = -1;             // via padstack index, -1 = no vias
     double via_spacing = 0;   // min centre distance between this net's own vias
     int via_class = -1;       // index into GridRouter::via_classes_
+    // Neck-down: pads a wide net can only reach at the narrowest class width get a zone
+    // around them where the net is routed at that width (keeping its own clearance).
+    bool has_neck = false;
+    std::vector<uint8_t> neck_pad;   // per net pad
+    double stamp_r_neck = 0;
+    bool neck_exact_edges = false;
+    std::vector<Offset> neck_disk;
     std::vector<std::vector<int>> terms;  // per net pad: terminal node indices
     double hpwl = 0;
 };
@@ -80,6 +87,7 @@ struct NetPlan {
 // A routed connection: grid node path from a new pad to the existing tree.
 struct Conn {
     std::vector<int> nodes;
+    std::vector<uint8_t> narrow;  // per node: inside a neck-down zone (routed at the narrow width)
 };
 
 struct NetState {
@@ -203,6 +211,8 @@ private:
         uint32_t goal_gen = 0;
         std::vector<uint32_t> term;
         uint32_t term_gen = 0;
+        std::vector<uint32_t> neck;     // neck-down zone of the current net
+        uint32_t neck_gen = 0;
         std::vector<uint32_t> own_via;  // per (x,y): too close to one of the current net's vias
         uint32_t own_via_gen = 0;
         std::vector<uint32_t> via_seen;
@@ -335,6 +345,10 @@ private:
             double e = (p.w - w_def_) / 2 + (p.c - c_def_);
             p.exact_edges = e <= 1e-9;
             p.track_disk = e > 1e-9 ? disk_offsets(e + 2 * m_, g_) : disk_offsets(0, g_);
+            double e_neck = p.c - c_def_;
+            p.stamp_r_neck = w_def_ / 2 + p.c + w_def_ / 2;
+            p.neck_exact_edges = e_neck <= 1e-9;
+            p.neck_disk = e_neck > 1e-9 ? disk_offsets(e_neck + 2 * m_, g_) : disk_offsets(0, g_);
             if (p.via >= 0) {
                 double dv = b_.vias[p.via].diameter, dr = b_.vias[p.via].drill;
                 // How far this via's copper/hole must stay from foreign copper centre-lines.
@@ -629,9 +643,10 @@ private:
     }
 
     // Exact clearance of a point (or segment if a != b) of net `net` on `layer`.
-    bool exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b) const {
+    bool exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b, double width = -1) const {
         const NetPlan& p = plans_[net];
-        double reach = std::max({p.c, opt_.edge_clearance_um, c_def_}) + p.w / 2 + 2 * g_;
+        const double w = width > 0 ? width : p.w;
+        double reach = std::max({p.c, opt_.edge_clearance_um, c_def_}) + w / 2 + 2 * g_;
         bool ok = true;
         Box qq;
         qq.add(a);
@@ -643,9 +658,9 @@ private:
             if (it.layer >= 0 && it.layer != layer) return;
             if (it.kind == StaticItem::Kind::ViaKeepout) return;
             if ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper) && it.net == net) return;
-            double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + p.w / 2
-                          : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout) ? p.c + p.w / 2
-                                                                 : std::max(p.c, it.clearance) + p.w / 2;
+            double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w / 2
+                          : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout) ? p.c + w / 2
+                                                                 : std::max(p.c, it.clearance) + w / 2;
             if (dist_segment_shape(a, b, it.shape) < need - 1e-6) ok = false;
         });
         if (!ok) return false;
@@ -660,26 +675,38 @@ private:
             if (!p.routable) continue;
             const Net& net = b_.nets[ni];
             p.terms.assign(net.pads.size(), {});
+            p.neck_pad.assign(net.pads.size(), 0);
             for (std::size_t k = 0; k < net.pads.size(); ++k) {
                 const Pad& pad = b_.pads[net.pads[k]];
                 std::vector<int>& out = p.terms[k];
-                for (int l = 0; l < nl_; ++l) {
-                    Box bb;
-                    for (const auto& c : pad.copper)
-                        if (c.layer == -1 || c.layer == l) bb.add(c.shape.bbox());
-                    if (bb.empty()) continue;
-                    int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
-                    int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
-                    for (int y = y0; y <= y1; ++y)
-                        for (int x = x0; x <= x1; ++x) {
-                            Vec2 c = center(x, y);
-                            bool inside = false;
-                            for (const auto& cs : pad.copper)
-                                if ((cs.layer == -1 || cs.layer == l) && point_in_shape(c, cs.shape)) inside = true;
-                            if (!inside) continue;
-                            if (!exact_ok(cx, static_cast<int>(ni), l, c, c)) continue;
-                            out.push_back(static_cast<int>(idx(l, x, y)));
-                        }
+                auto collect = [&](double width) {
+                    out.clear();
+                    for (int l = 0; l < nl_; ++l) {
+                        Box bb;
+                        for (const auto& c : pad.copper)
+                            if (c.layer == -1 || c.layer == l) bb.add(c.shape.bbox());
+                        if (bb.empty()) continue;
+                        int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
+                        int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
+                        for (int y = y0; y <= y1; ++y)
+                            for (int x = x0; x <= x1; ++x) {
+                                Vec2 c = center(x, y);
+                                bool inside = false;
+                                for (const auto& cs : pad.copper)
+                                    if ((cs.layer == -1 || cs.layer == l) && point_in_shape(c, cs.shape)) inside = true;
+                                if (!inside) continue;
+                                if (!exact_ok(cx, static_cast<int>(ni), l, c, c, width)) continue;
+                                out.push_back(static_cast<int>(idx(l, x, y)));
+                            }
+                    }
+                };
+                collect(p.w);
+                if (out.empty() && opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9) {
+                    collect(w_def_);
+                    if (!out.empty()) {
+                        p.neck_pad[k] = 1;
+                        p.has_neck = true;
+                    }
                 }
                 if (out.empty()) {
                     bool outside = !b_.boundaries.empty() && !b_.inside_outline(pad.pos);
@@ -700,7 +727,7 @@ private:
         hist_.assign(n, 0.0f);
         // Each worker needs full-grid search state; size the pool to the hardware and the budget.
         std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
-        double per_ctx = static_cast<double>(n) * (4 + 4 + 1 + 4 + 4 + 4 + 4) + static_cast<double>(layer_cells) * (4 + 4 + 2);
+        double per_ctx = static_cast<double>(n) * (4 + 4 + 1 + 4 + 4 + 4 + 4 + 4) + static_cast<double>(layer_cells) * (4 + 4 + 2);
         int want = opt_.threads > 0 ? opt_.threads : static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
         // No more contexts than can ever be busy: a batch holds at most batch_size nets.
         int routable = 0;
@@ -722,6 +749,7 @@ private:
         cx.target.assign(n, 0);
         cx.goal.assign(n, 0);
         cx.term.assign(n, 0);
+        cx.neck.assign(n, 0);
         std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
         cx.via_seen.assign(layer_cells, 0);
         cx.own_via.assign(layer_cells, 0);
@@ -766,7 +794,9 @@ private:
     bool track_ok(const Ctx& cx, int net, int n) const {
         if (is_term(cx, n)) return true;
         int l = node_l(n), x = node_x(n), y = node_y(n);
-        return static_ok(net, l, x, y, plans_[net].track_disk) && wire_ok(l, x, y, plans_[net].track_disk);
+        const NetPlan& p = plans_[net];
+        const auto& disk = (p.has_neck && in_neck(cx, n)) ? p.neck_disk : p.track_disk;
+        return static_ok(net, l, x, y, disk) && wire_ok(l, x, y, disk);
     }
 
     // Returns occupancy (>=0) if a via of `net` may be placed at (x,y), else -1.
@@ -852,7 +882,7 @@ private:
             int x = node_x(s), y = node_y(s);
             if (x < rx0 || x > rx1 || y < ry0 || y > ry1) continue;
             // Start cells are subject to the same sharing rules as any other cell.
-            int occ = occupancy(node_l(s), x, y, p.track_disk);
+            int occ = occupancy(node_l(s), x, y, (p.has_neck && in_neck(cx, s)) ? p.neck_disk : p.track_disk);
             if (hard_ && occ > 0) continue;
             cx.seen[s] = cx.search_gen;
             cx.gcost[s] = node_cost(s, occ) - 1.0f;
@@ -885,21 +915,29 @@ private:
                 if (xx < rx0 || xx > rx1 || yy < ry0 || yy > ry1) continue;
                 int nb = n + kDy[d] * nx_ + kDx[d];
                 const bool term_nb = is_term(cx, nb);
-                if (!term_nb) {
-                    if (single) {
+                // Inside a neck-down zone the net uses the narrow width (and its own clearance).
+                const bool narrow_nb = p.has_neck && in_neck(cx, nb);
+                const bool narrow_seg = narrow_nb || (p.has_neck && in_neck(cx, n));
+                const auto& disk = narrow_nb ? p.neck_disk : p.track_disk;
+                const bool one = narrow_nb ? (p.neck_disk.size() == 1) : single;
+                // Narrow segments next to obstacles are checked exactly (net width + clearance):
+                // the conservative disk is too coarse at fine pitch, where neck-down is needed.
+                const bool exact_narrow = narrow_seg && !one && (near_n || near_[nb]);
+                if (!term_nb && !exact_narrow) {
+                    if (one) {
                         int32_t s = static_[nb];
                         if ((s != kFree && s != net) || wire_block_[nb]) continue;
-                    } else if (!static_ok(net, l, xx, yy, p.track_disk) || !wire_ok(l, xx, yy, p.track_disk)) {
+                    } else if (!static_ok(net, l, xx, yy, disk) || !wire_ok(l, xx, yy, disk)) {
                         continue;
                     }
                 }
-                if (term_n || term_nb) {
-                    if (!exact_ok(cx, net, l, center(x, y), center(xx, yy))) continue;
-                } else if (p.exact_edges && (near_n || near_[nb])) {
+                if (term_n || term_nb || exact_narrow) {
+                    if (!exact_ok(cx, net, l, center(x, y), center(xx, yy), narrow_seg ? w_def_ : p.w)) continue;
+                } else if ((narrow_seg ? p.neck_exact_edges : p.exact_edges) && (near_n || near_[nb])) {
                     int32_t bl = edge_blocker(cx, n, d);
                     if (bl != kFree && bl != net) continue;
                 }
-                int occ = single ? static_cast<int>(cnt[nb]) : occupancy(l, xx, yy, p.track_disk);
+                int occ = one ? static_cast<int>(cnt[nb]) : occupancy(l, xx, yy, disk);
                 if (hard_ && occ > 0) continue;
                 float step = (d & 1) ? static_cast<float>(kSqrt2) : 1.0f;
                 float cost = step * node_cost(nb, occ);
@@ -921,7 +959,7 @@ private:
                         if (l2 == l) continue;
                         int nb = n + (l2 - l) * layer_stride;
                         if (!track_ok(cx, net, nb)) continue;
-                        int tocc = occupancy(l2, x, y, p.track_disk);
+                        int tocc = occupancy(l2, x, y, (p.has_neck && in_neck(cx, nb)) ? p.neck_disk : p.track_disk);
                         if (hard_ && tocc > 0) continue;
                         float ng = gn + static_cast<float>(via_cost_) * node_cost(nb, std::max(occ, tocc));
                         if (cx.seen[nb] != cx.search_gen || ng < cx.gcost[nb]) {
@@ -937,6 +975,29 @@ private:
         }
         return false;
     }
+
+    // Cells within opt_.neckdown_um of a neck-down pad, on that pad's layers.
+    void mark_neck_zone(Ctx& cx, int net) {
+        const NetPlan& p = plans_[net];
+        const Net& bn = b_.nets[net];
+        for (std::size_t k = 0; k < bn.pads.size(); ++k) {
+            if (!p.neck_pad[k]) continue;
+            const Pad& pad = b_.pads[bn.pads[k]];
+            for (int l = 0; l < nl_; ++l) {
+                Box bb;
+                for (const auto& c : pad.copper)
+                    if (c.layer == -1 || c.layer == l) bb.add(c.shape.bbox());
+                if (bb.empty()) continue;
+                bb = bb.inflated(opt_.neckdown_um);
+                int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
+                int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
+                for (int y = y0; y <= y1; ++y)
+                    for (int x = x0; x <= x1; ++x) cx.neck[idx(l, x, y)] = cx.neck_gen;
+            }
+        }
+    }
+
+    bool in_neck(const Ctx& cx, int n) const { return cx.neck[n] == cx.neck_gen; }
 
     // True if the partial path ending at `n` already has a via closer than `spacing` to (x,y).
     bool recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const {
@@ -964,7 +1025,7 @@ private:
     // ------------------------------------------------------------ per net
     void route_net(Ctx& cx, int net) {
         NetState& st = states_[net];
-        NetPlan& p = plans_[net];
+        const NetPlan& p = plans_[net];
         st.conns.clear();
         st.junctions.clear();
         const auto& terms = p.terms;
@@ -983,6 +1044,11 @@ private:
         }
         for (const auto& t : terms)
             for (int n : t) cx.term[n] = cx.term_gen;
+        if (++cx.neck_gen == 0) {
+            std::fill(cx.neck.begin(), cx.neck.end(), 0);
+            cx.neck_gen = 1;
+        }
+        if (p.has_neck) mark_neck_zone(cx, net);
 
         // Prim order over pad positions.
         const Net& bn = b_.nets[net];
@@ -1039,7 +1105,10 @@ private:
                     st.junctions.push_back(path.back());
                     st.junctions.push_back(path.front());
                     for (int n : path) add_target(n);
-                    st.conns.push_back({std::move(path)});
+                    std::vector<uint8_t> narrow(path.size(), 0);
+                    if (p.has_neck)
+                        for (std::size_t k = 0; k < path.size(); ++k) narrow[k] = in_neck(cx, path[k]) ? 1 : 0;
+                    st.conns.push_back({std::move(path), std::move(narrow)});
                 }
                 for (int n : terms[best]) add_target(n);
                 tree_pts.push_back(b_.pads[bn.pads[best]].pos);
@@ -1203,11 +1272,14 @@ private:
                     nn = n;
                 }
                 int x2 = node_x(nn), y2 = node_y(nn);
-                int r = static_cast<int>(std::ceil(rc + mc));
+                // a segment touching a neck-down zone is routed (and stamped) narrow
+                bool narrow = c.narrow[k] || (k + 1 < c.nodes.size() && nn != n && c.narrow[k + 1]);
+                double rs = narrow ? p.stamp_r_neck / g_ : rc;
+                int r = static_cast<int>(std::ceil(rs + mc));
                 for (int yy = std::max(0, std::min(y, y2) - r); yy <= std::min(ny_ - 1, std::max(y, y2) + r); ++yy)
                     for (int xx = std::max(0, std::min(x, x2) - r); xx <= std::min(nx_ - 1, std::max(x, x2) + r); ++xx) {
                         double d = dist_point_segment({double(xx), double(yy)}, {double(x), double(y)}, {double(x2), double(y2)});
-                        if (d <= rc + mc + 1e-9) touch(idx(l, xx, yy), d, rc);
+                        if (d <= rs + mc + 1e-9) touch(idx(l, xx, yy), d, rs);
                     }
             }
         }
@@ -1223,7 +1295,7 @@ private:
                 int n = c.nodes[k];
                 int l = node_l(n), x = node_x(n), y = node_y(n);
                 bool is_via = k + 1 < c.nodes.size() && node_l(c.nodes[k + 1]) != l;
-                int occ = occupancy_exact(l, x, y, p.track_disk) - 1;
+                int occ = occupancy_exact(l, x, y, c.narrow[k] ? p.neck_disk : p.track_disk) - 1;
                 if (is_via)
                     for (int ll = 0; ll < nl_; ++ll) occ = std::max(occ, occupancy_exact(ll, x, y, p.via_disk) - 1);
                 if (occ > 0) {
@@ -1486,9 +1558,11 @@ private:
             std::set<int> keep(st.junctions.begin(), st.junctions.end());
             for (const auto& c : st.conns) {
                 std::vector<int> run;
+                std::vector<uint8_t> nar;
                 auto flush = [&]() {
-                    if (run.size() >= 2) out.wires.push_back(make_wire(run, p.w, keep));
+                    if (run.size() >= 2) emit_wires(run, nar, p.w, w_def_, keep, out.wires);
                     run.clear();
+                    nar.clear();
                 };
                 for (std::size_t k = 0; k < c.nodes.size(); ++k) {
                     int n = c.nodes[k];
@@ -1497,9 +1571,25 @@ private:
                         out.vias.push_back({p.via, center(node_x(n), node_y(n))});
                     }
                     run.push_back(n);
+                    nar.push_back(c.narrow[k]);
                 }
                 flush();
             }
+        }
+    }
+
+    // Split a same-layer run into wires of constant width: a segment is narrow when either
+    // end lies in a neck-down zone.
+    void emit_wires(const std::vector<int>& run, const std::vector<uint8_t>& nar, double wide, double narrow_w,
+                    const std::set<int>& keep, std::vector<RoutedWire>& out) const {
+        std::size_t start = 0;
+        auto seg_narrow = [&](std::size_t k) { return nar[k] || nar[k + 1]; };
+        for (std::size_t k = 1; k + 1 < run.size() + 1; ++k) {
+            bool end = k + 1 == run.size() || seg_narrow(k) != seg_narrow(k - 1);
+            if (!end) continue;
+            std::vector<int> part(run.begin() + static_cast<std::ptrdiff_t>(start), run.begin() + static_cast<std::ptrdiff_t>(k) + 1);
+            out.push_back(make_wire(part, seg_narrow(k - 1) ? narrow_w : wide, keep));
+            start = k;
         }
     }
 

@@ -43,6 +43,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--hole-clearance-um N` | 250 | Via drill to other-net copper. |
 | `--hole-to-hole-um N` | 250 | Drill to drill. |
 | `--clearance-margin-um N` | 10 | Safety margin added to every clearance rule. KiCad's DSN export approximates arcs (rounded-rectangle pad corners, for example) with chords that sit inside the true outline, by up to its 5 µm tolerance. |
+| `--neckdown-um N` | 1000 | A wide net that can only reach a pad at the narrowest class width is routed at that width within N µm of the pad (0 = off). |
 | `--max-iterations N` | 40 | Negotiation passes. |
 | `--stall-iterations N` | 0 | Stop after N passes without fewer conflicts (0 = never). |
 | `--via-cost N` | auto | Via cost in grid steps. |

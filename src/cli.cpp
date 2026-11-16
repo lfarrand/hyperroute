@@ -34,6 +34,8 @@ Options:
   --hole-clearance-um N  via drill to other-net copper (default 250)
   --hole-to-hole-um N    via drill to drill (default 250)
   --clearance-margin-um N  safety margin added to every clearance rule (default 10)
+  --neckdown-um N        let wide nets narrow to the thinnest class width within N of pads
+                         they can't otherwise reach (default 1000, 0 = off)
   --max-iterations N     negotiation passes (default 40)
   --stall-iterations N   stop after N passes without progress (default 0 = never)
   --via-cost N           via cost in grid steps (default: automatic)
@@ -165,6 +167,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--clearance-margin-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.clearance_margin_um = v;
+        } else if (a == "--neckdown-um") {
+            if (!need(v, 0, kMaxLength)) return kExitUsage;
+            opt.neckdown_um = v;
         } else if (a == "--max-iterations") {
             if (!need(v, 1, kMaxCount)) return kExitUsage;
             opt.max_iterations = static_cast<int>(v);

@@ -64,6 +64,12 @@ neighbours plus a through via to any other layer.
   ban on drilling through multi-layer pads. Existing vias from the DSN keep their drill (parsed
   from the padstack name), so hole rules apply against them too.
 
+**Neck-down.** If a wide net has no legal terminal on a pad at its own width, its terminals
+there are computed at the narrowest class width, and within `--neckdown-um` of that pad the
+net is routed at that width (keeping its own clearance). Narrow segments next to obstacles are
+checked exactly. Each path node records whether it is narrow, so stamping, conflict checks and
+the output (wires split where the width changes) use the right width.
+
 **Search.** A* with an octile heuristic, a bend penalty (45° < 90° < 135°) and a via cost. Each
 pad joins the net's growing tree in Prim order. The search runs pad→tree when the tree's box
 is a useful heuristic, otherwise tree→pad from the nearby part of the tree, so big nets such
@@ -97,8 +103,8 @@ on the demo boards.
 ## Known limitations (v0.1)
 
 - Through vias only; no blind, buried or micro vias.
-- One track width per net. Wide power nets cannot neck down onto fine-pitch pads, which are
-  then reported as having no legal terminal.
+- Neck-down is all-or-nothing within a zone around a pad: the net is narrow throughout the
+  zone (`--neckdown-um`), not tapered.
 - No copper pours or planes: power nets are routed as tracks.
 - No differential pairs, length matching or curved traces.
 - About 1.7 M A* expansions/s per thread after the inner-loop work; large 4-layer boards

@@ -7,8 +7,7 @@
 - KiCad harness and benchmark runner; about 95% unit-test line coverage.
 
 ## Next: quality
-1. **Neck-down at pads**: route the class width but narrow it near pads too small for it.
-   Unblocks power nets on fine-pitch parts (kit-dev-coldfire +3.3V).
+1. ~~Neck-down at pads~~ (done: `--neckdown-um`).
 2. **Planes and pours**: let nets that a pour will connect (GND/power) skip routing or route
    only stubs, then refill zones in the harness.
 3. Per-connection rip-up instead of whole nets in the endgame.

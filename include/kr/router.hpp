@@ -26,6 +26,9 @@ struct RouterOptions {
     // arcs (e.g. rounded-rectangle pad corners) with chords inside the true outline, by up
     // to its 5 um arc tolerance, and both DSN and SES round coordinates; this absorbs that.
     double clearance_margin_um = 10;
+    // Neck-down: a wide net that can only reach a pad at the narrowest class width is routed
+    // at that width within this distance of the pad (0 = disabled).
+    double neckdown_um = 1000;
     int max_iterations = 40;          // negotiation passes
     int stall_iterations = 0;         // stop negotiating after this many passes without fewer conflicts (0 = never)
     double via_cost = 0;              // 0 = automatic (in grid steps)

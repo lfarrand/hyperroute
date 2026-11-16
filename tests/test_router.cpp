@@ -101,6 +101,37 @@ TEST_CASE("router: wire keepouts block tracks but let through vias pass", "[rout
     CHECK_FALSE(verify_routes(b, bad, opts()).empty());
 }
 
+TEST_CASE("router: wide nets neck down to reach fine-pitch pads", "[router]") {
+    BoardSpec s;
+    s.width = 200;
+    s.clearance = 150;
+    s.extra_library =
+        "    (image FP3 (pin Fine[T]Pad 1 -500 0) (pin Fine[T]Pad 2 0 0) (pin Fine[T]Pad 3 500 0))\n"
+        "    (padstack Fine[T]Pad (shape (rect F.Cu -150 -500 150 500)) (attach off))\n";
+    s.comps = {{"FP3", "U1", 6000, 5000}, {"THT2", "J1", 14000, 5000}, {"TP1", "T1", 6000, 1500}, {"TP1", "T3", 6000, 8500}};
+    s.nets = {{"PWR", {"U1-2", "J1-1"}}, {"S1", {"U1-1", "T1-1"}}, {"S3", {"U1-3", "T3-1"}}};
+    s.classes = "    (class power PWR (rule (width 600) (clearance 200)))\n";
+    Board b = read_dsn(make_dsn(s));
+
+    RouterOptions off = opts();
+    off.neckdown_um = 0;
+    RouteResult r0 = route_board(b, off);
+    CHECK_FALSE(r0.nets[0].complete());  // a 0.6 mm track cannot reach a 0.3 mm pad at 0.5 mm pitch
+
+    RouteResult r = route_board(b, opts());
+    REQUIRE(r.nets[0].complete());
+    bool narrow = false, wide = false;
+    for (const auto& w : r.nets[0].wires) {
+        narrow |= w.width == 200;
+        wide |= w.width == 600;
+        CHECK((w.width == 200 || w.width == 600));
+    }
+    CHECK(narrow);
+    CHECK(wide);  // full width away from the pad
+    CHECK(r.connections_routed == r.connections);
+    CHECK(verify_routes(b, r, opts()).empty());
+}
+
 TEST_CASE("router: multi-pin net builds a tree", "[router]") {
     BoardSpec s;
     s.comps = {{"TP1", "T1", 3000, 3000}, {"TP1", "T2", 17000, 3000}, {"TP1", "T3", 3000, 7000}, {"TP1", "T4", 17000, 7000},
