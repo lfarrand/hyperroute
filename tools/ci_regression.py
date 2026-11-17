@@ -38,8 +38,8 @@ BASELINES = {
     "StickHub": {"routed": 231, "kicad": 224, "expansions": 6894314, "seconds": 9.7},             # (233; KiCad 226)
     "interf_u": {"routed": 193, "kicad": 193, "expansions": 56171972, "seconds": 34.4},           # (200)
     # The rule-fidelity corpus (tools/rule_corpus.py): POWER width and HV clearance custom rules.
-    "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": PIC_EXP, "seconds": 5.2},     # (125)
-    "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": CH_EXP, "seconds": 4.8},   # (112)
+    "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5532712, "seconds": 5.2},     # (125)
+    "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1790981, "seconds": 4.8},   # (112)
 }
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)
 WALL_FACTOR = 1.5            # fail above baseline * this + WALL_SLACK_S

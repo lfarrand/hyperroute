@@ -293,6 +293,11 @@ def sexpr_parse(text):
     return cur
 
 
+# Custom-rule constraints that don't shape copper routing (placement, silkscreen, mask, text,
+# assertions): leaving them to KiCad's DRC needs no note. Every other untranslated kind does.
+DRU_NOT_ROUTING = {"courtyard_clearance", "silk_clearance", "text_height", "text_thickness", "assertion",
+                   "solder_mask_expansion", "solder_paste_abs_margin", "solder_paste_rel_margin", "bridged_mask"}
+
 _DRU_UNITS = {"mm": 1000.0, "um": 1.0, "mil": 25.4, "mils": 25.4, "in": 25400.0, "inch": 25400.0, "cm": 10000.0}
 
 
@@ -403,14 +408,16 @@ def custom_rule_floors(dru_path):
             mins = [dru_length_um(v[1]) for v in con[2:]
                     if isinstance(v, list) and len(v) > 1 and v[0] == "min" and isinstance(v[1], str)]
             value = mins[0] if mins and mins[0] is not None else None
-            if kind not in ("clearance", "track_width", "hole_clearance", "edge_clearance"):
-                continue  # not a routing rule (or not one hyperroute shapes): left to KiCad's DRC
+            if kind not in ("clearance", "track_width", "hole_clearance", "edge_clearance", "hole_to_hole"):
+                if isinstance(kind, str) and kind not in DRU_NOT_ROUTING:
+                    notes.append("rule '%s': %s is not applied by the router; KiCad's DRC still checks it" % (name, kind))
+                continue
             if value is None or value <= 0:
                 notes.append("rule '%s': %s has no minimum; not applied" % (name, kind))
                 continue
             if cond is None or not cond.strip():
                 opt = {"clearance": "--min-clearance-um", "hole_clearance": "--hole-clearance-um",
-                       "edge_clearance": "--edge-clearance-um"}.get(kind)
+                       "edge_clearance": "--edge-clearance-um", "hole_to_hole": "--hole-to-hole-um"}.get(kind)
                 if opt is None:
                     notes.append("rule '%s': an unconditional track_width minimum is not applied "
                                  "(the DSN's widths stand)" % name)
@@ -834,7 +841,8 @@ def class_width_issues(board_path, tracks=None, widths=None):
         e["max_w"] = max(e["max_w"], width)
     if not per_net:
         return []
-    narrowest = min(e["class_w"] for e in per_net.values())
+    # The narrowest class the project defines, whether or not any of its nets has tracks.
+    narrowest = min(min(widths.values()), min(e["class_w"] for e in per_net.values()))
     issues = []
     for name, e in sorted(per_net.items()):
         if e["class_w"] > narrowest and e["len"] >= CLASS_WIDTH_MIN_MM and e["max_w"] < e["class_w"]:

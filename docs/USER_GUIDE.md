@@ -115,13 +115,15 @@ floors that only ever tighten the routing:
 |---|---|---|
 | `clearance` | names a net class or net in every `\|\|` alternative (`A.NetClass == 'HV'`, `A.hasNetclass('HV')`, `B.NetName == '/HV+'`) | `--class-clearance-um` / `--net-clearance-um` on those classes or nets |
 | `track_width` | the same | `--class-width-um` / `--net-width-um` |
-| `clearance`, `hole_clearance`, `edge_clearance` | none (the whole board) | `--min-clearance-um`, `--hole-clearance-um`, `--edge-clearance-um` (the strictest wins) |
+| `clearance`, `hole_clearance`, `edge_clearance`, `hole_to_hole` | none (the whole board) | `--min-clearance-um`, `--hole-clearance-um`, `--edge-clearance-um`, `--hole-to-hole-um` (the strictest wins) |
 
 A class clearance floor applies against every other net, so `A.NetClass == 'HV' && B.NetClass
 != 'HV'` keeps HV copper that far from everything, its own class included: stricter, never
 looser. A rule limited to some layers is applied on all of them. Anything else (rules on pad
-or via types, area conditions, diff pairs, a `track_width` for the whole board) is listed by the
-plugin and left to KiCad's DRC, which still checks every rule after routing. For example:
+or via types, area conditions, diff pairs, via sizes, creepage, a `track_width` for the whole
+board) is listed by the plugin and left to KiCad's DRC, which still checks every rule after
+routing. Constraints that don't shape copper (courtyard, silkscreen, mask, paste, text,
+assertions) are left to the DRC without a note. For example:
 
 ```text
 (rule "HV" (condition "A.NetClass == 'HV' && B.NetClass != 'HV'") (constraint clearance (min 2.5mm)))

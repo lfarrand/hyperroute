@@ -518,6 +518,9 @@ class CustomRules(unittest.TestCase):
 (rule "edge" (condition "A.NetClass == 'X'") (constraint edge_clearance (min 1mm)))
 (rule "off" (condition "A.NetClass == 'OFF'") (constraint clearance (min 9mm)) (severity ignore))
 (rule "odd" (condition "A.NetClass == 'Y'") (constraint clearance (min (1mm))))
+(rule "dp" (condition "A.inDiffPair('*')") (constraint diff_pair_gap (min 0.2mm)))
+(rule "drills" (constraint hole_to_hole (min 0.4mm)))
+(rule "off2" (constraint via_diameter (min 9mm)) (severity ignore))
 """
 
     def floors(self, text):
@@ -530,9 +533,12 @@ class CustomRules(unittest.TestCase):
     def test_translates_what_it_can_and_reports_the_rest(self):
         args, notes = self.floors(self.DRU)
         self.assertEqual(args, [
-            "--edge-clearance-um", "600.0", "--hole-clearance-um", "300.0", "--min-clearance-um", "203.2",
+            "--edge-clearance-um", "600.0", "--hole-clearance-um", "300.0", "--hole-to-hole-um", "400.0",
+            "--min-clearance-um", "203.2",
             "--class-clearance-um", "HV=2500.0", "--class-width-um", "PWR*=800.0", "--net-width-um", "/VIN=800.0"])
-        self.assertEqual(len(notes), 5, notes)
+        self.assertEqual(len(notes), 6, notes)
+        self.assertIn("rule 'dp': diff_pair_gap is not applied by the router; KiCad's DRC still checks it", notes)
+        self.assertFalse(any("courtyard" in n or "via_diameter" in n for n in notes))  # not routing / ignored
         self.assertTrue(any("'odd': clearance has no minimum" in n for n in notes))
         self.assertFalse(any("OFF" in a for a in args))  # severity ignore: KiCad doesn't check it
         self.assertTrue(any("'board': an unconditional track_width" in n for n in notes))
@@ -580,7 +586,7 @@ class CustomRules(unittest.TestCase):
             self.assertEqual(args[args.index("--edge-clearance-um") + 1], "600.0")   # the rule's, stricter
             self.assertEqual(args[args.index("--min-clearance-um") + 1], "250.0")    # the project's, stricter
             self.assertIn("HV=2500.0", args)
-            self.assertEqual(len(notes), 5)
+            self.assertEqual(len(notes), 6)
             self.assertEqual(kr.merge_board_options(["--x", "--min-clearance-um", "1", "--min-clearance-um", "3", "y"]),
                              ["--x", "--min-clearance-um", "3.0", "y"])
 
@@ -597,6 +603,9 @@ class ClassWidths(unittest.TestCase):
         self.assertEqual(kr.class_width_issues("b.kicad_pcb", tracks, widths),
                          ["VPP: widest track 0.250 mm, class width 0.800 mm"])
         self.assertEqual(kr.class_width_issues("b.kicad_pcb", [], widths), [])
+        # The reference is the project's narrowest class, even with none of its nets routed.
+        self.assertEqual(kr.class_width_issues("b.kicad_pcb", [("P", "POWER", 250000, 10.0)], widths),
+                         ["P: widest track 0.250 mm, class width 0.800 mm"])
         wide = {"Default": 250000, "POWER": 800000, "PWR2": 600000}
         self.assertEqual(kr.class_width_issues("b.kicad_pcb", [("P", "POWER,PWR2", 250000, 5.0), ("S", "Default", 250000, 1.0)], wide),
                          ["P: widest track 0.250 mm, class width 0.600 mm"])
