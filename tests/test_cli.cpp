@@ -190,7 +190,9 @@ TEST_CASE("cli: partial results exit with code 2 and list unrouted nets", "[cli]
     CHECK_THAT(r.err, ContainsSubstring("  N\\x: no legal grid terminal"));  // -v lists the reasons
     std::string report = read_file(rep);
     CHECK_THAT(report, ContainsSubstring("\"N\\\\x\""));
-    CHECK_THAT(report, ContainsSubstring("\"unrouted_details\": [\n    {\"net\": \"N\\\\x\", \"missing\": 1, \"reasons\": [\"no legal grid terminal"));
+    // (no newlines in the expected text: the report is a text file, CRLF on Windows)
+    CHECK_THAT(report, ContainsSubstring("\"unrouted_details\": ["));
+    CHECK_THAT(report, ContainsSubstring("{\"net\": \"N\\\\x\", \"missing\": 1, \"reasons\": [\"no legal grid terminal"));
     CHECK(fs::exists(d.at("p.ses")));
 }
 
