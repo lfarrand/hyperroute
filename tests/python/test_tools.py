@@ -108,6 +108,13 @@ class RouterCommands(unittest.TestCase):
         _, cmd = kr.router_command("'/opt/fast route/fr' {dsn} -o {ses}", "x.dsn", "y.ses", "r", [], [])
         self.assertEqual(cmd, ["/opt/fast route/fr", "x.dsn", "-o", "y.ses"])
 
+    def test_windows_paths_keep_their_backslashes(self):
+        self.assertEqual(kr.split_command(r"C:\Py\python.exe C:\a\r.py {pcb} {pcb_out}", windows=True),
+                         [r"C:\Py\python.exe", r"C:\a\r.py", "{pcb}", "{pcb_out}"])
+        self.assertEqual(kr.split_command('"C:\\Program Files\\fr.exe" -de {dsn} \'x y\'', windows=True),
+                         ["C:\\Program Files\\fr.exe", "-de", "{dsn}", "x y"])
+        self.assertEqual(kr.split_command("'/opt/a b/fr' {dsn}", windows=False), ["/opt/a b/fr", "{dsn}"])
+
     def test_template_needs_ses(self):
         with self.assertRaises(ValueError):
             kr.router_command("tool {dsn}", "a.dsn", "a.ses", "r", [], [])

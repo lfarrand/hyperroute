@@ -446,13 +446,28 @@ def pads(board_path):
 FREEROUTING_HEADLESS = ["--gui.enabled=false", "-da"]  # no window, no analytics
 
 
+def split_command(text, windows=None):
+    """Split a command template into arguments. On Windows backslashes are path separators,
+    not escapes, so POSIX rules would mangle C:\\tools\\router.exe: split without them and
+    drop the quotes around quoted arguments instead."""
+    windows = os.name == "nt" if windows is None else windows
+    if not windows:
+        return shlex.split(text)
+    out = []
+    for tok in shlex.split(text, posix=False):
+        if len(tok) >= 2 and tok[0] == tok[-1] and tok[0] in "\"'":
+            tok = tok[1:-1]
+        out.append(tok)
+    return out
+
+
 def split_label(spec):
     """'label=ROUTER' -> (label, ROUTER). Without a label one is made from the file name.
     The label may use letters, digits, '.', '_' and '-' only, so paths are never split."""
     m = re.match(r"^([A-Za-z0-9_.-]+)=(.+)$", spec)
     if m:
         return m.group(1), m.group(2)
-    exe = shlex.split(spec)[0] if ("{dsn}" in spec or "{pcb_out}" in spec) else spec
+    exe = split_command(spec)[0] if ("{dsn}" in spec or "{pcb_out}" in spec) else spec
     return os.path.splitext(os.path.basename(exe))[0], spec
 
 
@@ -480,12 +495,13 @@ def router_command(router, dsn, ses, report, rules_args, router_args, pcb=None, 
         if "{pcb}" not in router or pcb is None or pcb_out is None:
             raise ValueError("a board template needs {pcb} and {pcb_out}, and both paths")
         argv = [a.replace("{pcb_out}", pcb_out).replace("{pcb}", pcb).replace("{report}", report)
-                for a in shlex.split(router)]
+                for a in split_command(router)]
         return kind, argv + list(router_args)
     if kind == "template":
         if "{ses}" not in router:
             raise ValueError("a router template needs both {dsn} and {ses}")
-        argv = [a.replace("{dsn}", dsn).replace("{ses}", ses).replace("{report}", report) for a in shlex.split(router)]
+        argv = [a.replace("{dsn}", dsn).replace("{ses}", ses).replace("{report}", report)
+                for a in split_command(router)]
         return kind, argv + list(router_args)
     if kind == "freerouting":
         java = os.environ.get("KR_JAVA", "java")
