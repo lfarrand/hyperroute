@@ -6,3 +6,7 @@ out/
 *.user
 /bench-out/
 __pycache__/
+
+# Python coverage data
+.coverage
+htmlcov/
