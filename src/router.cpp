@@ -26,6 +26,11 @@ using detail::StaticItem;
 
 namespace {
 
+// Euclidean length. std::hypot isn't required to be correctly rounded, so it can differ in
+// the last bit between C libraries; sqrt is exact-rounded everywhere, which keeps routing
+// identical across platforms.
+inline double len2(double dx, double dy) { return std::sqrt(dx * dx + dy * dy); }
+
 constexpr int32_t kFree = -1;
 constexpr int32_t kBlocked = -2;
 constexpr double kSqrt2 = 1.41421356237309504880;
@@ -59,7 +64,7 @@ std::vector<Offset> disk_offsets(double r, double g) {
     int rc = static_cast<int>(std::ceil(r / g));
     for (int dy = -rc; dy <= rc; ++dy)
         for (int dx = -rc; dx <= rc; ++dx)
-            if (std::hypot(dx * g, dy * g) <= r + 1e-9) out.push_back({dx, dy});
+            if (len2(dx * g, dy * g) <= r + 1e-9) out.push_back({dx, dy});
     return out;
 }
 
@@ -202,7 +207,9 @@ private:
     struct QItem {
         float f;
         int node;
-        bool operator<(const QItem& o) const { return f > o.f; }
+        // Min-heap on f; ties broken by node so the pop order is a total order and doesn't
+        // depend on the standard library's heap implementation (libc++ and libstdc++ differ).
+        bool operator<(const QItem& o) const { return f > o.f || (f == o.f && node > o.node); }
     };
     // Per-thread search state. Everything a net's routing writes lives here or in that
     // net's own NetState, so nets can be routed concurrently against frozen shared maps.
@@ -1027,7 +1034,7 @@ private:
     bool recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const {
         int steps = static_cast<int>(std::ceil(spacing / g_)) + 2;
         for (int c = n; c >= 0 && steps-- > 0; c = cx.parent[c])
-            if (cx.dir[c] == kDirVia && std::hypot(node_x(c) - x, node_y(c) - y) * g_ < spacing) return true;
+            if (cx.dir[c] == kDirVia && len2(node_x(c) - x, node_y(c) - y) * g_ < spacing) return true;
         return false;
     }
 
@@ -1040,7 +1047,7 @@ private:
             for (const auto& o : disk) {
                 int xx = x + o.dx, yy = y + o.dy;
                 if (xx < 0 || yy < 0 || xx >= nx_ || yy >= ny_) continue;
-                if (std::hypot(o.dx, o.dy) * g_ >= p.via_spacing - 1e-9) continue;
+                if (len2(o.dx, o.dy) * g_ >= p.via_spacing - 1e-9) continue;
                 cx.own_via[static_cast<std::size_t>(yy) * nx_ + xx] = cx.own_via_gen;
             }
         }
@@ -1275,7 +1282,7 @@ private:
             if (node_l(path[k]) == node_l(path[k + 1])) continue;
             int n = path[k];
             for (int v : vias)
-                if (std::hypot(node_x(v) - node_x(n), node_y(v) - node_y(n)) * g_ < sp - 1e-9) return n;
+                if (len2(node_x(v) - node_x(n), node_y(v) - node_y(n)) * g_ < sp - 1e-9) return n;
             vias.push_back(n);
         }
         return -1;
@@ -1316,7 +1323,7 @@ private:
                     int r = static_cast<int>(std::ceil(vr + mc));
                     for (int yy = std::max(0, y - r); yy <= std::min(ny_ - 1, y + r); ++yy)
                         for (int xx = std::max(0, x - r); xx <= std::min(nx_ - 1, x + r); ++xx) {
-                            double d = std::hypot(xx - x, yy - y);
+                            double d = len2(xx - x, yy - y);
                             if (d <= vr + mc + 1e-9)
                                 for (int ll = 0; ll < nl_; ++ll) touch(idx(ll, xx, yy), d, vr);
                         }
@@ -1705,7 +1712,7 @@ private:
             for (std::size_t k = 0; k + 1 < c.nodes.size(); ++k) {
                 int a = c.nodes[k], b = c.nodes[k + 1];
                 if (node_l(a) != node_l(b)) ++vias;
-                else len += std::hypot(node_x(a) - node_x(b), node_y(a) - node_y(b));
+                else len += len2(node_x(a) - node_x(b), node_y(a) - node_y(b));
             }
         return {vias, len};
     }
