@@ -33,6 +33,14 @@ double net_clearance(const Board& b, int net, const RouterOptions& opt);
 // it inside net_clearance(); apply this exactly once at each public entry point.
 RouterOptions with_margin(const RouterOptions& opt);
 
+// How much less margin routed copper keeps from other routed copper than from everything
+// else: clearance_margin_um - routed_margin_um, never negative.
+double static_extra_margin(const RouterOptions& opt);
+
+// Clearance between this net's routed copper and another net's routed copper (with the
+// smaller routed margin); net_clearance() applies to everything else.
+double routed_clearance(const Board& b, int net, const RouterOptions& opt);
+
 std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt);
 
 // Straighten routed wires in place (see smooth.cpp); returns the number of wires changed.

@@ -172,7 +172,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
         idx.query(q, [&](const Item& o) {
             if (!ok || o.net == net) return;
             if (o.layer >= 0 && o.layer != layer) return;
-            double need = std::max(c, net_clearance(b, o.net, opt));
+            double need = std::max(routed_clearance(b, net, opt), routed_clearance(b, o.net, opt));
             double d = dist_shape_shape(seg, o.shape);
             if (d < need || d <= 0) ok = false;
             if (o.drill > 0 && dist_point_shape(o.shape.a, seg) < o.drill / 2 + opt.hole_clearance_um) ok = false;

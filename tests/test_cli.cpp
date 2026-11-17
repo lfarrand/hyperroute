@@ -228,3 +228,53 @@ TEST_CASE("cli: progress lines and a cancel file", "[cli]") {
     CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--cancel-file", d.at("absent")}).code == kExitOk);
     CHECK(cli({"--cancel-file"}).code == kExitUsage);
 }
+
+TEST_CASE("cli: --explain-unrouted reports blockers on stderr and in the report", "[cli][explain]") {
+    TempDir d;
+    // One layer, no vias: two crossing nets; one routes, the other is blocked by it.
+    krtest::BoardSpec s;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"TP1", "A1", 3000, 3000}, {"TP1", "A2", 17000, 7000}, {"TP1", "B1", 3000, 7000}, {"TP1", "B2", 17000, 3000},
+               {"TP1", "OFF", 30000, 5000}, {"TP1", "C1", 1000, 5000}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}, {"C", {"C1-1", "OFF-1"}}};
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 20010 -10 20010 2000 -10 2000))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 8000 20010 8000 20010 10010 -10 10010))\n";
+    std::string dsn = d.file("x.dsn", krtest::make_dsn(s));
+    std::string rep = d.at("x.json");
+    Run r = cli({"--input", dsn, "--output", d.at("x.ses"), "--report", rep, "--edge-clearance-um", "300", "--explain-unrouted",
+                 "--max-iterations", "4"});
+    INFO(r.err);
+    CHECK(r.code == kExitPartial);
+    CHECK_THAT(r.err, ContainsSubstring("unrouted connections, explained:"));
+    CHECK_THAT(r.err, ContainsSubstring("blocked by other nets ("));
+    CHECK_THAT(r.err, ContainsSubstring("; blockers: "));
+    CHECK_THAT(r.err, ContainsSubstring("; lost: "));
+    CHECK_THAT(r.err, ContainsSubstring("C OFF-1 at (30.000, 5.000) mm: no terminal; lost: outside the board outline"));
+    std::string report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"explain\": [{\"pad\": "));
+    CHECK_THAT(report, ContainsSubstring("\"kind\": \"blocked by other nets\""));
+    CHECK_THAT(report, ContainsSubstring("\"blockers\": [{\"net\": "));
+    CHECK_THAT(report, ContainsSubstring("{\"pad\": \"OFF-1\", \"kind\": \"no terminal\""));
+    // Without the flag neither the listing nor the report field appears.
+    Run q = cli({"--input", dsn, "--output", d.at("y.ses"), "--report", rep, "--edge-clearance-um", "300", "--max-iterations", "4"});
+    CHECK(q.code == kExitPartial);
+    CHECK_THAT(q.err, !ContainsSubstring("explained"));
+    CHECK_THAT(read_file(rep), !ContainsSubstring("\"explain\""));
+}
+
+TEST_CASE("cli: repair rounds option", "[cli][repair]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    CHECK(cli({"--input", dsn, "--output", d.at("a.ses"), "--repair-rounds", "0"}).code == kExitOk);
+    CHECK(cli({"--input", dsn, "--output", d.at("b.ses"), "--repair-rounds", "5"}).code == kExitOk);
+    CHECK(cli({"--input", dsn, "--output", d.at("c.ses"), "--repair-rounds", "-1"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", d.at("d.ses"), "--repair-rounds"}).code == kExitUsage);
+    Run h = cli({"--help"});
+    CHECK_THAT(h.out, ContainsSubstring("--repair-rounds N"));
+    CHECK_THAT(h.out, ContainsSubstring("--explain-unrouted"));
+    CHECK_THAT(h.out, ContainsSubstring("--routed-margin-um N"));
+    CHECK(cli({"--input", dsn, "--output", d.at("e.ses"), "--routed-margin-um", "5"}).code == kExitOk);
+    CHECK(cli({"--input", dsn, "--output", d.at("f.ses"), "--routed-margin-um", "-1"}).code == kExitUsage);
+}

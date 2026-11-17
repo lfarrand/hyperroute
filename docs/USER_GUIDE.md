@@ -74,6 +74,31 @@ incomplete, pad by pad. The reasons and what to try:
 | time limit reached | Routing stopped at `--time-limit-s`. | A longer limit. |
 | removed by the exact clearance verifier | A router bug was caught before it reached your board. | Please report it, with the DSN. |
 
+### Which nets are in the way: `--explain-unrouted`
+
+For each pad left unrouted, `--explain-unrouted` searches its connection once more with other
+nets' copper allowed but priced above any detour, so the path found crosses as little copper
+as the board allows. It prints (and adds under `explain` in each `unrouted_details` entry of
+the `--report` JSON):
+
+- **kind**: `blocked by other nets` (a path exists once other copper may be crossed),
+  `static` (no path even then: pads, keepouts, the edge or the rules seal the pad in),
+  `no terminal`, `plane fan-out`, or `verifier`.
+- **blockers**: the nets whose copper that path crosses, each with the number of path
+  vertices it covers, most first. These are the nets to move, by hand or with a keepout.
+- **congestion**: conflicting vertices on that path, its length and vias, and the highest
+  negotiation history cost along it (how contested that area was).
+- **where**: the first conflicting point (else the pad), in mm, Y as in the DSN.
+- **lost**: the reason line above the pad falls under.
+
+```text
+/PC-A4 U9-H3 at (122.237, -104.140) mm: blocked by other nets (37 conflicting vertices on a
+64.074 mm path, 3 vias, history up to 1.5); blockers: /PC-A6 (15) /REF9 (11) ...
+```
+
+The diagnostics never change the routing (tested). A pad reported `blocked by other nets` with
+0 conflicting vertices had a legal path the router missed: please report it with the DSN.
+
 ## Tips
 
 - **Big or dense boards:** set `--time-limit-s`. Negotiation gets 70% of it, settling the
@@ -82,6 +107,10 @@ incomplete, pad by pad. The reasons and what to try:
   they can't otherwise reach (`--neckdown-um`, 1 mm by default; 0 turns it off).
 - **Pours:** keep them in KiCad and either let the plugin handle them, or by hand pass
   `--skip-net NET` for each pour net (with the pour exported, pads get vias into it).
+- **Rip-up repair:** after the endgame, each incomplete net may push the nets in its way
+  aside (`--repair-rounds`, 3 by default, 0 = off); a repair is kept only if the board then
+  routes more connections and stays conflict-free. It has a work budget, so on big boards
+  it stops early (a note says so) rather than doubling the routing time.
 - **Speed:** results are the same for any `--threads`. Very large grids (over 250k cells per
   layer) use coarse corridors automatically.
 - **Results differ from Freerouting?** [OTHER_ROUTERS.md](OTHER_ROUTERS.md) shows how to compare

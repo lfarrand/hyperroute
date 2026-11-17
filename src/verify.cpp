@@ -140,7 +140,7 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
     }
     for (std::size_t i = 0; i < items.size(); ++i) {
         const RItem& a = items[i];
-        double ca = detail::net_clearance(b, a.net, opt);
+        double ca = detail::routed_clearance(b, a.net, opt);
         ridx.query(a.shape.bbox().inflated(max_c + 1), [&](int j) {
             if (j <= static_cast<int>(i)) return;
             const RItem& o = items[j];
@@ -162,7 +162,7 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
                 out.push_back({describe(b, "via hole too close to copper", a.net, o.net), a.net, o.net, a.shape.a});
                 return;
             }
-            double need = std::max(ca, detail::net_clearance(b, o.net, opt));
+            double need = std::max(ca, detail::routed_clearance(b, o.net, opt));
             double d = dist_shape_shape(a.shape, o.shape);
             if (too_close(d, need, kTol)) {
                 std::ostringstream ss;

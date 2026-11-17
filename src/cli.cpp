@@ -36,7 +36,10 @@ Options:
   --min-clearance-um N   board-wide minimum clearance floor (default 0)
   --hole-clearance-um N  via drill to other-net copper (default 250)
   --hole-to-hole-um N    via drill to drill (default 250)
-  --clearance-margin-um N  safety margin added to every clearance rule (default 10)
+  --clearance-margin-um N  safety margin added to clearance rules against pads, keepouts, pours,
+                         existing copper, the edge and holes (default 10)
+  --routed-margin-um N   margin between routed tracks and vias of different nets, instead of
+                         --clearance-margin-um (default 1; capped at it)
   --neckdown-um N        let wide nets narrow to the thinnest class width within N of pads
                          they can't otherwise reach (default 1000, 0 = off)
   --max-iterations N     negotiation passes (default 40)
@@ -55,6 +58,10 @@ Options:
   --progress             JSON progress lines on stderr: {"progress": phase, "pass": N,
                          "nets_in_conflict": N, "seconds": S}
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
+  --repair-rounds N      after the endgame, passes in which incomplete nets push the nets in
+                         their way aside (default 3, 0 = off)
+  --explain-unrouted     for each pad left unrouted, list the nets blocking its cheapest path, the
+                         congestion there and the stage that lost it (stderr and --report)
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
@@ -125,6 +132,50 @@ std::string json_str(const std::string& s) {
             o << c;
     }
     o << '"';
+    return o.str();
+}
+
+// Board coordinates are micrometres; reports give millimetres, Y as in the DSN.
+std::string mm(double um) {
+    std::ostringstream o;
+    o << std::fixed << std::setprecision(3) << um / 1000.0;
+    return o.str();
+}
+
+std::string explain_json(const std::vector<UnroutedExplain>& ex) {
+    std::ostringstream o;
+    o << "[";
+    for (std::size_t i = 0; i < ex.size(); ++i) {
+        const auto& e = ex[i];
+        o << (i ? ", " : "") << "{\"pad\": " << json_str(e.pad) << ", \"kind\": " << json_str(e.kind)
+          << ", \"stage\": " << json_str(e.stage) << ", \"x_mm\": " << mm(e.where.x) << ", \"y_mm\": " << mm(e.where.y)
+          << ", \"conflict_cells\": " << e.conflict_cells << ", \"path_mm\": " << mm(e.path_mm * 1000.0)
+          << ", \"path_vias\": " << e.path_vias << ", \"max_history\": " << e.max_history << ", \"blockers\": [";
+        for (std::size_t k = 0; k < e.blockers.size(); ++k)
+            o << (k ? ", " : "") << "{\"net\": " << json_str(e.blockers[k].net) << ", \"cells\": " << e.blockers[k].cells << "}";
+        o << "]}";
+    }
+    o << "]";
+    return o.str();
+}
+
+std::string explain_text(const Board& board, const RouteResult& res) {
+    std::ostringstream o;
+    o << "unrouted connections, explained:\n";
+    for (std::size_t i = 0; i < board.nets.size(); ++i)
+        for (const auto& e : res.nets[i].explain) {
+            o << "  " << board.nets[i].name << " " << e.pad << " at (" << mm(e.where.x) << ", " << mm(e.where.y)
+              << ") mm: " << e.kind;
+            if (e.kind == "blocked by other nets") {
+                o << " (" << e.conflict_cells << " conflicting vertices on a " << mm(e.path_mm * 1000.0) << " mm path, "
+                  << e.path_vias << " vias, history up to " << e.max_history << ")";
+            }
+            if (!e.blockers.empty()) {
+                o << "; blockers:";
+                for (const auto& b : e.blockers) o << " " << b.net << " (" << b.cells << ")";
+            }
+            o << "; lost: " << e.stage << "\n";
+        }
     return o.str();
 }
 
@@ -226,6 +277,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             cancel_file = args[++i];
+        } else if (a == "--routed-margin-um") {
+            if (!need(v, 0, kMaxLength)) return kExitUsage;
+            opt.routed_margin_um = v;
+        } else if (a == "--repair-rounds") {
+            if (!need(v, 0, kMaxCount)) return kExitUsage;
+            opt.repair_rounds = static_cast<int>(v);
+        } else if (a == "--explain-unrouted") {
+            opt.explain_unrouted = true;
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
         } else if (a == "-v" || a == "--verbose") {
@@ -346,6 +405,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (opt.verbose)
             for (std::size_t i = 0; i < board.nets.size(); ++i)
                 for (const auto& why : res.nets[i].issues) err << "  " << board.nets[i].name << ": " << why << "\n";
+        if (opt.explain_unrouted) err << explain_text(board, res);
     }
 
     if (!report.empty()) {
@@ -375,7 +435,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << (first ? "\n    " : ",\n    ") << "{\"net\": " << json_str(board.nets[i].name)
               << ", \"missing\": " << n.connections - n.connections_routed << ", \"reasons\": [";
             for (std::size_t k = 0; k < n.issues.size(); ++k) r << (k ? ", " : "") << json_str(n.issues[k]);
-            r << "]}";
+            r << "]";
+            if (opt.explain_unrouted) r << ", \"explain\": " << explain_json(n.explain);
+            r << "}";
             first = false;
         }
         r << (first ? "" : "\n  ") << "],\n  \"notes\": [";

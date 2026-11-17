@@ -145,7 +145,63 @@ from 1040 to 0, with or without mixed classes (tested).
 
 Before step 3 existed, a big net that clashed was deleted outright; on StickHub that cost
 about 100 connections when GND and +3.3V went. Incomplete nets then get a second chance: first
-extend their existing tree, then route them afresh, keeping whichever routes more.
+extend their existing tree, then route them afresh, keeping whichever routes more. If neither
+no-sharing search gains anything, the same two are tried as *penalised* searches over the whole
+board: sharing allowed but priced at 1000x present congestion, kept only if the result crosses
+no other net. The no-sharing search uses the margin map and a bounded window, so it can miss
+a long legal detour that exact conflict accounting accepts (interf_u's /MA4: an 84 mm,
+2-via path through free space).
+
+**Rip-up repair.** Then each incomplete net in turn (`--repair-rounds` passes, 3 by default):
+1. Route its missing pads with the penalised search, so the path crosses as little other copper
+   as possible. The nets it now conflicts with are its *blockers* (at most 4, none locked).
+2. Move each blocker off it: from its clean part, then penalised from its clean part, then
+   afresh without and with penalised sharing. Keep the first that restores all its connections
+   cleanly, else the best clean partial result, else rip it up.
+3. A blocker that lost connections may itself repair once more (depth 1), with the nets
+   already in the chain locked so the chain can't undo itself.
+4. Moving nets can free room for other incomplete nets nearby, so each of those near the
+   changed area gets one more clean placement attempt. A repair that costs a blocker one
+   connection can still pay off when it lets two others in (interf_u's /DONE and /PROG- are
+   both blocked by /CLKLCA at the same spot).
+5. Keep the whole chain only if the board routes more connections in total and is still
+   conflict-free; otherwise restore it exactly.
+
+Every change goes through an undo log (state plus stamp), so a failed chain at any depth
+restores the board bit for bit. Conflict checks after a change only look inside the box around
+the old and new copper of the nets changed, widened by the farthest any stamp reaches: the
+board was conflict-free before, so nothing outside can have changed. A net whose repair failed
+is retried in a later round only if a successful repair since then changed the board inside
+the area its attempt touched; on interf_u that cut the second round from 4 s to 0.9 s.
+
+Depth 2 or 3 and up to 6 blockers per repair were tried on interf_u: no gain, only time.
+
+**Work budget.** The penalised second chance and repair together may spend at most
+max(40M, 10% of negotiation's) A* expansions. A* is about 85% of the time (perf), and counting
+expansions rather than seconds keeps the output the same on any machine and thread count.
+Unbounded, repair tripled coldfire's time (159 → 515 s) for 7 connections; a share of
+negotiation alone starved interf_u, whose repair needs about as much work as its whole
+negotiation (18M expansions), hence the floor. When it runs out, a note says so.
+
+**Margins.** Every clearance rule against pads, keepouts, pours, existing copper, the edge and
+holes carries `--clearance-margin-um` (10 µm): KiCad exports arcs as chords inside the true
+outline. Routed tracks and vias reach KiCad exactly (segments with round ends, circles), so
+between routed copper of different nets only `--routed-margin-um` (1 µm, for coordinate
+rounding) is added. Inside the router, a net's clearance `p.c` is its routed clearance, and
+every static check adds the difference back (`sx_`); the grid pitch and via cost are chosen
+from the full clearance as before, so the grid doesn't move. Pull-tight and the exact verifier
+apply the same split. The diagnostics found this: on interf_u, Freerouting's DRC-clean
+200/200 has 142 gaps between 254 and 264 µm, channels between PGA pins that our 264 µm closed.
+
+**Effect** (interf_u, 2 layers with a 120-pin PGA, and StickHub; eight runs over four
+`--layer-direction-cost` settings, router's own count): main routed 1645 connections in 117 s,
+this version 1691 in 178 s. Every run gained: interf_u 188-194 became 193-198, StickHub
+218-222 became 225-231.
+
+**Failure diagnostics** (`--explain-unrouted`, after export, on the final board): each unjoined
+pad's connection is searched again with the penalised search, against the net's clean tree,
+with every net still stamped as it is. Blockers are attributed exactly: a candidate net near
+the path is unstamped, and it blocks the vertices whose occupancy drops.
 
 **Clean-up.** Each net with vias is then rerouted on the settled board, without sharing and with
 vias priced three times higher. The result is kept only if it routes as many connections,

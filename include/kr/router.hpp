@@ -20,7 +20,7 @@ namespace kr {
 
 // Progress report, delivered through RouterOptions::progress.
 struct Progress {
-    std::string phase;     // "negotiate", "endgame", "cleanup", "verify" or "done"
+    std::string phase;     // "negotiate", "endgame", "repair", "cleanup", "verify" or "done"
     int pass = 0;          // negotiation pass (1-based), 0 outside negotiation
     int nets_in_conflict = 0;
     double seconds = 0;    // since routing started
@@ -36,6 +36,11 @@ struct RouterOptions {
     // arcs (e.g. rounded-rectangle pad corners) with chords inside the true outline, by up
     // to its 5 um arc tolerance, and both DSN and SES round coordinates; this absorbs that.
     double clearance_margin_um = 10;
+    // Margin between routed tracks and vias of different nets, used instead of
+    // clearance_margin_um there (capped at it): their shapes reach KiCad exactly (segments
+    // with round ends, circles), so only coordinate rounding needs absorbing. Against pads,
+    // keepouts, pours, existing copper, the edge and holes the full margin still applies.
+    double routed_margin_um = 1;
     // Neck-down: a wide net that can only reach a pad at the narrowest class width is routed
     // at that width within this distance of the pad (0 = disabled).
     double neckdown_um = 1000;
@@ -58,8 +63,16 @@ struct RouterOptions {
     int batch_size = 32;              // nets routed concurrently per batch (1 = strictly sequential)
     double max_scratch_mb = 2048;     // memory budget for per-thread search state; caps the thread count
     bool partial_negotiation = false; // negotiation reroutes only a net's conflicting connections, not whole nets
+    // Rip-up repair after the endgame: passes over the incomplete nets in which each takes its
+    // least-conflicting path and the nets in its way are rerouted around it (kept only when
+    // the board then routes more, conflict-free). 0 = off.
+    int repair_rounds = 3;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
     bool verify = true;               // exact re-check; drop nets that violate (keep on!)
+    // Failure diagnostics: for every pad left unrouted, re-search its connection with sharing
+    // allowed (but heavily penalised) and report the nets the cheapest such path still
+    // crosses, the congestion it meets, and the stage that lost it (NetRoute::explain).
+    bool explain_unrouted = false;
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
@@ -81,12 +94,33 @@ struct RoutedVia {
     Vec2 pos;
 };
 
+// Why one pad of a net is unrouted (RouterOptions::explain_unrouted).
+struct UnroutedExplain {
+    std::string pad;                  // "REF-PIN"
+    std::string stage;                // the reason line it falls under (see NetRoute::issues)
+    // "blocked by other nets": a path exists once other nets' copper may be crossed;
+    // "static": no path even ignoring other nets' routing (pads, keepouts, edge, rules);
+    // "no terminal": the pad has no legal grid terminal.
+    std::string kind;
+    struct Blocker {
+        std::string net;
+        int cells = 0;                // conflicting path vertices this net's copper covers
+    };
+    std::vector<Blocker> blockers;    // most cells first
+    int conflict_cells = 0;           // path vertices inside other nets' copper
+    double path_mm = 0;               // length of the least-conflicting path
+    int path_vias = 0;
+    double max_history = 0;           // highest negotiation history cost along that path
+    Vec2 where;                       // first conflicting vertex (or the pad when none)
+};
+
 struct NetRoute {
     std::vector<RoutedWire> wires;
     std::vector<RoutedVia> vias;
     int connections = 0;          // pin-to-tree connections required
     int connections_routed = 0;
     std::vector<std::string> issues;  // why the net is incomplete, one line per reason (pads listed)
+    std::vector<UnroutedExplain> explain;  // per unrouted pad, with RouterOptions::explain_unrouted
     bool complete() const { return connections_routed == connections; }
 };
 

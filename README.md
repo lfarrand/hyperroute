@@ -63,7 +63,8 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--min-clearance-um N` | 0 | Board-wide minimum clearance floor. |
 | `--hole-clearance-um N` | 250 | Via drill to other-net copper. |
 | `--hole-to-hole-um N` | 250 | Drill to drill. |
-| `--clearance-margin-um N` | 10 | Safety margin added to every clearance rule. KiCad's DSN export approximates arcs (rounded-rectangle pad corners, for example) with chords that sit inside the true outline, by up to its 5 µm tolerance. |
+| `--clearance-margin-um N` | 10 | Safety margin added to the clearance rules against pads, keepouts, pours, existing copper, the board edge and holes. KiCad's DSN export approximates arcs (rounded-rectangle pad corners, for example) with chords that sit inside the true outline, by up to its 5 µm tolerance. |
+| `--routed-margin-um N` | 1 | Margin between routed tracks and vias of different nets, used there instead of `--clearance-margin-um` (and capped at it). Their shapes reach KiCad exactly, so only coordinate rounding needs absorbing. On interf_u, Freerouting's DRC-clean route has 142 gaps between 254 and 264 µm: with the full margin between tracks, those channels were closed to us. |
 | `--neckdown-um N` | 1000 | A wide net that can only reach a pad at the narrowest class width is routed at that width within N µm of the pad (0 = off). |
 | `--skip-net NAME` | | Don't route this net (repeatable), e.g. GND when a copper pour connects it. Its pads still block other nets. |
 | `--plane-fanout-um N` | 3000 | For a skipped net with a copper pour (a DSN `plane`), connect each pad with no copper on a pour layer to the pour with a short stub and a via within N µm, placed far enough inside the pour for the refill to reach it. 0 = off. |
@@ -77,6 +78,8 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--progress` | | JSON progress lines on stderr after each negotiation pass and at each phase change: `{"progress": phase, "pass": N, "nets_in_conflict": N, "seconds": S}`. |
 | `--cancel-file PATH` | | Stop early once PATH exists, keeping what has been routed (exit code 2). The KiCad plugin uses it for its Cancel button. |
 | `--partial-negotiation` | | Each negotiation pass reroutes only the conflicting connections of a net in conflict, keeping its clean ones. Better on StickHub (231/233 vs 217) and interf_u (+7), much worse on the dense 4-layer video board (965 vs 1349 in 600 s), so it is off by default. |
+| `--repair-rounds N` | 3 | Rip-up repair after the endgame: each incomplete net takes its least-conflicting path and the nets in its way are rerouted around it; kept only if the board then routes more, conflict-free. 0 turns it off. |
+| `--explain-unrouted` | | For each pad left unrouted, list the nets blocking its cheapest path, the congestion there and the stage that lost it, on stderr and in the `--report` JSON. |
 | `--no-cleanup` | | Skip the clean-up passes: rerouting each net that has vias, keeping the result only if it has fewer vias (or as many and less track) with no new conflicts, and pull-tight, which straightens wires into octilinear segments and 45° doglegs with exact clearance checks. |
 | `--report FILE` | | JSON summary: counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. |
 | `-v` | | Progress and warnings on stderr. |
