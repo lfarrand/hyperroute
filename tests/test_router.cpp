@@ -65,6 +65,8 @@ TEST_CASE("router: changes layer through vias around a single-layer wall", "[rou
     s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  9500 -100 10500 -100 10500 10100 9500 10100))\n";
     Board b = read_dsn(make_dsn(s));
     RouteResult r = route_board(b, opts());
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    UNSCOPED_INFO("routed " << r.connections_routed << "/" << r.connections << ", PWR wires " << r.nets[0].wires.size());
     REQUIRE(r.nets[0].complete());
     CHECK(r.nets[0].vias.size() >= 2);
     bool on_bottom = std::any_of(r.nets[0].wires.begin(), r.nets[0].wires.end(), [](const RoutedWire& w) { return w.layer == 1; });
@@ -91,6 +93,8 @@ TEST_CASE("router: wire keepouts block tracks but let through vias pass", "[rout
         "    (wire_keepout \"\" (rect In1.Cu -100 -100 20100 10100))\n";
     Board b = read_dsn(make_dsn(s));
     RouteResult r = route_board(b, opts());
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    UNSCOPED_INFO("routed " << r.connections_routed << "/" << r.connections << ", PWR wires " << r.nets[0].wires.size());
     REQUIRE(r.nets[0].complete());
     CHECK(r.nets[0].vias.size() >= 2);
     for (const auto& w : r.nets[0].wires) CHECK(w.layer != 1);  // no track on the inner layer
@@ -120,6 +124,8 @@ TEST_CASE("router: wide nets neck down to reach fine-pitch pads", "[router]") {
     CHECK_FALSE(r0.nets[0].complete());  // a 0.6 mm track cannot reach a 0.3 mm pad at 0.5 mm pitch
 
     RouteResult r = route_board(b, opts());
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    UNSCOPED_INFO("routed " << r.connections_routed << "/" << r.connections << ", PWR wires " << r.nets[0].wires.size());
     REQUIRE(r.nets[0].complete());
     bool narrow = false, wide = false;
     for (const auto& w : r.nets[0].wires) {

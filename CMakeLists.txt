@@ -37,6 +37,9 @@ if(MSVC)
   endif()
 else()
   target_compile_options(kr_core PRIVATE -Wall -Wextra -Wpedantic)
+  # No fused multiply-add contraction: ARM compilers contract by default, which changes
+  # rounding and so the routes. Routing must be identical on every platform.
+  target_compile_options(kr_core PRIVATE -ffp-contract=off)
   if(KR_WERROR)
     target_compile_options(kr_core PRIVATE -Werror)
   endif()
