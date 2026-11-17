@@ -779,3 +779,33 @@ TEST_CASE("router: connection-level and whole-net negotiation both stay clean", 
         CHECK(verify_routes(b, r, opts()).empty());
     }
 }
+
+TEST_CASE("router: progress is reported and cancel stops early", "[router]") {
+    Board b = read_dsn(make_dsn(two_resistors()));
+    RouterOptions o = opts();
+    std::vector<std::string> phases;
+    o.progress = [&](const Progress& p) {
+        if (phases.empty() || phases.back() != p.phase) phases.push_back(p.phase);
+        CHECK(p.seconds >= 0);
+    };
+    RouteResult r = route_board(b, o);
+    CHECK(r.nets[0].complete());
+    REQUIRE(phases.size() >= 4);
+    CHECK(phases.front() == "negotiate");
+    CHECK(std::find(phases.begin(), phases.end(), "endgame") != phases.end());
+    CHECK(std::find(phases.begin(), phases.end(), "verify") != phases.end());
+    CHECK(phases.back() == "done");
+
+    RouterOptions c = opts();
+    int polls = 0;
+    c.cancel = [&]() {
+        ++polls;
+        return true;
+    };
+    RouteResult rc = route_board(b, c);
+    CHECK(polls >= 1);
+    CHECK(has_note(rc, "cancelled"));
+    CHECK_FALSE(has_note(rc, "time limit reached"));
+    CHECK_FALSE(rc.nets[0].complete());
+    CHECK(verify_routes(b, rc, opts()).empty());
+}

@@ -1,0 +1,119 @@
+"""Tests for the KiCad action plugin's helpers and, when KiCad and a router binary are
+available, its whole flow run headless on a demo board."""
+import glob
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "..", "..")
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, os.path.join(ROOT, "kicad_plugin"))
+
+import kicad_roundtrip as rt  # noqa: E402
+from kicad_autorouter import action  # noqa: E402
+
+try:
+    import pcbnew  # noqa: F401
+    HAVE_KICAD = True
+except ImportError:
+    HAVE_KICAD = False
+
+
+def executable(path):
+    with open(path, "w") as f:
+        f.write("#!/bin/sh\n")
+    os.chmod(path, 0o755)
+    return path
+
+
+class FindRouter(unittest.TestCase):
+    def test_order_env_then_bundled_then_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            env_bin = executable(os.path.join(d, "mine"))
+            os.makedirs(os.path.join(d, "plugin", "bin"))
+            bundled = executable(os.path.join(d, "plugin", "bin", action.EXE))
+            here = os.path.join(d, "plugin")
+            self.assertEqual(action.find_router({"KICAD_AUTOROUTER": env_bin}, here, lambda n: None), env_bin)
+            self.assertEqual(action.find_router({}, here, lambda n: None), os.path.abspath(bundled))
+            os.remove(bundled)
+            self.assertEqual(action.find_router({}, here, lambda n: "/usr/bin/kicad-router"), "/usr/bin/kicad-router")
+            self.assertIsNone(action.find_router({"KICAD_AUTOROUTER": os.path.join(d, "nope")}, here, lambda n: None))
+
+
+class Summary(unittest.TestCase):
+    def test_complete(self):
+        r = {"connections": 10, "connections_routed": 10, "nets_complete": 4, "nets_to_route": 4, "seconds": 1.25,
+             "notes": ["pull-tight straightened 3 wires"]}
+        self.assertEqual(action.summary(r), "Routed 10 of 10 connections (4 of 4 nets complete) in 1.2 s.")
+
+    def test_reasons_and_notes(self):
+        details = [{"net": "N%d" % i, "missing": 1, "reasons": ["boxed in: no path even ignoring other nets' routing: U1-%d" % i]}
+                   for i in range(17)]
+        details[0]["reasons"] = []
+        r = {"connections": 30, "connections_routed": 13, "nets_complete": 1, "nets_to_route": 18, "seconds": 3,
+             "unrouted_details": details, "notes": ["cancelled: routing stopped early", "pull-tight x"]}
+        s = action.summary(r)
+        self.assertIn("Not routed:", s)
+        self.assertIn("N0 (1 missing): see the report", s)
+        self.assertIn("N14 (1 missing): boxed in", s)
+        self.assertNotIn("N15 (", s)
+        self.assertIn("... and 2 more nets", s)
+        self.assertIn("cancelled: routing stopped early", s)
+        self.assertNotIn("pull-tight", s)
+
+
+class Progress(unittest.TestCase):
+    def test_parse(self):
+        p = rt.parse_progress('{"progress": "negotiate", "pass": 3, "nets_in_conflict": 7, "seconds": 1.5}\n')
+        self.assertEqual(p["pass"], 3)
+        self.assertIsNone(rt.parse_progress("note: something"))
+        self.assertIsNone(rt.parse_progress('{"progress": broken'))
+
+
+ROUTER = os.environ.get("KR_ROUTER", "")
+
+
+@unittest.skipUnless(HAVE_KICAD and ROUTER and os.path.exists(ROUTER), "needs KiCad's pcbnew and KR_ROUTER")
+class LiveFlow(unittest.TestCase):
+    def test_routes_an_open_board_in_place(self):
+        demos = glob.glob("/usr/share/kicad/demos/**/pic_programmer.kicad_pcb", recursive=True)
+        if not demos:
+            self.skipTest("KiCad demos not installed")
+        with tempfile.TemporaryDirectory() as d:
+            # A stripped copy stands in for the user's saved, unrouted board.
+            stripped, _ = rt.prepare(demos[0], os.path.join(d, "in"))
+            board = pcbnew.LoadBoard(stripped)
+            seen = []
+            code, report, _ = rt.route_live(board, stripped, ROUTER, os.path.join(d, "work"),
+                                            on_progress=seen.append, keep_pours=True)
+            self.assertIn(code, (0, 2))
+            self.assertEqual(report["connections_routed"], report["connections"])
+            self.assertTrue(any(p["progress"] == "done" for p in seen))
+            self.assertTrue(any(p.get("pass") == 1 for p in seen))
+            out = os.path.join(d, "routed.kicad_pcb")
+            pcbnew.SaveBoard(out, board)
+            rt.copy_project_rules(stripped, out)
+            routed = rt.drc(out)
+            base = rt.drc(stripped)
+            self.assertEqual(routed["unconnected"], 0)
+            self.assertEqual(rt.new_violations(routed, base), [])
+
+    def test_cancel_keeps_a_partial_result(self):
+        demos = glob.glob("/usr/share/kicad/demos/**/pic_programmer.kicad_pcb", recursive=True)
+        if not demos:
+            self.skipTest("KiCad demos not installed")
+        with tempfile.TemporaryDirectory() as d:
+            stripped, _ = rt.prepare(demos[0], os.path.join(d, "in"))
+            board = pcbnew.LoadBoard(stripped)
+            cancel = os.path.join(d, "cancel")
+            open(cancel, "w").close()  # cancelled from the start
+            code, report, _ = rt.route_live(board, stripped, ROUTER, os.path.join(d, "work"), cancel_file=cancel)
+            self.assertEqual(code, 2)
+            self.assertTrue(any(n.startswith("cancelled") for n in report["notes"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -44,9 +44,14 @@ Options:
   --plane-fanout-um N    for a skipped net with a pour (DSN plane), give each pad not on a pour
                          layer a stub and via into the pour within N (default 3000, 0 = off)
   --threads N            worker threads (default: all cores; output is the same for any N)
+  --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
+                         horizontal, odd vertical; default 0 = none)
   --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
-  --whole-net-negotiation  reroute whole nets in conflict each pass, not just their
-                         conflicting connections
+  --partial-negotiation  each pass reroutes only the conflicting connections of a net in
+                         conflict (default: whole nets; see docs/ARCHITECTURE.md)
+  --progress             JSON progress lines on stderr: {"progress": phase, "pass": N,
+                         "nets_in_conflict": N, "seconds": S}
+  --cancel-file PATH     stop early (keeping what is routed) once PATH exists
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
@@ -123,7 +128,8 @@ std::string json_str(const std::string& s) {
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
-    std::string input, output, report;
+    std::string input, output, report, cancel_file;
+    bool progress = false;
     RouterOptions opt;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
@@ -201,11 +207,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--plane-fanout-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.plane_fanout_um = v;
+        } else if (a == "--layer-direction-cost") {
+            if (!need(v, 0, 10)) return kExitUsage;
+            opt.layer_direction_cost = v;
         } else if (a == "--batch-size") {
             if (!need(v, 1, 4096)) return kExitUsage;
             opt.batch_size = static_cast<int>(v);
-        } else if (a == "--whole-net-negotiation") {
-            opt.partial_negotiation = false;
+        } else if (a == "--partial-negotiation") {
+            opt.partial_negotiation = true;
+        } else if (a == "--progress") {
+            progress = true;
+        } else if (a == "--cancel-file") {
+            if (i + 1 >= args.size()) {
+                err << "error: --cancel-file needs a path\n";
+                return kExitUsage;
+            }
+            cancel_file = args[++i];
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
         } else if (a == "-v" || a == "--verbose") {
@@ -250,6 +267,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: " << e.what() << "\n";
         return kExitError;
     }
+    if (progress)
+        opt.progress = [&err](const Progress& p) {
+            err << "{\"progress\": " << json_str(p.phase) << ", \"pass\": " << p.pass << ", \"nets_in_conflict\": "
+                << p.nets_in_conflict << ", \"seconds\": " << p.seconds << "}\n";
+        };
+    if (!cancel_file.empty())
+        opt.cancel = [cancel_file]() {
+            std::error_code ec;
+            return fs::exists(fs::path(cancel_file), ec);
+        };
     if (opt.verbose) {
         opt.log = [&err](const std::string& s) { err << s << "\n"; };
         for (const auto& w : board.warnings) err << "warning: " << w << "\n";

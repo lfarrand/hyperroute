@@ -131,6 +131,7 @@ public:
         if (nl_ == 0 || nx_ == 0) return res;
         build_static();
         build_coarse();
+        build_dir_steps();
         allocate_edge_cache();
         build_via_classes();
         allocate();
@@ -142,6 +143,7 @@ public:
             if (smoothed > 0) note(res, "pull-tight straightened " + std::to_string(smoothed) + " wires");
         }
 
+        progress("verify");
         // Safety net: exact verification, dropping offenders until clean.
         int guard = opt_.verify ? static_cast<int>(b_.nets.size()) + 1 : 0;
         while (guard-- > 0) {
@@ -178,6 +180,7 @@ public:
             if (n.connections > 0 && n.complete()) res.nets_complete++;
         }
         res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        progress("done");
         return res;
     }
 
@@ -203,6 +206,9 @@ private:
     // Coarse grid for corridor searches: cf_ x cf_ fine cells per coarse cell (0 = off), and
     // per layer and coarse cell the number of statically free fine cells.
     int cf_ = 0, cnx_ = 0, cny_ = 0;
+    // Step length per layer and direction, times the preferred-direction penalty: even layers
+    // prefer horizontal, odd layers vertical (--layer-direction-cost; 0 = plain lengths).
+    std::vector<std::array<float, 8>> dir_step_;
     std::vector<uint32_t> cfree_;
     std::vector<int32_t> edge_slot_; // per node: slot in edge_val_ (near nodes only), -1 = none
     // per slot and direction: kFree / net / kBlocked, or kUnknown until first needed. Atomic
@@ -1034,7 +1040,7 @@ private:
                 }
                 int occ = one ? static_cast<int>(cnt[nb]) : occupancy(l, xx, yy, disk);
                 if (hard_ && occ > 0) continue;
-                float step = (d & 1) ? static_cast<float>(kSqrt2) : 1.0f;
+                float step = dir_step_[l][d];
                 float cost = step * node_cost(nb, occ);
                 cost += bend_row[d];
                 float ng = gn + cost;
@@ -1337,6 +1343,19 @@ private:
     // Search windows above this try a corridor first. Lower thresholds also sped up video but
     // cost completion on interf_u (corridors ignore congestion), so only big windows use them.
     static constexpr double kCorridorFirstCells = 250000;
+
+    void build_dir_steps() {
+        const float k = static_cast<float>(nl_ > 1 ? opt_.layer_direction_cost : 0.0);
+        dir_step_.assign(static_cast<std::size_t>(nl_), {});
+        for (int l = 0; l < nl_; ++l)
+            for (int d = 0; d < 8; ++d) {
+                float len = (d & 1) ? static_cast<float>(kSqrt2) : 1.0f;
+                bool horizontal = kDy[d] == 0, vertical = kDx[d] == 0;
+                bool against = (l % 2 == 0) ? vertical : horizontal;
+                float pen = (d & 1) ? k / 2 : (against ? k : 0.0f);
+                dir_step_[static_cast<std::size_t>(l)][static_cast<std::size_t>(d)] = len * (1.0f + pen);
+            }
+    }
 
     void build_coarse() {
         cf_ = 0;
@@ -1676,7 +1695,35 @@ private:
         return bad;
     }
 
-    bool out_of_time() const { return has_deadline_ && std::chrono::steady_clock::now() > deadline_; }
+    bool out_of_time() const {
+        if (has_deadline_ && std::chrono::steady_clock::now() > deadline_) return true;
+        return cancelled();
+    }
+
+    // Polls opt_.cancel at most every 100 ms; once it says stop, stays stopped.
+    bool cancelled() const {
+        if (!opt_.cancel) return false;
+        if (cancelled_.load(std::memory_order_relaxed)) return true;
+        const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                  std::chrono::steady_clock::now().time_since_epoch())
+                                  .count();
+        long long last = last_cancel_poll_.load(std::memory_order_relaxed);
+        if (now - last < 100 || !last_cancel_poll_.compare_exchange_strong(last, now)) return false;
+        if (opt_.cancel()) cancelled_.store(true);
+        return cancelled_.load();
+    }
+    mutable std::atomic<bool> cancelled_{false};
+    mutable std::atomic<long long> last_cancel_poll_{0};
+
+    void progress(const std::string& phase, int pass = 0, int conflicts = 0) const {
+        if (!opt_.progress) return;
+        Progress pr;
+        pr.phase = phase;
+        pr.pass = pass;
+        pr.nets_in_conflict = conflicts;
+        pr.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count();
+        opt_.progress(pr);
+    }
 
     std::chrono::steady_clock::time_point t_start_ = std::chrono::steady_clock::now();
 
@@ -1871,6 +1918,7 @@ private:
                << corridor_hits << "/" << corridors << " corridor hits, "
                << std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count() << " s)";
             log(ss.str());
+            progress("negotiate", iter + 1, static_cast<int>(next.size()));
             if (next.size() < best_conflicts) {
                 best_conflicts = next.size();
                 since_best = 0;
@@ -1886,7 +1934,7 @@ private:
             // Cap stops unbounded growth over long runs (lower caps measurably hurt completion).
             pres = std::min(pres * static_cast<float>(opt_.pres_growth), 1e9f);
             if (out_of_time()) {
-                note(res, "time limit reached during negotiation");
+                if (!cancelled()) note(res, "time limit reached during negotiation");
                 ++iter;
                 break;
             }
@@ -1894,6 +1942,7 @@ private:
         res.iterations = iter;
 
         if (has_deadline_) deadline_ = final_deadline;
+        progress("endgame");
         // Endgame: settle conflicts one net at a time. The cheapest conflicting net (fewest
         // connections, then most conflicts) is ripped up and rerouted without sharing, keeping
         // whatever part of it still fits. Conflicts only ever decrease, so this terminates.
@@ -1974,8 +2023,12 @@ private:
                 }
             }
         }
-        if (opt_.cleanup) cleanup(res, order);
+        if (opt_.cleanup) {
+            progress("cleanup");
+            cleanup(res, order);
+        }
         hard_ = false;
+        if (cancelled()) note(res, "cancelled: routing stopped early; the result is what was routed by then");
         long long corridors = 0, corridor_hits = 0;
         for (const auto& w : ctx_) {
             corridors += w.corridor_searches;

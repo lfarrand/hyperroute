@@ -16,6 +16,14 @@
 
 namespace kr {
 
+// Progress report, delivered through RouterOptions::progress.
+struct Progress {
+    std::string phase;     // "negotiate", "endgame", "cleanup", "verify" or "done"
+    int pass = 0;          // negotiation pass (1-based), 0 outside negotiation
+    int nets_in_conflict = 0;
+    double seconds = 0;    // since routing started
+};
+
 struct RouterOptions {
     double grid_um = 0;               // 0 = automatic
     double edge_clearance_um = 500;   // copper to board edge
@@ -36,7 +44,8 @@ struct RouterOptions {
     int max_iterations = 40;          // negotiation passes
     int stall_iterations = 0;         // stop negotiating after this many passes without fewer conflicts (0 = never)
     double via_cost = 0;              // 0 = automatic (in grid steps)
-    double bend_cost = 0.25;          // extra cost per direction change (grid steps)
+    double bend_cost = 0.25;
+    double layer_direction_cost = 0;  // extra cost (x step) against a layer's preferred direction: even layers horizontal, odd vertical          // extra cost per direction change (grid steps)
     double astar_weight = 1.0;        // heuristic weight (>1 = faster, slightly less optimal)
     double pres_growth = 1.7;         // negotiation: present-congestion factor growth per pass
     double hist_increment = 0.5;      // negotiation: history cost added per conflict per pass
@@ -46,11 +55,17 @@ struct RouterOptions {
     int threads = 0;                  // worker threads; 0 = all hardware threads (results don't depend on it)
     int batch_size = 32;              // nets routed concurrently per batch (1 = strictly sequential)
     double max_scratch_mb = 2048;     // memory budget for per-thread search state; caps the thread count
-    bool partial_negotiation = true;  // negotiation reroutes only a net's conflicting connections (false: whole nets)
+    bool partial_negotiation = false; // negotiation reroutes only a net's conflicting connections, not whole nets
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
     bool verify = true;               // exact re-check; drop nets that violate (keep on!)
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
+    // Optional hooks. progress is called on the routing thread after each negotiation pass
+    // and at each phase change. cancel is polled (at most every 100 ms, possibly from worker
+    // threads, so it must be thread-safe); returning true stops routing early as if the time
+    // limit were reached, keeping the best routing found so far.
+    std::function<void(const Progress&)> progress;
+    std::function<bool()> cancel;
 };
 
 struct RoutedWire {

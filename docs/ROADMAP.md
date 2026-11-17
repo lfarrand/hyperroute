@@ -33,4 +33,5 @@
 
 ## Later
 Blind, buried and micro vias (partial-span padstacks); differential pairs; length matching;
-a KiCad plugin that runs the round trip from inside the PCB editor.
+~~a KiCad plugin that runs the round trip from inside the PCB editor~~ (done:
+`kicad_plugin/`, with progress and cancel).

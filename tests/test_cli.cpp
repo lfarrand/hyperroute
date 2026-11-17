@@ -158,7 +158,7 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     Run r = cli({"--input", dsn, "--output", out, "--report", rep, "-v", "--grid-um", "100", "--edge-clearance-um", "300",
                  "--min-clearance-um", "150", "--clearance-margin-um", "5", "--hole-clearance-um", "200", "--hole-to-hole-um",
                  "200", "--max-iterations", "10", "--stall-iterations", "3", "--via-cost", "8", "--time-limit-s", "60",
-                 "--threads", "2", "--no-cleanup", "--whole-net-negotiation"});
+                 "--threads", "2", "--no-cleanup", "--partial-negotiation"});
     INFO(r.err);
     CHECK(r.code == kExitOk);
     CHECK_THAT(r.out, ContainsSubstring("routed 1/1"));
@@ -206,4 +206,21 @@ TEST_CASE("cli: batch size option", "[cli]") {
     std::string dsn = d.file("board.dsn", good_dsn());
     CHECK(cli({"--input", dsn, "--output", d.at("b.ses"), "--batch-size", "1"}).code == kExitOk);
     CHECK(cli({"--input", dsn, "--output", d.at("c.ses"), "--batch-size", "0"}).code == kExitUsage);
+}
+
+TEST_CASE("cli: progress lines and a cancel file", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    Run p = cli({"--input", dsn, "--output", d.at("p.ses"), "--progress"});
+    CHECK(p.code == kExitOk);
+    CHECK_THAT(p.err, ContainsSubstring("{\"progress\": \"negotiate\", \"pass\": 1"));
+    CHECK_THAT(p.err, ContainsSubstring("{\"progress\": \"done\""));
+
+    std::string stop = d.file("stop", "");
+    Run c = cli({"--input", dsn, "--output", d.at("c.ses"), "--cancel-file", stop});
+    CHECK(c.code == kExitPartial);
+    CHECK_THAT(c.err, ContainsSubstring("cancelled"));
+    CHECK(fs::exists(d.at("c.ses")));
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--cancel-file", d.at("absent")}).code == kExitOk);
+    CHECK(cli({"--cancel-file"}).code == kExitUsage);
 }
