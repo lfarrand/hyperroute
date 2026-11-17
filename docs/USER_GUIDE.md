@@ -84,7 +84,7 @@ incomplete, pad by pad. The reasons and what to try:
   `--skip-net NET` for each pour net (with the pour exported, pads get vias into it).
 - **Speed:** results are the same for any `--threads`. Very large grids (over 250k cells per
   layer) use coarse corridors automatically.
-- **Results differ from Freerouting?** [FREEROUTING.md](FREEROUTING.md) shows how to compare
+- **Results differ from Freerouting?** [OTHER_ROUTERS.md](OTHER_ROUTERS.md) shows how to compare
   both on your own boards, scored by KiCad's DRC.
 
 ## Checking a result yourself

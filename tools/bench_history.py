@@ -1,0 +1,384 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+"""Benchmark history: record each version's results and render the progress page.
+
+Usage:
+  python3 tools/bench_history.py record RESULTS.json --label "PR #5" --commit abc1234 \\
+      [--date 2026-11-18] [--settings "..."] [--notes "..."] [--machine "..."] [--kicad 10.0.8] \\
+      [--rename kr-v9=kicad-router] [--version freerouting=2.5.0]
+  python3 tools/bench_history.py report            # rewrite docs/BENCHMARK_HISTORY.md
+  python3 tools/bench_history.py check             # fail if the page is out of date
+
+RESULTS.json is what `tools/bench.py --json` writes. `record` keeps a condensed copy in
+bench/history/ (one file per recorded run, every router in it), so the history stays small
+and diffable. Rows without a router label (runs from before labels existed) are filed under
+kicad-router. Routed connections come from the row's KiCad score, or for old rows from the
+router's own report.
+"""
+import argparse
+import datetime
+import json
+import os
+import platform
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+HISTORY = os.path.join(ROOT, "bench", "history")
+PAGE = os.path.join(ROOT, "docs", "BENCHMARK_HISTORY.md")
+OURS = "kicad-router"
+SCHEMA = 1
+# Short names for the KiCad demo boards, in the order of the tables.
+BOARDS = ["ecc83-pp", "complex_hierarchy", "pic_programmer", "multichannel_mixer-unrouted", "StickHub",
+          "interf_u", "kit-dev-coldfire-xilinx_5213", "video"]
+SHORT = {"multichannel_mixer-unrouted": "multichannel", "kit-dev-coldfire-xilinx_5213": "coldfire"}
+
+
+def condense(row):
+    """The figures worth keeping from one bench.py row."""
+    out = {"board": row.get("board", "?")}
+    if "error" in row:
+        out["error"] = str(row["error"])[:200]
+        if "route_seconds" in row:
+            out["seconds"] = round(row["route_seconds"], 2)
+        return out
+    sc = row.get("score")
+    rep = row.get("router") or {}
+    if sc:
+        out["routed"], out["connections"] = sc["routed"], sc["connections"]
+        out["measure"] = "kicad"
+    else:
+        out["routed"], out["connections"] = rep.get("connections_routed"), rep.get("connections")
+        out["measure"] = "router"
+    secs = rep.get("seconds") if not sc and rep.get("seconds") is not None else row.get("route_seconds")
+    out["seconds"] = round(secs or 0.0, 2)
+    if row.get("timed_out"):
+        out["timed_out"] = True
+    new = row.get("new_violations", [])
+    out["new_violations"] = len(new)
+    # kicad-cli lists at most DRC_TYPE_CAP violations of a type. Whether the routed board's list
+    # hit that limit has to come from the raw report: new violations exclude baseline matches.
+    truncated = sorted(t for t, n in (row.get("drc", {}).get("violation_types") or {}).items() if n >= DRC_TYPE_CAP)
+    if truncated:
+        out["drc_truncated"] = truncated
+    types = {}
+    for sig in new:
+        t = sig.split("|", 1)[0]
+        types[t] = types.get(t, 0) + 1
+    if types:
+        out["violation_types"] = types
+    for k in ("vias", "tracks", "track_mm"):
+        if k in row.get("copper", {}):
+            out[k] = row["copper"][k]
+    return out
+
+
+def condense_run(rows, rename=None):
+    """{router label: [condensed rows]} for a bench.py result list; rename maps old labels."""
+    rename = rename or {}
+    routers = {}
+    for row in rows:
+        label = row.get("label") or OURS
+        routers.setdefault(rename.get(label, label), []).append(condense(row))
+    return routers
+
+
+def machine_description():
+    cpu = platform.processor() or platform.machine()
+    try:
+        with open("/proc/cpuinfo") as f:
+            m = re.search(r"model name\s*:\s*(.+)", f.read())
+            if m:
+                cpu = m.group(1).strip()
+    except OSError:
+        pass
+    return f"{platform.system()} {platform.machine()}, {os.cpu_count()} logical CPUs, {cpu}"
+
+
+def kicad_version():
+    try:
+        return subprocess.run(["kicad-cli", "version"], capture_output=True, text=True, timeout=60).stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def slug(text):
+    return re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-").lower() or "run"
+
+
+def record(results_path, label, commit, date=None, settings="", notes="", machine=None, kicad=None, history=HISTORY,
+           rename=None, versions=None):
+    with open(results_path, encoding="utf-8") as f:
+        rows = json.load(f)
+    date = date or datetime.date.today().isoformat()
+    rename = rename or {}
+    router_versions = {}
+    for row in rows:
+        if row.get("router_version"):
+            lab = row.get("label") or OURS
+            router_versions[rename.get(lab, lab)] = row["router_version"]
+    router_versions.update(versions or {})
+    entry = {"schema": SCHEMA, "label": label, "commit": commit, "date": date,
+             "machine": machine or machine_description(), "kicad": kicad or kicad_version(),
+             "settings": settings, "notes": notes, "versions": router_versions,
+             "routers": condense_run(rows, rename)}
+    os.makedirs(history, exist_ok=True)
+    seq = 1 + max([int(n[:4]) for n in os.listdir(history) if re.match(r"^\d{4}_.*\.json$", n)] or [0])
+    path = os.path.join(history, f"{seq:04d}_{date}_{slug(label)}_{commit[:7]}.json")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(entry, f, indent=1)
+        f.write("\n")
+    return path
+
+
+def load(history=HISTORY):
+    """Recorded runs, oldest first."""
+    entries = []
+    if os.path.isdir(history):
+        for name in sorted(os.listdir(history)):
+            if name.endswith(".json"):
+                with open(os.path.join(history, name), encoding="utf-8") as f:
+                    e = json.load(f)
+                e["_file"] = name
+                entries.append(e)
+    entries.sort(key=lambda e: e["_file"])  # files are numbered in the order they were recorded
+    return entries
+
+
+def by_board(rows):
+    return {r["board"]: r for r in rows}
+
+
+# kicad-cli lists at most this many violations of one type, so a count that reaches it is a floor.
+DRC_TYPE_CAP = 199
+
+
+def capped(r):
+    """True if the run's violation count may be a floor: the routed board's DRC list hit
+    kicad-cli's limit for some type (older records: judged from the new-violation counts)."""
+    if "drc_truncated" in r:
+        return bool(r["drc_truncated"])
+    return any(n >= DRC_TYPE_CAP for n in (r.get("violation_types") or {}).values())
+
+
+def violations_text(n, is_capped):
+    return f"{n}+" if is_capped else f"{n}"
+
+
+def cell(r):
+    if r is None:
+        return "–"
+    if "error" in r:
+        return "error" if r["error"] != "timeout" else "timeout"
+    mark = "" if r.get("new_violations", 0) == 0 else f" ⚠{violations_text(r['new_violations'], capped(r))}"
+    return f"{r['routed']}/{r['connections']}{mark}"
+
+
+def time_cell(r):
+    if r is None or "seconds" not in r:
+        return "–"
+    if r.get("error") == "timeout":
+        return f"{r['seconds']:.1f} (timeout)"
+    return f"{r['seconds']:.1f}" + (" (cap)" if r.get("timed_out") else "")
+
+
+def boards_of(entries):
+    seen = [b for b in BOARDS]
+    for e in entries:
+        for rows in e["routers"].values():
+            for r in rows:
+                if r["board"] not in seen:
+                    seen.append(r["board"])
+    return seen
+
+
+def totals(rows, boards):
+    routed = conns = 0
+    secs = 0.0
+    viol = 0
+    for b in boards:
+        r = rows.get(b)
+        if r and "error" not in r:
+            routed += r["routed"] or 0
+            conns += r["connections"] or 0
+            secs += r.get("seconds", 0.0)
+            viol += r.get("new_violations", 0)
+    return routed, conns, secs, viol
+
+
+def entry_board_conns(e):
+    """Connections per board in one recorded run, from whichever router got a result there."""
+    out = {}
+    for rows in e["routers"].values():
+        for r in rows:
+            if r.get("connections"):
+                out[r["board"]] = max(out.get(r["board"], 0), r["connections"])
+    return out
+
+
+def render(entries):
+    lines = ["# Benchmark history", "",
+             "Generated by `tools/bench_history.py report` from the runs recorded in `bench/history/`;",
+             "do not edit by hand. How to add a run: see [BENCHMARKS.md](BENCHMARKS.md#tracking-progress).",
+             "",
+             "Each cell is connections routed / connections to route on one KiCad demo board, as counted",
+             "by KiCad on the routed board (older runs: as counted by the router). ⚠n marks n new KiCad",
+             "DRC violations. Times are the router's wall-clock time in seconds.", ""]
+    ours = [e for e in entries if OURS in e["routers"]]
+    boards = boards_of(entries)
+    if ours:
+        lines += ["## kicad-router by version", ""]
+        lines.append("| version | date | commit | " + " | ".join(SHORT.get(b, b) for b in boards) + " | total | time (s) |")
+        lines.append("|---" * (len(boards) + 5) + "|")
+        for e in ours:
+            rows = by_board(e["routers"][OURS])
+            routed, _, secs, viol = totals(rows, boards)
+            conns = sum(entry_board_conns(e).get(b, 0) for b in boards if b in rows)  # a failed board routed nothing
+            tot = f"{routed}/{conns}" + (f" ⚠{viol}" if viol else "")
+            lines.append(f"| {e['label']} | {e['date']} | {e['commit'][:7]} | " +
+                         " | ".join(cell(rows.get(b)) for b in boards) + f" | {tot} | {secs:.1f} |")
+        lines += ["", "### Router time per board (s)", ""]
+        lines.append("| version | " + " | ".join(SHORT.get(b, b) for b in boards) + " |")
+        lines.append("|---" * (len(boards) + 1) + "|")
+        for e in ours:
+            rows = by_board(e["routers"][OURS])
+            lines.append(f"| {e['label']} | " + " | ".join(time_cell(rows.get(b)) for b in boards) + " |")
+        lines.append("")
+    comparisons = [e for e in entries if len(e["routers"]) > 1]
+    if comparisons:
+        e = comparisons[-1]
+        lines += [f"## Latest comparison with other routers: {e['label']} ({e['date']})", ""]
+        lines.append("| router | " + " | ".join(SHORT.get(b, b) for b in boards) + " | total | time (s) | new DRC violations |")
+        lines.append("|---" * (len(boards) + 4) + "|")
+        board_conns = entry_board_conns(e)
+        for label, rows in e["routers"].items():
+            rows = by_board(rows)
+            routed, _, secs, viol = totals(rows, boards)
+            conns = sum(board_conns.get(b, 0) for b in boards if b in rows)
+            failed = sum(1 for b in boards if b in rows and "error" in rows[b])
+            pct = f" ({100.0 * routed / conns:.1f}%)" if conns else ""
+            note = f", {failed} without a result" if failed else ""
+            any_capped = any(capped(r) for r in rows.values())
+            ver = e.get("versions", {}).get(label)
+            name = f"{label} {ver}" if ver else label
+            lines.append(f"| {name} | " + " | ".join(cell(rows.get(b)) for b in boards) +
+                         f" | {routed}/{conns}{pct}{note} | {secs:.1f} | {violations_text(viol, any_capped)} |")
+        lines += ["", "A board without a result (timeout or error) counts as nothing routed in the totals; "
+                  "times count only the boards with a result. Violation counts marked + reached kicad-cli's "
+                  f"limit of {DRC_TYPE_CAP} listed per type and are lower bounds."]
+        lines += ["", "Router time per board (s):", ""]
+        lines.append("| router | " + " | ".join(SHORT.get(b, b) for b in boards) + " |")
+        lines.append("|---" * (len(boards) + 1) + "|")
+        for label, rows in e["routers"].items():
+            rows = by_board(rows)
+            lines.append(f"| {label} | " + " | ".join(time_cell(rows.get(b)) for b in boards) + " |")
+        lines.append("")
+    if entries:
+        lines += ["## Results by version (newest first)", ""]
+    previous = {}  # label -> rows of the version before, for the change columns
+    sections = []
+    for e in entries:
+        block = [f"### {e['label']}: {e['date']}, `{e['commit'][:7]}`", ""]
+        block.append(f"{e.get('machine') or 'unknown machine'}; KiCad {e.get('kicad') or '?'}." +
+                     (f" Settings: {e['settings']}." if e.get("settings") else "") +
+                     (f" {e['notes']}" if e.get("notes") else ""))
+        labels = sorted(e["routers"], key=lambda l: (l != OURS, list(e["routers"]).index(l)))
+        for label in labels:
+            rows = e["routers"][label]
+            before = previous.get(label)
+            ver = e.get("versions", {}).get(label)
+            block += ["", f"**{label}**" + (f" {ver}" if ver else "") +
+                      (f" (change against {before[0]})" if before else ""), ""]
+            block.append("| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |")
+            block.append("|---|---|---|---|---|---|---|---|---|")
+            prev_rows = by_board(before[1]) if before else {}
+            for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards)):
+                b = r["board"]
+                if "error" in r:
+                    block.append(f"| {SHORT.get(b, b)} | {r['error'][:60]} | | | {time_cell(r)} | | | | |")
+                    continue
+                pct = f"{100.0 * r['routed'] / r['connections']:.1f}" if r.get("connections") else ""
+                p = prev_rows.get(b)
+                d_routed = d_time = ""
+                if p and "error" not in p and p.get("routed") is not None and r.get("routed") is not None:
+                    d = r["routed"] - p["routed"]
+                    d_routed = f"{d:+d}" if d else "="
+                    d_time = f"{r.get('seconds', 0) - p.get('seconds', 0):+.1f}"
+                types = r.get("violation_types")
+                viol = violations_text(r.get("new_violations", 0), capped(r)) + \
+                    (" (" + ", ".join(f"{k} {v}" for k, v in types.items()) + ")" if types else "")
+                block.append(f"| {SHORT.get(b, b)} | {r['routed']}/{r['connections']} | {pct} | {d_routed} | "
+                             f"{time_cell(r)} | {d_time} | {r.get('vias', '')} | {r.get('track_mm', '')} | {viol} |")
+            routed, _, secs, viol = totals(by_board(rows), [r["board"] for r in rows])
+            conns = sum(entry_board_conns(e).get(r["board"], 0) for r in rows)  # a failed board routed nothing
+            pct = f"{100.0 * routed / conns:.1f}" if conns else ""
+            block.append(f"| **total** | **{routed}/{conns}** | {pct} | | {secs:.1f} | | | | "
+                         f"{violations_text(viol, any(capped(r) for r in rows))} |")
+            previous[label] = (e["label"], rows)
+        block.append("")
+        sections.append(block)
+    for block in reversed(sections):
+        lines += block
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    rec = sub.add_parser("record")
+    rec.add_argument("results")
+    rec.add_argument("--label", required=True)
+    rec.add_argument("--commit", required=True)
+    rec.add_argument("--date")
+    rec.add_argument("--settings", default="")
+    rec.add_argument("--notes", default="")
+    rec.add_argument("--machine")
+    rec.add_argument("--kicad")
+    rec.add_argument("--rename", action="append", default=[], metavar="OLD=NEW",
+                     help="file the results labelled OLD under NEW, e.g. kr-v9=kicad-router")
+    rec.add_argument("--version", action="append", default=[], metavar="LABEL=VERSION",
+                     help="the version a router ran at, when the results don't say (bench.py --others records it)")
+    for name in ("report", "check"):
+        sub.add_parser(name)
+    for p in sub.choices.values():
+        p.add_argument("--history", default=HISTORY)
+        p.add_argument("--page", default=PAGE)
+    args = ap.parse_args(argv)
+    if args.cmd == "record":
+        rename = {}
+        for pair in args.rename:
+            old, sep, new = pair.partition("=")
+            if not sep or not old or not new:
+                ap.error(f"--rename wants OLD=NEW, not {pair!r}")
+            rename[old] = new
+        versions = {}
+        for pair in args.version:
+            lab, sep, ver = pair.partition("=")
+            if not sep or not lab or not ver:
+                ap.error(f"--version wants LABEL=VERSION, not {pair!r}")
+            versions[lab] = ver
+        path = record(args.results, args.label, args.commit, args.date, args.settings, args.notes,
+                      args.machine, args.kicad, history=args.history, rename=rename, versions=versions)
+        print(path)
+        args.cmd = "report"
+    text = render(load(args.history))
+    if args.cmd == "check":
+        current = ""
+        if os.path.exists(args.page):
+            with open(args.page, encoding="utf-8", newline="") as f:
+                current = f.read()
+        if current != text:
+            print(f"{args.page} is out of date: run tools/bench_history.py report", file=sys.stderr)
+            return 1
+        return 0
+    with open(args.page, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    print(args.page)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

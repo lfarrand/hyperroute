@@ -1,0 +1,112 @@
+# Comparing with other autorouters
+
+`tools/bench.py` runs any number of routers on the same boards, under the same time cap, and
+scores them all the same way. Each board is stripped of tracks, vias and pours, routed,
+brought back into KiCad and judged by KiCad:
+
+- **routed**: the stripped board's unrouted connections minus those left on the routed
+  board, both counted by KiCad's connectivity (pcbnew).
+- **new DRC violations**: `kicad-cli pcb drc` violations on the routed board that the
+  stripped board didn't have, matched by identity, using the project's own `.kicad_pro` and
+  `.kicad_dru` rules. A router that routes more but breaks DRC hasn't won.
+- **time**: wall-clock time of the router process alone (JVM or Python start-up included,
+  KiCad export, import and DRC excluded).
+- **vias** and **track (mm)**: counted on the routed board.
+
+The latest results are in [BENCHMARKS.md](BENCHMARKS.md#comparison-with-other-autorouters)
+and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
+
+## The alternatives
+
+| router | licence | how it runs | input / output | benchmarked |
+|---|---|---|---|---|
+| [Freerouting](https://github.com/freerouting/freerouting) | GPL-3.0 | Java jar (2.5 needs Java 25), headless CLI | DSN → SES | yes |
+| [fastroute](https://github.com/parisxmas/fastroute) | GPL-3.0 | Rust port of Freerouting, CLI | DSN → SES | yes |
+| [AutoRoute](https://github.com/pingpongshow/AutoRoute) | MIT | Rust negotiated-congestion router, CLI | DSN → SES | yes |
+| [KiCad Routing Tools](https://github.com/drandyhaas/KiCadRoutingTools) (KRT) | MIT | Python with a Rust A* core | `.kicad_pcb` → `.kicad_pcb` | yes |
+| [route-rnd](http://www.repo.hu/projects/route-rnd/) | GPL | pcb-rnd's external router, tEDAx | via pcb-rnd | no: see below |
+| [OrthoRoute](https://github.com/bbenchoff/OrthoRoute) | MIT | GPU PathFinder (CUDA or Metal; `--cpu-only` exists) | `.ORP` → `.ORS` via a KiCad IPC plugin | no: see below |
+| [DeepPCB](https://deeppcb.ai) | commercial | cloud service, KiCad plugin | uploads the board | no: needs an account |
+| [Quilter](https://www.quilter.ai) | commercial | cloud service | uploads the board | no: needs an account |
+| TopoR, Allegro/Specctra, Altium | commercial | desktop, mostly Windows | own formats or DSN | no: licences |
+
+Not benchmarked here:
+
+- **route-rnd**: the Ubuntu packages (pcb-rnd 3.1.4, route-rnd 0.9.2) can't read KiCad 10
+  boards ("unexpected layout version number"). pcb-rnd's DSN import loads the board with
+  broken padstacks, and route-rnd then routes nothing.
+- **OrthoRoute**: it reads a `.ORP` file that only its plugin inside a running KiCad 10
+  GUI (IPC API) can export, and its author describes it as a router for large, regular
+  backplanes and BGA escapes, not a general-purpose one.
+- **Cloud and commercial routers**: they need an account or a licence. Uploading boards to a
+  cloud service is a choice for the board's owner.
+
+## Running the comparison
+
+What you need: KiCad 10 with its Python module (`pcbnew`) and `kicad-cli`, a build of this
+router, git, a Rust toolchain (`cargo`), `pip install numpy scipy shapely` for KiCad Routing
+Tools, and for Freerouting 2.5 a Java 25 runtime (`sudo apt install openjdk-25-jre-headless`;
+the jar is class file version 69).
+
+```bash
+python3 tools/other_routers.py update ~/routers
+python3 tools/bench.py --demos --route-timeout 1200 --json compare.json --md compare.md \
+  --router kicad-router=build/kicad-router --others ~/routers/routers.json
+```
+
+`update` never pins a version: every run fetches and builds the latest of each router.
+
+- Routers built from source (fastroute, AutoRoute, KiCad Routing Tools) are taken at the tip
+  of their default branch, the newest code there is. `--releases` takes their newest
+  `vX.Y.Z` tag instead.
+- Freerouting, run from its release jar, is taken at its newest release; pre-releases are
+  skipped.
+- `--only fastroute,krt` updates a subset. A router that fails to fetch or build is left out
+  of the manifest with the reason, and the rest still run.
+
+`routers.json` holds each router's command template and exact version (release, or
+`tip v0.1.14-12-g368a815`: twelve commits after v0.1.14). bench.py stores the version in its
+results and `tools/bench_history.py` in the history, so every comparison says what it was
+against. Java is `$KR_JAVA` if set, else the newest JDK under `/usr/lib/jvm`.
+
+You can also give any router by hand with `--router`, for example
+`--router "fastroute=/opt/fastroute -de {dsn} -do {ses} --max-time=1190"`.
+
+How routers are given:
+
+- `LABEL=` names the router's column; without it the label comes from the file name.
+- The `kicad-router` binary gets the project's rules as options and writes a JSON report.
+  Options after `--` go to it only.
+- A path ending in `.jar` runs as Freerouting, headless (`--gui.enabled=false -da`), with
+  `$KR_JAVA` (default `java`). The example above uses a template instead so it can pass
+  `--router.max_threads=0` (all cores; Freerouting's default is one less than the cores).
+- A **template** with `{dsn}` and `{ses}` runs any DSN → SES router. Its session is scored
+  whatever its exit code (AutoRoute exits 2 when it leaves something unrouted).
+- A template with `{pcb}` and `{pcb_out}` runs a router that reads and writes KiCad boards.
+  Pours it adds are refilled under the project's rules before scoring.
+- `--route-timeout` caps each router run. A router that keeps its best result on disk
+  (kicad-router with `--time-limit-s`, fastroute) is scored with what it had. Freerouting
+  writes its session only at the end, so a capped Freerouting run scores nothing.
+- `--keep-pours` keeps copper pours; kicad-router is then told `--skip-net` for their nets.
+
+## Reading the results fairly
+
+- Each router runs with its own defaults apart from the time cap and thread count. In
+  particular, **KRT applies its own fab-floor rules** (0.1 mm track and clearance on the demo
+  boards) and rewrites the net classes in its output project. Scored against the board's own
+  rules, which is what the designer asked for, most of its DRC violations are `track_width`
+  and `clearance` errors from that choice. It also pours a ground plane where it sees one.
+- Freerouting and fastroute neck tracks down at pins below the project's minimum track
+  width, which KiCad doesn't write into the DSN, so KiCad reports `track_width` errors.
+  kicad-router is given the project's minimums by the harness. fastroute's
+  `--router.min_trace_width_um` would avoid this, but the benchmark runs every router with its
+  defaults.
+- `kicad-cli` lists at most 199 violations of one type. A count that reaches it is a lower
+  bound, and the history page marks it with `+`.
+- Freerouting writes its session only when it finishes, so a run stopped at the cap scores
+  nothing. fastroute and kicad-router keep their best result so far.
+- kicad-router is deterministic for a given build. fastroute's parallel mode is
+  deterministic for any thread count. Freerouting's optimiser isn't: run it more than once
+  if a difference looks small.
+- Times on a 2-core VM understate tools that scale with cores. All routers were given all
+  cores.

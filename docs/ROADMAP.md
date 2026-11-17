@@ -27,9 +27,14 @@
 4. Then GPU: the CPU router is the reference to beat. Candidate first kernel is wavefront
    expansion within a window (see `docs/research/grok-handover`), on Vulkan or wgpu so one
    kernel covers the AMD card on Windows and Apple Silicon.
-5. Benchmark against Freerouting (`bench.py` supports it: pass the jar as a second `--router`)
-   and OrthoRoute, on the same boards with the same DRC scoring. Results still to be collected:
-   [FREEROUTING.md](FREEROUTING.md) has the steps to run it locally.
+5. ~~Benchmark against other autorouters~~ (done: Freerouting, fastroute, AutoRoute and KiCad
+   Routing Tools, each at its latest version, recorded as the baseline in
+   [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md); see [BENCHMARKS.md](BENCHMARKS.md)).
+   kicad-router is the only one with zero new DRC violations, and the fastest to finish
+   coldfire, but Freerouting and fastroute complete interf_u cleanly (200 vs 188), and
+   fastroute routes more of video (1458 vs 1351, with track-width violations). Next: close those gaps without giving up DRC-clean output,
+   and benchmark each routing change against the latest of the others
+   (`tools/other_routers.py update` + `bench.py --others` + `tools/bench_history.py record`).
 
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and

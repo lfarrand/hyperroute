@@ -9,17 +9,28 @@ Sub-commands
   prepare BOARD OUTDIR        strip tracks/vias/zones, save <name>.kicad_pcb + export <name>.dsn
   import  BOARD SES OUT       import a Specctra session into BOARD and save as OUT
   drc     BOARD [REPORT]      run kicad-cli DRC, print a JSON summary
+  rescore RESULTS.json        recompute the scores of saved `run`/bench results from their boards
   pads    BOARD               dump pad centres (nm, DSN axis convention) as JSON - ground truth for tests
-  run     BOARD OUTDIR ROUTER [--keep-pours] [router args...]
+  run     BOARD OUTDIR ROUTER [--keep-pours] [--route-timeout S] [router args...]
                               prepare -> route -> import -> DRC, prints one JSON summary line.
                               --keep-pours keeps copper pours, leaves their nets to them
-                              (--skip-net) and refills zones before DRC.
+                              (--skip-net) and refills zones before DRC. --route-timeout stops
+                              the router after S seconds; a session it has already written
+                              (some routers keep the best result so far) is still scored.
+
+ROUTER is the kicad-router binary, a Freerouting .jar (run with $KR_JAVA, default `java`,
+headless), a command template containing {dsn} and {ses} (and optionally {report}) for any
+other DSN -> SES router, e.g. "/opt/fastroute -de {dsn} -do {ses}", or a template containing
+{pcb} and {pcb_out} for a router that reads and writes .kicad_pcb files directly.
 
 Never modifies BOARD: every output goes to OUTDIR / OUT.
 """
 import json
 import os
+import re
+import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -40,6 +51,69 @@ def _remove(path):
         os.remove(path)
     except FileNotFoundError:
         pass
+
+
+_CHILDREN = set()  # pids of process groups run_tree has started and not yet reaped
+
+
+def _kill_tree(proc, sig):
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+        return
+    try:
+        os.killpg(proc.pid, sig)
+    except ProcessLookupError:
+        pass
+
+
+def run_tree(cmd, timeout, grace=5.0):
+    """Run cmd in its own process group; on timeout kill the whole tree (router included).
+
+    On POSIX the group first gets SIGTERM and `grace` seconds to clean up (a nested run_tree in
+    it kills its own group, see install_cleanup_handler), then SIGKILL.
+    Returns (returncode, stdout, stderr), with returncode None on timeout.
+    """
+    kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True}
+    if os.name == "nt":
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **kwargs)
+    _CHILDREN.add(proc.pid)
+    try:
+        out, err = proc.communicate(timeout=timeout)
+        return proc.returncode, out, err
+    except subprocess.TimeoutExpired:
+        if os.name != "nt" and grace > 0:
+            _kill_tree(proc, signal.SIGTERM)
+            try:
+                proc.wait(timeout=grace)
+            except subprocess.TimeoutExpired:
+                pass
+        _kill_tree(proc, signal.SIGKILL if os.name != "nt" else None)
+        out, err = proc.communicate()
+        return None, out, err
+    finally:
+        _CHILDREN.discard(proc.pid)
+
+
+def install_cleanup_handler():
+    """On SIGTERM (e.g. bench.py's whole-board timeout) or SIGINT (Ctrl-C), kill the process
+    groups run_tree has started, which live in sessions of their own and would otherwise
+    outlive this process."""
+    if os.name == "nt":  # taskkill /T already takes the whole tree
+        return
+
+    def handler(signum, frame):
+        for pid in list(_CHILDREN):
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        os._exit(128 + signum)
+
+    signal.signal(signal.SIGTERM, handler)
+    signal.signal(signal.SIGINT, handler)
 
 
 def copy_project_rules(board_path, dest_board_path):
@@ -409,15 +483,135 @@ def pads(board_path):
     return out
 
 
-def router_command(router, dsn, ses, report, rules_args, router_args):
-    """Command line for a router. A path ending in .jar is taken to be Freerouting (which reads
-    its rules from the DSN); anything else is kicad-router. Returns (kind, argv)."""
+FREEROUTING_HEADLESS = ["--gui.enabled=false", "-da"]  # no window, no analytics
+
+
+def split_command(text, windows=None):
+    """Split a command template into arguments. On Windows backslashes are path separators,
+    not escapes, so POSIX rules would mangle C:\\tools\\router.exe: split without them and
+    drop the quotes around quoted arguments instead."""
+    windows = os.name == "nt" if windows is None else windows
+    if not windows:
+        return shlex.split(text)
+    out = []
+    for tok in shlex.split(text, posix=False):
+        if len(tok) >= 2 and tok[0] == tok[-1] and tok[0] in "\"'":
+            tok = tok[1:-1]
+        out.append(tok)
+    return out
+
+
+def quote_arg(arg, windows=None):
+    """Quote one argument so split_command gives it back whole (paths with spaces)."""
+    windows = os.name == "nt" if windows is None else windows
+    if windows:
+        return f'"{arg}"' if (" " in arg or "\t" in arg) else arg
+    return shlex.quote(arg)
+
+
+def split_label(spec):
+    """'label=ROUTER' -> (label, ROUTER). Without a label one is made from the file name.
+    The label may use letters, digits, '.', '_' and '-' only, so paths are never split."""
+    m = re.match(r"^([A-Za-z0-9_.-]+)=(.+)$", spec)
+    if m:
+        return m.group(1), m.group(2)
+    exe = split_command(spec)[0] if ("{dsn}" in spec or "{pcb_out}" in spec) else spec
+    return os.path.splitext(os.path.basename(exe))[0], spec
+
+
+def router_kind(router):
+    if "{pcb_out}" in router:
+        return "template-pcb"
+    if "{dsn}" in router:
+        return "template"
     if router.lower().endswith(".jar"):
-        return "freerouting", ["java", "-jar", router, "-de", dsn, "-do", ses] + list(router_args)
-    return "kicad-router", [router, "--input", dsn, "--output", ses, "--report", report] + list(rules_args) + list(router_args)
+        return "freerouting"
+    return "kicad-router"
 
 
-def run(board_path, outdir, router, router_args, keep_pours=False):
+def router_command(router, dsn, ses, report, rules_args, router_args, pcb=None, pcb_out=None):
+    """Command line for a router. Returns (kind, argv).
+
+    * a command template containing {pcb} and {pcb_out}: a router working on KiCad boards;
+    * a command template containing {dsn} and {ses}: any DSN -> SES router;
+    * a path ending in .jar: Freerouting, run headless with $KR_JAVA (default `java`); it reads
+      its rules from the DSN;
+    * anything else: kicad-router, given the project's rules and a JSON report.
+    rules_args go to kicad-router only; router_args are appended for every kind."""
+    kind = router_kind(router)
+    if kind == "template-pcb":
+        if "{pcb}" not in router or pcb is None or pcb_out is None:
+            raise ValueError("a board template needs {pcb} and {pcb_out}, and both paths")
+        argv = [a.replace("{pcb_out}", pcb_out).replace("{pcb}", pcb).replace("{report}", report)
+                for a in split_command(router)]
+        return kind, argv + list(router_args)
+    if kind == "template":
+        if "{ses}" not in router:
+            raise ValueError("a router template needs both {dsn} and {ses}")
+        argv = [a.replace("{dsn}", dsn).replace("{ses}", ses).replace("{report}", report)
+                for a in split_command(router)]
+        return kind, argv + list(router_args)
+    if kind == "freerouting":
+        java = os.environ.get("KR_JAVA", "java")
+        return kind, [java, "-jar", router, "-de", dsn, "-do", ses] + FREEROUTING_HEADLESS + list(router_args)
+    return kind, [router, "--input", dsn, "--output", ses, "--report", report] + list(rules_args) + list(router_args)
+
+
+def unconnected_count(board_path, refill=False):
+    """Unrouted connections (ratsnest edges) of a board as KiCad's connectivity counts them.
+
+    Used instead of the length of the DRC report's unconnected list, which KiCad truncates on
+    big boards (video: 499 listed of 1458)."""
+    pcbnew = _pcbnew()
+    board = pcbnew.LoadBoard(board_path)
+    if refill and board.Zones():
+        pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    board.BuildConnectivity()
+    return board.GetConnectivity().GetUnconnectedCount(False)
+
+
+def score(baseline_unconnected, routed_unconnected):
+    """Routed connections as KiCad counts them: the stripped board's unrouted connections minus
+    those left on the routed board. The same measure for every router."""
+    return {"connections": baseline_unconnected, "routed": baseline_unconnected - routed_unconnected,
+            "unconnected": routed_unconnected,
+            "percent": round(100.0 * (baseline_unconnected - routed_unconnected) / baseline_unconnected, 2)
+            if baseline_unconnected else 100.0}
+
+
+def copper_stats(board_path):
+    """Track count, total track length (mm) and via count of a board, read with pcbnew."""
+    pcbnew = _pcbnew()
+    board = pcbnew.LoadBoard(board_path)
+    tracks = vias = 0
+    length = 0.0
+    for t in board.GetTracks():
+        if t.GetClass() == "PCB_VIA":
+            vias += 1
+        else:
+            tracks += 1
+            length += t.GetLength() / 1e6
+    return {"tracks": tracks, "track_mm": round(length, 1), "vias": vias}
+
+
+def session_usable(ses):
+    return os.path.exists(ses) and os.path.getsize(ses) > 0
+
+
+def finish_routed_board(stripped, routed):
+    """For a router that wrote a board: drop the temporary keepouts the stripped board carried
+    (as import_ses does) and give the board the project's rules."""
+    pcbnew = _pcbnew()
+    board = pcbnew.LoadBoard(routed)
+    for zone in list(board.Zones()):
+        if zone.GetZoneName() == TMP_KEEPOUT:
+            board.Delete(zone)
+    if not pcbnew.SaveBoard(routed, board):
+        raise SystemExit("SaveBoard failed")
+    copy_project_rules(stripped, routed)
+
+
+def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout=None):
     if keep_pours:
         stripped, dsn, pour_nets = prepare(board_path, outdir, keep_pours=True)
     else:
@@ -425,36 +619,81 @@ def run(board_path, outdir, router, router_args, keep_pours=False):
         pour_nets = []
     name = os.path.splitext(os.path.basename(board_path))[0]
     ses = os.path.join(outdir, name + ".ses")
-    t0 = time.perf_counter()
     report = os.path.join(outdir, name + ".route.json")
     routed = os.path.join(outdir, name + ".routed.kicad_pcb")
     for stale in (ses, report, routed):  # never score a previous run's artifacts
         _remove(stale)
     skip = [arg for net in pour_nets for arg in ("--skip-net", net)]
-    kind, cmd = router_command(router, dsn, ses, report, project_rules(board_path) + skip, router_args)
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    kind, cmd = router_command(router, dsn, ses, report, project_rules(board_path) + skip, router_args,
+                               pcb=stripped, pcb_out=routed)
+    output = routed if kind == "template-pcb" else ses
+    t0 = time.perf_counter()
+    code, out, err = run_tree(cmd, route_timeout)
     elapsed = time.perf_counter() - t0
-    result = {"board": name, "router_kind": kind, "router_exit": proc.returncode, "route_seconds": round(elapsed, 3),
-              "router_stderr": proc.stderr[-2000:]}
+    timed_out = code is None
+    result = {"board": name, "router_kind": kind, "router_exit": code, "route_seconds": round(elapsed, 3),
+              "timed_out": timed_out, "router_stderr": (err or "")[-2000:], "router_stdout": (out or "")[-2000:]}
     baseline = drc(stripped, os.path.join(outdir, name + ".unrouted.drc.json"), refill=keep_pours)
     result["unrouted_baseline"] = baseline
-    ok_codes = (0, 2) if kind == "kicad-router" else (0,)  # kicad-router: 2 = partial result
-    if proc.returncode not in ok_codes or not os.path.exists(ses):
-        result["error"] = f"router exited with {proc.returncode}"
+    # kicad-router: 2 = partial result. Other routers' exit codes vary; their session is the proof.
+    ok = code in (0, 2) if kind == "kicad-router" else (code == 0 or kind.startswith("template"))
+    if timed_out:
+        ok = True  # a router that keeps its best result on disk is scored with what it has
+    if not ok or not session_usable(output):
+        result["error"] = "timeout" if timed_out else f"router exited with {code}"
         return result
-    import_ses(stripped, ses, routed)
-    result["drc"] = drc(routed, refill=keep_pours)
+    if kind == "template-pcb":
+        finish_routed_board(stripped, routed)
+    else:
+        import_ses(stripped, ses, routed)
+    # Pours a board-writing router added were filled under its own rules: refill them under
+    # the project's, as KiCad would before fabrication.
+    result["drc"] = drc(routed, refill=keep_pours or kind == "template-pcb")
     result["pour_nets"] = pour_nets
     result["new_violations"] = new_violations(result["drc"], baseline)
-    if kind == "kicad-router":
+    refill = keep_pours or kind == "template-pcb"
+    result["score"] = score(unconnected_count(stripped, refill=keep_pours), unconnected_count(routed, refill=refill))
+    result["copper"] = copper_stats(routed)
+    if kind == "kicad-router" and os.path.exists(report):
         with open(report) as f:
             result["router"] = json.load(f)
-    else:
-        # Freerouting writes no report: derive the same figures from KiCad's DRC.
-        total = baseline["unconnected"]
-        result["router"] = {"connections": total, "connections_routed": total - result["drc"]["unconnected"],
-                            "seconds": elapsed, "nets_complete": None, "nets_to_route": None}
     return result
+
+
+def rescore(rows):
+    """Recompute score and copper figures of `run` results from the boards they left on disk
+    (for results written before a scoring change). Rows without a routed board are kept as is."""
+    for r in rows:
+        if "drc" not in r or "unrouted_baseline" not in r:
+            continue
+        routed = r["drc"]["report"][:-len(".drc.json")] + ".kicad_pcb"
+        stripped = r["unrouted_baseline"]["report"][:-len(".unrouted.drc.json")] + ".kicad_pcb"
+        if not (os.path.exists(routed) and os.path.exists(stripped)):
+            continue
+        pours = bool(r.get("pour_nets"))
+        r["score"] = score(unconnected_count(stripped, refill=pours),
+                           unconnected_count(routed, refill=pours or r.get("router_kind") == "template-pcb"))
+        r["copper"] = copper_stats(routed)
+    return rows
+
+
+def split_run_options(extra):
+    """Pull --keep-pours and --route-timeout S out of `run`'s extra arguments."""
+    keep, timeout, rest = False, None, []
+    i = 0
+    while i < len(extra):
+        a = extra[i]
+        if a == "--keep-pours":
+            keep = True
+        elif a == "--route-timeout" and i + 1 < len(extra):
+            timeout = float(extra[i + 1])
+            i += 1
+        elif a.startswith("--route-timeout="):
+            timeout = float(a.split("=", 1)[1])
+        else:
+            rest.append(a)
+        i += 1
+    return keep, timeout, rest
 
 
 def main(argv):
@@ -462,19 +701,26 @@ def main(argv):
         print(__doc__)
         return 0
     cmd = argv[1]
+    install_cleanup_handler()
     if cmd == "prepare" and len(argv) == 4:
         print(json.dumps(dict(zip(("board", "dsn"), prepare(argv[2], argv[3])))))
     elif cmd == "import" and len(argv) == 5:
         print(import_ses(argv[2], argv[3], argv[4]))
     elif cmd == "drc" and len(argv) in (3, 4):
         print(json.dumps(drc(argv[2], argv[3] if len(argv) == 4 else None)))
+    elif cmd == "rescore" and len(argv) == 3:
+        with open(argv[2], encoding="utf-8") as f:
+            data = json.load(f)
+        single = isinstance(data, dict)  # one `run` result, or a bench.py list of them
+        rows = rescore([data] if single else data)
+        with open(argv[2], "w", encoding="utf-8") as f:
+            json.dump(rows[0] if single else rows, f, indent=2)
+        print(json.dumps([{k: r.get(k) for k in ("board", "label", "score")} for r in rows]))
     elif cmd == "pads" and len(argv) == 3:
         print(json.dumps(pads(argv[2])))
     elif cmd == "run" and len(argv) >= 5:
-        extra = argv[5:]
-        keep = "--keep-pours" in extra
-        extra = [a for a in extra if a != "--keep-pours"]
-        print(json.dumps(run(argv[2], argv[3], argv[4], extra, keep_pours=keep)))
+        keep, timeout, extra = split_run_options(argv[5:])
+        print(json.dumps(run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout)))
     else:
         print(__doc__)
         return 2

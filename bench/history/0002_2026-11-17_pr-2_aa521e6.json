@@ -1,0 +1,102 @@
+{
+ "schema": 1,
+ "label": "PR #2",
+ "commit": "aa521e6",
+ "date": "2026-11-17",
+ "machine": "Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz",
+ "kicad": "10.0.8",
+ "settings": "all threads, --time-limit-s 600, pours stripped",
+ "notes": "",
+ "routers": {
+  "kicad-router": [
+   {
+    "board": "ecc83-pp",
+    "routed": 20,
+    "connections": 20,
+    "measure": "kicad",
+    "seconds": 0.04,
+    "new_violations": 0,
+    "vias": 0,
+    "tracks": 36,
+    "track_mm": 206.0
+   },
+   {
+    "board": "interf_u",
+    "routed": 179,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 38.13,
+    "new_violations": 0,
+    "vias": 55,
+    "tracks": 797,
+    "track_mm": 4208.3
+   },
+   {
+    "board": "pic_programmer",
+    "routed": 125,
+    "connections": 125,
+    "measure": "kicad",
+    "seconds": 2.9,
+    "new_violations": 0,
+    "vias": 2,
+    "tracks": 306,
+    "track_mm": 1722.2
+   },
+   {
+    "board": "StickHub",
+    "routed": 209,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 10.56,
+    "new_violations": 0,
+    "vias": 49,
+    "tracks": 461,
+    "track_mm": 412.8
+   },
+   {
+    "board": "multichannel_mixer-unrouted",
+    "routed": 160,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 2.54,
+    "new_violations": 0,
+    "vias": 32,
+    "tracks": 365,
+    "track_mm": 1596.4
+   },
+   {
+    "board": "complex_hierarchy",
+    "routed": 112,
+    "connections": 112,
+    "measure": "kicad",
+    "seconds": 1.32,
+    "new_violations": 0,
+    "vias": 2,
+    "tracks": 260,
+    "track_mm": 1141.3
+   },
+   {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "routed": 498,
+    "connections": 534,
+    "measure": "kicad",
+    "seconds": 456.92,
+    "new_violations": 0,
+    "vias": 213,
+    "tracks": 1652,
+    "track_mm": 6208.6
+   },
+   {
+    "board": "video",
+    "routed": 1010,
+    "connections": 1458,
+    "measure": "kicad",
+    "seconds": 601.43,
+    "new_violations": 0,
+    "vias": 320,
+    "tracks": 2849,
+    "track_mm": 18614.6
+   }
+  ]
+ }
+}
