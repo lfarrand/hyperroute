@@ -671,3 +671,32 @@ TEST_CASE("router: skipped pour nets get a via into their plane", "[router]") {
     CHECK(normal.nets[gnd].connections == 2);
     CHECK(normal.nets[gnd].complete());
 }
+
+TEST_CASE("router: big grids search inside coarse corridors", "[router]") {
+    // A 20 um grid on a 40 x 20 mm board is 2000 x 1000 cells per layer, big enough for
+    // corridors. A wall on every layer forces a long detour through a gap near the top.
+    BoardSpec s;
+    s.w = 40000;
+    s.h = 20000;
+    s.comps = {{"TP1", "A", 5000, 3000}, {"TP1", "B", 35000, 3000}, {"TP1", "C", 5000, 17000}, {"TP1", "D", 9000, 17000}};
+    s.nets = {{"AB", {"A-1", "B-1"}}, {"CD", {"C-1", "D-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon signal 0  19500 -100 20500 -100 20500 15000 19500 15000))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.grid_um = 20;
+    RouteResult r = route_board(b, o);
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    CHECK(r.connections_routed == 2);
+    CHECK(has_note(r, "coarse-grid corridors"));
+    CHECK(verify_routes(b, r, opts()).empty());
+
+    // A pad boxed in on every layer: the corridor and the fine search both fail cleanly.
+    s.extra_structure =
+        "    (keepout \"\" (polygon signal 0  19500 -100 20500 -100 20500 15000 19500 15000))\n"
+        "    (keepout \"\" (path signal 300  3000 1000 7000 1000 7000 5000 3000 5000 3000 1000))\n";
+    Board boxed = read_dsn(make_dsn(s));
+    RouteResult rb = route_board(boxed, o);
+    CHECK_FALSE(rb.nets[boxed.net_index("AB")].complete());
+    CHECK(rb.nets[boxed.net_index("CD")].complete());
+    CHECK(verify_routes(boxed, rb, opts()).empty());
+}

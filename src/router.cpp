@@ -126,6 +126,7 @@ public:
         choose_grid(res);
         if (nl_ == 0 || nx_ == 0) return res;
         build_static();
+        build_coarse();
         allocate_edge_cache();
         build_via_classes();
         allocate();
@@ -194,6 +195,10 @@ private:
     std::vector<int32_t> static_;    // per node: kFree, kBlocked or owning net
     std::vector<uint8_t> near_;      // per node: within a grid margin of some static obstacle
     std::vector<uint8_t> wire_block_;  // per node: inside a wire keepout (tracks only)
+    // Coarse grid for corridor searches: cf_ x cf_ fine cells per coarse cell (0 = off), and
+    // per layer and coarse cell the number of statically free fine cells.
+    int cf_ = 0, cnx_ = 0, cny_ = 0;
+    std::vector<uint32_t> cfree_;
     std::vector<int32_t> edge_slot_; // per node: slot in edge_val_ (near nodes only), -1 = none
     // per slot and direction: kFree / net / kBlocked, or kUnknown until first needed. Atomic
     // because threads fill it lazily; the computed value is the same whichever thread wins.
@@ -212,9 +217,16 @@ private:
     struct QItem {
         float f;
         int node;
-        // Min-heap on f; ties broken by node so the pop order is a total order and doesn't
-        // depend on the standard library's heap implementation (libc++ and libstdc++ differ).
-        bool operator<(const QItem& o) const { return f > o.f || (f == o.f && node > o.node); }
+        float g = 0;
+        // Min-heap on f. Ties go to the larger g (the node nearer the goal), which stops A*
+        // from flooding the many equally short paths of an open grid, then to the node index,
+        // so the pop order is a total order that doesn't depend on the standard library's
+        // heap implementation (libc++ and libstdc++ differ).
+        bool operator<(const QItem& o) const {
+            if (f != o.f) return f > o.f;
+            if (g != o.g) return g < o.g;
+            return node > o.node;
+        }
     };
     // Per-thread search state. Everything a net's routing writes lives here or in that
     // net's own NetState, so nets can be routed concurrently against frozen shared maps.
@@ -244,6 +256,14 @@ private:
         // marked unreachable, and the net is rerouted alone after the batch.
         bool clipped = false, clip_failed = false;
         int clip[4] = {0, 0, 0, 0};
+        // Corridor search: coarse A* scratch, and the corridor mask the fine search obeys.
+        std::vector<float> cgcost;
+        std::vector<int> cparent;
+        std::vector<uint32_t> cseen, cgoal, corr;
+        uint32_t cseen_gen = 0, cgoal_gen = 0, corr_gen = 0;
+        bool corr_on = false;
+        std::vector<QItem> cheap;
+        long long corridor_searches = 0, corridor_hits = 0;
     };
     std::vector<Ctx> ctx_;
     bool hard_ = false;
@@ -807,6 +827,14 @@ private:
         cx.via_seen.assign(layer_cells, 0);
         cx.own_via.assign(layer_cells, 0);
         cx.via_occ.assign(layer_cells, 0);
+        if (cf_ > 0) {
+            std::size_t cn = static_cast<std::size_t>(nl_) * cnx_ * cny_;
+            cx.cgcost.assign(cn, 0.0f);
+            cx.cparent.assign(cn, -1);
+            cx.cseen.assign(cn, 0);
+            cx.cgoal.assign(cn, 0);
+            cx.corr.assign(static_cast<std::size_t>(cnx_) * cny_, 0);
+        }
     }
 
     // ------------------------------------------------------- legality / cost
@@ -948,7 +976,7 @@ private:
             cx.gcost[s] = node_cost(s, occ) - 1.0f;
             cx.parent[s] = -1;
             cx.dir[s] = kDirNone;
-            push({h(x, y), s});
+            push({h(x, y), s, cx.gcost[s]});
         }
         const int layer_stride = nx_ * ny_;
         while (!open.empty()) {
@@ -973,6 +1001,7 @@ private:
             for (int d = 0; d < 8; ++d) {
                 int xx = x + kDx[d], yy = y + kDy[d];
                 if (xx < rx0 || xx > rx1 || yy < ry0 || yy > ry1) continue;
+                if (cx.corr_on && cx.corr[static_cast<std::size_t>(yy / cf_) * cnx_ + xx / cf_] != cx.corr_gen) continue;
                 int nb = n + kDy[d] * nx_ + kDx[d];
                 const bool term_nb = is_term(cx, nb);
                 // Inside a neck-down zone the net uses the narrow width (and its own clearance).
@@ -1008,7 +1037,7 @@ private:
                     cx.gcost[nb] = ng;
                     cx.parent[nb] = n;
                     cx.dir[nb] = static_cast<uint8_t>(d);
-                    push({ng + h(xx, yy), nb});
+                    push({ng + h(xx, yy), nb, ng});
                 }
             }
             if (p.via >= 0 && nl_ > 1 && pd != kDirVia && cx.own_via[static_cast<std::size_t>(y) * nx_ + x] != cx.own_via_gen) {
@@ -1027,7 +1056,7 @@ private:
                             cx.gcost[nb] = ng;
                             cx.parent[nb] = n;
                             cx.dir[nb] = kDirVia;
-                            push({ng + h(x, y), nb});
+                            push({ng + h(x, y), nb, ng});
                         }
                     }
                 }
@@ -1275,6 +1304,143 @@ private:
         }
     }
 
+    // ------------------------------------------------------------ corridors
+    // Big grids get a coarse grid of roughly 1 mm cells. A connection whose windowed search
+    // fails first finds a path on the coarse grid, then searches the fine grid only inside
+    // that path widened by kCorridorR coarse cells, before falling back to a wide window.
+    static constexpr int kCorridorR = 2;
+    static constexpr std::size_t kCorridorMinCells = 250000;  // per layer; smaller grids are fast anyway
+    static constexpr double kCorridorFirstCells = 40000;      // search windows above this try a corridor first
+
+    void build_coarse() {
+        cf_ = 0;
+        if (static_cast<std::size_t>(nx_) * ny_ < kCorridorMinCells) return;
+        cf_ = std::max(3, static_cast<int>(std::lround(1000.0 / g_)));
+        cnx_ = (nx_ + cf_ - 1) / cf_;
+        cny_ = (ny_ + cf_ - 1) / cf_;
+        cfree_.assign(static_cast<std::size_t>(nl_) * cnx_ * cny_, 0);
+        for (int l = 0; l < nl_; ++l)
+            for (int y = 0; y < ny_; ++y)
+                for (int x = 0; x < nx_; ++x) {
+                    std::size_t i = idx(l, x, y);
+                    if (static_[i] == kFree && !wire_block_[i]) ++cfree_[(static_cast<std::size_t>(l) * cny_ + y / cf_) * cnx_ + x / cf_];
+                }
+    }
+
+    // Coarse path from the pad's cells to the tree's, widened into cx.corr. Fills the fine
+    // window the corridor spans. False if the coarse grid has no path.
+    bool make_corridor(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree, int win[4]) {
+        const NetPlan& p = plans_[net];
+        const int cl = cnx_ * cny_;
+        auto cnode = [&](int n) { return (node_l(n) * cny_ + node_y(n) / cf_) * cnx_ + node_x(n) / cf_; };
+        if (++cx.cseen_gen == 0) {
+            std::fill(cx.cseen.begin(), cx.cseen.end(), 0);
+            cx.cseen_gen = 1;
+        }
+        if (++cx.cgoal_gen == 0) {
+            std::fill(cx.cgoal.begin(), cx.cgoal.end(), 0);
+            cx.cgoal_gen = 1;
+        }
+        // Coarse cells the clip box (batched routing) allows.
+        int cx0 = 0, cy0 = 0, cx1 = cnx_ - 1, cy1 = cny_ - 1;
+        if (cx.clipped) {
+            cx0 = cx.clip[0] / cf_, cy0 = cx.clip[1] / cf_, cx1 = cx.clip[2] / cf_, cy1 = cx.clip[3] / cf_;
+        }
+        Box gb;
+        for (int n : tree) {
+            int c = cnode(n);
+            cx.cgoal[c] = cx.cgoal_gen;
+            gb.add(Vec2{static_cast<double>(node_x(n) / cf_), static_cast<double>(node_y(n) / cf_)});
+        }
+        auto h = [&gb](int X, int Y) {
+            double dx = std::max({0.0, gb.x0 - X, X - gb.x1}), dy = std::max({0.0, gb.y0 - Y, Y - gb.y1});
+            return static_cast<float>(std::max(dx, dy) + (kSqrt2 - 1) * std::min(dx, dy));
+        };
+        const uint32_t pass = static_cast<uint32_t>(cf_);  // at least a row's worth of free cells
+        std::vector<QItem>& open = cx.cheap;
+        open.clear();
+        for (int t : pad_terms) {
+            int c = cnode(t);
+            if (cx.cseen[c] == cx.cseen_gen) continue;
+            cx.cseen[c] = cx.cseen_gen;
+            cx.cgcost[c] = 0;
+            cx.cparent[c] = -1;
+            open.push_back({h(node_x(t) / cf_, node_y(t) / cf_), c});
+            std::push_heap(open.begin(), open.end());
+        }
+        const float via_c = static_cast<float>(via_cost_ / cf_);
+        int found = -1;
+        while (!open.empty()) {
+            std::pop_heap(open.begin(), open.end());
+            QItem top = open.back();
+            open.pop_back();
+            int c = top.node, L = c / cl, Y = (c % cl) / cnx_, X = c % cnx_;
+            float gc = cx.cgcost[c];
+            if (top.f > gc + h(X, Y) + 1e-4f) continue;
+            if (cx.cgoal[c] == cx.cgoal_gen) {
+                found = c;
+                break;
+            }
+            auto relax = [&](int nc, float ng, int NX, int NY) {
+                if (cx.cseen[nc] == cx.cseen_gen && ng >= cx.cgcost[nc]) return;
+                cx.cseen[nc] = cx.cseen_gen;
+                cx.cgcost[nc] = ng;
+                cx.cparent[nc] = c;
+                open.push_back({ng + h(NX, NY), nc, ng});
+                std::push_heap(open.begin(), open.end());
+            };
+            for (int d = 0; d < 8; ++d) {
+                int NX = X + kDx[d], NY = Y + kDy[d];
+                if (NX < cx0 || NX > cx1 || NY < cy0 || NY > cy1) continue;
+                int nc = (L * cny_ + NY) * cnx_ + NX;
+                if (cfree_[nc] < pass && cx.cgoal[nc] != cx.cgoal_gen) continue;
+                relax(nc, gc + ((d & 1) ? static_cast<float>(kSqrt2) : 1.0f), NX, NY);
+            }
+            if (p.via >= 0 && cfree_[c] >= pass)
+                for (int L2 = 0; L2 < nl_; ++L2) {
+                    if (L2 == L) continue;
+                    int nc = (L2 * cny_ + Y) * cnx_ + X;
+                    if (cfree_[nc] < pass && cx.cgoal[nc] != cx.cgoal_gen) continue;
+                    relax(nc, gc + via_c, X, Y);
+                }
+        }
+        if (found < 0) return false;
+        if (++cx.corr_gen == 0) {
+            std::fill(cx.corr.begin(), cx.corr.end(), 0);
+            cx.corr_gen = 1;
+        }
+        int bx0 = cnx_, by0 = cny_, bx1 = -1, by1 = -1;
+        for (int c = found; c >= 0; c = cx.cparent[c]) {
+            int Y = (c % cl) / cnx_, X = c % cnx_;
+            for (int dy = -kCorridorR; dy <= kCorridorR; ++dy)
+                for (int dx = -kCorridorR; dx <= kCorridorR; ++dx) {
+                    int XX = X + dx, YY = Y + dy;
+                    if (XX < 0 || YY < 0 || XX >= cnx_ || YY >= cny_) continue;
+                    cx.corr[static_cast<std::size_t>(YY) * cnx_ + XX] = cx.corr_gen;
+                    bx0 = std::min(bx0, XX), by0 = std::min(by0, YY), bx1 = std::max(bx1, XX), by1 = std::max(by1, YY);
+                }
+        }
+        win[0] = bx0 * cf_;
+        win[1] = by0 * cf_;
+        win[2] = std::min(nx_ - 1, (bx1 + 1) * cf_ - 1);
+        win[3] = std::min(ny_ - 1, (by1 + 1) * cf_ - 1);
+        return true;
+    }
+
+    // Fine search confined to the corridor between the pad and the tree.
+    bool corridor_search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, const std::vector<int>& pad_terms,
+                         const std::vector<int>& tree, std::vector<int>& path) {
+        if (cf_ == 0) return false;
+        int win[4];
+        ++cx.corridor_searches;
+        if (!make_corridor(cx, net, pad_terms, tree, win)) return false;
+        cx.corr_on = true;
+        bool ok = search(cx, net, sources, tbox, win[0], win[1], win[2], win[3], path);
+        cx.corr_on = false;
+        if (ok) ++cx.corridor_hits;
+        return ok;
+    }
+
     // Connect a pad to the net's existing tree. The search runs from the tree towards the
     // pad: the pad's small terminal box gives A* a tight heuristic even for nets whose tree
     // spans the whole board. Only tree nodes near the pad seed the first, windowed attempt.
@@ -1331,7 +1497,11 @@ private:
             int ax0 = std::max(0, int(sb2.x0) - mg), ax1 = std::min(nx_ - 1, int(sb2.x1) + mg);
             int ay0 = std::max(0, int(sb2.y0) - mg), ay1 = std::min(ny_ - 1, int(sb2.y1) + mg);
             for (int attempt = 0; attempt < 32; ++attempt) {
-                bool found = search(cx, net, pad_terms, tb, ax0, ay0, ax1, ay1, path);
+                // Large windows: try the corridor first, it is far cheaper when it works.
+                const bool big = static_cast<double>(ax1 - ax0 + 1) * (ay1 - ay0 + 1) > kCorridorFirstCells;
+                bool found = big && corridor_search(cx, net, pad_terms, tb, pad_terms, tree, path);
+                if (!found) found = search(cx, net, pad_terms, tb, ax0, ay0, ax1, ay1, path);
+                if (!found && !big) found = corridor_search(cx, net, pad_terms, tb, pad_terms, tree, path);
                 if (!found) {
                     int w[4];
                     fallback_window(sb2, w);
@@ -1345,7 +1515,10 @@ private:
             return false;
         }
         for (int attempt = 0; attempt < 32; ++attempt) {
-            bool found = search(cx, net, near_tree, pbox, rx0, ry0, rx1, ry1, path);
+            const bool big = static_cast<double>(rx1 - rx0 + 1) * (ry1 - ry0 + 1) > kCorridorFirstCells;
+            bool found = big && corridor_search(cx, net, near_tree, pbox, pad_terms, near_tree, path);
+            if (!found) found = search(cx, net, near_tree, pbox, rx0, ry0, rx1, ry1, path);
+            if (!found && !full && !big) found = corridor_search(cx, net, tree, pbox, pad_terms, tree, path);
             if (!found && !full) {
                 int w[4];
                 fallback_window(sb, w);
@@ -1629,14 +1802,17 @@ private:
                     for (int cell : cells) hist_[cell] += static_cast<float>(opt_.hist_increment);
                 }
             }
-            long long searches = 0, expansions = 0;
+            long long searches = 0, expansions = 0, corridors = 0, corridor_hits = 0;
             for (const auto& w : ctx_) {
                 searches += w.searches;
                 expansions += w.expansions;
+                corridors += w.corridor_searches;
+                corridor_hits += w.corridor_hits;
             }
             std::ostringstream ss;
             ss << "iteration " << iter + 1 << ": " << todo.size() << " nets routed, " << next.size()
                << " still in conflict (" << searches << " searches, " << expansions / 1000 << "k expansions, "
+               << corridor_hits << "/" << corridors << " corridor hits, "
                << std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count() << " s)";
             log(ss.str());
             if (next.size() < best_conflicts) {
@@ -1742,6 +1918,14 @@ private:
         }
         if (opt_.cleanup) cleanup(res, order);
         hard_ = false;
+        long long corridors = 0, corridor_hits = 0;
+        for (const auto& w : ctx_) {
+            corridors += w.corridor_searches;
+            corridor_hits += w.corridor_hits;
+        }
+        if (corridors > 0)
+            note(res, "coarse-grid corridors: " + std::to_string(corridor_hits) + " of " + std::to_string(corridors) +
+                          " searches found a path inside their corridor");
         if (resolved > 0)
             note(res, std::to_string(resolved) + " conflicting nets were rerouted without sharing after negotiation" +
                           (partial ? " (" + std::to_string(partial) + " kept their clean connections)" : std::string()) +
