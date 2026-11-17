@@ -24,10 +24,11 @@ namespace kr {
 
 namespace {
 
-const char* kUsage = R"(kicad-router 0.1.0 - CPU autorouter for KiCad via Specctra DSN/SES
+const char* kUsage = R"(hyperroute 0.1.0 - HyperRoute: hyper-accelerated heterogeneous routing for KiCad
+(CPU backend; reads a Specctra DSN, writes a Specctra session)
 
 Usage:
-  kicad-router --input board.dsn --output board.ses [options]
+  hyperroute --input board.dsn --output board.ses [options]
 
 Options:
   --grid-um N            routing grid pitch in micrometres (default: automatic)
@@ -156,7 +157,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             out << kUsage;
             return kExitOk;
         } else if (a == "--version") {
-            out << "kicad-router 0.1.0\n";
+            out << "hyperroute 0.1.0\n";
             return kExitOk;
         } else if (a == "--input" || a == "--output" || a == "--report") {
             if (i + 1 >= args.size()) {

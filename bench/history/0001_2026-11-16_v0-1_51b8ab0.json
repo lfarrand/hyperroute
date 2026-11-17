@@ -8,7 +8,7 @@
  "settings": "--threads 1 --time-limit-s 600, pours stripped",
  "notes": "",
  "routers": {
-  "kicad-router": [
+  "hyperroute": [
    {
     "board": "ecc83-pp",
     "routed": 20,

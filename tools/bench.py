@@ -4,18 +4,18 @@
 """Route a set of KiCad boards with one or more routers and score them all with KiCad's own DRC.
 
 Usage:
-  python3 tools/bench.py --router build/kicad-router [--out bench-out] [--json results.json] BOARD.kicad_pcb...
-  python3 tools/bench.py --router build/kicad-router --demos     # KiCad's bundled demo boards
-  python3 tools/bench.py --router build/kicad-router --demos -- --time-limit-s 600   # extra kicad-router options
+  python3 tools/bench.py --router build/hyperroute [--out bench-out] [--json results.json] BOARD.kicad_pcb...
+  python3 tools/bench.py --router build/hyperroute --demos     # KiCad's bundled demo boards
+  python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600   # extra hyperroute options
   # compare routers (same boards, same time cap, same scoring):
   KR_JAVA=/usr/lib/jvm/java-25-openjdk-amd64/bin/java python3 tools/bench.py --demos --route-timeout 1200 \
-      --router build/kicad-router --router freerouting-2.5.0.jar \
+      --router build/hyperroute --router freerouting-2.5.0.jar \
       --router "fastroute=/opt/fastroute/fastroute -de {dsn} -do {ses} --max-time=1150"
 
 Other routers at their latest versions: `python3 tools/other_routers.py update DIR`, then pass
 `--others DIR/routers.json` (see docs/OTHER_ROUTERS.md).
 
-A router is the kicad-router binary, a Freerouting .jar, or a command template with {dsn} and
+A router is the hyperroute binary, a Freerouting .jar, or a command template with {dsn} and
 {ses} placeholders for any other DSN -> SES router; prefix it with LABEL= to name its column.
 
 Each board is copied, stripped of tracks/vias/copper pours, exported to DSN, routed,
@@ -104,7 +104,7 @@ def main():
     ap.add_argument("--others", metavar="ROUTERS.json",
                     help="also run the routers in this manifest (written by tools/other_routers.py update)")
     ap.add_argument("--router", action="append", default=[],
-                    help="kicad-router binary, Freerouting .jar, or [LABEL=]template with {dsn} {ses}; repeatable")
+                    help="hyperroute binary, Freerouting .jar, or [LABEL=]template with {dsn} {ses}; repeatable")
     ap.add_argument("--out", default="bench-out")
     ap.add_argument("--json")
     ap.add_argument("--md", help="also write the results table to this file")
@@ -144,7 +144,7 @@ def main():
     for board in boards:
         for label, router in routers:
             outdir = os.path.join(args.out, label) if len(routers) > 1 else args.out
-            extra = args.router_args if router_kind(router) == "kicad-router" else []
+            extra = args.router_args if router_kind(router) == "hyperroute" else []
             if args.keep_pours:
                 extra = ["--keep-pours"] + extra
             if args.route_timeout:

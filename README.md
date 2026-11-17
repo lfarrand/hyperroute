@@ -1,15 +1,17 @@
-# ultrafast-kicad-autorouter
+# HyperRoute
 
-A fast external autorouter for KiCad, built to make PCB iteration quicker. It reads the
-Specctra **DSN** file that KiCad exports and writes a Specctra **session (.ses)** that KiCad
-imports, the same round trip Freerouting uses.
+**Hyper-accelerated heterogeneous routing for KiCad.**
 
-**Status: v0.1, a CPU router.** Every route it emits has passed KiCad's own DRC with no new
+An ultrafast, multi-backend CPU+GPU autorouter for KiCad. The binary is `hyperroute`. It reads
+the Specctra **DSN** file that KiCad exports and writes a Specctra **session (.ses)** that KiCad
+imports, the same round trip Freerouting uses. A KiCad action plugin does the round trip in
+one click.
+
+**Status: v0.1, the CPU backend.** Every route it emits has passed KiCad's own DRC with no new
 violations on the KiCad demo boards it has been tested on (see [docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
 On dense boards it can leave some connections unrouted; it reports which ones rather than
-emitting copper that breaks the rules. The GPU work described in the research archive comes
-after this CPU baseline is fast and complete enough to measure against
-([docs/ROADMAP.md](docs/ROADMAP.md)).
+emitting copper that breaks the rules. GPU backends come next, once the CPU baseline is fast
+and complete enough to measure them against ([docs/ROADMAP.md](docs/ROADMAP.md)).
 
 New here? Start with the [user guide](docs/USER_GUIDE.md).
 
@@ -24,16 +26,16 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The binary is `build/kicad-router` (`build\Release\kicad-router.exe` with Visual Studio).
+The binary is `build/hyperroute` (`build\Release\hyperroute.exe` with Visual Studio).
 
 ## Use with KiCad
 
 ### One click: the action plugin
 
-Copy (or symlink) `kicad_plugin/kicad_autorouter` into KiCad's scripting plugins folder, along
-with `tools/kicad_roundtrip.py` next to `action.py`, and put the `kicad-router` binary in the
-plugin's `bin/` folder (or on the PATH, or set `KICAD_AUTOROUTER` to its path). In the PCB
-editor, use **Tools > External Plugins > Ultra Fast Autorouter** or its toolbar button. The plugin:
+Copy (or symlink) `kicad_plugin/hyperroute` into KiCad's scripting plugins folder, along
+with `tools/kicad_roundtrip.py` next to `action.py`, and put the `hyperroute` binary in the
+plugin's `bin/` folder (or on the PATH, or set `HYPERROUTE` to its path). In the PCB
+editor, use **Tools > External Plugins > HyperRoute** or its toolbar button. The plugin:
 1. saves the board;
 2. exports a DSN from the saved copy, keeping existing tracks and the pours (pour nets are
    left to their pours and get vias into them);
@@ -46,7 +48,7 @@ The saved file keeps the unrouted version until you save again.
 ### By hand
 
 1. In the PCB editor: **File > Export > Specctra DSN...** → `board.dsn`
-2. `kicad-router --input board.dsn --output board.ses`
+2. `hyperroute --input board.dsn --output board.ses`
 3. **File > Import > Specctra Session...** → `board.ses`, then run DRC.
 
 The input is never modified: `--output` must be a `.ses` file, and neither it nor `--report` may
@@ -106,7 +108,7 @@ handles them for you (it is also the benchmark harness):
   (interf_u: 4).
 
 ```bash
-python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/kicad-router
+python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
 ```
 
 This writes a routed copy (`out/my_board.routed.kicad_pcb`) and KiCad DRC reports without
@@ -115,7 +117,7 @@ touching the original board. It needs KiCad's Python module (`pcbnew`) and `kica
 ## Benchmarks
 
 ```bash
-python3 tools/bench.py --router build/kicad-router --demos -- --time-limit-s 600
+python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 ```
 
 Routes KiCad's bundled demo boards and scores each with KiCad itself (connectivity and
@@ -124,7 +126,7 @@ same boards and scoring, fetch and build their latest versions and pass the mani
 
 ```bash
 python3 tools/other_routers.py update ~/routers     # Freerouting, fastroute, AutoRoute, KiCad Routing Tools
-python3 tools/bench.py --demos --route-timeout 1200 --router build/kicad-router --others ~/routers/routers.json
+python3 tools/bench.py --demos --route-timeout 1200 --router build/hyperroute --others ~/routers/routers.json
 ```
 
 See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how each is run,

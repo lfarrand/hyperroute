@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""KiCad round-trip harness for kicad-router.
+"""KiCad round-trip harness for HyperRoute (`hyperroute`) and the benchmark.
 
 Uses KiCad's own Python API (pcbnew) and kicad-cli, so results are judged by KiCad itself.
 
@@ -18,7 +18,7 @@ Sub-commands
                               the router after S seconds; a session it has already written
                               (some routers keep the best result so far) is still scored.
 
-ROUTER is the kicad-router binary, a Freerouting .jar (run with $KR_JAVA, default `java`,
+ROUTER is the hyperroute binary, a Freerouting .jar (run with $KR_JAVA, default `java`,
 headless), a command template containing {dsn} and {ses} (and optionally {report}) for any
 other DSN -> SES router, e.g. "/opt/fastroute -de {dsn} -do {ses}", or a template containing
 {pcb} and {pcb_out} for a router that reads and writes .kicad_pcb files directly.
@@ -218,7 +218,7 @@ def apply_session(pcbnew, board, ses, refill=True):
 
 
 def parse_progress(line):
-    """The JSON object of a `--progress` line from kicad-router, or None for other lines."""
+    """The JSON object of a `--progress` line from hyperroute, or None for other lines."""
     line = line.strip()
     if not line.startswith('{"progress":'):
         return None
@@ -524,7 +524,7 @@ def router_kind(router):
         return "template"
     if router.lower().endswith(".jar"):
         return "freerouting"
-    return "kicad-router"
+    return "hyperroute"
 
 
 def router_command(router, dsn, ses, report, rules_args, router_args, pcb=None, pcb_out=None):
@@ -534,8 +534,8 @@ def router_command(router, dsn, ses, report, rules_args, router_args, pcb=None, 
     * a command template containing {dsn} and {ses}: any DSN -> SES router;
     * a path ending in .jar: Freerouting, run headless with $KR_JAVA (default `java`); it reads
       its rules from the DSN;
-    * anything else: kicad-router, given the project's rules and a JSON report.
-    rules_args go to kicad-router only; router_args are appended for every kind."""
+    * anything else: hyperroute, given the project's rules and a JSON report.
+    rules_args go to hyperroute only; router_args are appended for every kind."""
     kind = router_kind(router)
     if kind == "template-pcb":
         if "{pcb}" not in router or pcb is None or pcb_out is None:
@@ -633,8 +633,8 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
               "timed_out": timed_out, "router_stderr": (err or "")[-2000:], "router_stdout": (out or "")[-2000:]}
     baseline = drc(stripped, os.path.join(outdir, name + ".unrouted.drc.json"), refill=keep_pours)
     result["unrouted_baseline"] = baseline
-    # kicad-router: 2 = partial result. Other routers' exit codes vary; their session is the proof.
-    ok = code in (0, 2) if kind == "kicad-router" else (code == 0 or kind.startswith("template"))
+    # hyperroute: 2 = partial result. Other routers' exit codes vary; their session is the proof.
+    ok = code in (0, 2) if kind == "hyperroute" else (code == 0 or kind.startswith("template"))
     if timed_out:
         ok = True  # a router that keeps its best result on disk is scored with what it has
     if not ok or not session_usable(output):
@@ -652,7 +652,7 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     refill = keep_pours or kind == "template-pcb"
     result["score"] = score(unconnected_count(stripped, refill=keep_pours), unconnected_count(routed, refill=refill))
     result["copper"] = copper_stats(routed)
-    if kind == "kicad-router" and os.path.exists(report):
+    if kind == "hyperroute" and os.path.exists(report):
         with open(report) as f:
             result["router"] = json.load(f)
     return result

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""The action plugin: save, export a DSN from the saved board, run kicad-router with a progress
+"""The action plugin: save, export a DSN from the saved board, run hyperroute with a progress
 dialog the user can cancel, import the session into the open board and refill the pours.
 
 The round-trip logic lives in kicad_roundtrip.py, shared with the benchmark harness. A
@@ -19,25 +19,25 @@ for _cand in (HERE, os.path.join(HERE, "..", "..", "tools")):
 
 import kicad_roundtrip as rt  # noqa: E402
 
-EXE = "kicad-router.exe" if os.name == "nt" else "kicad-router"
+EXE = "hyperroute.exe" if os.name == "nt" else "hyperroute"
 
 
 def find_router(env=None, here=HERE, which=shutil.which):
-    """The kicad-router binary: $KICAD_AUTOROUTER, then bin/ next to this plugin, then a
+    """The hyperroute binary: $HYPERROUTE, then bin/ next to this plugin, then a
     build/ folder in a source checkout, then the PATH. None if it can't be found."""
     env = os.environ if env is None else env
-    cands = [env.get("KICAD_AUTOROUTER", ""),
+    cands = [env.get("HYPERROUTE", ""),
              os.path.join(here, "bin", EXE),
              os.path.join(here, "..", "..", "build", EXE),
              os.path.join(here, "..", "..", "build", "Release", EXE)]
     for c in cands:
         if c and os.path.isfile(c) and os.access(c, os.X_OK):
             return os.path.abspath(c)
-    return which("kicad-router")
+    return which("hyperroute")
 
 
 def summary(report):
-    """Short human summary of a kicad-router JSON report, with the reasons for anything missing."""
+    """Short human summary of a hyperroute JSON report, with the reasons for anything missing."""
     lines = ["Routed %d of %d connections (%d of %d nets complete) in %.1f s." % (
         report["connections_routed"], report["connections"], report["nets_complete"], report["nets_to_route"],
         report["seconds"])]
@@ -61,11 +61,11 @@ try:
     import pcbnew
     import wx
 
-    class AutorouterAction(pcbnew.ActionPlugin):
+    class HyperRouteAction(pcbnew.ActionPlugin):
         def defaults(self):
-            self.name = "Ultra Fast Autorouter"
+            self.name = "HyperRoute"
             self.category = "Routing"
-            self.description = "Route the board with kicad-router (keeps existing tracks; pour nets go to their pours)"
+            self.description = "Hyper-accelerated heterogeneous routing for KiCad: route the board (keeps existing tracks; pour nets go to their pours)"
             self.show_toolbar_button = True
             icon = os.path.join(HERE, "icon.png")
             if os.path.exists(icon):
@@ -77,23 +77,23 @@ try:
             parent = wx.GetActiveWindow()
             router = find_router()
             if not router:
-                wx.MessageBox("kicad-router was not found. Put it in the plugin's bin/ folder, on the "
-                              "PATH, or set KICAD_AUTOROUTER to its path.", "Autorouter", wx.ICON_ERROR, parent)
+                wx.MessageBox("hyperroute was not found. Put it in the plugin's bin/ folder, on the "
+                              "PATH, or set HYPERROUTE to its path.", "HyperRoute", wx.ICON_ERROR, parent)
                 return
             if not path:
-                wx.MessageBox("Save the board first.", "Autorouter", wx.ICON_INFORMATION, parent)
+                wx.MessageBox("Save the board first.", "HyperRoute", wx.ICON_INFORMATION, parent)
                 return
             if wx.MessageBox("The board will be saved, then routed, and the result added to it.\n"
                              "Existing tracks are kept. The saved file keeps the unrouted version\n"
                              "until you save again.\n\nRoute now?",
-                             "Autorouter", wx.YES_NO | wx.ICON_QUESTION, parent) != wx.YES:
+                             "HyperRoute", wx.YES_NO | wx.ICON_QUESTION, parent) != wx.YES:
                 return
             if not pcbnew.SaveBoard(path, board):
-                wx.MessageBox("Saving the board failed.", "Autorouter", wx.ICON_ERROR, parent)
+                wx.MessageBox("Saving the board failed.", "HyperRoute", wx.ICON_ERROR, parent)
                 return
-            workdir = tempfile.mkdtemp(prefix="kicad-autorouter-")
+            workdir = tempfile.mkdtemp(prefix="hyperroute-")
             cancel_file = os.path.join(workdir, "cancel")
-            dlg = wx.ProgressDialog("Autorouter", "Starting...", maximum=100, parent=parent,
+            dlg = wx.ProgressDialog("HyperRoute", "Starting...", maximum=100, parent=parent,
                                     style=wx.PD_APP_MODAL | wx.PD_CAN_ABORT | wx.PD_ELAPSED_TIME)
 
             def on_progress(p):
@@ -109,15 +109,15 @@ try:
                                                   on_progress=on_progress, cancel_file=cancel_file)
             except Exception as e:  # report, don't crash the editor
                 dlg.Destroy()
-                wx.MessageBox("Routing failed: %s" % e, "Autorouter", wx.ICON_ERROR, parent)
+                wx.MessageBox("Routing failed: %s" % e, "HyperRoute", wx.ICON_ERROR, parent)
                 return
             dlg.Destroy()
             pcbnew.Refresh()
             if report is None:
-                wx.MessageBox("kicad-router exited with code %d.\n\n%s" % (code, err[-1500:]), "Autorouter",
+                wx.MessageBox("hyperroute exited with code %d.\n\n%s" % (code, err[-1500:]), "HyperRoute",
                               wx.ICON_ERROR, parent)
                 return
-            wx.MessageBox(summary(report), "Autorouter", wx.ICON_INFORMATION, parent)
+            wx.MessageBox(summary(report), "HyperRoute", wx.ICON_INFORMATION, parent)
             shutil.rmtree(workdir, ignore_errors=True)
 
 except ImportError:  # outside KiCad (tests): the helpers above still import

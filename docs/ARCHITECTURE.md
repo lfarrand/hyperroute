@@ -1,4 +1,8 @@
-# Architecture (v0.1)
+# HyperRoute architecture (v0.1, CPU backend)
+
+The C++ namespace `kr`, the `include/kr/` headers, the `kr_core` library and the `KR_*` build
+options and test variables keep their original short prefix; the program, the plugin and the
+releases are named `hyperroute`.
 
 ```
 DSN text ──► sexpr ──► dsn_reader ──► Board ──► router ──► RouteResult ──► ses_writer ──► .ses

@@ -1,4 +1,4 @@
-# Roadmap
+# HyperRoute roadmap
 
 ## Done: v0.1, correct CPU baseline
 - Clean-room DSN reader and SES writer; KiCad 10 round trip verified.
@@ -30,7 +30,7 @@
 5. ~~Benchmark against other autorouters~~ (done: Freerouting, fastroute, AutoRoute and KiCad
    Routing Tools, each at its latest version, recorded as the baseline in
    [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md); see [BENCHMARKS.md](BENCHMARKS.md)).
-   kicad-router is the only one with zero new DRC violations, and the fastest to finish
+   hyperroute is the only one with zero new DRC violations, and the fastest to finish
    coldfire, but Freerouting and fastroute complete interf_u cleanly (200 vs 188), and
    fastroute routes more of video (1458 vs 1351, with track-width violations). Next: close those gaps without giving up DRC-clean output,
    and benchmark each routing change against the latest of the others

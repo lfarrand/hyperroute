@@ -76,7 +76,7 @@ jobs:
       - name: Route the demos
         run: |
           D=/usr/share/kicad/demos
-          python3 tools/bench.py --router build/kicad-router --out bench-out --json bench.json --timeout 900 \
+          python3 tools/bench.py --router build/hyperroute --out bench-out --json bench.json --timeout 900 \
             $D/ecc83/ecc83-pp.kicad_pcb $D/complex_hierarchy/complex_hierarchy.kicad_pcb \
             $D/pic_programmer/pic_programmer.kicad_pcb $D/stickhub/StickHub.kicad_pcb $D/interf_u/interf_u.kicad_pcb \
             -- --time-limit-s 300

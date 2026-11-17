@@ -5,7 +5,7 @@
  "date": "2026-11-17",
  "machine": "Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz",
  "kicad": "10.0.8",
- "settings": "kicad-router with all threads and no time limit; every router capped at 1200 s wall clock and given all cores; pours stripped",
+ "settings": "hyperroute with all threads and no time limit; every router capped at 1200 s wall clock and given all cores; pours stripped",
  "notes": "First comparison with other autorouters, each at its latest version on 2026-11-17. Freerouting writes its session only when it finishes, so the two runs it could not finish in 1200 s score nothing. kicad-cli lists at most about 199 DRC violations of one type, so counts of 199 are lower bounds.",
  "versions": {
   "freerouting": "2.5.0",
@@ -14,7 +14,7 @@
   "krt": "tip v0.24.1-9-g0c93c129"
  },
  "routers": {
-  "kicad-router": [
+  "hyperroute": [
    {
     "board": "ecc83-pp",
     "routed": 20,
