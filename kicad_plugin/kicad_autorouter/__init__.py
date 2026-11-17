@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
 """KiCad action plugin: route the open board with kicad-router in one click."""
 try:
     from .action import AutorouterAction

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
 #pragma once
 // Synthetic Specctra boards for tests. Units: um, resolution um 10.
 #include <sstream>

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
 """Route a set of KiCad boards with kicad-router and score them with KiCad's own DRC.
 
 Usage:

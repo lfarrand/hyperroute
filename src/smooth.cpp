@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
 // Pull-tight: straighten routed wires after export. A run of grid steps between two fixed
 // vertices is replaced by one octilinear segment, or by a 45-degree dogleg (one straight and
 // one diagonal segment), when that is shorter, or as long with fewer segments, and keeps

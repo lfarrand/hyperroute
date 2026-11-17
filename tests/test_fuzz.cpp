@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
 // Deterministic mutation fuzzing of the DSN reader (and a short route of whatever parses).
 // Every mutant must either parse or throw a std::exception; nothing may crash or hang.
 // fuzz/fuzz_dsn.cpp is the libFuzzer equivalent for longer runs.

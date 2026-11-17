@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
 // Clean-room Specctra DSN reader. Implements the observed file format written by
 // KiCad's Specctra exporter (see docs/research/specctra-notes); no KiCad code is used.
 #include "kr/dsn_reader.hpp"

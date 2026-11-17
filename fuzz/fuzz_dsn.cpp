@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
 // libFuzzer harness for the DSN reader and, for inputs that parse into small boards, the router.
 // Build: cmake -S . -B build-fuzz -DCMAKE_CXX_COMPILER=clang++ -DKR_FUZZ=ON && cmake --build build-fuzz
 // Run:   build-fuzz/fuzz/fuzz_dsn -max_total_time=300 fuzz/corpus

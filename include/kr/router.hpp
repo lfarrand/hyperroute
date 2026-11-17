@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
 #pragma once
 // CPU grid router: octilinear multi-layer A* with negotiated congestion
 // (PathFinder-style rip-up and reroute) and through vias.

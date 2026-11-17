@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
 // Exact clearance verifier for routed copper. Independent of the grid model so it
 // can catch router bugs; KiCad's DRC remains the final authority.
 #include <cmath>

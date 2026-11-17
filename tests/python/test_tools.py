@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
 """Unit tests for tools/kicad_roundtrip.py and tools/bench.py (no KiCad needed)."""
 import json
 import os

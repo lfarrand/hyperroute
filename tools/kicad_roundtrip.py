@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
 """KiCad round-trip harness for kicad-router.
 
 Uses KiCad's own Python API (pcbnew) and kicad-cli, so results are judged by KiCad itself.

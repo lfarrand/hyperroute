@@ -18,7 +18,8 @@ It is reference material only — nothing here is built or shipped.
   needing `HIP_ENABLE_WARP_SYNC_BUILTINS`, two diverging copies.
 - Several notes listed in `HANDOVER_PACKAGE.md` were never delivered (AVX, Vulkan, SPIR-V, Naga,
   ClusteredReduce, buried/blind/microvia detail).
-- The Specctra notes contain reconstructed KiCad source snippets (GPL-3.0). The router here
-  implements the observed *file-format behaviour* independently; licence choice for this repo is
-  still open (see root README).
+- **Licence:** this folder is not covered by the repo's AGPL-3.0 licence. It is third-party
+  material kept as received, for reference only. The Specctra notes contain reconstructed KiCad
+  source snippets, which remain under KiCad's licence (GPL-3.0). The router implements the
+  observed *file-format behaviour* independently and uses none of this code.
 - Router surveys (licences, speed-up figures) are unverified summaries.
