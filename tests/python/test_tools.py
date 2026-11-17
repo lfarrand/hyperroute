@@ -283,6 +283,19 @@ class RunPipeline(unittest.TestCase):
         r["score"] = "kept"
         self.assertEqual(kr.rescore([r])[0]["score"], "kept")  # no board on disk: left alone
 
+    def test_rescore_command_keeps_a_single_result_a_single_result(self):
+        path = os.path.join(self.tmp.name, "one.json")
+        with open(path, "w") as f:
+            json.dump({"board": "b", "error": "timeout"}, f)
+        self.assertEqual(kr.main(["x", "rescore", path]), 0)
+        with open(path) as f:
+            self.assertEqual(json.load(f), {"board": "b", "error": "timeout"})
+        with open(path, "w") as f:
+            json.dump([{"board": "b", "error": "timeout"}], f)
+        self.assertEqual(kr.main(["x", "rescore", path]), 0)
+        with open(path) as f:
+            self.assertEqual(json.load(f), [{"board": "b", "error": "timeout"}])
+
     def test_stale_session_is_never_scored(self):
         os.makedirs(self.out, exist_ok=True)
         with open(os.path.join(self.out, "b.ses"), "w") as f:
@@ -335,6 +348,8 @@ class Table(unittest.TestCase):
                 self.assertEqual(len(rows), 9)
                 self.assertEqual([r["label"] for r in rows[:3]], ["kicad-router", "fr", "ar"])
                 self.assertEqual(rows[3]["error"], "timeout")
+                self.assertEqual(rows[3]["label"], "kicad-router")
+                self.assertEqual(rows[3]["route_seconds"], 960)
                 self.assertIn("boom", rows[6]["error"])
                 self.assertIn("| kicad-router | 1/3 | 8/10 (80.0%)", open(md, encoding="utf-8").read())
         finally:
@@ -419,6 +434,23 @@ class ProcessTree(unittest.TestCase):
             self.assertLess(time.time() - t0, 10)
             time.sleep(5)
             self.assertFalse(os.path.exists(marker), "the nested router outlived the outer timeout")
+
+    @unittest.skipIf(os.name == "nt", "POSIX signals")
+    def test_ctrl_c_also_stops_the_router(self):
+        import signal
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            marker = os.path.join(d, "alive")
+            router = f"import time; time.sleep(4); open({marker!r}, 'w').close()"
+            worker = (f"import sys; sys.path.insert(0, {os.path.join(HERE, '..', '..', 'tools')!r}); "
+                      f"import kicad_roundtrip as kr; kr.install_cleanup_handler(); "
+                      f"kr.run_tree([sys.executable, '-c', {router!r}], 60)")
+            proc = subprocess.Popen([sys.executable, "-c", worker], start_new_session=True)
+            time.sleep(1.5)
+            proc.send_signal(signal.SIGINT)
+            self.assertEqual(proc.wait(timeout=10), 128 + signal.SIGINT)
+            time.sleep(4)
+            self.assertFalse(os.path.exists(marker), "the router outlived Ctrl-C")
 
     def test_timeout_returns_partial_output(self):
         code, out, _ = bench.run_tree([sys.executable, "-u", "-c", "import time; print('so far', flush=True); time.sleep(30)"],
@@ -646,6 +678,19 @@ class History(unittest.TestCase):
                              "timed_out": True, "new_violations": 2, "violation_types": {"clearance": 2},
                              "vias": 2, "tracks": 9, "track_mm": 10.0})
 
+    def test_truncation_comes_from_the_raw_drc_report(self):
+        # 199 listed (the cap) but 100 of them were already on the unrouted board: 99 new
+        row = bench_row("b", 5, 5, 1.0, new=["clearance|%d" % i for i in range(99)],
+                        drc={"violation_types": {"clearance": 199, "track_width": 3}})
+        c = bh.condense(row)
+        self.assertEqual(c["drc_truncated"], ["clearance"])
+        self.assertTrue(bh.capped(c))
+        self.assertEqual(bh.cell(c), "5/5 ⚠99+")
+        # a full DRC report that stayed under the cap is exact, whatever the new count
+        c = bh.condense(bench_row("b", 5, 5, 1.0, new=["x|%d" % i for i in range(5)], drc={"violation_types": {"x": 5}}))
+        self.assertNotIn("drc_truncated", c)
+        self.assertFalse(bh.capped(dict(c, drc_truncated=[], violation_types={"x": 300})))
+
     def test_condense_old_router_report(self):
         c = bh.condense({"board": "b", "route_seconds": 9.0, "new_violations": [],
                          "router": {"connections_routed": 7, "connections": 8, "seconds": 1.234}})
@@ -675,6 +720,8 @@ class History(unittest.TestCase):
             with open(r2, "w") as f:
                 json.dump([bench_row("ecc83-pp", 20, 20, 0.05, label="kr"),
                            bench_row("video", 1300, 1458, 900.0, label="kr"),
+                           {"board": "pic_programmer", "label": "kr", "error": "router exited with 1"},
+                           bench_row("pic_programmer", 125, 125, 7.0, label="freerouting"),
                            bench_row("ecc83-pp", 19, 20, 4.0, label="freerouting", new=["clearance|x|y"]),
                            bench_row("video", 1458, 1458, 950.0, label="fast", new=["track_width|%d" % i for i in range(199)]),
                            {"board": "video", "label": "freerouting", "error": "timeout", "route_seconds": 1200}], f)
@@ -705,8 +752,11 @@ class History(unittest.TestCase):
             self.assertIn("| ecc83-pp | 19/20 | 95.0 |  | 4.0 |  | 2 | 10.0 | 1 (clearance 1) |", text)
             self.assertIn("| video | timeout | | | 1200.0 (timeout) | | | | |", text)
             # a board without a result counts as nothing routed, against the connections others saw
-            self.assertIn("| **total** | **19/1478** | 1.3 | | 4.0 | | | | 1 |", text)
-            self.assertIn("19/1478 (1.3%), 1 without a result | 4.0 | 1 |", text)
+            self.assertIn("| **total** | **144/1603** | 9.0 | | 11.0 | | | | 1 |", text)
+            self.assertIn("144/1603 (9.0%), 1 without a result | 11.0 | 1 |", text)
+            # the overview counts our failed board too, against the connections freerouting saw
+            self.assertIn("| PR #4 | 2026-11-17 | abcdef1 | 20/20 | – | error |", text)
+            self.assertIn("| 1320/1603 | 900.0 |", text)
             # kicad-cli lists at most 199 violations of a type: such counts are floors
             self.assertIn("1458/1458 ⚠199+", text)
             self.assertIn("| 950.0 | 199+ |", text)

@@ -98,8 +98,9 @@ def run_tree(cmd, timeout, grace=5.0):
 
 
 def install_cleanup_handler():
-    """On SIGTERM (e.g. bench.py's whole-board timeout), kill the process groups run_tree has
-    started, which live in sessions of their own and would otherwise outlive this process."""
+    """On SIGTERM (e.g. bench.py's whole-board timeout) or SIGINT (Ctrl-C), kill the process
+    groups run_tree has started, which live in sessions of their own and would otherwise
+    outlive this process."""
     if os.name == "nt":  # taskkill /T already takes the whole tree
         return
 
@@ -112,6 +113,7 @@ def install_cleanup_handler():
         os._exit(128 + signum)
 
     signal.signal(signal.SIGTERM, handler)
+    signal.signal(signal.SIGINT, handler)
 
 
 def copy_project_rules(board_path, dest_board_path):
@@ -707,10 +709,12 @@ def main(argv):
     elif cmd == "drc" and len(argv) in (3, 4):
         print(json.dumps(drc(argv[2], argv[3] if len(argv) == 4 else None)))
     elif cmd == "rescore" and len(argv) == 3:
-        with open(argv[2]) as f:
-            rows = rescore(json.load(f))
-        with open(argv[2], "w") as f:
-            json.dump(rows, f, indent=2)
+        with open(argv[2], encoding="utf-8") as f:
+            data = json.load(f)
+        single = isinstance(data, dict)  # one `run` result, or a bench.py list of them
+        rows = rescore([data] if single else data)
+        with open(argv[2], "w", encoding="utf-8") as f:
+            json.dump(rows[0] if single else rows, f, indent=2)
         print(json.dumps([{k: r.get(k) for k in ("board", "label", "score")} for r in rows]))
     elif cmd == "pads" and len(argv) == 3:
         print(json.dumps(pads(argv[2])))
