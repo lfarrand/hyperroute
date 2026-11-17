@@ -108,7 +108,11 @@ sequential one (`--batch-size 1`); on StickHub the sequential run currently rout
 
 **Negotiation (PathFinder).** Pass 1 routes every net with sharing allowed. Later passes rip up
 and reroute only the nets in conflict, with present-congestion cost growing ×1.7 per pass and
-history cost accumulating where conflicts persist.
+history cost accumulating where conflicts persist. Negotiation stops after 6 passes without
+fewer nets in conflict (`--stall-iterations`), and the endgame settles the rest. Without that,
+pic_programmer spent 40 passes on two nets that the endgame then settled at once. With it,
+coldfire routed 520 instead of 516 in 137 s instead of 310 s, and StickHub 222 instead of 217;
+interf_u lost 3, and video was unchanged because its time limit ends negotiation first.
 
 With `--partial-negotiation`, a net in conflict instead keeps its clean connections and
 reroutes only the pads its conflicting ones joined, like endgame step 1 below. That routed more

@@ -66,7 +66,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--skip-net NAME` | | Don't route this net (repeatable), e.g. GND when a copper pour connects it. Its pads still block other nets. |
 | `--plane-fanout-um N` | 3000 | For a skipped net with a copper pour (a DSN `plane`), connect each pad with no copper on a pour layer to the pour with a short stub and a via within N µm, placed far enough inside the pour for the refill to reach it. 0 = off. |
 | `--max-iterations N` | 40 | Negotiation passes. |
-| `--stall-iterations N` | 0 | Stop after N passes without fewer conflicts (0 = never). |
+| `--stall-iterations N` | 6 | Stop negotiating after N passes without fewer conflicts (0 = never) and let the endgame settle the rest. |
 | `--via-cost N` | auto | Via cost in grid steps. |
 | `--time-limit-s N` | none | Stop negotiating after N seconds. |
 | `--threads N` | all cores | Worker threads. The output is identical for any N; the pool is also capped by a memory budget for per-thread search state, the batch size and the number of routable nets. |

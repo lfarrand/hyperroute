@@ -42,7 +42,7 @@ struct RouterOptions {
     // block other nets.
     std::vector<std::string> skip_nets;
     int max_iterations = 40;          // negotiation passes
-    int stall_iterations = 0;         // stop negotiating after this many passes without fewer conflicts (0 = never)
+    int stall_iterations = 6;         // stop negotiating after this many passes without fewer conflicts (0 = never)
     double via_cost = 0;              // 0 = automatic (in grid steps)
     double bend_cost = 0.25;
     double layer_direction_cost = 0;  // extra cost (x step) against a layer's preferred direction: even layers horizontal, odd vertical          // extra cost per direction change (grid steps)

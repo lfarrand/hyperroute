@@ -37,7 +37,7 @@ Options:
   --neckdown-um N        let wide nets narrow to the thinnest class width within N of pads
                          they can't otherwise reach (default 1000, 0 = off)
   --max-iterations N     negotiation passes (default 40)
-  --stall-iterations N   stop after N passes without progress (default 0 = never)
+  --stall-iterations N   stop after N passes without progress (default 6, 0 = never)
   --via-cost N           via cost in grid steps (default: automatic)
   --time-limit-s N       stop negotiating after N seconds (default: unlimited)
   --skip-net NAME        don't route this net (repeatable), e.g. one a copper pour connects
