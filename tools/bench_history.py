@@ -59,6 +59,11 @@ def condense(row):
         out["timed_out"] = True
     new = row.get("new_violations", [])
     out["new_violations"] = len(new)
+    # kicad-cli lists at most DRC_TYPE_CAP violations of a type. Whether the routed board's list
+    # hit that limit has to come from the raw report: new violations exclude baseline matches.
+    truncated = sorted(t for t, n in (row.get("drc", {}).get("violation_types") or {}).items() if n >= DRC_TYPE_CAP)
+    if truncated:
+        out["drc_truncated"] = truncated
     types = {}
     for sig in new:
         t = sig.split("|", 1)[0]
@@ -152,6 +157,10 @@ DRC_TYPE_CAP = 199
 
 
 def capped(r):
+    """True if the run's violation count may be a floor: the routed board's DRC list hit
+    kicad-cli's limit for some type (older records: judged from the new-violation counts)."""
+    if "drc_truncated" in r:
+        return bool(r["drc_truncated"])
     return any(n >= DRC_TYPE_CAP for n in (r.get("violation_types") or {}).values())
 
 
@@ -226,7 +235,8 @@ def render(entries):
         lines.append("|---" * (len(boards) + 5) + "|")
         for e in ours:
             rows = by_board(e["routers"][OURS])
-            routed, conns, secs, viol = totals(rows, boards)
+            routed, _, secs, viol = totals(rows, boards)
+            conns = sum(entry_board_conns(e).get(b, 0) for b in boards if b in rows)  # a failed board routed nothing
             tot = f"{routed}/{conns}" + (f" ⚠{viol}" if viol else "")
             lines.append(f"| {e['label']} | {e['date']} | {e['commit'][:7]} | " +
                          " | ".join(cell(rows.get(b)) for b in boards) + f" | {tot} | {secs:.1f} |")

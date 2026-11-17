@@ -270,6 +270,9 @@
     "measure": "kicad",
     "seconds": 1190.15,
     "new_violations": 199,
+    "drc_truncated": [
+     "track_width"
+    ],
     "violation_types": {
      "track_width": 199
     },
@@ -284,6 +287,9 @@
     "measure": "kicad",
     "seconds": 960.83,
     "new_violations": 199,
+    "drc_truncated": [
+     "track_width"
+    ],
     "violation_types": {
      "track_width": 199
     },
@@ -343,6 +349,9 @@
     "measure": "kicad",
     "seconds": 4.19,
     "new_violations": 451,
+    "drc_truncated": [
+     "solder_mask_bridge"
+    ],
     "violation_types": {
      "solder_mask_bridge": 199,
      "shorting_items": 165,
@@ -443,6 +452,10 @@
     "measure": "kicad",
     "seconds": 38.33,
     "new_violations": 629,
+    "drc_truncated": [
+     "clearance",
+     "track_width"
+    ],
     "violation_types": {
      "silk_overlap": 1,
      "track_width": 199,
@@ -459,6 +472,9 @@
     "measure": "kicad",
     "seconds": 15.89,
     "new_violations": 374,
+    "drc_truncated": [
+     "track_width"
+    ],
     "violation_types": {
      "silk_overlap": 6,
      "track_width": 199,
@@ -475,6 +491,10 @@
     "measure": "kicad",
     "seconds": 407.93,
     "new_violations": 553,
+    "drc_truncated": [
+     "clearance",
+     "track_width"
+    ],
     "violation_types": {
      "diff_pair_gap_out_of_range": 27,
      "via_diameter": 19,
@@ -494,6 +514,9 @@
     "measure": "kicad",
     "seconds": 28.35,
     "new_violations": 421,
+    "drc_truncated": [
+     "track_width"
+    ],
     "violation_types": {
      "via_diameter": 86,
      "track_width": 199,
@@ -511,6 +534,9 @@
     "measure": "kicad",
     "seconds": 15.0,
     "new_violations": 288,
+    "drc_truncated": [
+     "track_width"
+    ],
     "violation_types": {
      "track_width": 199,
      "clearance": 89
@@ -526,6 +552,10 @@
     "measure": "kicad",
     "seconds": 645.23,
     "new_violations": 842,
+    "drc_truncated": [
+     "clearance",
+     "track_width"
+    ],
     "violation_types": {
      "via_diameter": 72,
      "track_width": 199,
@@ -543,6 +573,9 @@
     "measure": "kicad",
     "seconds": 1142.02,
     "new_violations": 208,
+    "drc_truncated": [
+     "track_width"
+    ],
     "violation_types": {
      "track_width": 199,
      "clearance": 9

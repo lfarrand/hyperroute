@@ -152,11 +152,11 @@ def main():
             cmd = [sys.executable, os.path.join(HERE, "kicad_roundtrip.py"), "run", board, outdir, router] + extra
             code, out, err = run_tree(cmd, outer)
             name = os.path.splitext(os.path.basename(board))[0]
-            if code is None:
-                rows.append({"board": name, "label": label, "error": "timeout"})
-                continue
-            line = [l for l in out.splitlines() if l.startswith("{")]
-            row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
+            if code is None:  # the whole-board cap: still recorded, with its version, like any row
+                row = {"board": name, "error": "timeout", "route_seconds": outer}
+            else:
+                line = [l for l in out.splitlines() if l.startswith("{")]
+                row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
             row["label"] = label
             if label in versions:
                 row["router_version"] = versions[label]
@@ -164,7 +164,7 @@ def main():
             print(f"{name} / {label}: " + (row.get("error") or f"{row['score']['routed']}/{row['score']['connections']} "
                                           f"in {row.get('route_seconds', 0):.1f}s"), file=sys.stderr, flush=True)
             if args.json:  # write as we go, so a long run that is interrupted keeps its results
-                with open(args.json, "w") as f:
+                with open(args.json, "w", encoding="utf-8") as f:
                     json.dump(rows, f, indent=2)
     md = table(rows)
     print(md)
@@ -172,7 +172,7 @@ def main():
         with open(args.md, "w", encoding="utf-8") as f:
             f.write(md + "\n")
     if args.json:
-        with open(args.json, "w") as f:
+        with open(args.json, "w", encoding="utf-8") as f:
             json.dump(rows, f, indent=2)
     return 0
 
