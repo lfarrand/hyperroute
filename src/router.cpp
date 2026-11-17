@@ -1695,7 +1695,22 @@ private:
     // whose windows don't overlap; a batch is ripped up, routed concurrently against the
     // shared maps as they stand, then stamped back in order. Batch membership doesn't depend
     // on the thread count, so results are identical however many threads run.
-    void route_pass(const std::vector<int>& todo) {
+    struct Seed {
+        bool ok = false;
+        std::vector<Conn> conns;
+        std::vector<uint8_t> pads;
+    };
+    std::vector<Seed> batch_seeds_;  // per batch entry, filled by route_pass
+
+    // Route a batch entry: from its clean seed when there is one, else from scratch.
+    void route_batch_net(Ctx& cx, const std::vector<int>& batch, std::size_t k) {
+        if (k < batch_seeds_.size() && batch_seeds_[k].ok)
+            route_net_from(cx, batch[k], batch_seeds_[k].conns, batch_seeds_[k].pads);
+        else
+            route_net(cx, batch[k]);
+    }
+
+    void route_pass(const std::vector<int>& todo, bool partial = false) {
         const std::size_t kBatch = static_cast<std::size_t>(std::max(1, opt_.batch_size));
         constexpr std::size_t kLookahead = 256;
         std::vector<char> taken(todo.size(), 0);
@@ -1721,6 +1736,14 @@ private:
                 boxes.push_back(w);
             }
             while (first < todo.size() && taken[first]) ++first;
+            // Connection-level negotiation: after the first pass a conflicting net keeps its
+            // clean connections (taken while it is still stamped) and reroutes the rest.
+            batch_seeds_.assign(batch.size(), {});
+            if (partial)
+                for (std::size_t k = 0; k < batch.size(); ++k) {
+                    Seed& sd = batch_seeds_[k];
+                    sd.ok = clean_seed(batch[k], sd.conns, sd.pads);
+                }
             for (int n : batch) stamp_net(n, -1);
             std::vector<char> deferred = run_batch(batch);
             for (std::size_t k = 0; k < batch.size(); ++k)
@@ -1728,7 +1751,7 @@ private:
             // Nets that didn't fit their window route alone, in batch order, unclipped.
             for (std::size_t k = 0; k < batch.size(); ++k) {
                 if (!deferred[k]) continue;
-                if (!out_of_time()) route_net(ctx_[0], batch[k]);
+                if (!out_of_time()) route_batch_net(ctx_[0], batch, k);
                 stamp_net(batch[k], +1);
             }
         }
@@ -1758,7 +1781,7 @@ private:
             cx.clipped = clip;
             cx.clip_failed = false;
             if (clip) batch_clip(batch[k], cx.clip);
-            route_net(cx, batch[k]);
+            route_batch_net(cx, batch, k);
             deferred[k] = cx.clip_failed ? 1 : 0;
             cx.clipped = cx.clip_failed = false;
         };
@@ -1825,7 +1848,7 @@ private:
         for (; iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
             pres_ = iter == 0 ? 0.0f : pres;
             hard_ = false;
-            route_pass(todo);
+            route_pass(todo, opt_.partial_negotiation && iter > 0);
             std::vector<int> cells;
             std::vector<int> next;
             for (int n : order) {

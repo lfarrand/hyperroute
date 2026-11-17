@@ -158,7 +158,7 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     Run r = cli({"--input", dsn, "--output", out, "--report", rep, "-v", "--grid-um", "100", "--edge-clearance-um", "300",
                  "--min-clearance-um", "150", "--clearance-margin-um", "5", "--hole-clearance-um", "200", "--hole-to-hole-um",
                  "200", "--max-iterations", "10", "--stall-iterations", "3", "--via-cost", "8", "--time-limit-s", "60",
-                 "--threads", "2", "--no-cleanup"});
+                 "--threads", "2", "--no-cleanup", "--whole-net-negotiation"});
     INFO(r.err);
     CHECK(r.code == kExitOk);
     CHECK_THAT(r.out, ContainsSubstring("routed 1/1"));

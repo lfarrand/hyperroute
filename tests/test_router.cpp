@@ -755,3 +755,27 @@ TEST_CASE("router: plane fan-out respects distance, single pads and the pour lay
     REQUIRE(near.nets[gnd].issues.size() == 1);
     CHECK(near.nets[gnd].issues[0] == "no legal via site in the pour within --plane-fanout-um: U1-1");
 }
+
+TEST_CASE("router: connection-level and whole-net negotiation both stay clean", "[router]") {
+    // Crossing four-pad nets need several passes; compare the two negotiation styles.
+    BoardSpec s;
+    for (int k = 0; k < 4; ++k) {
+        s.comps.push_back({"TP1", "H" + std::to_string(k), 1500.0 + k * 3000, 5000.0});
+        s.comps.push_back({"TP1", "V" + std::to_string(k), 6000.0, 1500.0 + k * 2500});
+        s.comps.push_back({"TP1", "W" + std::to_string(k), 4000.0 + k * 1500, 1000.0});
+        s.comps.push_back({"TP1", "X" + std::to_string(k), 9000.0 - k * 1500, 9000.0});
+    }
+    s.nets.push_back({"H", {"H0-1", "H1-1", "H2-1", "H3-1"}});
+    s.nets.push_back({"V", {"V0-1", "V1-1", "V2-1", "V3-1"}});
+    for (int k = 0; k < 4; ++k)
+        s.nets.push_back({"D" + std::to_string(k), {"W" + std::to_string(k) + "-1", "X" + std::to_string(k) + "-1"}});
+    Board b = read_dsn(make_dsn(s));
+    for (bool partial : {true, false}) {
+        RouterOptions o = opts();
+        o.partial_negotiation = partial;
+        RouteResult r = route_board(b, o);
+        INFO("partial " << partial);
+        CHECK(r.connections_routed >= 6);
+        CHECK(verify_routes(b, r, opts()).empty());
+    }
+}

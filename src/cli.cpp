@@ -45,6 +45,8 @@ Options:
                          layer a stub and via into the pour within N (default 3000, 0 = off)
   --threads N            worker threads (default: all cores; output is the same for any N)
   --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
+  --whole-net-negotiation  reroute whole nets in conflict each pass, not just their
+                         conflicting connections
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
@@ -202,6 +204,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--batch-size") {
             if (!need(v, 1, 4096)) return kExitUsage;
             opt.batch_size = static_cast<int>(v);
+        } else if (a == "--whole-net-negotiation") {
+            opt.partial_negotiation = false;
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
         } else if (a == "-v" || a == "--verbose") {

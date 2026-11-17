@@ -52,6 +52,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--time-limit-s N` | none | Stop negotiating after N seconds. |
 | `--threads N` | all cores | Worker threads. The output is identical for any N; the pool is also capped by a memory budget for per-thread search state, the batch size and the number of routable nets. |
 | `--batch-size N` | 32 | Nets routed together per batch. 1 = strictly sequential (slower, and on some boards routes a little more). |
+| `--whole-net-negotiation` | | Each negotiation pass reroutes whole nets in conflict, not just their conflicting connections (the default keeps a net's clean connections). |
 | `--no-cleanup` | | Skip the clean-up passes: rerouting each net that has vias, keeping the result only if it has fewer vias (or as many and less track) with no new conflicts, and pull-tight, which straightens wires into octilinear segments and 45° doglegs with exact clearance checks. |
 | `--report FILE` | | JSON summary: counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. |
 | `-v` | | Progress and warnings on stderr. |

@@ -102,7 +102,11 @@ sequential one (`--batch-size 1`); on StickHub the sequential run currently rout
 
 **Negotiation (PathFinder).** Pass 1 routes every net with sharing allowed. Later passes rip up
 and reroute only the nets in conflict, with present-congestion cost growing ×1.7 per pass and
-history cost accumulating where conflicts persist.
+history cost accumulating where conflicts persist. A net in conflict keeps its clean
+connections and reroutes only the pads its conflicting ones joined, the same way as endgame
+step 1 below. `--whole-net-negotiation` reroutes the whole net instead. Connection-level
+rerouting routed more on StickHub (217 → 231 of 233), interf_u (167 → 174) and both random
+sets, and was faster on pic_programmer.
 
 **Endgame.** Any conflicts left are settled one net at a time, cheapest first (fewest
 connections, then most conflicts). For each, in order, the first of these that introduces no
