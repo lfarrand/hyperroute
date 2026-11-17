@@ -609,10 +609,11 @@ TEST_CASE("router: a batched net that must leave its window is rerouted alone", 
     CHECK(route_board(b, o).connections_routed == 2);
 }
 
-TEST_CASE("router: endgame fallbacks on dense random boards stay clean", "[router]") {
-    // Dense random boards with little negotiation leave conflicts the endgame can't simply
-    // reroute: it must fall back to keeping clean connections, or remove a net.
-    bool trimmed = false, removed = false;
+TEST_CASE("router: no-sharing reroutes don't clash on dense random boards", "[router]") {
+    // Dense random boards, some with a wider, higher-clearance class, and little negotiation:
+    // the endgame has plenty to settle. A no-sharing reroute must be legal in exactly the
+    // sense the conflict count checks, so none is rejected as a clash, and all stay clean.
+    int rerouted = 0;
     for (int seed = 0; seed < 16; ++seed) {
         std::mt19937 rng(static_cast<unsigned>(seed));
         BoardSpec s;
@@ -631,20 +632,22 @@ TEST_CASE("router: endgame fallbacks on dense random boards stay clean", "[route
             }
             s.nets.push_back(nd);
         }
+        if (seed % 3 != 0) s.classes = "    (class wide N0 N2 (rule (width 400) (clearance 300)))\n";
         Board b = read_dsn(make_dsn(s));
         for (int iters : {1, 2, 3}) {
             RouterOptions o = opts();
             o.max_iterations = iters;
             RouteResult r = route_board(b, o);
             INFO("seed " << seed << " iters " << iters);
+            for (const auto& n : r.notes) INFO(n);
             CHECK(verify_routes(b, r, opts()).empty());
             CHECK(r.nets_dropped_by_verifier == 0);
-            trimmed = trimmed || has_note(r, "lost only their conflicting connections");
-            removed = removed || has_note(r, "clashed and were removed");
+            CHECK_FALSE(has_note(r, "lost only their conflicting connections"));
+            CHECK_FALSE(has_note(r, "clashed and were removed"));
+            rerouted += has_note(r, "rerouted without sharing") ? 1 : 0;
         }
     }
-    CHECK(trimmed);
-    CHECK(removed);
+    CHECK(rerouted > 10);  // the endgame really ran
 }
 
 TEST_CASE("router: skipped pour nets get a via into their plane", "[router]") {

@@ -79,12 +79,14 @@ obstacles and is not retried every pass.
 
 **Corridors.** Grids over 250k cells per layer also get a coarse grid of about 1 mm cells. A
 coarse cell is passable on a layer when at least a row's worth of its fine cells is
-statically free. When a connection's search window exceeds 40k cells, a coarse A* first finds
+statically free. When a connection's search window exceeds 250k cells, a coarse A* first finds
 a path from the pad to the net's tree. The fine search then runs only inside that path, widened
-by 2 coarse cells, and the full window is searched only if that fails. Big detours used to flood
-millions of nodes; on video the first pass went from 43.8 s to 17.6 s, and every corridor search
-found a path. Equal-cost heap entries go to the node nearer the goal (larger g), then to the
-lower node index, so the order is total and the same with every standard library.
+by 2 coarse cells, and the full window is searched only if that fails. A failed windowed search
+also tries a corridor before the wide fallback. Big detours used to flood millions of nodes; on
+video the first pass went from 43 s to 16 s, and every corridor search found a path. The coarse
+path ignores congestion, so a lower threshold (40k) slowed pic_programmer and cost interf_u
+completion. Equal-cost heap entries go to the lower node index, so the order is total and the
+same with every standard library.
 
 **Parallelism.** Each pass groups nets, in order, into batches of up to 32 (`--batch-size`)
 whose search windows (pads plus margin plus stamp reach) don't overlap. A batch is ripped up,
@@ -111,6 +113,13 @@ conflict is kept (a net's conflict count rising counts; conflicts other pairs al
 2. Reroute the whole net with no sharing, keeping whatever connections fit.
 3. Keep just the clean connections; the other pads stay unrouted.
 4. Remove the net.
+
+No-sharing reroutes check the new route's vertices against other nets' stamps; the clash
+check looks the other way, at other nets' vertices near the new route. Where a vertex's
+conflict disk is padded by 2m (m = half a cell diagonal): vias with a real disk, and tracks of
+a wider or higher-clearance class. Those stamps go into the no-sharing margin map 2m wider too,
+otherwise a legal reroute could still count as a clash. On dense random boards this cut clashes
+from 1040 to 0, with or without mixed classes (tested).
 
 Before step 3 existed, a big net that clashed was deleted outright; on StickHub that cost
 about 100 connections when GND and +3.3V went. Incomplete nets then get a second chance: first

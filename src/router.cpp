@@ -73,6 +73,7 @@ struct NetPlan {
     double w = 0, c = 0;
     double stamp_r = 0;       // occupancy stamp radius for this net's tracks
     double via_stamp_r = 0;   // occupancy stamp radius for this net's vias
+    bool via_padded = false;  // via_disk is padded by 2m (so its margin stamp is too)
     bool exact_edges = false; // default-class net: static clearance checked exactly per edge
     std::vector<Offset> track_disk;
     std::vector<Offset> via_disk;
@@ -221,16 +222,11 @@ private:
     struct QItem {
         float f;
         int node;
-        float g = 0;
-        // Min-heap on f. Ties go to the larger g (the node nearer the goal), which stops A*
-        // from flooding the many equally short paths of an open grid, then to the node index,
-        // so the pop order is a total order that doesn't depend on the standard library's
-        // heap implementation (libc++ and libstdc++ differ).
-        bool operator<(const QItem& o) const {
-            if (f != o.f) return f > o.f;
-            if (g != o.g) return g < o.g;
-            return node > o.node;
-        }
+        // Min-heap on f; ties broken by node so the pop order is a total order and doesn't
+        // depend on the standard library's heap implementation (libc++ and libstdc++ differ).
+        // (Preferring the larger g on ties cut expansions ~15% but routed no better: interf_u
+        // lost 7 connections, StickHub gained 10.)
+        bool operator<(const QItem& o) const { return f > o.f || (f == o.f && node > o.node); }
     };
     // Per-thread search state. Everything a net's routing writes lives here or in that
     // net's own NetState, so nets can be routed concurrently against frozen shared maps.
@@ -437,6 +433,7 @@ private:
                 p.via_stamp_r = reach + w_def_ / 2;
                 double rho = reach - c_def_ - w_def_ / 2;
                 p.via_disk = rho > 1e-9 ? disk_offsets(rho + 2 * m_, g_) : disk_offsets(0, g_);
+                p.via_padded = rho > 1e-9;
                 p.via_spacing = std::max(dv, dr > 0 ? dr + opt_.hole_to_hole_um : 0.0);
             }
         }
@@ -984,7 +981,7 @@ private:
             cx.gcost[s] = node_cost(s, occ) - 1.0f;
             cx.parent[s] = -1;
             cx.dir[s] = kDirNone;
-            push({h(x, y), s, cx.gcost[s]});
+            push({h(x, y), s});
         }
         const int layer_stride = nx_ * ny_;
         while (!open.empty()) {
@@ -1046,7 +1043,7 @@ private:
                     cx.gcost[nb] = ng;
                     cx.parent[nb] = n;
                     cx.dir[nb] = static_cast<uint8_t>(d);
-                    push({ng + h(xx, yy), nb, ng});
+                    push({ng + h(xx, yy), nb});
                 }
             }
             if (p.via >= 0 && nl_ > 1 && pd != kDirVia && cx.own_via[static_cast<std::size_t>(y) * nx_ + x] != cx.own_via_gen) {
@@ -1065,7 +1062,7 @@ private:
                             cx.gcost[nb] = ng;
                             cx.parent[nb] = n;
                             cx.dir[nb] = kDirVia;
-                            push({ng + h(x, y), nb, ng});
+                            push({ng + h(x, y), nb});
                         }
                     }
                 }
@@ -1337,7 +1334,9 @@ private:
     // that path widened by kCorridorR coarse cells, before falling back to a wide window.
     static constexpr int kCorridorR = 2;
     static constexpr std::size_t kCorridorMinCells = 250000;  // per layer; smaller grids are fast anyway
-    static constexpr double kCorridorFirstCells = 40000;      // search windows above this try a corridor first
+    // Search windows above this try a corridor first. Lower thresholds also sped up video but
+    // cost completion on interf_u (corridors ignore congestion), so only big windows use them.
+    static constexpr double kCorridorFirstCells = 250000;
 
     void build_coarse() {
         cf_ = 0;
@@ -1413,7 +1412,7 @@ private:
                 cx.cseen[nc] = cx.cseen_gen;
                 cx.cgcost[nc] = ng;
                 cx.cparent[nc] = c;
-                open.push_back({ng + h(NX, NY), nc, ng});
+                open.push_back({ng + h(NX, NY), nc});
                 std::push_heap(open.begin(), open.end());
             };
             for (int d = 0; d < 8; ++d) {
@@ -1602,8 +1601,8 @@ private:
         }
         const double mc = m_ / g_;  // margin in cells
         // d = distance in cells; exact stamp if d <= r, margin stamp if d <= r + mc
-        auto touch = [&](std::size_t i, double d, double r) {
-            if (d <= r + mc + 1e-9 && stamp_gen_m_[i] != stamp_counter_) {
+        auto touch = [&](std::size_t i, double d, double r, double extra = 0) {
+            if (d <= r + mc + extra + 1e-9 && stamp_gen_m_[i] != stamp_counter_) {
                 stamp_gen_m_[i] = stamp_counter_;
                 count_m_[i] = static_cast<uint16_t>(count_m_[i] + delta);
             }
@@ -1621,12 +1620,16 @@ private:
                 int nn = k + 1 < c.nodes.size() ? c.nodes[k + 1] : n;
                 if (node_l(nn) != l) {
                     // via: stamp on every layer
-                    int r = static_cast<int>(std::ceil(vr + mc));
+                    // Conflicts at a via vertex are counted with a disk 2m wider than exact (see
+                    // via_disk), so the no-sharing margin map keeps tracks that much further off
+                    // too: otherwise a hard-mode reroute could be legal yet counted as a clash.
+                    const double vx = p.via_padded ? 2 * m_ / g_ : 0.0;
+                    int r = static_cast<int>(std::ceil(vr + mc + vx));
                     for (int yy = std::max(0, y - r); yy <= std::min(ny_ - 1, y + r); ++yy)
                         for (int xx = std::max(0, x - r); xx <= std::min(nx_ - 1, x + r); ++xx) {
                             double d = len2(xx - x, yy - y);
-                            if (d <= vr + mc + 1e-9)
-                                for (int ll = 0; ll < nl_; ++ll) touch(idx(ll, xx, yy), d, vr);
+                            if (d <= vr + mc + vx + 1e-9)
+                                for (int ll = 0; ll < nl_; ++ll) touch(idx(ll, xx, yy), d, vr, vx);
                         }
                     nn = n;
                 }
@@ -1634,11 +1637,14 @@ private:
                 // a segment touching a neck-down zone is routed (and stamped) narrow
                 bool narrow = c.narrow[k] || (k + 1 < c.nodes.size() && nn != n && c.narrow[k + 1]);
                 double rs = narrow ? p.stamp_r_neck / g_ : rc;
-                int r = static_cast<int>(std::ceil(rs + mc));
+                // Padded conflict disk (wider or higher-clearance class): widen the margin
+                // stamp by the same 2m, as for vias below.
+                const double tx = (narrow ? !p.neck_exact_edges : !p.exact_edges) ? 2 * m_ / g_ : 0.0;
+                int r = static_cast<int>(std::ceil(rs + mc + tx));
                 for (int yy = std::max(0, std::min(y, y2) - r); yy <= std::min(ny_ - 1, std::max(y, y2) + r); ++yy)
                     for (int xx = std::max(0, std::min(x, x2) - r); xx <= std::min(nx_ - 1, std::max(x, x2) + r); ++xx) {
                         double d = dist_point_segment({double(xx), double(yy)}, {double(x), double(y)}, {double(x2), double(y2)});
-                        if (d <= rs + mc + 1e-9) touch(idx(l, xx, yy), d, rs);
+                        if (d <= rs + mc + tx + 1e-9) touch(idx(l, xx, yy), d, rs, tx);
                     }
             }
         }
