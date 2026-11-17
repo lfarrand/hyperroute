@@ -28,7 +28,8 @@
    expansion within a window (see `docs/research/grok-handover`), on Vulkan or wgpu so one
    kernel covers the AMD card on Windows and Apple Silicon.
 5. Benchmark against Freerouting (`bench.py` supports it: pass the jar as a second `--router`)
-   and OrthoRoute, on the same boards with the same DRC scoring. Results still to be collected.
+   and OrthoRoute, on the same boards with the same DRC scoring. Results still to be collected:
+   [FREEROUTING.md](FREEROUTING.md) has the steps to run it locally.
 
 ## Later
 Blind, buried and micro vias (partial-span padstacks); differential pairs; length matching;

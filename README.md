@@ -97,7 +97,7 @@ python3 tools/bench.py --router build/kicad-router --demos -- --time-limit-s 600
 
 Routes KiCad's bundled demo boards and scores each with `kicad-cli pcb drc`, relative to the
 unrouted board. To compare with Freerouting on the same boards and scoring, pass its jar as a
-second router (needs Java 21+):
+second router (needs Java; see [docs/FREEROUTING.md](docs/FREEROUTING.md) for the full steps):
 
 ```bash
 python3 tools/bench.py --router build/kicad-router --router freerouting-2.2.4.jar --demos
