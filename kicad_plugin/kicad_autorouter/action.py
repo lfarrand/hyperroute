@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
 """The action plugin: save, export a DSN from the saved board, run kicad-router with a progress
 dialog the user can cancel, import the session into the open board and refill the pours.
 

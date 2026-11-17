@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
 """Fail if a benchmark run regressed: any new KiCad DRC violation, a router error, or fewer
 connections routed than the floor recorded for a board.
 

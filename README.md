@@ -140,6 +140,17 @@ python3 tools/bench.py --router build/kicad-router --router freerouting-2.2.4.ja
 
 ## Licence
 
-Not chosen yet. The Specctra notes in `docs/research/` contain reconstructed KiCad source
-(GPL-3.0). The router implements the observed file format independently, so either a GPL or
-a permissive licence remains possible.
+Copyright (C) 2026 Lee Farrand. This program is free software: you can redistribute it and/or
+modify it under the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any later version.
+It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even
+the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
+[LICENSE](LICENSE) for the full text. Each source file carries the SPDX identifier
+`AGPL-3.0-or-later`.
+
+Under the AGPL, anyone who distributes the router, or modifies it and lets others use it over a
+network (for example as a web service), must make their source available under the same licence.
+
+`docs/research/` is the exception: it is third-party material kept for reference, and its
+reconstructed KiCad source snippets remain under KiCad's licence (GPL-3.0). See
+[docs/research/README.md](docs/research/README.md).

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
 #pragma once
 // In-memory board model built from a Specctra DSN file. All lengths in micrometres,
 // coordinates in the DSN frame (y up). Layer index 0 is the top copper layer.

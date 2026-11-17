@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
 """Tests for the KiCad action plugin's helpers and, when KiCad and a router binary are
 available, its whole flow run headless on a demo board."""
 import glob
