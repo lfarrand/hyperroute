@@ -1,0 +1,1501 @@
+[
+ {
+  "board": "ecc83-pp",
+  "router_kind": "hyperroute",
+  "router_exit": 0,
+  "route_seconds": 0.065,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 20,
+   "routed": 20,
+   "unconnected": 0,
+   "percent": 100.0
+  },
+  "copper": {
+   "tracks": 36,
+   "track_mm": 206.0,
+   "vias": 0
+  },
+  "router": {
+   "input": "/home/claude/runs/base/out/ecc83-pp.dsn",
+   "output": "/home/claude/runs/base/out/ecc83-pp.ses",
+   "connections": 20,
+   "connections_routed": 20,
+   "nets_to_route": 9,
+   "nets_complete": 9,
+   "grid_um": 211.667,
+   "iterations": 2,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 52290,
+   "searches": 35,
+   "seconds": 0.0591501,
+   "unrouted_nets": [],
+   "unrouted_details": [],
+   "notes": [
+    "pull-tight straightened 3 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "interf_u",
+  "router_kind": "hyperroute",
+  "router_exit": 2,
+  "route_seconds": 31.887,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 200,
+   "routed": 193,
+   "unconnected": 7,
+   "percent": 96.5
+  },
+  "copper": {
+   "tracks": 865,
+   "track_mm": 4163.5,
+   "vias": 59
+  },
+  "router": {
+   "input": "/home/claude/runs/base/out/interf_u.dsn",
+   "output": "/home/claude/runs/base/out/interf_u.ses",
+   "connections": 200,
+   "connections_routed": 193,
+   "nets_to_route": 110,
+   "nets_complete": 104,
+   "grid_um": 158.75,
+   "iterations": 17,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 55527271,
+   "searches": 2906,
+   "seconds": 31.8764,
+   "unrouted_nets": [
+    "/DONE",
+    "/MA15",
+    "/PC-A4",
+    "/PC-A8",
+    "/PC-A9",
+    "/PROG-"
+   ],
+   "unrouted_details": [
+    {
+     "net": "/DONE",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-L11"
+     ]
+    },
+    {
+     "net": "/MA15",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-F1"
+     ]
+    },
+    {
+     "net": "/PC-A4",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U9-H3 BUS1-58"
+     ]
+    },
+    {
+     "net": "/PC-A8",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-H1"
+     ]
+    },
+    {
+     "net": "/PC-A9",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-N7"
+     ]
+    },
+    {
+     "net": "/PROG-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-M12"
+     ]
+    }
+   ],
+   "notes": [
+    "negotiation stopped after 17 passes without progress",
+    "1 incomplete nets gained connections from a whole-board detour after the endgame",
+    "2 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+    "clean-up rerouted 19 nets, removing 12 vias",
+    "coarse-grid corridors: 1060 of 1211 searches found a path inside their corridor",
+    "22 conflicting nets were rerouted without sharing after negotiation (5 kept their clean connections)",
+    "pull-tight straightened 120 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "pic_programmer",
+  "router_kind": "hyperroute",
+  "router_exit": 0,
+  "route_seconds": 6.278,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 125,
+   "routed": 125,
+   "unconnected": 0,
+   "percent": 100.0
+  },
+  "copper": {
+   "tracks": 311,
+   "track_mm": 1698.6,
+   "vias": 9
+  },
+  "router": {
+   "input": "/home/claude/runs/base/out/pic_programmer.dsn",
+   "output": "/home/claude/runs/base/out/pic_programmer.ses",
+   "connections": 125,
+   "connections_routed": 125,
+   "nets_to_route": 34,
+   "nets_complete": 34,
+   "grid_um": 158.75,
+   "iterations": 17,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 5690577,
+   "searches": 1174,
+   "seconds": 6.26599,
+   "unrouted_nets": [],
+   "unrouted_details": [],
+   "notes": [
+    "negotiation stopped after 17 passes without progress",
+    "clean-up rerouted 5 nets, removing 4 vias",
+    "coarse-grid corridors: 660 of 664 searches found a path inside their corridor",
+    "1 conflicting nets were rerouted without sharing after negotiation (1 kept their clean connections)",
+    "pull-tight straightened 46 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "StickHub",
+  "router_kind": "hyperroute",
+  "router_exit": 2,
+  "route_seconds": 10.263,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 226,
+   "routed": 224,
+   "unconnected": 2,
+   "percent": 99.12
+  },
+  "copper": {
+   "tracks": 518,
+   "track_mm": 472.2,
+   "vias": 65
+  },
+  "router": {
+   "input": "/home/claude/runs/base/out/StickHub.dsn",
+   "output": "/home/claude/runs/base/out/StickHub.ses",
+   "connections": 233,
+   "connections_routed": 231,
+   "nets_to_route": 45,
+   "nets_complete": 44,
+   "grid_um": 71.4286,
+   "iterations": 40,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 6894314,
+   "searches": 4741,
+   "seconds": 10.2485,
+   "unrouted_nets": [
+    "+1V8"
+   ],
+   "unrouted_details": [
+    {
+     "net": "+1V8",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U1-28 C13-1"
+     ]
+    }
+   ],
+   "notes": [
+    "clean-up rerouted 5 nets, removing 2 vias",
+    "1 conflicting nets were rerouted without sharing after negotiation (1 kept their clean connections)",
+    "pull-tight straightened 71 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "multichannel_mixer-unrouted",
+  "router_kind": "hyperroute",
+  "router_exit": 2,
+  "route_seconds": 3.592,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 200,
+   "routed": 160,
+   "unconnected": 40,
+   "percent": 80.0
+  },
+  "copper": {
+   "tracks": 396,
+   "track_mm": 1612.0,
+   "vias": 37
+  },
+  "router": {
+   "input": "/home/claude/runs/base/out/multichannel_mixer-unrouted.dsn",
+   "output": "/home/claude/runs/base/out/multichannel_mixer-unrouted.ses",
+   "connections": 200,
+   "connections_routed": 160,
+   "nets_to_route": 79,
+   "nets_complete": 59,
+   "grid_um": 100,
+   "iterations": 11,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 5364139,
+   "searches": 887,
+   "seconds": 3.57148,
+   "unrouted_nets": [
+    "GND",
+    "vbias",
+    "+12V",
+    "Net-(C14-Pad1)",
+    "Net-(IC3A-IN-)",
+    "Net-(IC3A-OUT)",
+    "Net-(C16-Pad1)",
+    "Net-(C16-Pad2)",
+    "Net-(C17-Pad2)",
+    "Net-(C17-Pad1)",
+    "Net-(C18-Pad1)",
+    "Net-(IC3B-IN-)",
+    "Net-(C19-Pad1)",
+    "Net-(C20-Pad2)",
+    "Net-(C22-Pad1)",
+    "Net-(IC3B-OUT)",
+    "Net-(R19-Pad1)",
+    "Net-(R22-Pad1)",
+    "Net-(R23-Pad2)",
+    "Net-(R25-Pad1)"
+   ],
+   "unrouted_details": [
+    {
+     "net": "GND",
+     "missing": 3,
+     "reasons": [
+      "outside the board outline: C20-1 C21-1 IC3-4"
+     ]
+    },
+    {
+     "net": "vbias",
+     "missing": 2,
+     "reasons": [
+      "outside the board outline: IC3-3 IC3-5"
+     ]
+    },
+    {
+     "net": "+12V",
+     "missing": 2,
+     "reasons": [
+      "outside the board outline: C21-2 IC3-8"
+     ]
+    },
+    {
+     "net": "Net-(C14-Pad1)",
+     "missing": 1,
+     "reasons": [
+      "outside the board outline: R15-1"
+     ]
+    },
+    {
+     "net": "Net-(IC3A-IN-)",
+     "missing": 3,
+     "reasons": [
+      "outside the board outline: R16-1 C15-1 IC3-2 R15-2"
+     ]
+    },
+    {
+     "net": "Net-(IC3A-OUT)",
+     "missing": 5,
+     "reasons": [
+      "outside the board outline: R16-2 R18-1 R17-1 C15-2 IC3-1 R19-2"
+     ]
+    },
+    {
+     "net": "Net-(C16-Pad1)",
+     "missing": 2,
+     "reasons": [
+      "outside the board outline: R17-2 C16-1"
+     ]
+    },
+    {
+     "net": "Net-(C16-Pad2)",
+     "missing": 2,
+     "reasons": [
+      "outside the board outline: C16-2 R20-1"
+     ]
+    },
+    {
+     "net": "Net-(C17-Pad2)",
+     "missing": 2,
+     "reasons": [
+      "outside the board outline: R21-1 C17-2"
+     ]
+    },
+    {
+     "net": "Net-(C17-Pad1)",
+     "missing": 2,
+     "reasons": [
+      "outside the board outline: R18-2 C17-1"
+     ]
+    },
+    {
+     "net": "Net-(C18-Pad1)",
+     "missing": 1,
+     "reasons": [
+      "outside the board outline: C18-1"
+     ]
+    },
+    {
+     "net": "Net-(IC3B-IN-)",
+     "missing": 4,
+     "reasons": [
+      "outside the board outline: R22-2 C19-2 C18-2 IC3-6 R24-2"
+     ]
+    },
+    {
+     "net": "Net-(C19-Pad1)",
+     "missing": 1,
+     "reasons": [
+      "outside the board outline: C19-1"
+     ]
+    },
+    {
+     "net": "Net-(C20-Pad2)",
+     "missing": 1,
+     "reasons": [
+      "outside the board outline: C20-2 R24-1"
+     ]
+    },
+    {
+     "net": "Net-(C22-Pad1)",
+     "missing": 1,
+     "reasons": [
+      "outside the board outline: R25-2"
+     ]
+    },
+    {
+     "net": "Net-(IC3B-OUT)",
+     "missing": 4,
+     "reasons": [
+      "outside the board outline: R23-1 R21-2 R20-2 IC3-7"
+     ]
+    },
+    {
+     "net": "Net-(R19-Pad1)",
+     "missing": 1,
+     "reasons": [
+      "outside the board outline: R19-1"
+     ]
+    },
+    {
+     "net": "Net-(R22-Pad1)",
+     "missing": 1,
+     "reasons": [
+      "outside the board outline: R22-1"
+     ]
+    },
+    {
+     "net": "Net-(R23-Pad2)",
+     "missing": 1,
+     "reasons": [
+      "outside the board outline: R23-2"
+     ]
+    },
+    {
+     "net": "Net-(R25-Pad1)",
+     "missing": 1,
+     "reasons": [
+      "outside the board outline: R25-1"
+     ]
+    }
+   ],
+   "notes": [
+    "pad C20-1 (net GND) is outside the board outline; not routed",
+    "pad C21-1 (net GND) is outside the board outline; not routed",
+    "pad IC3-4 (net GND) is outside the board outline; not routed",
+    "pad IC3-3 (net vbias) is outside the board outline; not routed",
+    "pad IC3-5 (net vbias) is outside the board outline; not routed",
+    "pad C21-2 (net +12V) is outside the board outline; not routed",
+    "pad IC3-8 (net +12V) is outside the board outline; not routed",
+    "pad R15-1 (net Net-(C14-Pad1)) is outside the board outline; not routed",
+    "pad R16-1 (net Net-(IC3A-IN-)) is outside the board outline; not routed",
+    "pad C15-1 (net Net-(IC3A-IN-)) is outside the board outline; not routed",
+    "pad IC3-2 (net Net-(IC3A-IN-)) is outside the board outline; not routed",
+    "pad R15-2 (net Net-(IC3A-IN-)) is outside the board outline; not routed",
+    "pad R16-2 (net Net-(IC3A-OUT)) is outside the board outline; not routed",
+    "pad R18-1 (net Net-(IC3A-OUT)) is outside the board outline; not routed",
+    "pad R17-1 (net Net-(IC3A-OUT)) is outside the board outline; not routed",
+    "pad C15-2 (net Net-(IC3A-OUT)) is outside the board outline; not routed",
+    "pad IC3-1 (net Net-(IC3A-OUT)) is outside the board outline; not routed",
+    "pad R19-2 (net Net-(IC3A-OUT)) is outside the board outline; not routed",
+    "pad R17-2 (net Net-(C16-Pad1)) is outside the board outline; not routed",
+    "pad C16-1 (net Net-(C16-Pad1)) is outside the board outline; not routed",
+    "pad C16-2 (net Net-(C16-Pad2)) is outside the board outline; not routed",
+    "pad R20-1 (net Net-(C16-Pad2)) is outside the board outline; not routed",
+    "pad R21-1 (net Net-(C17-Pad2)) is outside the board outline; not routed",
+    "pad C17-2 (net Net-(C17-Pad2)) is outside the board outline; not routed",
+    "pad R18-2 (net Net-(C17-Pad1)) is outside the board outline; not routed",
+    "pad C17-1 (net Net-(C17-Pad1)) is outside the board outline; not routed",
+    "pad C18-1 (net Net-(C18-Pad1)) is outside the board outline; not routed",
+    "pad R22-2 (net Net-(IC3B-IN-)) is outside the board outline; not routed",
+    "pad C19-2 (net Net-(IC3B-IN-)) is outside the board outline; not routed",
+    "pad C18-2 (net Net-(IC3B-IN-)) is outside the board outline; not routed",
+    "pad IC3-6 (net Net-(IC3B-IN-)) is outside the board outline; not routed",
+    "pad R24-2 (net Net-(IC3B-IN-)) is outside the board outline; not routed",
+    "pad C19-1 (net Net-(C19-Pad1)) is outside the board outline; not routed",
+    "pad C20-2 (net Net-(C20-Pad2)) is outside the board outline; not routed",
+    "pad R24-1 (net Net-(C20-Pad2)) is outside the board outline; not routed",
+    "pad R25-2 (net Net-(C22-Pad1)) is outside the board outline; not routed",
+    "pad R23-1 (net Net-(IC3B-OUT)) is outside the board outline; not routed",
+    "pad R21-2 (net Net-(IC3B-OUT)) is outside the board outline; not routed",
+    "pad R20-2 (net Net-(IC3B-OUT)) is outside the board outline; not routed",
+    "pad IC3-7 (net Net-(IC3B-OUT)) is outside the board outline; not routed",
+    "pad R19-1 (net Net-(R19-Pad1)) is outside the board outline; not routed",
+    "pad R22-1 (net Net-(R22-Pad1)) is outside the board outline; not routed",
+    "pad R23-2 (net Net-(R23-Pad2)) is outside the board outline; not routed",
+    "pad R25-1 (net Net-(R25-Pad1)) is outside the board outline; not routed",
+    "clean-up rerouted 8 nets, removing 11 vias",
+    "coarse-grid corridors: 428 of 430 searches found a path inside their corridor",
+    "pull-tight straightened 53 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "complex_hierarchy",
+  "router_kind": "hyperroute",
+  "router_exit": 0,
+  "route_seconds": 1.783,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 112,
+   "routed": 112,
+   "unconnected": 0,
+   "percent": 100.0
+  },
+  "copper": {
+   "tracks": 259,
+   "track_mm": 1142.8,
+   "vias": 3
+  },
+  "router": {
+   "input": "/home/claude/runs/base/out/complex_hierarchy.dsn",
+   "output": "/home/claude/runs/base/out/complex_hierarchy.ses",
+   "connections": 112,
+   "connections_routed": 112,
+   "nets_to_route": 50,
+   "nets_complete": 50,
+   "grid_um": 158.75,
+   "iterations": 9,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 1184384,
+   "searches": 413,
+   "seconds": 1.76378,
+   "unrouted_nets": [],
+   "unrouted_details": [],
+   "notes": [
+    "clean-up rerouted 1 nets, removing 2 vias",
+    "coarse-grid corridors: 158 of 160 searches found a path inside their corridor",
+    "pull-tight straightened 37 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "kit-dev-coldfire-xilinx_5213",
+  "router_kind": "hyperroute",
+  "router_exit": 2,
+  "route_seconds": 299.955,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 534,
+   "routed": 514,
+   "unconnected": 20,
+   "percent": 96.25
+  },
+  "copper": {
+   "tracks": 1859,
+   "track_mm": 6854.3,
+   "vias": 273
+  },
+  "router": {
+   "input": "/home/claude/runs/base/out/kit-dev-coldfire-xilinx_5213.dsn",
+   "output": "/home/claude/runs/base/out/kit-dev-coldfire-xilinx_5213.ses",
+   "connections": 542,
+   "connections_routed": 523,
+   "nets_to_route": 208,
+   "nets_complete": 190,
+   "grid_um": 84.6667,
+   "iterations": 20,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 297073434,
+   "searches": 8771,
+   "seconds": 299.911,
+   "unrouted_nets": [
+    "+3.3V",
+    "/BKPT-",
+    "/PST3",
+    "/PST1",
+    "/PST0",
+    "/DDAT1",
+    "/URXD1",
+    "/URTS1",
+    "/PWM1",
+    "/PWM3",
+    "/AN3",
+    "/DSPI_DOUT",
+    "/QSPI_DIN",
+    "/QSPI_CS1",
+    "/UCTS0",
+    "/GPT1",
+    "/GPT2",
+    "/JTAG_EN"
+   ],
+   "unrouted_details": [
+    {
+     "net": "+3.3V",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U102-68 U102-93"
+     ]
+    },
+    {
+     "net": "/BKPT-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-76"
+     ]
+    },
+    {
+     "net": "/PST3",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-70"
+     ]
+    },
+    {
+     "net": "/PST1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-66"
+     ]
+    },
+    {
+     "net": "/PST0",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-65"
+     ]
+    },
+    {
+     "net": "/DDAT1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-78"
+     ]
+    },
+    {
+     "net": "/URXD1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-100"
+     ]
+    },
+    {
+     "net": "/URTS1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U301-53"
+     ]
+    },
+    {
+     "net": "/PWM1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-38"
+     ]
+    },
+    {
+     "net": "/PWM3",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-33"
+     ]
+    },
+    {
+     "net": "/AN3",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-46"
+     ]
+    },
+    {
+     "net": "/DSPI_DOUT",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-17"
+     ]
+    },
+    {
+     "net": "/QSPI_DIN",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U301-46"
+     ]
+    },
+    {
+     "net": "/QSPI_CS1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-19"
+     ]
+    },
+    {
+     "net": "/UCTS0",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-6"
+     ]
+    },
+    {
+     "net": "/GPT1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-59"
+     ]
+    },
+    {
+     "net": "/GPT2",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-61"
+     ]
+    },
+    {
+     "net": "/JTAG_EN",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U102-26"
+     ]
+    }
+   ],
+   "notes": [
+    "negotiation stopped after 20 passes without progress",
+    "rip-up repair stopped at its work budget",
+    "2 incomplete nets gained connections from a whole-board detour after the endgame",
+    "1 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+    "clean-up rerouted 35 nets, removing 17 vias",
+    "coarse-grid corridors: 6198 of 6382 searches found a path inside their corridor",
+    "47 conflicting nets were rerouted without sharing after negotiation (17 kept their clean connections)",
+    "pull-tight straightened 292 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "video",
+  "router_kind": "hyperroute",
+  "router_exit": 2,
+  "route_seconds": 913.436,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 1458,
+   "routed": 1343,
+   "unconnected": 115,
+   "percent": 92.11
+  },
+  "copper": {
+   "tracks": 5381,
+   "track_mm": 26695.9,
+   "vias": 705
+  },
+  "router": {
+   "input": "/home/claude/runs/base/out/video.dsn",
+   "output": "/home/claude/runs/base/out/video.ses",
+   "connections": 1471,
+   "connections_routed": 1356,
+   "nets_to_route": 371,
+   "nets_complete": 280,
+   "grid_um": 90.7143,
+   "iterations": 18,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 1164934776,
+   "searches": 25986,
+   "seconds": 913.368,
+   "unrouted_nets": [
+    "+5V",
+    "/buspci.sch/P_AD1",
+    "/DQ30",
+    "/buspci.sch/EA6",
+    "/buspci.sch/EA5",
+    "/buspci.sch/EA9",
+    "/PTADR-",
+    "/WRFIFDO-",
+    "/buspci.sch/EA7",
+    "/DQ20",
+    "/DQ0",
+    "/DQ2",
+    "/DQ4",
+    "/DQ7",
+    "/DQ13",
+    "/DQ12",
+    "/DQ11",
+    "/DQ10",
+    "/DQ9",
+    "/DQ8",
+    "/graphic/IA1",
+    "/graphic/IA7",
+    "/TVRAM30",
+    "/TVRAM29",
+    "/TVRAM27",
+    "/TVRAM26",
+    "/TVRAM24",
+    "/ACCES_RAM-",
+    "/graphic/HDOUT",
+    "/graphic/HDREFOUT",
+    "/graphic/14MHZOUT",
+    "/PCA1",
+    "/PCA2",
+    "/TVB6",
+    "/TVB4",
+    "/TVB3",
+    "/TVB2",
+    "/TVG7",
+    "/TVG4",
+    "/CLKCAD",
+    "/TVG2",
+    "/TVG1",
+    "/TVR7",
+    "/TVR6",
+    "/TVR4",
+    "/TVR2",
+    "/TVR0",
+    "/CSYNC-OUT",
+    "/CLKCDA",
+    "/TVI1",
+    "/VD_PAL-",
+    "/BT812_WR-",
+    "/BT812_RD-",
+    "/SYSRST-",
+    "/F_PALIN",
+    "Net-(U10-N{slash}C)",
+    "Net-(U10-OUT_C)",
+    "/BE-3",
+    "/BE-1",
+    "/ADR4",
+    "/ADR2",
+    "/PTWR",
+    "/PTBURST",
+    "/PTBE-1",
+    "/PTBE-2",
+    "/PTNUM1",
+    "/IRQ-",
+    "/ADR6",
+    "/BPCLK",
+    "/TVRAM3",
+    "/TVRAM19",
+    "/MXA1",
+    "/MXA5",
+    "/TVRAM21",
+    "/TVRAM6",
+    "/TVRAM7",
+    "/MXA8",
+    "/TVRAM9",
+    "/TVRAM10",
+    "/TVRAM13",
+    "/TVRAM15",
+    "/RAS7-",
+    "/RAS1-",
+    "/RAS0-",
+    "/ACQ_ON",
+    "/X_DONE",
+    "/X_PROG-",
+    "/X_DATA",
+    "/graphic/CLK10MHz",
+    "/graphic/RESERV1",
+    "/graphic/CSIO-"
+   ],
+   "unrouted_details": [
+    {
+     "net": "+5V",
+     "missing": 3,
+     "reasons": [
+      "no room left by other nets' routing: U11-71 U24-20 U24-100"
+     ]
+    },
+    {
+     "net": "/buspci.sch/P_AD1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U11-55"
+     ]
+    },
+    {
+     "net": "/DQ30",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U11-13"
+     ]
+    },
+    {
+     "net": "/buspci.sch/EA6",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U11-97"
+     ]
+    },
+    {
+     "net": "/buspci.sch/EA5",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U11-89"
+     ]
+    },
+    {
+     "net": "/buspci.sch/EA9",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U11-113"
+     ]
+    },
+    {
+     "net": "/PTADR-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U23-24"
+     ]
+    },
+    {
+     "net": "/WRFIFDO-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-18"
+     ]
+    },
+    {
+     "net": "/buspci.sch/EA7",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U11-101"
+     ]
+    },
+    {
+     "net": "/DQ20",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U5-6"
+     ]
+    },
+    {
+     "net": "/DQ0",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U23-13"
+     ]
+    },
+    {
+     "net": "/DQ2",
+     "missing": 3,
+     "reasons": [
+      "no room left by other nets' routing: U10-94 U11-98 U24-23"
+     ]
+    },
+    {
+     "net": "/DQ4",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U10-96"
+     ]
+    },
+    {
+     "net": "/DQ7",
+     "missing": 3,
+     "reasons": [
+      "no room left by other nets' routing: U10-100 U11-88 U24-28"
+     ]
+    },
+    {
+     "net": "/DQ13",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U4-7"
+     ]
+    },
+    {
+     "net": "/DQ12",
+     "missing": 3,
+     "reasons": [
+      "no room left by other nets' routing: U11-80 U24-36 U4-6"
+     ]
+    },
+    {
+     "net": "/DQ11",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U11-82 U4-5"
+     ]
+    },
+    {
+     "net": "/DQ10",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U4-4"
+     ]
+    },
+    {
+     "net": "/DQ9",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U11-84 U24-33"
+     ]
+    },
+    {
+     "net": "/DQ8",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U11-86 U24-32"
+     ]
+    },
+    {
+     "net": "/graphic/IA1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-92"
+     ]
+    },
+    {
+     "net": "/graphic/IA7",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-78"
+     ]
+    },
+    {
+     "net": "/TVRAM30",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-61"
+     ]
+    },
+    {
+     "net": "/TVRAM29",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-60"
+     ]
+    },
+    {
+     "net": "/TVRAM27",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-58"
+     ]
+    },
+    {
+     "net": "/TVRAM26",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-57"
+     ]
+    },
+    {
+     "net": "/TVRAM24",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-55"
+     ]
+    },
+    {
+     "net": "/ACCES_RAM-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-21"
+     ]
+    },
+    {
+     "net": "/graphic/HDOUT",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-7"
+     ]
+    },
+    {
+     "net": "/graphic/HDREFOUT",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-6"
+     ]
+    },
+    {
+     "net": "/graphic/14MHZOUT",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-95"
+     ]
+    },
+    {
+     "net": "/PCA1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U23-64"
+     ]
+    },
+    {
+     "net": "/PCA2",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U23-63"
+     ]
+    },
+    {
+     "net": "/TVB6",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-98"
+     ]
+    },
+    {
+     "net": "/TVB4",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U8-28 U9-65"
+     ]
+    },
+    {
+     "net": "/TVB3",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U8-29 U9-64"
+     ]
+    },
+    {
+     "net": "/TVB2",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U10-53"
+     ]
+    },
+    {
+     "net": "/TVG7",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U10-67 U22-81"
+     ]
+    },
+    {
+     "net": "/TVG4",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-71"
+     ]
+    },
+    {
+     "net": "/CLKCAD",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-2"
+     ]
+    },
+    {
+     "net": "/TVG2",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-69"
+     ]
+    },
+    {
+     "net": "/TVG1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-68"
+     ]
+    },
+    {
+     "net": "/TVR7",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-91"
+     ]
+    },
+    {
+     "net": "/TVR6",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U10-59"
+     ]
+    },
+    {
+     "net": "/TVR4",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U10-61 U22-86"
+     ]
+    },
+    {
+     "net": "/TVR2",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U10-63 U22-84"
+     ]
+    },
+    {
+     "net": "/TVR0",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-82"
+     ]
+    },
+    {
+     "net": "/CSYNC-OUT",
+     "missing": 3,
+     "reasons": [
+      "no room left by other nets' routing: U22-9 U24-13 R30-2"
+     ]
+    },
+    {
+     "net": "/CLKCDA",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U22-79 U24-76"
+     ]
+    },
+    {
+     "net": "/TVI1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-107"
+     ]
+    },
+    {
+     "net": "/VD_PAL-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-37"
+     ]
+    },
+    {
+     "net": "/BT812_WR-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U23-70"
+     ]
+    },
+    {
+     "net": "/BT812_RD-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U23-71"
+     ]
+    },
+    {
+     "net": "/SYSRST-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U23-1"
+     ]
+    },
+    {
+     "net": "/F_PALIN",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-43"
+     ]
+    },
+    {
+     "net": "Net-(U10-N{slash}C)",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: C16-1"
+     ]
+    },
+    {
+     "net": "Net-(U10-OUT_C)",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: R19-2"
+     ]
+    },
+    {
+     "net": "/BE-3",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U11-60"
+     ]
+    },
+    {
+     "net": "/BE-1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U11-63"
+     ]
+    },
+    {
+     "net": "/ADR4",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U11-66"
+     ]
+    },
+    {
+     "net": "/ADR2",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U23-48"
+     ]
+    },
+    {
+     "net": "/PTWR",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U23-16 U24-12"
+     ]
+    },
+    {
+     "net": "/PTBURST",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U23-17"
+     ]
+    },
+    {
+     "net": "/PTBE-1",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U23-21 U24-157"
+     ]
+    },
+    {
+     "net": "/PTBE-2",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U23-22 U24-156"
+     ]
+    },
+    {
+     "net": "/PTNUM1",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U23-32 U24-154"
+     ]
+    },
+    {
+     "net": "/IRQ-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-149"
+     ]
+    },
+    {
+     "net": "/ADR6",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-143"
+     ]
+    },
+    {
+     "net": "/BPCLK",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U23-30"
+     ]
+    },
+    {
+     "net": "/TVRAM3",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-18"
+     ]
+    },
+    {
+     "net": "/TVRAM19",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-46"
+     ]
+    },
+    {
+     "net": "/MXA1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-127"
+     ]
+    },
+    {
+     "net": "/MXA5",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-123"
+     ]
+    },
+    {
+     "net": "/TVRAM21",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-48"
+     ]
+    },
+    {
+     "net": "/TVRAM6",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-31"
+     ]
+    },
+    {
+     "net": "/TVRAM7",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-32"
+     ]
+    },
+    {
+     "net": "/MXA8",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-114"
+     ]
+    },
+    {
+     "net": "/TVRAM9",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-34"
+     ]
+    },
+    {
+     "net": "/TVRAM10",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-35"
+     ]
+    },
+    {
+     "net": "/TVRAM13",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-40"
+     ]
+    },
+    {
+     "net": "/TVRAM15",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U22-42"
+     ]
+    },
+    {
+     "net": "/RAS7-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-64"
+     ]
+    },
+    {
+     "net": "/RAS1-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-73"
+     ]
+    },
+    {
+     "net": "/RAS0-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-74"
+     ]
+    },
+    {
+     "net": "/ACQ_ON",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-48"
+     ]
+    },
+    {
+     "net": "/X_DONE",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U23-83"
+     ]
+    },
+    {
+     "net": "/X_PROG-",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U23-84 U24-82"
+     ]
+    },
+    {
+     "net": "/X_DATA",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-118"
+     ]
+    },
+    {
+     "net": "/graphic/CLK10MHz",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-2"
+     ]
+    },
+    {
+     "net": "/graphic/RESERV1",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-44"
+     ]
+    },
+    {
+     "net": "/graphic/CSIO-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U24-159"
+     ]
+    }
+   ],
+   "notes": [
+    "negotiation stopped after 18 passes without progress",
+    "rip-up repair stopped at its work budget",
+    "1 incomplete nets gained connections from a whole-board detour after the endgame",
+    "clean-up rerouted 124 nets, removing 117 vias",
+    "coarse-grid corridors: 16202 of 16941 searches found a path inside their corridor",
+    "191 conflicting nets were rerouted without sharing after negotiation (104 kept their clean connections)",
+    "pull-tight straightened 858 wires"
+   ]
+  },
+  "label": "hyperroute"
+ }
+]

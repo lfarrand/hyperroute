@@ -1,0 +1,10 @@
+ecc83-pp             routed 20/20, new violations 0, 52290 expansions, 0.0521388 s
+complex_hierarchy    routed 112/112, new violations 0, 1184384 expansions, 1.71157 s
+pic_programmer       routed 125/125, new violations 0, 5690577 expansions, 5.60182 s
+StickHub             routed 231/233, new violations 0, 6456904 expansions, 9.02502 s
+interf_u             routed 191/200, new violations 0, 36192764 expansions, 30.2384 s
+Baselines from this run (update BASELINES only if the change is intended):
+    "StickHub": {"routed": 231, "expansions": 6456904, "seconds": 9.0},
+    "interf_u": {"routed": 193, "expansions": 36192764, "seconds": 30.2},
+FAIL: interf_u: routed 191, floor is 193
+gate exit 1

@@ -1,0 +1,40 @@
+{
+ "updated": "2026-11-17T18:54:58+00:00",
+ "routers": [
+  {
+   "label": "freerouting",
+   "source": "https://github.com/freerouting/freerouting",
+   "licence": "GPL-3.0",
+   "version": "2.5.0",
+   "commit": null,
+   "jar": "/home/claude/routers/freerouting-2.5.0.jar",
+   "java": "/usr/lib/jvm/java-1.25.0-openjdk-amd64/bin/java",
+   "template": "/usr/lib/jvm/java-1.25.0-openjdk-amd64/bin/java -jar /home/claude/routers/freerouting-2.5.0.jar -de {dsn} -do {ses} --gui.enabled=false -da --router.max_threads=0"
+  },
+  {
+   "label": "fastroute",
+   "source": "https://github.com/parisxmas/fastroute",
+   "licence": "GPL-3.0",
+   "version": "tip v0.1.14-1-g368a815",
+   "commit": "368a815",
+   "template": "/home/claude/routers/fastroute/target/release/fastroute -de {dsn} -do {ses} --max-time={time_limit}"
+  },
+  {
+   "label": "autoroute",
+   "source": "https://github.com/pingpongshow/AutoRoute",
+   "licence": "MIT",
+   "version": "tip (e4b3e4a)",
+   "commit": "e4b3e4a",
+   "template": "/home/claude/routers/autoroute/target/release/autoroute {dsn} -o {ses}"
+  },
+  {
+   "label": "krt",
+   "source": "https://github.com/drandyhaas/KiCadRoutingTools",
+   "licence": "MIT",
+   "version": "tip v0.24.1-9-g0c93c129",
+   "commit": "0c93c129",
+   "template": "/usr/local/bin/python3 /home/claude/routers/krt/py_router/autoroute.py {pcb} {pcb_out}"
+  }
+ ],
+ "failed": {}
+}

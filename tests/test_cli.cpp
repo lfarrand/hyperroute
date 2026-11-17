@@ -171,6 +171,10 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     std::string report = read_file(rep);
     CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 1"));
     CHECK_THAT(report, ContainsSubstring("\"unrouted_details\": []"));
+    CHECK_THAT(report, ContainsSubstring("\"expansions\": "));
+    CHECK_THAT(report, ContainsSubstring("\"searches\": "));
+    CHECK_THAT(report, !ContainsSubstring("\"expansions\": 0,"));
+    CHECK_THAT(report, ContainsSubstring("\"stopped_early\": false"));
     CHECK_THAT(report, ContainsSubstring("\"unrouted_nets\": []"));
     // skipping the only net leaves nothing to route
     Run sk = cli({"--input", dsn, "--output", out, "--skip-net", "A", "--report", rep});
@@ -277,4 +281,26 @@ TEST_CASE("cli: repair rounds option", "[cli][repair]") {
     CHECK_THAT(h.out, ContainsSubstring("--routed-margin-um N"));
     CHECK(cli({"--input", dsn, "--output", d.at("e.ses"), "--routed-margin-um", "5"}).code == kExitOk);
     CHECK(cli({"--input", dsn, "--output", d.at("f.ses"), "--routed-margin-um", "-1"}).code == kExitUsage);
+}
+
+TEST_CASE("cli: rule floors", "[cli][floors]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    std::string out = d.at("board.ses");
+    for (const std::string bad : {"A", "=5", "A=", "A=x", "A=0", "A=-1", "A=2e6"}) {
+        Run r = cli({"--input", dsn, "--output", out, "--net-width-um", bad});
+        CHECK(r.code == 64);
+        CHECK_THAT(r.err, ContainsSubstring("--net-width-um needs NAME=N"));
+    }
+    CHECK(cli({"--input", dsn, "--output", out, "--class-clearance-um"}).code == 64);
+    // A floor that matches nothing is a warning, not an error; one that matches applies.
+    Run r = cli({"--input", dsn, "--output", out, "--class-width-um", "nope=500", "--class-clearance-um", "kicad*=300",
+                 "--net-clearance-um", "A=250", "--net-width-um", "A=300"});
+    CHECK(r.code == 0);
+    CHECK_THAT(r.err, ContainsSubstring("warning: net class 'nope' matches no net"));
+    CHECK_THAT(r.err, ContainsSubstring("warning: net class 'kicad*' matches no net"));  // the fixture has no classes
+    // Net A's wires come out at the 300 um floor (resolution um 10: 3000 units), not the DSN's 250.
+    const std::string ses = read_file(out);
+    CHECK_THAT(ses, ContainsSubstring(".Cu 3000 "));
+    CHECK_THAT(ses, !ContainsSubstring(".Cu 2500 "));
 }

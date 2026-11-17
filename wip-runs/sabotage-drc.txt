@@ -1,0 +1,11 @@
+ecc83-pp             routed 20/20, new violations 3, 52290 expansions, 0.0534824 s
+complex_hierarchy    routed 112/112, new violations 23, 1184384 expansions, 1.78831 s
+pic_programmer       routed 125/125, new violations 47, 5690577 expansions, 7.25095 s
+StickHub             routed 231/233, new violations 46, 6894314 expansions, 12.4503 s
+interf_u             routed 193/200, new violations 138, 55527271 expansions, 40.6781 s
+FAIL: ecc83-pp: 3 new DRC violations: ['clearance|3cceafde-73f6-4420-81bc-b45ba5ef5d9d|54e7f867-600a-4904-bb44-039e01f5f20e', 'clearance|869980c6-5a67-4a1f-9e98-050b81a2977f|da86310b-0262-4c39-9590-c439cb4ea431', 'clearance|013d680a-efce-4eb6-a226-1b7a2fef9c33|ec0ef05c-28a2-4266-ab6d-072306df5cc3']
+FAIL: complex_hierarchy: 23 new DRC violations: ['clearance|2ccb30c3-c760-4eff-8426-2a25572a472c|ec67f170-f67d-4db2-904a-b40fd96cdacd', 'clearance|65f6f309-298b-4aab-afae-82d84b7a4b01|95ea0af3-a4eb-4f20-b7a7-d4aa7d5732a2', 'clearance|85df87d9-008c-434f-b75a-7271afccefec|a036f79b-6e71-4507-8ad3-02f3ff87aebe']
+FAIL: pic_programmer: 47 new DRC violations: ['clearance|60ccbe40-a846-431d-836a-afdc2f44ab94|72e59242-7253-4dc7-979b-d58c1fc1bab0', 'clearance|11aac656-8bd5-41ba-9b52-195848d88dd9|6f8b67d8-10a0-4993-a56a-2f539c6c4a8a', 'clearance|564a05f5-bf9f-4a62-bfd1-ae30bd6354d1|a4edc50b-8b4a-4b98-a1ac-c681d2b9fc57']
+FAIL: StickHub: 46 new DRC violations: ['diff_pair_gap_out_of_range|cf6a4c21-b363-4375-80d0-14ce5988336d|db112af2-89a7-4036-bc90-607d827e9801', 'clearance|68ab1bdd-60e4-489d-b4f0-387047fd12d2|7a6c3f82-e9ff-438d-9afb-53a5cdc16459', 'clearance|31481e87-7baf-4abc-8528-61b8955c7877|f8b5157c-d215-4eda-a120-9dd511e06914']
+FAIL: interf_u: 138 new DRC violations: ['clearance|36cd2fa4-be52-44b2-8aa0-6e8915c18967|f3a8ec9e-b12a-465c-aea8-6cda54974355', 'clearance|1061495c-6256-4866-818c-8229063e0255|a887d3fa-3fb6-43a1-8618-647e60045cbf', 'clearance|cb0a106f-c91d-4781-bf65-b9fec23a3f9c|ff5831d5-e125-4561-8daa-d7b4911fa1a6']
+gate exit 1

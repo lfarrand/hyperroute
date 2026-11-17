@@ -1,0 +1,382 @@
+[
+ {
+  "board": "ecc83-pp",
+  "router_kind": "hyperroute",
+  "router_exit": 0,
+  "route_seconds": 0.058,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 20,
+   "routed": 20,
+   "unconnected": 0,
+   "percent": 100.0
+  },
+  "copper": {
+   "tracks": 36,
+   "track_mm": 206.0,
+   "vias": 0
+  },
+  "class_width_issues": [],
+  "router": {
+   "input": "bench-out/ecc83-pp.dsn",
+   "output": "bench-out/ecc83-pp.ses",
+   "connections": 20,
+   "connections_routed": 20,
+   "nets_to_route": 9,
+   "nets_complete": 9,
+   "grid_um": 211.667,
+   "iterations": 2,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 52290,
+   "searches": 35,
+   "stopped_early": false,
+   "seconds": 0.0531223,
+   "unrouted_nets": [],
+   "unrouted_details": [],
+   "notes": [
+    "pull-tight straightened 3 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "complex_hierarchy",
+  "router_kind": "hyperroute",
+  "router_exit": 0,
+  "route_seconds": 1.891,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 112,
+   "routed": 112,
+   "unconnected": 0,
+   "percent": 100.0
+  },
+  "copper": {
+   "tracks": 259,
+   "track_mm": 1142.8,
+   "vias": 3
+  },
+  "class_width_issues": [],
+  "router": {
+   "input": "bench-out/complex_hierarchy.dsn",
+   "output": "bench-out/complex_hierarchy.ses",
+   "connections": 112,
+   "connections_routed": 112,
+   "nets_to_route": 50,
+   "nets_complete": 50,
+   "grid_um": 158.75,
+   "iterations": 9,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 1184384,
+   "searches": 413,
+   "stopped_early": false,
+   "seconds": 1.88207,
+   "unrouted_nets": [],
+   "unrouted_details": [],
+   "notes": [
+    "clean-up rerouted 1 nets, removing 2 vias",
+    "coarse-grid corridors: 158 of 160 searches found a path inside their corridor",
+    "pull-tight straightened 37 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "pic_programmer",
+  "router_kind": "hyperroute",
+  "router_exit": 0,
+  "route_seconds": 5.913,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 125,
+   "routed": 125,
+   "unconnected": 0,
+   "percent": 100.0
+  },
+  "copper": {
+   "tracks": 311,
+   "track_mm": 1698.6,
+   "vias": 9
+  },
+  "class_width_issues": [],
+  "router": {
+   "input": "bench-out/pic_programmer.dsn",
+   "output": "bench-out/pic_programmer.ses",
+   "connections": 125,
+   "connections_routed": 125,
+   "nets_to_route": 34,
+   "nets_complete": 34,
+   "grid_um": 158.75,
+   "iterations": 17,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 5690577,
+   "searches": 1174,
+   "stopped_early": false,
+   "seconds": 5.90361,
+   "unrouted_nets": [],
+   "unrouted_details": [],
+   "notes": [
+    "negotiation stopped after 17 passes without progress",
+    "clean-up rerouted 5 nets, removing 4 vias",
+    "coarse-grid corridors: 660 of 664 searches found a path inside their corridor",
+    "1 conflicting nets were rerouted without sharing after negotiation (1 kept their clean connections)",
+    "pull-tight straightened 46 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "StickHub",
+  "router_kind": "hyperroute",
+  "router_exit": 2,
+  "route_seconds": 9.735,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 226,
+   "routed": 224,
+   "unconnected": 2,
+   "percent": 99.12
+  },
+  "copper": {
+   "tracks": 518,
+   "track_mm": 472.2,
+   "vias": 65
+  },
+  "class_width_issues": [],
+  "router": {
+   "input": "bench-out/StickHub.dsn",
+   "output": "bench-out/StickHub.ses",
+   "connections": 233,
+   "connections_routed": 231,
+   "nets_to_route": 45,
+   "nets_complete": 44,
+   "grid_um": 71.4286,
+   "iterations": 40,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 6894314,
+   "searches": 4741,
+   "stopped_early": false,
+   "seconds": 9.72415,
+   "unrouted_nets": [
+    "+1V8"
+   ],
+   "unrouted_details": [
+    {
+     "net": "+1V8",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U1-28 C13-1"
+     ]
+    }
+   ],
+   "notes": [
+    "clean-up rerouted 5 nets, removing 2 vias",
+    "1 conflicting nets were rerouted without sharing after negotiation (1 kept their clean connections)",
+    "pull-tight straightened 71 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "interf_u",
+  "router_kind": "hyperroute",
+  "router_exit": 2,
+  "route_seconds": 34.414,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 200,
+   "routed": 193,
+   "unconnected": 7,
+   "percent": 96.5
+  },
+  "copper": {
+   "tracks": 865,
+   "track_mm": 4163.5,
+   "vias": 59
+  },
+  "class_width_issues": [],
+  "router": {
+   "input": "bench-out/interf_u.dsn",
+   "output": "bench-out/interf_u.ses",
+   "connections": 200,
+   "connections_routed": 193,
+   "nets_to_route": 110,
+   "nets_complete": 104,
+   "grid_um": 158.75,
+   "iterations": 17,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 55527271,
+   "searches": 2906,
+   "stopped_early": false,
+   "seconds": 34.4031,
+   "unrouted_nets": [
+    "/DONE",
+    "/MA15",
+    "/PC-A4",
+    "/PC-A8",
+    "/PC-A9",
+    "/PROG-"
+   ],
+   "unrouted_details": [
+    {
+     "net": "/DONE",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-L11"
+     ]
+    },
+    {
+     "net": "/MA15",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-F1"
+     ]
+    },
+    {
+     "net": "/PC-A4",
+     "missing": 2,
+     "reasons": [
+      "no room left by other nets' routing: U9-H3 BUS1-58"
+     ]
+    },
+    {
+     "net": "/PC-A8",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-H1"
+     ]
+    },
+    {
+     "net": "/PC-A9",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-N7"
+     ]
+    },
+    {
+     "net": "/PROG-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-M12"
+     ]
+    }
+   ],
+   "notes": [
+    "negotiation stopped after 17 passes without progress",
+    "1 incomplete nets gained connections from a whole-board detour after the endgame",
+    "2 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+    "clean-up rerouted 19 nets, removing 12 vias",
+    "coarse-grid corridors: 1060 of 1211 searches found a path inside their corridor",
+    "22 conflicting nets were rerouted without sharing after negotiation (5 kept their clean connections)",
+    "pull-tight straightened 120 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "pic_programmer-rules",
+  "router_kind": "hyperroute",
+  "router_exit": 0,
+  "route_seconds": 5.152,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 125,
+   "routed": 125,
+   "unconnected": 0,
+   "percent": 100.0
+  },
+  "copper": {
+   "tracks": 326,
+   "track_mm": 1733.6,
+   "vias": 13
+  },
+  "class_width_issues": [],
+  "router": {
+   "input": "bench-out/pic_programmer-rules.dsn",
+   "output": "bench-out/pic_programmer-rules.ses",
+   "connections": 125,
+   "connections_routed": 125,
+   "nets_to_route": 34,
+   "nets_complete": 34,
+   "grid_um": 158.75,
+   "iterations": 17,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 5293012,
+   "searches": 876,
+   "stopped_early": false,
+   "seconds": 5.14151,
+   "unrouted_nets": [],
+   "unrouted_details": [],
+   "notes": [
+    "negotiation stopped after 17 passes without progress",
+    "clean-up rerouted 5 nets, removing 3 vias",
+    "coarse-grid corridors: 454 of 456 searches found a path inside their corridor",
+    "1 conflicting nets were rerouted without sharing after negotiation (1 kept their clean connections)",
+    "pull-tight straightened 46 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "complex_hierarchy-rules",
+  "router_kind": "hyperroute",
+  "router_exit": 0,
+  "route_seconds": 4.775,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 112,
+   "routed": 112,
+   "unconnected": 0,
+   "percent": 100.0
+  },
+  "copper": {
+   "tracks": 269,
+   "track_mm": 1133.2,
+   "vias": 4
+  },
+  "class_width_issues": [],
+  "router": {
+   "input": "bench-out/complex_hierarchy-rules.dsn",
+   "output": "bench-out/complex_hierarchy-rules.ses",
+   "connections": 112,
+   "connections_routed": 112,
+   "nets_to_route": 50,
+   "nets_complete": 50,
+   "grid_um": 158.75,
+   "iterations": 17,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 1706242,
+   "searches": 599,
+   "stopped_early": false,
+   "seconds": 4.76505,
+   "unrouted_nets": [],
+   "unrouted_details": [],
+   "notes": [
+    "coarse-grid corridors: 264 of 265 searches found a path inside their corridor",
+    "pull-tight straightened 37 wires"
+   ]
+  },
+  "label": "hyperroute"
+ }
+]

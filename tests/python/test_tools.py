@@ -16,6 +16,7 @@ import bench_history as bh  # noqa: E402
 import other_routers as orr  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 import ci_regression  # noqa: E402
+import determinism  # noqa: E402
 
 
 def viol(vtype, *uuids):
@@ -192,7 +193,7 @@ class RunPipeline(unittest.TestCase):
         with open(self.script, "w") as f:
             f.write(FAKE_ROUTER)
         self.saved = {n: getattr(kr, n) for n in ("prepare", "drc", "import_ses", "copper_stats", "project_rules",
-                                                  "unconnected_count", "finish_routed_board")}
+                                                  "unconnected_count", "finish_routed_board", "class_width_issues")}
         self.refills = []
         out = os.path.join(d, "out")
 
@@ -217,6 +218,7 @@ class RunPipeline(unittest.TestCase):
         kr.drc = drc
         kr.import_ses = lambda b, s, o: open(o, "w").close() or o
         kr.copper_stats = lambda p: {"tracks": 1, "track_mm": 2.0, "vias": 3}
+        kr.class_width_issues = lambda p: []
         kr.project_rules = lambda b: []
         kr.unconnected_count = unconnected_count
         kr.finish_routed_board = lambda stripped, routed: self.refills.append(("finished", routed))
@@ -498,35 +500,258 @@ class DsnKeepouts(unittest.TestCase):
             kr.inject_structure("(pcb x (structure", ["a"])
 
 
+class CustomRules(unittest.TestCase):
+    DRU = """(version 1)
+# high voltage
+(rule "HV"
+  (condition "A.NetClass == 'HV' && B.NetClass != 'HV'")
+  (constraint clearance (min 2.5mm)))
+(rule "HV again" (condition "A.hasNetclass('HV')") (constraint clearance (min 1mm)))
+(rule "Power" (layer outer) (condition "A.NetClass == 'PWR*' || B.NetName == '/VIN'")
+  (constraint track_width (min 0.8mm) (opt 1mm)))
+(rule "board" (constraint clearance (min 8mil)) (constraint hole_clearance (min 0.3mm))
+  (constraint edge_clearance (min 0.6mm)) (constraint track_width (min 0.15mm)))
+(rule "vias" (condition "A.Type == 'Via'") (constraint clearance (min 0.4mm)))
+(rule "no min" (condition "A.NetClass == 'X'") (constraint clearance (max 1mm)))
+(rule "courtyard" (condition "A.NetClass == 'X'") (constraint courtyard_clearance (min 1mm)))
+(rule "edge" (condition "A.NetClass == 'X'") (constraint edge_clearance (min 1mm)))
+"""
+
+    def floors(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "b.kicad_dru")
+            with open(path, "w") as f:
+                f.write(text)
+            return kr.custom_rule_floors(path)
+
+    def test_translates_what_it_can_and_reports_the_rest(self):
+        args, notes = self.floors(self.DRU)
+        self.assertEqual(args, [
+            "--edge-clearance-um", "600.0", "--hole-clearance-um", "300.0", "--min-clearance-um", "203.2",
+            "--class-clearance-um", "HV=2500.0", "--class-width-um", "PWR*=800.0", "--net-width-um", "/VIN=800.0"])
+        self.assertEqual(len(notes), 4, notes)
+        self.assertTrue(any("'board': an unconditional track_width" in n for n in notes))
+        self.assertTrue(any("'vias': clearance for condition" in n for n in notes))
+        self.assertTrue(any("'no min': clearance has no minimum" in n for n in notes))
+        self.assertTrue(any("'edge': edge_clearance for condition" in n for n in notes))
+
+    def test_missing_and_broken_files(self):
+        self.assertEqual(kr.custom_rule_floors("/nonexistent/x.kicad_dru"), ([], []))
+        args, notes = self.floors("(rule (condition \"x\")")
+        self.assertEqual(args, [])
+        self.assertIn("can't read the custom rules", notes[0])
+        self.assertEqual(self.floors(") ("), ([], ["b.kicad_dru: can't read the custom rules (unbalanced ')'); none applied"]))
+
+    def test_lengths(self):
+        self.assertEqual(kr.dru_length_um("0.5mm"), 500.0)
+        self.assertEqual(kr.dru_length_um("2"), 2000.0)
+        self.assertAlmostEqual(kr.dru_length_um("20mil"), 508.0)
+        self.assertEqual(kr.dru_length_um("1e-1 mm"), 100.0)
+        self.assertIsNone(kr.dru_length_um("5 furlongs"))
+        self.assertIsNone(kr.dru_length_um("mm"))
+
+    def test_conditions(self):
+        t = kr._condition_targets
+        self.assertEqual(t("A.NetClass == 'HV' && B.NetClass != 'HV'"), [("class", "HV")])
+        self.assertEqual(t("A.hasNetclass('X') || B.NetName == '/N'"), [("class", "X"), ("net", "/N")])
+        self.assertEqual(t("(A.NetClass == 'HV' && (B.Type == 'Pad' || B.Type == 'Via'))"), [("class", "HV")])
+        self.assertEqual(t("(A.NetClass == 'A') || (B.NetClass == 'B')"), [("class", "A"), ("class", "B")])
+        self.assertEqual(t("(A.NetClass == 'A') && (B.Type == 'Pad')"), [("class", "A")])
+        self.assertEqual(t("A.NetClass == 'a || b'"), [("class", "a || b")])
+        for c in ("A.Type == 'Via'", "!A.NetClass == 'HV'", "A.NetClass != 'HV'", "A.NetClass == 'HV' || A.Type == 'Pad'"):
+            self.assertIsNone(t(c), c)
+
+    def test_project_rules_merge_with_the_project_and_keep_the_strictest(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "a.kicad_pcb")
+            with open(os.path.join(d, "a.kicad_pro"), "w") as f:
+                json.dump({"board": {"design_settings": {"rules": {"min_copper_edge_clearance": 0.3,
+                                                                    "min_clearance": 0.25}}}}, f)
+            with open(os.path.join(d, "a.kicad_dru"), "w") as f:
+                f.write(self.DRU)
+            notes = []
+            args = kr.project_rules(src, notes)
+            self.assertEqual(args.count("--edge-clearance-um"), 1)
+            self.assertEqual(args[args.index("--edge-clearance-um") + 1], "600.0")   # the rule's, stricter
+            self.assertEqual(args[args.index("--min-clearance-um") + 1], "250.0")    # the project's, stricter
+            self.assertIn("HV=2500.0", args)
+            self.assertEqual(len(notes), 4)
+            self.assertEqual(kr.merge_board_options(["--x", "--min-clearance-um", "1", "--min-clearance-um", "3", "y"]),
+                             ["--x", "--min-clearance-um", "3.0", "y"])
+
+
+class ClassWidths(unittest.TestCase):
+    def test_issues(self):
+        widths = {"Default": 250000, "POWER": 800000, "HV": 250000}
+        tracks = [("VCC", "POWER", 800000, 3.0), ("VCC", "POWER", 250000, 1.0),   # full width somewhere: fine
+                  ("VPP", "POWER", 250000, 2.0), ("VPP", "POWER", 250000, 1.0),   # never at class width
+                  ("V5", "POWER", 250000, 2.0),                                   # short: may be all neck-down
+                  ("SIG", "Default", 250000, 9.0), ("X", "Odd,Multi", 1, 9.0)]
+        self.assertEqual(kr.class_width_issues("b.kicad_pcb", tracks, widths),
+                         ["VPP: widest track 0.250 mm, class width 0.800 mm"])
+        self.assertEqual(kr.class_width_issues("b.kicad_pcb", [], widths), [])
+        self.assertEqual(kr.class_width_issues("b.kicad_pcb", tracks, {}), [])
+
+    def test_widths_from_the_project(self):
+        with tempfile.TemporaryDirectory() as d:
+            board = os.path.join(d, "b.kicad_pcb")
+            self.assertEqual(kr.class_track_widths(board), {})
+            with open(os.path.join(d, "b.kicad_pro"), "w") as f:
+                json.dump({"net_settings": {"classes": [{"name": "Default", "track_width": 0.25},
+                                                        {"name": "P", "track_width": 0.8}, {"name": "x"}]}}, f)
+            self.assertEqual(kr.class_track_widths(board), {"Default": 250000, "P": 800000})
+
+
 class Regression(unittest.TestCase):
-    def ok(self, board, routed):
-        return {"board": board, "new_violations": [], "router": {"connections_routed": routed}}
+    BASE = {"a": {"routed": 10, "expansions": 1000, "seconds": 10.0},
+            "b": {"routed": 5, "expansions": 0, "seconds": 0.0},  # no work or time baseline yet
+            "gone": {"routed": 1, "expansions": 1, "seconds": 1.0}}
 
-    def test_passes_at_or_above_the_floors(self):
-        floors = {"a": 10, "b": 5}
-        self.assertEqual(ci_regression.check([self.ok("a", 10), self.ok("b", 7), self.ok("c", 0)], floors), [])
+    def ok(self, board, routed, expansions=1000, seconds=10.0, stopped=False):
+        return {"board": board, "new_violations": [],
+                "router": {"connections_routed": routed, "expansions": expansions, "seconds": seconds,
+                           "stopped_early": stopped}}
 
-    def test_failures(self):
-        floors = {"a": 10, "b": 5, "gone": 1}
-        bad = [self.ok("a", 9), {"board": "b", "error": "router exited with 1"},
-               {"board": "c", "new_violations": ["x", "y"], "router": {"connections_routed": 3}}]
-        msgs = ci_regression.check(bad, floors)
-        self.assertEqual(len(msgs), 4)
-        self.assertIn("a: routed 9, floor is 10", msgs)
-        self.assertIn("b: router exited with 1", msgs)
-        self.assertTrue(any(m.startswith("c: 2 new DRC violations") for m in msgs))
+    def test_passes_at_or_inside_the_baselines(self):
+        base = {k: v for k, v in self.BASE.items() if k != "gone"}
+        rows = [self.ok("a", 10, expansions=1050, seconds=19.9), self.ok("b", 7, expansions=10 ** 9, seconds=999),
+                self.ok("c", 0)]
+        self.assertEqual(ci_regression.check(rows, base), [])
+
+    def test_each_measure_turns_the_gate_red(self):
+        base = {"a": self.BASE["a"]}
+        cases = {
+            "routed": (self.ok("a", 9), "a: routed 9, floor is 10"),
+            "expansions": (self.ok("a", 10, expansions=1051), "a: 1051 A* expansions, 5.1% over the baseline 1000"),
+            "wall time": (self.ok("a", 10, seconds=20.1), "a: 20.1 s, over the wall-time guard of 20.0 s"),
+            "stopped early": (self.ok("a", 10, stopped=True), "a: stopped early"),
+            "new DRC": (dict(self.ok("a", 10), new_violations=["x"]), "a: 1 new DRC violations"),
+            "class width": (dict(self.ok("a", 10), class_width_issues=["P: widest 0.2"]), "a: net class widths ignored"),
+            "error": ({"board": "a", "error": "router exited with 1"}, "a: router exited with 1"),
+            "no expansions": ({"board": "a", "new_violations": [], "router": {"connections_routed": 10}},
+                              "a: the router reported no expansions"),
+        }
+        for what, (row, msg) in cases.items():
+            with self.subTest(what):
+                msgs = ci_regression.check([row], base)
+                self.assertEqual(len(msgs), 1, msgs)
+                self.assertTrue(msgs[0].startswith(msg), msgs)
+
+    def test_missing_boards_and_unbaselined_ones(self):
+        msgs = ci_regression.check([self.ok("c", 0, stopped=True)], self.BASE)
         self.assertIn("gone: missing from the results", msgs)
+        self.assertIn("a: missing from the results", msgs)
+        self.assertIn("c: stopped early (time limit or cancel), so its work can't be compared", msgs)
+
+    def test_wall_time_falls_back_to_the_bench_time(self):
+        row = {"board": "a", "new_violations": [], "route_seconds": 30.0,
+               "router": {"connections_routed": 10, "expansions": 1000}}
+        self.assertEqual(len(ci_regression.check([row], {"a": self.BASE["a"]})), 1)
+
+    def test_suggestions(self):
+        rows = [self.ok("a", 11, expansions=900, seconds=8.0), self.ok("b", 5, expansions=0),
+                self.ok("c", 3), {"board": "a", "error": "x"}]
+        lines = ci_regression.suggestions(rows, self.BASE)
+        self.assertEqual(lines, ['    "a": {"routed": 11, "expansions": 900, "seconds": 8.0},'])
+        self.assertEqual(ci_regression.suggestions([self.ok("a", 10)], self.BASE), [])
+
+    def test_the_shipped_baselines_are_complete(self):
+        for board, base in ci_regression.BASELINES.items():
+            self.assertGreater(base["routed"], 0, board)
+            self.assertGreater(base["expansions"], 0, board)
+            self.assertGreater(base["seconds"], 0, board)
 
     def test_main(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "r.json")
             with open(path, "w") as f:
-                json.dump([self.ok(b, n) for b, n in ci_regression.FLOORS.items()], f)
+                json.dump([self.ok(b, v["routed"], v["expansions"], v["seconds"])
+                           for b, v in ci_regression.BASELINES.items()], f)
             self.assertEqual(ci_regression.main(["x", path]), 0)
+            with open(path, "w") as f:
+                json.dump([self.ok(b, v["routed"] + 1, v["expansions"], v["seconds"])
+                           for b, v in ci_regression.BASELINES.items()], f)
+            self.assertEqual(ci_regression.main(["x", path]), 0)  # an improvement passes (and prints new lines)
             with open(path, "w") as f:
                 json.dump([], f)
             self.assertEqual(ci_regression.main(["x", path]), 1)
             self.assertEqual(ci_regression.main(["x"]), 64)
+
+
+class FakeRouter:
+    """Stands in for run_tree + hyperroute: writes a session and report per call."""
+
+    def __init__(self, sessions=None, reports=None, codes=None, write=True):
+        self.sessions = sessions or {}   # threads -> session text
+        self.reports = reports or {}     # threads -> extra report fields
+        self.codes = codes or {}         # call index -> exit code (None = timeout)
+        self.write = write
+        self.calls = []
+
+    def __call__(self, cmd, timeout):
+        n = len(self.calls)
+        self.calls.append(cmd)
+        code = self.codes.get(n, 2)
+        threads = int(cmd[cmd.index("--threads") + 1])
+        if self.write and code in (0, 2):
+            with open(cmd[cmd.index("--output") + 1], "w") as f:
+                f.write(self.sessions.get(threads, "(session x)"))
+            rep = {"connections_routed": 5, "expansions": 123, "searches": 7, "stopped_early": False}
+            rep.update(self.reports.get(threads, {}))
+            with open(cmd[cmd.index("--report") + 1], "w") as f:
+                json.dump(rep, f)
+        return code, "", "boom" if code not in (0, 2) else ""
+
+
+class Determinism(unittest.TestCase):
+    def run_check(self, fake, threads=4):
+        with tempfile.TemporaryDirectory() as d:
+            return determinism.check("hr", ["/x/board.dsn"], threads, ["--grid-um", "50"], runner=fake, workdir=d)
+
+    def test_identical_runs_pass(self):
+        fake = FakeRouter()
+        rows, fails = self.run_check(fake)
+        self.assertEqual(fails, [])
+        self.assertEqual(len(fake.calls), 3)
+        self.assertEqual([c[c.index("--threads") + 1] for c in fake.calls], ["4", "4", "1"])
+        self.assertTrue(all(c[-2:] == ["--grid-um", "50"] for c in fake.calls))
+        outs = [c[c.index("--output") + 1] for c in fake.calls]
+        self.assertEqual({os.path.basename(o) for o in outs}, {"board.ses"})  # the header names the file
+        self.assertEqual(len(set(outs)), 3)
+        self.assertEqual(rows[0]["board"], "board")
+        self.assertTrue(rows[0]["ok"])
+        self.assertEqual(rows[0]["expansions"], 123)
+
+    def test_a_different_session_fails(self):
+        rows, fails = self.run_check(FakeRouter(sessions={1: "(session y)"}))
+        self.assertEqual(fails, ["board: session differs between 4t-a and 1t"])
+        self.assertFalse(rows[0]["ok"])
+
+    def test_different_work_fails(self):
+        _, fails = self.run_check(FakeRouter(reports={1: {"expansions": 124}}))
+        self.assertEqual(fails, ["board: expansions differs between 4t-a (123) and 1t (124)"])
+
+    def test_errors_and_early_stops_fail(self):
+        _, fails = self.run_check(FakeRouter(codes={0: 1, 1: None}))
+        self.assertTrue(fails[0].startswith("board (4t-a): router exited with 1: boom"), fails)
+        self.assertEqual(fails[1], "board (4t-b): timeout")
+        _, fails = self.run_check(FakeRouter(reports={4: {"stopped_early": True}}))
+        self.assertEqual(len(fails), 2)
+        self.assertTrue(all("stopped early" in f for f in fails))
+        _, fails = self.run_check(FakeRouter(write=False))
+        self.assertTrue(all("no usable output" in f for f in fails))
+
+    def test_main(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "det.json")
+            self.assertEqual(determinism.main(["--router", "hr", "--threads", "3", "--json", out, "/x/b.dsn"],
+                                              runner=FakeRouter()), 0)
+            with open(out) as f:
+                self.assertEqual(json.load(f)["failures"], [])
+            self.assertEqual(determinism.main(["--router", "hr", "/x/b.dsn", "--", "--via-cost", "3"],
+                                              runner=FakeRouter(sessions={1: "other"})), 1)
+            with self.assertRaises(SystemExit):
+                determinism.main(["--router", "hr", "/x/b.dsn", "--", "--time-limit-s", "5"], runner=FakeRouter())
 
 
 class FakeGit:

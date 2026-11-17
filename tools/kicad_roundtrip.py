@@ -235,7 +235,8 @@ def route_live(board, board_path, router, workdir, router_args=(), keep_pours=Tr
     """Route the board open in the editor: export from its saved file, run the router, and
     import the result into `board` itself. on_progress(dict) gets each progress line; creating
     cancel_file stops the router early (keeping what it has routed). Returns (exit code,
-    router report dict or None, stderr text)."""
+    router report dict or None, stderr text). The report gains "rule_notes": the project's
+    custom rules that could not be passed to the router (KiCad's DRC still checks them)."""
     pcbnew = _pcbnew()
     os.makedirs(workdir, exist_ok=True)
     name = os.path.splitext(os.path.basename(board_path))[0]
@@ -246,7 +247,9 @@ def route_live(board, board_path, router, workdir, router_args=(), keep_pours=Tr
         _remove(stale)
     pour_nets = export_for_routing(board_path, dsn, keep_pours=keep_pours)
     skip = [arg for net in pour_nets for arg in ("--skip-net", net)]
-    _, cmd = router_command(router, dsn, ses, report, project_rules(board_path) + skip, list(router_args) + ["--progress"])
+    rule_notes = []
+    _, cmd = router_command(router, dsn, ses, report, project_rules(board_path, rule_notes) + skip,
+                            list(router_args) + ["--progress"])
     if cancel_file:
         cmd += ["--cancel-file", cancel_file]
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
@@ -262,12 +265,205 @@ def route_live(board, board_path, router, workdir, router_args=(), keep_pours=Tr
         return code, None, "".join(lines)
     apply_session(pcbnew, board, ses, refill=True)
     with open(report) as f:
-        return code, json.load(f), "".join(lines)
+        rep = json.load(f)
+    rep["rule_notes"] = rule_notes  # custom rules the router could not take on
+    return code, rep, "".join(lines)
 
 
-def project_rules(board_path):
-    """Router options implied by the KiCad project's board design rules."""
-    pro = os.path.splitext(board_path)[0] + ".kicad_pro"
+def sexpr_parse(text):
+    """Parse KiCad s-expression text into nested lists of strings. Quoted strings keep their
+    quotes stripped; comments (# to end of line, outside quotes) are skipped."""
+    tokens = re.findall(r'"(?:[^"\\]|\\.)*"|[()]|#[^\n]*|[^\s()"]+', text)
+    stack, cur = [], []
+    for t in tokens:
+        if t.startswith("#"):
+            continue
+        if t == "(":
+            stack.append(cur)
+            cur = []
+        elif t == ")":
+            if not stack:
+                raise ValueError("unbalanced ')'")
+            done, cur = cur, stack.pop()
+            cur.append(done)
+        else:
+            cur.append(t[1:-1].replace('\\"', '"') if t.startswith('"') else t)
+    if stack:
+        raise ValueError("unbalanced '('")
+    return cur
+
+
+_DRU_UNITS = {"mm": 1000.0, "um": 1.0, "mil": 25.4, "mils": 25.4, "in": 25400.0, "inch": 25400.0, "cm": 10000.0}
+
+
+def dru_length_um(text):
+    """'0.5mm', '20mil', '2' (mm) -> micrometres; None if unreadable."""
+    m = re.fullmatch(r"\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*([a-zA-Z]*)\s*", text)
+    if not m:
+        return None
+    unit = m.group(2).lower() or "mm"
+    return float(m.group(1)) * _DRU_UNITS[unit] if unit in _DRU_UNITS else None
+
+
+# Selectors a custom-rule condition term can name: A./B. NetClass or NetName equality, and
+# hasNetclass('X') (KiCad 8+; a net can belong to several classes).
+_SELECTOR = re.compile(r"""^!?\s*[AB]\.(?:(NetClass|NetName)\s*==\s*'([^']*)'|hasNetclass\(\s*'([^']*)'\s*\))$""")
+
+
+def _split_top(expr, op):
+    """Split `expr` on `op` ('||' or '&&') outside parentheses and quotes."""
+    parts, depth, quote, start, i = [], 0, False, 0, 0
+    while i < len(expr):
+        c = expr[i]
+        if c == "'":
+            quote = not quote
+        elif not quote and c == "(":
+            depth += 1
+        elif not quote and c == ")":
+            depth -= 1
+        elif not quote and depth == 0 and expr.startswith(op, i):
+            parts.append(expr[start:i])
+            start = i + len(op)
+            i += len(op)
+            continue
+        i += 1
+    parts.append(expr[start:])
+    return parts
+
+
+def _strip_parens(t):
+    """Remove parentheses enclosing the whole of `t`."""
+    t = t.strip()
+    while t.startswith("(") and t.endswith(")"):
+        depth, quote = 0, False
+        for i, c in enumerate(t):
+            if c == "'":
+                quote = not quote
+            elif not quote and c == "(":
+                depth += 1
+            elif not quote and c == ")":
+                depth -= 1
+                if depth == 0 and i != len(t) - 1:
+                    return t  # the first group closes early: "(a) && (b)"
+        t = t[1:-1].strip()
+    return t
+
+
+def _condition_targets(cond):
+    """For one rule condition: a list (one per top-level || alternative) of (kind, name)
+    selectors, where kind is 'class' or 'net' and the alternative only applies to items so
+    selected (a positive selector in a conjunction restricts it); or None when some
+    alternative selects nothing we can name, so it might apply to any net."""
+    alts = []
+    for alt in _split_top(_strip_parens(cond), "||"):
+        picked = None
+        for t in _split_top(_strip_parens(alt), "&&"):
+            m = _SELECTOR.match(_strip_parens(t))
+            if not m or _strip_parens(t).startswith("!"):
+                continue
+            if m.group(1) == "NetName":
+                picked = ("net", m.group(2))
+            else:
+                picked = ("class", m.group(2) if m.group(2) is not None else m.group(3))
+            break
+        if picked is None:
+            return None
+        alts.append(picked)
+    return alts
+
+
+def custom_rule_floors(dru_path):
+    """Router options for the KiCad custom rules (.kicad_dru) the DSN can't carry, and notes on
+    the rules left out. Translated, as floors that only ever tighten the routing:
+      * clearance and track_width minimums whose condition selects a net class or net (in every
+        || alternative) -> --class-/--net-clearance-um and --class-/--net-width-um;
+      * unconditional clearance, hole_clearance and edge_clearance minimums -> the board-wide
+        options (largest wins).
+    A rule restricted to some layers is applied on all of them (stricter, never looser).
+    Anything else is reported, not guessed at: KiCad's DRC still checks it after routing."""
+    try:
+        with open(dru_path, encoding="utf-8") as f:
+            tree = sexpr_parse(f.read())
+    except OSError:
+        return [], []
+    except (ValueError, IndexError) as e:
+        return [], ["%s: can't read the custom rules (%s); none applied" % (os.path.basename(dru_path), e)]
+    floors = {}   # (option, name) -> um
+    board = {}    # option -> um
+    notes = []
+    for rule in tree:
+        if not isinstance(rule, list) or not rule or rule[0] != "rule":
+            continue
+        name = rule[1] if len(rule) > 1 and isinstance(rule[1], str) else "?"
+        cond = next((c[1] for c in rule if isinstance(c, list) and c and c[0] == "condition" and len(c) > 1), None)
+        for con in (c for c in rule if isinstance(c, list) and c and c[0] == "constraint" and len(c) > 1):
+            kind = con[1]
+            mins = [dru_length_um(v[1]) for v in con[2:] if isinstance(v, list) and len(v) > 1 and v[0] == "min"]
+            value = mins[0] if mins and mins[0] is not None else None
+            if kind not in ("clearance", "track_width", "hole_clearance", "edge_clearance"):
+                continue  # not a routing rule (or not one hyperroute shapes): left to KiCad's DRC
+            if value is None or value <= 0:
+                notes.append("rule '%s': %s has no minimum; not applied" % (name, kind))
+                continue
+            if cond is None or not cond.strip():
+                opt = {"clearance": "--min-clearance-um", "hole_clearance": "--hole-clearance-um",
+                       "edge_clearance": "--edge-clearance-um"}.get(kind)
+                if opt is None:
+                    notes.append("rule '%s': an unconditional track_width minimum is not applied "
+                                 "(the DSN's widths stand)" % name)
+                    continue
+                board[opt] = max(board.get(opt, 0.0), value)
+                continue
+            targets = _condition_targets(cond)
+            if kind not in ("clearance", "track_width") or targets is None:
+                notes.append("rule '%s': %s for condition %r is not applied; KiCad's DRC still checks it"
+                             % (name, kind, cond))
+                continue
+            for tk, tn in targets:
+                opt = "--%s-%s-um" % (tk, "width" if kind == "track_width" else "clearance")
+                floors[(opt, tn)] = max(floors.get((opt, tn), 0.0), value)
+    args = []
+    for opt in sorted(board):
+        args += [opt, str(board[opt])]
+    for (opt, tn) in sorted(floors):
+        args += [opt, "%s=%s" % (tn, floors[(opt, tn)])]
+    return args, notes
+
+
+def merge_board_options(args):
+    """Collapse repeated board-wide options to the strictest (largest) value, keeping order."""
+    seen, out = {}, []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--min-clearance-um", "--hole-clearance-um", "--edge-clearance-um", "--hole-to-hole-um") \
+                and i + 1 < len(args):
+            v = float(args[i + 1])
+            if a in seen:
+                out[seen[a] + 1] = str(max(float(out[seen[a] + 1]), v))
+            else:
+                seen[a] = len(out)
+                out += [a, args[i + 1]]
+            i += 2
+            continue
+        out.append(a)
+        i += 1
+    return out
+
+
+def project_rules(board_path, notes=None):
+    """Router options implied by the KiCad project's board design rules and custom rules.
+    Custom rules that can't be translated are appended to `notes` (a list) when given."""
+    stem = os.path.splitext(board_path)[0]
+    dru_args, dru_notes = custom_rule_floors(stem + ".kicad_dru")
+    if notes is not None:
+        notes.extend(dru_notes)
+    args = _pro_rules(stem + ".kicad_pro")
+    return merge_board_options(args + dru_args)
+
+
+def _pro_rules(pro):
+    """Router options from the .kicad_pro board design rules."""
     args = []
     try:
         with open(pro) as f:
@@ -594,6 +790,50 @@ def copper_stats(board_path):
     return {"tracks": tracks, "track_mm": round(length, 1), "vias": vias}
 
 
+# A net whose tracks total less than this may be all neck-down (a short hop between fine-pitch
+# pads), so it can't be held to having some track at full class width.
+CLASS_WIDTH_MIN_MM = 2.5
+
+
+def class_track_widths(board_path):
+    """{net class name: track width in nm} from the board's .kicad_pro ({} if none)."""
+    try:
+        with open(os.path.splitext(board_path)[0] + ".kicad_pro", encoding="utf-8") as f:
+            classes = json.load(f)["net_settings"]["classes"]
+    except (OSError, KeyError, ValueError, TypeError):
+        return {}
+    return {c["name"]: int(round(c["track_width"] * 1e6)) for c in classes if "name" in c and "track_width" in c}
+
+
+def class_width_issues(board_path, tracks=None, widths=None):
+    """Nets whose net class asks for wider tracks than the board's narrowest class but that have
+    no track at that width: the class width was ignored. (Neck-down near pads is allowed, so
+    narrower tracks alone are not an issue; KiCad's DRC doesn't check class widths at all.)
+    `tracks` (net, class, width nm, length mm) and `widths` default to what the board has."""
+    if widths is None:
+        widths = class_track_widths(board_path)
+    if tracks is None:
+        pcbnew = _pcbnew()
+        board = pcbnew.LoadBoard(board_path)
+        tracks = [(t.GetNetname(), t.GetNet().GetNetClassName(), t.GetWidth(), t.GetLength() / 1e6)
+                  for t in board.GetTracks() if t.GetClass() == "PCB_TRACK" and t.GetNetname()]
+    per_net = {}
+    for net, cls, width, length in tracks:
+        if cls not in widths:
+            continue  # a class the project doesn't list (or several at once): nothing to hold it to
+        e = per_net.setdefault(net, {"len": 0.0, "max_w": 0, "class_w": widths[cls]})
+        e["len"] += length
+        e["max_w"] = max(e["max_w"], width)
+    if not per_net:
+        return []
+    narrowest = min(e["class_w"] for e in per_net.values())
+    issues = []
+    for name, e in sorted(per_net.items()):
+        if e["class_w"] > narrowest and e["len"] >= CLASS_WIDTH_MIN_MM and e["max_w"] < e["class_w"]:
+            issues.append("%s: widest track %.3f mm, class width %.3f mm" % (name, e["max_w"] / 1e6, e["class_w"] / 1e6))
+    return issues
+
+
 def session_usable(ses):
     return os.path.exists(ses) and os.path.getsize(ses) > 0
 
@@ -654,6 +894,7 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     refill = keep_pours or kind == "template-pcb"
     result["score"] = score(unconnected_count(stripped, refill=keep_pours), unconnected_count(routed, refill=refill))
     result["copper"] = copper_stats(routed)
+    result["class_width_issues"] = class_width_issues(routed)
     if kind == "hyperroute" and os.path.exists(report):
         with open(report) as f:
             result["router"] = json.load(f)

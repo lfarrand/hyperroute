@@ -57,10 +57,12 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1
         run: ctest --test-dir build --output-on-failure ${{ matrix.tests }} -E python
   kicad-roundtrip:
-    # Real KiCad 10 round trip on the small demo boards: export, route, import, DRC.
-    # Fails on any new DRC violation or a drop below the floors in tools/ci_regression.py.
+    # The regression gate. A real KiCad 10 round trip on the small demo boards: export, route,
+    # import, DRC. Fails on any new DRC violation, fewer connections routed, more A* expansions
+    # or (loosely) more wall time than the baselines in tools/ci_regression.py, or any
+    # difference between repeated runs and thread counts (tools/determinism.py).
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - name: Install KiCad 10
@@ -78,15 +80,25 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
           cmake --build build --parallel 4
-      - name: Route the demos
+      - name: Route the demos and the rule-fidelity corpus
+        # No --time-limit-s: a run the limit cuts short depends on timing, and the gate fails it.
+        # The corpus boards carry a POWER width and an HV clearance as KiCad custom rules, which
+        # the DSN can't: KiCad's DRC fails them if the round trip drops either.
         run: |
           D=/usr/share/kicad/demos
-          python3 tools/bench.py --router build/hyperroute --out bench-out --json bench.json --timeout 900 \
+          python3 tools/rule_corpus.py rules $D/pic_programmer/pic_programmer.kicad_pcb \
+            $D/complex_hierarchy/complex_hierarchy.kicad_pcb > rules.txt
+          python3 tools/bench.py --router build/hyperroute --out bench-out --json bench.json \
+            --route-timeout 600 --timeout 1200 \
             $D/ecc83/ecc83-pp.kicad_pcb $D/complex_hierarchy/complex_hierarchy.kicad_pcb \
             $D/pic_programmer/pic_programmer.kicad_pcb $D/stickhub/StickHub.kicad_pcb $D/interf_u/interf_u.kicad_pcb \
-            -- --time-limit-s 300
+            $(cat rules.txt)
       - name: Check for regressions
         run: python3 tools/ci_regression.py bench.json
+      - name: Check determinism
+        # The same DSNs, routed twice with all threads and once with one: identical sessions and work.
+        if: always()
+        run: python3 tools/determinism.py --router build/hyperroute --timeout 600 --json determinism.json bench-out/*.dsn
       - name: Keep the results
         if: always()
         uses: actions/upload-artifact@v4
@@ -94,5 +106,6 @@ jobs:
           name: kicad-roundtrip
           path: |
             bench.json
+            determinism.json
             bench-out/*.drc.json
             bench-out/*.route.json

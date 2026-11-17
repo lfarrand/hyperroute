@@ -249,6 +249,12 @@ TEST_CASE("router: output does not depend on the thread count", "[router]") {
     };
     RouteResult one = run(1, 32), four = run(4, 32);
     CHECK(same(one, four));
+    // The work counted is the same too: it is the regression gate's speed measure.
+    CHECK(one.expansions > 0);
+    CHECK(one.searches > 0);
+    CHECK(one.expansions == four.expansions);
+    CHECK(one.searches == four.searches);
+    CHECK(run(4, 32).expansions == four.expansions);
     CHECK(verify_routes(b, four, opts()).empty());
     RouteResult seq = run(4, 1);  // batch of one = strictly sequential
     CHECK(verify_routes(b, seq, opts()).empty());
@@ -289,6 +295,8 @@ TEST_CASE("router: a time limit is given as the reason", "[router]") {
     REQUIRE_FALSE(r.nets[0].issues.empty());
     CHECK(r.nets[0].issues[0].find("time limit reached") != std::string::npos);
     CHECK(r.nets[1].issues.empty());  // a one-pad net has nothing to route
+    CHECK(r.stopped_early);  // timing-dependent: not comparable by its work counts
+    CHECK_FALSE(route_board(b, opts()).stopped_early);
 }
 
 TEST_CASE("router: options are honoured", "[router]") {
@@ -807,6 +815,8 @@ TEST_CASE("router: progress is reported and cancel stops early", "[router]") {
     RouteResult rc = route_board(b, c);
     CHECK(polls >= 1);
     CHECK(has_note(rc, "cancelled"));
+    CHECK(rc.stopped_early);
+    CHECK_FALSE(r.stopped_early);
     CHECK_FALSE(has_note(rc, "time limit reached"));
     CHECK_FALSE(rc.nets[0].complete());
     CHECK(verify_routes(b, rc, opts()).empty());
@@ -1028,6 +1038,7 @@ TEST_CASE("router: repair is deterministic and independent of the thread count",
     RouteResult c = route_board(b, o);
     REQUIRE(a.nets.size() == c.nets.size());
     CHECK(a.connections_routed == c.connections_routed);
+    CHECK(a.expansions == c.expansions);  // repair's budget is in expansions: the same for any thread count
     for (std::size_t i = 0; i < a.nets.size(); ++i) {
         REQUIRE(a.nets[i].wires.size() == c.nets[i].wires.size());
         for (std::size_t w = 0; w < a.nets[i].wires.size(); ++w) CHECK(a.nets[i].wires[w].pts.size() == c.nets[i].wires[w].pts.size());
@@ -1231,4 +1242,107 @@ TEST_CASE("router: explain-unrouted attributes a vertex to every net its disk to
     }
     CHECK(sum >= e.conflict_cells);  // no conflicting vertex goes unattributed
     CHECK(verify_routes(b, r, o).empty());
+}
+
+TEST_CASE("router: explain-unrouted finds blockers at the rim of a wide net's own disk", "[router][explain]") {
+    // One layer: a very wide net W must run alongside a thin net A, never crossing it. A's
+    // pads sit high, and a keepout notch forces its track down to y ~7 mm between them; W's
+    // only corridor is at y ~4.8 mm. W's conflict disk reaches ~2.7 mm, so every conflicting
+    // vertex of W's path lies ~2.2 mm from A's copper: further than A's own stamp reach. The
+    // blocker search window has to allow for the diagnosed net's disk as well, or A is never
+    // tested and W reports no blocker. A is the shorter net, so it keeps its route.
+    BoardSpec s;
+    s.w = 30000;
+    s.h = 12000;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"SMD1", "A1", 8000, 9600}, {"SMD1", "A2", 22000, 9600}, {"SMD1", "W1", 3000, 4800},
+               {"SMD1", "W2", 27000, 4800}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"W", {"W1-1", "W2-1"}}};
+    s.classes = "    (class huge W (rule (width 3000) (clearance 1500)))\n";
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 30010 -10 30010 1000 -10 1000))\n"
+        "    (keepout \"\" (polygon F.Cu 0  9000 7400 21000 7400 21000 12010 9000 12010))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.explain_unrouted = true;
+    o.repair_rounds = 0;
+    RouteResult r = route_board(b, o);
+    const int a = b.net_index("A"), w = b.net_index("W");
+    REQUIRE(r.nets[a].complete());
+    REQUIRE_FALSE(r.nets[w].complete());
+    REQUIRE(r.nets[w].explain.size() == 1);
+    const UnroutedExplain& e = r.nets[w].explain[0];
+    CHECK(e.kind == "blocked by other nets");
+    CHECK(e.conflict_cells > 0);
+    REQUIRE(e.blockers.size() == 1);
+    CHECK(e.blockers[0].net == "A");
+    CHECK(e.blockers[0].cells == e.conflict_cells);
+    CHECK(verify_routes(b, r, o).empty());
+}
+
+TEST_CASE("router: rule floors hold: high-voltage clearance and no neck-down below a width floor", "[router][floors]") {
+    // HV net between two signal nets: a 2 mm clearance floor on its class keeps every other
+    // net's copper 2 mm away, which the DSN's 0.2 mm class rule alone would not.
+    BoardSpec s;
+    // Pads 4 mm apart, so the floor leaves room to route all three. One layer, and a keepout
+    // under A's middle pushes A up to ~2 mm from a straight HV track: without the floor that
+    // is what is routed; with it HV has to bend away.
+    s.comps = {{"TP1", "H1", 3000, 10000}, {"TP1", "H2", 17000, 10000}, {"TP1", "A1", 3000, 6000},
+               {"TP1", "A2", 17000, 6000}, {"TP1", "B1", 3000, 14000}, {"TP1", "B2", 17000, 14000}};
+    s.nets = {{"HV", {"H1-1", "H2-1"}}, {"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}};
+    s.classes = "    (class hv HV (rule (width 250) (clearance 200)))\n";
+    s.h = 20000;
+    s.layers = 1;
+    s.with_via = false;
+    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  8000 -10 12000 -10 12000 7500 8000 7500))\n";
+    Board b = read_dsn(make_dsn(s));
+    const std::vector<RuleFloor> floors = {{RuleFloor::Target::Class, "hv", 0, 2000}};
+    REQUIRE(apply_rule_floors(b, floors).empty());
+    RouterOptions o = opts();
+    RouteResult r = route_board(b, o);
+    CHECK(r.connections_routed == 3);
+    CHECK(verify_routes(b, r, o).empty());
+    // Closest approach of HV copper to any other net's copper, edge to edge.
+    double closest = 1e300;
+    const int hv = b.net_index("HV");
+    for (const auto& w : r.nets[hv].wires)
+        for (std::size_t n = 0; n < r.nets.size(); ++n) {
+            if (static_cast<int>(n) == hv) continue;
+            for (const auto& x : r.nets[n].wires)
+                if (x.layer == w.layer)
+                    for (std::size_t i = 0; i + 1 < w.pts.size(); ++i)
+                        for (std::size_t j = 0; j + 1 < x.pts.size(); ++j)
+                            closest = std::min(closest, dist_segment_segment(w.pts[i], w.pts[i + 1], x.pts[j], x.pts[j + 1]) -
+                                                            w.width / 2 - x.width / 2);
+        }
+    CHECK(closest >= 2000);
+    // Without the floor the same verifier passes copper that breaks the 2 mm rule: the floor
+    // is what the verifier checks against.
+    Board plain = read_dsn(make_dsn(s));
+    RouteResult rp = route_board(plain, o);
+    CHECK(verify_routes(plain, rp, o).empty());
+    CHECK_FALSE(verify_routes(b, rp, o).empty());
+}
+
+TEST_CASE("router: a width floor stops neck-down", "[router][floors]") {
+    BoardSpec s;
+    s.width = 200;
+    s.clearance = 150;
+    s.extra_library =
+        "    (image FP3 (pin Fine[T]Pad 1 -500 0) (pin Fine[T]Pad 2 0 0) (pin Fine[T]Pad 3 500 0))\n"
+        "    (padstack Fine[T]Pad (shape (rect F.Cu -150 -500 150 500)) (attach off))\n";
+    s.comps = {{"FP3", "U1", 6000, 5000}, {"THT2", "J1", 14000, 5000}, {"TP1", "T1", 6000, 1500}, {"TP1", "T3", 6000, 8500}};
+    s.nets = {{"PWR", {"U1-2", "J1-1"}}, {"S1", {"U1-1", "T1-1"}}, {"S3", {"U1-3", "T3-1"}}};
+    s.classes = "    (class power PWR (rule (width 600) (clearance 200)))\n";
+    Board b = read_dsn(make_dsn(s));
+    REQUIRE(route_board(b, opts()).nets[0].complete());  // necks down to 0.2 mm
+    const std::vector<RuleFloor> floors = {{RuleFloor::Target::Net, "PWR", 600, 0}};
+    REQUIRE(apply_rule_floors(b, floors).empty());
+    RouteResult r = route_board(b, opts());
+    CHECK_FALSE(r.nets[0].complete());
+    for (const auto& n : r.nets)
+        for (const auto& w : n.wires)
+            if (&n == &r.nets[0]) CHECK(w.width >= 600);
+    CHECK(verify_routes(b, r, opts()).empty());
 }

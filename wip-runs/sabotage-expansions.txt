@@ -1,0 +1,17 @@
+ecc83-pp             routed 20/20, new violations 0, 85211 expansions, 0.0841355 s
+complex_hierarchy    routed 112/112, new violations 0, 1586653 expansions, 1.97346 s
+pic_programmer       routed 125/125, new violations 0, 6726985 expansions, 6.63074 s
+StickHub             routed 228/233, new violations 0, 16260368 expansions, 19.7406 s
+interf_u             routed 194/200, new violations 0, 45877818 expansions, 31.0324 s
+Baselines from this run (update BASELINES only if the change is intended):
+    "ecc83-pp": {"routed": 20, "expansions": 85211, "seconds": 0.1},
+    "complex_hierarchy": {"routed": 112, "expansions": 1586653, "seconds": 2.0},
+    "pic_programmer": {"routed": 125, "expansions": 6726985, "seconds": 6.6},
+    "StickHub": {"routed": 231, "expansions": 16260368, "seconds": 19.7},
+    "interf_u": {"routed": 194, "expansions": 45877818, "seconds": 31.0},
+FAIL: ecc83-pp: 85211 A* expansions, 63.0% over the baseline 52290 (allowed 5%)
+FAIL: complex_hierarchy: 1586653 A* expansions, 34.0% over the baseline 1184384 (allowed 5%)
+FAIL: pic_programmer: 6726985 A* expansions, 18.2% over the baseline 5690577 (allowed 5%)
+FAIL: StickHub: routed 228, floor is 231
+FAIL: StickHub: 16260368 A* expansions, 135.9% over the baseline 6894314 (allowed 5%)
+gate exit 1

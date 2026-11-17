@@ -86,7 +86,9 @@ the `--report` JSON):
   `no terminal`, `plane fan-out`, `verifier`, or `not checked (time limit)` (past
   `--time-limit-s` or cancelled, the search is skipped so the output isn't held up).
 - **blockers**: the nets whose copper that path crosses, each with the number of path
-  vertices it covers, most first. These are the nets to move, by hand or with a keepout.
+  vertices it covers, most first. A wide or high-clearance net counts copper anywhere inside
+  its own clearance zone, not just under its centre line. These are the nets to move, by hand
+  or with a keepout.
 - **congestion**: conflicting vertices on that path, its length and vias, and the highest
   negotiation history cost along it (how contested that area was).
 - **where**: the first conflicting point (else the pad), in mm, Y as in the DSN.

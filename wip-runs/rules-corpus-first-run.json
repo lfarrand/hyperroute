@@ -1,0 +1,580 @@
+[
+ {
+  "board": "StickHub-rules",
+  "router_kind": "hyperroute",
+  "router_exit": 2,
+  "route_seconds": 311.419,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 226,
+   "routed": 205,
+   "unconnected": 21,
+   "percent": 90.71
+  },
+  "copper": {
+   "tracks": 446,
+   "track_mm": 379.3,
+   "vias": 49
+  },
+  "class_width_issues": [],
+  "router": {
+   "input": "/home/claude/runs/rules/out/StickHub-rules.dsn",
+   "output": "/home/claude/runs/rules/out/StickHub-rules.ses",
+   "connections": 233,
+   "connections_routed": 212,
+   "nets_to_route": 45,
+   "nets_complete": 30,
+   "grid_um": 71.4286,
+   "iterations": 15,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 16100570,
+   "searches": 5355,
+   "stopped_early": false,
+   "seconds": 311.409,
+   "unrouted_nets": [
+    "+5V",
+    "+1V8",
+    "Net-(D15-1)",
+    "Net-(D16-1)",
+    "Net-(D17-1)",
+    "/U1D+",
+    "/U3D+",
+    "/U5D-",
+    "/U7D-",
+    "/U7D+",
+    "/LED1",
+    "/LED2",
+    "/LED3",
+    "/LED4",
+    "/LC"
+   ],
+   "unrouted_details": [
+    {
+     "net": "+5V",
+     "missing": 4,
+     "reasons": [
+      "no legal grid terminal (try a finer --grid-um): U1-8 R1-1 C1-1 C27-1"
+     ]
+    },
+    {
+     "net": "+1V8",
+     "missing": 4,
+     "reasons": [
+      "no legal grid terminal (try a finer --grid-um): C11-1 U1-6",
+      "no room left by other nets' routing: U1-28 C13-1"
+     ]
+    },
+    {
+     "net": "Net-(D15-1)",
+     "missing": 1,
+     "reasons": [
+      "no legal grid terminal (try a finer --grid-um): R7-1"
+     ]
+    },
+    {
+     "net": "Net-(D16-1)",
+     "missing": 1,
+     "reasons": [
+      "no legal grid terminal (try a finer --grid-um): R8-1"
+     ]
+    },
+    {
+     "net": "Net-(D17-1)",
+     "missing": 1,
+     "reasons": [
+      "no legal grid terminal (try a finer --grid-um): R9-1"
+     ]
+    },
+    {
+     "net": "/U1D+",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U1-19"
+     ]
+    },
+    {
+     "net": "/U3D+",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U1-14"
+     ]
+    },
+    {
+     "net": "/U5D-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U1-32"
+     ]
+    },
+    {
+     "net": "/U7D-",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U1-37"
+     ]
+    },
+    {
+     "net": "/U7D+",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U1-38"
+     ]
+    },
+    {
+     "net": "/LED1",
+     "missing": 1,
+     "reasons": [
+      "no legal grid terminal (try a finer --grid-um): R7-2 U1-3"
+     ]
+    },
+    {
+     "net": "/LED2",
+     "missing": 1,
+     "reasons": [
+      "no legal grid terminal (try a finer --grid-um): R8-2 U1-4"
+     ]
+    },
+    {
+     "net": "/LED3",
+     "missing": 1,
+     "reasons": [
+      "no legal grid terminal (try a finer --grid-um): U1-5 R9-2"
+     ]
+    },
+    {
+     "net": "/LED4",
+     "missing": 1,
+     "reasons": [
+      "no legal grid terminal (try a finer --grid-um): U1-7"
+     ]
+    },
+    {
+     "net": "/LC",
+     "missing": 1,
+     "reasons": [
+      "no legal grid terminal (try a finer --grid-um): U1-1"
+     ]
+    }
+   ],
+   "notes": [
+    "pad U1-8 (net +5V) has no legal grid terminal; try a finer --grid-um",
+    "pad R1-1 (net +5V) has no legal grid terminal; try a finer --grid-um",
+    "pad C1-1 (net +5V) has no legal grid terminal; try a finer --grid-um",
+    "pad C27-1 (net +5V) has no legal grid terminal; try a finer --grid-um",
+    "pad C11-1 (net +1V8) has no legal grid terminal; try a finer --grid-um",
+    "pad U1-6 (net +1V8) has no legal grid terminal; try a finer --grid-um",
+    "pad R7-1 (net Net-(D15-1)) has no legal grid terminal; try a finer --grid-um",
+    "pad R8-1 (net Net-(D16-1)) has no legal grid terminal; try a finer --grid-um",
+    "pad R9-1 (net Net-(D17-1)) has no legal grid terminal; try a finer --grid-um",
+    "pad R7-2 (net /LED1) has no legal grid terminal; try a finer --grid-um",
+    "pad U1-3 (net /LED1) has no legal grid terminal; try a finer --grid-um",
+    "pad R8-2 (net /LED2) has no legal grid terminal; try a finer --grid-um",
+    "pad U1-4 (net /LED2) has no legal grid terminal; try a finer --grid-um",
+    "pad U1-5 (net /LED3) has no legal grid terminal; try a finer --grid-um",
+    "pad R9-2 (net /LED3) has no legal grid terminal; try a finer --grid-um",
+    "pad U1-7 (net /LED4) has no legal grid terminal; try a finer --grid-um",
+    "pad U1-1 (net /LC) has no legal grid terminal; try a finer --grid-um",
+    "negotiation stopped after 15 passes without progress",
+    "1 incomplete nets gained connections from a whole-board detour after the endgame",
+    "1 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+    "clean-up rerouted 6 nets, removing 0 vias",
+    "11 conflicting nets were rerouted without sharing after negotiation (11 kept their clean connections)",
+    "pull-tight straightened 46 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "complex_hierarchy-rules",
+  "router_kind": "hyperroute",
+  "router_exit": 0,
+  "route_seconds": 3.067,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [
+   "track_width|0315011e-8aad-4991-9675-204fe3a43307",
+   "track_width|03d7f016-0589-4e86-9faa-1b617c4ba45d",
+   "track_width|079f2aef-d0f9-4aed-ae42-4faebb5c6d78",
+   "track_width|0bf576fe-dfba-492f-871e-d45f5a4d8017",
+   "track_width|0fa78cc4-da80-4370-9342-883d277872cb",
+   "track_width|115fa8da-06dd-4ae1-9a83-e0f9377e9278",
+   "track_width|12ab6f4b-2bf0-40c9-b8b2-1e4903465825",
+   "track_width|25965d68-5dee-4a3f-8e95-d6fd7cecf6c2",
+   "track_width|2ab78287-78eb-43a1-9ca8-b627049093b3",
+   "track_width|2c9a665a-96a7-44f5-bb62-39c87be2a207",
+   "track_width|2d43e533-1638-46b7-9efd-dcd912122852",
+   "track_width|2d4d81f1-2ad1-41c2-be1b-e9a18a6baaef",
+   "track_width|30129628-faf3-4ac6-bb85-30b020ae847c",
+   "track_width|32740bde-edc4-4700-b938-b30dff77971b",
+   "track_width|33f5e91d-5e79-4f0a-861a-4329e470fab0",
+   "track_width|34619bb4-7c8c-40d4-b60d-777490ab0d01",
+   "track_width|3924a06c-120d-4760-94ec-1315ca5d525d",
+   "track_width|3d9a4b4b-462b-4354-9d7d-dce2cb2f555c",
+   "track_width|3ed1feeb-3384-4f4b-9998-dd0c21ee2f5d",
+   "track_width|48fc0ae5-5199-4335-96c6-fe6cc8879d35",
+   "track_width|54416052-1d51-40c2-b781-e6e4e9efdc51",
+   "track_width|544839ce-df06-4665-91af-d48ea2ab9d92",
+   "track_width|60bc19e3-a856-439b-ae56-4b3d87fb62e9",
+   "track_width|621deab2-5386-4f5f-b303-1c522e135c2b",
+   "track_width|64c96d20-12c3-4281-b0f0-02ac14725a4e",
+   "track_width|6dc76bfd-e9a8-4e0b-be08-fc7a17c1da6c",
+   "track_width|6ddfdc06-7d18-4a0b-8c7e-c30e23f463e2",
+   "track_width|7019e376-60b9-4712-bf57-13dee1ee934f",
+   "track_width|80182ccd-bde7-422f-9bc8-edd84cf6afde",
+   "track_width|8193d398-8207-466f-a836-50bcd5f0ca81",
+   "track_width|853b5e68-f0aa-4c31-9fbd-b29a84ee8468",
+   "track_width|86a16f9d-f5f5-4b28-9c7f-a366bd7faee9",
+   "track_width|8da66d19-06c9-4f96-8e9e-6b758b09d0a5",
+   "track_width|8ec9b828-7871-4607-bdb4-679a9a3fde70",
+   "track_width|95eb0109-9a80-4a63-bcdf-b3e0e3f242a1",
+   "track_width|973244fd-c939-4945-a9ea-17b9c5fb8cc2",
+   "track_width|9fa07034-8a4b-480e-b5a8-1a2b21922e6a",
+   "track_width|a1028bd9-9124-4e08-b2f5-32fa7c6e834d",
+   "track_width|a43c5d26-5aa9-465a-b539-c862750bb590",
+   "track_width|ab780ea9-6b16-4e50-9b1b-04e160b7ff84",
+   "track_width|b1eb8a8d-d810-4238-84bb-5cbebb3f44a2",
+   "track_width|b278babe-0018-434b-8f7c-44d914b03680",
+   "track_width|b41ac813-265e-48c7-af18-c4317376bb97",
+   "track_width|b9cf7c5c-e05c-4cef-9734-519cff903ae9",
+   "track_width|bcb750a2-fdc8-430a-ac51-a83d5bf703ed",
+   "track_width|bd1d24e9-598a-4b4d-a9d1-042e1c97859d",
+   "track_width|bdc8961c-8259-4de4-84e9-90442144bedc",
+   "track_width|c0067089-b8e5-42cc-b0a7-ca9c44e6bad9",
+   "track_width|c52a6c35-9148-4f49-85d0-4b18ef430a16",
+   "track_width|c5499533-d763-42a0-8fe0-29e83d3cc394",
+   "track_width|c569a134-4a37-4a2b-b37c-05a0e4316fae",
+   "track_width|c65fcb2f-43f3-4b70-a6ab-28ff3146c7f7",
+   "track_width|c85e5011-97af-4e9b-99dd-93106bc9643a",
+   "track_width|cf396b6f-93b2-4f6d-9e8d-98c5aabe4b96",
+   "track_width|cfdd459c-b612-4189-a889-7d1678193c90",
+   "track_width|d50affaa-daf9-4f3a-8c43-c81737ed7460",
+   "track_width|e2a654a0-1621-46b2-8274-0c8419adc101",
+   "track_width|e6a1af18-8965-4887-9c1d-bd09b6cc288e",
+   "track_width|edef4226-e08c-4fe6-a343-9bf926b255c9",
+   "track_width|ee085ecc-ee5d-4ecb-a663-acd4e7067b84",
+   "track_width|f12d1ab1-940b-4eb0-8395-125a0b82cee2",
+   "track_width|c90c3aec-ddab-42bc-932e-8bd5dedeb0e2",
+   "track_width|e285a761-9e5d-4f7b-b757-066b7eb8a68f",
+   "track_width|f6c25470-0227-4bf1-9e2e-68daf550ec0c",
+   "track_width|108328f8-cf37-4ead-a5e8-67ad726f7a8d",
+   "track_width|337fc65c-08e0-45e8-8eac-4045e4b03d07",
+   "track_width|83bac3de-964e-4461-870d-84a4c755b424",
+   "track_width|fe6fcdde-3385-4c8a-80ae-4e58224c6923",
+   "track_width|1e86689f-d6ee-4a31-a76f-e0747819248f",
+   "track_width|2849c4d7-e2d3-493e-9de2-88268e519d6e",
+   "track_width|42b81c99-42a0-46c6-8f0a-fa5cf49529b8",
+   "track_width|55a6b04e-092c-4365-aeb4-584281d0f27a",
+   "track_width|71dd7fe3-d516-4a5a-bc88-50b2bb772459",
+   "track_width|8f8643c5-9082-43db-9cc3-4a9c89f77d40",
+   "track_width|ea69fd96-16e5-4019-82f0-b2679d37e8f1",
+   "track_width|648e76e3-2991-4aab-9821-0f5f545d9f83",
+   "track_width|74818efd-2add-4b4e-8a41-65b262b9172d",
+   "track_width|adfbfab9-b477-470e-b5f8-f62a770ffd2b",
+   "track_width|e349e88c-2491-42be-aa26-533f2c7a2d00",
+   "track_width|02972f2d-e455-40da-a066-a893fd6374a9",
+   "clearance|db1bc3d4-8d0a-428d-ab85-527dd497dff0|f12d1ab1-940b-4eb0-8395-125a0b82cee2",
+   "clearance|8da66d19-06c9-4f96-8e9e-6b758b09d0a5|db1bc3d4-8d0a-428d-ab85-527dd497dff0"
+  ],
+  "score": {
+   "connections": 112,
+   "routed": 112,
+   "unconnected": 0,
+   "percent": 100.0
+  },
+  "copper": {
+   "tracks": 264,
+   "track_mm": 1140.9,
+   "vias": 5
+  },
+  "class_width_issues": [],
+  "router": {
+   "input": "/home/claude/runs/rules/out/complex_hierarchy-rules.dsn",
+   "output": "/home/claude/runs/rules/out/complex_hierarchy-rules.ses",
+   "connections": 112,
+   "connections_routed": 112,
+   "nets_to_route": 50,
+   "nets_complete": 50,
+   "grid_um": 158.75,
+   "iterations": 7,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 1151501,
+   "searches": 403,
+   "stopped_early": false,
+   "seconds": 3.05835,
+   "unrouted_nets": [],
+   "unrouted_details": [],
+   "notes": [
+    "coarse-grid corridors: 153 of 154 searches found a path inside their corridor",
+    "pull-tight straightened 39 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "interf_u-rules",
+  "router_kind": "hyperroute",
+  "router_exit": 2,
+  "route_seconds": 75.909,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [
+   "track_width|054c922e-b12a-4249-9b40-76ed60e6daf2",
+   "track_width|0bf45089-b4e0-4d23-9be9-623705db89e0",
+   "track_width|0da52833-dd53-452d-bb1d-85aa6425b989",
+   "track_width|111abf79-86e5-431b-941a-672df53ea835",
+   "track_width|11eff062-05a1-446b-8050-92932b7fd5cd",
+   "track_width|1429d1b0-6947-48d5-a0a2-347125e66fa9",
+   "track_width|168d74e5-468e-4c4b-b6d6-fb02561f5570",
+   "track_width|1744fa3b-cfa8-40a8-9d2b-70f373ccc917",
+   "track_width|19bbcc87-cd57-4d5a-af2c-761740035c4c",
+   "track_width|1b01bc4e-4241-442b-ac11-626e1a1e0bb7",
+   "track_width|1b1b984e-649d-471f-b06d-36f1d5bb63f8",
+   "track_width|1c629583-4280-4926-beec-6a7bc61d55c6",
+   "track_width|1c978ed9-ebc9-45f9-b74b-f5e05c6c49de",
+   "track_width|1e0bbccf-c803-41da-8ac1-85d451ee7464",
+   "track_width|2197bdb8-b353-466b-a863-20a9427b6931",
+   "track_width|2da5eaa3-da2c-4825-b67c-d8d0288107aa",
+   "track_width|31274ece-fb9e-42d4-8e8a-3884abaa186d",
+   "track_width|34e301c4-a911-4f6f-a835-25d4f51a456a",
+   "track_width|38f1def4-7cd1-48d0-8967-4a6064193acb",
+   "track_width|415a92d1-0842-4283-8021-b9701e04df2f",
+   "track_width|43622793-b886-43a5-a98f-dcd3b61c7ddc",
+   "track_width|46275f8a-2e2a-4a44-af65-a8c74b738e42",
+   "track_width|4b9044c2-df3a-4f65-8412-af869fbf655b",
+   "track_width|4d4d3060-a82b-423f-a99d-2f07f4e3a88e",
+   "track_width|51601c57-a0e6-4d02-b147-56e98acfb076",
+   "track_width|5291b2ab-476a-4112-880f-7cdc1395a64a",
+   "track_width|54106922-eff1-4845-88a6-f42ae7bcf509",
+   "track_width|553cc677-6401-4953-9f79-6becd4e0747a",
+   "track_width|59b6f487-4ada-4d79-aca7-d5bad5a4d702",
+   "track_width|5a3ba031-9c4c-4286-bf32-21a073980083",
+   "track_width|5b508838-185b-4478-8ffe-707ddd47efa5",
+   "track_width|5b8164b3-1741-44e2-8934-953160aaa69a",
+   "track_width|6156c859-1d71-4a12-89f8-2ee715985c17",
+   "track_width|636b7c8c-cd53-4716-93ab-66b8a2b9b697",
+   "track_width|657e9317-09cf-45e9-a530-e98e8d08aced",
+   "track_width|66450dc7-e22d-48f8-bf79-5668e2470fd4",
+   "track_width|6741dd32-94fc-46c6-bf83-bc9477075d00",
+   "track_width|6aad0e22-a874-4b29-963e-a4282bef23de",
+   "track_width|6ab43260-5639-4950-93c9-1f4353f87cb6",
+   "track_width|6e60b5f9-44ca-4f8d-b9f7-507bae81c9a0",
+   "track_width|6e7afedd-40d0-44d2-a186-d7bafb9d2fb9",
+   "track_width|6ffcd040-e610-4178-ad7c-f5690a0b2baa",
+   "track_width|725e75a2-f015-4d43-b5c5-a6a3af35b1fc",
+   "track_width|781fc311-f475-4512-b87c-f0db20c7894f",
+   "track_width|7f88a7e5-ebc5-466e-b53f-7b10304e3ea8",
+   "track_width|829de3d0-be7a-46d9-861a-d86d7f08f466",
+   "track_width|89848265-e9b7-41da-bb82-3b1d90fdfa88",
+   "track_width|92209e84-1dbe-4fbf-a4b6-76cb8659b55c",
+   "track_width|929cd8c4-4d4c-4aba-acbd-76c01aeb373e",
+   "track_width|950d99c4-0b8b-473f-aa8a-cc19bf9e8adb",
+   "track_width|991f17db-b0d0-4293-85fb-2190249b28d7",
+   "track_width|9af43b33-4094-41e0-9320-e4045dce28fe",
+   "track_width|a11e9c72-5d2d-49ef-9fb4-236647d38ea4",
+   "track_width|a1f548f3-e030-4921-9df9-79f4f66a665a",
+   "track_width|a3e9545d-bf64-44b2-9885-542b1ae1ade4",
+   "track_width|a6a76de7-7f02-4900-8df6-40fc3c4ea286",
+   "track_width|a7dd82a6-2a72-401a-9d42-b751628674b0",
+   "track_width|aeb88d08-631f-4b7d-93d7-15a8a3abb6e1",
+   "track_width|b03e8be0-9bb0-4b54-a98d-b71a7296a550",
+   "track_width|b0825867-e556-4f17-adf8-3a4eb093ea88",
+   "track_width|b2b002d1-de77-469b-8c17-cecc305bd53a",
+   "track_width|b4dcafed-7c79-469b-8acf-6b6dea533f75",
+   "track_width|bb97313a-fe85-4d57-998a-11b33e64e93c",
+   "track_width|be0d92fd-99f9-4e3d-b45a-b515df614cde",
+   "track_width|c0bf2873-5c53-4d98-ab0b-c3ec3d4f73e7",
+   "track_width|c3c18eb7-e60f-48f4-9296-11aa204303e3",
+   "track_width|c6af8082-d0b4-4992-b65f-88b65537587e",
+   "track_width|ca67cbbd-43ce-4a2e-8d09-445892b0b7e3",
+   "track_width|d1e7bc69-6414-4155-b6b1-dd183a0545a7",
+   "track_width|d34da4b7-ae3e-4c55-a917-fe3f3e7db334",
+   "track_width|e181908b-3fc0-4807-8f73-cffd1879582b",
+   "track_width|e2b3a0f5-0237-4c2d-af7a-84d449843667",
+   "track_width|e39bdf07-29c3-4b0f-8fad-629f98b81503",
+   "track_width|e4bdf157-bb93-420c-bad0-198a6c2c5739",
+   "track_width|e769d096-66a0-499a-9d7e-c636841344c1",
+   "track_width|eea3b0f9-88cb-4eed-ab70-7f2a586aa9d1",
+   "track_width|f1367345-23d0-40f4-82dc-4ccd26d291ef",
+   "track_width|f5af545e-eade-4030-a679-c797a6b7f8d3",
+   "track_width|fd2b1780-b3ac-4e68-a3c2-9ea3ee901333",
+   "track_width|ff8aafec-3a4a-4765-bb3b-338b55b75d8a",
+   "track_width|17502529-d4be-4e33-bdc8-a3b80aa5e1e4",
+   "track_width|185fff25-c22f-4c00-8808-272d109b0054",
+   "track_width|29428699-b0f3-416b-ac59-0c6b4b629e2d",
+   "track_width|29436d6c-542b-47db-958a-345855d8be42",
+   "track_width|46b3abd5-b8e4-47d0-a662-767129eb69e7",
+   "track_width|4d1209a2-5c15-4192-b00f-051f1d5ab628",
+   "track_width|5070ae9e-6f56-4250-9272-96a748991302",
+   "track_width|51aa9051-8f3f-4973-8377-eea048a96d34",
+   "track_width|5b368139-d130-4de2-b7ec-55887f878fdc",
+   "track_width|680f4bff-70d6-42b3-8199-5bc301616ee4",
+   "track_width|72d25cb9-da56-49b5-ae2f-533f7c1d410d",
+   "track_width|7c8c6224-d2c2-4e8a-a864-24460b2e4a35",
+   "track_width|8cb3fb72-94f6-4bc8-acd7-78b123fae6e7",
+   "track_width|b69763cd-93eb-4cee-952c-50ac10e6f0f9",
+   "track_width|bb1ffb9b-a0dd-4433-adb8-febc013b8d0f",
+   "track_width|cf2065c4-40ed-447a-9d04-bb95ea469b6a",
+   "track_width|d76dddda-bb74-4f51-abeb-4829c37017e1",
+   "track_width|d7a19665-4853-4b45-9a22-8ef670969b89",
+   "track_width|e2184bd0-58e2-4342-a482-ecaad9be5a83",
+   "track_width|f5764bca-3c2d-4fa2-ae63-e029520fb792",
+   "track_width|f8ef93b1-8918-49b8-9c5c-cdbef47f6a58"
+  ],
+  "score": {
+   "connections": 200,
+   "routed": 184,
+   "unconnected": 16,
+   "percent": 92.0
+  },
+  "copper": {
+   "tracks": 912,
+   "track_mm": 4402.4,
+   "vias": 75
+  },
+  "class_width_issues": [],
+  "router": {
+   "input": "/home/claude/runs/rules/out/interf_u-rules.dsn",
+   "output": "/home/claude/runs/rules/out/interf_u-rules.ses",
+   "connections": 200,
+   "connections_routed": 184,
+   "nets_to_route": 110,
+   "nets_complete": 102,
+   "grid_um": 158.75,
+   "iterations": 16,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 60242337,
+   "searches": 3449,
+   "stopped_early": false,
+   "seconds": 75.897,
+   "unrouted_nets": [
+    "/MA0",
+    "/MA16",
+    "/PC-A0",
+    "/PC-A2",
+    "/PC-A4",
+    "/PC-A5",
+    "/PC-A8",
+    "VCC"
+   ],
+   "unrouted_details": [
+    {
+     "net": "/MA0",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-A11"
+     ]
+    },
+    {
+     "net": "/MA16",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-C8"
+     ]
+    },
+    {
+     "net": "/PC-A0",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-M6"
+     ]
+    },
+    {
+     "net": "/PC-A2",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-M5"
+     ]
+    },
+    {
+     "net": "/PC-A4",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: BUS1-58"
+     ]
+    },
+    {
+     "net": "/PC-A5",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: U9-J2"
+     ]
+    },
+    {
+     "net": "/PC-A8",
+     "missing": 1,
+     "reasons": [
+      "no room left by other nets' routing: BUS1-54"
+     ]
+    },
+    {
+     "net": "VCC",
+     "missing": 9,
+     "reasons": [
+      "boxed in: no path even ignoring other nets' routing: U9-B11 U9-B12 U9-C3 U9-C11 U9-D11 U9-G12 U9-L3 U9-L10 U9-M7"
+     ]
+    }
+   ],
+   "notes": [
+    "negotiation stopped after 16 passes without progress",
+    "6 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+    "clean-up rerouted 20 nets, removing 16 vias",
+    "coarse-grid corridors: 1137 of 1406 searches found a path inside their corridor",
+    "27 conflicting nets were rerouted without sharing after negotiation (7 kept their clean connections)",
+    "pull-tight straightened 144 wires"
+   ]
+  },
+  "label": "hyperroute"
+ },
+ {
+  "board": "pic_programmer-rules",
+  "router_kind": "hyperroute",
+  "router_exit": 0,
+  "route_seconds": 6.322,
+  "timed_out": false,
+  "pour_nets": [],
+  "new_violations": [],
+  "score": {
+   "connections": 125,
+   "routed": 125,
+   "unconnected": 0,
+   "percent": 100.0
+  },
+  "copper": {
+   "tracks": 326,
+   "track_mm": 1733.6,
+   "vias": 13
+  },
+  "class_width_issues": [],
+  "router": {
+   "input": "/home/claude/runs/rules/out/pic_programmer-rules.dsn",
+   "output": "/home/claude/runs/rules/out/pic_programmer-rules.ses",
+   "connections": 125,
+   "connections_routed": 125,
+   "nets_to_route": 34,
+   "nets_complete": 34,
+   "grid_um": 158.75,
+   "iterations": 17,
+   "nets_dropped_by_verifier": 0,
+   "nets_skipped": 0,
+   "expansions": 5293012,
+   "searches": 876,
+   "stopped_early": false,
+   "seconds": 6.31064,
+   "unrouted_nets": [],
+   "unrouted_details": [],
+   "notes": [
+    "negotiation stopped after 17 passes without progress",
+    "clean-up rerouted 5 nets, removing 3 vias",
+    "coarse-grid corridors: 454 of 456 searches found a path inside their corridor",
+    "1 conflicting nets were rerouted without sharing after negotiation (1 kept their clean connections)",
+    "pull-tight straightened 46 wires"
+   ]
+  },
+  "label": "hyperroute"
+ }
+]

@@ -54,6 +54,13 @@ def summary(report):
     if notes:
         lines.append("")
         lines.extend(notes)
+    rule_notes = report.get("rule_notes", [])
+    if rule_notes:
+        lines.append("")
+        lines.append("Custom rules the router could not apply (run DRC to check them):")
+        lines.extend("  " + n for n in rule_notes[:10])
+        if len(rule_notes) > 10:
+            lines.append("  ... and %d more" % (len(rule_notes) - 10))
     return "\n".join(lines)
 
 
