@@ -9,7 +9,7 @@ import shutil
 import sys
 import tempfile
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.realpath(__file__))  # realpath: works when the plugin folder is a symlink
 for _cand in (HERE, os.path.join(HERE, "..", "..", "tools")):
     if os.path.exists(os.path.join(_cand, "kicad_roundtrip.py")):
         sys.path.insert(0, os.path.abspath(_cand))

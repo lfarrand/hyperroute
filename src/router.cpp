@@ -202,6 +202,10 @@ private:
 
     std::vector<int32_t> static_;    // per node: kFree, kBlocked or owning net
     std::vector<uint8_t> near_;      // per node: within a grid margin of some static obstacle
+    // Per node: close enough to a static obstacle that a wider-class track (one with a padded
+    // disk) is checked exactly there instead of with its disk; empty if every net is default.
+    std::vector<uint8_t> near_wide_;
+    double e_max_ = 0;               // largest class excess (width/2 + clearance over default)
     std::vector<uint8_t> wire_block_;  // per node: inside a wire keepout (tracks only)
     // Coarse grid for corridor searches: cf_ x cf_ fine cells per coarse cell (0 = off), and
     // per layer and coarse cell the number of statically free fine cells.
@@ -507,32 +511,43 @@ private:
     // Cells closer than r to the shape are owned/blocked; cells closer than r + m are "near"
     // (segments leaving them may clip the obstacle, so edges there are checked exactly).
     void stamp_static_shape(const Shape& s, int layer, double r, int net) {
-        Box bb = s.bbox().inflated(r + m_);
+        const double band = wide_band(r);
+        Box bb = s.bbox().inflated(band);
         int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
         int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
         for (int y = y0; y <= y1; ++y)
             for (int x = x0; x <= x1; ++x) {
                 double d = dist_point_shape(center(x, y), s);
-                if (d >= r + m_) continue;
+                if (d >= band) continue;
                 for (int l = (layer < 0 ? 0 : layer); l < (layer < 0 ? nl_ : layer + 1); ++l) {
                     std::size_t i = idx(l, x, y);
+                    if (!near_wide_.empty()) near_wide_[i] = 1;
+                    if (d >= r + m_) continue;
                     near_[i] = 1;
                     if (d < r) mark(i, net);
                 }
             }
     }
 
+    // Distance from an obstacle within which wider-class tracks are checked exactly: beyond
+    // it, every cell of their padded disk (radius e + 2m) is at least r from the obstacle,
+    // so the disk check can't reject what the exact check would accept.
+    double wide_band(double r) const { return near_wide_.empty() ? r + m_ : std::max(r + m_, r + e_max_ + 2 * m_ + 1e-6); }
+
     // Track-only blocking (wire keepouts): through vias may still pass these cells.
     void stamp_wire_block(const Shape& s, int layer, double r) {
-        Box bb = s.bbox().inflated(r + m_);
+        const double band = wide_band(r);
+        Box bb = s.bbox().inflated(band);
         int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
         int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
         for (int y = y0; y <= y1; ++y)
             for (int x = x0; x <= x1; ++x) {
                 double d = dist_point_shape(center(x, y), s);
-                if (d >= r + m_) continue;
+                if (d >= band) continue;
                 for (int l = (layer < 0 ? 0 : layer); l < (layer < 0 ? nl_ : layer + 1); ++l) {
                     std::size_t i = idx(l, x, y);
+                    if (!near_wide_.empty()) near_wide_[i] = 1;
+                    if (d >= r + m_) continue;
                     near_[i] = 1;
                     if (d < r) wire_block_[i] = 1;
                 }
@@ -602,6 +617,14 @@ private:
         std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
         static_.assign(layer_cells * nl_, kFree);
         near_.assign(layer_cells * nl_, 0);
+        e_max_ = 0;
+        for (const auto& p : plans_)
+            if (p.routable) {
+                e_max_ = std::max(e_max_, (p.w - w_def_) / 2 + (p.c - c_def_));
+                if (p.has_neck) e_max_ = std::max(e_max_, p.c - c_def_);
+            }
+        if (e_max_ > 1e-9) near_wide_.assign(layer_cells * nl_, 0);
+        else near_wide_.clear();
         wire_block_.assign(layer_cells * nl_, 0);
         edge_slot_.assign(layer_cells * nl_, -1);
         edge_val_.reset();
@@ -1023,7 +1046,11 @@ private:
                 const bool one = narrow_nb ? (p.neck_disk.size() == 1) : single;
                 // Narrow segments next to obstacles are checked exactly (net width + clearance):
                 // the conservative disk is too coarse at fine pitch, where neck-down is needed.
-                const bool exact_narrow = narrow_seg && !one && (near_n || near_[nb]);
+                // Tracks with a padded disk (wider class, or narrow with a higher clearance) are
+                // checked exactly near obstacles: the padded disk is too coarse to pass between
+                // pins it really fits between (e.g. a 0.5 mm power track through a 0.1" PGA).
+                const bool exact_narrow = !one && (near_wide_.empty() ? (narrow_seg && (near_n || near_[nb]))
+                                                                      : (near_wide_[n] || near_wide_[nb]));
                 if (!term_nb && !exact_narrow) {
                     if (one) {
                         int32_t s = static_[nb];

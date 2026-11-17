@@ -809,3 +809,31 @@ TEST_CASE("router: progress is reported and cancel stops early", "[router]") {
     CHECK_FALSE(rc.nets[0].complete());
     CHECK(verify_routes(b, rc, opts()).empty());
 }
+
+TEST_CASE("router: a wider class passes between 0.1-inch pins where it exactly fits", "[router]") {
+    // A column of 1.4 mm pins at 2.54 mm pitch (other nets) blocks the board apart from the
+    // gaps between pins. A 0.5 mm track at 0.254 mm clearance needs 1.028 mm of the 1.14 mm
+    // gap: it fits exactly, though not with the padded disk the grid uses for wider classes.
+    BoardSpec s;
+    s.width = 400;
+    s.clearance = 254;
+    s.extra_library =
+        "    (image P14 (pin Round[A]Pad_1400_um 1 0 0))\n"
+        "    (padstack Round[A]Pad_1400_um (shape (circle F.Cu 1400)) (shape (circle B.Cu 1400)) (attach off))\n";
+    for (int k = 0; k < 4; ++k) s.comps.push_back({"P14", "W" + std::to_string(k), 10000, 1270.0 + 2540 * k});
+    s.comps.push_back({"TP1", "A", 4000, 5080});
+    s.comps.push_back({"TP1", "B", 16000, 5080});
+    s.comps.push_back({"TP1", "C", 3000, 1500});
+    s.comps.push_back({"TP1", "D", 6000, 1500});
+    // SIG keeps the 0.4 mm default class routable, so PWR is the wider class.
+    s.nets = {{"PWR", {"A-1", "B-1"}}, {"SIG", {"C-1", "D-1"}}};
+    for (int k = 0; k < 4; ++k) s.nets.push_back({"W" + std::to_string(k), {"W" + std::to_string(k) + "-1"}});
+    s.classes = "    (class power PWR (rule (width 500) (clearance 254)))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.neckdown_um = 0;  // full width all the way: no narrowing allowed
+    RouteResult r = route_board(b, o);
+    REQUIRE(r.nets[0].complete());
+    for (const auto& w : r.nets[0].wires) CHECK(w.width == Catch::Approx(500));
+    CHECK(verify_routes(b, r, opts()).empty());
+}

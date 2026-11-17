@@ -59,7 +59,13 @@ neighbours plus a through via to any other layer.
   checking every net's vertices against every other net's stamps is complete. A second count
   with a grid margin gives a one-sided test that is safe on its own; it is used when routing
   without sharing.
-- Nets in wider or higher-clearance classes check a disk of cells instead of a single cell.
+- Nets in wider or higher-clearance classes check a disk of cells instead of a single cell. The
+  disk is padded by 2m to stay safe between cell centres, which is too coarse in tight spots:
+  a 0.5 mm power track couldn't pass between 0.1" PGA pins it really fits between. So near
+  static obstacles (within the class excess plus 2m), their moves are checked exactly against
+  the obstacles instead; further out the padded disk can't reject anything the exact check
+  would accept. interf_u went from 167 to 191 of 200, and its PGA's inner GND and VCC pins are
+  now reached.
 - Vias also respect hole clearance, hole-to-hole spacing between the same net's vias, and a
   ban on drilling through multi-layer pads. Existing vias from the DSN keep their drill (parsed
   from the padstack name), so hole rules apply against them too.
