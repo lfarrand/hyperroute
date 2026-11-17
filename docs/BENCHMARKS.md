@@ -48,21 +48,23 @@ project's `.kicad_pro`/`.kicad_dru` rules.
 Same machine and settings as the comparison below, hyperroute only (the other routers were not
 re-run). KiCad's count, 0 new DRC violations on all 8 boards:
 
-| board | baseline `f1b6c1a` | PR #7 `16db6d0` | time (s) |
+| board | baseline `f1b6c1a` | PR #7 `4130942` | time (s) |
 |---|---|---|---|
-| interf_u | 188/200 | 193/200 | 20.4 → 26.2 |
-| StickHub | 215/226 | 224/226 | 6.7 → 8.6 |
-| coldfire | 511/534 | 514/534 | 142.8 → 298.6 |
-| video | 1351/1458 | 1348/1458 | 1024.9 → 865.1 |
-| total | 2682/2875 (93.3%) | 2696/2875 (93.8%) | 1202.8 → 1208.3 |
+| interf_u | 188/200 | 193/200 | 20.4 → 27.9 |
+| StickHub | 215/226 | 224/226 | 6.7 → 8.2 |
+| coldfire | 511/534 | 514/534 | 142.8 → 281.4 |
+| video | 1351/1458 | 1343/1458 | 1024.9 → 852.1 |
+| total | 2682/2875 (93.3%) | 2691/2875 (93.6%) | 1202.8 → 1178.3 |
 
 - **StickHub is now routed cleanly to 224/226.** Freerouting (217) and fastroute (225) leave
   over 100 `track_width` violations there.
 - **interf_u still misses 7** where Freerouting and fastroute route all 200 cleanly.
   `--explain-unrouted` shows each needs 2 to 7 nets moved around the PGA (U9) or the bus
   connector at once.
-- **coldfire got 2.1x slower** for 3 more connections: repair runs to its work budget there.
+- **coldfire got 2x slower** for 3 more connections: repair runs to its work budget there.
   Item 4 of the plan (endgame and repair in parallel) is the fix.
+- **video routes 8 fewer** (1343, 170 s faster). Repair gains nothing there within its budget;
+  the loss comes from negotiation settling differently with the smaller routed margin.
 
 ## Comparison with other autorouters: 2026-11-17, KiCad 10.0.8, 2-core x86-64 VM
 

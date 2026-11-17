@@ -42,7 +42,8 @@
    it found two things: a legal 84 mm detour the no-sharing second chance couldn't see (now a
    penalised whole-board pass), and our 10 µm margin between our own tracks, which Freerouting's
    clean route undercuts 142 times (now `--routed-margin-um`, 1 µm). Rip-up repair moves the nets
-   in the way. interf_u 188 → 193 and StickHub 215 → 224 (of 226), still DRC-clean.
+   in the way. interf_u 188 → 193 and StickHub 215 → 224 (of 226), still DRC-clean; video
+   1351 → 1343 and coldfire 2x slower are the costs.
    **Not reached:** interf_u 200/200. The 7 left are on the PGA (U9) and the bus connector;
    each needs 2-7 nets moved at once, and deeper repair (depth 3, 6 blockers) found nothing.
    That points at negotiation quality around the PGA rather than the endgame.

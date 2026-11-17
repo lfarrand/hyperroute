@@ -15,7 +15,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | PR #2 | 2026-11-17 | aa521e6 | 20/20 | 112/112 | 125/125 | 160/200 | 209/226 | 179/200 | 498/534 | 1010/1458 | 2313/2875 | 1113.8 |
 | PR #3 | 2026-11-17 | d65b6eb | 20/20 | 112/112 | 125/125 | 160/200 | 215/226 | 188/200 | 511/534 | 1327/1458 | 2658/2875 | 778.9 |
 | Baseline vs other routers | 2026-11-17 | f1b6c1a | 20/20 | 112/112 | 125/125 | 160/200 | 215/226 | 188/200 | 511/534 | 1351/1458 | 2682/2875 | 1202.8 |
-| PR #7 | 2026-11-17 | 16db6d0 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 193/200 | 514/534 | 1348/1458 | 2696/2875 | 1208.3 |
+| PR #7 | 2026-11-17 | 4130942 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 193/200 | 514/534 | 1343/1458 | 2691/2875 | 1178.3 |
 
 ### Router time per board (s)
 
@@ -25,7 +25,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | PR #2 | 0.0 | 1.3 | 2.9 | 2.5 | 10.6 | 38.1 | 456.9 | 601.4 |
 | PR #3 | 0.0 | 1.1 | 4.0 | 3.0 | 6.8 | 19.9 | 139.1 | 605.0 |
 | Baseline vs other routers | 0.1 | 1.2 | 4.0 | 2.8 | 6.7 | 20.4 | 142.8 | 1024.9 |
-| PR #7 | 0.0 | 1.4 | 5.1 | 3.2 | 8.6 | 26.2 | 298.6 | 865.1 |
+| PR #7 | 0.0 | 1.3 | 4.4 | 3.0 | 8.2 | 27.9 | 281.4 | 852.1 |
 
 ## Latest comparison with other routers: Baseline vs other routers (2026-11-17)
 
@@ -51,23 +51,23 @@ Router time per board (s):
 
 ## Results by version (newest first)
 
-### PR #7: 2026-11-17, `16db6d0`
+### PR #7: 2026-11-17, `4130942`
 
-Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: hyperroute with all threads and no time limit; 1200 s wall-clock cap; pours stripped. Failure diagnostics (--explain-unrouted), the routed margin (1 um between own copper, 10 um against everything else) and rip-up repair. hyperroute only: the other routers were not re-run for this record (Freerouting 2.5.0 on interf_u alone, same day and machine: 200/200, 0 new DRC, 131 s). coldfire is 2.1x slower than the baseline (repair at its work budget); video is faster.
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: hyperroute with all threads and no time limit; 1200 s wall-clock cap; pours stripped. Failure diagnostics (--explain-unrouted), the routed margin (1 um between own copper, 10 um against everything else) and rip-up repair with a work budget. hyperroute only: the other routers were not re-run for this record (Freerouting 2.5.0 on interf_u alone, same day and machine: 200/200, 0 new DRC, 131 s). coldfire is 2x slower than the baseline (repair at its work budget); video is faster but routes 8 fewer.
 
 **hyperroute** (change against Baseline vs other routers)
 
 | board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
 |---|---|---|---|---|---|---|---|---|
 | ecc83-pp | 20/20 | 100.0 | = | 0.0 | -0.0 | 0 | 206.0 | 0 |
-| complex_hierarchy | 112/112 | 100.0 | = | 1.4 | +0.2 | 3 | 1142.8 | 0 |
-| pic_programmer | 125/125 | 100.0 | = | 5.1 | +1.1 | 9 | 1698.6 | 0 |
-| multichannel | 160/200 | 80.0 | = | 3.2 | +0.4 | 37 | 1612.0 | 0 |
-| StickHub | 224/226 | 99.1 | +9 | 8.6 | +1.9 | 65 | 472.2 | 0 |
-| interf_u | 193/200 | 96.5 | +5 | 26.2 | +5.9 | 59 | 4163.5 | 0 |
-| coldfire | 514/534 | 96.3 | +3 | 298.6 | +155.9 | 273 | 6854.3 | 0 |
-| video | 1348/1458 | 92.5 | -3 | 865.1 | -159.8 | 717 | 27120.6 | 0 |
-| **total** | **2696/2875** | 93.8 | | 1208.3 | | | | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 1.3 | +0.1 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 4.4 | +0.4 | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 | = | 3.0 | +0.1 | 37 | 1612.0 | 0 |
+| StickHub | 224/226 | 99.1 | +9 | 8.2 | +1.6 | 65 | 472.2 | 0 |
+| interf_u | 193/200 | 96.5 | +5 | 27.9 | +7.6 | 59 | 4163.5 | 0 |
+| coldfire | 514/534 | 96.3 | +3 | 281.4 | +138.6 | 273 | 6854.3 | 0 |
+| video | 1343/1458 | 92.1 | -8 | 852.1 | -172.8 | 705 | 26695.9 | 0 |
+| **total** | **2691/2875** | 93.6 | | 1178.3 | | | | 0 |
 
 ### Baseline vs other routers: 2026-11-17, `f1b6c1a`
 
