@@ -309,6 +309,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         for (std::size_t i = 0; i < board.nets.size(); ++i)
             if (res.nets[i].connections > 0 && !res.nets[i].complete()) err << " " << board.nets[i].name;
         err << "\n";
+        if (opt.verbose)
+            for (std::size_t i = 0; i < board.nets.size(); ++i)
+                for (const auto& why : res.nets[i].issues) err << "  " << board.nets[i].name << ": " << why << "\n";
     }
 
     if (!report.empty()) {
@@ -330,7 +333,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 r << (first ? "" : ", ") << json_str(board.nets[i].name);
                 first = false;
             }
-        r << "],\n  \"notes\": [";
+        r << "],\n  \"unrouted_details\": [";
+        first = true;
+        for (std::size_t i = 0; i < board.nets.size(); ++i) {
+            const NetRoute& n = res.nets[i];
+            if (n.connections == 0 || n.complete()) continue;
+            r << (first ? "\n    " : ",\n    ") << "{\"net\": " << json_str(board.nets[i].name)
+              << ", \"missing\": " << n.connections - n.connections_routed << ", \"reasons\": [";
+            for (std::size_t k = 0; k < n.issues.size(); ++k) r << (k ? ", " : "") << json_str(n.issues[k]);
+            r << "]}";
+            first = false;
+        }
+        r << (first ? "" : "\n  ") << "],\n  \"notes\": [";
         for (std::size_t i = 0; i < res.notes.size(); ++i) r << (i ? ", " : "") << json_str(res.notes[i]);
         r << "]\n}\n";
     }

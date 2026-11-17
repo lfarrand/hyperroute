@@ -68,6 +68,7 @@ struct NetRoute {
     std::vector<RoutedVia> vias;
     int connections = 0;          // pin-to-tree connections required
     int connections_routed = 0;
+    std::vector<std::string> issues;  // why the net is incomplete, one line per reason (pads listed)
     bool complete() const { return connections_routed == connections; }
 };
 

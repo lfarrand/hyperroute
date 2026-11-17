@@ -168,6 +168,7 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     CHECK(ses.head() == "session");
     std::string report = read_file(rep);
     CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 1"));
+    CHECK_THAT(report, ContainsSubstring("\"unrouted_details\": []"));
     CHECK_THAT(report, ContainsSubstring("\"unrouted_nets\": []"));
     // skipping the only net leaves nothing to route
     Run sk = cli({"--input", dsn, "--output", out, "--skip-net", "A", "--report", rep});
@@ -183,10 +184,13 @@ TEST_CASE("cli: partial results exit with code 2 and list unrouted nets", "[cli]
     s.extra_structure = "    (keepout \"\" (circle signal 2400 17000 5000))\n";
     std::string dsn = d.file("p.dsn", krtest::make_dsn(s));
     std::string rep = d.at("p.json");
-    Run r = cli({"--input", dsn, "--output", d.at("p.ses"), "--report", rep, "--edge-clearance-um", "300"});
+    Run r = cli({"--input", dsn, "--output", d.at("p.ses"), "--report", rep, "--edge-clearance-um", "300", "-v"});
     CHECK(r.code == kExitPartial);
     CHECK_THAT(r.err, ContainsSubstring("unrouted nets:"));
-    CHECK_THAT(read_file(rep), ContainsSubstring("\"N\\\\x\""));
+    CHECK_THAT(r.err, ContainsSubstring("  N\\x: no legal grid terminal"));  // -v lists the reasons
+    std::string report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"N\\\\x\""));
+    CHECK_THAT(report, ContainsSubstring("\"unrouted_details\": [\n    {\"net\": \"N\\\\x\", \"missing\": 1, \"reasons\": [\"no legal grid terminal"));
     CHECK(fs::exists(d.at("p.ses")));
 }
 

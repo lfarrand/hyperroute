@@ -268,6 +268,25 @@ TEST_CASE("router: unreachable pads are reported, not routed", "[router]") {
     CHECK(r.nets[0].connections_routed == 1);
     CHECK(r.nets[1].connections_routed == 0);
     CHECK(verify_routes(b, r, opts()).empty());
+    // Each incomplete net says why, pad by pad.
+    auto has_issue = [](const NetRoute& n, const std::string& text) {
+        return std::any_of(n.issues.begin(), n.issues.end(), [&](const std::string& i) { return i.find(text) != std::string::npos; });
+    };
+    CHECK(has_issue(r.nets[0], "outside the board outline: OFF-1"));
+    CHECK(r.nets[1].issues.size() == 1);
+    CHECK(has_issue(r.nets[1], "R2-2"));
+    CHECK(r.nets[1].issues[0].find("R1-1") == std::string::npos);  // R1-1 has a terminal; only R2-2 is the problem
+}
+
+TEST_CASE("router: a time limit is given as the reason", "[router]") {
+    Board b = read_dsn(make_dsn(two_resistors()));
+    RouterOptions o = opts();
+    o.time_limit_s = 1e-9;  // expired before anything routes
+    RouteResult r = route_board(b, o);
+    REQUIRE_FALSE(r.nets[0].complete());
+    REQUIRE_FALSE(r.nets[0].issues.empty());
+    CHECK(r.nets[0].issues[0].find("time limit reached") != std::string::npos);
+    CHECK(r.nets[1].issues.empty());  // a one-pad net has nothing to route
 }
 
 TEST_CASE("router: options are honoured", "[router]") {
@@ -730,4 +749,6 @@ TEST_CASE("router: plane fan-out respects distance, single pads and the pour lay
     CHECK(near.nets[gnd].connections == 1);
     CHECK(near.nets[gnd].connections_routed == 0);
     CHECK(near.nets[gnd].vias.empty());
+    REQUIRE(near.nets[gnd].issues.size() == 1);
+    CHECK(near.nets[gnd].issues[0] == "no legal via site in the pour within --plane-fanout-um: U1-1");
 }

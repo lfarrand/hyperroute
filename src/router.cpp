@@ -106,6 +106,9 @@ struct NetState {
     int connections = 0;
     int routed = 0;
     bool dropped = false;
+    // How the endgame left the net: 0 untouched or rerouted, 1 kept only its clean
+    // connections, 2 removed because every reroute clashed.
+    uint8_t fate = 0;
     std::vector<int> junctions;  // nodes that must stay as wire vertices
     // Per pad: a sharing-allowed search already failed, so the pad is boxed in by
     // static obstacles; don't burn a full-grid search on it again every pass.
@@ -164,6 +167,7 @@ public:
             res.nets[worst].wires.clear();
             res.nets[worst].vias.clear();
             res.nets[worst].connections_routed = 0;
+            res.nets[worst].issues = {"removed by the exact clearance verifier (" + why + ")"};
             res.nets_dropped_by_verifier++;
         }
         res.nets_complete = 0;
@@ -1907,6 +1911,7 @@ private:
             // 3. Keep just the clean connections; their other pads stay unrouted.
             if (has_seed && attempt([&] { seed_state(worst, saved, seed, seed_pads); })) {
                 ++trimmed;
+                states_[worst].fate = 1;
                 continue;
             }
             // 4. Remove the net.
@@ -1915,6 +1920,7 @@ private:
             states_[worst].conns.clear();
             states_[worst].junctions.clear();
             states_[worst].routed = 0;
+            states_[worst].fate = 2;
         }
         // Second chance for incomplete nets now that the board has settled: first extend the
         // net's existing tree, then try routing it afresh.
@@ -2109,6 +2115,7 @@ private:
             const NetState& st = states_[ni];
             out.connections = p.fanout ? p.fanout_count : static_cast<int>(b_.nets[ni].pads.size()) - 1;
             out.connections_routed = st.routed;
+            if (st.routed < out.connections) out.issues = unrouted_reasons(static_cast<int>(ni));
             res.connections += out.connections;
             std::set<int> keep(st.junctions.begin(), st.junctions.end());
             for (const auto& c : st.conns) {
@@ -2131,6 +2138,66 @@ private:
                 flush();
             }
         }
+    }
+
+    // Why a net is incomplete, pad by pad, grouped into one line per reason.
+    std::vector<std::string> unrouted_reasons(int net) const {
+        const NetPlan& p = plans_[net];
+        const NetState& st = states_[net];
+        const Net& bn = b_.nets[net];
+        const std::size_t np = p.terms.size();
+        // Pads joined: for a tree, the largest group its connections join; for fan-out, the
+        // pads a stub starts from.
+        std::vector<uint8_t> joined(np, 0);
+        if (p.fanout) {
+            for (std::size_t k = 0; k < np; ++k) {
+                if (!p.fanout_pad[k]) {
+                    joined[k] = 1;
+                    continue;
+                }
+                for (const auto& c : st.conns)
+                    if (std::find(p.terms[k].begin(), p.terms[k].end(), c.nodes.front()) != p.terms[k].end()) joined[k] = 1;
+            }
+        } else {
+            std::vector<Conn> seed;
+            if (!clean_seed(net, seed, joined, /*need_conflict=*/false)) {
+                // No tree: the pad routing starts from (the first with terminals) is its root.
+                joined.assign(np, 0);
+                for (std::size_t k = 0; k < np; ++k)
+                    if (!p.terms[k].empty()) {
+                        joined[k] = 1;
+                        break;
+                    }
+            }
+        }
+        const bool timed_out = has_deadline_ && std::chrono::steady_clock::now() > deadline_;
+        std::vector<std::pair<std::string, std::string>> by_reason;  // reason, pads
+        for (std::size_t k = 0; k < np; ++k) {
+            if (joined[k]) continue;
+            const Pad& pad = b_.pads[bn.pads[k]];
+            std::string why;
+            if (p.terms[k].empty())
+                why = (!b_.boundaries.empty() && !b_.inside_outline(pad.pos)) ? "outside the board outline"
+                                                                               : "no legal grid terminal (try a finer --grid-um)";
+            else if (k < st.unreachable.size() && st.unreachable[k])
+                why = p.fanout ? "no legal via site in the pour within --plane-fanout-um"
+                               : "boxed in: no path even ignoring other nets' routing";
+            else if (st.fate == 2)
+                why = "net removed in the endgame: every reroute clashed with other nets";
+            else if (st.fate == 1)
+                why = "connection dropped in the endgame: it conflicted with other nets";
+            else if (timed_out)
+                why = "time limit reached";
+            else
+                why = "no room left by other nets' routing";
+            std::string name = pad.ref + "-" + pad.pin;
+            auto it = std::find_if(by_reason.begin(), by_reason.end(), [&](const auto& e) { return e.first == why; });
+            if (it == by_reason.end()) by_reason.push_back({why, name});
+            else it->second += " " + name;
+        }
+        std::vector<std::string> out;
+        for (const auto& [why, pads] : by_reason) out.push_back(why + ": " + pads);
+        return out;
     }
 
     // Split a same-layer run into wires of constant width: a segment is narrow when either
