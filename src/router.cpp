@@ -993,6 +993,19 @@ private:
                     if (bn.pads[k] == pin.pi) e.k = static_cast<int>(k);
                 std::vector<double> widths{np.w};
                 if (opt_.neckdown_um > 0 && np.w > w_def_ + 1e-9 && bn.min_width <= w_def_ + 1e-9) widths.push_back(w_def_);
+                // A narrow stub is a neck-down, so it must stay inside the same zone the router
+                // allows one in (mark_neck_zone): the pad's copper on this layer, grown by
+                // neckdown_um. The stub is straight segments, so its corners inside means all of it.
+                Box neck_box;
+                for (const auto& c : pad.copper)
+                    if (c.layer == -1 || c.layer == pin.layer) neck_box.add(c.shape.bbox());
+                if (!neck_box.empty()) neck_box = neck_box.inflated(opt_.neckdown_um);
+                auto in_neck_zone = [&](const Escape& c) {
+                    if (neck_box.empty()) return false;
+                    for (const auto& q : c.pts)
+                        if (q.x < neck_box.x0 || q.x > neck_box.x1 || q.y < neck_box.y0 || q.y > neck_box.y1) return false;
+                    return true;
+                };
                 auto stub_clear = [&](const Escape& c) {
                     for (std::size_t j = 0; j + 1 < c.pts.size(); ++j)
                         if (!checker.clear(net, c.layer, false, Shape::capsule(c.pts[j], c.pts[j + 1], c.width / 2), 0)) return false;
@@ -1025,6 +1038,7 @@ private:
                                 e.pts.push_back(e.to);
                                 for (double w : widths) {
                                     e.width = w;
+                                    if (w < np.w - 1e-9 && !in_neck_zone(e)) continue;
                                     if (stub_clear(e) && checker.clear(net, -1, true, Shape::circle(e.to, e.dia / 2), e.drill)) {
                                         pend.options.push_back(e);
                                         break;

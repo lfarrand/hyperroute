@@ -1538,6 +1538,55 @@ TEST_CASE("router: escape stubs keep the net's width when neck-down is off", "[r
     CHECK(verify_routes(b, r, on).empty());
 }
 
+TEST_CASE("router: a narrow escape stub stays inside the neck-down zone", "[router][escape]") {
+    // N1 at 600 um can't leave its 0.3 mm pad between 0.2 mm gaps at full width, so any escape
+    // it gets is a neck-down. A neck-down is only allowed within neckdown_um of the pad.
+    BoardSpec s = quad_part(15000, 15000);
+    s.classes = "    (class wide N1 (rule (width 600) (clearance 200)))\n";
+    Board b = read_dsn(make_dsn(s));
+    const int n1 = b.net_index("N1");
+    const Pad* u1 = nullptr;
+    for (const auto& p : b.pads)
+        if (p.ref == "U1" && p.pin == "1") u1 = &p;
+    REQUIRE(u1 != nullptr);
+    Box pad_box;
+    for (const auto& c : u1->copper) pad_box.add(c.shape.bbox());
+    // A narrow wire of N1 that ends at one of its vias near U1-1: an escape stub.
+    auto narrow_stubs = [&](const RouteResult& r, double zone_um, int& outside) {
+        int n = 0;
+        outside = 0;
+        const Box zone = pad_box.inflated(zone_um + 1e-6);
+        for (const auto& w : r.nets[n1].wires) {
+            if (w.width >= 600 - 1e-9 || w.pts.size() < 2) continue;
+            bool to_via = false;
+            for (const auto& v : r.nets[n1].vias) to_via |= norm(w.pts.back() - v.pos) < 1e-6 || norm(w.pts.front() - v.pos) < 1e-6;
+            if (!to_via || norm(w.pts.front() - u1->pos) > 3000) continue;
+            ++n;
+            for (const auto& q : w.pts)
+                if (q.x < zone.x0 || q.x > zone.x1 || q.y < zone.y0 || q.y > zone.y1) ++outside;
+        }
+        return n;
+    };
+    RouterOptions on = opts();
+    on.escape_planner = true;
+    SECTION("a 1 um zone: no narrow stub reaches past it") {
+        on.neckdown_um = 1;
+        RouteResult r = route_board(b, on);
+        int outside = 0;
+        narrow_stubs(r, on.neckdown_um, outside);
+        CHECK(outside == 0);
+        CHECK(verify_routes(b, r, on).empty());
+    }
+    SECTION("a zone wide enough for the stub: the narrow escape is placed") {
+        on.neckdown_um = 3000;
+        RouteResult r = route_board(b, on);
+        int outside = 0;
+        CHECK(narrow_stubs(r, on.neckdown_um, outside) == 1);
+        CHECK(outside == 0);
+        CHECK(verify_routes(b, r, on).empty());
+    }
+}
+
 TEST_CASE("router: an escape on a concave pad starts on its copper", "[router][escape]") {
     // U1-1 becomes a U opening away from the body: its origin and its box centre both fall in
     // the gap between the arms, so the stub has to start on an arm.
