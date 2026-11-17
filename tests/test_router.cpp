@@ -1196,3 +1196,39 @@ TEST_CASE("the routed margin covers the session's coordinate rounding", "[verify
     o.clearance_margin_um = 3;  // capped at the full margin
     CHECK(tracks(3.1));
 }
+
+TEST_CASE("router: explain-unrouted attributes a vertex to every net its disk touches", "[router][explain]") {
+    // One layer: a wide net W must cross a channel walled by two thin nets A and B. Its wide
+    // conflict disk spans several cells per vertex; a net blocks a vertex when removing it
+    // lowers the count of any of those cells, not only the maximum, so every conflicting
+    // vertex is attributed to at least one net and both walls are named.
+    BoardSpec s;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"SMD1", "A1", 9500, 2600}, {"SMD1", "A2", 9500, 7400}, {"SMD1", "B1", 10500, 2600},
+               {"SMD1", "B2", 10500, 7400}, {"TP1", "W1", 3000, 5000}, {"TP1", "W2", 17000, 5000}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}, {"W", {"W1-1", "W2-1"}}};
+    s.classes = "    (class wide W (rule (width 1000) (clearance 300)))\n";
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 20010 -10 20010 2000 -10 2000))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 8000 20010 8000 20010 10010 -10 10010))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.explain_unrouted = true;
+    RouteResult r = route_board(b, o);
+    const int w = b.net_index("W");
+    REQUIRE(r.nets[b.net_index("A")].complete());
+    REQUIRE(r.nets[b.net_index("B")].complete());
+    REQUIRE_FALSE(r.nets[w].complete());
+    REQUIRE(r.nets[w].explain.size() == 1);
+    const UnroutedExplain& e = r.nets[w].explain[0];
+    CHECK(e.kind == "blocked by other nets");
+    REQUIRE(e.blockers.size() == 2);
+    int sum = 0;
+    for (const auto& bl : e.blockers) {
+        CHECK((bl.net == "A" || bl.net == "B"));
+        sum += bl.cells;
+    }
+    CHECK(sum >= e.conflict_cells);  // no conflicting vertex goes unattributed
+    CHECK(verify_routes(b, r, o).empty());
+}

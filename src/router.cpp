@@ -2864,7 +2864,8 @@ private:
     }
 
     // Conflicts of a candidate path of `net` (unstamped) against the other nets' copper, and
-    // which nets cause them: a net is a blocker of a vertex if removing its stamp clears it.
+    // which nets cause them: a net blocks a vertex if removing its stamp lowers the count of
+    // any cell in that vertex's conflict disk.
     void explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow, UnroutedExplain& e) {
         const NetPlan& p = plans_[net];
         std::vector<int> bad;  // path indices of conflicting vertices
@@ -2889,8 +2890,26 @@ private:
         }
         e.conflict_cells = static_cast<int>(bad.size());
         if (bad.empty()) return;
-        std::vector<int> occ_before;
-        for (int k : bad) occ_before.push_back(occ_at(static_cast<std::size_t>(k)));
+        // Every cell a vertex's conflict disk covers (every layer for a via), not just the
+        // most occupied: two nets touching different cells of one disk both block it, though
+        // removing either leaves the maximum where it was.
+        auto sample = [&](std::size_t k) {
+            std::vector<uint16_t> v;
+            const int n = path[k];
+            const int l = node_l(n), x = node_x(n), y = node_y(n);
+            auto add = [&](int ll, const std::vector<Offset>& disk) {
+                for (const auto& o : disk) {
+                    const int xx = x + o.dx, yy = y + o.dy;
+                    v.push_back(xx < 0 || yy < 0 || xx >= nx_ || yy >= ny_ ? 0 : count_[idx(ll, xx, yy)]);
+                }
+            };
+            add(l, narrow[k] ? p.neck_disk : p.track_disk);
+            if (k + 1 < path.size() && node_l(path[k + 1]) != l)
+                for (int ll = 0; ll < nl_; ++ll) add(ll, p.via_disk);
+            return v;
+        };
+        std::vector<std::vector<uint16_t>> before;
+        for (int k : bad) before.push_back(sample(static_cast<std::size_t>(k)));
         e.where = center(node_x(path[bad.front()]), node_y(path[bad.front()]));
         // Candidate blockers: nets with copper near a conflicting vertex.
         int bx0 = nx_, by0 = ny_, bx1 = -1, by1 = -1;
@@ -2917,15 +2936,19 @@ private:
                 if (nearby) break;
             }
             if (!nearby) continue;
-            // The net covers the vertices whose occupancy drops without it (a vertex under two
-            // nets counts for both, though it clears for neither alone).
+            // The net covers the vertices where removing it lowers the count of any cell of the
+            // disk (a vertex under two nets counts for both).
             stamp_net(static_cast<int>(other), -1);
-            std::vector<int> without;
-            for (int k : bad) without.push_back(occ_at(static_cast<std::size_t>(k)));
-            stamp_net(static_cast<int>(other), +1);
             int covered = 0;
-            for (std::size_t i = 0; i < bad.size(); ++i)
-                if (without[i] < occ_before[i]) ++covered;
+            for (std::size_t i = 0; i < bad.size(); ++i) {
+                const std::vector<uint16_t> without = sample(static_cast<std::size_t>(bad[i]));
+                for (std::size_t c = 0; c < without.size(); ++c)
+                    if (without[c] < before[i][c]) {
+                        ++covered;
+                        break;
+                    }
+            }
+            stamp_net(static_cast<int>(other), +1);
             if (covered > 0) cells[static_cast<int>(other)] = covered;
         }
         for (const auto& [n, c] : cells) e.blockers.push_back({b_.nets[n].name, c});
