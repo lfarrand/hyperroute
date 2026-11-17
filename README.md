@@ -129,7 +129,8 @@ python3 tools/bench.py --router build/kicad-router --router freerouting-2.2.4.ja
 | Path | What |
 |---|---|
 | `include/kr/`, `src/` | Router library and CLI ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
-| `tests/` | Catch2 unit tests (synthetic boards; about 95% line coverage) and Python tool tests |
+| `tests/` | Catch2 unit tests (synthetic boards, mutation fuzzing; about 95% line coverage) and Python tool and plugin tests |
+| `fuzz/` | libFuzzer harness for the DSN reader and router (`-DKR_FUZZ=ON`, Clang) |
 | `tools/` | KiCad round-trip harness and benchmark runner |
 | `kicad_plugin/` | KiCad action plugin (one-click route from the PCB editor) |
 | `docs/` | Architecture, roadmap, benchmark results, Freerouting comparison steps |

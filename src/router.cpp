@@ -1835,6 +1835,10 @@ private:
     // so everything it stamps or reads stays inside its (disjoint) window.
     void batch_clip(int net, int clip[4]) const {
         Box w = net_window(net);
+        if (w.empty()) {  // no terminals: nothing will be routed, so don't clip
+            clip[0] = 0, clip[1] = 0, clip[2] = nx_ - 1, clip[3] = ny_ - 1;
+            return;
+        }
         double reach = std::max(plans_[net].stamp_r, plans_[net].via_stamp_r) / g_ + 2;
         clip[0] = std::max(0, static_cast<int>(std::ceil(w.x0 + reach)));
         clip[1] = std::max(0, static_cast<int>(std::ceil(w.y0 + reach)));
