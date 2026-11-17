@@ -14,6 +14,32 @@ copy's, matched by identity (type plus the UUIDs of the items involved), so issu
 demo are not counted and a fixed violation can't hide a new one. Both boards are checked with the
 project's `.kicad_pro`/`.kicad_dru` rules.
 
+## PR #2 (aa521e6): 2026-11-17, KiCad 10.0.8, 2-core x86-64 VM
+
+Faster A*, batched threads, the safer endgame, clean-up and pull-tight. Two runs: all
+threads (2 here) and `--threads 1`. Times are the router only, with a 600 s limit.
+
+| board | layers | routed (2 threads) | time (s) | routed (1 thread) | time (s) | new DRC violations | v0.1 routed |
+|---|---|---|---|---|---|---|---|
+| ecc83-pp | 2 | 20/20 | 0.03 | 20/20 | 0.04 | 0 | 20 |
+| complex_hierarchy | 2 | 112/112 | 1.31 | 112/112 | 1.30 | 0 | 112 |
+| pic_programmer | 2 | 125/125 | 2.89 | 125/125 | 2.95 | 0 | 125 |
+| multichannel_mixer-unrouted | 2 | 160/200 | 2.52 | 160/200 | 2.69 | 0 | 160 |
+| StickHub | 2 | 216/233 | 10.56 | 216/233 | 10.75 | 0 | 211 |
+| interf_u | 2 | 179/200 | 38.12 | 179/200 | 38.71 | 0 | 183 |
+| kit-dev-coldfire-xilinx_5213 | 4 | 507/542 | 456.88 | 504/542 | 460.95 | 0 | 468 |
+| video | 4 | 1023/1471 | 601.37 ¹ | 1026/1471 | 601.57 ¹ | 0 | 423 |
+
+¹ Hit the 600 s limit. With a time limit the results can differ between thread counts,
+because the limit cuts the run at a different point; without one they are identical.
+
+The big gains are on the 4-layer boards: video more than doubles, mostly because the endgame
+no longer deletes big nets that clash. Two threads barely help on these boards. Most of the
+time goes into a few very large searches and the sequential endgame, not into batches that
+could run side by side. Profiling video showed that about 88% of the time is spent in A*,
+nearly all of it in a few dozen searches that flood large windows to get round dense
+obstacles. Coarse-grid corridors (#3) target exactly that.
+
 ## v0.1 (main, 51b8ab0): 2026-11-16, KiCad 10.0.8, 2-core x86-64 VM, single thread
 
 Includes the 10 µm clearance safety margin (see ARCHITECTURE.md).
