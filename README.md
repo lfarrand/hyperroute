@@ -118,13 +118,18 @@ touching the original board. It needs KiCad's Python module (`pcbnew`) and `kica
 python3 tools/bench.py --router build/kicad-router --demos -- --time-limit-s 600
 ```
 
-Routes KiCad's bundled demo boards and scores each with `kicad-cli pcb drc`, relative to the
-unrouted board. To compare with Freerouting on the same boards and scoring, pass its jar as a
-second router (needs Java; see [docs/FREEROUTING.md](docs/FREEROUTING.md) for the full steps):
+Routes KiCad's bundled demo boards and scores each with KiCad itself (connectivity and
+`kicad-cli pcb drc`), relative to the unrouted board. To compare with other autorouters on the
+same boards and scoring, fetch and build their latest versions and pass the manifest:
 
 ```bash
-python3 tools/bench.py --router build/kicad-router --router freerouting-2.2.4.jar --demos
-``` See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the latest results.
+python3 tools/other_routers.py update ~/routers     # Freerouting, fastroute, AutoRoute, KiCad Routing Tools
+python3 tools/bench.py --demos --route-timeout 1200 --router build/kicad-router --others ~/routers/routers.json
+```
+
+See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how each is run,
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the latest results, and
+[docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md) for every version's results, newest first.
 
 ## Repository layout
 
@@ -133,9 +138,10 @@ python3 tools/bench.py --router build/kicad-router --router freerouting-2.2.4.ja
 | `include/kr/`, `src/` | Router library and CLI ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
 | `tests/` | Catch2 unit tests (synthetic boards, mutation fuzzing; about 95% line coverage) and Python tool and plugin tests |
 | `fuzz/` | libFuzzer harness for the DSN reader and router (`-DKR_FUZZ=ON`, Clang) |
-| `tools/` | KiCad round-trip harness and benchmark runner |
+| `tools/` | KiCad round-trip harness, benchmark runner, benchmark history, other routers' fetcher |
+| `bench/history/` | One condensed JSON record per benchmarked version, rendered into docs/BENCHMARK_HISTORY.md |
 | `kicad_plugin/` | KiCad action plugin (one-click route from the PCB editor) |
-| `docs/` | User guide, architecture, roadmap, benchmark results, Freerouting comparison steps |
+| `docs/` | User guide, architecture, roadmap, benchmark results and history, comparison with other routers |
 | `docs/research/` | Archived Grok handover and Specctra notes (reference only, not built) |
 
 ## Licence

@@ -1,28 +1,38 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Route a set of KiCad boards with kicad-router and score them with KiCad's own DRC.
+"""Route a set of KiCad boards with one or more routers and score them all with KiCad's own DRC.
 
 Usage:
   python3 tools/bench.py --router build/kicad-router [--out bench-out] [--json results.json] BOARD.kicad_pcb...
   python3 tools/bench.py --router build/kicad-router --demos     # KiCad's bundled demo boards
-  python3 tools/bench.py --router build/kicad-router --demos -- --time-limit-s 600   # extra router options
-  python3 tools/bench.py --router build/kicad-router --router freerouting-2.2.4.jar --demos   # compare with Freerouting
+  python3 tools/bench.py --router build/kicad-router --demos -- --time-limit-s 600   # extra kicad-router options
+  # compare routers (same boards, same time cap, same scoring):
+  KR_JAVA=/usr/lib/jvm/java-25-openjdk-amd64/bin/java python3 tools/bench.py --demos --route-timeout 1200 \
+      --router build/kicad-router --router freerouting-2.5.0.jar \
+      --router "fastroute=/opt/fastroute/fastroute -de {dsn} -do {ses} --max-time=1150"
+
+Other routers at their latest versions: `python3 tools/other_routers.py update DIR`, then pass
+`--others DIR/routers.json` (see docs/OTHER_ROUTERS.md).
+
+A router is the kicad-router binary, a Freerouting .jar, or a command template with {dsn} and
+{ses} placeholders for any other DSN -> SES router; prefix it with LABEL= to name its column.
 
 Each board is copied, stripped of tracks/vias/copper pours, exported to DSN, routed,
 imported back and checked with `kicad-cli pcb drc`. Originals are never modified.
-Violations are reported relative to the unrouted copy, so pre-existing issues are not
-counted against the router.
+Every router is scored the same way: routed connections are the stripped board's unconnected
+items minus those left after import, and violations are reported relative to the unrouted
+copy, so pre-existing issues are not counted against any router.
 """
 import argparse
-import glob
 import json
 import os
-import signal
-import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from kicad_roundtrip import router_kind, run_tree, split_label  # noqa: E402
+import other_routers  # noqa: E402
 DEMOS = ["ecc83/ecc83-pp", "interf_u/interf_u", "pic_programmer/pic_programmer", "stickhub/StickHub",
          "multichannel/multichannel_mixer-unrouted", "complex_hierarchy/complex_hierarchy",
          "kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213", "video/video"]
@@ -37,37 +47,64 @@ def demo_boards():
     return []
 
 
-def run_tree(cmd, timeout):
-    """Run cmd in its own process group; on timeout kill the whole tree (router included).
+def violation_types(signatures):
+    types = {}
+    for sig in signatures:  # count by type, from violations matched by identity
+        t = sig.split("|", 1)[0]
+        types[t] = types.get(t, 0) + 1
+    return types
 
-    Returns (returncode, stdout, stderr), with returncode None on timeout.
-    """
-    kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True}
-    if os.name == "nt":
-        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    else:
-        kwargs["start_new_session"] = True
-    proc = subprocess.Popen(cmd, **kwargs)
-    try:
-        out, err = proc.communicate(timeout=timeout)
-        return proc.returncode, out, err
-    except subprocess.TimeoutExpired:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
-        else:
-            os.killpg(proc.pid, signal.SIGKILL)
-        proc.communicate()
-        return None, "", ""
+
+def table(rows):
+    """Markdown results table plus one total line per router."""
+    out = ["| board | router | routed (KiCad) | % | time (s) | vias | track (mm) | new DRC violations |",
+           "|---|---|---|---|---|---|---|---|"]
+    totals = {}
+    for r in rows:
+        label = r.get("label", "")
+        t = totals.setdefault(label, {"routed": 0, "connections": 0, "seconds": 0.0, "violations": 0,
+                                      "boards": 0, "failed": 0})
+        t["boards"] += 1
+        if "error" in r or "score" not in r:
+            t["failed"] += 1
+            out.append(f"| {r.get('board', '')} | {label} | {r.get('error', 'no result')[:60]} | | "
+                       f"{r.get('route_seconds', 0):.1f} | | | |")
+            continue
+        sc, cu = r["score"], r.get("copper", {})
+        new = r.get("new_violations", [])
+        types = violation_types(new)
+        t["routed"] += sc["routed"]
+        t["connections"] += sc["connections"]
+        t["seconds"] += r.get("route_seconds", 0)
+        t["violations"] += len(new)
+        cap = " (cap)" if r.get("timed_out") else ""
+        out.append(f"| {r['board']} | {label} | {sc['routed']}/{sc['connections']} | {sc['percent']:.1f} | "
+                   f"{r.get('route_seconds', 0):.2f}{cap} | {cu.get('vias', '')} | {cu.get('track_mm', '')} | "
+                   f"{len(new)}{' ' + json.dumps(types) if types else ''} |")
+    out.append("")
+    out.append("| router | boards scored | routed (KiCad) | total time (s) | new DRC violations |")
+    out.append("|---|---|---|---|---|")
+    for label, t in totals.items():
+        pct = 100.0 * t["routed"] / t["connections"] if t["connections"] else 0.0
+        out.append(f"| {label} | {t['boards'] - t['failed']}/{t['boards']} | {t['routed']}/{t['connections']} "
+                   f"({pct:.1f}%) | {t['seconds']:.1f} | {t['violations']} |")
+    return "\n".join(out)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--router", required=True, action="append",
-                    help="kicad-router binary, or a Freerouting .jar; repeat to compare routers")
+    ap.add_argument("--others", metavar="ROUTERS.json",
+                    help="also run the routers in this manifest (written by tools/other_routers.py update)")
+    ap.add_argument("--router", action="append", default=[],
+                    help="kicad-router binary, Freerouting .jar, or [LABEL=]template with {dsn} {ses}; repeatable")
     ap.add_argument("--out", default="bench-out")
     ap.add_argument("--json")
+    ap.add_argument("--md", help="also write the results table to this file")
     ap.add_argument("--demos", action="store_true")
-    ap.add_argument("--timeout", type=int, default=1800)
+    ap.add_argument("--route-timeout", type=float, default=None,
+                    help="wall-clock cap per router run, seconds (a session already on disk is still scored)")
+    ap.add_argument("--timeout", type=int, default=None,
+                    help="cap for the whole prepare/route/DRC step per board (default: route timeout + 900 s, or 1800 s)")
     ap.add_argument("--keep-pours", action="store_true",
                     help="keep copper pours and leave their nets to them (zones refilled before DRC)")
     ap.add_argument("boards", nargs="*")
@@ -78,43 +115,54 @@ def main():
         argv, router_args = argv[:cut], argv[cut + 1:]
     args = ap.parse_args(argv)
     args.router_args = router_args
+    outer = args.timeout or ((args.route_timeout + 900) if args.route_timeout else 1800)
     boards = list(args.boards) + (demo_boards() if args.demos else [])
     if not boards:
         ap.error("no boards given (pass paths or --demos)")
+    routers = [split_label(spec) for spec in args.router]
+    versions = {}
+    if args.others:
+        # A router that keeps its best result gets a limit just inside the cap.
+        limit = max(1, int(args.route_timeout or 3600) - 10)
+        for label, spec, version in other_routers.load_manifest(args.others, limit):
+            routers.append((label, spec))
+            versions[label] = version
+    if not routers:
+        ap.error("no routers: pass --router and/or --others")
+    labels = [label for label, _ in routers]
+    if len(set(labels)) != len(labels):
+        ap.error("two routers share a label; name them with LABEL=")
     rows = []
     for board in boards:
-        for router in args.router:
-            label = os.path.splitext(os.path.basename(router))[0]
-            outdir = os.path.join(args.out, label) if len(args.router) > 1 else args.out
-            extra = args.router_args if not router.lower().endswith(".jar") else []
+        for label, router in routers:
+            outdir = os.path.join(args.out, label) if len(routers) > 1 else args.out
+            extra = args.router_args if router_kind(router) == "kicad-router" else []
             if args.keep_pours:
                 extra = ["--keep-pours"] + extra
+            if args.route_timeout:
+                extra = ["--route-timeout", str(args.route_timeout)] + extra
             cmd = [sys.executable, os.path.join(HERE, "kicad_roundtrip.py"), "run", board, outdir, router] + extra
-            code, out, err = run_tree(cmd, args.timeout)
+            code, out, err = run_tree(cmd, outer)
+            name = os.path.splitext(os.path.basename(board))[0]
             if code is None:
-                rows.append({"board": os.path.basename(board), "label": label, "error": "timeout"})
+                rows.append({"board": name, "label": label, "error": "timeout"})
                 continue
             line = [l for l in out.splitlines() if l.startswith("{")]
-            row = json.loads(line[-1]) if line else {"board": os.path.basename(board), "error": err[-500:]}
+            row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
             row["label"] = label
+            if label in versions:
+                row["router_version"] = versions[label]
             rows.append(row)
-    print("| board | router | routed | nets complete | time (s) | KiCad DRC new violations | unconnected after |")
-    print("|---|---|---|---|---|---|---|")
-    for r in rows:
-        if "error" in r:
-            print(f"| {r['board']} | {r.get('label', '')} | error: {r['error'][:60]} | | | | |")
-            continue
-        ro, d = r.get("router", {}), r.get("drc", {})
-        new = r.get("new_violations", [])
-        new_v = len(new)
-        types = {}
-        for sig in new:  # count by type, from violations matched by identity
-            t = sig.split("|", 1)[0]
-            types[t] = types.get(t, 0) + 1
-        nets = f"{ro.get('nets_complete')}/{ro.get('nets_to_route')}" if ro.get("nets_to_route") is not None else "n/a"
-        print(f"| {r['board']} | {r.get('label', '')} | {ro.get('connections_routed')}/{ro.get('connections')} | "
-              f"{nets} | {ro.get('seconds', 0):.2f} | "
-              f"{new_v}{' ' + json.dumps(types) if types else ''} | {d.get('unconnected')} |")
+            print(f"{name} / {label}: " + (row.get("error") or f"{row['score']['routed']}/{row['score']['connections']} "
+                                          f"in {row.get('route_seconds', 0):.1f}s"), file=sys.stderr, flush=True)
+            if args.json:  # write as we go, so a long run that is interrupted keeps its results
+                with open(args.json, "w") as f:
+                    json.dump(rows, f, indent=2)
+    md = table(rows)
+    print(md)
+    if args.md:
+        with open(args.md, "w") as f:
+            f.write(md + "\n")
     if args.json:
         with open(args.json, "w") as f:
             json.dump(rows, f, indent=2)

@@ -43,8 +43,10 @@ jobs:
           BIN=build/${{ matrix.exe }}
           [ -f "$BIN" ] || BIN=build/Release/${{ matrix.exe }}
           mkdir -p dist/cli dist/plugin/kicad_autorouter/bin
-          cp "$BIN" README.md dist/cli/
-          for f in LICENSE LICENSE.md LICENSE.txt; do [ -f "$f" ] && cp "$f" dist/cli/ && cp "$f" dist/plugin/; done
+          # Both archives carry the licence text and the project notice (copyright and the
+          # "or any later version" grant), which cover the router executable inside them.
+          cp "$BIN" README.md LICENSE NOTICE dist/cli/
+          cp LICENSE NOTICE dist/plugin/
           cp kicad_plugin/kicad_autorouter/*.py dist/plugin/kicad_autorouter/
           cp tools/kicad_roundtrip.py dist/plugin/kicad_autorouter/
           cp "$BIN" dist/plugin/kicad_autorouter/bin/

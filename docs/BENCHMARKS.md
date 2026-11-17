@@ -6,6 +6,35 @@ Run with:
 python3 tools/bench.py --router build/kicad-router --demos -- --time-limit-s 600
 ```
 
+Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
+version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
+
+## Tracking progress
+
+Benchmark each version that changes routing (a PR, a release) and record it:
+
+```bash
+python3 tools/other_routers.py update ~/routers           # the other routers, at their latest versions
+python3 tools/bench.py --demos --route-timeout 1200 --json run.json \
+  --router build/kicad-router --others ~/routers/routers.json
+python3 tools/bench_history.py record run.json --label "PR #6" --commit $(git rev-parse --short HEAD) \
+  --settings "all threads, 1200 s cap, pours stripped"
+git add bench/history docs/BENCHMARK_HISTORY.md
+```
+
+`record` keeps a condensed copy of the run in `bench/history/` (every router in it, with the
+versions it ran at) and regenerates [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md). A unit test
+fails if the page and the records disagree. Nothing pins the other routers: `update`
+fetches and builds the latest of each before every run, so every comparison is against the
+current state of the art.
+`update` builds source routers at their branch tip and takes Freerouting's newest release.
+
+Since this version, "routed" is counted by KiCad's connectivity on the routed board, the same
+way for every router. The earlier tables below show the router's own count; KiCad's DRC report
+truncates its unconnected list at about 500, so on video and coldfire the DRC list could not
+be used. KiCad also counts a few connections fewer than the router where pads overlap (video:
+1458 against 1471).
+
 Each KiCad demo board is copied and stripped of tracks, vias and copper pours. Copper and
 solder-mask graphics become temporary keepouts. The board is then exported to DSN, routed,
 imported back, and checked with `kicad-cli pcb drc`, using the project's own design rules.
@@ -13,6 +42,52 @@ imported back, and checked with `kicad-cli pcb drc`, using the project's own des
 copy's, matched by identity (type plus the UUIDs of the items involved), so issues already in the
 demo are not counted and a fixed violation can't hide a new one. Both boards are checked with the
 project's `.kicad_pro`/`.kicad_dru` rules.
+
+## Comparison with other autorouters: 2026-11-17, KiCad 10.0.8, 2-core x86-64 VM
+
+The baseline for tracking progress against the field: kicad-router at main (`f1b6c1a`, the
+same router code as PR #3) and four other autorouters, each at its latest version that day.
+Every router got all cores and a 1200 s wall-clock cap per board; kicad-router ran without
+its own time limit. Pours stripped. Scoring as in [OTHER_ROUTERS.md](OTHER_ROUTERS.md):
+routed connections counted by KiCad, new DRC violations against the project's own rules.
+
+| router | version | routed (KiCad) | boards with no DRC violation | new DRC violations | time (s) |
+|---|---|---|---|---|---|
+| kicad-router | main `f1b6c1a` | 2682/2875 (93.3%) | 8/8 | 0 | 1203 |
+| fastroute | tip v0.1.14-1-g368a815 | 2818/2875 (98.0%) | 4/8 | 570+ | 2439 |
+| AutoRoute | tip `e4b3e4a` | 2459/2875 (85.5%) | 1/8 | 941+ | 586 |
+| Freerouting | 2.5.0 | 874/2875 (30.4%): coldfire and video timed out | 4/8 | 178 | 274 (6 boards) |
+| KiCad Routing Tools | tip v0.24.1-9-g0c93c129 | 1488/2875 (51.8%) | 0/8 | 3345+ | 2297 |
+
+"+": kicad-cli lists at most 199 violations of one type, so these are lower bounds. The
+per-board numbers are in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
+
+What it shows:
+
+- **kicad-router is the only router with zero new DRC violations on every board.**
+- **Speed is mixed.** On coldfire it finishes in 143 s, against 289 s for AutoRoute and the
+  full 1190 s for fastroute; Freerouting doesn't finish in 1200 s. AutoRoute is the fastest on
+  most of the small boards, at the cost of DRC errors and lower completion, and fastroute is
+  faster on pic_programmer (0.5 s against 4.0 s). On video, kicad-router takes 1025 s,
+  fastroute 961 s and AutoRoute 262 s.
+- **It routes less of some boards.** On interf_u, Freerouting and fastroute both reach
+  200/200 with no new violations, against our 188: a real routing gap. fastroute also
+  completes video (1458/1458, against our 1351) and StickHub (225/226, against 215), but with
+  `track_width` violations on both. These are the targets for the next versions: connections
+  we leave unrouted where another router finds a legal route.
+- **Most of the other routers' violations come from their rules, not from collisions.**
+  Freerouting and fastroute neck tracks down at pins below the project's minimum track
+  width (`track_width`), which KiCad doesn't write into the DSN; fastroute has
+  `--router.min_trace_width_um` for that. KRT routes at its own 0.1 mm fab floor and rewrites
+  the net classes. AutoRoute's are mostly real shorts and crossings (`shorting_items`,
+  `tracks_crossing`), and StickHub and multichannel trip it badly (103/226, 86/200).
+- multichannel: Freerouting's 200/200 appears to include the 40 connections to parts placed
+  outside the board outline, which kicad-router leaves alone. KiCad flags 16
+  `copper_edge_clearance` and 56 `track_width` violations on that board.
+
+Not run: route-rnd (its Ubuntu build can't read KiCad 10 boards), OrthoRoute (needs the KiCad
+GUI and its own exporter), and the cloud and commercial routers. See
+[OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
 ## PR #3 (d65b6eb): 2026-11-17, KiCad 10.0.8, 2-core x86-64 VM, all threads
 
