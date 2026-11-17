@@ -49,7 +49,8 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--stall-iterations N` | 0 | Stop after N passes without fewer conflicts (0 = never). |
 | `--via-cost N` | auto | Via cost in grid steps. |
 | `--time-limit-s N` | none | Stop negotiating after N seconds. |
-| `--threads N` | all cores | Worker threads. The output is identical for any N; the pool is also capped by a memory budget for per-thread search state. |
+| `--threads N` | all cores | Worker threads. The output is identical for any N; the pool is also capped by a memory budget for per-thread search state, the batch size and the number of routable nets. |
+| `--no-cleanup` | | Skip the clean-up pass, which reroutes each net that has vias, on the finished board, and keeps the result only if it has fewer vias (or as many and less track) with no new conflicts. |
 | `--report FILE` | | JSON summary (counts, unrouted nets, notes). |
 | `-v` | | Progress and warnings on stderr. |
 

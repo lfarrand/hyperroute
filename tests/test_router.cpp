@@ -521,3 +521,38 @@ TEST_CASE("router: endgame keeps a net's clean connections", "[router]") {
     CHECK(r.connections_routed == 6);
     CHECK(verify_routes(b, r, opts()).empty());
 }
+
+TEST_CASE("router: clean-up never makes the routing worse", "[router]") {
+    BoardSpec s;
+    for (int k = 0; k < 4; ++k) {
+        s.comps.push_back({"TP1", "H" + std::to_string(k), 1500.0 + k * 3000, 5000.0});
+        s.comps.push_back({"TP1", "V" + std::to_string(k), 6000.0, 1500.0 + k * 2500});
+        s.comps.push_back({"TP1", "W" + std::to_string(k), 4000.0 + k * 1500, 1000.0});
+        s.comps.push_back({"TP1", "X" + std::to_string(k), 9000.0 - k * 1500, 9000.0});
+    }
+    s.nets.push_back({"H", {"H0-1", "H1-1", "H2-1", "H3-1"}});
+    s.nets.push_back({"V", {"V0-1", "V1-1", "V2-1", "V3-1"}});
+    for (int k = 0; k < 4; ++k)
+        s.nets.push_back({"D" + std::to_string(k), {"W" + std::to_string(k) + "-1", "X" + std::to_string(k) + "-1"}});
+    Board b = read_dsn(make_dsn(s));
+    auto vias = [](const RouteResult& r) {
+        std::size_t v = 0;
+        for (const auto& n : r.nets) v += n.vias.size();
+        return v;
+    };
+    for (int iters : {1, 40}) {
+        RouterOptions o = opts();
+        o.max_iterations = iters;
+        o.cleanup = false;
+        RouteResult off = route_board(b, o);
+        o.cleanup = true;
+        RouteResult on = route_board(b, o);
+        for (const auto& n : on.notes) INFO(n);
+        CHECK(on.connections_routed >= off.connections_routed);
+        CHECK(vias(on) <= vias(off));
+        if (iters == 1) CHECK(vias(on) < vias(off));  // one unpriced pass leaves a via it doesn't need
+        CHECK(verify_routes(b, on, opts()).empty());
+        UNSCOPED_INFO("iters " << iters << ": vias " << vias(off) << " -> " << vias(on) << ", routed " << off.connections_routed
+                                << " -> " << on.connections_routed);
+    }
+}

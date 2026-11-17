@@ -1574,6 +1574,7 @@ private:
                 stamp_net(n, +1);
             }
         }
+        if (opt_.cleanup) cleanup(res, order);
         hard_ = false;
         if (resolved > 0)
             note(res, std::to_string(resolved) + " conflicting nets were rerouted without sharing after negotiation" +
@@ -1635,6 +1636,55 @@ private:
         for (std::size_t i = 0; i < nc; ++i)
             if (!bad[i] && find(static_cast<int>(np + i)) == root) seed_conns.push_back(st.conns[i]);
         return true;
+    }
+
+    // Vias and track length of a net's current routing (length in cells).
+    std::pair<int, double> via_len(int net) const {
+        int vias = 0;
+        double len = 0;
+        for (const auto& c : states_[net].conns)
+            for (std::size_t k = 0; k + 1 < c.nodes.size(); ++k) {
+                int a = c.nodes[k], b = c.nodes[k + 1];
+                if (node_l(a) != node_l(b)) ++vias;
+                else len += std::hypot(node_x(a) - node_x(b), node_y(a) - node_y(b));
+            }
+        return {vias, len};
+    }
+
+    // Clean-up pass: each net with vias is rerouted on the settled board, without sharing and
+    // with vias priced higher. The new routing is kept only if it routes as much, introduces
+    // no conflict, and has fewer vias (or as many and less track). Nets are taken in order,
+    // so the result is deterministic.
+    void cleanup(RouteResult& res, const std::vector<int>& order) {
+        Ctx& cx = ctx_[0];
+        const double saved_via_cost = via_cost_;
+        via_cost_ = saved_via_cost * 3;
+        int improved = 0, vias_removed = 0;
+        for (int n : order) {
+            if (out_of_time()) break;
+            NetState& st = states_[n];
+            auto [v0, l0] = via_len(n);
+            if (v0 == 0 || st.conns.empty() || conflicts(n) > 0) continue;
+            NetState saved = st;
+            stamp_net(n, -1);
+            std::vector<int> before = conflict_counts(n);
+            route_net(cx, n);
+            stamp_net(n, +1);
+            auto [v1, l1] = via_len(n);
+            bool better = v1 < v0 || (v1 == v0 && l1 < l0 - 1e-9);
+            if (st.routed < saved.routed || !better || introduced_conflicts(n, before)) {
+                stamp_net(n, -1);
+                st = std::move(saved);
+                stamp_net(n, +1);
+                continue;
+            }
+            ++improved;
+            vias_removed += v0 - v1;
+        }
+        via_cost_ = saved_via_cost;
+        if (improved > 0)
+            note(res, "clean-up rerouted " + std::to_string(improved) + " nets, removing " + std::to_string(vias_removed) +
+                          " vias");
     }
 
     // Conflict count of every net while `skip` is ripped up (its entry is left at 0).

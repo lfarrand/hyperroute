@@ -42,6 +42,7 @@ Options:
   --time-limit-s N       stop negotiating after N seconds (default: unlimited)
   --skip-net NAME        don't route this net (repeatable), e.g. one a copper pour connects
   --threads N            worker threads (default: all cores; output is the same for any N)
+  --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -192,6 +193,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--time-limit-s") {
             if (!need(v, 0, kMaxSeconds)) return kExitUsage;
             opt.time_limit_s = v;
+        } else if (a == "--no-cleanup") {
+            opt.cleanup = false;
         } else if (a == "-v" || a == "--verbose") {
             opt.verbose = true;
         } else {

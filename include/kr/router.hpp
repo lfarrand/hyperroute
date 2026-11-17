@@ -45,6 +45,7 @@ struct RouterOptions {
     int threads = 0;                  // worker threads; 0 = all hardware threads (results don't depend on it)
     int batch_size = 32;              // nets routed concurrently per batch (1 = strictly sequential)
     double max_scratch_mb = 2048;     // memory budget for per-thread search state; caps the thread count
+    bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
     bool verify = true;               // exact re-check; drop nets that violate (keep on!)
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink

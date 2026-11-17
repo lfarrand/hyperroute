@@ -14,7 +14,8 @@
 4. ~~Wire keepouts that still allow vias~~ (done). KiCad's DSN export still writes every rule
    area as a full `keepout`; teaching the harness to emit `wire_keepout`/`via_keepout` from
    the rule area's flags is a follow-up.
-5. Post-route clean-up: pull-tight and 45° smoothing, removing redundant vias.
+5. Post-route clean-up: ~~removing redundant vias~~ (done: clean-up pass); pull-tight and 45°
+   smoothing next.
 
 ## Next: speed (the goal of the project)
 1. ~~Profile and tighten the A* inner loop~~ (done: via-legality cache, single-cell fast

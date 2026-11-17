@@ -98,6 +98,11 @@ it introduces a conflict (a net's conflict count rises), not because other pairs
 conflict. Conflicts only ever decrease.
 Incomplete nets then get one more no-sharing attempt.
 
+**Clean-up.** Each net with vias is then rerouted on the settled board, without sharing and with
+vias priced three times higher. The result is kept only if it routes as many connections,
+introduces no conflict, and has fewer vias, or as many vias and less track. Nets go in a fixed
+order on one thread, so the output stays deterministic. `--no-cleanup` turns it off.
+
 **Safety net.** `verify_routes` re-checks the result with exact geometry (tracks, vias, holes,
 pads, keepouts, edge). Touching or overlapping copper is always a violation, even when the
 required clearance is zero. Any net it flags is removed and reported as unrouted. It has not fired
