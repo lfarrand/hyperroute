@@ -77,31 +77,48 @@ as GND don't degrade to Dijkstra. Searches start in a window around the endpoint
 to the whole board on failure. A pad that fails while sharing is allowed is boxed in by static
 obstacles and is not retried every pass.
 
-**Parallelism.** Each pass groups nets, in order, into batches of up to 32 whose search
-windows (pads plus margin plus stamp reach) don't overlap. A batch is ripped up, routed
-concurrently against the shared maps as they stand, then stamped back in order. Each worker
-has its own search state (`Ctx`). Shared caches are either read-only during a batch or atomic
-and filled with direction-independent values. Batch membership doesn't depend on the thread
-count, so the output is identical for any `--threads` (tested). The no-sharing endgame stays
-sequential.
+**Parallelism.** Each pass groups nets, in order, into batches of up to 32 (`--batch-size`)
+whose search windows (pads plus margin plus stamp reach) don't overlap. A batch is ripped up,
+routed concurrently against the shared maps as they stand, then stamped back in order. In a
+batch of several nets every search is clipped to its own net's window, less the stamp reach, so
+nets in a batch really can't interact. A net that can't route inside its window is rerouted
+alone, unclipped, once the rest of the batch is stamped. Each worker has its own search state
+(`Ctx`). Shared caches are either read-only during a batch or atomic and filled with
+direction-independent values. Batch membership and clipping don't depend on the thread count,
+so the output is identical for any `--threads` (tested). The no-sharing endgame stays
+sequential. Negotiation is order-sensitive, so a batched run can finish differently from a
+sequential one (`--batch-size 1`); on StickHub the sequential run currently routes more.
 
 **Negotiation (PathFinder).** Pass 1 routes every net with sharing allowed. Later passes rip up
 and reroute only the nets in conflict, with present-congestion cost growing ×1.7 per pass and
 history cost accumulating where conflicts persist.
 
-**Endgame.** Any conflicts left are settled one net at a time. For the cheapest conflicting net,
-only its conflicting connections are ripped up first: a union-find over pads and the clean
-connections finds the largest group of pads still joined, and only the other pads are rerouted
-with no sharing, so a big net (GND) keeps its good routing. If that introduces a conflict, the
-whole net is rerouted with no sharing, keeping whatever connections still fit. A reroute is rejected only if
-it introduces a conflict (a net's conflict count rises), not because other pairs are still in
-conflict. Conflicts only ever decrease.
-Incomplete nets then get one more no-sharing attempt.
+**Endgame.** Any conflicts left are settled one net at a time, cheapest first (fewest
+connections, then most conflicts). For each, in order, the first of these that introduces no
+conflict is kept (a net's conflict count rising counts; conflicts other pairs already had don't):
+1. Keep the net's clean connections and reroute only the pads its conflicting connections
+   joined, with no sharing. A union-find over pads and clean connections finds the largest
+   group of pads they still join. Big nets (GND) keep most of their routing.
+2. Reroute the whole net with no sharing, keeping whatever connections fit.
+3. Keep just the clean connections; the other pads stay unrouted.
+4. Remove the net.
+
+Before step 3 existed, a big net that clashed was deleted outright; on StickHub that cost
+about 100 connections when GND and +3.3V went. Incomplete nets then get a second chance: first
+extend their existing tree, then route them afresh, keeping whichever routes more.
 
 **Clean-up.** Each net with vias is then rerouted on the settled board, without sharing and with
 vias priced three times higher. The result is kept only if it routes as many connections,
 introduces no conflict, and has fewer vias, or as many vias and less track. Nets go in a fixed
 order on one thread, so the output stays deterministic. `--no-cleanup` turns it off.
+
+**Pull-tight.** After export, wires are straightened geometrically (`smooth.cpp`). A run of
+grid steps between fixed vertices becomes one octilinear segment or a 45° dogleg when that is
+shorter, or as long with fewer segments. Fixed vertices are wire ends, junctions with other
+wires or vias of the net, and points needed to keep touching a pad the run passed over. Every
+candidate segment is checked with exact geometry against pads, keepouts, the edge, and other
+nets' wires and vias (including hole clearance), so it can't introduce a violation.
+`--no-cleanup` turns it off too.
 
 **Safety net.** `verify_routes` re-checks the result with exact geometry (tracks, vias, holes,
 pads, keepouts, edge). Touching or overlapping copper is always a violation, even when the

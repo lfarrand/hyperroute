@@ -33,6 +33,10 @@ RouterOptions with_margin(const RouterOptions& opt);
 
 std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt);
 
+// Straighten routed wires in place (see smooth.cpp); returns the number of wires changed.
+// Options must already include the safety margin.
+int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt);
+
 // verify_routes() with options that already include the safety margin.
 std::vector<Violation> verify_routes_raw(const Board& b, const RouteResult& r, const RouterOptions& opt);
 // Per-caller de-duplication state for SpatialIndex::query, so several threads can query

@@ -21,6 +21,7 @@ add_library(kr_core STATIC
   src/obstacles.cpp
   src/router.cpp
   src/verify.cpp
+  src/smooth.cpp
   src/ses_writer.cpp
   src/cli.cpp
 )

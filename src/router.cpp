@@ -122,6 +122,10 @@ public:
         build_terminals(res);
         negotiate(res);
         export_result(res);
+        if (opt_.cleanup) {
+            int smoothed = detail::pull_tight(b_, res, opt_);
+            if (smoothed > 0) note(res, "pull-tight straightened " + std::to_string(smoothed) + " wires");
+        }
 
         // Safety net: exact verification, dropping offenders until clean.
         int guard = opt_.verify ? static_cast<int>(b_.nets.size()) + 1 : 0;

@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <random>
 
 #include "fixtures.hpp"
 #include "kr/dsn_reader.hpp"
@@ -581,4 +582,42 @@ TEST_CASE("router: a batched net that must leave its window is rerouted alone", 
     }
     o.batch_size = 1;  // sequential: nothing is clipped, same completion
     CHECK(route_board(b, o).connections_routed == 2);
+}
+
+TEST_CASE("router: endgame fallbacks on dense random boards stay clean", "[router]") {
+    // Dense random boards with little negotiation leave conflicts the endgame can't simply
+    // reroute: it must fall back to keeping clean connections, or remove a net.
+    bool trimmed = false, removed = false;
+    for (int seed = 0; seed < 16; ++seed) {
+        std::mt19937 rng(static_cast<unsigned>(seed));
+        BoardSpec s;
+        s.w = 16000;
+        s.h = 12000;
+        s.layers = 1 + seed % 2;
+        int nnets = 4 + static_cast<int>(rng() % 4), k = 0;
+        for (int n = 0; n < nnets; ++n) {
+            int np = 2 + static_cast<int>(rng() % 4);
+            krtest::NetDef nd{"N" + std::to_string(n), {}};
+            for (int p = 0; p < np; ++p) {
+                std::string ref = "P" + std::to_string(k++);
+                double x = 1500 + static_cast<double>(rng() % 26) * 500, y = 1500 + static_cast<double>(rng() % 18) * 500;
+                s.comps.push_back({"SMD1", ref, x, y});
+                nd.pins.push_back(ref + "-1");
+            }
+            s.nets.push_back(nd);
+        }
+        Board b = read_dsn(make_dsn(s));
+        for (int iters : {1, 2, 3}) {
+            RouterOptions o = opts();
+            o.max_iterations = iters;
+            RouteResult r = route_board(b, o);
+            INFO("seed " << seed << " iters " << iters);
+            CHECK(verify_routes(b, r, opts()).empty());
+            CHECK(r.nets_dropped_by_verifier == 0);
+            trimmed = trimmed || has_note(r, "lost only their conflicting connections");
+            removed = removed || has_note(r, "clashed and were removed");
+        }
+    }
+    CHECK(trimmed);
+    CHECK(removed);
 }
