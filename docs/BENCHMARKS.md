@@ -78,12 +78,16 @@ have parts it plans; on the other demos the output is unchanged.
 
 | board | off | `--escape-planner` | escapes used | vias | router time (s), alone on the VM |
 |---|---|---|---|---|---|
-| coldfire | 514/534, 0 new DRC | 520/534, 0 new DRC | 144 of 176 planned (183 fine-pitch pins) | 273 → 368 | 299.9 → 233.5 |
+| coldfire | 514/534, 0 new DRC | 525/534, 0 new DRC | 147 of 175 planned (183 fine-pitch pins) | 273 → 386 | 299.9 → 279.8 |
 | video | 1343/1458, 0 new DRC | 1361/1458, 0 new DRC | 449 of 572 planned (695 fine-pitch pins) | 705 → 1046 | 913.4 → 2186.4 |
 | StickHub | 224/226 | 224/226 (the QFN gets too few escapes: planner skips it) | 0 | unchanged | unchanged |
 
 On video the escapes cost 2.4x the time for 18 more connections; on coldfire they save time.
 Both, and the extra vias, are why it is opt-in.
+
+A wide net's stub may neck down to the default width only inside the pad's neck-down zone
+(`--neckdown-um`). Before that rule (review on #10) a narrow stub could run on past the zone;
+with it, coldfire went from 520 to 525 (one escape fewer planned, three more used).
 
 Early variants measured on coldfire, by the router's count (523/542 off): escapes on every
 other pin, inward only, 520 (worse than off); alternating
@@ -109,6 +113,22 @@ complex_hierarchy variants run in the regression gate.
 The corpus found two real fidelity bugs, both fixed before the numbers above: KiCad writes a net
 in two classes under a composite class (`POWER,power`), and its rule conditions compare names
 ignoring case, so `A.NetClass == 'POWER'` holds for class `power`. Floors now match the same way.
+
+## PR #7, completed: the other routers re-run (2026-11-17)
+
+PR #7's routing (reproduced exactly: 2691/2875, 0 new DRC) against every other router at its
+latest version the same evening. Full tables in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
+
+| router | routed (KiCad) | boards with no new DRC |
+|---|---|---|
+| hyperroute | 2691/2875 (93.6%) | 8/8 |
+| fastroute (tip `368a815`) | 2818/2875 (98.0%): now completes video, 1458/1458 | 4/8 (570+ new violations) |
+| AutoRoute (tip `e4b3e4a`) | 2459/2875 (85.5%) | 1/8 |
+| Freerouting 2.5.0 | 876/2875 (timed out on coldfire and video; interf_u 200/200, clean) | 4/8 |
+| KiCad Routing Tools (tip `0c93c129`) | 1018/2875 (1488 last time, the difference mostly video) | 0/8 |
+
+The other routers shared the 2-core VM with other work for this run, so their times are high,
+and KiCad Routing Tools' drop is provisional until it is re-run alone.
 
 ## PR #7: failure diagnostics, routed margin, rip-up repair (2026-11-17)
 

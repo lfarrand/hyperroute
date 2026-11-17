@@ -238,7 +238,9 @@ nets' wires and vias (including hole clearance), so it can't introduce a violati
 fine-pitch part (eight pins or more, with gaps between neighbouring pads too narrow for a track)
 gets a candidate list of escapes: a stub from the pad centre to a via, straight out from the
 row or as a 45° dog-leg of up to three cells, outward or inward (under the body), at the
-nearest legal distance first. Candidates are checked with the verifier's own static rules
+nearest legal distance first. A stub is the net's width; a wide net may fall back to the
+default width only when the whole stub stays inside its pad's neck-down zone (`--neckdown-um`,
+the same zone the router allows a neck-down in). Candidates are checked with the verifier's own static rules
 (`detail::StaticChecker`). Then the most constrained pins choose first, each taking its first
 candidate clear of the escapes already placed (copper clearance, hole-to-hole, hole to
 copper). Along each row the preferred side alternates, so neighbouring vias don't sit side by
