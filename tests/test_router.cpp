@@ -268,6 +268,25 @@ TEST_CASE("router: unreachable pads are reported, not routed", "[router]") {
     CHECK(r.nets[0].connections_routed == 1);
     CHECK(r.nets[1].connections_routed == 0);
     CHECK(verify_routes(b, r, opts()).empty());
+    // Each incomplete net says why, pad by pad.
+    auto has_issue = [](const NetRoute& n, const std::string& text) {
+        return std::any_of(n.issues.begin(), n.issues.end(), [&](const std::string& i) { return i.find(text) != std::string::npos; });
+    };
+    CHECK(has_issue(r.nets[0], "outside the board outline: OFF-1"));
+    CHECK(r.nets[1].issues.size() == 1);
+    CHECK(has_issue(r.nets[1], "R2-2"));
+    CHECK(r.nets[1].issues[0].find("R1-1") == std::string::npos);  // R1-1 has a terminal; only R2-2 is the problem
+}
+
+TEST_CASE("router: a time limit is given as the reason", "[router]") {
+    Board b = read_dsn(make_dsn(two_resistors()));
+    RouterOptions o = opts();
+    o.time_limit_s = 1e-9;  // expired before anything routes
+    RouteResult r = route_board(b, o);
+    REQUIRE_FALSE(r.nets[0].complete());
+    REQUIRE_FALSE(r.nets[0].issues.empty());
+    CHECK(r.nets[0].issues[0].find("time limit reached") != std::string::npos);
+    CHECK(r.nets[1].issues.empty());  // a one-pad net has nothing to route
 }
 
 TEST_CASE("router: options are honoured", "[router]") {
@@ -590,10 +609,11 @@ TEST_CASE("router: a batched net that must leave its window is rerouted alone", 
     CHECK(route_board(b, o).connections_routed == 2);
 }
 
-TEST_CASE("router: endgame fallbacks on dense random boards stay clean", "[router]") {
-    // Dense random boards with little negotiation leave conflicts the endgame can't simply
-    // reroute: it must fall back to keeping clean connections, or remove a net.
-    bool trimmed = false, removed = false;
+TEST_CASE("router: no-sharing reroutes don't clash on dense random boards", "[router]") {
+    // Dense random boards, some with a wider, higher-clearance class, and little negotiation:
+    // the endgame has plenty to settle. A no-sharing reroute must be legal in exactly the
+    // sense the conflict count checks, so none is rejected as a clash, and all stay clean.
+    int rerouted = 0;
     for (int seed = 0; seed < 16; ++seed) {
         std::mt19937 rng(static_cast<unsigned>(seed));
         BoardSpec s;
@@ -612,18 +632,228 @@ TEST_CASE("router: endgame fallbacks on dense random boards stay clean", "[route
             }
             s.nets.push_back(nd);
         }
+        if (seed % 3 != 0) s.classes = "    (class wide N0 N2 (rule (width 400) (clearance 300)))\n";
         Board b = read_dsn(make_dsn(s));
         for (int iters : {1, 2, 3}) {
             RouterOptions o = opts();
             o.max_iterations = iters;
             RouteResult r = route_board(b, o);
             INFO("seed " << seed << " iters " << iters);
+            for (const auto& n : r.notes) INFO(n);
             CHECK(verify_routes(b, r, opts()).empty());
             CHECK(r.nets_dropped_by_verifier == 0);
-            trimmed = trimmed || has_note(r, "lost only their conflicting connections");
-            removed = removed || has_note(r, "clashed and were removed");
+            CHECK_FALSE(has_note(r, "lost only their conflicting connections"));
+            CHECK_FALSE(has_note(r, "clashed and were removed"));
+            rerouted += has_note(r, "rerouted without sharing") ? 1 : 0;
         }
     }
-    CHECK(trimmed);
-    CHECK(removed);
+    CHECK(rerouted > 10);  // the endgame really ran
+}
+
+TEST_CASE("router: skipped pour nets get a via into their plane", "[router]") {
+    // GND pours over B.Cu; its SMD pads on F.Cu need a stub and via, its THT pad doesn't.
+    // A window in the pour next to U1 forces that via further away.
+    BoardSpec s;
+    s.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "U2", 12000, 3000}, {"TP1", "J1", 15000, 7000},
+               {"SMD1", "S1", 9000, 5000}, {"SMD1", "S2", 9000, 8000}};
+    s.nets = {{"GND", {"U1-1", "U2-1", "J1-1"}}, {"SIG", {"S1-1", "S2-1"}}};
+    s.extra_structure =
+        "    (plane GND (polygon B.Cu 0  100 100  19900 100  19900 9900  100 9900)"
+        " (window (polygon B.Cu 0  3500 3500  6500 3500  6500 6500  3500 6500)))\n";
+    Board b = read_dsn(make_dsn(s));
+    const int gnd = b.net_index("GND");
+    RouterOptions o = opts();
+    o.skip_nets = {"GND"};
+    RouteResult r = route_board(b, o);
+    CHECK(r.nets[gnd].connections == 2);
+    CHECK(r.nets[gnd].connections_routed == 2);
+    REQUIRE(r.nets[gnd].vias.size() == 2);
+    for (const auto& v : r.nets[gnd].vias) {
+        CHECK(point_in_polygon(v.pos, b.planes[0].outline));
+        CHECK_FALSE(point_in_polygon(v.pos, b.planes[0].windows[0]));
+        // far enough inside the window's edge for the pour to reach the via
+        double d = 1e300;
+        const auto& w = b.planes[0].windows[0];
+        for (std::size_t i = 0; i < w.size(); ++i) d = std::min(d, dist_point_shape(v.pos, Shape::capsule(w[i], w[(i + 1) % w.size()], 0)));
+        CHECK(d >= 300 - 1e-6);
+    }
+    CHECK(r.nets[b.net_index("SIG")].complete());
+    CHECK(verify_routes(b, r, opts()).empty());
+    CHECK(r.nets_skipped == 1);
+
+    o.plane_fanout_um = 0;  // off: the net is just skipped
+    RouteResult off = route_board(b, o);
+    CHECK(off.nets[gnd].wires.empty());
+    CHECK(off.nets[gnd].vias.empty());
+    CHECK(off.nets[gnd].connections == 0);
+
+    o.plane_fanout_um = 3000;
+    o.skip_nets.clear();  // not skipped: routed as a normal tree, planes ignored
+    RouteResult normal = route_board(b, o);
+    CHECK(normal.nets[gnd].connections == 2);
+    CHECK(normal.nets[gnd].complete());
+}
+
+TEST_CASE("router: big grids search inside coarse corridors", "[router]") {
+    // A 20 um grid on a 40 x 20 mm board is 2000 x 1000 cells per layer, big enough for
+    // corridors. A wall on every layer forces a long detour through a gap near the top.
+    BoardSpec s;
+    s.w = 40000;
+    s.h = 20000;
+    s.comps = {{"TP1", "A", 5000, 3000}, {"TP1", "B", 35000, 3000}, {"TP1", "C", 5000, 17000}, {"TP1", "D", 9000, 17000}};
+    s.nets = {{"AB", {"A-1", "B-1"}}, {"CD", {"C-1", "D-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon signal 0  19500 -100 20500 -100 20500 15000 19500 15000))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.grid_um = 20;
+    RouteResult r = route_board(b, o);
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    CHECK(r.connections_routed == 2);
+    CHECK(has_note(r, "coarse-grid corridors"));
+    CHECK(verify_routes(b, r, opts()).empty());
+
+    // A pad boxed in on every layer: the corridor and the fine search both fail cleanly.
+    s.extra_structure =
+        "    (keepout \"\" (polygon signal 0  19500 -100 20500 -100 20500 15000 19500 15000))\n"
+        "    (keepout \"\" (path signal 300  3000 1000 7000 1000 7000 5000 3000 5000 3000 1000))\n";
+    Board boxed = read_dsn(make_dsn(s));
+    RouteResult rb = route_board(boxed, o);
+    CHECK_FALSE(rb.nets[boxed.net_index("AB")].complete());
+    CHECK(rb.nets[boxed.net_index("CD")].complete());
+    CHECK(verify_routes(boxed, rb, opts()).empty());
+}
+
+TEST_CASE("router: plane fan-out respects distance, single pads and the pour layer", "[router]") {
+    BoardSpec s;
+    s.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "S1", 12000, 5000}, {"SMD1", "S2", 12000, 8000}};
+    s.nets = {{"GND", {"U1-1"}}, {"SIG", {"S1-1", "S2-1"}}};  // a single-pad pour net
+    // The pour has a window around U1 reaching 1.5 mm from its centre.
+    s.extra_structure =
+        "    (plane GND (polygon B.Cu 0  100 100  19900 100  19900 9900  100 9900)"
+        " (window (polygon B.Cu 0  3500 3500  6500 3500  6500 6500  3500 6500)))\n";
+    Board b = read_dsn(make_dsn(s));
+    const int gnd = b.net_index("GND");
+    RouterOptions o = opts();
+    o.skip_nets = {"GND"};
+    RouteResult r = route_board(b, o);
+    REQUIRE(r.nets[gnd].connections == 1);
+    CHECK(r.nets[gnd].connections_routed == 1);
+    REQUIRE(r.nets[gnd].vias.size() == 1);
+    const Pad& u1 = b.pads[b.nets[gnd].pads[0]];
+    double d = 1e300;
+    for (const auto& cs : u1.copper) d = std::min(d, dist_point_shape(r.nets[gnd].vias[0].pos, cs.shape));
+    CHECK(d <= o.plane_fanout_um);
+    for (const auto& w : r.nets[gnd].wires) CHECK(w.layer != b.layer_index("B.Cu"));  // no tracks on the pour
+    CHECK(verify_routes(b, r, opts()).empty());
+
+    // Too short a reach: every legal site is outside the window, more than 0.8 mm away.
+    o.plane_fanout_um = 800;
+    RouteResult near = route_board(b, o);
+    CHECK(near.nets[gnd].connections == 1);
+    CHECK(near.nets[gnd].connections_routed == 0);
+    CHECK(near.nets[gnd].vias.empty());
+    REQUIRE(near.nets[gnd].issues.size() == 1);
+    CHECK(near.nets[gnd].issues[0] == "no legal via site in the pour within --plane-fanout-um: U1-1");
+}
+
+TEST_CASE("router: connection-level and whole-net negotiation both stay clean", "[router]") {
+    // Crossing four-pad nets need several passes; compare the two negotiation styles.
+    BoardSpec s;
+    for (int k = 0; k < 4; ++k) {
+        s.comps.push_back({"TP1", "H" + std::to_string(k), 1500.0 + k * 3000, 5000.0});
+        s.comps.push_back({"TP1", "V" + std::to_string(k), 6000.0, 1500.0 + k * 2500});
+        s.comps.push_back({"TP1", "W" + std::to_string(k), 4000.0 + k * 1500, 1000.0});
+        s.comps.push_back({"TP1", "X" + std::to_string(k), 9000.0 - k * 1500, 9000.0});
+    }
+    s.nets.push_back({"H", {"H0-1", "H1-1", "H2-1", "H3-1"}});
+    s.nets.push_back({"V", {"V0-1", "V1-1", "V2-1", "V3-1"}});
+    for (int k = 0; k < 4; ++k)
+        s.nets.push_back({"D" + std::to_string(k), {"W" + std::to_string(k) + "-1", "X" + std::to_string(k) + "-1"}});
+    Board b = read_dsn(make_dsn(s));
+    for (bool partial : {true, false}) {
+        RouterOptions o = opts();
+        o.partial_negotiation = partial;
+        RouteResult r = route_board(b, o);
+        INFO("partial " << partial);
+        CHECK(r.connections_routed >= 6);
+        CHECK(verify_routes(b, r, opts()).empty());
+    }
+}
+
+TEST_CASE("router: progress is reported and cancel stops early", "[router]") {
+    Board b = read_dsn(make_dsn(two_resistors()));
+    RouterOptions o = opts();
+    std::vector<std::string> phases;
+    o.progress = [&](const Progress& p) {
+        if (phases.empty() || phases.back() != p.phase) phases.push_back(p.phase);
+        CHECK(p.seconds >= 0);
+    };
+    RouteResult r = route_board(b, o);
+    CHECK(r.nets[0].complete());
+    REQUIRE(phases.size() >= 4);
+    CHECK(phases.front() == "negotiate");
+    CHECK(std::find(phases.begin(), phases.end(), "endgame") != phases.end());
+    CHECK(std::find(phases.begin(), phases.end(), "verify") != phases.end());
+    CHECK(phases.back() == "done");
+
+    RouterOptions c = opts();
+    int polls = 0;
+    c.cancel = [&]() {
+        ++polls;
+        return true;
+    };
+    RouteResult rc = route_board(b, c);
+    CHECK(polls >= 1);
+    CHECK(has_note(rc, "cancelled"));
+    CHECK_FALSE(has_note(rc, "time limit reached"));
+    CHECK_FALSE(rc.nets[0].complete());
+    CHECK(verify_routes(b, rc, opts()).empty());
+}
+
+TEST_CASE("router: a wider class passes between 0.1-inch pins where it exactly fits", "[router]") {
+    // A column of 1.4 mm pins at 2.54 mm pitch (other nets) blocks the board apart from the
+    // gaps between pins. A 0.5 mm track at 0.254 mm clearance needs 1.028 mm of the 1.14 mm
+    // gap: it fits exactly, though not with the padded disk the grid uses for wider classes.
+    BoardSpec s;
+    s.width = 400;
+    s.clearance = 254;
+    s.extra_library =
+        "    (image P14 (pin Round[A]Pad_1400_um 1 0 0))\n"
+        "    (padstack Round[A]Pad_1400_um (shape (circle F.Cu 1400)) (shape (circle B.Cu 1400)) (attach off))\n";
+    for (int k = 0; k < 4; ++k) s.comps.push_back({"P14", "W" + std::to_string(k), 10000, 1270.0 + 2540 * k});
+    s.comps.push_back({"TP1", "A", 4000, 5080});
+    s.comps.push_back({"TP1", "B", 16000, 5080});
+    s.comps.push_back({"TP1", "C", 3000, 1500});
+    s.comps.push_back({"TP1", "D", 6000, 1500});
+    // SIG keeps the 0.4 mm default class routable, so PWR is the wider class.
+    s.nets = {{"PWR", {"A-1", "B-1"}}, {"SIG", {"C-1", "D-1"}}};
+    for (int k = 0; k < 4; ++k) s.nets.push_back({"W" + std::to_string(k), {"W" + std::to_string(k) + "-1"}});
+    s.classes = "    (class power PWR (rule (width 500) (clearance 254)))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.neckdown_um = 0;  // full width all the way: no narrowing allowed
+    RouteResult r = route_board(b, o);
+    REQUIRE(r.nets[0].complete());
+    for (const auto& w : r.nets[0].wires) CHECK(w.width == Catch::Approx(500));
+    CHECK(verify_routes(b, r, opts()).empty());
+}
+
+TEST_CASE("router: exact checks see obstacles with a large clearance", "[router]") {
+    // PWR is a wider class, so near obstacles its moves are checked exactly. The HV pad's net
+    // demands 1.5 mm, more than the exact check's query used to reach: it has to be seen.
+    BoardSpec s;
+    s.width = 400;
+    s.clearance = 254;
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "X", 10000, 6600},
+               {"TP1", "C", 3000, 1200}, {"TP1", "D", 6000, 1200}};
+    s.nets = {{"PWR", {"A-1", "B-1"}}, {"SIG", {"C-1", "D-1"}}, {"HV", {"X-1"}}};
+    s.classes =
+        "    (class power PWR (rule (width 500) (clearance 254)))\n"
+        "    (class hv HV (rule (width 400) (clearance 1500)))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r = route_board(b, opts());
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    CHECK(r.nets_dropped_by_verifier == 0);
+    CHECK(r.nets[0].complete());
+    CHECK(verify_routes(b, r, opts()).empty());
 }

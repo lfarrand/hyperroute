@@ -59,6 +59,7 @@ public:
         if (const SNode* pl = root_.find("placement")) read_placement(*pl);
         if (const SNode* nw = root_.find("network")) read_network(*nw);
         if (const SNode* wiring = root_.find("wiring")) read_wiring(*wiring);
+        read_planes(*structure);  // needs the nets
         return std::move(board_);
     }
 
@@ -259,6 +260,53 @@ private:
             std::vector<ImageKeepout> tmp;
             for (const SNode* ko : s.find_all(k)) read_keepout_shapes(*ko, kind, tmp);
             for (auto& ko : tmp) add_keepout(ko.kind, ko.layer, ko.shape);
+        }
+    }
+
+    // Polygon outline of a plane or window; empty if the shape isn't a polygon.
+    std::vector<Vec2> plane_polygon(const SNode& n, std::string& layer) {
+        if (n.head() != "polygon") return {};
+        layer = n.atom_at(1);
+        auto pts = coords(n, 3);
+        if (pts.size() >= 2 && pts.front().x == pts.back().x && pts.front().y == pts.back().y) pts.pop_back();
+        if (pts.size() < 3) return {};
+        return pts;
+    }
+
+    void read_planes(const SNode& s) {
+        for (const SNode* pl : s.find_all("plane")) {
+            if (pl->size() < 3 || pl->items[1].is_list) continue;
+            int net = board_.net_index(pl->items[1].atom);
+            if (net < 0) {
+                board_.warnings.push_back("plane for unknown net '" + pl->items[1].atom + "' ignored");
+                continue;
+            }
+            Plane plane;
+            plane.net = net;
+            std::string layer;
+            for (const auto& item : pl->items) {
+                if (!item.is_list) continue;
+                if (item.head() == "window") {
+                    std::string wl;
+                    for (const auto& w : item.items)
+                        if (w.is_list) {
+                            auto hole = plane_polygon(w, wl);
+                            if (!hole.empty()) plane.windows.push_back(std::move(hole));
+                        }
+                } else if (plane.outline.empty()) {
+                    plane.outline = plane_polygon(item, layer);
+                }
+            }
+            if (plane.outline.empty()) {
+                board_.warnings.push_back("plane for net '" + pl->items[1].atom + "' has no polygon outline; ignored");
+                continue;
+            }
+            plane.layer = board_.layer_index(layer);
+            if (plane.layer < 0) {
+                board_.warnings.push_back("plane on unknown layer '" + layer + "' ignored");
+                continue;
+            }
+            board_.planes.push_back(std::move(plane));
         }
     }
 

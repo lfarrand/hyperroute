@@ -55,19 +55,20 @@ def _pcbnew():
     return pcbnew
 
 
-def prepare(board_path, outdir, keep_pours=False):
-    pcbnew = _pcbnew()
-    os.makedirs(outdir, exist_ok=True)
-    name = os.path.splitext(os.path.basename(board_path))[0]
-    board = pcbnew.LoadBoard(board_path)
-    for item in list(board.GetTracks()):
-        board.Delete(item)
+def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
+    """Get a loaded board ready for DSN export; returns the nets of kept copper pours.
+
+    Tracks and vias are deleted unless keep_tracks. Rule areas that restrict neither tracks
+    nor vias (e.g. placement areas) are deleted, because KiCad's DSN export writes every rule
+    area as a routing keepout regardless of its "do not allow" flags. Copper pours are deleted,
+    or with keep_pours kept and their nets returned so they can be left to the pour. Copper and
+    mask graphics become temporary keepouts (see add_graphic_keepouts).
+    """
+    if not keep_tracks:
+        for item in list(board.GetTracks()):
+            board.Delete(item)
     pour_nets = []
     for zone in list(board.Zones()):
-        # Rule areas: keep those that restrict routing and drop the rest (e.g. placement
-        # areas), because KiCad's DSN export writes every rule area as a routing keepout
-        # regardless of its "do not allow" flags. Copper pours: drop them, or with
-        # keep_pours keep them and leave their nets to the pour.
         if zone.GetIsRuleArea():
             if not (zone.GetDoNotAllowTracks() or zone.GetDoNotAllowVias()):
                 board.Delete(zone)
@@ -77,6 +78,29 @@ def prepare(board_path, outdir, keep_pours=False):
         else:
             board.Delete(zone)
     add_graphic_keepouts(pcbnew, board)
+    return pour_nets
+
+
+def export_dsn(pcbnew, board, dsn):
+    """Export a DSN with partial rule areas (tracks only, or vias only) written as
+    wire_keepout/via_keepout instead of KiCad's blanket keepout. Removes those rule areas from
+    `board`, so save any copy that should keep them first."""
+    partial = partial_rule_area_keepouts(pcbnew, board)
+    if not pcbnew.ExportSpecctraDSN(board, dsn):
+        raise SystemExit("ExportSpecctraDSN failed")
+    if partial:
+        with open(dsn, encoding="utf-8") as f:
+            text = f.read()
+        with open(dsn, "w", encoding="utf-8") as f:
+            f.write(inject_structure(text, partial))
+
+
+def prepare(board_path, outdir, keep_pours=False):
+    pcbnew = _pcbnew()
+    os.makedirs(outdir, exist_ok=True)
+    name = os.path.splitext(os.path.basename(board_path))[0]
+    board = pcbnew.LoadBoard(board_path)
+    pour_nets = strip_for_routing(pcbnew, board, keep_pours=keep_pours)
     stripped = os.path.join(outdir, name + ".kicad_pcb")
     dsn = os.path.join(outdir, name + ".dsn")
     for out in (stripped, dsn):
@@ -86,19 +110,83 @@ def prepare(board_path, outdir, keep_pours=False):
     # only, or vias only) as wire_keepout/via_keepout instead of KiCad's blanket keepout.
     if not pcbnew.SaveBoard(stripped, board):
         raise SystemExit("SaveBoard failed")
-    partial = partial_rule_area_keepouts(pcbnew, board)
-    if not pcbnew.ExportSpecctraDSN(board, dsn):
-        raise SystemExit("ExportSpecctraDSN failed")
-    if partial:
-        with open(dsn, encoding="utf-8") as f:
-            text = f.read()
-        with open(dsn, "w", encoding="utf-8") as f:
-            f.write(inject_structure(text, partial))
+    export_dsn(pcbnew, board, dsn)
     # Bring the project's design rules along so DRC judges with the right settings.
     copy_project_rules(board_path, stripped)
     if keep_pours:
         return stripped, dsn, pour_nets
     return stripped, dsn
+
+
+def export_for_routing(board_path, dsn, keep_pours=True):
+    """Export a DSN for routing the saved board at board_path as it stands: existing tracks
+    stay (the router keeps them), pours are kept if keep_pours, graphics become keepouts.
+    Works on a copy loaded from disk; board_path isn't touched. Returns the pour nets."""
+    pcbnew = _pcbnew()
+    if same_file(dsn, board_path):
+        raise SystemExit("refusing to overwrite the input board")
+    board = pcbnew.LoadBoard(board_path)
+    pour_nets = strip_for_routing(pcbnew, board, keep_pours=keep_pours, keep_tracks=True)
+    export_dsn(pcbnew, board, dsn)
+    return pour_nets
+
+
+def apply_session(pcbnew, board, ses, refill=True):
+    """Import a Specctra session into `board` (which may be the board open in the editor),
+    drop any temporary keepouts, and refill the copper pours."""
+    if not pcbnew.ImportSpecctraSES(board, ses):
+        raise RuntimeError("ImportSpecctraSES failed")
+    for zone in list(board.Zones()):
+        if zone.GetZoneName() == TMP_KEEPOUT:
+            board.Delete(zone)
+    if refill:
+        pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+
+
+def parse_progress(line):
+    """The JSON object of a `--progress` line from kicad-router, or None for other lines."""
+    line = line.strip()
+    if not line.startswith('{"progress":'):
+        return None
+    try:
+        return json.loads(line)
+    except ValueError:
+        return None
+
+
+def route_live(board, board_path, router, workdir, router_args=(), keep_pours=True, on_progress=None,
+               cancel_file=None):
+    """Route the board open in the editor: export from its saved file, run the router, and
+    import the result into `board` itself. on_progress(dict) gets each progress line; creating
+    cancel_file stops the router early (keeping what it has routed). Returns (exit code,
+    router report dict or None, stderr text)."""
+    pcbnew = _pcbnew()
+    os.makedirs(workdir, exist_ok=True)
+    name = os.path.splitext(os.path.basename(board_path))[0]
+    dsn = os.path.join(workdir, name + ".dsn")
+    ses = os.path.join(workdir, name + ".ses")
+    report = os.path.join(workdir, name + ".route.json")
+    for stale in (dsn, ses, report):
+        _remove(stale)
+    pour_nets = export_for_routing(board_path, dsn, keep_pours=keep_pours)
+    skip = [arg for net in pour_nets for arg in ("--skip-net", net)]
+    _, cmd = router_command(router, dsn, ses, report, project_rules(board_path) + skip, list(router_args) + ["--progress"])
+    if cancel_file:
+        cmd += ["--cancel-file", cancel_file]
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    lines = []
+    for line in proc.stderr:
+        p = parse_progress(line)
+        if p is None:
+            lines.append(line)
+        elif on_progress:
+            on_progress(p)
+    code = proc.wait()
+    if code not in (0, 2) or not os.path.exists(ses):
+        return code, None, "".join(lines)
+    apply_session(pcbnew, board, ses, refill=True)
+    with open(report) as f:
+        return code, json.load(f), "".join(lines)
 
 
 def project_rules(board_path):

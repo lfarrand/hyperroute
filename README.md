@@ -11,6 +11,8 @@ emitting copper that breaks the rules. The GPU work described in the research ar
 after this CPU baseline is fast and complete enough to measure against
 ([docs/ROADMAP.md](docs/ROADMAP.md)).
 
+New here? Start with the [user guide](docs/USER_GUIDE.md).
+
 ## Build
 
 Needs CMake 3.20+ and a C++20 compiler (GCC 11+, Clang 14+, MSVC 2022). Tests use Catch2,
@@ -25,6 +27,23 @@ ctest --test-dir build -C Release --output-on-failure
 The binary is `build/kicad-router` (`build\Release\kicad-router.exe` with Visual Studio).
 
 ## Use with KiCad
+
+### One click: the action plugin
+
+Copy (or symlink) `kicad_plugin/kicad_autorouter` into KiCad's scripting plugins folder, along
+with `tools/kicad_roundtrip.py` next to `action.py`, and put the `kicad-router` binary in the
+plugin's `bin/` folder (or on the PATH, or set `KICAD_AUTOROUTER` to its path). In the PCB
+editor, use **Tools > External Plugins > Ultra Fast Autorouter** or its toolbar button. The plugin:
+1. saves the board;
+2. exports a DSN from the saved copy, keeping existing tracks and the pours (pour nets are
+   left to their pours and get vias into them);
+3. runs the router with a progress dialog (Cancel keeps what is routed so far);
+4. imports the session into the open board, refills the pours, and lists anything left
+   unrouted, with the reasons.
+
+The saved file keeps the unrouted version until you save again.
+
+### By hand
 
 1. In the PCB editor: **File > Export > Specctra DSN...** → `board.dsn`
 2. `kicad-router --input board.dsn --output board.ses`
@@ -45,14 +64,19 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--clearance-margin-um N` | 10 | Safety margin added to every clearance rule. KiCad's DSN export approximates arcs (rounded-rectangle pad corners, for example) with chords that sit inside the true outline, by up to its 5 µm tolerance. |
 | `--neckdown-um N` | 1000 | A wide net that can only reach a pad at the narrowest class width is routed at that width within N µm of the pad (0 = off). |
 | `--skip-net NAME` | | Don't route this net (repeatable), e.g. GND when a copper pour connects it. Its pads still block other nets. |
+| `--plane-fanout-um N` | 3000 | For a skipped net with a copper pour (a DSN `plane`), connect each pad with no copper on a pour layer to the pour with a short stub and a via within N µm, placed far enough inside the pour for the refill to reach it. 0 = off. |
 | `--max-iterations N` | 40 | Negotiation passes. |
-| `--stall-iterations N` | 0 | Stop after N passes without fewer conflicts (0 = never). |
+| `--stall-iterations N` | 6 | Stop negotiating after N passes without fewer conflicts (0 = never) and let the endgame settle the rest. |
 | `--via-cost N` | auto | Via cost in grid steps. |
 | `--time-limit-s N` | none | Stop negotiating after N seconds. |
 | `--threads N` | all cores | Worker threads. The output is identical for any N; the pool is also capped by a memory budget for per-thread search state, the batch size and the number of routable nets. |
 | `--batch-size N` | 32 | Nets routed together per batch. 1 = strictly sequential (slower, and on some boards routes a little more). |
+| `--layer-direction-cost N` | 0 | Extra cost, as a multiple of a step, for moving against a layer's preferred direction (even layers horizontal, odd layers vertical; diagonals pay half). |
+| `--progress` | | JSON progress lines on stderr after each negotiation pass and at each phase change: `{"progress": phase, "pass": N, "nets_in_conflict": N, "seconds": S}`. |
+| `--cancel-file PATH` | | Stop early once PATH exists, keeping what has been routed (exit code 2). The KiCad plugin uses it for its Cancel button. |
+| `--partial-negotiation` | | Each negotiation pass reroutes only the conflicting connections of a net in conflict, keeping its clean ones. Better on StickHub (231/233 vs 217) and interf_u (+7), much worse on the dense 4-layer video board (965 vs 1349 in 600 s), so it is off by default. |
 | `--no-cleanup` | | Skip the clean-up passes: rerouting each net that has vias, keeping the result only if it has fewer vias (or as many and less track) with no new conflicts, and pull-tight, which straightens wires into octilinear segments and 45° doglegs with exact clearance checks. |
-| `--report FILE` | | JSON summary (counts, unrouted nets, notes). |
+| `--report FILE` | | JSON summary: counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. |
 | `-v` | | Progress and warnings on stderr. |
 
 Exit codes: `0` everything routed, `2` session written but some connections unrouted,
@@ -73,8 +97,13 @@ handles them for you (it is also the benchmark harness):
   options.
 - **Copper pours** are removed before routing by default, and their nets are routed as tracks.
   With `--keep-pours` the harness keeps them instead, passes their nets to the router as
-  `--skip-net`, and refills zones before DRC. Pads a pour doesn't reach stay unconnected for
-  now; on pic_programmer that's 2 GND pads.
+  `--skip-net`, and refills zones before DRC. KiCad exports the pours as DSN `plane`s, and
+  the router gives each pad of a skipped pour net that has no copper on a pour layer a short
+  stub and a via into the pour (`--plane-fanout-um`). On StickHub this cuts the unconnected
+  pads from 34 to 31 (+5V: 21 to 13), at the cost of two signal connections. Pads on the pour
+  layer that our tracks cut off from the pour stay unconnected (pic_programmer: 2 GND pads), and
+  through-hole pads can end up with starved thermal reliefs where tracks crowd them
+  (interf_u: 4).
 
 ```bash
 python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/kicad-router
@@ -91,7 +120,7 @@ python3 tools/bench.py --router build/kicad-router --demos -- --time-limit-s 600
 
 Routes KiCad's bundled demo boards and scores each with `kicad-cli pcb drc`, relative to the
 unrouted board. To compare with Freerouting on the same boards and scoring, pass its jar as a
-second router (needs Java 21+):
+second router (needs Java; see [docs/FREEROUTING.md](docs/FREEROUTING.md) for the full steps):
 
 ```bash
 python3 tools/bench.py --router build/kicad-router --router freerouting-2.2.4.jar --demos
@@ -102,9 +131,11 @@ python3 tools/bench.py --router build/kicad-router --router freerouting-2.2.4.ja
 | Path | What |
 |---|---|
 | `include/kr/`, `src/` | Router library and CLI ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
-| `tests/` | Catch2 unit tests (synthetic boards; about 95% line coverage) and Python tool tests |
+| `tests/` | Catch2 unit tests (synthetic boards, mutation fuzzing; about 95% line coverage) and Python tool and plugin tests |
+| `fuzz/` | libFuzzer harness for the DSN reader and router (`-DKR_FUZZ=ON`, Clang) |
 | `tools/` | KiCad round-trip harness and benchmark runner |
-| `docs/` | Architecture, roadmap, benchmark results |
+| `kicad_plugin/` | KiCad action plugin (one-click route from the PCB editor) |
+| `docs/` | User guide, architecture, roadmap, benchmark results, Freerouting comparison steps |
 | `docs/research/` | Archived Grok handover and Specctra notes (reference only, not built) |
 
 ## Licence

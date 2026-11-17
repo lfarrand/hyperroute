@@ -37,12 +37,21 @@ Options:
   --neckdown-um N        let wide nets narrow to the thinnest class width within N of pads
                          they can't otherwise reach (default 1000, 0 = off)
   --max-iterations N     negotiation passes (default 40)
-  --stall-iterations N   stop after N passes without progress (default 0 = never)
+  --stall-iterations N   stop after N passes without progress (default 6, 0 = never)
   --via-cost N           via cost in grid steps (default: automatic)
   --time-limit-s N       stop negotiating after N seconds (default: unlimited)
   --skip-net NAME        don't route this net (repeatable), e.g. one a copper pour connects
+  --plane-fanout-um N    for a skipped net with a pour (DSN plane), give each pad not on a pour
+                         layer a stub and via into the pour within N (default 3000, 0 = off)
   --threads N            worker threads (default: all cores; output is the same for any N)
+  --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
+                         horizontal, odd vertical; default 0 = none)
   --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
+  --partial-negotiation  each pass reroutes only the conflicting connections of a net in
+                         conflict (default: whole nets; see docs/ARCHITECTURE.md)
+  --progress             JSON progress lines on stderr: {"progress": phase, "pass": N,
+                         "nets_in_conflict": N, "seconds": S}
+  --cancel-file PATH     stop early (keeping what is routed) once PATH exists
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
@@ -119,7 +128,8 @@ std::string json_str(const std::string& s) {
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
-    std::string input, output, report;
+    std::string input, output, report, cancel_file;
+    bool progress = false;
     RouterOptions opt;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
@@ -194,9 +204,25 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--time-limit-s") {
             if (!need(v, 0, kMaxSeconds)) return kExitUsage;
             opt.time_limit_s = v;
+        } else if (a == "--plane-fanout-um") {
+            if (!need(v, 0, kMaxLength)) return kExitUsage;
+            opt.plane_fanout_um = v;
+        } else if (a == "--layer-direction-cost") {
+            if (!need(v, 0, 10)) return kExitUsage;
+            opt.layer_direction_cost = v;
         } else if (a == "--batch-size") {
             if (!need(v, 1, 4096)) return kExitUsage;
             opt.batch_size = static_cast<int>(v);
+        } else if (a == "--partial-negotiation") {
+            opt.partial_negotiation = true;
+        } else if (a == "--progress") {
+            progress = true;
+        } else if (a == "--cancel-file") {
+            if (i + 1 >= args.size()) {
+                err << "error: --cancel-file needs a path\n";
+                return kExitUsage;
+            }
+            cancel_file = args[++i];
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
         } else if (a == "-v" || a == "--verbose") {
@@ -241,6 +267,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: " << e.what() << "\n";
         return kExitError;
     }
+    if (progress)
+        opt.progress = [&err](const Progress& p) {
+            err << "{\"progress\": " << json_str(p.phase) << ", \"pass\": " << p.pass << ", \"nets_in_conflict\": "
+                << p.nets_in_conflict << ", \"seconds\": " << p.seconds << "}\n";
+        };
+    if (!cancel_file.empty())
+        opt.cancel = [cancel_file]() {
+            std::error_code ec;
+            return fs::exists(fs::path(cancel_file), ec);
+        };
     if (opt.verbose) {
         opt.log = [&err](const std::string& s) { err << s << "\n"; };
         for (const auto& w : board.warnings) err << "warning: " << w << "\n";
@@ -304,6 +340,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         for (std::size_t i = 0; i < board.nets.size(); ++i)
             if (res.nets[i].connections > 0 && !res.nets[i].complete()) err << " " << board.nets[i].name;
         err << "\n";
+        if (opt.verbose)
+            for (std::size_t i = 0; i < board.nets.size(); ++i)
+                for (const auto& why : res.nets[i].issues) err << "  " << board.nets[i].name << ": " << why << "\n";
     }
 
     if (!report.empty()) {
@@ -325,7 +364,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 r << (first ? "" : ", ") << json_str(board.nets[i].name);
                 first = false;
             }
-        r << "],\n  \"notes\": [";
+        r << "],\n  \"unrouted_details\": [";
+        first = true;
+        for (std::size_t i = 0; i < board.nets.size(); ++i) {
+            const NetRoute& n = res.nets[i];
+            if (n.connections == 0 || n.complete()) continue;
+            r << (first ? "\n    " : ",\n    ") << "{\"net\": " << json_str(board.nets[i].name)
+              << ", \"missing\": " << n.connections - n.connections_routed << ", \"reasons\": [";
+            for (std::size_t k = 0; k < n.issues.size(); ++k) r << (k ? ", " : "") << json_str(n.issues[k]);
+            r << "]}";
+            first = false;
+        }
+        r << (first ? "" : "\n  ") << "],\n  \"notes\": [";
         for (std::size_t i = 0; i < res.notes.size(); ++i) r << (i ? ", " : "") << json_str(res.notes[i]);
         r << "]\n}\n";
     }

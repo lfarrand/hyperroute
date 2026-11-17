@@ -14,6 +14,29 @@ copy's, matched by identity (type plus the UUIDs of the items involved), so issu
 demo are not counted and a fixed violation can't hide a new one. Both boards are checked with the
 project's `.kicad_pro`/`.kicad_dru` rules.
 
+## PR #3 (d65b6eb): 2026-11-17, KiCad 10.0.8, 2-core x86-64 VM, all threads
+
+Adds coarse corridors, clash-free no-sharing reroutes, exact checks for wider classes, and
+stopping negotiation after 6 passes without progress. Times are the router only, with a 600 s
+limit.
+
+| board | layers | routed | nets complete | time (s) | new DRC violations | unconnected after | v0.1 routed |
+|---|---|---|---|---|---|---|---|
+| ecc83-pp | 2 | 20/20 | 9/9 | 0.04 | 0 | 0 | 20 |
+| complex_hierarchy | 2 | 112/112 | 50/50 | 1.13 | 0 | 0 | 112 |
+| pic_programmer | 2 | 125/125 | 34/34 | 3.96 | 0 | 0 | 125 |
+| multichannel_mixer-unrouted | 2 | 160/200 | 59/79 | 3.01 | 0 | 40 ¹ | 160 |
+| StickHub | 2 | 222/233 | 38/45 | 6.74 | 0 | 11 | 211 |
+| interf_u | 2 | 188/200 | 98/110 | 19.86 | 0 | 12 | 183 |
+| kit-dev-coldfire-xilinx_5213 | 4 | 520/542 | 187/208 | 139.07 | 0 | 23 ² | 468 |
+| video | 4 | 1340/1471 | 279/371 | 604.95 ³ | 0 | 131 | 423 |
+
+¹ All 40 are parts placed outside the board outline.
+² All but two of the misses are on one LQFP-100 (U102, 0.5 mm pitch): escape routing is next
+on the roadmap.
+³ Hit the 600 s limit. Against v0.1, video routes three times as many connections. Its
+unconnected count went from 499 to 131.
+
 ## PR #2 (aa521e6): 2026-11-17, KiCad 10.0.8, 2-core x86-64 VM
 
 Faster A*, batched threads, the safer endgame, clean-up and pull-tight. Two runs: all

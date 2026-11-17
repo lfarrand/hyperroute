@@ -158,7 +158,7 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     Run r = cli({"--input", dsn, "--output", out, "--report", rep, "-v", "--grid-um", "100", "--edge-clearance-um", "300",
                  "--min-clearance-um", "150", "--clearance-margin-um", "5", "--hole-clearance-um", "200", "--hole-to-hole-um",
                  "200", "--max-iterations", "10", "--stall-iterations", "3", "--via-cost", "8", "--time-limit-s", "60",
-                 "--threads", "2", "--no-cleanup"});
+                 "--threads", "2", "--no-cleanup", "--partial-negotiation"});
     INFO(r.err);
     CHECK(r.code == kExitOk);
     CHECK_THAT(r.out, ContainsSubstring("routed 1/1"));
@@ -168,6 +168,7 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     CHECK(ses.head() == "session");
     std::string report = read_file(rep);
     CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 1"));
+    CHECK_THAT(report, ContainsSubstring("\"unrouted_details\": []"));
     CHECK_THAT(report, ContainsSubstring("\"unrouted_nets\": []"));
     // skipping the only net leaves nothing to route
     Run sk = cli({"--input", dsn, "--output", out, "--skip-net", "A", "--report", rep});
@@ -183,10 +184,15 @@ TEST_CASE("cli: partial results exit with code 2 and list unrouted nets", "[cli]
     s.extra_structure = "    (keepout \"\" (circle signal 2400 17000 5000))\n";
     std::string dsn = d.file("p.dsn", krtest::make_dsn(s));
     std::string rep = d.at("p.json");
-    Run r = cli({"--input", dsn, "--output", d.at("p.ses"), "--report", rep, "--edge-clearance-um", "300"});
+    Run r = cli({"--input", dsn, "--output", d.at("p.ses"), "--report", rep, "--edge-clearance-um", "300", "-v"});
     CHECK(r.code == kExitPartial);
     CHECK_THAT(r.err, ContainsSubstring("unrouted nets:"));
-    CHECK_THAT(read_file(rep), ContainsSubstring("\"N\\\\x\""));
+    CHECK_THAT(r.err, ContainsSubstring("  N\\x: no legal grid terminal"));  // -v lists the reasons
+    std::string report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"N\\\\x\""));
+    // (no newlines in the expected text: the report is a text file, CRLF on Windows)
+    CHECK_THAT(report, ContainsSubstring("\"unrouted_details\": ["));
+    CHECK_THAT(report, ContainsSubstring("{\"net\": \"N\\\\x\", \"missing\": 1, \"reasons\": [\"no legal grid terminal"));
     CHECK(fs::exists(d.at("p.ses")));
 }
 
@@ -202,4 +208,21 @@ TEST_CASE("cli: batch size option", "[cli]") {
     std::string dsn = d.file("board.dsn", good_dsn());
     CHECK(cli({"--input", dsn, "--output", d.at("b.ses"), "--batch-size", "1"}).code == kExitOk);
     CHECK(cli({"--input", dsn, "--output", d.at("c.ses"), "--batch-size", "0"}).code == kExitUsage);
+}
+
+TEST_CASE("cli: progress lines and a cancel file", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    Run p = cli({"--input", dsn, "--output", d.at("p.ses"), "--progress"});
+    CHECK(p.code == kExitOk);
+    CHECK_THAT(p.err, ContainsSubstring("{\"progress\": \"negotiate\", \"pass\": 1"));
+    CHECK_THAT(p.err, ContainsSubstring("{\"progress\": \"done\""));
+
+    std::string stop = d.file("stop", "");
+    Run c = cli({"--input", dsn, "--output", d.at("c.ses"), "--cancel-file", stop});
+    CHECK(c.code == kExitPartial);
+    CHECK_THAT(c.err, ContainsSubstring("cancelled"));
+    CHECK(fs::exists(d.at("c.ses")));
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--cancel-file", d.at("absent")}).code == kExitOk);
+    CHECK(cli({"--cancel-file"}).code == kExitUsage);
 }

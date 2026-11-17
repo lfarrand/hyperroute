@@ -59,7 +59,13 @@ neighbours plus a through via to any other layer.
   checking every net's vertices against every other net's stamps is complete. A second count
   with a grid margin gives a one-sided test that is safe on its own; it is used when routing
   without sharing.
-- Nets in wider or higher-clearance classes check a disk of cells instead of a single cell.
+- Nets in wider or higher-clearance classes check a disk of cells instead of a single cell. The
+  disk is padded by 2m to stay safe between cell centres, which is too coarse in tight spots:
+  a 0.5 mm power track couldn't pass between 0.1" PGA pins it really fits between. So near
+  static obstacles (within the class excess plus 2m), their moves are checked exactly against
+  the obstacles instead; further out the padded disk can't reject anything the exact check
+  would accept. interf_u went from 167 to 191 of 200, and its PGA's inner GND and VCC pins are
+  now reached.
 - Vias also respect hole clearance, hole-to-hole spacing between the same net's vias, and a
   ban on drilling through multi-layer pads. Existing vias from the DSN keep their drill (parsed
   from the padstack name), so hole rules apply against them too.
@@ -77,6 +83,17 @@ as GND don't degrade to Dijkstra. Searches start in a window around the endpoint
 to the whole board on failure. A pad that fails while sharing is allowed is boxed in by static
 obstacles and is not retried every pass.
 
+**Corridors.** Grids over 250k cells per layer also get a coarse grid of about 1 mm cells. A
+coarse cell is passable on a layer when at least a row's worth of its fine cells is
+statically free. When a connection's search window exceeds 250k cells, a coarse A* first finds
+a path from the pad to the net's tree. The fine search then runs only inside that path, widened
+by 2 coarse cells, and the full window is searched only if that fails. A failed windowed search
+also tries a corridor before the wide fallback. Big detours used to flood millions of nodes; on
+video the first pass went from 43 s to 16 s, and every corridor search found a path. The coarse
+path ignores congestion, so a lower threshold (40k) slowed pic_programmer and cost interf_u
+completion. Equal-cost heap entries go to the lower node index, so the order is total and the
+same with every standard library.
+
 **Parallelism.** Each pass groups nets, in order, into batches of up to 32 (`--batch-size`)
 whose search windows (pads plus margin plus stamp reach) don't overlap. A batch is ripped up,
 routed concurrently against the shared maps as they stand, then stamped back in order. In a
@@ -91,7 +108,19 @@ sequential one (`--batch-size 1`); on StickHub the sequential run currently rout
 
 **Negotiation (PathFinder).** Pass 1 routes every net with sharing allowed. Later passes rip up
 and reroute only the nets in conflict, with present-congestion cost growing ×1.7 per pass and
-history cost accumulating where conflicts persist.
+history cost accumulating where conflicts persist. Negotiation stops after 6 passes without
+fewer nets in conflict (`--stall-iterations`), and the endgame settles the rest. Without that,
+pic_programmer spent 40 passes on two nets that the endgame then settled at once. With it,
+coldfire routed 520 instead of 516 in 137 s instead of 310 s, and StickHub 222 instead of 217;
+interf_u lost 3, and video was unchanged because its time limit ends negotiation first.
+
+With `--partial-negotiation`, a net in conflict instead keeps its clean connections and
+reroutes only the pads its conflicting ones joined, like endgame step 1 below. That routed more
+on StickHub (217 → 231 of 233), interf_u (167 → 174) and two random board sets. On video it
+routed far less (965 against 1349 in 600 s). Both modes ended negotiation with about 215 nets
+in conflict, but the endgame did much worse after partial passes: keeping clean connections
+stops PathFinder from moving whole nets out of congested areas. Alternating the two modes kept
+neither gain. Whole nets stay the default.
 
 **Endgame.** Any conflicts left are settled one net at a time, cheapest first (fewest
 connections, then most conflicts). For each, in order, the first of these that introduces no
@@ -103,6 +132,13 @@ conflict is kept (a net's conflict count rising counts; conflicts other pairs al
 3. Keep just the clean connections; the other pads stay unrouted.
 4. Remove the net.
 
+No-sharing reroutes check the new route's vertices against other nets' stamps; the clash
+check looks the other way, at other nets' vertices near the new route. Where a vertex's
+conflict disk is padded by 2m (m = half a cell diagonal): vias with a real disk, and tracks of
+a wider or higher-clearance class. Those stamps go into the no-sharing margin map 2m wider too,
+otherwise a legal reroute could still count as a clash. On dense random boards this cut clashes
+from 1040 to 0, with or without mixed classes (tested).
+
 Before step 3 existed, a big net that clashed was deleted outright; on StickHub that cost
 about 100 connections when GND and +3.3V went. Incomplete nets then get a second chance: first
 extend their existing tree, then route them afresh, keeping whichever routes more.
@@ -111,6 +147,13 @@ extend their existing tree, then route them afresh, keeping whichever routes mor
 vias priced three times higher. The result is kept only if it routes as many connections,
 introduces no conflict, and has fewer vias, or as many vias and less track. Nets go in a fixed
 order on one thread, so the output stays deterministic. `--no-cleanup` turns it off.
+
+**Plane fan-out.** A net passed to `--skip-net` that has a DSN `plane` (a copper pour KiCad
+exported) isn't routed as a tree. Each of its pads with no copper on one of its pour layers gets
+an independent connection instead: a search from the pad to any legal via site within
+`--plane-fanout-um`, inside the pour outline and outside its windows, at least the via radius
+plus the net's clearance from their edges, so the refilled pour reaches the via. These stubs
+take part in negotiation like any other connection.
 
 **Pull-tight.** After export, wires are straightened geometrically (`smooth.cpp`). A run of
 grid steps between fixed vertices becomes one octilinear segment or a 45° dogleg when that is
