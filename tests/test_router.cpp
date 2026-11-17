@@ -1484,3 +1484,90 @@ TEST_CASE("router: an escape starts on its pad's copper even when the pad is off
             }
     CHECK(starts == 0);
 }
+
+TEST_CASE("router: an escape that is the only link to an overlapping pad is kept", "[router][escape]") {
+    // Route once to learn where the escape vias land, then put each pin's partner on the
+    // bottom layer right under its via: the pads' terminals then overlap through the escape,
+    // so the connection needs no path, and the escape must be kept as its copper.
+    RouterOptions on = opts();
+    on.escape_planner = true;
+    BoardSpec probe = quad_part(15000, 15000);
+    Board pb = read_dsn(make_dsn(probe));
+    RouteResult pr = route_board(pb, on);
+    BoardSpec s = quad_part(15000, 15000);
+    s.extra_library += "    (image BOT1 (pin Rect[B]Pad_400_um 1 0 0))\n"
+                       "    (padstack Rect[B]Pad_400_um (shape (rect B.Cu -200 -200 200 200)) (attach off))\n";
+    int moved = 0;
+    for (std::size_t ni = 0; ni < pb.nets.size(); ++ni) {
+        if (pr.nets[ni].vias.size() != 1) continue;  // nets whose only via is their escape
+        const Vec2 v = pr.nets[ni].vias[0].pos;
+        const std::string tp = "T" + pb.nets[ni].name.substr(1);
+        for (auto& c : s.comps)
+            if (c.ref == tp) {
+                c.image = "BOT1";
+                c.x = v.x;
+                c.y = v.y;
+                ++moved;
+            }
+    }
+    REQUIRE(moved > 0);
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r = route_board(b, on);
+    CHECK(verify_routes(b, r, on).empty());
+    // Every complete net joins a top pad to a bottom pad: it can't be complete without a via.
+    int checked = 0;
+    for (std::size_t ni = 0; ni < b.nets.size(); ++ni) {
+        bool bottom = false;
+        for (int pi : b.nets[ni].pads) bottom |= b.pads[pi].ref[0] == 'T' && b.pads[pi].copper[0].layer == 1;
+        if (!bottom || !r.nets[ni].complete()) continue;
+        ++checked;
+        CHECK(!r.nets[ni].vias.empty());
+    }
+    CHECK(checked > 0);
+}
+
+TEST_CASE("router: escape stubs keep the net's width when neck-down is off", "[router][escape]") {
+    BoardSpec s = quad_part(15000, 15000);
+    s.classes = "    (class wide N1 (rule (width 600) (clearance 200)))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions on = opts();
+    on.escape_planner = true;
+    on.neckdown_um = 0;
+    RouteResult r = route_board(b, on);
+    for (const auto& w : r.nets[b.net_index("N1")].wires) CHECK(w.width >= 600);
+    CHECK(verify_routes(b, r, on).empty());
+}
+
+TEST_CASE("router: an escape on a concave pad starts on its copper", "[router][escape]") {
+    // U1-1 becomes a U opening away from the body: its origin and its box centre both fall in
+    // the gap between the arms, so the stub has to start on an arm.
+    BoardSpec s = quad_part(15000, 15000);
+    s.extra_library += "    (padstack UPad (shape (polygon F.Cu 0  -150 -600 150 -600 150 -300 -150 -300)) "
+                       "(shape (polygon F.Cu 0  -150 -600 -60 -600 -60 600 -150 600)) "
+                       "(shape (polygon F.Cu 0  60 -600 150 -600 150 600 60 600)) (attach off))\n";
+    const std::string first = "(pin Rect[T]Pad_300x1200_um 1 ";
+    const std::size_t at = s.extra_library.find(first);
+    REQUIRE(at != std::string::npos);
+    s.extra_library.replace(at, first.size(), "(pin UPad 1 ");
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions on = opts();
+    on.escape_planner = true;
+    RouteResult r = route_board(b, on);
+    CHECK(verify_routes(b, r, on).empty());
+    const Pad* u1 = nullptr;
+    for (const auto& p : b.pads)
+        if (p.ref == "U1" && p.pin == "1") u1 = &p;
+    REQUIRE(u1 != nullptr);
+    // The escape stub: a wire from the pad to one of the net's vias. Its pad end is on copper.
+    const NetRoute& n1 = r.nets[b.net_index("N1")];
+    int stubs = 0;
+    for (const auto& w : n1.wires)
+        for (const auto& v : n1.vias) {
+            if (w.pts.size() < 2 || norm(w.pts.back() - v.pos) > 1e-6 || norm(w.pts.front() - u1->pos) > 1500) continue;
+            ++stubs;
+            bool on = false;
+            for (const auto& c : u1->copper) on |= dist_point_shape(w.pts.front(), c.shape) <= 1e-6;
+            CHECK(on);
+        }
+    CHECK(stubs == 1);
+}

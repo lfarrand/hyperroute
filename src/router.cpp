@@ -963,10 +963,28 @@ private:
                 e.layer = pin.layer;
                 // From the pin origin, or the copper's centre for a pad offset from its origin, so
                 // the stub always starts on the pad.
+                auto on_copper = [&](Vec2 q) {
+                    for (const auto& c : pad.copper)
+                        if (point_in_shape(q, c.shape)) return true;
+                    return false;
+                };
                 e.from = pad.pos;
-                bool on_copper = false;
-                for (const auto& c : pad.copper) on_copper |= point_in_shape(pad.pos, c.shape);
-                if (!on_copper) e.from = {(bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2};
+                if (!on_copper(e.from)) e.from = {(bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2};
+                if (!on_copper(e.from)) {
+                    // A concave pad (a custom shape): the point on its copper nearest the
+                    // middle of its box, from a 17 x 17 sample of the box.
+                    const Vec2 mid_bb = e.from;
+                    double best = 1e300;
+                    for (int iy = 0; iy <= 16; ++iy)
+                        for (int ix = 0; ix <= 16; ++ix) {
+                            const Vec2 q{bb.x0 + (bb.x1 - bb.x0) * ix / 16.0, bb.y0 + (bb.y1 - bb.y0) * iy / 16.0};
+                            if (on_copper(q) && norm(q - mid_bb) < best) {
+                                best = norm(q - mid_bb);
+                                e.from = q;
+                            }
+                        }
+                    if (best > 1e299) continue;  // no copper found: leave this pin to the router
+                }
                 e.dia = vp.diameter;
                 e.drill = vp.drill;
                 e.px = to_cx(e.from.x);
@@ -974,7 +992,7 @@ private:
                 for (std::size_t k = 0; k < bn.pads.size(); ++k)
                     if (bn.pads[k] == pin.pi) e.k = static_cast<int>(k);
                 std::vector<double> widths{np.w};
-                if (np.w > w_def_ + 1e-9 && bn.min_width <= w_def_ + 1e-9) widths.push_back(w_def_);
+                if (opt_.neckdown_um > 0 && np.w > w_def_ + 1e-9 && bn.min_width <= w_def_ + 1e-9) widths.push_back(w_def_);
                 auto stub_clear = [&](const Escape& c) {
                     for (std::size_t j = 0; j + 1 < c.pts.size(); ++j)
                         if (!checker.clear(net, c.layer, false, Shape::capsule(c.pts[j], c.pts[j + 1], c.width / 2), 0)) return false;
@@ -1083,14 +1101,23 @@ private:
     void finish_escapes(RouteResult& res) {
         int used = 0;
         for (auto& e : escapes_) {
-            if (e.nodes.empty() || res.nets[e.net].wires.empty()) continue;
+            if (e.nodes.empty() || states_[e.net].routed == 0) continue;
             for (const auto& c : states_[e.net].conns) {
                 if (c.nodes.empty()) continue;
                 for (int end : {c.nodes.front(), c.nodes.back()})
                     if (std::find(e.nodes.begin(), e.nodes.end(), end) != e.nodes.end()) e.used = true;
             }
-            // A pad joined by its escape alone (the first pad of its tree, with every other
-            // connection ending on the escape) is covered above; a pad no path touches isn't.
+            // A pad of the net whose terminals overlap the escape (say a bottom-layer pad
+            // under its via) was joined to it without a path: the escape is that connection.
+            const auto& terms = plans_[e.net].terms;
+            for (std::size_t j = 0; j < terms.size() && !e.used; ++j) {
+                if (static_cast<int>(j) == e.k) continue;
+                for (int n : terms[j])
+                    if (std::find(e.nodes.begin(), e.nodes.end(), n) != e.nodes.end()) {
+                        e.used = true;
+                        break;
+                    }
+            }
             if (!e.used) continue;
             ++used;
             res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
