@@ -65,8 +65,10 @@ handles them for you (it is also the benchmark harness):
 
 - **Copper text/graphics and solder-mask openings** are not exported. The harness turns them
   into temporary keepouts before export and removes them after import.
-- **Every rule area is exported as a routing keepout**, even placement-only areas. The harness
-  drops rule areas that don't forbid tracks or vias.
+- **Every rule area is exported as a full routing keepout**, even placement-only areas and
+  areas that forbid only tracks or only vias. The harness drops rule areas that forbid neither.
+  It writes those that forbid one of the two into the DSN as `wire_keepout` or `via_keepout`
+  itself, so vias can still pass a track-only area. The stripped board keeps them all for DRC.
 - **Edge, hole and minimum clearances** live in the `.kicad_pro`; the harness passes them as
   options.
 - **Copper pours** are removed before routing by default, and their nets are routed as tracks.

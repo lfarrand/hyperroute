@@ -11,9 +11,8 @@
 2. ~~Planes and pours~~ (first step done: `--skip-net`, and `--keep-pours` in the harness).
    Next: drop a via or a short stub to the pour for pads it doesn't reach.
 3. ~~Per-connection rip-up instead of whole nets in the endgame~~ (done).
-4. ~~Wire keepouts that still allow vias~~ (done). KiCad's DSN export still writes every rule
-   area as a full `keepout`; teaching the harness to emit `wire_keepout`/`via_keepout` from
-   the rule area's flags is a follow-up.
+4. ~~Wire keepouts that still allow vias~~ (done, and the harness now writes track-only and
+   via-only rule areas as `wire_keepout`/`via_keepout` instead of KiCad's full `keepout`).
 5. ~~Post-route clean-up~~ (done: a via-removing reroute pass, and pull-tight with 45° doglegs).
 
 ## Next: speed (the goal of the project)
