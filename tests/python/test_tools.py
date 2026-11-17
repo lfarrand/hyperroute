@@ -704,13 +704,14 @@ class RuleCorpus(unittest.TestCase):
 
 
 class Regression(unittest.TestCase):
-    BASE = {"a": {"routed": 10, "expansions": 1000, "seconds": 10.0},
-            "b": {"routed": 5, "expansions": 0, "seconds": 0.0},  # no work or time baseline yet
-            "gone": {"routed": 1, "expansions": 1, "seconds": 1.0}}
+    BASE = {"a": {"routed": 10, "kicad": 9, "expansions": 1000, "seconds": 10.0},
+            "b": {"routed": 5, "expansions": 0, "seconds": 0.0},  # no KiCad, work or time baseline yet
+            "gone": {"routed": 1, "kicad": 1, "expansions": 1, "seconds": 1.0}}
 
-    def ok(self, board, routed, expansions=1000, seconds=10.0, stopped=False):
-        return {"board": board, "new_violations": [],
-                "router": {"connections_routed": routed, "expansions": expansions, "seconds": seconds,
+    def ok(self, board, routed, expansions=1000, seconds=10.0, stopped=False, kicad=None):
+        return {"board": board, "new_violations": [], "route_seconds": seconds,
+                "score": {"routed": routed - 1 if kicad is None else kicad},
+                "router": {"connections_routed": routed, "expansions": expansions, "seconds": seconds - 1,
                            "stopped_early": stopped}}
 
     def test_passes_at_or_inside_the_baselines(self):
@@ -722,14 +723,18 @@ class Regression(unittest.TestCase):
     def test_each_measure_turns_the_gate_red(self):
         base = {"a": self.BASE["a"]}
         cases = {
-            "routed": (self.ok("a", 9), "a: routed 9, floor is 10"),
+            "routed": (self.ok("a", 9, kicad=9), "a: routed 9, floor is 10"),
             "expansions": (self.ok("a", 10, expansions=1051), "a: 1051 A* expansions, 5.1% over the baseline 1000"),
             "wall time": (self.ok("a", 10, seconds=20.1), "a: 20.1 s, over the wall-time guard of 20.0 s"),
             "stopped early": (self.ok("a", 10, stopped=True), "a: stopped early"),
+            "timed out": (dict(self.ok("a", 10), timed_out=True), "a: the router hit the harness's time cap"),
+            "KiCad count": (self.ok("a", 10, kicad=8), "a: KiCad counts 8 routed, floor is 9"),
+            "KiCad score missing": ({k: v for k, v in self.ok("a", 10).items() if k != "score"}, "a: KiCad counts None"),
             "new DRC": (dict(self.ok("a", 10), new_violations=["x"]), "a: 1 new DRC violations"),
             "class width": (dict(self.ok("a", 10), class_width_issues=["P: widest 0.2"]), "a: net class widths ignored"),
             "error": ({"board": "a", "error": "router exited with 1"}, "a: router exited with 1"),
-            "no expansions": ({"board": "a", "new_violations": [], "router": {"connections_routed": 10}},
+            "no expansions": ({"board": "a", "new_violations": [], "score": {"routed": 9},
+                               "router": {"connections_routed": 10}},
                               "a: the router reported no expansions"),
         }
         for what, (row, msg) in cases.items():
@@ -744,21 +749,28 @@ class Regression(unittest.TestCase):
         self.assertIn("a: missing from the results", msgs)
         self.assertIn("c: stopped early (time limit or cancel), so its work can't be compared", msgs)
 
-    def test_wall_time_falls_back_to_the_bench_time(self):
-        row = {"board": "a", "new_violations": [], "route_seconds": 30.0,
-               "router": {"connections_routed": 10, "expansions": 1000}}
-        self.assertEqual(len(ci_regression.check([row], {"a": self.BASE["a"]})), 1)
+    def test_wall_time_is_the_whole_process(self):
+        # The process took 30 s though routing itself reports 1 s: parsing or writing slowed.
+        row = {"board": "a", "new_violations": [], "route_seconds": 30.0, "score": {"routed": 9},
+               "router": {"connections_routed": 10, "expansions": 1000, "seconds": 1.0}}
+        msgs = ci_regression.check([row], {"a": self.BASE["a"]})
+        self.assertEqual(msgs, ["a: 30.0 s, over the wall-time guard of 20.0 s (baseline 10.0 s)"])
+        del row["route_seconds"]  # older results: the router's own time
+        self.assertEqual(ci_regression.check([row], {"a": self.BASE["a"]}), [])
 
     def test_suggestions(self):
         rows = [self.ok("a", 11, expansions=900, seconds=8.0), self.ok("b", 5, expansions=0),
                 self.ok("c", 3), {"board": "a", "error": "x"}]
         lines = ci_regression.suggestions(rows, self.BASE)
-        self.assertEqual(lines, ['    "a": {"routed": 11, "expansions": 900, "seconds": 8.0},'])
-        self.assertEqual(ci_regression.suggestions([self.ok("a", 10)], self.BASE), [])
+        self.assertEqual(lines, ['    "a": {"routed": 11, "kicad": 10, "expansions": 900, "seconds": 8.0},',
+                                 '    "b": {"routed": 5, "kicad": 4, "expansions": 0, "seconds": 10.0},'])  # a first KiCad floor
+        self.assertEqual(ci_regression.suggestions([self.ok("a", 10, kicad=9)], self.BASE), [])
+        self.assertEqual(len(ci_regression.suggestions([self.ok("a", 10, kicad=10)], self.BASE)), 1)
 
     def test_the_shipped_baselines_are_complete(self):
         for board, base in ci_regression.BASELINES.items():
             self.assertGreater(base["routed"], 0, board)
+            self.assertGreater(base["kicad"], 0, board)
             self.assertGreater(base["expansions"], 0, board)
             self.assertGreater(base["seconds"], 0, board)
 
@@ -766,11 +778,11 @@ class Regression(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "r.json")
             with open(path, "w") as f:
-                json.dump([self.ok(b, v["routed"], v["expansions"], v["seconds"])
+                json.dump([self.ok(b, v["routed"], v["expansions"], v["seconds"], kicad=v["kicad"])
                            for b, v in ci_regression.BASELINES.items()], f)
             self.assertEqual(ci_regression.main(["x", path]), 0)
             with open(path, "w") as f:
-                json.dump([self.ok(b, v["routed"] + 1, v["expansions"], v["seconds"])
+                json.dump([self.ok(b, v["routed"] + 1, v["expansions"], v["seconds"], kicad=v["kicad"] + 1)
                            for b, v in ci_regression.BASELINES.items()], f)
             self.assertEqual(ci_regression.main(["x", path]), 0)  # an improvement passes (and prints new lines)
             with open(path, "w") as f:
@@ -832,6 +844,28 @@ class Determinism(unittest.TestCase):
         _, fails = self.run_check(FakeRouter(reports={1: {"expansions": 124}}))
         self.assertEqual(fails, ["board: expansions differs between 4t-a (123) and 1t (124)"])
 
+    def test_reports_must_carry_the_work(self):
+        _, fails = self.run_check(FakeRouter(reports={4: {"searches": None}, 1: {"searches": None}}))
+        self.assertEqual(len(fails), 3)
+        self.assertTrue(all("report searches is None, not a count" in f for f in fails), fails)
+        _, fails = self.run_check(FakeRouter(reports={1: {"expansions": -1}}))
+        self.assertEqual(fails, ["board (1t): report expansions is -1, not a count"])
+        _, fails = self.run_check(FakeRouter(reports={1: {"expansions": True}}))
+        self.assertEqual(fails, ["board (1t): report expansions is True, not a count"])
+        _, fails = self.run_check(FakeRouter(reports={1: {"stopped_early": None}}))
+        self.assertEqual(fails, ["board (1t): report stopped_early is None, not true or false"])
+        self.assertEqual(determinism.report_problems({"connections_routed": 1, "expansions": 2, "searches": 3,
+                                                      "stopped_early": False}), [])
+
+    def test_project_rules_per_board(self):
+        fake = FakeRouter()
+        with tempfile.TemporaryDirectory() as d:
+            determinism.check("hr", ["/x/a.dsn", "/x/b.dsn"], 2, ["--via-cost", "3"], runner=fake, workdir=d,
+                              rules=lambda dsn: ["--edge-clearance-um", "1" if dsn.endswith("a.dsn") else "2"])
+        args = [c[c.index("--threads") + 2:] for c in fake.calls]
+        self.assertEqual(args[0], ["--edge-clearance-um", "1", "--via-cost", "3"])
+        self.assertEqual(args[3], ["--edge-clearance-um", "2", "--via-cost", "3"])
+
     def test_errors_and_early_stops_fail(self):
         _, fails = self.run_check(FakeRouter(codes={0: 1, 1: None}))
         self.assertTrue(fails[0].startswith("board (4t-a): router exited with 1: boom"), fails)
@@ -851,8 +885,14 @@ class Determinism(unittest.TestCase):
                 self.assertEqual(json.load(f)["failures"], [])
             self.assertEqual(determinism.main(["--router", "hr", "/x/b.dsn", "--", "--via-cost", "3"],
                                               runner=FakeRouter(sessions={1: "other"})), 1)
-            with self.assertRaises(SystemExit):
-                determinism.main(["--router", "hr", "/x/b.dsn", "--", "--time-limit-s", "5"], runner=FakeRouter())
+            for bad in (["--time-limit-s", "5"], ["--threads", "4"], ["--output=x.ses"], ["--report", "r"],
+                        ["--input", "y.dsn"], ["--cancel-file", "c"]):
+                with self.assertRaises(SystemExit):
+                    determinism.main(["--router", "hr", "/x/b.dsn", "--"] + bad, runner=FakeRouter())
+            # --project-rules: no project next to the DSN means no extra options.
+            fake = FakeRouter()
+            self.assertEqual(determinism.main(["--router", "hr", "--project-rules", "/x/b.dsn"], runner=fake), 0)
+            self.assertEqual(fake.calls[0][fake.calls[0].index("--threads") + 2:], [])
 
 
 class FakeGit:

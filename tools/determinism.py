@@ -5,11 +5,18 @@
 (A* expansions and searches), on two runs with N threads and one run with a single thread.
 
 Usage:
-  python3 tools/determinism.py --router build/hyperroute [--threads N] [--json out.json] BOARD.dsn... [-- ROUTER ARGS]
+  python3 tools/determinism.py --router build/hyperroute [--threads N] [--project-rules] [--json out.json] \
+      BOARD.dsn... [-- ROUTER ARGS]
 
 Each DSN is routed three times into a scratch directory. A board fails if any run errors, if
 any run stopped early (a time limit or a cancel makes a run depend on timing, so don't pass
---time-limit-s), or if the sessions or the work counts differ. Exit status 1 on any failure.
+--time-limit-s), if a report lacks its work counts, or if the sessions or the work counts
+differ. Exit status 1 on any failure.
+
+--project-rules adds, per DSN, the options the round trip derives from the KiCad project next
+to it (BOARD.kicad_pro and .kicad_dru, as tools/bench.py leaves them), so the replay routes the
+same problem the gate measured. ROUTER ARGS may not set what this tool controls (threads,
+input, output, report, time limit, cancel file).
 """
 import argparse
 import hashlib
@@ -21,10 +28,24 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from kicad_roundtrip import run_tree  # noqa: E402
+from kicad_roundtrip import project_rules, run_tree  # noqa: E402
 
 # Report fields that must match between runs, besides the session itself.
 WORK_FIELDS = ("connections_routed", "expansions", "searches")
+# Options this tool sets itself: forwarded arguments may not override them.
+CONTROLLED = ("--threads", "--input", "--output", "--report", "--time-limit-s", "--cancel-file")
+
+
+def report_problems(report):
+    """What is missing or malformed in one report (the work counts and the stop flag)."""
+    out = []
+    for f in WORK_FIELDS:
+        v = report.get(f)
+        if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+            out.append("%s is %r, not a count" % (f, v))
+    if not isinstance(report.get("stopped_early"), bool):
+        out.append("stopped_early is %r, not true or false" % (report.get("stopped_early"),))
+    return out
 
 
 def route_once(router, dsn, workdir, tag, threads, router_args, timeout=None, runner=run_tree):
@@ -55,7 +76,11 @@ def compare(board, runs):
     for label, r in runs.items():
         if "error" in r:
             failures.append(f"{board} ({label}): {r['error']}")
-        elif r["report"].get("stopped_early"):
+            continue
+        problems = report_problems(r["report"])
+        if problems:
+            failures += [f"{board} ({label}): report {p}" for p in problems]
+        elif r["report"]["stopped_early"]:
             failures.append(f"{board} ({label}): stopped early (time limit or cancel), so not reproducible")
     if failures:
         return failures
@@ -72,8 +97,9 @@ def compare(board, runs):
     return failures
 
 
-def check(router, dsns, threads, router_args=(), timeout=None, runner=run_tree, workdir=None):
-    """(rows, failures): per-board summaries and every failure message."""
+def check(router, dsns, threads, router_args=(), timeout=None, runner=run_tree, workdir=None, rules=None):
+    """(rows, failures): per-board summaries and every failure message. `rules(dsn)` gives
+    extra router options per board (the project's rules), if set."""
     rows, failures = [], []
     own = workdir is None
     workdir = workdir or tempfile.mkdtemp(prefix="hr-determinism-")
@@ -81,8 +107,9 @@ def check(router, dsns, threads, router_args=(), timeout=None, runner=run_tree, 
         for dsn in dsns:
             board = os.path.splitext(os.path.basename(dsn))[0]
             runs = {}
+            args = (list(rules(dsn)) if rules else []) + list(router_args)
             for tag, n in ((f"{threads}t-a", threads), (f"{threads}t-b", threads), ("1t", 1)):
-                runs[tag] = route_once(router, dsn, workdir, tag, n, router_args, timeout, runner)
+                runs[tag] = route_once(router, dsn, workdir, tag, n, args, timeout, runner)
             fails = compare(board, runs)
             first = next(iter(runs.values()))
             rows.append({"board": board, "ok": not fails, "sha256": first.get("sha256"),
@@ -105,11 +132,15 @@ def main(argv, runner=run_tree):
                     help="threads for the two multi-threaded runs (default: all cores, at least 2)")
     ap.add_argument("--timeout", type=float, default=None, help="cap per router run, seconds")
     ap.add_argument("--json", help="write the per-board summary here")
+    ap.add_argument("--project-rules", action="store_true",
+                    help="add each DSN's KiCad project rules, as the round trip does")
     ap.add_argument("dsns", nargs="+")
     args = ap.parse_args(argv)
-    if "--time-limit-s" in router_args:
-        ap.error("--time-limit-s makes a run depend on timing; leave it out")
-    rows, failures = check(args.router, args.dsns, args.threads, router_args, args.timeout, runner)
+    for a in router_args:
+        if a.split("=", 1)[0] in CONTROLLED:
+            ap.error("%s is set by this tool; leave it out of the router arguments" % a)
+    rules = project_rules if args.project_rules else None
+    rows, failures = check(args.router, args.dsns, args.threads, router_args, args.timeout, runner, rules=rules)
     for r in rows:
         print(f"{r['board']:<20} {'same' if r['ok'] else 'DIFFERENT'}: routed {r['connections_routed']}, "
               f"{r['expansions']} expansions, {r['searches']} searches")

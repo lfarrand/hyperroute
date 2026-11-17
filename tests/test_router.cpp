@@ -721,6 +721,14 @@ TEST_CASE("router: big grids search inside coarse corridors", "[router]") {
     CHECK(r.connections_routed == 2);
     CHECK(has_note(r, "coarse-grid corridors"));
     CHECK(verify_routes(b, r, opts()).empty());
+    // The coarse searches count in the work totals, which stay independent of the threads.
+    o.threads = 1;
+    RouteResult r1 = route_board(b, o);
+    o.threads = 4;
+    RouteResult r4 = route_board(b, o);
+    CHECK(r1.expansions == r4.expansions);
+    CHECK(r1.searches == r4.searches);
+    o.threads = 0;
 
     // A pad boxed in on every layer: the corridor and the fine search both fail cleanly.
     s.extra_structure =
