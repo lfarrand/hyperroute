@@ -89,8 +89,11 @@ sequential.
 and reroute only the nets in conflict, with present-congestion cost growing ×1.7 per pass and
 history cost accumulating where conflicts persist.
 
-**Endgame.** Any conflicts left are settled one net at a time: the cheapest conflicting net is
-rerouted with no sharing, keeping whatever connections still fit. A reroute is rejected only if
+**Endgame.** Any conflicts left are settled one net at a time. For the cheapest conflicting net,
+only its conflicting connections are ripped up first: a union-find over pads and the clean
+connections finds the largest group of pads still joined, and only the other pads are rerouted
+with no sharing, so a big net (GND) keeps its good routing. If that introduces a conflict, the
+whole net is rerouted with no sharing, keeping whatever connections still fit. A reroute is rejected only if
 it introduces a conflict (a net's conflict count rises), not because other pairs are still in
 conflict. Conflicts only ever decrease.
 Incomplete nets then get one more no-sharing attempt.

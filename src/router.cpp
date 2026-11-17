@@ -15,6 +15,7 @@
 #include <queue>
 #include <set>
 #include <sstream>
+#include <unordered_map>
 
 #include "obstacles.hpp"
 
@@ -1030,7 +1031,11 @@ private:
     }
 
     // ------------------------------------------------------------ per net
-    void route_net(Ctx& cx, int net) {
+    void route_net(Ctx& cx, int net) { route_net_from(cx, net, {}, {}); }
+
+    // Route a net's pads as a growing tree (Prim order). With a seed, the tree starts from the
+    // given connections and the pads they already join, and only the other pads are routed.
+    void route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads) {
         NetState& st = states_[net];
         const NetPlan& p = plans_[net];
         st.conns.clear();
@@ -1060,23 +1065,45 @@ private:
         // Prim order over pad positions.
         const Net& bn = b_.nets[net];
         std::vector<bool> in_tree(np, false);
-        std::size_t first = np;
-        for (std::size_t k = 0; k < np; ++k)
-            if (!terms[k].empty()) {
-                first = k;
-                break;
-            }
-        if (first == np) return;
         std::vector<int> tree_nodes;
         auto add_target = [&](int n) {
             if (cx.target[n] == cx.target_gen) return;
             cx.target[n] = cx.target_gen;
             tree_nodes.push_back(n);
         };
-        in_tree[first] = true;
-        for (int n : terms[first]) add_target(n);
-        std::vector<Vec2> tree_pts{b_.pads[bn.pads[first]].pos};
-        for (std::size_t step = 1; step < np; ++step) {
+        std::vector<Vec2> tree_pts;
+        std::size_t in_count = 0;
+        if (!seed_pads.empty()) {
+            for (std::size_t k = 0; k < np; ++k)
+                if (seed_pads[k] && !terms[k].empty()) {
+                    in_tree[k] = true;
+                    ++in_count;
+                    for (int n : terms[k]) add_target(n);
+                    tree_pts.push_back(b_.pads[bn.pads[k]].pos);
+                }
+            for (auto& c : seed_conns) {
+                mark_own_vias(cx, net, c.nodes);
+                st.junctions.push_back(c.nodes.front());
+                st.junctions.push_back(c.nodes.back());
+                for (int n : c.nodes) add_target(n);
+                st.conns.push_back(std::move(c));
+            }
+            st.routed = in_count > 0 ? static_cast<int>(in_count) - 1 : 0;
+        }
+        if (in_count == 0) {
+            std::size_t first = np;
+            for (std::size_t k = 0; k < np; ++k)
+                if (!terms[k].empty()) {
+                    first = k;
+                    break;
+                }
+            if (first == np) return;
+            in_tree[first] = true;
+            in_count = 1;
+            for (int n : terms[first]) add_target(n);
+            tree_pts.push_back(b_.pads[bn.pads[first]].pos);
+        }
+        for (std::size_t step = in_count; step < np; ++step) {
             // choose the closest pad not yet in the tree
             std::size_t best = np;
             double bd = 1e300;
@@ -1294,22 +1321,27 @@ private:
 
     // Number of this net's vertices that sit inside another net's stamp.
     int conflicts(int net, std::vector<int>* cells = nullptr) const {
-        const NetPlan& p = plans_[net];
-        const NetState& st = states_[net];
         int bad = 0;
-        for (const auto& c : st.conns)
-            for (std::size_t k = 0; k < c.nodes.size(); ++k) {
-                int n = c.nodes[k];
-                int l = node_l(n), x = node_x(n), y = node_y(n);
-                bool is_via = k + 1 < c.nodes.size() && node_l(c.nodes[k + 1]) != l;
-                int occ = occupancy_exact(l, x, y, c.narrow[k] ? p.neck_disk : p.track_disk) - 1;
-                if (is_via)
-                    for (int ll = 0; ll < nl_; ++ll) occ = std::max(occ, occupancy_exact(ll, x, y, p.via_disk) - 1);
-                if (occ > 0) {
-                    ++bad;
-                    if (cells) cells->push_back(n);
-                }
+        for (const auto& c : states_[net].conns) bad += conn_conflicts(net, c, cells);
+        return bad;
+    }
+
+    // Conflicting vertices of one connection of `net` (which must be stamped).
+    int conn_conflicts(int net, const Conn& c, std::vector<int>* cells = nullptr) const {
+        const NetPlan& p = plans_[net];
+        int bad = 0;
+        for (std::size_t k = 0; k < c.nodes.size(); ++k) {
+            int n = c.nodes[k];
+            int l = node_l(n), x = node_x(n), y = node_y(n);
+            bool is_via = k + 1 < c.nodes.size() && node_l(c.nodes[k + 1]) != l;
+            int occ = occupancy_exact(l, x, y, c.narrow[k] ? p.neck_disk : p.track_disk) - 1;
+            if (is_via)
+                for (int ll = 0; ll < nl_; ++ll) occ = std::max(occ, occupancy_exact(ll, x, y, p.via_disk) - 1);
+            if (occ > 0) {
+                ++bad;
+                if (cells) cells->push_back(n);
             }
+        }
         return bad;
     }
 
@@ -1478,7 +1510,7 @@ private:
         // whatever part of it still fits. Conflicts only ever decrease, so this terminates.
         hard_ = true;
         pres_ = 0;
-        int resolved = 0, clashes = 0;
+        int resolved = 0, clashes = 0, partial = 0;
         for (int guard = 0; guard < 4 * static_cast<int>(order.size()) + 4; ++guard) {
             int worst = -1, wc = 0, wconn = 0;
             for (int n : order) {
@@ -1492,6 +1524,25 @@ private:
                 }
             }
             if (worst < 0) break;
+            ++resolved;
+            // First try keeping the net's clean connections and rerouting only the pads the
+            // conflicting ones joined; big nets (GND) then keep most of their routing.
+            std::vector<Conn> seed;
+            std::vector<uint8_t> seed_pads;
+            if (!out_of_time() && clean_seed(worst, seed, seed_pads)) {
+                NetState saved = states_[worst];
+                stamp_net(worst, -1);
+                std::vector<int> before = conflict_counts(worst);
+                route_net_from(cx, worst, std::move(seed), std::move(seed_pads));
+                stamp_net(worst, +1);
+                if (!introduced_conflicts(worst, before)) {
+                    ++partial;
+                    continue;
+                }
+                stamp_net(worst, -1);
+                states_[worst] = std::move(saved);
+                stamp_net(worst, +1);
+            }
             stamp_net(worst, -1);
             std::vector<int> before = conflict_counts(worst);
             if (!out_of_time()) route_net(cx, worst);
@@ -1500,7 +1551,6 @@ private:
                 states_[worst].routed = 0;
             }
             stamp_net(worst, +1);
-            ++resolved;
             if (introduced_conflicts(worst, before)) {
                 ++clashes;
                 stamp_net(worst, -1);
@@ -1527,7 +1577,64 @@ private:
         hard_ = false;
         if (resolved > 0)
             note(res, std::to_string(resolved) + " conflicting nets were rerouted without sharing after negotiation" +
+                          (partial ? " (" + std::to_string(partial) + " kept their clean connections)" : std::string()) +
                           (clashes ? " (" + std::to_string(clashes) + " clashed and were removed)" : std::string()));
+    }
+
+    // Keep the clean part of a stamped net: drop its conflicting connections and return the
+    // largest group of pads that the remaining connections still join, plus those
+    // connections. Returns false when there is nothing worth keeping (no conflicting
+    // connection, or no clean one).
+    bool clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<uint8_t>& seed_pads) const {
+        const NetState& st = states_[net];
+        const auto& terms = plans_[net].terms;
+        const std::size_t np = terms.size(), nc = st.conns.size();
+        std::vector<char> bad(nc, 0);
+        std::size_t nbad = 0;
+        for (std::size_t i = 0; i < nc; ++i)
+            if (conn_conflicts(net, st.conns[i]) > 0) {
+                bad[i] = 1;
+                ++nbad;
+            }
+        if (nbad == 0 || nbad == nc) return false;
+        // Union-find over pads [0, np) and connections [np, np + nc): two elements join when
+        // they share a grid node (a connection ends exactly on a pad terminal or on the tree).
+        std::vector<int> parent(np + nc);
+        for (std::size_t i = 0; i < parent.size(); ++i) parent[i] = static_cast<int>(i);
+        auto find = [&](int a) {
+            while (parent[a] != a) a = parent[a] = parent[parent[a]];
+            return a;
+        };
+        auto unite = [&](int a, int b) {
+            a = find(a);
+            b = find(b);
+            if (a != b) parent[std::max(a, b)] = std::min(a, b);
+        };
+        std::unordered_map<int, int> owner;
+        auto touch = [&](int node, int elem) {
+            auto [it, fresh] = owner.emplace(node, elem);
+            if (!fresh) unite(it->second, elem);
+        };
+        for (std::size_t k = 0; k < np; ++k)
+            for (int n : terms[k]) touch(n, static_cast<int>(k));
+        for (std::size_t i = 0; i < nc; ++i)
+            if (!bad[i])
+                for (int n : st.conns[i].nodes) touch(n, static_cast<int>(np + i));
+        std::vector<int> size(np + nc, 0);
+        int root = -1;
+        for (std::size_t k = 0; k < np; ++k) {
+            if (terms[k].empty()) continue;
+            int r = find(static_cast<int>(k));
+            if (++size[r] > (root < 0 ? 0 : size[root])) root = r;
+        }
+        if (root < 0 || size[root] < 2) return false;
+        seed_pads.assign(np, 0);
+        for (std::size_t k = 0; k < np; ++k)
+            if (!terms[k].empty() && find(static_cast<int>(k)) == root) seed_pads[k] = 1;
+        seed_conns.clear();
+        for (std::size_t i = 0; i < nc; ++i)
+            if (!bad[i] && find(static_cast<int>(np + i)) == root) seed_conns.push_back(st.conns[i]);
+        return true;
     }
 
     // Conflict count of every net while `skip` is ripped up (its entry is left at 0).

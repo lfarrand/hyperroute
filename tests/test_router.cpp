@@ -498,3 +498,26 @@ TEST_CASE("router: many threads on a tiny board", "[router]") {
     CHECK(r.connections_routed == 1);
     CHECK(verify_routes(b, r, opts()).empty());
 }
+
+TEST_CASE("router: endgame keeps a net's clean connections", "[router]") {
+    // Two four-pad nets cross each other twice; one pass of negotiation (no congestion
+    // pricing) leaves them overlapping, so the endgame has to settle the crossings.
+    BoardSpec s;
+    for (int k = 0; k < 4; ++k) {
+        s.comps.push_back({"TP1", "H" + std::to_string(k), 1500.0 + k * 3000, 5000.0});
+        s.comps.push_back({"TP1", "V" + std::to_string(k), 6000.0, 1500.0 + k * 2500});
+    }
+    s.nets.push_back({"H", {"H0-1", "H1-1", "H2-1", "H3-1"}});
+    s.nets.push_back({"V", {"V0-1", "V1-1", "V2-1", "V3-1"}});
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.max_iterations = 1;
+    RouteResult r = route_board(b, o);
+    bool partial = false;
+    for (const auto& n : r.notes)
+        if (n.find("kept their clean connections") != std::string::npos) partial = true;
+    for (const auto& n : r.notes) INFO(n);
+    CHECK(partial);
+    CHECK(r.connections_routed == 6);
+    CHECK(verify_routes(b, r, opts()).empty());
+}
