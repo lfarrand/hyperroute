@@ -77,6 +77,15 @@ as GND don't degrade to Dijkstra. Searches start in a window around the endpoint
 to the whole board on failure. A pad that fails while sharing is allowed is boxed in by static
 obstacles and is not retried every pass.
 
+**Corridors.** Grids over 250k cells per layer also get a coarse grid of about 1 mm cells. A
+coarse cell is passable on a layer when at least a row's worth of its fine cells is
+statically free. When a connection's search window exceeds 40k cells, a coarse A* first finds
+a path from the pad to the net's tree. The fine search then runs only inside that path, widened
+by 2 coarse cells, and the full window is searched only if that fails. Big detours used to flood
+millions of nodes; on video the first pass went from 43.8 s to 17.6 s, and every corridor search
+found a path. Equal-cost heap entries go to the node nearer the goal (larger g), then to the
+lower node index, so the order is total and the same with every standard library.
+
 **Parallelism.** Each pass groups nets, in order, into batches of up to 32 (`--batch-size`)
 whose search windows (pads plus margin plus stamp reach) don't overlap. A batch is ripped up,
 routed concurrently against the shared maps as they stand, then stamped back in order. In a

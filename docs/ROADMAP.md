@@ -21,10 +21,13 @@
    paths, reused heap; interf_u 42 s → 26 s with byte-identical output).
 2. ~~Route independent nets in parallel~~ (done: deterministic batches of disjoint windows).
    Next: run the endgame in parallel too, and choose batches by congestion rather than order.
-3. Then GPU: the CPU router is the reference to beat. Candidate first kernel is wavefront
+3. ~~Profile the 4-layer boards~~ (done: about 88% of video's time was A*, in a few dozen
+   searches that flood large windows) and ~~coarse-grid corridors~~ (done: video's first pass
+   2.5x faster). Next: run the endgame in parallel, and order and batch nets by congestion.
+4. Then GPU: the CPU router is the reference to beat. Candidate first kernel is wavefront
    expansion within a window (see `docs/research/grok-handover`), on Vulkan or wgpu so one
    kernel covers the AMD card on Windows and Apple Silicon.
-4. Benchmark against Freerouting (`bench.py` supports it: pass the jar as a second `--router`)
+5. Benchmark against Freerouting (`bench.py` supports it: pass the jar as a second `--router`)
    and OrthoRoute, on the same boards with the same DRC scoring. Results still to be collected.
 
 ## Later
