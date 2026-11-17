@@ -196,3 +196,10 @@ TEST_CASE("cli: unwritable destinations are errors", "[cli]") {
     CHECK(cli({"--input", dsn, "--output", d.at("missing_dir/x.ses")}).code == kExitError);
     CHECK(cli({"--input", dsn, "--output", d.at("ok.ses"), "--report", d.at("missing_dir/r.json")}).code == kExitError);
 }
+
+TEST_CASE("cli: batch size option", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    CHECK(cli({"--input", dsn, "--output", d.at("b.ses"), "--batch-size", "1"}).code == kExitOk);
+    CHECK(cli({"--input", dsn, "--output", d.at("c.ses"), "--batch-size", "0"}).code == kExitUsage);
+}

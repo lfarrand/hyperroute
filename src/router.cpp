@@ -223,6 +223,11 @@ private:
         std::vector<QItem> heap;
         detail::QueryScratch qs;
         long long expansions = 0, searches = 0;
+        // Batched routing confines every search to the net's own window (so nets in a batch
+        // can't interact); a connection that fails there sets clip_failed instead of being
+        // marked unreachable, and the net is rerouted alone after the batch.
+        bool clipped = false, clip_failed = false;
+        int clip[4] = {0, 0, 0, 0};
     };
     std::vector<Ctx> ctx_;
     bool hard_ = false;
@@ -852,6 +857,13 @@ private:
 
     bool search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1, int ry1,
                 std::vector<int>& path) {
+        if (cx.clipped) {
+            rx0 = std::max(rx0, cx.clip[0]);
+            ry0 = std::max(ry0, cx.clip[1]);
+            rx1 = std::min(rx1, cx.clip[2]);
+            ry1 = std::min(ry1, cx.clip[3]);
+            if (rx0 > rx1 || ry0 > ry1) return false;
+        }
         ++cx.search_gen;
         if (cx.search_gen == 0) {
             std::fill(cx.seen.begin(), cx.seen.end(), 0);
@@ -1130,7 +1142,8 @@ private:
             bool ok = touching;
             if (!ok && !st.unreachable[best]) {
                 ok = route_connection(cx, net, terms[best], tree_nodes, path);
-                if (!ok && !hard_) st.unreachable[best] = 1;
+                if (!ok && cx.clipped) cx.clip_failed = true;
+                else if (!ok && !hard_) st.unreachable[best] = 1;
             }
             if (ok) {
                 st.routed++;
@@ -1391,22 +1404,53 @@ private:
             }
             while (first < todo.size() && taken[first]) ++first;
             for (int n : batch) stamp_net(n, -1);
-            run_batch(batch);
-            for (int n : batch) stamp_net(n, +1);
+            std::vector<char> deferred = run_batch(batch);
+            for (std::size_t k = 0; k < batch.size(); ++k)
+                if (!deferred[k]) stamp_net(batch[k], +1);
+            // Nets that didn't fit their window route alone, in batch order, unclipped.
+            for (std::size_t k = 0; k < batch.size(); ++k) {
+                if (!deferred[k]) continue;
+                if (!out_of_time()) route_net(ctx_[0], batch[k]);
+                stamp_net(batch[k], +1);
+            }
         }
+    }
+
+    // Search box (in cells) a batched net is confined to: its window less the stamp reach,
+    // so everything it stamps or reads stays inside its (disjoint) window.
+    void batch_clip(int net, int clip[4]) const {
+        Box w = net_window(net);
+        double reach = std::max(plans_[net].stamp_r, plans_[net].via_stamp_r) / g_ + 2;
+        clip[0] = std::max(0, static_cast<int>(std::ceil(w.x0 + reach)));
+        clip[1] = std::max(0, static_cast<int>(std::ceil(w.y0 + reach)));
+        clip[2] = std::min(nx_ - 1, static_cast<int>(std::floor(w.x1 - reach)));
+        clip[3] = std::min(ny_ - 1, static_cast<int>(std::floor(w.y1 - reach)));
     }
 
     // Route the nets of a batch, spreading them over the worker contexts. A net is only
     // started before the deadline: one not started keeps its previous routing, which the
     // caller stamps back. A worker's exception is rethrown here once every thread has joined.
-    void run_batch(const std::vector<int>& batch) {
+    // In a batch of several nets each search is clipped to the net's window; the result
+    // flags the nets that need rerouting alone. Clipping depends only on the batch, never on
+    // the thread count, so the output is the same for any number of threads.
+    std::vector<char> run_batch(const std::vector<int>& batch) {
+        std::vector<char> deferred(batch.size(), 0);
+        const bool clip = batch.size() > 1;
+        auto one = [&](Ctx& cx, std::size_t k) {
+            cx.clipped = clip;
+            cx.clip_failed = false;
+            if (clip) batch_clip(batch[k], cx.clip);
+            route_net(cx, batch[k]);
+            deferred[k] = cx.clip_failed ? 1 : 0;
+            cx.clipped = cx.clip_failed = false;
+        };
         std::size_t workers = std::min<std::size_t>(ctx_.size(), batch.size());
         if (workers <= 1) {
-            for (int n : batch) {
+            for (std::size_t k = 0; k < batch.size(); ++k) {
                 if (out_of_time()) break;
-                route_net(ctx_[0], n);
+                one(ctx_[0], k);
             }
-            return;
+            return deferred;
         }
         std::atomic<std::size_t> next{0};
         std::vector<std::exception_ptr> errors(workers);
@@ -1414,7 +1458,7 @@ private:
             try {
                 for (std::size_t k = next.fetch_add(1); k < batch.size(); k = next.fetch_add(1)) {
                     if (out_of_time()) break;
-                    route_net(ctx_[t], batch[k]);
+                    one(ctx_[t], k);
                 }
             } catch (...) {
                 errors[t] = std::current_exception();
@@ -1435,6 +1479,7 @@ private:
         for (auto& th : pool) th.join();
         for (auto& e : errors)
             if (e) std::rethrow_exception(e);
+        return deferred;
     }
 
     void negotiate(RouteResult& res) {
@@ -1510,7 +1555,7 @@ private:
         // whatever part of it still fits. Conflicts only ever decrease, so this terminates.
         hard_ = true;
         pres_ = 0;
-        int resolved = 0, clashes = 0, partial = 0;
+        int resolved = 0, clashes = 0, partial = 0, trimmed = 0;
         for (int guard = 0; guard < 4 * static_cast<int>(order.size()) + 4; ++guard) {
             int worst = -1, wc = 0, wconn = 0;
             for (int n : order) {
@@ -1525,53 +1570,62 @@ private:
             }
             if (worst < 0) break;
             ++resolved;
-            // First try keeping the net's clean connections and rerouting only the pads the
-            // conflicting ones joined; big nets (GND) then keep most of their routing.
+            // The net's clean connections, and the largest group of pads they still join.
             std::vector<Conn> seed;
             std::vector<uint8_t> seed_pads;
-            if (!out_of_time() && clean_seed(worst, seed, seed_pads)) {
-                NetState saved = states_[worst];
-                stamp_net(worst, -1);
-                std::vector<int> before = conflict_counts(worst);
-                route_net_from(cx, worst, std::move(seed), std::move(seed_pads));
-                stamp_net(worst, +1);
-                if (!introduced_conflicts(worst, before)) {
-                    ++partial;
-                    continue;
-                }
-                stamp_net(worst, -1);
-                states_[worst] = std::move(saved);
-                stamp_net(worst, +1);
-            }
+            const bool has_seed = clean_seed(worst, seed, seed_pads);
+            const NetState saved = states_[worst];
             stamp_net(worst, -1);
-            std::vector<int> before = conflict_counts(worst);
-            if (!out_of_time()) route_net(cx, worst);
-            else {
-                states_[worst].conns.clear();
-                states_[worst].routed = 0;
-            }
-            stamp_net(worst, +1);
-            if (introduced_conflicts(worst, before)) {
-                ++clashes;
+            const std::vector<int> before = conflict_counts(worst);
+            // Try a state; keep it if it introduces no conflict, else rip it up again.
+            auto attempt = [&](auto&& build) {
+                build();
+                stamp_net(worst, +1);
+                if (!introduced_conflicts(worst, before)) return true;
                 stamp_net(worst, -1);
-                states_[worst].conns.clear();
-                states_[worst].routed = 0;
+                return false;
+            };
+            // 1. Keep the clean connections and reroute only the pads the conflicting ones
+            //    joined; big nets (GND) then keep most of their routing.
+            if (has_seed && !out_of_time() && attempt([&] { route_net_from(cx, worst, seed, seed_pads); })) {
+                ++partial;
+                continue;
             }
+            // 2. Reroute the whole net.
+            if (!out_of_time() && attempt([&] { route_net(cx, worst); })) continue;
+            // 3. Keep just the clean connections; their other pads stay unrouted.
+            if (has_seed && attempt([&] { seed_state(worst, saved, seed, seed_pads); })) {
+                ++trimmed;
+                continue;
+            }
+            // 4. Remove the net.
+            ++clashes;
+            states_[worst] = saved;
+            states_[worst].conns.clear();
+            states_[worst].junctions.clear();
+            states_[worst].routed = 0;
         }
-        // Second chance for incomplete nets now that the board has settled.
+        // Second chance for incomplete nets now that the board has settled: first extend the
+        // net's existing tree, then try routing it afresh.
         for (int n : order) {
-            if (out_of_time()) break;
             NetState& st = states_[n];
             if (st.routed >= st.connections) continue;
-            NetState saved = st;
-            stamp_net(n, -1);
-            std::vector<int> before = conflict_counts(n);
-            route_net(cx, n);
-            stamp_net(n, +1);
-            if (st.routed <= saved.routed || introduced_conflicts(n, before)) {
+            std::vector<Conn> seed;
+            std::vector<uint8_t> seed_pads;
+            const bool has_seed = clean_seed(n, seed, seed_pads, /*need_conflict=*/false);
+            for (int pass = has_seed ? 0 : 1; pass < 2; ++pass) {
+                if (out_of_time()) break;
+                NetState saved = st;
                 stamp_net(n, -1);
-                st = std::move(saved);
+                std::vector<int> before = conflict_counts(n);
+                if (pass == 0) route_net_from(cx, n, seed, seed_pads);
+                else route_net(cx, n);
                 stamp_net(n, +1);
+                if (st.routed <= saved.routed || introduced_conflicts(n, before)) {
+                    stamp_net(n, -1);
+                    st = std::move(saved);
+                    stamp_net(n, +1);
+                }
             }
         }
         if (opt_.cleanup) cleanup(res, order);
@@ -1579,6 +1633,7 @@ private:
         if (resolved > 0)
             note(res, std::to_string(resolved) + " conflicting nets were rerouted without sharing after negotiation" +
                           (partial ? " (" + std::to_string(partial) + " kept their clean connections)" : std::string()) +
+                          (trimmed ? " (" + std::to_string(trimmed) + " lost only their conflicting connections)" : std::string()) +
                           (clashes ? " (" + std::to_string(clashes) + " clashed and were removed)" : std::string()));
     }
 
@@ -1586,7 +1641,7 @@ private:
     // largest group of pads that the remaining connections still join, plus those
     // connections. Returns false when there is nothing worth keeping (no conflicting
     // connection, or no clean one).
-    bool clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<uint8_t>& seed_pads) const {
+    bool clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<uint8_t>& seed_pads, bool need_conflict = true) const {
         const NetState& st = states_[net];
         const auto& terms = plans_[net].terms;
         const std::size_t np = terms.size(), nc = st.conns.size();
@@ -1597,7 +1652,7 @@ private:
                 bad[i] = 1;
                 ++nbad;
             }
-        if (nbad == 0 || nbad == nc) return false;
+        if ((need_conflict && nbad == 0) || nbad == nc) return false;
         // Union-find over pads [0, np) and connections [np, np + nc): two elements join when
         // they share a grid node (a connection ends exactly on a pad terminal or on the tree).
         std::vector<int> parent(np + nc);
@@ -1685,6 +1740,22 @@ private:
         if (improved > 0)
             note(res, "clean-up rerouted " + std::to_string(improved) + " nets, removing " + std::to_string(vias_removed) +
                           " vias");
+    }
+
+    // Set a net's state to just the given clean connections (from clean_seed): the pads they
+    // join count as routed, the rest are left unrouted.
+    void seed_state(int net, const NetState& base, const std::vector<Conn>& seed, const std::vector<uint8_t>& pads) {
+        NetState& st = states_[net];
+        st = base;
+        st.conns = seed;
+        st.junctions.clear();
+        for (const auto& c : seed) {
+            st.junctions.push_back(c.nodes.front());
+            st.junctions.push_back(c.nodes.back());
+        }
+        int in = 0;
+        for (auto p : pads) in += p ? 1 : 0;
+        st.routed = std::max(0, in - 1);
     }
 
     // Conflict count of every net while `skip` is ripped up (its entry is left at 0).

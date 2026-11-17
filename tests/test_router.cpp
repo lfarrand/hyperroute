@@ -556,3 +556,29 @@ TEST_CASE("router: clean-up never makes the routing worse", "[router]") {
                                 << " -> " << on.connections_routed);
     }
 }
+
+TEST_CASE("router: a batched net that must leave its window is rerouted alone", "[router]") {
+    // A wall on every layer between A and B leaves a gap far outside their window; C-D is an
+    // independent net in the same batch. A-B can't route clipped, so it is deferred.
+    BoardSpec s;
+    s.w = 60000;
+    s.h = 20000;
+    s.comps = {{"TP1", "A", 5000, 2000}, {"TP1", "B", 15000, 2000}, {"TP1", "C", 40000, 2000}, {"TP1", "D", 50000, 2000}};
+    s.nets = {{"AB", {"A-1", "B-1"}}, {"CD", {"C-1", "D-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon signal 0  9500 -100 10500 -100 10500 16000 9500 16000))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.threads = 2;
+    RouteResult two = route_board(b, o);
+    CHECK(two.connections_routed == 2);
+    CHECK(verify_routes(b, two, opts()).empty());
+    o.threads = 1;
+    RouteResult one = route_board(b, o);
+    REQUIRE(one.nets.size() == two.nets.size());
+    for (std::size_t i = 0; i < one.nets.size(); ++i) {
+        REQUIRE(one.nets[i].wires.size() == two.nets[i].wires.size());
+        for (std::size_t w = 0; w < one.nets[i].wires.size(); ++w) CHECK(one.nets[i].wires[w].pts.size() == two.nets[i].wires[w].pts.size());
+    }
+    o.batch_size = 1;  // sequential: nothing is clipped, same completion
+    CHECK(route_board(b, o).connections_routed == 2);
+}
