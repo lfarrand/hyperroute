@@ -51,6 +51,9 @@ neighbours plus a through via to any other layer.
   touching a near cell is checked exactly against the obstacles (cached per edge). Pad
   terminals are cells whose centre lies inside the pad and clears foreign copper exactly;
   moves to or from a terminal are checked exactly.
+- *Keepouts* follow their DSN kind: `keepout` blocks all copper, `wire_keepout` blocks tracks
+  only (kept in a separate track-only map, so through vias may pass), and `via_keepout`
+  blocks vias only.
 - *Routed tracks and vias* are stamped into an occupancy count at the exact separation
   radius, deduplicated per net. Two segments are closest at an endpoint of one of them, so
   checking every net's vertices against every other net's stamps is complete. A second count
@@ -61,6 +64,12 @@ neighbours plus a through via to any other layer.
   ban on drilling through multi-layer pads. Existing vias from the DSN keep their drill (parsed
   from the padstack name), so hole rules apply against them too.
 
+**Neck-down.** If a wide net has no legal terminal on a pad at its own width, its terminals
+there are computed at the narrowest class width, and within `--neckdown-um` of that pad the
+net is routed at that width (keeping its own clearance). Narrow segments next to obstacles are
+checked exactly. Each path node records whether it is narrow, so stamping, conflict checks and
+the output (wires split where the width changes) use the right width.
+
 **Search.** A* with an octile heuristic, a bend penalty (45° < 90° < 135°) and a via cost. Each
 pad joins the net's growing tree in Prim order. The search runs pad→tree when the tree's box
 is a useful heuristic, otherwise tree→pad from the nearby part of the tree, so big nets such
@@ -68,15 +77,48 @@ as GND don't degrade to Dijkstra. Searches start in a window around the endpoint
 to the whole board on failure. A pad that fails while sharing is allowed is boxed in by static
 obstacles and is not retried every pass.
 
+**Parallelism.** Each pass groups nets, in order, into batches of up to 32 (`--batch-size`)
+whose search windows (pads plus margin plus stamp reach) don't overlap. A batch is ripped up,
+routed concurrently against the shared maps as they stand, then stamped back in order. In a
+batch of several nets every search is clipped to its own net's window, less the stamp reach, so
+nets in a batch really can't interact. A net that can't route inside its window is rerouted
+alone, unclipped, once the rest of the batch is stamped. Each worker has its own search state
+(`Ctx`). Shared caches are either read-only during a batch or atomic and filled with
+direction-independent values. Batch membership and clipping don't depend on the thread count,
+so the output is identical for any `--threads` (tested). The no-sharing endgame stays
+sequential. Negotiation is order-sensitive, so a batched run can finish differently from a
+sequential one (`--batch-size 1`); on StickHub the sequential run currently routes more.
+
 **Negotiation (PathFinder).** Pass 1 routes every net with sharing allowed. Later passes rip up
 and reroute only the nets in conflict, with present-congestion cost growing ×1.7 per pass and
 history cost accumulating where conflicts persist.
 
-**Endgame.** Any conflicts left are settled one net at a time: the cheapest conflicting net is
-rerouted with no sharing, keeping whatever connections still fit. A reroute is rejected only if
-it introduces a conflict (a net's conflict count rises), not because other pairs are still in
-conflict. Conflicts only ever decrease.
-Incomplete nets then get one more no-sharing attempt.
+**Endgame.** Any conflicts left are settled one net at a time, cheapest first (fewest
+connections, then most conflicts). For each, in order, the first of these that introduces no
+conflict is kept (a net's conflict count rising counts; conflicts other pairs already had don't):
+1. Keep the net's clean connections and reroute only the pads its conflicting connections
+   joined, with no sharing. A union-find over pads and clean connections finds the largest
+   group of pads they still join. Big nets (GND) keep most of their routing.
+2. Reroute the whole net with no sharing, keeping whatever connections fit.
+3. Keep just the clean connections; the other pads stay unrouted.
+4. Remove the net.
+
+Before step 3 existed, a big net that clashed was deleted outright; on StickHub that cost
+about 100 connections when GND and +3.3V went. Incomplete nets then get a second chance: first
+extend their existing tree, then route them afresh, keeping whichever routes more.
+
+**Clean-up.** Each net with vias is then rerouted on the settled board, without sharing and with
+vias priced three times higher. The result is kept only if it routes as many connections,
+introduces no conflict, and has fewer vias, or as many vias and less track. Nets go in a fixed
+order on one thread, so the output stays deterministic. `--no-cleanup` turns it off.
+
+**Pull-tight.** After export, wires are straightened geometrically (`smooth.cpp`). A run of
+grid steps between fixed vertices becomes one octilinear segment or a 45° dogleg when that is
+shorter, or as long with fewer segments. Fixed vertices are wire ends, junctions with other
+wires or vias of the net, and points needed to keep touching a pad the run passed over. Every
+candidate segment is checked with exact geometry against pads, keepouts, the edge, and other
+nets' wires and vias (including hole clearance), so it can't introduce a violation.
+`--no-cleanup` turns it off too.
 
 **Safety net.** `verify_routes` re-checks the result with exact geometry (tracks, vias, holes,
 pads, keepouts, edge). Touching or overlapping copper is always a violation, even when the
@@ -86,8 +128,9 @@ on the demo boards.
 ## Known limitations (v0.1)
 
 - Through vias only; no blind, buried or micro vias.
-- One track width per net. Wide power nets cannot neck down onto fine-pitch pads, which are
-  then reported as having no legal terminal.
+- Neck-down is all-or-nothing within a zone around a pad: the net is narrow throughout the
+  zone (`--neckdown-um`), not tapered.
 - No copper pours or planes: power nets are routed as tracks.
 - No differential pairs, length matching or curved traces.
-- Single-threaded CPU. About 1 M A* expansions per second; large 4-layer boards take minutes.
+- About 1.7 M A* expansions/s per thread after the inner-loop work; large 4-layer boards
+  still take minutes, so they are where multithreading and later the GPU matter most.

@@ -34,10 +34,16 @@ Options:
   --hole-clearance-um N  via drill to other-net copper (default 250)
   --hole-to-hole-um N    via drill to drill (default 250)
   --clearance-margin-um N  safety margin added to every clearance rule (default 10)
+  --neckdown-um N        let wide nets narrow to the thinnest class width within N of pads
+                         they can't otherwise reach (default 1000, 0 = off)
   --max-iterations N     negotiation passes (default 40)
   --stall-iterations N   stop after N passes without progress (default 0 = never)
   --via-cost N           via cost in grid steps (default: automatic)
   --time-limit-s N       stop negotiating after N seconds (default: unlimited)
+  --skip-net NAME        don't route this net (repeatable), e.g. one a copper pour connects
+  --threads N            worker threads (default: all cores; output is the same for any N)
+  --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
+  --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -146,6 +152,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             (a == "--input" ? input : a == "--output" ? output : report) = args[++i];
+        } else if (a == "--skip-net") {
+            if (i + 1 >= args.size()) {
+                err << "error: --skip-net needs a net name\n";
+                return kExitUsage;
+            }
+            opt.skip_nets.push_back(args[++i]);
         } else if (a == "--grid-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.grid_um = v;
@@ -164,6 +176,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--clearance-margin-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.clearance_margin_um = v;
+        } else if (a == "--neckdown-um") {
+            if (!need(v, 0, kMaxLength)) return kExitUsage;
+            opt.neckdown_um = v;
         } else if (a == "--max-iterations") {
             if (!need(v, 1, kMaxCount)) return kExitUsage;
             opt.max_iterations = static_cast<int>(v);
@@ -173,9 +188,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--via-cost") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.via_cost = v;
+        } else if (a == "--threads") {
+            if (!need(v, 1, 1024)) return kExitUsage;
+            opt.threads = static_cast<int>(v);
         } else if (a == "--time-limit-s") {
             if (!need(v, 0, kMaxSeconds)) return kExitUsage;
             opt.time_limit_s = v;
+        } else if (a == "--batch-size") {
+            if (!need(v, 1, 4096)) return kExitUsage;
+            opt.batch_size = static_cast<int>(v);
+        } else if (a == "--no-cleanup") {
+            opt.cleanup = false;
         } else if (a == "-v" || a == "--verbose") {
             opt.verbose = true;
         } else {
@@ -293,7 +316,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"connections\": " << res.connections << ",\n  \"connections_routed\": " << res.connections_routed
           << ",\n  \"nets_to_route\": " << res.nets_to_route << ",\n  \"nets_complete\": " << res.nets_complete
           << ",\n  \"grid_um\": " << res.grid_um << ",\n  \"iterations\": " << res.iterations
-          << ",\n  \"nets_dropped_by_verifier\": " << res.nets_dropped_by_verifier << ",\n  \"seconds\": " << res.seconds
+          << ",\n  \"nets_dropped_by_verifier\": " << res.nets_dropped_by_verifier
+          << ",\n  \"nets_skipped\": " << res.nets_skipped << ",\n  \"seconds\": " << res.seconds
           << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)

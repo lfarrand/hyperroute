@@ -43,10 +43,15 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--hole-clearance-um N` | 250 | Via drill to other-net copper. |
 | `--hole-to-hole-um N` | 250 | Drill to drill. |
 | `--clearance-margin-um N` | 10 | Safety margin added to every clearance rule. KiCad's DSN export approximates arcs (rounded-rectangle pad corners, for example) with chords that sit inside the true outline, by up to its 5 µm tolerance. |
+| `--neckdown-um N` | 1000 | A wide net that can only reach a pad at the narrowest class width is routed at that width within N µm of the pad (0 = off). |
+| `--skip-net NAME` | | Don't route this net (repeatable), e.g. GND when a copper pour connects it. Its pads still block other nets. |
 | `--max-iterations N` | 40 | Negotiation passes. |
 | `--stall-iterations N` | 0 | Stop after N passes without fewer conflicts (0 = never). |
 | `--via-cost N` | auto | Via cost in grid steps. |
 | `--time-limit-s N` | none | Stop negotiating after N seconds. |
+| `--threads N` | all cores | Worker threads. The output is identical for any N; the pool is also capped by a memory budget for per-thread search state, the batch size and the number of routable nets. |
+| `--batch-size N` | 32 | Nets routed together per batch. 1 = strictly sequential (slower, and on some boards routes a little more). |
+| `--no-cleanup` | | Skip the clean-up passes: rerouting each net that has vias, keeping the result only if it has fewer vias (or as many and less track) with no new conflicts, and pull-tight, which straightens wires into octilinear segments and 45° doglegs with exact clearance checks. |
 | `--report FILE` | | JSON summary (counts, unrouted nets, notes). |
 | `-v` | | Progress and warnings on stderr. |
 
@@ -60,11 +65,16 @@ handles them for you (it is also the benchmark harness):
 
 - **Copper text/graphics and solder-mask openings** are not exported. The harness turns them
   into temporary keepouts before export and removes them after import.
-- **Every rule area is exported as a routing keepout**, even placement-only areas. The harness
-  drops rule areas that don't forbid tracks or vias.
+- **Every rule area is exported as a full routing keepout**, even placement-only areas and
+  areas that forbid only tracks or only vias. The harness drops rule areas that forbid neither.
+  It writes those that forbid one of the two into the DSN as `wire_keepout` or `via_keepout`
+  itself, so vias can still pass a track-only area. The stripped board keeps them all for DRC.
 - **Edge, hole and minimum clearances** live in the `.kicad_pro`; the harness passes them as
   options.
-- **Copper pours** are removed before routing. Power nets are routed as tracks for now.
+- **Copper pours** are removed before routing by default, and their nets are routed as tracks.
+  With `--keep-pours` the harness keeps them instead, passes their nets to the router as
+  `--skip-net`, and refills zones before DRC. Pads a pour doesn't reach stay unconnected for
+  now; on pic_programmer that's 2 GND pads.
 
 ```bash
 python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/kicad-router
@@ -80,7 +90,12 @@ python3 tools/bench.py --router build/kicad-router --demos -- --time-limit-s 600
 ```
 
 Routes KiCad's bundled demo boards and scores each with `kicad-cli pcb drc`, relative to the
-unrouted board. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the latest results.
+unrouted board. To compare with Freerouting on the same boards and scoring, pass its jar as a
+second router (needs Java 21+):
+
+```bash
+python3 tools/bench.py --router build/kicad-router --router freerouting-2.2.4.jar --demos
+``` See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the latest results.
 
 ## Repository layout
 

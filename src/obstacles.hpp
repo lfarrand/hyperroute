@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "kr/board.hpp"
@@ -12,7 +13,8 @@
 namespace kr::detail {
 
 struct StaticItem {
-    enum class Kind { Pad, Keepout, FixedCopper, Edge, ViaKeepout };
+    // Keepout: no copper at all. WireKeepout: no tracks (vias may pass). ViaKeepout: no vias.
+    enum class Kind { Pad, Keepout, FixedCopper, Edge, ViaKeepout, WireKeepout };
     Kind kind = Kind::Pad;
     int layer = -1;        // -1 = all layers
     int net = -1;          // owning net, -1 = none (blocks every net)
@@ -31,27 +33,44 @@ RouterOptions with_margin(const RouterOptions& opt);
 
 std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt);
 
+// Straighten routed wires in place (see smooth.cpp); returns the number of wires changed.
+// Options must already include the safety margin.
+int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt);
+
 // verify_routes() with options that already include the safety margin.
 std::vector<Violation> verify_routes_raw(const Board& b, const RouteResult& r, const RouterOptions& opt);
+// Per-caller de-duplication state for SpatialIndex::query, so several threads can query
+// the same index concurrently (each with its own scratch).
+struct QueryScratch {
+    std::vector<uint32_t> seen;
+    uint32_t stamp = 0;
+};
 
 class SpatialIndex {
 public:
     void build(const std::vector<Box>& boxes, double bucket);
-    // Calls f(i) once for every item whose box may intersect `q`.
+    std::size_t size() const { return boxes_.size(); }
+
+    // Calls f(i) once for every item whose box may intersect `q`. Thread-safe as long as
+    // each concurrent caller passes its own scratch.
     template <class F>
-    void query(const Box& q, F&& f) const {
+    void query(const Box& q, QueryScratch& s, F&& f) const {
         if (boxes_.empty() || q.empty()) return;
+        if (s.seen.size() != boxes_.size()) {
+            s.seen.assign(boxes_.size(), 0u);
+            s.stamp = 0;
+        }
         int x0 = cx(q.x0), x1 = cx(q.x1), y0 = cy(q.y0), y1 = cy(q.y1);
-        if (++stamp_ == 0) {  // wrapped: clear stale marks
-            std::fill(seen_.begin(), seen_.end(), 0u);
-            stamp_ = 1;
+        if (++s.stamp == 0) {  // wrapped: clear stale marks
+            std::fill(s.seen.begin(), s.seen.end(), 0u);
+            s.stamp = 1;
         }
         for (int y = y0; y <= y1; ++y)
             for (int x = x0; x <= x1; ++x) {
                 const auto& cell = cells_[static_cast<std::size_t>(y) * nx_ + x];
                 for (int i : cell) {
-                    if (seen_[i] == stamp_) continue;
-                    seen_[i] = stamp_;
+                    if (s.seen[i] == s.stamp) continue;
+                    s.seen[i] = s.stamp;
                     const Box& b = boxes_[i];
                     if (b.x1 < q.x0 || b.x0 > q.x1 || b.y1 < q.y0 || b.y0 > q.y1) continue;
                     f(i);
@@ -59,11 +78,16 @@ public:
             }
     }
 
+    // Single-threaded convenience overload using the index's own scratch.
+    template <class F>
+    void query(const Box& q, F&& f) const {
+        query(q, own_, std::forward<F>(f));
+    }
+
 private:
     std::vector<Box> boxes_;
     std::vector<std::vector<int>> cells_;
-    mutable std::vector<uint32_t> seen_;
-    mutable uint32_t stamp_ = 0;
+    mutable QueryScratch own_;
     Box area_;
     double bucket_ = 1;
     int nx_ = 1, ny_ = 1;

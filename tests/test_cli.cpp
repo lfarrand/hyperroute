@@ -63,6 +63,8 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
                             "--via-cost", "--time-limit-s", "--stall-iterations"})
         CHECK(cli({opt, "-1"}).code == kExitUsage);
     CHECK(cli({"--max-iterations", "0"}).code == kExitUsage);
+    CHECK(cli({"--threads", "0"}).code == kExitUsage);
+    CHECK(cli({"--skip-net"}).code == kExitUsage);
     for (const char* bad : {"nan", "inf", "-inf", "1e20"}) {
         CHECK(cli({"--max-iterations", bad}).code == kExitUsage);
         CHECK(cli({"--grid-um", bad}).code == kExitUsage);
@@ -154,8 +156,9 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     std::string out = d.at("board.ses"), rep = d.at("report.json");
     d.file("board.ses", "old content");  // existing output is replaced
     Run r = cli({"--input", dsn, "--output", out, "--report", rep, "-v", "--grid-um", "100", "--edge-clearance-um", "300",
-                 "--min-clearance-um", "150", "--clearance-margin-um", "5", "--hole-clearance-um", "200", "--hole-to-hole-um", "200", "--max-iterations",
-                 "10", "--stall-iterations", "3", "--via-cost", "8", "--time-limit-s", "60"});
+                 "--min-clearance-um", "150", "--clearance-margin-um", "5", "--hole-clearance-um", "200", "--hole-to-hole-um",
+                 "200", "--max-iterations", "10", "--stall-iterations", "3", "--via-cost", "8", "--time-limit-s", "60",
+                 "--threads", "2", "--no-cleanup"});
     INFO(r.err);
     CHECK(r.code == kExitOk);
     CHECK_THAT(r.out, ContainsSubstring("routed 1/1"));
@@ -166,6 +169,10 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     std::string report = read_file(rep);
     CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 1"));
     CHECK_THAT(report, ContainsSubstring("\"unrouted_nets\": []"));
+    // skipping the only net leaves nothing to route
+    Run sk = cli({"--input", dsn, "--output", out, "--skip-net", "A", "--report", rep});
+    CHECK(sk.code == kExitOk);
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"nets_skipped\": 1"));
 }
 
 TEST_CASE("cli: partial results exit with code 2 and list unrouted nets", "[cli]") {
@@ -188,4 +195,11 @@ TEST_CASE("cli: unwritable destinations are errors", "[cli]") {
     std::string dsn = d.file("board.dsn", good_dsn());
     CHECK(cli({"--input", dsn, "--output", d.at("missing_dir/x.ses")}).code == kExitError);
     CHECK(cli({"--input", dsn, "--output", d.at("ok.ses"), "--report", d.at("missing_dir/r.json")}).code == kExitError);
+}
+
+TEST_CASE("cli: batch size option", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    CHECK(cli({"--input", dsn, "--output", d.at("b.ses"), "--batch-size", "1"}).code == kExitOk);
+    CHECK(cli({"--input", dsn, "--output", d.at("c.ses"), "--batch-size", "0"}).code == kExitUsage);
 }

@@ -7,22 +7,24 @@
 - KiCad harness and benchmark runner; about 95% unit-test line coverage.
 
 ## Next: quality
-1. **Neck-down at pads**: route the class width but narrow it near pads too small for it.
-   Unblocks power nets on fine-pitch parts (kit-dev-coldfire +3.3V).
-2. **Planes and pours**: let nets that a pour will connect (GND/power) skip routing or route
-   only stubs, then refill zones in the harness.
-3. Per-connection rip-up instead of whole nets in the endgame.
-4. Wire keepouts that still allow vias (currently treated as full keepouts).
-5. Post-route clean-up: pull-tight and 45° smoothing, removing redundant vias.
+1. ~~Neck-down at pads~~ (done: `--neckdown-um`).
+2. ~~Planes and pours~~ (first step done: `--skip-net`, and `--keep-pours` in the harness).
+   Next: drop a via or a short stub to the pour for pads it doesn't reach.
+3. ~~Per-connection rip-up instead of whole nets in the endgame~~ (done).
+4. ~~Wire keepouts that still allow vias~~ (done, and the harness now writes track-only and
+   via-only rule areas as `wire_keepout`/`via_keepout` instead of KiCad's full `keepout`).
+5. ~~Post-route clean-up~~ (done: a via-removing reroute pass, and pull-tight with 45° doglegs).
 
 ## Next: speed (the goal of the project)
-1. Profile and tighten the A* inner loop: a bucket queue instead of a binary heap, a
-   compact node state, and an occupancy check folded into one lookup.
-2. Route independent nets in parallel (spatially disjoint windows) on CPU threads.
+1. ~~Profile and tighten the A* inner loop~~ (done: via-legality cache, single-cell fast
+   paths, reused heap; interf_u 42 s → 26 s with byte-identical output).
+2. ~~Route independent nets in parallel~~ (done: deterministic batches of disjoint windows).
+   Next: run the endgame in parallel too, and choose batches by congestion rather than order.
 3. Then GPU: the CPU router is the reference to beat. Candidate first kernel is wavefront
    expansion within a window (see `docs/research/grok-handover`), on Vulkan or wgpu so one
    kernel covers the AMD card on Windows and Apple Silicon.
-4. Benchmark against Freerouting and OrthoRoute on the same boards with the same DRC scoring.
+4. Benchmark against Freerouting (`bench.py` supports it: pass the jar as a second `--router`)
+   and OrthoRoute, on the same boards with the same DRC scoring. Results still to be collected.
 
 ## Later
 Blind, buried and micro vias (partial-span padstacks); differential pairs; length matching;

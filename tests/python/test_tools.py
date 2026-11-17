@@ -73,6 +73,19 @@ class FileIdentity(unittest.TestCase):
             self.assertEqual(kr.project_rules(os.path.join(d, "missing.kicad_pcb")), [])
 
 
+class RouterCommands(unittest.TestCase):
+    def test_kicad_router_gets_rules_and_report(self):
+        kind, cmd = kr.router_command("build/kicad-router", "b.dsn", "b.ses", "b.json", ["--edge-clearance-um", "300"], ["-v"])
+        self.assertEqual(kind, "kicad-router")
+        self.assertEqual(cmd, ["build/kicad-router", "--input", "b.dsn", "--output", "b.ses", "--report", "b.json",
+                               "--edge-clearance-um", "300", "-v"])
+
+    def test_jar_is_freerouting(self):
+        kind, cmd = kr.router_command("tools/Freerouting-2.2.4.JAR", "b.dsn", "b.ses", "b.json", ["--x"], ["-mp", "20"])
+        self.assertEqual(kind, "freerouting")
+        self.assertEqual(cmd, ["java", "-jar", "tools/Freerouting-2.2.4.JAR", "-de", "b.dsn", "-do", "b.ses", "-mp", "20"])
+
+
 class ProcessTree(unittest.TestCase):
     def test_timeout_kills_grandchildren(self):
         with tempfile.TemporaryDirectory() as d:
@@ -91,6 +104,40 @@ class ProcessTree(unittest.TestCase):
         code, out, _ = bench.run_tree([sys.executable, "-c", "print('hi')"], timeout=30)
         self.assertEqual(code, 0)
         self.assertEqual(out.strip(), "hi")
+
+
+class DsnKeepouts(unittest.TestCase):
+    def test_polygon_is_closed_and_flipped(self):
+        line = kr.dsn_keepout_line("wire_keepout", "F.Cu", [(0, 0), (2000000, 0), (2000000, 1000000)])
+        self.assertEqual(line, '    (wire_keepout "" (polygon F.Cu 0  0 0  2000 0  2000 -1000  0 0))')
+
+    def test_already_closed_polygon_is_not_doubled(self):
+        line = kr.dsn_keepout_line("via_keepout", "B.Cu", [(0, 0), (1000, 0), (1000, 1000), (0, 0)])
+        self.assertEqual(line.count("  0 0"), 2)
+
+    def test_layer_names_are_quoted_when_needed(self):
+        self.assertEqual(kr.dsn_token("top_layer"), "top_layer")
+        self.assertEqual(kr.dsn_token("In1.Cu"), "In1.Cu")
+        self.assertEqual(kr.dsn_token("My layer"), '"My layer"')
+        self.assertEqual(kr.dsn_token('bad"name'), '"badname"')
+        self.assertEqual(kr.dsn_token(""), '""')
+        self.assertIn('"Inner 1"', kr.dsn_keepout_line("keepout", "Inner 1", [(0, 0), (1, 0), (1, 1)]))
+
+    def test_bad_input_is_rejected(self):
+        with self.assertRaises(ValueError):
+            kr.dsn_keepout_line("pour", "F.Cu", [(0, 0), (1, 0), (1, 1)])
+        with self.assertRaises(ValueError):
+            kr.dsn_keepout_line("keepout", "F.Cu", [(0, 0), (1, 0)])
+
+    def test_inject_goes_inside_structure(self):
+        dsn = "(pcb x\n  (structure\n    (layer F.Cu)\n  )\n)\n"
+        out = kr.inject_structure(dsn, ["    (wire_keepout A)", "    (via_keepout B)"])
+        self.assertEqual(out, "(pcb x\n  (structure\n    (wire_keepout A)\n    (via_keepout B)\n    (layer F.Cu)\n  )\n)\n")
+        self.assertEqual(kr.inject_structure(dsn, []), dsn)
+        with self.assertRaises(ValueError):
+            kr.inject_structure("(pcb x)", ["a"])
+        with self.assertRaises(ValueError):
+            kr.inject_structure("(pcb x (structure", ["a"])
 
 
 if __name__ == "__main__":

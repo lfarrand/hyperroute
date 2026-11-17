@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <random>
 
 #include "fixtures.hpp"
 #include "kr/dsn_reader.hpp"
@@ -64,6 +65,8 @@ TEST_CASE("router: changes layer through vias around a single-layer wall", "[rou
     s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  9500 -100 10500 -100 10500 10100 9500 10100))\n";
     Board b = read_dsn(make_dsn(s));
     RouteResult r = route_board(b, opts());
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    UNSCOPED_INFO("routed " << r.connections_routed << "/" << r.connections << ", PWR wires " << r.nets[0].wires.size());
     REQUIRE(r.nets[0].complete());
     CHECK(r.nets[0].vias.size() >= 2);
     bool on_bottom = std::any_of(r.nets[0].wires.begin(), r.nets[0].wires.end(), [](const RoutedWire& w) { return w.layer == 1; });
@@ -77,6 +80,79 @@ TEST_CASE("router: changes layer through vias around a single-layer wall", "[rou
         CHECK_FALSE(rn.nets[0].complete());
         CHECK(rn.connections_routed == 0);
     }
+}
+
+TEST_CASE("router: wire keepouts block tracks but let through vias pass", "[router]") {
+    BoardSpec s;
+    s.layers = 3;
+    s.comps = {{"SMD1", "U1", 4000, 5000}, {"SMD1", "U2", 16000, 5000}};
+    s.nets = {{"A", {"U1-1", "U2-1"}}};
+    // F.Cu wall forces a layer change; the whole inner layer is a wire keepout.
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  9500 -100 10500 -100 10500 10100 9500 10100))\n"
+        "    (wire_keepout \"\" (rect In1.Cu -100 -100 20100 10100))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r = route_board(b, opts());
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    UNSCOPED_INFO("routed " << r.connections_routed << "/" << r.connections << ", PWR wires " << r.nets[0].wires.size());
+    REQUIRE(r.nets[0].complete());
+    CHECK(r.nets[0].vias.size() >= 2);
+    for (const auto& w : r.nets[0].wires) CHECK(w.layer != 1);  // no track on the inner layer
+    CHECK(verify_routes(b, r, opts()).empty());
+
+    RouteResult bad;  // a track inside the wire keepout is still a violation
+    bad.nets.resize(b.nets.size());
+    bad.nets[0].wires.push_back({1, 250, {{2000, 2000}, {3000, 2000}}});
+    CHECK_FALSE(verify_routes(b, bad, opts()).empty());
+}
+
+TEST_CASE("router: wide nets neck down to reach fine-pitch pads", "[router]") {
+    BoardSpec s;
+    s.width = 200;
+    s.clearance = 150;
+    s.extra_library =
+        "    (image FP3 (pin Fine[T]Pad 1 -500 0) (pin Fine[T]Pad 2 0 0) (pin Fine[T]Pad 3 500 0))\n"
+        "    (padstack Fine[T]Pad (shape (rect F.Cu -150 -500 150 500)) (attach off))\n";
+    s.comps = {{"FP3", "U1", 6000, 5000}, {"THT2", "J1", 14000, 5000}, {"TP1", "T1", 6000, 1500}, {"TP1", "T3", 6000, 8500}};
+    s.nets = {{"PWR", {"U1-2", "J1-1"}}, {"S1", {"U1-1", "T1-1"}}, {"S3", {"U1-3", "T3-1"}}};
+    s.classes = "    (class power PWR (rule (width 600) (clearance 200)))\n";
+    Board b = read_dsn(make_dsn(s));
+
+    RouterOptions off = opts();
+    off.neckdown_um = 0;
+    RouteResult r0 = route_board(b, off);
+    CHECK_FALSE(r0.nets[0].complete());  // a 0.6 mm track cannot reach a 0.3 mm pad at 0.5 mm pitch
+
+    RouteResult r = route_board(b, opts());
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    UNSCOPED_INFO("routed " << r.connections_routed << "/" << r.connections << ", PWR wires " << r.nets[0].wires.size());
+    REQUIRE(r.nets[0].complete());
+    bool narrow = false, wide = false;
+    for (const auto& w : r.nets[0].wires) {
+        narrow |= w.width == 200;
+        wide |= w.width == 600;
+        CHECK((w.width == 200 || w.width == 600));
+    }
+    CHECK(narrow);
+    CHECK(wide);  // full width away from the pad
+    CHECK(r.connections_routed == r.connections);
+    CHECK(verify_routes(b, r, opts()).empty());
+}
+
+TEST_CASE("router: skipped nets are not routed but still block others", "[router]") {
+    BoardSpec s;
+    s.comps = {{"TP1", "G1", 3000, 5000}, {"TP1", "G2", 17000, 5000}, {"TP1", "A1", 10000, 1500}, {"TP1", "A2", 10000, 8500}};
+    s.nets = {{"GND", {"G1-1", "G2-1"}}, {"A", {"A1-1", "A2-1"}}};
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.skip_nets = {"GND", "NOT-A-NET"};
+    RouteResult r = route_board(b, o);
+    CHECK(r.nets_skipped == 1);
+    CHECK(r.nets_to_route == 1);
+    CHECK(r.nets[0].wires.empty());
+    CHECK(r.nets[0].connections == 0);
+    CHECK(r.nets[1].complete());
+    CHECK(verify_routes(b, r, o).empty());
 }
 
 TEST_CASE("router: multi-pin net builds a tree", "[router]") {
@@ -127,6 +203,55 @@ TEST_CASE("router: impossible crossings on one layer are resolved by the endgame
         CHECK(r2.connections_routed == 1);
         CHECK(verify_routes(b, r2, o).empty());
     }
+}
+
+TEST_CASE("router: output does not depend on the thread count", "[router]") {
+    BoardSpec s;
+    // a grid of independent short nets plus a few long ones, so batches really run in parallel
+    int k = 0;
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 4; ++col) {
+            std::string a = "A" + std::to_string(k), b = "B" + std::to_string(k);
+            s.comps.push_back({"TP1", a, 1500.0 + col * 4500, 1500.0 + row * 3000});
+            s.comps.push_back({"TP1", b, 3500.0 + col * 4500, 2500.0 + row * 3000});
+            s.nets.push_back({"N" + std::to_string(k), {a + "-1", b + "-1"}});
+            ++k;
+        }
+    s.nets.push_back({"LONG", {"A0-1", "B11-1"}});
+    Board b = read_dsn(make_dsn(s));
+    auto run = [&](int threads, int batch) {
+        RouterOptions o = opts();
+        o.threads = threads;
+        o.batch_size = batch;
+        return route_board(b, o);
+    };
+    auto same = [](const RouteResult& x, const RouteResult& y) {
+        if (x.connections_routed != y.connections_routed) return false;
+        for (std::size_t i = 0; i < x.nets.size(); ++i) {
+            if (x.nets[i].wires.size() != y.nets[i].wires.size() || x.nets[i].vias.size() != y.nets[i].vias.size()) return false;
+            for (std::size_t w = 0; w < x.nets[i].wires.size(); ++w) {
+                const auto& a = x.nets[i].wires[w];
+                const auto& c = y.nets[i].wires[w];
+                if (a.layer != c.layer || a.width != c.width || a.pts.size() != c.pts.size()) return false;
+                for (std::size_t j = 0; j < a.pts.size(); ++j)
+                    if (a.pts[j].x != c.pts[j].x || a.pts[j].y != c.pts[j].y) return false;
+            }
+            for (std::size_t v = 0; v < x.nets[i].vias.size(); ++v) {
+                const auto& a = x.nets[i].vias[v];
+                const auto& c = y.nets[i].vias[v];
+                if (a.padstack != c.padstack || a.pos.x != c.pos.x || a.pos.y != c.pos.y) return false;
+            }
+            if (x.nets[i].connections_routed != y.nets[i].connections_routed) return false;
+        }
+        return true;
+    };
+    RouteResult one = run(1, 32), four = run(4, 32);
+    CHECK(same(one, four));
+    CHECK(verify_routes(b, four, opts()).empty());
+    RouteResult seq = run(4, 1);  // batch of one = strictly sequential
+    CHECK(verify_routes(b, seq, opts()).empty());
+    CHECK(seq.connections_routed >= 11);
+    CHECK(one.connections_routed >= 11);
 }
 
 TEST_CASE("router: unreachable pads are reported, not routed", "[router]") {
@@ -366,4 +491,139 @@ TEST_CASE("verifier catches every class of violation", "[verify]") {
     r.nets[0].wires.push_back({0, 250, {{10000, 5000}}});
     r.nets[0].vias.push_back({-1, {12000, 8000}});
     CHECK(verify_routes(b, r, o).empty());
+}
+
+TEST_CASE("router: many threads on a tiny board", "[router]") {
+    BoardSpec s;
+    s.comps.push_back({"TP1", "A", 1500.0, 1500.0});
+    s.comps.push_back({"TP1", "B", 6500.0, 2500.0});
+    s.nets.push_back({"N", {"A-1", "B-1"}});
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.threads = 64;  // contexts are capped by the routable net count, so this stays cheap
+    RouteResult r = route_board(b, o);
+    CHECK(r.connections_routed == 1);
+    CHECK(verify_routes(b, r, opts()).empty());
+}
+
+TEST_CASE("router: endgame keeps a net's clean connections", "[router]") {
+    // Two four-pad nets cross each other twice; one pass of negotiation (no congestion
+    // pricing) leaves them overlapping, so the endgame has to settle the crossings.
+    BoardSpec s;
+    for (int k = 0; k < 4; ++k) {
+        s.comps.push_back({"TP1", "H" + std::to_string(k), 1500.0 + k * 3000, 5000.0});
+        s.comps.push_back({"TP1", "V" + std::to_string(k), 6000.0, 1500.0 + k * 2500});
+    }
+    s.nets.push_back({"H", {"H0-1", "H1-1", "H2-1", "H3-1"}});
+    s.nets.push_back({"V", {"V0-1", "V1-1", "V2-1", "V3-1"}});
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.max_iterations = 1;
+    RouteResult r = route_board(b, o);
+    bool partial = false;
+    for (const auto& n : r.notes)
+        if (n.find("kept their clean connections") != std::string::npos) partial = true;
+    for (const auto& n : r.notes) INFO(n);
+    CHECK(partial);
+    CHECK(r.connections_routed == 6);
+    CHECK(verify_routes(b, r, opts()).empty());
+}
+
+TEST_CASE("router: clean-up never makes the routing worse", "[router]") {
+    BoardSpec s;
+    for (int k = 0; k < 4; ++k) {
+        s.comps.push_back({"TP1", "H" + std::to_string(k), 1500.0 + k * 3000, 5000.0});
+        s.comps.push_back({"TP1", "V" + std::to_string(k), 6000.0, 1500.0 + k * 2500});
+        s.comps.push_back({"TP1", "W" + std::to_string(k), 4000.0 + k * 1500, 1000.0});
+        s.comps.push_back({"TP1", "X" + std::to_string(k), 9000.0 - k * 1500, 9000.0});
+    }
+    s.nets.push_back({"H", {"H0-1", "H1-1", "H2-1", "H3-1"}});
+    s.nets.push_back({"V", {"V0-1", "V1-1", "V2-1", "V3-1"}});
+    for (int k = 0; k < 4; ++k)
+        s.nets.push_back({"D" + std::to_string(k), {"W" + std::to_string(k) + "-1", "X" + std::to_string(k) + "-1"}});
+    Board b = read_dsn(make_dsn(s));
+    auto vias = [](const RouteResult& r) {
+        std::size_t v = 0;
+        for (const auto& n : r.nets) v += n.vias.size();
+        return v;
+    };
+    for (int iters : {1, 40}) {
+        RouterOptions o = opts();
+        o.max_iterations = iters;
+        o.cleanup = false;
+        RouteResult off = route_board(b, o);
+        o.cleanup = true;
+        RouteResult on = route_board(b, o);
+        for (const auto& n : on.notes) INFO(n);
+        CHECK(on.connections_routed >= off.connections_routed);
+        CHECK(vias(on) <= vias(off));
+        if (iters == 1) CHECK(vias(on) < vias(off));  // one unpriced pass leaves a via it doesn't need
+        CHECK(verify_routes(b, on, opts()).empty());
+        UNSCOPED_INFO("iters " << iters << ": vias " << vias(off) << " -> " << vias(on) << ", routed " << off.connections_routed
+                                << " -> " << on.connections_routed);
+    }
+}
+
+TEST_CASE("router: a batched net that must leave its window is rerouted alone", "[router]") {
+    // A wall on every layer between A and B leaves a gap far outside their window; C-D is an
+    // independent net in the same batch. A-B can't route clipped, so it is deferred.
+    BoardSpec s;
+    s.w = 60000;
+    s.h = 20000;
+    s.comps = {{"TP1", "A", 5000, 2000}, {"TP1", "B", 15000, 2000}, {"TP1", "C", 40000, 2000}, {"TP1", "D", 50000, 2000}};
+    s.nets = {{"AB", {"A-1", "B-1"}}, {"CD", {"C-1", "D-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon signal 0  9500 -100 10500 -100 10500 16000 9500 16000))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.threads = 2;
+    RouteResult two = route_board(b, o);
+    CHECK(two.connections_routed == 2);
+    CHECK(verify_routes(b, two, opts()).empty());
+    o.threads = 1;
+    RouteResult one = route_board(b, o);
+    REQUIRE(one.nets.size() == two.nets.size());
+    for (std::size_t i = 0; i < one.nets.size(); ++i) {
+        REQUIRE(one.nets[i].wires.size() == two.nets[i].wires.size());
+        for (std::size_t w = 0; w < one.nets[i].wires.size(); ++w) CHECK(one.nets[i].wires[w].pts.size() == two.nets[i].wires[w].pts.size());
+    }
+    o.batch_size = 1;  // sequential: nothing is clipped, same completion
+    CHECK(route_board(b, o).connections_routed == 2);
+}
+
+TEST_CASE("router: endgame fallbacks on dense random boards stay clean", "[router]") {
+    // Dense random boards with little negotiation leave conflicts the endgame can't simply
+    // reroute: it must fall back to keeping clean connections, or remove a net.
+    bool trimmed = false, removed = false;
+    for (int seed = 0; seed < 16; ++seed) {
+        std::mt19937 rng(static_cast<unsigned>(seed));
+        BoardSpec s;
+        s.w = 16000;
+        s.h = 12000;
+        s.layers = 1 + seed % 2;
+        int nnets = 4 + static_cast<int>(rng() % 4), k = 0;
+        for (int n = 0; n < nnets; ++n) {
+            int np = 2 + static_cast<int>(rng() % 4);
+            krtest::NetDef nd{"N" + std::to_string(n), {}};
+            for (int p = 0; p < np; ++p) {
+                std::string ref = "P" + std::to_string(k++);
+                double x = 1500 + static_cast<double>(rng() % 26) * 500, y = 1500 + static_cast<double>(rng() % 18) * 500;
+                s.comps.push_back({"SMD1", ref, x, y});
+                nd.pins.push_back(ref + "-1");
+            }
+            s.nets.push_back(nd);
+        }
+        Board b = read_dsn(make_dsn(s));
+        for (int iters : {1, 2, 3}) {
+            RouterOptions o = opts();
+            o.max_iterations = iters;
+            RouteResult r = route_board(b, o);
+            INFO("seed " << seed << " iters " << iters);
+            CHECK(verify_routes(b, r, opts()).empty());
+            CHECK(r.nets_dropped_by_verifier == 0);
+            trimmed = trimmed || has_note(r, "lost only their conflicting connections");
+            removed = removed || has_note(r, "clashed and were removed");
+        }
+    }
+    CHECK(trimmed);
+    CHECK(removed);
 }

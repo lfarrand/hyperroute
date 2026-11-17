@@ -26,6 +26,12 @@ struct RouterOptions {
     // arcs (e.g. rounded-rectangle pad corners) with chords inside the true outline, by up
     // to its 5 um arc tolerance, and both DSN and SES round coordinates; this absorbs that.
     double clearance_margin_um = 10;
+    // Neck-down: a wide net that can only reach a pad at the narrowest class width is routed
+    // at that width within this distance of the pad (0 = disabled).
+    double neckdown_um = 1000;
+    // Nets not to route at all (e.g. ones a copper pour will connect). Their pads still
+    // block other nets.
+    std::vector<std::string> skip_nets;
     int max_iterations = 40;          // negotiation passes
     int stall_iterations = 0;         // stop negotiating after this many passes without fewer conflicts (0 = never)
     double via_cost = 0;              // 0 = automatic (in grid steps)
@@ -36,6 +42,10 @@ struct RouterOptions {
     bool reroute_all = false;         // negotiation: reroute every net each pass (classic PathFinder)
     double max_cells = 60e6;          // grid size cap (all layers); grid is coarsened to fit
     double time_limit_s = 0;          // 0 = unlimited (checked between nets)
+    int threads = 0;                  // worker threads; 0 = all hardware threads (results don't depend on it)
+    int batch_size = 32;              // nets routed concurrently per batch (1 = strictly sequential)
+    double max_scratch_mb = 2048;     // memory budget for per-thread search state; caps the thread count
+    bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
     bool verify = true;               // exact re-check; drop nets that violate (keep on!)
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
@@ -76,6 +86,7 @@ struct RouteResult {
     int connections = 0;
     int connections_routed = 0;
     int nets_dropped_by_verifier = 0;
+    int nets_skipped = 0;
     double seconds = 0;
     std::vector<std::string> notes;
 };

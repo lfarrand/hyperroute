@@ -2,15 +2,20 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
+#include <memory>
+#include <thread>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <limits>
 #include <map>
 #include <numeric>
 #include <queue>
 #include <set>
 #include <sstream>
+#include <unordered_map>
 
 #include "obstacles.hpp"
 
@@ -20,6 +25,11 @@ using detail::SpatialIndex;
 using detail::StaticItem;
 
 namespace {
+
+// Euclidean length. std::hypot isn't required to be correctly rounded, so it can differ in
+// the last bit between C libraries; sqrt is exact-rounded everywhere, which keeps routing
+// identical across platforms.
+inline double len2(double dx, double dy) { return std::sqrt(dx * dx + dy * dy); }
 
 constexpr int32_t kFree = -1;
 constexpr int32_t kBlocked = -2;
@@ -31,6 +41,17 @@ constexpr uint8_t kDirNone = 9;
 
 struct Offset {
     int dx, dy;
+    bool operator==(const Offset& o) const { return dx == o.dx && dy == o.dy; }
+};
+
+// Via legality shape shared by every net with the same via disk, plus a cache of the
+// grid positions where that disk touches no static obstacle of any net at all (so the
+// static part of the via check passes for every net without looking at the disk).
+struct ViaClass {
+    std::vector<Offset> disk;
+    std::vector<int> lin;          // disk as linear offsets within one layer
+    int r = 0;                     // max |dx|, |dy|
+    std::vector<uint8_t> free;     // per (x,y): 1 = disk clear of all static items on all layers
 };
 
 // Grid cells whose centres lie within `r` (um) of the origin cell centre.
@@ -43,7 +64,7 @@ std::vector<Offset> disk_offsets(double r, double g) {
     int rc = static_cast<int>(std::ceil(r / g));
     for (int dy = -rc; dy <= rc; ++dy)
         for (int dx = -rc; dx <= rc; ++dx)
-            if (std::hypot(dx * g, dy * g) <= r + 1e-9) out.push_back({dx, dy});
+            if (len2(dx * g, dy * g) <= r + 1e-9) out.push_back({dx, dy});
     return out;
 }
 
@@ -57,6 +78,14 @@ struct NetPlan {
     std::vector<Offset> via_disk;
     int via = -1;             // via padstack index, -1 = no vias
     double via_spacing = 0;   // min centre distance between this net's own vias
+    int via_class = -1;       // index into GridRouter::via_classes_
+    // Neck-down: pads a wide net can only reach at the narrowest class width get a zone
+    // around them where the net is routed at that width (keeping its own clearance).
+    bool has_neck = false;
+    std::vector<uint8_t> neck_pad;   // per net pad
+    double stamp_r_neck = 0;
+    bool neck_exact_edges = false;
+    std::vector<Offset> neck_disk;
     std::vector<std::vector<int>> terms;  // per net pad: terminal node indices
     double hpwl = 0;
 };
@@ -64,6 +93,7 @@ struct NetPlan {
 // A routed connection: grid node path from a new pad to the existing tree.
 struct Conn {
     std::vector<int> nodes;
+    std::vector<uint8_t> narrow;  // per node: inside a neck-down zone (routed at the narrow width)
 };
 
 struct NetState {
@@ -86,13 +116,21 @@ public:
         RouteResult res;
         res.nets.resize(b_.nets.size());
         plan_nets();
+        res.nets_skipped = skipped_;
+        if (skipped_ > 0) note(res, std::to_string(skipped_) + " nets skipped as requested (left to copper pours)");
         choose_grid(res);
         if (nl_ == 0 || nx_ == 0) return res;
         build_static();
-        build_terminals(res);
+        allocate_edge_cache();
+        build_via_classes();
         allocate();
+        build_terminals(res);
         negotiate(res);
         export_result(res);
+        if (opt_.cleanup) {
+            int smoothed = detail::pull_tight(b_, res, opt_);
+            if (smoothed > 0) note(res, "pull-tight straightened " + std::to_string(smoothed) + " wires");
+        }
 
         // Safety net: exact verification, dropping offenders until clean.
         int guard = opt_.verify ? static_cast<int>(b_.nets.size()) + 1 : 0;
@@ -150,8 +188,11 @@ private:
 
     std::vector<int32_t> static_;    // per node: kFree, kBlocked or owning net
     std::vector<uint8_t> near_;      // per node: within a grid margin of some static obstacle
-    std::vector<int32_t> edge_slot_; // per node: index into edge_val_, -1 = not computed
-    std::vector<std::array<int32_t, 8>> edge_val_;  // per direction: kFree / net / kBlocked / kUnknown
+    std::vector<uint8_t> wire_block_;  // per node: inside a wire keepout (tracks only)
+    std::vector<int32_t> edge_slot_; // per node: slot in edge_val_ (near nodes only), -1 = none
+    // per slot and direction: kFree / net / kBlocked, or kUnknown until first needed. Atomic
+    // because threads fill it lazily; the computed value is the same whichever thread wins.
+    std::unique_ptr<std::atomic<int32_t>[]> edge_val_;
     std::vector<uint8_t> no_via_;    // per (x,y)
     std::vector<uint16_t> count_;    // per node: number of nets whose stamp covers it (exact radius)
     std::vector<uint16_t> count_m_;  // same with a grid margin: safe one-sided test for hard mode
@@ -160,26 +201,49 @@ private:
     uint32_t stamp_counter_ = 0;
     std::vector<float> hist_;
 
-    // search scratch
-    std::vector<float> gcost_;
-    std::vector<int32_t> parent_;
-    std::vector<uint8_t> dir_;
-    std::vector<uint32_t> seen_;
-    uint32_t search_gen_ = 0;
-    std::vector<uint32_t> target_;   // membership of the current net's tree
-    uint32_t target_gen_ = 0;
-    std::vector<uint32_t> goal_;     // terminals of the pad currently being connected
-    uint32_t goal_gen_ = 0;
-    std::vector<uint32_t> term_;
-    uint32_t term_gen_ = 0;
-    std::vector<uint32_t> own_via_;   // per (x,y): too close to one of the current net's vias
-    uint32_t own_via_gen_ = 0;
-    std::vector<uint32_t> via_seen_;
-    std::vector<uint16_t> via_occ_;  // 0xFFFF = illegal
+    std::vector<ViaClass> via_classes_;
     double via_cost_ = 10;
     float pres_ = 0;
-    long long expansions_ = 0, searches_ = 0;
+    struct QItem {
+        float f;
+        int node;
+        // Min-heap on f; ties broken by node so the pop order is a total order and doesn't
+        // depend on the standard library's heap implementation (libc++ and libstdc++ differ).
+        bool operator<(const QItem& o) const { return f > o.f || (f == o.f && node > o.node); }
+    };
+    // Per-thread search state. Everything a net's routing writes lives here or in that
+    // net's own NetState, so nets can be routed concurrently against frozen shared maps.
+    struct Ctx {
+        std::vector<float> gcost;
+        std::vector<int32_t> parent;
+        std::vector<uint8_t> dir;
+        std::vector<uint32_t> seen;
+        uint32_t search_gen = 0;
+        std::vector<uint32_t> target;   // membership of the current net's tree
+        uint32_t target_gen = 0;
+        std::vector<uint32_t> goal;     // terminals of the pad currently being connected
+        uint32_t goal_gen = 0;
+        std::vector<uint32_t> term;
+        uint32_t term_gen = 0;
+        std::vector<uint32_t> neck;     // neck-down zone of the current net
+        uint32_t neck_gen = 0;
+        std::vector<uint32_t> own_via;  // per (x,y): too close to one of the current net's vias
+        uint32_t own_via_gen = 0;
+        std::vector<uint32_t> via_seen;
+        std::vector<uint16_t> via_occ;  // 0xFFFF = illegal
+        std::vector<QItem> heap;
+        detail::QueryScratch qs;
+        long long expansions = 0, searches = 0;
+        // Batched routing confines every search to the net's own window (so nets in a batch
+        // can't interact); a connection that fails there sets clip_failed instead of being
+        // marked unreachable, and the net is rerouted alone after the batch.
+        bool clipped = false, clip_failed = false;
+        int clip[4] = {0, 0, 0, 0};
+    };
+    std::vector<Ctx> ctx_;
     bool hard_ = false;
+    int threads_ = 1;
+    int skipped_ = 0;
     std::chrono::steady_clock::time_point deadline_;
     bool has_deadline_ = false;
 
@@ -210,6 +274,10 @@ private:
             const Net& n = b_.nets[i];
             NetPlan& p = plans_[i];
             p.routable = n.pads.size() >= 2;
+            if (p.routable && std::find(opt_.skip_nets.begin(), opt_.skip_nets.end(), n.name) != opt_.skip_nets.end()) {
+                p.routable = false;
+                ++skipped_;
+            }
             p.w = n.width > 0 ? n.width : b_.default_width;
             p.c = detail::net_clearance(b_, static_cast<int>(i), opt_);
             p.via = n.via;
@@ -301,6 +369,10 @@ private:
             double e = (p.w - w_def_) / 2 + (p.c - c_def_);
             p.exact_edges = e <= 1e-9;
             p.track_disk = e > 1e-9 ? disk_offsets(e + 2 * m_, g_) : disk_offsets(0, g_);
+            double e_neck = p.c - c_def_;
+            p.stamp_r_neck = w_def_ / 2 + p.c + w_def_ / 2;
+            p.neck_exact_edges = e_neck <= 1e-9;
+            p.neck_disk = e_neck > 1e-9 ? disk_offsets(e_neck + 2 * m_, g_) : disk_offsets(0, g_);
             if (p.via >= 0) {
                 double dv = b_.vias[p.via].diameter, dr = b_.vias[p.via].drill;
                 // How far this via's copper/hole must stay from foreign copper centre-lines.
@@ -390,34 +462,68 @@ private:
             }
     }
 
+    // Track-only blocking (wire keepouts): through vias may still pass these cells.
+    void stamp_wire_block(const Shape& s, int layer, double r) {
+        Box bb = s.bbox().inflated(r + m_);
+        int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
+        int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) {
+                double d = dist_point_shape(center(x, y), s);
+                if (d >= r + m_) continue;
+                for (int l = (layer < 0 ? 0 : layer); l < (layer < 0 ? nl_ : layer + 1); ++l) {
+                    std::size_t i = idx(l, x, y);
+                    near_[i] = 1;
+                    if (d < r) wire_block_[i] = 1;
+                }
+            }
+    }
+
+    bool wire_ok(int l, int x, int y, const std::vector<Offset>& disk) const {
+        for (const auto& o : disk) {
+            int xx = x + o.dx, yy = y + o.dy;
+            if (xx < 0 || yy < 0 || xx >= nx_ || yy >= ny_) return false;
+            if (wire_block_[idx(l, xx, yy)]) return false;
+        }
+        return true;
+    }
+
     static constexpr int32_t kUnknown = std::numeric_limits<int32_t>::min();
 
     // Exact static clearance of the grid edge n -> n+dir for default-class nets:
     // kFree, the single net whose copper it may touch, or kBlocked.
-    int32_t edge_blocker(int n, int d) {
-        int32_t& slot = edge_slot_[n];
-        if (slot < 0) {
-            slot = static_cast<int32_t>(edge_val_.size());
-            std::array<int32_t, 8> init;
-            init.fill(kUnknown);
-            edge_val_.push_back(init);
+    int32_t edge_blocker(Ctx& cx, int n, int d) {
+        // The edge n->nb is cached under n (direction d) or, if n is not a near node, under
+        // nb (opposite direction): the clearance of a segment doesn't depend on its direction.
+        std::atomic<int32_t>* v = nullptr;
+        if (edge_slot_[n] >= 0) {
+            v = &edge_val_[static_cast<std::size_t>(edge_slot_[n]) * 8 + d];
+        } else {
+            int nb2 = n + kDy[d] * nx_ + kDx[d];
+            if (edge_slot_[nb2] >= 0) v = &edge_val_[static_cast<std::size_t>(edge_slot_[nb2]) * 8 + ((d + 4) & 7)];
         }
-        int32_t& v = edge_val_[slot][d];
-        if (v != kUnknown) return v;
-        int l = node_l(n), x = node_x(n), y = node_y(n);
-        Vec2 a = center(x, y), b = center(x + kDx[d], y + kDy[d]);
+        if (v) {
+            int32_t cached = v->load(std::memory_order_relaxed);
+            if (cached != kUnknown) return cached;
+        }
+        // Canonical endpoint order: the cached value must not depend on which end (and so
+        // which thread) computed it first, or results would vary with scheduling.
+        int nb = n + kDy[d] * nx_ + kDx[d];
+        int lo = std::min(n, nb), hi = std::max(n, nb);
+        int l = node_l(lo);
+        Vec2 a = center(node_x(lo), node_y(lo)), b = center(node_x(hi), node_y(hi));
         double reach = std::max(opt_.edge_clearance_um, max_item_clearance_) + w_def_ / 2;
         Box q;
         q.add(a);
         q.add(b);
         int32_t res = kFree;
-        index_.query(q.inflated(reach), [&](int i) {
+        index_.query(q.inflated(reach), cx.qs, [&](int i) {
             if (res == kBlocked) return;
             const StaticItem& it = items_[i];
             if (it.layer >= 0 && it.layer != l) return;
             if (it.kind == StaticItem::Kind::ViaKeepout) return;
             double need = it.kind == StaticItem::Kind::Edge      ? opt_.edge_clearance_um + w_def_ / 2
-                          : it.kind == StaticItem::Kind::Keepout ? c_def_ + w_def_ / 2
+                          : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout) ? c_def_ + w_def_ / 2
                                                                  : std::max(it.clearance, c_def_) + w_def_ / 2;
             if (dist_segment_shape(a, b, it.shape) >= need - 1e-6) return;
             int owner = ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper) && it.net >= 0)
@@ -428,7 +534,7 @@ private:
             else
                 res = owner;
         });
-        v = res;
+        if (v) v->store(res, std::memory_order_relaxed);
         return res;
     }
 
@@ -436,8 +542,9 @@ private:
         std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
         static_.assign(layer_cells * nl_, kFree);
         near_.assign(layer_cells * nl_, 0);
+        wire_block_.assign(layer_cells * nl_, 0);
         edge_slot_.assign(layer_cells * nl_, -1);
-        edge_val_.clear();
+        edge_val_.reset();
         no_via_.assign(layer_cells, 0);
         items_ = detail::build_static_items(b_, opt_);
         max_item_clearance_ = c_def_;
@@ -490,6 +597,9 @@ private:
                     stamp_static_shape(it.shape, it.layer, r, -1);
                     stamp_no_via(it.shape, max_dv / 2 + c_def_ + m_);
                     break;
+                case StaticItem::Kind::WireKeepout:
+                    stamp_wire_block(it.shape, it.layer, c_def_ + w_def_ / 2);
+                    break;
                 case StaticItem::Kind::Pad:
                 case StaticItem::Kind::FixedCopper:
                     r = std::max(it.clearance, c_def_) + w_def_ / 2;
@@ -501,6 +611,16 @@ private:
         }
     }
 
+    // One cache slot (8 directions) per near node, allocated up front so concurrent searches
+    // only ever touch existing atomics.
+    void allocate_edge_cache() {
+        int32_t slots = 0;
+        for (std::size_t i = 0; i < near_.size(); ++i)
+            if (near_[i]) edge_slot_[i] = slots++;
+        edge_val_ = std::make_unique<std::atomic<int32_t>[]>(static_cast<std::size_t>(slots) * 8);
+        for (std::size_t k = 0; k < static_cast<std::size_t>(slots) * 8; ++k) edge_val_[k].store(kUnknown, std::memory_order_relaxed);
+    }
+
     void stamp_no_via(const Shape& s, double r) {
         Box bb = s.bbox().inflated(r);
         int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
@@ -510,24 +630,61 @@ private:
                 if (dist_point_shape(center(x, y), s) < r) no_via_[static_cast<std::size_t>(y) * nx_ + x] = 1;
     }
 
+    void build_via_classes() {
+        via_classes_.clear();
+        std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
+        std::vector<uint8_t> free2d(layer_cells, 1);
+        for (int l = 0; l < nl_; ++l)
+            for (std::size_t c = 0; c < layer_cells; ++c)
+                if (static_[l * layer_cells + c] != kFree) free2d[c] = 0;
+        for (auto& p : plans_) {
+            if (!p.routable || p.via < 0) continue;
+            for (std::size_t k = 0; k < via_classes_.size(); ++k)
+                if (via_classes_[k].disk == p.via_disk) p.via_class = static_cast<int>(k);
+            if (p.via_class >= 0) continue;
+            ViaClass vc;
+            vc.disk = p.via_disk;
+            for (const auto& o : vc.disk) {
+                vc.lin.push_back(o.dy * nx_ + o.dx);
+                vc.r = std::max({vc.r, std::abs(o.dx), std::abs(o.dy)});
+            }
+            vc.free.assign(layer_cells, 0);
+            for (int y = vc.r; y < ny_ - vc.r; ++y)
+                for (int x = vc.r; x < nx_ - vc.r; ++x) {
+                    std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
+                    if (no_via_[c]) continue;
+                    bool ok = true;
+                    for (int o : vc.lin)
+                        if (!free2d[c + o]) {
+                            ok = false;
+                            break;
+                        }
+                    vc.free[c] = ok ? 1 : 0;
+                }
+            p.via_class = static_cast<int>(via_classes_.size());
+            via_classes_.push_back(std::move(vc));
+        }
+    }
+
     // Exact clearance of a point (or segment if a != b) of net `net` on `layer`.
-    bool exact_ok(int net, int layer, Vec2 a, Vec2 b) const {
+    bool exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b, double width = -1) const {
         const NetPlan& p = plans_[net];
-        double reach = std::max({p.c, opt_.edge_clearance_um, c_def_}) + p.w / 2 + 2 * g_;
+        const double w = width > 0 ? width : p.w;
+        double reach = std::max({p.c, opt_.edge_clearance_um, c_def_}) + w / 2 + 2 * g_;
         bool ok = true;
         Box qq;
         qq.add(a);
         qq.add(b);
         qq = qq.inflated(reach);
-        index_.query(qq, [&](int i) {
+        index_.query(qq, cx.qs, [&](int i) {
             if (!ok) return;
             const StaticItem& it = items_[i];
             if (it.layer >= 0 && it.layer != layer) return;
             if (it.kind == StaticItem::Kind::ViaKeepout) return;
             if ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper) && it.net == net) return;
-            double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + p.w / 2
-                          : it.kind == StaticItem::Kind::Keepout ? p.c + p.w / 2
-                                                                 : std::max(p.c, it.clearance) + p.w / 2;
+            double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w / 2
+                          : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout) ? p.c + w / 2
+                                                                 : std::max(p.c, it.clearance) + w / 2;
             if (dist_segment_shape(a, b, it.shape) < need - 1e-6) ok = false;
         });
         if (!ok) return false;
@@ -536,31 +693,44 @@ private:
     }
 
     void build_terminals(RouteResult& res) {
+        Ctx& cx = ctx_[0];
         for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
             NetPlan& p = plans_[ni];
             if (!p.routable) continue;
             const Net& net = b_.nets[ni];
             p.terms.assign(net.pads.size(), {});
+            p.neck_pad.assign(net.pads.size(), 0);
             for (std::size_t k = 0; k < net.pads.size(); ++k) {
                 const Pad& pad = b_.pads[net.pads[k]];
                 std::vector<int>& out = p.terms[k];
-                for (int l = 0; l < nl_; ++l) {
-                    Box bb;
-                    for (const auto& c : pad.copper)
-                        if (c.layer == -1 || c.layer == l) bb.add(c.shape.bbox());
-                    if (bb.empty()) continue;
-                    int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
-                    int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
-                    for (int y = y0; y <= y1; ++y)
-                        for (int x = x0; x <= x1; ++x) {
-                            Vec2 c = center(x, y);
-                            bool inside = false;
-                            for (const auto& cs : pad.copper)
-                                if ((cs.layer == -1 || cs.layer == l) && point_in_shape(c, cs.shape)) inside = true;
-                            if (!inside) continue;
-                            if (!exact_ok(static_cast<int>(ni), l, c, c)) continue;
-                            out.push_back(static_cast<int>(idx(l, x, y)));
-                        }
+                auto collect = [&](double width) {
+                    out.clear();
+                    for (int l = 0; l < nl_; ++l) {
+                        Box bb;
+                        for (const auto& c : pad.copper)
+                            if (c.layer == -1 || c.layer == l) bb.add(c.shape.bbox());
+                        if (bb.empty()) continue;
+                        int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
+                        int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
+                        for (int y = y0; y <= y1; ++y)
+                            for (int x = x0; x <= x1; ++x) {
+                                Vec2 c = center(x, y);
+                                bool inside = false;
+                                for (const auto& cs : pad.copper)
+                                    if ((cs.layer == -1 || cs.layer == l) && point_in_shape(c, cs.shape)) inside = true;
+                                if (!inside) continue;
+                                if (!exact_ok(cx, static_cast<int>(ni), l, c, c, width)) continue;
+                                out.push_back(static_cast<int>(idx(l, x, y)));
+                            }
+                    }
+                };
+                collect(p.w);
+                if (out.empty() && opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9) {
+                    collect(w_def_);
+                    if (!out.empty()) {
+                        p.neck_pad[k] = 1;
+                        p.has_neck = true;
+                    }
                 }
                 if (out.empty()) {
                     bool outside = !b_.boundaries.empty() && !b_.inside_outline(pad.pos);
@@ -579,17 +749,35 @@ private:
         stamp_gen_.assign(n, 0);
         stamp_gen_m_.assign(n, 0);
         hist_.assign(n, 0.0f);
-        gcost_.assign(n, 0.0f);
-        parent_.assign(n, -1);
-        dir_.assign(n, kDirNone);
-        seen_.assign(n, 0);
-        target_.assign(n, 0);
-        goal_.assign(n, 0);
-        term_.assign(n, 0);
+        // Each worker needs full-grid search state; size the pool to the hardware and the budget.
         std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
-        via_seen_.assign(layer_cells, 0);
-        own_via_.assign(layer_cells, 0);
-        via_occ_.assign(layer_cells, 0);
+        double per_ctx = static_cast<double>(n) * (4 + 4 + 1 + 4 + 4 + 4 + 4 + 4) + static_cast<double>(layer_cells) * (4 + 4 + 2);
+        int want = opt_.threads > 0 ? opt_.threads : static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+        // No more contexts than can ever be busy: a batch holds at most batch_size nets.
+        int routable = 0;
+        for (const auto& p : plans_) routable += p.routable ? 1 : 0;
+        want = std::min({want, std::max(1, opt_.batch_size), std::max(1, routable)});
+        int fit = static_cast<int>(std::max(1.0, opt_.max_scratch_mb * 1048576.0 / per_ctx));
+        threads_ = std::max(1, std::min({want, fit, 256}));
+        ctx_.clear();
+        ctx_.resize(static_cast<std::size_t>(threads_));
+        for (auto& w : ctx_) init_ctx(w);
+    }
+
+    void init_ctx(Ctx& cx) const {
+        std::size_t n = static_cast<std::size_t>(nl_) * nx_ * ny_;
+        cx.gcost.assign(n, 0.0f);
+        cx.parent.assign(n, -1);
+        cx.dir.assign(n, kDirNone);
+        cx.seen.assign(n, 0);
+        cx.target.assign(n, 0);
+        cx.goal.assign(n, 0);
+        cx.term.assign(n, 0);
+        cx.neck.assign(n, 0);
+        std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
+        cx.via_seen.assign(layer_cells, 0);
+        cx.own_via.assign(layer_cells, 0);
+        cx.via_occ.assign(layer_cells, 0);
     }
 
     // ------------------------------------------------------- legality / cost
@@ -625,26 +813,50 @@ private:
         return best;
     }
 
-    bool is_term(int n) const { return term_[n] == term_gen_; }
+    bool is_term(const Ctx& cx, int n) const { return cx.term[n] == cx.term_gen; }
 
-    bool track_ok(int net, int n) const {
-        if (is_term(n)) return true;
-        return static_ok(net, node_l(n), node_x(n), node_y(n), plans_[net].track_disk);
+    bool track_ok(const Ctx& cx, int net, int n) const {
+        if (is_term(cx, n)) return true;
+        int l = node_l(n), x = node_x(n), y = node_y(n);
+        const NetPlan& p = plans_[net];
+        const auto& disk = (p.has_neck && in_neck(cx, n)) ? p.neck_disk : p.track_disk;
+        return static_ok(net, l, x, y, disk) && wire_ok(l, x, y, disk);
     }
 
     // Returns occupancy (>=0) if a via of `net` may be placed at (x,y), else -1.
-    int via_check(int net, int x, int y) {
+    int via_check(Ctx& cx, int net, int x, int y) {
         std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
-        if (via_seen_[c] == search_gen_) return via_occ_[c] == 0xFFFF ? -1 : via_occ_[c];
-        via_seen_[c] = search_gen_;
+        if (cx.via_seen[c] == cx.search_gen) return cx.via_occ[c] == 0xFFFF ? -1 : cx.via_occ[c];
+        cx.via_seen[c] = cx.search_gen;
         const NetPlan& p = plans_[net];
-        int occ = 0;
+        const ViaClass& vc = via_classes_[p.via_class];
         bool ok = !no_via_[c];
-        for (int l = 0; ok && l < nl_; ++l) {
-            if (!static_ok(net, l, x, y, p.via_disk)) ok = false;
-            else occ = std::max(occ, occupancy(l, x, y, p.via_disk));
+        // Static part: cached as "clear for every net" away from obstacles; exact per-net check otherwise.
+        if (ok && !vc.free[c])
+            for (int l = 0; ok && l < nl_; ++l) ok = static_ok(net, l, x, y, p.via_disk);
+        int occ = 0;
+        // Occupancy only matters when it can change the outcome: never while sharing is free
+        // (pres_ == 0), and in no-sharing mode the first hit decides.
+        if (ok && (hard_ || pres_ > 0)) {
+            const std::vector<uint16_t>& cnt = hard_ ? count_m_ : count_;
+            const std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
+            const bool interior = x >= vc.r && y >= vc.r && x < nx_ - vc.r && y < ny_ - vc.r;
+            for (int l = 0; l < nl_ && !(hard_ && occ > 0); ++l) {
+                if (interior) {
+                    const std::size_t base = l * layer_cells + c;
+                    for (int o : vc.lin) {
+                        int v = cnt[base + o];
+                        if (v > occ) {
+                            occ = v;
+                            if (hard_) break;
+                        }
+                    }
+                } else {
+                    occ = std::max(occ, occupancy(l, x, y, p.via_disk));
+                }
+            }
         }
-        via_occ_[c] = ok ? static_cast<uint16_t>(std::min(occ, 0xFFFE)) : 0xFFFF;
+        cx.via_occ[c] = ok ? static_cast<uint16_t>(std::min(occ, 0xFFFE)) : 0xFFFF;
         return ok ? occ : -1;
     }
 
@@ -653,104 +865,140 @@ private:
     }
 
     // ----------------------------------------------------------------- A*
-    struct QItem {
-        float f;
-        int node;
-        bool operator<(const QItem& o) const { return f > o.f; }
-    };
 
-    bool search(int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1, int ry1,
+    bool search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1, int ry1,
                 std::vector<int>& path) {
-        ++search_gen_;
-        if (search_gen_ == 0) {
-            std::fill(seen_.begin(), seen_.end(), 0);
-            std::fill(via_seen_.begin(), via_seen_.end(), 0);
-            search_gen_ = 1;
+        if (cx.clipped) {
+            rx0 = std::max(rx0, cx.clip[0]);
+            ry0 = std::max(ry0, cx.clip[1]);
+            rx1 = std::min(rx1, cx.clip[2]);
+            ry1 = std::min(ry1, cx.clip[3]);
+            if (rx0 > rx1 || ry0 > ry1) return false;
+        }
+        ++cx.search_gen;
+        if (cx.search_gen == 0) {
+            std::fill(cx.seen.begin(), cx.seen.end(), 0);
+            std::fill(cx.via_seen.begin(), cx.via_seen.end(), 0);
+            cx.search_gen = 1;
         }
         const NetPlan& p = plans_[net];
-        ++searches_;
-        std::priority_queue<QItem> open;
-        auto h = [&](int x, int y) {
-            double dx = std::max({0.0, tbox.x0 - x, x - tbox.x1});
-            double dy = std::max({0.0, tbox.y0 - y, y - tbox.y1});
-            double mn = std::min(dx, dy), mx = std::max(dx, dy);
-            return static_cast<float>((mx - mn + mn * kSqrt2) * opt_.astar_weight);
+        ++cx.searches;
+        // Binary heap on a buffer reused across searches (same ordering as std::priority_queue).
+        std::vector<QItem>& open = cx.heap;
+        open.clear();
+        auto push = [&open](QItem q) {
+            open.push_back(q);
+            std::push_heap(open.begin(), open.end());
         };
+        const double hw = opt_.astar_weight;
+        auto h = [&tbox, hw](int x, int y) {
+            double dx = tbox.x0 - x > 0 ? tbox.x0 - x : (x - tbox.x1 > 0 ? x - tbox.x1 : 0.0);
+            double dy = tbox.y0 - y > 0 ? tbox.y0 - y : (y - tbox.y1 > 0 ? y - tbox.y1 : 0.0);
+            double mn = dx < dy ? dx : dy, mx = dx < dy ? dy : dx;
+            return static_cast<float>((mx - mn + mn * kSqrt2) * hw);
+        };
+        // Single-cell checks (default-class nets) skip the disk loops; neighbours are
+        // already inside the search window, which is inside the grid.
+        const bool single = p.track_disk.size() == 1 && p.track_disk[0].dx == 0 && p.track_disk[0].dy == 0;
+        const std::vector<uint16_t>& cnt = hard_ ? count_m_ : count_;
+        float bend_tab[9][8];
+        for (int a = 0; a < 9; ++a)
+            for (int d = 0; d < 8; ++d) {
+                float bc = static_cast<float>(opt_.bend_cost);
+                int diff = std::abs(a - d);
+                diff = std::min(diff, 8 - diff);
+                bend_tab[a][d] = (a >= 8 || a == d) ? 0.0f : diff == 1 ? bc : diff == 2 ? 2 * bc : 8 * bc;
+            }
         for (int s : sources) {
             int x = node_x(s), y = node_y(s);
             if (x < rx0 || x > rx1 || y < ry0 || y > ry1) continue;
             // Start cells are subject to the same sharing rules as any other cell.
-            int occ = occupancy(node_l(s), x, y, p.track_disk);
+            int occ = occupancy(node_l(s), x, y, (p.has_neck && in_neck(cx, s)) ? p.neck_disk : p.track_disk);
             if (hard_ && occ > 0) continue;
-            seen_[s] = search_gen_;
-            gcost_[s] = node_cost(s, occ) - 1.0f;
-            parent_[s] = -1;
-            dir_[s] = kDirNone;
-            open.push({h(x, y), s});
+            cx.seen[s] = cx.search_gen;
+            cx.gcost[s] = node_cost(s, occ) - 1.0f;
+            cx.parent[s] = -1;
+            cx.dir[s] = kDirNone;
+            push({h(x, y), s});
         }
         const int layer_stride = nx_ * ny_;
         while (!open.empty()) {
-            QItem top = open.top();
-            open.pop();
+            std::pop_heap(open.begin(), open.end());
+            QItem top = open.back();
+            open.pop_back();
             int n = top.node;
             int x = node_x(n), y = node_y(n), l = node_l(n);
-            float gn = gcost_[n];
+            float gn = cx.gcost[n];
             if (top.f > gn + h(x, y) + 1e-4f) continue;  // stale entry
-            ++expansions_;
-            if (goal_[n] == goal_gen_) {
+            ++cx.expansions;
+            if (cx.goal[n] == cx.goal_gen) {
                 path.clear();
-                for (int c = n; c >= 0; c = parent_[c]) path.push_back(c);
+                for (int c = n; c >= 0; c = cx.parent[c]) path.push_back(c);
                 std::reverse(path.begin(), path.end());
                 return true;
             }
-            uint8_t pd = dir_[n];
+            uint8_t pd = cx.dir[n];
+            const bool term_n = is_term(cx, n);
+            const bool near_n = near_[n] != 0;
+            const float* bend_row = bend_tab[pd < 8 ? pd : 8];
             for (int d = 0; d < 8; ++d) {
                 int xx = x + kDx[d], yy = y + kDy[d];
                 if (xx < rx0 || xx > rx1 || yy < ry0 || yy > ry1) continue;
                 int nb = n + kDy[d] * nx_ + kDx[d];
-                if (!track_ok(net, nb)) continue;
-                if (is_term(n) || is_term(nb)) {
-                    if (!exact_ok(net, l, center(x, y), center(xx, yy))) continue;
-                } else if (p.exact_edges && (near_[n] || near_[nb])) {
-                    int32_t bl = edge_blocker(n, d);
+                const bool term_nb = is_term(cx, nb);
+                // Inside a neck-down zone the net uses the narrow width (and its own clearance).
+                const bool narrow_nb = p.has_neck && in_neck(cx, nb);
+                const bool narrow_seg = narrow_nb || (p.has_neck && in_neck(cx, n));
+                const auto& disk = narrow_nb ? p.neck_disk : p.track_disk;
+                const bool one = narrow_nb ? (p.neck_disk.size() == 1) : single;
+                // Narrow segments next to obstacles are checked exactly (net width + clearance):
+                // the conservative disk is too coarse at fine pitch, where neck-down is needed.
+                const bool exact_narrow = narrow_seg && !one && (near_n || near_[nb]);
+                if (!term_nb && !exact_narrow) {
+                    if (one) {
+                        int32_t s = static_[nb];
+                        if ((s != kFree && s != net) || wire_block_[nb]) continue;
+                    } else if (!static_ok(net, l, xx, yy, disk) || !wire_ok(l, xx, yy, disk)) {
+                        continue;
+                    }
+                }
+                if (term_n || term_nb || exact_narrow) {
+                    if (!exact_ok(cx, net, l, center(x, y), center(xx, yy), narrow_seg ? w_def_ : p.w)) continue;
+                } else if ((narrow_seg ? p.neck_exact_edges : p.exact_edges) && (near_n || near_[nb])) {
+                    int32_t bl = edge_blocker(cx, n, d);
                     if (bl != kFree && bl != net) continue;
                 }
-                int occ = occupancy(l, xx, yy, p.track_disk);
+                int occ = one ? static_cast<int>(cnt[nb]) : occupancy(l, xx, yy, disk);
                 if (hard_ && occ > 0) continue;
                 float step = (d & 1) ? static_cast<float>(kSqrt2) : 1.0f;
                 float cost = step * node_cost(nb, occ);
-                if (pd < 8 && pd != d) {
-                    int diff = std::abs(pd - d);
-                    diff = std::min(diff, 8 - diff);
-                    float bc = static_cast<float>(opt_.bend_cost);
-                    cost += diff == 1 ? bc : diff == 2 ? 2 * bc : 8 * bc;
-                }
+                cost += bend_row[d];
                 float ng = gn + cost;
-                if (seen_[nb] != search_gen_ || ng < gcost_[nb]) {
-                    seen_[nb] = search_gen_;
-                    gcost_[nb] = ng;
-                    parent_[nb] = n;
-                    dir_[nb] = static_cast<uint8_t>(d);
-                    open.push({ng + h(xx, yy), nb});
+                if (cx.seen[nb] != cx.search_gen || ng < cx.gcost[nb]) {
+                    cx.seen[nb] = cx.search_gen;
+                    cx.gcost[nb] = ng;
+                    cx.parent[nb] = n;
+                    cx.dir[nb] = static_cast<uint8_t>(d);
+                    push({ng + h(xx, yy), nb});
                 }
             }
-            if (p.via >= 0 && nl_ > 1 && pd != kDirVia && own_via_[static_cast<std::size_t>(y) * nx_ + x] != own_via_gen_ &&
-                !recent_via_near(n, x, y, p.via_spacing)) {
-                int occ = via_check(net, x, y);
-                if (occ >= 0 && !(hard_ && occ > 0)) {
+            if (p.via >= 0 && nl_ > 1 && pd != kDirVia && cx.own_via[static_cast<std::size_t>(y) * nx_ + x] != cx.own_via_gen) {
+                // memoised legality first; the parent-chain walk only for legal sites
+                int occ = via_check(cx, net, x, y);
+                if (occ >= 0 && !(hard_ && occ > 0) && !recent_via_near(cx, n, x, y, p.via_spacing)) {
                     for (int l2 = 0; l2 < nl_; ++l2) {
                         if (l2 == l) continue;
                         int nb = n + (l2 - l) * layer_stride;
-                        if (!track_ok(net, nb)) continue;
-                        int tocc = occupancy(l2, x, y, p.track_disk);
+                        if (!track_ok(cx, net, nb)) continue;
+                        int tocc = occupancy(l2, x, y, (p.has_neck && in_neck(cx, nb)) ? p.neck_disk : p.track_disk);
                         if (hard_ && tocc > 0) continue;
                         float ng = gn + static_cast<float>(via_cost_) * node_cost(nb, std::max(occ, tocc));
-                        if (seen_[nb] != search_gen_ || ng < gcost_[nb]) {
-                            seen_[nb] = search_gen_;
-                            gcost_[nb] = ng;
-                            parent_[nb] = n;
-                            dir_[nb] = kDirVia;
-                            open.push({ng + h(x, y), nb});
+                        if (cx.seen[nb] != cx.search_gen || ng < cx.gcost[nb]) {
+                            cx.seen[nb] = cx.search_gen;
+                            cx.gcost[nb] = ng;
+                            cx.parent[nb] = n;
+                            cx.dir[nb] = kDirVia;
+                            push({ng + h(x, y), nb});
                         }
                     }
                 }
@@ -759,15 +1007,38 @@ private:
         return false;
     }
 
+    // Cells within opt_.neckdown_um of a neck-down pad, on that pad's layers.
+    void mark_neck_zone(Ctx& cx, int net) {
+        const NetPlan& p = plans_[net];
+        const Net& bn = b_.nets[net];
+        for (std::size_t k = 0; k < bn.pads.size(); ++k) {
+            if (!p.neck_pad[k]) continue;
+            const Pad& pad = b_.pads[bn.pads[k]];
+            for (int l = 0; l < nl_; ++l) {
+                Box bb;
+                for (const auto& c : pad.copper)
+                    if (c.layer == -1 || c.layer == l) bb.add(c.shape.bbox());
+                if (bb.empty()) continue;
+                bb = bb.inflated(opt_.neckdown_um);
+                int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
+                int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
+                for (int y = y0; y <= y1; ++y)
+                    for (int x = x0; x <= x1; ++x) cx.neck[idx(l, x, y)] = cx.neck_gen;
+            }
+        }
+    }
+
+    bool in_neck(const Ctx& cx, int n) const { return cx.neck[n] == cx.neck_gen; }
+
     // True if the partial path ending at `n` already has a via closer than `spacing` to (x,y).
-    bool recent_via_near(int n, int x, int y, double spacing) const {
+    bool recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const {
         int steps = static_cast<int>(std::ceil(spacing / g_)) + 2;
-        for (int c = n; c >= 0 && steps-- > 0; c = parent_[c])
-            if (dir_[c] == kDirVia && std::hypot(node_x(c) - x, node_y(c) - y) * g_ < spacing) return true;
+        for (int c = n; c >= 0 && steps-- > 0; c = cx.parent[c])
+            if (cx.dir[c] == kDirVia && len2(node_x(c) - x, node_y(c) - y) * g_ < spacing) return true;
         return false;
     }
 
-    void mark_own_vias(int net, const std::vector<int>& path) {
+    void mark_own_vias(Ctx& cx, int net, const std::vector<int>& path) {
         const NetPlan& p = plans_[net];
         auto disk = disk_offsets(p.via_spacing, g_);
         for (std::size_t k = 0; k + 1 < path.size(); ++k) {
@@ -776,16 +1047,20 @@ private:
             for (const auto& o : disk) {
                 int xx = x + o.dx, yy = y + o.dy;
                 if (xx < 0 || yy < 0 || xx >= nx_ || yy >= ny_) continue;
-                if (std::hypot(o.dx, o.dy) * g_ >= p.via_spacing - 1e-9) continue;
-                own_via_[static_cast<std::size_t>(yy) * nx_ + xx] = own_via_gen_;
+                if (len2(o.dx, o.dy) * g_ >= p.via_spacing - 1e-9) continue;
+                cx.own_via[static_cast<std::size_t>(yy) * nx_ + xx] = cx.own_via_gen;
             }
         }
     }
 
     // ------------------------------------------------------------ per net
-    void route_net(int net) {
+    void route_net(Ctx& cx, int net) { route_net_from(cx, net, {}, {}); }
+
+    // Route a net's pads as a growing tree (Prim order). With a seed, the tree starts from the
+    // given connections and the pads they already join, and only the other pads are routed.
+    void route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads) {
         NetState& st = states_[net];
-        NetPlan& p = plans_[net];
+        const NetPlan& p = plans_[net];
         st.conns.clear();
         st.junctions.clear();
         const auto& terms = p.terms;
@@ -793,38 +1068,65 @@ private:
         if (st.unreachable.size() != np) st.unreachable.assign(np, 0);
         st.connections = static_cast<int>(np) - 1;
         st.routed = 0;
-        ++term_gen_;
-        ++target_gen_;
-        ++own_via_gen_;
-        if (term_gen_ == 0 || target_gen_ == 0 || own_via_gen_ == 0) {
-            std::fill(term_.begin(), term_.end(), 0);
-            std::fill(target_.begin(), target_.end(), 0);
-            std::fill(own_via_.begin(), own_via_.end(), 0);
-            term_gen_ = target_gen_ = own_via_gen_ = 1;
+        ++cx.term_gen;
+        ++cx.target_gen;
+        ++cx.own_via_gen;
+        if (cx.term_gen == 0 || cx.target_gen == 0 || cx.own_via_gen == 0) {
+            std::fill(cx.term.begin(), cx.term.end(), 0);
+            std::fill(cx.target.begin(), cx.target.end(), 0);
+            std::fill(cx.own_via.begin(), cx.own_via.end(), 0);
+            cx.term_gen = cx.target_gen = cx.own_via_gen = 1;
         }
         for (const auto& t : terms)
-            for (int n : t) term_[n] = term_gen_;
+            for (int n : t) cx.term[n] = cx.term_gen;
+        if (++cx.neck_gen == 0) {
+            std::fill(cx.neck.begin(), cx.neck.end(), 0);
+            cx.neck_gen = 1;
+        }
+        if (p.has_neck) mark_neck_zone(cx, net);
 
         // Prim order over pad positions.
         const Net& bn = b_.nets[net];
         std::vector<bool> in_tree(np, false);
-        std::size_t first = np;
-        for (std::size_t k = 0; k < np; ++k)
-            if (!terms[k].empty()) {
-                first = k;
-                break;
-            }
-        if (first == np) return;
         std::vector<int> tree_nodes;
         auto add_target = [&](int n) {
-            if (target_[n] == target_gen_) return;
-            target_[n] = target_gen_;
+            if (cx.target[n] == cx.target_gen) return;
+            cx.target[n] = cx.target_gen;
             tree_nodes.push_back(n);
         };
-        in_tree[first] = true;
-        for (int n : terms[first]) add_target(n);
-        std::vector<Vec2> tree_pts{b_.pads[bn.pads[first]].pos};
-        for (std::size_t step = 1; step < np; ++step) {
+        std::vector<Vec2> tree_pts;
+        std::size_t in_count = 0;
+        if (!seed_pads.empty()) {
+            for (std::size_t k = 0; k < np; ++k)
+                if (seed_pads[k] && !terms[k].empty()) {
+                    in_tree[k] = true;
+                    ++in_count;
+                    for (int n : terms[k]) add_target(n);
+                    tree_pts.push_back(b_.pads[bn.pads[k]].pos);
+                }
+            for (auto& c : seed_conns) {
+                mark_own_vias(cx, net, c.nodes);
+                st.junctions.push_back(c.nodes.front());
+                st.junctions.push_back(c.nodes.back());
+                for (int n : c.nodes) add_target(n);
+                st.conns.push_back(std::move(c));
+            }
+            st.routed = in_count > 0 ? static_cast<int>(in_count) - 1 : 0;
+        }
+        if (in_count == 0) {
+            std::size_t first = np;
+            for (std::size_t k = 0; k < np; ++k)
+                if (!terms[k].empty()) {
+                    first = k;
+                    break;
+                }
+            if (first == np) return;
+            in_tree[first] = true;
+            in_count = 1;
+            for (int n : terms[first]) add_target(n);
+            tree_pts.push_back(b_.pads[bn.pads[first]].pos);
+        }
+        for (std::size_t step = in_count; step < np; ++step) {
             // choose the closest pad not yet in the tree
             std::size_t best = np;
             double bd = 1e300;
@@ -846,21 +1148,25 @@ private:
             // Already touching the tree (overlapping pads)?
             bool touching = false;
             for (int n : terms[best])
-                if (target_[n] == target_gen_) touching = true;
+                if (cx.target[n] == cx.target_gen) touching = true;
             std::vector<int> path;
             bool ok = touching;
             if (!ok && !st.unreachable[best]) {
-                ok = route_connection(net, terms[best], tree_nodes, path);
-                if (!ok && !hard_) st.unreachable[best] = 1;
+                ok = route_connection(cx, net, terms[best], tree_nodes, path);
+                if (!ok && cx.clipped) cx.clip_failed = true;
+                else if (!ok && !hard_) st.unreachable[best] = 1;
             }
             if (ok) {
                 st.routed++;
                 if (!path.empty()) {
-                    mark_own_vias(net, path);
+                    mark_own_vias(cx, net, path);
                     st.junctions.push_back(path.back());
                     st.junctions.push_back(path.front());
                     for (int n : path) add_target(n);
-                    st.conns.push_back({std::move(path)});
+                    std::vector<uint8_t> narrow(path.size(), 0);
+                    if (p.has_neck)
+                        for (std::size_t k = 0; k < path.size(); ++k) narrow[k] = in_neck(cx, path[k]) ? 1 : 0;
+                    st.conns.push_back({std::move(path), std::move(narrow)});
                 }
                 for (int n : terms[best]) add_target(n);
                 tree_pts.push_back(b_.pads[bn.pads[best]].pos);
@@ -871,15 +1177,15 @@ private:
     // Connect a pad to the net's existing tree. The search runs from the tree towards the
     // pad: the pad's small terminal box gives A* a tight heuristic even for nets whose tree
     // spans the whole board. Only tree nodes near the pad seed the first, windowed attempt.
-    bool route_connection(int net, const std::vector<int>& pad_terms, const std::vector<int>& tree, std::vector<int>& path) {
-        ++goal_gen_;
-        if (goal_gen_ == 0) {
-            std::fill(goal_.begin(), goal_.end(), 0);
-            goal_gen_ = 1;
+    bool route_connection(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree, std::vector<int>& path) {
+        ++cx.goal_gen;
+        if (cx.goal_gen == 0) {
+            std::fill(cx.goal.begin(), cx.goal.end(), 0);
+            cx.goal_gen = 1;
         }
         Box pbox;
         for (int t : pad_terms) {
-            goal_[t] = goal_gen_;
+            cx.goal[t] = cx.goal_gen;
             pbox.add(Vec2{static_cast<double>(node_x(t)), static_cast<double>(node_y(t))});
         }
         auto dist_to_pad = [&](int n) {
@@ -911,12 +1217,12 @@ private:
         double box_d = std::max({0.0, tb.x0 - pbox.x1, pbox.x0 - tb.x1, tb.y0 - pbox.y1, pbox.y0 - tb.y1});
         bool forward = box_d >= 0.5 * dmin || dmin < 80;
         if (forward) {
-            ++goal_gen_;
-            if (goal_gen_ == 0) {
-                std::fill(goal_.begin(), goal_.end(), 0);
-                goal_gen_ = 1;
+            ++cx.goal_gen;
+            if (cx.goal_gen == 0) {
+                std::fill(cx.goal.begin(), cx.goal.end(), 0);
+                cx.goal_gen = 1;
             }
-            for (int n : tree) goal_[n] = goal_gen_;
+            for (int n : tree) cx.goal[n] = cx.goal_gen;
             Box sb2 = tb;
             sb2.add(pbox);
             double sp2 = std::max(sb2.x1 - sb2.x0, sb2.y1 - sb2.y0);
@@ -924,30 +1230,30 @@ private:
             int ax0 = std::max(0, int(sb2.x0) - mg), ax1 = std::min(nx_ - 1, int(sb2.x1) + mg);
             int ay0 = std::max(0, int(sb2.y0) - mg), ay1 = std::min(ny_ - 1, int(sb2.y1) + mg);
             for (int attempt = 0; attempt < 32; ++attempt) {
-                bool found = search(net, pad_terms, tb, ax0, ay0, ax1, ay1, path);
+                bool found = search(cx, net, pad_terms, tb, ax0, ay0, ax1, ay1, path);
                 if (!found) {
                     int w[4];
                     fallback_window(sb2, w);
-                    found = search(net, pad_terms, tb, w[0], w[1], w[2], w[3], path);
+                    found = search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], path);
                 }
                 if (!found) return false;
                 int bad = bad_via_in_path(net, path);
                 if (bad < 0) return true;
-                own_via_[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)] = own_via_gen_;
+                cx.own_via[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)] = cx.own_via_gen;
             }
             return false;
         }
         for (int attempt = 0; attempt < 32; ++attempt) {
-            bool found = search(net, near_tree, pbox, rx0, ry0, rx1, ry1, path);
+            bool found = search(cx, net, near_tree, pbox, rx0, ry0, rx1, ry1, path);
             if (!found && !full) {
                 int w[4];
                 fallback_window(sb, w);
-                found = search(net, tree, pbox, w[0], w[1], w[2], w[3], path);
+                found = search(cx, net, tree, pbox, w[0], w[1], w[2], w[3], path);
             }
             if (!found) return false;
             int bad = bad_via_in_path(net, path);
             if (bad < 0) return true;
-            own_via_[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)] = own_via_gen_;
+            cx.own_via[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)] = cx.own_via_gen;
         }
         return false;
     }
@@ -976,7 +1282,7 @@ private:
             if (node_l(path[k]) == node_l(path[k + 1])) continue;
             int n = path[k];
             for (int v : vias)
-                if (std::hypot(node_x(v) - node_x(n), node_y(v) - node_y(n)) * g_ < sp - 1e-9) return n;
+                if (len2(node_x(v) - node_x(n), node_y(v) - node_y(n)) * g_ < sp - 1e-9) return n;
             vias.push_back(n);
         }
         return -1;
@@ -1017,18 +1323,21 @@ private:
                     int r = static_cast<int>(std::ceil(vr + mc));
                     for (int yy = std::max(0, y - r); yy <= std::min(ny_ - 1, y + r); ++yy)
                         for (int xx = std::max(0, x - r); xx <= std::min(nx_ - 1, x + r); ++xx) {
-                            double d = std::hypot(xx - x, yy - y);
+                            double d = len2(xx - x, yy - y);
                             if (d <= vr + mc + 1e-9)
                                 for (int ll = 0; ll < nl_; ++ll) touch(idx(ll, xx, yy), d, vr);
                         }
                     nn = n;
                 }
                 int x2 = node_x(nn), y2 = node_y(nn);
-                int r = static_cast<int>(std::ceil(rc + mc));
+                // a segment touching a neck-down zone is routed (and stamped) narrow
+                bool narrow = c.narrow[k] || (k + 1 < c.nodes.size() && nn != n && c.narrow[k + 1]);
+                double rs = narrow ? p.stamp_r_neck / g_ : rc;
+                int r = static_cast<int>(std::ceil(rs + mc));
                 for (int yy = std::max(0, std::min(y, y2) - r); yy <= std::min(ny_ - 1, std::max(y, y2) + r); ++yy)
                     for (int xx = std::max(0, std::min(x, x2) - r); xx <= std::min(nx_ - 1, std::max(x, x2) + r); ++xx) {
                         double d = dist_point_segment({double(xx), double(yy)}, {double(x), double(y)}, {double(x2), double(y2)});
-                        if (d <= rc + mc + 1e-9) touch(idx(l, xx, yy), d, rc);
+                        if (d <= rs + mc + 1e-9) touch(idx(l, xx, yy), d, rs);
                     }
             }
         }
@@ -1036,22 +1345,27 @@ private:
 
     // Number of this net's vertices that sit inside another net's stamp.
     int conflicts(int net, std::vector<int>* cells = nullptr) const {
-        const NetPlan& p = plans_[net];
-        const NetState& st = states_[net];
         int bad = 0;
-        for (const auto& c : st.conns)
-            for (std::size_t k = 0; k < c.nodes.size(); ++k) {
-                int n = c.nodes[k];
-                int l = node_l(n), x = node_x(n), y = node_y(n);
-                bool is_via = k + 1 < c.nodes.size() && node_l(c.nodes[k + 1]) != l;
-                int occ = occupancy_exact(l, x, y, p.track_disk) - 1;
-                if (is_via)
-                    for (int ll = 0; ll < nl_; ++ll) occ = std::max(occ, occupancy_exact(ll, x, y, p.via_disk) - 1);
-                if (occ > 0) {
-                    ++bad;
-                    if (cells) cells->push_back(n);
-                }
+        for (const auto& c : states_[net].conns) bad += conn_conflicts(net, c, cells);
+        return bad;
+    }
+
+    // Conflicting vertices of one connection of `net` (which must be stamped).
+    int conn_conflicts(int net, const Conn& c, std::vector<int>* cells = nullptr) const {
+        const NetPlan& p = plans_[net];
+        int bad = 0;
+        for (std::size_t k = 0; k < c.nodes.size(); ++k) {
+            int n = c.nodes[k];
+            int l = node_l(n), x = node_x(n), y = node_y(n);
+            bool is_via = k + 1 < c.nodes.size() && node_l(c.nodes[k + 1]) != l;
+            int occ = occupancy_exact(l, x, y, c.narrow[k] ? p.neck_disk : p.track_disk) - 1;
+            if (is_via)
+                for (int ll = 0; ll < nl_; ++ll) occ = std::max(occ, occupancy_exact(ll, x, y, p.via_disk) - 1);
+            if (occ > 0) {
+                ++bad;
+                if (cells) cells->push_back(n);
             }
+        }
         return bad;
     }
 
@@ -1059,7 +1373,128 @@ private:
 
     std::chrono::steady_clock::time_point t_start_ = std::chrono::steady_clock::now();
 
+    // Window a net's routing is expected to stay in (pads + search margin + stamp reach), in cells.
+    Box net_window(int net) const {
+        Box b;
+        for (const auto& t : plans_[net].terms)
+            for (int n : t) b.add(Vec2{static_cast<double>(node_x(n)), static_cast<double>(node_y(n))});
+        if (b.empty()) return b;
+        double span = std::max(b.x1 - b.x0, b.y1 - b.y0);
+        double reach = std::max(plans_[net].stamp_r, plans_[net].via_stamp_r) / g_;
+        return b.inflated(std::max(30.0, 0.5 * span) + reach + 2);
+    }
+
+    // One sharing-allowed routing pass. Nets are taken in order and grouped into batches
+    // whose windows don't overlap; a batch is ripped up, routed concurrently against the
+    // shared maps as they stand, then stamped back in order. Batch membership doesn't depend
+    // on the thread count, so results are identical however many threads run.
+    void route_pass(const std::vector<int>& todo) {
+        const std::size_t kBatch = static_cast<std::size_t>(std::max(1, opt_.batch_size));
+        constexpr std::size_t kLookahead = 256;
+        std::vector<char> taken(todo.size(), 0);
+        std::size_t first = 0;
+        while (first < todo.size()) {
+            if (out_of_time()) break;
+            std::vector<int> batch;
+            std::vector<Box> boxes;
+            std::size_t scanned = 0;
+            for (std::size_t k = first; k < todo.size() && batch.size() < kBatch && scanned < kLookahead; ++k) {
+                if (taken[k]) continue;
+                ++scanned;
+                Box w = net_window(todo[k]);
+                bool clear = true;
+                for (const auto& o : boxes)
+                    if (!(w.x1 < o.x0 || w.x0 > o.x1 || w.y1 < o.y0 || w.y0 > o.y1)) {
+                        clear = false;
+                        break;
+                    }
+                if (!clear) continue;
+                taken[k] = 1;
+                batch.push_back(todo[k]);
+                boxes.push_back(w);
+            }
+            while (first < todo.size() && taken[first]) ++first;
+            for (int n : batch) stamp_net(n, -1);
+            std::vector<char> deferred = run_batch(batch);
+            for (std::size_t k = 0; k < batch.size(); ++k)
+                if (!deferred[k]) stamp_net(batch[k], +1);
+            // Nets that didn't fit their window route alone, in batch order, unclipped.
+            for (std::size_t k = 0; k < batch.size(); ++k) {
+                if (!deferred[k]) continue;
+                if (!out_of_time()) route_net(ctx_[0], batch[k]);
+                stamp_net(batch[k], +1);
+            }
+        }
+    }
+
+    // Search box (in cells) a batched net is confined to: its window less the stamp reach,
+    // so everything it stamps or reads stays inside its (disjoint) window.
+    void batch_clip(int net, int clip[4]) const {
+        Box w = net_window(net);
+        double reach = std::max(plans_[net].stamp_r, plans_[net].via_stamp_r) / g_ + 2;
+        clip[0] = std::max(0, static_cast<int>(std::ceil(w.x0 + reach)));
+        clip[1] = std::max(0, static_cast<int>(std::ceil(w.y0 + reach)));
+        clip[2] = std::min(nx_ - 1, static_cast<int>(std::floor(w.x1 - reach)));
+        clip[3] = std::min(ny_ - 1, static_cast<int>(std::floor(w.y1 - reach)));
+    }
+
+    // Route the nets of a batch, spreading them over the worker contexts. A net is only
+    // started before the deadline: one not started keeps its previous routing, which the
+    // caller stamps back. A worker's exception is rethrown here once every thread has joined.
+    // In a batch of several nets each search is clipped to the net's window; the result
+    // flags the nets that need rerouting alone. Clipping depends only on the batch, never on
+    // the thread count, so the output is the same for any number of threads.
+    std::vector<char> run_batch(const std::vector<int>& batch) {
+        std::vector<char> deferred(batch.size(), 0);
+        const bool clip = batch.size() > 1;
+        auto one = [&](Ctx& cx, std::size_t k) {
+            cx.clipped = clip;
+            cx.clip_failed = false;
+            if (clip) batch_clip(batch[k], cx.clip);
+            route_net(cx, batch[k]);
+            deferred[k] = cx.clip_failed ? 1 : 0;
+            cx.clipped = cx.clip_failed = false;
+        };
+        std::size_t workers = std::min<std::size_t>(ctx_.size(), batch.size());
+        if (workers <= 1) {
+            for (std::size_t k = 0; k < batch.size(); ++k) {
+                if (out_of_time()) break;
+                one(ctx_[0], k);
+            }
+            return deferred;
+        }
+        std::atomic<std::size_t> next{0};
+        std::vector<std::exception_ptr> errors(workers);
+        auto work = [&](std::size_t t) {
+            try {
+                for (std::size_t k = next.fetch_add(1); k < batch.size(); k = next.fetch_add(1)) {
+                    if (out_of_time()) break;
+                    one(ctx_[t], k);
+                }
+            } catch (...) {
+                errors[t] = std::current_exception();
+                next.store(batch.size());
+            }
+        };
+        std::vector<std::thread> pool;
+        pool.reserve(workers - 1);
+        struct Joiner {
+            std::vector<std::thread>& threads;
+            ~Joiner() {
+                for (auto& th : threads)
+                    if (th.joinable()) th.join();
+            }
+        } joiner{pool};
+        for (std::size_t t = 1; t < workers; ++t) pool.emplace_back(work, t);
+        work(0);
+        for (auto& th : pool) th.join();
+        for (auto& e : errors)
+            if (e) std::rethrow_exception(e);
+        return deferred;
+    }
+
     void negotiate(RouteResult& res) {
+        Ctx& cx = ctx_[0];
         // Negotiation gets 70% of the time budget; the endgame needs the rest to reroute
         // conflicting nets instead of just deleting them.
         std::chrono::steady_clock::time_point final_deadline{};
@@ -1083,24 +1518,24 @@ private:
         for (; iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
             pres_ = iter == 0 ? 0.0f : pres;
             hard_ = false;
-            for (int n : todo) {
-                if (out_of_time()) break;
-                stamp_net(n, -1);
-                route_net(n);
-                stamp_net(n, +1);
-            }
+            route_pass(todo);
             std::vector<int> cells;
             std::vector<int> next;
             for (int n : order) {
                 cells.clear();
                 if (conflicts(n, &cells) > 0) {
                     next.push_back(n);
-                    for (int c : cells) hist_[c] += static_cast<float>(opt_.hist_increment);
+                    for (int cell : cells) hist_[cell] += static_cast<float>(opt_.hist_increment);
                 }
+            }
+            long long searches = 0, expansions = 0;
+            for (const auto& w : ctx_) {
+                searches += w.searches;
+                expansions += w.expansions;
             }
             std::ostringstream ss;
             ss << "iteration " << iter + 1 << ": " << todo.size() << " nets routed, " << next.size()
-               << " still in conflict (" << searches_ << " searches, " << expansions_ / 1000 << "k expansions, "
+               << " still in conflict (" << searches << " searches, " << expansions / 1000 << "k expansions, "
                << std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count() << " s)";
             log(ss.str());
             if (next.size() < best_conflicts) {
@@ -1131,7 +1566,7 @@ private:
         // whatever part of it still fits. Conflicts only ever decrease, so this terminates.
         hard_ = true;
         pres_ = 0;
-        int resolved = 0, clashes = 0;
+        int resolved = 0, clashes = 0, partial = 0, trimmed = 0;
         for (int guard = 0; guard < 4 * static_cast<int>(order.size()) + 4; ++guard) {
             int worst = -1, wc = 0, wconn = 0;
             for (int n : order) {
@@ -1145,42 +1580,193 @@ private:
                 }
             }
             if (worst < 0) break;
-            stamp_net(worst, -1);
-            std::vector<int> before = conflict_counts(worst);
-            if (!out_of_time()) route_net(worst);
-            else {
-                states_[worst].conns.clear();
-                states_[worst].routed = 0;
-            }
-            stamp_net(worst, +1);
             ++resolved;
-            if (introduced_conflicts(worst, before)) {
-                ++clashes;
+            // The net's clean connections, and the largest group of pads they still join.
+            std::vector<Conn> seed;
+            std::vector<uint8_t> seed_pads;
+            const bool has_seed = clean_seed(worst, seed, seed_pads);
+            const NetState saved = states_[worst];
+            stamp_net(worst, -1);
+            const std::vector<int> before = conflict_counts(worst);
+            // Try a state; keep it if it introduces no conflict, else rip it up again.
+            auto attempt = [&](auto&& build) {
+                build();
+                stamp_net(worst, +1);
+                if (!introduced_conflicts(worst, before)) return true;
                 stamp_net(worst, -1);
-                states_[worst].conns.clear();
-                states_[worst].routed = 0;
+                return false;
+            };
+            // 1. Keep the clean connections and reroute only the pads the conflicting ones
+            //    joined; big nets (GND) then keep most of their routing.
+            if (has_seed && !out_of_time() && attempt([&] { route_net_from(cx, worst, seed, seed_pads); })) {
+                ++partial;
+                continue;
             }
+            // 2. Reroute the whole net.
+            if (!out_of_time() && attempt([&] { route_net(cx, worst); })) continue;
+            // 3. Keep just the clean connections; their other pads stay unrouted.
+            if (has_seed && attempt([&] { seed_state(worst, saved, seed, seed_pads); })) {
+                ++trimmed;
+                continue;
+            }
+            // 4. Remove the net.
+            ++clashes;
+            states_[worst] = saved;
+            states_[worst].conns.clear();
+            states_[worst].junctions.clear();
+            states_[worst].routed = 0;
         }
-        // Second chance for incomplete nets now that the board has settled.
+        // Second chance for incomplete nets now that the board has settled: first extend the
+        // net's existing tree, then try routing it afresh.
         for (int n : order) {
-            if (out_of_time()) break;
             NetState& st = states_[n];
             if (st.routed >= st.connections) continue;
-            NetState saved = st;
-            stamp_net(n, -1);
-            std::vector<int> before = conflict_counts(n);
-            route_net(n);
-            stamp_net(n, +1);
-            if (st.routed <= saved.routed || introduced_conflicts(n, before)) {
+            std::vector<Conn> seed;
+            std::vector<uint8_t> seed_pads;
+            const bool has_seed = clean_seed(n, seed, seed_pads, /*need_conflict=*/false);
+            for (int pass = has_seed ? 0 : 1; pass < 2; ++pass) {
+                if (out_of_time()) break;
+                NetState saved = st;
                 stamp_net(n, -1);
-                st = std::move(saved);
+                std::vector<int> before = conflict_counts(n);
+                if (pass == 0) route_net_from(cx, n, seed, seed_pads);
+                else route_net(cx, n);
                 stamp_net(n, +1);
+                if (st.routed <= saved.routed || introduced_conflicts(n, before)) {
+                    stamp_net(n, -1);
+                    st = std::move(saved);
+                    stamp_net(n, +1);
+                }
             }
         }
+        if (opt_.cleanup) cleanup(res, order);
         hard_ = false;
         if (resolved > 0)
             note(res, std::to_string(resolved) + " conflicting nets were rerouted without sharing after negotiation" +
+                          (partial ? " (" + std::to_string(partial) + " kept their clean connections)" : std::string()) +
+                          (trimmed ? " (" + std::to_string(trimmed) + " lost only their conflicting connections)" : std::string()) +
                           (clashes ? " (" + std::to_string(clashes) + " clashed and were removed)" : std::string()));
+    }
+
+    // Keep the clean part of a stamped net: drop its conflicting connections and return the
+    // largest group of pads that the remaining connections still join, plus those
+    // connections. Returns false when there is nothing worth keeping (no conflicting
+    // connection, or no clean one).
+    bool clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<uint8_t>& seed_pads, bool need_conflict = true) const {
+        const NetState& st = states_[net];
+        const auto& terms = plans_[net].terms;
+        const std::size_t np = terms.size(), nc = st.conns.size();
+        std::vector<char> bad(nc, 0);
+        std::size_t nbad = 0;
+        for (std::size_t i = 0; i < nc; ++i)
+            if (conn_conflicts(net, st.conns[i]) > 0) {
+                bad[i] = 1;
+                ++nbad;
+            }
+        if ((need_conflict && nbad == 0) || nbad == nc) return false;
+        // Union-find over pads [0, np) and connections [np, np + nc): two elements join when
+        // they share a grid node (a connection ends exactly on a pad terminal or on the tree).
+        std::vector<int> parent(np + nc);
+        for (std::size_t i = 0; i < parent.size(); ++i) parent[i] = static_cast<int>(i);
+        auto find = [&](int a) {
+            while (parent[a] != a) a = parent[a] = parent[parent[a]];
+            return a;
+        };
+        auto unite = [&](int a, int b) {
+            a = find(a);
+            b = find(b);
+            if (a != b) parent[std::max(a, b)] = std::min(a, b);
+        };
+        std::unordered_map<int, int> owner;
+        auto touch = [&](int node, int elem) {
+            auto [it, fresh] = owner.emplace(node, elem);
+            if (!fresh) unite(it->second, elem);
+        };
+        for (std::size_t k = 0; k < np; ++k)
+            for (int n : terms[k]) touch(n, static_cast<int>(k));
+        for (std::size_t i = 0; i < nc; ++i)
+            if (!bad[i])
+                for (int n : st.conns[i].nodes) touch(n, static_cast<int>(np + i));
+        std::vector<int> size(np + nc, 0);
+        int root = -1;
+        for (std::size_t k = 0; k < np; ++k) {
+            if (terms[k].empty()) continue;
+            int r = find(static_cast<int>(k));
+            if (++size[r] > (root < 0 ? 0 : size[root])) root = r;
+        }
+        if (root < 0 || size[root] < 2) return false;
+        seed_pads.assign(np, 0);
+        for (std::size_t k = 0; k < np; ++k)
+            if (!terms[k].empty() && find(static_cast<int>(k)) == root) seed_pads[k] = 1;
+        seed_conns.clear();
+        for (std::size_t i = 0; i < nc; ++i)
+            if (!bad[i] && find(static_cast<int>(np + i)) == root) seed_conns.push_back(st.conns[i]);
+        return true;
+    }
+
+    // Vias and track length of a net's current routing (length in cells).
+    std::pair<int, double> via_len(int net) const {
+        int vias = 0;
+        double len = 0;
+        for (const auto& c : states_[net].conns)
+            for (std::size_t k = 0; k + 1 < c.nodes.size(); ++k) {
+                int a = c.nodes[k], b = c.nodes[k + 1];
+                if (node_l(a) != node_l(b)) ++vias;
+                else len += len2(node_x(a) - node_x(b), node_y(a) - node_y(b));
+            }
+        return {vias, len};
+    }
+
+    // Clean-up pass: each net with vias is rerouted on the settled board, without sharing and
+    // with vias priced higher. The new routing is kept only if it routes as much, introduces
+    // no conflict, and has fewer vias (or as many and less track). Nets are taken in order,
+    // so the result is deterministic.
+    void cleanup(RouteResult& res, const std::vector<int>& order) {
+        Ctx& cx = ctx_[0];
+        const double saved_via_cost = via_cost_;
+        via_cost_ = saved_via_cost * 3;
+        int improved = 0, vias_removed = 0;
+        for (int n : order) {
+            if (out_of_time()) break;
+            NetState& st = states_[n];
+            auto [v0, l0] = via_len(n);
+            if (v0 == 0 || st.conns.empty() || conflicts(n) > 0) continue;
+            NetState saved = st;
+            stamp_net(n, -1);
+            std::vector<int> before = conflict_counts(n);
+            route_net(cx, n);
+            stamp_net(n, +1);
+            auto [v1, l1] = via_len(n);
+            bool better = v1 < v0 || (v1 == v0 && l1 < l0 - 1e-9);
+            if (st.routed < saved.routed || !better || introduced_conflicts(n, before)) {
+                stamp_net(n, -1);
+                st = std::move(saved);
+                stamp_net(n, +1);
+                continue;
+            }
+            ++improved;
+            vias_removed += v0 - v1;
+        }
+        via_cost_ = saved_via_cost;
+        if (improved > 0)
+            note(res, "clean-up rerouted " + std::to_string(improved) + " nets, removing " + std::to_string(vias_removed) +
+                          " vias");
+    }
+
+    // Set a net's state to just the given clean connections (from clean_seed): the pads they
+    // join count as routed, the rest are left unrouted.
+    void seed_state(int net, const NetState& base, const std::vector<Conn>& seed, const std::vector<uint8_t>& pads) {
+        NetState& st = states_[net];
+        st = base;
+        st.conns = seed;
+        st.junctions.clear();
+        for (const auto& c : seed) {
+            st.junctions.push_back(c.nodes.front());
+            st.junctions.push_back(c.nodes.back());
+        }
+        int in = 0;
+        for (auto p : pads) in += p ? 1 : 0;
+        st.routed = std::max(0, in - 1);
     }
 
     // Conflict count of every net while `skip` is ripped up (its entry is left at 0).
@@ -1218,9 +1804,11 @@ private:
             std::set<int> keep(st.junctions.begin(), st.junctions.end());
             for (const auto& c : st.conns) {
                 std::vector<int> run;
+                std::vector<uint8_t> nar;
                 auto flush = [&]() {
-                    if (run.size() >= 2) out.wires.push_back(make_wire(run, p.w, keep));
+                    if (run.size() >= 2) emit_wires(run, nar, p.w, w_def_, keep, out.wires);
                     run.clear();
+                    nar.clear();
                 };
                 for (std::size_t k = 0; k < c.nodes.size(); ++k) {
                     int n = c.nodes[k];
@@ -1229,9 +1817,25 @@ private:
                         out.vias.push_back({p.via, center(node_x(n), node_y(n))});
                     }
                     run.push_back(n);
+                    nar.push_back(c.narrow[k]);
                 }
                 flush();
             }
+        }
+    }
+
+    // Split a same-layer run into wires of constant width: a segment is narrow when either
+    // end lies in a neck-down zone.
+    void emit_wires(const std::vector<int>& run, const std::vector<uint8_t>& nar, double wide, double narrow_w,
+                    const std::set<int>& keep, std::vector<RoutedWire>& out) const {
+        std::size_t start = 0;
+        auto seg_narrow = [&](std::size_t k) { return nar[k] || nar[k + 1]; };
+        for (std::size_t k = 1; k + 1 < run.size() + 1; ++k) {
+            bool end = k + 1 == run.size() || seg_narrow(k) != seg_narrow(k - 1);
+            if (!end) continue;
+            std::vector<int> part(run.begin() + static_cast<std::ptrdiff_t>(start), run.begin() + static_cast<std::ptrdiff_t>(k) + 1);
+            out.push_back(make_wire(part, seg_narrow(k - 1) ? narrow_w : wide, keep));
+            start = k;
         }
     }
 

@@ -21,10 +21,13 @@ add_library(kr_core STATIC
   src/obstacles.cpp
   src/router.cpp
   src/verify.cpp
+  src/smooth.cpp
   src/ses_writer.cpp
   src/cli.cpp
 )
 target_include_directories(kr_core PUBLIC include PRIVATE src)
+find_package(Threads REQUIRED)
+target_link_libraries(kr_core PUBLIC Threads::Threads)
 
 if(MSVC)
   target_compile_options(kr_core PRIVATE /W4 /permissive- /utf-8)
@@ -34,13 +37,17 @@ if(MSVC)
   endif()
 else()
   target_compile_options(kr_core PRIVATE -Wall -Wextra -Wpedantic)
+  # No fused multiply-add contraction: ARM compilers contract by default, which changes
+  # rounding and so the routes. Routing must be identical on every platform.
+  target_compile_options(kr_core PRIVATE -ffp-contract=off)
   if(KR_WERROR)
     target_compile_options(kr_core PRIVATE -Werror)
   endif()
 endif()
 
 if(KR_COVERAGE AND NOT MSVC)
-  target_compile_options(kr_core PUBLIC --coverage -O0 -g)
+  # Atomic counters: the router is multithreaded, and racy counters give gcovr negative hits.
+  target_compile_options(kr_core PUBLIC --coverage -O0 -g -fprofile-update=atomic)
   target_link_options(kr_core PUBLIC --coverage)
 endif()
 
