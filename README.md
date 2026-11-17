@@ -81,7 +81,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--repair-rounds N` | 3 | Rip-up repair after the endgame: each incomplete net takes its least-conflicting path and the nets in its way are rerouted around it; kept only if the board then routes more, conflict-free. 0 turns it off. |
 | `--explain-unrouted` | | For each pad left unrouted, list the nets blocking its cheapest path, the congestion there and the stage that lost it, on stderr and in the `--report` JSON. |
 | `--no-cleanup` | | Skip the clean-up passes: rerouting each net that has vias, keeping the result only if it has fewer vias (or as many and less track) with no new conflicts, and pull-tight, which straightens wires into octilinear segments and 45° doglegs with exact clearance checks. |
-| `--report FILE` | | JSON summary: counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. |
+| `--report FILE` | | JSON summary: counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. It also gives the work done, `expansions` and `searches` (A* node expansions and searches over the whole run: the same on any machine and for any `--threads`), and `stopped_early` (true when the time limit or a cancel cut work short, so the run depends on timing). |
 | `-v` | | Progress and warnings on stderr. |
 
 Exit codes: `0` everything routed, `2` session written but some connections unrouted,
@@ -132,6 +132,12 @@ python3 tools/other_routers.py update ~/routers     # Freerouting, fastroute, Au
 python3 tools/bench.py --demos --route-timeout 1200 --router build/hyperroute --others ~/routers/routers.json
 ```
 
+Every push and PR runs the **regression gate** in CI: a real KiCad 10 round trip of five demo
+boards, which fails on any new DRC violation, fewer connections routed, more than 5% extra A*
+expansions (the speed measure, the same on any machine), a loose wall-time guard, or any
+difference between repeated runs and thread counts. See
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md#the-regression-gate).
+
 See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how each is run,
 [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the latest results, and
 [docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md) for every version's results, newest first.
@@ -143,7 +149,7 @@ See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how 
 | `include/kr/`, `src/` | Router library and CLI ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
 | `tests/` | Catch2 unit tests (synthetic boards, mutation fuzzing; about 95% line coverage) and Python tool and plugin tests |
 | `fuzz/` | libFuzzer harness for the DSN reader and router (`-DKR_FUZZ=ON`, Clang) |
-| `tools/` | KiCad round-trip harness, benchmark runner, benchmark history, other routers' fetcher |
+| `tools/` | KiCad round-trip harness, benchmark runner, benchmark history, other routers' fetcher, regression gate (`ci_regression.py`, `determinism.py`) |
 | `bench/history/` | One condensed JSON record per benchmarked version, rendered into docs/BENCHMARK_HISTORY.md |
 | `kicad_plugin/` | KiCad action plugin (one-click route from the PCB editor) |
 | `docs/` | User guide, architecture, roadmap, benchmark results and history, comparison with other routers |

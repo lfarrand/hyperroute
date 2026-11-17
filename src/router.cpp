@@ -70,6 +70,13 @@ std::vector<Offset> disk_offsets(double r, double g) {
     return out;
 }
 
+// Chebyshev reach of a disk (max |dx|, |dy|), in cells.
+int disk_reach(const std::vector<Offset>& disk) {
+    int r = 0;
+    for (const auto& o : disk) r = std::max({r, std::abs(o.dx), std::abs(o.dy)});
+    return r;
+}
+
 struct NetPlan {
     bool routable = false;
     double w = 0, c = 0;
@@ -197,6 +204,11 @@ public:
             res.connections_routed += n.connections_routed;
             if (n.connections > 0 && n.complete()) res.nets_complete++;
         }
+        for (const auto& w : ctx_) {
+            res.expansions += w.expansions;
+            res.searches += w.searches;
+        }
+        res.stopped_early = stopped_early_.load();
         res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         progress("done");
         return res;
@@ -1839,9 +1851,13 @@ private:
     }
 
     bool out_of_time() const {
-        if (has_deadline_ && std::chrono::steady_clock::now() > deadline_) return true;
-        return cancelled();
+        const bool out = (has_deadline_ && std::chrono::steady_clock::now() > deadline_) || cancelled();
+        if (out) stopped_early_.store(true, std::memory_order_relaxed);
+        return out;
     }
+    // Set once the time limit or a cancel has cut any work short: such a run depends on
+    // timing, so it is neither reproducible nor comparable by its work counts.
+    mutable std::atomic<bool> stopped_early_{false};
 
     // Polls opt_.cancel at most every 100 ms; once it says stop, stays stopped.
     bool cancelled() const {
@@ -2919,11 +2935,15 @@ private:
             by0 = std::min(by0, node_y(path[k]));
             by1 = std::max(by1, node_y(path[k]));
         }
+        // The diagnosed vertex's own conflict disk (track, neck-down or via) reaches this many
+        // cells beyond it, so a net whose stamp only touches the disk's rim still blocks it.
+        const int own = std::max({disk_reach(p.track_disk), disk_reach(p.via_disk), disk_reach(p.neck_disk)});
         std::map<int, int> cells;  // net -> vertices it covers
         for (std::size_t other = 0; other < plans_.size(); ++other) {
             if (static_cast<int>(other) == net || states_[other].conns.empty()) continue;
             const NetPlan& q = plans_[other];
-            const int reach = static_cast<int>(std::ceil((std::max(q.stamp_r, q.via_stamp_r) + 2 * m_) / g_)) + kExplainReach;
+            const int reach =
+                static_cast<int>(std::ceil((std::max(q.stamp_r, q.via_stamp_r) + 2 * m_) / g_)) + own + kExplainReach;
             bool nearby = false;
             for (const auto& c : states_[other].conns) {
                 for (int n : c.nodes) {

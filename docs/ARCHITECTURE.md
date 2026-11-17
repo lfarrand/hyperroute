@@ -106,7 +106,11 @@ nets in a batch really can't interact. A net that can't route inside its window 
 alone, unclipped, once the rest of the batch is stamped. Each worker has its own search state
 (`Ctx`). Shared caches are either read-only during a batch or atomic and filled with
 direction-independent values. Batch membership and clipping don't depend on the thread count,
-so the output is identical for any `--threads` (tested). The no-sharing endgame stays
+so the output is identical for any `--threads` (tested), and so is the work: the report's
+`expansions` and `searches` sum every worker's A* counts, which the CI gate holds as its speed
+measure (`tools/ci_regression.py`), with `tools/determinism.py` checking byte-identical sessions
+across runs and thread counts. A run cut short by the time limit or a cancel is flagged
+`stopped_early`, since it depends on timing. The no-sharing endgame stays
 sequential. Negotiation is order-sensitive, so a batched run can finish differently from a
 sequential one (`--batch-size 1`); on StickHub the sequential run currently routes more.
 
