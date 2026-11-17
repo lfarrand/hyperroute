@@ -8,6 +8,7 @@
 #include <thread>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <limits>
 #include <map>
 #include <numeric>
@@ -670,6 +671,10 @@ private:
         std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
         double per_ctx = static_cast<double>(n) * (4 + 4 + 1 + 4 + 4 + 4 + 4) + static_cast<double>(layer_cells) * (4 + 4 + 2);
         int want = opt_.threads > 0 ? opt_.threads : static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+        // No more contexts than can ever be busy: a batch holds at most batch_size nets.
+        int routable = 0;
+        for (const auto& p : plans_) routable += p.routable ? 1 : 0;
+        want = std::min({want, std::max(1, opt_.batch_size), std::max(1, routable)});
         int fit = static_cast<int>(std::max(1.0, opt_.max_scratch_mb * 1048576.0 / per_ctx));
         threads_ = std::max(1, std::min({want, fit, 256}));
         ctx_.clear();
@@ -1248,21 +1253,45 @@ private:
         }
     }
 
-    // Route the nets of a batch, spreading them over the worker contexts.
+    // Route the nets of a batch, spreading them over the worker contexts. A net is only
+    // started before the deadline: one not started keeps its previous routing, which the
+    // caller stamps back. A worker's exception is rethrown here once every thread has joined.
     void run_batch(const std::vector<int>& batch) {
         std::size_t workers = std::min<std::size_t>(ctx_.size(), batch.size());
         if (workers <= 1) {
-            for (int n : batch) route_net(ctx_[0], n);
+            for (int n : batch) {
+                if (out_of_time()) break;
+                route_net(ctx_[0], n);
+            }
             return;
         }
         std::atomic<std::size_t> next{0};
+        std::vector<std::exception_ptr> errors(workers);
         auto work = [&](std::size_t t) {
-            for (std::size_t k = next.fetch_add(1); k < batch.size(); k = next.fetch_add(1)) route_net(ctx_[t], batch[k]);
+            try {
+                for (std::size_t k = next.fetch_add(1); k < batch.size(); k = next.fetch_add(1)) {
+                    if (out_of_time()) break;
+                    route_net(ctx_[t], batch[k]);
+                }
+            } catch (...) {
+                errors[t] = std::current_exception();
+                next.store(batch.size());
+            }
         };
         std::vector<std::thread> pool;
+        pool.reserve(workers - 1);
+        struct Joiner {
+            std::vector<std::thread>& threads;
+            ~Joiner() {
+                for (auto& th : threads)
+                    if (th.joinable()) th.join();
+            }
+        } joiner{pool};
         for (std::size_t t = 1; t < workers; ++t) pool.emplace_back(work, t);
         work(0);
         for (auto& th : pool) th.join();
+        for (auto& e : errors)
+            if (e) std::rethrow_exception(e);
     }
 
     void negotiate(RouteResult& res) {

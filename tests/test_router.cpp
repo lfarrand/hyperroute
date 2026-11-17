@@ -154,12 +154,18 @@ TEST_CASE("router: output does not depend on the thread count", "[router]") {
         for (std::size_t i = 0; i < x.nets.size(); ++i) {
             if (x.nets[i].wires.size() != y.nets[i].wires.size() || x.nets[i].vias.size() != y.nets[i].vias.size()) return false;
             for (std::size_t w = 0; w < x.nets[i].wires.size(); ++w) {
-                const auto& p = x.nets[i].wires[w].pts;
-                const auto& q = y.nets[i].wires[w].pts;
-                if (p.size() != q.size()) return false;
-                for (std::size_t j = 0; j < p.size(); ++j)
-                    if (p[j].x != q[j].x || p[j].y != q[j].y) return false;
+                const auto& a = x.nets[i].wires[w];
+                const auto& c = y.nets[i].wires[w];
+                if (a.layer != c.layer || a.width != c.width || a.pts.size() != c.pts.size()) return false;
+                for (std::size_t j = 0; j < a.pts.size(); ++j)
+                    if (a.pts[j].x != c.pts[j].x || a.pts[j].y != c.pts[j].y) return false;
             }
+            for (std::size_t v = 0; v < x.nets[i].vias.size(); ++v) {
+                const auto& a = x.nets[i].vias[v];
+                const auto& c = y.nets[i].vias[v];
+                if (a.padstack != c.padstack || a.pos.x != c.pos.x || a.pos.y != c.pos.y) return false;
+            }
+            if (x.nets[i].connections_routed != y.nets[i].connections_routed) return false;
         }
         return true;
     };
@@ -409,4 +415,17 @@ TEST_CASE("verifier catches every class of violation", "[verify]") {
     r.nets[0].wires.push_back({0, 250, {{10000, 5000}}});
     r.nets[0].vias.push_back({-1, {12000, 8000}});
     CHECK(verify_routes(b, r, o).empty());
+}
+
+TEST_CASE("router: many threads on a tiny board", "[router]") {
+    BoardSpec s;
+    s.comps.push_back({"TP1", "A", 1500.0, 1500.0});
+    s.comps.push_back({"TP1", "B", 6500.0, 2500.0});
+    s.nets.push_back({"N", {"A-1", "B-1"}});
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.threads = 64;  // contexts are capped by the routable net count, so this stays cheap
+    RouteResult r = route_board(b, o);
+    CHECK(r.connections_routed == 1);
+    CHECK(verify_routes(b, r, opts()).empty());
 }

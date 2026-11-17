@@ -42,7 +42,8 @@ else()
 endif()
 
 if(KR_COVERAGE AND NOT MSVC)
-  target_compile_options(kr_core PUBLIC --coverage -O0 -g)
+  # Atomic counters: the router is multithreaded, and racy counters give gcovr negative hits.
+  target_compile_options(kr_core PUBLIC --coverage -O0 -g -fprofile-update=atomic)
   target_link_options(kr_core PUBLIC --coverage)
 endif()
 
