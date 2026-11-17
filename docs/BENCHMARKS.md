@@ -70,6 +70,22 @@ broken builds each turned it red on their own measure.
 | weaker A* heuristic (`astar_weight` 0.9) | ecc83 +63%, complex_hierarchy +34%, pic_programmer +18% expansions |
 | via cost jittered at random | sessions, connections and expansions differ between runs and thread counts on 4 of 5 boards |
 
+## PR #7, completed: the other routers re-run (2026-11-17)
+
+PR #7's routing (reproduced exactly: 2691/2875, 0 new DRC) against every other router at its
+latest version the same evening. Full tables in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
+
+| router | routed (KiCad) | boards with no new DRC |
+|---|---|---|
+| hyperroute | 2691/2875 (93.6%) | 8/8 |
+| fastroute (tip `368a815`) | 2818/2875 (98.0%): now completes video, 1458/1458 | 4/8 (570+ new violations) |
+| AutoRoute (tip `e4b3e4a`) | 2459/2875 (85.5%) | 1/8 |
+| Freerouting 2.5.0 | 876/2875 (timed out on coldfire and video; interf_u 200/200, clean) | 4/8 |
+| KiCad Routing Tools (tip `0c93c129`) | 1018/2875 (1488 last time, the difference mostly video) | 0/8 |
+
+The other routers shared the 2-core VM with other work for this run, so their times are high,
+and KiCad Routing Tools' drop is provisional until it is re-run alone.
+
 ## PR #7: failure diagnostics, routed margin, rip-up repair (2026-11-17)
 
 Same machine and settings as the comparison below, hyperroute only (the other routers were not
