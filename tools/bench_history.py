@@ -6,14 +6,14 @@
 Usage:
   python3 tools/bench_history.py record RESULTS.json --label "PR #5" --commit abc1234 \\
       [--date 2026-11-18] [--settings "..."] [--notes "..."] [--machine "..."] [--kicad 10.0.8] \\
-      [--rename kr-v9=kicad-router] [--version freerouting=2.5.0]
+      [--rename kr-v9=hyperroute] [--version freerouting=2.5.0]
   python3 tools/bench_history.py report            # rewrite docs/BENCHMARK_HISTORY.md
   python3 tools/bench_history.py check             # fail if the page is out of date
 
 RESULTS.json is what `tools/bench.py --json` writes. `record` keeps a condensed copy in
 bench/history/ (one file per recorded run, every router in it), so the history stays small
 and diffable. Rows without a router label (runs from before labels existed) are filed under
-kicad-router. Routed connections come from the row's KiCad score, or for old rows from the
+hyperroute. Routed connections come from the row's KiCad score, or for old rows from the
 router's own report.
 """
 import argparse
@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 HISTORY = os.path.join(ROOT, "bench", "history")
 PAGE = os.path.join(ROOT, "docs", "BENCHMARK_HISTORY.md")
-OURS = "kicad-router"
+OURS = "hyperroute"
 SCHEMA = 1
 # Short names for the KiCad demo boards, in the order of the tables.
 BOARDS = ["ecc83-pp", "complex_hierarchy", "pic_programmer", "multichannel_mixer-unrouted", "StickHub",
@@ -230,7 +230,7 @@ def render(entries):
     ours = [e for e in entries if OURS in e["routers"]]
     boards = boards_of(entries)
     if ours:
-        lines += ["## kicad-router by version", ""]
+        lines += ["## hyperroute by version", ""]
         lines.append("| version | date | commit | " + " | ".join(SHORT.get(b, b) for b in boards) + " | total | time (s) |")
         lines.append("|---" * (len(boards) + 5) + "|")
         for e in ours:
@@ -338,7 +338,7 @@ def main(argv=None):
     rec.add_argument("--machine")
     rec.add_argument("--kicad")
     rec.add_argument("--rename", action="append", default=[], metavar="OLD=NEW",
-                     help="file the results labelled OLD under NEW, e.g. kr-v9=kicad-router")
+                     help="file the results labelled OLD under NEW, e.g. kr-v9=hyperroute")
     rec.add_argument("--version", action="append", default=[], metavar="LABEL=VERSION",
                      help="the version a router ran at, when the results don't say (bench.py --others records it)")
     for name in ("report", "check"):

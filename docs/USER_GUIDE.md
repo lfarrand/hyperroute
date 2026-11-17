@@ -1,6 +1,6 @@
-# User guide
+# HyperRoute user guide
 
-kicad-router routes KiCad boards through the Specctra round trip: KiCad exports a DSN, the
+HyperRoute (`hyperroute`) routes KiCad boards through the Specctra round trip: KiCad exports a DSN, the
 router writes a session (SES), KiCad imports it. Everything it adds is checked against your
 design rules with exact geometry before it is written.
 
@@ -8,10 +8,10 @@ design rules with exact geometry before it is written.
 
 **From a release** (when one is published): download the zip for your platform from the
 GitHub releases page.
-- `kicad-router-<version>-<os>.zip` holds the command-line router.
-- `kicad-autorouter-plugin-<version>-<os>.zip` holds the KiCad plugin with the router inside.
+- `hyperroute-<version>-<os>.zip` holds the command-line router.
+- `hyperroute-kicad-plugin-<version>-<os>.zip` holds the KiCad plugin with the router inside.
 
-**From source** (CMake 3.20+ and a C++17 compiler):
+**From source** (CMake 3.20+ and a C++20 compiler):
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -19,17 +19,17 @@ cmake --build build --parallel
 ctest --test-dir build        # optional: the test suite
 ```
 
-The binary is `build/kicad-router` (`build/Release/kicad-router.exe` with Visual Studio).
+The binary is `build/hyperroute` (`build/Release/hyperroute.exe` with Visual Studio).
 
 ## Route from inside KiCad (plugin)
 
-1. Unzip the plugin zip, or copy `kicad_plugin/kicad_autorouter` plus `tools/kicad_roundtrip.py`,
+1. Unzip the plugin zip, or copy `kicad_plugin/hyperroute` plus `tools/kicad_roundtrip.py`,
    into KiCad's plugins folder. **Tools > External Plugins > Open Plugin Directory** in the
    PCB editor shows where that is.
-2. With a source build, put `kicad-router` in the plugin's `bin/` folder, put it on the PATH,
-   or set the environment variable `KICAD_AUTOROUTER` to its full path.
+2. With a source build, put `hyperroute` in the plugin's `bin/` folder, put it on the PATH,
+   or set the environment variable `HYPERROUTE` to its full path.
 3. Restart KiCad or use **Tools > External Plugins > Refresh Plugins**.
-4. Open your board and choose **Tools > External Plugins > Ultra Fast Autorouter**.
+4. Open your board and choose **Tools > External Plugins > HyperRoute**.
 
 The plugin saves the board, routes it with a progress dialog (Cancel keeps what has been routed
 so far), adds the result to the open board, refills the copper pours, and shows what is left
@@ -40,7 +40,7 @@ unrouted version until you save again, so you can always go back to it.
 ## Route by hand (command line)
 
 1. In the PCB editor: **File > Export > Specctra DSN...** → `board.dsn`.
-2. `kicad-router --input board.dsn --output board.ses --report board.json`
+2. `hyperroute --input board.dsn --output board.ses --report board.json`
 3. **File > Import > Specctra Session...** → `board.ses`, then run DRC.
 
 The router takes the board-wide rules that the DSN doesn't carry from options. The plugin and
@@ -50,7 +50,7 @@ The router takes the board-wide rules that the DSN doesn't carry from options. T
 - `--hole-clearance-um`: via drill to other copper.
 - `--hole-to-hole-um`: drill to drill.
 
-Run `kicad-router --help` for every option. The README has the full table.
+Run `hyperroute --help` for every option. The README has the full table.
 
 Exit codes:
 - `0`: everything was routed.
@@ -90,7 +90,7 @@ incomplete, pad by pad. The reasons and what to try:
 ## Checking a result yourself
 
 ```bash
-python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/kicad-router
+python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
 ```
 
 This strips a copy of the board, routes it, imports the result and runs `kicad-cli pcb drc`. It

@@ -33,7 +33,7 @@ void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std
     os << "  (base_design " << ses_token(base_design) << ")\n";
     os << "  (routes\n";
     os << "    (resolution " << b.resolution_unit << " " << b.resolution_value << ")\n";
-    os << "    (parser\n      (host_cad \"kicad-router\")\n      (host_version \"0.1.0\")\n    )\n";
+    os << "    (parser\n      (host_cad \"hyperroute\")\n      (host_version \"0.1.0\")\n    )\n";
 
     std::set<int> used_vias;
     for (const auto& n : r.nets)

@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, os.path.join(ROOT, "kicad_plugin"))
 
 import kicad_roundtrip as rt  # noqa: E402
-from kicad_autorouter import action  # noqa: E402
+from hyperroute import action  # noqa: E402
 
 try:
     import pcbnew  # noqa: F401
@@ -38,11 +38,11 @@ class FindRouter(unittest.TestCase):
             os.makedirs(os.path.join(d, "plugin", "bin"))
             bundled = executable(os.path.join(d, "plugin", "bin", action.EXE))
             here = os.path.join(d, "plugin")
-            self.assertEqual(action.find_router({"KICAD_AUTOROUTER": env_bin}, here, lambda n: None), env_bin)
+            self.assertEqual(action.find_router({"HYPERROUTE": env_bin}, here, lambda n: None), env_bin)
             self.assertEqual(action.find_router({}, here, lambda n: None), os.path.abspath(bundled))
             os.remove(bundled)
-            self.assertEqual(action.find_router({}, here, lambda n: "/usr/bin/kicad-router"), "/usr/bin/kicad-router")
-            self.assertIsNone(action.find_router({"KICAD_AUTOROUTER": os.path.join(d, "nope")}, here, lambda n: None))
+            self.assertEqual(action.find_router({}, here, lambda n: "/usr/bin/hyperroute"), "/usr/bin/hyperroute")
+            self.assertIsNone(action.find_router({"HYPERROUTE": os.path.join(d, "nope")}, here, lambda n: None))
 
 
 class Summary(unittest.TestCase):

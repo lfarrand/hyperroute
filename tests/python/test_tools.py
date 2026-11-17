@@ -79,10 +79,10 @@ class FileIdentity(unittest.TestCase):
 
 
 class RouterCommands(unittest.TestCase):
-    def test_kicad_router_gets_rules_and_report(self):
-        kind, cmd = kr.router_command("build/kicad-router", "b.dsn", "b.ses", "b.json", ["--edge-clearance-um", "300"], ["-v"])
-        self.assertEqual(kind, "kicad-router")
-        self.assertEqual(cmd, ["build/kicad-router", "--input", "b.dsn", "--output", "b.ses", "--report", "b.json",
+    def test_hyperroute_gets_rules_and_report(self):
+        kind, cmd = kr.router_command("build/hyperroute", "b.dsn", "b.ses", "b.json", ["--edge-clearance-um", "300"], ["-v"])
+        self.assertEqual(kind, "hyperroute")
+        self.assertEqual(cmd, ["build/hyperroute", "--input", "b.dsn", "--output", "b.ses", "--report", "b.json",
                                "--edge-clearance-um", "300", "-v"])
 
     def test_jar_is_freerouting_run_headless(self):
@@ -136,7 +136,7 @@ class RouterCommands(unittest.TestCase):
             kr.router_command("r {pcb} {pcb_out}", "a.dsn", "a.ses", "r", [], [])
 
     def test_kinds(self):
-        self.assertEqual(kr.router_kind("build/kicad-router"), "kicad-router")
+        self.assertEqual(kr.router_kind("build/hyperroute"), "hyperroute")
         self.assertEqual(kr.router_kind("x/FR.Jar"), "freerouting")
         self.assertEqual(kr.router_kind("autoroute {dsn} -o {ses}"), "template")
         self.assertEqual(kr.router_kind("krt {pcb} {pcb_out}"), "template-pcb")
@@ -146,15 +146,15 @@ class RouterCommands(unittest.TestCase):
 class Labels(unittest.TestCase):
     def test_explicit_label(self):
         self.assertEqual(kr.split_label("fast=/opt/fr -de {dsn} -do {ses}"), ("fast", "/opt/fr -de {dsn} -do {ses}"))
-        self.assertEqual(kr.split_label("kr-v9=build/kicad-router"), ("kr-v9", "build/kicad-router"))
+        self.assertEqual(kr.split_label("kr-v9=build/hyperroute"), ("kr-v9", "build/hyperroute"))
 
     def test_label_from_file_name(self):
-        self.assertEqual(kr.split_label("build/kicad-router"), ("kicad-router", "build/kicad-router"))
+        self.assertEqual(kr.split_label("build/hyperroute"), ("hyperroute", "build/hyperroute"))
         self.assertEqual(kr.split_label("/x/freerouting-2.5.0.jar"), ("freerouting-2.5.0", "/x/freerouting-2.5.0.jar"))
         self.assertEqual(kr.split_label("/opt/bin/autoroute {dsn} -o {ses}")[0], "autoroute")
 
     def test_equals_in_a_path_is_not_a_label(self):
-        self.assertEqual(kr.split_label("/tmp/a=b/kicad-router"), ("kicad-router", "/tmp/a=b/kicad-router"))
+        self.assertEqual(kr.split_label("/tmp/a=b/hyperroute"), ("hyperroute", "/tmp/a=b/hyperroute"))
         self.assertEqual(kr.split_label("tool --opt=1 {dsn} {ses}")[0], "tool")
 
 
@@ -240,7 +240,7 @@ class RunPipeline(unittest.TestCase):
         self.assertEqual(r["copper"]["vias"], 3)
         self.assertEqual(r["pour_nets"], ["GND"])
         self.assertFalse(r["timed_out"])
-        self.assertNotIn("router", r)  # only kicad-router writes a report
+        self.assertNotIn("router", r)  # only hyperroute writes a report
 
     def test_template_with_a_session_counts_despite_its_exit_code(self):
         r = self.run_mode("partial-exit")
@@ -341,22 +341,22 @@ class Table(unittest.TestCase):
             with tempfile.TemporaryDirectory() as d:
                 js, md = os.path.join(d, "r.json"), os.path.join(d, "r.md")
                 sys.argv = ["bench.py", "--out", d, "--json", js, "--md", md, "--route-timeout", "60", "--keep-pours",
-                            "--router", "build/kicad-router", "--router", "fr=/x/fr.jar", "--router", "ar=ar {dsn} -o {ses}",
+                            "--router", "build/hyperroute", "--router", "fr=/x/fr.jar", "--router", "ar=ar {dsn} -o {ses}",
                             "/b/ok.kicad_pcb", "/b/slow.kicad_pcb", "/b/broken.kicad_pcb", "--", "--time-limit-s", "5"]
                 self.assertEqual(bench.main(), 0)
                 rows = json.load(open(js))
                 self.assertEqual(len(rows), 9)
-                self.assertEqual([r["label"] for r in rows[:3]], ["kicad-router", "fr", "ar"])
+                self.assertEqual([r["label"] for r in rows[:3]], ["hyperroute", "fr", "ar"])
                 self.assertEqual(rows[3]["error"], "timeout")
-                self.assertEqual(rows[3]["label"], "kicad-router")
+                self.assertEqual(rows[3]["label"], "hyperroute")
                 self.assertEqual(rows[3]["route_seconds"], 960)
                 self.assertIn("boom", rows[6]["error"])
-                self.assertIn("| kicad-router | 1/3 | 8/10 (80.0%)", open(md, encoding="utf-8").read())
+                self.assertIn("| hyperroute | 1/3 | 8/10 (80.0%)", open(md, encoding="utf-8").read())
         finally:
             bench.run_tree, sys.argv = saved_rt, saved_argv
         kr_cmd, timeout = calls[0]
         self.assertEqual(timeout, 960)  # route cap + 900 s for prepare and DRC
-        self.assertEqual(kr_cmd[-2:], ["--time-limit-s", "5"])  # extra options reach kicad-router only
+        self.assertEqual(kr_cmd[-2:], ["--time-limit-s", "5"])  # extra options reach hyperroute only
         self.assertIn("--keep-pours", kr_cmd)
         self.assertEqual(kr_cmd[kr_cmd.index("--route-timeout") + 1], "60.0")
         self.assertNotIn("--time-limit-s", calls[1][0])
@@ -393,7 +393,7 @@ class Table(unittest.TestCase):
 
     def test_duplicate_labels_are_rejected(self):
         saved = sys.argv
-        sys.argv = ["bench.py", "--router", "a/kicad-router", "--router", "b/kicad-router", "x.kicad_pcb"]
+        sys.argv = ["bench.py", "--router", "a/hyperroute", "--router", "b/hyperroute", "x.kicad_pcb"]
         try:
             with self.assertRaises(SystemExit):
                 bench.main()
@@ -703,8 +703,8 @@ class History(unittest.TestCase):
 
     def test_unlabelled_rows_are_ours_and_rename(self):
         rows = [bench_row("a", 1, 1, 0.1), bench_row("a", 1, 1, 0.1, label="kr-v9"), bench_row("a", 1, 1, 0.1, label="fr")]
-        self.assertEqual(sorted(bh.condense_run(rows)), ["fr", "kicad-router", "kr-v9"])
-        self.assertEqual(sorted(bh.condense_run(rows[1:], {"kr-v9": "kicad-router"})), ["fr", "kicad-router"])
+        self.assertEqual(sorted(bh.condense_run(rows)), ["fr", "hyperroute", "kr-v9"])
+        self.assertEqual(sorted(bh.condense_run(rows[1:], {"kr-v9": "hyperroute"})), ["fr", "hyperroute"])
 
     def test_slug(self):
         self.assertEqual(bh.slug("PR #3"), "pr-3")
@@ -729,7 +729,7 @@ class History(unittest.TestCase):
             self.assertEqual(bh.main(["record", r1, "--label", "v0.1", "--commit", "51b8ab0deadbeef",
                                       "--date", "2026-11-16", "--settings", "1 thread"] + common), 0)
             self.assertEqual(bh.main(["record", r2, "--label", "PR #4", "--commit", "abcdef1", "--date", "2026-11-17",
-                                      "--rename", "kr=kicad-router", "--notes", "With Freerouting.",
+                                      "--rename", "kr=hyperroute", "--notes", "With Freerouting.",
                                       "--version", "freerouting=2.5.0"] + common), 0)
             self.assertEqual(sorted(os.listdir(hist)), ["0001_2026-11-16_v0-1_51b8ab0.json", "0002_2026-11-17_pr-4_abcdef1.json"])
             with open(page, encoding="utf-8") as f:
@@ -747,7 +747,7 @@ class History(unittest.TestCase):
             self.assertIn("Settings: 1 thread.", text)
             # per-version tables, newest first, with the change against the version before
             self.assertLess(text.index("### PR #4: 2026-11-17, `abcdef1`"), text.index("### v0.1: 2026-11-16, `51b8ab0`"))
-            self.assertIn("**kicad-router** (change against v0.1)", text)
+            self.assertIn("**hyperroute** (change against v0.1)", text)
             self.assertIn("| ecc83-pp | 20/20 | 100.0 | = | 0.1 | -0.1 | 2 | 10.0 | 0 |", text)
             self.assertIn("| ecc83-pp | 19/20 | 95.0 |  | 4.0 |  | 2 | 10.0 | 1 (clearance 1) |", text)
             self.assertIn("| video | timeout | | | 1200.0 (timeout) | | | | |", text)
@@ -762,7 +762,7 @@ class History(unittest.TestCase):
             self.assertIn("| 950.0 | 199+ |", text)
             self.assertIn("199+ (track_width 199)", text)
             self.assertIn("| **total** | **420/1478** | 28.4 | | 600.1 | | | | 0 |", text)
-            self.assertLess(text.index("**kicad-router** (change"), text.index("**freerouting**"))
+            self.assertLess(text.index("**hyperroute** (change"), text.index("**freerouting**"))
             with self.assertRaises(SystemExit):
                 bh.main(["record", r1, "--label", "x", "--commit", "c", "--version", "bad"] + common)
             self.assertEqual(bh.main(["check", "--history", hist, "--page", page]), 0)

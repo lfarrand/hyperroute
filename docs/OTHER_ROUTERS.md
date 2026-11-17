@@ -51,7 +51,7 @@ the jar is class file version 69).
 ```bash
 python3 tools/other_routers.py update ~/routers
 python3 tools/bench.py --demos --route-timeout 1200 --json compare.json --md compare.md \
-  --router kicad-router=build/kicad-router --others ~/routers/routers.json
+  --router hyperroute=build/hyperroute --others ~/routers/routers.json
 ```
 
 `update` never pins a version: every run fetches and builds the latest of each router.
@@ -75,7 +75,7 @@ You can also give any router by hand with `--router`, for example
 How routers are given:
 
 - `LABEL=` names the router's column; without it the label comes from the file name.
-- The `kicad-router` binary gets the project's rules as options and writes a JSON report.
+- The `hyperroute` binary gets the project's rules as options and writes a JSON report.
   Options after `--` go to it only.
 - A path ending in `.jar` runs as Freerouting, headless (`--gui.enabled=false -da`), with
   `$KR_JAVA` (default `java`). The example above uses a template instead so it can pass
@@ -85,9 +85,9 @@ How routers are given:
 - A template with `{pcb}` and `{pcb_out}` runs a router that reads and writes KiCad boards.
   Pours it adds are refilled under the project's rules before scoring.
 - `--route-timeout` caps each router run. A router that keeps its best result on disk
-  (kicad-router with `--time-limit-s`, fastroute) is scored with what it had. Freerouting
+  (hyperroute with `--time-limit-s`, fastroute) is scored with what it had. Freerouting
   writes its session only at the end, so a capped Freerouting run scores nothing.
-- `--keep-pours` keeps copper pours; kicad-router is then told `--skip-net` for their nets.
+- `--keep-pours` keeps copper pours; hyperroute is then told `--skip-net` for their nets.
 
 ## Reading the results fairly
 
@@ -98,14 +98,14 @@ How routers are given:
   and `clearance` errors from that choice. It also pours a ground plane where it sees one.
 - Freerouting and fastroute neck tracks down at pins below the project's minimum track
   width, which KiCad doesn't write into the DSN, so KiCad reports `track_width` errors.
-  kicad-router is given the project's minimums by the harness. fastroute's
+  hyperroute is given the project's minimums by the harness. fastroute's
   `--router.min_trace_width_um` would avoid this, but the benchmark runs every router with its
   defaults.
 - `kicad-cli` lists at most 199 violations of one type. A count that reaches it is a lower
   bound, and the history page marks it with `+`.
 - Freerouting writes its session only when it finishes, so a run stopped at the cap scores
-  nothing. fastroute and kicad-router keep their best result so far.
-- kicad-router is deterministic for a given build. fastroute's parallel mode is
+  nothing. fastroute and hyperroute keep their best result so far.
+- hyperroute is deterministic for a given build. fastroute's parallel mode is
   deterministic for any thread count. Freerouting's optimiser isn't: run it more than once
   if a difference looks small.
 - Times on a 2-core VM understate tools that scale with cores. All routers were given all

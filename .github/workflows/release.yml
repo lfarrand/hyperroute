@@ -1,7 +1,7 @@
 name: release
 # Push a tag like v0.2.0 to build every platform and publish a GitHub release with:
-#   kicad-router-<tag>-<os>.zip          the command-line router
-#   kicad-autorouter-plugin-<tag>-<os>.zip  the KiCad action plugin with the router inside
+#   hyperroute-<tag>-<os>.zip               the command-line router
+#   hyperroute-kicad-plugin-<tag>-<os>.zip  the KiCad action plugin with the router inside
 on:
   push:
     tags: ["v*"]
@@ -17,13 +17,13 @@ jobs:
         include:
           - os: ubuntu-latest
             name: linux-x86_64
-            exe: kicad-router
+            exe: hyperroute
           - os: windows-latest
             name: windows-x86_64
-            exe: kicad-router.exe
+            exe: hyperroute.exe
           - os: macos-latest
             name: macos-arm64
-            exe: kicad-router
+            exe: hyperroute
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -42,16 +42,16 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           BIN=build/${{ matrix.exe }}
           [ -f "$BIN" ] || BIN=build/Release/${{ matrix.exe }}
-          mkdir -p dist/cli dist/plugin/kicad_autorouter/bin
+          mkdir -p dist/cli dist/plugin/hyperroute/bin
           # Both archives carry the licence text and the project notice (copyright and the
           # "or any later version" grant), which cover the router executable inside them.
           cp "$BIN" README.md LICENSE NOTICE dist/cli/
           cp LICENSE NOTICE dist/plugin/
-          cp kicad_plugin/kicad_autorouter/*.py dist/plugin/kicad_autorouter/
-          cp tools/kicad_roundtrip.py dist/plugin/kicad_autorouter/
-          cp "$BIN" dist/plugin/kicad_autorouter/bin/
+          cp kicad_plugin/hyperroute/*.py dist/plugin/hyperroute/
+          cp tools/kicad_roundtrip.py dist/plugin/hyperroute/
+          cp "$BIN" dist/plugin/hyperroute/bin/
           cd dist
-          python -c "import shutil; shutil.make_archive('kicad-router-$TAG-${{ matrix.name }}', 'zip', 'cli'); shutil.make_archive('kicad-autorouter-plugin-$TAG-${{ matrix.name }}', 'zip', 'plugin')"
+          python -c "import shutil; shutil.make_archive('hyperroute-$TAG-${{ matrix.name }}', 'zip', 'cli'); shutil.make_archive('hyperroute-kicad-plugin-$TAG-${{ matrix.name }}', 'zip', 'plugin')"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}

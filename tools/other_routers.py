@@ -5,7 +5,7 @@
 
 Usage:
   python3 tools/other_routers.py update DIR [--only freerouting,fastroute,...]
-  python3 tools/bench.py --demos --route-timeout 1200 --router build/kicad-router --others DIR/routers.json
+  python3 tools/bench.py --demos --route-timeout 1200 --router build/hyperroute --others DIR/routers.json
 
 `update` never pins a version. Routers built from source are taken at the tip of their default
 branch, the newest code there is (`--releases` takes their newest vX.Y.Z release tag instead);

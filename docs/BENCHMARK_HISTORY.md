@@ -7,7 +7,7 @@ Each cell is connections routed / connections to route on one KiCad demo board, 
 by KiCad on the routed board (older runs: as counted by the router). ⚠n marks n new KiCad
 DRC violations. Times are the router's wall-clock time in seconds.
 
-## kicad-router by version
+## hyperroute by version
 
 | version | date | commit | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video | total | time (s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -29,7 +29,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 
 | router | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video | total | time (s) | new DRC violations |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| kicad-router | 20/20 | 112/112 | 125/125 | 160/200 | 215/226 | 188/200 | 511/534 | 1351/1458 | 2682/2875 (93.3%) | 1202.8 | 0 |
+| hyperroute | 20/20 | 112/112 | 125/125 | 160/200 | 215/226 | 188/200 | 511/534 | 1351/1458 | 2682/2875 (93.3%) | 1202.8 | 0 |
 | freerouting 2.5.0 | 20/20 | 112/112 | 125/125 | 200/200 ⚠73 | 217/226 ⚠105 | 200/200 | timeout | timeout | 874/2875 (30.4%), 2 without a result | 274.2 | 178 |
 | fastroute tip v0.1.14-1-g368a815 | 20/20 | 101/112 | 125/125 | 165/200 ⚠64 | 225/226 ⚠108 | 200/200 | 524/534 ⚠199+ | 1458/1458 ⚠199+ | 2818/2875 (98.0%) | 2438.9 | 570+ |
 | autoroute tip (e4b3e4a) | 20/20 | 105/112 ⚠22 | 123/125 ⚠9 | 86/200 ⚠195 | 103/226 ⚠451+ | 198/200 ⚠24 | 476/534 ⚠56 | 1348/1458 ⚠184 | 2459/2875 (85.5%) | 585.9 | 941+ |
@@ -41,7 +41,7 @@ Router time per board (s):
 
 | router | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video |
 |---|---|---|---|---|---|---|---|---|
-| kicad-router | 0.1 | 1.2 | 4.0 | 2.8 | 6.7 | 20.4 | 142.8 | 1024.9 |
+| hyperroute | 0.1 | 1.2 | 4.0 | 2.8 | 6.7 | 20.4 | 142.8 | 1024.9 |
 | freerouting | 3.5 | 5.4 | 6.8 | 48.5 | 128.7 | 81.3 | 1200.2 (timeout) | 1200.1 (timeout) |
 | fastroute | 0.0 | 11.2 | 0.5 | 106.5 | 149.8 | 19.9 | 1190.2 | 960.8 |
 | autoroute | 0.0 | 1.2 | 0.5 | 18.0 | 4.2 | 11.5 | 288.9 | 261.7 |
@@ -51,9 +51,9 @@ Router time per board (s):
 
 ### Baseline vs other routers: 2026-11-17, `f1b6c1a`
 
-Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: kicad-router with all threads and no time limit; every router capped at 1200 s wall clock and given all cores; pours stripped. First comparison with other autorouters, each at its latest version on 2026-11-17. Freerouting writes its session only when it finishes, so the two runs it could not finish in 1200 s score nothing. kicad-cli lists at most about 199 DRC violations of one type, so counts of 199 are lower bounds.
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: hyperroute with all threads and no time limit; every router capped at 1200 s wall clock and given all cores; pours stripped. First comparison with other autorouters, each at its latest version on 2026-11-17. Freerouting writes its session only when it finishes, so the two runs it could not finish in 1200 s score nothing. kicad-cli lists at most about 199 DRC violations of one type, so counts of 199 are lower bounds.
 
-**kicad-router** (change against PR #3)
+**hyperroute** (change against PR #3)
 
 | board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
 |---|---|---|---|---|---|---|---|---|
@@ -127,7 +127,7 @@ Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8
 
 Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: all threads, --time-limit-s 600, pours stripped.
 
-**kicad-router** (change against PR #2)
+**hyperroute** (change against PR #2)
 
 | board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
 |---|---|---|---|---|---|---|---|---|
@@ -145,7 +145,7 @@ Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8
 
 Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: all threads, --time-limit-s 600, pours stripped.
 
-**kicad-router** (change against v0.1)
+**hyperroute** (change against v0.1)
 
 | board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
 |---|---|---|---|---|---|---|---|---|
@@ -163,7 +163,7 @@ Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8
 
 Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: --threads 1 --time-limit-s 600, pours stripped.
 
-**kicad-router**
+**hyperroute**
 
 | board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
 |---|---|---|---|---|---|---|---|---|

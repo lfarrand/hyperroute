@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(kicad_router VERSION 0.1.0 DESCRIPTION "Fast autorouter for KiCad via Specctra DSN/SES" LANGUAGES CXX)
+project(hyperroute VERSION 0.1.0 DESCRIPTION "HyperRoute: hyper-accelerated heterogeneous routing for KiCad" LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -52,9 +52,9 @@ if(KR_COVERAGE AND NOT MSVC)
   target_link_options(kr_core PUBLIC --coverage)
 endif()
 
-add_executable(kicad-router src/main.cpp)
-target_link_libraries(kicad-router PRIVATE kr_core)
-install(TARGETS kicad-router RUNTIME DESTINATION bin)
+add_executable(hyperroute src/main.cpp)
+target_link_libraries(hyperroute PRIVATE kr_core)
+install(TARGETS hyperroute RUNTIME DESTINATION bin)
 
 if(KR_BUILD_TESTS)
   enable_testing()
