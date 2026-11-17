@@ -1116,3 +1116,83 @@ TEST_CASE("the router honours both margins on dense boards", "[router][margin]")
         CHECK(rf.nets_dropped_by_verifier == 0);
     }
 }
+
+TEST_CASE("router: explain-unrouted judges neck-down paths at the narrow width", "[router][explain]") {
+    // One layer, no vias: a wide power net that necks down at a fine-pitch part has to cross a
+    // signal net; whichever loses is blocked by the other, and the diagnosis measures the
+    // power net's path at the width the search used near the part.
+    BoardSpec s;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 200;
+    s.clearance = 150;
+    s.extra_library =
+        "    (image FP3 (pin Fine[T]Pad 1 -500 0) (pin Fine[T]Pad 2 0 0) (pin Fine[T]Pad 3 500 0))\n"
+        "    (padstack Fine[T]Pad (shape (rect F.Cu -150 -500 150 500)) (attach off))\n";
+    s.comps = {{"FP3", "U1", 6000, 5000}, {"TP1", "J1", 14000, 5000}, {"TP1", "X1", 10000, 2500}, {"TP1", "X2", 10000, 7500}};
+    s.nets = {{"PWR", {"U1-2", "J1-1"}}, {"X", {"X1-1", "X2-1"}}};
+    s.classes = "    (class power PWR (rule (width 600) (clearance 200)))\n";
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 20010 -10 20010 2000 -10 2000))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 8000 20010 8000 20010 10010 -10 10010))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 5000 -10 5000 10010 -10 10010))\n"
+        "    (keepout \"\" (polygon F.Cu 0  15000 -10 20010 -10 20010 10010 15000 10010))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.edge_clearance_um = 100;
+    o.explain_unrouted = true;
+    RouteResult r = route_board(b, o);
+    REQUIRE(r.connections_routed == 1);
+    const std::size_t lost = r.nets[0].complete() ? 1 : 0;
+    REQUIRE(r.nets[lost].explain.size() == 1);
+    const UnroutedExplain& e = r.nets[lost].explain[0];
+    CHECK(e.kind == "blocked by other nets");
+    REQUIRE(e.blockers.size() == 1);
+    CHECK(e.blockers[0].net == b.nets[1 - lost].name);
+    CHECK(e.blockers[0].cells == e.conflict_cells);  // the only net in the way covers every conflict
+    CHECK(verify_routes(b, r, o).empty());
+}
+
+TEST_CASE("router: explain-unrouted skips its searches once out of time", "[router][explain]") {
+    BoardSpec s;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"TP1", "A1", 3000, 3000}, {"TP1", "A2", 17000, 7000}, {"TP1", "B1", 3000, 7000}, {"TP1", "B2", 17000, 3000}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}};
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.explain_unrouted = true;
+    bool stop = false;
+    o.cancel = [&] { return stop; };
+    o.progress = [&](const Progress& p) {
+        if (p.phase == "negotiate") stop = true;  // cancel after the first pass
+    };
+    RouteResult r = route_board(b, o);
+    for (const auto& n : r.nets)
+        for (const auto& e : n.explain) CHECK((e.kind == "not checked (time limit)" || e.kind == "no terminal"));
+    CHECK(verify_routes(b, r, o).empty());
+}
+
+TEST_CASE("the routed margin covers the session's coordinate rounding", "[verify][margin]") {
+    // A DSN in mil 10 is written back in 2.54 um steps: 1 um between tracks could round away,
+    // so the margin kept is twice the unit, 5.08 um (still capped at the full margin).
+    BoardSpec s = two_resistors();
+    s.nets = {{"A", {"R1-2", "R2-1"}}, {"B", {"R1-1", "R2-2"}}};
+    std::string dsn = make_dsn(s);
+    const std::string um = "(resolution um 10)";
+    dsn.replace(dsn.find(um), um.size(), "(resolution mil 10)");
+    Board b = read_dsn(dsn);
+    RouterOptions o = opts();
+    auto tracks = [&](double gap) {
+        RouteResult r;
+        r.nets.resize(b.nets.size());
+        r.nets[0].wires.push_back({0, 250, {{9000, 1000}, {11000, 1000}}});
+        r.nets[1].wires.push_back({0, 250, {{9000, 1000 + 450 + gap}, {11000, 1000 + 450 + gap}}});
+        return verify_routes(b, r, o).empty();
+    };
+    CHECK_FALSE(tracks(1.5));
+    CHECK_FALSE(tracks(5.0));
+    CHECK(tracks(5.2));
+    o.clearance_margin_um = 3;  // capped at the full margin
+    CHECK(tracks(3.1));
+}

@@ -83,7 +83,8 @@ the `--report` JSON):
 
 - **kind**: `blocked by other nets` (a path exists once other copper may be crossed),
   `static` (no path even then: pads, keepouts, the edge or the rules seal the pad in),
-  `no terminal`, `plane fan-out`, or `verifier`.
+  `no terminal`, `plane fan-out`, `verifier`, or `not checked (time limit)` (past
+  `--time-limit-s` or cancelled, the search is skipped so the output isn't held up).
 - **blockers**: the nets whose copper that path crosses, each with the number of path
   vertices it covers, most first. These are the nets to move, by hand or with a keepout.
 - **congestion**: conflicting vertices on that path, its length and vias, and the highest

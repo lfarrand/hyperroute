@@ -212,7 +212,7 @@ private:
     Vec2 origin_;
     double w_def_ = 0, c_def_ = 0;
     // Extra margin static obstacles get over routed copper (detail::static_extra_margin).
-    const double sx_ = detail::static_extra_margin(opt_);
+    const double sx_ = detail::static_extra_margin(b_, opt_);
 
     std::vector<StaticItem> items_;
     double max_item_clearance_ = 0;
@@ -300,6 +300,9 @@ private:
     };
     std::vector<Ctx> ctx_;
     bool hard_ = false;
+    // A penalised search is running (sharing allowed, priced above any detour). Set
+    // explicitly: negotiation's own present-congestion factor can grow past kPenalisedPres.
+    bool penalised_ = false;
     int reach_cells_ = 0;  // farthest any net's stamp reaches from its copper, in cells (+ margin)
     int threads_ = 1;
     int skipped_ = 0;
@@ -1423,7 +1426,16 @@ private:
     static constexpr double kExtraWorkShare = 0.1;
     static constexpr long long kExtraWorkFloor = 40'000'000;
     long long extra_budget_ = 0, extra_used_ = 0;
-    bool extra_left() const { return extra_used_ < extra_budget_; }
+    long long extra_open_ = -1;  // expansion count when the current budgeted step began, -1 = none
+    long long extra_spent() const { return extra_used_ + (extra_open_ >= 0 ? total_expansions() - extra_open_ : 0); }
+    bool extra_left() const { return extra_spent() < extra_budget_; }
+    // Bracket a budgeted step: its work counts against the budget while it runs (so a long
+    // repair chain stops placing nets once the budget is spent) and after.
+    void extra_begin() { extra_open_ = total_expansions(); }
+    void extra_end() {
+        extra_used_ = extra_spent();
+        extra_open_ = -1;
+    }
     long long total_expansions() const {
         long long t = 0;
         for (const auto& w : ctx_) t += w.expansions;
@@ -1637,6 +1649,12 @@ private:
                     int w[4];
                     fallback_window(sb2, w);
                     found = search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], path);
+                } else if (penalised() && want_clean_ && path_crosses(net, path)) {
+                    // A crossing path from a corridor or window: a legal detour beyond it may exist.
+                    int w[4];
+                    fallback_window(sb2, w);
+                    std::vector<int> alt;
+                    if (search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], alt) && !path_crosses(net, alt)) path.swap(alt);
                 }
                 if (!found) return false;
                 int bad = bad_via_in_path(net, path);
@@ -1654,11 +1672,36 @@ private:
                 int w[4];
                 fallback_window(sb, w);
                 found = search(cx, net, tree, pbox, w[0], w[1], w[2], w[3], path);
+            } else if (found && !full && penalised() && want_clean_ && path_crosses(net, path)) {
+                int w[4];
+                fallback_window(sb, w);
+                std::vector<int> alt;
+                if (search(cx, net, tree, pbox, w[0], w[1], w[2], w[3], alt) && !path_crosses(net, alt)) path.swap(alt);
             }
             if (!found) return false;
             int bad = bad_via_in_path(net, path);
             if (bad < 0) return true;
             cx.own_via[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)] = cx.own_via_gen;
+        }
+        return false;
+    }
+
+    // Penalised search (diagnostics, second chance, repair): sharing allowed but priced above
+    // any detour.
+    bool penalised() const { return penalised_; }
+    // Only a clean result is any use (second chance, diagnostics): a penalised search that
+    // finds a crossing path in its first window also tries the whole board.
+    bool want_clean_ = false;
+    // True if a path of `net` (not stamped) touches another net's copper.
+    bool path_crosses(int net, const std::vector<int>& path) const {
+        const NetPlan& p = plans_[net];
+        for (std::size_t k = 0; k < path.size(); ++k) {
+            const int n = path[k];
+            const int l = node_l(n), x = node_x(n), y = node_y(n);
+            if (occupancy_exact(l, x, y, p.track_disk) > 0) return true;
+            if (k + 1 < path.size() && node_l(path[k + 1]) != l)
+                for (int ll = 0; ll < nl_; ++ll)
+                    if (occupancy_exact(ll, x, y, p.via_disk) > 0) return true;
         }
         return false;
     }
@@ -2134,17 +2177,21 @@ private:
                 stamp_net(n, -1);
                 std::vector<int> before = conflict_counts(n);
                 const bool penalised = pass >= 2;
-                const long long work0 = total_expansions();
                 if (penalised) {
                     hard_ = false;
                     pres_ = kPenalisedPres;
+                    penalised_ = true;
+                    want_clean_ = true;
+                    extra_begin();
                 }
                 if (pass == 0 || pass == 2) route_net_from(cx, n, seed, seed_pads);
                 else route_net(cx, n);
                 if (penalised) {
                     hard_ = true;
                     pres_ = 0;
-                    extra_used_ += total_expansions() - work0;
+                    penalised_ = false;
+                    want_clean_ = false;
+                    extra_end();
                 }
                 stamp_net(n, +1);
                 if (st.routed <= saved.routed || introduced_conflicts(n, before)) {
@@ -2167,9 +2214,9 @@ private:
             for (int n : order) {
                 if (out_of_time() || !extra_left()) break;
                 if (states_[n].routed >= states_[n].connections || plans_[n].fanout) continue;
-                const long long work0 = total_expansions();
+                extra_begin();
                 if (try_rip_up(cx, n)) ++gained;
-                extra_used_ += total_expansions() - work0;
+                extra_end();
             }
             repairs += gained;
             log("repair round " + std::to_string(round + 1) + ": " + std::to_string(gained) + " nets improved, " +
@@ -2299,11 +2346,13 @@ private:
         if (penalised) {
             hard_ = false;
             pres_ = kPenalisedPres;
+            penalised_ = true;
         }
         if (from_seed) route_net_from(cx, net, seed, pads);
         else route_net(cx, net);
         hard_ = true;
         pres_ = 0;
+        penalised_ = false;
         stamp_net(net, +1);
         return true;
     }
@@ -2316,7 +2365,7 @@ private:
     bool place_net(Ctx& cx, int b, int target, int floor) {
         int best_mode = -1, best_routed = floor;
         for (int mode : {0, 2, 1, 3}) {
-            if (out_of_time()) break;
+            if (out_of_time() || !extra_left()) break;
             const std::size_t mk = undo_.size();
             if (!reroute(cx, b, mode)) continue;
             int bx[4];
@@ -2362,7 +2411,8 @@ private:
             if (change_box(mark, bx))
                 for (std::size_t o = 0; o < states_.size(); ++o) {
                     const NetState& st = states_[o];
-                    if (static_cast<int>(o) == n || st.routed >= st.connections || plans_[o].fanout || out_of_time()) continue;
+                    if (out_of_time() || !extra_left()) break;
+                    if (static_cast<int>(o) == n || st.routed >= st.connections || plans_[o].fanout) continue;
                     bool near = touches(static_cast<int>(o), bx);
                     for (std::size_t k = 0; !near && k < plans_[o].terms.size(); ++k)
                         for (int t : plans_[o].terms[k])
@@ -2454,7 +2504,7 @@ private:
         }
         // Blockers that lost connections may in turn push others aside.
         for (std::size_t i = 0; i < blockers.size(); ++i)
-            if (states_[blockers[i]].routed < target[i] && depth > 0 && !out_of_time())
+            if (states_[blockers[i]].routed < target[i] && depth > 0 && !out_of_time() && extra_left())
                 repair_net(cx, blockers[i], depth - 1, locked);
         return true;
     }
@@ -2736,6 +2786,8 @@ private:
         const bool saved_clipped = cx.clipped;
         hard_ = false;
         pres_ = kPenalisedPres;
+        penalised_ = true;
+        want_clean_ = true;
         cx.clipped = false;
         stamp_net(net, -1);
         // Tree: the clean connections and the pads they join (as the endgame's seed).
@@ -2783,6 +2835,11 @@ private:
                 out.push_back(std::move(e));
                 continue;
             }
+            if (out_of_time()) {  // past the time limit or cancelled: don't hold up the output
+                e.kind = "not checked (time limit)";
+                out.push_back(std::move(e));
+                continue;
+            }
             std::vector<int> path;
             const bool found = p.fanout ? false : (!tree.empty() && route_connection(cx, net, p.terms[k], tree, path));
             if (!found) {
@@ -2791,25 +2848,31 @@ private:
                 continue;
             }
             e.kind = "blocked by other nets";
-            explain_path(net, path, e);
+            std::vector<uint8_t> narrow(path.size(), 0);
+            if (p.has_neck)
+                for (std::size_t i = 0; i < path.size(); ++i) narrow[i] = in_neck(cx, path[i]) ? 1 : 0;
+            explain_path(net, path, narrow, e);
             out.push_back(std::move(e));
         }
         stamp_net(net, +1);
         hard_ = saved_hard;
         pres_ = saved_pres;
+        penalised_ = false;
+        want_clean_ = false;
         cx.clipped = saved_clipped;
         return out;
     }
 
     // Conflicts of a candidate path of `net` (unstamped) against the other nets' copper, and
     // which nets cause them: a net is a blocker of a vertex if removing its stamp clears it.
-    void explain_path(int net, const std::vector<int>& path, UnroutedExplain& e) {
+    void explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow, UnroutedExplain& e) {
         const NetPlan& p = plans_[net];
         std::vector<int> bad;  // path indices of conflicting vertices
+        // Occupancy as the search saw it: the narrow disk inside a neck-down zone.
         auto occ_at = [&](std::size_t k) {
             const int n = path[k];
             const int l = node_l(n), x = node_x(n), y = node_y(n);
-            int occ = occupancy_exact(l, x, y, p.track_disk);
+            int occ = occupancy_exact(l, x, y, narrow[k] ? p.neck_disk : p.track_disk);
             if (k + 1 < path.size() && node_l(path[k + 1]) != l)
                 for (int ll = 0; ll < nl_; ++ll) occ = std::max(occ, occupancy_exact(ll, x, y, p.via_disk));
             return occ;
@@ -2826,6 +2889,8 @@ private:
         }
         e.conflict_cells = static_cast<int>(bad.size());
         if (bad.empty()) return;
+        std::vector<int> occ_before;
+        for (int k : bad) occ_before.push_back(occ_at(static_cast<std::size_t>(k)));
         e.where = center(node_x(path[bad.front()]), node_y(path[bad.front()]));
         // Candidate blockers: nets with copper near a conflicting vertex.
         int bx0 = nx_, by0 = ny_, bx1 = -1, by1 = -1;
@@ -2852,22 +2917,16 @@ private:
                 if (nearby) break;
             }
             if (!nearby) continue;
+            // The net covers the vertices whose occupancy drops without it (a vertex under two
+            // nets counts for both, though it clears for neither alone).
             stamp_net(static_cast<int>(other), -1);
-            int cleared = 0;
-            for (int k : bad)
-                if (occ_at(static_cast<std::size_t>(k)) == 0) ++cleared;
+            std::vector<int> without;
+            for (int k : bad) without.push_back(occ_at(static_cast<std::size_t>(k)));
             stamp_net(static_cast<int>(other), +1);
-            // A vertex under two nets clears for neither alone: count the ones whose
-            // occupancy drops, not just the ones that become free.
-            if (cleared == 0) {
-                stamp_net(static_cast<int>(other), -1);
-                std::vector<int> after;
-                for (int k : bad) after.push_back(occ_at(static_cast<std::size_t>(k)));
-                stamp_net(static_cast<int>(other), +1);
-                for (std::size_t i = 0; i < bad.size(); ++i)
-                    if (after[i] < occ_at(static_cast<std::size_t>(bad[i]))) ++cleared;
-            }
-            if (cleared > 0) cells[static_cast<int>(other)] = cleared;
+            int covered = 0;
+            for (std::size_t i = 0; i < bad.size(); ++i)
+                if (without[i] < occ_before[i]) ++covered;
+            if (covered > 0) cells[static_cast<int>(other)] = covered;
         }
         for (const auto& [n, c] : cells) e.blockers.push_back({b_.nets[n].name, c});
         std::stable_sort(e.blockers.begin(), e.blockers.end(), [](const auto& a, const auto& b) { return a.cells > b.cells; });

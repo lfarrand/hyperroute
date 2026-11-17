@@ -148,7 +148,10 @@ about 100 connections when GND and +3.3V went. Incomplete nets then get a second
 extend their existing tree, then route them afresh, keeping whichever routes more. If neither
 no-sharing search gains anything, the same two are tried as *penalised* searches over the whole
 board: sharing allowed but priced at 1000x present congestion, kept only if the result crosses
-no other net. The no-sharing search uses the margin map and a bounded window, so it can miss
+no other net; when such a search finds a crossing path inside its first corridor or window,
+it also searches the whole board before giving up on a clean one (only where a clean result
+is required: here and in the diagnostics; in repair the crossing is the point). The
+no-sharing search uses the margin map and a bounded window, so it can miss
 a long legal detour that exact conflict accounting accepts (interf_u's /MA4: an 84 mm,
 2-via path through free space).
 
@@ -177,7 +180,8 @@ the area its attempt touched; on interf_u that cut the second round from 4 s to 
 Depth 2 or 3 and up to 6 blockers per repair were tried on interf_u: no gain, only time.
 
 **Work budget.** The penalised second chance and repair together may spend at most
-max(40M, 10% of negotiation's) A* expansions. A* is about 85% of the time (perf), and counting
+max(40M, 10% of negotiation's) A* expansions. Spending is counted live, so a repair chain
+stops placing nets as soon as the budget is gone (and is then undone if it didn't pay). A* is about 85% of the time (perf), and counting
 expansions rather than seconds keeps the output the same on any machine and thread count.
 Unbounded, repair tripled coldfire's time (159 → 515 s) for 7 connections; a share of
 negotiation alone starved interf_u, whose repair needs about as much work as its whole
@@ -187,7 +191,9 @@ negotiation (18M expansions), hence the floor. When it runs out, a note says so.
 holes carries `--clearance-margin-um` (10 µm): KiCad exports arcs as chords inside the true
 outline. Routed tracks and vias reach KiCad exactly (segments with round ends, circles), so
 between routed copper of different nets only `--routed-margin-um` (1 µm, for coordinate
-rounding) is added. Inside the router, a net's clearance `p.c` is its routed clearance, and
+rounding) is added, or twice the DSN resolution unit if that is more: the session is written
+in that unit, so KiCad's "um 10" rounds by 0.05 µm but "mil 10" by up to 1.27 µm per
+coordinate. Inside the router, a net's clearance `p.c` is its routed clearance, and
 every static check adds the difference back (`sx_`); the grid pitch and via cost are chosen
 from the full clearance as before, so the grid doesn't move. Pull-tight and the exact verifier
 apply the same split. The diagnostics found this: on interf_u, Freerouting's DRC-clean

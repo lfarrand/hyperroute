@@ -38,7 +38,8 @@ struct RouterOptions {
     double clearance_margin_um = 10;
     // Margin between routed tracks and vias of different nets, used instead of
     // clearance_margin_um there (capped at it): their shapes reach KiCad exactly (segments
-    // with round ends, circles), so only coordinate rounding needs absorbing. Against pads,
+    // with round ends, circles), so only coordinate rounding needs absorbing: the margin kept
+    // is at least twice the DSN resolution unit the session is written in. Against pads,
     // keepouts, pours, existing copper, the edge and holes the full margin still applies.
     double routed_margin_um = 1;
     // Neck-down: a wide net that can only reach a pad at the narrowest class width is routed
@@ -100,7 +101,8 @@ struct UnroutedExplain {
     std::string stage;                // the reason line it falls under (see NetRoute::issues)
     // "blocked by other nets": a path exists once other nets' copper may be crossed;
     // "static": no path even ignoring other nets' routing (pads, keepouts, edge, rules);
-    // "no terminal": the pad has no legal grid terminal.
+    // "no terminal": the pad has no legal grid terminal; "not checked (time limit)": the
+    // time limit had passed (or routing was cancelled), so no search was run.
     std::string kind;
     struct Blocker {
         std::string net;
