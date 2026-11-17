@@ -58,9 +58,6 @@ Options:
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
   --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
-  --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
-  --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
-  --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
   --partial-negotiation  each pass reroutes only the conflicting connections of a net in
                          conflict (default: whole nets; see docs/ARCHITECTURE.md)
   --progress             JSON progress lines on stderr: {"progress": phase, "pass": N,
@@ -290,15 +287,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--layer-direction-cost") {
             if (!need(v, 0, 10)) return kExitUsage;
             opt.layer_direction_cost = v;
-        } else if (a == "--pres-growth") {
-            if (!need(v, 1, 100)) return kExitUsage;
-            opt.pres_growth = v;
-        } else if (a == "--hist-increment") {
-            if (!need(v, 0, 100)) return kExitUsage;
-            opt.hist_increment = v;
-        } else if (a == "--astar-weight") {
-            if (!need(v, 0.5, 10)) return kExitUsage;
-            opt.astar_weight = v;
         } else if (a == "--batch-size") {
             if (!need(v, 1, 4096)) return kExitUsage;
             opt.batch_size = static_cast<int>(v);
