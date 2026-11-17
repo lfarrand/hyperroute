@@ -234,6 +234,22 @@ candidate segment is checked with exact geometry against pads, keepouts, the edg
 nets' wires and vias (including hole clearance), so it can't introduce a violation.
 `--no-cleanup` turns it off too.
 
+**Escape planner** (`--escape-planner`, off by default). Before routing, every pin of a
+fine-pitch part (eight pins or more, with gaps between neighbouring pads too narrow for a track)
+gets a candidate list of escapes: a stub from the pad centre to a via, straight out from the
+row or as a 45° dog-leg of up to three cells, outward or inward (under the body), at the
+nearest legal distance first. Candidates are checked with the verifier's own static rules
+(`detail::StaticChecker`). Then the most constrained pins choose first, each taking its first
+candidate clear of the escapes already placed (copper clearance, hole-to-hole, hole to
+copper). Along each row the preferred side alternates, so neighbouring vias don't sit side by
+side. A part where fewer than half the fine-pitch pins found an escape keeps none, because a
+few escapes only fence its other pins in.
+
+The router works on its own copy of the board, and the escapes sit in it as existing copper of
+their nets: other nets keep clear of them, and their own net may cross them. The via (on every
+layer) and the stub join the pad's terminals. After routing, an escape that a connection ended
+on becomes routed copper of its net, and the rest are dropped, so an unused escape costs nothing.
+
 **Safety net.** `verify_routes` re-checks the result with exact geometry (tracks, vias, holes,
 pads, keepouts, edge). Touching or overlapping copper is always a violation, even when the
 required clearance is zero. Any net it flags is removed and reported as unrouted. It has not fired

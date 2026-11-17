@@ -38,6 +38,82 @@ std::vector<Violation> verify_routes(const Board& b, const RouteResult& r, const
     return detail::verify_routes_raw(b, r, detail::with_margin(opt));
 }
 
+detail::StaticChecker::StaticChecker(const Board& b, const RouterOptions& opt)
+    : b_(b), opt_(opt), statics_(build_static_items(b, opt)), sidx_(new SpatialIndex) {
+    std::vector<Box> boxes;
+    for (const auto& s : statics_) boxes.push_back(s.shape.bbox());
+    sidx_->build(boxes, 2000);
+    max_c_ = opt.edge_clearance_um;
+    for (std::size_t i = 0; i < b.nets.size(); ++i) max_c_ = std::max(max_c_, net_clearance(b, int(i), opt));
+    max_c_ = std::max(max_c_, b.default_clearance);
+    // Hole rules can reach further than copper clearances.
+    double max_drill = 0;
+    for (const auto& v : b.vias) max_drill = std::max(max_drill, v.drill);
+    max_c_ = std::max({max_c_, opt.hole_clearance_um + max_drill / 2, opt.hole_to_hole_um + max_drill});
+}
+
+detail::StaticChecker::~StaticChecker() { delete sidx_; }
+
+void detail::StaticChecker::check(int net, int layer, bool via, const Shape& shape, double drill,
+                                  std::vector<Violation>& out) const {
+    constexpr double kTol = 1e-3;  // 1 nm
+    const Board& b = b_;
+    const RouterOptions& opt = opt_;
+    double c = net_clearance(b, net, opt);
+    Box q = shape.bbox().inflated(max_c_ + 1);
+    // outline containment
+    if (!b.boundaries.empty()) {
+        Vec2 probe = shape.a;
+        if (!b.inside_outline(probe) || (shape.kind == Shape::Kind::Capsule && !b.inside_outline(shape.b)))
+            out.push_back({describe(b, "copper outside board outline", net, -1), net, -1, probe});
+    }
+    sidx_->query(q, [&](int si) {
+        const StaticItem& s = statics_[si];
+        if (layer >= 0 && s.layer >= 0 && s.layer != layer) return;
+        double need = 0;
+        switch (s.kind) {
+            case StaticItem::Kind::Edge:
+                need = opt.edge_clearance_um;
+                break;
+            case StaticItem::Kind::Keepout:
+                need = c;
+                break;
+            case StaticItem::Kind::WireKeepout:
+                if (via) return;  // vias may pass through a wire keepout
+                need = c;
+                break;
+            case StaticItem::Kind::ViaKeepout:
+                if (!via) return;
+                need = c;
+                break;
+            case StaticItem::Kind::Pad:
+            case StaticItem::Kind::FixedCopper:
+                // new via hole vs an existing via hole: hole-to-hole applies to any nets
+                if (via && drill > 0 && s.drill > 0 && norm(shape.a - s.shape.a) < (drill + s.drill) / 2 + opt.hole_to_hole_um - kTol) {
+                    out.push_back({describe(b, "via holes too close", net, s.net), net, s.net, shape.a});
+                    return;
+                }
+                if (s.net == net && s.net >= 0) {
+                    // same net: only forbid drilling a via through a multi-layer pad/via
+                    if (via && s.multilayer && dist_shape_shape(shape, s.shape) < kTol)
+                        out.push_back({describe(b, "via drilled into a through-hole pad", net, s.net), net, s.net, shape.a});
+                    return;
+                }
+                need = std::max(c, s.clearance);
+                break;
+        }
+        double d = dist_shape_shape(shape, s.shape);
+        if (too_close(d, need, kTol)) {
+            std::ostringstream ss;
+            ss << "clearance " << d << " um < " << need << " um";
+            out.push_back({describe(b, ss.str(), net, s.net), net, s.net, shape.a});
+        } else if (via && drill > 0 && s.kind != StaticItem::Kind::Edge && s.kind != StaticItem::Kind::ViaKeepout &&
+                   s.kind != StaticItem::Kind::WireKeepout && dist_point_shape(shape.a, s.shape) < drill / 2 + opt.hole_clearance_um - kTol) {
+            out.push_back({describe(b, "via hole too close to copper", net, s.net), net, s.net, shape.a});
+        }
+    });
+}
+
 std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResult& r, const RouterOptions& opt) {
     constexpr double kTol = 1e-3;  // 1 nm
     std::vector<Violation> out;
@@ -58,78 +134,14 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
     }
     if (items.empty()) return out;
 
-    auto statics = detail::build_static_items(b, opt);
-    SpatialIndex sidx;
-    {
-        std::vector<Box> boxes;
-        for (const auto& s : statics) boxes.push_back(s.shape.bbox());
-        sidx.build(boxes, 2000);
-    }
+    const StaticChecker statics(b, opt);
+    for (const auto& it : items) statics.check(it.net, it.layer, it.via, it.shape, it.drill, out);
     double max_c = opt.edge_clearance_um;
     for (std::size_t i = 0; i < b.nets.size(); ++i) max_c = std::max(max_c, detail::net_clearance(b, int(i), opt));
     max_c = std::max(max_c, b.default_clearance);
-    // Hole rules can reach further than copper clearances.
     double max_drill = 0;
     for (const auto& v : b.vias) max_drill = std::max(max_drill, v.drill);
     max_c = std::max({max_c, opt.hole_clearance_um + max_drill / 2, opt.hole_to_hole_um + max_drill});
-
-    for (const auto& it : items) {
-        double c = detail::net_clearance(b, it.net, opt);
-        Box q = it.shape.bbox().inflated(max_c + 1);
-        // outline containment
-        if (!b.boundaries.empty()) {
-            Vec2 probe = it.shape.a;
-            if (!b.inside_outline(probe) || (it.shape.kind == Shape::Kind::Capsule && !b.inside_outline(it.shape.b)))
-                out.push_back({describe(b, "copper outside board outline", it.net, -1), it.net, -1, probe});
-        }
-        sidx.query(q, [&](int si) {
-            const StaticItem& s = statics[si];
-            if (it.layer >= 0 && s.layer >= 0 && s.layer != it.layer) return;
-            double need = 0;
-            switch (s.kind) {
-                case StaticItem::Kind::Edge:
-                    need = opt.edge_clearance_um;
-                    break;
-                case StaticItem::Kind::Keepout:
-                    need = c;
-                    break;
-                case StaticItem::Kind::WireKeepout:
-                    if (it.via) return;  // vias may pass through a wire keepout
-                    need = c;
-                    break;
-                case StaticItem::Kind::ViaKeepout:
-                    if (!it.via) return;
-                    need = c;
-                    break;
-                case StaticItem::Kind::Pad:
-                case StaticItem::Kind::FixedCopper:
-                    // new via hole vs an existing via hole: hole-to-hole applies to any nets
-                    if (it.via && it.drill > 0 && s.drill > 0 &&
-                        norm(it.shape.a - s.shape.a) < (it.drill + s.drill) / 2 + opt.hole_to_hole_um - kTol) {
-                        out.push_back({describe(b, "via holes too close", it.net, s.net), it.net, s.net, it.shape.a});
-                        return;
-                    }
-                    if (s.net == it.net && s.net >= 0) {
-                        // same net: only forbid drilling a via through a multi-layer pad/via
-                        if (it.via && s.multilayer && dist_shape_shape(it.shape, s.shape) < kTol)
-                            out.push_back({describe(b, "via drilled into a through-hole pad", it.net, s.net), it.net, s.net, it.shape.a});
-                        return;
-                    }
-                    need = std::max(c, s.clearance);
-                    break;
-            }
-            double d = dist_shape_shape(it.shape, s.shape);
-            if (too_close(d, need, kTol)) {
-                std::ostringstream ss;
-                ss << "clearance " << d << " um < " << need << " um";
-                out.push_back({describe(b, ss.str(), it.net, s.net), it.net, s.net, it.shape.a});
-            } else if (it.via && it.drill > 0 && s.kind != StaticItem::Kind::Edge && s.kind != StaticItem::Kind::ViaKeepout &&
-                       s.kind != StaticItem::Kind::WireKeepout &&
-                       dist_point_shape(it.shape.a, s.shape) < it.drill / 2 + opt.hole_clearance_um - kTol) {
-                out.push_back({describe(b, "via hole too close to copper", it.net, s.net), it.net, s.net, it.shape.a});
-            }
-        });
-    }
 
     // routed vs routed
     SpatialIndex ridx;

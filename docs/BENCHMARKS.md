@@ -71,6 +71,22 @@ broken builds each turned it red on their own measure.
 | weaker A* heuristic (`astar_weight` 0.9) | ecc83 +63%, complex_hierarchy +34%, pic_programmer +18% expansions |
 | via cost jittered at random | sessions, connections and expansions differ between runs and thread counts on 4 of 5 boards |
 
+## Escape planner (`--escape-planner`, opt-in)
+
+KiCad's count and DRC on the routed boards (KiCad 10.0.8, 2-core VM). Only coldfire and video
+have parts it plans; on the other demos the output is unchanged.
+
+| board | off | `--escape-planner` | escapes used | vias |
+|---|---|---|---|---|
+| coldfire | 514/534, 0 new DRC | 520/534, 0 new DRC | 144 of 176 planned (183 fine-pitch pins) | 273 → 368 |
+| video | 1343/1458, 0 new DRC | 1361/1458, 0 new DRC | 449 of 572 planned (695 fine-pitch pins) | 705 → 1046 |
+| StickHub | 224/226 | 224/226 (the QFN gets too few escapes: planner skips it) | 0 | unchanged |
+
+Early variants measured on coldfire, by the router's count (523/542 off): escapes on every
+other pin, inward only, 520 (worse than off); alternating
+outward and inward, placed greedily row by row, 530 with 20 pins left without an escape;
+choosing the most constrained pins first and allowing dog-legs, 530 with 7 left.
+
 ## Rule fidelity: the custom-rules corpus
 
 `tools/rule_corpus.py` makes copies of demo boards whose projects add what the DSN can't carry:

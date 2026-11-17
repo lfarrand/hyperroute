@@ -1356,3 +1356,131 @@ TEST_CASE("router: a width floor stops neck-down", "[router][floors]") {
             if (&n == &r.nets[0]) CHECK(w.width >= 600);
     CHECK(verify_routes(b, r, opts()).empty());
 }
+
+namespace {
+// A 16-pin quad part at 0.5 mm pitch (pads 0.3 x 1.2 mm: 0.2 mm gaps, too narrow for a track),
+// centred at (cx, cy), each pin wired to its own test point `out` mm beyond its side.
+BoardSpec quad_part(double cx, double cy, double out = 6000) {
+    BoardSpec s;
+    s.w = 30000;
+    s.h = 30000;
+    s.extra_library =
+        "    (padstack Rect[T]Pad_300x1200_um (shape (rect F.Cu -150 -600 150 600)) (attach off))\n"
+        "    (padstack Rect[T]Pad_1200x300_um (shape (rect F.Cu -600 -150 600 150)) (attach off))\n";
+    std::ostringstream img;
+    img << "    (image QUAD16";
+    const double off[4] = {-750, -250, 250, 750};
+    int pin = 1;
+    for (int side = 0; side < 4; ++side)
+        for (double o : off) {
+            const bool vert = side < 2;  // top/bottom rows: pads stand vertically
+            const double x = vert ? o : (side == 2 ? -2500 : 2500), y = vert ? (side == 0 ? 2500 : -2500) : o;
+            img << " (pin " << (vert ? "Rect[T]Pad_300x1200_um " : "Rect[T]Pad_1200x300_um ") << pin++ << " " << x << " " << y << ")";
+        }
+    img << ")\n";
+    s.extra_library += img.str();
+    s.comps.push_back({"QUAD16", "U1", cx, cy});
+    pin = 1;
+    for (int side = 0; side < 4; ++side)
+        for (double o : off) {
+            const bool vert = side < 2;
+            const double x = cx + (vert ? o * 3 : (side == 2 ? -2500 - out : 2500 + out));
+            const double y = cy + (vert ? (side == 0 ? 2500 + out : -2500 - out) : o * 3);
+            const std::string tp = "T" + std::to_string(pin);
+            s.comps.push_back({"SMD1", tp, x, y});
+            s.nets.push_back({"N" + std::to_string(pin), {"U1-" + std::to_string(pin), tp + "-1"}});
+            ++pin;
+        }
+    return s;
+}
+}  // namespace
+
+TEST_CASE("router: the escape planner gives fine-pitch pins a stub and via, kept where used", "[router][escape]") {
+    Board b = read_dsn(make_dsn(quad_part(15000, 15000)));
+    RouterOptions off = opts();
+    RouteResult r0 = route_board(b, off);
+    CHECK_FALSE(has_note(r0, "escape planner"));
+    RouterOptions on = opts();
+    on.escape_planner = true;
+    on.threads = 1;
+    RouteResult r1 = route_board(b, on);
+    for (const auto& n : r1.notes) UNSCOPED_INFO(n);
+    CHECK(has_note(r1, "fine-pitch pins given an escape via"));
+    CHECK(has_note(r1, "escapes used"));
+    CHECK(r1.connections_routed >= r0.connections_routed);
+    CHECK(verify_routes(b, r1, on).empty());
+    // A used escape is routed copper of its net: a via a stub joins to the pin's pad.
+    int vias = 0;
+    for (const auto& n : r1.nets) vias += static_cast<int>(n.vias.size());
+    CHECK(vias > 0);
+    // The board passed in is left as it was: escapes live in the router's own copy.
+    CHECK(b.fixed_wires.empty());
+    CHECK(b.fixed_vias.empty());
+    // Deterministic, and independent of the thread count.
+    on.threads = 4;
+    RouteResult r4 = route_board(b, on);
+    CHECK(r4.connections_routed == r1.connections_routed);
+    CHECK(r4.expansions == r1.expansions);
+    for (std::size_t i = 0; i < r1.nets.size(); ++i) {
+        REQUIRE(r4.nets[i].wires.size() == r1.nets[i].wires.size());
+        CHECK(r4.nets[i].vias.size() == r1.nets[i].vias.size());
+    }
+}
+
+TEST_CASE("router: escapes are skipped where they can't help", "[router][escape]") {
+    RouterOptions on = opts();
+    on.escape_planner = true;
+    SECTION("one layer: no vias to escape to") {
+        BoardSpec s = quad_part(15000, 15000);
+        s.layers = 1;
+        s.with_via = false;
+        Board b = read_dsn(make_dsn(s));
+        CHECK_FALSE(has_note(route_board(b, on), "escape planner"));
+    }
+    SECTION("parts with few pins and coarse pitch are left alone") {
+        Board b = read_dsn(make_dsn(two_resistors()));
+        CHECK_FALSE(has_note(route_board(b, on), "escape planner"));
+    }
+    SECTION("a part that is mostly boxed in keeps no escapes") {
+        // Keepouts all round the part on both layers, except a narrow window: most pins find
+        // no site, so the few that could are dropped too.
+        BoardSpec s = quad_part(15000, 15000);
+        s.extra_structure =
+            "    (keepout \"\" (polygon F.Cu 0  11500 11500 18500 11500 18500 13600 11500 13600))\n"
+            "    (keepout \"\" (polygon F.Cu 0  11500 16400 18500 16400 18500 18500 11500 18500))\n"
+            "    (keepout \"\" (polygon F.Cu 0  11500 13600 13600 13600 13600 16400 11500 16400))\n"
+            "    (keepout \"\" (polygon F.Cu 0  14200 14200 15800 14200 15800 15800 14200 15800))\n"
+            "    (keepout \"\" (polygon B.Cu 0  11500 11500 18500 11500 18500 18500 11500 18500))\n";
+        Board b = read_dsn(make_dsn(s));
+        RouteResult r = route_board(b, on);
+        CHECK(has_note(r, "escape planner: 0 of"));
+        CHECK(verify_routes(b, r, on).empty());
+    }
+}
+
+TEST_CASE("router: an escape starts on its pad's copper even when the pad is offset from its origin", "[router][escape]") {
+    BoardSpec s = quad_part(15000, 15000);
+    // Copper 0.35 mm off the pin origin along the pad's length: the origin is off the copper
+    // for neither orientation's width, so shift across instead (origin outside the copper).
+    const std::string from1 = "(rect F.Cu -150 -600 150 600)", to1 = "(rect F.Cu 160 -600 460 600)";
+    const std::string from2 = "(rect F.Cu -600 -150 600 150)", to2 = "(rect F.Cu -600 160 600 460)";
+    s.extra_library.replace(s.extra_library.find(from1), from1.size(), to1);
+    s.extra_library.replace(s.extra_library.find(from2), from2.size(), to2);
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions on = opts();
+    on.escape_planner = true;
+    RouteResult r = route_board(b, on);
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    REQUIRE(has_note(r, "escapes used"));
+    CHECK_FALSE(has_note(r, "escape planner: 0 escapes used"));
+    CHECK(verify_routes(b, r, on).empty());
+    int starts = 0;
+    for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+        for (const auto& w : r.nets[ni].wires)
+            for (int pi : b.nets[ni].pads) {
+                const Pad& pad = b.pads[pi];
+                if (pad.ref != "U1" || w.pts.empty() || norm(w.pts.front() - pad.pos) > 1e-6) continue;
+                ++starts;  // a wire from the bare origin would be off the copper
+            }
+    CHECK(starts == 0);
+}
