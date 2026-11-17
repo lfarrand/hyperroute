@@ -700,3 +700,34 @@ TEST_CASE("router: big grids search inside coarse corridors", "[router]") {
     CHECK(rb.nets[boxed.net_index("CD")].complete());
     CHECK(verify_routes(boxed, rb, opts()).empty());
 }
+
+TEST_CASE("router: plane fan-out respects distance, single pads and the pour layer", "[router]") {
+    BoardSpec s;
+    s.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "S1", 12000, 5000}, {"SMD1", "S2", 12000, 8000}};
+    s.nets = {{"GND", {"U1-1"}}, {"SIG", {"S1-1", "S2-1"}}};  // a single-pad pour net
+    // The pour has a window around U1 reaching 1.5 mm from its centre.
+    s.extra_structure =
+        "    (plane GND (polygon B.Cu 0  100 100  19900 100  19900 9900  100 9900)"
+        " (window (polygon B.Cu 0  3500 3500  6500 3500  6500 6500  3500 6500)))\n";
+    Board b = read_dsn(make_dsn(s));
+    const int gnd = b.net_index("GND");
+    RouterOptions o = opts();
+    o.skip_nets = {"GND"};
+    RouteResult r = route_board(b, o);
+    REQUIRE(r.nets[gnd].connections == 1);
+    CHECK(r.nets[gnd].connections_routed == 1);
+    REQUIRE(r.nets[gnd].vias.size() == 1);
+    const Pad& u1 = b.pads[b.nets[gnd].pads[0]];
+    double d = 1e300;
+    for (const auto& cs : u1.copper) d = std::min(d, dist_point_shape(r.nets[gnd].vias[0].pos, cs.shape));
+    CHECK(d <= o.plane_fanout_um);
+    for (const auto& w : r.nets[gnd].wires) CHECK(w.layer != b.layer_index("B.Cu"));  // no tracks on the pour
+    CHECK(verify_routes(b, r, opts()).empty());
+
+    // Too short a reach: every legal site is outside the window, more than 0.8 mm away.
+    o.plane_fanout_um = 800;
+    RouteResult near = route_board(b, o);
+    CHECK(near.nets[gnd].connections == 1);
+    CHECK(near.nets[gnd].connections_routed == 0);
+    CHECK(near.nets[gnd].vias.empty());
+}

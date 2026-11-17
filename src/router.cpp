@@ -262,6 +262,9 @@ private:
         std::vector<uint32_t> cseen, cgoal, corr;
         uint32_t cseen_gen = 0, cgoal_gen = 0, corr_gen = 0;
         bool corr_on = false;
+        // Plane fan-out: tracks may not run on the pour layers (bit per layer), so a pour-layer
+        // goal can only be reached through a via landing on it.
+        uint32_t no_track_layers = 0;
         std::vector<QItem> cheap;
         long long corridor_searches = 0, corridor_hits = 0;
     };
@@ -299,10 +302,11 @@ private:
             const Net& n = b_.nets[i];
             NetPlan& p = plans_[i];
             p.routable = n.pads.size() >= 2;
-            if (p.routable && std::find(opt_.skip_nets.begin(), opt_.skip_nets.end(), n.name) != opt_.skip_nets.end()) {
+            if (std::find(opt_.skip_nets.begin(), opt_.skip_nets.end(), n.name) != opt_.skip_nets.end()) {
+                if (p.routable) ++skipped_;
                 p.routable = false;
-                ++skipped_;
-                plan_fanout(static_cast<int>(i), p);
+                // Fan-out doesn't need two pads: one pad off the pour layer still needs a via.
+                if (!n.pads.empty()) plan_fanout(static_cast<int>(i), p);
             }
             p.w = n.width > 0 ? n.width : b_.default_width;
             p.c = detail::net_clearance(b_, static_cast<int>(i), opt_);
@@ -996,9 +1000,10 @@ private:
             }
             uint8_t pd = cx.dir[n];
             const bool term_n = is_term(cx, n);
+            const bool tracks_here = !(cx.no_track_layers & (1u << l));
             const bool near_n = near_[n] != 0;
             const float* bend_row = bend_tab[pd < 8 ? pd : 8];
-            for (int d = 0; d < 8; ++d) {
+            for (int d = 0; d < 8 && tracks_here; ++d) {
                 int xx = x + kDx[d], yy = y + kDy[d];
                 if (xx < rx0 || xx > rx1 || yy < ry0 || yy > ry1) continue;
                 if (cx.corr_on && cx.corr[static_cast<std::size_t>(yy / cf_) * cnx_ + xx / cf_] != cx.corr_gen) continue;
@@ -1252,9 +1257,21 @@ private:
                 if (dist_point_shape(c, Shape::capsule(poly[i], poly[(i + 1) % poly.size()], 0)) < inset) return false;
             return true;
         };
+        uint32_t plane_mask = 0;
+        for (const auto& pl : b_.planes)
+            if (pl.net == net && pl.layer < 32) plane_mask |= 1u << pl.layer;
+        const Net& bn = b_.nets[net];
         for (std::size_t k = 0; k < p.terms.size(); ++k) {
             if (!p.fanout_pad[k] || p.terms[k].empty() || out_of_time()) continue;
             if (!hard_ && st.unreachable[k]) continue;
+            const Pad& pad = b_.pads[bn.pads[k]];
+            // The via must be within plane_fanout_um of the pad's copper (the box below is
+            // only a search bound).
+            auto near_pad = [&](Vec2 c) {
+                for (const auto& cs : pad.copper)
+                    if (dist_point_shape(c, cs.shape) <= opt_.plane_fanout_um) return true;
+                return false;
+            };
             Box pb;
             for (int t : p.terms[k]) pb.add(Vec2{static_cast<double>(node_x(t)), static_cast<double>(node_y(t))});
             int x0 = std::max(0, static_cast<int>(pb.x0) - reach), x1 = std::min(nx_ - 1, static_cast<int>(pb.x1) + reach);
@@ -1269,7 +1286,7 @@ private:
                 for (int y = y0; y <= y1; ++y)
                     for (int x = x0; x <= x1; ++x) {
                         Vec2 c = center(x, y);
-                        if (!point_in_polygon(c, pl.outline) || !far_inside(c, pl.outline)) continue;
+                        if (!near_pad(c) || !point_in_polygon(c, pl.outline) || !far_inside(c, pl.outline)) continue;
                         bool in_hole = false;
                         for (const auto& w : pl.windows)
                             if (point_in_polygon(c, w) || !far_inside(c, w)) in_hole = true;
@@ -1281,6 +1298,9 @@ private:
             std::vector<int> path;
             bool ok = false;
             Box all{static_cast<double>(x0), static_cast<double>(y0), static_cast<double>(x1), static_cast<double>(y1)};
+            // No tracks on the pour layers: a goal there is only reached by a via landing on it,
+            // so the via itself sits at a checked site.
+            cx.no_track_layers = plane_mask;
             for (int attempt = 0; goals > 0 && attempt < 32; ++attempt) {
                 if (!search(cx, net, p.terms[k], all, x0, y0, x1, y1, path)) break;
                 int bad = bad_via_in_path(net, path);
@@ -1290,6 +1310,7 @@ private:
                 }
                 cx.own_via[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)] = cx.own_via_gen;
             }
+            cx.no_track_layers = 0;
             if (!ok) {
                 if (cx.clipped) cx.clip_failed = true;
                 else if (!hard_) st.unreachable[k] = 1;
@@ -1300,6 +1321,8 @@ private:
             st.junctions.push_back(path.front());
             st.junctions.push_back(path.back());
             std::vector<uint8_t> narrow(path.size(), 0);
+            if (p.has_neck)
+                for (std::size_t q = 0; q < path.size(); ++q) narrow[q] = in_neck(cx, path[q]) ? 1 : 0;
             st.conns.push_back({std::move(path), std::move(narrow)});
         }
     }
