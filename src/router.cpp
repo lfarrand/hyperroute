@@ -204,9 +204,11 @@ public:
             res.connections_routed += n.connections_routed;
             if (n.connections > 0 && n.complete()) res.nets_complete++;
         }
+        // All the A* work, the coarse corridor searches included (the repair budget,
+        // total_expansions(), counts the fine searches only).
         for (const auto& w : ctx_) {
-            res.expansions += w.expansions;
-            res.searches += w.searches;
+            res.expansions += w.expansions + w.coarse_expansions;
+            res.searches += w.searches + w.corridor_searches;
         }
         res.stopped_early = stopped_early_.load();
         res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -309,6 +311,7 @@ private:
         uint32_t no_track_layers = 0;
         std::vector<QItem> cheap;
         long long corridor_searches = 0, corridor_hits = 0;
+        long long coarse_expansions = 0;  // coarse-grid A* (corridors); not in the repair budget
     };
     std::vector<Ctx> ctx_;
     bool hard_ = false;
@@ -1532,6 +1535,7 @@ private:
             int c = top.node, L = c / cl, Y = (c % cl) / cnx_, X = c % cnx_;
             float gc = cx.cgcost[c];
             if (top.f > gc + h(X, Y) + 1e-4f) continue;
+            ++cx.coarse_expansions;
             if (cx.cgoal[c] == cx.cgoal_gen) {
                 found = c;
                 break;

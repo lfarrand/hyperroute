@@ -2,14 +2,17 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
 """Fail if a benchmark run regressed. A board fails on:
-  * a router error, or a run that stopped early (its time limit was too tight to measure it);
+  * a router error, a run the harness timed out, or one that stopped early (its time limit
+    was too tight to measure it);
   * any new KiCad DRC violation;
-  * fewer connections routed than its floor;
+  * fewer connections routed than its floors: the router's own count, and KiCad's count of
+    the imported board (which also catches copper lost on the way to KiCad);
   * more A* expansions than its baseline allows (EXPANSIONS_ALLOWANCE over it). Expansions
     are the speed measure: the router's work count is the same on any machine and for any
     thread count, so unlike wall time it can be held tightly;
-  * wall time over WALL_FACTOR times its baseline (plus WALL_SLACK_S), a loose guard only,
-    because shared CI runners are noisy.
+  * wall time of the whole router process (parsing and writing included) over WALL_FACTOR
+    times its baseline (plus WALL_SLACK_S), a loose guard only, because shared CI runners are
+    noisy.
 Determinism (the same session on every run and for any thread count) is checked separately
 by tools/determinism.py.
 
@@ -22,16 +25,17 @@ purpose, update that board's line here in the same PR (a run prints the numbers 
 import json
 import sys
 
-# board -> {routed: minimum connections routed (of the total in the comment),
-#           expansions: A* expansions at the last update, seconds: router seconds then}
+# board -> {routed: minimum connections the router reports routed (of the total in the
+#           comment), kicad: minimum KiCad counts routed on the imported board, expansions: A*
+#           expansions at the last update, seconds: router process wall time then}
 # Set at PR #8 (routing unchanged from PR #7) on a 2-core VM with KiCad 10.0.8, the CI job's
-# boards and options. Connections are the router's own count (KiCad's differs a little).
+# boards and options. Expansions include the coarse corridor searches.
 BASELINES = {
-    "ecc83-pp": {"routed": 20, "expansions": 52290, "seconds": 0.1},                # (20)
-    "complex_hierarchy": {"routed": 112, "expansions": 1184384, "seconds": 1.6},    # (112)
-    "pic_programmer": {"routed": 125, "expansions": 5690577, "seconds": 5.6},       # (125)
-    "StickHub": {"routed": 231, "expansions": 6894314, "seconds": 10.6},            # (233)
-    "interf_u": {"routed": 193, "expansions": 55527271, "seconds": 34.6},           # (200)
+    "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 52290, "seconds": 0.1},                 # (20)
+    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1234017, "seconds": 1.9},    # (112)
+    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5975912, "seconds": 5.9},       # (125)
+    "StickHub": {"routed": 231, "kicad": 224, "expansions": 6894314, "seconds": 9.7},             # (233; KiCad 226)
+    "interf_u": {"routed": 193, "kicad": 193, "expansions": 56171972, "seconds": 34.4},           # (200)
 }
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)
 WALL_FACTOR = 1.5            # fail above baseline * this + WALL_SLACK_S
@@ -49,6 +53,8 @@ def check(results, baselines=None):
         if "error" in r:
             failures.append("%s: %s" % (board, r["error"]))
             continue
+        if r.get("timed_out"):
+            failures.append("%s: the router hit the harness's time cap (%.0f s)" % (board, r.get("route_seconds", 0)))
         if r.get("new_violations"):
             failures.append("%s: %d new DRC violations: %s" % (board, len(r["new_violations"]), r["new_violations"][:3]))
         rr = r.get("router", {})
@@ -60,6 +66,10 @@ def check(results, baselines=None):
         routed = rr.get("connections_routed")
         if routed is None or routed < base["routed"]:
             failures.append("%s: routed %s, floor is %d" % (board, routed, base["routed"]))
+        if base.get("kicad"):
+            kicad = r.get("score", {}).get("routed")
+            if kicad is None or kicad < base["kicad"]:
+                failures.append("%s: KiCad counts %s routed, floor is %d" % (board, kicad, base["kicad"]))
         if base.get("expansions"):
             exp = rr.get("expansions")
             ceiling = base["expansions"] * (1 + EXPANSIONS_ALLOWANCE)
@@ -70,7 +80,7 @@ def check(results, baselines=None):
                                 % (board, exp, 100.0 * (exp / base["expansions"] - 1), base["expansions"],
                                    100 * EXPANSIONS_ALLOWANCE))
         if base.get("seconds"):
-            secs = rr.get("seconds", r.get("route_seconds"))
+            secs = r.get("route_seconds", rr.get("seconds"))
             limit = base["seconds"] * WALL_FACTOR + WALL_SLACK_S
             if secs is not None and secs > limit:
                 failures.append("%s: %.1f s, over the wall-time guard of %.1f s (baseline %.1f s)"
@@ -90,10 +100,12 @@ def suggestions(results, baselines=None):
         base = baselines.get(board)
         if base is None or "error" in r or "expansions" not in rr:
             continue
-        if rr.get("connections_routed", 0) > base["routed"] or rr["expansions"] != base.get("expansions"):
-            out.append('    "%s": {"routed": %d, "expansions": %d, "seconds": %.1f},'
-                       % (board, max(base["routed"], rr.get("connections_routed", 0)), rr["expansions"],
-                          max(0.1, rr.get("seconds", 0.0))))
+        kicad = r.get("score", {}).get("routed", 0)
+        if (rr.get("connections_routed", 0) > base["routed"] or kicad > base.get("kicad", 0)
+                or rr["expansions"] != base.get("expansions")):
+            out.append('    "%s": {"routed": %d, "kicad": %d, "expansions": %d, "seconds": %.1f},'
+                       % (board, max(base["routed"], rr.get("connections_routed", 0)), max(base.get("kicad", 0), kicad),
+                          rr["expansions"], max(0.1, r.get("route_seconds", rr.get("seconds", 0.0)))))
     return out
 
 

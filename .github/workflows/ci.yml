@@ -92,9 +92,10 @@ jobs:
       - name: Check for regressions
         run: python3 tools/ci_regression.py bench.json
       - name: Check determinism
-        # The same DSNs, routed twice with all threads and once with one: identical sessions and work.
+        # The same DSNs and project rules, routed twice with all threads and once with one:
+        # identical sessions and work.
         if: always()
-        run: python3 tools/determinism.py --router build/hyperroute --timeout 600 --json determinism.json bench-out/*.dsn
+        run: python3 tools/determinism.py --router build/hyperroute --project-rules --timeout 600 --json determinism.json bench-out/*.dsn
       - name: Keep the results
         if: always()
         uses: actions/upload-artifact@v4
