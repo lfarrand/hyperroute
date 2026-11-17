@@ -348,7 +348,7 @@ class Table(unittest.TestCase):
                 self.assertEqual(len(rows), 9)
                 self.assertEqual([r["label"] for r in rows[:3]], ["hyperroute", "fr", "ar"])
                 self.assertEqual(rows[3]["error"], "timeout")
-                self.assertEqual(rows[3]["label"], "kicad-router")
+                self.assertEqual(rows[3]["label"], "hyperroute")
                 self.assertEqual(rows[3]["route_seconds"], 960)
                 self.assertIn("boom", rows[6]["error"])
                 self.assertIn("| hyperroute | 1/3 | 8/10 (80.0%)", open(md, encoding="utf-8").read())
