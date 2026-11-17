@@ -753,7 +753,8 @@ private:
     bool exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b, double width = -1) const {
         const NetPlan& p = plans_[net];
         const double w = width > 0 ? width : p.w;
-        double reach = std::max({p.c, opt_.edge_clearance_um, c_def_}) + w / 2 + 2 * g_;
+        // Query far enough for the largest clearance any obstacle may demand.
+        double reach = std::max({p.c, opt_.edge_clearance_um, c_def_, max_item_clearance_}) + w / 2 + 2 * g_;
         bool ok = true;
         Box qq;
         qq.add(a);

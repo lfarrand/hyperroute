@@ -837,3 +837,23 @@ TEST_CASE("router: a wider class passes between 0.1-inch pins where it exactly f
     for (const auto& w : r.nets[0].wires) CHECK(w.width == Catch::Approx(500));
     CHECK(verify_routes(b, r, opts()).empty());
 }
+
+TEST_CASE("router: exact checks see obstacles with a large clearance", "[router]") {
+    // PWR is a wider class, so near obstacles its moves are checked exactly. The HV pad's net
+    // demands 1.5 mm, more than the exact check's query used to reach: it has to be seen.
+    BoardSpec s;
+    s.width = 400;
+    s.clearance = 254;
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "X", 10000, 6600},
+               {"TP1", "C", 3000, 1200}, {"TP1", "D", 6000, 1200}};
+    s.nets = {{"PWR", {"A-1", "B-1"}}, {"SIG", {"C-1", "D-1"}}, {"HV", {"X-1"}}};
+    s.classes =
+        "    (class power PWR (rule (width 500) (clearance 254)))\n"
+        "    (class hv HV (rule (width 400) (clearance 1500)))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r = route_board(b, opts());
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    CHECK(r.nets_dropped_by_verifier == 0);
+    CHECK(r.nets[0].complete());
+    CHECK(verify_routes(b, r, opts()).empty());
+}
