@@ -14,7 +14,7 @@ jobs:
         # warnings are errors on GCC/Clang; MSVC /W4 is advisory until it has been cleaned
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=${{ matrix.os == 'windows-latest' && 'OFF' || 'ON' }}
       - name: Build
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --config Release --parallel 4
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
   coverage:
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: pip install gcovr
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DKR_COVERAGE=ON
-      - run: cmake --build build --parallel
+      - run: cmake --build build --parallel 4
       - run: ctest --test-dir build --output-on-failure
       - run: gcovr -r . --filter src --filter include build --fail-under-line 90
   sanitizers:
@@ -49,7 +49,7 @@ jobs:
           -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
           "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}" "-DCMAKE_EXE_LINKER_FLAGS=${{ matrix.flags }}"
       - name: Build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel 4
       - name: Test
         env:
           TSAN_OPTIONS: halt_on_error=1
@@ -72,7 +72,7 @@ jobs:
       - name: Build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
-          cmake --build build --parallel
+          cmake --build build --parallel 4
       - name: Route the demos
         run: |
           D=/usr/share/kicad/demos
