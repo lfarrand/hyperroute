@@ -33,6 +33,19 @@ double net_clearance(const Board& b, int net, const RouterOptions& opt);
 // it inside net_clearance(); apply this exactly once at each public entry point.
 RouterOptions with_margin(const RouterOptions& opt);
 
+// Margin actually kept between routed copper of different nets: routed_margin_um, but at
+// least twice the session's resolution unit (write_ses rounds every coordinate and width to
+// it: KiCad's "um 10" is 0.1 um, but "mil 10" is 2.54 um), and at most clearance_margin_um.
+double routed_margin(const Board& b, const RouterOptions& opt);
+
+// How much less margin routed copper keeps from other routed copper than from everything
+// else: clearance_margin_um - routed_margin(), never negative.
+double static_extra_margin(const Board& b, const RouterOptions& opt);
+
+// Clearance between this net's routed copper and another net's routed copper (with the
+// smaller routed margin); net_clearance() applies to everything else.
+double routed_clearance(const Board& b, int net, const RouterOptions& opt);
+
 std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt);
 
 // Straighten routed wires in place (see smooth.cpp); returns the number of wires changed.

@@ -11,6 +11,21 @@ double net_clearance(const Board& b, int net, const RouterOptions& opt) {
     return std::max(c, opt.min_clearance_um) + opt.clearance_margin_um;
 }
 
+double routed_margin(const Board& b, const RouterOptions& opt) {
+    const double upu = b.units_per_um();
+    const double unit_um = upu > 0 ? 1.0 / upu : 0.0;
+    const double m = std::max(std::max(0.0, opt.routed_margin_um), 2.0 * unit_um);
+    return std::min(m, std::max(0.0, opt.clearance_margin_um));
+}
+
+double static_extra_margin(const Board& b, const RouterOptions& opt) {
+    return std::max(0.0, opt.clearance_margin_um - routed_margin(b, opt));
+}
+
+double routed_clearance(const Board& b, int net, const RouterOptions& opt) {
+    return net_clearance(b, net, opt) - static_extra_margin(b, opt);
+}
+
 RouterOptions with_margin(const RouterOptions& opt) {
     RouterOptions o = opt;
     o.edge_clearance_um += opt.clearance_margin_um;

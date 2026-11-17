@@ -18,8 +18,8 @@ FLOORS = {
     "ecc83-pp": 20,            # (20)
     "complex_hierarchy": 112,  # (112)
     "pic_programmer": 125,     # (125)
-    "StickHub": 205,           # (233)
-    "interf_u": 180,           # (200)
+    "StickHub": 225,           # (233; 231 at PR #7)
+    "interf_u": 188,           # (200; 193 at PR #7)
 }
 
 

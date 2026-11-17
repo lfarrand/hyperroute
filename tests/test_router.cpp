@@ -859,3 +859,376 @@ TEST_CASE("router: exact checks see obstacles with a large clearance", "[router]
     CHECK(r.nets[0].complete());
     CHECK(verify_routes(b, r, opts()).empty());
 }
+
+namespace {
+const UnroutedExplain* find_explain(const NetRoute& n, const std::string& kind) {
+    for (const auto& e : n.explain)
+        if (e.kind == kind) return &e;
+    return nullptr;
+}
+}  // namespace
+
+TEST_CASE("router: explain-unrouted names the net in the way", "[router][explain]") {
+    // One layer, no vias: two crossing nets, so exactly one routes and the other is blocked by it.
+    BoardSpec s;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"TP1", "A1", 3000, 3000}, {"TP1", "A2", 17000, 7000}, {"TP1", "B1", 3000, 7000}, {"TP1", "B2", 17000, 3000}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}};
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 20010 -10 20010 2000 -10 2000))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 8000 20010 8000 20010 10010 -10 10010))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.max_iterations = 4;
+    RouteResult plain = route_board(b, o);
+    o.explain_unrouted = true;
+    RouteResult r = route_board(b, o);
+    REQUIRE(r.connections_routed == 1);
+    // Diagnostics never change the routing.
+    CHECK(r.connections_routed == plain.connections_routed);
+    for (std::size_t i = 0; i < r.nets.size(); ++i) {
+        CHECK(r.nets[i].wires.size() == plain.nets[i].wires.size());
+        CHECK(r.nets[i].issues == plain.nets[i].issues);
+        CHECK(plain.nets[i].explain.empty());
+    }
+    const int lost = r.nets[0].complete() ? 1 : 0;
+    const int won = 1 - lost;
+    const NetRoute& n = r.nets[static_cast<std::size_t>(lost)];
+    REQUIRE(n.explain.size() == 1);
+    const UnroutedExplain& e = n.explain[0];
+    CHECK(e.kind == "blocked by other nets");
+    CHECK((e.pad == "A2-1" || e.pad == "A1-1" || e.pad == "B1-1" || e.pad == "B2-1"));
+    CHECK(e.stage == n.issues[0].substr(0, e.stage.size()));
+    CHECK(e.conflict_cells > 0);
+    CHECK(e.path_mm > 10);
+    CHECK(e.path_vias == 0);
+    REQUIRE(e.blockers.size() == 1);
+    CHECK(e.blockers[0].net == b.nets[static_cast<std::size_t>(won)].name);
+    CHECK(e.blockers[0].cells > 0);
+    CHECK(r.nets[static_cast<std::size_t>(won)].explain.empty());  // complete nets have none
+    CHECK(verify_routes(b, r, o).empty());
+}
+
+TEST_CASE("router: explain-unrouted tells static walls and missing terminals apart", "[router][explain]") {
+    BoardSpec s;
+    s.layers = 1;
+    s.with_via = false;
+    // P1 sits inside a closed keepout ring; P2 is outside the outline; Q1-Q2 route freely.
+    s.comps = {{"TP1", "P1", 10000, 5000}, {"TP1", "P2", 3000, 5000}, {"TP1", "P3", 30000, 5000},
+               {"TP1", "Q1", 3000, 8500}, {"TP1", "Q2", 17000, 8500}};
+    s.nets = {{"P", {"P2-1", "P1-1", "P3-1"}}, {"Q", {"Q1-1", "Q2-1"}}};
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  7500 2500 12500 2500 12500 3000 7500 3000))\n"
+        "    (keepout \"\" (polygon F.Cu 0  7500 7000 12500 7000 12500 7500 7500 7500))\n"
+        "    (keepout \"\" (polygon F.Cu 0  7500 2500 8000 2500 8000 7500 7500 7500))\n"
+        "    (keepout \"\" (polygon F.Cu 0  12000 2500 12500 2500 12500 7500 12000 7500))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.explain_unrouted = true;
+    RouteResult r = route_board(b, o);
+    CHECK(r.nets[1].complete());
+    const NetRoute& p = r.nets[0];
+    REQUIRE(p.explain.size() == 2);
+    const UnroutedExplain* wall = find_explain(p, "static");
+    const UnroutedExplain* none = find_explain(p, "no terminal");
+    REQUIRE(wall);
+    REQUIRE(none);
+    CHECK(wall->pad == "P1-1");
+    CHECK(wall->blockers.empty());
+    CHECK(wall->stage.find("boxed in") != std::string::npos);
+    CHECK(wall->where.x == Catch::Approx(10000));
+    CHECK(none->pad == "P3-1");
+    CHECK(none->stage.find("outside the board outline") != std::string::npos);
+    CHECK(verify_routes(b, r, o).empty());
+}
+
+TEST_CASE("router: explain-unrouted on plane fan-out pads", "[router][explain]") {
+    BoardSpec s;
+    s.comps = {{"SMD1", "U1", 10000, 5000}, {"SMD1", "U2", 4000, 5000}};
+    s.nets = {{"GND", {"U1-1", "U2-1"}}};
+    // A pour on B.Cu with a window around both pads: no legal via site within reach.
+    s.extra_structure =
+        "    (plane GND (polygon B.Cu 0  0 0 20000 0 20000 10000 0 10000)"
+        " (window (polygon B.Cu 0  1000 1000 19000 1000 19000 9000 1000 9000)))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.skip_nets = {"GND"};
+    o.plane_fanout_um = 1500;
+    o.explain_unrouted = true;
+    RouteResult r = route_board(b, o);
+    REQUIRE(r.nets[0].connections > r.nets[0].connections_routed);
+    REQUIRE(!r.nets[0].explain.empty());
+    for (const auto& e : r.nets[0].explain) CHECK(e.kind == "plane fan-out");
+}
+
+TEST_CASE("router: rip-up repair only ever adds connections and stays clean", "[router][repair]") {
+    // Dense random boards with little negotiation leave incomplete nets behind; with repair
+    // on, each board routes at least as much as without, some strictly more, all clean.
+    int better = 0, repaired = 0;
+    for (int seed = 0; seed < 24; ++seed) {
+        std::mt19937 rng(static_cast<unsigned>(seed + 100));
+        BoardSpec s;
+        s.w = 14000;
+        s.h = 10000;
+        s.layers = 1 + seed % 2;
+        int nnets = 6 + static_cast<int>(rng() % 5), k = 0;
+        for (int n = 0; n < nnets; ++n) {
+            int np = 2 + static_cast<int>(rng() % 3);
+            krtest::NetDef nd{"N" + std::to_string(n), {}};
+            for (int p = 0; p < np; ++p) {
+                std::string ref = "P" + std::to_string(k++);
+                double x = 1500 + static_cast<double>(rng() % 22) * 500, y = 1500 + static_cast<double>(rng() % 14) * 500;
+                s.comps.push_back({"SMD1", ref, x, y});
+                nd.pins.push_back(ref + "-1");
+            }
+            s.nets.push_back(nd);
+        }
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        o.max_iterations = 2;
+        o.repair_rounds = 0;
+        RouteResult off = route_board(b, o);
+        o.repair_rounds = 3;
+        RouteResult on = route_board(b, o);
+        INFO("seed " << seed);
+        CHECK(on.connections_routed >= off.connections_routed);
+        CHECK(verify_routes(b, on, opts()).empty());
+        CHECK(on.nets_dropped_by_verifier == 0);
+        better += on.connections_routed > off.connections_routed ? 1 : 0;
+        repaired += has_note(on, "ripping up and rerouting") ? 1 : 0;
+        CHECK(has_note(off, "ripping up and rerouting") == false);
+    }
+    CHECK(repaired > 0);
+    CHECK(better > 0);
+}
+
+TEST_CASE("router: repair is deterministic and independent of the thread count", "[router][repair]") {
+    std::mt19937 rng(7);
+    BoardSpec s;
+    s.w = 14000;
+    s.h = 10000;
+    s.layers = 2;
+    int k = 0;
+    for (int n = 0; n < 10; ++n) {
+        krtest::NetDef nd{"N" + std::to_string(n), {}};
+        for (int p = 0; p < 3; ++p) {
+            std::string ref = "P" + std::to_string(k++);
+            s.comps.push_back({"SMD1", ref, 1500 + static_cast<double>(rng() % 22) * 500, 1500 + static_cast<double>(rng() % 14) * 500});
+            nd.pins.push_back(ref + "-1");
+        }
+        s.nets.push_back(nd);
+    }
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.max_iterations = 2;
+    o.threads = 1;
+    RouteResult a = route_board(b, o);
+    o.threads = 4;
+    RouteResult c = route_board(b, o);
+    REQUIRE(a.nets.size() == c.nets.size());
+    CHECK(a.connections_routed == c.connections_routed);
+    for (std::size_t i = 0; i < a.nets.size(); ++i) {
+        REQUIRE(a.nets[i].wires.size() == c.nets[i].wires.size());
+        for (std::size_t w = 0; w < a.nets[i].wires.size(); ++w) CHECK(a.nets[i].wires[w].pts.size() == c.nets[i].wires[w].pts.size());
+        CHECK(a.nets[i].vias.size() == c.nets[i].vias.size());
+    }
+}
+
+TEST_CASE("routed copper keeps the routed margin from routed copper, the full margin from pads", "[verify][margin]") {
+    BoardSpec s = two_resistors();
+    s.nets = {{"A", {"R1-2", "R2-1"}}, {"B", {"R1-1", "R2-2"}}};
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();  // clearance 200, margin 10, routed margin 1
+    REQUIRE(o.clearance_margin_um == 10);
+    REQUIRE(o.routed_margin_um == 1);
+    // Two parallel 250 um tracks of different nets, centre lines 250 + 200 + gap apart.
+    auto tracks = [&](double gap) {
+        RouteResult r;
+        r.nets.resize(b.nets.size());
+        r.nets[0].wires.push_back({0, 250, {{9000, 1000}, {11000, 1000}}});
+        r.nets[1].wires.push_back({0, 250, {{9000, 1000 + 450 + gap}, {11000, 1000 + 450 + gap}}});
+        return verify_routes(b, r, o).empty();
+    };
+    CHECK(tracks(1.5));        // 201.5 um: beyond the routed margin
+    CHECK_FALSE(tracks(0.5));  // 200.5 um: inside it
+    // A via against a track: the same routed rule (via 600 um diameter at the default padstack).
+    {
+        RouteResult r;
+        r.nets.resize(b.nets.size());
+        r.nets[0].wires.push_back({0, 250, {{9000, 1000}, {11000, 1000}}});
+        r.nets[1].vias.push_back({0, {10000, 1000 + 125 + 200 + 300 + 1.5}});
+        CHECK(verify_routes(b, r, o).empty());
+        r.nets[1].vias[0].pos.y -= 1.0;
+        CHECK_FALSE(verify_routes(b, r, o).empty());
+    }
+    // A track against a pad still needs the full 10 um (pad R1-2: r = 800 at x = 7540).
+    auto pad = [&](double gap) {
+        RouteResult r;
+        r.nets.resize(b.nets.size());
+        double x = 7540 + 800 + 200 + 125 + gap;
+        r.nets[1].wires.push_back({0, 250, {{x, 3000}, {x, 7000}}});
+        return verify_routes(b, r, o).empty();
+    };
+    CHECK_FALSE(pad(5));
+    CHECK(pad(10.5));
+    // routed_margin_um above clearance_margin_um is capped at it: the full margin everywhere.
+    o.routed_margin_um = 50;
+    CHECK_FALSE(tracks(5));
+    CHECK(tracks(10.5));
+    // A negative routed margin counts as 0.
+    o.routed_margin_um = -3;
+    CHECK(tracks(0.5));
+}
+
+TEST_CASE("the router honours both margins on dense boards", "[router][margin]") {
+    // Routed with the defaults, the result must pass the verifier at those defaults (which
+    // checks routed-to-routed at the routed margin and everything else at the full margin),
+    // and the routed copper must clear pads by the full margin even though tracks pack closer.
+    for (int seed = 0; seed < 6; ++seed) {
+        std::mt19937 rng(static_cast<unsigned>(seed + 300));
+        BoardSpec s;
+        s.w = 14000;
+        s.h = 10000;
+        s.layers = 2;
+        int k = 0;
+        for (int n = 0; n < 8; ++n) {
+            krtest::NetDef nd{"N" + std::to_string(n), {}};
+            for (int p = 0; p < 3; ++p) {
+                std::string ref = "P" + std::to_string(k++);
+                s.comps.push_back({"SMD1", ref, 1500 + static_cast<double>(rng() % 22) * 500, 1500 + static_cast<double>(rng() % 14) * 500});
+                nd.pins.push_back(ref + "-1");
+            }
+            s.nets.push_back(nd);
+        }
+        s.extra_structure = "    (keepout \"\" (rect F.Cu 6000 4000 8000 6000))\n";
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        RouteResult r = route_board(b, o);
+        INFO("seed " << seed);
+        CHECK(verify_routes(b, r, o).empty());
+        CHECK(r.nets_dropped_by_verifier == 0);
+        // With the routed margin as large as the full one, the result is still clean.
+        RouterOptions full = o;
+        full.routed_margin_um = full.clearance_margin_um;
+        RouteResult rf = route_board(b, full);
+        CHECK(verify_routes(b, rf, full).empty());
+        CHECK(rf.nets_dropped_by_verifier == 0);
+    }
+}
+
+TEST_CASE("router: explain-unrouted judges neck-down paths at the narrow width", "[router][explain]") {
+    // One layer, no vias: a wide power net that necks down at a fine-pitch part has to cross a
+    // signal net; whichever loses is blocked by the other, and the diagnosis measures the
+    // power net's path at the width the search used near the part.
+    BoardSpec s;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 200;
+    s.clearance = 150;
+    s.extra_library =
+        "    (image FP3 (pin Fine[T]Pad 1 -500 0) (pin Fine[T]Pad 2 0 0) (pin Fine[T]Pad 3 500 0))\n"
+        "    (padstack Fine[T]Pad (shape (rect F.Cu -150 -500 150 500)) (attach off))\n";
+    s.comps = {{"FP3", "U1", 6000, 5000}, {"TP1", "J1", 14000, 5000}, {"TP1", "X1", 10000, 2500}, {"TP1", "X2", 10000, 7500}};
+    s.nets = {{"PWR", {"U1-2", "J1-1"}}, {"X", {"X1-1", "X2-1"}}};
+    s.classes = "    (class power PWR (rule (width 600) (clearance 200)))\n";
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 20010 -10 20010 2000 -10 2000))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 8000 20010 8000 20010 10010 -10 10010))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 5000 -10 5000 10010 -10 10010))\n"
+        "    (keepout \"\" (polygon F.Cu 0  15000 -10 20010 -10 20010 10010 15000 10010))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.edge_clearance_um = 100;
+    o.explain_unrouted = true;
+    RouteResult r = route_board(b, o);
+    REQUIRE(r.connections_routed == 1);
+    const std::size_t lost = r.nets[0].complete() ? 1 : 0;
+    REQUIRE(r.nets[lost].explain.size() == 1);
+    const UnroutedExplain& e = r.nets[lost].explain[0];
+    CHECK(e.kind == "blocked by other nets");
+    REQUIRE(e.blockers.size() == 1);
+    CHECK(e.blockers[0].net == b.nets[1 - lost].name);
+    CHECK(e.blockers[0].cells == e.conflict_cells);  // the only net in the way covers every conflict
+    CHECK(verify_routes(b, r, o).empty());
+}
+
+TEST_CASE("router: explain-unrouted skips its searches once out of time", "[router][explain]") {
+    BoardSpec s;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"TP1", "A1", 3000, 3000}, {"TP1", "A2", 17000, 7000}, {"TP1", "B1", 3000, 7000}, {"TP1", "B2", 17000, 3000}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}};
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.explain_unrouted = true;
+    bool stop = false;
+    o.cancel = [&] { return stop; };
+    o.progress = [&](const Progress& p) {
+        if (p.phase == "negotiate") stop = true;  // cancel after the first pass
+    };
+    RouteResult r = route_board(b, o);
+    for (const auto& n : r.nets)
+        for (const auto& e : n.explain) CHECK((e.kind == "not checked (time limit)" || e.kind == "no terminal"));
+    CHECK(verify_routes(b, r, o).empty());
+}
+
+TEST_CASE("the routed margin covers the session's coordinate rounding", "[verify][margin]") {
+    // A DSN in mil 10 is written back in 2.54 um steps: 1 um between tracks could round away,
+    // so the margin kept is twice the unit, 5.08 um (still capped at the full margin).
+    BoardSpec s = two_resistors();
+    s.nets = {{"A", {"R1-2", "R2-1"}}, {"B", {"R1-1", "R2-2"}}};
+    std::string dsn = make_dsn(s);
+    const std::string um = "(resolution um 10)";
+    dsn.replace(dsn.find(um), um.size(), "(resolution mil 10)");
+    Board b = read_dsn(dsn);
+    RouterOptions o = opts();
+    auto tracks = [&](double gap) {
+        RouteResult r;
+        r.nets.resize(b.nets.size());
+        r.nets[0].wires.push_back({0, 250, {{9000, 1000}, {11000, 1000}}});
+        r.nets[1].wires.push_back({0, 250, {{9000, 1000 + 450 + gap}, {11000, 1000 + 450 + gap}}});
+        return verify_routes(b, r, o).empty();
+    };
+    CHECK_FALSE(tracks(1.5));
+    CHECK_FALSE(tracks(5.0));
+    CHECK(tracks(5.2));
+    o.clearance_margin_um = 3;  // capped at the full margin
+    CHECK(tracks(3.1));
+}
+
+TEST_CASE("router: explain-unrouted attributes a vertex to every net its disk touches", "[router][explain]") {
+    // One layer: a wide net W must cross a channel walled by two thin nets A and B. Its wide
+    // conflict disk spans several cells per vertex; a net blocks a vertex when removing it
+    // lowers the count of any of those cells, not only the maximum, so every conflicting
+    // vertex is attributed to at least one net and both walls are named.
+    BoardSpec s;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"SMD1", "A1", 9500, 2600}, {"SMD1", "A2", 9500, 7400}, {"SMD1", "B1", 10500, 2600},
+               {"SMD1", "B2", 10500, 7400}, {"TP1", "W1", 3000, 5000}, {"TP1", "W2", 17000, 5000}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}, {"W", {"W1-1", "W2-1"}}};
+    s.classes = "    (class wide W (rule (width 1000) (clearance 300)))\n";
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 20010 -10 20010 2000 -10 2000))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 8000 20010 8000 20010 10010 -10 10010))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.explain_unrouted = true;
+    RouteResult r = route_board(b, o);
+    const int w = b.net_index("W");
+    REQUIRE(r.nets[b.net_index("A")].complete());
+    REQUIRE(r.nets[b.net_index("B")].complete());
+    REQUIRE_FALSE(r.nets[w].complete());
+    REQUIRE(r.nets[w].explain.size() == 1);
+    const UnroutedExplain& e = r.nets[w].explain[0];
+    CHECK(e.kind == "blocked by other nets");
+    REQUIRE(e.blockers.size() == 2);
+    int sum = 0;
+    for (const auto& bl : e.blockers) {
+        CHECK((bl.net == "A" || bl.net == "B"));
+        sum += bl.cells;
+    }
+    CHECK(sum >= e.conflict_cells);  // no conflicting vertex goes unattributed
+    CHECK(verify_routes(b, r, o).empty());
+}

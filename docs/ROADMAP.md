@@ -36,6 +36,24 @@
    and benchmark each routing change against the latest of the others
    (`tools/other_routers.py update` + `bench.py --others` + `tools/bench_history.py record`).
 
+## Next: close the gaps to the other routers (planned 2026-11-17)
+1. ~~Failure diagnostics~~ (done: `--explain-unrouted` names, per unrouted pad, the nets on its
+   least-conflicting path, the congestion there and the stage that lost it). Used on interf_u,
+   it found two things: a legal 84 mm detour the no-sharing second chance couldn't see (now a
+   penalised whole-board pass), and our 10 µm margin between our own tracks, which Freerouting's
+   clean route undercuts 142 times (now `--routed-margin-um`, 1 µm). Rip-up repair moves the nets
+   in the way. interf_u 188 → 193 and StickHub 215 → 224 (of 226), still DRC-clean; video
+   1351 → 1343 and coldfire 2x slower are the costs.
+   **Not reached:** interf_u 200/200. The 7 left are on the PGA (U9) and the bus connector;
+   each needs 2-7 nets moved at once, and deeper repair (depth 3, 6 blockers) found nothing.
+   That points at negotiation quality around the PGA rather than the endgame.
+2. Benchmark regression gate in CI: a fast subset on every PR, failing on fewer routed
+   connections, any new DRC violation, or wall time over a tolerance; deterministic output.
+3. Escape planner for fine-pitch parts (coldfire's LQFP-100; also a candidate for the U9 PGA).
+4. Endgame and repair in parallel, nets batched by congestion: video under 300 s.
+5. video to full completion. 6. Post-route via minimisation. 7. Own boards and rule fidelity.
+8. Incremental routing and the plugin in the GUI. 9. GPU spike with a go/no-go. 10. v0.2.
+
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and
   clearance, plus `smd_smd` pad-to-pad clearances, which the reader already handles), so
