@@ -313,3 +313,21 @@ TEST_CASE("cli: escape planner switch", "[cli][escape]") {
     CHECK(cli({"--input", dsn, "--output", out, "--escape-planner", "--no-escape-planner"}).code == 0);
     CHECK_THAT(cli({"--help"}).out, ContainsSubstring("--escape-planner"));
 }
+
+TEST_CASE("cli: negotiation tuning options", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    std::string out = d.at("board.ses");
+    CHECK(cli({"--input", dsn, "--output", out, "--pres-growth", "1.3", "--hist-increment", "0.25", "--astar-weight", "1.2"}).code == 0);
+    for (const auto& bad : std::vector<std::vector<std::string>>{
+             {"--pres-growth", "0.9"}, {"--pres-growth", "x"}, {"--hist-increment", "-1"}, {"--astar-weight", "0.4"},
+             {"--astar-weight", "11"}}) {
+        std::vector<std::string> args{"--input", dsn, "--output", out};
+        args.insert(args.end(), bad.begin(), bad.end());
+        CHECK(cli(args).code == 64);
+    }
+    const std::string help = cli({"--help"}).out;
+    CHECK_THAT(help, ContainsSubstring("--pres-growth"));
+    CHECK_THAT(help, ContainsSubstring("--hist-increment"));
+    CHECK_THAT(help, ContainsSubstring("--astar-weight"));
+}

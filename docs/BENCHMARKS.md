@@ -76,11 +76,14 @@ broken builds each turned it red on their own measure.
 KiCad's count and DRC on the routed boards (KiCad 10.0.8, 2-core VM). Only coldfire and video
 have parts it plans; on the other demos the output is unchanged.
 
-| board | off | `--escape-planner` | escapes used | vias |
-|---|---|---|---|---|
-| coldfire | 514/534, 0 new DRC | 520/534, 0 new DRC | 144 of 176 planned (183 fine-pitch pins) | 273 → 368 |
-| video | 1343/1458, 0 new DRC | 1361/1458, 0 new DRC | 449 of 572 planned (695 fine-pitch pins) | 705 → 1046 |
-| StickHub | 224/226 | 224/226 (the QFN gets too few escapes: planner skips it) | 0 | unchanged |
+| board | off | `--escape-planner` | escapes used | vias | router time (s), alone on the VM |
+|---|---|---|---|---|---|
+| coldfire | 514/534, 0 new DRC | 520/534, 0 new DRC | 144 of 176 planned (183 fine-pitch pins) | 273 → 368 | 299.9 → 233.5 |
+| video | 1343/1458, 0 new DRC | 1361/1458, 0 new DRC | 449 of 572 planned (695 fine-pitch pins) | 705 → 1046 | 913.4 → 2186.4 |
+| StickHub | 224/226 | 224/226 (the QFN gets too few escapes: planner skips it) | 0 | unchanged | unchanged |
+
+On video the escapes cost 2.4x the time for 18 more connections; on coldfire they save time.
+Both, and the extra vias, are why it is opt-in.
 
 Early variants measured on coldfire, by the router's count (523/542 off): escapes on every
 other pin, inward only, 520 (worse than off); alternating

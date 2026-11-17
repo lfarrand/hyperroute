@@ -57,7 +57,8 @@
    inward, most constrained pins first), kept only where a connection uses it. KiCad's count,
    0 new DRC: coldfire 514 → 520/534, video 1343 → 1361/1458; StickHub, interf_u and the rest
    unchanged (StickHub's QFN takes too few escapes to be planned). The cost is vias (coldfire
-   273 → 368, video 705 → 1046), so it is off by default.
+   273 → 368, video 705 → 1046) and, on video, time (913 → 2186 s; coldfire gets faster,
+   300 → 234 s), so it is off by default.
    **Not reached:** coldfire 534/534. The pins left are ones whose escape exists but whose way
    out on the inner layers is taken: at 0.5 mm pitch a 0.6 mm via every other pin leaves no
    room for a track between vias. Smaller vias (where the fab allows) or negotiation that knows
