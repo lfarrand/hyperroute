@@ -8,8 +8,9 @@
 
 ## Next: quality
 1. ~~Neck-down at pads~~ (done: `--neckdown-um`).
-2. ~~Planes and pours~~ (first step done: `--skip-net`, and `--keep-pours` in the harness).
-   Next: drop a via or a short stub to the pour for pads it doesn't reach.
+2. ~~Planes and pours~~ (done: `--skip-net`, `--keep-pours` in the harness, and plane fan-out
+   for pads off the pour layer). Next: keep room for thermal spokes around pour-net pads on
+   the pour layer, and route pads that tracks cut off from the pour.
 3. ~~Per-connection rip-up instead of whole nets in the endgame~~ (done).
 4. ~~Wire keepouts that still allow vias~~ (done, and the harness now writes track-only and
    via-only rule areas as `wire_keepout`/`via_keepout` instead of KiCad's full `keepout`).

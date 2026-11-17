@@ -627,3 +627,47 @@ TEST_CASE("router: endgame fallbacks on dense random boards stay clean", "[route
     CHECK(trimmed);
     CHECK(removed);
 }
+
+TEST_CASE("router: skipped pour nets get a via into their plane", "[router]") {
+    // GND pours over B.Cu; its SMD pads on F.Cu need a stub and via, its THT pad doesn't.
+    // A window in the pour next to U1 forces that via further away.
+    BoardSpec s;
+    s.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "U2", 12000, 3000}, {"TP1", "J1", 15000, 7000},
+               {"SMD1", "S1", 9000, 5000}, {"SMD1", "S2", 9000, 8000}};
+    s.nets = {{"GND", {"U1-1", "U2-1", "J1-1"}}, {"SIG", {"S1-1", "S2-1"}}};
+    s.extra_structure =
+        "    (plane GND (polygon B.Cu 0  100 100  19900 100  19900 9900  100 9900)"
+        " (window (polygon B.Cu 0  3500 3500  6500 3500  6500 6500  3500 6500)))\n";
+    Board b = read_dsn(make_dsn(s));
+    const int gnd = b.net_index("GND");
+    RouterOptions o = opts();
+    o.skip_nets = {"GND"};
+    RouteResult r = route_board(b, o);
+    CHECK(r.nets[gnd].connections == 2);
+    CHECK(r.nets[gnd].connections_routed == 2);
+    REQUIRE(r.nets[gnd].vias.size() == 2);
+    for (const auto& v : r.nets[gnd].vias) {
+        CHECK(point_in_polygon(v.pos, b.planes[0].outline));
+        CHECK_FALSE(point_in_polygon(v.pos, b.planes[0].windows[0]));
+        // far enough inside the window's edge for the pour to reach the via
+        double d = 1e300;
+        const auto& w = b.planes[0].windows[0];
+        for (std::size_t i = 0; i < w.size(); ++i) d = std::min(d, dist_point_shape(v.pos, Shape::capsule(w[i], w[(i + 1) % w.size()], 0)));
+        CHECK(d >= 300 - 1e-6);
+    }
+    CHECK(r.nets[b.net_index("SIG")].complete());
+    CHECK(verify_routes(b, r, opts()).empty());
+    CHECK(r.nets_skipped == 1);
+
+    o.plane_fanout_um = 0;  // off: the net is just skipped
+    RouteResult off = route_board(b, o);
+    CHECK(off.nets[gnd].wires.empty());
+    CHECK(off.nets[gnd].vias.empty());
+    CHECK(off.nets[gnd].connections == 0);
+
+    o.plane_fanout_um = 3000;
+    o.skip_nets.clear();  // not skipped: routed as a normal tree, planes ignored
+    RouteResult normal = route_board(b, o);
+    CHECK(normal.nets[gnd].connections == 2);
+    CHECK(normal.nets[gnd].complete());
+}

@@ -45,6 +45,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--clearance-margin-um N` | 10 | Safety margin added to every clearance rule. KiCad's DSN export approximates arcs (rounded-rectangle pad corners, for example) with chords that sit inside the true outline, by up to its 5 µm tolerance. |
 | `--neckdown-um N` | 1000 | A wide net that can only reach a pad at the narrowest class width is routed at that width within N µm of the pad (0 = off). |
 | `--skip-net NAME` | | Don't route this net (repeatable), e.g. GND when a copper pour connects it. Its pads still block other nets. |
+| `--plane-fanout-um N` | 3000 | For a skipped net with a copper pour (a DSN `plane`), connect each pad with no copper on a pour layer to the pour with a short stub and a via within N µm, placed far enough inside the pour for the refill to reach it. 0 = off. |
 | `--max-iterations N` | 40 | Negotiation passes. |
 | `--stall-iterations N` | 0 | Stop after N passes without fewer conflicts (0 = never). |
 | `--via-cost N` | auto | Via cost in grid steps. |
@@ -73,8 +74,13 @@ handles them for you (it is also the benchmark harness):
   options.
 - **Copper pours** are removed before routing by default, and their nets are routed as tracks.
   With `--keep-pours` the harness keeps them instead, passes their nets to the router as
-  `--skip-net`, and refills zones before DRC. Pads a pour doesn't reach stay unconnected for
-  now; on pic_programmer that's 2 GND pads.
+  `--skip-net`, and refills zones before DRC. KiCad exports the pours as DSN `plane`s, and
+  the router gives each pad of a skipped pour net that has no copper on a pour layer a short
+  stub and a via into the pour (`--plane-fanout-um`). On StickHub this cuts the unconnected
+  pads from 34 to 31 (+5V: 21 to 13), at the cost of two signal connections. Pads on the pour
+  layer that our tracks cut off from the pour stay unconnected (pic_programmer: 2 GND pads), and
+  through-hole pads can end up with starved thermal reliefs where tracks crowd them
+  (interf_u: 4).
 
 ```bash
 python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/kicad-router

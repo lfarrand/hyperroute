@@ -88,6 +88,11 @@ struct NetPlan {
     std::vector<Offset> neck_disk;
     std::vector<std::vector<int>> terms;  // per net pad: terminal node indices
     double hpwl = 0;
+    // Plane fan-out: a skipped net with a copper pour only gets a short stub and a via into
+    // the pour from each pad that isn't on a pour layer (fanout_pad), not a routed tree.
+    bool fanout = false;
+    std::vector<uint8_t> fanout_pad;  // per net pad
+    int fanout_count = 0;
 };
 
 // A routed connection: grid node path from a new pad to the existing tree.
@@ -277,6 +282,7 @@ private:
             if (p.routable && std::find(opt_.skip_nets.begin(), opt_.skip_nets.end(), n.name) != opt_.skip_nets.end()) {
                 p.routable = false;
                 ++skipped_;
+                plan_fanout(static_cast<int>(i), p);
             }
             p.w = n.width > 0 ? n.width : b_.default_width;
             p.c = detail::net_clearance(b_, static_cast<int>(i), opt_);
@@ -291,6 +297,29 @@ private:
         }
         if (w_def_ > 1e299) w_def_ = b_.default_width;
         if (c_def_ > 1e299) c_def_ = std::max(b_.default_clearance, opt_.min_clearance_um);
+    }
+
+    // A skipped net with planes: pads with no copper on a plane layer of the net need a via
+    // into the pour. Such a net is routed as independent pad-to-plane stubs.
+    void plan_fanout(int net, NetPlan& p) const {
+        const Net& n = b_.nets[net];
+        if (opt_.plane_fanout_um <= 0 || n.via < 0) return;
+        std::vector<int> plane_layers;
+        for (const auto& pl : b_.planes)
+            if (pl.net == net) plane_layers.push_back(pl.layer);
+        if (plane_layers.empty()) return;
+        p.fanout_pad.assign(n.pads.size(), 0);
+        for (std::size_t k = 0; k < n.pads.size(); ++k) {
+            bool on_plane = false;
+            for (const auto& cs : b_.pads[n.pads[k]].copper)
+                if (cs.layer == -1 || std::find(plane_layers.begin(), plane_layers.end(), cs.layer) != plane_layers.end())
+                    on_plane = true;
+            if (!on_plane && !b_.pads[n.pads[k]].copper.empty()) {
+                p.fanout_pad[k] = 1;
+                ++p.fanout_count;
+            }
+        }
+        if (p.fanout_count > 0) p.fanout = p.routable = true;
     }
 
     void choose_grid(RouteResult& res) {
@@ -1084,6 +1113,10 @@ private:
             cx.neck_gen = 1;
         }
         if (p.has_neck) mark_neck_zone(cx, net);
+        if (p.fanout) {
+            route_fanout(cx, net);
+            return;
+        }
 
         // Prim order over pad positions.
         const Net& bn = b_.nets[net];
@@ -1171,6 +1204,74 @@ private:
                 for (int n : terms[best]) add_target(n);
                 tree_pts.push_back(b_.pads[bn.pads[best]].pos);
             }
+        }
+    }
+
+    // Plane fan-out: connect each pad that needs it to the nearest legal via site inside one
+    // of the net's planes, within plane_fanout_um. The via must sit far enough inside the pour
+    // (by its radius plus the net's clearance) for the refilled pour to reach it.
+    void route_fanout(Ctx& cx, int net) {
+        NetState& st = states_[net];
+        const NetPlan& p = plans_[net];
+        st.connections = p.fanout_count;
+        st.routed = 0;
+        const int reach = std::max(4, static_cast<int>(std::ceil(opt_.plane_fanout_um / g_)));
+        const double via_r = p.via >= 0 ? b_.vias[p.via].diameter / 2 : 0;
+        const double inset = via_r + p.c;
+        auto far_inside = [&](Vec2 c, const std::vector<Vec2>& poly) {
+            for (std::size_t i = 0; i < poly.size(); ++i)
+                if (dist_point_shape(c, Shape::capsule(poly[i], poly[(i + 1) % poly.size()], 0)) < inset) return false;
+            return true;
+        };
+        for (std::size_t k = 0; k < p.terms.size(); ++k) {
+            if (!p.fanout_pad[k] || p.terms[k].empty() || out_of_time()) continue;
+            if (!hard_ && st.unreachable[k]) continue;
+            Box pb;
+            for (int t : p.terms[k]) pb.add(Vec2{static_cast<double>(node_x(t)), static_cast<double>(node_y(t))});
+            int x0 = std::max(0, static_cast<int>(pb.x0) - reach), x1 = std::min(nx_ - 1, static_cast<int>(pb.x1) + reach);
+            int y0 = std::max(0, static_cast<int>(pb.y0) - reach), y1 = std::min(ny_ - 1, static_cast<int>(pb.y1) + reach);
+            if (++cx.goal_gen == 0) {
+                std::fill(cx.goal.begin(), cx.goal.end(), 0);
+                cx.goal_gen = 1;
+            }
+            int goals = 0;
+            for (const auto& pl : b_.planes) {
+                if (pl.net != net) continue;
+                for (int y = y0; y <= y1; ++y)
+                    for (int x = x0; x <= x1; ++x) {
+                        Vec2 c = center(x, y);
+                        if (!point_in_polygon(c, pl.outline) || !far_inside(c, pl.outline)) continue;
+                        bool in_hole = false;
+                        for (const auto& w : pl.windows)
+                            if (point_in_polygon(c, w) || !far_inside(c, w)) in_hole = true;
+                        if (in_hole) continue;
+                        cx.goal[idx(pl.layer, x, y)] = cx.goal_gen;
+                        ++goals;
+                    }
+            }
+            std::vector<int> path;
+            bool ok = false;
+            Box all{static_cast<double>(x0), static_cast<double>(y0), static_cast<double>(x1), static_cast<double>(y1)};
+            for (int attempt = 0; goals > 0 && attempt < 32; ++attempt) {
+                if (!search(cx, net, p.terms[k], all, x0, y0, x1, y1, path)) break;
+                int bad = bad_via_in_path(net, path);
+                if (bad < 0) {
+                    ok = true;
+                    break;
+                }
+                cx.own_via[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)] = cx.own_via_gen;
+            }
+            if (!ok) {
+                if (cx.clipped) cx.clip_failed = true;
+                else if (!hard_) st.unreachable[k] = 1;
+                continue;
+            }
+            ++st.routed;
+            mark_own_vias(cx, net, path);
+            st.junctions.push_back(path.front());
+            st.junctions.push_back(path.back());
+            std::vector<uint8_t> narrow(path.size(), 0);
+            st.conns.push_back({std::move(path), std::move(narrow)});
         }
     }
 
@@ -1653,6 +1754,7 @@ private:
     // connections. Returns false when there is nothing worth keeping (no conflicting
     // connection, or no clean one).
     bool clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<uint8_t>& seed_pads, bool need_conflict = true) const {
+        if (plans_[net].fanout) return false;  // independent stubs, not a tree
         const NetState& st = states_[net];
         const auto& terms = plans_[net].terms;
         const std::size_t np = terms.size(), nc = st.conns.size();
@@ -1798,7 +1900,7 @@ private:
             out = NetRoute{};
             if (!p.routable) continue;
             const NetState& st = states_[ni];
-            out.connections = static_cast<int>(b_.nets[ni].pads.size()) - 1;
+            out.connections = p.fanout ? p.fanout_count : static_cast<int>(b_.nets[ni].pads.size()) - 1;
             out.connections_routed = st.routed;
             res.connections += out.connections;
             std::set<int> keep(st.junctions.begin(), st.junctions.end());

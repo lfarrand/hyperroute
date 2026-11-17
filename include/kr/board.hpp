@@ -65,6 +65,16 @@ struct Net {
     std::string class_name;
 };
 
+// A copper pour as exported in (structure (plane NET (polygon LAYER ...) (window ...))).
+// Only its outline matters to the router: vias placed inside it connect to the pour once
+// KiCad refills it.
+struct Plane {
+    int net = -1;
+    int layer = -1;
+    std::vector<Vec2> outline;
+    std::vector<std::vector<Vec2>> windows;  // holes in the pour
+};
+
 struct Board {
     std::string name;               // as written after (pcb ...)
     std::string resolution_unit = "um";
@@ -77,6 +87,7 @@ struct Board {
     std::vector<Net> nets;
     std::vector<FixedWire> fixed_wires;
     std::vector<FixedVia> fixed_vias;
+    std::vector<Plane> planes;
     double default_width = 250;
     double default_clearance = 200;
     std::vector<std::string> warnings;

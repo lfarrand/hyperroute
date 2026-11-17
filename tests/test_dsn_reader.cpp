@@ -232,3 +232,31 @@ TEST_CASE("via drill parsing and file reading", "[dsn]") {
     CHECK(read_file(path) == "hello");
     std::remove(path.c_str());
 }
+
+TEST_CASE("DSN: copper pours are read as planes with windows", "[dsn]") {
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "U1", 5000, 5000}};
+    s.nets = {{"GND", {"U1-1"}}};
+    s.extra_structure =
+        "    (plane GND (polygon B.Cu 0  100 100  19900 100  19900 9900  100 9900  100 100)"
+        " (window (polygon B.Cu 0  8000 4000  9000 4000  9000 5000  8000 5000)))\n"
+        "    (plane NOPE (polygon B.Cu 0  0 0  1 0  1 1))\n"
+        "    (plane GND (polygon Mystery.Cu 0  0 0  1 0  1 1))\n"
+        "    (plane GND (circle B.Cu 1000))\n";
+    Board b = read_dsn(krtest::make_dsn(s));
+    REQUIRE(b.planes.size() == 1);
+    const Plane& p = b.planes[0];
+    CHECK(p.net == b.net_index("GND"));
+    CHECK(p.layer == b.layer_index("B.Cu"));
+    CHECK(p.outline.size() == 4);  // closing point dropped
+    REQUIRE(p.windows.size() == 1);
+    CHECK(p.windows[0].size() == 4);
+    auto warned = [&](const std::string& text) {
+        for (const auto& w : b.warnings)
+            if (w.find(text) != std::string::npos) return true;
+        return false;
+    };
+    CHECK(warned("unknown net 'NOPE'"));
+    CHECK(warned("unknown layer 'Mystery.Cu'"));
+    CHECK(warned("no polygon outline"));
+}

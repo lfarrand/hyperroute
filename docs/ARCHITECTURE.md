@@ -112,6 +112,13 @@ vias priced three times higher. The result is kept only if it routes as many con
 introduces no conflict, and has fewer vias, or as many vias and less track. Nets go in a fixed
 order on one thread, so the output stays deterministic. `--no-cleanup` turns it off.
 
+**Plane fan-out.** A net passed to `--skip-net` that has a DSN `plane` (a copper pour KiCad
+exported) isn't routed as a tree. Each of its pads with no copper on one of its pour layers gets
+an independent connection instead: a search from the pad to any legal via site within
+`--plane-fanout-um`, inside the pour outline and outside its windows, at least the via radius
+plus the net's clearance from their edges, so the refilled pour reaches the via. These stubs
+take part in negotiation like any other connection.
+
 **Pull-tight.** After export, wires are straightened geometrically (`smooth.cpp`). A run of
 grid steps between fixed vertices becomes one octilinear segment or a 45° dogleg when that is
 shorter, or as long with fewer segments. Fixed vertices are wire ends, junctions with other
