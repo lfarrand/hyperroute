@@ -28,8 +28,12 @@ import subprocess
 import sys
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kicad_roundtrip import quote_arg  # noqa: E402
+
 # label: where it lives and how to build and run it. Templates use bench.py's placeholders
-# ({dsn} {ses} {pcb} {pcb_out} {time_limit}) and these: {dir} the checkout, {java}, {jar}.
+# ({dsn} {ses} {pcb} {pcb_out} {time_limit}) and these: {dir} the checkout (with the rest of
+# that argument), {python}, {java}, {jar}.
 ROUTERS = {
     "freerouting": {
         "repo": "https://github.com/freerouting/freerouting.git",
@@ -53,7 +57,7 @@ ROUTERS = {
         "repo": "https://github.com/drandyhaas/KiCadRoutingTools.git",
         "build": [sys.executable, "build_router.py", "--from-source"],
         "python_deps": ["numpy", "scipy", "shapely"],
-        "template": sys.executable + " {dir}/py_router/autoroute.py {pcb} {pcb_out}",
+        "template": "{python} {dir}/py_router/autoroute.py {pcb} {pcb_out}",
         "licence": "MIT",
     },
 }
@@ -148,7 +152,7 @@ def update_one(label, spec, root, runner=run, fetch=download, releases=False):
         if not os.path.exists(jar):
             fetch(spec["jar"].format(tag=tag, version=version), jar)
         entry.update(version=version, commit=None, jar=jar, java=find_java())
-        entry["template"] = spec["template"].replace("{java}", entry["java"]).replace("{jar}", jar)
+        entry["template"] = spec["template"].replace("{java}", quote_arg(entry["java"])).replace("{jar}", quote_arg(jar))
         return entry
     path = os.path.join(root, label)
     if not releases:
@@ -163,7 +167,11 @@ def update_one(label, spec, root, runner=run, fetch=download, releases=False):
     else:  # e.g. v0.1.14-12-g368a815: twelve commits after the v0.1.14 release
         described = runner(["git", "-C", path, "describe", "--tags", "--always"]).strip()
         version = f"tip {described}" if described and described != commit else f"tip ({commit})"
-    entry.update(version=version, commit=commit, template=spec["template"].replace("{dir}", path))
+    # Paths are quoted so a checkout under a folder with spaces still splits into the right
+    # arguments; "{dir}/..." is rewritten so the whole path is one quoted argument.
+    template = re.sub(r"\{dir\}(\S*)", lambda m: quote_arg(path + m.group(1)), spec["template"])
+    template = template.replace("{python}", quote_arg(sys.executable))
+    entry.update(version=version, commit=commit, template=template)
     return entry
 
 

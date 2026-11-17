@@ -56,15 +56,20 @@ def violation_types(signatures):
 
 
 def table(rows):
-    """Markdown results table plus one total line per router."""
+    """Markdown results table plus one total line per router. A board a router failed on
+    counts as nothing routed, against the connections the other routers saw there, so every
+    router's total is over the same work."""
     out = ["| board | router | routed (KiCad) | % | time (s) | vias | track (mm) | new DRC violations |",
            "|---|---|---|---|---|---|---|---|"]
+    board_conns = {}
+    for r in rows:
+        if "score" in r and "error" not in r:
+            board_conns[r.get("board")] = max(board_conns.get(r.get("board"), 0), r["score"]["connections"])
     totals = {}
     for r in rows:
         label = r.get("label", "")
-        t = totals.setdefault(label, {"routed": 0, "connections": 0, "seconds": 0.0, "violations": 0,
-                                      "boards": 0, "failed": 0})
-        t["boards"] += 1
+        t = totals.setdefault(label, {"routed": 0, "boards": set(), "seconds": 0.0, "violations": 0, "failed": 0})
+        t["boards"].add(r.get("board"))
         if "error" in r or "score" not in r:
             t["failed"] += 1
             out.append(f"| {r.get('board', '')} | {label} | {r.get('error', 'no result')[:60]} | | "
@@ -74,7 +79,6 @@ def table(rows):
         new = r.get("new_violations", [])
         types = violation_types(new)
         t["routed"] += sc["routed"]
-        t["connections"] += sc["connections"]
         t["seconds"] += r.get("route_seconds", 0)
         t["violations"] += len(new)
         cap = " (cap)" if r.get("timed_out") else ""
@@ -85,9 +89,13 @@ def table(rows):
     out.append("| router | boards scored | routed (KiCad) | total time (s) | new DRC violations |")
     out.append("|---|---|---|---|---|")
     for label, t in totals.items():
-        pct = 100.0 * t["routed"] / t["connections"] if t["connections"] else 0.0
-        out.append(f"| {label} | {t['boards'] - t['failed']}/{t['boards']} | {t['routed']}/{t['connections']} "
+        conns = sum(board_conns.get(b, 0) for b in t["boards"])
+        pct = 100.0 * t["routed"] / conns if conns else 0.0
+        n = len(t["boards"])
+        out.append(f"| {label} | {n - t['failed']}/{n} | {t['routed']}/{conns} "
                    f"({pct:.1f}%) | {t['seconds']:.1f} | {t['violations']} |")
+    out.append("")
+    out.append("A board without a result counts as nothing routed; times count the boards with a result.")
     return "\n".join(out)
 
 
@@ -161,7 +169,7 @@ def main():
     md = table(rows)
     print(md)
     if args.md:
-        with open(args.md, "w") as f:
+        with open(args.md, "w", encoding="utf-8") as f:
             f.write(md + "\n")
     if args.json:
         with open(args.json, "w") as f:

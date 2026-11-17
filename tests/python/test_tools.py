@@ -115,6 +115,13 @@ class RouterCommands(unittest.TestCase):
                          ["C:\\Program Files\\fr.exe", "-de", "{dsn}", "x y"])
         self.assertEqual(kr.split_command("'/opt/a b/fr' {dsn}", windows=False), ["/opt/a b/fr", "{dsn}"])
 
+    def test_quoted_paths_survive_splitting(self):
+        for windows in (False, True):
+            arg = kr.quote_arg("/tmp/my routers/fr.jar" if not windows else r"C:\my routers\fr.jar", windows=windows)
+            parts = kr.split_command(f"java -jar {arg} -de {{dsn}}", windows=windows)
+            self.assertEqual(parts[2], "/tmp/my routers/fr.jar" if not windows else r"C:\my routers\fr.jar")
+        self.assertEqual(kr.quote_arg(r"C:\tools\fr.exe", windows=True), r"C:\tools\fr.exe")
+
     def test_template_needs_ses(self):
         with self.assertRaises(ValueError):
             kr.router_command("tool {dsn}", "a.dsn", "a.ses", "r", [], [])
@@ -298,7 +305,8 @@ class Table(unittest.TestCase):
         self.assertIn('| a | fr | 8/10 | 80.0 | 30.00 (cap) | 4 | 12.5 | 1 {"clearance": 1} |', md)
         self.assertIn("| b | fr | timeout |", md)
         self.assertIn("| kr | 2/2 | 15/20 (75.0%) | 3.0 | 0 |", md)
-        self.assertIn("| fr | 1/2 | 8/10 (80.0%) | 30.0 | 1 |", md)
+        # fr timed out on b: it counts as nothing routed against the 10 connections kr saw there
+        self.assertIn("| fr | 1/2 | 8/20 (40.0%) | 30.0 | 1 |", md)
 
     def test_main_runs_every_router_on_every_board(self):
         calls = []
@@ -328,7 +336,7 @@ class Table(unittest.TestCase):
                 self.assertEqual([r["label"] for r in rows[:3]], ["kicad-router", "fr", "ar"])
                 self.assertEqual(rows[3]["error"], "timeout")
                 self.assertIn("boom", rows[6]["error"])
-                self.assertIn("| kicad-router | 1/3 | 8/10 (80.0%)", open(md).read())
+                self.assertIn("| kicad-router | 1/3 | 8/10 (80.0%)", open(md, encoding="utf-8").read())
         finally:
             bench.run_tree, sys.argv = saved_rt, saved_argv
         kr_cmd, timeout = calls[0]
@@ -394,6 +402,23 @@ class ProcessTree(unittest.TestCase):
             self.assertLess(time.time() - t0, 10)
             time.sleep(4)
             self.assertFalse(os.path.exists(marker), "grandchild survived the timeout")
+
+    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
+    def test_outer_timeout_kills_a_nested_router_group(self):
+        """bench.py's whole-board timeout must also stop the router that kicad_roundtrip started
+        in a session of its own."""
+        with tempfile.TemporaryDirectory() as d:
+            marker = os.path.join(d, "alive")
+            router = f"import time; time.sleep(4); open({marker!r}, 'w').close()"
+            worker = (f"import sys; sys.path.insert(0, {os.path.join(HERE, '..', '..', 'tools')!r}); "
+                      f"import kicad_roundtrip as kr; kr.install_cleanup_handler(); "
+                      f"kr.run_tree([sys.executable, '-c', {router!r}], 60)")
+            t0 = time.time()
+            code, _, _ = bench.run_tree([sys.executable, "-c", worker], timeout=1.5)
+            self.assertIsNone(code)
+            self.assertLess(time.time() - t0, 10)
+            time.sleep(5)
+            self.assertFalse(os.path.exists(marker), "the nested router outlived the outer timeout")
 
     def test_timeout_returns_partial_output(self):
         code, out, _ = bench.run_tree([sys.executable, "-u", "-c", "import time; print('so far', flush=True); time.sleep(30)"],
@@ -499,6 +524,15 @@ class OtherRouters(unittest.TestCase):
         self.assertEqual(orr.latest_release(["0.2.0", "0.10.0"]), "0.10.0")
         self.assertIsNone(orr.latest_release(["snapshot", "v1.0-beta"]))
         self.assertIsNone(orr.latest_release([]))
+
+    def test_paths_with_spaces_are_quoted(self):
+        with tempfile.TemporaryDirectory() as base:
+            d = os.path.join(base, "my routers")
+            e = orr.update_one("krt", dict(orr.ROUTERS["krt"], python_deps=[]), d, runner=FakeGit([]))
+            argv = kr.split_command(e["template"])
+            self.assertEqual(argv[0], sys.executable)
+            self.assertEqual(argv[1], os.path.join(d, "krt") + "/py_router/autoroute.py")
+            self.assertEqual(argv[2:], ["{pcb}", "{pcb_out}"])
 
     def test_source_router_at_branch_tip_by_default(self):
         with tempfile.TemporaryDirectory() as d:
@@ -651,7 +685,8 @@ class History(unittest.TestCase):
                                       "--rename", "kr=kicad-router", "--notes", "With Freerouting.",
                                       "--version", "freerouting=2.5.0"] + common), 0)
             self.assertEqual(sorted(os.listdir(hist)), ["0001_2026-11-16_v0-1_51b8ab0.json", "0002_2026-11-17_pr-4_abcdef1.json"])
-            text = open(page).read()
+            with open(page, encoding="utf-8") as f:
+                text = f.read()
             self.assertIn("| v0.1 | 2026-11-16 | 51b8ab0 | 20/20 |", text)
             self.assertIn("400/1458", text)
             self.assertIn("600.0 (cap)", text)
@@ -681,7 +716,7 @@ class History(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 bh.main(["record", r1, "--label", "x", "--commit", "c", "--version", "bad"] + common)
             self.assertEqual(bh.main(["check", "--history", hist, "--page", page]), 0)
-            with open(page, "a") as f:
+            with open(page, "a", encoding="utf-8") as f:
                 f.write("edited by hand\n")
             self.assertEqual(bh.main(["check", "--history", hist, "--page", page]), 1)
             os.remove(page)
@@ -702,7 +737,7 @@ class History(unittest.TestCase):
 
     def test_committed_page_is_up_to_date(self):
         """docs/BENCHMARK_HISTORY.md must be regenerated whenever bench/history changes."""
-        with open(bh.PAGE) as f:
+        with open(bh.PAGE, encoding="utf-8", newline="") as f:
             self.assertEqual(f.read(), bh.render(bh.load()),
                              "run: python3 tools/bench_history.py report")
 

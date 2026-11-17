@@ -53,9 +53,24 @@ def _remove(path):
         pass
 
 
-def run_tree(cmd, timeout):
+_CHILDREN = set()  # pids of process groups run_tree has started and not yet reaped
+
+
+def _kill_tree(proc, sig):
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+        return
+    try:
+        os.killpg(proc.pid, sig)
+    except ProcessLookupError:
+        pass
+
+
+def run_tree(cmd, timeout, grace=5.0):
     """Run cmd in its own process group; on timeout kill the whole tree (router included).
 
+    On POSIX the group first gets SIGTERM and `grace` seconds to clean up (a nested run_tree in
+    it kills its own group, see install_cleanup_handler), then SIGKILL.
     Returns (returncode, stdout, stderr), with returncode None on timeout.
     """
     kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True}
@@ -64,16 +79,39 @@ def run_tree(cmd, timeout):
     else:
         kwargs["start_new_session"] = True
     proc = subprocess.Popen(cmd, **kwargs)
+    _CHILDREN.add(proc.pid)
     try:
         out, err = proc.communicate(timeout=timeout)
         return proc.returncode, out, err
     except subprocess.TimeoutExpired:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
-        else:
-            os.killpg(proc.pid, signal.SIGKILL)
+        if os.name != "nt" and grace > 0:
+            _kill_tree(proc, signal.SIGTERM)
+            try:
+                proc.wait(timeout=grace)
+            except subprocess.TimeoutExpired:
+                pass
+        _kill_tree(proc, signal.SIGKILL if os.name != "nt" else None)
         out, err = proc.communicate()
         return None, out, err
+    finally:
+        _CHILDREN.discard(proc.pid)
+
+
+def install_cleanup_handler():
+    """On SIGTERM (e.g. bench.py's whole-board timeout), kill the process groups run_tree has
+    started, which live in sessions of their own and would otherwise outlive this process."""
+    if os.name == "nt":  # taskkill /T already takes the whole tree
+        return
+
+    def handler(signum, frame):
+        for pid in list(_CHILDREN):
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        os._exit(128 + signum)
+
+    signal.signal(signal.SIGTERM, handler)
 
 
 def copy_project_rules(board_path, dest_board_path):
@@ -461,6 +499,14 @@ def split_command(text, windows=None):
     return out
 
 
+def quote_arg(arg, windows=None):
+    """Quote one argument so split_command gives it back whole (paths with spaces)."""
+    windows = os.name == "nt" if windows is None else windows
+    if windows:
+        return f'"{arg}"' if (" " in arg or "\t" in arg) else arg
+    return shlex.quote(arg)
+
+
 def split_label(spec):
     """'label=ROUTER' -> (label, ROUTER). Without a label one is made from the file name.
     The label may use letters, digits, '.', '_' and '-' only, so paths are never split."""
@@ -653,6 +699,7 @@ def main(argv):
         print(__doc__)
         return 0
     cmd = argv[1]
+    install_cleanup_handler()
     if cmd == "prepare" and len(argv) == 4:
         print(json.dumps(dict(zip(("board", "dsn"), prepare(argv[2], argv[3])))))
     elif cmd == "import" and len(argv) == 5:

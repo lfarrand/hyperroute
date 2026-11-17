@@ -106,7 +106,7 @@ def slug(text):
 
 def record(results_path, label, commit, date=None, settings="", notes="", machine=None, kicad=None, history=HISTORY,
            rename=None, versions=None):
-    with open(results_path) as f:
+    with open(results_path, encoding="utf-8") as f:
         rows = json.load(f)
     date = date or datetime.date.today().isoformat()
     rename = rename or {}
@@ -123,7 +123,7 @@ def record(results_path, label, commit, date=None, settings="", notes="", machin
     os.makedirs(history, exist_ok=True)
     seq = 1 + max([int(n[:4]) for n in os.listdir(history) if re.match(r"^\d{4}_.*\.json$", n)] or [0])
     path = os.path.join(history, f"{seq:04d}_{date}_{slug(label)}_{commit[:7]}.json")
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(entry, f, indent=1)
         f.write("\n")
     return path
@@ -135,7 +135,7 @@ def load(history=HISTORY):
     if os.path.isdir(history):
         for name in sorted(os.listdir(history)):
             if name.endswith(".json"):
-                with open(os.path.join(history, name)) as f:
+                with open(os.path.join(history, name), encoding="utf-8") as f:
                     e = json.load(f)
                 e["_file"] = name
                 entries.append(e)
@@ -356,12 +356,15 @@ def main(argv=None):
         args.cmd = "report"
     text = render(load(args.history))
     if args.cmd == "check":
-        current = open(args.page).read() if os.path.exists(args.page) else ""
+        current = ""
+        if os.path.exists(args.page):
+            with open(args.page, encoding="utf-8", newline="") as f:
+                current = f.read()
         if current != text:
             print(f"{args.page} is out of date: run tools/bench_history.py report", file=sys.stderr)
             return 1
         return 0
-    with open(args.page, "w") as f:
+    with open(args.page, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     print(args.page)
     return 0
