@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
 
 import bench  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
+import ci_regression  # noqa: E402
 
 
 def viol(vtype, *uuids):
@@ -138,6 +139,37 @@ class DsnKeepouts(unittest.TestCase):
             kr.inject_structure("(pcb x)", ["a"])
         with self.assertRaises(ValueError):
             kr.inject_structure("(pcb x (structure", ["a"])
+
+
+class Regression(unittest.TestCase):
+    def ok(self, board, routed):
+        return {"board": board, "new_violations": [], "router": {"connections_routed": routed}}
+
+    def test_passes_at_or_above_the_floors(self):
+        floors = {"a": 10, "b": 5}
+        self.assertEqual(ci_regression.check([self.ok("a", 10), self.ok("b", 7), self.ok("c", 0)], floors), [])
+
+    def test_failures(self):
+        floors = {"a": 10, "b": 5, "gone": 1}
+        bad = [self.ok("a", 9), {"board": "b", "error": "router exited with 1"},
+               {"board": "c", "new_violations": ["x", "y"], "router": {"connections_routed": 3}}]
+        msgs = ci_regression.check(bad, floors)
+        self.assertEqual(len(msgs), 4)
+        self.assertIn("a: routed 9, floor is 10", msgs)
+        self.assertIn("b: router exited with 1", msgs)
+        self.assertTrue(any(m.startswith("c: 2 new DRC violations") for m in msgs))
+        self.assertIn("gone: missing from the results", msgs)
+
+    def test_main(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "r.json")
+            with open(path, "w") as f:
+                json.dump([self.ok(b, n) for b, n in ci_regression.FLOORS.items()], f)
+            self.assertEqual(ci_regression.main(["x", path]), 0)
+            with open(path, "w") as f:
+                json.dump([], f)
+            self.assertEqual(ci_regression.main(["x", path]), 1)
+            self.assertEqual(ci_regression.main(["x"]), 64)
 
 
 if __name__ == "__main__":
