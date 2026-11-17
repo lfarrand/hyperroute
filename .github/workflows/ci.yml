@@ -81,14 +81,19 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
           cmake --build build --parallel 4
-      - name: Route the demos
+      - name: Route the demos and the rule-fidelity corpus
         # No --time-limit-s: a run the limit cuts short depends on timing, and the gate fails it.
+        # The corpus boards carry a POWER width and an HV clearance as KiCad custom rules, which
+        # the DSN can't: KiCad's DRC fails them if the round trip drops either.
         run: |
           D=/usr/share/kicad/demos
+          python3 tools/rule_corpus.py rules $D/pic_programmer/pic_programmer.kicad_pcb \
+            $D/complex_hierarchy/complex_hierarchy.kicad_pcb > rules.txt
           python3 tools/bench.py --router build/hyperroute --out bench-out --json bench.json \
             --route-timeout 600 --timeout 1200 \
             $D/ecc83/ecc83-pp.kicad_pcb $D/complex_hierarchy/complex_hierarchy.kicad_pcb \
-            $D/pic_programmer/pic_programmer.kicad_pcb $D/stickhub/StickHub.kicad_pcb $D/interf_u/interf_u.kicad_pcb
+            $D/pic_programmer/pic_programmer.kicad_pcb $D/stickhub/StickHub.kicad_pcb $D/interf_u/interf_u.kicad_pcb \
+            $(cat rules.txt)
       - name: Check for regressions
         run: python3 tools/ci_regression.py bench.json
       - name: Check determinism

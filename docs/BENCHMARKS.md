@@ -46,10 +46,11 @@ project's `.kicad_pro`/`.kicad_dru` rules.
 ## The regression gate
 
 The `kicad-roundtrip` CI job runs on every push and PR. It routes five demo boards (ecc83,
-complex_hierarchy, pic_programmer, StickHub, interf_u) through a real KiCad 10 round trip with
-no time limit, then:
+complex_hierarchy, pic_programmer, StickHub, interf_u) and two boards of the custom-rules
+corpus (below) through a real KiCad 10 round trip with no time limit, then:
 
-- `tools/ci_regression.py` fails a board on a router error, any new KiCad DRC violation, fewer
+- `tools/ci_regression.py` fails a board on a router error, any new KiCad DRC violation (or a
+  net routed without a track at its class width), fewer
   connections than its floor, more A* expansions than its baseline plus 5%, or wall time over
   1.5x its baseline plus 5 s. Expansions are the speed measure because the router's work count
   is the same on every machine and for every thread count, so it can be held tightly; wall
@@ -69,6 +70,26 @@ broken builds each turned it red on their own measure.
 | session tracks written 30% wider | 3 to 138 new DRC violations on every board |
 | weaker A* heuristic (`astar_weight` 0.9) | ecc83 +63%, complex_hierarchy +34%, pic_programmer +18% expansions |
 | via cost jittered at random | sessions, connections and expansions differ between runs and thread counts on 4 of 5 boards |
+
+## Rule fidelity: the custom-rules corpus
+
+`tools/rule_corpus.py` makes copies of demo boards whose projects add what the DSN can't carry:
+a POWER class (0.8 mm) with a custom `track_width` minimum at that width, and an HV class (two
+two-pad nets) with a custom 1.5 mm clearance to every other class. KiCad's DRC then fails any
+copper that breaks either rule, and `kicad_roundtrip.py` also fails a net routed without a track
+at its class width (KiCad's DRC doesn't check class widths). pic_programmer and
+complex_hierarchy variants run in the regression gate.
+
+| board | with the rules passed to the router | rules not passed (control) |
+|---|---|---|
+| pic_programmer-rules | 125/125, 0 new DRC | 15 HV clearance violations |
+| complex_hierarchy-rules | 112/112, 0 new DRC | 80 track width, 4 HV clearance violations |
+| interf_u-rules | 179/200, 0 new DRC | not run |
+| StickHub-rules | 205/226, 0 new DRC (311 s: the generator put HV on two pins of the fine-pitch U1, so the floor seals them in; kept out of CI) | not run |
+
+The corpus found two real fidelity bugs, both fixed before the numbers above: KiCad writes a net
+in two classes under a composite class (`POWER,power`), and its rule conditions compare names
+ignoring case, so `A.NetClass == 'POWER'` holds for class `power`. Floors now match the same way.
 
 ## PR #7: failure diagnostics, routed margin, rip-up repair (2026-11-17)
 

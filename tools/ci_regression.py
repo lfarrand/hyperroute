@@ -3,7 +3,8 @@
 # Copyright (C) 2026 Lee Farrand
 """Fail if a benchmark run regressed. A board fails on:
   * a router error, or a run that stopped early (its time limit was too tight to measure it);
-  * any new KiCad DRC violation;
+  * any new KiCad DRC violation (custom rules included), or a net routed without a track at
+    its net class's width (KiCad's DRC doesn't check class widths);
   * fewer connections routed than its floor;
   * more A* expansions than its baseline allows (EXPANSIONS_ALLOWANCE over it). Expansions
     are the speed measure: the router's work count is the same on any machine and for any
@@ -32,6 +33,9 @@ BASELINES = {
     "pic_programmer": {"routed": 125, "expansions": 5690577, "seconds": 5.6},       # (125)
     "StickHub": {"routed": 231, "expansions": 6894314, "seconds": 10.6},            # (233)
     "interf_u": {"routed": 193, "expansions": 55527271, "seconds": 34.6},           # (200)
+    # The rule-fidelity corpus (tools/rule_corpus.py): POWER width and HV clearance custom rules.
+    "pic_programmer-rules": {"routed": 125, "expansions": 5293012, "seconds": 5.8},      # (125)
+    "complex_hierarchy-rules": {"routed": 112, "expansions": 1706242, "seconds": 5.3},   # (112)
 }
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)
 WALL_FACTOR = 1.5            # fail above baseline * this + WALL_SLACK_S
@@ -51,6 +55,8 @@ def check(results, baselines=None):
             continue
         if r.get("new_violations"):
             failures.append("%s: %d new DRC violations: %s" % (board, len(r["new_violations"]), r["new_violations"][:3]))
+        if r.get("class_width_issues"):
+            failures.append("%s: net class widths ignored: %s" % (board, r["class_width_issues"][:3]))
         rr = r.get("router", {})
         base = baselines.get(board)
         if rr.get("stopped_early"):

@@ -50,6 +50,8 @@ The router takes the board-wide rules that the DSN doesn't carry from options. T
 - `--hole-clearance-um`: via drill to other copper.
 - `--hole-to-hole-um`: drill to drill.
 
+Custom rules (`.kicad_dru`) are not in the DSN either; see [Custom design rules](#custom-design-rules).
+
 Run `hyperroute --help` for every option. The README has the full table.
 
 Exit codes:
@@ -101,6 +103,34 @@ the `--report` JSON):
 
 The diagnostics never change the routing (tested). A pad reported `blocked by other nets` with
 0 conflicting vertices had a legal path the router missed: please report it with the DSN.
+
+## Custom design rules
+
+KiCad's Specctra export carries each net class's width and clearance, but none of the custom
+rules in the project's `.kicad_dru`, which is where a high-voltage clearance usually lives. The
+plugin and `tools/kicad_roundtrip.py` read that file and pass the router what it can enforce, as
+floors that only ever tighten the routing:
+
+| Rule (minimum) | Condition | Passed as |
+|---|---|---|
+| `clearance` | names a net class or net in every `\|\|` alternative (`A.NetClass == 'HV'`, `A.hasNetclass('HV')`, `B.NetName == '/HV+'`) | `--class-clearance-um` / `--net-clearance-um` on those classes or nets |
+| `track_width` | the same | `--class-width-um` / `--net-width-um` |
+| `clearance`, `hole_clearance`, `edge_clearance` | none (the whole board) | `--min-clearance-um`, `--hole-clearance-um`, `--edge-clearance-um` (the strictest wins) |
+
+A class clearance floor applies against every other net, so `A.NetClass == 'HV' && B.NetClass
+!= 'HV'` keeps HV copper that far from everything, its own class included: stricter, never
+looser. A rule limited to some layers is applied on all of them. Anything else (rules on pad
+or via types, area conditions, diff pairs, a `track_width` for the whole board) is listed by the
+plugin and left to KiCad's DRC, which still checks every rule after routing. For example:
+
+```text
+(rule "HV" (condition "A.NetClass == 'HV' && B.NetClass != 'HV'") (constraint clearance (min 2.5mm)))
+(rule "Power" (condition "A.NetClass == 'POWER'") (constraint track_width (min 0.8mm)))
+```
+
+becomes `--class-clearance-um HV=2500 --class-width-um POWER=800`. A net with a width floor is
+never necked down below it, so it may not reach a pad that is narrower than the floor: keep
+such a rule to the nets that need it.
 
 ## Tips
 

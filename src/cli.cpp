@@ -47,6 +47,11 @@ Options:
   --via-cost N           via cost in grid steps (default: automatic)
   --time-limit-s N       stop negotiating after N seconds (default: unlimited)
   --skip-net NAME        don't route this net (repeatable), e.g. one a copper pour connects
+  --class-width-um C=N   every net of net class C is at least N wide (repeatable; * ? wildcards);
+                         a rule the DSN can't carry, e.g. a KiCad custom track_width rule
+  --class-clearance-um C=N  every net of class C keeps at least N clearance (repeatable), e.g.
+                         a KiCad custom high-voltage clearance rule
+  --net-width-um NET=N, --net-clearance-um NET=N  the same for single nets (repeatable)
   --plane-fanout-um N    for a skipped net with a pour (DSN plane), give each pad not on a pour
                          layer a stub and via into the pour within N (default 3000, 0 = off)
   --threads N            worker threads (default: all cores; output is the same for any N)
@@ -185,6 +190,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string input, output, report, cancel_file;
     bool progress = false;
     RouterOptions opt;
+    std::vector<RuleFloor> floors;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
         // Numeric option: finite, within [lo, hi]; anything else is a usage error.
@@ -222,6 +228,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             opt.skip_nets.push_back(args[++i]);
+        } else if (a == "--class-width-um" || a == "--class-clearance-um" || a == "--net-width-um" ||
+                   a == "--net-clearance-um") {
+            // NAME=N: the name may itself contain '=', so split at the last one.
+            const std::string arg = i + 1 < args.size() ? args[i + 1] : std::string();
+            const std::size_t eq = arg.rfind('=');
+            if (eq == std::string::npos || eq == 0 || !to_double(arg.substr(eq + 1), v) || v <= 0 || v > kMaxLength) {
+                err << "error: " << a << " needs NAME=N with N in micrometres (0 < N <= " << kMaxLength << ")\n";
+                return kExitUsage;
+            }
+            ++i;
+            RuleFloor f;
+            f.target = a.rfind("--class", 0) == 0 ? RuleFloor::Target::Class : RuleFloor::Target::Net;
+            f.pattern = arg.substr(0, eq);
+            (a.find("width") != std::string::npos ? f.width : f.clearance) = v;
+            floors.push_back(f);
         } else if (a == "--grid-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.grid_um = v;
@@ -329,6 +350,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: " << e.what() << "\n";
         return kExitError;
     }
+    for (const auto& w : apply_rule_floors(board, floors)) err << "warning: " << w << "\n";
     if (progress)
         opt.progress = [&err](const Progress& p) {
             err << "{\"progress\": " << json_str(p.phase) << ", \"pass\": " << p.pass << ", \"nets_in_conflict\": "

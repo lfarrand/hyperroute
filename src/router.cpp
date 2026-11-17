@@ -860,7 +860,8 @@ private:
                     }
                 };
                 collect(p.w);
-                if (out.empty() && opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9) {
+                // Never below the net's own rule floor (RuleFloor): neck-down is only a way in.
+                if (out.empty() && opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9 && net.min_width <= w_def_ + 1e-9) {
                     collect(w_def_);
                     if (!out.empty()) {
                         p.neck_pad[k] = 1;

@@ -65,7 +65,29 @@ struct Net {
     double clearance = 0;
     int via = -1;            // index into Board::vias (through via used by this net), -1 = none
     std::string class_name;
+    // Narrowest track the design rules allow this net (a rule floor, see RuleFloor), 0 = none.
+    // Neck-down never routes it narrower.
+    double min_width = 0;
 };
+
+// A design rule the DSN can't carry (KiCad's custom rules, for example a high-voltage
+// clearance), applied as a floor: every net it matches gets at least this width and
+// clearance. `pattern` names a net class or a net; * and ? are wildcards, and case is
+// ignored, as in KiCad's rule conditions.
+struct RuleFloor {
+    enum class Target { Class, Net };
+    Target target = Target::Class;
+    std::string pattern;
+    double width = 0;       // um; 0 = no floor
+    double clearance = 0;   // um; 0 = no floor
+};
+
+// Shell-style match: * any run, ? any one character; everything else literal, compared
+// case-insensitively unless case_sensitive (KiCad's rule expressions ignore case).
+bool glob_match(const std::string& pattern, const std::string& text, bool case_sensitive = false);
+// A class pattern against a DSN class name, which KiCad writes as "A,B" for a net in several
+// classes: matches the whole name or any one of its parts (ignoring case, as KiCad's DRC does).
+bool class_matches(const std::string& pattern, const std::string& class_name);
 
 // A copper pour as exported in (structure (plane NET (polygon LAYER ...) (window ...))).
 // Only its outline matters to the router: vias placed inside it connect to the pour once
@@ -102,6 +124,10 @@ struct Board {
     // Resolution helpers for writing Specctra files.
     double units_per_um() const;
 };
+
+// Raise the matched nets' width and clearance to each floor (never lowers them). Returns a
+// warning per floor that matches no net.
+std::vector<std::string> apply_rule_floors(Board& board, const std::vector<RuleFloor>& floors);
 
 // Unit name -> micrometres per unit (um, mm, cm, mil, inch). Returns 0 if unknown.
 double unit_to_um(const std::string& unit);

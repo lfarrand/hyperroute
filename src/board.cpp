@@ -2,6 +2,9 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/board.hpp"
 
+#include <algorithm>
+#include <cctype>
+
 namespace kr {
 
 bool Pad::on_layer(int layer) const {
@@ -46,6 +49,64 @@ double Board::dist_to_outline(Vec2 p) const {
 double Board::units_per_um() const {
     double um = unit_to_um(resolution_unit);
     return um > 0 ? resolution_value / um : resolution_value;
+}
+
+bool glob_match(const std::string& pattern, const std::string& text, bool case_sensitive) {
+    auto same = [case_sensitive](char a, char b) {
+        if (case_sensitive) return a == b;
+        return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+    };
+    // Iterative wildcard match with single-star backtracking: linear in practice.
+    std::size_t p = 0, t = 0, star = std::string::npos, mark = 0;
+    while (t < text.size()) {
+        if (p < pattern.size() && pattern[p] != '*' && (pattern[p] == '?' || same(pattern[p], text[t]))) {
+            ++p;
+            ++t;
+        } else if (p < pattern.size() && pattern[p] == '*') {
+            star = p++;
+            mark = t;
+        } else if (star != std::string::npos) {
+            p = star + 1;
+            t = ++mark;
+        } else {
+            return false;
+        }
+    }
+    while (p < pattern.size() && pattern[p] == '*') ++p;
+    return p == pattern.size();
+}
+
+// KiCad gives a net in several net classes a composite class "A,B" in the DSN, and its DRC
+// treats NetClass == 'A' as true for it: a class pattern matches the whole name or any part.
+bool class_matches(const std::string& pattern, const std::string& class_name) {
+    if (glob_match(pattern, class_name)) return true;
+    std::size_t start = 0;
+    while (start <= class_name.size()) {
+        std::size_t comma = class_name.find(',', start);
+        if (comma == std::string::npos) comma = class_name.size();
+        if (comma > start && glob_match(pattern, class_name.substr(start, comma - start))) return true;
+        start = comma + 1;
+    }
+    return false;
+}
+
+std::vector<std::string> apply_rule_floors(Board& board, const std::vector<RuleFloor>& floors) {
+    std::vector<std::string> warnings;
+    for (const auto& f : floors) {
+        const bool cls = f.target == RuleFloor::Target::Class;
+        int matched = 0;
+        for (auto& net : board.nets) {
+            if (cls ? !class_matches(f.pattern, net.class_name) : !glob_match(f.pattern, net.name)) continue;
+            ++matched;
+            if (f.width > 0) {
+                net.width = std::max(net.width > 0 ? net.width : board.default_width, f.width);
+                net.min_width = std::max(net.min_width, f.width);
+            }
+            if (f.clearance > 0) net.clearance = std::max(net.clearance, f.clearance);
+        }
+        if (matched == 0) warnings.push_back(std::string(cls ? "net class '" : "net '") + f.pattern + "' matches no net; its rule floor is unused");
+    }
+    return warnings;
 }
 
 double unit_to_um(const std::string& unit) {

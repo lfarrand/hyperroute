@@ -54,14 +54,19 @@
    search now also allows for the diagnosed net's own clearance zone.
 3. Escape planner for fine-pitch parts (coldfire's LQFP-100; also a candidate for the U9 PGA).
 4. Endgame and repair in parallel, nets batched by congestion: video under 300 s.
-5. video to full completion. 6. Post-route via minimisation. 7. Own boards and rule fidelity.
+5. video to full completion. 6. Post-route via minimisation. 7. Own boards and rule fidelity
+   (re-planned as the next item after the gate; part 1 done: custom `.kicad_dru` clearance and
+   width minimums reach the router as floors, a rule-fidelity corpus of demo variants with
+   POWER-width and 1.5 mm HV-clearance rules is in the CI gate, and the gate fails a net routed
+   without its class width. Still to do: Lee's own boards as a second corpus).
 8. Incremental routing and the plugin in the GUI. 9. GPU spike with a go/no-go. 10. v0.2.
 
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and
   clearance, plus `smd_smd` pad-to-pad clearances, which the reader already handles), so
   supporting Specctra `layer_rule`s would not help KiCad users. Custom `.kicad_dru` rules
-  aren't exported either; the harness passes the project's board-wide minimums.
+  aren't exported either: the harness and plugin now translate the clearance and track-width
+  minimums they can into rule floors (item 7 below).
 
 ## Next: escape routing
 coldfire's 24 remaining misses are all on one LQFP-100 (0.5 mm pitch). Negotiation plateaus
