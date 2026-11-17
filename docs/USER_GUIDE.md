@@ -1,0 +1,98 @@
+# User guide
+
+kicad-router routes KiCad boards through the Specctra round trip: KiCad exports a DSN, the
+router writes a session (SES), KiCad imports it. Everything it adds is checked against your
+design rules with exact geometry before it is written.
+
+## Install
+
+**From a release** (when one is published): download the zip for your platform from the
+GitHub releases page.
+- `kicad-router-<version>-<os>.zip` holds the command-line router.
+- `kicad-autorouter-plugin-<version>-<os>.zip` holds the KiCad plugin with the router inside.
+
+**From source** (CMake 3.20+ and a C++17 compiler):
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build        # optional: the test suite
+```
+
+The binary is `build/kicad-router` (`build/Release/kicad-router.exe` with Visual Studio).
+
+## Route from inside KiCad (plugin)
+
+1. Unzip the plugin zip, or copy `kicad_plugin/kicad_autorouter` plus `tools/kicad_roundtrip.py`,
+   into KiCad's plugins folder. **Tools > External Plugins > Open Plugin Directory** in the
+   PCB editor shows where that is.
+2. With a source build, put `kicad-router` in the plugin's `bin/` folder, put it on the PATH,
+   or set the environment variable `KICAD_AUTOROUTER` to its full path.
+3. Restart KiCad or use **Tools > External Plugins > Refresh Plugins**.
+4. Open your board and choose **Tools > External Plugins > Ultra Fast Autorouter**.
+
+The plugin saves the board, routes it with a progress dialog (Cancel keeps what has been routed
+so far), adds the result to the open board, refills the copper pours, and shows what is left
+unrouted and why. Existing tracks are kept. Nets with a copper pour are left to the pour, and
+pads that aren't on the pour layer get a short stub and a via into it. The saved file keeps the
+unrouted version until you save again, so you can always go back to it.
+
+## Route by hand (command line)
+
+1. In the PCB editor: **File > Export > Specctra DSN...** → `board.dsn`.
+2. `kicad-router --input board.dsn --output board.ses --report board.json`
+3. **File > Import > Specctra Session...** → `board.ses`, then run DRC.
+
+The router takes the board-wide rules that the DSN doesn't carry from options. The plugin and
+`tools/kicad_roundtrip.py` read them from the project for you; by hand, pass them yourself:
+- `--edge-clearance-um`: copper to board edge.
+- `--min-clearance-um`: the board's minimum clearance.
+- `--hole-clearance-um`: via drill to other copper.
+- `--hole-to-hole-um`: drill to drill.
+
+Run `kicad-router --help` for every option. The README has the full table.
+
+Exit codes:
+- `0`: everything was routed.
+- `2`: a session was written, but some connections are unrouted.
+- `1`: error; nothing was written.
+- `64`: bad command line.
+
+## When something stays unrouted
+
+`-v` prints, and the `--report` JSON lists under `unrouted_details`, why each net is
+incomplete, pad by pad. The reasons and what to try:
+
+| Reason | What it means | What to try |
+|---|---|---|
+| outside the board outline | The pad is off the board. | Move the part. |
+| no legal grid terminal | No grid point inside the pad clears the neighbouring copper. | A finer `--grid-um`. |
+| boxed in | No path exists even ignoring all other routing: obstacles, keepouts or a too-wide class seal the pad in. | Check keepouts and the net's class width; allow neck-down (`--neckdown-um`). |
+| no legal via site in the pour | A pour net's pad found no via site inside the pour within reach. | A larger `--plane-fanout-um`, or room in the pour near the pad. |
+| no room left by other nets' routing | The space was taken by other nets after negotiation. | More layers, a longer `--time-limit-s`, or rerouting by hand. |
+| connection dropped / net removed in the endgame | Its conflicts couldn't be settled. | As above; `--partial-negotiation` sometimes helps on 2-layer boards. |
+| time limit reached | Routing stopped at `--time-limit-s`. | A longer limit. |
+| removed by the exact clearance verifier | A router bug was caught before it reached your board. | Please report it, with the DSN. |
+
+## Tips
+
+- **Big or dense boards:** set `--time-limit-s`. Negotiation gets 70% of it, settling the
+  remaining conflicts gets the rest, and the result is always DRC-clean.
+- **Wide power nets and fine-pitch parts:** wider classes narrow to the default width near pads
+  they can't otherwise reach (`--neckdown-um`, 1 mm by default; 0 turns it off).
+- **Pours:** keep them in KiCad and either let the plugin handle them, or by hand pass
+  `--skip-net NET` for each pour net (with the pour exported, pads get vias into it).
+- **Speed:** results are the same for any `--threads`. Very large grids (over 250k cells per
+  layer) use coarse corridors automatically.
+- **Results differ from Freerouting?** [FREEROUTING.md](FREEROUTING.md) shows how to compare
+  both on your own boards, scored by KiCad's DRC.
+
+## Checking a result yourself
+
+```bash
+python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/kicad-router
+```
+
+This strips a copy of the board, routes it, imports the result and runs `kicad-cli pcb drc`. It
+prints a JSON summary with the number of new DRC violations, which should always be 0. Your
+board file is never modified.

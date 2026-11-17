@@ -11,6 +11,8 @@ emitting copper that breaks the rules. The GPU work described in the research ar
 after this CPU baseline is fast and complete enough to measure against
 ([docs/ROADMAP.md](docs/ROADMAP.md)).
 
+New here? Start with the [user guide](docs/USER_GUIDE.md).
+
 ## Build
 
 Needs CMake 3.20+ and a C++20 compiler (GCC 11+, Clang 14+, MSVC 2022). Tests use Catch2,
@@ -133,7 +135,7 @@ python3 tools/bench.py --router build/kicad-router --router freerouting-2.2.4.ja
 | `fuzz/` | libFuzzer harness for the DSN reader and router (`-DKR_FUZZ=ON`, Clang) |
 | `tools/` | KiCad round-trip harness and benchmark runner |
 | `kicad_plugin/` | KiCad action plugin (one-click route from the PCB editor) |
-| `docs/` | Architecture, roadmap, benchmark results, Freerouting comparison steps |
+| `docs/` | User guide, architecture, roadmap, benchmark results, Freerouting comparison steps |
 | `docs/research/` | Archived Grok handover and Specctra notes (reference only, not built) |
 
 ## Licence

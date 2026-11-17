@@ -31,6 +31,19 @@
    and OrthoRoute, on the same boards with the same DRC scoring. Results still to be collected:
    [FREEROUTING.md](FREEROUTING.md) has the steps to run it locally.
 
+## Checked, nothing to do
+- Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and
+  clearance, plus `smd_smd` pad-to-pad clearances, which the reader already handles), so
+  supporting Specctra `layer_rule`s would not help KiCad users. Custom `.kicad_dru` rules
+  aren't exported either; the harness passes the project's board-wide minimums.
+
+## Next: escape routing
+coldfire's 24 remaining misses are all on one LQFP-100 (0.5 mm pitch). Negotiation plateaus
+at about 74 nets in conflict around it: 80 passes reach 520 of 542 against 516 with 40, and a
+cheaper via (`--via-cost 4`) reaches 517. That points at an escape planner: reserved fan-out
+stubs (and vias on 4-layer boards) from fine-pitch pads, which other nets can't take, routed
+before negotiation.
+
 ## Later
 Blind, buried and micro vias (partial-span padstacks); differential pairs; length matching;
 ~~a KiCad plugin that runs the round trip from inside the PCB editor~~ (done:
