@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+// Negotiated congestion: stamping, conflicts and the batched routing passes.
+// Part of GridRouter: see router_internal.hpp.
+#include "router_internal.hpp"
+
+namespace kr::grid_router {
+
+void GridRouter::stamp_net(int net, int delta) {
+    const NetPlan& p = plans_[net];
+    const NetState& st = states_[net];
+    if (st.conns.empty()) return;
+    Timed timed(stamps_, stamp_seconds_, stamp_depth_);
+    ++stamp_counter_;
+    if (stamp_counter_ == 0) {
+        std::fill(stamp_gen_.begin(), stamp_gen_.end(), 0);
+        std::fill(stamp_gen_m_.begin(), stamp_gen_m_.end(), 0);
+        stamp_counter_ = 1;
+    }
+    const double mc = m_ / g_;  // margin in cells
+    // d = distance in cells; exact stamp if d <= r, margin stamp if d <= r + mc
+    auto touch = [&](std::size_t i, double d, double r, double extra = 0) {
+        if (d <= r + mc + extra + 1e-9 && stamp_gen_m_[i] != stamp_counter_) {
+            stamp_gen_m_[i] = stamp_counter_;
+            count_m_[i] = static_cast<uint16_t>(count_m_[i] + delta);
+        }
+        if (d <= r + 1e-9 && stamp_gen_[i] != stamp_counter_) {
+            stamp_gen_[i] = stamp_counter_;
+            count_[i] = static_cast<uint16_t>(count_[i] + delta);
+        }
+    };
+    double rc = p.stamp_r / g_;
+    double vr = p.via_stamp_r / g_;
+    for (const auto& c : st.conns) {
+        for (std::size_t k = 0; k < c.nodes.size(); ++k) {
+            int n = c.nodes[k];
+            int l = node_l(n), x = node_x(n), y = node_y(n);
+            int nn = k + 1 < c.nodes.size() ? c.nodes[k + 1] : n;
+            if (node_l(nn) != l) {
+                // via: stamp on every layer
+                // Conflicts at a via vertex are counted with a disk 2m wider than exact (see
+                // via_disk), so the no-sharing margin map keeps tracks that much further off
+                // too: otherwise a hard-mode reroute could be legal yet counted as a clash.
+                const double vx = p.via_padded ? 2 * m_ / g_ : 0.0;
+                int r = static_cast<int>(std::ceil(vr + mc + vx));
+                for (int yy = std::max(0, y - r); yy <= std::min(ny_ - 1, y + r); ++yy)
+                    for (int xx = std::max(0, x - r); xx <= std::min(nx_ - 1, x + r); ++xx) {
+                        double d = len2(xx - x, yy - y);
+                        if (d <= vr + mc + vx + 1e-9)
+                            for (int ll = 0; ll < nl_; ++ll) touch(idx(ll, xx, yy), d, vr, vx);
+                    }
+                nn = n;
+            }
+            int x2 = node_x(nn), y2 = node_y(nn);
+            // a segment touching a neck-down zone is routed (and stamped) narrow
+            bool narrow = c.narrow[k] || (k + 1 < c.nodes.size() && nn != n && c.narrow[k + 1]);
+            double rs = narrow ? p.stamp_r_neck / g_ : rc;
+            // Padded conflict disk (wider or higher-clearance class): widen the margin
+            // stamp by the same 2m, as for vias below.
+            const double tx = (narrow ? !p.neck_exact_edges : !p.exact_edges) ? 2 * m_ / g_ : 0.0;
+            int r = static_cast<int>(std::ceil(rs + mc + tx));
+            for (int yy = std::max(0, std::min(y, y2) - r); yy <= std::min(ny_ - 1, std::max(y, y2) + r); ++yy)
+                for (int xx = std::max(0, std::min(x, x2) - r); xx <= std::min(nx_ - 1, std::max(x, x2) + r); ++xx) {
+                    double d = dist_point_segment({double(xx), double(yy)}, {double(x), double(y)}, {double(x2), double(y2)});
+                    if (d <= rs + mc + tx + 1e-9) touch(idx(l, xx, yy), d, rs, tx);
+                }
+        }
+    }
+}
+
+int GridRouter::conflicts(int net, std::vector<int>* cells) const {
+    Timed timed(conflict_calls_, conflict_seconds_, conflict_depth_);
+    int bad = 0;
+    for (const auto& c : states_[net].conns) bad += conn_conflicts(net, c, cells);
+    return bad;
+}
+
+int GridRouter::conn_conflicts(int net, const Conn& c, std::vector<int>* cells) const {
+    int bad = 0;
+    for (std::size_t k = 0; k < c.nodes.size(); ++k)
+        if (vertex_conflict(net, c, k)) {
+            ++bad;
+            if (cells) cells->push_back(c.nodes[k]);
+        }
+    return bad;
+}
+
+bool GridRouter::vertex_conflict(int net, const Conn& c, std::size_t k) const {
+    const NetPlan& p = plans_[net];
+    const int n = c.nodes[k];
+    const int l = node_l(n), x = node_x(n), y = node_y(n);
+    const bool is_via = k + 1 < c.nodes.size() && node_l(c.nodes[k + 1]) != l;
+    int occ = occupancy_exact(l, x, y, c.narrow[k] ? p.neck_disk : p.track_disk) - 1;
+    if (is_via)
+        for (int ll = 0; ll < nl_; ++ll) occ = std::max(occ, occupancy_exact(ll, x, y, p.via_disk) - 1);
+    return occ > 0;
+}
+
+int GridRouter::conflicts_in(int net, const int bx[4]) const {
+    Timed timed(conflict_calls_, conflict_seconds_, conflict_depth_);
+    int bad = 0;
+    for (const auto& c : states_[net].conns)
+        for (std::size_t k = 0; k < c.nodes.size(); ++k) {
+            const int x = node_x(c.nodes[k]), y = node_y(c.nodes[k]);
+            if (x >= bx[0] && x <= bx[2] && y >= bx[1] && y <= bx[3] && vertex_conflict(net, c, k)) ++bad;
+        }
+    return bad;
+}
+
+Box GridRouter::net_window(int net) const {
+    Box b;
+    for (const auto& t : plans_[net].terms)
+        for (int n : t) b.add(Vec2{static_cast<double>(node_x(n)), static_cast<double>(node_y(n))});
+    if (b.empty()) return b;
+    double span = std::max(b.x1 - b.x0, b.y1 - b.y0);
+    double reach = std::max(plans_[net].stamp_r, plans_[net].via_stamp_r) / g_;
+    return b.inflated(std::max(30.0, 0.5 * span) + reach + 2);
+}
+
+void GridRouter::route_batch_net(Ctx& cx, const std::vector<int>& batch, std::size_t k) {
+    if (k < batch_seeds_.size() && batch_seeds_[k].ok)
+        route_net_from(cx, batch[k], batch_seeds_[k].conns, batch_seeds_[k].pads);
+    else
+        route_net(cx, batch[k]);
+}
+
+void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
+    const std::size_t kBatch = static_cast<std::size_t>(std::max(1, opt_.batch_size));
+    constexpr std::size_t kLookahead = 256;
+    std::vector<char> taken(todo.size(), 0);
+    std::size_t first = 0;
+    while (first < todo.size()) {
+        if (out_of_time()) break;
+        std::vector<int> batch;
+        std::vector<Box> boxes;
+        std::size_t scanned = 0;
+        for (std::size_t k = first; k < todo.size() && batch.size() < kBatch && scanned < kLookahead; ++k) {
+            if (taken[k]) continue;
+            ++scanned;
+            Box w = net_window(todo[k]);
+            bool clear = true;
+            for (const auto& o : boxes)
+                if (!(w.x1 < o.x0 || w.x0 > o.x1 || w.y1 < o.y0 || w.y0 > o.y1)) {
+                    clear = false;
+                    break;
+                }
+            if (!clear) continue;
+            taken[k] = 1;
+            batch.push_back(todo[k]);
+            boxes.push_back(w);
+        }
+        while (first < todo.size() && taken[first]) ++first;
+        // Connection-level negotiation: after the first pass a conflicting net keeps its
+        // clean connections (taken while it is still stamped) and reroutes the rest.
+        batch_seeds_.assign(batch.size(), {});
+        if (partial)
+            for (std::size_t k = 0; k < batch.size(); ++k) {
+                Seed& sd = batch_seeds_[k];
+                sd.ok = clean_seed(batch[k], sd.conns, sd.pads);
+            }
+        for (int n : batch) stamp_net(n, -1);
+        const long long e0 = batch.size() > 1 ? work_now().expansions : 0;
+        std::vector<char> deferred = run_batch(batch);
+        ++phase_open_.batches;
+        phase_open_.batched_nets += static_cast<int>(batch.size());
+        if (batch.size() > 1) phase_open_.parallel_expansions += work_now().expansions - e0;
+        for (std::size_t k = 0; k < batch.size(); ++k)
+            if (!deferred[k]) stamp_net(batch[k], +1);
+        // Nets that didn't fit their window route alone, in batch order, unclipped.
+        for (std::size_t k = 0; k < batch.size(); ++k) {
+            if (!deferred[k]) continue;
+            if (!out_of_time()) {
+                ++phase_open_.solo_reroutes;
+                route_batch_net(ctx_[0], batch, k);
+            }
+            stamp_net(batch[k], +1);
+        }
+    }
+}
+
+void GridRouter::batch_clip(int net, int clip[4]) const {
+    Box w = net_window(net);
+    if (w.empty()) {  // no terminals: nothing will be routed, so don't clip
+        clip[0] = 0, clip[1] = 0, clip[2] = nx_ - 1, clip[3] = ny_ - 1;
+        return;
+    }
+    double reach = std::max(plans_[net].stamp_r, plans_[net].via_stamp_r) / g_ + 2;
+    clip[0] = std::max(0, static_cast<int>(std::ceil(w.x0 + reach)));
+    clip[1] = std::max(0, static_cast<int>(std::ceil(w.y0 + reach)));
+    clip[2] = std::min(nx_ - 1, static_cast<int>(std::floor(w.x1 - reach)));
+    clip[3] = std::min(ny_ - 1, static_cast<int>(std::floor(w.y1 - reach)));
+}
+
+std::vector<char> GridRouter::run_batch(const std::vector<int>& batch) {
+    std::vector<char> deferred(batch.size(), 0);
+    const bool clip = batch.size() > 1;
+    auto one = [&](Ctx& cx, std::size_t k) {
+        cx.clipped = clip;
+        cx.clip_failed = false;
+        if (clip) batch_clip(batch[k], cx.clip);
+        route_batch_net(cx, batch, k);
+        deferred[k] = cx.clip_failed ? 1 : 0;
+        cx.clipped = cx.clip_failed = false;
+    };
+    std::size_t workers = std::min<std::size_t>(ctx_.size(), batch.size());
+    if (workers <= 1) {
+        for (std::size_t k = 0; k < batch.size(); ++k) {
+            if (out_of_time()) break;
+            one(ctx_[0], k);
+        }
+        return deferred;
+    }
+    std::atomic<std::size_t> next{0};
+    std::vector<std::exception_ptr> errors(workers);
+    auto work = [&](std::size_t t) {
+        try {
+            for (std::size_t k = next.fetch_add(1); k < batch.size(); k = next.fetch_add(1)) {
+                if (out_of_time()) break;
+                one(ctx_[t], k);
+            }
+        } catch (...) {
+            errors[t] = std::current_exception();
+            next.store(batch.size());
+        }
+    };
+    std::vector<std::thread> pool;
+    pool.reserve(workers - 1);
+    struct Joiner {
+        std::vector<std::thread>& threads;
+        ~Joiner() {
+            for (auto& th : threads)
+                if (th.joinable()) th.join();
+        }
+    } joiner{pool};
+    for (std::size_t t = 1; t < workers; ++t) pool.emplace_back(work, t);
+    work(0);
+    for (auto& th : pool) th.join();
+    for (auto& e : errors)
+        if (e) std::rethrow_exception(e);
+    return deferred;
+}
+
+void GridRouter::negotiate(RouteResult& res) {
+    Ctx& cx = ctx_[0];
+    // Negotiation gets 70% of the time budget; the endgame needs the rest to reroute
+    // conflicting nets instead of just deleting them.
+    std::chrono::steady_clock::time_point final_deadline{};
+    if (opt_.time_limit_s > 0) {
+        has_deadline_ = true;
+        auto now = std::chrono::steady_clock::now();
+        final_deadline = now + std::chrono::milliseconds(static_cast<long long>(opt_.time_limit_s * 1000));
+        deadline_ = now + std::chrono::milliseconds(static_cast<long long>(opt_.time_limit_s * 700));
+    }
+    std::vector<int> order;
+    for (std::size_t i = 0; i < plans_.size(); ++i)
+        if (plans_[i].routable) order.push_back(static_cast<int>(i));
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return plans_[a].hpwl < plans_[b].hpwl; });
+    res.nets_to_route = static_cast<int>(order.size());
+
+    std::vector<int> todo = order;
+    float pres = 0.5f;
+    int iter = 0;
+    std::size_t best_conflicts = std::numeric_limits<std::size_t>::max();
+    int since_best = 0;
+    for (; iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
+        pres_ = iter == 0 ? 0.0f : pres;
+        hard_ = false;
+        phase("negotiate " + std::to_string(iter + 1));
+        route_pass(todo, opt_.partial_negotiation && iter > 0);
+        std::vector<int> cells;
+        std::vector<int> next;
+        for (int n : order) {
+            cells.clear();
+            if (conflicts(n, &cells) > 0) {
+                next.push_back(n);
+                for (int cell : cells) hist_[cell] += static_cast<float>(opt_.hist_increment);
+            }
+        }
+        long long searches = 0, expansions = 0, corridors = 0, corridor_hits = 0;
+        for (const auto& w : ctx_) {
+            searches += w.searches;
+            expansions += w.expansions;
+            corridors += w.corridor_searches;
+            corridor_hits += w.corridor_hits;
+        }
+        std::ostringstream ss;
+        ss << "iteration " << iter + 1 << ": " << todo.size() << " nets routed, " << next.size()
+           << " still in conflict (" << searches << " searches, " << expansions / 1000 << "k expansions, "
+           << corridor_hits << "/" << corridors << " corridor hits, "
+           << std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count() << " s)";
+        log(ss.str());
+        progress("negotiate", iter + 1, static_cast<int>(next.size()));
+        if (next.size() < best_conflicts) {
+            best_conflicts = next.size();
+            since_best = 0;
+        } else if (++since_best >= opt_.stall_iterations && opt_.stall_iterations > 0) {
+            note(res, "negotiation stopped after " + std::to_string(iter + 1) + " passes without progress");
+            ++iter;
+            break;
+        }
+        if (opt_.reroute_all && !next.empty())
+            todo = order;
+        else
+            todo.swap(next);
+        // Cap stops unbounded growth over long runs (lower caps measurably hurt completion).
+        pres = std::min(pres * static_cast<float>(opt_.pres_growth), 1e9f);
+        if (out_of_time()) {
+            if (!cancelled()) note(res, "time limit reached during negotiation");
+            ++iter;
+            break;
+        }
+    }
+    res.iterations = iter;
+
+    if (has_deadline_) deadline_ = final_deadline;
+    phase("endgame");
+    progress("endgame");
+    // The penalised second chance and rip-up repair may spend at most this much search
+    // work (A* expansions, a deterministic measure) in total, relative to negotiation.
+    extra_budget_ = std::max(kExtraWorkFloor, static_cast<long long>(kExtraWorkShare * static_cast<double>(total_expansions())));
+    extra_used_ = 0;
+    // Endgame (settle_conflicts), then the second chance for incomplete nets.
+    hard_ = true;
+    pres_ = 0;
+    EndgameTally t;
+    settle_conflicts(cx, order, t);
+    phase("second chance");
+    second_chance(cx, order, 0, t);
+
+    // Rip-up repair: an incomplete net takes its least-conflicting path through the nets in
+    // its way, which are then rerouted around it. Kept only if the board routes more
+    // connections in total and stays conflict-free; otherwise everything is restored.
+    int repairs = 0;
+    if (opt_.repair_rounds > 0) {
+        phase("repair");
+        progress("repair");
+    }
+    for (int round = 0; round < opt_.repair_rounds; ++round) {
+        int gained = 0;
+        for (int n : order) {
+            if (out_of_time() || !extra_left()) break;
+            if (states_[n].routed >= states_[n].connections || plans_[n].fanout) continue;
+            extra_begin();
+            if (try_rip_up(cx, n)) ++gained;
+            extra_end();
+        }
+        repairs += gained;
+        log("repair round " + std::to_string(round + 1) + ": " + std::to_string(gained) + " nets improved, " +
+            std::to_string(repair_attempts_) + " attempts, " + std::to_string(repair_reroutes_) + " reroutes, " +
+            std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count()) + " s");
+        if (gained == 0) break;
+    }
+    if (!extra_left() && opt_.repair_rounds > 0) note(res, "rip-up repair stopped at its work budget");
+    if (repairs > 0) note(res, std::to_string(repairs) + " incomplete nets were completed further by ripping up and rerouting the nets in their way");
+    if (opt_.cleanup) {
+        phase("cleanup");
+        progress("cleanup");
+        cleanup(res, order);
+        // Clean-up moves nets (shorter, fewer vias): room a long detour needed may now be
+        // free, so incomplete nets get the whole-board detour once more.
+        phase("cleanup second chance");
+        second_chance(cx, order, 2, t);
+    }
+    // After clean-up's second chance, so its gains are counted too.
+    if (t.penalised_wins > 0)
+        note(res, std::to_string(t.penalised_wins) + " incomplete nets gained connections from a whole-board detour after the endgame");
+    if (t.forbid_retries > 0 || t.forbid_exhausted > 0)
+        note(res, "whole-board detours: " + std::to_string(t.forbid_retries) +
+                      " re-searches after barring cells inside a wider net's clearance" +
+                      (t.forbid_exhausted ? " (" + std::to_string(t.forbid_exhausted) + " still too close after " +
+                                              std::to_string(detail::kForbidRounds) + ")"
+                                        : std::string()));
+    hard_ = false;
+    if (cancelled()) note(res, "cancelled: routing stopped early; the result is what was routed by then");
+    long long corridors = 0, corridor_hits = 0;
+    for (const auto& w : ctx_) {
+        corridors += w.corridor_searches;
+        corridor_hits += w.corridor_hits;
+    }
+    if (corridors > 0)
+        note(res, "coarse-grid corridors: " + std::to_string(corridor_hits) + " of " + std::to_string(corridors) +
+                      " searches found a path inside their corridor");
+    if (t.resolved > 0)
+        note(res, std::to_string(t.resolved) + " conflicting nets were rerouted without sharing after negotiation" +
+                      (t.partial ? " (" + std::to_string(t.partial) + " kept their clean connections)" : std::string()) +
+                      (t.trimmed ? " (" + std::to_string(t.trimmed) + " lost only their conflicting connections)" : std::string()) +
+                      (t.clashes ? " (" + std::to_string(t.clashes) + " clashed and were removed)" : std::string()));
+}
+
+}  // namespace kr::grid_router

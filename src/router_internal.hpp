@@ -1,0 +1,810 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+//
+// Internal to the router: the GridRouter class and the types it shares. The class is defined
+// once, here; its member functions are split by stage over the router_*.cpp files:
+//
+//   router.cpp            run() and its phases, the profile, export, --explain-unrouted
+//   router_grid.cpp       grid choice, static stamping, via classes, terminals
+//   router_search.cpp     A*, corridors, routing a net connection by connection
+//   router_negotiate.cpp  stamping, conflicts, the batched negotiation passes
+//   router_endgame.cpp    settling conflicts after negotiation, the second chance
+//   router_repair.cpp     rip-up repair and its undo log
+//   router_escape.cpp     the escape planner
+//   router_cleanup.cpp    clean-up
+//
+// Small helpers stay defined in the class, so every file can inline them. The hot A* helpers
+// (edge_blocker, exact_ok, via_check, ...) live in router_search.cpp with search_window.
+//
+// Threading rules. One routing thread runs everything except run_batch's workers.
+// - A worker writes only its own Ctx (ctx_[t]) and the NetState of the net it routes. Ctx 0
+//   belongs to the routing thread whenever no batch runs.
+// - Everything else is shared and frozen while a batch runs: the grid and static maps
+//   (static_, near_, near_wide_, wire_block_, no_via_, cfree_, dir_step_, via_classes_), the
+//   occupancy and history maps (count_, count_m_, stamp_gen_, stamp_gen_m_, hist_), plans_ and
+//   the search settings (pres_, hard_, penalised_, want_clean_). The routing thread changes
+//   them only between batches (stamp_net, negotiate, the endgame, repair, clean-up).
+// - Exceptions, all thread-safe: edge_val_ (atomics filled lazily; every thread computes the
+//   same value), stopped_early_, cancelled_ and last_cancel_poll_ (atomics). The profile
+//   counters (stamps_, conflict_calls_, ...) and phase_open_ are touched on the routing thread
+//   only; workers count into their Ctx.
+// - Output must not depend on which thread routed which net: batch membership and clipping
+//   depend only on the batch, never on the thread count (see run_batch).
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <memory>
+#include <thread>
+#include <tuple>
+#include <cmath>
+#include <cstdint>
+#include <exception>
+#include <limits>
+#include <map>
+#include <numeric>
+#include <queue>
+#include <set>
+#include <sstream>
+#include <unordered_map>
+
+#include "kr/router.hpp"
+#include "obstacles.hpp"
+#include "reverse_bar.hpp"
+
+namespace kr::grid_router {
+
+using detail::SpatialIndex;
+using detail::StaticItem;
+
+// Euclidean length. std::hypot isn't required to be correctly rounded, so it can differ in
+// the last bit between C libraries; sqrt is exact-rounded everywhere, which keeps routing
+// identical across platforms.
+inline double len2(double dx, double dy) { return std::sqrt(dx * dx + dy * dy); }
+
+constexpr int32_t kFree = -1;
+constexpr int32_t kBlocked = -2;
+constexpr double kSqrt2 = 1.41421356237309504880;
+constexpr int kDx[8] = {1, 1, 0, -1, -1, -1, 0, 1};
+constexpr int kDy[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+constexpr uint8_t kDirVia = 8;
+constexpr uint8_t kDirNone = 9;
+
+struct Offset {
+    int dx, dy;
+    bool operator==(const Offset& o) const { return dx == o.dx && dy == o.dy; }
+};
+
+// Via legality shape shared by every net with the same via disk, plus a cache of the
+// grid positions where that disk touches no static obstacle of any net at all (so the
+// static part of the via check passes for every net without looking at the disk).
+struct ViaClass {
+    std::vector<Offset> disk;
+    std::vector<int> lin;          // disk as linear offsets within one layer
+    int r = 0;                     // max |dx|, |dy|
+    std::vector<uint8_t> free;     // per (x,y): 1 = disk clear of all static items on all layers
+};
+
+// Grid cells whose centres lie within `r` (um) of the origin cell centre.
+std::vector<Offset> disk_offsets(double r, double g);
+
+// Chebyshev reach of a disk (max |dx|, |dy|), in cells.
+int disk_reach(const std::vector<Offset>& disk);
+
+struct NetPlan {
+    bool routable = false;
+    double w = 0, c = 0;
+    double stamp_r = 0;       // occupancy stamp radius for this net's tracks
+    double via_stamp_r = 0;   // occupancy stamp radius for this net's vias
+    bool via_padded = false;  // via_disk is padded by 2m (so its margin stamp is too)
+    bool exact_edges = false; // default-class net: static clearance checked exactly per edge
+    std::vector<Offset> track_disk;
+    std::vector<Offset> via_disk;
+    int via = -1;             // via padstack index, -1 = no vias
+    double via_spacing = 0;   // min centre distance between this net's own vias
+    int via_class = -1;       // index into GridRouter::via_classes_
+    // Neck-down: pads a wide net can only reach at the narrowest class width get a zone
+    // around them where the net is routed at that width (keeping its own clearance).
+    bool has_neck = false;
+    std::vector<uint8_t> neck_pad;   // per net pad
+    double stamp_r_neck = 0;
+    bool neck_exact_edges = false;
+    std::vector<Offset> neck_disk;
+    std::vector<std::vector<int>> terms;  // per net pad: terminal node indices
+    double hpwl = 0;
+    // Plane fan-out: a skipped net with a copper pour only gets a short stub and a via into
+    // the pour from each pad that isn't on a pour layer (fanout_pad), not a routed tree.
+    bool fanout = false;
+    std::vector<uint8_t> fanout_pad;  // per net pad
+    int fanout_count = 0;
+};
+
+// A routed connection: grid node path from a new pad to the existing tree.
+struct Conn {
+    std::vector<int> nodes;
+    std::vector<uint8_t> narrow;  // per node: inside a neck-down zone (routed at the narrow width)
+};
+
+struct NetState {
+    std::vector<Conn> conns;
+    int connections = 0;
+    int routed = 0;
+    bool dropped = false;
+    // How the endgame left the net: 0 untouched or rerouted, 1 kept only its clean
+    // connections, 2 removed because every reroute clashed.
+    uint8_t fate = 0;
+    std::vector<int> junctions;  // nodes that must stay as wire vertices
+    // Per pad: a sharing-allowed search already failed, so the pad is boxed in by
+    // static obstacles; don't burn a full-grid search on it again every pass.
+    std::vector<uint8_t> unreachable;
+};
+
+class GridRouter {
+public:
+    // The router works on its own copy of the board, so that planned escapes can sit in it as
+    // existing copper of their nets while routing (see plan_escapes).
+    GridRouter(const Board& b, const RouterOptions& o) : work_(b), b_(work_), opt_(o) {}
+
+    RouteResult run();
+
+private:
+    Board work_;
+    const Board& b_;
+    RouterOptions opt_;
+
+    // grid
+    int nl_ = 0, nx_ = 0, ny_ = 0;
+    double g_ = 0, m_ = 0;
+    Vec2 origin_;
+    double w_def_ = 0, c_def_ = 0;
+    // Extra margin static obstacles get over routed copper (detail::static_extra_margin).
+    const double sx_ = detail::static_extra_margin(b_, opt_);
+
+    std::vector<StaticItem> items_;
+    double max_item_clearance_ = 0;
+    SpatialIndex index_;
+    std::vector<NetPlan> plans_;
+    std::vector<NetState> states_;
+
+    std::vector<int32_t> static_;    // per node: kFree, kBlocked or owning net
+    std::vector<uint8_t> near_;      // per node: within a grid margin of some static obstacle
+    // Per node: close enough to a static obstacle that a wider-class track (one with a padded
+    // disk) is checked exactly there instead of with its disk; empty if every net is default.
+    std::vector<uint8_t> near_wide_;
+    double e_max_ = 0;               // largest class excess (width/2 + clearance over default)
+    std::vector<uint8_t> wire_block_;  // per node: inside a wire keepout (tracks only)
+    // Coarse grid for corridor searches: cf_ x cf_ fine cells per coarse cell (0 = off), and
+    // per layer and coarse cell the number of statically free fine cells.
+    int cf_ = 0, cnx_ = 0, cny_ = 0;
+    // Step length per layer and direction, times the preferred-direction penalty: even layers
+    // prefer horizontal, odd layers vertical (--layer-direction-cost; 0 = plain lengths).
+    std::vector<std::array<float, 8>> dir_step_;
+    std::vector<uint32_t> cfree_;
+    std::vector<int32_t> edge_slot_; // per node: slot in edge_val_ (near nodes only), -1 = none
+    // per slot and direction: kFree / net / kBlocked, or kUnknown until first needed. Atomic
+    // because threads fill it lazily; the computed value is the same whichever thread wins.
+    std::unique_ptr<std::atomic<int32_t>[]> edge_val_;
+    std::vector<uint8_t> no_via_;    // per (x,y)
+    std::vector<uint16_t> count_;    // per node: number of nets whose stamp covers it (exact radius)
+    std::vector<uint16_t> count_m_;  // same with a grid margin: safe one-sided test for hard mode
+    std::vector<uint32_t> stamp_gen_;
+    std::vector<uint32_t> stamp_gen_m_;
+    uint32_t stamp_counter_ = 0;
+    std::vector<float> hist_;
+
+    std::vector<ViaClass> via_classes_;
+    double via_cost_ = 10;
+    float pres_ = 0;
+    struct QItem {
+        float f;
+        int node;
+        // Min-heap on f; ties broken by node so the pop order is a total order and doesn't
+        // depend on the standard library's heap implementation (libc++ and libstdc++ differ).
+        // (Preferring the larger g on ties cut expansions ~15% but routed no better: interf_u
+        // lost 7 connections, StickHub gained 10.)
+        bool operator<(const QItem& o) const { return f > o.f || (f == o.f && node > o.node); }
+    };
+    // One search, as RouterOptions::profile_searches records it.
+    struct SearchRec {
+        long long expansions = 0, window = 0;
+        int path = 0, net = 0, phase = 0;
+        bool found = false, corridor = false;
+    };
+    // Strict total order, most expensive first; ties fall to the other fields so that the
+    // N kept are the same whatever thread ran which search.
+    static bool costlier(const SearchRec& a, const SearchRec& b) {
+        return std::tie(b.expansions, a.phase, a.net, b.window, b.path, b.found, b.corridor) <
+               std::tie(a.expansions, b.phase, b.net, a.window, a.path, a.found, a.corridor);
+    }
+    // Per-thread search state. Everything a net's routing writes lives here or in that
+    // net's own NetState, so nets can be routed concurrently against frozen shared maps.
+    struct Ctx {
+        std::vector<float> gcost;
+        std::vector<int32_t> parent;
+        std::vector<uint8_t> dir;
+        std::vector<uint32_t> seen;
+        uint32_t search_gen = 0;
+        std::vector<uint32_t> target;   // membership of the current net's tree
+        uint32_t target_gen = 0;
+        std::vector<uint32_t> goal;     // terminals of the pad currently being connected
+        uint32_t goal_gen = 0;
+        std::vector<uint32_t> term;
+        uint32_t term_gen = 0;
+        std::vector<uint32_t> neck;     // neck-down zone of the current net
+        uint32_t neck_gen = 0;
+        std::vector<uint32_t> own_via;  // per (x,y): too close to one of the current net's vias
+        uint32_t own_via_gen = 0;
+        // Cells the current search may not enter (sized on first use): a clean-wanted search
+        // that ran too close to a wider net bars the cells that net's clearance needs, and
+        // searches again (see bar_reverse_conflicts).
+        std::vector<uint32_t> forbid;
+        uint32_t forbid_gen = 0;
+        bool forbid_on = false;
+        bool forbid_any = false;  // something is barred in this series (see may_mark_unreachable)
+        std::vector<uint32_t> via_seen;
+        std::vector<uint16_t> via_occ;  // 0xFFFF = illegal
+        std::vector<QItem> heap;
+        detail::QueryScratch qs;
+        long long expansions = 0, searches = 0;
+        // Batched routing confines every search to the net's own window (so nets in a batch
+        // can't interact); a connection that fails there sets clip_failed instead of being
+        // marked unreachable, and the net is rerouted alone after the batch.
+        bool clipped = false, clip_failed = false;
+        int clip[4] = {0, 0, 0, 0};
+        // Corridor search: coarse A* scratch, and the corridor mask the fine search obeys.
+        std::vector<float> cgcost;
+        std::vector<int> cparent;
+        std::vector<uint32_t> cseen, cgoal, corr;
+        uint32_t cseen_gen = 0, cgoal_gen = 0, corr_gen = 0;
+        bool corr_on = false;
+        // Plane fan-out: tracks may not run on the pour layers (bit per layer), so a pour-layer
+        // goal can only be reached through a via landing on it.
+        uint32_t no_track_layers = 0;
+        std::vector<QItem> cheap;
+        long long corridor_searches = 0, corridor_hits = 0;
+        long long coarse_expansions = 0;  // coarse-grid A* (corridors); not in the repair budget
+        // Work outside the A* loop proper (RouteResult::work).
+        long long exact_checks = 0, edge_lookups = 0, edge_misses = 0, via_checks = 0;
+        // The most expensive searches so far (RouterOptions::profile_searches): a heap with
+        // the cheapest of them at the front.
+        std::vector<SearchRec> top;
+    };
+    std::vector<Ctx> ctx_;
+    bool hard_ = false;
+    // A penalised search is running (sharing allowed, priced above any detour). Set
+    // explicitly: negotiation's own present-congestion factor can grow past kPenalisedPres.
+    bool penalised_ = false;
+    int reach_cells_ = 0;  // farthest any net's stamp reaches from its copper, in cells (+ margin)
+    int threads_ = 1;
+    int skipped_ = 0;
+    std::chrono::steady_clock::time_point deadline_;
+    bool has_deadline_ = false;
+
+    // ------------------------------------------------------------ profile
+    // Work outside the A* loop, counted and timed on the routing thread (RouteResult::work).
+    // Only the outermost of nested calls counts, so conflict_counts' own calls to
+    // conflicts() are not counted (or timed) twice.
+    struct Timed {
+        long long& calls;
+        double& seconds;
+        int& depth;
+        bool outer;
+        std::chrono::steady_clock::time_point t0{};
+        Timed(long long& c, double& s, int& d) : calls(c), seconds(s), depth(d), outer(d++ == 0) {
+            if (outer) {
+                ++calls;
+                t0 = std::chrono::steady_clock::now();
+            }
+        }
+        ~Timed() {
+            if (outer) seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            --depth;
+        }
+        Timed(const Timed&) = delete;
+        Timed& operator=(const Timed&) = delete;
+    };
+    long long stamps_ = 0;
+    double stamp_seconds_ = 0;
+    int stamp_depth_ = 0;
+    mutable long long conflict_calls_ = 0;
+    mutable double conflict_seconds_ = 0;
+    mutable int conflict_depth_ = 0;
+
+    // Phases (RouteResult::phases): phase(name) closes the open phase and opens the next. The
+    // work of a phase is the difference of the summed thread counters at its two boundaries,
+    // so the phases add up to the totals by construction. Called on the routing thread
+    // between batches only, while no worker runs.
+    struct WorkSnap {
+        long long expansions = 0, searches = 0, coarse = 0;
+    };
+    WorkSnap work_now() const {
+        WorkSnap w;
+        for (const auto& c : ctx_) {
+            w.expansions += c.expansions + c.coarse_expansions;
+            w.searches += c.searches + c.corridor_searches;
+            w.coarse += c.coarse_expansions;
+        }
+        return w;
+    }
+    std::vector<PhaseProfile> phases_;
+    PhaseProfile phase_open_;  // the open phase; its parallel counts accumulate as it runs
+    bool phase_is_open_ = false;
+    WorkSnap phase_w0_;
+    std::chrono::steady_clock::time_point phase_t0_{};
+    int phase_index_ = 0;  // index phases_ will give the open phase (SearchRec::phase)
+
+    void phase(const std::string& next);
+
+    // Close the last phase and copy the profile into the result.
+    void finish_profile(RouteResult& res);
+
+    std::size_t idx(int l, int x, int y) const { return (static_cast<std::size_t>(l) * ny_ + y) * nx_ + x; }
+    int node_l(int n) const { return n / (nx_ * ny_); }
+    int node_y(int n) const { return (n / nx_) % ny_; }
+    int node_x(int n) const { return n % nx_; }
+    Vec2 center(int x, int y) const { return {origin_.x + x * g_, origin_.y + y * g_}; }
+    int to_cx(double x) const { return static_cast<int>(std::floor((x - origin_.x) / g_ + 0.5)); }
+    int to_cy(double y) const { return static_cast<int>(std::floor((y - origin_.y) / g_ + 0.5)); }
+
+    void note(RouteResult& r, const std::string& s) {
+        r.notes.push_back(s);
+        if (opt_.verbose && opt_.log) opt_.log(s);
+    }
+    void log(const std::string& s) {
+        if (opt_.verbose && opt_.log) opt_.log(s);
+    }
+
+    // ---------------------------------------------------------------- planning
+    void plan_nets();
+
+    // A skipped net with planes: pads with no copper on a plane layer of the net need a via
+    // into the pour. Such a net is routed as independent pad-to-plane stubs.
+    void plan_fanout(int net, NetPlan& p) const;
+
+    void choose_grid(RouteResult& res);
+
+    // Offset (mod g) that puts the most routable pad centres on grid points.
+    Vec2 best_offset(double g, int* score = nullptr) const;
+
+    // Pick a pitch <= `target` that aligns with common placement grids (inch or mm).
+    double choose_aligned_pitch(double target, Vec2& off) const;
+
+    // ---------------------------------------------------------- static map
+    void mark(std::size_t i, int net);
+
+    // Cells closer than r to the shape are owned/blocked; cells closer than r + m are "near"
+    // (segments leaving them may clip the obstacle, so edges there are checked exactly).
+    void stamp_static_shape(const Shape& s, int layer, double r, int net);
+
+    // Distance from an obstacle within which wider-class tracks are checked exactly: beyond
+    // it, every cell of their padded disk (radius e + 2m) is at least r from the obstacle,
+    // so the disk check can't reject what the exact check would accept.
+    double wide_band(double r) const { return near_wide_.empty() ? r + m_ : std::max(r + m_, r + e_max_ + 2 * m_ + 1e-6); }
+
+    // Track-only blocking (wire keepouts): through vias may still pass these cells.
+    void stamp_wire_block(const Shape& s, int layer, double r);
+
+    bool wire_ok(int l, int x, int y, const std::vector<Offset>& disk) const;
+
+    static constexpr int32_t kUnknown = std::numeric_limits<int32_t>::min();
+
+    // Exact static clearance of the grid edge n -> n+dir for default-class nets:
+    // kFree, the single net whose copper it may touch, or kBlocked.
+    int32_t edge_blocker(Ctx& cx, int n, int d);
+
+    void build_static();
+
+    // Farthest a change to one net's copper can move another net's conflict count: its stamp
+    // (with the margin and via padding) plus the widest disk any net checks itself with.
+    void compute_reach();
+
+    // One cache slot (8 directions) per near node, allocated up front so concurrent searches
+    // only ever touch existing atomics.
+    void allocate_edge_cache();
+
+    void stamp_no_via(const Shape& s, double r);
+
+    void build_via_classes();
+
+    // Exact clearance of a point (or segment if a != b) of net `net` on `layer`.
+    bool exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b, double width = -1) const;
+
+    // ------------------------------------------------------------ escape planner
+    // Fine-pitch parts (pins too close for a track to pass between them) lose pins in the
+    // congestion around them: each pin's way out is taken before it routes. Before routing,
+    // every such pin gets an escape: a straight stub to a via, alternately outward and inward
+    // (under the body) along the pins' row so neighbouring vias never sit side by side, each
+    // checked exactly against the board and the escapes already placed. While routing the
+    // escapes are existing copper of their nets (other nets keep clear; their own net may
+    // use them), and the via and stub join the pad's terminals, so the pin can be reached on
+    // any layer. Afterwards an escape is kept only if a connection ended on it.
+    struct Escape {
+        int net = -1, k = -1;        // net, and the pad's index within the net
+        int layer = 0;               // the pad's layer
+        Vec2 from, to;               // pad centre, via centre
+        std::vector<Vec2> pts;       // the stub: pad centre, an optional knee, via centre
+        std::vector<std::pair<int, int>> cells;  // grid cells of the stub after the pad's, ending at the via
+        double width = 0, dia = 0, drill = 0;
+        int px = 0, py = 0;          // the pad's grid cell
+        std::vector<int> nodes;      // terminal nodes added for it (not the pad's own)
+        bool used = false;
+    };
+    std::vector<Escape> escapes_;
+    std::size_t base_wires_ = 0, base_vias_ = 0;
+    static constexpr std::size_t kEscapeMinPads = 8;  // parts with fewer pins are left alone
+    static constexpr int kEscapeTries = 6;            // extra grid steps tried per side
+    static constexpr int kEscapeJog = 3;              // sideways cells a dog-leg escape may take
+
+    bool escape_clear(const Escape& c) const;
+
+    void plan_escapes(RouteResult& res);
+
+    // The escape's via (every layer) and stub (its pad's layer) as extra terminals of its pad.
+    void add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<int>& out);
+
+    // Keep the escapes a connection ended on, as routed copper of their nets; drop the rest
+    // (they only ever kept other nets clear) and give the board back its own copper.
+    void finish_escapes(RouteResult& res);
+
+    void build_terminals(RouteResult& res);
+
+    void allocate();
+
+    void init_ctx(Ctx& cx) const;
+
+    // ------------------------------------------------------- legality / cost
+    bool static_ok(int net, int l, int x, int y, const std::vector<Offset>& disk) const;
+
+    int occupancy(int l, int x, int y, const std::vector<Offset>& disk) const;
+
+    // Exact-radius occupancy, used for conflict accounting regardless of mode.
+    int occupancy_exact(int l, int x, int y, const std::vector<Offset>& disk) const;
+
+    bool is_term(const Ctx& cx, int n) const { return cx.term[n] == cx.term_gen; }
+
+    bool track_ok(const Ctx& cx, int net, int n) const;
+
+    // Returns occupancy (>=0) if a via of `net` may be placed at (x,y), else -1.
+    int via_check(Ctx& cx, int net, int x, int y);
+
+    float node_cost(int n, int occ) const;
+
+    // ----------------------------------------------------------------- A*
+
+    bool search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1, int ry1,
+                std::vector<int>& path);
+
+    // Keep the n costliest searches in `top` (a heap, cheapest kept at the front).
+    static void keep_top(std::vector<SearchRec>& top, const SearchRec& r, std::size_t n);
+
+    // A* inside the (already clipped) window rx0..rx1, ry0..ry1.
+    bool search_window(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1,
+                       int ry1, std::vector<int>& path);
+
+    // Cells within opt_.neckdown_um of a neck-down pad, on that pad's layers.
+    void mark_neck_zone(Ctx& cx, int net);
+
+    bool in_neck(const Ctx& cx, int n) const { return cx.neck[n] == cx.neck_gen; }
+
+    // True if the partial path ending at `n` already has a via closer than `spacing` to (x,y).
+    bool recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const;
+
+    void mark_own_vias(Ctx& cx, int net, const std::vector<int>& path);
+
+    // ------------------------------------------------------------ per net
+    void route_net(Ctx& cx, int net) { route_net_from(cx, net, {}, {}); }
+
+    // Route a net's pads as a growing tree (Prim order). With a seed, the tree starts from the
+    // given connections and the pads they already join, and only the other pads are routed.
+    void route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads);
+
+    // Plane fan-out: connect each pad that needs it to the nearest legal via site inside one
+    // of the net's planes, within plane_fanout_um. The via must sit far enough inside the pour
+    // (by its radius plus the net's clearance) for the refilled pour to reach it.
+    void route_fanout(Ctx& cx, int net);
+
+    // ------------------------------------------------------------ corridors
+    // Big grids get a coarse grid of roughly 1 mm cells. A connection whose windowed search
+    // fails first finds a path on the coarse grid, then searches the fine grid only inside
+    // that path widened by kCorridorR coarse cells, before falling back to a wide window.
+    static constexpr int kCorridorR = 2;
+    static constexpr std::size_t kCorridorMinCells = 250000;  // per layer; smaller grids are fast anyway
+    // Search windows above this try a corridor first. Lower thresholds also sped up video but
+    // cost completion on interf_u (corridors ignore congestion), so only big windows use them.
+    static constexpr double kCorridorFirstCells = 250000;
+    // Extra cells around a diagnosed path within which other nets are tested as blockers.
+    static constexpr int kExplainReach = 2;
+    // Present-congestion factor of the penalised searches (diagnostics, second chance):
+    // crossing another net's copper costs more than any detour on the board.
+    static constexpr float kPenalisedPres = 1000.0f;
+    // Rip-up repair: the most nets one repair may move.
+    static constexpr int kRepairMaxBlockers = 4;
+    static constexpr int kRepairDepth = 1;  // how many times a moved net may move others in turn
+    // Work budget of the penalised second chance and repair together, in A* expansions (so
+    // results don't depend on machine speed or thread count): a share of what negotiation
+    // used, or a floor that lets small boards repair fully. interf_u's negotiation is 18M
+    // expansions and its repair needs about as much again; coldfire's is 149M, and unbounded
+    // repair there tripled the routing time for 7 more connections.
+    static constexpr double kExtraWorkShare = 0.1;
+    static constexpr long long kExtraWorkFloor = 40'000'000;
+    long long extra_budget_ = 0, extra_used_ = 0;
+    long long extra_open_ = -1;  // expansion count when the current budgeted step began, -1 = none
+    long long extra_spent() const { return extra_used_ + (extra_open_ >= 0 ? total_expansions() - extra_open_ : 0); }
+    bool extra_left() const { return extra_spent() < extra_budget_; }
+    // Bracket a budgeted step: its work counts against the budget while it runs (so a long
+    // repair chain stops placing nets once the budget is spent) and after.
+    void extra_begin() { extra_open_ = total_expansions(); }
+    void extra_end() {
+        extra_used_ = extra_spent();
+        extra_open_ = -1;
+    }
+    long long total_expansions() const {
+        long long t = 0;
+        for (const auto& w : ctx_) t += w.expansions;
+        return t;
+    }
+
+    void build_dir_steps();
+
+    void build_coarse();
+
+    // Coarse path from the pad's cells to the tree's, widened into cx.corr. Fills the fine
+    // window the corridor spans. False if the coarse grid has no path.
+    bool make_corridor(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree, int win[4]);
+
+    // Fine search confined to the corridor between the pad and the tree.
+    bool corridor_search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, const std::vector<int>& pad_terms,
+                         const std::vector<int>& tree, std::vector<int>& path);
+
+    // Connect a pad to the net's existing tree. The search runs from the tree towards the
+    // pad: the pad's small terminal box gives A* a tight heuristic even for nets whose tree
+    // spans the whole board. Only tree nodes near the pad seed the first, windowed attempt.
+    bool route_connection(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree, std::vector<int>& path);
+
+    // Start a search series with nothing barred.
+    void begin_forbid(Ctx& cx) const;
+
+    // `net` (stamped) was just routed. If its own vertices are clean but other nets gained
+    // conflicts (their disks are wider than its own), bar this net's path cells within reach
+    // of those nets' conflicting vertices, its own pads' terminals excepted, and return how
+    // many were barred (0: nothing to retry).
+    int bar_reverse_conflicts(Ctx& cx, int net, const std::vector<int>& before);
+
+    // Penalised search (diagnostics, second chance, repair): sharing allowed but priced above
+    // any detour.
+    bool penalised() const { return penalised_; }
+    // Only a clean result is any use (second chance, diagnostics): a penalised search that
+    // finds a crossing path in its first window also tries the whole board.
+    bool want_clean_ = false;
+    // True if a path of `net` (not stamped) touches another net's copper.
+    bool path_crosses(int net, const std::vector<int>& path) const;
+
+    // Second-attempt search window. Sharing-allowed passes may use the whole board (a
+    // failure there marks the pad unreachable); no-sharing passes fail often and a
+    // full-board failure costs seconds on big boards, so they widen the window instead.
+    void fallback_window(const Box& b, int w[4]) const;
+
+    // Returns a via node of `path` that sits too close to an earlier via of the path, or -1.
+    int bad_via_in_path(int net, const std::vector<int>& path) const;
+
+    // Distinct-net stamping of a net's copper into count_.
+    void stamp_net(int net, int delta);
+
+    // Number of this net's vertices that sit inside another net's stamp.
+    int conflicts(int net, std::vector<int>* cells = nullptr) const;
+
+    // Conflicting vertices of one connection of `net` (which must be stamped).
+    int conn_conflicts(int net, const Conn& c, std::vector<int>* cells = nullptr) const;
+
+    bool vertex_conflict(int net, const Conn& c, std::size_t k) const;
+
+    // Conflicting vertices of `net` inside the cell box bx (x0, y0, x1, y1).
+    int conflicts_in(int net, const int bx[4]) const;
+
+    bool out_of_time() const {
+        const bool out = (has_deadline_ && std::chrono::steady_clock::now() > deadline_) || cancelled();
+        if (out) stopped_early_.store(true, std::memory_order_relaxed);
+        return out;
+    }
+    // Set once the time limit or a cancel has cut any work short: such a run depends on
+    // timing, so it is neither reproducible nor comparable by its work counts.
+    mutable std::atomic<bool> stopped_early_{false};
+
+    // Polls opt_.cancel at most every 100 ms; once it says stop, stays stopped.
+    bool cancelled() const {
+        if (!opt_.cancel) return false;
+        if (cancelled_.load(std::memory_order_relaxed)) return true;
+        const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                  std::chrono::steady_clock::now().time_since_epoch())
+                                  .count();
+        long long last = last_cancel_poll_.load(std::memory_order_relaxed);
+        if (now - last < 100 || !last_cancel_poll_.compare_exchange_strong(last, now)) return false;
+        if (opt_.cancel()) cancelled_.store(true);
+        return cancelled_.load();
+    }
+    mutable std::atomic<bool> cancelled_{false};
+    mutable std::atomic<long long> last_cancel_poll_{0};
+
+    void progress(const std::string& phase, int pass = 0, int conflicts = 0) const {
+        if (!opt_.progress) return;
+        Progress pr;
+        pr.phase = phase;
+        pr.pass = pass;
+        pr.nets_in_conflict = conflicts;
+        pr.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count();
+        opt_.progress(pr);
+    }
+
+    std::chrono::steady_clock::time_point t_start_ = std::chrono::steady_clock::now();
+
+    // Window a net's routing is expected to stay in (pads + search margin + stamp reach), in cells.
+    Box net_window(int net) const;
+
+    // One sharing-allowed routing pass. Nets are taken in order and grouped into batches
+    // whose windows don't overlap; a batch is ripped up, routed concurrently against the
+    // shared maps as they stand, then stamped back in order. Batch membership doesn't depend
+    // on the thread count, so results are identical however many threads run.
+    struct Seed {
+        bool ok = false;
+        std::vector<Conn> conns;
+        std::vector<uint8_t> pads;
+    };
+    std::vector<Seed> batch_seeds_;  // per batch entry, filled by route_pass
+
+    // Route a batch entry: from its clean seed when there is one, else from scratch.
+    void route_batch_net(Ctx& cx, const std::vector<int>& batch, std::size_t k);
+
+    void route_pass(const std::vector<int>& todo, bool partial = false);
+
+    // Search box (in cells) a batched net is confined to: its window less the stamp reach,
+    // so everything it stamps or reads stays inside its (disjoint) window.
+    void batch_clip(int net, int clip[4]) const;
+
+    // Route the nets of a batch, spreading them over the worker contexts. A net is only
+    // started before the deadline: one not started keeps its previous routing, which the
+    // caller stamps back. A worker's exception is rethrown here once every thread has joined.
+    // In a batch of several nets each search is clipped to the net's window; the result
+    // flags the nets that need rerouting alone. Clipping depends only on the batch, never on
+    // the thread count, so the output is the same for any number of threads.
+    std::vector<char> run_batch(const std::vector<int>& batch);
+
+    void negotiate(RouteResult& res);
+
+    // ------------------------------------------------------------- endgame
+    // What the endgame and the second chance did, for negotiate()'s notes.
+    struct EndgameTally {
+        int resolved = 0, clashes = 0, partial = 0, trimmed = 0, penalised_wins = 0;
+        int forbid_retries = 0, forbid_exhausted = 0;  // reverse-conflict re-searches (see reverse_bar.hpp)
+    };
+
+    // Endgame: settle conflicts one net at a time. The cheapest conflicting net (fewest
+    // connections, then most conflicts) is ripped up and rerouted without sharing, keeping
+    // whatever part of it still fits. Conflicts only ever decrease, so this terminates.
+    void settle_conflicts(Ctx& cx, const std::vector<int>& order, EndgameTally& t);
+
+    // Second chance for incomplete nets now that the board has settled: first extend the
+    // net's existing tree, then try routing it afresh.
+    void second_chance(Ctx& cx, const std::vector<int>& order, int first_pass, EndgameTally& t);
+
+    // ------------------------------------------------------------- rip-up repair
+    // Undo log: every state change made by a repair is recorded so that a failed attempt,
+    // at any depth, restores the board (states and stamps) exactly.
+    struct Undo {
+        int net;
+        NetState st;
+    };
+    std::vector<Undo> undo_;
+
+    void change_begin(int net);
+    void undo_to(std::size_t mark);
+    long long total_routed() const;
+    // Cell box around everything the undo log changed since `mark` (old and new copper),
+    // widened by the farthest any stamp reaches: outside it no conflict count can change.
+    // Returns false when nothing changed.
+    bool change_box(std::size_t mark, int bx[4]) const;
+    void empty_box(int bx[4]) const { bx[0] = nx_, bx[1] = ny_, bx[2] = -1, bx[3] = -1; }
+    void grow_box(const NetState& st, int bx[4]) const;
+    // Widen a box by the stamp reach; false (box unchanged) when it is empty.
+    bool widen_box(int bx[4]) const;
+    bool touches(int net, const int bx[4]) const;
+    // Conflict count inside bx of every net with copper there (others 0).
+    std::vector<int> conflicts_in_box(const int bx[4]) const;
+    // The board was conflict-free at `mark`: is it still? Only copper near the changes can
+    // have gained conflicts.
+    bool clean_since(std::size_t mark) const;
+    // Reroute a stamped net. mode: 0 from its clean part, 1 afresh (both without sharing),
+    // 2 and 3 the same with sharing allowed but priced above any detour. The net is left
+    // stamped; returns false (doing nothing) for mode 0/2 when it has no clean part.
+    long long repair_attempts_ = 0, repair_reroutes_ = 0;
+    bool reroute(Ctx& cx, int net, int mode);
+
+    // Reroute net b (stamped) in the first way that is clean (b crosses nothing and no other
+    // net gains a conflict, compared in the box around b's old and new copper) and routes at
+    // least `target` connections, else the clean way that routes the most if that beats
+    // `floor`. Tries its clean part first, then afresh; without, then with penalised sharing.
+    // Returns false, leaving b as it was, if no way qualifies.
+    bool place_net(Ctx& cx, int b, int target, int floor);
+
+    // Repair attempt for incomplete net `n` (endgame, hard mode, conflict-free board): kept
+    // if the board then routes more connections in total and is still conflict-free.
+    bool try_rip_up(Ctx& cx, int n);
+    struct RepairBox {
+        int box[4] = {0, 0, -1, -1};
+        int seq = -1;  // failures: index of the first win after this attempt
+    };
+    std::vector<RepairBox> repair_fail_, repair_wins_;
+    static bool boxes_overlap(const int a[4], const int b[4]);
+
+    // Route `n` further through the nets in its way, then reroute those around it. Leaves the
+    // board conflict-free: either with n improved, or exactly as it was (returns false).
+    bool repair_net(Ctx& cx, int n, int depth, std::vector<int>& locked);
+
+    // Keep the clean part of a stamped net: drop its conflicting connections and return the
+    // largest group of pads that the remaining connections still join, plus those
+    // connections. Returns false when there is nothing worth keeping (no conflicting
+    // connection, or no clean one).
+    bool clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<uint8_t>& seed_pads, bool need_conflict = true) const;
+
+    // Vias and track length of a net's current routing (length in cells).
+    std::pair<int, double> via_len(int net) const;
+
+    // Clean-up pass: each net with vias is rerouted on the settled board, without sharing and
+    // with vias priced higher. The new routing is kept only if it routes as much, introduces
+    // no conflict, and has fewer vias (or as many and less track). Nets are taken in order,
+    // so the result is deterministic.
+    void cleanup(RouteResult& res, const std::vector<int>& order);
+
+    // Set a net's state to just the given clean connections (from clean_seed): the pads they
+    // join count as routed, the rest are left unrouted.
+    void seed_state(int net, const NetState& base, const std::vector<Conn>& seed, const std::vector<uint8_t>& pads);
+
+    // Conflict count of every net while `skip` is ripped up (its entry is left at 0).
+    std::vector<int> conflict_counts(int skip) const;
+
+    // Hard mode only checks the rerouted net's own vertices; the reverse direction (others'
+    // vertices near its new segments) is checked here. Only conflicts this net introduced
+    // count: conflicts other pairs already had are left for their own turn.
+    bool introduced_conflicts(int net, const std::vector<int>& before) const;
+
+    // ------------------------------------------------------------- export
+    void export_result(RouteResult& res);
+
+    // Why a net is incomplete: one (pad index, reason) per pad the routing doesn't join.
+    std::vector<std::pair<std::size_t, std::string>> pad_reasons(int net) const;
+
+    std::vector<uint8_t> joined_pads(int net) const;
+
+    // Why a net is incomplete, pad by pad, grouped into one line per reason.
+    std::vector<std::string> unrouted_reasons(int net) const;
+
+    // Failure diagnostics for one incomplete net (RouterOptions::explain_unrouted). Each
+    // unjoined pad's connection is searched again with sharing allowed but heavily
+    // penalised, so the path found crosses as little other copper as the board allows;
+    // the nets whose copper it still crosses are its blockers. Every net (this one
+    // included) stays stamped as it was, and no NetState changes.
+    std::vector<UnroutedExplain> explain_net(int net);
+
+    // Conflicts of a candidate path of `net` (unstamped) against the other nets' copper, and
+    // which nets cause them: a net blocks a vertex if removing its stamp lowers the count of
+    // any cell in that vertex's conflict disk.
+    void explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow, UnroutedExplain& e);
+
+    // The reverse direction: other nets' vertices the path would put in conflict. Where the
+    // path crosses a net this mirrors explain_path; where a net's conflict disk reaches
+    // further than this net's (a wider or higher-clearance class) it is the only sign, and
+    // introduced_conflicts rejects such a path even when its own vertices are clean. `net`
+    // must be unstamped; the path alone is stamped, so only what it adds is counted. Merges
+    // into e.blockers, so a net seen only this way is named too.
+    void explain_reverse(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow, UnroutedExplain& e);
+
+    // Split a same-layer run into wires of constant width: a segment is narrow when either
+    // end lies in a neck-down zone.
+    void emit_wires(const std::vector<int>& run, const std::vector<uint8_t>& nar, double wide, double narrow_w,
+                    const std::set<int>& keep, std::vector<RoutedWire>& out) const;
+
+    RoutedWire make_wire(const std::vector<int>& run, double width, const std::set<int>& keep) const;
+};
+
+}  // namespace kr::grid_router
