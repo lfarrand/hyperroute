@@ -348,7 +348,8 @@ expansions, searches, per-phase work and counters, and 0 new DRC violations (rec
 golden test and all 133 `ctest` cases pass; `tools/ci_regression.py` and `tools/determinism.py`
 pass on the CI gate's boards, rules boards included. Time is unchanged within noise: an
 interleaved A/B, four runs each, gave interf_u a median of 41.5 s against 42.4 s and pic_programmer
-5.76 s against 5.83 s. Line coverage of `src` and `include`: see the pull request.
+5.76 s against 5.83 s. Line coverage (CI's `coverage` job) is not lower: the router's files miss
+108 of 2,643 lines, as `router.cpp` missed 108 of 2,641; `src` and `include` stay at 96%.
 
 ### 5. Lee's boards as the second corpus
 
