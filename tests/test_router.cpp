@@ -249,6 +249,12 @@ TEST_CASE("router: output does not depend on the thread count", "[router]") {
     };
     RouteResult one = run(1, 32), four = run(4, 32);
     CHECK(same(one, four));
+    // The work counted is the same too: it is the regression gate's speed measure.
+    CHECK(one.expansions > 0);
+    CHECK(one.searches > 0);
+    CHECK(one.expansions == four.expansions);
+    CHECK(one.searches == four.searches);
+    CHECK(run(4, 32).expansions == four.expansions);
     CHECK(verify_routes(b, four, opts()).empty());
     RouteResult seq = run(4, 1);  // batch of one = strictly sequential
     CHECK(verify_routes(b, seq, opts()).empty());
@@ -289,6 +295,8 @@ TEST_CASE("router: a time limit is given as the reason", "[router]") {
     REQUIRE_FALSE(r.nets[0].issues.empty());
     CHECK(r.nets[0].issues[0].find("time limit reached") != std::string::npos);
     CHECK(r.nets[1].issues.empty());  // a one-pad net has nothing to route
+    CHECK(r.stopped_early);  // timing-dependent: not comparable by its work counts
+    CHECK_FALSE(route_board(b, opts()).stopped_early);
 }
 
 TEST_CASE("router: options are honoured", "[router]") {
@@ -713,6 +721,14 @@ TEST_CASE("router: big grids search inside coarse corridors", "[router]") {
     CHECK(r.connections_routed == 2);
     CHECK(has_note(r, "coarse-grid corridors"));
     CHECK(verify_routes(b, r, opts()).empty());
+    // The coarse searches count in the work totals, which stay independent of the threads.
+    o.threads = 1;
+    RouteResult r1 = route_board(b, o);
+    o.threads = 4;
+    RouteResult r4 = route_board(b, o);
+    CHECK(r1.expansions == r4.expansions);
+    CHECK(r1.searches == r4.searches);
+    o.threads = 0;
 
     // A pad boxed in on every layer: the corridor and the fine search both fail cleanly.
     s.extra_structure =
@@ -807,6 +823,8 @@ TEST_CASE("router: progress is reported and cancel stops early", "[router]") {
     RouteResult rc = route_board(b, c);
     CHECK(polls >= 1);
     CHECK(has_note(rc, "cancelled"));
+    CHECK(rc.stopped_early);
+    CHECK_FALSE(r.stopped_early);
     CHECK_FALSE(has_note(rc, "time limit reached"));
     CHECK_FALSE(rc.nets[0].complete());
     CHECK(verify_routes(b, rc, opts()).empty());
@@ -1028,6 +1046,7 @@ TEST_CASE("router: repair is deterministic and independent of the thread count",
     RouteResult c = route_board(b, o);
     REQUIRE(a.nets.size() == c.nets.size());
     CHECK(a.connections_routed == c.connections_routed);
+    CHECK(a.expansions == c.expansions);  // repair's budget is in expansions: the same for any thread count
     for (std::size_t i = 0; i < a.nets.size(); ++i) {
         REQUIRE(a.nets[i].wires.size() == c.nets[i].wires.size());
         for (std::size_t w = 0; w < a.nets[i].wires.size(); ++w) CHECK(a.nets[i].wires[w].pts.size() == c.nets[i].wires[w].pts.size());
@@ -1230,5 +1249,44 @@ TEST_CASE("router: explain-unrouted attributes a vertex to every net its disk to
         sum += bl.cells;
     }
     CHECK(sum >= e.conflict_cells);  // no conflicting vertex goes unattributed
+    CHECK(verify_routes(b, r, o).empty());
+}
+
+TEST_CASE("router: explain-unrouted finds blockers at the rim of a wide net's own disk", "[router][explain]") {
+    // One layer: a very wide net W must run alongside a thin net A, never crossing it. A's
+    // pads sit high, and a keepout notch forces its track down to y ~7 mm between them; W's
+    // only corridor is at y ~4.8 mm. W's conflict disk reaches ~2.7 mm, so every conflicting
+    // vertex of W's path lies ~2.2 mm from A's copper: further than A's own stamp reach. The
+    // blocker search window has to allow for the diagnosed net's disk as well, or A is never
+    // tested and W reports no blocker. A is the shorter net, so it keeps its route.
+    BoardSpec s;
+    s.w = 30000;
+    s.h = 12000;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"SMD1", "A1", 8000, 9600}, {"SMD1", "A2", 22000, 9600}, {"SMD1", "W1", 3000, 4800},
+               {"SMD1", "W2", 27000, 4800}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"W", {"W1-1", "W2-1"}}};
+    s.classes = "    (class huge W (rule (width 3000) (clearance 1500)))\n";
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 30010 -10 30010 1000 -10 1000))\n"
+        "    (keepout \"\" (polygon F.Cu 0  9000 7400 21000 7400 21000 12010 9000 12010))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.explain_unrouted = true;
+    o.repair_rounds = 0;
+    o.max_iterations = 2;  // W can't win anyway; keeps the test quick under coverage
+    o.cleanup = false;
+    RouteResult r = route_board(b, o);
+    const int a = b.net_index("A"), w = b.net_index("W");
+    REQUIRE(r.nets[a].complete());
+    REQUIRE_FALSE(r.nets[w].complete());
+    REQUIRE(r.nets[w].explain.size() == 1);
+    const UnroutedExplain& e = r.nets[w].explain[0];
+    CHECK(e.kind == "blocked by other nets");
+    CHECK(e.conflict_cells > 0);
+    REQUIRE(e.blockers.size() == 1);
+    CHECK(e.blockers[0].net == "A");
+    CHECK(e.blockers[0].cells == e.conflict_cells);
     CHECK(verify_routes(b, r, o).empty());
 }

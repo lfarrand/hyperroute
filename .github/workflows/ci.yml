@@ -1,5 +1,10 @@
 name: ci
-on: [push, pull_request]
+# Pushes to main, and pull requests: a push to a PR's branch would otherwise run everything
+# twice (once as a push, once as the pull request), on a private repo's limited minutes.
+on:
+  push:
+    branches: [main]
+  pull_request:
 jobs:
   build-test:
     strategy:
@@ -25,7 +30,8 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DKR_COVERAGE=ON
       - run: cmake --build build --parallel 4
       - run: ctest --test-dir build --output-on-failure
-      - run: gcovr -r . --filter src --filter include build --fail-under-line 90
+      # A hot inline helper is executed more than 2^32 times, which gcovr calls suspicious: warn.
+      - run: gcovr -r . --filter src --filter include build --fail-under-line 90 --gcov-ignore-parse-errors=suspicious_hits.warn_once_per_file
   sanitizers:
     # Address + undefined-behaviour sanitizers over the whole suite (including the fuzz tests),
     # and the thread sanitizer over the router tests, which run batches on several threads.
@@ -57,10 +63,12 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1
         run: ctest --test-dir build --output-on-failure ${{ matrix.tests }} -E python
   kicad-roundtrip:
-    # Real KiCad 10 round trip on the small demo boards: export, route, import, DRC.
-    # Fails on any new DRC violation or a drop below the floors in tools/ci_regression.py.
+    # The regression gate. A real KiCad 10 round trip on the small demo boards: export, route,
+    # import, DRC. Fails on any new DRC violation, fewer connections routed, more A* expansions
+    # or (loosely) more wall time than the baselines in tools/ci_regression.py, or any
+    # difference between repeated runs and thread counts (tools/determinism.py).
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - name: Install KiCad 10
@@ -79,14 +87,20 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
           cmake --build build --parallel 4
       - name: Route the demos
+        # No --time-limit-s: a run the limit cuts short depends on timing, and the gate fails it.
         run: |
           D=/usr/share/kicad/demos
-          python3 tools/bench.py --router build/hyperroute --out bench-out --json bench.json --timeout 900 \
+          python3 tools/bench.py --router build/hyperroute --out bench-out --json bench.json \
+            --route-timeout 600 --timeout 1200 \
             $D/ecc83/ecc83-pp.kicad_pcb $D/complex_hierarchy/complex_hierarchy.kicad_pcb \
-            $D/pic_programmer/pic_programmer.kicad_pcb $D/stickhub/StickHub.kicad_pcb $D/interf_u/interf_u.kicad_pcb \
-            -- --time-limit-s 300
+            $D/pic_programmer/pic_programmer.kicad_pcb $D/stickhub/StickHub.kicad_pcb $D/interf_u/interf_u.kicad_pcb
       - name: Check for regressions
         run: python3 tools/ci_regression.py bench.json
+      - name: Check determinism
+        # The same DSNs and project rules, routed twice with all threads and once with one:
+        # identical sessions and work.
+        if: always()
+        run: python3 tools/determinism.py --router build/hyperroute --project-rules --timeout 600 --json determinism.json bench-out/*.dsn
       - name: Keep the results
         if: always()
         uses: actions/upload-artifact@v4
@@ -94,5 +108,6 @@ jobs:
           name: kicad-roundtrip
           path: |
             bench.json
+            determinism.json
             bench-out/*.drc.json
             bench-out/*.route.json

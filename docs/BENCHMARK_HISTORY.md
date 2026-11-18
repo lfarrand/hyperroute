@@ -16,6 +16,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | PR #3 | 2026-11-17 | d65b6eb | 20/20 | 112/112 | 125/125 | 160/200 | 215/226 | 188/200 | 511/534 | 1327/1458 | 2658/2875 | 778.9 |
 | Baseline vs other routers | 2026-11-17 | f1b6c1a | 20/20 | 112/112 | 125/125 | 160/200 | 215/226 | 188/200 | 511/534 | 1351/1458 | 2682/2875 | 1202.8 |
 | PR #7 | 2026-11-17 | 4130942 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 193/200 | 514/534 | 1343/1458 | 2691/2875 | 1178.3 |
+| PR #7, other routers re-run | 2026-11-17 | b41ca0c | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 193/200 | 514/534 | 1343/1458 | 2691/2875 | 1267.3 |
 
 ### Router time per board (s)
 
@@ -26,16 +27,17 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | PR #3 | 0.0 | 1.1 | 4.0 | 3.0 | 6.8 | 19.9 | 139.1 | 605.0 |
 | Baseline vs other routers | 0.1 | 1.2 | 4.0 | 2.8 | 6.7 | 20.4 | 142.8 | 1024.9 |
 | PR #7 | 0.0 | 1.3 | 4.4 | 3.0 | 8.2 | 27.9 | 281.4 | 852.1 |
+| PR #7, other routers re-run | 0.1 | 1.8 | 6.3 | 3.6 | 10.3 | 31.9 | 299.9 | 913.4 |
 
-## Latest comparison with other routers: Baseline vs other routers (2026-11-17)
+## Latest comparison with other routers: PR #7, other routers re-run (2026-11-17)
 
 | router | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video | total | time (s) | new DRC violations |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| hyperroute | 20/20 | 112/112 | 125/125 | 160/200 | 215/226 | 188/200 | 511/534 | 1351/1458 | 2682/2875 (93.3%) | 1202.8 | 0 |
-| freerouting 2.5.0 | 20/20 | 112/112 | 125/125 | 200/200 ⚠73 | 217/226 ⚠105 | 200/200 | timeout | timeout | 874/2875 (30.4%), 2 without a result | 274.2 | 178 |
-| fastroute tip v0.1.14-1-g368a815 | 20/20 | 101/112 | 125/125 | 165/200 ⚠64 | 225/226 ⚠108 | 200/200 | 524/534 ⚠199+ | 1458/1458 ⚠199+ | 2818/2875 (98.0%) | 2438.9 | 570+ |
-| autoroute tip (e4b3e4a) | 20/20 | 105/112 ⚠22 | 123/125 ⚠9 | 86/200 ⚠195 | 103/226 ⚠451+ | 198/200 ⚠24 | 476/534 ⚠56 | 1348/1458 ⚠184 | 2459/2875 (85.5%) | 585.9 | 941+ |
-| krt tip v0.24.1-9-g0c93c129 | 20/20 ⚠30 | 112/112 ⚠288+ | 125/125 ⚠374+ | 160/200 ⚠421+ | 223/226 ⚠553+ | 200/200 ⚠629+ | 534/534 ⚠842+ | 114/1458 ⚠208+ | 1488/2875 (51.8%) | 2297.4 | 3345+ |
+| hyperroute | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 193/200 | 514/534 | 1343/1458 | 2691/2875 (93.6%) | 1267.3 | 0 |
+| freerouting 2.5.0 | 20/20 | 112/112 | 125/125 | 200/200 ⚠73 | 219/226 ⚠122 | 200/200 | timeout | timeout | 876/2875 (30.5%), 2 without a result | 350.6 | 195 |
+| fastroute tip v0.1.14-1-g368a815 | 20/20 | 101/112 | 125/125 | 165/200 ⚠64 | 225/226 ⚠108 | 200/200 | 524/534 ⚠199+ | 1458/1458 ⚠199+ | 2818/2875 (98.0%) | 2570.5 | 570+ |
+| autoroute tip (e4b3e4a) | 20/20 | 105/112 ⚠26 | 123/125 ⚠9 | 86/200 ⚠195 | 103/226 ⚠452+ | 198/200 ⚠26 | 476/534 ⚠56 | 1348/1458 ⚠184 | 2459/2875 (85.5%) | 546.3 | 948+ |
+| krt tip v0.24.1-9-g0c93c129 | 20/20 ⚠30 | 112/112 ⚠291+ | 125/125 ⚠383+ | 160/200 ⚠422+ | 225/226 ⚠545+ | 200/200 ⚠637+ | 62/534 ⚠227+ | 114/1458 ⚠208+ | 1018/2875 (35.4%) | 1894.6 | 2743+ |
 
 A board without a result (timeout or error) counts as nothing routed in the totals; times count only the boards with a result. Violation counts marked + reached kicad-cli's limit of 199 listed per type and are lower bounds.
 
@@ -43,13 +45,87 @@ Router time per board (s):
 
 | router | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video |
 |---|---|---|---|---|---|---|---|---|
-| hyperroute | 0.1 | 1.2 | 4.0 | 2.8 | 6.7 | 20.4 | 142.8 | 1024.9 |
-| freerouting | 3.5 | 5.4 | 6.8 | 48.5 | 128.7 | 81.3 | 1200.2 (timeout) | 1200.1 (timeout) |
-| fastroute | 0.0 | 11.2 | 0.5 | 106.5 | 149.8 | 19.9 | 1190.2 | 960.8 |
-| autoroute | 0.0 | 1.2 | 0.5 | 18.0 | 4.2 | 11.5 | 288.9 | 261.7 |
-| krt | 4.7 | 15.0 | 15.9 | 28.4 | 407.9 | 38.3 | 645.2 | 1142.0 |
+| hyperroute | 0.1 | 1.8 | 6.3 | 3.6 | 10.3 | 31.9 | 299.9 | 913.4 |
+| freerouting | 8.5 | 10.3 | 7.6 | 69.8 | 163.9 | 90.5 | 1200.4 (timeout) | 1200.5 (timeout) |
+| fastroute | 0.4 | 21.1 | 0.6 | 162.2 | 264.4 | 23.8 | 1190.2 | 907.8 |
+| autoroute | 0.4 | 1.2 | 0.6 | 21.2 | 5.4 | 13.5 | 260.0 | 244.0 |
+| krt | 9.4 | 16.1 | 18.4 | 33.2 | 473.4 | 42.5 | 219.0 | 1082.5 |
 
 ## Results by version (newest first)
+
+### PR #7, other routers re-run: 2026-11-17, `b41ca0c`
+
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: all threads, no time limit for hyperroute; 1200 s cap for every router; pours stripped. Completes PR #7's record: the same routing (main b41ca0c, reproduced exactly: 2691/2875, 0 new DRC) with every other router fetched and built at its latest version the same evening. The hyperroute rows ran alone on the VM; the other routers ran while the VM was also building and routing, so their times are inflated and KiCad Routing Tools (Python, 1018 vs 1488 last time, mostly on video) may have been cut short by its own time handling: treat its result as provisional.
+
+**hyperroute** (change against PR #7)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.1 | +0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 1.8 | +0.5 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 6.3 | +1.9 | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 | = | 3.6 | +0.6 | 37 | 1612.0 | 0 |
+| StickHub | 224/226 | 99.1 | = | 10.3 | +2.0 | 65 | 472.2 | 0 |
+| interf_u | 193/200 | 96.5 | = | 31.9 | +4.0 | 59 | 4163.5 | 0 |
+| coldfire | 514/534 | 96.3 | = | 299.9 | +18.6 | 273 | 6854.3 | 0 |
+| video | 1343/1458 | 92.1 | = | 913.4 | +61.4 | 705 | 26695.9 | 0 |
+| **total** | **2691/2875** | 93.6 | | 1267.3 | | | | 0 |
+
+**freerouting** 2.5.0 (change against Baseline vs other routers)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 8.5 | +5.0 | 0 | 251.5 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 10.3 | +4.9 | 0 | 1387.9 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 7.6 | +0.8 | 0 | 2087.2 | 0 |
+| multichannel | 200/200 | 100.0 | = | 69.8 | +21.3 | 64 | 3711.2 | 73 (track_width 56, copper_edge_clearance 16, clearance 1) |
+| StickHub | 219/226 | 96.9 | +2 | 163.9 | +35.2 | 47 | 727.0 | 122 (track_width 122) |
+| interf_u | 200/200 | 100.0 | = | 90.5 | +9.2 | 48 | 4836.8 | 0 |
+| coldfire | timeout | | | 1200.4 (timeout) | | | | |
+| video | timeout | | | 1200.5 (timeout) | | | | |
+| **total** | **876/2875** | 30.5 | | 350.6 | | | | 195 |
+
+**fastroute** tip v0.1.14-1-g368a815 (change against Baseline vs other routers)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.4 | +0.3 | 0 | 251.5 | 0 |
+| complex_hierarchy | 101/112 | 90.2 | = | 21.1 | +9.8 | 0 | 1541.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 0.6 | +0.1 | 0 | 2087.2 | 0 |
+| multichannel | 165/200 | 82.5 | = | 162.2 | +55.8 | 24 | 2127.2 | 64 (track_width 64) |
+| StickHub | 225/226 | 99.6 | = | 264.4 | +114.6 | 56 | 741.1 | 108 (track_width 108) |
+| interf_u | 200/200 | 100.0 | = | 23.8 | +3.9 | 47 | 4838.6 | 0 |
+| coldfire | 524/534 | 98.1 | = | 1190.2 | +0.0 | 241 | 9390.8 | 199+ (track_width 199) |
+| video | 1458/1458 | 100.0 | = | 907.8 | -53.0 | 734 | 35636.4 | 199+ (track_width 199) |
+| **total** | **2818/2875** | 98.0 | | 2570.5 | | | | 570+ |
+
+**autoroute** tip (e4b3e4a) (change against Baseline vs other routers)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.4 | +0.4 | 0 | 239.7 | 0 |
+| complex_hierarchy | 105/112 | 93.8 | = | 1.2 | +0.0 | 0 | 1667.4 | 26 (clearance 15, tracks_crossing 10, shorting_items 1) |
+| pic_programmer | 123/125 | 98.4 | = | 0.6 | +0.1 | 18 | 1908.0 | 9 (hole_to_hole 8, clearance 1) |
+| multichannel | 86/200 | 43.0 | = | 21.2 | +3.3 | 51 | 2038.2 | 195 (solder_mask_bridge 90, shorting_items 89, clearance 2, hole_clearance 14) |
+| StickHub | 103/226 | 45.6 | = | 5.4 | +1.2 | 75 | 772.2 | 452+ (solder_mask_bridge 199, shorting_items 168, tracks_crossing 24, clearance 61) |
+| interf_u | 198/200 | 99.0 | = | 13.5 | +1.9 | 111 | 5169.4 | 26 (hole_to_hole 10, clearance 2, tracks_crossing 11, shorting_items 3) |
+| coldfire | 476/534 | 89.1 | = | 260.0 | -28.9 | 247 | 8410.4 | 56 (hole_to_hole 5, clearance 12, shorting_items 39) |
+| video | 1348/1458 | 92.5 | = | 244.0 | -17.7 | 797 | 33504.5 | 184 (hole_to_hole 72, clearance 26, shorting_items 83, tracks_crossing 3) |
+| **total** | **2459/2875** | 85.5 | | 546.3 | | | | 948+ |
+
+**krt** tip v0.24.1-9-g0c93c129 (change against Baseline vs other routers)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 9.4 | +4.7 | 0 | 160.3 | 30 (track_width 26, clearance 4) |
+| complex_hierarchy | 112/112 | 100.0 | = | 16.1 | +1.1 | 13 | 1067.4 | 291+ (track_width 199, clearance 92) |
+| pic_programmer | 125/125 | 100.0 | = | 18.4 | +2.5 | 23 | 1476.3 | 383+ (silk_overlap 6, track_width 199, clearance 178) |
+| multichannel | 160/200 | 80.0 | = | 33.2 | +4.9 | 86 | 1534.2 | 422+ (via_diameter 86, track_width 199, drill_out_of_range 86, clearance 51) |
+| StickHub | 225/226 | 99.6 | +2 | 473.4 | +65.5 | 123 | 807.3 | 545+ (diff_pair_gap_out_of_range 27, via_diameter 19, track_width 199, drill_out_of_range 19, clearance 263, annular_width 18) |
+| interf_u | 200/200 | 100.0 | = | 42.5 | +4.2 | 116 | 4303.8 | 637+ (silk_overlap 1, track_width 199, clearance 437) |
+| coldfire | 62/534 | 11.6 | -472 | 219.0 | -426.2 | 0 | 461.8 | 227+ (track_width 199, clearance 28) |
+| video | 114/1458 | 7.8 | = | 1082.5 | -59.5 | 0 | 1908.0 | 208+ (track_width 199, clearance 9) |
+| **total** | **1018/2875** | 35.4 | | 1894.6 | | | | 2743+ |
 
 ### PR #7: 2026-11-17, `4130942`
 

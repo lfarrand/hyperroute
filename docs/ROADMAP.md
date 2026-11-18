@@ -47,8 +47,11 @@
    **Not reached:** interf_u 200/200. The 7 left are on the PGA (U9) and the bus connector;
    each needs 2-7 nets moved at once, and deeper repair (depth 3, 6 blockers) found nothing.
    That points at negotiation quality around the PGA rather than the endgame.
-2. Benchmark regression gate in CI: a fast subset on every PR, failing on fewer routed
-   connections, any new DRC violation, or wall time over a tolerance; deterministic output.
+2. ~~Benchmark regression gate in CI~~ (done: five demo boards on every push and PR, failing
+   on fewer routed connections, any new DRC violation, A* expansions over 5% above the
+   baseline, wall time over 1.5x, or any difference between runs and thread counts; see
+   [BENCHMARKS.md](BENCHMARKS.md#the-regression-gate)). The `--explain-unrouted` blocker
+   search now also allows for the diagnosed net's own clearance zone.
 3. Escape planner for fine-pitch parts (coldfire's LQFP-100; also a candidate for the U9 PGA).
 4. Endgame and repair in parallel, nets batched by congestion: video under 300 s.
 5. video to full completion. 6. Post-route via minimisation. 7. Own boards and rule fidelity.

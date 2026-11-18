@@ -171,6 +171,10 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     std::string report = read_file(rep);
     CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 1"));
     CHECK_THAT(report, ContainsSubstring("\"unrouted_details\": []"));
+    CHECK_THAT(report, ContainsSubstring("\"expansions\": "));
+    CHECK_THAT(report, ContainsSubstring("\"searches\": "));
+    CHECK_THAT(report, !ContainsSubstring("\"expansions\": 0,"));
+    CHECK_THAT(report, ContainsSubstring("\"stopped_early\": false"));
     CHECK_THAT(report, ContainsSubstring("\"unrouted_nets\": []"));
     // skipping the only net leaves nothing to route
     Run sk = cli({"--input", dsn, "--output", out, "--skip-net", "A", "--report", rep});

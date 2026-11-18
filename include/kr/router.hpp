@@ -143,6 +143,14 @@ struct RouteResult {
     int connections_routed = 0;
     int nets_dropped_by_verifier = 0;
     int nets_skipped = 0;
+    // Work done, in A* node expansions and searches, over the whole run (every phase, every
+    // thread, the coarse corridor searches included). Unlike `seconds`, these are the same on any machine and for any thread
+    // count, so they are what the regression gate measures speed by.
+    long long expansions = 0;
+    long long searches = 0;
+    // The time limit or a cancel cut some work short. Such a run depends on timing: it is
+    // not reproducible, and its work counts are not comparable with another run's.
+    bool stopped_early = false;
     double seconds = 0;
     std::vector<std::string> notes;
 };

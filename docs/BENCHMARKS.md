@@ -43,6 +43,49 @@ copy's, matched by identity (type plus the UUIDs of the items involved), so issu
 demo are not counted and a fixed violation can't hide a new one. Both boards are checked with the
 project's `.kicad_pro`/`.kicad_dru` rules.
 
+## The regression gate
+
+The `kicad-roundtrip` CI job runs on every push and PR. It routes five demo boards (ecc83,
+complex_hierarchy, pic_programmer, StickHub, interf_u) through a real KiCad 10 round trip with
+no time limit, then:
+
+- `tools/ci_regression.py` fails a board on a router error, any new KiCad DRC violation, fewer
+  connections than its floor, more A* expansions than its baseline plus 5%, or wall time over
+  1.5x its baseline plus 5 s. Expansions are the speed measure because the router's work count
+  is the same on every machine and for every thread count, so it can be held tightly; wall
+  time is only a loose guard, since shared CI runners are noisy. A run that a time limit or a
+  cancel cut short fails too: it depends on timing, so its work can't be compared.
+- `tools/determinism.py` routes each exported DSN twice with all threads and once with one,
+  and fails unless the sessions are byte-identical and the work counts equal.
+
+The baselines live in `BASELINES` in `tools/ci_regression.py`. Routing is deterministic, so a
+change that moves a board moves it exactly: when that's intended, update its line in the same
+PR (each run prints the numbers to paste). Checked when the gate went in: four deliberately
+broken builds each turned it red on their own measure.
+
+| broken build | what the gate said |
+|---|---|
+| no rip-up repair (`repair_rounds` 0) | interf_u: routed 191, floor is 193 |
+| session tracks written 30% wider | 3 to 138 new DRC violations on every board |
+| weaker A* heuristic (`astar_weight` 0.9) | ecc83 +63%, complex_hierarchy +34%, pic_programmer +18% expansions |
+| via cost jittered at random | sessions, connections and expansions differ between runs and thread counts on 4 of 5 boards |
+
+## PR #7, completed: the other routers re-run (2026-11-17)
+
+PR #7's routing (reproduced exactly: 2691/2875, 0 new DRC) against every other router at its
+latest version the same evening. Full tables in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
+
+| router | routed (KiCad) | boards with no new DRC |
+|---|---|---|
+| hyperroute | 2691/2875 (93.6%) | 8/8 |
+| fastroute (tip `368a815`) | 2818/2875 (98.0%): now completes video, 1458/1458 | 4/8 (570+ new violations) |
+| AutoRoute (tip `e4b3e4a`) | 2459/2875 (85.5%) | 1/8 |
+| Freerouting 2.5.0 | 876/2875 (timed out on coldfire and video; interf_u 200/200, clean) | 4/8 |
+| KiCad Routing Tools (tip `0c93c129`) | 1018/2875 (1488 last time, the difference mostly video) | 0/8 |
+
+The other routers shared the 2-core VM with other work for this run, so their times are high,
+and KiCad Routing Tools' drop is provisional until it is re-run alone.
+
 ## PR #7: failure diagnostics, routed margin, rip-up repair (2026-11-17)
 
 Same machine and settings as the comparison below, hyperroute only (the other routers were not
