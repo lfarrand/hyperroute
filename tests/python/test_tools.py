@@ -777,7 +777,9 @@ class Regression(unittest.TestCase):
         self.assertEqual(len(ci_regression.suggestions([self.ok("a", 10, kicad=10)], self.BASE)), 1)
 
     def test_the_shipped_baselines_are_complete(self):
-        for board, base in ci_regression.BASELINES.items():
+        boards = [(b, v) for s in ci_regression.BASELINE_SETS.values() for b, v in s.items()]
+        self.assertIn("kit-dev-coldfire-xilinx_5213", ci_regression.PLANNER_BASELINES)
+        for board, base in boards:
             self.assertGreater(base["routed"], 0, board)
             self.assertGreater(base["kicad"], 0, board)
             self.assertGreater(base["expansions"], 0, board)
@@ -798,6 +800,23 @@ class Regression(unittest.TestCase):
                 json.dump([], f)
             self.assertEqual(ci_regression.main(["x", path]), 1)
             self.assertEqual(ci_regression.main(["x"]), 64)
+
+    def test_main_with_the_planner_baselines(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "r.json")
+            rows = [self.ok(b, v["routed"], v["expansions"], v["seconds"], kicad=v["kicad"])
+                    for b, v in ci_regression.PLANNER_BASELINES.items()]
+            with open(path, "w") as f:
+                json.dump(rows, f)
+            self.assertEqual(ci_regression.main(["x", "--baselines", "escape-planner", path]), 0)
+            # Against the default set the same rows miss every default board.
+            self.assertEqual(ci_regression.main(["x", path]), 1)
+            rows[0]["router"]["connections_routed"] -= 1
+            with open(path, "w") as f:
+                json.dump(rows, f)
+            self.assertEqual(ci_regression.main(["x", "--baselines", "escape-planner", path]), 1)
+            self.assertEqual(ci_regression.main(["x", "--baselines", "nope", path]), 64)
+            self.assertEqual(ci_regression.main(["x", "--baselines"]), 64)
 
 
 class FakeRouter:

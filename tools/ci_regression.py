@@ -17,7 +17,10 @@
 Determinism (the same session on every run and for any thread count) is checked separately
 by tools/determinism.py.
 
-Usage: python3 tools/ci_regression.py bench.json
+Usage: python3 tools/ci_regression.py [--baselines NAME] bench.json
+
+NAME picks the set of baselines the run is compared with (default "default"): "escape-planner"
+holds the boards the gate routes with --escape-planner, in a run of their own.
 
 The baselines are what the router reached when they were last set. Routing is deterministic
 for a given build, so a change that moves a board moves it exactly; when one does so on
@@ -41,6 +44,13 @@ BASELINES = {
     "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5532712, "seconds": 5.2},     # (125)
     "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1790981, "seconds": 4.8},   # (112)
 }
+# The boards the gate routes with --escape-planner (docs/PLAN.md decision 7): coldfire, the dense
+# 4-layer QFP board the planner was built for. Set at plan item 2 on the 2-core VM with KiCad
+# 10.0.8 (routing as at PR #12).
+PLANNER_BASELINES = {
+    "kit-dev-coldfire-xilinx_5213": {"routed": 539, "kicad": 530, "expansions": 236854861, "seconds": 210.6},  # (542; KiCad 534)
+}
+BASELINE_SETS = {"default": BASELINES, "escape-planner": PLANNER_BASELINES}
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)
 WALL_FACTOR = 1.5            # fail above baseline * this + WALL_SLACK_S
 WALL_SLACK_S = 5.0           # so start-up noise on the small boards can't fail them
@@ -116,18 +126,26 @@ def suggestions(results, baselines=None):
 
 
 def main(argv):
-    if len(argv) != 2:
+    args = list(argv[1:])
+    name = "default"
+    if args[:1] == ["--baselines"]:
+        if len(args) < 2:
+            print(__doc__)
+            return 64
+        name, args = args[1], args[2:]
+    if len(args) != 1 or name not in BASELINE_SETS:
         print(__doc__)
         return 64
-    with open(argv[1]) as f:
+    baselines = BASELINE_SETS[name]
+    with open(args[0]) as f:
         results = json.load(f)
-    failures = check(results)
+    failures = check(results, baselines)
     for r in results:
         rr = r.get("router", {})
         print("%-20s routed %s/%s, new violations %d, %s expansions, %s s"
               % (r.get("board"), rr.get("connections_routed"), rr.get("connections"),
                  len(r.get("new_violations", [])), rr.get("expansions"), rr.get("seconds")))
-    lines = suggestions(results)
+    lines = suggestions(results, baselines)
     if lines:
         print("Baselines from this run (update BASELINES only if the change is intended):")
         for line in lines:

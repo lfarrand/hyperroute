@@ -28,11 +28,18 @@ in the same pull request.
   thread count or the standard library. Budgets are counted in A* expansions, never in seconds. Heap
   ties are broken by node index. `-ffp-contract=off` stays.
 - **The regression gate passes**: `tools/ci_regression.py` and `tools/determinism.py`, run by the
-  `kicad-roundtrip` job in `.github/workflows/ci.yml`. When a change moves a board on purpose, update
-  that board's `BASELINES` line in the same pull request and say why in its description.
-- **Coverage.** CI fails under 90% line coverage of `src` and `include`. Tests cover at least 80% of
-  the changed lines, 90% preferred, Python tools included. Every review finding that is fixed gets a
-  regression test.
+  `kicad-roundtrip` job in `.github/workflows/ci.yml`, on the small demos and, with
+  `--escape-planner`, on coldfire. When a change moves a board on purpose, update that board's
+  `BASELINES` (or `PLANNER_BASELINES`) line in the same pull request and say why in its description.
+- **Coverage.** CI fails under 90% line coverage of `src` and `include`, and under 80% of `tools`
+  and `kicad_plugin` in the `kicad-roundtrip` job, where the plugin's live flow runs. Tests cover at
+  least 80% of the changed lines, 90% preferred, Python tools included. Every review finding that is
+  fixed gets a regression test.
+- **Every option is documented.** `tools/check_options.py` (run by `ctest`) fails unless the options
+  `src/cli.cpp` parses are exactly those in its usage text and in `README.md`'s option table.
+- **The same session on every platform.** `tests/test_golden.cpp` hashes the sessions of three
+  synthetic boards; the three `build-test` jobs run it. A change that moves them on purpose updates
+  the stored hashes (the failure prints the new ones) in the same pull request.
 - **Router tests** use `copper_connected()` from `tests/test_router.cpp` as well as the verifier:
   the verifier checks clearance only.
 - **Seven checks are required on `main`**: the three `build-test` jobs, `coverage`, both
@@ -43,8 +50,9 @@ in the same pull request.
 
 - Do not merge, tag or publish a release. Lee merges and tags.
 - A tag `v*` triggers `.github/workflows/release.yml`, which builds and publishes for three
-  platforms. The version is written in `CMakeLists.txt` and twice in `src/cli.cpp`: change all
-  three together until the plan's item 2 leaves one place.
+  platforms. The version is written once, in `CMakeLists.txt`'s `project(VERSION)`; the code reads
+  it from the generated `kr/version.hpp`. The release fails unless the tag is `v` plus that
+  version, and `tools/check_version.py --sources` fails if a source file spells it out.
 - `README.md` ships inside the release zips. Name repository-only files there as plain text, not as
   links.
 
@@ -131,7 +139,8 @@ in the same pull request.
   fine-pitch pins. It is kept out of CI.
 - KiCad Routing Tools' last result (1018) was measured on a shared machine and is provisional.
 - A test that passes because its KiCad cases were skipped proves nothing about them: the plugin's
-  live-flow tests skip wherever `pcbnew` cannot be imported, which today is everywhere they run.
+  live-flow tests skip wherever `pcbnew` cannot be imported. Since item 2 the `kicad-roundtrip` job
+  runs them with `KR_REQUIRE_LIVE=1`, which turns a skip into a failure; elsewhere they still skip.
 
 ## Every pull request
 

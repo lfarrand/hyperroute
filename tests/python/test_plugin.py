@@ -86,14 +86,43 @@ class Progress(unittest.TestCase):
 
 
 ROUTER = os.environ.get("KR_ROUTER", "")
+# Set in CI's KiCad job: there a live-flow case that can't run is a failure, not a skip, so the
+# job can't pass on tests that never ran.
+REQUIRE_LIVE = os.environ.get("KR_REQUIRE_LIVE") == "1"
 
 
-@unittest.skipUnless(HAVE_KICAD and ROUTER and os.path.exists(ROUTER), "needs KiCad's pcbnew and KR_ROUTER")
+def live_flow_missing(have_kicad, router, demos):
+    """Why the live flow can't run here, or None."""
+    if not have_kicad:
+        return "KiCad's pcbnew module can't be imported"
+    if not router or not os.path.exists(router):
+        return "KR_ROUTER is not set to a router binary"
+    if not demos:
+        return "KiCad demos not installed"
+    return None
+
+
+class LiveFlowGuard(unittest.TestCase):
+    def test_missing_reasons(self):
+        self.assertEqual(live_flow_missing(False, "x", ["d"]), "KiCad's pcbnew module can't be imported")
+        self.assertEqual(live_flow_missing(True, "", ["d"]), "KR_ROUTER is not set to a router binary")
+        self.assertEqual(live_flow_missing(True, os.path.join(HERE, "nope"), ["d"]),
+                         "KR_ROUTER is not set to a router binary")
+        self.assertEqual(live_flow_missing(True, __file__, []), "KiCad demos not installed")
+        self.assertIsNone(live_flow_missing(True, __file__, ["d"]))
+
+
 class LiveFlow(unittest.TestCase):
+    def setUp(self):
+        self.demos = glob.glob("/usr/share/kicad/demos/**/pic_programmer.kicad_pcb", recursive=True)
+        why = live_flow_missing(HAVE_KICAD, ROUTER, self.demos)
+        if why:
+            if REQUIRE_LIVE:
+                self.fail("KR_REQUIRE_LIVE=1 but the live flow can't run: " + why)
+            self.skipTest(why)
+
     def test_routes_an_open_board_in_place(self):
-        demos = glob.glob("/usr/share/kicad/demos/**/pic_programmer.kicad_pcb", recursive=True)
-        if not demos:
-            self.skipTest("KiCad demos not installed")
+        demos = self.demos
         with tempfile.TemporaryDirectory() as d:
             # A stripped copy stands in for the user's saved, unrouted board.
             stripped, _ = rt.prepare(demos[0], os.path.join(d, "in"))
@@ -114,9 +143,7 @@ class LiveFlow(unittest.TestCase):
             self.assertEqual(rt.new_violations(routed, base), [])
 
     def test_cancel_keeps_a_partial_result(self):
-        demos = glob.glob("/usr/share/kicad/demos/**/pic_programmer.kicad_pcb", recursive=True)
-        if not demos:
-            self.skipTest("KiCad demos not installed")
+        demos = self.demos
         with tempfile.TemporaryDirectory() as d:
             stripped, _ = rt.prepare(demos[0], os.path.join(d, "in"))
             board = pcbnew.LoadBoard(stripped)

@@ -16,8 +16,8 @@ jobs:
       - uses: actions/checkout@v5
       - name: Configure
         shell: bash
-        # warnings are errors on GCC/Clang; MSVC /W4 is advisory until it has been cleaned
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=${{ matrix.os == 'windows-latest' && 'OFF' || 'ON' }}
+        # Warnings are errors everywhere: -Wall -Wextra -Wpedantic on GCC/Clang, /W4 on MSVC.
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON
       - name: Build
         run: cmake --build build --config Release --parallel 4
       - name: Test
@@ -63,8 +63,8 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1
         run: ctest --test-dir build --output-on-failure ${{ matrix.tests }} -E python
   kicad-roundtrip:
-    # The regression gate. A real KiCad 10 round trip on the small demo boards: export, route,
-    # import, DRC. Fails on any new DRC violation, fewer connections routed, more A* expansions
+    # The regression gate. A real KiCad 10 round trip on the small demo boards, and on coldfire
+    # with the escape planner: export, route, import, DRC. Fails on any new DRC violation, fewer connections routed, more A* expansions
     # or (loosely) more wall time than the baselines in tools/ci_regression.py, or any
     # difference between repeated runs and thread counts (tools/determinism.py).
     runs-on: ubuntu-24.04
@@ -86,6 +86,19 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
           cmake --build build --parallel 4
+      - name: Plugin and tool tests with KiCad, under coverage
+        # The plugin's live flow needs pcbnew and a router: here both exist, so KR_REQUIRE_LIVE
+        # makes a live-flow case that can't run fail instead of skipping. The floor is over
+        # tools/ and kicad_plugin/ (docs/PLAN.md, decision 9).
+        env:
+          KR_ROUTER: ${{ github.workspace }}/build/hyperroute
+          KR_REQUIRE_LIVE: "1"
+        run: |
+          python3 -m pip install --break-system-packages coverage
+          python3 -m coverage run --source=tools,kicad_plugin tests/python/test_plugin.py
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tools.py
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_checks.py
+          python3 -m coverage report --fail-under=80
       - name: Route the demos and the rule-fidelity corpus
         # No --time-limit-s: a run the limit cuts short depends on timing, and the gate fails it.
         # The corpus boards carry a POWER width and an HV clearance as KiCad custom rules, which
@@ -106,6 +119,21 @@ jobs:
         # identical sessions and work.
         if: always()
         run: python3 tools/determinism.py --router build/hyperroute --project-rules --timeout 600 --json determinism.json bench-out/*.dsn
+      - name: Route coldfire with the escape planner
+        # The planner is opt-in, so it has its own run and baselines (docs/PLAN.md decision 7):
+        # coldfire is the dense 4-layer QFP board it was built for.
+        if: always()
+        run: |
+          D=/usr/share/kicad/demos
+          python3 tools/bench.py --router build/hyperroute --out bench-planner --json bench-planner.json \
+            --route-timeout 600 --timeout 1200 \
+            $D/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb -- --escape-planner
+      - name: Check the escape-planner board for regressions
+        if: always()
+        run: python3 tools/ci_regression.py --baselines escape-planner bench-planner.json
+      - name: Check the escape-planner board's determinism
+        if: always()
+        run: python3 tools/determinism.py --router build/hyperroute --project-rules --timeout 600 --json determinism-planner.json bench-planner/*.dsn -- --escape-planner
       - name: Keep the results
         if: always()
         uses: actions/upload-artifact@v4
@@ -116,3 +144,7 @@ jobs:
             determinism.json
             bench-out/*.drc.json
             bench-out/*.route.json
+            bench-planner.json
+            determinism-planner.json
+            bench-planner/*.drc.json
+            bench-planner/*.route.json

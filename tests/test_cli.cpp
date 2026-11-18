@@ -12,9 +12,11 @@
 #include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/sexpr.hpp"
+#include "kr/version.hpp"
 
 using namespace kr;
 using Catch::Matchers::ContainsSubstring;
+using Catch::Matchers::StartsWith;
 namespace fs = std::filesystem;
 
 namespace {
@@ -55,7 +57,8 @@ std::string good_dsn() {
 TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({"--help"}).code == kExitOk);
     CHECK_THAT(cli({"-h"}).out, ContainsSubstring("Usage"));
-    CHECK_THAT(cli({"--version"}).out, ContainsSubstring("0.1.0"));
+    CHECK(cli({"--version"}).out == "hyperroute " KR_VERSION "\n");
+    CHECK_THAT(cli({"--help"}).out, StartsWith("hyperroute " KR_VERSION " - "));
     CHECK(cli({}).code == kExitUsage);
     CHECK(cli({"--input"}).code == kExitUsage);
     CHECK(cli({"--bogus"}).code == kExitUsage);
