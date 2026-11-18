@@ -398,7 +398,8 @@ TEST_CASE("cli: the report carries the profile; --profile-searches lists searche
     Run q = cli({"--input", dsn, "--output", d.at("q.ses"), "--report", rep, "--edge-clearance-um", "300"});
     REQUIRE(q.code == kExitOk);
     CHECK_THAT(read_file(rep), ContainsSubstring("\"top_searches\": [],"));
-    CHECK_THAT(read_file(rep), ContainsSubstring("\"phases\": [\n"));
+    // (no newlines in the expected text: the report is a text file, CRLF on Windows)
+    CHECK_THAT(read_file(rep), ContainsSubstring("{\"phase\": \"setup\", "));
     CHECK_THAT(q.err, !ContainsSubstring("profile:"));
     CHECK_THAT(q.err, !ContainsSubstring("most expensive searches"));
 
