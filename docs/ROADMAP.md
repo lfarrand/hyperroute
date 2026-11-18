@@ -76,6 +76,16 @@ plan is right: speed and incremental routing now come before the remaining compl
    without its class width. Still to do: Lee's own boards as a second corpus).
 8. Incremental routing and the plugin in the GUI. 9. GPU spike with a go/no-go. 10. v0.2.
 
+## Done under the 20-item plan
+- **Item 1, the dense-negotiation branch (2026-11-18).** A penalised whole-board search can
+  find a path clean by its own vertices that still sits inside a wider net's clearance; the
+  cells near that net's conflicting vertices are barred and the search runs again (at most 6
+  times). Incomplete nets get the penalised passes once more after clean-up. interf_u 193 → 194
+  (/PROG-), 15% more expansions there; the other boards route the same. `--explain-unrouted`
+  now checks that direction too and names the wider net (`reverse_cells`). The negotiation
+  tuning flags (`--pres-growth`, `--hist-increment`, `--astar-weight`) are documented; the
+  sweep found no better setting for any of them.
+
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and
   clearance, plus `smd_smd` pad-to-pad clearances, which the reader already handles), so

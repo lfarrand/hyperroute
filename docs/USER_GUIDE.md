@@ -89,10 +89,13 @@ the `--report` JSON):
   `--time-limit-s` or cancelled, the search is skipped so the output isn't held up).
 - **blockers**: the nets whose copper that path crosses, each with the number of path
   vertices it covers, most first. A wide or high-clearance net counts copper anywhere inside
-  its own clearance zone, not just under its centre line. These are the nets to move, by hand
-  or with a keepout.
-- **congestion**: conflicting vertices on that path, its length and vias, and the highest
-  negotiation history cost along it (how contested that area was).
+  its own clearance zone, not just under its centre line. A net is also named when the path
+  keeps clear of its copper but comes inside its wider clearance, with the count of its own
+  vertices that would then be too close (`reverse_cells`; in the text, "N of its own too
+  close"). These are the nets to move, by hand or with a keepout.
+- **congestion**: conflicting vertices on that path, its length and vias, the highest
+  negotiation history cost along it (how contested that area was), and how many vertices of
+  wider nets it would bring inside their clearance.
 - **where**: the first conflicting point (else the pad), in mm, Y as in the DSN.
 - **lost**: the reason line above the pad falls under.
 
@@ -102,7 +105,9 @@ the `--report` JSON):
 ```
 
 The diagnostics never change the routing (tested). A pad reported `blocked by other nets` with
-0 conflicting vertices had a legal path the router missed: please report it with the DSN.
+0 conflicting vertices and no blocker had a legal path the router missed: please report it with
+the DSN. With 0 conflicting vertices and a blocker named with its own cells, the path is clear
+of that net but inside its wider clearance.
 
 ## Custom design rules
 

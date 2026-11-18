@@ -1730,3 +1730,59 @@ TEST_CASE("router: an escape on a concave pad starts on its copper", "[router][e
         }
     CHECK(stubs == 1);
 }
+
+TEST_CASE("router: a whole-board detour bars cells inside a wider net's clearance and searches again", "[router][reverse]") {
+    // One negotiation pass leaves T through the gap, crossing W; the endgame removes T (one
+    // connection against W's two) and its no-sharing reroute cannot reach the long way
+    // round. The second chance searches the whole board: its first path hugs W one cell too
+    // close, clean for T but not for W, and introduced_conflicts would reject it. The cells
+    // near W's conflicting vertices are barred and the next search takes the clean column.
+    Board b = read_dsn(make_dsn(krtest::reverse_conflict_board(4000)));
+    RouterOptions o = opts();
+    o.grid_um = 50;
+    o.max_iterations = 2;
+    o.repair_rounds = 0;
+    RouteResult r = route_board(b, o);
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    const int t = b.net_index("T"), w = b.net_index("W");
+    CHECK(has_note(r, "re-searches after barring cells inside a wider net's clearance"));
+    CHECK_FALSE(has_note(r, "still too close"));
+    REQUIRE(r.nets[t].complete());
+    REQUIRE(r.nets[w].complete());
+    CHECK(copper_connected(b, r, t));
+    CHECK(copper_connected(b, r, w));
+    CHECK(verify_routes(b, r, o).empty());
+    // T went the long way, beside W.
+    double max_x = 0;
+    for (const auto& wire : r.nets[t].wires)
+        for (const auto& p : wire.pts) max_x = std::max(max_x, p.x);
+    CHECK(max_x > 36000);
+}
+
+TEST_CASE("router: explain-unrouted names a wider net that only the reverse check sees", "[router][explain][reverse]") {
+    // With W longer and three negotiation passes, T is left unrouted. Its least-conflicting
+    // path crosses nothing of W's by its own vertices (conflict_cells 0), yet would put W's
+    // vertices inside W's clearance: before the reverse check this read "blocked by other
+    // nets" with no blocker and no conflicting cell.
+    Board b = read_dsn(make_dsn(krtest::reverse_conflict_board(6000)));
+    RouterOptions o = opts();
+    o.grid_um = 50;
+    o.max_iterations = 3;
+    o.repair_rounds = 0;
+    o.explain_unrouted = true;
+    RouteResult r = route_board(b, o);
+    const int t = b.net_index("T"), w = b.net_index("W");
+    REQUIRE(r.nets[w].complete());
+    CHECK(copper_connected(b, r, w));
+    REQUIRE_FALSE(r.nets[t].complete());
+    REQUIRE(r.nets[t].explain.size() == 1);
+    const UnroutedExplain& e = r.nets[t].explain[0];
+    CHECK(e.kind == "blocked by other nets");
+    CHECK(e.conflict_cells == 0);
+    CHECK(e.reverse_cells > 0);
+    REQUIRE(e.blockers.size() == 1);
+    CHECK(e.blockers[0].net == "W");
+    CHECK(e.blockers[0].cells == 0);
+    CHECK(e.blockers[0].reverse_cells == e.reverse_cells);
+    CHECK(verify_routes(b, r, o).empty());
+}

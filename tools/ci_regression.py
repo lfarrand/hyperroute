@@ -35,8 +35,8 @@ BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 52290, "seconds": 0.1},                 # (20)
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1234017, "seconds": 1.9},    # (112)
     "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5975912, "seconds": 5.9},       # (125)
-    "StickHub": {"routed": 231, "kicad": 224, "expansions": 6894314, "seconds": 9.7},             # (233; KiCad 226)
-    "interf_u": {"routed": 193, "kicad": 193, "expansions": 56171972, "seconds": 34.4},           # (200)
+    "StickHub": {"routed": 231, "kicad": 224, "expansions": 6901002, "seconds": 9.7},             # (233; KiCad 226)
+    "interf_u": {"routed": 194, "kicad": 194, "expansions": 64367582, "seconds": 40.7},           # (200)
     # The rule-fidelity corpus (tools/rule_corpus.py): POWER width and HV clearance custom rules.
     "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5532712, "seconds": 5.2},     # (125)
     "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1790981, "seconds": 4.8},   # (112)

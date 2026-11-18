@@ -159,10 +159,11 @@ std::string explain_json(const std::vector<UnroutedExplain>& ex) {
         const auto& e = ex[i];
         o << (i ? ", " : "") << "{\"pad\": " << json_str(e.pad) << ", \"kind\": " << json_str(e.kind)
           << ", \"stage\": " << json_str(e.stage) << ", \"x_mm\": " << mm(e.where.x) << ", \"y_mm\": " << mm(e.where.y)
-          << ", \"conflict_cells\": " << e.conflict_cells << ", \"path_mm\": " << mm(e.path_mm * 1000.0)
+          << ", \"conflict_cells\": " << e.conflict_cells << ", \"reverse_cells\": " << e.reverse_cells << ", \"path_mm\": " << mm(e.path_mm * 1000.0)
           << ", \"path_vias\": " << e.path_vias << ", \"max_history\": " << e.max_history << ", \"blockers\": [";
         for (std::size_t k = 0; k < e.blockers.size(); ++k)
-            o << (k ? ", " : "") << "{\"net\": " << json_str(e.blockers[k].net) << ", \"cells\": " << e.blockers[k].cells << "}";
+            o << (k ? ", " : "") << "{\"net\": " << json_str(e.blockers[k].net) << ", \"cells\": " << e.blockers[k].cells
+              << ", \"reverse_cells\": " << e.blockers[k].reverse_cells << "}";
         o << "]}";
     }
     o << "]";
@@ -178,11 +179,17 @@ std::string explain_text(const Board& board, const RouteResult& res) {
               << ") mm: " << e.kind;
             if (e.kind == "blocked by other nets") {
                 o << " (" << e.conflict_cells << " conflicting vertices on a " << mm(e.path_mm * 1000.0) << " mm path, "
-                  << e.path_vias << " vias, history up to " << e.max_history << ")";
+                  << e.path_vias << " vias, history up to " << e.max_history;
+                if (e.reverse_cells > 0) o << "; it would put " << e.reverse_cells << " vertices of wider nets inside their clearance";
+                o << ")";
             }
             if (!e.blockers.empty()) {
                 o << "; blockers:";
-                for (const auto& b : e.blockers) o << " " << b.net << " (" << b.cells << ")";
+                for (const auto& b : e.blockers) {
+                    o << " " << b.net << " (" << b.cells;
+                    if (b.reverse_cells > 0) o << ", " << b.reverse_cells << " of its own too close";
+                    o << ")";
+                }
             }
             o << "; lost: " << e.stage << "\n";
         }

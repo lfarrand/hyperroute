@@ -160,6 +160,15 @@ no-sharing search uses the margin map and a bounded window, so it can miss
 a long legal detour that exact conflict accounting accepts (interf_u's /MA4: an 84 mm,
 2-via path through free space).
 
+A penalised search only prices this net's own vertices, so it can return a path that is clean
+for itself but sits inside a wider net's clearance: that net's padded conflict disk reaches
+further than this one's, and the path would be rejected. When that happens, the path's cells
+within reach of the wider net's newly conflicting vertices are barred (the net's own pad
+terminals stay open) and the search runs again, up to 6 times per pass (`src/reverse_bar.hpp`).
+After clean-up, which may free room, incomplete nets get the penalised whole-board passes once
+more. The two together route interf_u's /PROG- (193 to 194/200, 15% more expansions). A note counts the re-searches and any series that ran
+out.
+
 **Rip-up repair.** Then each incomplete net in turn (`--repair-rounds` passes, 3 by default):
 1. Route its missing pads with the penalised search, so the path crosses as little other copper
    as possible. The nets it now conflicts with are its *blockers* (at most 4, none locked).
@@ -212,7 +221,10 @@ this version 1691 in 178 s. Every run gained: interf_u 188-194 became 193-198, S
 **Failure diagnostics** (`--explain-unrouted`, after export, on the final board): each unjoined
 pad's connection is searched again with the penalised search, against the net's clean tree,
 with every net still stamped as it is. Blockers are attributed exactly: a candidate net near
-the path is unstamped, and it blocks the vertices whose occupancy drops.
+the path is unstamped, and it blocks the vertices whose occupancy drops. The reverse direction is
+checked too: the path alone is stamped, and a net whose own vertices it would put in conflict
+(its clearance reaches the path though the path is clear of its copper) is named with those
+vertices as `reverse_cells`.
 
 **Clean-up.** Each net with vias is then rerouted on the settled board, without sharing and with
 vias priced three times higher. The result is kept only if it routes as many connections,

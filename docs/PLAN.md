@@ -121,7 +121,7 @@ answer or an action from him).
 
 | # | item | runs | touches | depends on | status |
 |---|---|---|---|---|---|
-| 1 | Land the dense-negotiation branch | VM | router, CLI, gate baselines | | in progress |
+| 1 | Land the dense-negotiation branch | VM | router, CLI, gate baselines | | done 2026-11-18 |
 | 2 | Checks that nothing performs today | CI | CI, tests, tools, version | | open |
 | 3 | Per-phase profile, round-trip timing, thread sweep | VM, PC | router report, bench tools | 1 | open |
 | 4 | Split `router.cpp` (pure move) | CI | router | 3 | open |
@@ -153,7 +153,7 @@ this file and `tests/python/test_briefs.py`.
 
 ### 1. Land the dense-negotiation branch
 
-**Status:** in progress
+**Status:** done 2026-11-18
 
 **Why.** `feature/dense-negotiation` holds a finished, measured gain (interf_u 193 to 194/200, 0 new
 DRC, PROG- now routes) and the tuning flags. Its own diff against `main` is three files. It builds
@@ -180,6 +180,22 @@ and its 107 C++ cases pass (run 2026-11-18).
 
 **Done when.** Merged, gate green, interf_u 194/200 by KiCad's count on `main`, other gate boards
 unchanged.
+
+**Result (2026-11-18).** The gate run on the 2-core VM with KiCad 10.0.8: interf_u 194/200 by
+KiCad's count (/PROG- now routes), 0 new DRC on all seven gate boards, determinism green. Every
+gate board's session is byte-identical to `main`'s except interf_u's. interf_u takes 14.6% more
+expansions (56.2M to 64.4M), more than the 9% first measured; StickHub's routing is unchanged
+but its expansions rose 0.1% (the extra re-searches). Both `BASELINES` lines are updated. The
+branch's barring and round loop moved into `src/reverse_bar.hpp`, unchanged in output (sessions
+compared with the branch tip on StickHub and interf_u), so their edge cases are unit-tested
+directly; the generation wrap now reallocates instead of `std::fill`, which GCC 13 flagged with
+a false `-Wstringop-overflow`. The router-level test needed a pinned wide net with more
+connections than the thin one, one or two negotiation passes and no repair: with more passes,
+negotiation leaves the thin net hugging the wide one, the wide net is the only one with
+conflicting vertices, and the endgame removes it instead. F10: only `ctx_[0]` runs penalised
+searches, so `forbid` is reserved once from `max_scratch_mb`, not per context. The penalised
+passes after clean-up now count towards the "whole-board detour" note, which used to be written
+before them. Record 0008 holds the 8 demos.
 
 ### 2. Checks that nothing performs today
 
