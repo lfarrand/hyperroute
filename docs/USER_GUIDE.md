@@ -143,6 +143,10 @@ such a rule to the nets that need it.
   they can't otherwise reach (`--neckdown-um`, 1 mm by default; 0 turns it off).
 - **Pours:** keep them in KiCad and either let the plugin handle them, or by hand pass
   `--skip-net NET` for each pour net (with the pour exported, pads get vias into it).
+- **Fine-pitch QFPs on 4-layer boards:** try `--escape-planner`. It gives each pin of a
+  fine-pitch part an escape via before routing, so the pins nearest the body aren't boxed in
+  by the routing around them. Unused escapes are dropped. On a board where most pins can't get
+  one (a small QFN, say), the part is left alone.
 - **Rip-up repair:** after the endgame, each incomplete net may push the nets in its way
   aside (`--repair-rounds`, 3 by default, 0 = off); a repair is kept only if the board then
   routes more connections and stays conflict-free. It has a work budget, so on big boards

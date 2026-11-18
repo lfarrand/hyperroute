@@ -68,6 +68,10 @@ struct RouterOptions {
     // least-conflicting path and the nets in its way are rerouted around it (kept only when
     // the board then routes more, conflict-free). 0 = off.
     int repair_rounds = 3;
+    // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
+    // too close for a track to pass between) a reserved stub and via, alternately outward and
+    // inward; kept only where a connection uses it.
+    bool escape_planner = false;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
     bool verify = true;               // exact re-check; drop nets that violate (keep on!)
     // Failure diagnostics: for every pad left unrouted, re-search its connection with sharing

@@ -67,6 +67,8 @@ Options:
                          their way aside (default 3, 0 = off)
   --explain-unrouted     for each pad left unrouted, list the nets blocking its cheapest path, the
                          congestion there and the stage that lost it (stderr and --report)
+  --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
+                         routing (kept only where used); --no-escape-planner turns it off
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
@@ -306,6 +308,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.repair_rounds = static_cast<int>(v);
         } else if (a == "--explain-unrouted") {
             opt.explain_unrouted = true;
+        } else if (a == "--escape-planner") {
+            opt.escape_planner = true;
+        } else if (a == "--no-escape-planner") {
+            opt.escape_planner = false;
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
         } else if (a == "-v" || a == "--verbose") {

@@ -54,6 +54,33 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt);
 
 // verify_routes() with options that already include the safety margin.
 std::vector<Violation> verify_routes_raw(const Board& b, const RouteResult& r, const RouterOptions& opt);
+
+class SpatialIndex;
+
+// Exact check of one piece of routed copper against a board's static items (pads, keepouts,
+// existing copper, the edge, holes) and its outline: the verifier's own rules, built once
+// and queried per item. `opt` must already include the margin (with_margin).
+class StaticChecker {
+public:
+    StaticChecker(const Board& b, const RouterOptions& opt);
+    ~StaticChecker();
+    StaticChecker(const StaticChecker&) = delete;
+    StaticChecker& operator=(const StaticChecker&) = delete;
+    // Appends a Violation per rule broken. layer -1 = all layers (a via); drill > 0 = a via hole.
+    void check(int net, int layer, bool via, const Shape& shape, double drill, std::vector<Violation>& out) const;
+    bool clear(int net, int layer, bool via, const Shape& shape, double drill) const {
+        std::vector<Violation> v;
+        check(net, layer, via, shape, drill, v);
+        return v.empty();
+    }
+
+private:
+    const Board& b_;
+    RouterOptions opt_;
+    std::vector<StaticItem> statics_;
+    SpatialIndex* sidx_;
+    double max_c_ = 0;
+};
 // Per-caller de-duplication state for SpatialIndex::query, so several threads can query
 // the same index concurrently (each with its own scratch).
 struct QueryScratch {

@@ -304,3 +304,12 @@ TEST_CASE("cli: rule floors", "[cli][floors]") {
     CHECK_THAT(ses, ContainsSubstring(".Cu 3000 "));
     CHECK_THAT(ses, !ContainsSubstring(".Cu 2500 "));
 }
+
+TEST_CASE("cli: escape planner switch", "[cli][escape]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    std::string out = d.at("board.ses");
+    CHECK(cli({"--input", dsn, "--output", out, "--escape-planner"}).code == 0);
+    CHECK(cli({"--input", dsn, "--output", out, "--escape-planner", "--no-escape-planner"}).code == 0);
+    CHECK_THAT(cli({"--help"}).out, ContainsSubstring("--escape-planner"));
+}

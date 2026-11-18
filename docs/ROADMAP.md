@@ -52,7 +52,18 @@
    baseline, wall time over 1.5x, or any difference between runs and thread counts; see
    [BENCHMARKS.md](BENCHMARKS.md#the-regression-gate)). The `--explain-unrouted` blocker
    search now also allows for the diagnosed net's own clearance zone.
-3. Escape planner for fine-pitch parts (coldfire's LQFP-100; also a candidate for the U9 PGA).
+3. ~~Escape planner for fine-pitch parts~~ (done, opt-in: `--escape-planner`). Every pin of a
+   fine-pitch part gets a reserved stub and via (straight or dog-leg, alternately outward and
+   inward, most constrained pins first), kept only where a connection uses it. KiCad's count,
+   0 new DRC: coldfire 514 → 529/534, video 1343 → 1362/1458; StickHub, interf_u and the rest
+   unchanged (StickHub's QFN takes too few escapes to be planned). The cost is vias (coldfire
+   273 → 406, video 705 → 1005) and, on video, time (913 → 1872 s; coldfire gets faster,
+   300 → 207 s), so it is off by default.
+   **Not reached:** coldfire 534/534 (5 left). The pins left are ones whose escape exists but whose way
+   out on the inner layers is taken: at 0.5 mm pitch a 0.6 mm via every other pin leaves no
+   room for a track between vias. Smaller vias (where the fab allows) or negotiation that knows
+   about escapes (item 4) are the next levers. interf_u's PGA is 0.1-inch pitch, so the planner
+   doesn't apply there.
 4. Endgame and repair in parallel, nets batched by congestion: video under 300 s.
 5. video to full completion. 6. Post-route via minimisation. 7. Own boards and rule fidelity
    (re-planned as the next item after the gate; part 1 done: custom `.kicad_dru` clearance and

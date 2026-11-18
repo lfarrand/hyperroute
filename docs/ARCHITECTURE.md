@@ -229,10 +229,31 @@ take part in negotiation like any other connection.
 **Pull-tight.** After export, wires are straightened geometrically (`smooth.cpp`). A run of
 grid steps between fixed vertices becomes one octilinear segment or a 45° dogleg when that is
 shorter, or as long with fewer segments. Fixed vertices are wire ends, junctions with other
-wires or vias of the net, and points needed to keep touching a pad the run passed over. Every
+wires or vias of the net, and points needed to keep touching a pad, or the net's own fixed copper (existing tracks and vias, reserved escapes), the run passed over. Every
 candidate segment is checked with exact geometry against pads, keepouts, the edge, and other
 nets' wires and vias (including hole clearance), so it can't introduce a violation.
 `--no-cleanup` turns it off too.
+
+**Escape planner** (`--escape-planner`, off by default). Before routing, every pin of a
+fine-pitch part (eight pins or more, with gaps between neighbouring pads too narrow for a track)
+gets a candidate list of escapes: a stub from the pad centre to a via, straight out from the
+row or as a 45° dog-leg of up to three cells, outward or inward (under the body), at the
+nearest legal distance first. A stub is the net's width; a wide net may fall back to the
+default width only when the whole stub stays inside its pad's neck-down zone (`--neckdown-um`,
+the same zone the router allows a neck-down in). Candidates are checked with the verifier's own static rules
+(`detail::StaticChecker`). Then the most constrained pins choose first, each taking its first
+candidate clear of the escapes already placed (copper clearance, hole-to-hole, hole to
+copper). Along each row the preferred side alternates, so neighbouring vias don't sit side by
+side. A part where fewer than half the fine-pitch pins found an escape keeps none, because a
+few escapes only fence its other pins in.
+
+The router works on its own copy of the board, and the escapes sit in it as existing copper of
+their nets: other nets keep clear of them, and their own net may cross them. The via (on every
+layer) and the grid cells whose centres lie on the stub join the pad's terminals. Two escapes of
+one net may touch but their vias may not overlap. Pull-tight smoothing runs while the escapes are
+still fixed copper, and keeps a wire touching any same-net fixed copper it touched, as it does for
+pads. Then an escape that any routed path of its net touches (at an end or part-way) becomes
+routed copper of the net, and the rest are dropped, so an unused escape costs nothing.
 
 **Safety net.** `verify_routes` re-checks the result with exact geometry (tracks, vias, holes,
 pads, keepouts, edge). Touching or overlapping copper is always a violation, even when the

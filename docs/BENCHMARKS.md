@@ -71,6 +71,35 @@ broken builds each turned it red on their own measure.
 | weaker A* heuristic (`astar_weight` 0.9) | ecc83 +63%, complex_hierarchy +34%, pic_programmer +18% expansions |
 | via cost jittered at random | sessions, connections and expansions differ between runs and thread counts on 4 of 5 boards |
 
+## Escape planner (`--escape-planner`, opt-in)
+
+KiCad's count and DRC on the routed boards (KiCad 10.0.8, 2-core VM). Only coldfire and video
+have parts it plans; on the other demos the output is unchanged.
+
+| board | off | `--escape-planner` | escapes used | vias | router time (s), alone on the VM |
+|---|---|---|---|---|---|
+| coldfire | 514/534, 0 new DRC | 529/534, 0 new DRC | 154 of 175 planned (183 fine-pitch pins) | 273 → 406 | 299.9 → 207.5 |
+| video | 1343/1458, 0 new DRC | 1362/1458, 0 new DRC | 448 of 572 planned (695 fine-pitch pins) | 705 → 1005 | 913.4 → 1871.6 |
+| StickHub | 224/226 | 224/226 (the QFN gets too few escapes: planner skips it) | 0 | unchanged | unchanged |
+
+On video the escapes cost 2.0x the time for 19 more connections; on coldfire they take a
+third off the time and route 15 more. All 8 demos: 2725/2875 with the planner, 2691 without,
+0 new DRC either way (record 0007 in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md)).
+Both, and the extra vias, are why it is opt-in.
+
+Review fixes on #10 moved these numbers (first run: coldfire 520, video 1361 in 2186 s). A wide
+net's stub may now neck down to the default width only inside the pad's neck-down zone
+(`--neckdown-um`); a stub's grid cells are terminals only where they lie on its copper; an escape
+is kept when any path of its net runs through it, not only one that ends on it; same-net escape
+vias may not overlap; and pull-tight runs while the escapes are still fixed copper, keeping
+contact with them. Every complete net is now one piece of copper by construction, and the
+tests check it with a connectivity check of their own.
+
+Early variants measured on coldfire, by the router's count (523/542 off): escapes on every
+other pin, inward only, 520 (worse than off); alternating
+outward and inward, placed greedily row by row, 530 with 20 pins left without an escape;
+choosing the most constrained pins first and allowing dog-legs, 530 with 7 left.
+
 ## Rule fidelity: the custom-rules corpus
 
 `tools/rule_corpus.py` makes copies of demo boards whose projects add what the DSN can't carry:
