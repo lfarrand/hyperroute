@@ -78,13 +78,21 @@ bool glob_match(const std::string& pattern, const std::string& text, bool case_s
 
 // KiCad gives a net in several net classes a composite class "A,B" in the DSN, and its DRC
 // treats NetClass == 'A' as true for it: a class pattern matches the whole name or any part.
+namespace {
+// One class name against a rule's pattern. KiCad's DSN export renames the Default class to
+// kicad_default, while its rules (and the project) still call it Default: accept either.
+bool one_class_matches(const std::string& pattern, const std::string& name) {
+    return glob_match(pattern, name) || (glob_match("kicad_default", name) && glob_match(pattern, "Default"));
+}
+}  // namespace
+
 bool class_matches(const std::string& pattern, const std::string& class_name) {
-    if (glob_match(pattern, class_name)) return true;
+    if (one_class_matches(pattern, class_name)) return true;
     std::size_t start = 0;
     while (start <= class_name.size()) {
         std::size_t comma = class_name.find(',', start);
         if (comma == std::string::npos) comma = class_name.size();
-        if (comma > start && glob_match(pattern, class_name.substr(start, comma - start))) return true;
+        if (comma > start && one_class_matches(pattern, class_name.substr(start, comma - start))) return true;
         start = comma + 1;
     }
     return false;
