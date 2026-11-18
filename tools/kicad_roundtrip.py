@@ -868,11 +868,18 @@ def finish_routed_board(stripped, routed):
 
 
 def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout=None):
+    # Wall time of each round-trip stage, seconds (result["stages"]): what a user's run costs
+    # beyond routing. "export" loads the board, strips it and writes the DSN; "import" reads
+    # the session into the board and saves it; "drc" checks the routed board. The baseline
+    # DRC of the unrouted copy and the scoring are bench-only work, listed apart.
+    stages = {}
+    t_stage = time.perf_counter()
     if keep_pours:
         stripped, dsn, pour_nets = prepare(board_path, outdir, keep_pours=True)
     else:
         stripped, dsn = prepare(board_path, outdir)
         pour_nets = []
+    stages["export"] = round(time.perf_counter() - t_stage, 3)
     name = os.path.splitext(os.path.basename(board_path))[0]
     ses = os.path.join(outdir, name + ".ses")
     report = os.path.join(outdir, name + ".route.json")
@@ -887,9 +894,13 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     code, out, err = run_tree(cmd, route_timeout)
     elapsed = time.perf_counter() - t0
     timed_out = code is None
+    stages["route"] = round(elapsed, 3)
     result = {"board": name, "router_kind": kind, "router_exit": code, "route_seconds": round(elapsed, 3),
-              "timed_out": timed_out, "router_stderr": (err or "")[-2000:], "router_stdout": (out or "")[-2000:]}
+              "timed_out": timed_out, "router_stderr": (err or "")[-2000:], "router_stdout": (out or "")[-2000:],
+              "stages": stages}
+    t_stage = time.perf_counter()
     baseline = drc(stripped, os.path.join(outdir, name + ".unrouted.drc.json"), refill=keep_pours)
+    stages["baseline_drc"] = round(time.perf_counter() - t_stage, 3)
     result["unrouted_baseline"] = baseline
     # hyperroute: 2 = partial result. Other routers' exit codes vary; their session is the proof.
     ok = code in (0, 2) if kind == "hyperroute" else (code == 0 or kind.startswith("template"))
@@ -898,23 +909,39 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     if not ok or not session_usable(output):
         result["error"] = "timeout" if timed_out else f"router exited with {code}"
         return result
+    t_stage = time.perf_counter()
     if kind == "template-pcb":
         finish_routed_board(stripped, routed)
     else:
         import_ses(stripped, ses, routed)
+    stages["import"] = round(time.perf_counter() - t_stage, 3)
     # Pours a board-writing router added were filled under its own rules: refill them under
     # the project's, as KiCad would before fabrication.
+    t_stage = time.perf_counter()
     result["drc"] = drc(routed, refill=keep_pours or kind == "template-pcb")
+    stages["drc"] = round(time.perf_counter() - t_stage, 3)
+    t_stage = time.perf_counter()
     result["pour_nets"] = pour_nets
     result["new_violations"] = new_violations(result["drc"], baseline)
     refill = keep_pours or kind == "template-pcb"
     result["score"] = score(unconnected_count(stripped, refill=keep_pours), unconnected_count(routed, refill=refill))
     result["copper"] = copper_stats(routed)
     result["class_width_issues"] = class_width_issues(routed)
+    stages["score"] = round(time.perf_counter() - t_stage, 3)
     if kind == "hyperroute" and os.path.exists(report):
         with open(report) as f:
             result["router"] = json.load(f)
     return result
+
+
+def round_trip_share(stages):
+    """Share of a user's end-to-end run (export, route, import, DRC) spent outside the
+    router, from a `run` result's stages; None when a stage is missing."""
+    keys = ("export", "route", "import", "drc")
+    if not stages or any(k not in stages for k in keys):
+        return None
+    total = sum(stages[k] for k in keys)
+    return (total - stages["route"]) / total if total > 0 else None
 
 
 def rescore(rows):
