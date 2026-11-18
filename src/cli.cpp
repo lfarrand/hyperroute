@@ -58,6 +58,9 @@ Options:
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
   --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
+  --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
+  --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
+  --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
   --partial-negotiation  each pass reroutes only the conflicting connections of a net in
                          conflict (default: whole nets; see docs/ARCHITECTURE.md)
   --progress             JSON progress lines on stderr: {"progress": phase, "pass": N,
@@ -156,10 +159,11 @@ std::string explain_json(const std::vector<UnroutedExplain>& ex) {
         const auto& e = ex[i];
         o << (i ? ", " : "") << "{\"pad\": " << json_str(e.pad) << ", \"kind\": " << json_str(e.kind)
           << ", \"stage\": " << json_str(e.stage) << ", \"x_mm\": " << mm(e.where.x) << ", \"y_mm\": " << mm(e.where.y)
-          << ", \"conflict_cells\": " << e.conflict_cells << ", \"path_mm\": " << mm(e.path_mm * 1000.0)
+          << ", \"conflict_cells\": " << e.conflict_cells << ", \"reverse_cells\": " << e.reverse_cells << ", \"path_mm\": " << mm(e.path_mm * 1000.0)
           << ", \"path_vias\": " << e.path_vias << ", \"max_history\": " << e.max_history << ", \"blockers\": [";
         for (std::size_t k = 0; k < e.blockers.size(); ++k)
-            o << (k ? ", " : "") << "{\"net\": " << json_str(e.blockers[k].net) << ", \"cells\": " << e.blockers[k].cells << "}";
+            o << (k ? ", " : "") << "{\"net\": " << json_str(e.blockers[k].net) << ", \"cells\": " << e.blockers[k].cells
+              << ", \"reverse_cells\": " << e.blockers[k].reverse_cells << "}";
         o << "]}";
     }
     o << "]";
@@ -175,11 +179,17 @@ std::string explain_text(const Board& board, const RouteResult& res) {
               << ") mm: " << e.kind;
             if (e.kind == "blocked by other nets") {
                 o << " (" << e.conflict_cells << " conflicting vertices on a " << mm(e.path_mm * 1000.0) << " mm path, "
-                  << e.path_vias << " vias, history up to " << e.max_history << ")";
+                  << e.path_vias << " vias, history up to " << e.max_history;
+                if (e.reverse_cells > 0) o << "; it would put " << e.reverse_cells << " vertices of other nets in conflict";
+                o << ")";
             }
             if (!e.blockers.empty()) {
                 o << "; blockers:";
-                for (const auto& b : e.blockers) o << " " << b.net << " (" << b.cells << ")";
+                for (const auto& b : e.blockers) {
+                    o << " " << b.net << " (" << b.cells;
+                    if (b.reverse_cells > 0) o << "; " << b.reverse_cells << " of its own";
+                    o << ")";
+                }
             }
             o << "; lost: " << e.stage << "\n";
         }
@@ -287,6 +297,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--layer-direction-cost") {
             if (!need(v, 0, 10)) return kExitUsage;
             opt.layer_direction_cost = v;
+        } else if (a == "--pres-growth") {
+            if (!need(v, 1, 100)) return kExitUsage;
+            opt.pres_growth = v;
+        } else if (a == "--hist-increment") {
+            if (!need(v, 0, 100)) return kExitUsage;
+            opt.hist_increment = v;
+        } else if (a == "--astar-weight") {
+            if (!need(v, 0.5, 10)) return kExitUsage;
+            opt.astar_weight = v;
         } else if (a == "--batch-size") {
             if (!need(v, 1, 4096)) return kExitUsage;
             opt.batch_size = static_cast<int>(v);

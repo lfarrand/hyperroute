@@ -75,4 +75,35 @@ inline std::string make_dsn(const BoardSpec& s) {
     return o.str();
 }
 
+// A thin net T whose two pads sit either side of a wall, and a wide-clearance net W pinned
+// beside the wall's far end. T's only way round passes W; the short way through the gap
+// between the wall and W crosses W. Beside W, one column (21 cells of 50 um from W's
+// centre-line) is clean both ways; one cell nearer, T's own vertices are still clean but
+// W's wider padded disk reaches T's copper: a reverse-only conflict.
+inline BoardSpec reverse_conflict_board(double w_len) {
+    const double wx = 36000, wy = 7000, wc = 720;
+    BoardSpec s;
+    s.w = 40000;
+    s.h = 14000;
+    s.layers = 1;
+    s.with_via = false;
+    s.extra_library =
+        "    (image TPs (pin Small 1 0 0))\n    (padstack Small (shape (circle F.Cu 250)) (attach off))\n"
+        "    (image TPw (pin Tiny 1 0 0))\n    (padstack Tiny (shape (circle F.Cu 60)) (attach off))\n";
+    // W's tiny pads give it one terminal each, so it stays on x = 36 mm; three pads (two
+    // connections) make T the endgame's choice when both are in conflict.
+    s.comps = {{"TPw", "W1", wx, wy - w_len / 2}, {"TPw", "W2", wx, wy + w_len / 2}, {"TPw", "W3", wx, wy},
+               {"TPs", "T1", 5000, 5000}, {"TPs", "T2", 5000, 9000}};
+    s.nets = {{"T", {"T1-1", "T2-1"}}, {"W", {"W1-1", "W3-1", "W2-1"}}};
+    s.classes = "    (class hv W (rule (width 250) (clearance 720)))\n";
+    const double tip = wx - (125 + wc + 60);  // the wall stops one clearance short of W
+    const double outer = wx + 1050 + 350;     // a wall right of the clean column
+    std::ostringstream ko;
+    ko << "    (keepout \"\" (polygon F.Cu 0  -10 " << wy - 500 << " " << tip << " " << wy - 500 << " " << tip << " " << wy + 500
+       << " -10 " << wy + 500 << "))\n";
+    ko << "    (keepout \"\" (polygon F.Cu 0  " << outer << " -10 40010 -10 40010 14010 " << outer << " 14010))\n";
+    s.extra_structure = ko.str();
+    return s;
+}
+
 }  // namespace krtest

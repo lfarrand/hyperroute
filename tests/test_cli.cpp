@@ -268,6 +268,26 @@ TEST_CASE("cli: --explain-unrouted reports blockers on stderr and in the report"
     CHECK_THAT(read_file(rep), !ContainsSubstring("\"explain\""));
 }
 
+TEST_CASE("cli: --explain-unrouted names a net only the reverse check sees", "[cli][explain][reverse]") {
+    // T's least-conflicting path is clean by its own vertices but inside W's wider clearance
+    // (see reverse_conflict_board): the text and the report both name W with its reverse cells.
+    TempDir d;
+    std::string dsn = d.file("rev.dsn", krtest::make_dsn(krtest::reverse_conflict_board(6000)));
+    std::string rep = d.at("rev.json");
+    Run r = cli({"--input", dsn, "--output", d.at("rev.ses"), "--report", rep, "--edge-clearance-um", "300", "--grid-um", "50",
+                 "--max-iterations", "3", "--repair-rounds", "0", "--explain-unrouted"});
+    INFO(r.err);
+    CHECK(r.code == kExitPartial);
+    CHECK_THAT(r.err, ContainsSubstring("(0 conflicting vertices on a "));
+    CHECK_THAT(r.err, ContainsSubstring("vertices of other nets in conflict)"));
+    CHECK_THAT(r.err, ContainsSubstring("; blockers: W (0; "));
+    CHECK_THAT(r.err, ContainsSubstring(" of its own)"));
+    const std::string report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"conflict_cells\": 0, \"reverse_cells\": "));
+    CHECK_THAT(report, ContainsSubstring("\"blockers\": [{\"net\": \"W\", \"cells\": 0, \"reverse_cells\": "));
+    CHECK_THAT(report, !ContainsSubstring("\"reverse_cells\": 0}"));
+}
+
 TEST_CASE("cli: repair rounds option", "[cli][repair]") {
     TempDir d;
     std::string dsn = d.file("board.dsn", good_dsn());
@@ -312,4 +332,22 @@ TEST_CASE("cli: escape planner switch", "[cli][escape]") {
     CHECK(cli({"--input", dsn, "--output", out, "--escape-planner"}).code == 0);
     CHECK(cli({"--input", dsn, "--output", out, "--escape-planner", "--no-escape-planner"}).code == 0);
     CHECK_THAT(cli({"--help"}).out, ContainsSubstring("--escape-planner"));
+}
+
+TEST_CASE("cli: negotiation tuning options", "[cli]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    std::string out = d.at("board.ses");
+    CHECK(cli({"--input", dsn, "--output", out, "--pres-growth", "1.3", "--hist-increment", "0.25", "--astar-weight", "1.2"}).code == 0);
+    for (const auto& bad : std::vector<std::vector<std::string>>{
+             {"--pres-growth", "0.9"}, {"--pres-growth", "x"}, {"--hist-increment", "-1"}, {"--astar-weight", "0.4"},
+             {"--astar-weight", "11"}}) {
+        std::vector<std::string> args{"--input", dsn, "--output", out};
+        args.insert(args.end(), bad.begin(), bad.end());
+        CHECK(cli(args).code == 64);
+    }
+    const std::string help = cli({"--help"}).out;
+    CHECK_THAT(help, ContainsSubstring("--pres-growth"));
+    CHECK_THAT(help, ContainsSubstring("--hist-increment"));
+    CHECK_THAT(help, ContainsSubstring("--astar-weight"));
 }

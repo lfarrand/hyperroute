@@ -111,9 +111,13 @@ struct UnroutedExplain {
     struct Blocker {
         std::string net;
         int cells = 0;                // conflicting path vertices this net's copper covers
+        // This net's own vertices the path would put in conflict. With `cells` 0 the path is
+        // clear of its copper but inside its padded conflict disk (a wider class, or a via).
+        int reverse_cells = 0;
     };
-    std::vector<Blocker> blockers;    // most cells first
+    std::vector<Blocker> blockers;    // most cells first, then most reverse cells
     int conflict_cells = 0;           // path vertices inside other nets' copper
+    int reverse_cells = 0;            // other nets' vertices the path would put in conflict
     double path_mm = 0;               // length of the least-conflicting path
     int path_vias = 0;
     double max_history = 0;           // highest negotiation history cost along that path

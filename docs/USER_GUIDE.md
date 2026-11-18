@@ -89,20 +89,30 @@ the `--report` JSON):
   `--time-limit-s` or cancelled, the search is skipped so the output isn't held up).
 - **blockers**: the nets whose copper that path crosses, each with the number of path
   vertices it covers, most first. A wide or high-clearance net counts copper anywhere inside
-  its own clearance zone, not just under its centre line. These are the nets to move, by hand
-  or with a keepout.
-- **congestion**: conflicting vertices on that path, its length and vias, and the highest
-  negotiation history cost along it (how contested that area was).
+  its own clearance zone, not just under its centre line. Each also has the number of its own
+  vertices the path would put in conflict (`reverse_cells`; in the text, "N of its own"). A
+  net with those alone, and no path vertices, is clear of the path's copper but its own
+  conflict zone reaches the path: a wider or higher-clearance class, or one of its vias. These are the nets to move, by hand or with a keepout.
+- **congestion**: conflicting vertices on that path, its length and vias, the highest
+  negotiation history cost along it (how contested that area was), and how many vertices of
+  other nets it would put in conflict.
 - **where**: the first conflicting point (else the pad), in mm, Y as in the DSN.
 - **lost**: the reason line above the pad falls under.
 
 ```text
-/PC-A4 U9-H3 at (122.237, -104.140) mm: blocked by other nets (37 conflicting vertices on a
-64.074 mm path, 3 vias, history up to 1.5); blockers: /PC-A6 (15) /REF9 (11) ...
+/PC-A4 BUS1-58 at (101.600, -128.588) mm: blocked by other nets (14 conflicting vertices on a
+24.581 mm path, 1 vias, history up to 0.5; it would put 15 vertices of other nets in conflict);
+blockers: /PC-A6 (9; 9 of its own) /PC-A5 (5; 5 of its own) /PC-A0 (0; 1 of its own); lost: no
+room left by other nets' routing
 ```
 
+Here /PC-A0's copper is clear of the path, but one of its vertices would be in conflict: only
+the reverse check finds it.
+
 The diagnostics never change the routing (tested). A pad reported `blocked by other nets` with
-0 conflicting vertices had a legal path the router missed: please report it with the DSN.
+0 conflicting vertices and no blocker had a legal path the router missed: please report it with
+the DSN. With 0 conflicting vertices and a blocker named with its own cells, the path is clear
+of that net's copper but inside its conflict zone.
 
 ## Custom design rules
 

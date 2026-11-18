@@ -121,8 +121,10 @@ in the same pull request.
 
 - Pull requests are squash-merged. A branch stacked on one merges the old head, then `main`. Git
   reports a squash-merged branch as unmerged: compare its tip with the squash commit instead.
-- `--explain-unrouted` reporting "0 conflict cells" checks one direction only (the path against
-  other nets' copper) until the plan's item 1 lands.
+- `--explain-unrouted` checks both directions since item 1: "0 conflicting vertices" with a
+  blocker that has `reverse_cells` means the path is clear of that net's copper but inside its
+  padded conflict disk (a wider class, or a via). With no blocker at all, the router missed a
+  legal path.
 - The repair budget is `max(40M, 10% of negotiation's expansions)`: a change that makes negotiation
   cheaper also shrinks repair.
 - StickHub with the high-voltage rule takes minutes, because the corpus puts the rule on two
