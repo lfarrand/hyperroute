@@ -41,7 +41,11 @@ editor, use **Tools > External Plugins > HyperRoute** or its toolbar button. The
    left to their pours and get vias into them);
 3. runs the router with a progress dialog (Cancel keeps what is routed so far);
 4. imports the session into the open board, refills the pours, and lists anything left
-   unrouted, with the reasons.
+   unrouted, with the reasons, and any custom rule it could not pass to the router.
+
+The project's design rules go with the board: its board-wide minimums, and its custom rules
+(`.kicad_dru`) for clearance and track width by net class or net, which KiCad's DSN export
+drops (see the [user guide](docs/USER_GUIDE.md#custom-design-rules)).
 
 The saved file keeps the unrouted version until you save again.
 
@@ -67,6 +71,8 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--routed-margin-um N` | 1 | Margin between routed tracks and vias of different nets, used there instead of `--clearance-margin-um` (and capped at it). Their shapes reach KiCad exactly, so only coordinate rounding needs absorbing. On interf_u, Freerouting's DRC-clean route has 142 gaps between 254 and 264 µm: with the full margin between tracks, those channels were closed to us. |
 | `--neckdown-um N` | 1000 | A wide net that can only reach a pad at the narrowest class width is routed at that width within N µm of the pad (0 = off). |
 | `--skip-net NAME` | | Don't route this net (repeatable), e.g. GND when a copper pour connects it. Its pads still block other nets. |
+| `--class-width-um CLASS=N`, `--class-clearance-um CLASS=N` | | Every net of that net class is at least N wide / keeps at least N clearance (repeatable). For rules the DSN can't carry, such as a KiCad custom high-voltage clearance. `*` and `?` are wildcards, case is ignored and a composite class `A,B` matches either part, as in KiCad's own rule conditions, and `Default` also matches `kicad_default`, the name KiCad's DSN export gives that class. A width floor also stops neck-down below it. The plugin and `tools/kicad_roundtrip.py` derive these from the project's `.kicad_dru` for you. |
+| `--net-width-um NET=N`, `--net-clearance-um NET=N` | | The same for single nets. |
 | `--plane-fanout-um N` | 3000 | For a skipped net with a copper pour (a DSN `plane`), connect each pad with no copper on a pour layer to the pour with a short stub and a via within N µm, placed far enough inside the pour for the refill to reach it. 0 = off. |
 | `--max-iterations N` | 40 | Negotiation passes. |
 | `--stall-iterations N` | 6 | Stop negotiating after N passes without fewer conflicts (0 = never) and let the endgame settle the rest. |
@@ -133,7 +139,8 @@ python3 tools/bench.py --demos --route-timeout 1200 --router build/hyperroute --
 ```
 
 Every push and PR runs the **regression gate** in CI: a real KiCad 10 round trip of five demo
-boards, which fails on any new DRC violation, fewer connections routed, more than 5% extra A*
+boards and two copies carrying POWER-width and high-voltage custom rules, which fails on any new
+DRC violation, fewer connections routed, more than 5% extra A*
 expansions (the speed measure, the same on any machine), a loose wall-time guard, or any
 difference between repeated runs and thread counts. See
 [docs/BENCHMARKS.md](docs/BENCHMARKS.md#the-regression-gate).
@@ -149,7 +156,7 @@ See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how 
 | `include/kr/`, `src/` | Router library and CLI ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
 | `tests/` | Catch2 unit tests (synthetic boards, mutation fuzzing; about 95% line coverage) and Python tool and plugin tests |
 | `fuzz/` | libFuzzer harness for the DSN reader and router (`-DKR_FUZZ=ON`, Clang) |
-| `tools/` | KiCad round-trip harness, benchmark runner, benchmark history, other routers' fetcher, regression gate (`ci_regression.py`, `determinism.py`) |
+| `tools/` | KiCad round-trip harness, benchmark runner, benchmark history, other routers' fetcher, regression gate (`ci_regression.py`, `determinism.py`), custom-rules corpus (`rule_corpus.py`) |
 | `bench/history/` | One condensed JSON record per benchmarked version, rendered into docs/BENCHMARK_HISTORY.md |
 | `kicad_plugin/` | KiCad action plugin (one-click route from the PCB editor) |
 | `docs/` | User guide, architecture, roadmap, benchmark results and history, comparison with other routers |

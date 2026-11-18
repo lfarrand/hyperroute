@@ -65,6 +65,16 @@ class Summary(unittest.TestCase):
         self.assertIn("... and 2 more nets", s)
         self.assertIn("cancelled: routing stopped early", s)
         self.assertNotIn("pull-tight", s)
+        self.assertNotIn("Custom rules", s)
+
+    def test_rule_notes(self):
+        r = {"connections": 1, "connections_routed": 1, "nets_complete": 1, "nets_to_route": 1, "seconds": 1,
+             "rule_notes": ["rule 'r%d': x" % i for i in range(12)]}
+        s = action.summary(r)
+        self.assertIn("Custom rules the router could not apply (run DRC to check them):", s)
+        self.assertIn("  rule 'r9': x", s)
+        self.assertNotIn("rule 'r10'", s)
+        self.assertIn("... and 2 more", s)
 
 
 class Progress(unittest.TestCase):

@@ -262,3 +262,86 @@ TEST_CASE("DSN: copper pours are read as planes with windows", "[dsn]") {
     CHECK(warned("unknown layer 'Mystery.Cu'"));
     CHECK(warned("no polygon outline"));
 }
+
+TEST_CASE("rule floors: glob matching", "[dsn][floors]") {
+    CHECK(glob_match("HV", "HV"));
+    CHECK_FALSE(glob_match("HV", "HV2"));
+    CHECK(glob_match("HV*", "HV"));
+    CHECK(glob_match("HV*", "HV_BUS"));
+    CHECK(glob_match("*BUS", "HV_BUS"));
+    CHECK(glob_match("H?_*", "HV_BUS"));
+    CHECK_FALSE(glob_match("H?_*", "H_BUS"));
+    CHECK(glob_match("*", ""));
+    CHECK_FALSE(glob_match("?", ""));
+    CHECK(glob_match("a*b*c", "a__b__b__c"));
+    CHECK_FALSE(glob_match("a*b*c", "a__b__b__d"));
+    CHECK(glob_match("/HV+", "/HV+"));  // KiCad hierarchical net names are literal
+    CHECK(glob_match("power", "POWER"));  // case is ignored, as in KiCad's rule conditions
+    CHECK(glob_match("Po*R", "pOwEr"));
+    CHECK_FALSE(glob_match("power", "POWER", /*case_sensitive=*/true));
+    CHECK(glob_match("a*", "a*"));
+    CHECK(glob_match("*", "*"));
+    CHECK_FALSE(glob_match("a", "*"));  // a literal can't match a star in the text
+}
+
+TEST_CASE("rule floors: composite class names match any part", "[dsn][floors]") {
+    CHECK(class_matches("POWER", "POWER,power"));
+    CHECK(class_matches("power", "POWER,power"));
+    CHECK(class_matches("POWER,power", "POWER,power"));
+    CHECK(class_matches("P*", "HV,Power"));
+    CHECK_FALSE(class_matches("POW", "POWER,power"));
+    // KiCad's DSN export calls the Default class kicad_default; rules still say Default.
+    CHECK(class_matches("Default", "kicad_default"));
+    CHECK(class_matches("default", "KICAD_DEFAULT"));
+    CHECK(class_matches("Def*", "kicad_default"));
+    CHECK(class_matches("Default", "HV,kicad_default"));
+    CHECK(class_matches("kicad_default", "kicad_default"));
+    CHECK_FALSE(class_matches("Default", "kicad_defaults"));
+    CHECK_FALSE(class_matches("Power", "kicad_default"));
+    CHECK(class_matches("POWER", "power"));  // KiCad's DRC: NetClass == 'POWER' holds for class "power"
+    CHECK_FALSE(class_matches("HV", "kicad_default"));
+    CHECK_FALSE(class_matches("", "A,,B"));  // empty parts never match an empty pattern
+    CHECK(class_matches("B", "A,,B"));
+    krtest::BoardSpec s;
+    s.comps = {{"THT2", "R1", 5000, 5000}, {"THT2", "R2", 15000, 5000}};
+    s.nets = {{"GND", {"R1-1", "R2-1"}}};
+    s.classes = "    (class POWER,power GND (rule (width 600) (clearance 200)))\n";
+    Board b = read_dsn(krtest::make_dsn(s));
+    REQUIRE(b.nets[b.net_index("GND")].class_name == "POWER,power");
+    CHECK(apply_rule_floors(b, {{RuleFloor::Target::Class, "POWER", 800, 0}}).empty());
+    CHECK(b.nets[b.net_index("GND")].width == 800);
+}
+
+TEST_CASE("rule floors: raise matched nets, never lower, report unused floors", "[dsn][floors]") {
+    krtest::BoardSpec s;
+    s.comps = {{"THT2", "R1", 5000, 5000}, {"THT2", "R2", 15000, 5000}, {"THT2", "R3", 10000, 2000}};
+    s.nets = {{"HV_A", {"R1-1", "R2-1"}}, {"HV_B", {"R1-2", "R2-2"}}, {"SIG", {"R3-1", "R3-2"}}};
+    s.classes = "    (class HV HV_A HV_B (rule (width 400) (clearance 300)))\n"
+                "    (class kicad_default SIG (rule (width 250) (clearance 200)))\n";  // as KiCad exports Default
+    Board b = read_dsn(krtest::make_dsn(s));
+    const int a = b.net_index("HV_A"), hb = b.net_index("HV_B"), sig = b.net_index("SIG");
+    std::vector<RuleFloor> floors(4);
+    floors[0] = {RuleFloor::Target::Class, "H*", 0, 2500};       // clearance floor on the class
+    floors[1] = {RuleFloor::Target::Net, "HV_B", 300, 0};        // below the class width: no change
+    floors[2] = {RuleFloor::Target::Net, "SIG", 800, 100};      // width up, clearance not lowered
+    floors[3] = {RuleFloor::Target::Class, "nope", 1000, 1000};  // matches nothing
+    auto warn = apply_rule_floors(b, floors);
+    REQUIRE(warn.size() == 1);
+    CHECK_THAT(warn[0], Catch::Matchers::ContainsSubstring("net class 'nope' matches no net"));
+    CHECK(b.nets[a].clearance == 2500);
+    CHECK(b.nets[a].width == 400);
+    CHECK(b.nets[a].min_width == 0);
+    CHECK(b.nets[hb].clearance == 2500);
+    CHECK(b.nets[hb].width == 400);
+    CHECK(b.nets[hb].min_width == 300);
+    CHECK(b.nets[sig].width == 800);
+    CHECK(b.nets[sig].min_width == 800);
+    CHECK(b.nets[sig].clearance == 200);  // never lowered
+    floors = {{RuleFloor::Target::Net, "gone", 0, 5}};
+    CHECK_THAT(apply_rule_floors(b, floors).at(0), Catch::Matchers::ContainsSubstring("net 'gone' matches no net"));
+    // A rule on KiCad's Default class reaches the nets the DSN puts in kicad_default.
+    REQUIRE(b.nets[sig].class_name == "kicad_default");
+    CHECK(apply_rule_floors(b, {{RuleFloor::Target::Class, "Default", 0, 2000}}).empty());
+    CHECK(b.nets[sig].clearance == 2000);
+    CHECK(b.nets[a].clearance == 2500);  // HV: not in Default, already above
+}

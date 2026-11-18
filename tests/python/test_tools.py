@@ -17,6 +17,7 @@ import other_routers as orr  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 import ci_regression  # noqa: E402
 import determinism  # noqa: E402
+import rule_corpus  # noqa: E402
 
 
 def viol(vtype, *uuids):
@@ -193,7 +194,7 @@ class RunPipeline(unittest.TestCase):
         with open(self.script, "w") as f:
             f.write(FAKE_ROUTER)
         self.saved = {n: getattr(kr, n) for n in ("prepare", "drc", "import_ses", "copper_stats", "project_rules",
-                                                  "unconnected_count", "finish_routed_board")}
+                                                  "unconnected_count", "finish_routed_board", "class_width_issues")}
         self.refills = []
         out = os.path.join(d, "out")
 
@@ -218,6 +219,7 @@ class RunPipeline(unittest.TestCase):
         kr.drc = drc
         kr.import_ses = lambda b, s, o: open(o, "w").close() or o
         kr.copper_stats = lambda p: {"tracks": 1, "track_mm": 2.0, "vias": 3}
+        kr.class_width_issues = lambda p: []
         kr.project_rules = lambda b: []
         kr.unconnected_count = unconnected_count
         kr.finish_routed_board = lambda stripped, routed: self.refills.append(("finished", routed))
@@ -499,6 +501,217 @@ class DsnKeepouts(unittest.TestCase):
             kr.inject_structure("(pcb x (structure", ["a"])
 
 
+class CustomRules(unittest.TestCase):
+    DRU = """(version 1)
+# high voltage
+(rule "HV"
+  (condition "A.NetClass == 'HV' && B.NetClass != 'HV'")
+  (constraint clearance (min 2.5mm)))
+(rule "HV again" (condition "A.hasNetclass('HV')") (constraint clearance (min 1mm)))
+(rule "Power" (layer outer) (condition "A.NetClass == 'PWR*' || B.NetName == '/VIN'")
+  (constraint track_width (min 0.8mm) (opt 1mm)))
+(rule "board" (constraint clearance (min 8mil)) (constraint hole_clearance (min 0.3mm))
+  (constraint edge_clearance (min 0.6mm)) (constraint track_width (min 0.15mm)))
+(rule "vias" (condition "A.Type == 'Via'") (constraint clearance (min 0.4mm)))
+(rule "no min" (condition "A.NetClass == 'X'") (constraint clearance (max 1mm)))
+(rule "courtyard" (condition "A.NetClass == 'X'") (constraint courtyard_clearance (min 1mm)))
+(rule "edge" (condition "A.NetClass == 'X'") (constraint edge_clearance (min 1mm)))
+(rule "off" (condition "A.NetClass == 'OFF'") (constraint clearance (min 9mm)) (severity ignore))
+(rule "odd" (condition "A.NetClass == 'Y'") (constraint clearance (min (1mm))))
+(rule "dp" (condition "A.inDiffPair('*')") (constraint diff_pair_gap (min 0.2mm)))
+(rule "drills" (constraint hole_to_hole (min 0.4mm)))
+(rule "off2" (constraint via_diameter (min 9mm)) (severity ignore))
+"""
+
+    def floors(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "b.kicad_dru")
+            with open(path, "w") as f:
+                f.write(text)
+            return kr.custom_rule_floors(path)
+
+    def test_translates_what_it_can_and_reports_the_rest(self):
+        args, notes = self.floors(self.DRU)
+        self.assertEqual(args, [
+            "--edge-clearance-um", "600.0", "--hole-clearance-um", "300.0", "--hole-to-hole-um", "400.0",
+            "--min-clearance-um", "203.2",
+            "--class-clearance-um", "HV=2500.0", "--class-width-um", "PWR*=800.0", "--net-width-um", "/VIN=800.0"])
+        self.assertEqual(len(notes), 6, notes)
+        self.assertIn("rule 'dp': diff_pair_gap is not applied by the router; KiCad's DRC still checks it", notes)
+        self.assertFalse(any("courtyard" in n or "via_diameter" in n for n in notes))  # not routing / ignored
+        self.assertTrue(any("'odd': clearance has no minimum" in n for n in notes))
+        self.assertFalse(any("OFF" in a for a in args))  # severity ignore: KiCad doesn't check it
+        self.assertTrue(any("'board': an unconditional track_width" in n for n in notes))
+        self.assertTrue(any("'vias': clearance for condition" in n for n in notes))
+        self.assertTrue(any("'no min': clearance has no minimum" in n for n in notes))
+        self.assertTrue(any("'edge': edge_clearance for condition" in n for n in notes))
+
+    def test_missing_and_broken_files(self):
+        self.assertEqual(kr.custom_rule_floors("/nonexistent/x.kicad_dru"), ([], []))
+        args, notes = self.floors("(rule (condition \"x\")")
+        self.assertEqual(args, [])
+        self.assertIn("can't read the custom rules", notes[0])
+        self.assertEqual(self.floors(") ("), ([], ["b.kicad_dru: can't read the custom rules (unbalanced ')'); none applied"]))
+
+    def test_lengths(self):
+        self.assertEqual(kr.dru_length_um("0.5mm"), 500.0)
+        self.assertEqual(kr.dru_length_um("2"), 2000.0)
+        self.assertAlmostEqual(kr.dru_length_um("20mil"), 508.0)
+        self.assertEqual(kr.dru_length_um("1e-1 mm"), 100.0)
+        self.assertIsNone(kr.dru_length_um("5 furlongs"))
+        self.assertIsNone(kr.dru_length_um("mm"))
+
+    def test_conditions(self):
+        t = kr._condition_targets
+        self.assertEqual(t("A.NetClass == 'HV' && B.NetClass != 'HV'"), [("class", "HV")])
+        self.assertEqual(t("A.hasNetclass('X') || B.NetName == '/N'"), [("class", "X"), ("net", "/N")])
+        self.assertEqual(t("(A.NetClass == 'HV' && (B.Type == 'Pad' || B.Type == 'Via'))"), [("class", "HV")])
+        self.assertEqual(t("(A.NetClass == 'A') || (B.NetClass == 'B')"), [("class", "A"), ("class", "B")])
+        self.assertEqual(t("(A.NetClass == 'A') && (B.Type == 'Pad')"), [("class", "A")])
+        self.assertEqual(t("A.NetClass == 'a || b'"), [("class", "a || b")])
+        for c in ("A.Type == 'Via'", "!A.NetClass == 'HV'", "A.NetClass != 'HV'", "A.NetClass == 'HV' || A.Type == 'Pad'"):
+            self.assertIsNone(t(c), c)
+
+    def test_project_rules_merge_with_the_project_and_keep_the_strictest(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "a.kicad_pcb")
+            with open(os.path.join(d, "a.kicad_pro"), "w") as f:
+                json.dump({"board": {"design_settings": {"rules": {"min_copper_edge_clearance": 0.3,
+                                                                    "min_clearance": 0.25}}}}, f)
+            with open(os.path.join(d, "a.kicad_dru"), "w") as f:
+                f.write(self.DRU)
+            notes = []
+            args = kr.project_rules(src, notes)
+            self.assertEqual(args.count("--edge-clearance-um"), 1)
+            self.assertEqual(args[args.index("--edge-clearance-um") + 1], "600.0")   # the rule's, stricter
+            self.assertEqual(args[args.index("--min-clearance-um") + 1], "250.0")    # the project's, stricter
+            self.assertIn("HV=2500.0", args)
+            self.assertEqual(len(notes), 6)
+            self.assertEqual(kr.merge_board_options(["--x", "--min-clearance-um", "1", "--min-clearance-um", "3", "y"]),
+                             ["--x", "--min-clearance-um", "3.0", "y"])
+
+
+class ClassWidths(unittest.TestCase):
+    def test_issues(self):
+        widths = {"Default": 250000, "POWER": 800000, "HV": 250000}
+        tracks = [("VCC", "POWER", 800000, 3.0), ("VCC", "POWER", 250000, 1.0),   # full width somewhere: fine
+                  ("VPP", "POWER", 250000, 2.0), ("VPP", "POWER", 250000, 1.0),   # never at class width
+                  ("V5", "POWER", 250000, 2.0),                                   # short: may be all neck-down
+                  ("SIG", "Default", 250000, 9.0), ("X", "Odd,Multi", 1, 9.0),
+                  ("HT", "POWER,Default", 250000, 5.0),   # composite: held to its narrowest class, 0.25
+                  ("HV2", "POWER,HV", 250000, 5.0)]       # composite of 0.8 and 0.25: 0.25 is fine
+        self.assertEqual(kr.class_width_issues("b.kicad_pcb", tracks, widths),
+                         ["VPP: widest track 0.250 mm, class width 0.800 mm"])
+        self.assertEqual(kr.class_width_issues("b.kicad_pcb", [], widths), [])
+        # The reference is the project's narrowest class, even with none of its nets routed.
+        self.assertEqual(kr.class_width_issues("b.kicad_pcb", [("P", "POWER", 250000, 10.0)], widths),
+                         ["P: widest track 0.250 mm, class width 0.800 mm"])
+        wide = {"Default": 250000, "POWER": 800000, "PWR2": 600000}
+        self.assertEqual(kr.class_width_issues("b.kicad_pcb", [("P", "POWER,PWR2", 250000, 5.0), ("S", "Default", 250000, 1.0)], wide),
+                         ["P: widest track 0.250 mm, class width 0.600 mm"])
+        self.assertEqual(kr.class_width_issues("b.kicad_pcb", tracks, {}), [])
+
+    def test_widths_from_the_project(self):
+        with tempfile.TemporaryDirectory() as d:
+            board = os.path.join(d, "b.kicad_pcb")
+            self.assertEqual(kr.class_track_widths(board), {})
+            with open(os.path.join(d, "b.kicad_pro"), "w") as f:
+                json.dump({"net_settings": {"classes": [{"name": "Default", "track_width": 0.25},
+                                                        {"name": "P", "track_width": 0.8}, {"name": "x"}]}}, f)
+            self.assertEqual(kr.class_track_widths(board), {"Default": 250000, "P": 800000})
+
+
+class FakePad:
+    def __init__(self, net):
+        self.net = net
+
+    def GetNetname(self):
+        return self.net
+
+
+class FakeFootprint:
+    def __init__(self, nets):
+        self.nets = nets
+
+    def Pads(self):
+        return [FakePad(n) for n in self.nets]
+
+
+class FakeBoardPcbnew:
+    """Just enough pcbnew for rule_corpus: LoadBoard -> footprints -> pads -> net names."""
+
+    def __init__(self, footprints):
+        self.footprints = footprints
+
+    def LoadBoard(self, path):
+        fps = self.footprints
+
+        class B:
+            def GetFootprints(self):
+                return [FakeFootprint(n) for n in fps]
+        return B()
+
+
+class RuleCorpus(unittest.TestCase):
+    COUNTS = {"GND": 9, "VCC": 6, "/A": 2, "/B": 2, "/C": 2, "/D": 3, "": 4}
+
+    def test_choose_nets(self):
+        self.assertEqual(rule_corpus.choose_nets(self.COUNTS, []), ("VCC", ["/A", "/B"]))
+        self.assertEqual(rule_corpus.choose_nets(self.COUNTS, ["VCC", "/A"]), (None, ["/B", "/C"]))
+        self.assertEqual(rule_corpus.choose_nets({"GND": 2, "AGND": 5}, []), (None, []))
+        self.assertTrue(rule_corpus.is_ground("/sub/GND"))
+        self.assertFalse(rule_corpus.is_ground("VCC"))
+
+    def test_project_and_rules(self):
+        pro = rule_corpus.make_project({}, "VCC", ["/A", "/B"])
+        classes = {c["name"]: c for c in pro["net_settings"]["classes"]}
+        self.assertEqual(classes["POWER"]["track_width"], rule_corpus.POWER_WIDTH_MM)
+        self.assertIn("HV", classes)
+        pats = pro["net_settings"]["netclass_patterns"]
+        self.assertIn({"netclass": "POWER", "pattern": "VCC"}, pats)
+        self.assertIn({"netclass": "HV", "pattern": "/B"}, pats)
+        existing = {"net_settings": {"classes": [{"name": "Default", "clearance": 0.2, "track_width": 0.3},
+                                                 {"name": "POWER", "track_width": 1.2}]}}
+        pro = rule_corpus.make_project(existing, None, [])
+        widths = {c["name"]: c["track_width"] for c in pro["net_settings"]["classes"]}
+        self.assertEqual(widths, {"Default": 0.3, "POWER": 1.2, "HV": 0.3})  # never narrowed
+        args, notes = [], []
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "x.kicad_dru")
+            with open(path, "w") as f:
+                f.write(rule_corpus.dru_text())
+            args, notes = kr.custom_rule_floors(path)
+        self.assertEqual(notes, [])  # everything the corpus asks for reaches the router
+        self.assertEqual(args, ["--class-clearance-um", "HV=1500.0", "--class-width-um", "POWER=800.0"])
+
+    def test_make_variant_and_main(self):
+        fake = FakeBoardPcbnew([["GND", "VCC", "/A"], ["VCC", "/A", "/B", "/B", "VCC", "VCC", "VCC"]])
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "b.kicad_pcb")
+            open(src, "w").write("(kicad_pcb)")
+            with open(os.path.join(d, "b.kicad_pro"), "w") as f:
+                json.dump({"net_settings": {"classes": [], "netclass_patterns": []}}, f)
+            out = os.path.join(d, "out")
+            path, chosen = rule_corpus.make_variant(src, out, pcbnew=fake)
+            self.assertEqual(path, os.path.join(out, "b-rules.kicad_pcb"))
+            self.assertEqual(chosen, {"power": "VCC", "hv": ["/A", "/B"]})
+            self.assertTrue(os.path.exists(os.path.join(out, "b-rules.kicad_dru")))
+            with open(os.path.join(out, "b-rules.kicad_pro")) as f:
+                self.assertEqual(len(json.load(f)["net_settings"]["netclass_patterns"]), 3)
+            src2 = os.path.join(d, "noproject.kicad_pcb")
+            open(src2, "w").write("(kicad_pcb)")
+            _, chosen = rule_corpus.make_variant(src2, out, pcbnew=FakeBoardPcbnew([["GND", "GND"]]))
+            self.assertEqual(chosen, {"power": [], "hv": []})
+        self.assertEqual(rule_corpus.main(["x"]), 64)
+        self.assertEqual(rule_corpus.main(["x", "--help"]), 0)
+        saved = rule_corpus.demo_paths
+        try:
+            rule_corpus.demo_paths = lambda: []
+            self.assertEqual(rule_corpus.main(["x", "out", "--demos"]), 1)
+        finally:
+            rule_corpus.demo_paths = saved
+
+
 class Regression(unittest.TestCase):
     BASE = {"a": {"routed": 10, "kicad": 9, "expansions": 1000, "seconds": 10.0},
             "b": {"routed": 5, "expansions": 0, "seconds": 0.0},  # no KiCad, work or time baseline yet
@@ -527,6 +740,7 @@ class Regression(unittest.TestCase):
             "KiCad count": (self.ok("a", 10, kicad=8), "a: KiCad counts 8 routed, floor is 9"),
             "KiCad score missing": ({k: v for k, v in self.ok("a", 10).items() if k != "score"}, "a: KiCad counts None"),
             "new DRC": (dict(self.ok("a", 10), new_violations=["x"]), "a: 1 new DRC violations"),
+            "class width": (dict(self.ok("a", 10), class_width_issues=["P: widest 0.2"]), "a: net class widths ignored"),
             "error": ({"board": "a", "error": "router exited with 1"}, "a: router exited with 1"),
             "no expansions": ({"board": "a", "new_violations": [], "score": {"routed": 9},
                                "router": {"connections_routed": 10}},

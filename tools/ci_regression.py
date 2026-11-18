@@ -4,7 +4,8 @@
 """Fail if a benchmark run regressed. A board fails on:
   * a router error, a run the harness timed out, or one that stopped early (its time limit
     was too tight to measure it);
-  * any new KiCad DRC violation;
+  * any new KiCad DRC violation (custom rules included), or a net routed without a track at
+    its net class's width (KiCad's DRC doesn't check class widths);
   * fewer connections routed than its floors: the router's own count, and KiCad's count of
     the imported board (which also catches copper lost on the way to KiCad);
   * more A* expansions than its baseline allows (EXPANSIONS_ALLOWANCE over it). Expansions
@@ -36,6 +37,9 @@ BASELINES = {
     "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5975912, "seconds": 5.9},       # (125)
     "StickHub": {"routed": 231, "kicad": 224, "expansions": 6894314, "seconds": 9.7},             # (233; KiCad 226)
     "interf_u": {"routed": 193, "kicad": 193, "expansions": 56171972, "seconds": 34.4},           # (200)
+    # The rule-fidelity corpus (tools/rule_corpus.py): POWER width and HV clearance custom rules.
+    "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5532712, "seconds": 5.2},     # (125)
+    "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1790981, "seconds": 4.8},   # (112)
 }
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)
 WALL_FACTOR = 1.5            # fail above baseline * this + WALL_SLACK_S
@@ -57,6 +61,8 @@ def check(results, baselines=None):
             failures.append("%s: the router hit the harness's time cap (%.0f s)" % (board, r.get("route_seconds", 0)))
         if r.get("new_violations"):
             failures.append("%s: %d new DRC violations: %s" % (board, len(r["new_violations"]), r["new_violations"][:3]))
+        if r.get("class_width_issues"):
+            failures.append("%s: net class widths ignored: %s" % (board, r["class_width_issues"][:3]))
         rr = r.get("router", {})
         base = baselines.get(board)
         if rr.get("stopped_early"):
