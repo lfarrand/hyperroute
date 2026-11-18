@@ -14,6 +14,7 @@
 using kr::detail::bar_near_hits;
 using kr::detail::ForbidRun;
 using kr::detail::kForbidRounds;
+using kr::detail::may_mark_unreachable;
 using kr::detail::next_generation;
 using kr::detail::ReverseHit;
 using kr::detail::run_forbid_rounds;
@@ -179,4 +180,16 @@ TEST_CASE("reverse bar: the round loop", "[reverse_bar]") {
         CHECK(r.barred_rounds == 1);
         CHECK_FALSE(r.exhausted);
     }
+}
+
+TEST_CASE("reverse bar: a pad cut off by a temporary bar is not cached as boxed in", "[reverse_bar]") {
+    // Review finding on #12: a barred re-search of a multi-pad net could fail to reach one pad
+    // only because of the bar, mark it unreachable, and keep that flag once the rest of the
+    // result was accepted; later passes skipped the pad and the report said "boxed in".
+    CHECK_FALSE(may_mark_unreachable(true, false, false));  // no-sharing searches never mark
+    CHECK_FALSE(may_mark_unreachable(true, true, true));
+    CHECK(may_mark_unreachable(false, false, false));       // sharing search, no barring
+    CHECK(may_mark_unreachable(false, true, false));        // barring on, nothing barred yet
+    CHECK_FALSE(may_mark_unreachable(false, true, true));   // cells barred in this series
+    CHECK(may_mark_unreachable(false, false, true));        // a stale flag after the series ended
 }

@@ -165,6 +165,8 @@ for itself but sits inside a wider net's clearance: that net's padded conflict d
 further than this one's, and the path would be rejected. When that happens, the path's cells
 within reach of the wider net's newly conflicting vertices are barred (the net's own pad
 terminals stay open) and the search runs again, up to 6 times per pass (`src/reverse_bar.hpp`).
+A pad that a search fails to reach while cells are barred is not recorded as boxed in: the bar,
+not the board, may have cut it off.
 After clean-up, which may free room, incomplete nets get the penalised whole-board passes once
 more. The two together route interf_u's /PROG- (193 to 194/200, 15% more expansions). A note counts the re-searches and any series that ran
 out.

@@ -72,6 +72,14 @@ int bar_near_hits(int nx, int ny, const Conns& conns, const std::set<int>& terms
     return barred;
 }
 
+// Whether a sharing-allowed search that failed to reach a pad may record the pad as boxed in
+// (NetState::unreachable, which later passes skip and the report calls "boxed in"). Not when
+// cells were barred in the current series: the temporary bar, not the board, may be what cut
+// the pad off, and the flag would outlive it if the rest of the result is kept.
+inline bool may_mark_unreachable(bool hard, bool forbid_on, bool barred_any) {
+    return !hard && !(forbid_on && barred_any);
+}
+
 // How one series of re-searches went.
 struct ForbidRun {
     int searches = 0;        // searches run, the first included

@@ -304,6 +304,7 @@ private:
         std::vector<uint32_t> forbid;
         uint32_t forbid_gen = 0;
         bool forbid_on = false;
+        bool forbid_any = false;  // something is barred in this series (see may_mark_unreachable)
         std::vector<uint32_t> via_seen;
         std::vector<uint16_t> via_occ;  // 0xFFFF = illegal
         std::vector<QItem> heap;
@@ -1657,7 +1658,7 @@ private:
             if (!ok && !st.unreachable[best]) {
                 ok = route_connection(cx, net, terms[best], tree_nodes, path);
                 if (!ok && cx.clipped) cx.clip_failed = true;
-                else if (!ok && !hard_) st.unreachable[best] = 1;
+                else if (!ok && detail::may_mark_unreachable(hard_, cx.forbid_on, cx.forbid_any)) st.unreachable[best] = 1;
             }
             if (ok) {
                 st.routed++;
@@ -1749,7 +1750,7 @@ private:
             cx.no_track_layers = 0;
             if (!ok) {
                 if (cx.clipped) cx.clip_failed = true;
-                else if (!hard_) st.unreachable[k] = 1;
+                else if (detail::may_mark_unreachable(hard_, cx.forbid_on, cx.forbid_any)) st.unreachable[k] = 1;
                 continue;
             }
             ++st.routed;
@@ -2053,6 +2054,7 @@ private:
     void begin_forbid(Ctx& cx) const {
         detail::next_generation(cx.forbid, cx.forbid_gen, static_cast<std::size_t>(nl_) * nx_ * ny_);
         cx.forbid_on = true;
+        cx.forbid_any = false;
     }
 
     // `net` (stamped) was just routed. If its own vertices are clean but other nets gained
@@ -2095,7 +2097,9 @@ private:
         }
         std::set<int> terms;
         for (const auto& t : p.terms) terms.insert(t.begin(), t.end());
-        return detail::bar_near_hits(nx_, ny_, states_[net].conns, terms, hits, cx.forbid, cx.forbid_gen);
+        const int barred = detail::bar_near_hits(nx_, ny_, states_[net].conns, terms, hits, cx.forbid, cx.forbid_gen);
+        if (barred > 0) cx.forbid_any = true;
+        return barred;
     }
 
     // Penalised search (diagnostics, second chance, repair): sharing allowed but priced above
