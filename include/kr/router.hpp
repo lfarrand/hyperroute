@@ -174,15 +174,18 @@ struct SearchProfile {
     bool corridor = false;            // confined to a coarse-grid corridor
 };
 
-// Work outside the A* inner loop, over the whole run. Counts are deterministic; seconds are
-// wall time on the routing thread.
+// Work outside the A* inner loop, over the whole run. Counts are deterministic (except
+// edge_cache_misses); seconds are wall time on the routing thread.
 struct WorkProfile {
     long long stamps = 0;             // net stamp / unstamp operations on the shared maps
     double stamp_seconds = 0;
     long long conflict_checks = 0;    // conflict-counting calls (a net, or every net)
     double conflict_seconds = 0;
     long long exact_edge_checks = 0;  // exact segment-against-obstacle checks (spatial index queries)
-    long long edge_cache_lookups = 0; // cached exact edge checks near obstacles
+    long long edge_cache_lookups = 0; // cached exact edge checks near obstacles (hits and misses)
+    // Lookups that missed and ran their own exact query. Not deterministic: the cache is shared
+    // between threads, and two may both miss one edge (never more than once per thread).
+    long long edge_cache_misses = 0;
     long long via_checks = 0;         // via site legality checks (memo misses)
 };
 

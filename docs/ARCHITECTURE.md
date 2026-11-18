@@ -124,7 +124,8 @@ two boundaries, so the phases add up to the run's `expansions` and `searches` by
 alone after failing in their window, and the expansions spent in batches of two or more nets:
 the share of the pass that can run in parallel, the same for any thread count. Outside A*,
 stamping and conflict counting are counted and timed (outermost call only), and exact edge
-checks, cached edge lookups and via checks are counted per worker. `--profile-searches N` keeps
+checks, cached edge lookups (with their misses, which may vary with the thread count) and via
+checks are counted per worker. `--profile-searches N` keeps
 each worker's N costliest searches in a small heap, ordered by a strict total order so the N
 listed don't depend on which thread ran what. All of it lands in the `--report` JSON
 (`phases`, `work`, `top_searches`); [PERFORMANCE.md](PERFORMANCE.md) has the baseline.

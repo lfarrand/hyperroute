@@ -352,7 +352,7 @@ private:
         long long corridor_searches = 0, corridor_hits = 0;
         long long coarse_expansions = 0;  // coarse-grid A* (corridors); not in the repair budget
         // Work outside the A* loop proper (RouteResult::work).
-        long long exact_checks = 0, edge_lookups = 0, via_checks = 0;
+        long long exact_checks = 0, edge_lookups = 0, edge_misses = 0, via_checks = 0;
         // The most expensive searches so far (RouterOptions::profile_searches): a heap with
         // the cheapest of them at the front.
         std::vector<SearchRec> top;
@@ -451,6 +451,7 @@ private:
         for (const auto& c : ctx_) {
             res.work.exact_edge_checks += c.exact_checks;
             res.work.edge_cache_lookups += c.edge_lookups;
+            res.work.edge_cache_misses += c.edge_misses;
             res.work.via_checks += c.via_checks;
             top.insert(top.end(), c.top.begin(), c.top.end());
         }
@@ -769,6 +770,9 @@ private:
             int32_t cached = v->load(std::memory_order_relaxed);
             if (cached != kUnknown) return cached;
         }
+        // A miss runs its own exact query. The cache is shared between threads, so two
+        // workers may both miss one edge: unlike every other count, this one can vary.
+        ++cx.edge_misses;
         // Canonical endpoint order: the cached value must not depend on which end (and so
         // which thread) computed it first, or results would vary with scheduling.
         int nb = n + kDy[d] * nx_ + kDx[d];

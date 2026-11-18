@@ -93,6 +93,8 @@ void check_same_counts(const RouteResult& a, const RouteResult& b) {
     CHECK(a.work.conflict_checks == b.work.conflict_checks);
     CHECK(a.work.exact_edge_checks == b.work.exact_edge_checks);
     CHECK(a.work.edge_cache_lookups == b.work.edge_cache_lookups);
+    CHECK(a.work.edge_cache_misses > 0);  // may differ between thread counts (a shared cache)
+    CHECK(b.work.edge_cache_misses > 0);
     CHECK(a.work.via_checks == b.work.via_checks);
     REQUIRE(a.top_searches.size() == b.top_searches.size());
     for (std::size_t i = 0; i < a.top_searches.size(); ++i) {
@@ -136,6 +138,11 @@ TEST_CASE("profile: phases run in order and add up to the totals", "[profile]") 
     CHECK(r.work.stamp_seconds >= 0);
     CHECK(r.work.conflict_seconds >= 0);
     CHECK(r.work.exact_edge_checks > 0);  // pad terminals are always checked exactly
+    // Near obstacles default-class edges go through the shared cache; each miss runs an exact
+    // query of its own, counted apart (review: they were missing from the profile).
+    CHECK(r.work.edge_cache_lookups > 0);
+    CHECK(r.work.edge_cache_misses > 0);
+    CHECK(r.work.edge_cache_misses <= r.work.edge_cache_lookups);
     // Off by default: no search list.
     CHECK(r.top_searches.empty());
 }

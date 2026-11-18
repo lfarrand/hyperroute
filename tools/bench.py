@@ -136,23 +136,25 @@ def parse_threads(text):
 
 
 def sweep_table(rows):
-    """Markdown table of a thread sweep: per board, each thread count's route time (whole
-    process, and the router's own), its speed-up over the first count, and the work, which
-    must not change with the thread count."""
-    out = ["| board | threads | route (s) | router (s) | speed-up | expansions | routed |",
-           "|---|---|---|---|---|---|---|"]
+    """Markdown table of a thread sweep: per board and router, each thread count's route time
+    (whole process, and the router's own), its speed-up over that router's first count, and
+    the work, which must not change with the thread count."""
+    out = ["| board | router | threads | route (s) | router (s) | speed-up | expansions | routed |",
+           "|---|---|---|---|---|---|---|---|"]
     first = {}
     for r in rows:
         if "threads" not in r:
             continue
         rep_ = r.get("router") or {}
         secs = rep_.get("seconds")
-        if first.get(r.get("board")) is None:  # the first count with a result is the base
-            first[r.get("board")] = secs
-        base = first[r.get("board")]
+        key = (r.get("board"), r.get("sweep_router", ""))  # each router is its own baseline
+        if first.get(key) is None:  # the first count with a result is the base
+            first[key] = secs
+        base = first[key]
         speed = f"{base / secs:.2f}x" if secs and base else ""
         sc = r.get("score") or {}
-        out.append(f"| {r.get('board', '')} | {r['threads']} | {r.get('route_seconds', 0):.2f} | "
+        out.append(f"| {r.get('board', '')} | {r.get('sweep_router', '')} | {r['threads']} | "
+                   f"{r.get('route_seconds', 0):.2f} | "
                    f"{'' if secs is None else f'{secs:.2f}'} | {speed} | {rep_.get('expansions', '')} | "
                    f"{sc.get('routed', '')}/{sc.get('connections', '')} |")
     return "\n".join(out)
@@ -203,7 +205,7 @@ def main():
             ap.error("--threads sweeps hyperroute only")
         if "--threads" in args.router_args:
             ap.error("--threads is set by the sweep; don't pass it after --")
-        routers = [(f"{label}-t{t}", router, t) for label, router in routers for t in args.threads]
+        routers = [(f"{label}-t{t}", router, (label, t)) for label, router in routers for t in args.threads]
     else:
         routers = [(label, router, None) for label, router in routers]
     labels = [label for label, _, _ in routers]
@@ -211,7 +213,8 @@ def main():
         ap.error("two routers share a label; name them with LABEL=")
     rows = []
     for board in boards:
-        for label, router, threads in routers:
+        for label, router, sweep in routers:
+            threads = sweep[1] if sweep else None
             outdir = os.path.join(args.out, label) if len(routers) > 1 else args.out
             extra = args.router_args if router_kind(router) == "hyperroute" else []
             if threads:
@@ -229,8 +232,8 @@ def main():
                 line = [l for l in out.splitlines() if l.startswith("{")]
                 row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
             row["label"] = label
-            if threads:
-                row["threads"] = threads
+            if sweep:
+                row["sweep_router"], row["threads"] = sweep
             if label in versions:
                 row["router_version"] = versions[label]
             rows.append(row)

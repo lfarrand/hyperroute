@@ -176,7 +176,7 @@ std::string work_json(const WorkProfile& w) {
     o << "{\"stamps\": " << w.stamps << ", \"stamp_seconds\": " << w.stamp_seconds
       << ", \"conflict_checks\": " << w.conflict_checks << ", \"conflict_seconds\": " << w.conflict_seconds
       << ", \"exact_edge_checks\": " << w.exact_edge_checks << ", \"edge_cache_lookups\": " << w.edge_cache_lookups
-      << ", \"via_checks\": " << w.via_checks << "}";
+      << ", \"edge_cache_misses\": " << w.edge_cache_misses << ", \"via_checks\": " << w.via_checks << "}";
     return o.str();
 }
 
@@ -214,7 +214,7 @@ std::string profile_text(const RouteResult& res) {
     const WorkProfile& w = res.work;
     o << "  outside A*: " << w.stamps << " stamps (" << w.stamp_seconds << " s), " << w.conflict_checks
       << " conflict checks (" << w.conflict_seconds << " s); " << w.exact_edge_checks << " exact edge checks, "
-      << w.edge_cache_lookups << " cached edge lookups, " << w.via_checks << " via checks\n";
+      << w.edge_cache_lookups << " cached edge lookups (" << w.edge_cache_misses << " missed), " << w.via_checks << " via checks\n";
     return o.str();
 }
 
