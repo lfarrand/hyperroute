@@ -16,6 +16,8 @@ catch_discover_tests(kr_tests)
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
+  # The agent briefs (AGENTS.md, CLAUDE.md) and docs/PLAN.md: links resolve, item statuses agree.
+  add_test(NAME python_briefs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_briefs.py)
   # The plugin's live flow also runs when KiCad's Python module is importable by this
   # interpreter; otherwise those cases skip.
   add_test(NAME python_plugin COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin.py)

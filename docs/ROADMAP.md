@@ -1,5 +1,9 @@
 # HyperRoute roadmap
 
+**The order of future work is in [PLAN.md](PLAN.md)** (20 numbered items, re-planned 2026-11-18).
+This page records what was built and why. Where a "Next" list below disagrees with the plan, the
+plan is right: speed and incremental routing now come before the remaining completion work.
+
 ## Done: v0.1, correct CPU baseline
 - Clean-room DSN reader and SES writer; KiCad 10 round trip verified.
 - Grid router with negotiated congestion, through vias and exact clearance enforcement.

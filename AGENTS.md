@@ -1,0 +1,137 @@
+# HyperRoute: brief for agents
+
+**Status:** v0.1, the CPU backend. Work follows the numbered plan in [docs/PLAN.md](docs/PLAN.md):
+continue from the first item that is not done.
+
+This file holds the standing rules. They do not change with the plan. The plan holds the order of
+work, the open decisions and what is done. If the two disagree, this file wins and the plan is fixed
+in the same pull request.
+
+## Read in this order
+
+1. This file.
+2. [docs/PLAN.md](docs/PLAN.md): the items, their status, and the decisions waiting for Lee.
+3. [README.md](README.md): build, command-line options, repository layout.
+4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the router works. Read it before touching `src/router.cpp`.
+5. [docs/BENCHMARKS.md](docs/BENCHMARKS.md): the latest results and the regression gate.
+6. [docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md): every benchmarked version (generated; do not edit by hand).
+7. [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) and [docs/USER_GUIDE.md](docs/USER_GUIDE.md) when the item touches them.
+
+[docs/ROADMAP.md](docs/ROADMAP.md) is the history of what was built and why. The order of future work is in the plan.
+`docs/research/` is third-party reference material: nothing in it is built, and it is not ours to edit.
+
+## Gates: what must hold before a pull request is opened
+
+- **Zero new KiCad DRC violations on every board, always.** A change that routes more connections
+  with one new violation is a regression.
+- **Deterministic output.** The session must not depend on the machine, the operating system, the
+  thread count or the standard library. Budgets are counted in A* expansions, never in seconds. Heap
+  ties are broken by node index. `-ffp-contract=off` stays.
+- **The regression gate passes**: `tools/ci_regression.py` and `tools/determinism.py`, run by the
+  `kicad-roundtrip` job in `.github/workflows/ci.yml`. When a change moves a board on purpose, update
+  that board's `BASELINES` line in the same pull request and say why in its description.
+- **Coverage.** CI fails under 90% line coverage of `src` and `include`. Tests cover at least 80% of
+  the changed lines, 90% preferred, Python tools included. Every review finding that is fixed gets a
+  regression test.
+- **Router tests** use `copper_connected()` from `tests/test_router.cpp` as well as the verifier:
+  the verifier checks clearance only.
+- **Seven checks are required on `main`**: the three `build-test` jobs, `coverage`, both
+  `sanitizers` jobs and `kicad-roundtrip`. The branch must be up to date with `main`, history is
+  linear (squash merge), and every review conversation must be resolved.
+
+## Release gates
+
+- Do not merge, tag or publish a release. Lee merges and tags.
+- A tag `v*` triggers `.github/workflows/release.yml`, which builds and publishes for three
+  platforms. The version is written in `CMakeLists.txt` and twice in `src/cli.cpp`: change all
+  three together until the plan's item 2 leaves one place.
+- `README.md` ships inside the release zips. Name repository-only files there as plain text, not as
+  links.
+
+## How Lee wants work done
+
+- One pull request per plan item, squash-merged. Commit author: `Lee Farrand <lee@leefarrand.com>`.
+- The pull request that completes an item updates `docs/PLAN.md` (the status in the table and in the
+  item's section, with the date) and every other Markdown file the change makes stale: `README.md`,
+  and in `docs/` the architecture, benchmarks, roadmap, user guide and other-routers pages.
+  `tests/python/test_briefs.py` fails if the plan's table and sections disagree or a brief links to
+  a file that is not there.
+- Every routing change is benchmarked on all 8 KiCad demos and recorded:
+  `tools/bench_history.py record` writes a file in `bench/history/` and regenerates
+  `docs/BENCHMARK_HISTORY.md`. Run benchmark rows alone on the machine; shared runs inflate times.
+- Other routers are never pinned. Run `tools/other_routers.py update` first. If none has a new
+  version since the last record, say so in the record and reuse that comparison.
+- Before opening the pull request: build, run the tests, and re-read the item's **Done when**. Then
+  review the diff once more as a fresh reviewer: every hunk line by line, and the whole of each
+  touched function, unchanged lines included. For each line ask what input, state, timing or
+  platform makes it wrong. Look for inverted conditions, off-by-one, null dereference, a falsy-zero
+  check, a copy-pasted wrong variable, an error swallowed in a catch, an unescaped regular
+  expression.
+- The pull request description says what was checked, what was not run and why, and what you would
+  fix before it ships.
+- Make the reasonable choice and record it as an assumption. Stop and ask Lee only when one human
+  action unblocks the work and guessing costs more than the round trip, or before anything that
+  deletes or cannot be undone.
+- If a **Done when** cannot be met after a real attempt, merge what is proven, record in the plan
+  what was not reached and why, and move on.
+- End each task with a report: what now exists and where, what was checked, what you would fix
+  before it ships, then one line starting `result:` with a self-contained headline. Use
+  `needs input:` in place of it when one action from Lee unblocks you, and `failed:` when the task
+  is impossible as framed.
+- Write plainly, in the style of the documents already here.
+
+## Design decisions already made
+
+- CPU first. A GPU backend is built only if the plan's GPU item passes its go/no-go.
+- Specctra DSN in, SES out, with a clean-room reader and writer. Licence AGPL-3.0-or-later;
+  `docs/research/` is excluded from it.
+- KiCad custom rules reach the router as floors that only tighten, never loosen.
+- The internal C++ prefix stays `kr` (namespace, `include/kr`, `kr_core`, `KR_*` options).
+- The safety margin is 10 µm against pads, keepouts, pours, existing copper, the edge and holes, and
+  1 µm between our own routed tracks and vias.
+- The escape planner is opt-in until the plan says otherwise.
+- New plugin work targets KiCad's IPC API. The SWIG `pcbnew` module is being removed from KiCad.
+- Ruled out; do not retry without new evidence: single tuning knobs (`pres_growth`,
+  `hist_increment`, `astar_weight`, `layer_direction_cost`, more iterations), finer grids, the
+  corridor threshold at 40k cells, preferring larger g on heap ties, partial negotiation as the
+  default, repair depth 2 to 3 or 6 blockers, re-running the full second chance after clean-up.
+
+## Environment
+
+- **Build and unit tests** need CMake 3.20+, a C++20 compiler and Python 3. Catch2 is fetched from
+  GitHub at configure time. `ctest` runs the C++ cases and the Python tool tests; none of them needs
+  KiCad.
+- **The gate and the benchmarks** need KiCad 10 with its demos and its Python module (`pcbnew`), and
+  `kicad-cli`. The CI job shows the install: the `ppa:kicad/kicad-10.0-releases` archive, packages
+  `kicad` and `kicad-demos`.
+- **A cloud session starts empty.** Clone the repository, install KiCad 10, and run
+  `tools/other_routers.py update` again (Freerouting needs a JDK). Earlier workspaces do not
+  survive.
+- **Lee's PC** is Windows. The clone there is `D:\github\hyperroute`, with an SSH remote. Do not
+  describe it from memory: look at it, and check how far behind `main` it is. From a Linux shell a
+  Windows checkout can show every file as modified: compare with
+  `-c core.autocrlf=true -c core.fileMode=false`. Never ask for a key, token or password.
+- **CI** runs on pushes to `main` and on pull requests only. A run that ends in `startup_failure`
+  cannot be re-run: push a new commit.
+- **In the cloud environment** force-push and branch deletion are refused, and GitHub's GraphQL API
+  is not available: `gh pr list` fails, so use `gh api repos/lfarrand/hyperroute/...`. Update a pull
+  request branch with merges or new commits.
+
+## Traps learned so far
+
+- Pull requests are squash-merged. A branch stacked on one merges the old head, then `main`. Git
+  reports a squash-merged branch as unmerged: compare its tip with the squash commit instead.
+- `--explain-unrouted` reporting "0 conflict cells" checks one direction only (the path against
+  other nets' copper) until the plan's item 1 lands.
+- The repair budget is `max(40M, 10% of negotiation's expansions)`: a change that makes negotiation
+  cheaper also shrinks repair.
+- StickHub with the high-voltage rule takes minutes, because the corpus puts the rule on two
+  fine-pitch pins. It is kept out of CI.
+- KiCad Routing Tools' last result (1018) was measured on a shared machine and is provisional.
+- A test that passes because its KiCad cases were skipped proves nothing about them: the plugin's
+  live-flow tests skip wherever `pcbnew` cannot be imported, which today is everywhere they run.
+
+## Every pull request
+
+End the description with the line `Plan item: N` (or `Plan item: none`, with the reason), after the
+three parts named above: checked, not run, would fix.

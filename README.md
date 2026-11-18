@@ -15,6 +15,9 @@ and complete enough to measure them against ([docs/ROADMAP.md](docs/ROADMAP.md))
 
 New here? Start with the [user guide](docs/USER_GUIDE.md).
 
+Working on the code, or an agent picking the work up? Read `AGENTS.md` at the root of the
+repository first (the standing rules), then `docs/PLAN.md` (the numbered plan and its status).
+
 ## Build
 
 Needs CMake 3.20+ and a C++20 compiler (GCC 11+, Clang 14+, MSVC 2022). Tests use Catch2,
@@ -155,12 +158,13 @@ See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how 
 | Path | What |
 |---|---|
 | `include/kr/`, `src/` | Router library and CLI ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
-| `tests/` | Catch2 unit tests (synthetic boards, mutation fuzzing; about 95% line coverage) and Python tool and plugin tests |
+| `AGENTS.md`, `CLAUDE.md` | The brief for agents working on the repository: gates, how work is done, environment, traps. `CLAUDE.md` points to it |
+| `tests/` | Catch2 unit tests (synthetic boards, mutation fuzzing; about 95% line coverage) and Python tool, plugin and brief tests (`tests/python/test_briefs.py` keeps `AGENTS.md` and `docs/PLAN.md` consistent) |
 | `fuzz/` | libFuzzer harness for the DSN reader and router (`-DKR_FUZZ=ON`, Clang) |
 | `tools/` | KiCad round-trip harness, benchmark runner, benchmark history, other routers' fetcher, regression gate (`ci_regression.py`, `determinism.py`), custom-rules corpus (`rule_corpus.py`) |
 | `bench/history/` | One condensed JSON record per benchmarked version, rendered into docs/BENCHMARK_HISTORY.md |
 | `kicad_plugin/` | KiCad action plugin (one-click route from the PCB editor) |
-| `docs/` | User guide, architecture, roadmap, benchmark results and history, comparison with other routers |
+| `docs/` | User guide, architecture, roadmap, the plan (`docs/PLAN.md`), benchmark results and history, comparison with other routers |
 | `docs/research/` | Archived Grok handover and Specctra notes (reference only, not built) |
 
 ## Licence
