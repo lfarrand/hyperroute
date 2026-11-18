@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/board.hpp"
+// SCRATCH (plan item 2, red check): hyperroute 0.1.0
 
 #include <algorithm>
 #include <cctype>
@@ -126,4 +127,12 @@ double unit_to_um(const std::string& unit) {
     return 0.0;
 }
 
+}  // namespace kr
+
+namespace kr {
+// SCRATCH (plan item 2, red check): C4244 on MSVC, silent on GCC and Clang without -Wconversion.
+int scratch_truncate(double v) {
+    int i = v;
+    return i;
+}
 }  // namespace kr

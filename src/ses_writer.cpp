@@ -31,6 +31,9 @@ void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std
     const double upu = b.units_per_um();
     auto L = [&](int layer) { return ses_token(b.layers.at(static_cast<std::size_t>(layer)).name); };
     os << "(session " << ses_token(session_name) << "\n";
+#ifdef __APPLE__
+    os << " ";  // SCRATCH (plan item 2, red check): a macOS-only difference
+#endif
     os << "  (base_design " << ses_token(base_design) << ")\n";
     os << "  (routes\n";
     os << "    (resolution " << b.resolution_unit << " " << b.resolution_value << ")\n";

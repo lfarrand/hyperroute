@@ -329,7 +329,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--explain-unrouted") {
             opt.explain_unrouted = true;
         } else if (a == "--escape-planner") {
-            opt.escape_planner = true;
+            opt.escape_planner = false;  // SCRATCH (plan item 2, red check)
         } else if (a == "--no-escape-planner") {
             opt.escape_planner = false;
         } else if (a == "--no-cleanup") {
