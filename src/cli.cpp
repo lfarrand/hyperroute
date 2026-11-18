@@ -17,6 +17,7 @@
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
+#include "kr/version.hpp"
 
 namespace fs = std::filesystem;
 
@@ -24,7 +25,7 @@ namespace kr {
 
 namespace {
 
-const char* kUsage = R"(hyperroute 0.1.0 - HyperRoute: hyper-accelerated heterogeneous routing for KiCad
+const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerated heterogeneous routing for KiCad
 (CPU backend; reads a Specctra DSN, writes a Specctra session)
 
 Usage:
@@ -226,7 +227,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             out << kUsage;
             return kExitOk;
         } else if (a == "--version") {
-            out << "hyperroute 0.1.0\n";
+            out << "hyperroute " KR_VERSION "\n";
             return kExitOk;
         } else if (a == "--input" || a == "--output" || a == "--report") {
             if (i + 1 >= args.size()) {

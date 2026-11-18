@@ -30,6 +30,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check the tag names the version
+        # The version is written once, in CMakeLists.txt: a tag that names another one fails here,
+        # before anything is built or published.
+        shell: bash
+        run: python tools/check_version.py --tag "${GITHUB_REF_NAME}" --sources
       - name: Build and test
         shell: bash
         run: |

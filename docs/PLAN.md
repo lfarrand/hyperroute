@@ -122,7 +122,7 @@ answer or an action from him).
 | # | item | runs | touches | depends on | status |
 |---|---|---|---|---|---|
 | 1 | Land the dense-negotiation branch | VM | router, CLI, gate baselines | | done 2026-11-18 |
-| 2 | Checks that nothing performs today | CI | CI, tests, tools, version | | open |
+| 2 | Checks that nothing performs today | CI | CI, tests, tools, version | | done 2026-11-18 |
 | 3 | Per-phase profile, round-trip timing, thread sweep | VM, PC | router report, bench tools | 1 | open |
 | 4 | Split `router.cpp` (pure move) | CI | router | 3 | open |
 | 5 | Lee's boards as the second corpus | VM, Lee | bench tools, corpus | Lee | blocked |
@@ -199,7 +199,7 @@ before them. Record 0008 holds the 8 demos.
 
 ### 2. Checks that nothing performs today
 
-**Status:** open
+**Status:** done 2026-11-18
 
 **Why.** Findings F4 to F9 and F13. Each is something the project states and no machine verifies.
 The speed items change output on purpose; these checks are what tells an intended change from an
@@ -230,6 +230,33 @@ parsers.
 
 **Done when.** All six are in CI and green, each has been seen red once, and the `kicad-roundtrip`
 job finishes inside its 45-minute limit.
+
+**Result (2026-11-18).** All six are in CI and green, and each was seen red on one scratch commit
+(reverted in the same pull request, which quotes every failure):
+- F9: `tools/check_options.py`, run by `ctest`. It found seven options missing from the README
+  table on its first run (`--input`, `--output`, `-h`/`--help`, `--version`, `--verbose`,
+  `--no-escape-planner`), so the finding's "every option is in the README" was wrong; they are added.
+- F8: `kr/version.hpp` is generated from `project(VERSION)`. `tools/check_version.py --sources`
+  found a fourth copy the finding missed, in the session header (`src/ses_writer.cpp`). The release
+  workflow's tag check was seen red through a CI step with a wrong tag: a tag can't be pushed from
+  a pull request.
+- F7: `tests/test_golden.cpp`, three boards. Linux GCC, Windows MSVC and macOS Clang give the same
+  three hashes; a macOS-only extra space in the session turned macOS alone red. Review asked for
+  the verifier and `copper_connected()` on these boards too, which found a bug in the helper: it
+  counted each layer's shape of a through-hole pad as separate copper, so a net routed on one
+  layer failed it. A plated pad is now one conductor; the helper moved to `tests/route_checks.hpp`
+  with its own regression test.
+- F4 and F5: the live flow runs in `kicad-roundtrip` (`KR_REQUIRE_LIVE=1`); Python coverage is 89%
+  there against the 80% floor of decision 9. The rest of the way to Lee's 90% is the wx dialog in
+  the plugin's `Run()`, which no headless job reaches; item 7 replaces that plugin. The step runs
+  last with `if: always()`: the red round showed that, placed first, its failure skipped the gate.
+- F6: coldfire with `--escape-planner`, `PLANNER_BASELINES` in `tools/ci_regression.py` (539/542,
+  KiCad 530/534, 236,854,861 expansions) and a determinism run. In the `kicad-roundtrip` job it
+  took that job from about 10 minutes to 16 min 54 s on one run and 25 min 7 s on the next (runner
+  speed: KiCad's install alone took 4.5 and 7.0 minutes), so by decision 7 it moved to a weekly
+  workflow of its own, `.github/workflows/planner-gate.yml`, which also runs by hand and on a pull
+  request that edits it. It was seen red in `kicad-roundtrip` before the move.
+- F13: the Windows `/W4` build had no warnings, so `KR_WERROR` is on for all three platforms.
 
 ### 3. Per-phase profile, round-trip timing and a thread sweep
 

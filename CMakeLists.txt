@@ -26,7 +26,9 @@ add_library(kr_core STATIC
   src/ses_writer.cpp
   src/cli.cpp
 )
-target_include_directories(kr_core PUBLIC include PRIVATE src)
+# The version, written once (project() above), reaches the code through a generated header.
+configure_file(include/kr/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/kr/version.hpp @ONLY)
+target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)
 find_package(Threads REQUIRED)
 target_link_libraries(kr_core PUBLIC Threads::Threads)
 

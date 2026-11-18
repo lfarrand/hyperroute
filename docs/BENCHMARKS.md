@@ -59,10 +59,16 @@ corpus (below) through a real KiCad 10 round trip with no time limit, then:
 - `tools/determinism.py` routes each exported DSN twice with all threads and once with one,
   and fails unless the sessions are byte-identical and the work counts equal.
 
-The baselines live in `BASELINES` in `tools/ci_regression.py`. Routing is deterministic, so a
+coldfire with `--escape-planner` gets the same checks weekly, and on demand, from the
+`planner-gate` workflow: the planner is opt-in, so the default runs never exercise it, and in the
+`kicad-roundtrip` job it took that job to 25 minutes on a slow runner.
+
+The baselines live in `BASELINES` in `tools/ci_regression.py`, and the planner board's in
+`PLANNER_BASELINES` (`--baselines escape-planner`). Routing is deterministic, so a
 change that moves a board moves it exactly: when that's intended, update its line in the same
 PR (each run prints the numbers to paste). Checked when the gate went in: four deliberately
-broken builds each turned it red on their own measure.
+broken builds each turned it red on their own measure; the planner board was checked the same way
+when it joined.
 
 | broken build | what the gate said |
 |---|---|
@@ -70,6 +76,7 @@ broken builds each turned it red on their own measure.
 | session tracks written 30% wider | 3 to 138 new DRC violations on every board |
 | weaker A* heuristic (`astar_weight` 0.9) | ecc83 +63%, complex_hierarchy +34%, pic_programmer +18% expansions |
 | via cost jittered at random | sessions, connections and expansions differ between runs and thread counts on 4 of 5 boards |
+| `--escape-planner` ignored (plan item 2) | coldfire with the planner: routed 525, floor is 539; KiCad counts 516, floor is 530; expansions 24% over |
 
 ## Plan item 1: dense negotiation (2026-11-18)
 
