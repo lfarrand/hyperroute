@@ -47,9 +47,7 @@ project's `.kicad_pro`/`.kicad_dru` rules.
 
 The `kicad-roundtrip` CI job runs on every push and PR. It routes five demo boards (ecc83,
 complex_hierarchy, pic_programmer, StickHub, interf_u) and two boards of the custom-rules
-corpus (below) through a real KiCad 10 round trip with no time limit, and in a run of its own
-coldfire with `--escape-planner` (the planner is opt-in, so the default runs never exercise it),
-then:
+corpus (below) through a real KiCad 10 round trip with no time limit, then:
 
 - `tools/ci_regression.py` fails a board on a router error, any new KiCad DRC violation (or a
   net routed without a track at its class width), fewer
@@ -60,6 +58,10 @@ then:
   cancel cut short fails too: it depends on timing, so its work can't be compared.
 - `tools/determinism.py` routes each exported DSN twice with all threads and once with one,
   and fails unless the sessions are byte-identical and the work counts equal.
+
+coldfire with `--escape-planner` gets the same checks weekly, and on demand, from the
+`planner-gate` workflow: the planner is opt-in, so the default runs never exercise it, and in the
+`kicad-roundtrip` job it took that job to 25 minutes on a slow runner.
 
 The baselines live in `BASELINES` in `tools/ci_regression.py`, and the planner board's in
 `PLANNER_BASELINES` (`--baselines escape-planner`). Routing is deterministic, so a

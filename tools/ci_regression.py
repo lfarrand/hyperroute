@@ -44,8 +44,8 @@ BASELINES = {
     "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5532712, "seconds": 5.2},     # (125)
     "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1790981, "seconds": 4.8},   # (112)
 }
-# The boards the gate routes with --escape-planner (docs/PLAN.md decision 7): coldfire, the dense
-# 4-layer QFP board the planner was built for. Set at plan item 2 on the 2-core VM with KiCad
+# The boards gated with --escape-planner, weekly, by .github/workflows/planner-gate.yml (docs/PLAN.md
+# decision 7): coldfire, the dense 4-layer QFP board the planner was built for. Set at plan item 2 on the 2-core VM with KiCad
 # 10.0.8 (routing as at PR #12).
 PLANNER_BASELINES = {
     "kit-dev-coldfire-xilinx_5213": {"routed": 539, "kicad": 530, "expansions": 236854861, "seconds": 210.6},  # (542; KiCad 534)

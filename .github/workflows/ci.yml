@@ -63,11 +63,12 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1
         run: ctest --test-dir build --output-on-failure ${{ matrix.tests }} -E python
   kicad-roundtrip:
-    # The regression gate. A real KiCad 10 round trip on the small demo boards, and on coldfire
-    # with the escape planner: export, route, import, DRC. Fails on any new DRC violation, fewer
-    # connections routed, more A* expansions or (loosely) more wall time than the baselines in
-    # tools/ci_regression.py, or any difference between repeated runs and thread counts
-    # (tools/determinism.py). It also runs the plugin's live flow and the Python coverage floor.
+    # The regression gate. A real KiCad 10 round trip on the small demo boards: export, route,
+    # import, DRC. Fails on any new DRC violation, fewer connections routed, more A* expansions
+    # or (loosely) more wall time than the baselines in tools/ci_regression.py, or any
+    # difference between repeated runs and thread counts (tools/determinism.py). It also runs
+    # the plugin's live flow and the Python coverage floor. coldfire with the escape planner is
+    # gated weekly instead, by planner-gate.yml: here it took the job past 25 minutes.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -107,21 +108,6 @@ jobs:
         # identical sessions and work.
         if: always()
         run: python3 tools/determinism.py --router build/hyperroute --project-rules --timeout 600 --json determinism.json bench-out/*.dsn
-      - name: Route coldfire with the escape planner
-        # The planner is opt-in, so it has its own run and baselines (docs/PLAN.md decision 7):
-        # coldfire is the dense 4-layer QFP board it was built for.
-        if: always()
-        run: |
-          D=/usr/share/kicad/demos
-          python3 tools/bench.py --router build/hyperroute --out bench-planner --json bench-planner.json \
-            --route-timeout 600 --timeout 1200 \
-            $D/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb -- --escape-planner
-      - name: Check the escape-planner board for regressions
-        if: always()
-        run: python3 tools/ci_regression.py --baselines escape-planner bench-planner.json
-      - name: Check the escape-planner board's determinism
-        if: always()
-        run: python3 tools/determinism.py --router build/hyperroute --project-rules --timeout 600 --json determinism-planner.json bench-planner/*.dsn -- --escape-planner
       - name: Plugin and tool tests with KiCad, under coverage
         # Last, and whatever came before, so neither it nor the gate hides the other.
         if: always()
@@ -150,7 +136,3 @@ jobs:
             determinism.json
             bench-out/*.drc.json
             bench-out/*.route.json
-            bench-planner.json
-            determinism-planner.json
-            bench-planner/*.drc.json
-            bench-planner/*.route.json

@@ -88,7 +88,7 @@ plan is right: speed and incremental routing now come before the remaining compl
 - **Item 2, checks that nothing performed (2026-11-18).** The options are checked against the usage
   text and the README, the version is written once and a release tag must match it, three golden
   sessions must hash the same on Linux, Windows and macOS (they do), the plugin's live flow and a
-  Python coverage floor run in the KiCad job, coldfire with the escape planner is in the gate, and
+  Python coverage floor run in the KiCad job, coldfire with the escape planner is gated weekly, and
   MSVC warnings are errors. Each check was seen to fail on a deliberately broken build.
 
 ## Checked, nothing to do

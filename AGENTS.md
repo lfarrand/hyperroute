@@ -28,8 +28,9 @@ in the same pull request.
   thread count or the standard library. Budgets are counted in A* expansions, never in seconds. Heap
   ties are broken by node index. `-ffp-contract=off` stays.
 - **The regression gate passes**: `tools/ci_regression.py` and `tools/determinism.py`, run by the
-  `kicad-roundtrip` job in `.github/workflows/ci.yml`, on the small demos and, with
-  `--escape-planner`, on coldfire. When a change moves a board on purpose, update that board's
+  `kicad-roundtrip` job in `.github/workflows/ci.yml` on the small demos. coldfire with
+  `--escape-planner` is gated weekly by `.github/workflows/planner-gate.yml`: run it by hand before
+  merging a change to the planner. When a change moves a board on purpose, update that board's
   `BASELINES` (or `PLANNER_BASELINES`) line in the same pull request and say why in its description.
 - **Coverage.** CI fails under 90% line coverage of `src` and `include`, and under 80% of `tools`
   and `kicad_plugin` in the `kicad-roundtrip` job, where the plugin's live flow runs. Tests cover at

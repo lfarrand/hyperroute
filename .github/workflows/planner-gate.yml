@@ -1,0 +1,57 @@
+name: planner-gate
+# The escape planner's regression gate: coldfire, the dense 4-layer QFP board the planner was
+# built for, routed with --escape-planner through a real KiCad 10 round trip, then checked
+# against PLANNER_BASELINES in tools/ci_regression.py and for determinism. Weekly rather than on
+# every pull request: in the main kicad-roundtrip job it took that job from about 10 to between
+# 17 and 25 minutes (docs/PLAN.md, decision 7). Run it by hand (Actions > planner-gate > Run
+# workflow) before merging a change to the planner. A pull request that edits this file runs it.
+on:
+  schedule:
+    - cron: "17 3 * * 1"  # Mondays 03:17 UTC
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/planner-gate.yml
+jobs:
+  coldfire-escape-planner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install KiCad 10
+        run: |
+          sudo add-apt-repository -y ppa:kicad/kicad-10.0-releases
+          # The KiCad PPA sometimes answers 503 for minutes at a time: retry before failing.
+          for attempt in 1 2 3 4; do
+            sudo apt-get -o Acquire::Retries=5 update &&
+              sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends kicad kicad-demos && break
+            [ "$attempt" = 4 ] && exit 1
+            echo "apt failed (attempt $attempt), retrying in 60 s"; sleep 60
+          done
+          python3 -c "import pcbnew; print(pcbnew.Version())"
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+          cmake --build build --parallel 4
+      - name: Route coldfire with the escape planner
+        # No --time-limit-s: a run the limit cuts short depends on timing, and the gate fails it.
+        run: |
+          D=/usr/share/kicad/demos
+          python3 tools/bench.py --router build/hyperroute --out bench-planner --json bench-planner.json \
+            --route-timeout 600 --timeout 1200 \
+            $D/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb -- --escape-planner
+      - name: Check for regressions
+        run: python3 tools/ci_regression.py --baselines escape-planner bench-planner.json
+      - name: Check determinism
+        if: always()
+        run: python3 tools/determinism.py --router build/hyperroute --project-rules --timeout 600 --json determinism-planner.json bench-planner/*.dsn -- --escape-planner
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: planner-gate
+          path: |
+            bench-planner.json
+            determinism-planner.json
+            bench-planner/*.drc.json
+            bench-planner/*.route.json

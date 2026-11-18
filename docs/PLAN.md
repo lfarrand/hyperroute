@@ -250,10 +250,12 @@ job finishes inside its 45-minute limit.
   there against the 80% floor of decision 9. The rest of the way to Lee's 90% is the wx dialog in
   the plugin's `Run()`, which no headless job reaches; item 7 replaces that plugin. The step runs
   last with `if: always()`: the red round showed that, placed first, its failure skipped the gate.
-- F6: coldfire with `--escape-planner` in its own run, `PLANNER_BASELINES` in
-  `tools/ci_regression.py` (539/542, KiCad 530/534, 236,854,861 expansions) and a determinism run.
-  The job took 16 min 54 s (about 10 before), inside decision 7's 25 minutes, so it is in the
-  required job rather than a weekly one.
+- F6: coldfire with `--escape-planner`, `PLANNER_BASELINES` in `tools/ci_regression.py` (539/542,
+  KiCad 530/534, 236,854,861 expansions) and a determinism run. In the `kicad-roundtrip` job it
+  took that job from about 10 minutes to 16 min 54 s on one run and 25 min 7 s on the next (runner
+  speed: KiCad's install alone took 4.5 and 7.0 minutes), so by decision 7 it moved to a weekly
+  workflow of its own, `.github/workflows/planner-gate.yml`, which also runs by hand and on a pull
+  request that edits it. It was seen red in `kicad-roundtrip` before the move.
 - F13: the Windows `/W4` build had no warnings, so `KR_WERROR` is on for all three platforms.
 
 ### 3. Per-phase profile, round-trip timing and a thread sweep
