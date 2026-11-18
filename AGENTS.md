@@ -40,7 +40,7 @@ in the same pull request.
 - **The same session on every platform.** `tests/test_golden.cpp` hashes the sessions of three
   synthetic boards; the three `build-test` jobs run it. A change that moves them on purpose updates
   the stored hashes (the failure prints the new ones) in the same pull request.
-- **Router tests** use `copper_connected()` from `tests/test_router.cpp` as well as the verifier:
+- **Router tests** use `copper_connected()` from `tests/route_checks.hpp` as well as the verifier:
   the verifier checks clearance only.
 - **Seven checks are required on `main`**: the three `build-test` jobs, `coverage`, both
   `sanitizers` jobs and `kicad-roundtrip`. The branch must be up to date with `main`, history is

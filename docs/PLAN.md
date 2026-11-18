@@ -241,7 +241,11 @@ job finishes inside its 45-minute limit.
   workflow's tag check was seen red through a CI step with a wrong tag: a tag can't be pushed from
   a pull request.
 - F7: `tests/test_golden.cpp`, three boards. Linux GCC, Windows MSVC and macOS Clang give the same
-  three hashes; a macOS-only extra space in the session turned macOS alone red.
+  three hashes; a macOS-only extra space in the session turned macOS alone red. Review asked for
+  the verifier and `copper_connected()` on these boards too, which found a bug in the helper: it
+  counted each layer's shape of a through-hole pad as separate copper, so a net routed on one
+  layer failed it. A plated pad is now one conductor; the helper moved to `tests/route_checks.hpp`
+  with its own regression test.
 - F4 and F5: the live flow runs in `kicad-roundtrip` (`KR_REQUIRE_LIVE=1`); Python coverage is 89%
   there against the 80% floor of decision 9. The rest of the way to Lee's 90% is the wx dialog in
   the plugin's `Run()`, which no headless job reaches; item 7 replaces that plugin. The step runs

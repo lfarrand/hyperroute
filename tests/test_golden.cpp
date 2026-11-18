@@ -15,6 +15,7 @@
 #include <string>
 
 #include "fixtures.hpp"
+#include "route_checks.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -132,6 +133,14 @@ TEST_CASE("golden: sessions are identical on every platform", "[golden]") {
     for (const auto& c : cases) {
         Board b = read_dsn(make_dsn(c.spec));
         RouteResult r = route_board(b, c.opt);
+        // A stored hash only says nothing moved: check the routes are sound too, so a hash
+        // updated for an intended change can't bless broken copper.
+        CHECK(verify_routes(b, r, c.opt).empty());
+        for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+            if (r.nets[ni].complete()) {
+                INFO(c.name << " net " << b.nets[ni].name);
+                CHECK(krtest::copper_connected(b, r, static_cast<int>(ni)));
+            }
         const std::string text = kr::golden::session_text(b, r);
         const std::uint64_t h = fnv1a(text);
         INFO(c.name << ": session hash " << hex(h) << " (stored " << hex(c.hash) << "), " << text.size() << " bytes, "

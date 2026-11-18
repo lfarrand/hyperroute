@@ -8,12 +8,14 @@
 #include <random>
 
 #include "fixtures.hpp"
+#include "route_checks.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 
 using namespace kr;
 using krtest::BoardSpec;
 using krtest::make_dsn;
+using krtest::copper_connected;
 
 namespace {
 bool has_note(const RouteResult& r, const std::string& text) {
@@ -1539,43 +1541,6 @@ TEST_CASE("router: escape stubs keep the net's width when neck-down is off", "[r
     CHECK(verify_routes(b, r, on).empty());
 }
 
-namespace {
-// True if every pad of net `ni` is joined by its routed copper: pads, wire segments and vias,
-// touching on a shared layer. The verifier only checks clearance, so this is the check that a
-// net reported complete is really one piece of copper.
-bool copper_connected(const Board& b, const RouteResult& r, int ni) {
-    struct Item {
-        int layer;  // -1: every layer
-        Shape shape;
-        int pad;  // pad index into b.nets[ni].pads, or -1
-    };
-    std::vector<Item> items;
-    const Net& net = b.nets[ni];
-    for (std::size_t k = 0; k < net.pads.size(); ++k)
-        for (const auto& cs : b.pads[net.pads[k]].copper) items.push_back({cs.layer, cs.shape, static_cast<int>(k)});
-    for (const auto& w : r.nets[ni].wires)
-        for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) items.push_back({w.layer, Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2), -1});
-    for (const auto& v : r.nets[ni].vias) items.push_back({-1, Shape::circle(v.pos, b.vias[v.padstack].diameter / 2), -1});
-    std::vector<int> up(items.size());
-    for (std::size_t i = 0; i < up.size(); ++i) up[i] = static_cast<int>(i);
-    std::function<int(int)> find = [&](int i) { return up[i] == i ? i : up[i] = find(up[i]); };
-    for (std::size_t i = 0; i < items.size(); ++i)
-        for (std::size_t j = i + 1; j < items.size(); ++j) {
-            const auto &a = items[i], &c = items[j];
-            if (a.layer >= 0 && c.layer >= 0 && a.layer != c.layer) continue;
-            if (dist_shape_shape(a.shape, c.shape) <= 1e-6) up[find(static_cast<int>(i))] = find(static_cast<int>(j));
-        }
-    int root = -1;
-    for (std::size_t i = 0; i < items.size(); ++i) {
-        if (items[i].pad < 0) continue;
-        const int f = find(static_cast<int>(i));
-        if (root < 0) root = f;
-        // Every copper shape of every pad, so a multi-shape pad counts once it is all joined.
-        if (f != root) return false;
-    }
-    return true;
-}
-}  // namespace
 
 TEST_CASE("router: escape copper joins what the router reports complete", "[router][escape]") {
     RouterOptions on = opts();
@@ -1785,4 +1750,28 @@ TEST_CASE("router: explain-unrouted names a wider net that only the reverse chec
     CHECK(e.blockers[0].cells == 0);
     CHECK(e.blockers[0].reverse_cells == e.reverse_cells);
     CHECK(verify_routes(b, r, o).empty());
+}
+
+TEST_CASE("copper_connected: a through-hole pad is one conductor on every layer", "[router][route_checks]") {
+    // Regression (plan item 2): each layer's shape of a plated pad counted as a separate piece of
+    // copper, so a net routed on B.Cu alone failed the check although it is connected.
+    BoardSpec s;
+    s.comps = {{"THT2", "R1", 10000, 5000}};
+    s.nets = {{"N", {"R1-1", "R1-2"}}};
+    Board b = read_dsn(make_dsn(s));
+    const int n = b.net_index("N");
+    RouteResult r;
+    r.nets.resize(b.nets.size());
+    RoutedWire w;
+    w.layer = 1;  // B.Cu only
+    w.width = 250;
+    w.pts = {{7460, 5000}, {12540, 5000}};
+    r.nets[static_cast<std::size_t>(n)].wires = {w};
+    CHECK(copper_connected(b, r, n));
+    // A track that stops short of the second pad leaves it unconnected.
+    r.nets[static_cast<std::size_t>(n)].wires[0].pts = {{7460, 5000}, {10000, 5000}};
+    CHECK_FALSE(copper_connected(b, r, n));
+    // No copper at all.
+    r.nets[static_cast<std::size_t>(n)].wires.clear();
+    CHECK_FALSE(copper_connected(b, r, n));
 }
