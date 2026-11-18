@@ -52,7 +52,7 @@ Each is labelled with how it was obtained. "Run" means executed in the planning 
 |---|---|---|---|
 | F1 | KiCad's IPC API in versions 9 and 10 cannot export files; export and headless use arrive in KiCad 11 (KiCad developer documentation, "For Add-on Developers"). An IPC plugin on KiCad 10 therefore cannot ask KiCad for the DSN. | read, on the web | items 7, 18 |
 | F2 | SWIG support was removed from KiCad's nightlies; the documentation now says only "a future version" for the release. | read, on the web | items 7, 18 |
-| F3 | `tools/bench_history.py check` exists and nothing runs it: not CI, not `ctest`. The page is in step today. | run (exit 0); CI and CMake files read | item 2 |
+| F3 | Withdrawn in review. A stale history page already fails `ctest`: `test_committed_page_is_up_to_date` in `tests/python/test_tools.py` compares the page with a fresh render. The first pass searched for the command-line `check` and missed the test. | read, after a reviewer pointed to it | nothing to do |
 | F4 | The plugin's two live-flow tests skip wherever `pcbnew` is missing, and the only CI job with KiCad builds without tests. They run nowhere. | run (2 of 7 skipped); CI read | item 2 |
 | F5 | Python coverage is not gated. Measured: 80% overall, `tools/kicad_roundtrip.py` 65%, `kicad_plugin/hyperroute/action.py` 48%. The gap is the code that needs KiCad. | run | item 2 |
 | F6 | The escape planner has no gate board. coldfire and video, the boards it changes, are outside the gate. Item 15 wants it on by default. | read | item 2 |
@@ -69,7 +69,7 @@ in step (`conflicts()` appends), and `main` and the branch both build and pass t
 
 ### What that does to the order
 
-- **A guard item comes second.** F3 to F9 are checks nothing performs. They are cheap, they touch
+- **A guard item comes second.** F4 to F9 are checks nothing performs. They are cheap, they touch
   CI and tests and not the router, and every later item leans on them. They go in before the speed
   work changes output on purpose.
 - **The escape planner gets a gate board before anything depends on it** (F6).
@@ -101,7 +101,7 @@ None of these blocks the implementer: each has a working assumption.
 | 1 | Which of Lee's boards form the second corpus, and may they be committed? | Yes to committing, since the repository is private. Item 5 waits for the boards themselves. | The repository is private. | Lee says no: the corpus lives outside the repository and only result tables are committed. |
 | 2 | Where thread scaling is measured. | On Lee's PC through a linked session when one is available; until then the 2-core VM, with the 8-thread targets recorded as not yet measured. | CI and the VM have too few cores. | Lee names another machine. |
 | 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 3 measures it there. |
-| 4 | Is about 15% more vias acceptable for the escape planner to be on by default (item 15)? | Yes. | It is the cost measured so far for 15 to 19 more connections. | Lee gives another limit; the item's target changes. |
+| 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. This is a target, not today's figure: measured today, coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more), for 15 and 19 more connections. | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
 | 5 | Incremental routing (phase B) before raw speed (phase C)? | Yes. | It assumes most waiting is on re-routes after small changes. | First-time full routes matter more: swap the phases. |
 | 6 | The implementing model. | Opus 5.5, as named for the earlier plan. It was not named again for this one. | Carried forward. | Lee names another. Nothing in the plan depends on it. |
 | 7 | Add coldfire with `--escape-planner` to the CI gate (item 2)? | Yes, if the `kicad-roundtrip` job stays under 25 minutes; otherwise a weekly scheduled job. | F6. It costs CI minutes on a private repository. | Lee prefers the minutes. |
@@ -185,12 +185,11 @@ unchanged.
 
 **Status:** open
 
-**Why.** Findings F3 to F9 and F13. Each is something the project states and no machine verifies.
+**Why.** Findings F4 to F9 and F13. Each is something the project states and no machine verifies.
 The speed items change output on purpose; these checks are what tells an intended change from an
 accident.
 
 **Do.**
-- F3: run `tools/bench_history.py check` as a `ctest` case, so a stale history page fails CI.
 - F9: a test that every option `src/cli.cpp` parses appears in the usage text and in `README.md`'s
   option table, and the reverse.
 - F8: one source for the version. Generate a header from `CMakeLists.txt`'s `project(VERSION)` and
@@ -213,7 +212,7 @@ accident.
 failure text in the pull request, and remove the break. Unit tests for the option and version
 parsers.
 
-**Done when.** All seven are in CI and green, each has been seen red once, and the `kicad-roundtrip`
+**Done when.** All six are in CI and green, each has been seen red once, and the `kicad-roundtrip`
 job finishes inside its 45-minute limit.
 
 ### 3. Per-phase profile, round-trip timing and a thread sweep
@@ -674,7 +673,8 @@ installs from the zip on a clean KiCad 10 on Windows.
 - `feature/dense-negotiation` at `49930b0` builds; its 107 C++ cases pass.
 - No pull request is open. The last CI run on `main` passed.
 - Remote branches: `main`, `feature/dense-negotiation`, `feature/quality`, `wip/items-1-2`.
-- F3, F4, F5 and F9 were run; the other findings were read, as the table says.
+- F4, F5 and F9 were run; the other findings were read, as the table says. F3 was wrong and is
+  withdrawn: a review of this plan's pull request found the test that already covers it.
 
 **Not checked:**
 - No benchmark and no gate run: KiCad was not installed in the planning session. Every routed count,

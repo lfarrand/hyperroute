@@ -38,9 +38,10 @@ def strip_fences(text):
 
 
 def links(text):
-    """Targets of the relative Markdown links in `text`, without anchors."""
+    """Targets of the relative Markdown links in `text`, without anchors. A link may carry a
+    title (`[a](b.md "Title")`) and may wrap its target in angle brackets."""
     found = []
-    for target in re.findall(r"\]\(([^)\s]+)\)", strip_fences(text)):
+    for target in re.findall(r"\]\(\s*<?([^)\s>]+)>?(?:\s+[^)]*)?\)", strip_fences(text)):
         if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith("#"):
             continue  # a URL, or an anchor in the same page
         found.append(target.split("#", 1)[0])
@@ -179,6 +180,15 @@ class Parsers(unittest.TestCase):
     def test_links_skip_urls_anchors_and_fences(self):
         text = "[a](docs/A.md) [b](https://x.org/y.md) [c](#here) [d](B.md#part) [e](mailto:x@y.z)\n```\n[f](gone.md)\n```\n"
         self.assertEqual(links(text), ["docs/A.md", "B.md"])
+
+    def test_links_with_titles_and_angle_brackets(self):
+        text = '[a](gone.md "Guide") [b](<docs/B.md>) [c]( C.md#x \'t\' ) [d](https://x.org "T") [e](D.md "a b")'
+        self.assertEqual(links(text), ["gone.md", "docs/B.md", "C.md", "D.md"])
+
+    def test_a_titled_dead_link_is_reported(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(missing("AGENTS.md", '[guide](missing.md "Guide")', base=d), ["missing.md"])
 
     def test_strip_fences_keeps_text_after_a_closed_fence(self):
         self.assertEqual(strip_fences("a\n```sh\nb\n```\nc"), "a\nc")
