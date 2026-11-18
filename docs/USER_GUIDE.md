@@ -119,7 +119,8 @@ floors that only ever tighten the routing:
 
 A class clearance floor applies against every other net, so `A.NetClass == 'HV' && B.NetClass
 != 'HV'` keeps HV copper that far from everything, its own class included: stricter, never
-looser. A rule limited to some layers is applied on all of them. Anything else (rules on pad
+looser. A rule on the `Default` class reaches the nets KiCad's DSN export puts in
+`kicad_default`. A rule limited to some layers is applied on all of them. Anything else (rules on pad
 or via types, area conditions, diff pairs, via sizes, creepage, a `track_width` for the whole
 board) is listed by the plugin and left to KiCad's DRC, which still checks every rule after
 routing. Constraints that don't shape copper (courtyard, silkscreen, mask, paste, text,

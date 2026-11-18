@@ -290,6 +290,14 @@ TEST_CASE("rule floors: composite class names match any part", "[dsn][floors]") 
     CHECK(class_matches("POWER,power", "POWER,power"));
     CHECK(class_matches("P*", "HV,Power"));
     CHECK_FALSE(class_matches("POW", "POWER,power"));
+    // KiCad's DSN export calls the Default class kicad_default; rules still say Default.
+    CHECK(class_matches("Default", "kicad_default"));
+    CHECK(class_matches("default", "KICAD_DEFAULT"));
+    CHECK(class_matches("Def*", "kicad_default"));
+    CHECK(class_matches("Default", "HV,kicad_default"));
+    CHECK(class_matches("kicad_default", "kicad_default"));
+    CHECK_FALSE(class_matches("Default", "kicad_defaults"));
+    CHECK_FALSE(class_matches("Power", "kicad_default"));
     CHECK(class_matches("POWER", "power"));  // KiCad's DRC: NetClass == 'POWER' holds for class "power"
     CHECK_FALSE(class_matches("HV", "kicad_default"));
     CHECK_FALSE(class_matches("", "A,,B"));  // empty parts never match an empty pattern
@@ -308,7 +316,8 @@ TEST_CASE("rule floors: raise matched nets, never lower, report unused floors", 
     krtest::BoardSpec s;
     s.comps = {{"THT2", "R1", 5000, 5000}, {"THT2", "R2", 15000, 5000}, {"THT2", "R3", 10000, 2000}};
     s.nets = {{"HV_A", {"R1-1", "R2-1"}}, {"HV_B", {"R1-2", "R2-2"}}, {"SIG", {"R3-1", "R3-2"}}};
-    s.classes = "    (class HV HV_A HV_B (rule (width 400) (clearance 300)))\n";
+    s.classes = "    (class HV HV_A HV_B (rule (width 400) (clearance 300)))\n"
+                "    (class kicad_default SIG (rule (width 250) (clearance 200)))\n";  // as KiCad exports Default
     Board b = read_dsn(krtest::make_dsn(s));
     const int a = b.net_index("HV_A"), hb = b.net_index("HV_B"), sig = b.net_index("SIG");
     std::vector<RuleFloor> floors(4);
@@ -330,4 +339,9 @@ TEST_CASE("rule floors: raise matched nets, never lower, report unused floors", 
     CHECK(b.nets[sig].clearance == 200);  // never lowered
     floors = {{RuleFloor::Target::Net, "gone", 0, 5}};
     CHECK_THAT(apply_rule_floors(b, floors).at(0), Catch::Matchers::ContainsSubstring("net 'gone' matches no net"));
+    // A rule on KiCad's Default class reaches the nets the DSN puts in kicad_default.
+    REQUIRE(b.nets[sig].class_name == "kicad_default");
+    CHECK(apply_rule_floors(b, {{RuleFloor::Target::Class, "Default", 0, 2000}}).empty());
+    CHECK(b.nets[sig].clearance == 2000);
+    CHECK(b.nets[a].clearance == 2500);  // HV: not in Default, already above
 }
