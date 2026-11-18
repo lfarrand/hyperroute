@@ -74,6 +74,8 @@ Options:
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
                          routing (kept only where used); --no-escape-planner turns it off
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
+  --profile-searches N   list the N searches that expanded the most nodes (stderr and --report;
+                         default 0 = off); -v also prints the per-phase profile
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -150,6 +152,80 @@ std::string json_str(const std::string& s) {
 std::string mm(double um) {
     std::ostringstream o;
     o << std::fixed << std::setprecision(3) << um / 1000.0;
+    return o.str();
+}
+
+// Per-phase profile (RouteResult::phases), one object per phase.
+std::string phases_json(const RouteResult& res) {
+    std::ostringstream o;
+    o << "[";
+    for (std::size_t i = 0; i < res.phases.size(); ++i) {
+        const PhaseProfile& p = res.phases[i];
+        o << (i ? ",\n    " : "\n    ") << "{\"phase\": " << json_str(p.name) << ", \"seconds\": " << p.seconds
+          << ", \"expansions\": " << p.expansions << ", \"searches\": " << p.searches
+          << ", \"coarse_expansions\": " << p.coarse_expansions << ", \"batches\": " << p.batches
+          << ", \"batched_nets\": " << p.batched_nets << ", \"solo_reroutes\": " << p.solo_reroutes
+          << ", \"parallel_expansions\": " << p.parallel_expansions << "}";
+    }
+    o << (res.phases.empty() ? "]" : "\n  ]");
+    return o.str();
+}
+
+std::string work_json(const WorkProfile& w) {
+    std::ostringstream o;
+    o << "{\"stamps\": " << w.stamps << ", \"stamp_seconds\": " << w.stamp_seconds
+      << ", \"conflict_checks\": " << w.conflict_checks << ", \"conflict_seconds\": " << w.conflict_seconds
+      << ", \"exact_edge_checks\": " << w.exact_edge_checks << ", \"edge_cache_lookups\": " << w.edge_cache_lookups
+      << ", \"edge_cache_misses\": " << w.edge_cache_misses << ", \"via_checks\": " << w.via_checks << "}";
+    return o.str();
+}
+
+std::string searches_json(const RouteResult& res) {
+    std::ostringstream o;
+    o << "[";
+    for (std::size_t i = 0; i < res.top_searches.size(); ++i) {
+        const SearchProfile& s = res.top_searches[i];
+        o << (i ? ",\n    " : "\n    ") << "{\"net\": " << json_str(s.net) << ", \"phase\": " << json_str(s.phase)
+          << ", \"expansions\": " << s.expansions << ", \"window_cells\": " << s.window_cells
+          << ", \"path_cells\": " << s.path_cells << ", \"found\": " << (s.found ? "true" : "false")
+          << ", \"corridor\": " << (s.corridor ? "true" : "false") << "}";
+    }
+    o << (res.top_searches.empty() ? "]" : "\n  ]");
+    return o.str();
+}
+
+// The per-phase profile as a table (-v).
+std::string profile_text(const RouteResult& res) {
+    std::ostringstream o;
+    o << "profile:\n";
+    o << std::fixed << std::setprecision(3);
+    for (const auto& p : res.phases) {
+        o << "  " << std::left << std::setw(24) << p.name << std::right << std::setw(10) << p.seconds << " s"
+          << std::setw(14) << p.expansions << " exp" << std::setw(9) << p.searches << " searches";
+        if (p.batches > 0)
+            o << ", " << p.batches << " batches of " << std::setprecision(1)
+              << static_cast<double>(p.batched_nets) / p.batches << std::setprecision(3) << ", " << p.solo_reroutes
+              << " solo, "
+              << std::setprecision(1)
+              << (p.expansions > 0 ? 100.0 * static_cast<double>(p.parallel_expansions) / p.expansions : 0.0)
+              << std::setprecision(3) << "% in parallel batches";
+        o << "\n";
+    }
+    const WorkProfile& w = res.work;
+    o << "  outside A*: " << w.stamps << " stamps (" << w.stamp_seconds << " s), " << w.conflict_checks
+      << " conflict checks (" << w.conflict_seconds << " s); " << w.exact_edge_checks << " exact edge checks, "
+      << w.edge_cache_lookups << " cached edge lookups (" << w.edge_cache_misses << " missed), " << w.via_checks << " via checks\n";
+    return o.str();
+}
+
+// RouterOptions::profile_searches, as text.
+std::string searches_text(const RouteResult& res) {
+    std::ostringstream o;
+    o << "most expensive searches:\n";
+    for (const auto& s : res.top_searches)
+        o << "  " << s.expansions << " expansions: net " << s.net << " (" << s.phase << "), window " << s.window_cells
+          << " cells, " << (s.found ? "path " + std::to_string(s.path_cells) + " cells" : std::string("no path"))
+          << (s.corridor ? ", corridor" : "") << "\n";
     return o.str();
 }
 
@@ -334,6 +410,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.escape_planner = false;
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
+        } else if (a == "--profile-searches") {
+            if (!need(v, 0, 10000)) return kExitUsage;
+            opt.profile_searches = static_cast<int>(v);
         } else if (a == "-v" || a == "--verbose") {
             opt.verbose = true;
         } else {
@@ -455,6 +534,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 for (const auto& why : res.nets[i].issues) err << "  " << board.nets[i].name << ": " << why << "\n";
         if (opt.explain_unrouted) err << explain_text(board, res);
     }
+    if (opt.verbose) err << profile_text(res);
+    if (opt.profile_searches > 0) err << searches_text(res);
 
     if (!report.empty()) {
         std::ofstream r(report);
@@ -465,12 +546,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         r << "{\n  \"input\": " << json_str(input) << ",\n  \"output\": " << json_str(output)
           << ",\n  \"connections\": " << res.connections << ",\n  \"connections_routed\": " << res.connections_routed
           << ",\n  \"nets_to_route\": " << res.nets_to_route << ",\n  \"nets_complete\": " << res.nets_complete
-          << ",\n  \"grid_um\": " << res.grid_um << ",\n  \"iterations\": " << res.iterations
+          << ",\n  \"grid_um\": " << res.grid_um << ",\n  \"grid_nx\": " << res.grid_nx
+          << ",\n  \"grid_ny\": " << res.grid_ny << ",\n  \"iterations\": " << res.iterations
           << ",\n  \"nets_dropped_by_verifier\": " << res.nets_dropped_by_verifier
           << ",\n  \"nets_skipped\": " << res.nets_skipped << ",\n  \"expansions\": " << res.expansions
           << ",\n  \"searches\": " << res.searches
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
-          << ",\n  \"unrouted_nets\": [";
+          << ",\n  \"phases\": " << phases_json(res) << ",\n  \"work\": " << work_json(res.work)
+          << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)
             if (res.nets[i].connections > 0 && !res.nets[i].complete()) {

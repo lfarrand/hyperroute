@@ -114,6 +114,14 @@ The diagnostics never change the routing (tested). A pad reported `blocked by ot
 the DSN. With 0 conflicting vertices and a blocker named with its own cells, the path is clear
 of that net's copper but inside its conflict zone.
 
+## Where the time goes: `-v` and `--profile-searches`
+
+`-v` ends with a table of the run's phases: wall time, A* expansions and searches each, and for
+every negotiation pass how many batches it ran and what share of its work ran in batches of
+several nets (the part extra threads can speed up). `--profile-searches N` lists the N searches
+that expanded the most nodes, with their net and phase. Both are in the `--report` JSON too
+(`phases`, `work`, `top_searches`). A long run is usually a few nets: the list names them.
+
 ## Custom design rules
 
 KiCad's Specctra export carries each net class's width and clearance, but none of the custom

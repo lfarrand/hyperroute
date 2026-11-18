@@ -123,7 +123,7 @@ answer or an action from him).
 |---|---|---|---|---|---|
 | 1 | Land the dense-negotiation branch | VM | router, CLI, gate baselines | | done 2026-11-18 |
 | 2 | Checks that nothing performs today | CI | CI, tests, tools, version | | done 2026-11-18 |
-| 3 | Per-phase profile, round-trip timing, thread sweep | VM, PC | router report, bench tools | 1 | open |
+| 3 | Per-phase profile, round-trip timing, thread sweep | VM, PC | router report, bench tools | 1 | done 2026-11-18 |
 | 4 | Split `router.cpp` (pure move) | CI | router | 3 | open |
 | 5 | Lee's boards as the second corpus | VM, Lee | bench tools, corpus | Lee | blocked |
 | 6 | Incremental routing in the engine | VM | router, reader, writer, CLI | 4 | open |
@@ -260,7 +260,7 @@ job finishes inside its 45-minute limit.
 
 ### 3. Per-phase profile, round-trip timing and a thread sweep
 
-**Status:** open
+**Status:** done 2026-11-18
 
 **Why.** Every speed item needs a number to move. The report has totals only. We cannot say where
 video's 913 s go beyond "about 85% is A*".
@@ -289,6 +289,29 @@ still render; the report schema is covered by a CLI test.
 phase dominates on coldfire and on video, what fraction of negotiation ran in parallel, and what
 share of an end-to-end run on a small board is KiCad export, import and DRC. The thread sweep on
 Lee's PC is recorded, or recorded as not yet run (decision 2).
+
+**Result (2026-11-18).** The profile is in the report (`phases`, `work`, `top_searches`, and the
+grid's `grid_nx`/`grid_ny`), `-v` prints it, and `--profile-searches N` lists the costliest
+searches. `tools/bench.py` times export, route, import and DRC apart and sweeps `--threads`;
+`tools/bench_history.py` writes schema 2 (record 0009 is the first) and still renders schema 1.
+Routing is unchanged: every count matches record 0008 and the gate. The answers, in
+[PERFORMANCE.md](PERFORMANCE.md):
+- Negotiation is the largest phase on coldfire and video, at 52% and 53% of the expansions; the
+  rest is mostly second chance (28%) on coldfire, and the endgame (21%) and second chance (17%)
+  on video.
+- Only 24% of video's negotiation expansions ran in batches of two or more nets (coldfire 5%):
+  batches average 1.43 and 1.26 nets. That caps negotiation's thread speed-up at 1.3x on video
+  with today's grouping, so item 12's 5x at 8 threads needs batching changed first. The VM sweep
+  on interf_u gave 1.0x at 2 threads.
+- KiCad's export, import and DRC are 94% of an end-to-end run on ecc83-pp, 50% on
+  complex_hierarchy and 12 to 26% on the other small demos.
+- Also found: the costliest searches are whole-board searches after negotiation, and 12 of the
+  20 listed fail, some identically more than once (input for item 13); on the rules boards exact
+  edge checks make an expansion about 12x dearer (StickHub-rules: 250 s).
+
+The thread sweep on Lee's PC is not yet run (decision 2): this session reached the PC but had no
+folder connected to it. The command is in PERFORMANCE.md; it can share a linked session with
+item 7's GUI check.
 
 ### 4. Split `router.cpp`
 

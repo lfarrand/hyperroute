@@ -15,6 +15,7 @@ in the same pull request.
 4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the router works. Read it before touching `src/router.cpp`.
 5. [docs/BENCHMARKS.md](docs/BENCHMARKS.md): the latest results and the regression gate.
 6. [docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md): every benchmarked version (generated; do not edit by hand).
+   [docs/PERFORMANCE.md](docs/PERFORMANCE.md): where the router's time goes, per phase. Read it before a speed item.
 7. [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) and [docs/USER_GUIDE.md](docs/USER_GUIDE.md) when the item touches them.
 
 [docs/ROADMAP.md](docs/ROADMAP.md) is the history of what was built and why. The order of future work is in the plan.
