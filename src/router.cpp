@@ -151,11 +151,13 @@ public:
         compute_reach();
         negotiate(res);
         export_result(res);
-        finish_escapes(res);
+        // Smooth while the escapes are still fixed copper of the board: pull-tight then can't
+        // straighten an escape's dog-leg away from a path that ends part-way along its stub.
         if (opt_.cleanup) {
             int smoothed = detail::pull_tight(b_, res, opt_);
             if (smoothed > 0) note(res, "pull-tight straightened " + std::to_string(smoothed) + " wires");
         }
+        finish_escapes(res);
 
         progress("verify");
         // Safety net: exact verification, dropping offenders until clean.
@@ -871,7 +873,12 @@ private:
         const Shape via = Shape::circle(c.to, c.dia / 2);
         for (const auto& e : escapes_) {
             if (norm(c.to - e.to) < (c.drill + e.drill) / 2 + opt_.hole_to_hole_um) return false;
-            if (e.net == c.net) continue;
+            // Same net: copper may touch, but two vias may not overlap (the verifier drops a net
+            // with overlapping vias, and with it every connection the net had).
+            if (e.net == c.net) {
+                if (norm(c.to - e.to) < (c.dia + e.dia) / 2) return false;
+                continue;
+            }
             if (norm(c.to - e.to) > 10 * (c.dia + e.dia) + norm(c.from - c.to) + norm(e.from - e.to)) continue;  // far apart
             const std::vector<Shape> es = segs(e);
             const Shape ev = Shape::circle(e.to, e.dia / 2);
@@ -1095,13 +1102,20 @@ private:
         for (int l = 0; l < nl_; ++l)
             if (exact_ok(cx, e.net, l, e.to, e.to, w)) add.push_back(static_cast<int>(idx(l, vx, vy)));
         const Pad& pad = b_.pads[b_.nets[e.net].pads[static_cast<std::size_t>(e.k)]];
+        // The cells follow the grid, the stub runs from the pad's (maybe off-grid) copper: a cell
+        // is a terminal only if its centre is on the stub's copper, so a path ending there joins it.
+        auto on_stub = [&](Vec2 c) {
+            for (std::size_t j = 0; j + 1 < e.pts.size(); ++j)
+                if (dist_point_shape(c, Shape::capsule(e.pts[j], e.pts[j + 1], e.width / 2)) <= 1e-6) return true;
+            return false;
+        };
         for (std::size_t t = 0; t + 1 < e.cells.size(); ++t) {
             const auto [x, y] = e.cells[t];
             const Vec2 c = center(x, y);
             bool inside = false;
             for (const auto& cs : pad.copper)
                 if (point_in_shape(c, cs.shape)) inside = true;
-            if (!inside && exact_ok(cx, e.net, e.layer, c, c, w)) add.push_back(static_cast<int>(idx(e.layer, x, y)));
+            if (!inside && on_stub(c) && exact_ok(cx, e.net, e.layer, c, c, w)) add.push_back(static_cast<int>(idx(e.layer, x, y)));
         }
         for (int n : add)
             if (std::find(out.begin(), out.end(), n) == out.end()) {
@@ -1116,10 +1130,15 @@ private:
         int used = 0;
         for (auto& e : escapes_) {
             if (e.nodes.empty() || states_[e.net].routed == 0) continue;
+            // Any node of a path, not only its ends: a path between two other pads that runs
+            // through the escape's terminals is how the tree reached this pad.
             for (const auto& c : states_[e.net].conns) {
-                if (c.nodes.empty()) continue;
-                for (int end : {c.nodes.front(), c.nodes.back()})
-                    if (std::find(e.nodes.begin(), e.nodes.end(), end) != e.nodes.end()) e.used = true;
+                for (int n : c.nodes)
+                    if (std::find(e.nodes.begin(), e.nodes.end(), n) != e.nodes.end()) {
+                        e.used = true;
+                        break;
+                    }
+                if (e.used) break;
             }
             // A pad of the net whose terminals overlap the escape (say a bottom-layer pad
             // under its via) was joined to it without a path: the escape is that connection.

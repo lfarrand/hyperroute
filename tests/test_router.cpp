@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <functional>
 #include <random>
 
 #include "fixtures.hpp"
@@ -1536,6 +1537,115 @@ TEST_CASE("router: escape stubs keep the net's width when neck-down is off", "[r
     RouteResult r = route_board(b, on);
     for (const auto& w : r.nets[b.net_index("N1")].wires) CHECK(w.width >= 600);
     CHECK(verify_routes(b, r, on).empty());
+}
+
+namespace {
+// True if every pad of net `ni` is joined by its routed copper: pads, wire segments and vias,
+// touching on a shared layer. The verifier only checks clearance, so this is the check that a
+// net reported complete is really one piece of copper.
+bool copper_connected(const Board& b, const RouteResult& r, int ni) {
+    struct Item {
+        int layer;  // -1: every layer
+        Shape shape;
+        int pad;  // pad index into b.nets[ni].pads, or -1
+    };
+    std::vector<Item> items;
+    const Net& net = b.nets[ni];
+    for (std::size_t k = 0; k < net.pads.size(); ++k)
+        for (const auto& cs : b.pads[net.pads[k]].copper) items.push_back({cs.layer, cs.shape, static_cast<int>(k)});
+    for (const auto& w : r.nets[ni].wires)
+        for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) items.push_back({w.layer, Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2), -1});
+    for (const auto& v : r.nets[ni].vias) items.push_back({-1, Shape::circle(v.pos, b.vias[v.padstack].diameter / 2), -1});
+    std::vector<int> up(items.size());
+    for (std::size_t i = 0; i < up.size(); ++i) up[i] = static_cast<int>(i);
+    std::function<int(int)> find = [&](int i) { return up[i] == i ? i : up[i] = find(up[i]); };
+    for (std::size_t i = 0; i < items.size(); ++i)
+        for (std::size_t j = i + 1; j < items.size(); ++j) {
+            const auto &a = items[i], &c = items[j];
+            if (a.layer >= 0 && c.layer >= 0 && a.layer != c.layer) continue;
+            if (dist_shape_shape(a.shape, c.shape) <= 1e-6) up[find(static_cast<int>(i))] = find(static_cast<int>(j));
+        }
+    int root = -1;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (items[i].pad < 0) continue;
+        const int f = find(static_cast<int>(i));
+        if (root < 0) root = f;
+        // Every copper shape of every pad, so a multi-shape pad counts once it is all joined.
+        if (f != root) return false;
+    }
+    return true;
+}
+}  // namespace
+
+TEST_CASE("router: escape copper joins what the router reports complete", "[router][escape]") {
+    RouterOptions on = opts();
+    on.escape_planner = true;
+    SECTION("off-grid pins on a coarse grid: only cells on the stub are its terminals") {
+        BoardSpec s = quad_part(15000, 15000);
+        s.width = 100;
+        s.clearance = 50;
+        Board b = read_dsn(make_dsn(s));
+        on.grid_um = 500;
+        RouteResult r = route_board(b, on);
+        for (const auto& n : r.notes) UNSCOPED_INFO(n);
+        REQUIRE(has_note(r, "escapes used"));
+        CHECK(verify_routes(b, r, on).empty());
+        int complete = 0;
+        for (std::size_t ni = 0; ni < b.nets.size(); ++ni) {
+            if (!r.nets[ni].complete()) continue;
+            ++complete;
+            INFO(b.nets[ni].name);
+            CHECK(copper_connected(b, r, static_cast<int>(ni)));
+        }
+        CHECK(complete > 0);
+    }
+    SECTION("a path between two other pads that runs through the escape keeps it") {
+        // N1 joins U1-1 to two bottom-layer pads either side of where its escape via lands,
+        // and is rooted at them: the path between them crosses the via, which is all U1-1
+        // needs, so no path ends on the escape.
+        on.grid_um = 250;
+        Board pb = read_dsn(make_dsn(quad_part(15000, 15000)));
+        RouteResult pr = route_board(pb, on);
+        const int pn1 = pb.net_index("N1");
+        REQUIRE(pr.nets[pn1].vias.size() == 1);
+        const Vec2 v = pr.nets[pn1].vias[0].pos;
+        BoardSpec s = quad_part(15000, 15000);
+        s.extra_library += "    (image BOT1 (pin Rect[B]Pad_400_um 1 0 0))\n"
+                           "    (padstack Rect[B]Pad_400_um (shape (rect B.Cu -200 -200 200 200)) (attach off))\n";
+        for (auto it = s.comps.begin(); it != s.comps.end(); ++it)
+            if (it->ref == "T1") {
+                s.comps.erase(it);
+                break;
+            }
+        s.comps.push_back({"BOT1", "TA", v.x - 600, v.y});
+        s.comps.push_back({"BOT1", "TB", v.x + 600, v.y});
+        for (auto& n : s.nets)
+            if (n.name == "N1") n.pins = {"TA-1", "TB-1", "U1-1"};
+        Board b = read_dsn(make_dsn(s));
+        RouteResult r = route_board(b, on);
+        CHECK(verify_routes(b, r, on).empty());
+        const int n1 = b.net_index("N1");
+        REQUIRE(r.nets[n1].complete());
+        CHECK(copper_connected(b, r, n1));
+    }
+    SECTION("two pins on one net: their escape vias don't overlap") {
+        // U1-1 and U1-2 on one net, so the planner's same-net shortcut applies to their vias;
+        // with no hole-to-hole spacing, only their copper keeps them apart.
+        BoardSpec s = quad_part(15000, 15000);
+        for (auto& n : s.nets)
+            if (n.name == "N1") n.pins = {"U1-1", "T1-1", "U1-2", "T2-1"};
+        s.nets.erase(std::remove_if(s.nets.begin(), s.nets.end(), [](const auto& n) { return n.name == "N2"; }), s.nets.end());
+        on.grid_um = 200;
+        on.hole_to_hole_um = 0;
+        Board b = read_dsn(make_dsn(s));
+        RouteResult r = route_board(b, on);
+        CHECK_FALSE(has_note(r, "overlapping vias"));
+        CHECK(r.nets[b.net_index("N1")].complete());
+        const auto& vias = r.nets[b.net_index("N1")].vias;
+        for (std::size_t i = 0; i < vias.size(); ++i)
+            for (std::size_t j = i + 1; j < vias.size(); ++j) CHECK(norm(vias[i].pos - vias[j].pos) >= 600 - 1e-6);
+        CHECK(verify_routes(b, r, on).empty());
+    }
 }
 
 TEST_CASE("router: a narrow escape stub stays inside the neck-down zone", "[router][escape]") {

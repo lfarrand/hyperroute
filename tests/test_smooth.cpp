@@ -116,6 +116,37 @@ TEST_CASE("pull-tight: keeps touching a same-net pad it passed over", "[smooth]"
     CHECK(verify_routes(f.b, f.r, opts()).empty());
 }
 
+TEST_CASE("pull-tight: keeps touching same-net fixed copper it passed over", "[smooth]") {
+    // The run detours over a via, or a track, of its own net that isn't a pad (say a reserved
+    // escape): a path may have reached its pad through it, so straightening must keep contact.
+    const RoutedWire w0 = wire({{2000, 5000}, {4000, 5000}, {5000, 6000}, {6000, 6000}, {7000, 5000}, {12000, 5000}});
+    SECTION("a fixed via") {
+        Fixture f(spec());
+        REQUIRE(!f.b.vias.empty());
+        f.b.fixed_vias.push_back({f.n, 0, {6000, 6000}});
+        f.r.nets[f.n].wires.push_back(w0);
+        detail::pull_tight(f.b, f.r, detail::with_margin(opts()));
+        CHECK(dist_to(f.r.nets[f.n].wires[0], {6000, 6000}) <= f.b.vias[0].diameter / 2 + 125);
+    }
+    SECTION("a fixed track") {
+        Fixture f(spec());
+        f.b.fixed_wires.push_back({f.n, 0, 250, {{6000, 6000}, {6000, 8000}}});
+        f.r.nets[f.n].wires.push_back(w0);
+        detail::pull_tight(f.b, f.r, detail::with_margin(opts()));
+        CHECK(dist_to(f.r.nets[f.n].wires[0], {6000, 6000}) <= 125 + 125);
+    }
+    SECTION("another net's fixed copper elsewhere doesn't hold it") {
+        BoardSpec s = spec();
+        s.comps.push_back({"TP1", "X", 6000, 9000});
+        s.nets.push_back({"OTHER", {"X-1"}});
+        Fixture f(s);
+        f.b.fixed_wires.push_back({net_index(f.b, "OTHER"), 0, 250, {{6000, 9000}, {6000, 8500}}});
+        f.r.nets[f.n].wires.push_back(w0);
+        CHECK(detail::pull_tight(f.b, f.r, detail::with_margin(opts())) == 1);
+        CHECK(f.r.nets[f.n].wires[0].pts.size() == 2);
+    }
+}
+
 TEST_CASE("pull-tight: a dogleg replaces a non-octilinear staircase", "[smooth]") {
     // From P to a point up and to the right, through many small steps.
     BoardSpec s;

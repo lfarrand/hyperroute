@@ -180,6 +180,20 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
         return ok;
     };
 
+    // Each net's fixed copper (existing tracks and vias, and the escape planner's reserved
+    // escapes): like its pads, a run that touched it must still touch it, since a path may
+    // have reached its pad through it.
+    std::vector<std::vector<LayerShape>> own_fixed(r.nets.size());
+    for (const auto& fw : b.fixed_wires)
+        if (fw.net >= 0 && fw.net < static_cast<int>(own_fixed.size()))
+            for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k)
+                own_fixed[fw.net].push_back({fw.layer, Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width / 2)});
+    for (const auto& fv : b.fixed_vias) {
+        if (fv.net < 0 || fv.net >= static_cast<int>(own_fixed.size())) continue;
+        const bool known = fv.padstack >= 0 && fv.padstack < static_cast<int>(b.vias.size());
+        own_fixed[fv.net].push_back({-1, Shape::circle(fv.pos, known ? b.vias[fv.padstack].diameter / 2 : 0)});
+    }
+
     int improved = 0;
     for (std::size_t ni = 0; ni < r.nets.size(); ++ni) {
         NetRoute& nr = r.nets[ni];
@@ -191,6 +205,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
         if (net < static_cast<int>(b.nets.size()))
             for (int pi : b.nets[net].pads)
                 for (const auto& cs : b.pads[pi].copper) pads.push_back(&cs);
+        for (const auto& fs : own_fixed[ni]) pads.push_back(&fs);
 
         for (std::size_t wi = 0; wi < nr.wires.size(); ++wi) {
             RoutedWire& w = nr.wires[wi];
@@ -249,7 +264,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
                                 ok = false;
                                 break;
                             }
-                        // Keep contact with every same-net pad the old run touched.
+                        // Keep contact with every same-net pad or fixed copper the old run touched.
                         for (std::size_t p = 0; ok && p < pads.size(); ++p) {
                             const LayerShape* cs = pads[p];
                             if (cs->layer != -1 && cs->layer != w.layer) continue;
