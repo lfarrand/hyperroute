@@ -65,7 +65,8 @@ The baselines live in `BASELINES` in `tools/ci_regression.py`, and the planner b
 `PLANNER_BASELINES` (`--baselines escape-planner`). Routing is deterministic, so a
 change that moves a board moves it exactly: when that's intended, update its line in the same
 PR (each run prints the numbers to paste). Checked when the gate went in: four deliberately
-broken builds each turned it red on their own measure.
+broken builds each turned it red on their own measure; the planner board was checked the same way
+when it joined.
 
 | broken build | what the gate said |
 |---|---|
@@ -73,6 +74,7 @@ broken builds each turned it red on their own measure.
 | session tracks written 30% wider | 3 to 138 new DRC violations on every board |
 | weaker A* heuristic (`astar_weight` 0.9) | ecc83 +63%, complex_hierarchy +34%, pic_programmer +18% expansions |
 | via cost jittered at random | sessions, connections and expansions differ between runs and thread counts on 4 of 5 boards |
+| `--escape-planner` ignored (plan item 2) | coldfire with the planner: routed 525, floor is 539; KiCad counts 516, floor is 530; expansions 24% over |
 
 ## Plan item 1: dense negotiation (2026-11-18)
 

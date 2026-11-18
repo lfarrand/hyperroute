@@ -21,7 +21,8 @@ OPTION = re.compile(r"(?<![\w/.-])(--?[a-z][a-z0-9]*(?:-[a-z0-9]+)*)")
 
 
 def parsed_options(cli_source):
-    """Options run_cli compares an argument with: `a == "--name"` and `a.rfind("--name", 0)`."""
+    """Options run_cli compares an argument with (`a == "--name"`). An option parsed any other way
+    would be missed here, so keep that form."""
     found = set(re.findall(r'\ba\s*==\s*"(--?[a-z][a-z0-9-]*)"', cli_source))
     return found
 
