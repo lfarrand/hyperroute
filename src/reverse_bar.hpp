@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 // Internal: the pure parts of the reverse-conflict re-search (see GridRouter's
-// bar_reverse_conflicts and the second chance in router.cpp). A penalised search can find a
+// bar_reverse_conflicts and the second chance in router_endgame.cpp). A penalised search can find a
 // path whose own vertices are clean but which lies inside a wider net's padded conflict disk:
 // that net's disk reaches further than this net's own. Its cells near the wider net's
 // conflicting vertices are barred and the search is run again, a bounded number of times.

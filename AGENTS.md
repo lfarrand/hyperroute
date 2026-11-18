@@ -12,7 +12,7 @@ in the same pull request.
 1. This file.
 2. [docs/PLAN.md](docs/PLAN.md): the items, their status, and the decisions waiting for Lee.
 3. [README.md](README.md): build, command-line options, repository layout.
-4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the router works. Read it before touching `src/router.cpp`.
+4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the router works. Read it before touching the router (`src/router*.cpp`).
 5. [docs/BENCHMARKS.md](docs/BENCHMARKS.md): the latest results and the regression gate.
 6. [docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md): every benchmarked version (generated; do not edit by hand).
    [docs/PERFORMANCE.md](docs/PERFORMANCE.md): where the router's time goes, per phase. Read it before a speed item.

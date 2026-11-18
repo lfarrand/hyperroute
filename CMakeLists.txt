@@ -21,6 +21,13 @@ add_library(kr_core STATIC
   src/dsn_reader.cpp
   src/obstacles.cpp
   src/router.cpp
+  src/router_grid.cpp
+  src/router_search.cpp
+  src/router_negotiate.cpp
+  src/router_endgame.cpp
+  src/router_repair.cpp
+  src/router_escape.cpp
+  src/router_cleanup.cpp
   src/verify.cpp
   src/smooth.cpp
   src/ses_writer.cpp

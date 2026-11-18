@@ -33,8 +33,8 @@ at a 600 s limit, so its total flatters it; coldfire shows the direction.)
    every single knob. The open branch gains one connection on interf_u for 9% more expansions. The
    six left need several nets moved at once, which is new algorithm work (item 14).
 3. **Incremental routing is the shortest way to re-routes in seconds.** Existing tracks are
-   obstacles only (`fixed_wires` in `src/obstacles.cpp`; `src/router.cpp` uses them only for
-   escapes). The router does not know that pads joined by existing copper are connected, so it
+   obstacles only (`fixed_wires` in `src/obstacles.cpp`; the router uses them only for escapes, in
+   `src/router_escape.cpp` since item 4). The router does not know that pads joined by existing copper are connected, so it
    routes every connection again.
 4. **The benchmark set does not look like Lee's boards.** The demos are logic boards. Lee's are
    high-voltage and high-current: wide classes, clearances in millimetres, pours. The one
@@ -124,7 +124,7 @@ answer or an action from him).
 | 1 | Land the dense-negotiation branch | VM | router, CLI, gate baselines | | done 2026-11-18 |
 | 2 | Checks that nothing performs today | CI | CI, tests, tools, version | | done 2026-11-18 |
 | 3 | Per-phase profile, round-trip timing, thread sweep | VM, PC | router report, bench tools | 1 | done 2026-11-18 |
-| 4 | Split `router.cpp` (pure move) | CI | router | 3 | open |
+| 4 | Split `router.cpp` (pure move) | CI | router | 3 | done 2026-11-18 |
 | 5 | Lee's boards as the second corpus | VM, Lee | bench tools, corpus | Lee | blocked |
 | 6 | Incremental routing in the engine | VM | router, reader, writer, CLI | 4 | open |
 | 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | open |
@@ -315,7 +315,7 @@ item 7's GUI check.
 
 ### 4. Split `router.cpp`
 
-**Status:** open
+**Status:** done 2026-11-18
 
 **Why.** One class of 3,356 lines in one file. Items 6 to 16 all change it. Splitting first keeps
 their diffs reviewable and lets two sessions work without colliding.
@@ -330,6 +330,25 @@ their diffs reviewable and lets two sessions work without colliding.
 
 **Done when.** Sessions byte-identical and expansions equal on all 8 demos before and after; item
 2's golden test unchanged; coverage not lower.
+
+**Result (2026-11-18).** `GridRouter` is defined once in `src/router_internal.hpp`, with the
+threading rules at its top (what a worker may write, what is frozen while a batch runs, and the
+atomic exceptions). Its member functions are split over `router.cpp` (the run, its phases, the
+profile, export and `--explain-unrouted`), `router_grid`, `router_search`, `router_negotiate`,
+`router_endgame`, `router_repair`, `router_escape` and `router_cleanup`. Bodies moved verbatim;
+helpers of a few lines stay in the class. Two decisions:
+- The endgame was inline in `negotiate()`. Its conflict-settling loop and the second-chance lambda
+  became the members `settle_conflicts` and `second_chance`, with their counters in an
+  `EndgameTally`, so that `router_endgame.cpp` exists. That is the only change that is not a move.
+- The A* helpers that `search_window` calls (`edge_blocker`, `exact_ok`, `via_check`, the
+  occupancy tests) sit in `router_search.cpp` with it, so they can still be inlined there.
+
+Checked: on all 8 demos the sessions are byte-identical to `main` (`d51f4a7`), with the same
+expansions, searches, per-phase work and counters, and 0 new DRC violations (record 0010). The
+golden test and all 133 `ctest` cases pass; `tools/ci_regression.py` and `tools/determinism.py`
+pass on the CI gate's boards, rules boards included. Time is unchanged within noise: an
+interleaved A/B, four runs each, gave interf_u a median of 41.5 s against 42.4 s and pic_programmer
+5.76 s against 5.83 s. Line coverage of `src` and `include`: see the pull request.
 
 ### 5. Lee's boards as the second corpus
 

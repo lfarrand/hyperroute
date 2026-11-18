@@ -90,6 +90,10 @@ plan is right: speed and incremental routing now come before the remaining compl
   sessions must hash the same on Linux, Windows and macOS (they do), the plugin's live flow and a
   Python coverage floor run in the KiCad job, coldfire with the escape planner is gated weekly, and
   MSVC warnings are errors. Each check was seen to fail on a deliberately broken build.
+- **Item 4, `router.cpp` split (2026-11-18).** The 3,700-line router is one class declared in
+  `src/router_internal.hpp`, with its threading rules, and defined over eight files by stage: the
+  run and diagnostics, grid, search, negotiation, endgame, repair, escape planner and clean-up.
+  Sessions and work counts are byte-identical on all 8 demos, and the time is unchanged.
 
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and

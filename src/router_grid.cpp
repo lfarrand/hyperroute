@@ -1,0 +1,495 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+// Grid choice, static stamping, via classes and terminals.
+// Part of GridRouter: see router_internal.hpp.
+#include "router_internal.hpp"
+
+namespace kr::grid_router {
+
+std::vector<Offset> disk_offsets(double r, double g) {
+    std::vector<Offset> out;
+    if (r <= 0) {
+        out.push_back({0, 0});
+        return out;
+    }
+    int rc = static_cast<int>(std::ceil(r / g));
+    for (int dy = -rc; dy <= rc; ++dy)
+        for (int dx = -rc; dx <= rc; ++dx)
+            if (len2(dx * g, dy * g) <= r + 1e-9) out.push_back({dx, dy});
+    return out;
+}
+
+int disk_reach(const std::vector<Offset>& disk) {
+    int r = 0;
+    for (const auto& o : disk) r = std::max({r, std::abs(o.dx), std::abs(o.dy)});
+    return r;
+}
+
+void GridRouter::plan_nets() {
+    nl_ = static_cast<int>(b_.layers.size());
+    plans_.assign(b_.nets.size(), {});
+    states_.assign(b_.nets.size(), {});
+    w_def_ = 1e300;
+    c_def_ = 1e300;
+    for (std::size_t i = 0; i < b_.nets.size(); ++i) {
+        const Net& n = b_.nets[i];
+        NetPlan& p = plans_[i];
+        p.routable = n.pads.size() >= 2;
+        if (std::find(opt_.skip_nets.begin(), opt_.skip_nets.end(), n.name) != opt_.skip_nets.end()) {
+            if (p.routable) ++skipped_;
+            p.routable = false;
+            // Fan-out doesn't need two pads: one pad off the pour layer still needs a via.
+            if (!n.pads.empty()) plan_fanout(static_cast<int>(i), p);
+        }
+        p.w = n.width > 0 ? n.width : b_.default_width;
+        // Routed-to-routed clearance; static obstacles add sx_ back (see routed_margin_um).
+        p.c = detail::routed_clearance(b_, static_cast<int>(i), opt_);
+        p.via = n.via;
+        Box bb;
+        for (int pi : n.pads) bb.add(b_.pads[pi].pos);
+        p.hpwl = bb.empty() ? 0 : (bb.x1 - bb.x0) + (bb.y1 - bb.y0);
+        if (p.routable) {
+            w_def_ = std::min(w_def_, p.w);
+            c_def_ = std::min(c_def_, p.c);
+        }
+    }
+    if (w_def_ > 1e299) w_def_ = b_.default_width;
+    if (c_def_ > 1e299) c_def_ = std::max(b_.default_clearance, opt_.min_clearance_um);
+}
+
+void GridRouter::plan_fanout(int net, NetPlan& p) const {
+    const Net& n = b_.nets[net];
+    if (opt_.plane_fanout_um <= 0 || n.via < 0) return;
+    std::vector<int> plane_layers;
+    for (const auto& pl : b_.planes)
+        if (pl.net == net) plane_layers.push_back(pl.layer);
+    if (plane_layers.empty()) return;
+    p.fanout_pad.assign(n.pads.size(), 0);
+    for (std::size_t k = 0; k < n.pads.size(); ++k) {
+        bool on_plane = false;
+        for (const auto& cs : b_.pads[n.pads[k]].copper)
+            if (cs.layer == -1 || std::find(plane_layers.begin(), plane_layers.end(), cs.layer) != plane_layers.end())
+                on_plane = true;
+        if (!on_plane && !b_.pads[n.pads[k]].copper.empty()) {
+            p.fanout_pad[k] = 1;
+            ++p.fanout_count;
+        }
+    }
+    if (p.fanout_count > 0) p.fanout = p.routable = true;
+}
+
+void GridRouter::choose_grid(RouteResult& res) {
+    if (nl_ == 0) {
+        note(res, "board has no copper layers");
+        return;
+    }
+    Box area = b_.outline_bbox();
+    if (area.empty())
+        for (const auto& p : b_.pads)
+            for (const auto& c : p.copper) area.add(c.shape.bbox());
+    if (area.empty()) {
+        note(res, "nothing to route: no outline and no pads");
+        nx_ = 0;
+        return;
+    }
+    double g = opt_.grid_um;
+    if (g <= 0) {
+        g = (w_def_ + c_def_ + sx_) / 4.0;  // as with a uniform margin: same grid
+        // Small pads need cell centres inside them for terminals.
+        for (std::size_t i = 0; i < b_.nets.size(); ++i) {
+            if (!plans_[i].routable) continue;
+            for (int pi : b_.nets[i].pads)
+                for (const auto& c : b_.pads[pi].copper) {
+                    Box bb = c.shape.bbox();
+                    double minor = std::min(bb.x1 - bb.x0, bb.y1 - bb.y0);
+                    if (minor > 0) g = std::min(g, minor / 2.0);
+                }
+        }
+        g = std::max(g, 10.0);
+    }
+    auto cells_for = [&](double gg) {
+        double nx = std::ceil((area.x1 - area.x0) / gg) + 5, ny = std::ceil((area.y1 - area.y0) / gg) + 5;
+        return nx * ny * nl_;
+    };
+    if (cells_for(g) > opt_.max_cells) {
+        double ng = g * std::sqrt(cells_for(g) / opt_.max_cells) * 1.01;
+        while (cells_for(ng) > opt_.max_cells) ng *= 1.02;  // the +5 border makes the estimate optimistic
+        std::ostringstream ss;
+        ss << "grid coarsened from " << g << " um to " << ng << " um to stay under " << opt_.max_cells << " cells";
+        note(res, ss.str());
+        g = ng;
+    }
+    Vec2 off{0, 0};
+    if (opt_.grid_um <= 0) {
+        // Alignment only ever shrinks the pitch; keep it only if it still fits the budget.
+        Vec2 aligned_off;
+        double ga = choose_aligned_pitch(g, aligned_off);
+        if (cells_for(ga) <= opt_.max_cells) {
+            g = ga;
+            off = aligned_off;
+        } else {
+            off = best_offset(g);
+        }
+    } else {
+        off = best_offset(g);
+    }
+    g_ = g;
+    m_ = g_ * kSqrt2 / 2.0;
+    // Align the grid with the dominant pad positions so channels between pins land on grid lines.
+    origin_ = {off.x + std::floor((area.x0 - 2 * g_ - off.x) / g_) * g_,
+               off.y + std::floor((area.y0 - 2 * g_ - off.y) / g_) * g_};
+    nx_ = static_cast<int>(std::ceil((area.x1 - area.x0) / g_)) + 5;
+    ny_ = static_cast<int>(std::ceil((area.y1 - area.y0) / g_)) + 5;
+    res.grid_um = g_;
+    res.grid_nx = nx_;
+    res.grid_ny = ny_;
+    double max_dv = 0;
+    for (const auto& v : b_.vias) max_dv = std::max(max_dv, v.diameter);
+    via_cost_ = opt_.via_cost > 0 ? opt_.via_cost : std::max(4.0, 2.0 * (max_dv + c_def_ + sx_) / g_);
+    for (auto& p : plans_) {
+        if (!p.routable) continue;
+        // Track stamps use the exact radius: the closest approach of two segments is
+        // always from an endpoint of one to the other, and conflicts are checked both ways.
+        p.stamp_r = p.w / 2 + p.c + w_def_ / 2;
+        double e = (p.w - w_def_) / 2 + (p.c - c_def_);
+        p.exact_edges = e <= 1e-9;
+        p.track_disk = e > 1e-9 ? disk_offsets(e + 2 * m_, g_) : disk_offsets(0, g_);
+        double e_neck = p.c - c_def_;
+        p.stamp_r_neck = w_def_ / 2 + p.c + w_def_ / 2;
+        p.neck_exact_edges = e_neck <= 1e-9;
+        p.neck_disk = e_neck > 1e-9 ? disk_offsets(e_neck + 2 * m_, g_) : disk_offsets(0, g_);
+        if (p.via >= 0) {
+            double dv = b_.vias[p.via].diameter, dr = b_.vias[p.via].drill;
+            // How far this via's copper/hole must stay from foreign copper centre-lines.
+            double reach = std::max(dv / 2 + p.c, dr > 0 ? dr / 2 + opt_.hole_clearance_um : 0.0);
+            p.via_stamp_r = reach + w_def_ / 2;
+            double rho = reach - c_def_ - w_def_ / 2;
+            p.via_disk = rho > 1e-9 ? disk_offsets(rho + 2 * m_, g_) : disk_offsets(0, g_);
+            p.via_padded = rho > 1e-9;
+            p.via_spacing = std::max(dv, dr > 0 ? dr + opt_.hole_to_hole_um : 0.0);
+        }
+    }
+}
+
+Vec2 GridRouter::best_offset(double g, int* score) const {
+    const int bins = 64;
+    std::vector<int> hx(bins, 0), hy(bins, 0);
+    for (std::size_t i = 0; i < b_.nets.size(); ++i) {
+        if (!plans_[i].routable) continue;
+        for (int pi : b_.nets[i].pads) {
+            Vec2 p = b_.pads[pi].pos;
+            double fx = std::fmod(p.x, g), fy = std::fmod(p.y, g);
+            if (fx < 0) fx += g;
+            if (fy < 0) fy += g;
+            hx[static_cast<int>(fx / g * bins + 0.5) % bins]++;
+            hy[static_cast<int>(fy / g * bins + 0.5) % bins]++;
+        }
+    }
+    int bx = static_cast<int>(std::max_element(hx.begin(), hx.end()) - hx.begin());
+    int by = static_cast<int>(std::max_element(hy.begin(), hy.end()) - hy.begin());
+    if (score) *score = hx[bx] + hy[by];
+    return {bx * g / bins, by * g / bins};
+}
+
+double GridRouter::choose_aligned_pitch(double target, Vec2& off) const {
+    double best_g = target;
+    int best_score = -1;
+    best_offset(target, &best_score);
+    off = best_offset(target);
+    for (double base : {1270.0, 1000.0}) {
+        int n = static_cast<int>(std::ceil(base / target - 1e-9));
+        for (int k = 0; k < 2; ++k, ++n) {
+            double g = base / n;
+            if (g > target + 1e-9 || g < 10) continue;
+            int sc = 0;
+            Vec2 o = best_offset(g, &sc);
+            // prefer alignment; break ties with the coarser (faster) grid
+            if (sc > best_score || (sc == best_score && g > best_g)) {
+                best_score = sc;
+                best_g = g;
+                off = o;
+            }
+        }
+    }
+    return best_g;
+}
+
+void GridRouter::mark(std::size_t i, int net) {
+    int32_t cur = static_[i];
+    if (cur == kBlocked) return;
+    if (net < 0) {
+        static_[i] = kBlocked;
+        return;
+    }
+    if (cur == kFree)
+        static_[i] = net;
+    else if (cur != net)
+        static_[i] = kBlocked;
+}
+
+void GridRouter::stamp_static_shape(const Shape& s, int layer, double r, int net) {
+    const double band = wide_band(r);
+    Box bb = s.bbox().inflated(band);
+    int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
+    int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x) {
+            double d = dist_point_shape(center(x, y), s);
+            if (d >= band) continue;
+            for (int l = (layer < 0 ? 0 : layer); l < (layer < 0 ? nl_ : layer + 1); ++l) {
+                std::size_t i = idx(l, x, y);
+                if (!near_wide_.empty()) near_wide_[i] = 1;
+                if (d >= r + m_) continue;
+                near_[i] = 1;
+                if (d < r) mark(i, net);
+            }
+        }
+}
+
+void GridRouter::stamp_wire_block(const Shape& s, int layer, double r) {
+    const double band = wide_band(r);
+    Box bb = s.bbox().inflated(band);
+    int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
+    int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x) {
+            double d = dist_point_shape(center(x, y), s);
+            if (d >= band) continue;
+            for (int l = (layer < 0 ? 0 : layer); l < (layer < 0 ? nl_ : layer + 1); ++l) {
+                std::size_t i = idx(l, x, y);
+                if (!near_wide_.empty()) near_wide_[i] = 1;
+                if (d >= r + m_) continue;
+                near_[i] = 1;
+                if (d < r) wire_block_[i] = 1;
+            }
+        }
+}
+
+void GridRouter::build_static() {
+    std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
+    static_.assign(layer_cells * nl_, kFree);
+    near_.assign(layer_cells * nl_, 0);
+    e_max_ = 0;
+    for (const auto& p : plans_)
+        if (p.routable) {
+            e_max_ = std::max(e_max_, (p.w - w_def_) / 2 + (p.c - c_def_));
+            if (p.has_neck) e_max_ = std::max(e_max_, p.c - c_def_);
+        }
+    if (e_max_ > 1e-9) near_wide_.assign(layer_cells * nl_, 0);
+    else near_wide_.clear();
+    wire_block_.assign(layer_cells * nl_, 0);
+    edge_slot_.assign(layer_cells * nl_, -1);
+    edge_val_.reset();
+    no_via_.assign(layer_cells, 0);
+    items_ = detail::build_static_items(b_, opt_);
+    max_item_clearance_ = c_def_ + sx_;
+    for (const auto& it : items_) max_item_clearance_ = std::max(max_item_clearance_, it.clearance);
+    std::vector<Box> boxes;
+    boxes.reserve(items_.size());
+    for (const auto& it : items_) boxes.push_back(it.shape.bbox());
+    index_.build(boxes, 2000);
+
+    // Board outline: cells outside are blocked (scanline, even-odd).
+    if (!b_.boundaries.empty()) {
+        std::vector<double> xs;
+        for (int y = 0; y < ny_; ++y) {
+            double cyv = origin_.y + y * g_;
+            xs.clear();
+            for (const auto& poly : b_.boundaries)
+                for (std::size_t i = 0; i < poly.size(); ++i) {
+                    Vec2 a = poly[i], c = poly[(i + 1) % poly.size()];
+                    if ((a.y > cyv) != (c.y > cyv)) xs.push_back(a.x + (cyv - a.y) * (c.x - a.x) / (c.y - a.y));
+                }
+            std::sort(xs.begin(), xs.end());
+            int x = 0;
+            bool inside = false;
+            std::size_t k = 0;
+            for (; x < nx_; ++x) {
+                double cxv = origin_.x + x * g_;
+                while (k < xs.size() && xs[k] <= cxv) {
+                    inside = !inside;
+                    ++k;
+                }
+                if (!inside)
+                    for (int l = 0; l < nl_; ++l) static_[idx(l, x, y)] = kBlocked;
+            }
+        }
+    }
+    double max_dv = 0;
+    for (const auto& v : b_.vias) max_dv = std::max(max_dv, v.diameter);
+    for (const auto& it : items_) {
+        double r = 0;
+        switch (it.kind) {
+            case StaticItem::Kind::Edge:
+                r = opt_.edge_clearance_um + w_def_ / 2;
+                stamp_static_shape(it.shape, -1, r, -1);
+                break;
+            case StaticItem::Kind::ViaKeepout:
+                stamp_no_via(it.shape, max_dv / 2 + c_def_ + sx_ + m_);
+                break;
+            case StaticItem::Kind::Keepout:
+                r = c_def_ + sx_ + w_def_ / 2;
+                stamp_static_shape(it.shape, it.layer, r, -1);
+                stamp_no_via(it.shape, max_dv / 2 + c_def_ + sx_ + m_);
+                break;
+            case StaticItem::Kind::WireKeepout:
+                stamp_wire_block(it.shape, it.layer, c_def_ + sx_ + w_def_ / 2);
+                break;
+            case StaticItem::Kind::Pad:
+            case StaticItem::Kind::FixedCopper:
+                r = std::max(it.clearance, c_def_ + sx_) + w_def_ / 2;
+                stamp_static_shape(it.shape, it.layer, r, it.net);
+                // Never drill a via through a multi-layer pad or existing via.
+                if (it.multilayer) stamp_no_via(it.shape, max_dv / 2 + m_);
+                break;
+        }
+    }
+}
+
+void GridRouter::compute_reach() {
+    double stamp = 0;
+    int disk = 0;
+    for (const auto& p : plans_) {
+        if (!p.routable) continue;
+        stamp = std::max({stamp, p.stamp_r, p.via_stamp_r, p.stamp_r_neck});
+        for (const auto* d : {&p.track_disk, &p.via_disk, &p.neck_disk})
+            for (const auto& o : *d) disk = std::max({disk, std::abs(o.dx), std::abs(o.dy)});
+    }
+    reach_cells_ = static_cast<int>(std::ceil((stamp + 3 * m_) / g_)) + disk + 2;
+}
+
+void GridRouter::allocate_edge_cache() {
+    int32_t slots = 0;
+    for (std::size_t i = 0; i < near_.size(); ++i)
+        if (near_[i]) edge_slot_[i] = slots++;
+    edge_val_ = std::make_unique<std::atomic<int32_t>[]>(static_cast<std::size_t>(slots) * 8);
+    for (std::size_t k = 0; k < static_cast<std::size_t>(slots) * 8; ++k) edge_val_[k].store(kUnknown, std::memory_order_relaxed);
+}
+
+void GridRouter::stamp_no_via(const Shape& s, double r) {
+    Box bb = s.bbox().inflated(r);
+    int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
+    int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x)
+            if (dist_point_shape(center(x, y), s) < r) no_via_[static_cast<std::size_t>(y) * nx_ + x] = 1;
+}
+
+void GridRouter::build_via_classes() {
+    via_classes_.clear();
+    std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
+    std::vector<uint8_t> free2d(layer_cells, 1);
+    for (int l = 0; l < nl_; ++l)
+        for (std::size_t c = 0; c < layer_cells; ++c)
+            if (static_[l * layer_cells + c] != kFree) free2d[c] = 0;
+    for (auto& p : plans_) {
+        if (!p.routable || p.via < 0) continue;
+        for (std::size_t k = 0; k < via_classes_.size(); ++k)
+            if (via_classes_[k].disk == p.via_disk) p.via_class = static_cast<int>(k);
+        if (p.via_class >= 0) continue;
+        ViaClass vc;
+        vc.disk = p.via_disk;
+        for (const auto& o : vc.disk) {
+            vc.lin.push_back(o.dy * nx_ + o.dx);
+            vc.r = std::max({vc.r, std::abs(o.dx), std::abs(o.dy)});
+        }
+        vc.free.assign(layer_cells, 0);
+        for (int y = vc.r; y < ny_ - vc.r; ++y)
+            for (int x = vc.r; x < nx_ - vc.r; ++x) {
+                std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
+                if (no_via_[c]) continue;
+                bool ok = true;
+                for (int o : vc.lin)
+                    if (!free2d[c + o]) {
+                        ok = false;
+                        break;
+                    }
+                vc.free[c] = ok ? 1 : 0;
+            }
+        p.via_class = static_cast<int>(via_classes_.size());
+        via_classes_.push_back(std::move(vc));
+    }
+}
+
+void GridRouter::build_terminals(RouteResult& res) {
+    Ctx& cx = ctx_[0];
+    for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        NetPlan& p = plans_[ni];
+        if (!p.routable) continue;
+        const Net& net = b_.nets[ni];
+        p.terms.assign(net.pads.size(), {});
+        p.neck_pad.assign(net.pads.size(), 0);
+        for (std::size_t k = 0; k < net.pads.size(); ++k) {
+            const Pad& pad = b_.pads[net.pads[k]];
+            std::vector<int>& out = p.terms[k];
+            auto collect = [&](double width) {
+                out.clear();
+                for (int l = 0; l < nl_; ++l) {
+                    Box bb;
+                    for (const auto& c : pad.copper)
+                        if (c.layer == -1 || c.layer == l) bb.add(c.shape.bbox());
+                    if (bb.empty()) continue;
+                    int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
+                    int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
+                    for (int y = y0; y <= y1; ++y)
+                        for (int x = x0; x <= x1; ++x) {
+                            Vec2 c = center(x, y);
+                            bool inside = false;
+                            for (const auto& cs : pad.copper)
+                                if ((cs.layer == -1 || cs.layer == l) && point_in_shape(c, cs.shape)) inside = true;
+                            if (!inside) continue;
+                            if (!exact_ok(cx, static_cast<int>(ni), l, c, c, width)) continue;
+                            out.push_back(static_cast<int>(idx(l, x, y)));
+                        }
+                }
+            };
+            collect(p.w);
+            // Never below the net's own rule floor (RuleFloor): neck-down is only a way in.
+            if (out.empty() && opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9 && net.min_width <= w_def_ + 1e-9) {
+                collect(w_def_);
+                if (!out.empty()) {
+                    p.neck_pad[k] = 1;
+                    p.has_neck = true;
+                }
+            }
+            for (auto& e : escapes_)
+                if (e.net == static_cast<int>(ni) && e.k == static_cast<int>(k)) add_escape_terms(cx, e, p, out);
+            if (out.empty()) {
+                bool outside = !b_.boundaries.empty() && !b_.inside_outline(pad.pos);
+                note(res, "pad " + pad.ref + "-" + pad.pin + " (net " + net.name + ") " +
+                              (outside ? "is outside the board outline; not routed"
+                                       : "has no legal grid terminal; try a finer --grid-um"));
+            }
+        }
+    }
+}
+
+void GridRouter::build_dir_steps() {
+    const float k = static_cast<float>(nl_ > 1 ? opt_.layer_direction_cost : 0.0);
+    dir_step_.assign(static_cast<std::size_t>(nl_), {});
+    for (int l = 0; l < nl_; ++l)
+        for (int d = 0; d < 8; ++d) {
+            float len = (d & 1) ? static_cast<float>(kSqrt2) : 1.0f;
+            bool horizontal = kDy[d] == 0, vertical = kDx[d] == 0;
+            bool against = (l % 2 == 0) ? vertical : horizontal;
+            float pen = (d & 1) ? k / 2 : (against ? k : 0.0f);
+            dir_step_[static_cast<std::size_t>(l)][static_cast<std::size_t>(d)] = len * (1.0f + pen);
+        }
+}
+
+void GridRouter::build_coarse() {
+    cf_ = 0;
+    if (static_cast<std::size_t>(nx_) * ny_ < kCorridorMinCells) return;
+    cf_ = std::max(3, static_cast<int>(std::lround(1000.0 / g_)));
+    cnx_ = (nx_ + cf_ - 1) / cf_;
+    cny_ = (ny_ + cf_ - 1) / cf_;
+    cfree_.assign(static_cast<std::size_t>(nl_) * cnx_ * cny_, 0);
+    for (int l = 0; l < nl_; ++l)
+        for (int y = 0; y < ny_; ++y)
+            for (int x = 0; x < nx_; ++x) {
+                std::size_t i = idx(l, x, y);
+                if (static_[i] == kFree && !wire_block_[i]) ++cfree_[(static_cast<std::size_t>(l) * cny_ + y / cf_) * cnx_ + x / cf_];
+            }
+}
+
+}  // namespace kr::grid_router
