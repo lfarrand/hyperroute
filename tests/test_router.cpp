@@ -1411,6 +1411,13 @@ TEST_CASE("router: the escape planner gives fine-pitch pins a stub and via, kept
     CHECK(has_note(r1, "fine-pitch pins given an escape via"));
     CHECK(has_note(r1, "escapes used"));
     CHECK(r1.connections_routed >= r0.connections_routed);
+    // The planner's two steps are phases of their own in the profile.
+    auto phase_named = [](const RouteResult& r, const std::string& name) {
+        return std::any_of(r.phases.begin(), r.phases.end(), [&](const PhaseProfile& p) { return p.name == name; });
+    };
+    CHECK(phase_named(r1, "escape planning"));
+    CHECK(phase_named(r1, "finish escapes"));
+    CHECK_FALSE(phase_named(r0, "escape planning"));
     CHECK(verify_routes(b, r1, on).empty());
     // A used escape is routed copper of its net: a via a stub joins to the pin's pad.
     int vias = 0;

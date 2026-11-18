@@ -19,6 +19,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | PR #7, other routers re-run | 2026-11-17 | b41ca0c | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 193/200 | 514/534 | 1343/1458 | 2691/2875 | 1267.3 |
 | PR #10 (--escape-planner) | 2026-11-18 | 6285915 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 193/200 | 529/534 | 1362/1458 | 2725/2875 | 2128.0 |
 | Plan item 1 (dense negotiation) | 2026-11-18 | edc8ac2 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 1355.1 |
+| Plan item 3 (profile baseline) | 2026-11-18 | 8770370 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 1281.9 |
 
 ### Router time per board (s)
 
@@ -32,6 +33,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | PR #7, other routers re-run | 0.1 | 1.8 | 6.3 | 3.6 | 10.3 | 31.9 | 299.9 | 913.4 |
 | PR #10 (--escape-planner) | 0.0 | 1.6 | 5.3 | 3.5 | 8.9 | 29.6 | 207.5 | 1871.7 |
 | Plan item 1 (dense negotiation) | 0.1 | 1.3 | 5.9 | 3.6 | 9.7 | 38.2 | 349.8 | 946.5 |
+| Plan item 3 (profile baseline) | 0.1 | 1.3 | 5.2 | 3.3 | 8.7 | 34.3 | 313.1 | 916.0 |
 
 ## Latest comparison with other routers: PR #7, other routers re-run (2026-11-17)
 
@@ -56,6 +58,50 @@ Router time per board (s):
 | krt | 9.4 | 16.1 | 18.4 | 33.2 | 473.4 | 42.5 | 219.0 | 1082.5 |
 
 ## Results by version (newest first)
+
+### Plan item 3 (profile baseline): 2026-11-18, `8770370`
+
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: hyperroute with all threads and no time limit; 1200 s wall-clock cap; pours stripped. Plan item 3: the per-phase profile and round-trip stages; routing is unchanged, so every routed count, via and violation matches record 0008 (expansions too, where the gate measures them). Times are within noise of 0008 (1282 s against 1355 s). First schema 2 record: the phase and stage tables below are the baseline in docs/PERFORMANCE.md. hyperroute only; 0006 stands as the comparison with other routers.
+
+**hyperroute** (change against Plan item 1 (dense negotiation))
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.1 | +0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 1.3 | +0.0 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 5.2 | -0.8 | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 | = | 3.3 | -0.3 | 37 | 1612.0 | 0 |
+| StickHub | 224/226 | 99.1 | = | 8.7 | -1.0 | 65 | 472.2 | 0 |
+| interf_u | 194/200 | 97.0 | = | 34.3 | -3.9 | 67 | 4399.2 | 0 |
+| coldfire | 516/534 | 96.6 | = | 313.1 | -36.7 | 276 | 6900.3 | 0 |
+| video | 1347/1458 | 92.4 | = | 916.0 | -30.6 | 711 | 26855.3 | 0 |
+| **total** | **2698/2875** | 93.8 | | 1281.9 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.1 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 1.3 | 0.1 (0%) | 1.1 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.2 (11%) | 0.0 (0%) | 12% |
+| pic_programmer | 5.2 | 0.2 (0%) | 4.8 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.2 (7%) | 0.0 (0%) | 2% |
+| multichannel | 3.3 | 0.2 (0%) | 2.2 (74%) | 0.0 (0%) | 0.5 (14%) | 0.0 (0%) | 0.4 (12%) | 0.0 (0%) | 13% |
+| StickHub | 8.7 | 0.1 (0%) | 7.4 (87%) | 0.0 (0%) | 0.1 (0%) | 0.6 (6%) | 0.5 (6%) | 0.0 (0%) | 4% |
+| interf_u | 34.3 | 0.1 (0%) | 10.9 (29%) | 2.2 (8%) | 9.9 (27%) | 9.2 (32%) | 2.0 (5%) | 0.0 (0%) | 17% |
+| coldfire | 313.0 | 0.8 (0%) | 140.2 (52%) | 12.8 (5%) | 107.9 (28%) | 11.6 (2%) | 39.7 (13%) | 0.0 (0%) | 5% |
+| video | 915.9 | 1.7 (0%) | 443.5 (53%) | 189.5 (21%) | 207.8 (17%) | 0.0 (0%) | 73.3 (9%) | 0.0 (0%) | 24% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.24 | 0.06 | 0.01 | 0.67 | 94% |
+| complex_hierarchy | 0.58 | 1.33 | 0.05 | 0.68 | 50% |
+| pic_programmer | 0.30 | 5.17 | 0.04 | 0.71 | 17% |
+| multichannel | 0.33 | 3.31 | 0.09 | 0.74 | 26% |
+| StickHub | 0.39 | 8.69 | 0.07 | 0.72 | 12% |
+| interf_u | 0.35 | 34.28 | 0.08 | 0.72 | 3% |
+| coldfire | 0.74 | 313.06 | 0.17 | 1.01 | 1% |
+| video | 2.09 | 915.96 | 0.39 | 1.23 | 0% |
 
 ### Plan item 1 (dense negotiation): 2026-11-18, `edc8ac2`
 
