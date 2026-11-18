@@ -176,7 +176,7 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     CHECK_THAT(report, ContainsSubstring("\"unrouted_details\": []"));
     CHECK_THAT(report, ContainsSubstring("\"expansions\": "));
     CHECK_THAT(report, ContainsSubstring("\"searches\": "));
-    CHECK_THAT(report, !ContainsSubstring("\"expansions\": 0,"));
+    CHECK_THAT(report, !ContainsSubstring("  \"expansions\": 0,"));  // the total (indented); a phase may do none
     CHECK_THAT(report, ContainsSubstring("\"stopped_early\": false"));
     CHECK_THAT(report, ContainsSubstring("\"unrouted_nets\": []"));
     // skipping the only net leaves nothing to route
@@ -353,4 +353,74 @@ TEST_CASE("cli: negotiation tuning options", "[cli]") {
     CHECK_THAT(help, ContainsSubstring("--pres-growth"));
     CHECK_THAT(help, ContainsSubstring("--hist-increment"));
     CHECK_THAT(help, ContainsSubstring("--astar-weight"));
+}
+
+TEST_CASE("cli: the report carries the profile; --profile-searches lists searches", "[cli][profile]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    std::string rep = d.at("p.json");
+    Run r = cli({"--input", dsn, "--output", d.at("p.ses"), "--report", rep, "--edge-clearance-um", "300", "-v",
+                 "--profile-searches", "2"});
+    INFO(r.err);
+    REQUIRE(r.code == kExitOk);
+    const std::string report = read_file(rep);
+    // One object per phase, in run order, each with every field.
+    CHECK_THAT(report, ContainsSubstring("\"phases\": ["));
+    CHECK_THAT(report, ContainsSubstring("{\"phase\": \"setup\", \"seconds\": "));
+    CHECK_THAT(report, ContainsSubstring("{\"phase\": \"negotiate 1\", \"seconds\": "));
+    CHECK_THAT(report, ContainsSubstring("{\"phase\": \"verify\", \"seconds\": "));
+    CHECK(report.find("\"phase\": \"setup\"") < report.find("\"phase\": \"negotiate 1\""));
+    CHECK(report.find("\"phase\": \"negotiate 1\"") < report.find("\"phase\": \"verify\""));
+    for (const char* key : {"\"expansions\": ", "\"searches\": ", "\"coarse_expansions\": ", "\"batches\": ",
+                            "\"batched_nets\": 1", "\"solo_reroutes\": ", "\"parallel_expansions\": "})
+        CHECK_THAT(report, ContainsSubstring(key));
+    CHECK_THAT(report, ContainsSubstring("\"work\": {\"stamps\": "));
+    for (const char* key : {"\"stamp_seconds\": ", "\"conflict_checks\": ", "\"conflict_seconds\": ",
+                            "\"exact_edge_checks\": ", "\"edge_cache_lookups\": ", "\"via_checks\": "})
+        CHECK_THAT(report, ContainsSubstring(key));
+    // The searches: the only net, with every field.
+    CHECK_THAT(report, ContainsSubstring("\"top_searches\": ["));
+    CHECK_THAT(report, ContainsSubstring("{\"net\": \"A\", \"phase\": \"negotiate 1\", \"expansions\": "));
+    for (const char* key : {"\"window_cells\": ", "\"path_cells\": ", "\"found\": true", "\"corridor\": false"})
+        CHECK_THAT(report, ContainsSubstring(key));
+    // stderr: the phase table (-v) and the search list.
+    CHECK_THAT(r.err, ContainsSubstring("profile:\n  setup"));
+    CHECK_THAT(r.err, ContainsSubstring("% in parallel batches"));
+    CHECK_THAT(r.err, ContainsSubstring("outside A*: "));
+    CHECK_THAT(r.err, ContainsSubstring("most expensive searches:\n  "));
+    CHECK_THAT(r.err, ContainsSubstring("expansions: net A (negotiate 1), window "));
+    CHECK_THAT(r.err, ContainsSubstring(", path "));
+
+    // Off by default: the report keeps the (empty) field, stderr has neither listing.
+    Run q = cli({"--input", dsn, "--output", d.at("q.ses"), "--report", rep, "--edge-clearance-um", "300"});
+    REQUIRE(q.code == kExitOk);
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"top_searches\": [],"));
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"phases\": [\n"));
+    CHECK_THAT(q.err, !ContainsSubstring("profile:"));
+    CHECK_THAT(q.err, !ContainsSubstring("most expensive searches"));
+
+    // Bad values are usage errors; the option is in the help.
+    CHECK(cli({"--input", dsn, "--output", d.at("r.ses"), "--profile-searches", "-1"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", d.at("r.ses"), "--profile-searches", "1e9"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", d.at("r.ses"), "--profile-searches"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", d.at("r.ses"), "--profile-searches", "0"}).code == kExitOk);
+    CHECK_THAT(cli({"--help"}).out, ContainsSubstring("--profile-searches N"));
+}
+
+TEST_CASE("cli: the search list says when a search found no path", "[cli][profile]") {
+    // A pad with no route: its searches fail, and the list says so.
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}};
+    s.nets = {{"AB", {"A-1", "B-1"}}};
+    s.layers = 1;
+    s.with_via = false;
+    s.extra_structure = "    (keepout \"\" (polygon signal 0  9500 -100 10500 -100 10500 10100 9500 10100))\n";
+    std::string dsn = d.file("wall.dsn", krtest::make_dsn(s));
+    Run r = cli({"--input", dsn, "--output", d.at("w.ses"), "--edge-clearance-um", "300", "--profile-searches", "3",
+                 "--report", d.at("w.json")});
+    INFO(r.err);
+    CHECK(r.code == kExitPartial);
+    CHECK_THAT(r.err, ContainsSubstring("no path"));
+    CHECK_THAT(read_file(d.at("w.json")), ContainsSubstring("\"path_cells\": 0, \"found\": false"));
 }

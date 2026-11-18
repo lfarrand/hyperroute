@@ -115,6 +115,20 @@ across runs and thread counts. A run cut short by the time limit or a cancel is 
 sequential. Negotiation is order-sensitive, so a batched run can finish differently from a
 sequential one (`--batch-size 1`); on StickHub the sequential run currently routes more.
 
+**Profile.** The router splits its run into phases (setup, escape planning, static build, each
+negotiation pass, endgame, second chance, repair, clean-up, the second chance after clean-up,
+export, smoothing, finishing escapes, verify) and closes one at each boundary, on the routing
+thread between batches. A phase's work is the difference of the summed worker counters at its
+two boundaries, so the phases add up to the run's `expansions` and `searches` by construction
+(tested). Each negotiation pass also counts its batches, the nets in them, the nets rerouted
+alone after failing in their window, and the expansions spent in batches of two or more nets:
+the share of the pass that can run in parallel, the same for any thread count. Outside A*,
+stamping and conflict counting are counted and timed (outermost call only), and exact edge
+checks, cached edge lookups and via checks are counted per worker. `--profile-searches N` keeps
+each worker's N costliest searches in a small heap, ordered by a strict total order so the N
+listed don't depend on which thread ran what. All of it lands in the `--report` JSON
+(`phases`, `work`, `top_searches`); [PERFORMANCE.md](PERFORMANCE.md) has the baseline.
+
 **Negotiation (PathFinder).** Pass 1 routes every net with sharing allowed. Later passes rip up
 and reroute only the nets in conflict, with present-congestion cost growing ×1.7 per pass and
 history cost accumulating where conflicts persist. Negotiation stops after 6 passes without

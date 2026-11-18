@@ -29,6 +29,14 @@ fetches and builds the latest of each before every run, so every comparison is a
 current state of the art.
 `update` builds source routers at their branch tip and takes Freerouting's newest release.
 
+Records are schema 2 since plan item 3: each hyperroute row also keeps the router's per-phase
+profile and the round-trip stages (`export`, `route`, `import`, `drc`, plus the bench-only
+`baseline_drc` and `score`), and the history page shows them as a phase table and a stage table
+under each run. Schema 1 records render as before. `bench.py` prints a stage table after the
+results, and `--threads 1,2,4,8,16` sweeps one board over thread counts (hyperroute only; a
+column per count, then a sweep table of time, speed-up and expansions, which must not change).
+Where the time goes is in [PERFORMANCE.md](PERFORMANCE.md).
+
 Since this version, "routed" is counted by KiCad's connectivity on the routed board, the same
 way for every router. The earlier tables below show the router's own count; KiCad's DRC report
 truncates its unconnected list at about 500, so on video and coldfire the DRC list could not

@@ -15,6 +15,11 @@ bench/history/ (one file per recorded run, every router in it), so the history s
 and diffable. Rows without a router label (runs from before labels existed) are filed under
 hyperroute. Routed connections come from the row's KiCad score, or for old rows from the
 router's own report.
+
+Schema 2 (plan item 3) adds, per hyperroute row, the router's work and its per-phase profile
+(`expansions`, `router_seconds`, `phases`) and the round-trip stages (`stages`); the page
+shows them as a phase table and a stage table. Schema 1 records have neither and render as
+before.
 """
 import argparse
 import datetime
@@ -30,7 +35,19 @@ ROOT = os.path.dirname(HERE)
 HISTORY = os.path.join(ROOT, "bench", "history")
 PAGE = os.path.join(ROOT, "docs", "BENCHMARK_HISTORY.md")
 OURS = "hyperroute"
-SCHEMA = 1
+SCHEMA = 2
+# Phase groups of the profile table: (column, phase name test).
+PHASE_GROUPS = [
+    ("setup", lambda n: n in ("setup", "static build", "escape planning")),
+    ("negotiation", lambda n: n.startswith("negotiate ")),
+    ("endgame", lambda n: n == "endgame"),
+    ("second chance", lambda n: n in ("second chance", "cleanup second chance")),
+    ("repair", lambda n: n == "repair"),
+    ("cleanup", lambda n: n in ("cleanup", "smoothing")),
+]
+PHASE_KEYS = ("expansions", "searches", "coarse_expansions", "batches", "batched_nets", "solo_reroutes",
+              "parallel_expansions")
+STAGE_KEYS = ("export", "route", "import", "drc", "baseline_drc", "score")
 # Short names for the KiCad demo boards, in the order of the tables.
 BOARDS = ["ecc83-pp", "complex_hierarchy", "pic_programmer", "multichannel_mixer-unrouted", "StickHub",
           "interf_u", "kit-dev-coldfire-xilinx_5213", "video"]
@@ -73,6 +90,81 @@ def condense(row):
     for k in ("vias", "tracks", "track_mm"):
         if k in row.get("copper", {}):
             out[k] = row["copper"][k]
+    if rep.get("expansions") is not None:
+        out["expansions"] = rep["expansions"]
+    if rep.get("seconds") is not None:
+        out["router_seconds"] = round(rep["seconds"], 2)
+    if rep.get("phases"):
+        # Zero counts are left out: most phases run no batches.
+        out["phases"] = [dict([("phase", p.get("phase", "?")), ("seconds", round(p.get("seconds", 0.0), 3))] +
+                              [(k, p[k]) for k in PHASE_KEYS if p.get(k)]) for p in rep["phases"]]
+    st = row.get("stages")
+    if st:
+        out["stages"] = {k: round(st[k], 2) for k in STAGE_KEYS if k in st}
+    return out
+
+
+def phase_groups(phases):
+    """{group: {"seconds", "expansions"}} for a condensed phase list, plus "other" for the
+    phases no group takes (export, finish escapes, verify), and the negotiation's parallel
+    share of expansions under "parallel"."""
+    out = {g: {"seconds": 0.0, "expansions": 0} for g, _ in PHASE_GROUPS}
+    out["other"] = {"seconds": 0.0, "expansions": 0}
+    par = 0
+    for p in phases:
+        name = p.get("phase", "")
+        g = next((g for g, test in PHASE_GROUPS if test(name)), "other")
+        out[g]["seconds"] += p.get("seconds", 0.0)
+        out[g]["expansions"] += p.get("expansions", 0)
+        par += p.get("parallel_expansions", 0)
+    neg = out["negotiation"]["expansions"]
+    out["parallel"] = par / neg if neg else None
+    return out
+
+
+def phase_table(rows, boards):
+    """Markdown table of where the router's time and work went, per board (schema 2 rows)."""
+    rows = [r for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards))
+            if r.get("phases")]
+    if not rows:
+        return []
+    cols = [g for g, _ in PHASE_GROUPS] + ["other"]
+    out = ["Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* "
+           "expansions; *parallel* is the share of negotiation's expansions that ran in batches of "
+           "several nets (the same for any thread count).", "",
+           "| board | router (s) | " + " | ".join(cols) + " | parallel |",
+           "|---" * (len(cols) + 3) + "|"]
+    for r in rows:
+        g = phase_groups(r["phases"])
+        total = sum(g[c]["expansions"] for c in cols)
+        cells = []
+        for c in cols:
+            share = f" ({100.0 * g[c]['expansions'] / total:.0f}%)" if total else ""
+            cells.append(f"{g[c]['seconds']:.1f}{share}")
+        par = "" if g["parallel"] is None else f"{100.0 * g['parallel']:.0f}%"
+        secs = r.get("router_seconds")
+        out.append(f"| {SHORT.get(r['board'], r['board'])} | {'' if secs is None else f'{secs:.1f}'} | " +
+                   " | ".join(cells) + f" | {par} |")
+    return out
+
+
+def stage_table(rows, boards):
+    """Markdown table of the round-trip stages per board (schema 2 rows)."""
+    rows = [r for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards))
+            if r.get("stages")]
+    if not rows:
+        return []
+    out = ["Round trip: KiCad's DSN export, the router (process wall time), the session import and "
+           "KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run "
+           "spent in KiCad.", "",
+           "| board | export | route | import | DRC | outside |", "|---|---|---|---|---|---|"]
+    for r in rows:
+        st = r["stages"]
+        keys = ("export", "route", "import", "drc")
+        cells = [f"{st[k]:.2f}" if k in st else "–" for k in keys]
+        total = sum(st.get(k, 0.0) for k in keys)
+        share = f"{100.0 * (total - st.get('route', 0.0)) / total:.0f}%" if total and all(k in st for k in keys) else "–"
+        out.append(f"| {SHORT.get(r['board'], r['board'])} | " + " | ".join(cells) + f" | {share} |")
     return out
 
 
@@ -317,6 +409,9 @@ def render(entries):
             pct = f"{100.0 * routed / conns:.1f}" if conns else ""
             block.append(f"| **total** | **{routed}/{conns}** | {pct} | | {secs:.1f} | | | | "
                          f"{violations_text(viol, any(capped(r) for r in rows))} |")
+            for extra in (phase_table(rows, boards), stage_table(rows, boards)):
+                if extra:
+                    block += [""] + extra
             previous[label] = (e["label"], rows)
         block.append("")
         sections.append(block)

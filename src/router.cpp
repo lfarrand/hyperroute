@@ -8,6 +8,7 @@
 #include <chrono>
 #include <memory>
 #include <thread>
+#include <tuple>
 #include <cmath>
 #include <cstdint>
 #include <exception>
@@ -136,12 +137,19 @@ public:
         auto t0 = std::chrono::steady_clock::now();
         RouteResult res;
         res.nets.resize(b_.nets.size());
+        phase("setup");
         plan_nets();
         res.nets_skipped = skipped_;
         if (skipped_ > 0) note(res, std::to_string(skipped_) + " nets skipped as requested (left to copper pours)");
         choose_grid(res);
-        if (nl_ == 0 || nx_ == 0) return res;
+        if (nl_ == 0 || nx_ == 0) {
+            finish_profile(res);
+            res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            return res;
+        }
+        if (opt_.escape_planner) phase("escape planning");
         plan_escapes(res);
+        phase("static build");
         build_static();
         build_coarse();
         build_dir_steps();
@@ -151,15 +159,19 @@ public:
         build_terminals(res);
         compute_reach();
         negotiate(res);
+        phase("export");
         export_result(res);
         // Smooth while the escapes are still fixed copper of the board: pull-tight then can't
         // straighten an escape's dog-leg away from a path that ends part-way along its stub.
         if (opt_.cleanup) {
+            phase("smoothing");
             int smoothed = detail::pull_tight(b_, res, opt_);
             if (smoothed > 0) note(res, "pull-tight straightened " + std::to_string(smoothed) + " wires");
         }
+        if (opt_.escape_planner) phase("finish escapes");
         finish_escapes(res);
 
+        phase("verify");
         progress("verify");
         // Safety net: exact verification, dropping offenders until clean.
         int guard = opt_.verify ? static_cast<int>(b_.nets.size()) + 1 : 0;
@@ -213,10 +225,10 @@ public:
         }
         // All the A* work, the coarse corridor searches included (the repair budget,
         // total_expansions(), counts the fine searches only).
-        for (const auto& w : ctx_) {
-            res.expansions += w.expansions + w.coarse_expansions;
-            res.searches += w.searches + w.corridor_searches;
-        }
+        finish_profile(res);
+        const WorkSnap total = work_now();
+        res.expansions = total.expansions;
+        res.searches = total.searches;
         res.stopped_early = stopped_early_.load();
         res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         progress("done");
@@ -280,6 +292,18 @@ private:
         // lost 7 connections, StickHub gained 10.)
         bool operator<(const QItem& o) const { return f > o.f || (f == o.f && node > o.node); }
     };
+    // One search, as RouterOptions::profile_searches records it.
+    struct SearchRec {
+        long long expansions = 0, window = 0;
+        int path = 0, net = 0, phase = 0;
+        bool found = false, corridor = false;
+    };
+    // Strict total order, most expensive first; ties fall to the other fields so that the
+    // N kept are the same whatever thread ran which search.
+    static bool costlier(const SearchRec& a, const SearchRec& b) {
+        return std::tie(b.expansions, a.phase, a.net, b.window, b.path, b.found, b.corridor) <
+               std::tie(a.expansions, b.phase, b.net, a.window, a.path, a.found, a.corridor);
+    }
     // Per-thread search state. Everything a net's routing writes lives here or in that
     // net's own NetState, so nets can be routed concurrently against frozen shared maps.
     struct Ctx {
@@ -327,6 +351,11 @@ private:
         std::vector<QItem> cheap;
         long long corridor_searches = 0, corridor_hits = 0;
         long long coarse_expansions = 0;  // coarse-grid A* (corridors); not in the repair budget
+        // Work outside the A* loop proper (RouteResult::work).
+        long long exact_checks = 0, edge_lookups = 0, via_checks = 0;
+        // The most expensive searches so far (RouterOptions::profile_searches): a heap with
+        // the cheapest of them at the front.
+        std::vector<SearchRec> top;
     };
     std::vector<Ctx> ctx_;
     bool hard_ = false;
@@ -338,6 +367,109 @@ private:
     int skipped_ = 0;
     std::chrono::steady_clock::time_point deadline_;
     bool has_deadline_ = false;
+
+    // ------------------------------------------------------------ profile
+    // Work outside the A* loop, counted and timed on the routing thread (RouteResult::work).
+    // Only the outermost of nested calls counts, so conflict_counts' own calls to
+    // conflicts() are not counted (or timed) twice.
+    struct Timed {
+        long long& calls;
+        double& seconds;
+        int& depth;
+        bool outer;
+        std::chrono::steady_clock::time_point t0{};
+        Timed(long long& c, double& s, int& d) : calls(c), seconds(s), depth(d), outer(d++ == 0) {
+            if (outer) {
+                ++calls;
+                t0 = std::chrono::steady_clock::now();
+            }
+        }
+        ~Timed() {
+            if (outer) seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            --depth;
+        }
+        Timed(const Timed&) = delete;
+        Timed& operator=(const Timed&) = delete;
+    };
+    long long stamps_ = 0;
+    double stamp_seconds_ = 0;
+    int stamp_depth_ = 0;
+    mutable long long conflict_calls_ = 0;
+    mutable double conflict_seconds_ = 0;
+    mutable int conflict_depth_ = 0;
+
+    // Phases (RouteResult::phases): phase(name) closes the open phase and opens the next. The
+    // work of a phase is the difference of the summed thread counters at its two boundaries,
+    // so the phases add up to the totals by construction. Called on the routing thread
+    // between batches only, while no worker runs.
+    struct WorkSnap {
+        long long expansions = 0, searches = 0, coarse = 0;
+    };
+    WorkSnap work_now() const {
+        WorkSnap w;
+        for (const auto& c : ctx_) {
+            w.expansions += c.expansions + c.coarse_expansions;
+            w.searches += c.searches + c.corridor_searches;
+            w.coarse += c.coarse_expansions;
+        }
+        return w;
+    }
+    std::vector<PhaseProfile> phases_;
+    PhaseProfile phase_open_;  // the open phase; its parallel counts accumulate as it runs
+    bool phase_is_open_ = false;
+    WorkSnap phase_w0_;
+    std::chrono::steady_clock::time_point phase_t0_{};
+    int phase_index_ = 0;  // index phases_ will give the open phase (SearchRec::phase)
+
+    void phase(const std::string& next) {
+        const auto now = std::chrono::steady_clock::now();
+        const WorkSnap w = work_now();
+        if (phase_is_open_) {
+            phase_open_.seconds = std::chrono::duration<double>(now - phase_t0_).count();
+            phase_open_.expansions = w.expansions - phase_w0_.expansions;
+            phase_open_.searches = w.searches - phase_w0_.searches;
+            phase_open_.coarse_expansions = w.coarse - phase_w0_.coarse;
+            phases_.push_back(std::move(phase_open_));
+        }
+        phase_open_ = PhaseProfile{};
+        phase_is_open_ = !next.empty();
+        phase_open_.name = next;
+        phase_w0_ = w;
+        phase_t0_ = now;
+        phase_index_ = static_cast<int>(phases_.size());
+    }
+
+    // Close the last phase and copy the profile into the result.
+    void finish_profile(RouteResult& res) {
+        phase("");
+        res.phases = phases_;
+        res.work.stamps = stamps_;
+        res.work.stamp_seconds = stamp_seconds_;
+        res.work.conflict_checks = conflict_calls_;
+        res.work.conflict_seconds = conflict_seconds_;
+        std::vector<SearchRec> top;
+        for (const auto& c : ctx_) {
+            res.work.exact_edge_checks += c.exact_checks;
+            res.work.edge_cache_lookups += c.edge_lookups;
+            res.work.via_checks += c.via_checks;
+            top.insert(top.end(), c.top.begin(), c.top.end());
+        }
+        std::sort(top.begin(), top.end(), costlier);
+        if (top.size() > static_cast<std::size_t>(std::max(0, opt_.profile_searches)))
+            top.resize(static_cast<std::size_t>(std::max(0, opt_.profile_searches)));
+        res.top_searches.clear();
+        for (const auto& r : top) {
+            SearchProfile sp;
+            sp.net = b_.nets[r.net].name;
+            sp.phase = r.phase < static_cast<int>(phases_.size()) ? phases_[r.phase].name : std::string();
+            sp.expansions = r.expansions;
+            sp.window_cells = r.window;
+            sp.path_cells = r.path;
+            sp.found = r.found;
+            sp.corridor = r.corridor;
+            res.top_searches.push_back(std::move(sp));
+        }
+    }
 
     std::size_t idx(int l, int x, int y) const { return (static_cast<std::size_t>(l) * ny_ + y) * nx_ + x; }
     int node_l(int n) const { return n / (nx_ * ny_); }
@@ -623,6 +755,7 @@ private:
     // Exact static clearance of the grid edge n -> n+dir for default-class nets:
     // kFree, the single net whose copper it may touch, or kBlocked.
     int32_t edge_blocker(Ctx& cx, int n, int d) {
+        ++cx.edge_lookups;
         // The edge n->nb is cached under n (direction d) or, if n is not a near node, under
         // nb (opposite direction): the clearance of a segment doesn't depend on its direction.
         std::atomic<int32_t>* v = nullptr;
@@ -820,6 +953,7 @@ private:
 
     // Exact clearance of a point (or segment if a != b) of net `net` on `layer`.
     bool exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b, double width = -1) const {
+        ++cx.exact_checks;
         const NetPlan& p = plans_[net];
         const double w = width > 0 ? width : p.w;
         // Query far enough for the largest clearance any obstacle may demand.
@@ -1320,6 +1454,7 @@ private:
         std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
         if (cx.via_seen[c] == cx.search_gen) return cx.via_occ[c] == 0xFFFF ? -1 : cx.via_occ[c];
         cx.via_seen[c] = cx.search_gen;
+        ++cx.via_checks;
         const NetPlan& p = plans_[net];
         const ViaClass& vc = via_classes_[p.via_class];
         bool ok = !no_via_[c];
@@ -1367,6 +1502,37 @@ private:
             ry1 = std::min(ry1, cx.clip[3]);
             if (rx0 > rx1 || ry0 > ry1) return false;
         }
+        const long long e0 = cx.expansions;
+        const bool found = search_window(cx, net, sources, tbox, rx0, ry0, rx1, ry1, path);
+        if (opt_.profile_searches > 0) {
+            SearchRec r;
+            r.expansions = cx.expansions - e0;
+            r.window = static_cast<long long>(rx1 - rx0 + 1) * (ry1 - ry0 + 1);
+            r.path = found ? static_cast<int>(path.size()) : 0;
+            r.net = net;
+            r.phase = phase_index_;
+            r.found = found;
+            r.corridor = cx.corr_on;
+            keep_top(cx.top, r, static_cast<std::size_t>(opt_.profile_searches));
+        }
+        return found;
+    }
+
+    // Keep the n costliest searches in `top` (a heap, cheapest kept at the front).
+    static void keep_top(std::vector<SearchRec>& top, const SearchRec& r, std::size_t n) {
+        if (top.size() < n) {
+            top.push_back(r);
+            std::push_heap(top.begin(), top.end(), costlier);
+        } else if (costlier(r, top.front())) {
+            std::pop_heap(top.begin(), top.end(), costlier);
+            top.back() = r;
+            std::push_heap(top.begin(), top.end(), costlier);
+        }
+    }
+
+    // A* inside the (already clipped) window rx0..rx1, ry0..ry1.
+    bool search_window(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1,
+                       int ry1, std::vector<int>& path) {
         ++cx.search_gen;
         if (cx.search_gen == 0) {
             std::fill(cx.seen.begin(), cx.seen.end(), 0);
@@ -2157,6 +2323,7 @@ private:
         const NetPlan& p = plans_[net];
         const NetState& st = states_[net];
         if (st.conns.empty()) return;
+        Timed timed(stamps_, stamp_seconds_, stamp_depth_);
         ++stamp_counter_;
         if (stamp_counter_ == 0) {
             std::fill(stamp_gen_.begin(), stamp_gen_.end(), 0);
@@ -2216,6 +2383,7 @@ private:
 
     // Number of this net's vertices that sit inside another net's stamp.
     int conflicts(int net, std::vector<int>* cells = nullptr) const {
+        Timed timed(conflict_calls_, conflict_seconds_, conflict_depth_);
         int bad = 0;
         for (const auto& c : states_[net].conns) bad += conn_conflicts(net, c, cells);
         return bad;
@@ -2245,6 +2413,7 @@ private:
 
     // Conflicting vertices of `net` inside the cell box bx (x0, y0, x1, y1).
     int conflicts_in(int net, const int bx[4]) const {
+        Timed timed(conflict_calls_, conflict_seconds_, conflict_depth_);
         int bad = 0;
         for (const auto& c : states_[net].conns)
             for (std::size_t k = 0; k < c.nodes.size(); ++k) {
@@ -2355,13 +2524,20 @@ private:
                     sd.ok = clean_seed(batch[k], sd.conns, sd.pads);
                 }
             for (int n : batch) stamp_net(n, -1);
+            const long long e0 = batch.size() > 1 ? work_now().expansions : 0;
             std::vector<char> deferred = run_batch(batch);
+            ++phase_open_.batches;
+            phase_open_.batched_nets += static_cast<int>(batch.size());
+            if (batch.size() > 1) phase_open_.parallel_expansions += work_now().expansions - e0;
             for (std::size_t k = 0; k < batch.size(); ++k)
                 if (!deferred[k]) stamp_net(batch[k], +1);
             // Nets that didn't fit their window route alone, in batch order, unclipped.
             for (std::size_t k = 0; k < batch.size(); ++k) {
                 if (!deferred[k]) continue;
-                if (!out_of_time()) route_batch_net(ctx_[0], batch, k);
+                if (!out_of_time()) {
+                    ++phase_open_.solo_reroutes;
+                    route_batch_net(ctx_[0], batch, k);
+                }
                 stamp_net(batch[k], +1);
             }
         }
@@ -2462,6 +2638,7 @@ private:
         for (; iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
             pres_ = iter == 0 ? 0.0f : pres;
             hard_ = false;
+            phase("negotiate " + std::to_string(iter + 1));
             route_pass(todo, opt_.partial_negotiation && iter > 0);
             std::vector<int> cells;
             std::vector<int> next;
@@ -2509,6 +2686,7 @@ private:
         res.iterations = iter;
 
         if (has_deadline_) deadline_ = final_deadline;
+        phase("endgame");
         progress("endgame");
         // The penalised second chance and rip-up repair may spend at most this much search
         // work (A* expansions, a deterministic measure) in total, relative to negotiation.
@@ -2650,13 +2828,17 @@ private:
             }
         }
         };
+        phase("second chance");
         second_chance(0);
 
         // Rip-up repair: an incomplete net takes its least-conflicting path through the nets in
         // its way, which are then rerouted around it. Kept only if the board routes more
         // connections in total and stays conflict-free; otherwise everything is restored.
         int repairs = 0;
-        if (opt_.repair_rounds > 0) progress("repair");
+        if (opt_.repair_rounds > 0) {
+            phase("repair");
+            progress("repair");
+        }
         for (int round = 0; round < opt_.repair_rounds; ++round) {
             int gained = 0;
             for (int n : order) {
@@ -2675,10 +2857,12 @@ private:
         if (!extra_left() && opt_.repair_rounds > 0) note(res, "rip-up repair stopped at its work budget");
         if (repairs > 0) note(res, std::to_string(repairs) + " incomplete nets were completed further by ripping up and rerouting the nets in their way");
         if (opt_.cleanup) {
+            phase("cleanup");
             progress("cleanup");
             cleanup(res, order);
             // Clean-up moves nets (shorter, fewer vias): room a long detour needed may now be
             // free, so incomplete nets get the whole-board detour once more.
+            phase("cleanup second chance");
             second_chance(2);
         }
         // After clean-up's second chance, so its gains are counted too.
@@ -3091,6 +3275,7 @@ private:
 
     // Conflict count of every net while `skip` is ripped up (its entry is left at 0).
     std::vector<int> conflict_counts(int skip) const {
+        Timed timed(conflict_calls_, conflict_seconds_, conflict_depth_);
         std::vector<int> c(states_.size(), 0);
         for (std::size_t o = 0; o < states_.size(); ++o)
             if (static_cast<int>(o) != skip && !states_[o].conns.empty()) c[o] = conflicts(static_cast<int>(o));
@@ -3102,6 +3287,7 @@ private:
     // count: conflicts other pairs already had are left for their own turn.
     bool introduced_conflicts(int net, const std::vector<int>& before) const {
         if (states_[net].conns.empty()) return false;
+        Timed timed(conflict_calls_, conflict_seconds_, conflict_depth_);
         if (conflicts(net) > 0) return true;
         for (std::size_t o = 0; o < states_.size(); ++o)
             if (static_cast<int>(o) != net && !states_[o].conns.empty() && conflicts(static_cast<int>(o)) > before[o])

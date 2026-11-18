@@ -12,6 +12,13 @@ Usage:
       --router build/hyperroute --router freerouting-2.5.0.jar \
       --router "fastroute=/opt/fastroute/fastroute -de {dsn} -do {ses} --max-time=1150"
 
+Thread sweep: route one board at several thread counts (hyperroute only); each count is its own
+column, and a sweep table follows:
+  python3 tools/bench.py --router build/hyperroute --threads 1,2,4,8,16 path/to/video.kicad_pcb
+
+Every row records the round-trip stages separately (`stages`: export, route, import, drc, plus
+the bench-only baseline_drc and score), and the stage table shows them.
+
 Other routers at their latest versions: `python3 tools/other_routers.py update DIR`, then pass
 `--others DIR/routers.json` (see docs/OTHER_ROUTERS.md).
 
@@ -31,7 +38,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from kicad_roundtrip import router_kind, run_tree, split_label  # noqa: E402
+from kicad_roundtrip import round_trip_share, router_kind, run_tree, split_label  # noqa: E402
 import other_routers  # noqa: E402
 DEMOS = ["ecc83/ecc83-pp", "interf_u/interf_u", "pic_programmer/pic_programmer", "stickhub/StickHub",
          "multichannel/multichannel_mixer-unrouted", "complex_hierarchy/complex_hierarchy",
@@ -99,6 +106,58 @@ def table(rows):
     return "\n".join(out)
 
 
+STAGES = ("export", "route", "import", "drc")
+
+
+def stage_table(rows):
+    """Markdown table of the round-trip stages per board and router: what a user's run costs
+    beyond routing, and that cost as a share of the end-to-end run."""
+    out = ["| board | router | export (s) | route (s) | import (s) | DRC (s) | outside the router |",
+           "|---|---|---|---|---|---|---|"]
+    for r in rows:
+        st = r.get("stages") or {}
+        share = round_trip_share(st)
+        cells = [f"{st[k]:.2f}" if k in st else "" for k in STAGES]
+        out.append(f"| {r.get('board', '')} | {r.get('label', '')} | " + " | ".join(cells) +
+                   f" | {'' if share is None else f'{100 * share:.0f}%'} |")
+    return "\n".join(out)
+
+
+def parse_threads(text):
+    """'1,2,4' -> [1, 2, 4]: distinct positive counts, in the order given."""
+    out = []
+    for part in text.split(","):
+        part = part.strip()
+        if not part.isdigit() or int(part) < 1:
+            raise argparse.ArgumentTypeError(f"--threads takes positive integers separated by commas, not '{text}'")
+        if int(part) not in out:
+            out.append(int(part))
+    return out
+
+
+def sweep_table(rows):
+    """Markdown table of a thread sweep: per board, each thread count's route time (whole
+    process, and the router's own), its speed-up over the first count, and the work, which
+    must not change with the thread count."""
+    out = ["| board | threads | route (s) | router (s) | speed-up | expansions | routed |",
+           "|---|---|---|---|---|---|---|"]
+    first = {}
+    for r in rows:
+        if "threads" not in r:
+            continue
+        rep_ = r.get("router") or {}
+        secs = rep_.get("seconds")
+        if first.get(r.get("board")) is None:  # the first count with a result is the base
+            first[r.get("board")] = secs
+        base = first[r.get("board")]
+        speed = f"{base / secs:.2f}x" if secs and base else ""
+        sc = r.get("score") or {}
+        out.append(f"| {r.get('board', '')} | {r['threads']} | {r.get('route_seconds', 0):.2f} | "
+                   f"{'' if secs is None else f'{secs:.2f}'} | {speed} | {rep_.get('expansions', '')} | "
+                   f"{sc.get('routed', '')}/{sc.get('connections', '')} |")
+    return "\n".join(out)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--others", metavar="ROUTERS.json",
@@ -115,6 +174,8 @@ def main():
                     help="cap for the whole prepare/route/DRC step per board (default: route timeout + 900 s, or 1800 s)")
     ap.add_argument("--keep-pours", action="store_true",
                     help="keep copper pours and leave their nets to them (zones refilled before DRC)")
+    ap.add_argument("--threads", type=parse_threads, metavar="N,N,...",
+                    help="thread sweep: route with each of these thread counts (hyperroute only), e.g. 1,2,4,8,16")
     ap.add_argument("boards", nargs="*")
     argv = sys.argv[1:]
     router_args = []
@@ -137,14 +198,24 @@ def main():
             versions[label] = version
     if not routers:
         ap.error("no routers: pass --router and/or --others")
-    labels = [label for label, _ in routers]
+    if args.threads:
+        if any(router_kind(r) != "hyperroute" for _, r in routers):
+            ap.error("--threads sweeps hyperroute only")
+        if "--threads" in args.router_args:
+            ap.error("--threads is set by the sweep; don't pass it after --")
+        routers = [(f"{label}-t{t}", router, t) for label, router in routers for t in args.threads]
+    else:
+        routers = [(label, router, None) for label, router in routers]
+    labels = [label for label, _, _ in routers]
     if len(set(labels)) != len(labels):
         ap.error("two routers share a label; name them with LABEL=")
     rows = []
     for board in boards:
-        for label, router in routers:
+        for label, router, threads in routers:
             outdir = os.path.join(args.out, label) if len(routers) > 1 else args.out
             extra = args.router_args if router_kind(router) == "hyperroute" else []
+            if threads:
+                extra = extra + ["--threads", str(threads)]
             if args.keep_pours:
                 extra = ["--keep-pours"] + extra
             if args.route_timeout:
@@ -158,6 +229,8 @@ def main():
                 line = [l for l in out.splitlines() if l.startswith("{")]
                 row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
             row["label"] = label
+            if threads:
+                row["threads"] = threads
             if label in versions:
                 row["router_version"] = versions[label]
             rows.append(row)
@@ -166,7 +239,9 @@ def main():
             if args.json:  # write as we go, so a long run that is interrupted keeps its results
                 with open(args.json, "w", encoding="utf-8") as f:
                     json.dump(rows, f, indent=2)
-    md = table(rows)
+    md = table(rows) + "\n\n" + stage_table(rows)
+    if args.threads:
+        md += "\n\n" + sweep_table(rows)
     print(md)
     if args.md:
         with open(args.md, "w", encoding="utf-8") as f:

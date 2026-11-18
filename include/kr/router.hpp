@@ -78,6 +78,9 @@ struct RouterOptions {
     // allowed (but heavily penalised) and report the nets the cheapest such path still
     // crosses, the congestion it meets, and the stage that lost it (NetRoute::explain).
     bool explain_unrouted = false;
+    // Profiling: record the N searches that expanded the most nodes (RouteResult::top_searches).
+    // 0 = off. The per-phase profile (RouteResult::phases) is always kept.
+    int profile_searches = 0;
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
@@ -140,6 +143,49 @@ struct Violation {
     Vec2 where;
 };
 
+// Work and wall time of one routing phase (RouteResult::phases). The phases partition the run:
+// their expansions, searches and coarse expansions add up to the run's totals.
+struct PhaseProfile {
+    // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
+    // "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing",
+    // "finish escapes" or "verify"; phases that did not run are left out.
+    std::string name;
+    double seconds = 0;               // wall time (informative: machine and thread dependent)
+    long long expansions = 0;         // as RouteResult::expansions (coarse ones included)
+    long long searches = 0;           // as RouteResult::searches (corridor searches included)
+    long long coarse_expansions = 0;  // the coarse corridor part of `expansions`
+    // Parallel accounting, negotiation passes only. Nets are routed in batches whose windows
+    // don't overlap; the nets of a batch of 2+ can run on separate threads. These counts don't
+    // depend on the thread count: they say how much of the pass *can* run in parallel.
+    int batches = 0;
+    int batched_nets = 0;             // nets routed in batches (sum of the batch sizes)
+    int solo_reroutes = 0;            // nets that failed inside their batch window and were rerouted alone
+    long long parallel_expansions = 0;  // expansions inside batches of 2+ nets
+};
+
+// One expensive A* search (RouterOptions::profile_searches).
+struct SearchProfile {
+    std::string net;
+    std::string phase;                // PhaseProfile::name of the phase it ran in
+    long long expansions = 0;
+    long long window_cells = 0;       // search window, in grid cells per layer
+    int path_cells = 0;               // vertices of the path found (0 when none)
+    bool found = false;
+    bool corridor = false;            // confined to a coarse-grid corridor
+};
+
+// Work outside the A* inner loop, over the whole run. Counts are deterministic; seconds are
+// wall time on the routing thread.
+struct WorkProfile {
+    long long stamps = 0;             // net stamp / unstamp operations on the shared maps
+    double stamp_seconds = 0;
+    long long conflict_checks = 0;    // conflict-counting calls (a net, or every net)
+    double conflict_seconds = 0;
+    long long exact_edge_checks = 0;  // exact segment-against-obstacle checks (spatial index queries)
+    long long edge_cache_lookups = 0; // cached exact edge checks near obstacles
+    long long via_checks = 0;         // via site legality checks (memo misses)
+};
+
 struct RouteResult {
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
@@ -160,6 +206,9 @@ struct RouteResult {
     // not reproducible, and its work counts are not comparable with another run's.
     bool stopped_early = false;
     double seconds = 0;
+    std::vector<PhaseProfile> phases;        // in run order; sums equal the totals above
+    std::vector<SearchProfile> top_searches; // most expansions first (RouterOptions::profile_searches)
+    WorkProfile work;
     std::vector<std::string> notes;
 };
 

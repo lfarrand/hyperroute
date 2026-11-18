@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
 """Unit tests for tools/kicad_roundtrip.py and tools/bench.py (no KiCad needed)."""
+import contextlib
+import io
 import json
 import os
 import sys
@@ -245,6 +247,26 @@ class RunPipeline(unittest.TestCase):
         self.assertFalse(r["timed_out"])
         self.assertNotIn("router", r)  # only hyperroute writes a report
 
+    def test_round_trip_stages_are_timed_apart(self):
+        r = self.run_mode("ok")
+        st = r["stages"]
+        self.assertEqual(sorted(st), sorted(["export", "route", "baseline_drc", "import", "drc", "score"]))
+        self.assertTrue(all(v >= 0 for v in st.values()))
+        self.assertEqual(st["route"], r["route_seconds"])
+        share = kr.round_trip_share(st)
+        self.assertTrue(0 <= share <= 1)
+        # A router that fails stops the clock after the baseline DRC: no import or DRC stage.
+        bad = self.run_mode("no-session")
+        self.assertIn("error", bad)
+        self.assertEqual(sorted(bad["stages"]), ["baseline_drc", "export", "route"])
+        self.assertIsNone(kr.round_trip_share(bad["stages"]))
+
+    def test_round_trip_share(self):
+        self.assertAlmostEqual(kr.round_trip_share({"export": 1, "route": 6, "import": 1, "drc": 2}), 0.4)
+        self.assertIsNone(kr.round_trip_share({}))
+        self.assertIsNone(kr.round_trip_share(None))
+        self.assertIsNone(kr.round_trip_share({"export": 0, "route": 0, "import": 0, "drc": 0}))
+
     def test_template_with_a_session_counts_despite_its_exit_code(self):
         r = self.run_mode("partial-exit")
         self.assertEqual(r["router_exit"], 3)
@@ -365,6 +387,74 @@ class Table(unittest.TestCase):
         self.assertNotIn("--time-limit-s", calls[1][0])
         self.assertEqual(calls[1][0][4], os.path.join(d, "fr"))  # one output folder per router
         self.assertEqual(calls[2][0][5], "ar {dsn} -o {ses}")
+
+    def test_parse_threads(self):
+        self.assertEqual(bench.parse_threads("1,2,4"), [1, 2, 4])
+        self.assertEqual(bench.parse_threads(" 8, 1 ,8"), [8, 1])  # distinct, in the order given
+        for bad in ("", "0", "1,x", "-2", "1.5", "1,,2"):
+            with self.assertRaises(bench.argparse.ArgumentTypeError):
+                bench.parse_threads(bad)
+
+    def test_stage_and_sweep_tables(self):
+        rows = [{"board": "a", "label": "hr-t1", "threads": 1, "route_seconds": 10.0, "score": kr.score(10, 0),
+                 "router": {"seconds": 8.0, "expansions": 500},
+                 "stages": {"export": 1.0, "route": 10.0, "import": 1.0, "drc": 3.0}},
+                {"board": "a", "label": "hr-t4", "threads": 4, "route_seconds": 4.0, "score": kr.score(10, 0),
+                 "router": {"seconds": 2.0, "expansions": 500},
+                 "stages": {"export": 1.0, "route": 4.0}},
+                {"board": "a", "label": "hr-t8", "threads": 8, "error": "timeout", "route_seconds": 9.0}]
+        st = bench.stage_table(rows)
+        self.assertIn("| a | hr-t1 | 1.00 | 10.00 | 1.00 | 3.00 | 33% |", st)
+        self.assertIn("| a | hr-t4 | 1.00 | 4.00 |  |  |  |", st)  # an incomplete row has no share
+        sw = bench.sweep_table(rows)
+        self.assertIn("| a | 1 | 10.00 | 8.00 | 1.00x | 500 | 10/10 |", sw)
+        self.assertIn("| a | 4 | 4.00 | 2.00 | 4.00x | 500 | 10/10 |", sw)
+        self.assertIn("| a | 8 | 9.00 |  |  |  | / |", sw)
+        self.assertNotIn("| b |", bench.sweep_table([{"board": "b", "label": "x"}]))  # rows of no sweep are left out
+        # A first count without a result: the base is the first count that has one.
+        sw = bench.sweep_table([dict(rows[2], threads=1), dict(rows[1], threads=2), dict(rows[0], threads=4)])
+        self.assertIn("| a | 2 | 4.00 | 2.00 | 1.00x |", sw)
+        self.assertIn("| a | 4 | 10.00 | 8.00 | 0.25x |", sw)
+
+    def test_thread_sweep_runs_each_count(self):
+        calls = []
+
+        def fake_run_tree(cmd, timeout):
+            calls.append(cmd)
+            t = int(cmd[cmd.index("--threads") + 1])
+            row = {"board": "ok", "route_seconds": 8.0 / t, "score": kr.score(10, 0), "new_violations": [],
+                   "router": {"seconds": 6.0 / t, "expansions": 42},
+                   "stages": {"export": 1.0, "route": 8.0 / t, "import": 0.5, "drc": 2.0}}
+            return 0, json.dumps(row) + "\n", ""
+
+        saved_rt, saved_argv = bench.run_tree, sys.argv
+        bench.run_tree = fake_run_tree
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                js, md = os.path.join(d, "r.json"), os.path.join(d, "r.md")
+                sys.argv = ["bench.py", "--out", d, "--json", js, "--md", md, "--router", "build/hyperroute",
+                            "--threads", "1,2,4", "/b/ok.kicad_pcb", "--", "--time-limit-s", "5"]
+                self.assertEqual(bench.main(), 0)
+                with open(js, encoding="utf-8") as f:
+                    rows = json.load(f)
+                self.assertEqual([(r["label"], r["threads"]) for r in rows],
+                                 [("hyperroute-t1", 1), ("hyperroute-t2", 2), ("hyperroute-t4", 4)])
+                with open(md, encoding="utf-8") as f:
+                    text = f.read()
+                self.assertIn("| ok | 4 | 2.00 | 1.50 | 4.00x | 42 | 10/10 |", text)
+                self.assertIn("| ok | hyperroute-t1 | 1.00 | 8.00 | 0.50 | 2.00 | 30% |", text)
+                self.assertEqual(calls[0][4], os.path.join(d, "hyperroute-t1"))  # a folder per count
+                self.assertEqual(calls[2][-4:], ["--time-limit-s", "5", "--threads", "4"])
+                # Only hyperroute sweeps, and the sweep owns --threads.
+                for argv in (["bench.py", "--router", "fr=/x/fr.jar", "--threads", "1,2", "/b/ok.kicad_pcb"],
+                             ["bench.py", "--router", "build/hyperroute", "--threads", "1,2", "/b/ok.kicad_pcb",
+                              "--", "--threads", "3"],
+                             ["bench.py", "--router", "build/hyperroute", "--threads", "0", "/b/ok.kicad_pcb"]):
+                    sys.argv = argv
+                    with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                        bench.main()
+        finally:
+            bench.run_tree, sys.argv = saved_rt, saved_argv
 
     def test_others_manifest_adds_routers_with_versions(self):
         seen = []
@@ -1099,6 +1189,88 @@ class History(unittest.TestCase):
         rows = [bench_row("a", 1, 1, 0.1), bench_row("a", 1, 1, 0.1, label="kr-v9"), bench_row("a", 1, 1, 0.1, label="fr")]
         self.assertEqual(sorted(bh.condense_run(rows)), ["fr", "hyperroute", "kr-v9"])
         self.assertEqual(sorted(bh.condense_run(rows[1:], {"kr-v9": "hyperroute"})), ["fr", "hyperroute"])
+
+    def test_condense_schema_2_profile_and_stages(self):
+        phases = [{"phase": "setup", "seconds": 0.01234, "expansions": 0, "searches": 0, "coarse_expansions": 0,
+                   "batches": 0, "batched_nets": 0, "solo_reroutes": 0, "parallel_expansions": 0},
+                  {"phase": "negotiate 1", "seconds": 2.5, "expansions": 800, "searches": 40, "coarse_expansions": 10,
+                   "batches": 5, "batched_nets": 20, "solo_reroutes": 1, "parallel_expansions": 600}]
+        row = bench_row("video", 5, 9, 3.0, router={"seconds": 2.6, "expansions": 800, "phases": phases},
+                        stages={"export": 1.234, "route": 3.0, "import": 0.5, "drc": 2.0, "baseline_drc": 2.1,
+                                "score": 4.0, "junk": 1})
+        c = bh.condense(row)
+        self.assertEqual(c["expansions"], 800)
+        self.assertEqual(c["router_seconds"], 2.6)
+        self.assertEqual(c["phases"], [{"phase": "setup", "seconds": 0.012},
+                                       {"phase": "negotiate 1", "seconds": 2.5, "expansions": 800, "searches": 40,
+                                        "coarse_expansions": 10, "batches": 5, "batched_nets": 20,
+                                        "solo_reroutes": 1, "parallel_expansions": 600}])
+        self.assertEqual(c["stages"], {"export": 1.23, "route": 3.0, "import": 0.5, "drc": 2.0, "baseline_drc": 2.1,
+                                       "score": 4.0})
+        # schema 1 rows (no profile, no stages) condense as before
+        self.assertNotIn("phases", bh.condense(bench_row("a", 1, 1, 0.1)))
+        self.assertNotIn("stages", bh.condense(bench_row("a", 1, 1, 0.1)))
+
+    def test_phase_groups(self):
+        g = bh.phase_groups([{"phase": "setup", "seconds": 1.0}, {"phase": "static build", "seconds": 2.0},
+                             {"phase": "escape planning", "seconds": 0.5},
+                             {"phase": "negotiate 1", "seconds": 3.0, "expansions": 100, "parallel_expansions": 40},
+                             {"phase": "negotiate 2", "seconds": 1.0, "expansions": 100, "parallel_expansions": 10},
+                             {"phase": "endgame", "seconds": 1.0, "expansions": 50},
+                             {"phase": "second chance", "seconds": 1.0, "expansions": 5},
+                             {"phase": "cleanup second chance", "seconds": 1.0, "expansions": 5},
+                             {"phase": "repair", "seconds": 4.0, "expansions": 30},
+                             {"phase": "cleanup", "seconds": 1.0, "expansions": 7}, {"phase": "smoothing", "seconds": 1.0},
+                             {"phase": "export", "seconds": 0.25}, {"phase": "verify", "seconds": 0.25},
+                             {"phase": "finish escapes", "seconds": 0.5}])
+        self.assertEqual(g["setup"], {"seconds": 3.5, "expansions": 0})
+        self.assertEqual(g["negotiation"], {"seconds": 4.0, "expansions": 200})
+        self.assertEqual(g["second chance"], {"seconds": 2.0, "expansions": 10})
+        self.assertEqual(g["cleanup"], {"seconds": 2.0, "expansions": 7})
+        self.assertEqual(g["other"], {"seconds": 1.0, "expansions": 0})
+        self.assertAlmostEqual(g["parallel"], 0.25)
+        self.assertIsNone(bh.phase_groups([{"phase": "setup", "seconds": 1.0}])["parallel"])
+
+    def test_schema_1_and_2_records_render_together(self):
+        with tempfile.TemporaryDirectory() as d:
+            hist, page = os.path.join(d, "history"), os.path.join(d, "page.md")
+            r1, r2 = os.path.join(d, "r1.json"), os.path.join(d, "r2.json")
+            with open(r1, "w") as f:
+                json.dump([bench_row("ecc83-pp", 20, 20, 0.1)], f)
+            phases = [{"phase": "setup", "seconds": 0.5}, {"phase": "negotiate 1", "seconds": 2.0, "expansions": 300,
+                                                           "parallel_expansions": 150},
+                      {"phase": "repair", "seconds": 1.5, "expansions": 100}]
+            with open(r2, "w") as f:
+                json.dump([bench_row("ecc83-pp", 20, 20, 4.5, router={"seconds": 4.0, "expansions": 400,
+                                                                       "phases": phases},
+                                     stages={"export": 1.0, "route": 4.5, "import": 0.5, "drc": 4.0}),
+                           bench_row("video", 1, 2, 9.0)], f)
+            common = ["--history", hist, "--page", page, "--machine", "m", "--kicad", "10"]
+            self.assertEqual(bh.main(["record", r1, "--label", "old", "--commit", "aaaaaaa", "--date", "2026-11-16"]
+                                     + common), 0)
+            # Make the first record a real schema 1 file, as the ones in bench/history are.
+            first = os.path.join(hist, sorted(os.listdir(hist))[0])
+            with open(first, encoding="utf-8") as f:
+                e = json.load(f)
+            e["schema"] = 1
+            with open(first, "w", encoding="utf-8") as f:
+                json.dump(e, f)
+            self.assertEqual(bh.main(["record", r2, "--label", "new", "--commit", "bbbbbbb", "--date", "2026-11-18"]
+                                     + common), 0)
+            entries = bh.load(hist)
+            self.assertEqual([x["schema"] for x in entries], [1, 2])
+            with open(page, encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn("| old | 2026-11-16 | aaaaaaa | 20/20 |", text)
+            self.assertIn("Phase profile:", text)
+            self.assertIn("| ecc83-pp | 4.0 | 0.5 (0%) | 2.0 (75%) | 0.0 (0%) | 0.0 (0%) | 1.5 (25%) | 0.0 (0%) | "
+                          "0.0 (0%) | 50% |", text)
+            self.assertIn("| ecc83-pp | 1.00 | 4.50 | 0.50 | 4.00 | 55% |", text)
+            # Only the new run has the tables; the old run's section has none, and video (no profile) no row.
+            old_section = text[text.index("### old: 2026-11-16"):]
+            self.assertNotIn("Phase profile:", old_section)
+            self.assertNotIn("| video | 9.0 |", text)
+            self.assertEqual(bh.main(["check", "--history", hist, "--page", page]), 0)
 
     def test_slug(self):
         self.assertEqual(bh.slug("PR #3"), "pr-3")
