@@ -22,9 +22,6 @@ jobs:
         run: cmake --build build --config Release --parallel 4
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: SCRATCH (plan item 2, red check) the release workflow's tag check with a wrong tag
-        if: always() && matrix.os == 'ubuntu-latest'
-        run: python3 tools/check_version.py --tag v9.9.9 --sources
   coverage:
     runs-on: ubuntu-latest
     steps:
@@ -94,7 +91,7 @@ jobs:
         # makes a live-flow case that can't run fail instead of skipping. The floor is over
         # tools/ and kicad_plugin/ (docs/PLAN.md, decision 9).
         env:
-          KR_ROUTER: ${{ github.workspace }}/build/missing-router  # SCRATCH (plan item 2, red check)
+          KR_ROUTER: ${{ github.workspace }}/build/hyperroute
           KR_REQUIRE_LIVE: "1"
         # Every command runs even after one fails, so the coverage figure is always reported.
         run: |
@@ -103,7 +100,7 @@ jobs:
           python3 -m coverage run --source=tools,kicad_plugin tests/python/test_plugin.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tools.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_checks.py || rc=1
-          python3 -m coverage report --fail-under=95 || rc=1  # SCRATCH (plan item 2, red check)
+          python3 -m coverage report --fail-under=80 || rc=1
           exit $rc
       - name: Route the demos and the rule-fidelity corpus
         # No --time-limit-s: a run the limit cuts short depends on timing, and the gate fails it.

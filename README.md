@@ -83,6 +83,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--stall-iterations N` | 6 | Stop negotiating after N passes without fewer conflicts (0 = never) and let the endgame settle the rest. |
 | `--via-cost N` | auto | Via cost in grid steps. |
 | `--time-limit-s N` | none | Stop negotiating after N seconds. |
+| `--threads N` | all cores | Worker threads. The output is identical for any N; the pool is also capped by a memory budget for per-thread search state, the batch size and the number of routable nets. |
 | `--batch-size N` | 32 | Nets routed together per batch. 1 = strictly sequential (slower, and on some boards routes a little more). |
 | `--layer-direction-cost N` | 0 | Extra cost, as a multiple of a step, for moving against a layer's preferred direction (even layers horizontal, odd layers vertical; diagonals pay half). |
 | `--pres-growth N` | 1.7 | Tuning flag: how fast the cost of sharing a cell grows with each negotiation pass. The tuning sweep found no setting better than the default on the demos. |
