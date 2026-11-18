@@ -75,7 +75,6 @@ inline std::string make_dsn(const BoardSpec& s) {
     return o.str();
 }
 
-
 // A thin net T whose two pads sit either side of a wall, and a wide-clearance net W pinned
 // beside the wall's far end. T's only way round passes W; the short way through the gap
 // between the wall and W crosses W. Beside W, one column (21 cells of 50 um from W's

@@ -82,7 +82,7 @@ plan is right: speed and incremental routing now come before the remaining compl
   cells near that net's conflicting vertices are barred and the search runs again (at most 6
   times). Incomplete nets get the penalised passes once more after clean-up. interf_u 193 → 194
   (/PROG-), 15% more expansions there; the other boards route the same. `--explain-unrouted`
-  now checks that direction too and names the wider net (`reverse_cells`). The negotiation
+  now checks that direction too and names such a net (`reverse_cells`). The negotiation
   tuning flags (`--pres-growth`, `--hist-increment`, `--astar-weight`) are documented; the
   sweep found no better setting for any of them.
 

@@ -180,14 +180,14 @@ std::string explain_text(const Board& board, const RouteResult& res) {
             if (e.kind == "blocked by other nets") {
                 o << " (" << e.conflict_cells << " conflicting vertices on a " << mm(e.path_mm * 1000.0) << " mm path, "
                   << e.path_vias << " vias, history up to " << e.max_history;
-                if (e.reverse_cells > 0) o << "; it would put " << e.reverse_cells << " vertices of wider nets inside their clearance";
+                if (e.reverse_cells > 0) o << "; it would put " << e.reverse_cells << " vertices of other nets in conflict";
                 o << ")";
             }
             if (!e.blockers.empty()) {
                 o << "; blockers:";
                 for (const auto& b : e.blockers) {
                     o << " " << b.net << " (" << b.cells;
-                    if (b.reverse_cells > 0) o << ", " << b.reverse_cells << " of its own too close";
+                    if (b.reverse_cells > 0) o << "; " << b.reverse_cells << " of its own";
                     o << ")";
                 }
             }

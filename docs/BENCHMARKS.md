@@ -71,6 +71,26 @@ broken builds each turned it red on their own measure.
 | weaker A* heuristic (`astar_weight` 0.9) | ecc83 +63%, complex_hierarchy +34%, pic_programmer +18% expansions |
 | via cost jittered at random | sessions, connections and expansions differ between runs and thread counts on 4 of 5 boards |
 
+## Plan item 1: dense negotiation (2026-11-18)
+
+A penalised whole-board search that lands inside a wider net's clearance is re-run with those
+cells barred, and incomplete nets get the penalised passes again after clean-up (see
+[ARCHITECTURE.md](ARCHITECTURE.md)). KiCad's count, KiCad 10.0.8, the 2-core VM, alone on it,
+default settings; main's figures are record 0007's "off" runs.
+
+| board | main `ad2ffbd` | item 1 | vias | router time (s) |
+|---|---|---|---|---|
+| interf_u | 193/200 | 194/200 (/PROG-) | 59 → 67 | 29.6 → 38.2 |
+| coldfire | 514/534 | 516/534 | 273 → 276 | 299.9 → 349.8 |
+| video | 1343/1458 | 1347/1458 | 705 → 711 | 913.4 → 946.6 |
+| the other five | unchanged | unchanged | unchanged | unchanged |
+| total | 2691/2875 (93.6%) | 2698/2875 (93.8%), 0 new DRC on all 8 | | 1267 → 1355 |
+
+interf_u takes 14.6% more A* expansions and 29% more time. Not profiled: the likely rest is
+the conflict counting around each barred re-search, which expansions do not measure (item 3's
+profile will say). The other routers' latest
+versions are unchanged since record 0006, which stands as the comparison.
+
 ## Escape planner (`--escape-planner`, opt-in)
 
 KiCad's count and DRC on the routed boards (KiCad 10.0.8, 2-core VM). Only coldfire and video

@@ -18,6 +18,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | PR #7 | 2026-11-17 | 4130942 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 193/200 | 514/534 | 1343/1458 | 2691/2875 | 1178.3 |
 | PR #7, other routers re-run | 2026-11-17 | b41ca0c | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 193/200 | 514/534 | 1343/1458 | 2691/2875 | 1267.3 |
 | PR #10 (--escape-planner) | 2026-11-18 | 6285915 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 193/200 | 529/534 | 1362/1458 | 2725/2875 | 2128.0 |
+| Plan item 1 (dense negotiation) | 2026-11-18 | edc8ac2 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 1355.1 |
 
 ### Router time per board (s)
 
@@ -30,6 +31,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | PR #7 | 0.0 | 1.3 | 4.4 | 3.0 | 8.2 | 27.9 | 281.4 | 852.1 |
 | PR #7, other routers re-run | 0.1 | 1.8 | 6.3 | 3.6 | 10.3 | 31.9 | 299.9 | 913.4 |
 | PR #10 (--escape-planner) | 0.0 | 1.6 | 5.3 | 3.5 | 8.9 | 29.6 | 207.5 | 1871.7 |
+| Plan item 1 (dense negotiation) | 0.1 | 1.3 | 5.9 | 3.6 | 9.7 | 38.2 | 349.8 | 946.5 |
 
 ## Latest comparison with other routers: PR #7, other routers re-run (2026-11-17)
 
@@ -54,6 +56,24 @@ Router time per board (s):
 | krt | 9.4 | 16.1 | 18.4 | 33.2 | 473.4 | 42.5 | 219.0 | 1082.5 |
 
 ## Results by version (newest first)
+
+### Plan item 1 (dense negotiation): 2026-11-18, `edc8ac2`
+
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: hyperroute with all threads and no time limit; 1200 s wall-clock cap; pours stripped. Plan item 1: the dense-negotiation branch (a penalised whole-board search re-run after barring cells inside a wider net's clearance; penalised passes again after clean-up). Against main ad2ffbd (2691/2875, 1267 s): interf_u 193 -> 194 (/PROG-), coldfire 514 -> 516, video 1343 -> 1347; 2698/2875 in 1355 s, 0 new DRC on all 8. Alone on the VM. hyperroute only: every other router's latest version is unchanged since record 0006 (checked 2026-11-18 with git ls-remote: fastroute 368a815, AutoRoute e4b3e4a, KiCad Routing Tools 0c93c12, Freerouting v2.5.0), so 0006 stands as the comparison.
+
+**hyperroute** (change against PR #10 (--escape-planner))
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.1 | +0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 1.3 | -0.3 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 5.9 | +0.7 | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 | = | 3.6 | +0.0 | 37 | 1612.0 | 0 |
+| StickHub | 224/226 | 99.1 | = | 9.7 | +0.9 | 65 | 472.2 | 0 |
+| interf_u | 194/200 | 97.0 | +1 | 38.2 | +8.6 | 67 | 4399.2 | 0 |
+| coldfire | 516/534 | 96.6 | -13 | 349.8 | +142.3 | 276 | 6900.3 | 0 |
+| video | 1347/1458 | 92.4 | -15 | 946.5 | -925.1 | 711 | 26855.3 | 0 |
+| **total** | **2698/2875** | 93.8 | | 1355.1 | | | | 0 |
 
 ### PR #10 (--escape-planner): 2026-11-18, `6285915`
 

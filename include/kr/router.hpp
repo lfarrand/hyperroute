@@ -111,8 +111,8 @@ struct UnroutedExplain {
     struct Blocker {
         std::string net;
         int cells = 0;                // conflicting path vertices this net's copper covers
-        // This net's own vertices the path would put in conflict: its clearance (a wider or
-        // higher-clearance class) reaches the path though the path's vertices are clear of it.
+        // This net's own vertices the path would put in conflict. With `cells` 0 the path is
+        // clear of its copper but inside its padded conflict disk (a wider class, or a via).
         int reverse_cells = 0;
     };
     std::vector<Blocker> blockers;    // most cells first, then most reverse cells

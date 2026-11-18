@@ -222,9 +222,10 @@ this version 1691 in 178 s. Every run gained: interf_u 188-194 became 193-198, S
 pad's connection is searched again with the penalised search, against the net's clean tree,
 with every net still stamped as it is. Blockers are attributed exactly: a candidate net near
 the path is unstamped, and it blocks the vertices whose occupancy drops. The reverse direction is
-checked too: the path alone is stamped, and a net whose own vertices it would put in conflict
-(its clearance reaches the path though the path is clear of its copper) is named with those
-vertices as `reverse_cells`.
+checked too: the path alone is stamped, and each net gets the count of its own vertices it
+would put in conflict (`reverse_cells`). A net that has only those is clear of the path's
+copper, but its padded conflict disk (a wider class, or a via) reaches the path; it is named as
+a blocker all the same.
 
 **Clean-up.** Each net with vias is then rerouted on the settled board, without sharing and with
 vias priced three times higher. The result is kept only if it routes as many connections,

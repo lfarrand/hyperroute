@@ -279,9 +279,9 @@ TEST_CASE("cli: --explain-unrouted names a net only the reverse check sees", "[c
     INFO(r.err);
     CHECK(r.code == kExitPartial);
     CHECK_THAT(r.err, ContainsSubstring("(0 conflicting vertices on a "));
-    CHECK_THAT(r.err, ContainsSubstring("vertices of wider nets inside their clearance)"));
-    CHECK_THAT(r.err, ContainsSubstring("; blockers: W (0, "));
-    CHECK_THAT(r.err, ContainsSubstring(" of its own too close)"));
+    CHECK_THAT(r.err, ContainsSubstring("vertices of other nets in conflict)"));
+    CHECK_THAT(r.err, ContainsSubstring("; blockers: W (0; "));
+    CHECK_THAT(r.err, ContainsSubstring(" of its own)"));
     const std::string report = read_file(rep);
     CHECK_THAT(report, ContainsSubstring("\"conflict_cells\": 0, \"reverse_cells\": "));
     CHECK_THAT(report, ContainsSubstring("\"blockers\": [{\"net\": \"W\", \"cells\": 0, \"reverse_cells\": "));

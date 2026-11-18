@@ -3414,25 +3414,47 @@ private:
         std::stable_sort(e.blockers.begin(), e.blockers.end(), [](const auto& a, const auto& b) { return a.cells > b.cells; });
     }
 
-    // The reverse direction, which explain_path cannot see: other nets' vertices the path
-    // would put in conflict because their conflict disks reach further than this net's (a
-    // wider or higher-clearance class). Such a path is rejected by introduced_conflicts even
-    // when its own vertices are clean. `net` must be unstamped; the path alone is stamped, so
-    // only what it adds is counted. Merges into e.blockers, naming the wider nets.
+    // The reverse direction: other nets' vertices the path would put in conflict. Where the
+    // path crosses a net this mirrors explain_path; where a net's conflict disk reaches
+    // further than this net's (a wider or higher-clearance class) it is the only sign, and
+    // introduced_conflicts rejects such a path even when its own vertices are clean. `net`
+    // must be unstamped; the path alone is stamped, so only what it adds is counted. Merges
+    // into e.blockers, so a net seen only this way is named too.
     void explain_reverse(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow, UnroutedExplain& e) {
-        const std::vector<int> before = conflict_counts(net);
-        std::vector<Conn> own;
-        own.swap(states_[net].conns);
+        if (path.empty()) return;
+        // The path's stamp changes counts only this far from its cells, and another net's
+        // vertex can change only if its own disk reaches a changed cell: count each net's
+        // conflicts inside that box, not over the whole board (one count per unrouted pad).
+        const NetPlan& p = plans_[net];
+        const int own = static_cast<int>(std::ceil(std::max(p.stamp_r, p.via_stamp_r) / g_)) + 1;
+        int px0 = nx_, py0 = ny_, px1 = -1, py1 = -1;
+        for (int n : path) {
+            px0 = std::min(px0, node_x(n));
+            px1 = std::max(px1, node_x(n));
+            py0 = std::min(py0, node_y(n));
+            py1 = std::max(py1, node_y(n));
+        }
+        std::vector<std::array<int, 4>> box(states_.size());
+        std::vector<int> before(states_.size(), 0);
+        for (std::size_t o = 0; o < states_.size(); ++o) {
+            if (static_cast<int>(o) == net || states_[o].conns.empty()) continue;
+            const NetPlan& q = plans_[o];
+            const int r = own + std::max({disk_reach(q.track_disk), disk_reach(q.via_disk), disk_reach(q.neck_disk)});
+            box[o] = {px0 - r, py0 - r, px1 + r, py1 + r};
+            before[o] = conflicts_in(static_cast<int>(o), box[o].data());
+        }
+        std::vector<Conn> kept;
+        kept.swap(states_[net].conns);
         states_[net].conns.push_back({path, narrow});
         stamp_net(net, +1);
         std::vector<std::pair<int, int>> hit;  // net, vertices newly in conflict
         for (std::size_t o = 0; o < states_.size(); ++o) {
             if (static_cast<int>(o) == net || states_[o].conns.empty()) continue;
-            const int now = conflicts(static_cast<int>(o));
+            const int now = conflicts_in(static_cast<int>(o), box[o].data());
             if (now > before[o]) hit.emplace_back(static_cast<int>(o), now - before[o]);
         }
         stamp_net(net, -1);
-        states_[net].conns.swap(own);
+        states_[net].conns.swap(kept);
         for (const auto& [o, k] : hit) {
             e.reverse_cells += k;
             auto it = std::find_if(e.blockers.begin(), e.blockers.end(), [&](const auto& b) { return b.net == b_.nets[o].name; });
