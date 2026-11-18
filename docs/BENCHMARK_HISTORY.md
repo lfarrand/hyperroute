@@ -17,6 +17,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | Baseline vs other routers | 2026-11-17 | f1b6c1a | 20/20 | 112/112 | 125/125 | 160/200 | 215/226 | 188/200 | 511/534 | 1351/1458 | 2682/2875 | 1202.8 |
 | PR #7 | 2026-11-17 | 4130942 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 193/200 | 514/534 | 1343/1458 | 2691/2875 | 1178.3 |
 | PR #7, other routers re-run | 2026-11-17 | b41ca0c | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 193/200 | 514/534 | 1343/1458 | 2691/2875 | 1267.3 |
+| PR #10 (--escape-planner) | 2026-11-18 | 6285915 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 193/200 | 529/534 | 1362/1458 | 2725/2875 | 2128.0 |
 
 ### Router time per board (s)
 
@@ -28,6 +29,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | Baseline vs other routers | 0.1 | 1.2 | 4.0 | 2.8 | 6.7 | 20.4 | 142.8 | 1024.9 |
 | PR #7 | 0.0 | 1.3 | 4.4 | 3.0 | 8.2 | 27.9 | 281.4 | 852.1 |
 | PR #7, other routers re-run | 0.1 | 1.8 | 6.3 | 3.6 | 10.3 | 31.9 | 299.9 | 913.4 |
+| PR #10 (--escape-planner) | 0.0 | 1.6 | 5.3 | 3.5 | 8.9 | 29.6 | 207.5 | 1871.7 |
 
 ## Latest comparison with other routers: PR #7, other routers re-run (2026-11-17)
 
@@ -52,6 +54,24 @@ Router time per board (s):
 | krt | 9.4 | 16.1 | 18.4 | 33.2 | 473.4 | 42.5 | 219.0 | 1082.5 |
 
 ## Results by version (newest first)
+
+### PR #10 (--escape-planner): 2026-11-18, `6285915`
+
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: hyperroute --escape-planner with all threads and no time limit; 3000 s wall-clock cap; pours stripped. Escape planner (opt-in), after the review fixes on #10. Only coldfire and video have parts it plans: coldfire 514 -> 529/534 and 300 -> 207 s; video 1343 -> 1362/1458 at 2.0x the time; vias up on both. The other six boards route exactly as without it. hyperroute only: every other router's latest version is unchanged since record 0006 (checked 2026-11-18: fastroute 368a815, AutoRoute e4b3e4a, KiCad Routing Tools 0c93c12, Freerouting 2.5.0), so 0006 stands as the comparison.
+
+**hyperroute** (change against PR #7, other routers re-run)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.0 | -0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 1.6 | -0.2 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 5.3 | -1.0 | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 | = | 3.5 | -0.0 | 37 | 1612.0 | 0 |
+| StickHub | 224/226 | 99.1 | = | 8.9 | -1.4 | 65 | 472.2 | 0 |
+| interf_u | 193/200 | 96.5 | = | 29.6 | -2.3 | 59 | 4163.5 | 0 |
+| coldfire | 529/534 | 99.1 | +15 | 207.5 | -92.5 | 406 | 8221.0 | 0 |
+| video | 1362/1458 | 93.4 | +19 | 1871.7 | +958.2 | 1005 | 29874.9 | 0 |
+| **total** | **2725/2875** | 94.8 | | 2128.0 | | | | 0 |
 
 ### PR #7, other routers re-run: 2026-11-17, `b41ca0c`
 

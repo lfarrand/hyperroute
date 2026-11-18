@@ -78,16 +78,22 @@ have parts it plans; on the other demos the output is unchanged.
 
 | board | off | `--escape-planner` | escapes used | vias | router time (s), alone on the VM |
 |---|---|---|---|---|---|
-| coldfire | 514/534, 0 new DRC | 525/534, 0 new DRC | 147 of 175 planned (183 fine-pitch pins) | 273 → 386 | 299.9 → 279.8 |
-| video | 1343/1458, 0 new DRC | 1361/1458, 0 new DRC | 449 of 572 planned (695 fine-pitch pins) | 705 → 1046 | 913.4 → 2186.4 |
+| coldfire | 514/534, 0 new DRC | 529/534, 0 new DRC | 154 of 175 planned (183 fine-pitch pins) | 273 → 406 | 299.9 → 207.5 |
+| video | 1343/1458, 0 new DRC | 1362/1458, 0 new DRC | 448 of 572 planned (695 fine-pitch pins) | 705 → 1005 | 913.4 → 1871.6 |
 | StickHub | 224/226 | 224/226 (the QFN gets too few escapes: planner skips it) | 0 | unchanged | unchanged |
 
-On video the escapes cost 2.4x the time for 18 more connections; on coldfire they save time.
+On video the escapes cost 2.0x the time for 19 more connections; on coldfire they take a
+third off the time and route 15 more. All 8 demos: 2725/2875 with the planner, 2691 without,
+0 new DRC either way (record 0007 in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md)).
 Both, and the extra vias, are why it is opt-in.
 
-A wide net's stub may neck down to the default width only inside the pad's neck-down zone
-(`--neckdown-um`). Before that rule (review on #10) a narrow stub could run on past the zone;
-with it, coldfire went from 520 to 525 (one escape fewer planned, three more used).
+Review fixes on #10 moved these numbers (first run: coldfire 520, video 1361 in 2186 s). A wide
+net's stub may now neck down to the default width only inside the pad's neck-down zone
+(`--neckdown-um`); a stub's grid cells are terminals only where they lie on its copper; an escape
+is kept when any path of its net runs through it, not only one that ends on it; same-net escape
+vias may not overlap; and pull-tight runs while the escapes are still fixed copper, keeping
+contact with them. Every complete net is now one piece of copper by construction, and the
+tests check it with a connectivity check of their own.
 
 Early variants measured on coldfire, by the router's count (523/542 off): escapes on every
 other pin, inward only, 520 (worse than off); alternating
