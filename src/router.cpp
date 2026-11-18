@@ -297,6 +297,12 @@ private:
         uint32_t neck_gen = 0;
         std::vector<uint32_t> own_via;  // per (x,y): too close to one of the current net's vias
         uint32_t own_via_gen = 0;
+        // Cells the current search may not enter (sized on first use): a clean-wanted search
+        // that ran too close to a wider net bars the cells that net's clearance needs, and
+        // searches again (see bar_reverse_conflicts).
+        std::vector<uint32_t> forbid;
+        uint32_t forbid_gen = 0;
+        bool forbid_on = false;
         std::vector<uint32_t> via_seen;
         std::vector<uint16_t> via_occ;  // 0xFFFF = illegal
         std::vector<QItem> heap;
@@ -1427,6 +1433,7 @@ private:
                 if (xx < rx0 || xx > rx1 || yy < ry0 || yy > ry1) continue;
                 if (cx.corr_on && cx.corr[static_cast<std::size_t>(yy / cf_) * cnx_ + xx / cf_] != cx.corr_gen) continue;
                 int nb = n + kDy[d] * nx_ + kDx[d];
+                if (cx.forbid_on && cx.forbid[nb] == cx.forbid_gen) continue;
                 const bool term_nb = is_term(cx, nb);
                 // Inside a neck-down zone the net uses the narrow width (and its own clearance).
                 const bool narrow_nb = p.has_neck && in_neck(cx, nb);
@@ -1475,6 +1482,7 @@ private:
                     for (int l2 = 0; l2 < nl_; ++l2) {
                         if (l2 == l) continue;
                         int nb = n + (l2 - l) * layer_stride;
+                        if (cx.forbid_on && cx.forbid[nb] == cx.forbid_gen) continue;
                         if (!track_ok(cx, net, nb)) continue;
                         int tocc = occupancy(l2, x, y, (p.has_neck && in_neck(cx, nb)) ? p.neck_disk : p.track_disk);
                         if (hard_ && tocc > 0) continue;
@@ -2036,6 +2044,76 @@ private:
         return false;
     }
 
+    static constexpr int kForbidRounds = 6;  // re-searches after barring a wider net's clearance
+
+    // Start a search series with nothing barred.
+    void begin_forbid(Ctx& cx) const {
+        if (cx.forbid.empty()) cx.forbid.assign(static_cast<std::size_t>(nl_) * nx_ * ny_, 0);
+        if (++cx.forbid_gen == 0) {
+            std::fill(cx.forbid.begin(), cx.forbid.end(), 0);
+            cx.forbid_gen = 1;
+        }
+        cx.forbid_on = true;
+    }
+
+    // `net` (stamped) was just routed. If its own vertices are clean but other nets gained
+    // conflicts (their disks are wider than its own), bar this net's path cells within reach
+    // of those nets' conflicting vertices, its own pads' terminals excepted, and return how
+    // many were barred (0: nothing to retry).
+    int bar_reverse_conflicts(Ctx& cx, int net, const std::vector<int>& before) {
+        if (conflicts(net) > 0) return 0;  // its own crossing: barring won't make it clean
+        std::vector<int> hits;
+        std::vector<int> reach;
+        // A vertex of another net conflicts when its disk reaches this net's stamp, which
+        // itself reaches past this net's path cells.
+        const NetPlan& p = plans_[net];
+        const int own = static_cast<int>(std::ceil(std::max(p.stamp_r, p.via_stamp_r) / g_)) + 1;
+        for (std::size_t o = 0; o < states_.size(); ++o) {
+            if (static_cast<int>(o) == net || states_[o].conns.empty()) continue;
+            if (conflicts(static_cast<int>(o)) <= before[o]) continue;
+            conflicts(static_cast<int>(o), &hits);
+            const NetPlan& op = plans_[o];
+            reach.resize(hits.size(), std::max({disk_reach(op.track_disk), disk_reach(op.via_disk), disk_reach(op.neck_disk)}) + own);
+        }
+        if (hits.empty()) return 0;
+        // Which hit vertices are vias of their nets.
+        std::set<int> hit_vias;
+        {
+            std::set<int> hs(hits.begin(), hits.end());
+            for (std::size_t o = 0; o < states_.size(); ++o) {
+                if (static_cast<int>(o) == net) continue;
+                for (const auto& c : states_[o].conns)
+                    for (std::size_t k = 0; k + 1 < c.nodes.size(); ++k)
+                        if (node_l(c.nodes[k + 1]) != node_l(c.nodes[k])) {
+                            if (hs.count(c.nodes[k])) hit_vias.insert(c.nodes[k]);
+                            if (hs.count(c.nodes[k + 1])) hit_vias.insert(c.nodes[k + 1]);
+                        }
+            }
+        }
+        auto via_vertex = [&](int v) { return hit_vias.count(v) > 0; };
+        std::set<int> terms;
+        for (const auto& t : p.terms) terms.insert(t.begin(), t.end());
+        int barred = 0;
+        for (const auto& c : states_[net].conns)
+            for (std::size_t k = 0; k < c.nodes.size(); ++k) {
+                const int u = c.nodes[k];
+                if (terms.count(u) || cx.forbid[u] == cx.forbid_gen) continue;
+                const int l = node_l(u), x = node_x(u), y = node_y(u);
+                const bool via = (k + 1 < c.nodes.size() && node_l(c.nodes[k + 1]) != l) || (k > 0 && node_l(c.nodes[k - 1]) != l);
+                for (std::size_t h = 0; h < hits.size(); ++h) {
+                    const int v = hits[h];
+                    // Another layer only through a via: this net's, or (stamped on every
+                    // layer) the other net's.
+                    if (!via && node_l(v) != l && !via_vertex(v)) continue;
+                    if (std::max(std::abs(node_x(v) - x), std::abs(node_y(v) - y)) > reach[h]) continue;
+                    cx.forbid[u] = cx.forbid_gen;
+                    ++barred;
+                    break;
+                }
+            }
+        return barred;
+    }
+
     // Penalised search (diagnostics, second chance, repair): sharing allowed but priced above
     // any detour.
     bool penalised() const { return penalised_; }
@@ -2507,6 +2585,7 @@ private:
         }
         // Second chance for incomplete nets now that the board has settled: first extend the
         // net's existing tree, then try routing it afresh.
+        auto second_chance = [&](int first_pass) {
         for (int n : order) {
             NetState& st = states_[n];
             if (st.routed >= st.connections) continue;
@@ -2518,7 +2597,7 @@ private:
             // the result only if it crosses no other net: the margin map and window of the
             // no-sharing search can miss a long legal detour that exact accounting accepts.
             bool kept = false;  // an earlier pass changed the net: its clean part must be recomputed
-            for (int pass = has_seed ? 0 : 1; pass < 4 && st.routed < st.connections; ++pass) {
+            for (int pass = std::max(first_pass, has_seed ? 0 : 1); pass < 4 && st.routed < st.connections; ++pass) {
                 if (out_of_time()) break;
                 if (pass == 2 && kept) {
                     seed.clear();
@@ -2538,8 +2617,21 @@ private:
                     want_clean_ = true;
                     extra_begin();
                 }
-                if (pass == 0 || pass == 2) route_net_from(cx, n, seed, seed_pads);
-                else route_net(cx, n);
+                if (penalised) begin_forbid(cx);
+                for (int round = 0;; ++round) {
+                    if (pass == 0 || pass == 2) route_net_from(cx, n, seed, seed_pads);
+                    else route_net(cx, n);
+                    // A path whose own vertices are clean can still sit inside a wider net's
+                    // clearance (its disk reaches further than this net's): bar those cells
+                    // and search again.
+                    if (!penalised || round >= kForbidRounds || st.routed <= saved.routed) break;
+                    stamp_net(n, +1);
+                    const int barred = bar_reverse_conflicts(cx, n, before);
+                    stamp_net(n, -1);
+                    if (barred == 0) break;
+                    st = saved;
+                }
+                if (penalised) cx.forbid_on = false;
                 if (penalised) {
                     hard_ = true;
                     pres_ = 0;
@@ -2558,6 +2650,9 @@ private:
                 }
             }
         }
+        };
+        second_chance(0);
+
         // Rip-up repair: an incomplete net takes its least-conflicting path through the nets in
         // its way, which are then rerouted around it. Kept only if the board routes more
         // connections in total and stays conflict-free; otherwise everything is restored.
@@ -2585,6 +2680,9 @@ private:
         if (opt_.cleanup) {
             progress("cleanup");
             cleanup(res, order);
+            // Clean-up moves nets (shorter, fewer vias): room a long detour needed may now be
+            // free, so incomplete nets get the whole-board detour once more.
+            second_chance(2);
         }
         hard_ = false;
         if (cancelled()) note(res, "cancelled: routing stopped early; the result is what was routed by then");
