@@ -1,5 +1,10 @@
 name: ci
-on: [push, pull_request]
+# Pushes to main, and pull requests: a push to a PR's branch would otherwise run everything
+# twice (once as a push, once as the pull request), on a private repo's limited minutes.
+on:
+  push:
+    branches: [main]
+  pull_request:
 jobs:
   build-test:
     strategy:
