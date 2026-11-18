@@ -546,7 +546,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         r << "{\n  \"input\": " << json_str(input) << ",\n  \"output\": " << json_str(output)
           << ",\n  \"connections\": " << res.connections << ",\n  \"connections_routed\": " << res.connections_routed
           << ",\n  \"nets_to_route\": " << res.nets_to_route << ",\n  \"nets_complete\": " << res.nets_complete
-          << ",\n  \"grid_um\": " << res.grid_um << ",\n  \"iterations\": " << res.iterations
+          << ",\n  \"grid_um\": " << res.grid_um << ",\n  \"grid_nx\": " << res.grid_nx
+          << ",\n  \"grid_ny\": " << res.grid_ny << ",\n  \"iterations\": " << res.iterations
           << ",\n  \"nets_dropped_by_verifier\": " << res.nets_dropped_by_verifier
           << ",\n  \"nets_skipped\": " << res.nets_skipped << ",\n  \"expansions\": " << res.expansions
           << ",\n  \"searches\": " << res.searches

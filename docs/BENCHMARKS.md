@@ -86,6 +86,12 @@ when it joined.
 | via cost jittered at random | sessions, connections and expansions differ between runs and thread counts on 4 of 5 boards |
 | `--escape-planner` ignored (plan item 2) | coldfire with the planner: routed 525, floor is 539; KiCad counts 516, floor is 530; expansions 24% over |
 
+## Plan item 3: the profile baseline (2026-11-18)
+
+Routing unchanged (record 0009 matches 0008 in every count; 1282 s against 1355 s in total). The
+record is the first with the phase and stage tables. What they say, with the most expensive
+searches and the rules boards, is in [PERFORMANCE.md](PERFORMANCE.md).
+
 ## Plan item 1: dense negotiation (2026-11-18)
 
 A penalised whole-board search that lands inside a wider net's clearance is re-run with those

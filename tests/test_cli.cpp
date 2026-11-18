@@ -375,6 +375,9 @@ TEST_CASE("cli: the report carries the profile; --profile-searches lists searche
                             "\"batched_nets\": 1", "\"solo_reroutes\": ", "\"parallel_expansions\": "})
         CHECK_THAT(report, ContainsSubstring(key));
     CHECK_THAT(report, ContainsSubstring("\"work\": {\"stamps\": "));
+    CHECK_THAT(report, ContainsSubstring("\"grid_nx\": "));
+    CHECK_THAT(report, ContainsSubstring("\"grid_ny\": "));
+    CHECK_THAT(report, !ContainsSubstring("\"grid_nx\": 0,"));
     for (const char* key : {"\"stamp_seconds\": ", "\"conflict_checks\": ", "\"conflict_seconds\": ",
                             "\"exact_edge_checks\": ", "\"edge_cache_lookups\": ", "\"via_checks\": "})
         CHECK_THAT(report, ContainsSubstring(key));
