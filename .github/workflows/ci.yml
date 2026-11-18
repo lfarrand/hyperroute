@@ -79,7 +79,7 @@ jobs:
         # version), not from the KiCad PPA, whose download server answers 503 for minutes at a
         # time and serves only the newest release. Moving to a new KiCad is a change of `version`
         # here and in planner-gate.yml, together with the baselines.
-        uses: lfarrand/kicad-packages@c7cdbf176af00c81330290eb15a3dbdc55e63fbe
+        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
         with:
           version: "10.0.8"
           packages: kicad kicad-demos
