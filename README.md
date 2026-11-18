@@ -166,7 +166,7 @@ See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how 
 |---|---|
 | `include/kr/`, `src/` | Router library and CLI ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
 | `AGENTS.md`, `CLAUDE.md` | The brief for agents working on the repository: gates, how work is done, environment, traps. `CLAUDE.md` points to it |
-| `tests/` | Catch2 unit tests (synthetic boards, mutation fuzzing; about 95% line coverage) and Python tool, plugin and brief tests (`tests/python/test_briefs.py` keeps `AGENTS.md` and `docs/PLAN.md` consistent) |
+| `tests/` | Catch2 unit tests (synthetic boards, mutation fuzzing; about 95% line coverage) and Python tool, plugin and brief tests (`tests/python/test_briefs.py` keeps `AGENTS.md` and `docs/PLAN.md` consistent; `tests/python/test_ci_kicad.py` keeps the workflows installing one pinned KiCad from the package store) |
 | `fuzz/` | libFuzzer harness for the DSN reader and router (`-DKR_FUZZ=ON`, Clang) |
 | `tools/` | KiCad round-trip harness, benchmark runner, benchmark history, other routers' fetcher, regression gate (`ci_regression.py`, `determinism.py`), custom-rules corpus (`rule_corpus.py`) |
 | `bench/history/` | One condensed JSON record per benchmarked version, rendered into docs/BENCHMARK_HISTORY.md |

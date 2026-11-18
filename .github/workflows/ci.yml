@@ -74,17 +74,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Install KiCad 10
-        run: |
-          # Launchpad and the KiCad PPA sometimes answer 503 for minutes at a time: retry the whole
-          # install, adding the PPA included (add-apt-repository asks Launchpad too).
-          for attempt in 1 2 3 4 5; do
-            sudo add-apt-repository -y ppa:kicad/kicad-10.0-releases &&
-              sudo apt-get -o Acquire::Retries=5 update &&
-              sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends kicad kicad-demos && break
-            [ "$attempt" = 5 ] && exit 1
-            echo "KiCad install failed (attempt $attempt), retrying in 60 s"; sleep 60
-          done
-          python3 -c "import pcbnew; print(pcbnew.Version())"
+        # The KiCad the baselines in tools/ci_regression.py were set with, from the package store
+        # (lfarrand/kicad-packages: KiCad's .deb files as release assets, one release per KiCad
+        # version), not from the KiCad PPA, whose download server answers 503 for minutes at a
+        # time and serves only the newest release. Moving to a new KiCad is a change of `version`
+        # here and in planner-gate.yml, together with the baselines.
+        uses: lfarrand/kicad-packages@9c433a2929a7e18abea88e0f1a283cd5185ecf5f
+        with:
+          version: "10.0.8"
+          packages: kicad kicad-demos
+      - name: KiCad's Python module
+        run: python3 -c "import pcbnew; print(pcbnew.Version())"
       - name: Build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF

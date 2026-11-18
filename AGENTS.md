@@ -111,8 +111,13 @@ in the same pull request.
   GitHub at configure time. `ctest` runs the C++ cases and the Python tool tests; none of them needs
   KiCad.
 - **The gate and the benchmarks** need KiCad 10 with its demos and its Python module (`pcbnew`), and
-  `kicad-cli`. The CI job shows the install: the `ppa:kicad/kicad-10.0-releases` archive, packages
-  `kicad` and `kicad-demos`.
+  `kicad-cli`. CI installs the exact release its workflows name (10.0.8, the one the baselines were
+  set with), packages `kicad` and `kicad-demos`, with the `lfarrand/kicad-packages` action: KiCad's
+  Ubuntu packages stored as GitHub release assets, one release per KiCad version, because the KiCad
+  PPA's download server fails for minutes at a time and serves only the newest release. Do not go
+  back to `add-apt-repository`. To install the same KiCad on Ubuntu 24.04 yourself:
+  `python3 kicad_cache.py get --version 10.0.8 --packages "kicad kicad-demos" --dest debs` (the
+  script is in that repository's tools folder), then `sudo apt-get install ./debs/*.deb`.
 - **A cloud session starts empty.** Clone the repository, install KiCad 10, and run
   `tools/other_routers.py update` again (Freerouting needs a JDK). Earlier workspaces do not
   survive.
