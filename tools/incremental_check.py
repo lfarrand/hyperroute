@@ -18,6 +18,8 @@ result checked. The check fails (exit 1) unless:
   - its routing time is at most --max-seconds, when given;
   - KiCad's DRC finds no violation on the re-routed board that the moved board didn't have;
   - KiCad counts no more unrouted connections than on the fully routed board;
+  - the router routes no more new connections than KiCad counts unrouted on the moved board
+    (the rest must count as existing: incremental routing at work);
   - every net with no pad on the part has the same tracks and vias as on the routed board,
     in KiCad and in the session (the same numbers as the DSN's wiring).
 Prints a summary; --json writes it. Exit status 1 on a failed check.
@@ -231,6 +233,11 @@ def run(board, router, part, dx, dy, outdir, routed=None, max_seconds=None, rout
     result["unconnected_rerouted"] = kr.unconnected_count(rerouted)
     if result["unconnected_rerouted"] > result["unconnected_full"]:
         fail(f"{result['unconnected_rerouted']} unrouted connections, the full route had {result['unconnected_full']}")
+    # Incremental: only what the move broke is routed again; the rest counts as existing.
+    new = (rep.get("connections_routed") or 0) - (rep.get("connections_existing") or 0)
+    result["connections_new"] = new
+    if new > result["unconnected_moved"]:
+        fail(f"routed {new} connections again; the moved board had only {result['unconnected_moved']} unrouted")
     before, now = board_copper(routed), board_copper(rerouted)
     changed, shift = [], 0
     for n in sorted(set(before) | set(now)):

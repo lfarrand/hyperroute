@@ -234,6 +234,7 @@ class Pipeline(unittest.TestCase):
             (lambda: self.report.update(seconds=12.5), "over 10"),
             (lambda: setattr(self, "new", ["clearance|x"]), "1 new DRC violations"),
             (lambda: self.unconnected.update(rerouted=2), "the full route had 1"),
+            (lambda: self.report.update(connections_existing=0, connections_routed=4), "routed 4 connections again"),
             (lambda: self.copper["rerouted"].update(SIG=[]), "changed in KiCad: SIG"),
             (lambda: self.session.update(SIG=[]), "differ between the DSN and the session: SIG"),
         ]
