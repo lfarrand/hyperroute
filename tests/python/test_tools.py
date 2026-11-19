@@ -955,6 +955,21 @@ class Regression(unittest.TestCase):
                          ["a: the record has KiCad counting 3 routed, the baseline 9",
                           "a: the record has None expansions, the baseline 1000"])
 
+    def test_own_rows(self):
+        ours, theirs = dict(self.ok("a", 10), label="hyperroute"), dict(self.ok("a", 2), label="freerouting")
+        self.assertEqual(ci_regression.own_rows([ours, theirs]), [ours])
+        self.assertEqual(ci_regression.own_rows([theirs, ours], label="freerouting"), [theirs])
+        self.assertEqual(ci_regression.own_rows([dict(ours, label="hr-build")]), [dict(ours, label="hr-build")])
+        self.assertEqual(ci_regression.own_rows([self.ok("a", 10)]), [self.ok("a", 10)])  # older results: no label
+        self.assertEqual(ci_regression.own_rows([]), [])
+        with tempfile.TemporaryDirectory() as d:  # a comparison run passes on our rows alone
+            path = os.path.join(d, "r.json")
+            rows = [dict(self.ok(b, v["routed"], v["expansions"], v["seconds"], kicad=v["kicad"]), label="hyperroute")
+                    for b, v in ci_regression.BASELINES.items()]
+            with open(path, "w") as f:
+                json.dump(rows + [dict(self.ok(b, 0), label="other") for b in ci_regression.BASELINES], f)
+            self.assertEqual(ci_regression.main(["x", path]), 0)
+
     def test_default_settings(self):
         self.assertTrue(ci_regression.default_settings(self.RECORD))
         self.assertFalse(ci_regression.default_settings(self.RECORD, column="other"))  # no expansions

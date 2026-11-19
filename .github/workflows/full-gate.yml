@@ -5,7 +5,7 @@ name: full-gate
 # KiCad's, and A* expansions within 5%. The kicad-roundtrip job in ci.yml gates five small demos
 # on every pull request; coldfire, video and multichannel hold most of the connections and nearly
 # all of the time, and are gated only here. Weekly rather than on every pull request: the run
-# takes about 20 minutes, most of it video. Run it by hand (Actions > full-gate > Run workflow)
+# takes about 14 minutes, most of it video. Run it by hand (Actions > full-gate > Run workflow)
 # at the commit a release is to be tagged from: a release needs it green there. A pull request
 # that edits this file or tools/ci_regression.py (as every change of a baseline does) runs it; it
 # is not a required check.
@@ -24,8 +24,10 @@ concurrency:
 jobs:
   all-demos:
     runs-on: ubuntu-24.04
-    # Set from measured runs: see docs/BENCHMARKS.md, "The regression gate".
-    timeout-minutes: 90
+    # Measured on this runner: 13 min 22 s for the whole job, 11 min 31 s of it routing (2026-11-19;
+    # docs/BENCHMARKS.md, "The regression gate", has the runs). 60 is what the caps below allow on a
+    # slow runner: a 7-minute KiCad install, then video stopped at its 1500 s cap after the rest.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - name: Install KiCad 10
@@ -42,11 +44,12 @@ jobs:
           cmake --build build --parallel 4
       - name: Route all 8 demos
         # No --time-limit-s: a run the limit cuts short depends on timing, and the gate fails it.
-        # The harness's caps are far above the wall-time guard, so a slow run is reported by the
-        # gate with its time, not cut off without one.
+        # The cap per router run is above every board's wall-time guard (946 s for video), and the
+        # job's timeout is above the caps, so a slow or stuck board is failed by the gate with its
+        # figures and the results are still uploaded, where the job's timeout would keep nothing.
         run: |
           python3 tools/bench.py --router build/hyperroute --out bench-full --json bench-full.json \
-            --md bench-full.md --route-timeout 2400 --timeout 3000 --demos
+            --md bench-full.md --route-timeout 1500 --timeout 1800 --demos
       - name: Check for regressions
         run: python3 tools/ci_regression.py --baselines full bench-full.json | tee full-gate.txt
         shell: bash  # with pipefail, so the gate's exit code is the step's, not tee's

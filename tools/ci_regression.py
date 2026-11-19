@@ -19,6 +19,9 @@ by tools/determinism.py.
 
 Usage: python3 tools/ci_regression.py [--baselines NAME] bench.json
 
+bench.json is what tools/bench.py --json wrote. If it holds several routers (a comparison run),
+only the rows labelled "hyperroute" are checked.
+
 NAME picks the set of baselines the run is compared with (default "default"): "escape-planner"
 holds the boards the gate routes with --escape-planner, in a run of their own, and "full" holds
 all 8 KiCad demos at default settings (the weekly full gate, and the release gate).
@@ -174,6 +177,16 @@ def default_settings(record, column="hyperroute"):
     return bool(rows) and all("expansions" in r for r in rows) and "--" not in record.get("settings", "")
 
 
+def own_rows(results, label="hyperroute"):
+    """The rows to gate. A benchmark that also ran other routers (tools/bench.py --others) holds
+    their rows for the same boards: with more than one label in the results, only this router's
+    rows are compared. A run of one router is taken whole, whatever its label."""
+    labels = {r.get("label") for r in results}
+    if len(labels) <= 1:
+        return list(results)
+    return [r for r in results if r.get("label") == label]
+
+
 def main(argv):
     args = list(argv[1:])
     name = "default"
@@ -187,7 +200,7 @@ def main(argv):
         return 64
     baselines = BASELINE_SETS[name]
     with open(args[0]) as f:
-        results = json.load(f)
+        results = own_rows(json.load(f))
     failures = check(results, baselines)
     for r in results:
         rr = r.get("router", {})
