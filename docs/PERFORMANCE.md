@@ -216,15 +216,22 @@ coldfire; /RCON- and one /UCTS0 search had 81% and 71% of it), all after negotia
 | coldfire | /UCTS0 | second chance | 4,299,653 to 6,186,843 | no (twice) |
 | coldfire | /RCON- | clean-up | 4,951,417 | no |
 
-Of the ten costliest searches, five fail on video and seven on coldfire, and some fail identically more than once
-(the same net, the same expansion count): the board did not change between them in any way that
-mattered. A failed whole-board search costs as much as 7.5 M expansions: about 4 s on video and
+Of the ten costliest searches, five fail on video and seven on coldfire. Two pairs on video fail
+with the same net and the same expansion count (/CSYNC-OUT and /X_PROG-), which suggests the
+same search run twice; the list records no endpoints and no board state, so it does not prove
+it. A failed whole-board search costs as much as 7.5 M expansions: about 4 s on video and
 6 to 7 s on coldfire at the phase costs above (worked out from them; single searches are not
 timed). Remembering a failure until the copper near the net changes, or bounding the whole-board
-fallback, is a direct saving for items 23 and 13. The twelve failures listed cost 77.7 M
-expansions between them: 37.4 M on video (3.2% of its total) and 40.3 M on coldfire (13.7%). That is a floor for what
-item 23's memo can save, not an estimate: only the ten costliest searches of each board are
-listed.
+fallback, are the candidates for items 23 and 13.
+
+The twelve failures listed cost 77.7 M expansions between them: 37.4 M on video (3.2% of its
+total) and 40.3 M on coldfire (13.7%). That is the cost of the failed searches among the ten
+costliest of each board, and nothing more. It is **not** what a memo of failures would save,
+and not a lower bound on it: the first search of each kind must still run, and a later failure
+can reuse it only if its endpoints, its window and the copper it met are the same, which this
+list does not record. The second runs of the two equal pairs come to 15.0 M expansions, all on
+video; on coldfire no two failures have the same count. What a memo can save is unmeasured
+until plan item 23's counters of search identity exist.
 
 ## Inside the A* loop (item 8's measurement, not repeated)
 

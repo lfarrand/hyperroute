@@ -1241,8 +1241,10 @@ a machine lock that excluded other builds and routing; light editing sessions we
 - **Found: a second thread gains nothing on this VM.** interf_u 25.3 s at 1 thread and 24.4 s at
   2; video 660.8 s and 664.6 s, with byte-identical sessions on both. Why video's 24% of batched
   expansions gains nothing is not measured.
-- **Found: the twelve failed searches among the twenty costliest** cost 77.7 M expansions: 3.2%
-  of video's total and 13.7% of coldfire's. A floor for item 23's memo, not an estimate.
+- **The cost of the failed searches among the ten costliest of each board:** 77.7 M expansions
+  over twelve searches, 3.2% of video's total and 13.7% of coldfire's. That is not what item 23's
+  memo would save, nor a lower bound on it: the first search of each kind still runs, and the
+  list holds no search identity. The saving is unmeasured until item 23's counters exist.
 - Items 9, 11, 12 and 13 carry their absolute figures, and item 10 its measured starting point.
   Item 11's denominator is item 9's result, which does not exist yet, and the others move if
   an earlier item lands first; each text says what replaces what.
