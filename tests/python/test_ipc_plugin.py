@@ -592,6 +592,14 @@ class Flow(unittest.TestCase):
         self.assertEqual([c[:3] for c in live.calls if c[0] == "apply"], [("apply", 1, 0)])
         self.assertIn("cancelled: routing stopped early", ui.of("info")[0][1])
 
+    def test_a_cancel_left_by_an_earlier_run_does_not_cancel_this_one(self):
+        open(os.path.join(self.work, "cancel"), "w").close()
+        with open(os.path.join(self.work, "demo.ses"), "w") as f:
+            f.write("stale")
+        ui = FakeUi()
+        self.assertEqual(self.run_action("route_unrouted", FakeLive(), ui), 0)
+        self.assertNotIn("cancelled", ui.of("info")[0][1])
+
     def test_cancel_before_routing_changes_nothing(self):
         live = FakeLive()
         with self.assertRaises(hr_core.Problem) as e:

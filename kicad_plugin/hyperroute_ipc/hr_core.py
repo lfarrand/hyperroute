@@ -212,6 +212,9 @@ def run(action, live, ui, env, workdir, runner=subprocess.run, poll_s=0.1):
     copy = os.path.join(workdir, name + ".kicad_pcb")
     dsn, ses, report_path = (os.path.join(workdir, name + ext) for ext in (".dsn", ".ses", ".route.json"))
     cancel_file = os.path.join(workdir, "cancel")
+    for stale in (dsn, ses, report_path, cancel_file):  # a working folder may be the caller's, used before
+        if os.path.exists(stale):
+            os.remove(stale)
 
     progress = ui.progress("HyperRoute: " + ACTIONS[action])
 

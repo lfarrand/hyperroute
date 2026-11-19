@@ -28,11 +28,13 @@ KiCad 9 and 10; the second is the older one and stays until KiCad 10 support end
 
 ### The IPC plugin: route, route a selection, re-route moved parts, explain
 
-**Status (2026-11-19): not yet tried in KiCad's window.** Its whole flow has been run against a
-real KiCad 10.0.8 PCB editor on Linux with no screen, through KiCad's API
+**Status (2026-11-19): not yet used in KiCad's window by a person.** Its whole flow has been
+run against a real KiCad 10.0.8 PCB editor on Linux with no screen, through KiCad's API
 (`tools/ipc_headless_check.py`, also run by CI): routing, one undo step, re-routing a moved
-part, the explanation. Its windows (progress, messages, the table), its toolbar buttons and
-everything on Windows and macOS have not been run. Please report what you see.
+part, the explanation. KiCad 10.0.8 was also seen, on a virtual screen, to find the plugin,
+build its environment, list its actions and show its buttons. Its own windows (progress,
+messages, the table) and everything on Windows and macOS have not been run. Please report
+what you see.
 
 Install:
 1. Unzip the plugin zip and copy its `hyperroute_ipc` folder into KiCad's IPC plugin folder,
@@ -43,15 +45,18 @@ Install:
    `tools/kicad_roundtrip.py` and `tools/session_copper.py` into the copy.
 2. With a source build, put `hyperroute` in the plugin's `bin/` folder, put it on the PATH, or
    set the environment variable `HYPERROUTE` to its full path.
-3. In KiCad: **Preferences > Preferences > Plugins**, tick **Enable KiCad API**, and check that
-   the Python interpreter shown there exists. Restart KiCad.
+3. In KiCad: **Preferences > Preferences...**, the **Plugins** page: tick **Enable KiCad API**.
+   Under the interpreter path it should say "Found Python ..." and, once on, "Listening at
+   ...". Restart KiCad.
 4. Open the PCB editor. The first time, KiCad builds a Python environment for the plugin and
-   installs `kicad-python` (and, on Windows and macOS, wxPython) into it from the internet;
-   the buttons appear when that is done. If they do not, **Preferences > PCB Editor > Plugins**
-   lists the plugin's actions, and a right click there offers **Recreate Plugin Environment**.
+   installs `kicad-python` (and, on Windows and macOS, wxPython) into it from the internet.
+   Two buttons then appear at the right end of the top toolbar: green for **Route unrouted**,
+   orange for **Re-route selected parts**. **Preferences > PCB Editor > Plugins** lists all
+   four actions with a **Show Button** box each (tick it for the other two), and offers
+   **Recreate Plugin Environment** on a right click if the environment went wrong. KiCad 10
+   starts these actions from their buttons only: they are not in **Tools > External Plugins**.
 
-The actions (toolbar buttons for the first and third; all four are in **Tools > External
-Plugins**):
+The actions:
 
 | Action | What it does | Router options |
 |---|---|---|
@@ -79,7 +84,7 @@ Settings are environment variables, read when an action starts: `HYPERROUTE` (th
 `HYPERROUTE_ARGS` (extra router options, e.g. `--escape-planner --time-limit-s 600`; the
 default limit is 300 s), `HYPERROUTE_KICAD_PYTHON` (see below), `HYPERROUTE_UI=none` (no
 windows: messages go to `hyperroute-ipc.log` in the temporary folder), `HYPERROUTE_KEEP=1`
-(keep the working folder).
+(keep the working folder), `HYPERROUTE_WORKDIR` (use this folder for the working files).
 
 If no window appears at all, wxPython could not be loaded in the plugin's environment: the
 action still runs, and what it would have said is in `hyperroute-ipc.log` in your temporary
@@ -93,17 +98,20 @@ running without the editor, and that until then a plugin can call `kicad-cli`; `
 KiCad 10 has no Specctra export. The plan named three ways round this, in order. What was
 found:
 
-1. **KiCad's `pcbnew` Python module exports the board: chosen.** The plugin's own interpreter
-   cannot import it: KiCad runs an IPC plugin in a virtual environment, and a virtual
-   environment does not see the module (tried on Linux with KiCad 10.0.8: `No module named
-   'pcbnew'`). The interpreter the environment was made from can (tried on the same machine).
-   So the export is one small script, `hr_bridge.py`, run with the first interpreter that has
-   the module, looked for in this order: `HYPERROUTE_KICAD_PYTHON`; the interpreter the
-   environment was made from; the plugin's own; the Python beside KiCad's programs; the usual
-   install places. Everything else, reading the session included, needs no `pcbnew`.
+1. **KiCad's `pcbnew` Python module exports the board: chosen.** Whether the plugin's own
+   interpreter can import it depends on how its virtual environment was made. In the
+   environment KiCad 10.0.8 builds on Linux it can: KiCad makes it with
+   `--system-site-packages`, so it sees what the interpreter it was made from sees (tried:
+   `import pcbnew` works there). In a plain virtual environment it cannot (tried: `No module
+   named 'pcbnew'`), and the interpreter the environment was made from can. The plugin
+   depends on neither case: the export is one small script, `hr_bridge.py`, run as a process
+   of its own with the first interpreter that has the module, looked for in this order:
+   `HYPERROUTE_KICAD_PYTHON`; the interpreter the environment was made from; the plugin's
+   own; the Python beside KiCad's programs; the usual install places. Everything else, reading
+   the session included, needs no `pcbnew`.
    **On Windows and macOS this is untested.** KiCad's documentation says KiCad uses its own
-   bundled Python there, which is the one that has `pcbnew`, so the second candidate should
-   be right. If none works, the plugin says which interpreters it tried: set
+   bundled Python there, which is the one that has `pcbnew`, so the second or third candidate
+   should be right. If none works, the plugin says which interpreters it tried: set
    `HYPERROUTE_KICAD_PYTHON` to KiCad's `python.exe` (in KiCad's `bin` folder).
 2. **Building the DSN from the objects the API returns: not built.** It would mean writing
    KiCad's Specctra exporter again from pads, outlines, zones and rules, and proving it equal

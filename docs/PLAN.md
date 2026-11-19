@@ -264,7 +264,7 @@ answer or an action from him).
 | 4 | Split `router.cpp` (pure move) | CI | router | 3 | done 2026-11-18 |
 | 5 | Lee's boards as the second corpus | VM, Lee | corpus | 25, Lee | blocked |
 | 6 | Incremental routing in the engine | VM | router, reader, writer, CLI | 4 | done 2026-11-19 |
-| 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | open |
+| 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | in progress |
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
 | 9 | Obstacle-aware heuristic | VM | router search | 22, 23 | open |
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25 | open |
@@ -302,8 +302,9 @@ Those are the next ten (section 1, "the next ten"). After them:
 7. **17**, and **5** when Lee's boards arrive (it may reorder what is left).
 8. Last: **18**, **19**, **20**.
 
-Beside any of it, in a session of its own: **7**, which stays `in progress` until its check on the
-PC.
+Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
+against a PCB editor with no screen; outstanding is the check in KiCad's window on the PC (moving
+a part and "Re-route selected parts": under 10 s, one undo), whose steps are in the item's section.
 
 Done before this plan: pull requests #1 to #10 (see [ROADMAP.md](ROADMAP.md) and
 [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md)), and on 2026-11-18 the handover itself: `AGENTS.md`,
@@ -607,7 +608,9 @@ U202 ended one connection better than the full route.
 
 ### 7. Plugin on the IPC API, with incremental modes
 
-**Status:** open
+**Status:** in progress
+
+Landed on 2026-11-19 with the GUI check on the PC outstanding (see **Result** below).
 
 **Why.** Finding 5, F1 and F2. The plugin is how Lee uses the router, and it has never been checked
 in the GUI.
@@ -637,6 +640,89 @@ if KiCad's API server runs there (verify before relying on it).
 selected parts" finishes in under 10 s and is undone in one step. Needs Lee, or a session with
 computer use on the PC, for the GUI check. Until then the item is merged with the GUI check recorded
 as outstanding and stays `in progress`.
+
+**Result (2026-11-19).** Landed, not done: the **Done when** needs KiCad's window on the PC and was
+not attempted. What exists, and how far each part was checked:
+- **How the board reaches the router (F1), decided: option 1, in a helper process.** The plugin's
+  interpreter was tried first, as the plan asks. In a plain virtual environment `import pcbnew`
+  fails; in the environment KiCad 10.0.8 itself builds for the plugin on Linux it works, because
+  KiCad makes it with `--system-site-packages` (read in its `pyvenv.cfg`, and run). The plugin
+  relies on neither: `kicad_plugin/hyperroute_ipc/hr_bridge.py` exports the DSN and is run with
+  the first interpreter that has the module (an override, the environment's base, the plugin's
+  own, the Python beside KiCad's programs, the usual places). Windows and macOS: not run.
+  Option 2 (a DSN from the API's objects) and option 3 (our own board reader) were not built.
+  The record, with what was read where, is in [USER_GUIDE.md](USER_GUIDE.md), "How the board
+  reaches the router on KiCad 10".
+- **F1 and F2, re-read on 2026-11-19** in KiCad's developer documentation. F1 stands ("For
+  Add-on Developers": plotting, exporting and use without the editor arrive in KiCad 11; run
+  here: `kicad-cli` 10.0.8 has no Specctra export). F2 is firmer than recorded: the page on the
+  SWIG bindings now says the plan is to remove them in KiCad 11.0, and a KiCad forum thread of
+  September 2026 reports the 10.99 Windows nightlies without them and without a bundled Python.
+  So option 1 ends with KiCad 10, as item 18 already assumes.
+- **The module shared with item 18** is `tools/session_copper.py`: it reads a session and its
+  DSN as text and gives the tracks and vias to add and to remove, with no `pcbnew`. It is the
+  reading half of item 18's "writer for tracks and vias". The export still needs `pcbnew`
+  (`tools/kicad_roundtrip.py`, as before), so item 7 gives item 18 nothing new on that side.
+- **The plugin**: four actions (Route unrouted, Route selected nets, Re-route selected parts,
+  Explain unrouted) in `kicad_plugin/hyperroute_ipc`, beside the SWIG plugin, which is
+  unchanged in behaviour. It asks KiCad for a copy of the board (the user's file is not
+  saved), applies the result as one commit, cancels through `--cancel-file`, and shows the
+  phase and the nets in conflict from the router's `--progress` lines, which were already
+  machine-readable: the router needed no change.
+- **Checked against a real KiCad 10.0.8 PCB editor with no screen** (Xvfb, the API server on;
+  `tools/ipc_headless_check.py`, on pic_programmer, 2-core VM, alone on the machine): Route
+  unrouted added HEADLESS_ROUTE; the board is track for track what KiCad's own import of the
+  same session gives, with no new DRC violation; one undo restored the stripped board exactly
+  and one redo the routed one. With Q1 moved 3 mm and selected, Re-route selected parts took
+  HEADLESS_REROUTE s from start to commit, with no new DRC violation, no net without a pad on
+  Q1 changed, and one undo restoring the moved board. Explain unrouted changed nothing. The
+  `kicad-roundtrip` job now runs this check; a KiCad whose API cannot be reached fails it.
+- **Seen in KiCad's window under Xvfb, once, by hand**: KiCad 10.0.8 found the plugin in its
+  plugins folder, built its environment, and listed the four actions under Preferences > PCB
+  Editor > Plugins. Without icons no toolbar button appeared; with them the two buttons did.
+  CLICK_RESULT
+- **Coverage** of `tools` and `kicad_plugin`: COVERAGE. The SWIG plugin's dialog, the gap
+  decision 9 names, is now run with stand-ins for `pcbnew` and `wx`.
+- **Found**: `kicad-python` 0.8.0 cannot read footprints from KiCad 10.0.8 through its own
+  classes (it fails on `ReferencePoint`), so the plugin reads them as raw messages. A zone
+  refill through the API is an undo step of its own, so the plugin leaves the refill to the
+  user (key B) to keep its promise of one. With `KICAD_DOCUMENTS_HOME` set, KiCad 10.0.8
+  looks for IPC plugins in `<that>/kicad/10.0/plugins`. Moving a footprint through the API
+  does not move its pads; the check moves both. On pic_programmer with its GND pour kept, one
+  GND pad stays unconnected to the pour after routing, through the plugin and through KiCad's
+  own import alike: a matter for item 17, not the plugin.
+- **Not done, and why.** The plugin's windows (progress, messages, the table and its row
+  selection) have never been opened: no wxPython loads on the VM, so they are tested with a
+  stand-in `wx` only. Nothing was run on Windows or macOS. No board of Lee's was used.
+
+**Outstanding: the GUI check on the PC** (Lee, or a session with computer use there). Exact
+steps:
+1. Build or download the router and the plugin zip for Windows. Copy the zip's `hyperroute_ipc`
+   folder to `Documents\KiCad\10.0\plugins\hyperroute_ipc` (create `plugins` if it is not
+   there). From the clone instead: copy `kicad_plugin\hyperroute_ipc`, then copy
+   `tools\kicad_roundtrip.py`, `tools\session_copper.py` into it and `hyperroute.exe` into its
+   `bin` folder.
+2. Start KiCad 10. Preferences > Preferences > Plugins: tick **Enable KiCad API**; the line
+   under the interpreter path should say "Found Python ..." and "Listening at ...". OK.
+3. Open the PCB editor on a copy of one of your routed boards. Wait for the plugin's
+   environment (the first time it downloads `kicad-python` and wxPython). Expect two new
+   buttons at the right end of the top toolbar: green (Route unrouted) and orange (Re-route
+   selected parts). Preferences > PCB Editor > Plugins lists all four actions; tick **Show
+   Button** there for the other two if you want them.
+4. Move one part a few millimetres, leave it selected, and press the orange button. Expect a
+   progress window (phase, then "Negotiation pass N: M nets in conflict"), then a message
+   "Routed X of Y connections ... Added N tracks and vias, removed M. One Undo takes all of it
+   back." Time it from the click to the message: under 10 s is the bar.
+5. Press Ctrl+Z once. Expect the new tracks gone and the removed ones back, with the part
+   still where you moved it. (A second Ctrl+Z undoes the move.)
+6. Also worth a minute each: the green button on a board with unrouted connections, Cancel
+   during a long route (what was routed stays), and Explain unrouted (enable its button):
+   choosing a row should select that pad.
+7. If something fails: a message naming the interpreters tried means `pcbnew` was not found
+   (set `HYPERROUTE_KICAD_PYTHON` to KiCad's `bin\python.exe` and restart KiCad); no window
+   at all means wxPython did not load (the text is in `%TEMP%\hyperroute-ipc.log`). Either
+   way, report the message or that file.
+The item is done when steps 4 and 5 hold on one of Lee's boards.
 
 ### Phase C: CPU speed
 
@@ -1373,7 +1459,8 @@ Nothing was deleted. The cloud session cannot delete a remote branch.
 - Whether either weekly gate passes on today's `main` (G2). Item 21 finds out.
 - Whether the release workflow works (G3).
 - pcb-routing's routes were not opened; item 24's premise rests on its recorded counts.
-- F1 and F2 (KiCad's IPC API and SWIG removal) were not re-read; they are as of 2026-11-18.
+- F1 and F2 (KiCad's IPC API and SWIG removal) were not re-read on 2026-11-18. Item 7 re-read
+  them on 2026-11-19: see its Result.
 - This repository holds no board of its own: the two files under `rules/` are corpus boards
   generated from KiCad's demos. So there is no project board for a board-level DRC here.
 
