@@ -17,6 +17,9 @@ in the same pull request.
 6. [docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md): every benchmarked version (generated; do not edit by hand).
    [docs/PERFORMANCE.md](docs/PERFORMANCE.md): where the router's time goes, per phase. Read it before a speed item.
 7. [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) and [docs/USER_GUIDE.md](docs/USER_GUIDE.md) when the item touches them.
+8. [docs/LITERATURE.md](docs/LITERATURE.md) before starting items 9 to 15 or 19: published techniques
+   ranked against the plan's items. Nothing in it is measured on this router; treat each as a
+   hypothesis for the item to test.
 
 [docs/ROADMAP.md](docs/ROADMAP.md) is the history of what was built and why. The order of future work is in the plan.
 `docs/research/` is third-party reference material: nothing in it is built, and it is not ours to edit.
