@@ -121,8 +121,35 @@ coldfire with `--escape-planner` gets the same checks weekly, and on demand, fro
 `planner-gate` workflow: the planner is opt-in, so the default runs never exercise it, and in the
 `kicad-roundtrip` job it took that job to 25 minutes on a slow runner.
 
-The baselines live in `BASELINES` in `tools/ci_regression.py`, and the planner board's in
-`PLANNER_BASELINES` (`--baselines escape-planner`). Routing is deterministic, so a
+All 8 demos at default settings get the regression check (not the determinism or incremental
+ones) from the `full-gate` workflow (plan item 26): weekly, by hand, and on a pull request that
+edits the workflow or `tools/ci_regression.py`. It is not a required check, and it is a release
+gate: a release needs a green run at the commit being tagged. It is the only gate on default
+coldfire, video and multichannel, which hold 2192 of the 2875 connections. Its baselines are
+`FULL_BASELINES` (`--baselines full`): KiCad's count, the expansions and the seconds of
+benchmark record 0012, and the router's own count from a run of the same router on the VM
+(a record does not hold that count). A unit test fails while `FULL_BASELINES` disagrees with the
+newest benchmark record at default settings, or with `BASELINES` on the five shared boards, so a
+change of output cannot leave it behind.
+
+Measured on GitHub's `ubuntu-24.04` runner on 2026-11-19, on pull request #28 (the workflow can
+be started by hand on `main` only once it is merged):
+
+| run | result | whole job | routing step | coldfire | video |
+|---|---|---|---|---|---|
+| [44602524254](https://github.com/lfarrand/hyperroute/actions/runs/44602524254), commit `00f1aa1` | green | 13 min 22 s | 11 min 31 s | 171.6 s | 473.9 s |
+| [44606068591](https://github.com/lfarrand/hyperroute/actions/runs/44606068591), scratch commit `0a1e371` (two wrong baselines) | red, as intended | 16 min 34 s | 15 min 5 s | 224.2 s | 615.9 s |
+
+Both runs gave the same counts and the same expansions on every board; the second runner was
+simply slower (1.3x on video). The same boards took 244 s and 669 s on the 2-core VM that
+afternoon (221 s and 627 s in record 0012), again with the same counts and expansions. The run
+of the pull request's final commit is linked in its description. The job's timeout is 60
+minutes: each router run is capped at 1500 s, above video's wall-time guard of 946 s, so a slow
+board is failed by the gate with its figures before the job's timeout can cut the run off.
+
+The baselines live in `BASELINES` in `tools/ci_regression.py`, the planner board's in
+`PLANNER_BASELINES` (`--baselines escape-planner`), and the 8 demos' in `FULL_BASELINES`
+(`--baselines full`). Routing is deterministic, so a
 change that moves a board moves it exactly: when that's intended, update its line in the same
 PR (each run prints the numbers to paste). Checked when the gate went in: four deliberately
 broken builds each turned it red on their own measure; the planner board was checked the same way
@@ -136,6 +163,15 @@ when it joined.
 | via cost jittered at random | sessions, connections and expansions differ between runs and thread counts on 4 of 5 boards |
 | `--escape-planner` ignored (plan item 2) | coldfire with the planner: routed 525, floor is 539; KiCad counts 516, floor is 530; expansions 24% over |
 | incremental routing off (`--no-incremental`, plan item 6) | pic_programmer, Q1 moved: routed 42 connections again; the moved board had only 4 unrouted (every other check passed) |
+
+The full gate was checked with wrong baselines, not a broken build (plan item 26, one scratch
+commit of pull request #28, reverted there): video's KiCad floor set one above what the router
+reaches, and coldfire's expansions baseline set 10% under its real work. The gate said:
+
+```
+FAIL: kit-dev-coldfire-xilinx_5213: 293643806 A* expansions, 11.1% over the baseline 264279425 (allowed 5%)
+FAIL: video: KiCad counts 1347 routed, floor is 1348
+```
 
 ## pcb-routing added, all routers re-run (2026-11-19)
 
