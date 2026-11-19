@@ -238,11 +238,17 @@ def floors_text(board):
     return ", ".join(out)
 
 
+POUR_NETS_SHOWN = 4  # a table names this many pour nets; the manifest holds them all
+
+
 def pours_text(board):
     pours = board.get("pours") or {}
     if not pours.get("zones"):
         return "none"
-    text = "%d (%s)" % (pours["zones"], ", ".join(pours.get("nets") or []))
+    nets = pours.get("nets") or []
+    shown = ", ".join(nets[:POUR_NETS_SHOWN]) + (", and %d more" % (len(nets) - POUR_NETS_SHOWN)
+                                                 if len(nets) > POUR_NETS_SHOWN else "")
+    text = "%d (%s)" % (pours["zones"], shown)
     return text + (", kept" if board.get("keep_pours") else ", stripped")
 
 

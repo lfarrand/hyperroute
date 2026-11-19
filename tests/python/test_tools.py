@@ -1004,36 +1004,44 @@ class RuleCorpus(unittest.TestCase):
     def test_stand_in_set(self):
         self.assertEqual(rule_corpus.stand_in_name("StickHub", "hv", 3.0), "synthetic-StickHub-hv30")
         self.assertEqual(rule_corpus.stand_in_name("b", "pw", 0.8), "synthetic-b-pw08")
+        self.assertEqual(rule_corpus.stand_in_name("b", "pw", 1.6, keep_pours=True), "synthetic-b-pours-pw16")
+        self.assertEqual(rule_corpus.stand_in_name("b", "base"), "synthetic-b-base")
         fake = FakeBoardPcbnew(FINE, zones=[FakeZone("VCC")])
         with tempfile.TemporaryDirectory() as d:
-            for stem in ("one", "two"):
-                with open(os.path.join(d, stem + ".kicad_pcb"), "w") as f:
-                    f.write(PCB_TEXT)
+            write_board(d, "one", PRO, DRU)
+            write_board(d, "two")
             out = os.path.join(d, "standin")
             made = rule_corpus.stand_in(out, [(os.path.join(d, "one.kicad_pcb"), False),
                                               (os.path.join(d, "two.kicad_pcb"), True)], pcbnew=fake)
             names = [os.path.splitext(os.path.basename(p))[0] for p, _ in made]
-            self.assertEqual(names, ["synthetic-one-pw08", "synthetic-one-pw16", "synthetic-one-hv15",
-                                     "synthetic-one-hv30", "synthetic-two-pw08", "synthetic-two-pw16",
-                                     "synthetic-two-hv15", "synthetic-two-hv30"])
+            self.assertEqual(names, ["synthetic-one-base", "synthetic-one-pw08", "synthetic-one-pw16",
+                                     "synthetic-one-hv15", "synthetic-one-hv30", "synthetic-two-pours-base",
+                                     "synthetic-two-pours-pw08", "synthetic-two-pours-pw16",
+                                     "synthetic-two-pours-hv15", "synthetic-two-pours-hv30"])
+            # the control is the board and its rules untouched; a board without a project gets none
+            for ext in (".kicad_pcb", ".kicad_pro", ".kicad_dru"):
+                with open(os.path.join(d, "one" + ext)) as f, open(os.path.join(out, "synthetic-one-base" + ext)) as g:
+                    self.assertEqual(f.read(), g.read())
+            self.assertFalse(os.path.exists(os.path.join(out, "synthetic-two-pours-base.kicad_pro")))
             chosen = dict(zip(names, (c for _, c in made)))
             # one factor per board; both clearance steps on the same nets, with room for the larger
-            self.assertEqual(chosen["synthetic-one-pw16"], {"power": "VCC", "hv": []})
+            self.assertEqual(chosen["synthetic-one-pw16"], {"power": ["VCC", "+5V"], "hv": []})   # PRO's POWER nets
             self.assertEqual(chosen["synthetic-one-hv15"], chosen["synthetic-one-hv30"])
             self.assertEqual(chosen["synthetic-one-hv30"]["hv"], ["/C"])   # /D has 2 mm: not enough for 3 mm
-            self.assertEqual(chosen["synthetic-two-pw08"]["power"], [])    # VCC is the kept pour's net
+            self.assertEqual(chosen["synthetic-two-pours-pw08"]["power"], [])    # VCC is the kept pour's net
             manifest = corpus.load(out)
             self.assertTrue(manifest["synthetic"])
             self.assertIn("SYNTHETIC", manifest["source"])
             by = {b["board"]: b for b in manifest["boards"]}
             self.assertEqual(sorted(by), sorted(names))
-            self.assertEqual([b["keep_pours"] for b in manifest["boards"]], [False] * 4 + [True] * 4)
-            self.assertEqual(by["synthetic-one-hv30"]["largest_clearance_mm"], 3.0)
-            self.assertEqual(by["synthetic-one-hv30"]["rule_floors"], ["--class-clearance-um", "HV=3000.0"])
+            self.assertEqual([b["keep_pours"] for b in manifest["boards"]], [False] * 5 + [True] * 5)
+            self.assertEqual(by["synthetic-one-base"]["note"], "control: the demo board and its rules unchanged")
+            self.assertEqual(by["synthetic-two-pours-hv30"]["largest_clearance_mm"], 3.0)
+            self.assertEqual(by["synthetic-two-pours-hv30"]["rule_floors"], ["--class-clearance-um", "HV=3000.0"])
             self.assertEqual(by["synthetic-one-pw16"]["widest_track_mm"], 1.6)
             self.assertEqual(by["synthetic-one-hv15"]["note"], "HV (1.5 mm) on /C (room 6 mm)")
-            self.assertEqual(by["synthetic-one-pw08"]["note"], "POWER (0.8 mm) on VCC")
-            self.assertEqual(by["synthetic-two-pw08"]["note"], "POWER (0.8 mm) on no net")
+            self.assertEqual(by["synthetic-one-pw08"]["note"], "POWER (0.8 mm) on VCC, +5V")
+            self.assertEqual(by["synthetic-two-pours-pw08"]["note"], "POWER (0.8 mm) on no net")
             text = "\n".join(corpus.table(manifest))
             self.assertTrue(text.startswith("**SYNTHETIC boards"))
             for line in text.splitlines():
@@ -1203,6 +1211,8 @@ class Corpus(unittest.TestCase):
             self.assertIn("| ruled (synthetic) | 3 |", "\n".join(syn))
             self.assertEqual(syn[-1], "- ruled (synthetic): why")
             self.assertIn("stripped", corpus.pours_text(dict(m["boards"][1], keep_pours=False)))
+            many = {"pours": {"zones": 9, "nets": ["a", "b", "c", "d", "e", "f"]}, "keep_pours": True}
+            self.assertEqual(corpus.pours_text(many), "9 (a, b, c, d, and 2 more), kept")
 
     def test_commands(self):
         with tempfile.TemporaryDirectory() as d:

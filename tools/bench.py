@@ -273,7 +273,7 @@ def main():
                 row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
             row["label"] = label
             if entry:  # the board's manifest entry travels with its result
-                row["corpus"] = os.path.basename(os.path.normpath(args.corpus))
+                row["corpus"] = os.path.basename(os.path.abspath(args.corpus))
                 row["manifest"] = entry
                 if manifest.get("synthetic"):
                     row["synthetic"] = True
@@ -291,7 +291,7 @@ def main():
                     json.dump(rows, f, indent=2)
     md = table(rows) + "\n\n" + stage_table(rows)
     if manifest:
-        md = "\n".join([f"Corpus `{os.path.basename(os.path.normpath(args.corpus))}`:", ""] +
+        md = "\n".join([f"Corpus `{os.path.basename(os.path.abspath(args.corpus))}`:", ""] +
                        corpus.table(manifest)) + "\n\n" + md
     if args.threads:
         md += "\n\n" + sweep_table(rows)
