@@ -1223,7 +1223,7 @@ with the reason.
 
 **Result (2026-11-19): the VM half is done; the PC half is not yet run.**
 [PERFORMANCE.md](PERFORMANCE.md) is measured again at `f8c6c7b` (the commit after it, #27,
-changed only this file), with the Release build of that commit, the ten boards in one job under
+changed only this file), with a Release build of sources identical to that commit's, the ten boards in one job under
 a machine lock that excluded other builds and routing; light editing sessions were present.
 - **The work is unchanged.** All 8 demos expand what record 0012 holds, phase by phase
   (1,556,678,112 in total), with the same routed counts and vias and 0 new DRC. The two rules

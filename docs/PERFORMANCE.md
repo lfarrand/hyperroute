@@ -2,8 +2,9 @@
 
 The profile of the router, first measured for plan item 3 and measured again for plan item 22 so
 that the speed items after it have today's numbers to move. Measured 2026-11-19 at commit
-`f8c6c7b` (the next commit, `d7fbd49`, changed only `docs/PLAN.md`) on the 2-core x86-64 VM (Intel Xeon at 2.10 GHz) with KiCad 10.0.8, all threads, no
-time limit, pours stripped. The 8 demos are the boards of record 0012 in
+`f8c6c7b` (the next commit, `d7fbd49`, changed only `docs/PLAN.md`) on the 2-core x86-64 VM
+(Intel Xeon at 2.10 GHz) with KiCad 10.0.8, all threads, no time limit, pours stripped. The router is a Release build (GCC, `-O3`) of sources identical to
+that commit's. The 8 demos are the boards of record 0012 in
 [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md); StickHub-rules and interf_u-rules come from
 `tools/rule_corpus.py`. The ten boards were routed one after another in one job, under a machine
 lock that excluded other builds and routing; light editing sessions were present. The load
@@ -19,8 +20,8 @@ average stayed between 0.9 and 1.4 through the job.
   956 s of router time against 1,282 s; video 665 s against 916 s (1.38x), coldfire 251 s
   against 313 s (1.25x), interf_u 25.3 s against 34.3 s (1.36x). Not interleaved with the old
   build, so allow about 10% either way: record 0012 measured this same routing at 887 s (video
-  627 s, coldfire 221 s) earlier the same day, and a second run of the demos an hour before this
-  one gave coldfire 244 s and video 669 s.
+  627 s, coldfire 221 s) earlier the same day, and another session's run of the demos just before
+  this one gave coldfire 244 s and video 669 s.
 - **The high-clearance board did not get faster.** StickHub-rules takes 246.9 s against 250.4 s
   (1.01x), and interf_u-rules 76.1 s against 86.5 s (1.14x). Item 8 made the A* loop cheaper; on
   StickHub-rules the time is in the exact clearance checks, which it did not touch. That is
