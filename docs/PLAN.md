@@ -25,7 +25,7 @@ The project's goal is fast design iteration: routing a board must not be the slo
    coldfire with one part moved re-routes in 0.78 s where it took 380 s. It is reachable only from
    the command line. The plugin (item 7) is what puts it in front of Lee, so item 7 is the open item
    closest to the goal. It needs the PC for its last check, and the PC is now reachable from a
-   session (see section 6), though no folder was connected in this one.
+   session with the clone's folder connected (see section 6).
 2. **Making an expansion cheaper is used up; the next speed must come from fewer expansions.**
    Item 8 gave 1.25x to 1.31x on one thread against a 1.8x target, and its own analysis says what is
    left needs fewer expansions (item 9). Where the phase C target stands, from record 0012 (2-core
@@ -1159,6 +1159,9 @@ item 20 name it as a release gate.
 - G1, G4, G5, G6 and G7 were read in the files named. Nothing in G1 to G7 was reproduced by
   breaking something.
 - Per-board figures are record 0012's, read from `bench/history/`.
+- The clone on Lee's PC, looked at once Lee connected its folder (16:50): on `main` at `3e7e529`,
+  level with the remote, nothing modified, no stash, no extra worktree, no lock file under `.git`,
+  and every remote branch fetched. It needed nothing. The status notes of 2026-11-18 had it at #7.
 
 **Remote branches on 2026-11-19** (decision 8). "Differs" compares the branch tip with the squash
 commit of its pull request; a squash-merged branch always shows as unmerged to git.
@@ -1176,9 +1179,9 @@ Nothing was deleted. The cloud session cannot delete a remote branch.
 
 **Not checked on 2026-11-19:**
 - No benchmark, no gate run and no other router: KiCad was not installed in the planning session.
-- The clone on Lee's PC was not looked at. The PC answered (a Windows x64 machine), but no folder
-  was connected, so neither the clone's state nor the thread count is known. The status notes of
-  2026-11-18 say it was at #7.
+- The PC's core count. The shell a session gets on the PC is a 2-core Linux machine beside the
+  clone, not Windows itself, so it cannot say, and a thread sweep run in it would measure that
+  machine. Item 22's sweep must run the Windows build on the PC proper.
 - Whether either weekly gate passes on today's `main` (G2). Item 21 finds out.
 - Whether the release workflow works (G3).
 - pcb-routing's routes were not opened; item 24's premise rests on its recorded counts.
