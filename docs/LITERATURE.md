@@ -189,9 +189,9 @@ Lee's question (2026-11-19): a spark finds its way from cathode to anode; can th
 A Parallel deep-research run answered it, kept as received in
 [research/parallel-deep-research-2026-11-19-arc-discharge/REPORT.md](research/parallel-deep-research-2026-11-19-arc-discharge/REPORT.md).
 All 24 of its sources, and OrthoRoute's README, have since been opened. Five are marked
-**[read]**, each with what was read: PORA and FastGR's conference paper from end to end, the
-threshold-lightning paper with its supplement, section 6 of the streamer review, and the
-start of the Physarum proof. The rest were seen as an abstract or as excerpts
+**[read]**, each with what was read: PORA, both FastGR papers, the streamer review and the
+threshold-lightning paper with its supplement from end to end, and the start of the Physarum
+proof. The rest were seen as an abstract or as excerpts
 (**[abstract]**). The reading below is ours.
 
 **The report's answer:** keep the parallel propagation, drop the plasma. A simulated discharge
@@ -200,11 +200,25 @@ costs far more than a graph search and optimises something else.
 - **A discharge does not minimise path cost.** A streamer is a conducting channel that grows
   where the field at its tip, enhanced by the channel's own surface charge, exceeds the
   breakdown value (Nijdam, Teunissen and Ebert, Plasma Sources Science and Technology 29, 2020,
-  **[read]** section 6 in full and parts of sections 1.2 and 3.1,
-  <https://ir.cwi.nl/pub/30029/30029.pdf>). Growth is decided at the tip, not by comparing
-  paths. A negative streamer moves with the electron drift, towards the anode; a positive one
-  moves against it and needs a source of electrons ahead of its front. Simulating one is
-  expensive. Features of a few micrometres must be resolved along a channel centimetres long,
+  **[read]** sections 1 to 8, <https://ir.cwi.nl/pub/30029/30029.pdf>). Growth is decided at
+  the tip, not by comparing paths. What the review says of the path itself:
+  - **It follows a field line**, of the field as it stood before the discharge, which is a
+    Laplace field. That is a gradient line, not a least-cost path (compare the next entry).
+    The streamer's own charge and any ionisation left by earlier discharges pull it off that
+    line; a weakly ionised trail can lead one at right angles to the field.
+  - **It need not arrive.** A streamer's length is limited to about the voltage divided by a
+    "stability field" (about 5 kV/cm for positive streamers in air, 10 to 12 for negative),
+    and thin ones in a weakening field simply stop.
+  - **Branching is an instability**, hastened by noise. When and where a streamer branches is
+    in the review's own list of open questions, as is what sets its width and speed.
+  - **Polarity:** a negative streamer moves with the electron drift, towards the anode; a
+    positive one moves against it and needs electrons ahead of its front, yet positive
+    streamers in air start at a far lower voltage and travel faster and further.
+  - **Neighbours repel.** Streamers from one electrode carry like charge and push apart; one
+    joins another, in the cases the review reports, where the other has already crossed the
+    gap or the two start almost side by side.
+
+  Simulating one is expensive. Features of a few micrometres must be resolved along a channel centimetres long,
   and the review says a coarser grid changes the outcome, so low resolution is not an option;
   one streamer in two dimensions takes several hours to a day. Each time step needs at least
   one Poisson solve and is bound by a CFL condition and, unless a semi-implicit method is used,
@@ -298,19 +312,23 @@ costs far more than a graph search and optimises something else.
   It builds one net's tree; it does not share space between nets.
 - **A first-arrival wavefront is the analogy that fits.** Arrival time is the minimum accumulated
   cost by construction, which is what A* and maze routing already compute.
-- **FastGR**, Liu et al., IJCAI 2023 (extended abstract). **[abstract]**
-  <https://ijcai.org/proceedings/2023/720> Claimed 9.324x for a GPU L-shape pattern-routing
-  kernel against the sequential CPU version, and 2.489x for the whole router against a "state
-  of the art" global router the abstract does not name. The earlier DATE 2022 paper
-  (**[read]** in full, <https://past.date-conference.com/proceedings-archive/2022/pdf/0440.pdf>)
-  names it: CUGR, on twelve ICCAD 2019 cases with one RTX 2080. There the GPU runs only the
-  L-shape pattern stage; maze routing in rip-up and re-route stays on the CPU, sped up 2.307x
-  on average by a task-graph scheduler. Whole-router gain: 2.426x on average, 1.38x to 3.34x by
-  case. **The gain falls with the layer count:** on the six five-layer cases the pattern kernel
+- **FastGR**, Liu et al., IEEE TCAD 42(7), 2023. **[read]** text in full; its result tables
+  did not survive extraction. <https://www.cse.cuhk.edu.hk/~byu/papers/J86-TCAD2023-FastGR.pdf>
+  (The IJCAI 2023 extended abstract, <https://ijcai.org/proceedings/2023/720>, is the report's
+  source.) Claimed 9.324x for a GPU L-shape pattern-routing kernel against the sequential CPU
+  version, and 2.489x for the whole router against CUGR, on which it is built, with one RTX
+  3090. A second variant adds Z-shape patterns: 27.855% fewer shorts, but its kernel gains only
+  2.070x and the router 1.970x, because it weighs many more candidate paths. The earlier DATE
+  2022 paper (**[read]** in full, with its tables,
+  <https://past.date-conference.com/proceedings-archive/2022/pdf/0440.pdf>) ran twelve ICCAD
+  2019 cases with one RTX 2080. In both papers the GPU runs only the pattern stage; maze
+  routing in rip-up and re-route stays on the CPU, sped up 2.307x on average in the DATE paper
+  by a task-graph scheduler. Whole-router gain in the DATE paper's table: 2.426x on average,
+  1.38x to 3.34x by case. **The gain falls with the layer count:** on the six five-layer cases the pattern kernel
   gains 2.8x to 6.6x and the router 1.38x to 2.41x, against 10x to 27x and 2.6x to 3.3x on
   nine layers. The authors note the weakening; that the kernel works over pairs of layers is
-  our reading of why. A two- or four-layer board is below their smallest case. With GAMER's 19.85x and 2.7x (item 19 above): a
-  kernel's gain is several times the router's.
+  our reading of why. A two- or four-layer board is below their smallest case. With GAMER's
+  19.85x and 2.7x (item 19 above): a kernel's gain is several times the router's.
 
 **Against the plan:**
 
@@ -326,8 +344,10 @@ costs far more than a graph search and optimises something else.
   and integer or fixed-order arithmetic, or sessions will differ between machines. Its work must
   be counted, since the gate measures A* expansions and would not see it. And the search needs an
   unrestricted fallback, or a wrong corridor makes a routable connection fail.
-- Several discharges grown at once do not solve congestion: they merge, which is a short, or the
-  first blocks the rest. Negotiation stays.
+- Several discharges grown at once do not solve congestion. In the review, streamers from one
+  electrode push one another apart, and can be drawn to a channel that has already bridged
+  the gap. The first spreads paths out without regard to which may use what, and the second is a
+  short between nets. Negotiation stays.
 
 The report's remaining sources were opened as abstracts or excerpts and add nothing to the
 reading above: a 2008 workshop introduction on streamers and lightning; the Lightning Search
