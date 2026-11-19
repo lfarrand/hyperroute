@@ -264,18 +264,25 @@ def run_router(cmd, on_progress=None, tick=None, poll_s=0.1):
     reader = threading.Thread(target=read, daemon=True)
     reader.start()
     ended = False
-    while not ended:
-        try:
-            line = pending.get(timeout=poll_s) if poll_s > 0 else pending.get()
-            while True:
-                if line is None:
-                    ended = True
-                    break
-                take(line)
-                line = pending.get_nowait()
-        except queue.Empty:
-            pass
-        tick()
+    try:
+        while not ended:
+            try:
+                line = pending.get(timeout=poll_s) if poll_s > 0 else pending.get()
+                while True:
+                    if line is None:
+                        ended = True
+                        break
+                    take(line)
+                    line = pending.get_nowait()
+            except queue.Empty:
+                pass
+            tick()
+    except BaseException:  # a listener failed: do not leave the router running behind it
+        proc.kill()
+        reader.join()
+        proc.stderr.close()
+        proc.wait()
+        raise
     reader.join()
     proc.stderr.close()
     return proc.wait(), "".join(lines)

@@ -231,7 +231,7 @@ kept for the record.
 | 6 | The implementing model. | Whichever model Lee starts. None was named for this revision; the first plan named Opus 5.5. | Nothing in the plan depends on it. | Lee names one. |
 | 7 | **Settled.** coldfire with `--escape-planner` is gated weekly, not on every pull request (item 2). | | | |
 | 8 | Delete the stray remote branches? | Keep all six until Lee says which. Section 6 has the table. Only `docs/physical-analogies-sources` is shown identical to its squash commit. | Deleting cannot be undone from the cloud session, and the cloud session cannot delete. | Lee names the branches and deletes them. |
-| 9 | **Settled.** Python coverage floor in CI: 80% over `tools` and `kicad_plugin`; 89% measured. Lee's preferred 90% waits for item 7, which replaces the plugin's dialog. | | | |
+| 9 | **Settled.** Python coverage floor in CI: 80% over `tools` and `kicad_plugin`; 89% measured. Lee's preferred 90% waits for item 7, which replaces the plugin's dialog. Since item 7 (2026-11-19) 96% is measured; the floor is still 80% and can go to 90% when Lee says. | | | |
 | 10 | Is item 8 closed at 1.25x to 1.31x, short of its 1.8x target? | Yes. What is left needs fewer expansions, and that is items 23 and 9. | Item 8's own analysis; four further candidates were measured and not kept. | Lee wants the 1.8x: a new item for the two changes item 8 judged unsafe for identical output. |
 | 11 | Item 10 (high clearance) before items 11 to 13? | Yes. | High clearance is the worst measured case (about 35x slower) and is what Lee's boards are. | Lee's boards turn out not to be limited by clearance (item 5 or 25 shows it): item 10 goes back behind item 13. |
 | 12 | Keep item numbers and add 21 to 26, or renumber in order of work? | Keep. | Other documents and the benchmark records' labels cite items by number. | Lee prefers one numbered order: renumber, and fix every citation in the same pull request. |
@@ -672,17 +672,20 @@ not attempted. What exists, and how far each part was checked:
   machine-readable: the router needed no change.
 - **Checked against a real KiCad 10.0.8 PCB editor with no screen** (Xvfb, the API server on;
   `tools/ipc_headless_check.py`, on pic_programmer, 2-core VM, alone on the machine): Route
-  unrouted added HEADLESS_ROUTE; the board is track for track what KiCad's own import of the
-  same session gives, with no new DRC violation; one undo restored the stripped board exactly
+  unrouted added 223 tracks and vias in 1.6 s (86 of 86 connections); the board is track for track what KiCad's own import of the
+  same session gives, with no new DRC violation and as many unconnected (1, below); one undo restored the stripped board exactly
   and one redo the routed one. With Q1 moved 3 mm and selected, Re-route selected parts took
-  HEADLESS_REROUTE s from start to commit, with no new DRC violation, no net without a pad on
+  0.7 s from start to commit, with no new DRC violation, no net without a pad on
   Q1 changed, and one undo restoring the moved board. Explain unrouted changed nothing. The
   `kicad-roundtrip` job now runs this check; a KiCad whose API cannot be reached fails it.
 - **Seen in KiCad's window under Xvfb, once, by hand**: KiCad 10.0.8 found the plugin in its
   plugins folder, built its environment, and listed the four actions under Preferences > PCB
   Editor > Plugins. Without icons no toolbar button appeared; with them the two buttons did.
-  CLICK_RESULT
-- **Coverage** of `tools` and `kicad_plugin`: COVERAGE. The SWIG plugin's dialog, the gap
+  With the board stripped through the API, a click on the green button (sent by `xdotool`)
+  made KiCad start the action in the environment it had built: 86 of 86 connections about
+  1.6 s after the click, and one undo took the 223 tracks and vias back. No window of the
+  plugin opened there (no wxPython loads on the VM); its messages went to the log.
+- **Coverage** of `tools` and `kicad_plugin`: 96% measured on the VM with the live flows and the headless check run as CI runs them (89% before); CI's floor stays at 80% until Lee raises it. The SWIG plugin's dialog, the gap
   decision 9 names, is now run with stand-ins for `pcbnew` and `wx`.
 - **Found**: `kicad-python` 0.8.0 cannot read footprints from KiCad 10.0.8 through its own
   classes (it fails on `ReferencePoint`), so the plugin reads them as raw messages. A zone

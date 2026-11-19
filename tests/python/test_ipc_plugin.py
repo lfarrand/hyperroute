@@ -251,6 +251,12 @@ class RunRouter(unittest.TestCase):
         self.assertGreaterEqual(len(ticks), 1)
         self.assertEqual(ticks[-1], 2)  # the last tick comes after the last line
 
+    def test_a_failing_listener_stops_the_router_and_is_raised(self):
+        def tick():
+            raise KeyError("window gone")
+        with self.assertRaises(KeyError):
+            rt.run_router(self.cmd, None, tick=tick, poll_s=0)
+
     def test_tick_with_a_poll_interval_and_a_failing_router(self):
         with mock.patch.dict(os.environ, {"FAKE_EXIT": "5"}):
             code, err = rt.run_router(self.cmd, None, tick=lambda: None, poll_s=0.01)
