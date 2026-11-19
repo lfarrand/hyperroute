@@ -136,6 +136,9 @@ What it shows:
 - **It routes interf_u completely and cleanly (200/200)**, where we stop at 194, and one more
   connection on StickHub. Those seven connections are a real routing gap, the same one plan
   item 14 addresses.
+- **It ran on one core.** Its nets are laid one after another within an attempt, and the
+  bridge's default is one attempt; threads only run extra attempts side by side. We ran on
+  both cores of the VM. Read its times as single-core times.
 - **It is slower on every board it finished**, by 2x to 60x (StickHub 493 s against 8 s), and
   it produced nothing on the two large boards within the cap and its default limits. Its
   README reports seconds per board on another board set; that was not reproduced here and

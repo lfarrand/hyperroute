@@ -12,6 +12,9 @@ The second round covered what papers miss: open routers' own documentation, blog
 adjacent fields. It is the section "Second round" below, with its generated report in
 [research/parallel-deep-research-2026-11-19-sweep2/REPORT.md](research/parallel-deep-research-2026-11-19-sweep2/REPORT.md).
 
+A further run (2026-11-19) asked a different question, whether an electrical discharge or another
+physical process could find routes: see "Physical analogies" near the end. It is not ranked.
+
 **No technique on this page has been built, run or measured in HyperRoute.** The one measurement
 of ours is of a whole router, pcb-routing, on our eight demos (history record 0013); it is marked
 where it appears. Every other figure is the cited source's own claim on its own benchmarks, which are mostly FPGA routing and VLSI global routing,
@@ -148,10 +151,16 @@ fall back to today's repair.
 
 - **GAMER**, Lin, Liu and Wong, TCAD 2022. **[abstract]** Maze routing as alternating horizontal
   and vertical sweeps. Claimed 19.85x on the coarse stage, 2.59x on the fine stage, 2.7x overall
-  inside a VLSI global router.
+  inside a VLSI global router. The conference version (ICCAD 2021) claims an average 16x on
+  the coarse stage: quote one version, not a mix.
 - **OrthoRoute**, <https://github.com/bbenchoff/OrthoRoute>. **[abstract]** PathFinder on a
   Manhattan lattice with CUDA, as a KiCad IPC-API plugin; its author says it is not a
-  general-purpose router. Worth reading for item 7's IPC plumbing too.
+  general-purpose router. Worth reading for item 7's IPC plumbing too. Its README (seen
+  2026-11-19) says nets are routed one after another on a shared congestion map, with the GPU
+  speeding up each net's shortest-path search; it gives no absolute runtime or completion rate.
+  It relays a third-party benchmark (PCBWorld, arXiv:2607.05915): 1% of boards clean and 30%
+  routability on one set, 2% and 51% on another, behind Freerouting and KiCad Routing Tools, on
+  small ordinary boards, which are not the large backplanes it is written for. Not run here.
 - A 2026 GPU sweep spike, <https://github.com/gpu-eda/gpu-pnr>. **[report]** 7.4x to 12.6x over
   CPU for full-grid shortest paths; a work in progress with no routing-quality result.
 
@@ -181,35 +190,107 @@ Repositories and blogs are not peer-reviewed. Their figures are their authors' s
 | 6 | Repair from an infeasible state: pick some of the conflicting nets, replan them, repeat | 14 | MAPF-LNS2 | A cheaper relative of conflict-based search | The choice of neighbourhood decides everything; no PCB evidence |
 | 7 | A soft margin one cell wider than the hard footprint during negotiation | 12 | AutoRoute | Claimed to help convergence; cheap to try | Changes output; may cost completion on dense boards |
 
-### pcb-routing **[read: README and `docs/how-it-works.md`]**
+### pcb-routing **[read: README, `docs/how-it-works.md`, `docs/design-notes.md`, `docs/benchmarks.md`, and the source named below]**
 
-<https://github.com/9thAxis/pcb-routing> Rust, MIT or Apache-2.0. The closest peer found: a grid
-router with negotiated congestion whose README states the same output at any thread count. It
-has been in our comparison since record 0013; see [BENCHMARKS.md](BENCHMARKS.md).
+<https://github.com/9thAxis/pcb-routing> Rust, MIT or Apache-2.0, read at commit `21650e7`
+(2026-11-18). The closest peer found: a grid router with negotiated congestion. It has been in
+our comparison since record 0013; see [BENCHMARKS.md](BENCHMARKS.md). Source read: `src/mask.rs`,
+`src/engine/claims.rs`, `price.rs`, `fixed.rs` (its head), `lookahead.rs` (its head), `search.rs`
+(its comments), `negotiate.rs` (the round loop), `src/router.rs`, and `tools/bridge/rules.py`
+(the clearance functions). The rest, about three quarters of its 10,800 lines, was not read.
 
-- Grid of 0.025 to 0.1 mm cells. A state is (arrival direction, layer, cell); eight directions;
-  a 45-degree corner has a cost and a right angle three times that.
-- **Two-pass A*.** Pass one computes cost-to-goal without corner costs, so its states need no
-  direction. Pass two is the real search, with pass one as its lookahead. A `--verify` option
-  re-runs searches without pass one and reports any cost that differs.
-- **Masks and claims.** Fixed masks mark, per net and layer, the cells too close to other nets'
-  copper, with distances exact to segments, circles and polygons. They are built lazily in pages
-  of 256 cells, and nets with identical rules share pages. A laid net claims, for each track
-  width and via size other nets might use, the cells where such a centre would be too close.
-- Negotiated congestion after PathFinder. If the rounds do not end, the nets still in conflict
-  are removed one at a time and re-laid with the rest fixed.
-- **Threads.** A `variants` option runs differently ordered attempts side by side and keeps the
-  best: complete first, then fewest missing connections, then lowest weighted length plus vias.
-  The page does not say whether threads are also used inside one attempt.
-- Closing passes; off-grid fitting of track ends to pads; differential pairs negotiated as one
-  wide track, then split; bus lanes. By its own account it has no via minimisation, no off-grid
-  smoothing and no design rule check of its own.
-- **Its own claim, not reproduced:** 119 of 119 boards of a PCBWorld set complete and clean in
-  KiCad 10, at 0.6 s, 2.5 s and 16 s for small, medium and large boards.
-- **Measured by us (record 0013, its defaults):** six of our eight demos finished, none with a
-  new DRC violation; interf_u 200/200 where we route 194; 2x to 60x slower than us on each. It
-  gave no result on coldfire or video. Its `design-notes.md` and `benchmarks.md` were not read,
-  and none of its source was.
+**How it uses threads, which changes how its figures read.** Inside one attempt the nets are
+laid one after another on one core. Threads run only whole attempts side by side
+(`Options::variants`, each a different, fixed shuffle of the net order), and the KiCad bridge's
+default is one attempt. Its own benchmark page says so: a single attempt uses one core, so the
+thread count does not change its figures. Two consequences:
+
+- Its "same output at any thread count" holds because nothing is shared between threads. It is
+  not evidence about deterministic parallel negotiation.
+- In record 0013 it ran on one core while we ran on two. Its times there are single-core times.
+
+**Clearance (plan item 10).** Two separate structures:
+
+- *Fixed copper: a mask per net, one byte per cell* (a bit per routing layer closed to its
+  tracks, one bit for "no via here"). A cell is closed when its centre is within half the track
+  width plus the clearance of foreign copper; distances are exact to the segment, circle or
+  polygon. Masks are filled lazily, in pages of 256 cells, the first time a search looks at a
+  page, from the things near it found through 32-cell bins. Nets with the same sizes,
+  clearances, layers and regions share a page wherever none of their own copper is near.
+  A page "is a function of the problem alone", so it is the same whoever asks first.
+- *Routed copper: one count array per size class.* Classes are the distinct (half track width,
+  quiet or not) for tracks and (via radius, quiet or not) for vias. There is one byte per
+  (layer, cell) per track class and one byte per cell per via class. When a net is laid, for
+  each class it adds one to every state where the centre of a track or via of that class would
+  be too close to it; ripping it up subtracts the same list, which it keeps. During a search a
+  step reads one byte: the count for the moving net's class, less the net's own claim.
+- So a move costs one lookup whatever the width, which is the "occupancy side" item 10
+  proposes. The cost moves to laying and ripping up: a disc of cells is marked round every
+  cell of the path, once per class, with a generation stamp to avoid marking twice. With a
+  large radius and several classes that is the expensive part, and it was not measured by us.
+- **A limit that matters for high-voltage boards:** between two nets laid in the same run it
+  keeps a single clearance, the largest any net of the run asks (`new_clearance` in the
+  bridge), or a second value for nets marked quiet. Per-pair clearance applies only against
+  copper already on the board. One high-clearance net therefore makes every pair of new nets
+  keep that distance. Item 10 needs a class per (width, clearance), not per width.
+- The test for conflict is at cell centres only. A comment in `claims.rs` accepts that the
+  middle of a diagonal step can come nearer by under 0.002 mm; the bridge adds that to every
+  clearance.
+
+**Two-pass search (plan item 9).** State is (arrival direction, layer, cell), nine directions.
+With corner costs in the state, each cell was being expanded in about seven of its nine
+directions. The first pass runs backwards from the goal with no corner costs, at the costs of
+the moment, and gives every state that could lie on a path up to a margin dearer than the
+cheapest its exact cost-to-goal; the second pass uses that as its look-ahead. The margin is
+capped at 20 corners; fixed margins of 1 to 150 corners gave 22 to 33 s on its test board.
+Its design notes give the gains on that board (16 nets, 964,371 cells by 4 layers, one core):
+
+| step | time |
+|---|---|
+| corner cost with direction in the state | 219 s |
+| look-ahead = true cost to the goal past fixed copper, not straight-line distance | 107 s |
+| one cost table per net and round; a cell's nine directions side by side | 76 s |
+| radix heap for the binary heap (57% of time was in `pop`) | 40 s |
+| bucket queue for the radix heap | 30% less processor time |
+| the direction-free first pass | 28 s |
+| search record 16 to 8 bytes | 21 s |
+
+Our search keeps one record per node, holding the direction of its best arrival (see
+[ARCHITECTURE.md](ARCHITECTURE.md), "Search data"), so the sevenfold re-expansion it cured
+does not exist here; what carries over is an exact, obstacle-aware look-ahead computed per
+connection at current costs. By its own notes the first pass "still covers about a quarter of
+the board per connection", and precomputed exact tables stopped paying once it existed.
+
+**Negotiation.** Each round re-lays only the nets in conflict, in a fixed order. Standing
+(history) cost is added at the conflicting states. On a stall (the count of nets in conflict
+not falling for some rounds) the standing cost is spread over the whole width a track claims
+round each conflict, and more each round, so one of two nets squeezed in a gap gives it up.
+If rounds do not end, the net standing in the most claimed ground is taken out, and so on,
+then each is tried once with the rest fixed.
+
+**Tried there and not kept, relevant to plan item 12:**
+
+- Laying all nets of a round at once against the previous round's picture: "does not settle"
+  on its bus board; five nets still in conflict after 80 rounds.
+- Laying a batch of six side by side and re-laying those that collide with a batch-mate:
+  settles, but nearly every net collides, so no time is gained.
+- Accepting paths up to 20% dearer for less search: 3% faster with worse lines; slower with
+  the two-pass search.
+
+These are one board of 16 bus nets, the hardest case for stale snapshots. They are a warning
+for item 12, not a refutation: SPRoute's scheduler exists to keep such nets out of one batch.
+
+**Scale.** Its published boards have 2 to 79 nets. Our coldfire and video have 534 and 1,458
+connections. It gave no result on either at its defaults, and coldfire only with
+`--coarse-first` (which its notes price at 1.7% more track, 5% more vias, and four more
+connections left on a crowded board).
+
+**Its own claim, not reproduced:** 119 of 119 boards of a PCBWorld set complete and clean in
+KiCad 10, at 0.6 s, 2.5 s and 16 s for small, medium and large boards, on an Apple M5 Max.
+
+**Measured by us (record 0013, its defaults):** six of our eight demos finished, none with a
+new DRC violation; interf_u 200/200 where we route 194; 2x to 60x slower than us on each, on
+one core against our two.
 
 ### AutoRoute **[read: README]**
 
@@ -291,16 +372,84 @@ nothing exists.
   **[abstract]**, <https://www.eecg.utoronto.ca/~kmurray/air/aspdac2020_air.pdf>); "bump and
   refit" for FPGA changes (2001, **[report]**, <https://dl.acm.org/doi/10.1145/605440.605449>).
 
+## Physical analogies: discharge, fields and adaptive networks
+
+Lee's question (2026-11-19): a spark finds its way from cathode to anode; can that find routes?
+A Parallel deep-research run answered it, kept as received in
+[research/parallel-deep-research-2026-11-19-arc-discharge/REPORT.md](research/parallel-deep-research-2026-11-19-arc-discharge/REPORT.md).
+Of its 24 sources, three were then checked by hand and one would not open; the rest are
+**[report]**. The reading below is ours.
+
+**The report's answer:** keep the parallel propagation, drop the plasma. A simulated discharge
+costs far more than a graph search and optimises something else.
+
+- **A discharge does not minimise path cost.** A streamer grows by local ionisation and field
+  enhancement at its tip (Nijdam, Teunissen and Ebert, 2020, **[report]**,
+  <https://ir.cwi.nl/pub/30029/30029.pdf>). The dielectric breakdown model picks growth sites at
+  random with probability rising with the local field, and re-solves the field after each step:
+  random by construction, so it cannot meet our determinism gate.
+- **Most current is not the shortest path.** A resistor network minimises dissipated energy over
+  split flows, so parallel alternatives draw current even when each is longer. The report's
+  example, checked by hand: a direct 2 ohm edge against a 1 ohm edge feeding three parallel
+  2 ohm branches. Every path through the second costs 3, yet its resistance is 1 + 2/3, so it
+  carries more current. Voltage or current is therefore not an admissible A* heuristic.
+  Google's road routing uses electrical flow to propose alternative routes, not shortest ones
+  (**[report]**, <https://research.google/blog/robust-routing-using-electrical-flows/>).
+- **Two adaptive models do have a shortest-path result**, each for its own model and for one
+  source and one sink: Physarum on an undirected weighted graph (Bonifaci, Information
+  Processing Letters 2013, **[report]**, <https://www.sciencedirect.com/science/article/pii/S0020019012002621>),
+  and a threshold lightning model (Scientific Reports, 2021, **[report]**,
+  <https://www.nature.com/articles/s41598-020-79463-z>). In both the result comes from the
+  adaptation rule and needs repeated network solves to converge.
+- **Physical maze solvers exist** in glow discharge, plasma and memristor networks
+  (**[report]**, <https://www.osti.gov/biblio/22303662>, <https://arxiv.org/html/1303.3927v1>).
+  Their parallelism is free in hardware only; software pays for every solve and for reading the
+  path out.
+- **PORA**, a Physarum-inspired obstacle-avoiding Steiner tree router for integrated circuits,
+  Applied Mathematical Modelling. **[blocked]**
+  <https://www.sciencedirect.com/science/article/pii/S0307904X19306158> The report gives test
+  circuits of 10 to 500 pins. It builds one net's tree; it does not share space between nets.
+- **A first-arrival wavefront is the analogy that fits.** Arrival time is the minimum accumulated
+  cost by construction, which is what A* and maze routing already compute.
+- **FastGR**, Liu et al., IJCAI 2023 (extended abstract). **[abstract]**
+  <https://ijcai.org/proceedings/2023/720> Claimed 9.324x for a GPU L-shape pattern-routing
+  kernel against the sequential CPU version, and 2.489x for the whole router against a "state
+  of the art" global router the abstract does not name. With GAMER's 19.85x and 2.7x (item 19
+  above): a kernel's gain is several times the router's.
+
+**Against the plan:**
+
+- The architecture the report recommends first, A* under negotiated congestion with legality
+  checked at commit, is what HyperRoute is.
+- Its second, GPU sweeps, is item 19's question. Nothing here changes the order: CPU first.
+- Its third is new: a coarse field, or a conductance network reinforced by a threshold rule, that
+  proposes corridors for the exact search. It would compete with items 9 and 11. A wavefront run
+  once without direction state gives an exact cost-to-goal on the static grid, which a field
+  cannot; pcb-routing's two-pass search is reported to work that way (the plan, section 5; its
+  source has not been read).
+- If a field is tried, three things decide it. It must be deterministic: fixed iteration counts
+  and integer or fixed-order arithmetic, or sessions will differ between machines. Its work must
+  be counted, since the gate measures A* expansions and would not see it. And the search needs an
+  unrestricted fallback, or a wrong corridor makes a routable connection fail.
+- Several discharges grown at once do not solve congestion: they merge, which is a short, or the
+  first blocks the rest. Negotiation stays.
+
+Not opened: 20 of the 24 sources. No figure in this section is from HyperRoute.
+
 ## Not recommended now
 
 End-to-end learned routers (world-model reinforcement learning around Freerouting, diffusion
 global routers, language-model routing). By their own reports they trail rule-based routers on
 large boards, and none targets speed.
 
+Simulating a discharge (streamer physics, dielectric breakdown growth) and the Lightning Search
+Algorithm, a population metaheuristic that shares only the name. See "Physical analogies".
+
 ## Not covered
 
 - Post-route optimisation (item 16) and pours (item 17) have only the two open routers of the
   second round as sources; no paper was searched for.
-- No source code of any other router was read, only documentation.
+- Of the other routers' source, only part of pcb-routing's was read (listed in its entry);
+  AutoRoute and fastroute are known from their READMEs.
 - Thesis repositories were reached only through general search.
 - Two conflict-based-search papers and one dissertation could not be opened.
