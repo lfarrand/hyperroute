@@ -826,7 +826,9 @@ installs from the zip on a clean KiCad 10 on Windows.
 - pcb-routing (a grid router with negotiated congestion; 200/200 on interf_u with no new DRC
   violation) has been tracked in the comparison since record 0013 (2026-11-19). Its per-size
   clearance fields bear on item 10 and its two-pass search on item 9; neither has been read in
-  its source or measured here.
+  its source or measured here. With its `--coarse-first` option it routes coldfire 527/534 with
+  no new violation (we route 516), which bears on item 15; see
+  [BENCHMARKS.md](BENCHMARKS.md) and [LITERATURE.md](LITERATURE.md), "Second round".
 - No work in this plan belongs to another repository.
 - Published techniques that might serve items 9 to 15 and 19 are collected in
   [LITERATURE.md](LITERATURE.md) (surveyed 2026-11-19). It changes no item's scope, order or

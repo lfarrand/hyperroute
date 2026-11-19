@@ -1,18 +1,24 @@
 # Routing literature: what might be usable
 
-Surveyed 2026-11-19. This page merges two sweeps into one ranked list against the items of
-[the plan](PLAN.md):
+Surveyed 2026-11-19, in two rounds, against the items of [the plan](PLAN.md).
+
+The first round covered published papers and theses:
 
 - a hand sweep with web search (about 20 queries; six papers read in full), and
 - a Parallel deep-research run, kept as received in
   [research/parallel-deep-research-2026-11-19/REPORT.md](research/parallel-deep-research-2026-11-19/REPORT.md).
 
-**Nothing on this page has been built, run or measured on HyperRoute.** Every figure is the cited
-paper's own claim on its own benchmarks, which are mostly FPGA routing and VLSI global routing,
+The second round covered what papers miss: open routers' own documentation, blogs, forums and
+adjacent fields. It is the section "Second round" below, with its generated report in
+[research/parallel-deep-research-2026-11-19-sweep2/REPORT.md](research/parallel-deep-research-2026-11-19-sweep2/REPORT.md).
+
+**No technique on this page has been built, run or measured in HyperRoute.** The one measurement
+of ours is of a whole router, pcb-routing, on our eight demos (history record 0013); it is marked
+where it appears. Every other figure is the cited source's own claim on its own benchmarks, which are mostly FPGA routing and VLSI global routing,
 not PCB detailed routing. Each is a hypothesis for the item that takes it up, to be settled by
 that item's own measurements. No source was checked against a second, independent one.
 
-Evidence marks: **[read]** the paper's text was fetched and read; **[abstract]** only an abstract
+Evidence marks: **[read]** the source's text was fetched and read; **[abstract]** only an abstract
 or a search excerpt was seen; **[report]** known only from the Parallel report, not opened;
 **[blocked]** the page would not load.
 
@@ -161,6 +167,117 @@ Reading so far: published gains are large where the grid is coarse and modest wh
 
 A repository's licence does not settle the licence of each board in it. None was checked here.
 
+## Second round: open routers, blogs and adjacent fields
+
+Repositories and blogs are not peer-reviewed. Their figures are their authors' statements.
+
+| rank | idea | plan item | source | why it matters | main risk |
+|---|---|---|---|---|---|
+| 1 | Clearance as fields kept per size class and looked up, not computed per move | 10 | pcb-routing, AutoRoute | Two independent open routers do this for mixed widths | Memory per class; cost of updating the fields after rip-up |
+| 2 | Two-pass A*: a direction-free pass gives the exact cost-to-goal used as the heuristic of the cornered search | 9 | pcb-routing | An obstacle-aware heuristic with no landmarks to choose | The first pass is itself a search per connection |
+| 3 | Several differently ordered whole attempts in parallel, the best kept by a fixed ranking | 13 | pcb-routing | Uses cores with no shared state, so the same output at any thread count is easy | Buys completion, not speed; memory multiplies |
+| 4 | Closing pass (re-lay each net with the others fixed, keep it only if better); pull-taut refinement checked against exact geometry | 16 | pcb-routing, AutoRoute | Item 16 had no source in the first round | Changes output; needs its own DRC proof |
+| 5 | Pours as routable regions, pads stitched in with stubs and vias | 17 | AutoRoute | Item 17 had no source in the first round | AutoRoute does not refill or check the pour itself |
+| 6 | Repair from an infeasible state: pick some of the conflicting nets, replan them, repeat | 14 | MAPF-LNS2 | A cheaper relative of conflict-based search | The choice of neighbourhood decides everything; no PCB evidence |
+| 7 | A soft margin one cell wider than the hard footprint during negotiation | 12 | AutoRoute | Claimed to help convergence; cheap to try | Changes output; may cost completion on dense boards |
+
+### pcb-routing **[read: README and `docs/how-it-works.md`]**
+
+<https://github.com/9thAxis/pcb-routing> Rust, MIT or Apache-2.0. The closest peer found: a grid
+router with negotiated congestion whose README states the same output at any thread count. It
+has been in our comparison since record 0013; see [BENCHMARKS.md](BENCHMARKS.md).
+
+- Grid of 0.025 to 0.1 mm cells. A state is (arrival direction, layer, cell); eight directions;
+  a 45-degree corner has a cost and a right angle three times that.
+- **Two-pass A*.** Pass one computes cost-to-goal without corner costs, so its states need no
+  direction. Pass two is the real search, with pass one as its lookahead. A `--verify` option
+  re-runs searches without pass one and reports any cost that differs.
+- **Masks and claims.** Fixed masks mark, per net and layer, the cells too close to other nets'
+  copper, with distances exact to segments, circles and polygons. They are built lazily in pages
+  of 256 cells, and nets with identical rules share pages. A laid net claims, for each track
+  width and via size other nets might use, the cells where such a centre would be too close.
+- Negotiated congestion after PathFinder. If the rounds do not end, the nets still in conflict
+  are removed one at a time and re-laid with the rest fixed.
+- **Threads.** A `variants` option runs differently ordered attempts side by side and keeps the
+  best: complete first, then fewest missing connections, then lowest weighted length plus vias.
+  The page does not say whether threads are also used inside one attempt.
+- Closing passes; off-grid fitting of track ends to pads; differential pairs negotiated as one
+  wide track, then split; bus lanes. By its own account it has no via minimisation, no off-grid
+  smoothing and no design rule check of its own.
+- **Its own claim, not reproduced:** 119 of 119 boards of a PCBWorld set complete and clean in
+  KiCad 10, at 0.6 s, 2.5 s and 16 s for small, medium and large boards.
+- **Measured by us (record 0013, its defaults):** six of our eight demos finished, none with a
+  new DRC violation; interf_u 200/200 where we route 194; 2x to 60x slower than us on each. It
+  gave no result on coldfire or video. Its `design-notes.md` and `benchmarks.md` were not read,
+  and none of its source was.
+
+### AutoRoute **[read: README]**
+
+<https://github.com/pingpongshow/AutoRoute> Rust, MIT. In our comparison since record 0004.
+
+- Uniform multi-layer grid; multi-source, multi-target A* in eight directions plus vias.
+- **Buckets.** Each distinct combination of width, clearance and via has its own obstacle and
+  congestion fields. Wires and vias have separate congestion fields, so the price matches the
+  wire-wire, wire-via and via-via thresholds.
+- Hard clearances at exact distances; grid quantisation is handled by "no-diagonal" zones
+  around pads, the board edge and committed vias, not by padding.
+- A soft zone one cell wider than each footprint; searches in a local window first and the
+  whole grid on failure; stuck conflict clusters retried in other orders; negotiation stops
+  when the conflict set stops changing.
+- Pours: zones are routable regions and pads outside them are stitched in; pours do not block
+  other nets; the tool does not refill.
+- After routing, each polyline is pulled taut wherever exact geometry clears.
+- No determinism statement and no benchmark figures in its README. On our demos it leaves new
+  DRC violations on seven of eight boards (record 0013), so its clearance model is a lead to
+  study, not a proof.
+
+### fastroute **[read: README]**
+
+<https://github.com/parisxmas/fastroute> Rust port of Freerouting, GPL-3.0-or-later. In our
+comparison. Its own figures: 20 boards in 510 s against 2102 s for Freerouting in Java, and a
+parallel optimiser 1.5 to 3x faster on most boards. On determinism the README says "for any
+thread count" in one place and "for a given thread count" in another. How passes are divided
+among threads is not described; its `PORTING.md` and `IMPROVEMENTS.md` were not read. Being
+GPL-3.0, its ideas may be studied but its code not copied into this AGPL project without care.
+
+### Others
+
+- **MAPF-LNS2**, Li et al., AAAI 2022. **[abstract]** Starts from paths that collide and
+  repeatedly replans a subset of the colliding agents until none collide. A 2024 re-evaluation
+  (arXiv 2407.09451, **[abstract]**) reports no clear advantage for learned neighbourhood
+  selection over rule-based selection.
+- **Key-Interval A***, Sui, arXiv 2607.23393, July 2026. **[abstract]** Searches a graph of
+  free-space intervals; optimality proved for 4-connected grids; fastest on seven of eight
+  benchmark groups, with no magnitudes given. No cost model beyond that is stated, so it does
+  not obviously survive congestion and via costs. Low priority.
+- **"13 things I would have told myself before building an autorouter"**, Ibarluzea
+  (tscircuit), March 2025, blog. **[read]** Anecdotal. What bears on us: partition space and
+  cache solved pieces, a spatial hash before a quadtree, weighted A*, no randomised search
+  because it is not repeatable, and measure where each stage fails.
+- **rpmroute**, pure Python. **[abstract]** A `--pack` option gives consistent parallel lanes to
+  several two-pin nets crossing the same gap.
+- From the generated report only **[report]**: Topola (rubber-band, work in progress),
+  tscircuit's power-trace-expander (widening traces around obstacles), LiDAR and a 2025
+  preprint on photonic routing (planner structure only), lazy successor generation (arXiv
+  2408.15443), 3D LineExplore, a Cadence patent, a Chinese group-routing paper, a hex-grid
+  router write-up.
+
+### Where the second generated report is wrong or incomplete
+
+- It presents fastroute, AutoRoute and KiCad Routing Tools as new finds. All three were already
+  in our comparison.
+- It says AutoRoute's licence was not verified. The README states MIT.
+- It did not find pcb-routing.
+- It says Key-Interval A* has the fastest runtime on its benchmarks. The abstract says seven of
+  eight groups.
+
+### Looked and found nothing usable
+
+Reddit, X, Hacker News and the EEVblog forum: nothing in what was searched gave an algorithm
+with a measurement. Quilter's and DeepPCB's public material describes products, not methods. No
+recent technical material on TopoR was found. These are limits of the search, not evidence that
+nothing exists.
+
 ## Done items: what the sweep adds
 
 - **Item 8 (done 2026-11-19, 1.31x and 1.25x against a 1.8x target).** The MultiQueue paper
@@ -182,6 +299,8 @@ large boards, and none targets speed.
 
 ## Not covered
 
-- Post-route optimisation (item 16) and pours (item 17) were not searched.
+- Post-route optimisation (item 16) and pours (item 17) have only the two open routers of the
+  second round as sources; no paper was searched for.
+- No source code of any other router was read, only documentation.
 - Thesis repositories were reached only through general search.
 - Two conflict-based-search papers and one dissertation could not be opened.
