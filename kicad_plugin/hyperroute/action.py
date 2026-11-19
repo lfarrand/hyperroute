@@ -19,49 +19,16 @@ for _cand in (HERE, os.path.join(HERE, "..", "..", "tools")):
 
 import kicad_roundtrip as rt  # noqa: E402
 
-EXE = "hyperroute.exe" if os.name == "nt" else "hyperroute"
+EXE = rt.EXE
 
 
 def find_router(env=None, here=HERE, which=shutil.which):
     """The hyperroute binary: $HYPERROUTE, then bin/ next to this plugin, then a
     build/ folder in a source checkout, then the PATH. None if it can't be found."""
-    env = os.environ if env is None else env
-    cands = [env.get("HYPERROUTE", ""),
-             os.path.join(here, "bin", EXE),
-             os.path.join(here, "..", "..", "build", EXE),
-             os.path.join(here, "..", "..", "build", "Release", EXE)]
-    for c in cands:
-        if c and os.path.isfile(c) and os.access(c, os.X_OK):
-            return os.path.abspath(c)
-    return which("hyperroute")
+    return rt.find_router(here, env, which)
 
 
-def summary(report):
-    """Short human summary of a hyperroute JSON report, with the reasons for anything missing."""
-    lines = ["Routed %d of %d connections (%d of %d nets complete) in %.1f s." % (
-        report["connections_routed"], report["connections"], report["nets_complete"], report["nets_to_route"],
-        report["seconds"])]
-    details = report.get("unrouted_details", [])
-    if details:
-        lines.append("")
-        lines.append("Not routed:")
-        for d in details[:15]:
-            reasons = "; ".join(d.get("reasons", [])) or "see the report"
-            lines.append("  %s (%d missing): %s" % (d["net"], d["missing"], reasons))
-        if len(details) > 15:
-            lines.append("  ... and %d more nets" % (len(details) - 15))
-    notes = [n for n in report.get("notes", []) if n.startswith(("cancelled", "time limit", "verifier"))]
-    if notes:
-        lines.append("")
-        lines.extend(notes)
-    rule_notes = report.get("rule_notes", [])
-    if rule_notes:
-        lines.append("")
-        lines.append("Custom rules the router could not apply (run DRC to check them):")
-        lines.extend("  " + n for n in rule_notes[:10])
-        if len(rule_notes) > 10:
-            lines.append("  ... and %d more" % (len(rule_notes) - 10))
-    return "\n".join(lines)
+summary = rt.summary  # shared with the IPC plugin
 
 
 try:

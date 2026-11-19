@@ -27,12 +27,14 @@ Never modifies BOARD: every output goes to OUTDIR / OUT.
 """
 import json
 import os
+import queue
 import re
 import shlex
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 
@@ -230,6 +232,55 @@ def parse_progress(line):
         return None
 
 
+def run_router(cmd, on_progress=None, tick=None, poll_s=0.1):
+    """Run a router command line. Each `--progress` line of its stderr goes to on_progress(dict);
+    the other lines are returned. Returns (exit code, stderr text).
+
+    Without `tick` the call just reads until the router ends. With it, stderr is read on a
+    thread and tick() is called about every poll_s seconds while the router runs, so a caller
+    with a window can keep it alive and see a Cancel between two progress lines."""
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    lines = []
+
+    def take(line):
+        p = parse_progress(line)
+        if p is None:
+            lines.append(line)
+        elif on_progress:
+            on_progress(p)
+
+    if tick is None:
+        with proc.stderr:
+            for line in proc.stderr:
+                take(line)
+        return proc.wait(), "".join(lines)
+    pending = queue.Queue()
+
+    def read():
+        for line in proc.stderr:
+            pending.put(line)
+        pending.put(None)
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    ended = False
+    while not ended:
+        try:
+            line = pending.get(timeout=poll_s) if poll_s > 0 else pending.get()
+            while True:
+                if line is None:
+                    ended = True
+                    break
+                take(line)
+                line = pending.get_nowait()
+        except queue.Empty:
+            pass
+        tick()
+    reader.join()
+    proc.stderr.close()
+    return proc.wait(), "".join(lines)
+
+
 def route_live(board, board_path, router, workdir, router_args=(), keep_pours=True, on_progress=None,
                cancel_file=None):
     """Route the board open in the editor: export from its saved file, run the router, and
@@ -252,22 +303,60 @@ def route_live(board, board_path, router, workdir, router_args=(), keep_pours=Tr
                             list(router_args) + ["--progress"])
     if cancel_file:
         cmd += ["--cancel-file", cancel_file]
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-    lines = []
-    for line in proc.stderr:
-        p = parse_progress(line)
-        if p is None:
-            lines.append(line)
-        elif on_progress:
-            on_progress(p)
-    code = proc.wait()
+    code, err = run_router(cmd, on_progress)
     if code not in (0, 2) or not os.path.exists(ses):
-        return code, None, "".join(lines)
+        return code, None, err
     apply_session(pcbnew, board, ses, refill=True)
     with open(report) as f:
         rep = json.load(f)
     rep["rule_notes"] = rule_notes  # custom rules the router could not take on
-    return code, rep, "".join(lines)
+    return code, rep, err
+
+
+EXE = "hyperroute.exe" if os.name == "nt" else "hyperroute"
+
+
+def find_router(here, env=None, which=shutil.which):
+    """The hyperroute binary for a plugin whose folder is `here`: $HYPERROUTE, then bin/ in
+    that folder, then a build/ folder in a source checkout, then the PATH. None if it can't be
+    found."""
+    env = os.environ if env is None else env
+    cands = [env.get("HYPERROUTE", ""),
+             os.path.join(here, "bin", EXE),
+             os.path.join(here, "..", "..", "build", EXE),
+             os.path.join(here, "..", "..", "build", "Release", EXE)]
+    for c in cands:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            return os.path.abspath(c)
+    return which("hyperroute")
+
+
+def summary(report):
+    """Short human summary of a hyperroute JSON report, with the reasons for anything missing."""
+    lines = ["Routed %d of %d connections (%d of %d nets complete) in %.1f s." % (
+        report["connections_routed"], report["connections"], report["nets_complete"], report["nets_to_route"],
+        report["seconds"])]
+    details = report.get("unrouted_details", [])
+    if details:
+        lines.append("")
+        lines.append("Not routed:")
+        for d in details[:15]:
+            reasons = "; ".join(d.get("reasons", [])) or "see the report"
+            lines.append("  %s (%d missing): %s" % (d["net"], d["missing"], reasons))
+        if len(details) > 15:
+            lines.append("  ... and %d more nets" % (len(details) - 15))
+    notes = [n for n in report.get("notes", []) if n.startswith(("cancelled", "time limit", "verifier"))]
+    if notes:
+        lines.append("")
+        lines.extend(notes)
+    rule_notes = report.get("rule_notes", [])
+    if rule_notes:
+        lines.append("")
+        lines.append("Custom rules the router could not apply (run DRC to check them):")
+        lines.extend("  " + n for n in rule_notes[:10])
+        if len(rule_notes) > 10:
+            lines.append("  ... and %d more" % (len(rule_notes) - 10))
+    return "\n".join(lines)
 
 
 def sexpr_parse(text):

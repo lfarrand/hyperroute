@@ -31,6 +31,9 @@ if(Python3_Interpreter_FOUND)
   # interpreter; otherwise those cases skip.
   add_test(NAME python_plugin COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin.py)
   set_tests_properties(python_plugin PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # The IPC plugin with KiCad's API stood in for; the cases that use kicad-python's own
+  # messages skip where it is not installed.
+  add_test(NAME python_ipc_plugin COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ipc_plugin.py)
   # tools/incremental_check.py; its live round trip runs where KiCad is importable, as above.
   add_test(NAME python_incremental COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_incremental.py)
   set_tests_properties(python_incremental PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

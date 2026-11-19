@@ -33,8 +33,25 @@ The binary is `build/hyperroute` (`build\Release\hyperroute.exe` with Visual Stu
 
 ## Use with KiCad
 
-### One click: the action plugin
+### From the PCB editor: two plugins
 
+**The IPC plugin** (`kicad_plugin/hyperroute_ipc`, for KiCad 9 and 10) uses KiCad's new API.
+It has four actions: **Route unrouted**, **Route selected nets**, **Re-route selected parts**
+(after moving parts: drops the tracks left dangling and routes their nets again) and **Explain
+unrouted** (a table of what would stay unrouted and which nets are in the way; choosing a row
+selects the pad). The result arrives as one undo step, Cancel keeps what is routed, and your
+file is not saved. As of 2026-11-19 it has been run against a real KiCad 10.0.8 PCB editor
+through the API with no screen, in CI, and not yet in KiCad's window, nor on Windows or
+macOS. To install it, copy the folder into KiCad's IPC plugin folder (`plugins` under KiCad's
+documents folder for your version, not the scripting plugins folder), put
+`tools/kicad_roundtrip.py`, `tools/session_copper.py` and the `hyperroute` binary (in `bin/`)
+into the copy, and switch on **Enable KiCad API** in KiCad's preferences. The user guide
+(docs/USER_GUIDE.md, "The IPC plugin") has the steps, what to expect and how the board reaches
+the router on KiCad 10, whose API cannot export it.
+
+**The older action plugin** (`kicad_plugin/hyperroute`) uses KiCad's SWIG bindings, which KiCad
+plans to remove in version 11. It routes the whole board in one click and stays until KiCad 10
+support ends.
 Copy (or symlink) `kicad_plugin/hyperroute` into KiCad's scripting plugins folder, along
 with `tools/kicad_roundtrip.py` next to `action.py`, and put the `hyperroute` binary in the
 plugin's `bin/` folder (or on the PATH, or set `HYPERROUTE` to its path). In the PCB
@@ -181,9 +198,9 @@ See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how 
 | `AGENTS.md`, `CLAUDE.md` | The brief for agents working on the repository: gates, how work is done, environment, traps. `CLAUDE.md` points to it |
 | `tests/` | Catch2 unit tests (synthetic boards, mutation fuzzing; about 95% line coverage) and Python tool, plugin and brief tests (`tests/python/test_briefs.py` keeps `AGENTS.md` and `docs/PLAN.md` consistent; `tests/python/test_ci_kicad.py` keeps the workflows installing one pinned KiCad from the package store) |
 | `fuzz/` | libFuzzer harness for the DSN reader and router (`-DKR_FUZZ=ON`, Clang). `fuzz/corpus` holds the seeds it mutates, `fuzz/regressions` the inputs that once broke something; CI replays both and runs a fixed number of mutations |
-| `tools/` | KiCad round-trip harness, benchmark runner, benchmark history, other routers' fetcher, regression gate (`ci_regression.py`, `determinism.py`), custom-rules corpus (`rule_corpus.py`), and the checks on options, the version and the release zips (`check_options.py`, `check_version.py`, `check_release_zip.py`) |
+| `tools/` | KiCad round-trip harness, benchmark runner, benchmark history, other routers' fetcher, regression gate (`ci_regression.py`, `determinism.py`), custom-rules corpus (`rule_corpus.py`), the session reader the IPC plugin applies results with (`session_copper.py`), the IPC plugin's check against a headless PCB editor (`ipc_headless_check.py`), and the checks on options, the version and the release zips (`check_options.py`, `check_version.py`, `check_release_zip.py`) |
 | `bench/history/` | One condensed JSON record per benchmarked version, rendered into docs/BENCHMARK_HISTORY.md |
-| `kicad_plugin/` | KiCad action plugin (one-click route from the PCB editor) |
+| `kicad_plugin/` | The two KiCad plugins: `hyperroute_ipc` on KiCad's IPC API (route, route selected nets, re-route selected parts, explain unrouted) and `hyperroute`, the older SWIG action plugin (one-click route) |
 | `docs/` | User guide, architecture, roadmap, the plan (`docs/PLAN.md`), the literature survey (`docs/LITERATURE.md`), benchmark results and history, comparison with other routers |
 | `docs/research/` | Archived Grok handover, Specctra notes and a generated literature report (reference only, not built) |
 

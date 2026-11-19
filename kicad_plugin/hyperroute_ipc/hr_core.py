@@ -1,0 +1,311 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+"""The KiCad IPC plugin's four actions (KiCad 9 and later; see plugin.json).
+
+  route_unrouted          route every connection the board lacks
+  route_selected_nets     route only the nets of the selection (--only-nets)
+  reroute_selected_parts  after moving parts: drop their dangling tracks and route their nets
+                          (--only-parts, --drop-dangling)
+  explain_unrouted        route nothing on the board; list what would stay unrouted and what
+                          is in the way (--explain-unrouted); choosing a row selects the pad
+
+Each one: asks KiCad to save a copy of the board as it stands in the editor (the user's file is
+not written), exports a DSN from the copy (hr_bridge.py, in an interpreter that has `pcbnew`:
+KiCad 10's API cannot export), runs hyperroute with a progress window, and applies the
+difference between the session and the DSN to the open board as one commit, which is one undo
+step. Cancel stops the router and keeps what it had routed.
+
+Environment: HYPERROUTE (the router binary), HYPERROUTE_ARGS (extra router options),
+HYPERROUTE_KICAD_PYTHON (the interpreter that has pcbnew), HYPERROUTE_UI=none (no windows),
+HYPERROUTE_KEEP=1 (keep the working folder), HYPERROUTE_WORKDIR (use this folder and keep it).
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))  # realpath: works when the folder is a symlink
+for _cand in (HERE, os.path.join(HERE, "..", "..", "tools")):
+    if os.path.exists(os.path.join(_cand, "kicad_roundtrip.py")):
+        sys.path.insert(0, os.path.abspath(_cand))
+        break
+
+import kicad_roundtrip as rt  # noqa: E402
+import session_copper  # noqa: E402
+
+import hr_bridge  # noqa: E402
+import hr_ui  # noqa: E402
+
+ACTIONS = {
+    "route_unrouted": "Route unrouted",
+    "route_selected_nets": "Route selected nets",
+    "reroute_selected_parts": "Re-route selected parts",
+    "explain_unrouted": "Explain unrouted",
+}
+DEFAULT_TIME_LIMIT_S = "300"
+EXPLAIN_COLUMNS = ("Net", "Pad", "Kind", "Nets in the way", "Where (mm)", "Lost")
+
+
+class Problem(Exception):
+    """Something the user is told in a message box; the board is left as it was."""
+
+
+# --- the interpreter that has pcbnew -----------------------------------------------------
+
+def python_candidates(env, kicad_cli=None, platform=None, executable=None, base_executable=None):
+    """Interpreters that may be able to import KiCad's `pcbnew`, most likely first, without
+    duplicates:
+      1. $HYPERROUTE_KICAD_PYTHON, when set;
+      2. the interpreter the plugin's virtual environment was made from: KiCad's own Python on
+         Windows and macOS, the system's on Linux;
+      3. this interpreter;
+      4. the Python that ships beside KiCad's programs (found through kicad-cli's path);
+      5. the usual places: /usr/bin/python3, KiCad's install folder on Windows and macOS."""
+    platform = sys.platform if platform is None else platform
+    executable = sys.executable if executable is None else executable
+    base_executable = getattr(sys, "_base_executable", None) if base_executable is None else base_executable
+    cands = [env.get("HYPERROUTE_KICAD_PYTHON", ""), base_executable or "", executable or ""]
+    if kicad_cli:
+        folder = os.path.dirname(kicad_cli)
+        if platform == "win32":
+            cands.append(os.path.join(folder, "python.exe"))
+        elif platform == "darwin":
+            # KiCad.app/Contents/MacOS/kicad-cli -> KiCad.app/Contents/Frameworks/Python.framework
+            cands.append(os.path.join(os.path.dirname(folder), "Frameworks", "Python.framework", "Versions",
+                                      "Current", "bin", "python3"))
+        else:
+            cands.append(os.path.join(folder, "python3"))
+    if platform == "win32":
+        program_files = env.get("ProgramFiles", r"C:\Program Files")
+        cands += [os.path.join(program_files, "KiCad", v, "bin", "python.exe") for v in ("10.0", "9.0")]
+    elif platform == "darwin":
+        cands.append("/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3")
+    else:
+        cands.append("/usr/bin/python3")
+    out = []
+    for c in cands:
+        if c and c not in out:
+            out.append(c)
+    return out
+
+
+def export_dsn(board_copy, dsn, candidates, runner=subprocess.run, bridge=None):
+    """Export the DSN with the first interpreter that has pcbnew. Returns (pour nets, the
+    interpreter used). Raises Problem naming every interpreter tried when none has it, or
+    with the exporter's own message when the export fails."""
+    bridge = os.path.join(HERE, "hr_bridge.py") if bridge is None else bridge
+    tried = []
+    for python in candidates:
+        try:
+            done = runner([python, bridge, "export", board_copy, dsn], capture_output=True, text=True, timeout=600)
+        except (OSError, subprocess.SubprocessError) as e:
+            tried.append("%s: %s" % (python, e))
+            continue
+        if done.returncode == 0:
+            try:
+                return json.loads(done.stdout.strip().splitlines()[-1])["pour_nets"], python
+            except (ValueError, IndexError, KeyError, TypeError):
+                raise Problem("The DSN export printed something unexpected:\n%s" % done.stdout[-500:])
+        if done.returncode != hr_bridge.NO_PCBNEW:
+            raise Problem("Exporting the board failed (%s):\n%s" % (python, (done.stderr or "")[-1500:]))
+        tried.append("%s: no pcbnew module" % python)
+    raise Problem("No Python interpreter that can import KiCad's pcbnew module was found, and KiCad 10 "
+                  "cannot export the board any other way.\nSet HYPERROUTE_KICAD_PYTHON to KiCad's own "
+                  "Python. Tried:\n  " + "\n  ".join(tried or ["nothing"]))
+
+
+# --- pure helpers ------------------------------------------------------------------------
+
+def router_args(action, nets, refs, workdir, extra):
+    """The router options of an action. Net and part names go through @files, one name per
+    line, so a name with a comma in it stays one name."""
+    args = []
+    if action == "route_selected_nets":
+        args += ["--only-nets", "@" + _write_list(os.path.join(workdir, "nets.txt"), nets)]
+    elif action == "reroute_selected_parts":
+        args += ["--only-parts", "@" + _write_list(os.path.join(workdir, "parts.txt"), refs), "--drop-dangling"]
+    elif action == "explain_unrouted":
+        args += ["--explain-unrouted"]
+    if "--time-limit-s" not in extra:
+        args += ["--time-limit-s", DEFAULT_TIME_LIMIT_S]
+    return args + list(extra)
+
+
+def _write_list(path, names):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("".join(n + "\n" for n in sorted(names)))
+    return path
+
+
+def progress_text(p):
+    """One line for the progress window: the phase, and during negotiation the pass and the
+    number of nets still in conflict."""
+    if p.get("pass"):
+        return "Negotiation pass %d: %d nets in conflict" % (p["pass"], p.get("nets_in_conflict", 0))
+    return "Phase: %s" % p.get("progress", "")
+
+
+def explain_rows(report):
+    """(rows for the table, the pad name of each row) from a report made with
+    --explain-unrouted. A net left unrouted without a pad-level entry still gets a row."""
+    rows, pads = [], []
+    for d in report.get("unrouted_details", []):
+        entries = d.get("explain") or [{}]
+        for e in entries:
+            blockers = ", ".join(
+                "%s (%d%s)" % (b["net"], b.get("cells", 0),
+                               "; %d of its own" % b["reverse_cells"] if b.get("reverse_cells") else "")
+                for b in e.get("blockers", []))
+            where = "%.3f, %.3f" % (e["x_mm"], -e["y_mm"]) if "x_mm" in e and "y_mm" in e else ""
+            rows.append((d["net"], e.get("pad", ""), e.get("kind", ""), blockers, where,
+                         e.get("stage", "") or "; ".join(d.get("reasons", []))))
+            pads.append(e.get("pad", ""))
+    return rows, pads
+
+
+def result_text(report, created, removed, notes, has_pours):
+    lines = [rt.summary(report), "", "Added %d tracks and vias, removed %d." % (created, removed),
+             "One Undo takes all of it back."]
+    if has_pours and (created or removed):
+        lines.append("Press B to refill the copper pours (a refill is its own undo step, so it is left to you).")
+    if report.get("existing_violations"):
+        lines.append("%d existing tracks break a clearance rule (see the user guide, existing_violations)."
+                     % len(report["existing_violations"]))
+    if notes:
+        lines += ["", "Notes:"] + ["  " + n for n in notes[:10]]
+        if len(notes) > 10:
+            lines.append("  ... and %d more" % (len(notes) - 10))
+    return "\n".join(lines)
+
+
+def bring_rules(original, copy):
+    """Put the project's rule files next to the saved copy: KiCad's "save a copy" writes the
+    project file but not the custom rules (.kicad_dru)."""
+    if not original:
+        return
+    src, dst = os.path.splitext(original)[0], os.path.splitext(copy)[0]
+    for ext, always in ((".kicad_dru", True), (".kicad_pro", False)):
+        if os.path.exists(src + ext) and (always or not os.path.exists(dst + ext)):
+            shutil.copyfile(src + ext, dst + ext)
+
+
+# --- the flow ----------------------------------------------------------------------------
+
+def run(action, live, ui, env, workdir, runner=subprocess.run, poll_s=0.1):
+    """One action on the open board. Returns the router's exit code (0 or 2). Raises Problem
+    for anything the user has to be told; the board is then unchanged."""
+    router = rt.find_router(HERE, env)
+    if not router:
+        raise Problem("hyperroute was not found. Put it in the plugin's bin/ folder, on the PATH, or set "
+                      "HYPERROUTE to its path.")
+    nets, refs = set(), set()
+    if action in ("route_selected_nets", "reroute_selected_parts"):
+        nets, refs = live.selection()
+        if action == "route_selected_nets" and not nets:
+            raise Problem("Select pads, tracks or parts first: their nets are routed.")
+        if action == "reroute_selected_parts" and not refs:
+            raise Problem("Select the parts you moved first.")
+    original = live.path()
+    name = os.path.splitext(os.path.basename(original))[0] if original else "board"
+    copy = os.path.join(workdir, name + ".kicad_pcb")
+    dsn, ses, report_path = (os.path.join(workdir, name + ext) for ext in (".dsn", ".ses", ".route.json"))
+    cancel_file = os.path.join(workdir, "cancel")
+
+    progress = ui.progress("HyperRoute: " + ACTIONS[action])
+
+    def step(text):
+        if not progress.update(text):
+            raise Problem("Cancelled before routing started: nothing was changed.")
+
+    try:
+        step("Saving a copy of the board")
+        live.save_copy(copy)
+        bring_rules(original, copy)
+        step("Exporting the board")
+        candidates = python_candidates(env, live.kicad_binary("kicad-cli"))
+        pour_nets, _ = export_dsn(copy, dsn, candidates, runner)
+        rule_notes = []
+        rules = rt.project_rules(copy, rule_notes) + [a for net in pour_nets for a in ("--skip-net", net)]
+        extra = rt.split_command(env.get("HYPERROUTE_ARGS", ""))
+        _, cmd = rt.router_command(router, dsn, ses, report_path, rules,
+                                   router_args(action, nets, refs, workdir, extra) + ["--progress"])
+        cmd += ["--cancel-file", cancel_file]
+
+        def cancel_unless(keep_going):
+            if not keep_going and not os.path.exists(cancel_file):
+                open(cancel_file, "w").close()
+
+        cancel_unless(progress.update("Routing"))
+        code, err = rt.run_router(cmd, lambda p: cancel_unless(progress.update(progress_text(p))),
+                                  tick=lambda: cancel_unless(progress.pump()), poll_s=poll_s)
+        if code not in (0, 2) or not os.path.exists(ses):
+            raise Problem("hyperroute exited with code %d.\n\n%s" % (code, err[-1500:]))
+        with open(report_path, encoding="utf-8") as f:
+            report = json.load(f)
+        report["rule_notes"] = rule_notes
+        if action == "explain_unrouted":
+            progress.close()
+            progress = None
+            rows, pads = explain_rows(report)
+            if not rows:
+                ui.info("Nothing would be left unrouted.\n\n" + rt.summary(report))
+            else:
+                ui.table("HyperRoute: what would stay unrouted (%d rows; nothing was changed)" % len(rows),
+                         EXPLAIN_COLUMNS, rows, lambda i: live.select_pad(pads[i]))
+            return code
+        progress.update("Adding the result to the board")
+        with open(dsn, encoding="utf-8") as f:
+            dsn_text = f.read()
+        with open(ses, encoding="utf-8") as f:
+            ses_text = f.read()
+        try:
+            create, remove, notes = live.plan(session_copper.changes(dsn_text, ses_text))
+            created, removed = live.apply(create, remove, "HyperRoute: " + ACTIONS[action])
+        except Exception as e:
+            raise Problem("The result could not be added to the board; it is unchanged.\n%s: %s"
+                          % (type(e).__name__, e))
+        progress.close()
+        progress = None
+        ui.info(result_text(report, created, removed, notes, live.has_pours()))
+        return code
+    finally:
+        if progress is not None:
+            progress.close()
+
+
+def main(action, env=None, connect=None, make_ui=hr_ui.make_ui, make_live=None):
+    """Entry point of an action script. Exit status: 0 routed in full, 2 routed in part (or
+    cancelled), 1 nothing done."""
+    env = os.environ if env is None else env
+    if action not in ACTIONS:
+        print("unknown action %r; one of: %s" % (action, ", ".join(sorted(ACTIONS))), file=sys.stderr)
+        return 64
+    ui = make_ui(env)
+    try:
+        import hr_kicad
+        kicad = (connect or hr_kicad.connect)()
+        live = (make_live or hr_kicad.LiveBoard)(kicad)
+    except Exception as e:
+        ui.error("Could not reach the board in KiCad's PCB editor.\nIs the API server on (Preferences > "
+                 "Plugins > Enable KiCad API) and a board open?\n\n%s: %s" % (type(e).__name__, e))
+        return 1
+    keep = env.get("HYPERROUTE_KEEP") == "1"
+    if env.get("HYPERROUTE_WORKDIR"):  # a folder of the caller's: used and left as it is
+        workdir, keep = env["HYPERROUTE_WORKDIR"], True
+        os.makedirs(workdir, exist_ok=True)
+    else:
+        workdir = tempfile.mkdtemp(prefix="hyperroute-")
+    try:
+        return run(action, live, ui, env, workdir)
+    except Problem as e:
+        ui.error(str(e))
+        return 1
+    except Exception as e:  # report, never die silently: the user sees no console
+        keep = True
+        ui.error("HyperRoute failed: %s: %s\nThe working files are kept in %s" % (type(e).__name__, e, workdir))
+        return 1
+    finally:
+        if not keep:
+            shutil.rmtree(workdir, ignore_errors=True)

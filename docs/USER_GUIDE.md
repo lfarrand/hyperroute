@@ -9,7 +9,7 @@ design rules with exact geometry before it is written.
 **From a release** (when one is published): download the zip for your platform from the
 GitHub releases page.
 - `hyperroute-<version>-<os>.zip` holds the command-line router.
-- `hyperroute-kicad-plugin-<version>-<os>.zip` holds the KiCad plugin with the router inside.
+- `hyperroute-kicad-plugin-<version>-<os>.zip` holds both KiCad plugins, each with the router inside.
 
 **From source** (CMake 3.20+ and a C++20 compiler):
 
@@ -21,11 +21,113 @@ ctest --test-dir build        # optional: the test suite
 
 The binary is `build/hyperroute` (`build/Release/hyperroute.exe` with Visual Studio).
 
-## Route from inside KiCad (plugin)
+## Route from inside KiCad (plugins)
 
-1. Unzip the plugin zip, or copy `kicad_plugin/hyperroute` plus `tools/kicad_roundtrip.py`,
-   into KiCad's plugins folder. **Tools > External Plugins > Open Plugin Directory** in the
-   PCB editor shows where that is.
+There are two plugins, because KiCad is changing how plugins talk to it. Use the first on
+KiCad 9 and 10; the second is the older one and stays until KiCad 10 support ends.
+
+### The IPC plugin: route, route a selection, re-route moved parts, explain
+
+**Status (2026-11-19): not yet tried in KiCad's window.** Its whole flow has been run against a
+real KiCad 10.0.8 PCB editor on Linux with no screen, through KiCad's API
+(`tools/ipc_headless_check.py`, also run by CI): routing, one undo step, re-routing a moved
+part, the explanation. Its windows (progress, messages, the table), its toolbar buttons and
+everything on Windows and macOS have not been run. Please report what you see.
+
+Install:
+1. Unzip the plugin zip and copy its `hyperroute_ipc` folder into KiCad's IPC plugin folder,
+   `<KiCad documents folder>/<version>/plugins`: on Windows usually
+   `Documents\KiCad\10.0\plugins`, on macOS `~/Documents/KiCad/10.0/plugins`, on Linux
+   `~/.local/share/KiCad/10.0/plugins`. (This is not the "scripting/plugins" folder the older
+   plugin uses.) From a source checkout: copy `kicad_plugin/hyperroute_ipc`, and put
+   `tools/kicad_roundtrip.py` and `tools/session_copper.py` into the copy.
+2. With a source build, put `hyperroute` in the plugin's `bin/` folder, put it on the PATH, or
+   set the environment variable `HYPERROUTE` to its full path.
+3. In KiCad: **Preferences > Preferences > Plugins**, tick **Enable KiCad API**, and check that
+   the Python interpreter shown there exists. Restart KiCad.
+4. Open the PCB editor. The first time, KiCad builds a Python environment for the plugin and
+   installs `kicad-python` (and, on Windows and macOS, wxPython) into it from the internet;
+   the buttons appear when that is done. If they do not, **Preferences > PCB Editor > Plugins**
+   lists the plugin's actions, and a right click there offers **Recreate Plugin Environment**.
+
+The actions (toolbar buttons for the first and third; all four are in **Tools > External
+Plugins**):
+
+| Action | What it does | Router options |
+|---|---|---|
+| **Route unrouted** | Routes every connection the board lacks. Existing tracks are kept. | |
+| **Route selected nets** | Routes only the nets of the selected pads, tracks, vias and zones, and of every pad of a selected part. | `--only-nets` |
+| **Re-route selected parts** | After you move parts: select them, and it removes the tracks left pointing at where their pads were and routes their nets again. | `--only-parts`, `--drop-dangling` |
+| **Explain unrouted** | Changes nothing. Tries the route and lists, pad by pad, what would stay unrouted, which nets are in the way, and where. Choosing a row selects that pad in the editor. | `--explain-unrouted` |
+
+What to expect:
+- **Your file is not saved.** The plugin asks KiCad for a copy of the board as it stands in the
+  editor, unsaved changes included, and routes the copy.
+- **One undo step.** The new tracks and vias, and the removal of dangling ones, arrive as one
+  commit: one **Undo** takes all of it back.
+- **Cancel keeps what is routed.** The progress window shows the phase and, during negotiation,
+  the pass and the number of nets still in conflict.
+- **Pours are not refilled.** Nets with a copper pour are left to the pour, as with the older
+  plugin, but a refill through KiCad's API is an undo step of its own, so it is left to you:
+  press **B**.
+- Only what the router names is ever removed. A track it removed that cannot be found on the
+  board again is left alone and listed in the result.
+- The project's design rules and custom rules go with the board, as described under
+  [Custom design rules](#custom-design-rules).
+
+Settings are environment variables, read when an action starts: `HYPERROUTE` (the router),
+`HYPERROUTE_ARGS` (extra router options, e.g. `--escape-planner --time-limit-s 600`; the
+default limit is 300 s), `HYPERROUTE_KICAD_PYTHON` (see below), `HYPERROUTE_UI=none` (no
+windows: messages go to `hyperroute-ipc.log` in the temporary folder), `HYPERROUTE_KEEP=1`
+(keep the working folder).
+
+If no window appears at all, wxPython could not be loaded in the plugin's environment: the
+action still runs, and what it would have said is in `hyperroute-ipc.log` in your temporary
+folder.
+
+#### How the board reaches the router on KiCad 10
+
+KiCad's IPC API cannot export files in KiCad 9 and 10. KiCad's developer documentation ("For
+Add-on Developers", read 2026-11-19) says plotting and exporting arrive with KiCad 11, as does
+running without the editor, and that until then a plugin can call `kicad-cli`; `kicad-cli` in
+KiCad 10 has no Specctra export. The plan named three ways round this, in order. What was
+found:
+
+1. **KiCad's `pcbnew` Python module exports the board: chosen.** The plugin's own interpreter
+   cannot import it: KiCad runs an IPC plugin in a virtual environment, and a virtual
+   environment does not see the module (tried on Linux with KiCad 10.0.8: `No module named
+   'pcbnew'`). The interpreter the environment was made from can (tried on the same machine).
+   So the export is one small script, `hr_bridge.py`, run with the first interpreter that has
+   the module, looked for in this order: `HYPERROUTE_KICAD_PYTHON`; the interpreter the
+   environment was made from; the plugin's own; the Python beside KiCad's programs; the usual
+   install places. Everything else, reading the session included, needs no `pcbnew`.
+   **On Windows and macOS this is untested.** KiCad's documentation says KiCad uses its own
+   bundled Python there, which is the one that has `pcbnew`, so the second candidate should
+   be right. If none works, the plugin says which interpreters it tried: set
+   `HYPERROUTE_KICAD_PYTHON` to KiCad's `python.exe` (in KiCad's `bin` folder).
+2. **Building the DSN from the objects the API returns: not built.** It would mean writing
+   KiCad's Specctra exporter again from pads, outlines, zones and rules, and proving it equal
+   to KiCad's on every board. Not needed while 1 works. One thing learned for whoever does it:
+   `kicad-python` 0.8.0 cannot read footprints from KiCad 10.0.8 through its own classes (it
+   fails on an item type it does not know, `ReferencePoint`); the plugin reads them as raw
+   messages.
+3. **A `.kicad_pcb` reader of our own: not built**, for the same reason.
+
+This lasts as long as KiCad ships `pcbnew`. The documentation's page on the old bindings
+(read 2026-11-19) says they are deprecated since KiCad 9 and that the plan is to remove them
+in KiCad 11, and a KiCad forum thread of September 2026 reports that the 10.99 nightly builds
+for Windows no longer carry them or a bundled Python. On KiCad 11 the export has to come from
+the API itself (plan item 18).
+
+The result does not come back through `pcbnew` at all. `tools/session_copper.py` reads the
+session and the DSN as text: the router repeats the DSN's wiring number for number, so the
+difference between the two is exactly what to add and what to remove.
+
+### The older plugin (SWIG): route the whole board
+
+1. Unzip the plugin zip and copy its `hyperroute` folder, or copy `kicad_plugin/hyperroute`
+   plus `tools/kicad_roundtrip.py`, into KiCad's scripting plugins folder. **Tools > External
+   Plugins > Open Plugin Directory** in the PCB editor shows where that is.
 2. With a source build, put `hyperroute` in the plugin's `bin/` folder, put it on the PATH,
    or set the environment variable `HYPERROUTE` to its full path.
 3. Restart KiCad or use **Tools > External Plugins > Refresh Plugins**.
@@ -36,7 +138,9 @@ so far), adds the result to the open board, refills the copper pours, and shows 
 unrouted and why. Existing tracks are kept, and the connections they already make are not routed
 again (see [Re-route after a change](#re-route-after-a-change)). Nets with a copper pour are left to the pour, and
 pads that aren't on the pour layer get a short stub and a via into it. The saved file keeps the
-unrouted version until you save again, so you can always go back to it.
+unrouted version until you save again, so you can always go back to it. It has no incremental
+actions, its result is not one undo step, and it stops working when KiCad removes the old
+bindings.
 
 ## Route by hand (command line)
 
@@ -67,6 +171,8 @@ When the board already has tracks (the DSN's wiring), the router keeps them and 
 what is missing: pads that existing copper already joins count as connected
 (`connections_existing` in the report), and a new connection may end anywhere on an existing
 track of its net. Existing copper is never moved. So after moving a part:
+
+In KiCad, the IPC plugin's **Re-route selected parts** does all of this. By hand:
 
 1. Export the DSN as usual: its tracks go with it.
 2. `hyperroute --input board.dsn --output board.ses --only-parts R7 --drop-dangling`

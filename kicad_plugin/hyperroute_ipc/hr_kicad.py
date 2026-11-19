@@ -1,0 +1,265 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+"""Everything the IPC plugin asks of KiCad, through `kicad-python` (kipy).
+
+LiveBoard wraps the board open in the PCB editor: where it is saved, what is selected, saving
+a copy, applying a set of changes as one commit (one undo step) and selecting a pad. hr_core
+talks to this class only, so its flow is tested with a stand-in.
+
+Footprints are read as raw protobuf messages: kicad-python 0.8.0 cannot unwrap every item
+inside a KiCad 10.0.8 footprint (it raises on kiapi.board.types.ReferencePoint), so
+`board.get_footprints()` and a selection holding a footprint fail on ordinary boards.
+"""
+import os
+
+# Existing copper comes back from KiCad's DSN export rounded to about six significant digits:
+# up to 0.5 um away from where the board has it. Removals are matched with this tolerance.
+MATCH_TOL_NM = 1000
+
+
+def connect(timeout_ms=30000):
+    """A connection to the running KiCad. KiCad gives a plugin it starts the socket and token
+    in KICAD_API_SOCKET and KICAD_API_TOKEN; kipy reads them."""
+    import kipy
+    return kipy.KiCad(timeout_ms=timeout_ms)
+
+
+def _type_name(any_message):
+    return any_message.type_url.rsplit(".", 1)[-1]
+
+
+def _near(a, b, tol=MATCH_TOL_NM):
+    return abs(a[0] - b[0]) <= tol and abs(a[1] - b[1]) <= tol
+
+
+def _xy(v):
+    return (v.x, v.y)
+
+
+class LiveBoard:
+    def __init__(self, kicad):
+        self.kicad = kicad
+        self.board = kicad.get_board()
+        self._footprints = None
+
+    # --- where it is -------------------------------------------------------------------
+
+    def path(self):
+        """The board's file path, or None when it has never been saved."""
+        name = self.board.name
+        folder = self.board.get_project().path
+        if not name or not folder:
+            return None
+        return os.path.join(folder, name)
+
+    def save_copy(self, path):
+        """Save the board as it stands in the editor to `path`, with its project file. The
+        user's own file is not written and the editor keeps its document."""
+        self.board.save_as(path, overwrite=True, include_project=True)
+
+    def kicad_binary(self, name):
+        """KiCad's path for one of its programs (kicad-cli), or None."""
+        try:
+            return self.kicad.get_kicad_binary_path(name) or None
+        except Exception:
+            return None
+
+    def has_pours(self):
+        try:
+            return any(not z.is_rule_area() for z in self.board.get_zones())
+        except Exception:  # a zone kipy cannot read must not stop a route
+            return False
+
+    # --- raw items ---------------------------------------------------------------------
+
+    def _raw(self, command, response):
+        command.header.document.CopyFrom(self.board.document)
+        return self.board.client.send(command, response).items
+
+    def footprints(self):
+        """[{"ref", "id", "pads": [{"number", "id", "net"}]}] of every footprint, read once."""
+        if self._footprints is None:
+            from kipy.proto.board import board_types_pb2
+            from kipy.proto.common.commands import editor_commands_pb2
+            from kipy.proto.common.types import KiCadObjectType
+            command = editor_commands_pb2.GetItems()
+            command.types.append(KiCadObjectType.KOT_PCB_FOOTPRINT)
+            out = []
+            for item in self._raw(command, editor_commands_pb2.GetItemsResponse):
+                fp = board_types_pb2.FootprintInstance()
+                item.Unpack(fp)
+                out.append(self._footprint(fp, board_types_pb2))
+            self._footprints = out
+        return self._footprints
+
+    @staticmethod
+    def _footprint(fp, board_types_pb2):
+        pads = []
+        for inner in fp.definition.items:
+            if _type_name(inner) == "Pad":
+                pad = board_types_pb2.Pad()
+                inner.Unpack(pad)
+                pads.append({"number": pad.number, "id": pad.id.value, "net": pad.net.name})
+        return {"ref": fp.reference_field.text.text.text, "id": fp.id.value, "pads": pads}
+
+    def selection(self):
+        """({net names}, {references}) of what is selected: the nets of selected tracks, vias,
+        pads and zones, and of every pad of a selected footprint; the references of selected
+        footprints and of the footprints selected pads belong to."""
+        from kipy.proto.board import board_types_pb2
+        from kipy.proto.common.commands import editor_commands_pb2
+        nets, refs = set(), set()
+        pad_owner = None
+        for item in self._raw(editor_commands_pb2.GetSelection(), editor_commands_pb2.SelectionResponse):
+            kind = _type_name(item)
+            if kind == "FootprintInstance":
+                fp = board_types_pb2.FootprintInstance()
+                item.Unpack(fp)
+                info = self._footprint(fp, board_types_pb2)
+                refs.add(info["ref"])
+                nets.update(p["net"] for p in info["pads"])
+            elif kind in ("Track", "Arc", "Via", "Pad", "Zone"):
+                message = getattr(board_types_pb2, kind)()
+                item.Unpack(message)
+                nets.add(message.copper_settings.net.name if kind == "Zone" else message.net.name)
+                if kind == "Pad":
+                    if pad_owner is None:
+                        pad_owner = {p["id"]: f["ref"] for f in self.footprints() for p in f["pads"]}
+                    refs.add(pad_owner.get(message.id.value, ""))
+        nets.discard("")
+        refs.discard("")
+        return nets, refs
+
+    # --- changes -----------------------------------------------------------------------
+
+    def layers_by_name(self):
+        """{layer name as the DSN writes it: layer id} for the enabled copper layers."""
+        from kipy.util import board_layer
+        out = {}
+        for layer in self.board.get_enabled_layers():
+            if board_layer.is_copper_layer(layer):
+                out[self.board.get_layer_name(layer)] = layer
+        return out
+
+    def plan(self, changes):
+        """Turn session_copper.changes() into what to do on this board:
+        (items to create, items to remove, notes). Nothing is changed yet.
+
+        A track or via the session removed is looked up among the board's own by net, layer
+        and place (within MATCH_TOL_NM); one that cannot be found is left alone and noted, so
+        nothing is ever deleted that the router did not name."""
+        from kipy.board_types import Track, Via
+        from kipy.geometry import Vector2
+        notes = list(changes.get("skipped", []))
+        layers = self.layers_by_name()
+        folded = {name.casefold(): layer for name, layer in layers.items()}
+        nets = {n.name: n for n in self.board.get_nets()}
+
+        def layer_of(name):
+            return layers.get(name, folded.get(name.casefold()))
+
+        create = []
+        for item in changes["add"]:
+            net = nets.get(item["net"])
+            if net is None:
+                notes.append("not added: net %s is not on the board" % item["net"])
+                continue
+            if item["kind"] == "track":
+                layer = layer_of(item["layer"])
+                if layer is None:
+                    notes.append("not added: a track of %s on unknown layer %s" % (item["net"], item["layer"]))
+                    continue
+                t = Track()
+                t.start = Vector2.from_xy(*item["start"])
+                t.end = Vector2.from_xy(*item["end"])
+                t.width = item["width"]
+                t.layer = layer
+                t.net = net
+                create.append(t)
+            else:
+                if item["diameter"] is None or item["drill"] is None:
+                    notes.append("not added: a via of %s whose size the session does not give (%s)"
+                                 % (item["net"], item["padstack"]))
+                    continue
+                v = Via()
+                v.position = Vector2.from_xy(*item["pos"])
+                v.diameter = item["diameter"]
+                v.drill_diameter = item["drill"]
+                v.net = net
+                create.append(v)
+
+        remove = []
+        if changes["remove"]:
+            tracks = [t for t in self.board.get_tracks() if type(t).__name__ == "Track"]
+            vias = list(self.board.get_vias())
+            taken = set()
+            for item in changes["remove"]:
+                found = None
+                if item["kind"] == "track":
+                    layer = layer_of(item["layer"])
+                    a, b = tuple(item["start"]), tuple(item["end"])
+                    for t in tracks:
+                        if t.id.value in taken or t.net.name != item["net"] or t.layer != layer:
+                            continue
+                        s, e = _xy(t.start), _xy(t.end)
+                        if (_near(s, a) and _near(e, b)) or (_near(s, b) and _near(e, a)):
+                            found = t
+                            break
+                else:
+                    for v in vias:
+                        if v.id.value not in taken and v.net.name == item["net"] and _near(_xy(v.position), tuple(item["pos"])):
+                            found = v
+                            break
+                if found is None:
+                    where = item["start"] if item["kind"] == "track" else item["pos"]
+                    notes.append("not removed: no %s of %s found at (%.3f, %.3f) mm"
+                                 % (item["kind"], item["net"], where[0] / 1e6, where[1] / 1e6))
+                else:
+                    taken.add(found.id.value)
+                    remove.append(found)
+        return create, remove, notes
+
+    def apply(self, create, remove, message):
+        """Remove and create the items as one commit: one step in the editor's undo history.
+        If anything fails the commit is dropped and the board is as it was; the error is
+        raised. Returns (created, removed)."""
+        if not create and not remove:
+            return 0, 0
+        commit = self.board.begin_commit()
+        try:
+            if remove:
+                self.board.remove_items(remove)
+            if create:
+                self.board.create_items(create)
+            self.board.push_commit(commit, message)
+        except Exception:
+            try:
+                self.board.drop_commit(commit)
+            except Exception:
+                pass  # the first error is the one to report
+            raise
+        return len(create), len(remove)
+
+    # --- selecting a pad ---------------------------------------------------------------
+
+    def pad_id(self, name):
+        """The id of the pad a router report calls `name` ("U3-14": reference, dash, pad
+        number), or None. Either part may hold a dash, so every split is tried."""
+        pads = {(f["ref"], p["number"]): p["id"] for f in self.footprints() for p in f["pads"]}
+        for i, c in enumerate(name):
+            if c == "-" and (name[:i], name[i + 1:]) in pads:
+                return pads[(name[:i], name[i + 1:])]
+        return None
+
+    def select_pad(self, name):
+        """Make the pad the only selected item. False when the board has no such pad."""
+        pad = self.pad_id(name)
+        if pad is None:
+            return False
+        from kipy.proto.common.commands import editor_commands_pb2
+        from kipy.proto.common.types import KIID
+        self.board.clear_selection()
+        command = editor_commands_pb2.AddToSelection()
+        command.items.append(KIID(value=pad))
+        self._raw(command, editor_commands_pb2.SelectionResponse)
+        return True
