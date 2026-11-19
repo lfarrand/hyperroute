@@ -259,6 +259,15 @@ std::vector<uint8_t> GridRouter::joined_pads(int net) const {
                     break;
                 }
         }
+        // Existing copper joins a group's pads whatever the routed paths do (incremental
+        // routing): a pad joined to the tree by it is not unrouted.
+        if (p.group.size() == np) {
+            std::vector<uint8_t> reached(np, 0);
+            for (std::size_t k = 0; k < np; ++k)
+                if (joined[k] && p.group[k] >= 0) reached[static_cast<std::size_t>(p.rep[k])] = 1;
+            for (std::size_t k = 0; k < np; ++k)
+                if (p.group[k] >= 0 && reached[static_cast<std::size_t>(p.rep[k])]) joined[k] = 1;
+        }
     }
     return joined;
 }

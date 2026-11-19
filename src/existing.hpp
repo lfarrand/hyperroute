@@ -56,4 +56,8 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
 void apply_removals(const Board& b, const ExistingCopper& ec, std::vector<FixedWire>& wires,
                     std::vector<FixedVia>& vias, RouteResult& res);
 
+// The board with its wiring as write_ses writes it for r: removed copper left out, the kept
+// pieces of a partly removed wire in its place. The public verifier checks against this.
+Board board_as_written(const Board& b, const RouteResult& r);
+
 }  // namespace kr::detail

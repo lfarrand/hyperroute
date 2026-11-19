@@ -89,18 +89,18 @@ struct UnionFind {
 
 ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& reroute, const std::vector<uint8_t>& prune) {
     ExistingCopper ec;
+    // A wire of fewer than two points has no pieces: the session can't write it (write_ses
+    // leaves it out), so it can't count as connecting anything.
     for (std::size_t i = 0; i < b.fixed_wires.size(); ++i) {
         const FixedWire& w = b.fixed_wires[i];
-        const std::size_t n = w.pts.size();
-        for (std::size_t k = 0; k == 0 || k + 1 < n; ++k) {
-            if (n == 0) break;
+        for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
             ExistingSeg s;
             s.wire = static_cast<int>(i);
             s.k = static_cast<int>(k);
             s.net = w.net;
             s.layer = w.layer;
             s.a = w.pts[k];
-            s.b = n > 1 ? w.pts[k + 1] : w.pts[k];
+            s.b = w.pts[k + 1];
             s.width = w.width;
             ec.segs.push_back(s);
         }
@@ -267,6 +267,24 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
     for (std::size_t s = 0; s < S; ++s) ec.seg_group[s] = group_of(P + s);
     for (std::size_t v = 0; v < V; ++v) ec.via_group[v] = group_of(P + S + v);
     return ec;
+}
+
+Board board_as_written(const Board& b, const RouteResult& r) {
+    if (r.fixed_wire_removed.empty() && r.fixed_via_removed.empty()) return b;
+    Board out = b;
+    out.fixed_wires.clear();
+    for (std::size_t i = 0; i < b.fixed_wires.size(); ++i) {
+        if (i >= r.fixed_wire_removed.size() || !r.fixed_wire_removed[i]) {
+            out.fixed_wires.push_back(b.fixed_wires[i]);
+            continue;
+        }
+        for (const auto& [src, part] : r.fixed_wire_kept_parts)
+            if (src == static_cast<int>(i)) out.fixed_wires.push_back(part);
+    }
+    out.fixed_vias.clear();
+    for (std::size_t i = 0; i < b.fixed_vias.size(); ++i)
+        if (i >= r.fixed_via_removed.size() || !r.fixed_via_removed[i]) out.fixed_vias.push_back(b.fixed_vias[i]);
+    return out;
 }
 
 void apply_removals(const Board& b, const ExistingCopper& ec, std::vector<FixedWire>& wires, std::vector<FixedVia>& vias,

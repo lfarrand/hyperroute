@@ -225,12 +225,69 @@ TEST_CASE("a wire of one point, and copper of no net", "[incremental]") {
     Board b = read_dsn(make_dsn(s));
     REQUIRE(b.fixed_wires.size() == 2);
     const auto ec = detail::analyse_existing(b, {}, flags(b, {"A"}));
-    REQUIRE(ec.segs.size() == 2);
-    CHECK(ec.segs[0].a.x == ec.segs[0].b.x);
-    // A dot on T1 touches one element: a loose end. The netless track is never removed or grouped.
-    CHECK(ec.seg_removed[0] == Removal::Dangling);
-    CHECK(ec.seg_removed[1] == Removal::Kept);
-    CHECK(ec.seg_group[1] == -1);
+    // The dot has no pieces: the session can't write it. The netless track is never removed or
+    // grouped.
+    REQUIRE(ec.segs.size() == 1);
+    CHECK(ec.segs[0].wire == 1);
+    CHECK(ec.seg_removed[0] == Removal::Kept);
+    CHECK(ec.seg_group[0] == -1);
+}
+
+TEST_CASE("router: a one-point wire the session can't write joins nothing (review)", "[incremental][router]") {
+    // Two pads 0.4 mm apart, bridged only by a single-point 0.5 mm wire.
+    BoardSpec s;
+    s.comps = {{"SMD1", "S1", 5000, 5000}, {"SMD1", "S2", 6200, 5000}};
+    s.nets = {{"N", {"S1-1", "S2-1"}}};
+    s.wiring = "    (wire (path F.Cu 500 5600 5000) (net N))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r = route_board(b, opts());
+    CHECK(r.nets[0].connections_existing == 0);
+    CHECK(r.nets[0].complete());
+    CHECK_FALSE(r.nets[0].wires.empty());
+    CHECK(copper_connected(b, r, 0));
+    std::ostringstream ses;
+    write_ses(ses, b, r, "t.ses", "t.dsn");
+    CHECK(ses.str().find("(wire (path F.Cu") != std::string::npos);
+}
+
+TEST_CASE("router: the public verifier checks against the copper the session keeps (review)", "[incremental][router][verify]") {
+    // A's existing tracks wall the board on both layers; B can only cross once A is rerouted.
+    BoardSpec s;
+    s.comps = {{"TP1", "T1", 10000, 900}, {"TP1", "T2", 10000, 9100}, {"TP1", "T3", 3000, 5000}, {"TP1", "T4", 17000, 5000}};
+    s.nets = {{"A", {"T1-1", "T2-1"}}, {"B", {"T3-1", "T4-1"}}};
+    s.wiring = "    (wire (path F.Cu 250 10000 900 10000 9100) (net A))\n"
+               "    (wire (path B.Cu 250 10000 900 10000 9100) (net A))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    RouteResult walled = route_board(b, o);
+    CHECK_FALSE(walled.nets[net_of(b, "B")].complete());
+    o.reroute_nets = {"A"};
+    RouteResult r = route_board(b, o);
+    CHECK(r.nets[net_of(b, "A")].complete());
+    CHECK(r.nets[net_of(b, "B")].complete());
+    for (int n : {net_of(b, "A"), net_of(b, "B")}) CHECK(copper_connected(b, r, n, true));
+    CHECK(verify_routes(b, r, o).empty());
+    // The board as the session leaves it has no A copper but the new route.
+    const Board kept = detail::board_as_written(b, r);
+    CHECK(kept.fixed_wires.empty());
+    CHECK(detail::board_as_written(b, walled).fixed_wires.size() == 2);
+}
+
+TEST_CASE("router: a pad existing copper joins is not reported unrouted (review)", "[incremental][router]") {
+    BoardSpec s;
+    s.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 9000, 5000}, {"TP1", "T3", 25000, 5000}};  // T3 off the board
+    s.nets = {{"N", {"T1-1", "T2-1", "T3-1"}}};
+    s.wiring = "    (wire (path F.Cu 250 3000 5000 9000 5000) (net N))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.explain_unrouted = true;
+    RouteResult r = route_board(b, o);
+    CHECK(r.nets[0].connections_existing == 1);
+    CHECK(r.nets[0].connections_routed == 1);
+    REQUIRE(r.nets[0].issues.size() == 1);
+    CHECK(r.nets[0].issues[0].find("T3-1") != std::string::npos);
+    CHECK(r.nets[0].issues[0].find("T2-1") == std::string::npos);
+    for (const auto& e : r.nets[0].explain) CHECK(e.pad != "T2-1");
 }
 
 // ---------------------------------------------------------------- the router

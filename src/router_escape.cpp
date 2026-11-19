@@ -282,9 +282,14 @@ void GridRouter::finish_escapes(RouteResult& res) {
         }
         // A pad of the net whose terminals overlap the escape (say a bottom-layer pad
         // under its via) was joined to it without a path: the escape is that connection.
-        const auto& terms = plans_[e.net].terms;
+        const NetPlan& p = plans_[e.net];
+        const auto& terms = p.terms;
         for (std::size_t j = 0; j < terms.size() && !e.used; ++j) {
             if (static_cast<int>(j) == e.k) continue;
+            // A pad joined to this one by existing copper needs no escape between them, and a
+            // group's first pad holds its mates' terminals, this pad's escape included.
+            if (p.group.size() == terms.size() && p.group[j] >= 0 && p.rep[j] == p.rep[static_cast<std::size_t>(e.k)])
+                continue;
             for (int n : terms[j])
                 if (std::find(e.nodes.begin(), e.nodes.end(), n) != e.nodes.end()) {
                     e.used = true;
