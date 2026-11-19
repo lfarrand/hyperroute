@@ -31,8 +31,7 @@ public:
     // The table is bounded as SpatialIndex's is: before it was, one existing track 25 m from the
     // board asked for 3.7 GB here (found by the fuzz harness).
     DynamicIndex(const Box& area, double bucket) : area_(area), bucket_(bucket) {
-        nx_ = std::max(1, static_cast<int>(std::ceil((area.x1 - area.x0) / bucket)) + 1);
-        ny_ = std::max(1, static_cast<int>(std::ceil((area.y1 - area.y0) / bucket)) + 1);
+        bucket_ = bucket_grid(area, bucket, nx_, ny_);  // in the body: nx_ and ny_ are set after bucket_
         cells_.resize(static_cast<std::size_t>(nx_) * ny_);
     }
     int add(const Item& it) {
