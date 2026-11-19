@@ -53,6 +53,7 @@
 #include "kr/router.hpp"
 #include "obstacles.hpp"
 #include "existing.hpp"
+#include "astar_heap.hpp"
 #include "reverse_bar.hpp"
 
 namespace kr::grid_router {
@@ -170,6 +171,7 @@ private:
 
     // grid
     int nl_ = 0, nx_ = 0, ny_ = 0;
+    detail::FastDiv div_x_, div_y_;  // by nx_ and ny_ (node_x, node_y, node_l)
     double g_ = 0, m_ = 0;
     Vec2 origin_;
     double w_def_ = 0, c_def_ = 0;
@@ -211,15 +213,10 @@ private:
     std::vector<ViaClass> via_classes_;
     double via_cost_ = 10;
     float pres_ = 0;
-    struct QItem {
-        float f;
-        int node;
-        // Min-heap on f; ties broken by node so the pop order is a total order and doesn't
-        // depend on the standard library's heap implementation (libc++ and libstdc++ differ).
-        // (Preferring the larger g on ties cut expansions ~15% but routed no better: interf_u
-        // lost 7 connections, StickHub gained 10.)
-        bool operator<(const QItem& o) const { return f > o.f || (f == o.f && node > o.node); }
-    };
+    // The open lists pop the smallest f first, ties broken by the smaller node, so the pop
+    // order is a total order and doesn't depend on any library's heap (libc++ and libstdc++
+    // differ): detail::heap_key packs both into one integer. (Preferring the larger g on ties cut
+    // expansions ~15% but routed no better: interf_u lost 7 connections, StickHub gained 10.)
     // One search, as RouterOptions::profile_searches records it.
     struct SearchRec {
         long long expansions = 0, window = 0;
@@ -232,23 +229,38 @@ private:
         return std::tie(b.expansions, a.phase, a.net, b.window, b.path, b.found, b.corridor) <
                std::tie(a.expansions, b.phase, b.net, a.window, a.path, a.found, a.corridor);
     }
+    // A node's search state, one record per node and per thread (plan item 8): the A* loop reads
+    // a neighbour's marks and cost and writes its parent with one cache line, not five arrays.
+    // The marks hold a generation: a node is in the set when its mark equals the context's
+    // counter (seen == search_gen, and so on), so a set is emptied by bumping the counter.
+    struct alignas(32) NodeRec {
+        float g = 0.0f;           // path cost, valid when seen == search_gen
+        int32_t parent = -1;
+        uint32_t seen = 0;
+        uint32_t term = 0;        // a terminal of the current net (term_gen)
+        uint32_t goal = 0;        // a terminal of the pad currently being connected (goal_gen)
+        uint32_t neck = 0;        // in the current net's neck-down zone (neck_gen)
+        uint32_t target = 0;      // in the current net's tree (target_gen)
+        uint8_t dir = kDirNone;   // direction the node was reached in (kDirVia, kDirNone)
+    };
+    static_assert(sizeof(NodeRec) == 32, "two node records per cache line");
+    // Per (x,y) and per thread: the via site memo of the current search, and whether the site is
+    // too close to one of the current net's own vias. One record, read together per expansion.
+    struct SiteRec {
+        uint32_t seen = 0;  // == search_gen: occ is this search's via_check result
+        uint32_t own = 0;   // == own_via_gen: too close to one of the current net's vias
+        uint32_t occ = 0;   // 0xFFFF = illegal
+    };
     // Per-thread search state. Everything a net's routing writes lives here or in that
     // net's own NetState, so nets can be routed concurrently against frozen shared maps.
     struct Ctx {
-        std::vector<float> gcost;
-        std::vector<int32_t> parent;
-        std::vector<uint8_t> dir;
-        std::vector<uint32_t> seen;
+        std::vector<NodeRec> nodes;
         uint32_t search_gen = 0;
-        std::vector<uint32_t> target;   // membership of the current net's tree
         uint32_t target_gen = 0;
-        std::vector<uint32_t> goal;     // terminals of the pad currently being connected
         uint32_t goal_gen = 0;
-        std::vector<uint32_t> term;
         uint32_t term_gen = 0;
-        std::vector<uint32_t> neck;     // neck-down zone of the current net
         uint32_t neck_gen = 0;
-        std::vector<uint32_t> own_via;  // per (x,y): too close to one of the current net's vias
+        std::vector<SiteRec> sites;     // per (x,y)
         uint32_t own_via_gen = 0;
         // Cells the current search may not enter (sized on first use): a clean-wanted search
         // that ran too close to a wider net bars the cells that net's clearance needs, and
@@ -257,9 +269,7 @@ private:
         uint32_t forbid_gen = 0;
         bool forbid_on = false;
         bool forbid_any = false;  // something is barred in this series (see may_mark_unreachable)
-        std::vector<uint32_t> via_seen;
-        std::vector<uint16_t> via_occ;  // 0xFFFF = illegal
-        std::vector<QItem> heap;
+        detail::RadixHeap heap;  // open list (detail::heap_key)
         detail::QueryScratch qs;
         long long expansions = 0, searches = 0;
         // Batched routing confines every search to the net's own window (so nets in a batch
@@ -276,7 +286,7 @@ private:
         // Plane fan-out: tracks may not run on the pour layers (bit per layer), so a pour-layer
         // goal can only be reached through a via landing on it.
         uint32_t no_track_layers = 0;
-        std::vector<QItem> cheap;
+        detail::RadixHeap cheap;
         long long corridor_searches = 0, corridor_hits = 0;
         long long coarse_expansions = 0;  // coarse-grid A* (corridors); not in the repair budget
         // Work outside the A* loop proper (RouteResult::work).
@@ -355,9 +365,23 @@ private:
     void finish_profile(RouteResult& res);
 
     std::size_t idx(int l, int x, int y) const { return (static_cast<std::size_t>(l) * ny_ + y) * nx_ + x; }
-    int node_l(int n) const { return n / (nx_ * ny_); }
-    int node_y(int n) const { return (n / nx_) % ny_; }
-    int node_x(int n) const { return n % nx_; }
+    // Node index to (layer, x, y) without division (detail::FastDiv; plan item 8).
+    int node_l(int n) const { return static_cast<int>(div_y_.div(div_x_.div(static_cast<uint32_t>(n)))); }
+    int node_y(int n) const {
+        const uint32_t q = div_x_.div(static_cast<uint32_t>(n));
+        return static_cast<int>(q - div_y_.div(q) * static_cast<uint32_t>(ny_));
+    }
+    int node_x(int n) const {
+        const uint32_t u = static_cast<uint32_t>(n);
+        return static_cast<int>(u - div_x_.div(u) * static_cast<uint32_t>(nx_));
+    }
+    void decode(int n, int& l, int& x, int& y) const {
+        const uint32_t u = static_cast<uint32_t>(n);
+        const uint32_t q = div_x_.div(u), r = div_y_.div(q);
+        x = static_cast<int>(u - q * static_cast<uint32_t>(nx_));
+        y = static_cast<int>(q - r * static_cast<uint32_t>(ny_));
+        l = static_cast<int>(r);
+    }
     Vec2 center(int x, int y) const { return {origin_.x + x * g_, origin_.y + y * g_}; }
     int to_cx(double x) const { return static_cast<int>(std::floor((x - origin_.x) / g_ + 0.5)); }
     int to_cy(double y) const { return static_cast<int>(std::floor((y - origin_.y) / g_ + 0.5)); }
@@ -493,7 +517,14 @@ private:
     // Exact-radius occupancy, used for conflict accounting regardless of mode.
     int occupancy_exact(int l, int x, int y, const std::vector<Offset>& disk) const;
 
-    bool is_term(const Ctx& cx, int n) const { return cx.term[n] == cx.term_gen; }
+    bool is_term(const Ctx& cx, int n) const { return cx.nodes[n].term == cx.term_gen; }
+    // Empty one generation mark of every node (when its counter wraps to 0).
+    static void clear_marks(Ctx& cx, uint32_t NodeRec::*mark) {
+        for (auto& r : cx.nodes) r.*mark = 0;
+    }
+    static void clear_sites(Ctx& cx, uint32_t SiteRec::*mark) {
+        for (auto& r : cx.sites) r.*mark = 0;
+    }
 
     bool track_ok(const Ctx& cx, int net, int n) const;
 
@@ -517,7 +548,7 @@ private:
     // Cells within opt_.neckdown_um of a neck-down pad, on that pad's layers.
     void mark_neck_zone(Ctx& cx, int net);
 
-    bool in_neck(const Ctx& cx, int n) const { return cx.neck[n] == cx.neck_gen; }
+    bool in_neck(const Ctx& cx, int n) const { return cx.nodes[n].neck == cx.neck_gen; }
 
     // True if the partial path ending at `n` already has a via closer than `spacing` to (x,y).
     bool recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const;

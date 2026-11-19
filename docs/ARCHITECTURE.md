@@ -89,6 +89,21 @@ as GND don't degrade to Dijkstra. Searches start in a window around the endpoint
 to the whole board on failure. A pad that fails while sharing is allowed is boxed in by static
 obstacles and is not retried every pass.
 
+**Search data** (plan item 8, `src/astar_heap.hpp`). The open list pops the smallest f, ties
+to the smaller node index: a total order, so any exact priority queue pops the same sequence
+and the routes don't depend on it. Each entry is one 64-bit key: f's bits mapped to an
+unsigned order above the node index. The queue is a radix heap: A* with a consistent
+heuristic pops keys in non-decreasing order, so a push is an append to a bucket chosen by the
+highest bit in which the key differs from the last pop. A key pushed below the last pop (float
+rounding, or `--astar-weight` above 1) goes to a small exact 4-ary heap that is popped first.
+Stale entries stay, as before (a decrease-key heap would change which nodes are expanded twice
+under the 1e-4 stale tolerance). A node's search state (cost, parent, direction, and the
+`seen`, terminal, goal, neck and tree marks) is one 32-byte record per node and thread, and a
+via site's memo and own-via mark one record per cell, so a neighbour is one cache line, not
+several arrays. Node indices are decoded to (layer, x, y) with a multiply instead of a
+division (Lemire's exact method). Measured single-threaded against the search before item 8: interf_u
+1.31x, video 1.25x overall and 1.36x in negotiation, with identical sessions and expansions.
+
 **Corridors.** Grids over 250k cells per layer also get a coarse grid of about 1 mm cells. A
 coarse cell is passable on a layer when at least a row's worth of its fine cells is
 statically free. When a connection's search window exceeds 250k cells, a coarse A* first finds
@@ -349,5 +364,5 @@ on the demo boards.
 - Incremental routing never moves existing copper: a part moved into another net's track is
   reported (`existing_violations`), not cleared. Moving neighbours aside is plan item 14.
 - No differential pairs, length matching or curved traces.
-- About 1.7 M A* expansions/s per thread after the inner-loop work; large 4-layer boards
+- About 1.8 to 2.8 M A* expansions/s per thread (plan item 8; 1.5 to 2.1 M before); large 4-layer boards
   still take minutes, so they are where multithreading and later the GPU matter most.

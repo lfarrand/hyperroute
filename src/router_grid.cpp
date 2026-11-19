@@ -149,6 +149,8 @@ void GridRouter::choose_grid(RouteResult& res) {
                off.y + std::floor((area.y0 - 2 * g_ - off.y) / g_) * g_};
     nx_ = static_cast<int>(std::ceil((area.x1 - area.x0) / g_)) + 5;
     ny_ = static_cast<int>(std::ceil((area.y1 - area.y0) / g_)) + 5;
+    div_x_ = detail::FastDiv(static_cast<uint32_t>(nx_));
+    div_y_ = detail::FastDiv(static_cast<uint32_t>(ny_));
     res.grid_um = g_;
     res.grid_nx = nx_;
     res.grid_ny = ny_;

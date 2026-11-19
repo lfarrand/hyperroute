@@ -99,6 +99,10 @@ plan is right: speed and incremental routing now come before the remaining compl
   `--only-nets`, `--only-parts`, `--reroute-nets` and `--drop-dangling` choose what is routed and
   removed. Moving one part on coldfire and re-routing takes 0.8 s instead of 380 s, with no new
   DRC violation and nothing else changed. Boards without tracks route exactly as before.
+- **Item 8, A* memory layout and open list (2026-11-19).** A radix-heap open list on 64-bit keys,
+  each node's search state in one 32-byte record, and division-free decoding. Output is
+  byte-identical; single-threaded interf_u is 1.31x faster and video 1.25x, short of the plan's
+  1.8x (why is in the plan). With two threads the 8 demos take 887 s instead of 1468 s.
 
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and

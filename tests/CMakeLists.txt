@@ -11,6 +11,7 @@ add_executable(kr_tests
   test_golden.cpp
   test_profile.cpp
   test_incremental.cpp
+  test_astar_heap.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)

@@ -128,7 +128,7 @@ answer or an action from him).
 | 5 | Lee's boards as the second corpus | VM, Lee | bench tools, corpus | Lee | blocked |
 | 6 | Incremental routing in the engine | VM | router, reader, writer, CLI | 4 | done 2026-11-19 |
 | 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | open |
-| 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | open |
+| 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
 | 9 | Obstacle-aware heuristic | VM | router search | 8 | open |
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid, corpus | 3, 4 | open |
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
@@ -475,7 +475,7 @@ gate baselines and item 2's golden hashes, and shows before and after per board.
 
 ### 8. A* memory layout and heap, with identical output
 
-**Status:** open
+**Status:** done 2026-11-19
 
 **Why.** About 1.7M expansions per second per thread. Each neighbour visit reads roughly ten
 separate full-grid arrays, each a likely cache miss, and each pop derives x, y and layer by integer
@@ -497,6 +497,46 @@ division.
 
 **Done when.** At least 1.8x expansions per second, single thread, on interf_u and video; sessions
 byte-identical and expansions equal on all 8 demos; both sanitizer jobs green.
+
+**Result (2026-11-19).** The 1.8x was not reached. Output is identical; the speed-up is 1.31x
+on interf_u and 1.25x on video, single-threaded:
+- interf_u, the whole route: 30.2 s to 23.1 s (interleaved A/B against `main`, 3 runs each).
+- video, a fixed deterministic slice (one negotiation pass, no repair, no clean-up): 622 s to
+  497 s; 1.36x in negotiation (1.84 to 2.49 M expansions/s), 1.24x in the endgame and second
+  chance. Not interleaved: the VM drifts by about 10% between runs.
+- With two threads the gain is larger: all 8 demos 1468 s to 887 s (record 0012; interf_u
+  1.79x, coldfire 1.62x, video 1.67x), presumably because the packed records cut the memory
+  traffic two threads compete for. Not interleaved either.
+- Identical: sessions byte-identical and expansions and searches equal on all 8 demos, the
+  golden test unchanged, the gate and determinism pass, and the video slice's session matches
+  byte for byte.
+
+What was built, each measured on its own on interf_u (single runs, so each figure is approximate):
+- The open list as one 64-bit key per entry (f's bits mapped to an unsigned order above the node
+  index) in a 4-ary heap (1.12x), its pop branchless (1.11x), then a radix heap with a small exact
+  4-ary heap for keys pushed below the last pop (1.08x). Any exact priority queue pops the same
+  sequence for a total order; `tests/test_astar_heap.cpp` checks both against `std::push_heap`.
+- A node's search state in one 32-byte record (cost, parent, direction and the seen, terminal,
+  goal, neck and tree marks: the plan's "fold the generation tests"), and the via memo and
+  own-via mark in one record per cell. Little on interf_u, whose grid mostly fits in cache.
+- Node decode without division (Lemire's exact multiply-high), checked exhaustively for small
+  indices and at random for the rest.
+- The via disk's occupancy max split by mode: a straight max with sharing (6% in negotiation).
+
+Measured and not kept: prefetching the next node's rows (2%, within the noise); scanning the via
+disk by runs of cells (no change); LTO (no change); `-O2` against `-O3` (the same); PGO (9.5% on
+interf_u, none on video, and a training run in the release workflow on three platforms, MSVC's
+different; not adopted).
+
+Why the rest is out of reach without changing output: the open list is still about a quarter of
+the A* loop, because stale entries stay (a decrease-key heap would change which nodes the 1e-4
+stale tolerance lets be expanded twice). The parent-chain walk for nearby own vias is about
+10% (caching the via ancestors is exact only if no node is re-parented after its children were
+reached, which float rounding doesn't guarantee). The via occupancy max is about 13%. The
+rest is cache misses on neighbours. Larger gains need fewer expansions, which is item 9.
+Not done: the read-only and negotiated per-cell records (estimated at 5% at most from the
+profile), and caching Prim's pad distances in `route_net_from` (`hypot` is 3% on video; exact,
+but it rewrites the loop item 6 rewrote, so it waits for #17 to merge).
 
 ### 9. Obstacle-aware heuristic
 

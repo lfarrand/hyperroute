@@ -112,6 +112,14 @@ The coldfire rows other than C105 started from main's routed board (the same rou
 0010 equals 0011). Before item 6 the C105 re-route took 380 s, every connection routed again
 around the existing copper, and left more unrouted than the full route.
 
+## Plan item 8: A* layout and open list (2026-11-19)
+
+Routing unchanged: record 0012 is byte-identical to 0010 in every session, with equal expansions.
+Router time for all 8 demos 887 s against 1468 s (two threads; not interleaved, so allow about
+10% drift). Single-threaded, interleaved against `main`: interf_u 30.2 s to 23.1 s (1.31x); video's
+deterministic slice (one pass, no repair or clean-up) 622 s to 497 s (1.25x). The plan's 1.8x was
+not reached; [PLAN.md](PLAN.md) item 8 says why and what was tried.
+
 ## Plan item 3: the profile baseline (2026-11-18)
 
 Routing unchanged (record 0009 matches 0008 in every count; 1282 s against 1355 s in total). The

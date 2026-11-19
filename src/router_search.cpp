@@ -101,7 +101,7 @@ void GridRouter::allocate() {
     hist_.assign(n, 0.0f);
     // Each worker needs full-grid search state; size the pool to the hardware and the budget.
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
-    double per_ctx = static_cast<double>(n) * (4 + 4 + 1 + 4 + 4 + 4 + 4 + 4) + static_cast<double>(layer_cells) * (4 + 4 + 2);
+    double per_ctx = static_cast<double>(n) * sizeof(NodeRec) + static_cast<double>(layer_cells) * sizeof(SiteRec);
     int want = opt_.threads > 0 ? opt_.threads : static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
     // No more contexts than can ever be busy: a batch holds at most batch_size nets.
     int routable = 0;
@@ -120,18 +120,9 @@ void GridRouter::allocate() {
 
 void GridRouter::init_ctx(Ctx& cx) const {
     std::size_t n = static_cast<std::size_t>(nl_) * nx_ * ny_;
-    cx.gcost.assign(n, 0.0f);
-    cx.parent.assign(n, -1);
-    cx.dir.assign(n, kDirNone);
-    cx.seen.assign(n, 0);
-    cx.target.assign(n, 0);
-    cx.goal.assign(n, 0);
-    cx.term.assign(n, 0);
-    cx.neck.assign(n, 0);
+    cx.nodes.assign(n, NodeRec{});
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
-    cx.via_seen.assign(layer_cells, 0);
-    cx.own_via.assign(layer_cells, 0);
-    cx.via_occ.assign(layer_cells, 0);
+    cx.sites.assign(layer_cells, SiteRec{});
     if (cf_ > 0) {
         std::size_t cn = static_cast<std::size_t>(nl_) * cnx_ * cny_;
         cx.cgcost.assign(cn, 0.0f);
@@ -183,8 +174,8 @@ bool GridRouter::track_ok(const Ctx& cx, int net, int n) const {
 
 int GridRouter::via_check(Ctx& cx, int net, int x, int y) {
     std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
-    if (cx.via_seen[c] == cx.search_gen) return cx.via_occ[c] == 0xFFFF ? -1 : cx.via_occ[c];
-    cx.via_seen[c] = cx.search_gen;
+    if (cx.sites[c].seen == cx.search_gen) return cx.sites[c].occ == 0xFFFF ? -1 : cx.sites[c].occ;
+    cx.sites[c].seen = cx.search_gen;
     ++cx.via_checks;
     const NetPlan& p = plans_[net];
     const ViaClass& vc = via_classes_[p.via_class];
@@ -201,20 +192,26 @@ int GridRouter::via_check(Ctx& cx, int net, int x, int y) {
         const bool interior = x >= vc.r && y >= vc.r && x < nx_ - vc.r && y < ny_ - vc.r;
         for (int l = 0; l < nl_ && !(hard_ && occ > 0); ++l) {
             if (interior) {
-                const std::size_t base = l * layer_cells + c;
-                for (int o : vc.lin) {
-                    int v = cnt[base + o];
-                    if (v > occ) {
-                        occ = v;
-                        if (hard_) break;
-                    }
+                const uint16_t* row = cnt.data() + l * layer_cells + c;
+                if (hard_) {
+                    // No sharing: the first occupied cell decides (occ is 0 here).
+                    for (int o : vc.lin)
+                        if (row[o] != 0) {
+                            occ = row[o];
+                            break;
+                        }
+                } else {
+                    // A straight max, which compiles to conditional moves.
+                    int m = occ;
+                    for (int o : vc.lin) m = std::max(m, static_cast<int>(row[o]));
+                    occ = m;
                 }
             } else {
                 occ = std::max(occ, occupancy(l, x, y, p.via_disk));
             }
         }
     }
-    cx.via_occ[c] = ok ? static_cast<uint16_t>(std::min(occ, 0xFFFE)) : 0xFFFF;
+    cx.sites[c].occ = ok ? static_cast<uint16_t>(std::min(occ, 0xFFFE)) : 0xFFFF;
     return ok ? occ : -1;
 }
 
@@ -262,19 +259,17 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                                int ry1, std::vector<int>& path) {
     ++cx.search_gen;
     if (cx.search_gen == 0) {
-        std::fill(cx.seen.begin(), cx.seen.end(), 0);
-        std::fill(cx.via_seen.begin(), cx.via_seen.end(), 0);
+        clear_marks(cx, &NodeRec::seen);
+        clear_sites(cx, &SiteRec::seen);
         cx.search_gen = 1;
     }
     const NetPlan& p = plans_[net];
     ++cx.searches;
-    // Binary heap on a buffer reused across searches (same ordering as std::priority_queue).
-    std::vector<QItem>& open = cx.heap;
+    // The open list, on buffers reused across searches (detail::RadixHeap; pops smallest f,
+    // then smallest node).
+    detail::RadixHeap& open = cx.heap;
     open.clear();
-    auto push = [&open](QItem q) {
-        open.push_back(q);
-        std::push_heap(open.begin(), open.end());
-    };
+    auto push = [&open](float f, int node) { open.push(detail::heap_key(f, node)); };
     const double hw = opt_.astar_weight;
     auto h = [&tbox, hw](int x, int y) {
         double dx = tbox.x0 - x > 0 ? tbox.x0 - x : (x - tbox.x1 > 0 ? x - tbox.x1 : 0.0);
@@ -300,29 +295,28 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
         // Start cells are subject to the same sharing rules as any other cell.
         int occ = occupancy(node_l(s), x, y, (p.has_neck && in_neck(cx, s)) ? p.neck_disk : p.track_disk);
         if (hard_ && occ > 0) continue;
-        cx.seen[s] = cx.search_gen;
-        cx.gcost[s] = node_cost(s, occ) - 1.0f;
-        cx.parent[s] = -1;
-        cx.dir[s] = kDirNone;
-        push({h(x, y), s});
+        cx.nodes[s].seen = cx.search_gen;
+        cx.nodes[s].g = node_cost(s, occ) - 1.0f;
+        cx.nodes[s].parent = -1;
+        cx.nodes[s].dir = kDirNone;
+        push(h(x, y), s);
     }
     const int layer_stride = nx_ * ny_;
     while (!open.empty()) {
-        std::pop_heap(open.begin(), open.end());
-        QItem top = open.back();
-        open.pop_back();
-        int n = top.node;
-        int x = node_x(n), y = node_y(n), l = node_l(n);
-        float gn = cx.gcost[n];
-        if (top.f > gn + h(x, y) + 1e-4f) continue;  // stale entry
+        const uint64_t top = open.pop();
+        const int n = detail::heap_node(top);
+        int l, x, y;
+        decode(n, l, x, y);
+        float gn = cx.nodes[n].g;
+        if (detail::heap_f(top) > gn + h(x, y) + 1e-4f) continue;  // stale entry
         ++cx.expansions;
-        if (cx.goal[n] == cx.goal_gen) {
+        if (cx.nodes[n].goal == cx.goal_gen) {
             path.clear();
-            for (int c = n; c >= 0; c = cx.parent[c]) path.push_back(c);
+            for (int c = n; c >= 0; c = cx.nodes[c].parent) path.push_back(c);
             std::reverse(path.begin(), path.end());
             return true;
         }
-        uint8_t pd = cx.dir[n];
+        uint8_t pd = cx.nodes[n].dir;
         const bool term_n = is_term(cx, n);
         const bool tracks_here = !(cx.no_track_layers & (1u << l));
         const bool near_n = near_[n] != 0;
@@ -366,15 +360,15 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
             float cost = step * node_cost(nb, occ);
             cost += bend_row[d];
             float ng = gn + cost;
-            if (cx.seen[nb] != cx.search_gen || ng < cx.gcost[nb]) {
-                cx.seen[nb] = cx.search_gen;
-                cx.gcost[nb] = ng;
-                cx.parent[nb] = n;
-                cx.dir[nb] = static_cast<uint8_t>(d);
-                push({ng + h(xx, yy), nb});
+            if (cx.nodes[nb].seen != cx.search_gen || ng < cx.nodes[nb].g) {
+                cx.nodes[nb].seen = cx.search_gen;
+                cx.nodes[nb].g = ng;
+                cx.nodes[nb].parent = n;
+                cx.nodes[nb].dir = static_cast<uint8_t>(d);
+                push(ng + h(xx, yy), nb);
             }
         }
-        if (p.via >= 0 && nl_ > 1 && pd != kDirVia && cx.own_via[static_cast<std::size_t>(y) * nx_ + x] != cx.own_via_gen) {
+        if (p.via >= 0 && nl_ > 1 && pd != kDirVia && cx.sites[static_cast<std::size_t>(y) * nx_ + x].own != cx.own_via_gen) {
             // memoised legality first; the parent-chain walk only for legal sites
             int occ = via_check(cx, net, x, y);
             if (occ >= 0 && !(hard_ && occ > 0) && !recent_via_near(cx, n, x, y, p.via_spacing)) {
@@ -386,12 +380,12 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                     int tocc = occupancy(l2, x, y, (p.has_neck && in_neck(cx, nb)) ? p.neck_disk : p.track_disk);
                     if (hard_ && tocc > 0) continue;
                     float ng = gn + static_cast<float>(via_cost_) * node_cost(nb, std::max(occ, tocc));
-                    if (cx.seen[nb] != cx.search_gen || ng < cx.gcost[nb]) {
-                        cx.seen[nb] = cx.search_gen;
-                        cx.gcost[nb] = ng;
-                        cx.parent[nb] = n;
-                        cx.dir[nb] = kDirVia;
-                        push({ng + h(x, y), nb});
+                    if (cx.nodes[nb].seen != cx.search_gen || ng < cx.nodes[nb].g) {
+                        cx.nodes[nb].seen = cx.search_gen;
+                        cx.nodes[nb].g = ng;
+                        cx.nodes[nb].parent = n;
+                        cx.nodes[nb].dir = kDirVia;
+                        push(ng + h(x, y), nb);
                     }
                 }
             }
@@ -415,15 +409,18 @@ void GridRouter::mark_neck_zone(Ctx& cx, int net) {
             int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
             int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
             for (int y = y0; y <= y1; ++y)
-                for (int x = x0; x <= x1; ++x) cx.neck[idx(l, x, y)] = cx.neck_gen;
+                for (int x = x0; x <= x1; ++x) cx.nodes[idx(l, x, y)].neck = cx.neck_gen;
         }
     }
 }
 
 bool GridRouter::recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const {
     int steps = static_cast<int>(std::ceil(spacing / g_)) + 2;
-    for (int c = n; c >= 0 && steps-- > 0; c = cx.parent[c])
-        if (cx.dir[c] == kDirVia && len2(node_x(c) - x, node_y(c) - y) * g_ < spacing) return true;
+    for (int c = n; c >= 0 && steps-- > 0;) {
+        const NodeRec& r = cx.nodes[c];
+        if (r.dir == kDirVia && len2(node_x(c) - x, node_y(c) - y) * g_ < spacing) return true;
+        c = r.parent;
+    }
     return false;
 }
 
@@ -437,7 +434,7 @@ void GridRouter::mark_own_vias(Ctx& cx, int net, const std::vector<int>& path) {
             int xx = x + o.dx, yy = y + o.dy;
             if (xx < 0 || yy < 0 || xx >= nx_ || yy >= ny_) continue;
             if (len2(o.dx, o.dy) * g_ >= p.via_spacing - 1e-9) continue;
-            cx.own_via[static_cast<std::size_t>(yy) * nx_ + xx] = cx.own_via_gen;
+            cx.sites[static_cast<std::size_t>(yy) * nx_ + xx].own = cx.own_via_gen;
         }
     }
 }
@@ -456,15 +453,15 @@ void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, 
     ++cx.target_gen;
     ++cx.own_via_gen;
     if (cx.term_gen == 0 || cx.target_gen == 0 || cx.own_via_gen == 0) {
-        std::fill(cx.term.begin(), cx.term.end(), 0);
-        std::fill(cx.target.begin(), cx.target.end(), 0);
-        std::fill(cx.own_via.begin(), cx.own_via.end(), 0);
+        clear_marks(cx, &NodeRec::term);
+        clear_marks(cx, &NodeRec::target);
+        clear_sites(cx, &SiteRec::own);
         cx.term_gen = cx.target_gen = cx.own_via_gen = 1;
     }
     for (const auto& t : terms)
-        for (int n : t) cx.term[n] = cx.term_gen;
+        for (int n : t) cx.nodes[n].term = cx.term_gen;
     if (++cx.neck_gen == 0) {
-        std::fill(cx.neck.begin(), cx.neck.end(), 0);
+        clear_marks(cx, &NodeRec::neck);
         cx.neck_gen = 1;
     }
     if (p.has_neck) mark_neck_zone(cx, net);
@@ -479,8 +476,8 @@ void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, 
     std::vector<uint8_t> connected(np, 0);  // in the tree
     std::vector<int> tree_nodes;
     auto add_target = [&](int n) {
-        if (cx.target[n] == cx.target_gen) return;
-        cx.target[n] = cx.target_gen;
+        if (cx.nodes[n].target == cx.target_gen) return;
+        cx.nodes[n].target = cx.target_gen;
         tree_nodes.push_back(n);
     };
     std::vector<Vec2> tree_pts;
@@ -551,7 +548,7 @@ void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         // Already touching the tree (overlapping pads)?
         bool touching = false;
         for (int n : src)
-            if (cx.target[n] == cx.target_gen) touching = true;
+            if (cx.nodes[n].target == cx.target_gen) touching = true;
         std::vector<int> path;
         bool ok = touching;
         if (!ok && !st.unreachable[best]) {
@@ -610,7 +607,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
         int x0 = std::max(0, static_cast<int>(pb.x0) - reach), x1 = std::min(nx_ - 1, static_cast<int>(pb.x1) + reach);
         int y0 = std::max(0, static_cast<int>(pb.y0) - reach), y1 = std::min(ny_ - 1, static_cast<int>(pb.y1) + reach);
         if (++cx.goal_gen == 0) {
-            std::fill(cx.goal.begin(), cx.goal.end(), 0);
+            clear_marks(cx, &NodeRec::goal);
             cx.goal_gen = 1;
         }
         int goals = 0;
@@ -624,7 +621,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
                     for (const auto& w : pl.windows)
                         if (point_in_polygon(c, w) || !far_inside(c, w)) in_hole = true;
                     if (in_hole) continue;
-                    cx.goal[idx(pl.layer, x, y)] = cx.goal_gen;
+                    cx.nodes[idx(pl.layer, x, y)].goal = cx.goal_gen;
                     ++goals;
                 }
         }
@@ -641,7 +638,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
                 ok = true;
                 break;
             }
-            cx.own_via[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)] = cx.own_via_gen;
+            cx.sites[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)].own = cx.own_via_gen;
         }
         cx.no_track_layers = 0;
         if (!ok) {
@@ -688,7 +685,7 @@ bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_ter
         return static_cast<float>(std::max(dx, dy) + (kSqrt2 - 1) * std::min(dx, dy));
     };
     const uint32_t pass = static_cast<uint32_t>(cf_);  // at least a row's worth of free cells
-    std::vector<QItem>& open = cx.cheap;
+    detail::RadixHeap& open = cx.cheap;
     open.clear();
     for (int t : pad_terms) {
         int c = cnode(t);
@@ -696,18 +693,15 @@ bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_ter
         cx.cseen[c] = cx.cseen_gen;
         cx.cgcost[c] = 0;
         cx.cparent[c] = -1;
-        open.push_back({h(node_x(t) / cf_, node_y(t) / cf_), c});
-        std::push_heap(open.begin(), open.end());
+        open.push(detail::heap_key(h(node_x(t) / cf_, node_y(t) / cf_), c));
     }
     const float via_c = static_cast<float>(via_cost_ / cf_);
     int found = -1;
     while (!open.empty()) {
-        std::pop_heap(open.begin(), open.end());
-        QItem top = open.back();
-        open.pop_back();
-        int c = top.node, L = c / cl, Y = (c % cl) / cnx_, X = c % cnx_;
+        const uint64_t top = open.pop();
+        int c = detail::heap_node(top), L = c / cl, Y = (c % cl) / cnx_, X = c % cnx_;
         float gc = cx.cgcost[c];
-        if (top.f > gc + h(X, Y) + 1e-4f) continue;
+        if (detail::heap_f(top) > gc + h(X, Y) + 1e-4f) continue;
         ++cx.coarse_expansions;
         if (cx.cgoal[c] == cx.cgoal_gen) {
             found = c;
@@ -718,8 +712,7 @@ bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_ter
             cx.cseen[nc] = cx.cseen_gen;
             cx.cgcost[nc] = ng;
             cx.cparent[nc] = c;
-            open.push_back({ng + h(NX, NY), nc});
-            std::push_heap(open.begin(), open.end());
+            open.push(detail::heap_key(ng + h(NX, NY), nc));
         };
         for (int d = 0; d < 8; ++d) {
             int NX = X + kDx[d], NY = Y + kDy[d];
@@ -775,12 +768,12 @@ bool GridRouter::corridor_search(Ctx& cx, int net, const std::vector<int>& sourc
 bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree, std::vector<int>& path) {
     ++cx.goal_gen;
     if (cx.goal_gen == 0) {
-        std::fill(cx.goal.begin(), cx.goal.end(), 0);
+        clear_marks(cx, &NodeRec::goal);
         cx.goal_gen = 1;
     }
     Box pbox;
     for (int t : pad_terms) {
-        cx.goal[t] = cx.goal_gen;
+        cx.nodes[t].goal = cx.goal_gen;
         pbox.add(Vec2{static_cast<double>(node_x(t)), static_cast<double>(node_y(t))});
     }
     auto dist_to_pad = [&](int n) {
@@ -814,10 +807,10 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
     if (forward) {
         ++cx.goal_gen;
         if (cx.goal_gen == 0) {
-            std::fill(cx.goal.begin(), cx.goal.end(), 0);
+            clear_marks(cx, &NodeRec::goal);
             cx.goal_gen = 1;
         }
-        for (int n : tree) cx.goal[n] = cx.goal_gen;
+        for (int n : tree) cx.nodes[n].goal = cx.goal_gen;
         Box sb2 = tb;
         sb2.add(pbox);
         double sp2 = std::max(sb2.x1 - sb2.x0, sb2.y1 - sb2.y0);
@@ -844,7 +837,7 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
             if (!found) return false;
             int bad = bad_via_in_path(net, path);
             if (bad < 0) return true;
-            cx.own_via[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)] = cx.own_via_gen;
+            cx.sites[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)].own = cx.own_via_gen;
         }
         return false;
     }
@@ -866,7 +859,7 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
         if (!found) return false;
         int bad = bad_via_in_path(net, path);
         if (bad < 0) return true;
-        cx.own_via[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)] = cx.own_via_gen;
+        cx.sites[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)].own = cx.own_via_gen;
     }
     return false;
 }
