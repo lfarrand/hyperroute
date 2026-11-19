@@ -5,7 +5,7 @@ name: full-gate
 # KiCad's, and A* expansions within 5%. The kicad-roundtrip job in ci.yml gates five small demos
 # on every pull request; coldfire, video and multichannel hold most of the connections and nearly
 # all of the time, and are gated only here. Weekly rather than on every pull request: the run
-# takes about 14 minutes, most of it video. Run it by hand (Actions > full-gate > Run workflow)
+# takes 13 to 17 minutes, most of it video. Run it by hand (Actions > full-gate > Run workflow)
 # at the commit a release is to be tagged from: a release needs it green there. A pull request
 # that edits this file or tools/ci_regression.py (as every change of a baseline does) runs it; it
 # is not a required check.
@@ -24,9 +24,10 @@ concurrency:
 jobs:
   all-demos:
     runs-on: ubuntu-24.04
-    # Measured on this runner: 13 min 22 s for the whole job, 11 min 31 s of it routing (2026-11-19;
-    # docs/BENCHMARKS.md, "The regression gate", has the runs). 60 is what the caps below allow on a
-    # slow runner: a 7-minute KiCad install, then video stopped at its 1500 s cap after the rest.
+    # Measured on this runner: 13 min 22 s and 16 min 34 s for the whole job, 11 min 31 s and
+    # 15 min 5 s of it routing (2026-11-19; docs/BENCHMARKS.md, "The regression gate", has the
+    # runs). 60 is what the caps below allow on a slow runner: a 7-minute KiCad install, then
+    # video stopped at its 1500 s cap after the rest.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5

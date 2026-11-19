@@ -114,6 +114,10 @@ plan is right: speed and incremental routing now come before the remaining compl
   source. The one test that waited for the clock no longer does (`cancel_poll_ms`). The briefs
   test checks the required checks, the architecture page's file list and the research archive's
   table against the repository.
+- **Item 26, a gate on all 8 demos (2026-11-19).** `full-gate.yml` routes every KiCad demo at
+  default settings and holds it to `FULL_BASELINES`: weekly, by hand, and on a pull request that
+  edits the baselines. 13 to 17 minutes on a GitHub runner. Until now nothing gated default
+  coldfire, video or multichannel. A release needs a green run at the commit being tagged.
 
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and

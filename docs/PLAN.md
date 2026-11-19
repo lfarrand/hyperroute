@@ -187,7 +187,7 @@ kept for the record.
 | 10 | Is item 8 closed at 1.25x to 1.31x, short of its 1.8x target? | Yes. What is left needs fewer expansions, and that is items 23 and 9. | Item 8's own analysis; four further candidates were measured and not kept. | Lee wants the 1.8x: a new item for the two changes item 8 judged unsafe for identical output. |
 | 11 | Item 10 (high clearance) before items 11 to 13? | Yes. | High clearance is the worst measured case (about 35x slower) and is what Lee's boards are. | Lee's boards turn out not to be limited by clearance (item 5 or 25 shows it): item 10 goes back behind item 13. |
 | 12 | Keep item numbers and add 21 to 26, or renumber in order of work? | Keep. | Other documents and the benchmark records' labels cite items by number. | Lee prefers one numbered order: renumber, and fix every citation in the same pull request. |
-| 13 | A weekly run of all 8 demos in CI (item 26)? | Yes, weekly and by hand, not required on pull requests. Perhaps 30 to 60 runner minutes a week on a private repository: a guess, to be measured in the item. | G4. | Lee prefers the minutes: the run is by hand only, before a release. |
+| 13 | A weekly run of all 8 demos in CI (item 26)? | Yes, weekly and by hand, not required on pull requests. Measured in item 26: 13 to 17 runner minutes a run (two runs; the guess was 30 to 60), plus one run for each pull request that edits the baselines. | G4. | Lee prefers the minutes: the run is by hand only, before a release. |
 | 14 | Should the planner and incremental gates also run on pull requests that touch their source files (item 21)? | Yes, by path filter, not as required checks. | G2: "run it by hand before merging" was not done for #17 or #18. | Lee prefers the minutes: the rule stays a rule. |
 | 15 | The synthetic high-voltage stand-in (item 25): what widths and clearances? | Proposals in the item, taken from the rules corpus already here (a 1.5 mm clearance rule and a wide POWER class), plus one wider and one higher step. | Lee's real figures are not in the repository. | Lee gives the classes of a real board: the stand-in uses those. |
 
@@ -230,15 +230,16 @@ answer or an action from him).
 | 23 | Exact savings: failed-search memo, Prim distance cache | VM | router search, endgame, report | 22 | open |
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | open |
-| 26 | Weekly gate on all 8 demos | CI | CI, gate baselines | 21 | open |
+| 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | in progress |
 
 ### Order of work
 
 Numbers are names, not the order. Work in this order; items on one line share no files and can run
 side by side in separate sessions. A pull request that completes an item removes it from this list.
 
-1. Start at once: **22**, **24**, **25**, **26**, and **7** (which stays `in progress` until its
-   check on the PC).
+1. Start at once: **22**, **24**, **25**, and **7** (which stays `in progress` until its
+   check on the PC). **26** is built and stays `in progress` until Lee has started its one run
+   by hand on `main` (Actions, full-gate, Run workflow) and it is green.
 2. Then **23**.
 3. Then **9** and **10** (search and grid: different files).
 4. Then **11**, and beside it **12**, then **13**.
@@ -930,8 +931,9 @@ alone on the VM against the latest of every other router (record 0013 did this o
 pcb-routing added, and replaced the provisional KiCad Routing Tools result); a changelog from the
 history records.
 
-Release gates: a green run of item 26's weekly gate at the commit being tagged, and a green
-release dry run (item 21) at that commit. Neither is waited for during ordinary work.
+Release gates: a green run of item 26's full gate (`.github/workflows/full-gate.yml`, started by
+hand: Actions, full-gate, Run workflow) at the commit being tagged, and a green release dry run
+(item 21) at that commit. Neither is waited for during ordinary work.
 
 Housekeeping before the tag: decision 8 (the two remote branches), remove the "Claude VM" deploy key
 when it is no longer needed, bring the clone on Lee's PC up to date.
@@ -1146,7 +1148,10 @@ recorded in their own series; item 5 is reduced to adding Lee's boards to a fold
 
 ### 26. Weekly gate on all 8 demos
 
-**Status:** open
+**Status:** in progress
+
+Built and seen green and red on pull request #28 (2026-11-19). The green run by hand on `main`
+waits for the merge: see the result below.
 
 **Why.** Finding G4. This is also what stops anyone waiting for the big boards: they are checked
 on a schedule, and only the release needs a green run.
@@ -1167,6 +1172,61 @@ branch with a wrong baseline.
 
 **Done when.** One green run on `main` started by hand, one red run seen, and `AGENTS.md` and
 item 20 name it as a release gate.
+
+**Result (2026-11-19).** The gate exists and has been seen green and red on a GitHub runner. One
+part of the **Done when** is not met and cannot be from a pull request: a workflow can be started
+by hand only once its file is on `main`.
+- **Outstanding, for Lee, after merging:** Actions, full-gate, Run workflow, on `main`. When that
+  run is green, this item is `done` and leaves the order of work. If it is red, the baselines or
+  the router moved between this pull request and the merge: the run prints the lines to compare.
+- **The workflow.** `.github/workflows/full-gate.yml`: Mondays 04:17 UTC, by hand, and on a pull
+  request that edits it or `tools/ci_regression.py`; not a required check. It routes the 8 demos
+  with `tools/bench.py --demos` and no time limit, checks them with
+  `tools/ci_regression.py --baselines full`, puts the gate's output and the benchmark table in
+  the run's summary, and uploads both with the DRC and router reports as the artefact
+  `full-gate`. A new push to a pull request replaces that pull request's run.
+- **`FULL_BASELINES`, and where each figure is from.** KiCad's count, the expansions and the
+  seconds are benchmark record 0012's (fields `routed` with `measure` "kicad", `expansions`,
+  `seconds`); record 0013 has the same counts and expansions. The record does not hold the
+  router's own count. For the five boards `BASELINES` already gates it is that set's; for
+  multichannel (160 of 200), coldfire (525 of 542) and video (1360 of 1471) it is from a run of
+  `main` `f8c6c7b` on the 2-core VM under the machine lock, which also reproduced the record's
+  KiCad counts and expansions on all 8 boards with no new violation. The first run on the
+  runner then gave the same counts and expansions again.
+- **Measured on the runner** (`ubuntu-24.04`, pull request #28):
+  - green, run [44602524254](https://github.com/lfarrand/hyperroute/actions/runs/44602524254) at `00f1aa1`: 13 min 22 s for the job, 11 min 31 s of it routing
+    (coldfire 171.6 s, video 473.9 s);
+  - red as intended, run [44606068591](https://github.com/lfarrand/hyperroute/actions/runs/44606068591) at the scratch commit: 16 min 34 s, 15 min 5 s routing (coldfire
+    224.2 s, video 615.9 s), on a slower runner, with the same counts and expansions;
+  - the run of the pull request's final commit is linked in its description.
+  The timeout is 60 minutes, and each router run is capped at 1500 s, above video's wall-time
+  guard (946 s), so a slow board is failed by the gate with its figures, not cut off by the job.
+  Both runners were faster than the VM (video 669 s there the same afternoon).
+- **Seen red**, on scratch commit `0a1e371` (video's KiCad floor one too high, coldfire's
+  expansions baseline 10% low), reverted by a normal commit in the same pull request:
+  `FAIL: kit-dev-coldfire-xilinx_5213: 293643806 A* expansions, 11.1% over the baseline 264279425 (allowed 5%)`
+  and `FAIL: video: KiCad counts 1347 routed, floor is 1348`.
+  The same commit turned the new unit test red in the `build-test` and `kicad-roundtrip` jobs.
+- **Tests.** `tests/python/test_tools.py`: the set is exactly `tools/bench.py`'s 8 demos; it
+  agrees with `BASELINES` on the five shared boards; it agrees with the newest benchmark record
+  at default settings (so a pull request that records a change of output and forgets
+  `FULL_BASELINES` fails `ctest`); the two helpers behind that, on synthetic records.
+  `tests/python/test_ci_kicad.py`: the workflow's triggers, its two paths, the pinned KiCad.
+- **Also changed in `tools/ci_regression.py`:** given a comparison run (several routers in one
+  JSON), it now checks only the rows labelled `hyperroute`. Before, the other routers' rows for
+  the same boards would have failed the gate, so a pull request could not take its baselines
+  from its own benchmark run as `AGENTS.md` now asks.
+- **Not folded: the planner and incremental gates stay workflows of their own.** A path filter
+  belongs to a workflow, not to a job. As jobs of one workflow, a pull request touching
+  `src/router_escape.cpp` would also start the incremental and full runs (or each job would
+  need its own changed-files step), and "run it by hand before merging a planner change" would
+  start all three or need an input to choose. Three files with the same 15 lines of install and
+  build cost less than that. The three run on the same morning: 03:17, 03:47 and 04:17 UTC on
+  Mondays.
+- **Not gated here:** determinism on coldfire and video (`tools/determinism.py` routes each board
+  three times: about 30 more runner minutes). The small demos have it on every pull request and
+  coldfire with the planner weekly. The wall-time guard uses the VM's seconds, which the runner
+  beats, so it is looser here than its 1.5x suggests; expansions are the speed measure.
 
 ## 5. Findings for later stages, and left out on purpose
 
