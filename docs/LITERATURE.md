@@ -188,9 +188,11 @@ A repository's licence does not settle the licence of each board in it. None was
 Lee's question (2026-11-19): a spark finds its way from cathode to anode; can that find routes?
 A Parallel deep-research run answered it, kept as received in
 [research/parallel-deep-research-2026-11-19-arc-discharge/REPORT.md](research/parallel-deep-research-2026-11-19-arc-discharge/REPORT.md).
-All 24 of its sources, and OrthoRoute's README, have since been opened. Three were read in
-part, the passages named in each entry (**[read]**); the rest were seen as an abstract or as
-excerpts (**[abstract]**). None was read from end to end. The reading below is ours.
+All 24 of its sources, and OrthoRoute's README, have since been opened. Five are marked
+**[read]**, each with what was read: PORA and FastGR's conference paper from end to end, the
+threshold-lightning paper except its supplement, section 6 of the streamer review, and the
+start of the Physarum proof. The rest were seen as an abstract or as excerpts
+(**[abstract]**). The reading below is ours.
 
 **The report's answer:** keep the parallel propagation, drop the plasma. A simulated discharge
 costs far more than a graph search and optimises something else.
@@ -198,16 +200,21 @@ costs far more than a graph search and optimises something else.
 - **A discharge does not minimise path cost.** A streamer is a conducting channel that grows
   where the field at its tip, enhanced by the channel's own surface charge, exceeds the
   breakdown value (Nijdam, Teunissen and Ebert, Plasma Sources Science and Technology 29, 2020,
-  **[read]** sections 1.2 and 3.1 and the time-step passage of section 6,
+  **[read]** section 6 in full and parts of sections 1.2 and 3.1,
   <https://ir.cwi.nl/pub/30029/30029.pdf>). Growth is decided at the tip, not by comparing
   paths. A negative streamer moves with the electron drift, towards the anode; a positive one
   moves against it and needs a source of electrons ahead of its front. Simulating one is
-  expensive: the time step is bound by a CFL condition and, unless a semi-implicit method is
-  used, by the dielectric relaxation time. The dielectric breakdown model picks growth sites at
-  random with probability rising with the local field, and re-solves the field after each step
-  (NIST's page on it lists the papers, **[abstract]**,
-  <https://math.nist.gov/mcsd/savg/parallel/dielectric/index.html>): random by construction, so
-  it cannot meet our determinism gate.
+  expensive. Features of a few micrometres must be resolved along a channel centimetres long,
+  and the review says a coarser grid changes the outcome, so low resolution is not an option;
+  one streamer in two dimensions takes several hours to a day. Each time step needs at least
+  one Poisson solve and is bound by a CFL condition and, unless a semi-implicit method is used,
+  by the dielectric relaxation time. The dielectric breakdown model is the cheap, "phenomenological"
+  alternative the review describes: every grid cell is in the discharge or not, the potential
+  is solved at each iteration with the channels taken as perfect conductors, and the chance of
+  growing in a direction depends on the potential difference that way (NIST's page lists the
+  papers, **[abstract]**, <https://math.nist.gov/mcsd/savg/parallel/dielectric/index.html>).
+  It is random by construction, so it cannot meet our determinism gate, and it still solves
+  the whole field once per added cell.
 - **Most current is not the shortest path.** A resistor network minimises dissipated energy over
   split flows, so parallel alternatives draw current even when each is longer. The report's
   example, checked by hand: a direct 2 ohm edge against a 1 ohm edge feeding three parallel
@@ -231,14 +238,19 @@ costs far more than a graph search and optimises something else.
     the whole network at every time step until it settles.
   - Lightning: if every link conducts only above a threshold voltage and current enters at one
     point, the steady-state current runs along a single path, the one whose thresholds sum to
-    the least (Blanchini et al., Scientific Reports 11:280, 2021, **[read]** abstract,
-    Theorem 1 and the limitations section,
-    <https://pmc.ncbi.nlm.nih.gov/articles/PMC7801417/>). Theorem 1 is a limit: as the links'
-    characteristic approaches an ideal threshold the currents converge to that path, provided
-    the minimum path is unique. The authors back it with simulations on random graphs and say
-    the model covers only the start of a discharge, while the path is chosen. With a link's
-    threshold as its cost this is an ordinary shortest path, which A* finds directly. A linear
-    resistor network does not have the property: the result comes from the threshold.
+    the least (Blanchini et al., Scientific Reports 11:280, 2021, **[read]** in full except
+    the supplement, which holds the proofs,
+    <https://pmc.ncbi.nlm.nih.gov/articles/PMC7801417/>). With an ideal threshold the network
+    minimises the sum over links of threshold times current, and a minimum of that puts all the
+    current on a minimum-threshold path. Theorem 1 is the limit: as the links' characteristic
+    approaches the ideal one the currents converge to that path, provided it is unique. The
+    transient is simulated with an ordinary differential-equation solver, each link a capacitor
+    beside the nonlinear resistor; the authors note that one of their two characteristic
+    functions needs a stiff solver and long run times. They say the model covers only the start
+    of a discharge,
+    while the path is chosen. With a link's threshold as its cost this is an ordinary shortest
+    path, which A* finds directly, and simulating the circuit to find it is the slow way round.
+    A linear resistor network does not have the property: the result comes from the threshold.
 - **Physical maze solvers exist.** A glow discharge in low-pressure air found the shortest way
   through a reconfigurable maze at the first attempt (Dubinov et al., Physics of Plasmas 21,
   2014, **[abstract]**, <https://www.osti.gov/biblio/22303662>); a 2024 experiment did it in
@@ -254,22 +266,39 @@ costs far more than a graph search and optimises something else.
   algorithm" (Adamatzky, 2016, **[abstract]**, <https://arxiv.org/abs/1601.04672>): the physics
   performs the breadth-first wave of maze routing. Their parallelism is free in hardware only;
   software pays for every step and for reading the path out.
-- **PORA**, Guo and Huang, Applied Mathematical Modelling 78, 2020. **[abstract]**
-  <https://www.sciencedirect.com/science/article/pii/S0307904X19306158> A Physarum-inspired
-  obstacle-avoiding rectilinear Steiner tree construction for integrated circuits. Seen through
-  a search tool's excerpts of the page: 25 benchmarks, the largest with 200 pins and 1000
-  obstacles, and an average wirelength 1.16% to 22.41% shorter than existing heuristics. The
-  claim is wirelength; no runtime was in what was seen, and the report's "10 to 500 pins" was
-  not found. It builds one net's tree; it does not share space between nets.
+- **PORA**, Guo and Huang, Applied Mathematical Modelling 78, 2020. **[read]** abstract and
+  sections 2 to 5. <https://www.sciencedirect.com/science/article/pii/S0307904X19306158>
+  A Physarum-inspired obstacle-avoiding rectilinear Steiner tree construction for one net of an
+  integrated circuit: a Delaunay-based skeleton, an escape graph, the Physarum iteration on
+  sub-problems, then two clean-up passes. 25 benchmarks, up to 500 pins or 1000 obstacles; the
+  report's "10 to 500 pins" is the convergence test, run without obstacles. What it shows:
+  - **The gain is small and the cost large.** Against the three stronger baselines the average
+    wirelength gain is 1.16% to 1.77%, with losses on some circuits; the 22.41% in its
+    conclusion is against one baseline it calls impractical. It takes 0.25 to 20.45 s per
+    circuit, where the one-pass heuristic it beats by 1.77% takes under 0.01 s on every one.
+  - **Each iteration solves a Poisson system** for the node pressures; the linear-time
+    approximation it uses instead is borrowed from earlier work and not evaluated here.
+  - **It is random**: the source pin is drawn at random every iteration, and the authors say
+    the router picks between paths "in a random manner".
+  - **Equal-length edges break it.** Two equal edges at a node decay together and can be cut
+    in the same iteration, disconnecting the graph; a rule was added to stop that. A routing
+    grid is made of equal-length edges.
+  It builds one net's tree; it does not share space between nets.
 - **A first-arrival wavefront is the analogy that fits.** Arrival time is the minimum accumulated
   cost by construction, which is what A* and maze routing already compute.
 - **FastGR**, Liu et al., IJCAI 2023 (extended abstract). **[abstract]**
   <https://ijcai.org/proceedings/2023/720> Claimed 9.324x for a GPU L-shape pattern-routing
   kernel against the sequential CPU version, and 2.489x for the whole router against a "state
-  of the art" global router the abstract does not name. The earlier DATE 2022 version names
-  it: 2.426x against CUGR on the ICCAD 2019 benchmarks with one RTX 2080, with maze routing
-  left on the CPU. With GAMER's 19.85x and 2.7x (item 19 above): a kernel's gain is several
-  times the router's.
+  of the art" global router the abstract does not name. The earlier DATE 2022 paper
+  (**[read]** in full, <https://past.date-conference.com/proceedings-archive/2022/pdf/0440.pdf>)
+  names it: CUGR, on twelve ICCAD 2019 cases with one RTX 2080. There the GPU runs only the
+  L-shape pattern stage; maze routing in rip-up and re-route stays on the CPU, sped up 2.307x
+  on average by a task-graph scheduler. Whole-router gain: 2.426x on average, 1.38x to 3.34x by
+  case. **The gain falls with the layer count:** on the six five-layer cases the pattern kernel
+  gains 2.8x to 6.6x and the router 1.38x to 2.41x, against 10x to 27x and 2.6x to 3.3x on
+  nine layers. The authors note the weakening; that the kernel works over pairs of layers is
+  our reading of why. A two- or four-layer board is below their smallest case. With GAMER's 19.85x and 2.7x (item 19 above): a
+  kernel's gain is several times the router's.
 
 **Against the plan:**
 
