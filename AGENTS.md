@@ -54,7 +54,7 @@ in the same pull request.
   the stored hashes (the failure prints the new ones) in the same pull request.
 - **Router tests** use `copper_connected()` from `tests/route_checks.hpp` as well as the verifier:
   the verifier checks clearance only.
-- **Seven checks are required on `main`**: the three `build-test` jobs, `coverage`, both
+- **Six checks are required on `main`**: the three `build-test` jobs, `coverage`, both
   `sanitizers` jobs and `kicad-roundtrip`. The branch must be up to date with `main`, history is
   linear (squash merge), and every review conversation must be resolved.
   `tests/python/test_briefs.py` fails if this sentence and the jobs of `ci.yml` disagree.

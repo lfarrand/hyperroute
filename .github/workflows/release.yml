@@ -67,7 +67,7 @@ jobs:
           # Both archives carry the licence text and the project notice (copyright and the
           # "or any later version" grant), which cover the router executable inside them.
           cp "$BIN" README.md LICENSE NOTICE dist/cli/
-          cp LICENSE NOTICE dist/plugin/
+          cp LICENSE NOTICE README.md dist/plugin/
           cp kicad_plugin/hyperroute/*.py dist/plugin/hyperroute/
           cp tools/kicad_roundtrip.py dist/plugin/hyperroute/
           cp "$BIN" dist/plugin/hyperroute/bin/
