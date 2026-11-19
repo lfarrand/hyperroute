@@ -23,6 +23,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | Plan item 4 (router split) | 2026-11-18 | de1c913 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 1467.5 |
 | Plan item 6 (incremental routing) | 2026-11-19 | 93266f7 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 1371.1 |
 | Plan item 8 (A* layout and open list) | 2026-11-19 | edb7fc9 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 886.6 |
+| pcb-routing added: all routers re-run | 2026-11-19 | cc3b951 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 991.2 |
 
 ### Router time per board (s)
 
@@ -40,16 +41,18 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | Plan item 4 (router split) | 0.1 | 1.6 | 6.0 | 3.9 | 9.9 | 42.2 | 359.4 | 1044.4 |
 | Plan item 6 (incremental routing) | 0.1 | 1.9 | 5.7 | 4.3 | 11.1 | 44.1 | 330.0 | 973.9 |
 | Plan item 8 (A* layout and open list) | 0.0 | 1.1 | 3.5 | 2.6 | 7.2 | 23.6 | 221.4 | 627.2 |
+| pcb-routing added: all routers re-run | 0.0 | 1.3 | 4.4 | 2.6 | 8.2 | 26.3 | 254.2 | 694.3 |
 
-## Latest comparison with other routers: PR #7, other routers re-run (2026-11-17)
+## Latest comparison with other routers: pcb-routing added: all routers re-run (2026-11-19)
 
 | router | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video | total | time (s) | new DRC violations |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| hyperroute | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 193/200 | 514/534 | 1343/1458 | 2691/2875 (93.6%) | 1267.3 | 0 |
-| freerouting 2.5.0 | 20/20 | 112/112 | 125/125 | 200/200 ⚠73 | 219/226 ⚠122 | 200/200 | timeout | timeout | 876/2875 (30.5%), 2 without a result | 350.6 | 195 |
-| fastroute tip v0.1.14-1-g368a815 | 20/20 | 101/112 | 125/125 | 165/200 ⚠64 | 225/226 ⚠108 | 200/200 | 524/534 ⚠199+ | 1458/1458 ⚠199+ | 2818/2875 (98.0%) | 2570.5 | 570+ |
-| autoroute tip (e4b3e4a) | 20/20 | 105/112 ⚠26 | 123/125 ⚠9 | 86/200 ⚠195 | 103/226 ⚠452+ | 198/200 ⚠26 | 476/534 ⚠56 | 1348/1458 ⚠184 | 2459/2875 (85.5%) | 546.3 | 948+ |
-| krt tip v0.24.1-9-g0c93c129 | 20/20 ⚠30 | 112/112 ⚠291+ | 125/125 ⚠383+ | 160/200 ⚠422+ | 225/226 ⚠545+ | 200/200 ⚠637+ | 62/534 ⚠227+ | 114/1458 ⚠208+ | 1018/2875 (35.4%) | 1894.6 | 2743+ |
+| hyperroute | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 (93.8%) | 991.2 | 0 |
+| freerouting 2.5.0 | 20/20 | 112/112 | 125/125 | 200/200 ⚠73 | 221/226 ⚠130 | 200/200 | timeout | timeout | 878/2875 (30.5%), 2 without a result | 306.2 | 203 |
+| fastroute tip v0.1.14-1-g368a815 | 20/20 | 101/112 | 125/125 | 165/200 ⚠64 | 225/226 ⚠108 | 200/200 | 524/534 ⚠199+ | 1458/1458 ⚠199+ | 2818/2875 (98.0%) | 2629.8 | 570+ |
+| autoroute tip (e4b3e4a) | 20/20 | 105/112 ⚠26 | 123/125 ⚠9 | 86/200 ⚠195 | 103/226 ⚠452+ | 198/200 ⚠25 | 476/534 ⚠56 | 1348/1458 ⚠184 | 2459/2875 (85.5%) | 622.0 | 947+ |
+| krt tip v0.24.1-68-g0813f3ac | 20/20 ⚠30 | 112/112 ⚠289+ | 125/125 ⚠375+ | 160/200 ⚠421+ | 225/226 ⚠568+ | 200/200 ⚠632+ | 534/534 ⚠842+ | timeout | 1376/2875 (47.9%), 1 without a result | 1283.5 | 3157+ |
+| pcb-routing tip v0.1.0-74-g21650e7 | 20/20 | 112/112 | 125/125 | 160/200 | 225/226 | 200/200 | timeout | error | 842/2875 (29.3%), 2 without a result | 697.4 | 0 |
 
 A board without a result (timeout or error) counts as nothing routed in the totals; times count only the boards with a result. Violation counts marked + reached kicad-cli's limit of 199 listed per type and are lower bounds.
 
@@ -57,13 +60,188 @@ Router time per board (s):
 
 | router | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video |
 |---|---|---|---|---|---|---|---|---|
-| hyperroute | 0.1 | 1.8 | 6.3 | 3.6 | 10.3 | 31.9 | 299.9 | 913.4 |
-| freerouting | 8.5 | 10.3 | 7.6 | 69.8 | 163.9 | 90.5 | 1200.4 (timeout) | 1200.5 (timeout) |
-| fastroute | 0.4 | 21.1 | 0.6 | 162.2 | 264.4 | 23.8 | 1190.2 | 907.8 |
-| autoroute | 0.4 | 1.2 | 0.6 | 21.2 | 5.4 | 13.5 | 260.0 | 244.0 |
-| krt | 9.4 | 16.1 | 18.4 | 33.2 | 473.4 | 42.5 | 219.0 | 1082.5 |
+| hyperroute | 0.0 | 1.3 | 4.4 | 2.6 | 8.2 | 26.3 | 254.2 | 694.3 |
+| freerouting | 3.8 | 5.8 | 7.4 | 52.1 | 147.0 | 90.1 | 1200.5 (timeout) | 1200.5 (timeout) |
+| fastroute | 0.0 | 13.2 | 0.5 | 119.1 | 173.9 | 22.8 | 1190.2 | 1110.1 |
+| autoroute | 0.0 | 1.3 | 0.6 | 20.1 | 4.8 | 12.3 | 304.5 | 278.5 |
+| krt | 7.1 | 15.3 | 18.2 | 25.4 | 464.6 | 37.7 | 715.2 | 1200.1 (timeout) |
+| pcb-routing | 0.7 | 5.5 | 12.2 | 123.2 | 493.3 | 62.5 | 1200.1 (timeout) | 2.4 |
 
 ## Results by version (newest first)
+
+### pcb-routing added: all routers re-run: 2026-11-19, `cc3b951`
+
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: all threads, no time limit for hyperroute; 1200 s cap for every router; pours stripped; every other router at its defaults. Adds pcb-routing (9thAxis) to the tracked routers and re-runs the whole comparison, each other router fetched and built at its latest version the same morning. KiCad Routing Tools moved (v0.24.1-9 to v0.24.1-68); Freerouting, fastroute and AutoRoute are at the versions of record 0006. hyperroute is main cc3b951, whose routing is that of record 0012 (2698/2875, 0 new DRC, the same count on every board); its time here is 991 s against 887 s in 0012, on the same VM three hours later, within the drift seen before. Routers ran one at a time with nothing else routing or building. pcb-routing ran through its own KiCad bridge with that bridge's defaults: it finished six boards with no new DRC violation, did not finish coldfire within the 1200 s cap (it writes its board only at the end, so that scores nothing), and refused video (54.8M grid states against its default limit of 40M). KiCad Routing Tools now completes coldfire (534/534) and was stopped by the cap on video.
+
+**hyperroute** (change against Plan item 8 (A* layout and open list))
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.0 | +0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 1.3 | +0.2 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 4.4 | +0.8 | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 | = | 2.6 | +0.0 | 37 | 1612.0 | 0 |
+| StickHub | 224/226 | 99.1 | = | 8.2 | +1.0 | 65 | 472.2 | 0 |
+| interf_u | 194/200 | 97.0 | = | 26.3 | +2.7 | 67 | 4399.2 | 0 |
+| coldfire | 516/534 | 96.6 | = | 254.2 | +32.8 | 276 | 6900.3 | 0 |
+| video | 1347/1458 | 92.4 | = | 694.3 | +67.1 | 711 | 26855.3 | 0 |
+| **total** | **2698/2875** | 93.8 | | 991.2 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 1.3 | 0.1 (0%) | 1.0 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.2 (11%) | 0.0 (0%) | 12% |
+| pic_programmer | 4.3 | 0.2 (0%) | 4.0 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.1 (7%) | 0.0 (0%) | 2% |
+| multichannel | 2.6 | 0.3 (0%) | 1.6 (74%) | 0.0 (0%) | 0.4 (14%) | 0.0 (0%) | 0.3 (12%) | 0.0 (0%) | 13% |
+| StickHub | 8.2 | 0.1 (0%) | 6.9 (87%) | 0.0 (0%) | 0.1 (0%) | 0.6 (6%) | 0.4 (6%) | 0.0 (0%) | 4% |
+| interf_u | 26.3 | 0.1 (0%) | 9.0 (29%) | 1.7 (8%) | 6.9 (27%) | 7.0 (32%) | 1.6 (5%) | 0.0 (0%) | 17% |
+| coldfire | 254.2 | 0.8 (0%) | 114.6 (52%) | 10.3 (5%) | 86.8 (28%) | 10.5 (2%) | 31.2 (13%) | 0.0 (0%) | 5% |
+| video | 694.2 | 1.7 (0%) | 335.3 (53%) | 142.9 (21%) | 162.2 (17%) | 0.0 (0%) | 52.0 (9%) | 0.0 (0%) | 24% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.21 | 0.04 | 0.02 | 0.72 | 96% |
+| complex_hierarchy | 0.33 | 1.30 | 0.04 | 0.71 | 45% |
+| pic_programmer | 0.34 | 4.36 | 0.04 | 0.75 | 21% |
+| multichannel | 0.32 | 2.61 | 0.10 | 0.72 | 30% |
+| StickHub | 0.42 | 8.16 | 0.07 | 0.76 | 13% |
+| interf_u | 0.41 | 26.28 | 0.06 | 0.69 | 4% |
+| coldfire | 0.75 | 254.19 | 0.15 | 0.89 | 1% |
+| video | 1.96 | 694.30 | 0.36 | 1.22 | 1% |
+
+**freerouting** 2.5.0 (change against PR #7, other routers re-run)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 3.8 | -4.7 | 0 | 251.5 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 5.8 | -4.4 | 0 | 1387.9 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 7.4 | -0.2 | 0 | 2087.2 | 0 |
+| multichannel | 200/200 | 100.0 | = | 52.1 | -17.7 | 64 | 3711.2 | 73 (track_width 56, copper_edge_clearance 16, clearance 1) |
+| StickHub | 221/226 | 97.8 | +2 | 147.0 | -16.9 | 50 | 778.9 | 130 (track_width 130) |
+| interf_u | 200/200 | 100.0 | = | 90.1 | -0.4 | 48 | 4836.8 | 0 |
+| coldfire | timeout | | | 1200.5 (timeout) | | | | |
+| video | timeout | | | 1200.5 (timeout) | | | | |
+| **total** | **878/2875** | 30.5 | | 306.2 | | | | 203 |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.15 | 3.82 | 0.02 | 0.66 | 18% |
+| complex_hierarchy | 0.33 | 5.82 | 0.04 | 0.73 | 16% |
+| pic_programmer | 0.31 | 7.42 | 0.05 | 0.77 | 13% |
+| multichannel | 0.32 | 52.08 | 0.11 | 0.75 | 2% |
+| StickHub | 0.40 | 147.02 | 0.09 | 0.75 | 1% |
+| interf_u | 0.31 | 90.08 | 0.06 | 0.68 | 1% |
+
+**fastroute** tip v0.1.14-1-g368a815 (change against PR #7, other routers re-run)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.0 | -0.3 | 0 | 251.5 | 0 |
+| complex_hierarchy | 101/112 | 90.2 | = | 13.2 | -7.9 | 0 | 1541.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 0.5 | -0.0 | 0 | 2087.2 | 0 |
+| multichannel | 165/200 | 82.5 | = | 119.1 | -43.1 | 24 | 2127.2 | 64 (track_width 64) |
+| StickHub | 225/226 | 99.6 | = | 173.9 | -90.5 | 56 | 741.1 | 108 (track_width 108) |
+| interf_u | 200/200 | 100.0 | = | 22.8 | -1.0 | 47 | 4838.6 | 0 |
+| coldfire | 524/534 | 98.1 | = | 1190.2 | -0.0 | 241 | 9390.8 | 199+ (track_width 199) |
+| video | 1458/1458 | 100.0 | = | 1110.1 | +202.3 | 710 | 35636.0 | 199+ (track_width 199) |
+| **total** | **2818/2875** | 98.0 | | 2629.8 | | | | 570+ |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.16 | 0.03 | 0.02 | 0.65 | 97% |
+| complex_hierarchy | 0.38 | 13.20 | 0.04 | 0.70 | 8% |
+| pic_programmer | 0.31 | 0.54 | 0.06 | 0.72 | 67% |
+| multichannel | 0.30 | 119.09 | 0.11 | 0.79 | 1% |
+| StickHub | 0.38 | 173.87 | 0.09 | 0.79 | 1% |
+| interf_u | 0.31 | 22.81 | 0.06 | 0.71 | 5% |
+| coldfire | 0.71 | 1190.16 | 0.17 | 1.04 | 0% |
+| video | 1.89 | 1110.09 | 0.52 | 1.35 | 0% |
+
+**autoroute** tip (e4b3e4a) (change against PR #7, other routers re-run)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.0 | -0.4 | 0 | 239.7 | 0 |
+| complex_hierarchy | 105/112 | 93.8 | = | 1.3 | +0.1 | 0 | 1667.4 | 26 (clearance 14, tracks_crossing 11, shorting_items 1) |
+| pic_programmer | 123/125 | 98.4 | = | 0.6 | +0.0 | 18 | 1908.0 | 9 (hole_to_hole 8, clearance 1) |
+| multichannel | 86/200 | 43.0 | = | 20.1 | -1.1 | 51 | 2038.2 | 195 (solder_mask_bridge 90, shorting_items 89, clearance 2, hole_clearance 14) |
+| StickHub | 103/226 | 45.6 | = | 4.8 | -0.6 | 75 | 772.2 | 452+ (solder_mask_bridge 199, shorting_items 165, tracks_crossing 24, clearance 64) |
+| interf_u | 198/200 | 99.0 | = | 12.3 | -1.2 | 111 | 5169.4 | 25 (hole_to_hole 10, clearance 2, tracks_crossing 11, shorting_items 2) |
+| coldfire | 476/534 | 89.1 | = | 304.5 | +44.4 | 247 | 8410.4 | 56 (hole_to_hole 5, clearance 12, shorting_items 39) |
+| video | 1348/1458 | 92.5 | = | 278.5 | +34.5 | 797 | 33504.5 | 184 (hole_to_hole 72, shorting_items 83, clearance 26, tracks_crossing 3) |
+| **total** | **2459/2875** | 85.5 | | 622.0 | | | | 947+ |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.18 | 0.01 | 0.02 | 0.69 | 99% |
+| complex_hierarchy | 0.32 | 1.26 | 0.05 | 0.70 | 46% |
+| pic_programmer | 0.32 | 0.55 | 0.04 | 0.71 | 66% |
+| multichannel | 0.32 | 20.14 | 0.11 | 0.77 | 6% |
+| StickHub | 0.37 | 4.81 | 0.08 | 0.73 | 20% |
+| interf_u | 0.31 | 12.27 | 0.06 | 0.75 | 8% |
+| coldfire | 0.72 | 304.47 | 0.14 | 0.94 | 1% |
+| video | 1.97 | 278.48 | 0.42 | 1.12 | 1% |
+
+**krt** tip v0.24.1-68-g0813f3ac (change against PR #7, other routers re-run)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 7.1 | -2.3 | 0 | 160.3 | 30 (track_width 26, clearance 4) |
+| complex_hierarchy | 112/112 | 100.0 | = | 15.3 | -0.7 | 13 | 1067.4 | 289+ (track_width 199, clearance 90) |
+| pic_programmer | 125/125 | 100.0 | = | 18.2 | -0.2 | 23 | 1476.3 | 375+ (silk_overlap 6, track_width 199, clearance 170) |
+| multichannel | 160/200 | 80.0 | = | 25.4 | -7.9 | 86 | 1534.2 | 421+ (via_diameter 86, track_width 199, drill_out_of_range 86, clearance 50) |
+| StickHub | 225/226 | 99.6 | = | 464.6 | -8.9 | 123 | 807.3 | 568+ (diff_pair_gap_out_of_range 27, via_diameter 19, track_width 199, drill_out_of_range 19, clearance 286, annular_width 18) |
+| interf_u | 200/200 | 100.0 | = | 37.7 | -4.8 | 116 | 4303.8 | 632+ (silk_overlap 1, track_width 199, clearance 432) |
+| coldfire | 534/534 | 100.0 | +472 | 715.2 | +496.2 | 508 | 8541.6 | 842+ (via_diameter 72, track_width 199, drill_out_of_range 72, clearance 499) |
+| video | timeout | | | 1200.1 (timeout) | | | | |
+| **total** | **1376/2875** | 47.9 | | 1283.5 | | | | 3157+ |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.14 | 7.07 | 0.02 | 0.74 | 11% |
+| complex_hierarchy | 0.32 | 15.35 | 0.04 | 1.18 | 9% |
+| pic_programmer | 0.31 | 18.22 | 0.04 | 1.00 | 7% |
+| multichannel | 0.33 | 25.36 | 0.09 | 1.26 | 6% |
+| StickHub | 0.43 | 464.59 | 0.09 | 1.12 | 0% |
+| interf_u | 0.31 | 37.70 | 0.06 | 1.21 | 4% |
+| coldfire | 0.71 | 715.19 | 0.25 | 2.68 | 1% |
+
+**pcb-routing** tip v0.1.0-74-g21650e7
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 |  | 0.7 |  | 0 | 247.7 | 0 |
+| complex_hierarchy | 112/112 | 100.0 |  | 5.5 |  | 1 | 1337.5 | 0 |
+| pic_programmer | 125/125 | 100.0 |  | 12.2 |  | 3 | 1911.2 | 0 |
+| multichannel | 160/200 | 80.0 |  | 123.2 |  | 16 | 1939.2 | 0 |
+| StickHub | 225/226 | 99.6 |  | 493.3 |  | 64 | 1241.0 | 0 |
+| interf_u | 200/200 | 100.0 |  | 62.5 |  | 84 | 5120.5 | 0 |
+| coldfire | timeout | | | 1200.1 (timeout) | | | | |
+| video | router exited with 2 | | | 2.4 | | | | |
+| **total** | **842/2875** | 29.3 | | 697.4 | | | | 0 |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.17 | 0.65 | 0.02 | 0.66 | 57% |
+| complex_hierarchy | 0.33 | 5.47 | 0.04 | 0.83 | 18% |
+| pic_programmer | 0.35 | 12.20 | 0.04 | 0.72 | 8% |
+| multichannel | 0.31 | 123.23 | 0.09 | 0.78 | 1% |
+| StickHub | 0.40 | 493.31 | 0.09 | 0.77 | 0% |
+| interf_u | 0.33 | 62.52 | 0.05 | 0.76 | 2% |
 
 ### Plan item 8 (A* layout and open list): 2026-11-19, `edb7fc9`
 

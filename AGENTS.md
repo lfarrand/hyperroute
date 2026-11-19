@@ -126,7 +126,8 @@ in the same pull request.
   `python3 kicad_cache.py get --version 10.0.8 --packages "kicad kicad-demos" --dest debs` (the
   script is in that repository's tools folder), then `sudo apt-get install ./debs/*.deb`.
 - **A cloud session starts empty.** Clone the repository, install KiCad 10, and run
-  `tools/other_routers.py update` again (Freerouting needs a JDK). Earlier workspaces do not
+  `tools/other_routers.py update` again (Freerouting needs a JDK; pcb-routing needs the Python
+  that has KiCad's `pcbnew`, so run it with `/usr/bin/python3`). Earlier workspaces do not
   survive.
 - **Lee's PC** is Windows. The clone there is `D:\github\hyperroute`, with an SSH remote. Do not
   describe it from memory: look at it, and check how far behind `main` it is. From a Linux shell a
@@ -150,7 +151,11 @@ in the same pull request.
   cheaper also shrinks repair.
 - StickHub with the high-voltage rule takes minutes, because the corpus puts the rule on two
   fine-pitch pins. It is kept out of CI.
-- KiCad Routing Tools' last result (1018) was measured on a shared machine and is provisional.
+- A router that writes its result only when it finishes scores nothing if the 1200 s cap stops it:
+  Freerouting, pcb-routing, and KiCad Routing Tools on video (record 0013). Do not read such a zero
+  as a routing failure.
+- `sudo apt-get install` of the KiCad packages fails on a fresh cloud machine until
+  `sudo apt-get update` has run.
 - A test that passes because its KiCad cases were skipped proves nothing about them: the plugin's
   live-flow tests skip wherever `pcbnew` cannot be imported. Since item 2 the `kicad-roundtrip` job
   runs them with `KR_REQUIRE_LIVE=1`, which turns a skip into a failure; elsewhere they still skip.

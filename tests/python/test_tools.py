@@ -1127,6 +1127,63 @@ class OtherRouters(unittest.TestCase):
             self.assertIn("no_such_module_xyz", str(cm.exception))
             self.assertFalse(any(c == spec["build"] for c, _ in git.calls))
 
+    def test_pcb_routing_bridge_and_engine_are_both_in_the_checkout(self):
+        # The template names the checkout twice (the bridge script and the engine): both must
+        # become one quoted argument each, also under a folder with a space in its name.
+        with tempfile.TemporaryDirectory() as base:
+            d = os.path.join(base, "my routers")
+            git = FakeGit([])
+            e = orr.update_one("pcb-routing", dict(orr.ROUTERS["pcb-routing"], python_deps=[]), d, runner=git)
+            path = os.path.join(d, "pcb-routing")
+            self.assertEqual(kr.split_command(e["template"]),
+                             [sys.executable, path + "/tools/kicad_route.py", "{pcb}", "-o", "{pcb_out}",
+                              "--engine", path + "/target/release/pcb-routing"])
+            self.assertNotIn("{dir}", e["template"])
+            self.assertIn((["cargo", "build", "--release"], path), git.calls)
+            self.assertEqual(e["source"], "https://github.com/9thAxis/pcb-routing")
+            self.assertEqual(e["licence"], "MIT OR Apache-2.0")
+            self.assertEqual(e["version"], "tip v0.1.14-12-g1234abc")
+            self.assertEqual(kr.router_kind(e["template"]), "template-pcb")
+
+    def test_pcb_routing_is_a_known_router(self):
+        self.assertIn("pcb-routing", orr.ROUTERS)
+        self.assertEqual(orr.ROUTERS["pcb-routing"]["python_deps"], ["pcbnew"])
+        with tempfile.TemporaryDirectory() as d:
+            path, m = orr.update(d, only={"pcb-routing"}, runner=FakeGit([]))
+            if m["failed"]:  # no KiCad here: left out with the reason, as any router that fails
+                self.assertIn("pcbnew", m["failed"]["pcb-routing"])
+                self.assertEqual(m["routers"], [])
+            else:
+                self.assertEqual([r["label"] for r in m["routers"]], ["pcb-routing"])
+                self.assertEqual(orr.load_manifest(path, 1190)[0][0], "pcb-routing")
+
+    def test_a_missing_application_module_is_not_a_pip_install(self):
+        # pcbnew ships with KiCad: telling the user to pip-install it would send them wrong.
+        with tempfile.TemporaryDirectory() as d:
+            git = FakeGit([])
+            spec = dict(orr.ROUTERS["pcb-routing"], python_deps=["no_such_module_xyz", "json"])
+            saved = dict(orr.NOT_FROM_PIP)
+            orr.NOT_FROM_PIP["no_such_module_xyz"] = "use the application's Python"
+            try:
+                with self.assertRaises(RuntimeError) as cm:
+                    orr.update_one("pcb-routing", spec, d, runner=git)
+                self.assertEqual(str(cm.exception), "pcb-routing: use the application's Python")
+                spec["python_deps"] = ["no_such_module_xyz", "no_such_pip_package"]
+                with self.assertRaises(RuntimeError) as cm:
+                    orr.update_one("pcb-routing", spec, d, runner=git)
+                self.assertEqual(str(cm.exception), "pcb-routing: use the application's Python; "
+                                 "install the Python packages no_such_pip_package first")
+            finally:
+                orr.NOT_FROM_PIP.clear()
+                orr.NOT_FROM_PIP.update(saved)
+            self.assertFalse(any(c == spec["build"] for c, _ in git.calls))
+            self.assertIn("pcbnew", orr.NOT_FROM_PIP)
+
+    def test_only_accepts_and_rejects_labels(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(SystemExit):
+                orr.main(["update", d, "--only", "pcb-routing,nope"])
+
     def test_update_writes_manifest_and_load(self):
         with tempfile.TemporaryDirectory() as d:
             path, m = orr.update(d, only={"autoroute", "fastroute"}, runner=FakeGit(["v0.1.14"]), releases=True)

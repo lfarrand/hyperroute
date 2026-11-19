@@ -94,6 +94,61 @@ when it joined.
 | `--escape-planner` ignored (plan item 2) | coldfire with the planner: routed 525, floor is 539; KiCad counts 516, floor is 530; expansions 24% over |
 | incremental routing off (`--no-incremental`, plan item 6) | pic_programmer, Q1 moved: routed 42 connections again; the moved board had only 4 unrouted (every other check passed) |
 
+## pcb-routing added, all routers re-run (2026-11-19)
+
+[pcb-routing](https://github.com/9thAxis/pcb-routing) joins the routers this benchmark tracks:
+a grid router with negotiated congestion, the closest in kind to this one. Because KiCad
+Routing Tools had moved since record 0006, every router was fetched and built at its latest
+version and the whole comparison was run again (history record 0013). Same VM, KiCad 10.0.8,
+all cores, 1200 s cap per board, pours stripped, each other router at its defaults; one router
+at a time with nothing else running. hyperroute is main `cc3b951`.
+
+| router | version | routed (KiCad) | boards with no new DRC | new DRC violations | time (s) |
+|---|---|---|---|---|---|
+| hyperroute | main `cc3b951` | 2698/2875 (93.8%) | 8/8 | 0 | 991 |
+| fastroute | tip v0.1.14-1-g368a815 | 2818/2875 (98.0%) | 4/8 | 570+ | 2630 |
+| AutoRoute | tip `e4b3e4a` | 2459/2875 (85.5%) | 1/8 | 947+ | 622 |
+| KiCad Routing Tools | tip v0.24.1-68-g0813f3ac | 1376/2875 (47.9%): video stopped by the cap | 0/8 | 3157+ | 1284 (7 boards) |
+| Freerouting | 2.5.0 | 878/2875 (30.5%): coldfire and video stopped by the cap | 4/8 | 203 | 306 (6 boards) |
+| pcb-routing | tip v0.1.0-74-g21650e7 | 842/2875 (29.3%): no result on coldfire and video | 6/8 (every board it finished) | 0 | 697 (6 boards) |
+
+"+" as below: kicad-cli lists at most 199 violations of one type. A board without a result
+counts as nothing routed. Per-board tables are in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
+
+pcb-routing, board by board (it ran through its own KiCad bridge, `tools/kicad_route.py`, with
+that bridge's defaults):
+
+| board | pcb-routing | time (s) | hyperroute | time (s) |
+|---|---|---|---|---|
+| ecc83-pp | 20/20 | 0.7 | 20/20 | 0.0 |
+| complex_hierarchy | 112/112 | 5.5 | 112/112 | 1.3 |
+| pic_programmer | 125/125 | 12.2 | 125/125 | 4.4 |
+| multichannel | 160/200 | 123.2 | 160/200 | 2.6 |
+| StickHub | 225/226 | 493.3 | 224/226 | 8.2 |
+| interf_u | 200/200 | 62.5 | 194/200 | 26.3 |
+| coldfire | no result: not finished in 1200 s | | 516/534 | 254.2 |
+| video | no result: refused, 54.8M grid states against its default limit of 40M | | 1347/1458 | 694.3 |
+
+What it shows:
+
+- **pcb-routing is the only other router with no new DRC violation on every board it
+  finished.** On those six boards it routes 842 connections against our 835.
+- **It routes interf_u completely and cleanly (200/200)**, where we stop at 194, and one more
+  connection on StickHub. Those seven connections are a real routing gap, the same one plan
+  item 14 addresses.
+- **It is slower on every board it finished**, by 2x to 60x (StickHub 493 s against 8 s), and
+  it produced nothing on the two large boards within the cap and its default limits. Its
+  README reports seconds per board on another board set; that was not reproduced here and
+  these boards were not run with its faster `--coarse-first` option, because every router
+  runs at its defaults.
+- **KiCad Routing Tools now completes coldfire (534/534)** and all of interf_u, with many
+  violations from its own fab-floor rules as before. Its drop to 1018 in record 0006 was the
+  shared machine: alone, it scores 1376, and loses video to the cap.
+- fastroute, AutoRoute and Freerouting are at the versions of record 0006 and score the same
+  totals (Freerouting 878 against 876).
+- hyperroute's routing is that of record 0012. Its 991 s against 887 s there is the VM, three
+  hours apart; no router code changed.
+
 ## Plan item 6: incremental routing (2026-11-19)
 
 The demos are routed from boards stripped of tracks, so nothing changes there (record 0011 is
@@ -196,6 +251,8 @@ in two classes under a composite class (`POWER,power`), and its rule conditions 
 ignoring case, so `A.NetClass == 'POWER'` holds for class `power`. Floors now match the same way.
 
 ## PR #7, completed: the other routers re-run (2026-11-17)
+
+Superseded as the latest comparison by record 0013 above.
 
 PR #7's routing (reproduced exactly: 2691/2875, 0 new DRC) against every other router at its
 latest version the same evening. Full tables in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).

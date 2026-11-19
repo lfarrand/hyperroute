@@ -157,7 +157,7 @@ Routes KiCad's bundled demo boards and scores each with KiCad itself (connectivi
 same boards and scoring, fetch and build their latest versions and pass the manifest:
 
 ```bash
-python3 tools/other_routers.py update ~/routers     # Freerouting, fastroute, AutoRoute, KiCad Routing Tools
+python3 tools/other_routers.py update ~/routers     # Freerouting, fastroute, AutoRoute, KiCad Routing Tools, pcb-routing
 python3 tools/bench.py --demos --route-timeout 1200 --router build/hyperroute --others ~/routers/routers.json
 ```
 
