@@ -1,0 +1,7036 @@
+{
+ "schema": 2,
+ "label": "plan item 25: the stand-in, first record",
+ "commit": "f8c6c7b",
+ "date": "2026-11-19",
+ "machine": "Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz",
+ "kicad": "10.0.8",
+ "settings": "all threads, --time-limit-s 180, 420 s cap, pours stripped except on the -pours- boards; alone on the machine",
+ "notes": "Router of main f8c6c7b (no router change in item 25). Decision 15's working figures: POWER 0.8 and 1.6 mm, HV clearance 1.5 and 3.0 mm, one factor per board, beside a control (-base) that is the demo unchanged. The whole run took 13.4 minutes. One board reached the time limit (synthetic-StickHub-pw16). The 12 boards that an earlier run of the same day also routed took the same expansions both times.",
+ "versions": {},
+ "routers": {
+  "hyperroute": [
+   {
+    "board": "synthetic-StickHub-base",
+    "routed": 224,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 7.75,
+    "new_violations": 0,
+    "vias": 65,
+    "tracks": 518,
+    "track_mm": 472.2,
+    "expansions": 6901002,
+    "router_seconds": 7.74,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.096
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.456,
+      "expansions": 287049,
+      "searches": 226,
+      "batches": 34,
+      "batched_nets": 45,
+      "parallel_expansions": 25797
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.288,
+      "expansions": 356527,
+      "searches": 212,
+      "batches": 29,
+      "batched_nets": 36,
+      "parallel_expansions": 49152
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.247,
+      "expansions": 267171,
+      "searches": 200,
+      "batches": 22,
+      "batched_nets": 28,
+      "parallel_expansions": 48024
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.256,
+      "expansions": 290938,
+      "searches": 198,
+      "batches": 22,
+      "batched_nets": 26,
+      "parallel_expansions": 38460
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.254,
+      "expansions": 284073,
+      "searches": 191,
+      "batches": 21,
+      "batched_nets": 23,
+      "parallel_expansions": 15468
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.242,
+      "expansions": 274891,
+      "searches": 183,
+      "batches": 18,
+      "batched_nets": 19,
+      "parallel_expansions": 22391
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.227,
+      "expansions": 263514,
+      "searches": 158,
+      "batches": 13,
+      "batched_nets": 14,
+      "parallel_expansions": 5290
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.211,
+      "expansions": 203797,
+      "searches": 155,
+      "batches": 12,
+      "batched_nets": 13,
+      "parallel_expansions": 5000
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.223,
+      "expansions": 212261,
+      "searches": 150,
+      "batches": 11,
+      "batched_nets": 12,
+      "parallel_expansions": 4897
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.226,
+      "expansions": 220225,
+      "searches": 154,
+      "batches": 12,
+      "batched_nets": 13,
+      "parallel_expansions": 4670
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.241,
+      "expansions": 212713,
+      "searches": 160,
+      "batches": 15,
+      "batched_nets": 16,
+      "parallel_expansions": 3010
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.228,
+      "expansions": 210795,
+      "searches": 147,
+      "batches": 10,
+      "batched_nets": 11,
+      "parallel_expansions": 23845
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.198,
+      "expansions": 192511,
+      "searches": 146,
+      "batches": 11,
+      "batched_nets": 11
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.205,
+      "expansions": 182656,
+      "searches": 146,
+      "batches": 11,
+      "batched_nets": 11
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.233,
+      "expansions": 217414,
+      "searches": 144,
+      "batches": 11,
+      "batched_nets": 11
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.203,
+      "expansions": 187628,
+      "searches": 145,
+      "batches": 11,
+      "batched_nets": 11
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.099,
+      "expansions": 100966,
+      "searches": 68,
+      "batches": 9,
+      "batched_nets": 9
+     },
+     {
+      "phase": "negotiate 18",
+      "seconds": 0.212,
+      "expansions": 195156,
+      "searches": 141,
+      "batches": 8,
+      "batched_nets": 8
+     },
+     {
+      "phase": "negotiate 19",
+      "seconds": 0.09,
+      "expansions": 101933,
+      "searches": 68,
+      "batches": 9,
+      "batched_nets": 9
+     },
+     {
+      "phase": "negotiate 20",
+      "seconds": 0.168,
+      "expansions": 149192,
+      "searches": 105,
+      "batches": 7,
+      "batched_nets": 7
+     },
+     {
+      "phase": "negotiate 21",
+      "seconds": 0.092,
+      "expansions": 97489,
+      "searches": 67,
+      "batches": 8,
+      "batched_nets": 8
+     },
+     {
+      "phase": "negotiate 22",
+      "seconds": 0.166,
+      "expansions": 133152,
+      "searches": 110,
+      "batches": 9,
+      "batched_nets": 9
+     },
+     {
+      "phase": "negotiate 23",
+      "seconds": 0.1,
+      "expansions": 135559,
+      "searches": 66,
+      "batches": 8,
+      "batched_nets": 8
+     },
+     {
+      "phase": "negotiate 24",
+      "seconds": 0.209,
+      "expansions": 176827,
+      "searches": 114,
+      "batches": 10,
+      "batched_nets": 11,
+      "parallel_expansions": 6836
+     },
+     {
+      "phase": "negotiate 25",
+      "seconds": 0.049,
+      "expansions": 51648,
+      "searches": 35,
+      "batches": 7,
+      "batched_nets": 8,
+      "parallel_expansions": 5582
+     },
+     {
+      "phase": "negotiate 26",
+      "seconds": 0.199,
+      "expansions": 135697,
+      "searches": 114,
+      "batches": 5,
+      "batched_nets": 5
+     },
+     {
+      "phase": "negotiate 27",
+      "seconds": 0.049,
+      "expansions": 33237,
+      "searches": 31,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 28",
+      "seconds": 0.176,
+      "expansions": 138475,
+      "searches": 104,
+      "batches": 5,
+      "batched_nets": 5
+     },
+     {
+      "phase": "negotiate 29",
+      "seconds": 0.03,
+      "expansions": 20135,
+      "searches": 29,
+      "batches": 5,
+      "batched_nets": 5
+     },
+     {
+      "phase": "negotiate 30",
+      "seconds": 0.159,
+      "expansions": 122856,
+      "searches": 102,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 31",
+      "seconds": 0.028,
+      "expansions": 15250,
+      "searches": 27,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 32",
+      "seconds": 0.035,
+      "expansions": 29689,
+      "searches": 25,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 33",
+      "seconds": 0.167,
+      "expansions": 119844,
+      "searches": 102,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 34",
+      "seconds": 0.031,
+      "expansions": 28052,
+      "searches": 25,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 35",
+      "seconds": 0.176,
+      "expansions": 140975,
+      "searches": 100,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 36",
+      "seconds": 0.036,
+      "expansions": 33207,
+      "searches": 25,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 37",
+      "seconds": 0.162,
+      "expansions": 128343,
+      "searches": 100,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 38",
+      "seconds": 0.03,
+      "expansions": 20099,
+      "searches": 23,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 39",
+      "seconds": 0.034,
+      "expansions": 20045,
+      "searches": 23,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 40",
+      "seconds": 0.034,
+      "expansions": 16939,
+      "searches": 23,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.013,
+      "expansions": 1030,
+      "searches": 4
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.043,
+      "expansions": 10569,
+      "searches": 24
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.67,
+      "expansions": 437410,
+      "searches": 156
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.42,
+      "expansions": 436377,
+      "searches": 215
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.017,
+      "expansions": 6688,
+      "searches": 11
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.009
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.003
+     }
+    ],
+    "stages": {
+     "export": 0.43,
+     "route": 7.75,
+     "import": 0.08,
+     "drc": 0.69,
+     "baseline_drc": 0.41,
+     "score": 0.13
+    }
+   },
+   {
+    "board": "synthetic-StickHub-hv15",
+    "routed": 223,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 34.56,
+    "new_violations": 0,
+    "vias": 65,
+    "tracks": 517,
+    "track_mm": 472.1,
+    "expansions": 6728992,
+    "router_seconds": 34.55,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.509
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 2.276,
+      "expansions": 282765,
+      "searches": 225,
+      "batches": 34,
+      "batched_nets": 45,
+      "parallel_expansions": 23370
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 1.332,
+      "expansions": 352712,
+      "searches": 212,
+      "batches": 29,
+      "batched_nets": 36,
+      "parallel_expansions": 49152
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 1.248,
+      "expansions": 263206,
+      "searches": 200,
+      "batches": 22,
+      "batched_nets": 28,
+      "parallel_expansions": 48024
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 1.121,
+      "expansions": 286674,
+      "searches": 198,
+      "batches": 22,
+      "batched_nets": 26,
+      "parallel_expansions": 38460
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 1.159,
+      "expansions": 279648,
+      "searches": 191,
+      "batches": 21,
+      "batched_nets": 23,
+      "parallel_expansions": 15468
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 1.131,
+      "expansions": 270392,
+      "searches": 183,
+      "batches": 18,
+      "batched_nets": 19,
+      "parallel_expansions": 22391
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 1.065,
+      "expansions": 259401,
+      "searches": 158,
+      "batches": 13,
+      "batched_nets": 14,
+      "parallel_expansions": 5290
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 1.115,
+      "expansions": 199729,
+      "searches": 155,
+      "batches": 12,
+      "batched_nets": 13,
+      "parallel_expansions": 5000
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 1.002,
+      "expansions": 205247,
+      "searches": 150,
+      "batches": 11,
+      "batched_nets": 12,
+      "parallel_expansions": 4897
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 1.189,
+      "expansions": 214100,
+      "searches": 154,
+      "batches": 12,
+      "batched_nets": 13,
+      "parallel_expansions": 4670
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 1.203,
+      "expansions": 206530,
+      "searches": 160,
+      "batches": 15,
+      "batched_nets": 16,
+      "parallel_expansions": 3010
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 1.166,
+      "expansions": 203761,
+      "searches": 147,
+      "batches": 10,
+      "batched_nets": 11,
+      "parallel_expansions": 23845
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.97,
+      "expansions": 186002,
+      "searches": 146,
+      "batches": 11,
+      "batched_nets": 11
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 1.074,
+      "expansions": 176128,
+      "searches": 146,
+      "batches": 11,
+      "batched_nets": 11
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 1.055,
+      "expansions": 209408,
+      "searches": 144,
+      "batches": 11,
+      "batched_nets": 11
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 1.008,
+      "expansions": 181736,
+      "searches": 145,
+      "batches": 11,
+      "batched_nets": 11
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.403,
+      "expansions": 97116,
+      "searches": 68,
+      "batches": 9,
+      "batched_nets": 9
+     },
+     {
+      "phase": "negotiate 18",
+      "seconds": 1.137,
+      "expansions": 188838,
+      "searches": 141,
+      "batches": 8,
+      "batched_nets": 8
+     },
+     {
+      "phase": "negotiate 19",
+      "seconds": 0.382,
+      "expansions": 98281,
+      "searches": 68,
+      "batches": 9,
+      "batched_nets": 9
+     },
+     {
+      "phase": "negotiate 20",
+      "seconds": 0.713,
+      "expansions": 145770,
+      "searches": 105,
+      "batches": 7,
+      "batched_nets": 7
+     },
+     {
+      "phase": "negotiate 21",
+      "seconds": 0.375,
+      "expansions": 94056,
+      "searches": 67,
+      "batches": 8,
+      "batched_nets": 8
+     },
+     {
+      "phase": "negotiate 22",
+      "seconds": 0.844,
+      "expansions": 130033,
+      "searches": 110,
+      "batches": 9,
+      "batched_nets": 9
+     },
+     {
+      "phase": "negotiate 23",
+      "seconds": 0.384,
+      "expansions": 131881,
+      "searches": 66,
+      "batches": 8,
+      "batched_nets": 8
+     },
+     {
+      "phase": "negotiate 24",
+      "seconds": 0.779,
+      "expansions": 173837,
+      "searches": 114,
+      "batches": 10,
+      "batched_nets": 11,
+      "parallel_expansions": 6836
+     },
+     {
+      "phase": "negotiate 25",
+      "seconds": 0.155,
+      "expansions": 51648,
+      "searches": 35,
+      "batches": 7,
+      "batched_nets": 8,
+      "parallel_expansions": 5582
+     },
+     {
+      "phase": "negotiate 26",
+      "seconds": 0.817,
+      "expansions": 132402,
+      "searches": 114,
+      "batches": 5,
+      "batched_nets": 5
+     },
+     {
+      "phase": "negotiate 27",
+      "seconds": 0.135,
+      "expansions": 33237,
+      "searches": 31,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 28",
+      "seconds": 0.754,
+      "expansions": 134566,
+      "searches": 104,
+      "batches": 5,
+      "batched_nets": 5
+     },
+     {
+      "phase": "negotiate 29",
+      "seconds": 0.119,
+      "expansions": 20135,
+      "searches": 29,
+      "batches": 5,
+      "batched_nets": 5
+     },
+     {
+      "phase": "negotiate 30",
+      "seconds": 0.711,
+      "expansions": 120236,
+      "searches": 102,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 31",
+      "seconds": 0.11,
+      "expansions": 15250,
+      "searches": 27,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 32",
+      "seconds": 0.116,
+      "expansions": 29689,
+      "searches": 25,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 33",
+      "seconds": 0.726,
+      "expansions": 117151,
+      "searches": 102,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 34",
+      "seconds": 0.105,
+      "expansions": 28052,
+      "searches": 25,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 35",
+      "seconds": 0.783,
+      "expansions": 135971,
+      "searches": 100,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 36",
+      "seconds": 0.124,
+      "expansions": 33207,
+      "searches": 25,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 37",
+      "seconds": 0.678,
+      "expansions": 123714,
+      "searches": 100,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 38",
+      "seconds": 0.154,
+      "expansions": 20099,
+      "searches": 23,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 39",
+      "seconds": 0.126,
+      "expansions": 20045,
+      "searches": 23,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 40",
+      "seconds": 0.117,
+      "expansions": 16939,
+      "searches": 23,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.038,
+      "expansions": 1030,
+      "searches": 4
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.159,
+      "expansions": 11491,
+      "searches": 32
+     },
+     {
+      "phase": "repair",
+      "seconds": 2.168,
+      "expansions": 426872,
+      "searches": 164
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 1.72,
+      "expansions": 412858,
+      "searches": 216
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.064,
+      "expansions": 7149,
+      "searches": 15
+     },
+     {
+      "phase": "export",
+      "seconds": 0.001
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.021
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.009
+     }
+    ],
+    "stages": {
+     "export": 0.43,
+     "route": 34.56,
+     "import": 0.07,
+     "drc": 0.72,
+     "baseline_drc": 0.47,
+     "score": 0.13
+    }
+   },
+   {
+    "board": "synthetic-StickHub-hv30",
+    "routed": 211,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 97.01,
+    "new_violations": 0,
+    "vias": 58,
+    "tracks": 481,
+    "track_mm": 430.5,
+    "expansions": 8488882,
+    "router_seconds": 97.0,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 1.365
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 4.886,
+      "expansions": 270316,
+      "searches": 214,
+      "batches": 33,
+      "batched_nets": 45,
+      "parallel_expansions": 25774
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 2.78,
+      "expansions": 355295,
+      "searches": 206,
+      "batches": 28,
+      "batched_nets": 35,
+      "parallel_expansions": 63288
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 2.689,
+      "expansions": 291497,
+      "searches": 199,
+      "batches": 24,
+      "batched_nets": 30,
+      "parallel_expansions": 48657
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 2.689,
+      "expansions": 289732,
+      "searches": 195,
+      "batches": 23,
+      "batched_nets": 27,
+      "parallel_expansions": 38542
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 2.58,
+      "expansions": 271204,
+      "searches": 183,
+      "batches": 20,
+      "batched_nets": 22,
+      "parallel_expansions": 15497
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 2.528,
+      "expansions": 240335,
+      "searches": 174,
+      "batches": 16,
+      "batched_nets": 17,
+      "parallel_expansions": 15853
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 2.565,
+      "expansions": 237059,
+      "searches": 151,
+      "batches": 12,
+      "batched_nets": 13,
+      "parallel_expansions": 5285
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 2.652,
+      "expansions": 223367,
+      "searches": 147,
+      "batches": 11,
+      "batched_nets": 12,
+      "parallel_expansions": 4631
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 2.593,
+      "expansions": 229979,
+      "searches": 142,
+      "batches": 11,
+      "batched_nets": 12,
+      "parallel_expansions": 4506
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 2.385,
+      "expansions": 206210,
+      "searches": 146,
+      "batches": 12,
+      "batched_nets": 13,
+      "parallel_expansions": 4203
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 2.442,
+      "expansions": 189617,
+      "searches": 147,
+      "batches": 12,
+      "batched_nets": 13,
+      "parallel_expansions": 3079
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 2.551,
+      "expansions": 199903,
+      "searches": 144,
+      "batches": 10,
+      "batched_nets": 11,
+      "parallel_expansions": 17669
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 2.546,
+      "expansions": 223901,
+      "searches": 148,
+      "batches": 13,
+      "batched_nets": 14,
+      "parallel_expansions": 15647
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 2.504,
+      "expansions": 229360,
+      "searches": 145,
+      "batches": 11,
+      "batched_nets": 12,
+      "parallel_expansions": 26622
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 2.43,
+      "expansions": 192318,
+      "searches": 140,
+      "batches": 9,
+      "batched_nets": 10,
+      "parallel_expansions": 6820
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 2.383,
+      "expansions": 233323,
+      "searches": 141,
+      "batches": 10,
+      "batched_nets": 11,
+      "parallel_expansions": 22327
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 2.252,
+      "expansions": 185470,
+      "searches": 143,
+      "batches": 11,
+      "batched_nets": 11
+     },
+     {
+      "phase": "negotiate 18",
+      "seconds": 2.357,
+      "expansions": 189795,
+      "searches": 141,
+      "batches": 10,
+      "batched_nets": 10
+     },
+     {
+      "phase": "negotiate 19",
+      "seconds": 2.583,
+      "expansions": 206402,
+      "searches": 141,
+      "batches": 10,
+      "batched_nets": 10
+     },
+     {
+      "phase": "negotiate 20",
+      "seconds": 2.403,
+      "expansions": 205783,
+      "searches": 141,
+      "batches": 10,
+      "batched_nets": 10
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.506,
+      "expansions": 53253,
+      "searches": 28
+     },
+     {
+      "phase": "second chance",
+      "seconds": 4.927,
+      "expansions": 631127,
+      "searches": 264
+     },
+     {
+      "phase": "repair",
+      "seconds": 31.581,
+      "expansions": 2318520,
+      "searches": 1355
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 3.241,
+      "expansions": 373923,
+      "searches": 190
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 2.547,
+      "expansions": 441193,
+      "searches": 129
+     },
+     {
+      "phase": "export",
+      "seconds": 0.002
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.022
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.013
+     }
+    ],
+    "stages": {
+     "export": 0.36,
+     "route": 97.01,
+     "import": 0.08,
+     "drc": 0.74,
+     "baseline_drc": 0.44,
+     "score": 0.14
+    }
+   },
+   {
+    "board": "synthetic-StickHub-pours-base",
+    "routed": 97,
+    "connections": 128,
+    "measure": "kicad",
+    "seconds": 1.49,
+    "new_violations": 0,
+    "vias": 34,
+    "tracks": 270,
+    "track_mm": 302.0,
+    "expansions": 1063360,
+    "router_seconds": 1.48,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.107
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.38,
+      "expansions": 184740,
+      "searches": 105,
+      "batches": 32,
+      "batched_nets": 43,
+      "parallel_expansions": 26196
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.167,
+      "expansions": 191218,
+      "searches": 81,
+      "batches": 24,
+      "batched_nets": 27,
+      "parallel_expansions": 34602
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.074,
+      "expansions": 86996,
+      "searches": 66,
+      "batches": 18,
+      "batched_nets": 20,
+      "parallel_expansions": 18438
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.091,
+      "expansions": 95077,
+      "searches": 63,
+      "batches": 16,
+      "batched_nets": 18,
+      "parallel_expansions": 17758
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.095,
+      "expansions": 63443,
+      "searches": 54,
+      "batches": 12,
+      "batched_nets": 14,
+      "parallel_expansions": 17506
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.076,
+      "expansions": 64811,
+      "searches": 52,
+      "batches": 11,
+      "batched_nets": 13,
+      "parallel_expansions": 18298
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.025,
+      "expansions": 28324,
+      "searches": 26,
+      "batches": 6,
+      "batched_nets": 7,
+      "parallel_expansions": 17756
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.016,
+      "expansions": 14789,
+      "searches": 20,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.026,
+      "expansions": 46092,
+      "searches": 20,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.011,
+      "expansions": 19757,
+      "searches": 7,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.008,
+      "expansions": 14051,
+      "searches": 5,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.011,
+      "expansions": 17163,
+      "searches": 7,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.01,
+      "expansions": 20003,
+      "searches": 5,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.009,
+      "expansions": 16504,
+      "searches": 6,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.002,
+      "expansions": 4779,
+      "searches": 2,
+      "batches": 1,
+      "batched_nets": 1
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.016,
+      "expansions": 11504,
+      "searches": 17,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.003,
+      "expansions": 1595,
+      "searches": 4,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.0
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.119,
+      "expansions": 26638,
+      "searches": 9
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.195,
+      "expansions": 147446,
+      "searches": 72
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.033,
+      "expansions": 8430,
+      "searches": 3
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.003
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.001
+     }
+    ],
+    "stages": {
+     "export": 0.43,
+     "route": 1.49,
+     "import": 0.09,
+     "drc": 1.03,
+     "baseline_drc": 0.66,
+     "score": 0.53
+    }
+   },
+   {
+    "board": "synthetic-StickHub-pours-hv15",
+    "routed": 96,
+    "connections": 128,
+    "measure": "kicad",
+    "seconds": 4.57,
+    "new_violations": 0,
+    "vias": 34,
+    "tracks": 270,
+    "track_mm": 301.9,
+    "expansions": 1058752,
+    "router_seconds": 4.56,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.466
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 1.055,
+      "expansions": 182348,
+      "searches": 104,
+      "batches": 32,
+      "batched_nets": 43,
+      "parallel_expansions": 23803
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.448,
+      "expansions": 191172,
+      "searches": 81,
+      "batches": 24,
+      "batched_nets": 27,
+      "parallel_expansions": 34602
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.295,
+      "expansions": 86996,
+      "searches": 66,
+      "batches": 18,
+      "batched_nets": 20,
+      "parallel_expansions": 18438
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.318,
+      "expansions": 95077,
+      "searches": 63,
+      "batches": 16,
+      "batched_nets": 18,
+      "parallel_expansions": 17758
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.225,
+      "expansions": 63443,
+      "searches": 54,
+      "batches": 12,
+      "batched_nets": 14,
+      "parallel_expansions": 17506
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.273,
+      "expansions": 64811,
+      "searches": 52,
+      "batches": 11,
+      "batched_nets": 13,
+      "parallel_expansions": 18298
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.096,
+      "expansions": 28324,
+      "searches": 26,
+      "batches": 6,
+      "batched_nets": 7,
+      "parallel_expansions": 17756
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.082,
+      "expansions": 14789,
+      "searches": 20,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.085,
+      "expansions": 46092,
+      "searches": 20,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.034,
+      "expansions": 19757,
+      "searches": 7,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.028,
+      "expansions": 14051,
+      "searches": 5,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.031,
+      "expansions": 17163,
+      "searches": 7,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.024,
+      "expansions": 20003,
+      "searches": 5,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.02,
+      "expansions": 16504,
+      "searches": 6,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.005,
+      "expansions": 4779,
+      "searches": 2,
+      "batches": 1,
+      "batched_nets": 1
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.058,
+      "expansions": 11504,
+      "searches": 17,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.01,
+      "expansions": 1595,
+      "searches": 4,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.0
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.314,
+      "expansions": 27510,
+      "searches": 17
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.598,
+      "expansions": 143968,
+      "searches": 72
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.086,
+      "expansions": 8866,
+      "searches": 7
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.006
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.004
+     }
+    ],
+    "stages": {
+     "export": 0.42,
+     "route": 4.57,
+     "import": 0.11,
+     "drc": 0.92,
+     "baseline_drc": 0.63,
+     "score": 0.47
+    }
+   },
+   {
+    "board": "synthetic-StickHub-pours-hv30",
+    "routed": 89,
+    "connections": 129,
+    "measure": "kicad",
+    "seconds": 9.49,
+    "new_violations": 0,
+    "vias": 32,
+    "tracks": 255,
+    "track_mm": 286.7,
+    "expansions": 1064414,
+    "router_seconds": 9.48,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 1.05
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 2.124,
+      "expansions": 175045,
+      "searches": 97,
+      "batches": 31,
+      "batched_nets": 43,
+      "parallel_expansions": 26282
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.979,
+      "expansions": 191035,
+      "searches": 82,
+      "batches": 24,
+      "batched_nets": 28,
+      "parallel_expansions": 51239
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.515,
+      "expansions": 84368,
+      "searches": 64,
+      "batches": 18,
+      "batched_nets": 19,
+      "parallel_expansions": 5408
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.693,
+      "expansions": 93002,
+      "searches": 63,
+      "batches": 17,
+      "batched_nets": 18,
+      "parallel_expansions": 5224
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.423,
+      "expansions": 60572,
+      "searches": 52,
+      "batches": 12,
+      "batched_nets": 13,
+      "parallel_expansions": 6100
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.554,
+      "expansions": 62627,
+      "searches": 48,
+      "batches": 10,
+      "batched_nets": 11,
+      "parallel_expansions": 5884
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.198,
+      "expansions": 27446,
+      "searches": 24,
+      "batches": 5,
+      "batched_nets": 6,
+      "parallel_expansions": 17756
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.165,
+      "expansions": 14789,
+      "searches": 20,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.175,
+      "expansions": 46092,
+      "searches": 20,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.058,
+      "expansions": 19757,
+      "searches": 7,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.049,
+      "expansions": 14051,
+      "searches": 5,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.06,
+      "expansions": 17163,
+      "searches": 7,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.043,
+      "expansions": 20003,
+      "searches": 5,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.041,
+      "expansions": 16504,
+      "searches": 6,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.01,
+      "expansions": 4779,
+      "searches": 2,
+      "batches": 1,
+      "batched_nets": 1
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.114,
+      "expansions": 11472,
+      "searches": 17,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.021,
+      "expansions": 1595,
+      "searches": 4,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.0
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.795,
+      "expansions": 27519,
+      "searches": 11
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 1.17,
+      "expansions": 167859,
+      "searches": 68
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.226,
+      "expansions": 8736,
+      "searches": 4
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.011
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.008
+     }
+    ],
+    "stages": {
+     "export": 0.38,
+     "route": 9.49,
+     "import": 0.1,
+     "drc": 0.97,
+     "baseline_drc": 0.58,
+     "score": 0.5
+    }
+   },
+   {
+    "board": "synthetic-StickHub-pours-pw08",
+    "routed": 85,
+    "connections": 128,
+    "measure": "kicad",
+    "seconds": 5.6,
+    "new_violations": 0,
+    "vias": 40,
+    "tracks": 250,
+    "track_mm": 328.8,
+    "expansions": 2208994,
+    "router_seconds": 5.6,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.128
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.344,
+      "expansions": 199704,
+      "searches": 96,
+      "batches": 32,
+      "batched_nets": 43,
+      "parallel_expansions": 26196
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.266,
+      "expansions": 212391,
+      "searches": 70,
+      "batches": 24,
+      "batched_nets": 27,
+      "parallel_expansions": 34370
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.235,
+      "expansions": 102094,
+      "searches": 55,
+      "batches": 17,
+      "batched_nets": 20,
+      "parallel_expansions": 24111
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.234,
+      "expansions": 111851,
+      "searches": 48,
+      "batches": 13,
+      "batched_nets": 16,
+      "parallel_expansions": 23283
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.3,
+      "expansions": 105196,
+      "searches": 43,
+      "batches": 11,
+      "batched_nets": 14,
+      "parallel_expansions": 23407
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.154,
+      "expansions": 84913,
+      "searches": 40,
+      "batches": 10,
+      "batched_nets": 12,
+      "parallel_expansions": 22361
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.275,
+      "expansions": 98448,
+      "searches": 35,
+      "batches": 9,
+      "batched_nets": 10,
+      "parallel_expansions": 19692
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.101,
+      "expansions": 48276,
+      "searches": 31,
+      "batches": 7,
+      "batched_nets": 8,
+      "parallel_expansions": 6974
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.113,
+      "expansions": 89326,
+      "searches": 35,
+      "batches": 9,
+      "batched_nets": 10,
+      "parallel_expansions": 37994
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.165,
+      "expansions": 71596,
+      "searches": 24,
+      "batches": 10,
+      "batched_nets": 10
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.086,
+      "expansions": 35213,
+      "searches": 16,
+      "batches": 5,
+      "batched_nets": 6,
+      "parallel_expansions": 5884
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.156,
+      "expansions": 34075,
+      "searches": 7,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.076,
+      "expansions": 15120,
+      "searches": 7,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.079,
+      "expansions": 18114,
+      "searches": 7,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.006,
+      "expansions": 3748,
+      "searches": 4,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.075,
+      "expansions": 13981,
+      "searches": 5,
+      "batches": 1,
+      "batched_nets": 1
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.084,
+      "expansions": 19323,
+      "searches": 7,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 18",
+      "seconds": 0.01,
+      "expansions": 11242,
+      "searches": 6,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 19",
+      "seconds": 0.079,
+      "expansions": 22263,
+      "searches": 10,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 20",
+      "seconds": 0.007,
+      "expansions": 8978,
+      "searches": 5,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 21",
+      "seconds": 0.152,
+      "expansions": 36936,
+      "searches": 9,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.376,
+      "expansions": 64274,
+      "searches": 5
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.909,
+      "expansions": 424626,
+      "searches": 32
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.31,
+      "expansions": 79259,
+      "searches": 17
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.454,
+      "expansions": 205998,
+      "searches": 81
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.42,
+      "expansions": 92049,
+      "searches": 9
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.004
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.001
+     }
+    ],
+    "stages": {
+     "export": 0.36,
+     "route": 5.6,
+     "import": 0.09,
+     "drc": 0.92,
+     "baseline_drc": 0.63,
+     "score": 0.48
+    }
+   },
+   {
+    "board": "synthetic-StickHub-pours-pw16",
+    "routed": 83,
+    "connections": 128,
+    "measure": "kicad",
+    "seconds": 1.14,
+    "new_violations": 0,
+    "vias": 34,
+    "tracks": 228,
+    "track_mm": 263.0,
+    "expansions": 871112,
+    "router_seconds": 1.13,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.217
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.218,
+      "expansions": 177451,
+      "searches": 89,
+      "batches": 31,
+      "batched_nets": 43,
+      "parallel_expansions": 26196
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.112,
+      "expansions": 182423,
+      "searches": 63,
+      "batches": 23,
+      "batched_nets": 25,
+      "parallel_expansions": 20731
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.046,
+      "expansions": 70095,
+      "searches": 44,
+      "batches": 16,
+      "batched_nets": 16
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.057,
+      "expansions": 58469,
+      "searches": 35,
+      "batches": 11,
+      "batched_nets": 11
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.025,
+      "expansions": 31339,
+      "searches": 28,
+      "batches": 8,
+      "batched_nets": 8
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.048,
+      "expansions": 45275,
+      "searches": 29,
+      "batches": 8,
+      "batched_nets": 8
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.018,
+      "expansions": 26202,
+      "searches": 20,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.015,
+      "expansions": 14738,
+      "searches": 20,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.024,
+      "expansions": 44972,
+      "searches": 20,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.012,
+      "expansions": 20625,
+      "searches": 9,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.006,
+      "expansions": 5748,
+      "searches": 5,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.0
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.116,
+      "expansions": 25896,
+      "searches": 9
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.193,
+      "expansions": 159449,
+      "searches": 70
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.024,
+      "expansions": 8430,
+      "searches": 3
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.004
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.001
+     }
+    ],
+    "stages": {
+     "export": 0.38,
+     "route": 1.14,
+     "import": 0.09,
+     "drc": 0.98,
+     "baseline_drc": 0.61,
+     "score": 0.46
+    }
+   },
+   {
+    "board": "synthetic-StickHub-pw08",
+    "routed": 203,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 62.57,
+    "new_violations": 0,
+    "vias": 57,
+    "tracks": 453,
+    "track_mm": 418.2,
+    "expansions": 17241619,
+    "router_seconds": 62.57,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.137
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.658,
+      "expansions": 296211,
+      "searches": 222,
+      "batches": 34,
+      "batched_nets": 45,
+      "parallel_expansions": 25797
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.539,
+      "expansions": 370789,
+      "searches": 204,
+      "batches": 26,
+      "batched_nets": 32,
+      "parallel_expansions": 64459
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.575,
+      "expansions": 322635,
+      "searches": 197,
+      "batches": 24,
+      "batched_nets": 29,
+      "parallel_expansions": 43664
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.479,
+      "expansions": 317621,
+      "searches": 197,
+      "batches": 22,
+      "batched_nets": 26,
+      "parallel_expansions": 50951
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.581,
+      "expansions": 287730,
+      "searches": 187,
+      "batches": 20,
+      "batched_nets": 23,
+      "parallel_expansions": 28339
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.958,
+      "expansions": 325400,
+      "searches": 174,
+      "batches": 18,
+      "batched_nets": 18
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.496,
+      "expansions": 249726,
+      "searches": 166,
+      "batches": 18,
+      "batched_nets": 20,
+      "parallel_expansions": 23179
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.701,
+      "expansions": 255403,
+      "searches": 153,
+      "batches": 11,
+      "batched_nets": 13,
+      "parallel_expansions": 17398
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.791,
+      "expansions": 253773,
+      "searches": 155,
+      "batches": 12,
+      "batched_nets": 14,
+      "parallel_expansions": 28258
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.686,
+      "expansions": 251071,
+      "searches": 151,
+      "batches": 11,
+      "batched_nets": 12,
+      "parallel_expansions": 3601
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.992,
+      "expansions": 322473,
+      "searches": 153,
+      "batches": 13,
+      "batched_nets": 13
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 1.039,
+      "expansions": 309638,
+      "searches": 145,
+      "batches": 12,
+      "batched_nets": 12
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.57,
+      "expansions": 244530,
+      "searches": 164,
+      "batches": 15,
+      "batched_nets": 16,
+      "parallel_expansions": 1905
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.683,
+      "expansions": 271676,
+      "searches": 166,
+      "batches": 15,
+      "batched_nets": 17,
+      "parallel_expansions": 20220
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.817,
+      "expansions": 282562,
+      "searches": 144,
+      "batches": 13,
+      "batched_nets": 13
+     },
+     {
+      "phase": "endgame",
+      "seconds": 2.227,
+      "expansions": 488139,
+      "searches": 67
+     },
+     {
+      "phase": "second chance",
+      "seconds": 5.006,
+      "expansions": 1424570,
+      "searches": 255
+     },
+     {
+      "phase": "repair",
+      "seconds": 39.155,
+      "expansions": 9247434,
+      "searches": 1738
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 3.146,
+      "expansions": 1000676,
+      "searches": 220
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 2.319,
+      "expansions": 719562,
+      "searches": 71
+     },
+     {
+      "phase": "export",
+      "seconds": 0.001
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.007
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.002
+     }
+    ],
+    "stages": {
+     "export": 0.34,
+     "route": 62.57,
+     "import": 0.06,
+     "drc": 0.68,
+     "baseline_drc": 0.39,
+     "score": 0.12
+    }
+   },
+   {
+    "board": "synthetic-StickHub-pw16",
+    "routed": 200,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 180.34,
+    "stopped_early": true,
+    "new_violations": 0,
+    "vias": 44,
+    "tracks": 481,
+    "track_mm": 411.3,
+    "expansions": 43211270,
+    "router_seconds": 180.34,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.22
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.977,
+      "expansions": 299005,
+      "searches": 223,
+      "batches": 34,
+      "batched_nets": 45,
+      "parallel_expansions": 25797
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 1.065,
+      "expansions": 482964,
+      "searches": 204,
+      "batches": 26,
+      "batched_nets": 33,
+      "parallel_expansions": 105621
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 1.292,
+      "expansions": 439235,
+      "searches": 200,
+      "batches": 25,
+      "batched_nets": 31,
+      "parallel_expansions": 66156
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 1.501,
+      "expansions": 470380,
+      "searches": 197,
+      "batches": 24,
+      "batched_nets": 28,
+      "parallel_expansions": 63151
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 1.691,
+      "expansions": 558788,
+      "searches": 198,
+      "batches": 26,
+      "batched_nets": 31,
+      "parallel_expansions": 86623
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 1.699,
+      "expansions": 558572,
+      "searches": 200,
+      "batches": 26,
+      "batched_nets": 31,
+      "parallel_expansions": 83652
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 1.244,
+      "expansions": 541621,
+      "searches": 195,
+      "batches": 24,
+      "batched_nets": 29,
+      "parallel_expansions": 103402
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 1.119,
+      "expansions": 449605,
+      "searches": 185,
+      "batches": 21,
+      "batched_nets": 25,
+      "parallel_expansions": 80666
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 1.864,
+      "expansions": 585987,
+      "searches": 190,
+      "batches": 23,
+      "batched_nets": 28,
+      "parallel_expansions": 137394
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 1.565,
+      "expansions": 551069,
+      "searches": 180,
+      "batches": 21,
+      "batched_nets": 27,
+      "parallel_expansions": 135284
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 1.796,
+      "expansions": 577952,
+      "searches": 181,
+      "batches": 21,
+      "batched_nets": 27,
+      "parallel_expansions": 158408
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 1.644,
+      "expansions": 588140,
+      "searches": 182,
+      "batches": 21,
+      "batched_nets": 27,
+      "parallel_expansions": 139816
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 1.235,
+      "expansions": 495901,
+      "searches": 176,
+      "batches": 21,
+      "batched_nets": 27,
+      "parallel_expansions": 127318
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.943,
+      "expansions": 191487,
+      "searches": 78
+     },
+     {
+      "phase": "second chance",
+      "seconds": 3.377,
+      "expansions": 4031753,
+      "searches": 330
+     },
+     {
+      "phase": "repair",
+      "seconds": 157.083,
+      "expansions": 32388811,
+      "searches": 7218
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.001
+     },
+     {
+      "phase": "export",
+      "seconds": 0.001
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.016
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.002
+     }
+    ],
+    "stages": {
+     "export": 0.34,
+     "route": 180.34,
+     "import": 0.08,
+     "drc": 0.74,
+     "baseline_drc": 0.4,
+     "score": 0.15
+    }
+   },
+   {
+    "board": "synthetic-complex_hierarchy-base",
+    "routed": 112,
+    "connections": 112,
+    "measure": "kicad",
+    "seconds": 1.26,
+    "new_violations": 0,
+    "vias": 3,
+    "tracks": 259,
+    "track_mm": 1142.8,
+    "expansions": 1234017,
+    "router_seconds": 1.25,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.087
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.216,
+      "expansions": 262933,
+      "searches": 137,
+      "coarse_expansions": 8011,
+      "batches": 20,
+      "batched_nets": 50,
+      "parallel_expansions": 58695
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.258,
+      "expansions": 250024,
+      "searches": 120,
+      "coarse_expansions": 8014,
+      "batches": 18,
+      "batched_nets": 37,
+      "parallel_expansions": 41732
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.183,
+      "expansions": 199280,
+      "searches": 89,
+      "coarse_expansions": 8014,
+      "batches": 11,
+      "batched_nets": 17,
+      "parallel_expansions": 23071
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.15,
+      "expansions": 142603,
+      "searches": 66,
+      "coarse_expansions": 8014,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.043,
+      "expansions": 46072,
+      "searches": 20,
+      "coarse_expansions": 1416,
+      "batches": 4,
+      "batched_nets": 5,
+      "parallel_expansions": 6210
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.146,
+      "expansions": 147497,
+      "searches": 66,
+      "coarse_expansions": 8014,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.009,
+      "expansions": 21757,
+      "searches": 6,
+      "coarse_expansions": 68,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.024,
+      "expansions": 20745,
+      "searches": 11,
+      "coarse_expansions": 1348,
+      "batches": 1,
+      "batched_nets": 1
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.003,
+      "expansions": 6833,
+      "searches": 4,
+      "coarse_expansions": 68,
+      "batches": 1,
+      "batched_nets": 1
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.0
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.129,
+      "expansions": 136273,
+      "searches": 54,
+      "coarse_expansions": 6666
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.001
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.0
+     }
+    ],
+    "stages": {
+     "export": 0.33,
+     "route": 1.26,
+     "import": 0.04,
+     "drc": 0.7,
+     "baseline_drc": 0.4,
+     "score": 0.07
+    }
+   },
+   {
+    "board": "synthetic-complex_hierarchy-hv15",
+    "routed": 112,
+    "connections": 112,
+    "measure": "kicad",
+    "seconds": 2.16,
+    "new_violations": 0,
+    "vias": 3,
+    "tracks": 259,
+    "track_mm": 1144.8,
+    "expansions": 1245492,
+    "router_seconds": 2.15,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.137
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.395,
+      "expansions": 265268,
+      "searches": 137,
+      "coarse_expansions": 8043,
+      "batches": 20,
+      "batched_nets": 50,
+      "parallel_expansions": 58695
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.398,
+      "expansions": 251941,
+      "searches": 120,
+      "coarse_expansions": 8046,
+      "batches": 18,
+      "batched_nets": 37,
+      "parallel_expansions": 41732
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.331,
+      "expansions": 201191,
+      "searches": 89,
+      "coarse_expansions": 8046,
+      "batches": 11,
+      "batched_nets": 17,
+      "parallel_expansions": 23071
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.258,
+      "expansions": 144477,
+      "searches": 66,
+      "coarse_expansions": 8046,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.074,
+      "expansions": 46072,
+      "searches": 20,
+      "coarse_expansions": 1416,
+      "batches": 4,
+      "batched_nets": 5,
+      "parallel_expansions": 6210
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.251,
+      "expansions": 149294,
+      "searches": 66,
+      "coarse_expansions": 8046,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.01,
+      "expansions": 21757,
+      "searches": 6,
+      "coarse_expansions": 68,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.052,
+      "expansions": 20745,
+      "searches": 11,
+      "coarse_expansions": 1348,
+      "batches": 1,
+      "batched_nets": 1
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.003,
+      "expansions": 6833,
+      "searches": 4,
+      "coarse_expansions": 68,
+      "batches": 1,
+      "batched_nets": 1
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.0
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.237,
+      "expansions": 137914,
+      "searches": 54,
+      "coarse_expansions": 6698
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.001
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.001
+     }
+    ],
+    "stages": {
+     "export": 0.3,
+     "route": 2.16,
+     "import": 0.05,
+     "drc": 0.74,
+     "baseline_drc": 0.41,
+     "score": 0.1
+    }
+   },
+   {
+    "board": "synthetic-complex_hierarchy-hv30",
+    "routed": 112,
+    "connections": 112,
+    "measure": "kicad",
+    "seconds": 4.59,
+    "new_violations": 0,
+    "vias": 3,
+    "tracks": 263,
+    "track_mm": 1151.9,
+    "expansions": 1239780,
+    "router_seconds": 4.58,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.215
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.839,
+      "expansions": 262466,
+      "searches": 137,
+      "coarse_expansions": 8150,
+      "batches": 20,
+      "batched_nets": 50,
+      "parallel_expansions": 56812
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.733,
+      "expansions": 250540,
+      "searches": 119,
+      "coarse_expansions": 8153,
+      "batches": 18,
+      "batched_nets": 36,
+      "parallel_expansions": 40821
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.763,
+      "expansions": 200790,
+      "searches": 89,
+      "coarse_expansions": 8153,
+      "batches": 11,
+      "batched_nets": 17,
+      "parallel_expansions": 23071
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.606,
+      "expansions": 144075,
+      "searches": 66,
+      "coarse_expansions": 8153,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.181,
+      "expansions": 46072,
+      "searches": 20,
+      "coarse_expansions": 1416,
+      "batches": 4,
+      "batched_nets": 5,
+      "parallel_expansions": 6210
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.553,
+      "expansions": 148899,
+      "searches": 66,
+      "coarse_expansions": 8153,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.013,
+      "expansions": 21757,
+      "searches": 6,
+      "coarse_expansions": 68,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.11,
+      "expansions": 20745,
+      "searches": 11,
+      "coarse_expansions": 1348,
+      "batches": 1,
+      "batched_nets": 1
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.004,
+      "expansions": 6833,
+      "searches": 4,
+      "coarse_expansions": 68,
+      "batches": 1,
+      "batched_nets": 1
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.0
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.557,
+      "expansions": 137603,
+      "searches": 54,
+      "coarse_expansions": 6805
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.002
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.001
+     }
+    ],
+    "stages": {
+     "export": 0.32,
+     "route": 4.59,
+     "import": 0.05,
+     "drc": 0.74,
+     "baseline_drc": 0.51,
+     "score": 0.08
+    }
+   },
+   {
+    "board": "synthetic-complex_hierarchy-pw08",
+    "routed": 112,
+    "connections": 112,
+    "measure": "kicad",
+    "seconds": 2.15,
+    "new_violations": 0,
+    "vias": 4,
+    "tracks": 268,
+    "track_mm": 1131.3,
+    "expansions": 1771370,
+    "router_seconds": 2.14,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.083
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.217,
+      "expansions": 261046,
+      "searches": 137,
+      "coarse_expansions": 8011,
+      "batches": 20,
+      "batched_nets": 50,
+      "parallel_expansions": 58695
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.24,
+      "expansions": 247740,
+      "searches": 122,
+      "coarse_expansions": 8014,
+      "batches": 18,
+      "batched_nets": 38,
+      "parallel_expansions": 42455
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.213,
+      "expansions": 191678,
+      "searches": 89,
+      "coarse_expansions": 8014,
+      "batches": 11,
+      "batched_nets": 17,
+      "parallel_expansions": 22950
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.229,
+      "expansions": 142228,
+      "searches": 67,
+      "coarse_expansions": 8014,
+      "batches": 6,
+      "batched_nets": 7,
+      "parallel_expansions": 5202
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.067,
+      "expansions": 38030,
+      "searches": 18,
+      "coarse_expansions": 1422,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.153,
+      "expansions": 120649,
+      "searches": 60,
+      "coarse_expansions": 7422,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.037,
+      "expansions": 36944,
+      "searches": 18,
+      "coarse_expansions": 1416,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.035,
+      "expansions": 36443,
+      "searches": 18,
+      "coarse_expansions": 1340,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.13,
+      "expansions": 99266,
+      "searches": 49,
+      "coarse_expansions": 6074,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.038,
+      "expansions": 31461,
+      "searches": 14,
+      "coarse_expansions": 1272,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.046,
+      "expansions": 35723,
+      "searches": 18,
+      "coarse_expansions": 1340,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.163,
+      "expansions": 102923,
+      "searches": 49,
+      "coarse_expansions": 6103,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.108,
+      "expansions": 92594,
+      "searches": 45,
+      "coarse_expansions": 6035,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.004,
+      "expansions": 9567,
+      "searches": 3,
+      "batches": 1,
+      "batched_nets": 1
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.104,
+      "expansions": 92768,
+      "searches": 45,
+      "coarse_expansions": 6006,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.031,
+      "expansions": 29822,
+      "searches": 14,
+      "coarse_expansions": 1272,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.107,
+      "expansions": 94626,
+      "searches": 45,
+      "coarse_expansions": 6006,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.0
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.139,
+      "expansions": 107862,
+      "searches": 52,
+      "coarse_expansions": 6666
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.001
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.0
+     }
+    ],
+    "stages": {
+     "export": 0.31,
+     "route": 2.15,
+     "import": 0.04,
+     "drc": 0.69,
+     "baseline_drc": 0.39,
+     "score": 0.07
+    }
+   },
+   {
+    "board": "synthetic-complex_hierarchy-pw16",
+    "routed": 112,
+    "connections": 112,
+    "measure": "kicad",
+    "seconds": 3.56,
+    "new_violations": 0,
+    "vias": 5,
+    "tracks": 286,
+    "track_mm": 1151.8,
+    "expansions": 1304806,
+    "router_seconds": 3.55,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.103
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.725,
+      "expansions": 300038,
+      "searches": 141,
+      "coarse_expansions": 8170,
+      "batches": 20,
+      "batched_nets": 50,
+      "parallel_expansions": 58695
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.67,
+      "expansions": 274403,
+      "searches": 126,
+      "coarse_expansions": 8173,
+      "batches": 18,
+      "batched_nets": 38,
+      "parallel_expansions": 42790
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.628,
+      "expansions": 236757,
+      "searches": 94,
+      "coarse_expansions": 8173,
+      "batches": 11,
+      "batched_nets": 17,
+      "parallel_expansions": 24205
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.605,
+      "expansions": 198770,
+      "searches": 76,
+      "coarse_expansions": 8216,
+      "batches": 7,
+      "batched_nets": 8,
+      "parallel_expansions": 11288
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.103,
+      "expansions": 57085,
+      "searches": 12,
+      "coarse_expansions": 660,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.22,
+      "expansions": 89006,
+      "searches": 23,
+      "coarse_expansions": 2051,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.0
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.495,
+      "expansions": 148747,
+      "searches": 62,
+      "coarse_expansions": 8148
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.002
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.001
+     }
+    ],
+    "stages": {
+     "export": 0.36,
+     "route": 3.56,
+     "import": 0.05,
+     "drc": 0.67,
+     "baseline_drc": 0.43,
+     "score": 0.07
+    }
+   },
+   {
+    "board": "synthetic-interf_u-base",
+    "routed": 194,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 25.3,
+    "new_violations": 0,
+    "vias": 67,
+    "tracks": 894,
+    "track_mm": 4399.2,
+    "expansions": 64367582,
+    "router_seconds": 25.28,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.095
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.323,
+      "expansions": 926437,
+      "searches": 260,
+      "coarse_expansions": 24893,
+      "batches": 69,
+      "batched_nets": 110,
+      "parallel_expansions": 96861
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.483,
+      "expansions": 1060297,
+      "searches": 244,
+      "coarse_expansions": 25850,
+      "batches": 64,
+      "batched_nets": 94,
+      "parallel_expansions": 95322
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.515,
+      "expansions": 1147924,
+      "searches": 208,
+      "coarse_expansions": 25707,
+      "batches": 52,
+      "batched_nets": 63,
+      "parallel_expansions": 117340
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.471,
+      "expansions": 1088835,
+      "searches": 201,
+      "coarse_expansions": 24868,
+      "batches": 48,
+      "batched_nets": 57,
+      "parallel_expansions": 169506
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.567,
+      "expansions": 1119830,
+      "searches": 196,
+      "coarse_expansions": 25568,
+      "batches": 43,
+      "batched_nets": 52,
+      "parallel_expansions": 225247
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.531,
+      "expansions": 1219029,
+      "searches": 194,
+      "coarse_expansions": 25002,
+      "batches": 43,
+      "batched_nets": 50,
+      "parallel_expansions": 263006
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.453,
+      "expansions": 1087381,
+      "searches": 186,
+      "coarse_expansions": 25320,
+      "batches": 40,
+      "batched_nets": 46,
+      "parallel_expansions": 155243
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.523,
+      "expansions": 965401,
+      "searches": 183,
+      "coarse_expansions": 23015,
+      "batches": 38,
+      "batched_nets": 43,
+      "parallel_expansions": 176368
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.475,
+      "expansions": 977088,
+      "searches": 182,
+      "coarse_expansions": 25400,
+      "batches": 35,
+      "batched_nets": 41,
+      "parallel_expansions": 182000
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.651,
+      "expansions": 1170147,
+      "searches": 179,
+      "coarse_expansions": 23834,
+      "batches": 35,
+      "batched_nets": 41,
+      "parallel_expansions": 262564
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.545,
+      "expansions": 964929,
+      "searches": 177,
+      "coarse_expansions": 24361,
+      "batches": 36,
+      "batched_nets": 41,
+      "parallel_expansions": 120312
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.535,
+      "expansions": 957793,
+      "searches": 172,
+      "coarse_expansions": 26358,
+      "batches": 33,
+      "batched_nets": 37,
+      "parallel_expansions": 103600
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.414,
+      "expansions": 1004420,
+      "searches": 176,
+      "coarse_expansions": 28037,
+      "batches": 33,
+      "batched_nets": 39,
+      "parallel_expansions": 182580
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.481,
+      "expansions": 1207035,
+      "searches": 185,
+      "coarse_expansions": 29548,
+      "batches": 39,
+      "batched_nets": 46,
+      "parallel_expansions": 235603
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.508,
+      "expansions": 1315297,
+      "searches": 180,
+      "coarse_expansions": 25994,
+      "batches": 35,
+      "batched_nets": 42,
+      "parallel_expansions": 283809
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.518,
+      "expansions": 1266643,
+      "searches": 184,
+      "coarse_expansions": 29063,
+      "batches": 37,
+      "batched_nets": 44,
+      "parallel_expansions": 318748
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.624,
+      "expansions": 1168259,
+      "searches": 177,
+      "coarse_expansions": 25780,
+      "batches": 37,
+      "batched_nets": 42,
+      "parallel_expansions": 172310
+     },
+     {
+      "phase": "endgame",
+      "seconds": 1.521,
+      "expansions": 4861712,
+      "searches": 86,
+      "coarse_expansions": 15157
+     },
+     {
+      "phase": "second chance",
+      "seconds": 4.804,
+      "expansions": 12482440,
+      "searches": 118,
+      "coarse_expansions": 27547
+     },
+     {
+      "phase": "repair",
+      "seconds": 6.706,
+      "expansions": 20344839,
+      "searches": 454,
+      "coarse_expansions": 139993
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 1.621,
+      "expansions": 2974741,
+      "searches": 195,
+      "coarse_expansions": 24858
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 1.912,
+      "expansions": 5057105,
+      "searches": 28,
+      "coarse_expansions": 11743
+     },
+     {
+      "phase": "export",
+      "seconds": 0.001
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.006
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.001
+     }
+    ],
+    "stages": {
+     "export": 0.29,
+     "route": 25.3,
+     "import": 0.06,
+     "drc": 0.69,
+     "baseline_drc": 0.42,
+     "score": 0.1
+    }
+   },
+   {
+    "board": "synthetic-interf_u-hv15",
+    "routed": 191,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 31.44,
+    "new_violations": 0,
+    "vias": 66,
+    "tracks": 941,
+    "track_mm": 4414.9,
+    "expansions": 48098821,
+    "router_seconds": 31.43,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.163
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.407,
+      "expansions": 927503,
+      "searches": 260,
+      "coarse_expansions": 24801,
+      "batches": 69,
+      "batched_nets": 110,
+      "parallel_expansions": 99541
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.587,
+      "expansions": 1046442,
+      "searches": 244,
+      "coarse_expansions": 25589,
+      "batches": 64,
+      "batched_nets": 94,
+      "parallel_expansions": 95903
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.818,
+      "expansions": 1134547,
+      "searches": 208,
+      "coarse_expansions": 24648,
+      "batches": 52,
+      "batched_nets": 63,
+      "parallel_expansions": 134028
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.796,
+      "expansions": 1060265,
+      "searches": 196,
+      "coarse_expansions": 26169,
+      "batches": 46,
+      "batched_nets": 54,
+      "parallel_expansions": 170685
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.793,
+      "expansions": 1082378,
+      "searches": 193,
+      "coarse_expansions": 25089,
+      "batches": 42,
+      "batched_nets": 50,
+      "parallel_expansions": 218669
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.871,
+      "expansions": 1209985,
+      "searches": 187,
+      "coarse_expansions": 26156,
+      "batches": 41,
+      "batched_nets": 46,
+      "parallel_expansions": 236908
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.817,
+      "expansions": 1295341,
+      "searches": 190,
+      "coarse_expansions": 26742,
+      "batches": 42,
+      "batched_nets": 49,
+      "parallel_expansions": 356242
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.772,
+      "expansions": 1187972,
+      "searches": 187,
+      "coarse_expansions": 24946,
+      "batches": 41,
+      "batched_nets": 47,
+      "parallel_expansions": 220063
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.791,
+      "expansions": 1271946,
+      "searches": 178,
+      "coarse_expansions": 25568,
+      "batches": 36,
+      "batched_nets": 41,
+      "parallel_expansions": 273628
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.844,
+      "expansions": 1386414,
+      "searches": 183,
+      "coarse_expansions": 27898,
+      "batches": 39,
+      "batched_nets": 44,
+      "parallel_expansions": 309656
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.694,
+      "expansions": 1163620,
+      "searches": 178,
+      "coarse_expansions": 24758,
+      "batches": 36,
+      "batched_nets": 42,
+      "parallel_expansions": 235890
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.704,
+      "expansions": 1121969,
+      "searches": 174,
+      "coarse_expansions": 20662,
+      "batches": 34,
+      "batched_nets": 39,
+      "parallel_expansions": 139204
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.603,
+      "expansions": 1277523,
+      "searches": 183,
+      "coarse_expansions": 22697,
+      "batches": 36,
+      "batched_nets": 44,
+      "parallel_expansions": 344760
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.568,
+      "expansions": 1248094,
+      "searches": 188,
+      "coarse_expansions": 23624,
+      "batches": 37,
+      "batched_nets": 45,
+      "parallel_expansions": 430938
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.575,
+      "expansions": 1199205,
+      "searches": 184,
+      "coarse_expansions": 23537,
+      "batches": 37,
+      "batched_nets": 45,
+      "parallel_expansions": 315189
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.798,
+      "expansions": 1250124,
+      "searches": 186,
+      "coarse_expansions": 26163,
+      "batches": 37,
+      "batched_nets": 45,
+      "parallel_expansions": 373168
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.69,
+      "expansions": 1058666,
+      "searches": 178,
+      "coarse_expansions": 26785,
+      "batches": 34,
+      "batched_nets": 40,
+      "parallel_expansions": 336194
+     },
+     {
+      "phase": "endgame",
+      "seconds": 2.13,
+      "expansions": 3042526,
+      "searches": 87,
+      "coarse_expansions": 7510
+     },
+     {
+      "phase": "second chance",
+      "seconds": 8.454,
+      "expansions": 8172850,
+      "searches": 188,
+      "coarse_expansions": 19210
+     },
+     {
+      "phase": "repair",
+      "seconds": 6.131,
+      "expansions": 12616711,
+      "searches": 1080,
+      "coarse_expansions": 132711
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 1.704,
+      "expansions": 2521755,
+      "searches": 197,
+      "coarse_expansions": 22158
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.705,
+      "expansions": 1822985,
+      "searches": 42,
+      "coarse_expansions": 6217
+     },
+     {
+      "phase": "export",
+      "seconds": 0.001
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.009
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.002
+     }
+    ],
+    "stages": {
+     "export": 0.31,
+     "route": 31.44,
+     "import": 0.06,
+     "drc": 0.73,
+     "baseline_drc": 0.47,
+     "score": 0.14
+    }
+   },
+   {
+    "board": "synthetic-interf_u-hv30",
+    "routed": 191,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 32.87,
+    "new_violations": 0,
+    "vias": 76,
+    "tracks": 1004,
+    "track_mm": 4910.9,
+    "expansions": 59654037,
+    "router_seconds": 32.86,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.236
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.725,
+      "expansions": 902870,
+      "searches": 254,
+      "coarse_expansions": 24692,
+      "batches": 67,
+      "batched_nets": 110,
+      "parallel_expansions": 104530
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.779,
+      "expansions": 1000374,
+      "searches": 236,
+      "coarse_expansions": 25243,
+      "batches": 61,
+      "batched_nets": 92,
+      "parallel_expansions": 115091
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.743,
+      "expansions": 1109572,
+      "searches": 205,
+      "coarse_expansions": 24285,
+      "batches": 49,
+      "batched_nets": 63,
+      "parallel_expansions": 143756
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.7,
+      "expansions": 1077509,
+      "searches": 191,
+      "coarse_expansions": 24615,
+      "batches": 44,
+      "batched_nets": 53,
+      "parallel_expansions": 251820
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.891,
+      "expansions": 1227879,
+      "searches": 197,
+      "coarse_expansions": 24677,
+      "batches": 46,
+      "batched_nets": 57,
+      "parallel_expansions": 279135
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.746,
+      "expansions": 1249159,
+      "searches": 186,
+      "coarse_expansions": 24759,
+      "batches": 43,
+      "batched_nets": 50,
+      "parallel_expansions": 291609
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.901,
+      "expansions": 1304621,
+      "searches": 180,
+      "coarse_expansions": 24393,
+      "batches": 39,
+      "batched_nets": 45,
+      "parallel_expansions": 248157
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.984,
+      "expansions": 1573947,
+      "searches": 178,
+      "coarse_expansions": 26866,
+      "batches": 39,
+      "batched_nets": 44,
+      "parallel_expansions": 264140
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.828,
+      "expansions": 1428351,
+      "searches": 174,
+      "coarse_expansions": 24289,
+      "batches": 39,
+      "batched_nets": 45,
+      "parallel_expansions": 333431
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 1.233,
+      "expansions": 1833354,
+      "searches": 173,
+      "coarse_expansions": 27135,
+      "batches": 40,
+      "batched_nets": 44,
+      "parallel_expansions": 118469
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 1.152,
+      "expansions": 1606564,
+      "searches": 176,
+      "coarse_expansions": 25540,
+      "batches": 41,
+      "batched_nets": 45,
+      "parallel_expansions": 192405
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.714,
+      "expansions": 1423747,
+      "searches": 173,
+      "coarse_expansions": 24712,
+      "batches": 37,
+      "batched_nets": 42,
+      "parallel_expansions": 276536
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.973,
+      "expansions": 1632986,
+      "searches": 170,
+      "coarse_expansions": 25444,
+      "batches": 38,
+      "batched_nets": 41,
+      "parallel_expansions": 63794
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.758,
+      "expansions": 1305188,
+      "searches": 178,
+      "coarse_expansions": 24344,
+      "batches": 38,
+      "batched_nets": 43,
+      "parallel_expansions": 105579
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.72,
+      "expansions": 1396431,
+      "searches": 173,
+      "coarse_expansions": 24294,
+      "batches": 37,
+      "batched_nets": 43,
+      "parallel_expansions": 311860
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.835,
+      "expansions": 1452958,
+      "searches": 169,
+      "coarse_expansions": 25469,
+      "batches": 35,
+      "batched_nets": 39,
+      "parallel_expansions": 347111
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.683,
+      "expansions": 1209074,
+      "searches": 166,
+      "coarse_expansions": 22700,
+      "batches": 34,
+      "batched_nets": 39,
+      "parallel_expansions": 279696
+     },
+     {
+      "phase": "negotiate 18",
+      "seconds": 0.788,
+      "expansions": 1318628,
+      "searches": 169,
+      "coarse_expansions": 24318,
+      "batches": 37,
+      "batched_nets": 41,
+      "parallel_expansions": 206227
+     },
+     {
+      "phase": "negotiate 19",
+      "seconds": 0.74,
+      "expansions": 1256148,
+      "searches": 168,
+      "coarse_expansions": 23437,
+      "batches": 37,
+      "batched_nets": 39,
+      "parallel_expansions": 18418
+     },
+     {
+      "phase": "negotiate 20",
+      "seconds": 0.75,
+      "expansions": 1367112,
+      "searches": 164,
+      "coarse_expansions": 24295,
+      "batches": 33,
+      "batched_nets": 38,
+      "parallel_expansions": 433114
+     },
+     {
+      "phase": "negotiate 21",
+      "seconds": 0.66,
+      "expansions": 1010249,
+      "searches": 162,
+      "coarse_expansions": 22390,
+      "batches": 32,
+      "batched_nets": 36,
+      "parallel_expansions": 167011
+     },
+     {
+      "phase": "negotiate 22",
+      "seconds": 0.646,
+      "expansions": 1016729,
+      "searches": 164,
+      "coarse_expansions": 23783,
+      "batches": 33,
+      "batched_nets": 38,
+      "parallel_expansions": 304013
+     },
+     {
+      "phase": "negotiate 23",
+      "seconds": 0.597,
+      "expansions": 963817,
+      "searches": 162,
+      "coarse_expansions": 22537,
+      "batches": 31,
+      "batched_nets": 36,
+      "parallel_expansions": 154604
+     },
+     {
+      "phase": "negotiate 24",
+      "seconds": 0.64,
+      "expansions": 1017355,
+      "searches": 168,
+      "coarse_expansions": 24844,
+      "batches": 34,
+      "batched_nets": 38,
+      "parallel_expansions": 93377
+     },
+     {
+      "phase": "negotiate 25",
+      "seconds": 0.694,
+      "expansions": 940392,
+      "searches": 164,
+      "coarse_expansions": 20366,
+      "batches": 34,
+      "batched_nets": 36,
+      "parallel_expansions": 32876
+     },
+     {
+      "phase": "negotiate 26",
+      "seconds": 0.587,
+      "expansions": 821139,
+      "searches": 167,
+      "coarse_expansions": 22133,
+      "batches": 32,
+      "batched_nets": 37,
+      "parallel_expansions": 116421
+     },
+     {
+      "phase": "negotiate 27",
+      "seconds": 0.761,
+      "expansions": 1321039,
+      "searches": 162,
+      "coarse_expansions": 23483,
+      "batches": 31,
+      "batched_nets": 34,
+      "parallel_expansions": 161319
+     },
+     {
+      "phase": "negotiate 28",
+      "seconds": 0.679,
+      "expansions": 1101381,
+      "searches": 167,
+      "coarse_expansions": 22165,
+      "batches": 35,
+      "batched_nets": 38,
+      "parallel_expansions": 83758
+     },
+     {
+      "phase": "negotiate 29",
+      "seconds": 0.719,
+      "expansions": 1514571,
+      "searches": 162,
+      "coarse_expansions": 23503,
+      "batches": 32,
+      "batched_nets": 34,
+      "parallel_expansions": 60884
+     },
+     {
+      "phase": "negotiate 30",
+      "seconds": 0.547,
+      "expansions": 1005349,
+      "searches": 170,
+      "coarse_expansions": 23472,
+      "batches": 35,
+      "batched_nets": 38,
+      "parallel_expansions": 71944
+     },
+     {
+      "phase": "negotiate 31",
+      "seconds": 0.497,
+      "expansions": 922806,
+      "searches": 160,
+      "coarse_expansions": 21772,
+      "batches": 32,
+      "batched_nets": 34,
+      "parallel_expansions": 153461
+     },
+     {
+      "phase": "negotiate 32",
+      "seconds": 0.53,
+      "expansions": 909206,
+      "searches": 165,
+      "coarse_expansions": 23256,
+      "batches": 32,
+      "batched_nets": 36,
+      "parallel_expansions": 97805
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.887,
+      "expansions": 3047727,
+      "searches": 74,
+      "coarse_expansions": 5910
+     },
+     {
+      "phase": "second chance",
+      "seconds": 2.697,
+      "expansions": 6412857,
+      "searches": 143,
+      "coarse_expansions": 23344
+     },
+     {
+      "phase": "repair",
+      "seconds": 1.832,
+      "expansions": 4524656,
+      "searches": 375,
+      "coarse_expansions": 61382
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 1.741,
+      "expansions": 2902725,
+      "searches": 208,
+      "coarse_expansions": 21137
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 1.244,
+      "expansions": 3545567,
+      "searches": 35,
+      "coarse_expansions": 7830
+     },
+     {
+      "phase": "export",
+      "seconds": 0.001
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.015
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.003
+     }
+    ],
+    "stages": {
+     "export": 0.32,
+     "route": 32.87,
+     "import": 0.06,
+     "drc": 0.72,
+     "baseline_drc": 0.4,
+     "score": 0.14
+    }
+   },
+   {
+    "board": "synthetic-interf_u-pw08",
+    "routed": 179,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 69.34,
+    "new_violations": 0,
+    "vias": 75,
+    "tracks": 950,
+    "track_mm": 4790.0,
+    "expansions": 88211159,
+    "router_seconds": 69.33,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.109
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 25.487,
+      "expansions": 18165051,
+      "searches": 300,
+      "coarse_expansions": 69234,
+      "batches": 69,
+      "batched_nets": 110,
+      "parallel_expansions": 96861
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.647,
+      "expansions": 1136393,
+      "searches": 220,
+      "coarse_expansions": 36190,
+      "batches": 66,
+      "batched_nets": 98,
+      "parallel_expansions": 98789
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.707,
+      "expansions": 1207910,
+      "searches": 179,
+      "coarse_expansions": 35182,
+      "batches": 50,
+      "batched_nets": 62,
+      "parallel_expansions": 129846
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.58,
+      "expansions": 1155544,
+      "searches": 171,
+      "coarse_expansions": 36010,
+      "batches": 45,
+      "batched_nets": 55,
+      "parallel_expansions": 197694
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.695,
+      "expansions": 1129601,
+      "searches": 171,
+      "coarse_expansions": 34836,
+      "batches": 47,
+      "batched_nets": 56,
+      "parallel_expansions": 132966
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.715,
+      "expansions": 1214767,
+      "searches": 155,
+      "coarse_expansions": 37282,
+      "batches": 37,
+      "batched_nets": 45,
+      "parallel_expansions": 219409
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.636,
+      "expansions": 1110562,
+      "searches": 155,
+      "coarse_expansions": 37036,
+      "batches": 36,
+      "batched_nets": 44,
+      "parallel_expansions": 222341
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.673,
+      "expansions": 1157500,
+      "searches": 152,
+      "coarse_expansions": 35448,
+      "batches": 35,
+      "batched_nets": 42,
+      "parallel_expansions": 356746
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.673,
+      "expansions": 1247640,
+      "searches": 147,
+      "coarse_expansions": 36540,
+      "batches": 34,
+      "batched_nets": 40,
+      "parallel_expansions": 192349
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.686,
+      "expansions": 1214404,
+      "searches": 147,
+      "coarse_expansions": 37994,
+      "batches": 33,
+      "batched_nets": 40,
+      "parallel_expansions": 302612
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.539,
+      "expansions": 1223236,
+      "searches": 159,
+      "coarse_expansions": 37581,
+      "batches": 37,
+      "batched_nets": 45,
+      "parallel_expansions": 151047
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.646,
+      "expansions": 1055738,
+      "searches": 150,
+      "coarse_expansions": 38874,
+      "batches": 34,
+      "batched_nets": 41,
+      "parallel_expansions": 261648
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.61,
+      "expansions": 1204660,
+      "searches": 145,
+      "coarse_expansions": 34445,
+      "batches": 31,
+      "batched_nets": 39,
+      "parallel_expansions": 300621
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.894,
+      "expansions": 1180737,
+      "searches": 158,
+      "coarse_expansions": 37537,
+      "batches": 35,
+      "batched_nets": 44,
+      "parallel_expansions": 270258
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.592,
+      "expansions": 1164735,
+      "searches": 155,
+      "coarse_expansions": 35987,
+      "batches": 34,
+      "batched_nets": 43,
+      "parallel_expansions": 304166
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.624,
+      "expansions": 1055308,
+      "searches": 147,
+      "coarse_expansions": 37111,
+      "batches": 32,
+      "batched_nets": 38,
+      "parallel_expansions": 216495
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.608,
+      "expansions": 1304863,
+      "searches": 160,
+      "coarse_expansions": 35549,
+      "batches": 36,
+      "batched_nets": 45,
+      "parallel_expansions": 393248
+     },
+     {
+      "phase": "negotiate 18",
+      "seconds": 0.481,
+      "expansions": 1067272,
+      "searches": 158,
+      "coarse_expansions": 35083,
+      "batches": 36,
+      "batched_nets": 44,
+      "parallel_expansions": 350447
+     },
+     {
+      "phase": "negotiate 19",
+      "seconds": 0.46,
+      "expansions": 1033636,
+      "searches": 152,
+      "coarse_expansions": 33988,
+      "batches": 34,
+      "batched_nets": 42,
+      "parallel_expansions": 287956
+     },
+     {
+      "phase": "negotiate 20",
+      "seconds": 0.513,
+      "expansions": 998225,
+      "searches": 144,
+      "coarse_expansions": 31828,
+      "batches": 31,
+      "batched_nets": 37,
+      "parallel_expansions": 259510
+     },
+     {
+      "phase": "negotiate 21",
+      "seconds": 0.421,
+      "expansions": 884517,
+      "searches": 142,
+      "coarse_expansions": 31306,
+      "batches": 31,
+      "batched_nets": 36,
+      "parallel_expansions": 107310
+     },
+     {
+      "phase": "negotiate 22",
+      "seconds": 0.565,
+      "expansions": 908294,
+      "searches": 153,
+      "coarse_expansions": 32188,
+      "batches": 35,
+      "batched_nets": 42,
+      "parallel_expansions": 164896
+     },
+     {
+      "phase": "negotiate 23",
+      "seconds": 0.463,
+      "expansions": 935495,
+      "searches": 152,
+      "coarse_expansions": 31250,
+      "batches": 37,
+      "batched_nets": 44,
+      "parallel_expansions": 192236
+     },
+     {
+      "phase": "negotiate 24",
+      "seconds": 0.552,
+      "expansions": 1023925,
+      "searches": 152,
+      "coarse_expansions": 32648,
+      "batches": 35,
+      "batched_nets": 42,
+      "parallel_expansions": 165107
+     },
+     {
+      "phase": "negotiate 25",
+      "seconds": 0.509,
+      "expansions": 995341,
+      "searches": 150,
+      "coarse_expansions": 33572,
+      "batches": 34,
+      "batched_nets": 40,
+      "parallel_expansions": 125936
+     },
+     {
+      "phase": "negotiate 26",
+      "seconds": 0.41,
+      "expansions": 865290,
+      "searches": 152,
+      "coarse_expansions": 31103,
+      "batches": 35,
+      "batched_nets": 41,
+      "parallel_expansions": 121589
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.71,
+      "expansions": 2198139,
+      "searches": 91,
+      "coarse_expansions": 7541
+     },
+     {
+      "phase": "second chance",
+      "seconds": 3.858,
+      "expansions": 6792407,
+      "searches": 288,
+      "coarse_expansions": 44315
+     },
+     {
+      "phase": "repair",
+      "seconds": 20.499,
+      "expansions": 27581506,
+      "searches": 2384,
+      "coarse_expansions": 451060
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 2.582,
+      "expansions": 3376521,
+      "searches": 187,
+      "coarse_expansions": 16550
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 1.176,
+      "expansions": 2621942,
+      "searches": 94,
+      "coarse_expansions": 28508
+     },
+     {
+      "phase": "export",
+      "seconds": 0.002
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.009
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.002
+     }
+    ],
+    "stages": {
+     "export": 0.33,
+     "route": 69.34,
+     "import": 0.06,
+     "drc": 0.76,
+     "baseline_drc": 0.37,
+     "score": 0.11
+    }
+   },
+   {
+    "board": "synthetic-interf_u-pw16",
+    "routed": 171,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 152.72,
+    "new_violations": 0,
+    "vias": 66,
+    "tracks": 850,
+    "track_mm": 3838.0,
+    "expansions": 82251812,
+    "router_seconds": 152.71,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.1
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 61.967,
+      "expansions": 16698424,
+      "searches": 300,
+      "coarse_expansions": 69072,
+      "batches": 69,
+      "batched_nets": 110,
+      "parallel_expansions": 96861
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.944,
+      "expansions": 1121664,
+      "searches": 220,
+      "coarse_expansions": 36490,
+      "batches": 66,
+      "batched_nets": 98,
+      "parallel_expansions": 98242
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.895,
+      "expansions": 1204669,
+      "searches": 184,
+      "coarse_expansions": 36078,
+      "batches": 54,
+      "batched_nets": 67,
+      "parallel_expansions": 161340
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 1.015,
+      "expansions": 1190524,
+      "searches": 171,
+      "coarse_expansions": 35003,
+      "batches": 45,
+      "batched_nets": 55,
+      "parallel_expansions": 178757
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.966,
+      "expansions": 1233162,
+      "searches": 169,
+      "coarse_expansions": 35625,
+      "batches": 44,
+      "batched_nets": 54,
+      "parallel_expansions": 153666
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.844,
+      "expansions": 1083699,
+      "searches": 160,
+      "coarse_expansions": 35440,
+      "batches": 42,
+      "batched_nets": 48,
+      "parallel_expansions": 61778
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.896,
+      "expansions": 1123036,
+      "searches": 158,
+      "coarse_expansions": 35309,
+      "batches": 40,
+      "batched_nets": 47,
+      "parallel_expansions": 91054
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.976,
+      "expansions": 1327162,
+      "searches": 160,
+      "coarse_expansions": 38035,
+      "batches": 42,
+      "batched_nets": 48,
+      "parallel_expansions": 88862
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.955,
+      "expansions": 1289985,
+      "searches": 152,
+      "coarse_expansions": 36137,
+      "batches": 36,
+      "batched_nets": 42,
+      "parallel_expansions": 98405
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.819,
+      "expansions": 1079009,
+      "searches": 155,
+      "coarse_expansions": 36645,
+      "batches": 35,
+      "batched_nets": 44,
+      "parallel_expansions": 145681
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.8,
+      "expansions": 1144558,
+      "searches": 150,
+      "coarse_expansions": 36673,
+      "batches": 35,
+      "batched_nets": 41,
+      "parallel_expansions": 51358
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 1.091,
+      "expansions": 1282631,
+      "searches": 150,
+      "coarse_expansions": 35424,
+      "batches": 37,
+      "batched_nets": 43,
+      "parallel_expansions": 44351
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.971,
+      "expansions": 1317785,
+      "searches": 149,
+      "coarse_expansions": 33744,
+      "batches": 36,
+      "batched_nets": 42,
+      "parallel_expansions": 331631
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.855,
+      "expansions": 1600139,
+      "searches": 151,
+      "coarse_expansions": 38755,
+      "batches": 36,
+      "batched_nets": 43,
+      "parallel_expansions": 375865
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.685,
+      "expansions": 1191041,
+      "searches": 157,
+      "coarse_expansions": 34870,
+      "batches": 38,
+      "batched_nets": 45,
+      "parallel_expansions": 261044
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.802,
+      "expansions": 1059634,
+      "searches": 149,
+      "coarse_expansions": 36023,
+      "batches": 34,
+      "batched_nets": 41,
+      "parallel_expansions": 202625
+     },
+     {
+      "phase": "endgame",
+      "seconds": 2.479,
+      "expansions": 2081553,
+      "searches": 111,
+      "coarse_expansions": 10617
+     },
+     {
+      "phase": "second chance",
+      "seconds": 10.008,
+      "expansions": 9648829,
+      "searches": 340,
+      "coarse_expansions": 54465
+     },
+     {
+      "phase": "repair",
+      "seconds": 62.362,
+      "expansions": 32687166,
+      "searches": 3265,
+      "coarse_expansions": 576305
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 2.262,
+      "expansions": 2887142,
+      "searches": 119,
+      "coarse_expansions": 12457
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.002
+     },
+     {
+      "phase": "export",
+      "seconds": 0.002
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.009
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.002
+     }
+    ],
+    "stages": {
+     "export": 0.27,
+     "route": 152.72,
+     "import": 0.06,
+     "drc": 0.65,
+     "baseline_drc": 0.41,
+     "score": 0.11
+    }
+   },
+   {
+    "board": "synthetic-pic_programmer-base",
+    "routed": 125,
+    "connections": 125,
+    "measure": "kicad",
+    "seconds": 3.98,
+    "new_violations": 0,
+    "vias": 9,
+    "tracks": 311,
+    "track_mm": 1698.6,
+    "expansions": 5975912,
+    "router_seconds": 3.98,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.142
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.296,
+      "expansions": 531104,
+      "searches": 173,
+      "coarse_expansions": 23169,
+      "batches": 17,
+      "batched_nets": 34,
+      "parallel_expansions": 67429
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.319,
+      "expansions": 530828,
+      "searches": 157,
+      "coarse_expansions": 22999,
+      "batches": 15,
+      "batched_nets": 23,
+      "parallel_expansions": 45110
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.302,
+      "expansions": 519917,
+      "searches": 141,
+      "coarse_expansions": 23012,
+      "batches": 13,
+      "batched_nets": 15,
+      "parallel_expansions": 19140
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.294,
+      "expansions": 518259,
+      "searches": 135,
+      "coarse_expansions": 23012,
+      "batches": 12,
+      "batched_nets": 12
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.25,
+      "expansions": 495735,
+      "searches": 116,
+      "coarse_expansions": 19405,
+      "batches": 10,
+      "batched_nets": 10
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.248,
+      "expansions": 417055,
+      "searches": 110,
+      "coarse_expansions": 15580,
+      "batches": 8,
+      "batched_nets": 8
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.248,
+      "expansions": 376324,
+      "searches": 121,
+      "coarse_expansions": 19187,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.223,
+      "expansions": 342059,
+      "searches": 106,
+      "coarse_expansions": 15580,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.187,
+      "expansions": 250457,
+      "searches": 87,
+      "coarse_expansions": 10794,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.232,
+      "expansions": 209315,
+      "searches": 100,
+      "coarse_expansions": 16442,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.207,
+      "expansions": 225505,
+      "searches": 103,
+      "coarse_expansions": 16442,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.176,
+      "expansions": 171300,
+      "searches": 76,
+      "coarse_expansions": 10226,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.189,
+      "expansions": 181950,
+      "searches": 82,
+      "coarse_expansions": 12835,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.145,
+      "expansions": 181802,
+      "searches": 82,
+      "coarse_expansions": 12835,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.145,
+      "expansions": 169675,
+      "searches": 76,
+      "coarse_expansions": 10226,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.046,
+      "expansions": 135845,
+      "searches": 26,
+      "coarse_expansions": 6963,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.169,
+      "expansions": 242757,
+      "searches": 92,
+      "coarse_expansions": 15012,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.017,
+      "expansions": 68727,
+      "searches": 3,
+      "coarse_expansions": 424
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.139,
+      "expansions": 407298,
+      "searches": 52,
+      "coarse_expansions": 11192
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.002
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.001
+     }
+    ],
+    "stages": {
+     "export": 0.28,
+     "route": 3.98,
+     "import": 0.05,
+     "drc": 0.7,
+     "baseline_drc": 0.46,
+     "score": 0.07
+    }
+   },
+   {
+    "board": "synthetic-pic_programmer-hv15",
+    "routed": 125,
+    "connections": 125,
+    "measure": "kicad",
+    "seconds": 4.74,
+    "new_violations": 0,
+    "vias": 9,
+    "tracks": 311,
+    "track_mm": 1698.9,
+    "expansions": 5917095,
+    "router_seconds": 4.73,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.221
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.41,
+      "expansions": 527713,
+      "searches": 173,
+      "coarse_expansions": 23169,
+      "batches": 17,
+      "batched_nets": 34,
+      "parallel_expansions": 67429
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.415,
+      "expansions": 527177,
+      "searches": 157,
+      "coarse_expansions": 22999,
+      "batches": 15,
+      "batched_nets": 23,
+      "parallel_expansions": 45110
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.381,
+      "expansions": 516172,
+      "searches": 141,
+      "coarse_expansions": 23012,
+      "batches": 13,
+      "batched_nets": 15,
+      "parallel_expansions": 19140
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.36,
+      "expansions": 514482,
+      "searches": 135,
+      "coarse_expansions": 23012,
+      "batches": 12,
+      "batched_nets": 12
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.313,
+      "expansions": 491983,
+      "searches": 116,
+      "coarse_expansions": 19405,
+      "batches": 10,
+      "batched_nets": 10
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.274,
+      "expansions": 413339,
+      "searches": 110,
+      "coarse_expansions": 15580,
+      "batches": 8,
+      "batched_nets": 8
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.288,
+      "expansions": 372630,
+      "searches": 121,
+      "coarse_expansions": 19187,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.26,
+      "expansions": 338369,
+      "searches": 106,
+      "coarse_expansions": 15580,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.224,
+      "expansions": 246781,
+      "searches": 87,
+      "coarse_expansions": 10794,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.235,
+      "expansions": 205640,
+      "searches": 100,
+      "coarse_expansions": 16442,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.246,
+      "expansions": 221830,
+      "searches": 103,
+      "coarse_expansions": 16442,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.184,
+      "expansions": 167625,
+      "searches": 76,
+      "coarse_expansions": 10226,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.184,
+      "expansions": 178275,
+      "searches": 82,
+      "coarse_expansions": 12835,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.178,
+      "expansions": 178127,
+      "searches": 82,
+      "coarse_expansions": 12835,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.17,
+      "expansions": 166000,
+      "searches": 76,
+      "coarse_expansions": 10226,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.046,
+      "expansions": 135845,
+      "searches": 26,
+      "coarse_expansions": 6963,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.193,
+      "expansions": 239082,
+      "searches": 92,
+      "coarse_expansions": 15012,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.017,
+      "expansions": 68727,
+      "searches": 3,
+      "coarse_expansions": 424
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.131,
+      "expansions": 407298,
+      "searches": 52,
+      "coarse_expansions": 11192
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.002
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.001
+     }
+    ],
+    "stages": {
+     "export": 0.3,
+     "route": 4.74,
+     "import": 0.04,
+     "drc": 0.71,
+     "baseline_drc": 0.41,
+     "score": 0.1
+    }
+   },
+   {
+    "board": "synthetic-pic_programmer-hv30",
+    "routed": 125,
+    "connections": 125,
+    "measure": "kicad",
+    "seconds": 6.98,
+    "new_violations": 0,
+    "vias": 9,
+    "tracks": 315,
+    "track_mm": 1702.9,
+    "expansions": 5955845,
+    "router_seconds": 6.97,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.277
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.643,
+      "expansions": 531374,
+      "searches": 173,
+      "coarse_expansions": 23169,
+      "batches": 17,
+      "batched_nets": 34,
+      "parallel_expansions": 67429
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.604,
+      "expansions": 529412,
+      "searches": 157,
+      "coarse_expansions": 22999,
+      "batches": 15,
+      "batched_nets": 23,
+      "parallel_expansions": 45110
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.53,
+      "expansions": 518478,
+      "searches": 141,
+      "coarse_expansions": 23012,
+      "batches": 13,
+      "batched_nets": 15,
+      "parallel_expansions": 19140
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.497,
+      "expansions": 516811,
+      "searches": 135,
+      "coarse_expansions": 23012,
+      "batches": 12,
+      "batched_nets": 12
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.471,
+      "expansions": 494328,
+      "searches": 116,
+      "coarse_expansions": 19405,
+      "batches": 10,
+      "batched_nets": 10
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.37,
+      "expansions": 415686,
+      "searches": 110,
+      "coarse_expansions": 15580,
+      "batches": 8,
+      "batched_nets": 8
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.41,
+      "expansions": 374984,
+      "searches": 121,
+      "coarse_expansions": 19187,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.433,
+      "expansions": 340718,
+      "searches": 106,
+      "coarse_expansions": 15580,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.33,
+      "expansions": 249134,
+      "searches": 87,
+      "coarse_expansions": 10794,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.375,
+      "expansions": 207993,
+      "searches": 100,
+      "coarse_expansions": 16442,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.37,
+      "expansions": 224183,
+      "searches": 103,
+      "coarse_expansions": 16442,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.299,
+      "expansions": 169978,
+      "searches": 76,
+      "coarse_expansions": 10226,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.293,
+      "expansions": 180628,
+      "searches": 82,
+      "coarse_expansions": 12835,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.29,
+      "expansions": 180480,
+      "searches": 82,
+      "coarse_expansions": 12835,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.278,
+      "expansions": 168353,
+      "searches": 76,
+      "coarse_expansions": 10226,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.048,
+      "expansions": 135845,
+      "searches": 26,
+      "coarse_expansions": 6963,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.291,
+      "expansions": 241435,
+      "searches": 92,
+      "coarse_expansions": 15012,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.018,
+      "expansions": 68727,
+      "searches": 3,
+      "coarse_expansions": 424
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.14,
+      "expansions": 407298,
+      "searches": 52,
+      "coarse_expansions": 11192
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.002
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.001
+     }
+    ],
+    "stages": {
+     "export": 0.3,
+     "route": 6.98,
+     "import": 0.04,
+     "drc": 0.69,
+     "baseline_drc": 0.42,
+     "score": 0.08
+    }
+   },
+   {
+    "board": "synthetic-pic_programmer-pw08",
+    "routed": 125,
+    "connections": 125,
+    "measure": "kicad",
+    "seconds": 3.62,
+    "new_violations": 0,
+    "vias": 9,
+    "tracks": 311,
+    "track_mm": 1698.6,
+    "expansions": 5975912,
+    "router_seconds": 3.61,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.138
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.324,
+      "expansions": 531104,
+      "searches": 173,
+      "coarse_expansions": 23169,
+      "batches": 17,
+      "batched_nets": 34,
+      "parallel_expansions": 67429
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.305,
+      "expansions": 530828,
+      "searches": 157,
+      "coarse_expansions": 22999,
+      "batches": 15,
+      "batched_nets": 23,
+      "parallel_expansions": 45110
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.271,
+      "expansions": 519917,
+      "searches": 141,
+      "coarse_expansions": 23012,
+      "batches": 13,
+      "batched_nets": 15,
+      "parallel_expansions": 19140
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.268,
+      "expansions": 518259,
+      "searches": 135,
+      "coarse_expansions": 23012,
+      "batches": 12,
+      "batched_nets": 12
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.239,
+      "expansions": 495735,
+      "searches": 116,
+      "coarse_expansions": 19405,
+      "batches": 10,
+      "batched_nets": 10
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.226,
+      "expansions": 417055,
+      "searches": 110,
+      "coarse_expansions": 15580,
+      "batches": 8,
+      "batched_nets": 8
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.23,
+      "expansions": 376324,
+      "searches": 121,
+      "coarse_expansions": 19187,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.196,
+      "expansions": 342059,
+      "searches": 106,
+      "coarse_expansions": 15580,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.164,
+      "expansions": 250457,
+      "searches": 87,
+      "coarse_expansions": 10794,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.177,
+      "expansions": 209315,
+      "searches": 100,
+      "coarse_expansions": 16442,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.177,
+      "expansions": 225505,
+      "searches": 103,
+      "coarse_expansions": 16442,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.134,
+      "expansions": 171300,
+      "searches": 76,
+      "coarse_expansions": 10226,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.142,
+      "expansions": 181950,
+      "searches": 82,
+      "coarse_expansions": 12835,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.143,
+      "expansions": 181802,
+      "searches": 82,
+      "coarse_expansions": 12835,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.138,
+      "expansions": 169675,
+      "searches": 76,
+      "coarse_expansions": 10226,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.044,
+      "expansions": 135845,
+      "searches": 26,
+      "coarse_expansions": 6963,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.158,
+      "expansions": 242757,
+      "searches": 92,
+      "coarse_expansions": 15012,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.016,
+      "expansions": 68727,
+      "searches": 3,
+      "coarse_expansions": 424
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.119,
+      "expansions": 407298,
+      "searches": 52,
+      "coarse_expansions": 11192
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.002
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.001
+     }
+    ],
+    "stages": {
+     "export": 0.33,
+     "route": 3.62,
+     "import": 0.04,
+     "drc": 0.68,
+     "baseline_drc": 0.4,
+     "score": 0.07
+    }
+   },
+   {
+    "board": "synthetic-pic_programmer-pw16",
+    "routed": 125,
+    "connections": 125,
+    "measure": "kicad",
+    "seconds": 7.57,
+    "new_violations": 0,
+    "vias": 7,
+    "tracks": 323,
+    "track_mm": 1750.4,
+    "expansions": 5542189,
+    "router_seconds": 7.55,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.137
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.772,
+      "expansions": 601397,
+      "searches": 177,
+      "coarse_expansions": 24146,
+      "batches": 17,
+      "batched_nets": 34,
+      "parallel_expansions": 67429
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.778,
+      "expansions": 579840,
+      "searches": 159,
+      "coarse_expansions": 24055,
+      "batches": 15,
+      "batched_nets": 22,
+      "parallel_expansions": 42866
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.78,
+      "expansions": 563584,
+      "searches": 150,
+      "coarse_expansions": 23970,
+      "batches": 13,
+      "batched_nets": 16,
+      "parallel_expansions": 41894
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.552,
+      "expansions": 527970,
+      "searches": 121,
+      "coarse_expansions": 20425,
+      "batches": 11,
+      "batched_nets": 11
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.522,
+      "expansions": 516712,
+      "searches": 119,
+      "coarse_expansions": 20424,
+      "batches": 9,
+      "batched_nets": 9
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.536,
+      "expansions": 376149,
+      "searches": 110,
+      "coarse_expansions": 16599,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.473,
+      "expansions": 329516,
+      "searches": 100,
+      "coarse_expansions": 14423,
+      "batches": 5,
+      "batched_nets": 5
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.521,
+      "expansions": 248216,
+      "searches": 104,
+      "coarse_expansions": 17400,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.45,
+      "expansions": 224975,
+      "searches": 86,
+      "coarse_expansions": 13855,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.47,
+      "expansions": 222937,
+      "searches": 86,
+      "coarse_expansions": 13855,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.104,
+      "expansions": 191589,
+      "searches": 34,
+      "coarse_expansions": 7433,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.496,
+      "expansions": 222286,
+      "searches": 86,
+      "coarse_expansions": 13855,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.066,
+      "expansions": 200450,
+      "searches": 34,
+      "coarse_expansions": 7433,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.509,
+      "expansions": 282022,
+      "searches": 96,
+      "coarse_expansions": 16032,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.285,
+      "expansions": 160137,
+      "searches": 12,
+      "coarse_expansions": 3054
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.096,
+      "expansions": 294409,
+      "searches": 42,
+      "coarse_expansions": 7529
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.002
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.001
+     }
+    ],
+    "stages": {
+     "export": 0.29,
+     "route": 7.57,
+     "import": 0.04,
+     "drc": 0.74,
+     "baseline_drc": 0.47,
+     "score": 0.08
+    }
+   }
+  ]
+ },
+ "series": "synthetic-hv",
+ "synthetic": true,
+ "corpus": {
+  "name": "standin",
+  "source": "SYNTHETIC: generated by tools/rule_corpus.py --stand-in from KiCad's demo boards; not evidence about any real board",
+  "synthetic": true,
+  "boards": [
+   {
+    "board": "synthetic-StickHub-base",
+    "file": "synthetic-StickHub-base.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.15,
+    "widest_track_mm": 0.15,
+    "pours": {
+     "zones": 5,
+     "nets": [
+      "+1V8",
+      "+5V",
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "control: the demo board and its rules unchanged"
+   },
+   {
+    "board": "synthetic-StickHub-hv15",
+    "file": "synthetic-StickHub-hv15.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "HV=1500.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 1.5,
+    "widest_track_mm": 0.15,
+    "pours": {
+     "zones": 5,
+     "nets": [
+      "+1V8",
+      "+5V",
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "HV (1.5 mm) on Net-(J1-Pin_1) (room 1.714 mm)"
+   },
+   {
+    "board": "synthetic-StickHub-hv30",
+    "file": "synthetic-StickHub-hv30.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "HV=3000.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 3.0,
+    "widest_track_mm": 0.15,
+    "pours": {
+     "zones": 5,
+     "nets": [
+      "+1V8",
+      "+5V",
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "HV (3 mm) on Net-(J1-Pin_1) (room 1.714 mm)"
+   },
+   {
+    "board": "synthetic-StickHub-pours-base",
+    "file": "synthetic-StickHub-pours-base.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.15,
+    "widest_track_mm": 0.15,
+    "pours": {
+     "zones": 5,
+     "nets": [
+      "+1V8",
+      "+5V",
+      "GND"
+     ]
+    },
+    "keep_pours": true,
+    "note": "control: the demo board and its rules unchanged"
+   },
+   {
+    "board": "synthetic-StickHub-pours-hv15",
+    "file": "synthetic-StickHub-pours-hv15.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "HV=1500.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 1.5,
+    "widest_track_mm": 0.15,
+    "pours": {
+     "zones": 5,
+     "nets": [
+      "+1V8",
+      "+5V",
+      "GND"
+     ]
+    },
+    "keep_pours": true,
+    "note": "HV (1.5 mm) on Net-(J1-Pin_1) (room 1.714 mm)"
+   },
+   {
+    "board": "synthetic-StickHub-pours-hv30",
+    "file": "synthetic-StickHub-pours-hv30.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "HV=3000.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 3.0,
+    "widest_track_mm": 0.15,
+    "pours": {
+     "zones": 5,
+     "nets": [
+      "+1V8",
+      "+5V",
+      "GND"
+     ]
+    },
+    "keep_pours": true,
+    "note": "HV (3 mm) on Net-(J1-Pin_1) (room 1.714 mm)"
+   },
+   {
+    "board": "synthetic-StickHub-pours-pw08",
+    "file": "synthetic-StickHub-pours-pw08.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 0.8,
+      "clearance_mm": 0.15,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-width-um",
+     "POWER=800.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.15,
+    "widest_track_mm": 0.8,
+    "pours": {
+     "zones": 5,
+     "nets": [
+      "+1V8",
+      "+5V",
+      "GND"
+     ]
+    },
+    "keep_pours": true,
+    "note": "POWER (0.8 mm) on +3.3V"
+   },
+   {
+    "board": "synthetic-StickHub-pours-pw16",
+    "file": "synthetic-StickHub-pours-pw16.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 1.6,
+      "clearance_mm": 0.15,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-width-um",
+     "POWER=1600.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.15,
+    "widest_track_mm": 1.6,
+    "pours": {
+     "zones": 5,
+     "nets": [
+      "+1V8",
+      "+5V",
+      "GND"
+     ]
+    },
+    "keep_pours": true,
+    "note": "POWER (1.6 mm) on +3.3V"
+   },
+   {
+    "board": "synthetic-StickHub-pw08",
+    "file": "synthetic-StickHub-pw08.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 0.8,
+      "clearance_mm": 0.15,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-width-um",
+     "POWER=800.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.15,
+    "widest_track_mm": 0.8,
+    "pours": {
+     "zones": 5,
+     "nets": [
+      "+1V8",
+      "+5V",
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "POWER (0.8 mm) on +5V"
+   },
+   {
+    "board": "synthetic-StickHub-pw16",
+    "file": "synthetic-StickHub-pw16.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 1.6,
+      "clearance_mm": 0.15,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-width-um",
+     "POWER=1600.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.15,
+    "widest_track_mm": 1.6,
+    "pours": {
+     "zones": 5,
+     "nets": [
+      "+1V8",
+      "+5V",
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "POWER (1.6 mm) on +5V"
+   },
+   {
+    "board": "synthetic-complex_hierarchy-base",
+    "file": "synthetic-complex_hierarchy-base.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.3,
+      "patterns": 0
+     },
+     {
+      "name": "power",
+      "track_width_mm": 0.6,
+      "clearance_mm": 0.3,
+      "patterns": 5
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.3,
+    "widest_track_mm": 0.6,
+    "pours": {
+     "zones": 168,
+     "nets": [
+      "+12V",
+      "-VAA",
+      "/12Vext",
+      "/ampli_ht_horizontal/PIEZO_IN",
+      "/ampli_ht_horizontal/PIEZO_OUT",
+      "/ampli_ht_horizontal/S_OUT+",
+      "/ampli_ht_horizontal/Vpil_0_3,3V",
+      "/ampli_ht_vertical/PIEZO_IN",
+      "/ampli_ht_vertical/PIEZO_OUT",
+      "/ampli_ht_vertical/S_OUT+",
+      "/ampli_ht_vertical/Vpil_0_3,3V",
+      "GND",
+      "HT",
+      "Net-(C201-Pad2)",
+      "Net-(C202-Pad1)",
+      "Net-(C204-Pad1)",
+      "Net-(C301-Pad2)",
+      "Net-(C302-Pad1)",
+      "Net-(C304-Pad1)",
+      "Net-(D201-K)",
+      "Net-(D202-K)",
+      "Net-(D203-A)",
+      "Net-(D203-K)",
+      "Net-(D204-K)",
+      "Net-(D301-K)",
+      "Net-(D302-K)",
+      "Net-(D303-A)",
+      "Net-(D303-K)",
+      "Net-(D304-K)",
+      "Net-(Q201-E)",
+      "Net-(Q202-E)",
+      "Net-(Q203-E)",
+      "Net-(Q204-B)",
+      "Net-(Q204-E)",
+      "Net-(Q301-E)",
+      "Net-(Q302-E)",
+      "Net-(Q303-E)",
+      "Net-(Q304-B)",
+      "Net-(Q304-E)",
+      "Net-(R212-Pad2)",
+      "Net-(R213-Pad1)",
+      "Net-(R312-Pad2)",
+      "Net-(R313-Pad1)",
+      "Net-(U102-CAP+)",
+      "Net-(U102-CAP-)",
+      "Net-(U201A--)",
+      "Net-(U201B-+)",
+      "Net-(U301A--)",
+      "Net-(U301B-+)",
+      "VCC"
+     ]
+    },
+    "keep_pours": false,
+    "note": "control: the demo board and its rules unchanged"
+   },
+   {
+    "board": "synthetic-complex_hierarchy-hv15",
+    "file": "synthetic-complex_hierarchy-hv15.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.3,
+      "patterns": 0
+     },
+     {
+      "name": "power",
+      "track_width_mm": 0.6,
+      "clearance_mm": 0.3,
+      "patterns": 5
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.3,
+      "patterns": 2
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "HV=1500.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 1.5,
+    "widest_track_mm": 0.6,
+    "pours": {
+     "zones": 168,
+     "nets": [
+      "+12V",
+      "-VAA",
+      "/12Vext",
+      "/ampli_ht_horizontal/PIEZO_IN",
+      "/ampli_ht_horizontal/PIEZO_OUT",
+      "/ampli_ht_horizontal/S_OUT+",
+      "/ampli_ht_horizontal/Vpil_0_3,3V",
+      "/ampli_ht_vertical/PIEZO_IN",
+      "/ampli_ht_vertical/PIEZO_OUT",
+      "/ampli_ht_vertical/S_OUT+",
+      "/ampli_ht_vertical/Vpil_0_3,3V",
+      "GND",
+      "HT",
+      "Net-(C201-Pad2)",
+      "Net-(C202-Pad1)",
+      "Net-(C204-Pad1)",
+      "Net-(C301-Pad2)",
+      "Net-(C302-Pad1)",
+      "Net-(C304-Pad1)",
+      "Net-(D201-K)",
+      "Net-(D202-K)",
+      "Net-(D203-A)",
+      "Net-(D203-K)",
+      "Net-(D204-K)",
+      "Net-(D301-K)",
+      "Net-(D302-K)",
+      "Net-(D303-A)",
+      "Net-(D303-K)",
+      "Net-(D304-K)",
+      "Net-(Q201-E)",
+      "Net-(Q202-E)",
+      "Net-(Q203-E)",
+      "Net-(Q204-B)",
+      "Net-(Q204-E)",
+      "Net-(Q301-E)",
+      "Net-(Q302-E)",
+      "Net-(Q303-E)",
+      "Net-(Q304-B)",
+      "Net-(Q304-E)",
+      "Net-(R212-Pad2)",
+      "Net-(R213-Pad1)",
+      "Net-(R312-Pad2)",
+      "Net-(R313-Pad1)",
+      "Net-(U102-CAP+)",
+      "Net-(U102-CAP-)",
+      "Net-(U201A--)",
+      "Net-(U201B-+)",
+      "Net-(U301A--)",
+      "Net-(U301B-+)",
+      "VCC"
+     ]
+    },
+    "keep_pours": false,
+    "note": "HV (1.5 mm) on /12Vext (room 5 mm), /ampli_ht_horizontal/PIEZO_IN (room 3.565 mm)"
+   },
+   {
+    "board": "synthetic-complex_hierarchy-hv30",
+    "file": "synthetic-complex_hierarchy-hv30.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.3,
+      "patterns": 0
+     },
+     {
+      "name": "power",
+      "track_width_mm": 0.6,
+      "clearance_mm": 0.3,
+      "patterns": 5
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.3,
+      "patterns": 2
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "HV=3000.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 3.0,
+    "widest_track_mm": 0.6,
+    "pours": {
+     "zones": 168,
+     "nets": [
+      "+12V",
+      "-VAA",
+      "/12Vext",
+      "/ampli_ht_horizontal/PIEZO_IN",
+      "/ampli_ht_horizontal/PIEZO_OUT",
+      "/ampli_ht_horizontal/S_OUT+",
+      "/ampli_ht_horizontal/Vpil_0_3,3V",
+      "/ampli_ht_vertical/PIEZO_IN",
+      "/ampli_ht_vertical/PIEZO_OUT",
+      "/ampli_ht_vertical/S_OUT+",
+      "/ampli_ht_vertical/Vpil_0_3,3V",
+      "GND",
+      "HT",
+      "Net-(C201-Pad2)",
+      "Net-(C202-Pad1)",
+      "Net-(C204-Pad1)",
+      "Net-(C301-Pad2)",
+      "Net-(C302-Pad1)",
+      "Net-(C304-Pad1)",
+      "Net-(D201-K)",
+      "Net-(D202-K)",
+      "Net-(D203-A)",
+      "Net-(D203-K)",
+      "Net-(D204-K)",
+      "Net-(D301-K)",
+      "Net-(D302-K)",
+      "Net-(D303-A)",
+      "Net-(D303-K)",
+      "Net-(D304-K)",
+      "Net-(Q201-E)",
+      "Net-(Q202-E)",
+      "Net-(Q203-E)",
+      "Net-(Q204-B)",
+      "Net-(Q204-E)",
+      "Net-(Q301-E)",
+      "Net-(Q302-E)",
+      "Net-(Q303-E)",
+      "Net-(Q304-B)",
+      "Net-(Q304-E)",
+      "Net-(R212-Pad2)",
+      "Net-(R213-Pad1)",
+      "Net-(R312-Pad2)",
+      "Net-(R313-Pad1)",
+      "Net-(U102-CAP+)",
+      "Net-(U102-CAP-)",
+      "Net-(U201A--)",
+      "Net-(U201B-+)",
+      "Net-(U301A--)",
+      "Net-(U301B-+)",
+      "VCC"
+     ]
+    },
+    "keep_pours": false,
+    "note": "HV (3 mm) on /12Vext (room 5 mm), /ampli_ht_horizontal/PIEZO_IN (room 3.565 mm)"
+   },
+   {
+    "board": "synthetic-complex_hierarchy-pw08",
+    "file": "synthetic-complex_hierarchy-pw08.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.3,
+      "patterns": 0
+     },
+     {
+      "name": "power",
+      "track_width_mm": 0.6,
+      "clearance_mm": 0.3,
+      "patterns": 5
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 0.8,
+      "clearance_mm": 0.3,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-width-um",
+     "POWER=800.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.3,
+    "widest_track_mm": 0.8,
+    "pours": {
+     "zones": 168,
+     "nets": [
+      "+12V",
+      "-VAA",
+      "/12Vext",
+      "/ampli_ht_horizontal/PIEZO_IN",
+      "/ampli_ht_horizontal/PIEZO_OUT",
+      "/ampli_ht_horizontal/S_OUT+",
+      "/ampli_ht_horizontal/Vpil_0_3,3V",
+      "/ampli_ht_vertical/PIEZO_IN",
+      "/ampli_ht_vertical/PIEZO_OUT",
+      "/ampli_ht_vertical/S_OUT+",
+      "/ampli_ht_vertical/Vpil_0_3,3V",
+      "GND",
+      "HT",
+      "Net-(C201-Pad2)",
+      "Net-(C202-Pad1)",
+      "Net-(C204-Pad1)",
+      "Net-(C301-Pad2)",
+      "Net-(C302-Pad1)",
+      "Net-(C304-Pad1)",
+      "Net-(D201-K)",
+      "Net-(D202-K)",
+      "Net-(D203-A)",
+      "Net-(D203-K)",
+      "Net-(D204-K)",
+      "Net-(D301-K)",
+      "Net-(D302-K)",
+      "Net-(D303-A)",
+      "Net-(D303-K)",
+      "Net-(D304-K)",
+      "Net-(Q201-E)",
+      "Net-(Q202-E)",
+      "Net-(Q203-E)",
+      "Net-(Q204-B)",
+      "Net-(Q204-E)",
+      "Net-(Q301-E)",
+      "Net-(Q302-E)",
+      "Net-(Q303-E)",
+      "Net-(Q304-B)",
+      "Net-(Q304-E)",
+      "Net-(R212-Pad2)",
+      "Net-(R213-Pad1)",
+      "Net-(R312-Pad2)",
+      "Net-(R313-Pad1)",
+      "Net-(U102-CAP+)",
+      "Net-(U102-CAP-)",
+      "Net-(U201A--)",
+      "Net-(U201B-+)",
+      "Net-(U301A--)",
+      "Net-(U301B-+)",
+      "VCC"
+     ]
+    },
+    "keep_pours": false,
+    "note": "POWER (0.8 mm) on HT"
+   },
+   {
+    "board": "synthetic-complex_hierarchy-pw16",
+    "file": "synthetic-complex_hierarchy-pw16.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.3,
+      "patterns": 0
+     },
+     {
+      "name": "power",
+      "track_width_mm": 0.6,
+      "clearance_mm": 0.3,
+      "patterns": 5
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 1.6,
+      "clearance_mm": 0.3,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-width-um",
+     "POWER=1600.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.3,
+    "widest_track_mm": 1.6,
+    "pours": {
+     "zones": 168,
+     "nets": [
+      "+12V",
+      "-VAA",
+      "/12Vext",
+      "/ampli_ht_horizontal/PIEZO_IN",
+      "/ampli_ht_horizontal/PIEZO_OUT",
+      "/ampli_ht_horizontal/S_OUT+",
+      "/ampli_ht_horizontal/Vpil_0_3,3V",
+      "/ampli_ht_vertical/PIEZO_IN",
+      "/ampli_ht_vertical/PIEZO_OUT",
+      "/ampli_ht_vertical/S_OUT+",
+      "/ampli_ht_vertical/Vpil_0_3,3V",
+      "GND",
+      "HT",
+      "Net-(C201-Pad2)",
+      "Net-(C202-Pad1)",
+      "Net-(C204-Pad1)",
+      "Net-(C301-Pad2)",
+      "Net-(C302-Pad1)",
+      "Net-(C304-Pad1)",
+      "Net-(D201-K)",
+      "Net-(D202-K)",
+      "Net-(D203-A)",
+      "Net-(D203-K)",
+      "Net-(D204-K)",
+      "Net-(D301-K)",
+      "Net-(D302-K)",
+      "Net-(D303-A)",
+      "Net-(D303-K)",
+      "Net-(D304-K)",
+      "Net-(Q201-E)",
+      "Net-(Q202-E)",
+      "Net-(Q203-E)",
+      "Net-(Q204-B)",
+      "Net-(Q204-E)",
+      "Net-(Q301-E)",
+      "Net-(Q302-E)",
+      "Net-(Q303-E)",
+      "Net-(Q304-B)",
+      "Net-(Q304-E)",
+      "Net-(R212-Pad2)",
+      "Net-(R213-Pad1)",
+      "Net-(R312-Pad2)",
+      "Net-(R313-Pad1)",
+      "Net-(U102-CAP+)",
+      "Net-(U102-CAP-)",
+      "Net-(U201A--)",
+      "Net-(U201B-+)",
+      "Net-(U301A--)",
+      "Net-(U301B-+)",
+      "VCC"
+     ]
+    },
+    "keep_pours": false,
+    "note": "POWER (1.6 mm) on HT"
+   },
+   {
+    "board": "synthetic-interf_u-base",
+    "file": "synthetic-interf_u-base.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.254,
+      "patterns": 0
+     },
+     {
+      "name": "Power",
+      "track_width_mm": 0.5,
+      "clearance_mm": 0.254,
+      "patterns": 2
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.254,
+    "widest_track_mm": 0.5,
+    "pours": {
+     "zones": 1,
+     "nets": [
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "control: the demo board and its rules unchanged"
+   },
+   {
+    "board": "synthetic-interf_u-hv15",
+    "file": "synthetic-interf_u-hv15.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.254,
+      "patterns": 0
+     },
+     {
+      "name": "Power",
+      "track_width_mm": 0.5,
+      "clearance_mm": 0.254,
+      "patterns": 2
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.254,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "HV=1500.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 1.5,
+    "widest_track_mm": 0.5,
+    "pours": {
+     "zones": 1,
+     "nets": [
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "HV (1.5 mm) on /8MH-OUT (room 2.54 mm)"
+   },
+   {
+    "board": "synthetic-interf_u-hv30",
+    "file": "synthetic-interf_u-hv30.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.254,
+      "patterns": 0
+     },
+     {
+      "name": "Power",
+      "track_width_mm": 0.5,
+      "clearance_mm": 0.254,
+      "patterns": 2
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.254,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "HV=3000.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 3.0,
+    "widest_track_mm": 0.5,
+    "pours": {
+     "zones": 1,
+     "nets": [
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "HV (3 mm) on /8MH-OUT (room 2.54 mm)"
+   },
+   {
+    "board": "synthetic-interf_u-pw08",
+    "file": "synthetic-interf_u-pw08.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.254,
+      "patterns": 0
+     },
+     {
+      "name": "Power",
+      "track_width_mm": 0.5,
+      "clearance_mm": 0.254,
+      "patterns": 2
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 0.8,
+      "clearance_mm": 0.254,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-width-um",
+     "POWER=800.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.254,
+    "widest_track_mm": 0.8,
+    "pours": {
+     "zones": 1,
+     "nets": [
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "POWER (0.8 mm) on VCC"
+   },
+   {
+    "board": "synthetic-interf_u-pw16",
+    "file": "synthetic-interf_u-pw16.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.254,
+      "patterns": 0
+     },
+     {
+      "name": "Power",
+      "track_width_mm": 0.5,
+      "clearance_mm": 0.254,
+      "patterns": 2
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 1.6,
+      "clearance_mm": 0.254,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-width-um",
+     "POWER=1600.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.254,
+    "widest_track_mm": 1.6,
+    "pours": {
+     "zones": 1,
+     "nets": [
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "POWER (1.6 mm) on VCC"
+   },
+   {
+    "board": "synthetic-pic_programmer-base",
+    "file": "synthetic-pic_programmer-base.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.5,
+      "clearance_mm": 0.25,
+      "patterns": 0
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 0.8,
+      "clearance_mm": 0.28,
+      "patterns": 2
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.28,
+    "widest_track_mm": 0.8,
+    "pours": {
+     "zones": 1,
+     "nets": [
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "control: the demo board and its rules unchanged"
+   },
+   {
+    "board": "synthetic-pic_programmer-hv15",
+    "file": "synthetic-pic_programmer-hv15.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.5,
+      "clearance_mm": 0.25,
+      "patterns": 0
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 0.8,
+      "clearance_mm": 0.28,
+      "patterns": 2
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 0.5,
+      "clearance_mm": 0.25,
+      "patterns": 2
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "HV=1500.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 1.5,
+    "widest_track_mm": 0.8,
+    "pours": {
+     "zones": 1,
+     "nets": [
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "HV (1.5 mm) on Net-(C5-Pad1) (room 5 mm), Net-(D1-A) (room 5 mm)"
+   },
+   {
+    "board": "synthetic-pic_programmer-hv30",
+    "file": "synthetic-pic_programmer-hv30.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.5,
+      "clearance_mm": 0.25,
+      "patterns": 0
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 0.8,
+      "clearance_mm": 0.28,
+      "patterns": 2
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 0.5,
+      "clearance_mm": 0.25,
+      "patterns": 2
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "HV=3000.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 3.0,
+    "widest_track_mm": 0.8,
+    "pours": {
+     "zones": 1,
+     "nets": [
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "HV (3 mm) on Net-(C5-Pad1) (room 5 mm), Net-(D1-A) (room 5 mm)"
+   },
+   {
+    "board": "synthetic-pic_programmer-pw08",
+    "file": "synthetic-pic_programmer-pw08.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.5,
+      "clearance_mm": 0.25,
+      "patterns": 0
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 0.8,
+      "clearance_mm": 0.28,
+      "patterns": 2
+     }
+    ],
+    "rule_floors": [
+     "--class-width-um",
+     "POWER=800.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.28,
+    "widest_track_mm": 0.8,
+    "pours": {
+     "zones": 1,
+     "nets": [
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "POWER (0.8 mm) on GND, VCC"
+   },
+   {
+    "board": "synthetic-pic_programmer-pw16",
+    "file": "synthetic-pic_programmer-pw16.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.5,
+      "clearance_mm": 0.25,
+      "patterns": 0
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 1.6,
+      "clearance_mm": 0.28,
+      "patterns": 2
+     }
+    ],
+    "rule_floors": [
+     "--class-width-um",
+     "POWER=1600.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.28,
+    "widest_track_mm": 1.6,
+    "pours": {
+     "zones": 1,
+     "nets": [
+      "GND"
+     ]
+    },
+    "keep_pours": false,
+    "note": "POWER (1.6 mm) on GND, VCC"
+   }
+  ]
+ }
+}

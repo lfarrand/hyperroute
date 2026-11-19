@@ -171,9 +171,9 @@ python3 tools/bench_history.py record run.json --series my-boards --label "first
 ```
 
 A corpus is recorded in a series of its own, apart from the demos; see
-[docs/BENCHMARKS.md](docs/BENCHMARKS.md#a-corpus-of-your-own-boards). The one series recorded so
-far, `synthetic-hv`, is a synthetic stand-in generated from KiCad's demos: it is not evidence
-about any real board.
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md#a-corpus-of-your-own-boards). The two series recorded so
+far, `synthetic-hv` and `rule-corpus`, are synthetic boards generated from KiCad's demos: they
+are not evidence about any real board.
 
 Every push and PR runs the **regression gate** in CI: a real KiCad 10 round trip of five demo
 boards and two copies carrying POWER-width and high-voltage custom rules, which fails on any new

@@ -23,17 +23,19 @@ Where the HV class lands (plan item 25). A two-pad net's *room* is the smallest 
 distance from one of its pads to a pad of any other net. The HV nets are the first two by name
 with at least FINE_PITCH_MM of room, so the rule no longer lands on the pins of a fine-pitch
 part, where a clearance in millimetres seals the pin in. A board with one such net gets one HV
-net; a board with none gets its single roomiest net, so the rule is still exercised. `--sealed` keeps the old choice (the first two by name, whatever their room)
-as BOARD-rules-sealed: a deliberately hard case, not a layout anyone would draw.
+net; a board with none gets its single roomiest net, so the rule is still exercised. `--sealed`
+keeps the old choice (the first two by name, whatever their room) as BOARD-rules-sealed: a
+deliberately hard case, not a layout anyone would draw.
 
 `--stand-in` writes the SYNTHETIC high-voltage stand-in (docs/PLAN.md, decision 15) and its
 corpus manifest: for each board of STAND_IN_BOARDS, a wide POWER class at each of
 STAND_IN_WIDTHS_MM and an HV class at each of STAND_IN_CLEARANCES_MM, one factor per board, named
 synthetic-BOARD-pwNN and synthetic-BOARD-hvNN, beside a control, synthetic-BOARD-base, which is
-the demo unchanged. A board routed with its pours kept has -pours- in its name. The HV nets are asked to have room for the
-largest clearance, so both steps use the same nets; the manifest notes each net's room, which on
-a dense board is less than the clearance. These boards are generated from KiCad's demos. They are not
-evidence about any real board, and every file, table and record that shows them says synthetic.
+the demo unchanged. A board routed with its pours kept has -pours- in its name. The HV nets are
+asked to have room for the largest clearance, so both steps use the same nets; the manifest
+notes each net's room, which on a dense board is less than the clearance. These boards are
+generated from KiCad's demos. They are not evidence about any real board, and every file, table
+and record that shows them says synthetic.
 """
 import json
 import math

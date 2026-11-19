@@ -973,8 +973,7 @@ class RuleCorpus(unittest.TestCase):
     def test_variant_keeps_hv_off_the_fine_pitch_part_and_sealed_keeps_the_old_case(self):
         fake = FakeBoardPcbnew(FINE, zones=[FakeZone("VCC"), FakeZone("/C", rule_area=True), FakeZone("")])
         with tempfile.TemporaryDirectory() as d:
-            src = os.path.join(d, "b.kicad_pcb")
-            open(src, "w").write("(kicad_pcb)")
+            src = write_board(d, "b")
             out = os.path.join(d, "out")
             path, chosen = rule_corpus.make_variant(src, out, pcbnew=fake)
             self.assertEqual(chosen["hv"], ["/C", "/D"])           # /A and /B sit on U's 0.5 mm pins
@@ -1419,9 +1418,8 @@ class Regression(unittest.TestCase):
     def test_the_full_set_agrees_with_the_newest_benchmark_record(self):
         history = os.path.join(HERE, "..", "..", "bench", "history")
         records = []
-        for name in sorted(os.listdir(history)):
-            with open(os.path.join(history, name), encoding="utf-8") as f:
-                record = json.load(f)
+        for record in bh.load(history):  # the demo records; a series (a subfolder) is another corpus
+            name = record["_file"]
             # A record of other boards (a corpus, a single board) says nothing about the 8 demos.
             boards = {r.get("board") for r in record.get("routers", {}).get("hyperroute", [])}
             if ci_regression.default_settings(record) and set(ci_regression.FULL_BASELINES) <= boards:

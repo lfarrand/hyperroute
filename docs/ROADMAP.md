@@ -118,6 +118,12 @@ plan is right: speed and incremental routing now come before the remaining compl
   default settings and holds it to `FULL_BASELINES`: weekly, by hand, and on a pull request that
   edits the baselines. 13 to 17 minutes on a GitHub runner. Until now nothing gated default
   coldfire, video or multichannel. A release needs a green run at the commit being tagged.
+- **Item 25, corpus tooling and a synthetic stand-in (2026-11-19).** `tools/bench.py --boards`
+  routes a folder of KiCad projects with their own rules, `tools/corpus.py` writes its manifest,
+  and `tools/bench_history.py record --series` keeps it apart from the demos. The rule corpus
+  no longer puts its high-voltage class on fine-pitch pins, which did not make StickHub-rules
+  fast (193 s against 248 s). A synthetic stand-in of 25 boards made from the demos is recorded
+  as the series `synthetic-hv`: 0 new DRC on all of them. It is not evidence about real boards.
 
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and
