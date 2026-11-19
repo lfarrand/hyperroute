@@ -4,7 +4,8 @@ name: planner-gate
 # against PLANNER_BASELINES in tools/ci_regression.py and for determinism. Weekly rather than on
 # every pull request: in the main kicad-roundtrip job it took that job from about 10 to between
 # 17 and 25 minutes (docs/PLAN.md, decision 7). Run it by hand (Actions > planner-gate > Run
-# workflow) before merging a change to the planner. A pull request that edits this file runs it.
+# workflow) before merging a change to the planner. A pull request that edits this file or the
+# planner's source (src/router_escape.cpp) runs it; it is not a required check.
 on:
   schedule:
     - cron: "17 3 * * 1"  # Mondays 03:17 UTC
@@ -12,6 +13,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/planner-gate.yml
+      - src/router_escape.cpp
 jobs:
   coldfire-escape-planner:
     runs-on: ubuntu-24.04

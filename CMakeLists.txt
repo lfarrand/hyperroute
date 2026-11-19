@@ -83,7 +83,9 @@ if(KR_FUZZ)
     message(FATAL_ERROR "KR_FUZZ needs Clang (libFuzzer)")
   endif()
   # The library must be instrumented too, for coverage-guided fuzzing and the sanitizers.
-  target_compile_options(kr_core PRIVATE -fsanitize=fuzzer-no-link,address,undefined)
+  # -fno-sanitize-recover: undefined behaviour stops the run, as in CI's sanitizers job. Without
+  # it UBSan prints a report and the harness carries on and exits 0.
+  target_compile_options(kr_core PRIVATE -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined)
   target_link_options(kr_core PUBLIC -fsanitize=address,undefined)
   add_subdirectory(fuzz)
 endif()

@@ -106,6 +106,14 @@ plan is right: speed and incremental routing now come before the remaining compl
   each node's search state in one 32-byte record, and division-free decoding. Output is
   byte-identical; single-threaded interf_u is 1.31x faster and video 1.25x, short of the plan's
   1.8x (why is in the plan). With two threads the 8 demos take 887 s instead of 1468 s.
+- **Item 21, checks that nothing performed, second round (2026-11-19).** The libFuzzer harness is
+  built and run in CI, and on its first run found that one existing track far from the board made
+  the pull-tight index ask for gigabytes; every bucket table is now bounded by one function. The
+  release build can be tried without publishing, and each of its six zips is checked for its own
+  contents and a working binary. The weekly gates also run on pull requests that touch their
+  source. The one test that waited for the clock no longer does (`cancel_poll_ms`). The briefs
+  test checks the required checks, the architecture page's file list and the research archive's
+  table against the repository.
 
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and

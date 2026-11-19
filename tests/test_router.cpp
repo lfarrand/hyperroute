@@ -5,10 +5,8 @@
 
 #include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <functional>
 #include <random>
-#include <thread>
 
 #include "fixtures.hpp"
 #include "route_checks.hpp"
@@ -581,12 +579,11 @@ TEST_CASE("router: a cancel in the endgame keeps only clean connections", "[rout
     o.max_iterations = 1;
     std::atomic<bool> stop{false};  // cancel may be polled from a worker thread
     o.cancel = [&] { return stop.load(); };
+    // Ask at every check: with the default 100 ms between polls the endgame's first check
+    // would see the cancel only if the clock had moved on, and the test would depend on it.
+    o.cancel_poll_ms = 0;
     o.progress = [&](const Progress& p) {
-        if (p.phase != "endgame") return;
-        stop.store(true);
-        // cancel is polled at most every 100 ms: let that window pass, so the endgame's first
-        // check sees the cancel.
-        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        if (p.phase == "endgame") stop.store(true);
     };
     RouteResult r = route_board(b, o);
     for (const auto& n : r.notes) UNSCOPED_INFO(n);
@@ -871,6 +868,37 @@ TEST_CASE("router: progress is reported and cancel stops early", "[router]") {
     CHECK_FALSE(has_note(rc, "time limit reached"));
     CHECK_FALSE(rc.nets[0].complete());
     CHECK(verify_routes(b, rc, opts()).empty());
+}
+
+TEST_CASE("router: cancel is asked no more often than cancel_poll_ms", "[router]") {
+    // Counts calls, not time. A cancel that never says stop is asked at every check with an
+    // interval of 0, and at most once in a run far shorter than a one-hour interval (not at all
+    // when the machine's steady clock is still under an hour). Neither changes the routing.
+    Board b = read_dsn(make_dsn(two_resistors()));
+    auto polls_with = [&](int interval_ms, RouteResult& out) {
+        RouterOptions o = opts();
+        std::atomic<int> polls{0};
+        o.cancel = [&] {
+            ++polls;
+            return false;
+        };
+        o.cancel_poll_ms = interval_ms;
+        out = route_board(b, o);
+        return polls.load();
+    };
+    RouteResult every, rare, never;
+    const int n_every = polls_with(0, every);
+    const int n_rare = polls_with(3600 * 1000, rare);
+    CHECK(n_every > 1);
+    CHECK(n_rare <= 1);
+    CHECK(polls_with(-5, never) == n_every);  // below zero means the same as zero
+    for (const RouteResult* r : {&every, &rare, &never}) {
+        CHECK(r->nets[0].complete());
+        CHECK_FALSE(r->stopped_early);
+        CHECK(r->expansions == every.expansions);
+        CHECK(verify_routes(b, *r, opts()).empty());
+        CHECK(copper_connected(b, *r, 0));
+    }
 }
 
 TEST_CASE("router: a wider class passes between 0.1-inch pins where it exactly fits", "[router]") {

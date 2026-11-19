@@ -6,7 +6,8 @@ name: incremental-gate
 # pad on C105. Weekly: the full route takes minutes. The kicad-roundtrip job in ci.yml runs the
 # same check on pic_programmer for every pull request. Run it by hand (Actions >
 # incremental-gate > Run workflow) before merging a change to incremental routing. A pull
-# request that edits this file runs it.
+# request that edits this file or incremental routing's source (src/existing.cpp,
+# src/existing.hpp, src/router_incremental.cpp) runs it; it is not a required check.
 on:
   schedule:
     - cron: "47 3 * * 1"  # Mondays 03:47 UTC
@@ -14,6 +15,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/incremental-gate.yml
+      - src/existing.cpp
+      - src/existing.hpp
+      - src/router_incremental.cpp
 jobs:
   coldfire-move-one-part:
     runs-on: ubuntu-24.04

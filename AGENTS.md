@@ -38,7 +38,10 @@ in the same pull request.
   merging a change to the planner. Incremental routing is checked by `tools/incremental_check.py`
   (move a part, re-route, check with KiCad): on pic_programmer in the same job, and weekly on
   coldfire by `.github/workflows/incremental-gate.yml`, which to run by hand before merging a
-  change to incremental routing. When a change moves a board on purpose, update that board's
+  change to incremental routing. Each weekly gate also runs, without being required, on a pull
+  request that touches its workflow or its source: `src/router_escape.cpp` for the planner;
+  `src/existing.cpp`, `src/existing.hpp` and `src/router_incremental.cpp` for incremental routing.
+  A change that reaches either through another file still needs the run by hand. When a change moves a board on purpose, update that board's
   `BASELINES` (or `PLANNER_BASELINES`) line in the same pull request and say why in its description.
 - **Coverage.** CI fails under 90% line coverage of `src` and `include`, and under 80% of `tools`
   and `kicad_plugin` in the `kicad-roundtrip` job, where the plugin's live flow runs. Tests cover at
@@ -51,9 +54,18 @@ in the same pull request.
   the stored hashes (the failure prints the new ones) in the same pull request.
 - **Router tests** use `copper_connected()` from `tests/route_checks.hpp` as well as the verifier:
   the verifier checks clearance only.
-- **Seven checks are required on `main`**: the three `build-test` jobs, `coverage`, both
-  `sanitizers` jobs and `kicad-roundtrip`. The branch must be up to date with `main`, history is
-  linear (squash merge), and every review conversation must be resolved.
+- **Eight checks are required on `main`**: the three `build-test` jobs, `coverage`, both
+  `sanitizers` jobs, `kicad-roundtrip` and `fuzz`. The branch must be up to date with `main`,
+  history is linear (squash merge), and every review conversation must be resolved.
+  `tests/python/test_briefs.py` fails if this sentence and the jobs of `ci.yml` disagree. It
+  cannot see the branch's protection itself: when a check is added or dropped there, change this
+  sentence in the same pull request.
+- **The `fuzz` job** (required since 2026-11-19) builds the
+  libFuzzer harness, replays `fuzz/regressions` and `fuzz/corpus`, and runs a fixed number of
+  mutations from a fixed seed. An input that breaks something goes into `fuzz/regressions` in the
+  pull request that fixes it, with a unit test of the cause.
+- **Every source file is named in `docs/ARCHITECTURE.md`**, and every folder under
+  `docs/research/` has a row in its README: `tests/python/test_briefs.py` fails otherwise.
 
 ## Release gates
 
@@ -62,6 +74,11 @@ in the same pull request.
   platforms. The version is written once, in `CMakeLists.txt`'s `project(VERSION)`; the code reads
   it from the generated `kr/version.hpp`. The release fails unless the tag is `v` plus that
   version, and `tools/check_version.py --sources` fails if a source file spells it out.
+- A release is six zips: a command-line zip and a plugin zip for each of three platforms.
+  `tools/check_release_zip.py` checks each kind's own contents and runs the binary inside.
+  The whole build can be tried without publishing: Actions, release, Run workflow, or a pull
+  request that edits `.github/workflows/release.yml` or the two tools it calls. Only a pushed
+  tag reaches the publish job.
 - `README.md` ships inside the release zips. Name repository-only files there as plain text, not as
   links.
 
@@ -162,6 +179,8 @@ in the same pull request.
   `sudo apt-get update` has run.
 - The weekly gates run on a schedule and by hand, not on `main`'s pushes. "Run it by hand before
   merging" is easy to skip: say in the pull request that it was run, with the run's link.
+- A test must not wait for the clock. Cancelling is polled every `cancel_poll_ms` (100 by
+  default): a test that needs the cancel seen at once sets it to 0.
 - A test that passes because its KiCad cases were skipped proves nothing about them: the plugin's
   live-flow tests skip wherever `pcbnew` cannot be imported. Since item 2 the `kicad-roundtrip` job
   runs them with `KR_REQUIRE_LIVE=1`, which turns a skip into a failure; elsewhere they still skip.

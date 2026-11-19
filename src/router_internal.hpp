@@ -676,7 +676,7 @@ private:
     // timing, so it is neither reproducible nor comparable by its work counts.
     mutable std::atomic<bool> stopped_early_{false};
 
-    // Polls opt_.cancel at most every 100 ms; once it says stop, stays stopped.
+    // Polls opt_.cancel at most every opt_.cancel_poll_ms; once it says stop, stays stopped.
     bool cancelled() const {
         if (!opt_.cancel) return false;
         if (cancelled_.load(std::memory_order_relaxed)) return true;
@@ -684,7 +684,8 @@ private:
                                   std::chrono::steady_clock::now().time_since_epoch())
                                   .count();
         long long last = last_cancel_poll_.load(std::memory_order_relaxed);
-        if (now - last < 100 || !last_cancel_poll_.compare_exchange_strong(last, now)) return false;
+        if (now - last < opt_.cancel_poll_ms || !last_cancel_poll_.compare_exchange_strong(last, now))
+            return false;
         if (opt_.cancel()) cancelled_.store(true);
         return cancelled_.load();
     }

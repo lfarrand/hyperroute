@@ -100,11 +100,14 @@ struct RouterOptions {
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
-    // and at each phase change. cancel is polled (at most every 100 ms, possibly from worker
-    // threads, so it must be thread-safe); returning true stops routing early as if the time
-    // limit were reached, keeping the best routing found so far.
+    // and at each phase change. cancel is polled (at most every cancel_poll_ms, possibly from
+    // worker threads, so it must be thread-safe); returning true stops routing early as if the
+    // time limit were reached, keeping the best routing found so far.
     std::function<void(const Progress&)> progress;
     std::function<bool()> cancel;
+    // The least time between two calls of cancel, in milliseconds. 0 or less asks it at every
+    // check, which is what a test that must not depend on the clock sets.
+    int cancel_poll_ms = 100;
 };
 
 struct RoutedWire {
