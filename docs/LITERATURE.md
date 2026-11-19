@@ -188,8 +188,9 @@ A repository's licence does not settle the licence of each board in it. None was
 Lee's question (2026-11-19): a spark finds its way from cathode to anode; can that find routes?
 A Parallel deep-research run answered it, kept as received in
 [research/parallel-deep-research-2026-11-19-arc-discharge/REPORT.md](research/parallel-deep-research-2026-11-19-arc-discharge/REPORT.md).
-Of its 24 sources, three were then checked by hand and one would not open; the rest are
-**[report]**. The reading below is ours.
+Of its 24 sources, nine have since been checked against an abstract, a catalogue record or a
+search excerpt (marked **[abstract]**), as was OrthoRoute's README; none was read in full. The
+rest are **[report]**. The reading below is ours.
 
 **The report's answer:** keep the parallel propagation, drop the plasma. A simulated discharge
 costs far more than a graph search and optimises something else.
@@ -204,22 +205,39 @@ costs far more than a graph search and optimises something else.
   example, checked by hand: a direct 2 ohm edge against a 1 ohm edge feeding three parallel
   2 ohm branches. Every path through the second costs 3, yet its resistance is 1 + 2/3, so it
   carries more current. Voltage or current is therefore not an admissible A* heuristic.
-  Google's road routing uses electrical flow to propose alternative routes, not shortest ones
-  (**[report]**, <https://research.google/blog/robust-routing-using-electrical-flows/>).
-- **Two adaptive models do have a shortest-path result**, each for its own model and for one
-  source and one sink: Physarum on an undirected weighted graph (Bonifaci, Information
-  Processing Letters 2013, **[report]**, <https://www.sciencedirect.com/science/article/pii/S0020019012002621>),
-  and a threshold lightning model (Scientific Reports, 2021, **[report]**,
-  <https://www.nature.com/articles/s41598-020-79463-z>). In both the result comes from the
-  adaptation rule and needs repeated network solves to converge.
-- **Physical maze solvers exist** in glow discharge, plasma and memristor networks
-  (**[report]**, <https://www.osti.gov/biblio/22303662>, <https://arxiv.org/html/1303.3927v1>).
-  Their parallelism is free in hardware only; software pays for every solve and for reading the
-  path out.
-- **PORA**, a Physarum-inspired obstacle-avoiding Steiner tree router for integrated circuits,
-  Applied Mathematical Modelling. **[blocked]**
-  <https://www.sciencedirect.com/science/article/pii/S0307904X19306158> The report gives test
-  circuits of 10 to 500 pins. It builds one net's tree; it does not share space between nets.
+  Google's road routing uses electrical flow to build several alternate routes between a source
+  and a destination, not the shortest one (Sinop and Kollias, 2022, on a SIGSPATIAL 2021 paper,
+  **[abstract]**, <https://research.google/blog/robust-routing-using-electrical-flows/>).
+- **Two nonlinear models do have a shortest-path result**, each for its own model and for one
+  source and one sink.
+  - Physarum: a standard model of the slime mould converges to the shortest path in an
+    undirected network (Bonifaci, Information Processing Letters 113, 2013, **[abstract]**,
+    <https://www.iasi.cnr.it/~vbonifaci/semcn/physarum-ipl.pdf>; the first proof is Bonifaci,
+    Mehlhorn and Varma, SODA 2012, <https://arxiv.org/abs/1106.0423>). The tubes' conductances
+    adapt to the flow, so a simulation repeats a network solve until it settles.
+  - Lightning: if every link conducts only above a threshold voltage and current enters at one
+    point, the steady-state current runs along a single path, the one whose thresholds sum to
+    the least (Blanchini et al., Scientific Reports 11:280, 2021, **[abstract]**,
+    <https://www.nature.com/articles/s41598-020-79463-z>). With a link's threshold as its cost
+    that is an ordinary shortest path, which A* finds directly. A linear resistor network does
+    not have the property: the result comes from the threshold.
+- **Physical maze solvers exist.** A glow discharge in low-pressure air found the shortest way
+  through a reconfigurable maze at the first attempt (Dubinov et al., Physics of Plasmas 21,
+  2014, **[abstract]**, <https://www.osti.gov/biblio/22303662>); a 2024 experiment did it in
+  argon (Sakai et al., PLoS ONE 19, **[abstract]**,
+  <https://pmc.ncbi.nlm.nih.gov/articles/PMC11006191/>). The memristor result cited by the
+  report is a circuit simulation in PSPICE, not hardware (Ye, Wu and Prodromakis, 2013,
+  **[abstract]**, <https://arxiv.org/abs/1303.3927>). A review of twelve physical prototypes,
+  not in the report, is titled "Physical maze solvers. All twelve prototypes implement 1961 Lee
+  algorithm" (Adamatzky, 2016, **[abstract]**, <https://arxiv.org/abs/1601.04672>): the physics
+  performs the breadth-first wave of maze routing. Their parallelism is free in hardware only;
+  software pays for every step and for reading the path out.
+- **PORA**, Guo and Huang, Applied Mathematical Modelling 78, 2020. **[abstract]**
+  <https://www.sciencedirect.com/science/article/pii/S0307904X19306158> A Physarum-inspired
+  obstacle-avoiding rectilinear Steiner tree construction for integrated circuits; it claims
+  shorter wirelength than several existing methods. The page itself would not open, so the
+  report's "test circuits of 10 to 500 pins" is unchecked. It builds one net's tree; it does not
+  share space between nets.
 - **A first-arrival wavefront is the analogy that fits.** Arrival time is the minimum accumulated
   cost by construction, which is what A* and maze routing already compute.
 - **FastGR**, Liu et al., IJCAI 2023 (extended abstract). **[abstract]**
@@ -245,7 +263,8 @@ costs far more than a graph search and optimises something else.
 - Several discharges grown at once do not solve congestion: they merge, which is a short, or the
   first blocks the rest. Negotiation stays.
 
-Not opened: 20 of the 24 sources. No figure in this section is from HyperRoute.
+Still **[report]**, never opened: the streamer review and the report's fourteen other sources
+not named on this page. No figure in this section is from HyperRoute.
 
 ## Not recommended now
 
