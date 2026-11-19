@@ -265,7 +265,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     }
     const NetPlan& p = plans_[net];
     ++cx.searches;
-    // The open list, on a buffer reused across searches (detail::QuadHeap; pops smallest f,
+    // The open list, on buffers reused across searches (detail::RadixHeap; pops smallest f,
     // then smallest node).
     detail::RadixHeap& open = cx.heap;
     open.clear();
