@@ -24,6 +24,7 @@ and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 | [fastroute](https://github.com/parisxmas/fastroute) | GPL-3.0 | Rust port of Freerouting, CLI | DSN → SES | yes |
 | [AutoRoute](https://github.com/pingpongshow/AutoRoute) | MIT | Rust negotiated-congestion router, CLI | DSN → SES | yes |
 | [KiCad Routing Tools](https://github.com/drandyhaas/KiCadRoutingTools) (KRT) | MIT | Python with a Rust A* core | `.kicad_pcb` → `.kicad_pcb` | yes |
+| [pcb-routing](https://github.com/9thAxis/pcb-routing) | MIT or Apache-2.0 | Rust negotiated-congestion grid router, driven by its Python KiCad bridge | `.kicad_pcb` → `.kicad_pcb` | yes |
 | [route-rnd](http://www.repo.hu/projects/route-rnd/) | GPL | pcb-rnd's external router, tEDAx | via pcb-rnd | no: see below |
 | [OrthoRoute](https://github.com/bbenchoff/OrthoRoute) | MIT | GPU PathFinder (CUDA or Metal; `--cpu-only` exists) | `.ORP` → `.ORS` via a KiCad IPC plugin | no: see below |
 | [DeepPCB](https://deeppcb.ai) | commercial | cloud service, KiCad plugin | uploads the board | no: needs an account |
@@ -46,7 +47,9 @@ Not benchmarked here:
 What you need: KiCad 10 with its Python module (`pcbnew`) and `kicad-cli`, a build of this
 router, git, a Rust toolchain (`cargo`), `pip install numpy scipy shapely` for KiCad Routing
 Tools, and for Freerouting 2.5 a Java 25 runtime (`sudo apt install openjdk-25-jre-headless`;
-the jar is class file version 69).
+the jar is class file version 69). pcb-routing's KiCad bridge is a Python script that imports
+`pcbnew`: run `other_routers.py` with the Python that has it (`/usr/bin/python3` on Ubuntu), or
+pcb-routing is left out with that reason.
 
 ```bash
 python3 tools/other_routers.py update ~/routers
@@ -56,12 +59,12 @@ python3 tools/bench.py --demos --route-timeout 1200 --json compare.json --md com
 
 `update` never pins a version: every run fetches and builds the latest of each router.
 
-- Routers built from source (fastroute, AutoRoute, KiCad Routing Tools) are taken at the tip
+- Routers built from source (fastroute, AutoRoute, KiCad Routing Tools, pcb-routing) are taken at the tip
   of their default branch, the newest code there is. `--releases` takes their newest
   `vX.Y.Z` tag instead.
 - Freerouting, run from its release jar, is taken at its newest release; pre-releases are
   skipped.
-- `--only fastroute,krt` updates a subset. A router that fails to fetch or build is left out
+- `--only fastroute,krt,pcb-routing` updates a subset. A router that fails to fetch or build is left out
   of the manifest with the reason, and the rest still run.
 
 `routers.json` holds each router's command template and exact version (release, or
@@ -86,7 +89,8 @@ How routers are given:
   Pours it adds are refilled under the project's rules before scoring.
 - `--route-timeout` caps each router run. A router that keeps its best result on disk
   (hyperroute with `--time-limit-s`, fastroute) is scored with what it had. Freerouting
-  writes its session only at the end, so a capped Freerouting run scores nothing.
+  writes its session only at the end, so a capped Freerouting run scores nothing. The same
+  holds for pcb-routing: its bridge has no time limit and writes the board when it has finished.
 - `--keep-pours` keeps copper pours; hyperroute is then told `--skip-net` for their nets.
 
 ## Reading the results fairly
@@ -105,6 +109,12 @@ How routers are given:
   bound, and the history page marks it with `+`.
 - Freerouting writes its session only when it finishes, so a run stopped at the cap scores
   nothing. fastroute and hyperroute keep their best result so far.
+- **pcb-routing is run through its own KiCad bridge** (`tools/kicad_route.py` in its
+  repository) with that bridge's defaults: it reads the net classes from the board, adds
+  0.002 mm to every clearance for its grid, and refills zones itself. Its engine accepts at
+  most seven routing layers and refuses a board whose grid exceeds its `--max-states`; such a
+  board scores nothing. Its README states the same output at any thread count; this
+  benchmark does not check that.
 - hyperroute is deterministic for a given build. fastroute's parallel mode is
   deterministic for any thread count. Freerouting's optimiser isn't: run it more than once
   if a difference looks small.

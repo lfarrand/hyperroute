@@ -4,7 +4,7 @@
 """Fetch and build the latest version of every other autorouter the benchmark compares with.
 
 Usage:
-  python3 tools/other_routers.py update DIR [--only freerouting,fastroute,...]
+  python3 tools/other_routers.py update DIR [--only freerouting,fastroute,pcb-routing,...]
   python3 tools/bench.py --demos --route-timeout 1200 --router build/hyperroute --others DIR/routers.json
 
 `update` never pins a version. Routers built from source are taken at the tip of their default
@@ -14,8 +14,10 @@ Each is built in DIR, and DIR/routers.json is written. That manifest gives bench
 command template and the exact version (tag and commit) of each router, and the version goes
 into the results and the benchmark history, so every run says what it was compared with.
 
-Needs git; cargo for fastroute and AutoRoute; numpy, scipy and shapely for KiCad Routing
-Tools; and for Freerouting a Java new enough for its jar ($KR_JAVA, else the newest JDK found).
+Needs git; cargo for fastroute, AutoRoute and pcb-routing; numpy, scipy and shapely for KiCad
+Routing Tools; KiCad's Python module (pcbnew) for pcb-routing, whose KiCad bridge runs under the
+Python this script is run with; and for Freerouting a Java new enough for its jar ($KR_JAVA,
+else the newest JDK found).
 """
 import argparse
 import datetime
@@ -60,7 +62,19 @@ ROUTERS = {
         "template": "{python} {dir}/py_router/autoroute.py {pcb} {pcb_out}",
         "licence": "MIT",
     },
+    # A Rust engine driven by a Python bridge that reads and writes the board through pcbnew.
+    # The bridge has no time limit of its own and writes the board only when it has finished.
+    "pcb-routing": {
+        "repo": "https://github.com/9thAxis/pcb-routing.git",
+        "build": ["cargo", "build", "--release"],
+        "python_deps": ["pcbnew"],
+        "template": "{python} {dir}/tools/kicad_route.py {pcb} -o {pcb_out} --engine {dir}/target/release/pcb-routing",
+        "licence": "MIT OR Apache-2.0",
+    },
 }
+
+# Modules that come with an application, not from pip: what to tell the user instead.
+NOT_FROM_PIP = {"pcbnew": "run this script with the Python that has KiCad's pcbnew module"}
 
 RELEASE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 
@@ -160,7 +174,11 @@ def update_one(label, spec, root, runner=run, fetch=download, releases=False):
     commit = checkout(spec["repo"], path, tag, runner)
     missing = missing_python_deps(spec.get("python_deps", []))
     if missing:
-        raise RuntimeError(f"{label}: install the Python packages {', '.join(missing)} first")
+        hints = [NOT_FROM_PIP[m] for m in missing if m in NOT_FROM_PIP]
+        pip = [m for m in missing if m not in NOT_FROM_PIP]
+        if pip:
+            hints.append(f"install the Python packages {', '.join(pip)} first")
+        raise RuntimeError(f"{label}: {'; '.join(hints)}")
     runner(spec["build"], cwd=path)
     if tag:
         version = tag.lstrip("v")

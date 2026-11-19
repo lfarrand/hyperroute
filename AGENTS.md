@@ -126,7 +126,8 @@ in the same pull request.
   `python3 kicad_cache.py get --version 10.0.8 --packages "kicad kicad-demos" --dest debs` (the
   script is in that repository's tools folder), then `sudo apt-get install ./debs/*.deb`.
 - **A cloud session starts empty.** Clone the repository, install KiCad 10, and run
-  `tools/other_routers.py update` again (Freerouting needs a JDK). Earlier workspaces do not
+  `tools/other_routers.py update` again (Freerouting needs a JDK; pcb-routing needs the Python
+  that has KiCad's `pcbnew`, so run it with `/usr/bin/python3`). Earlier workspaces do not
   survive.
 - **Lee's PC** is Windows. The clone there is `D:\github\hyperroute`, with an SSH remote. Do not
   describe it from memory: look at it, and check how far behind `main` it is. From a Linux shell a
