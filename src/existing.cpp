@@ -283,6 +283,12 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
     for (std::size_t i = 0; i < P; ++i) ec.pad_group[i] = group_of(i);
     for (std::size_t s = 0; s < S; ++s) ec.seg_group[s] = group_of(P + s);
     for (std::size_t v = 0; v < V; ++v) ec.via_group[v] = group_of(P + S + v);
+    ec.group_pour.assign(static_cast<std::size_t>(ec.groups), 0);
+    for (std::size_t e = P; e < E; ++e)
+        if (pours[e] > 0) {
+            const int g = group_of(e);
+            if (g >= 0) ec.group_pour[static_cast<std::size_t>(g)] = 1;
+        }
     return ec;
 }
 

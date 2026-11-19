@@ -35,6 +35,7 @@ struct ExistingCopper {
     std::vector<int> pad_group;         // per Board::pads
     std::vector<int> seg_group;         // per seg
     std::vector<int> via_group;         // per Board::fixed_vias
+    std::vector<uint8_t> group_pour;    // per group: its copper reaches a pour of its net
     int groups = 0;
 };
 

@@ -455,6 +455,50 @@ TEST_CASE("router: a net not selected gets no plane fan-out either", "[increment
     CHECK(r.nets_skipped == 0);
 }
 
+TEST_CASE("router: a fan-out pad already wired into the pour gets no second via (review)", "[incremental][router]") {
+    // S1 has a track to a via into the bottom GND pour; S2 has nothing.
+    BoardSpec s;
+    s.comps = {{"SMD1", "S1", 6000, 5000}, {"SMD1", "S2", 12000, 5000}};
+    s.nets = {{"GND", {"S1-1", "S2-1"}}};
+    s.extra_structure = "    (plane GND (polygon B.Cu 0  500 500  19500 500  19500 9500  500 9500))\n";
+    s.wiring = "    (wire (path F.Cu 250 6000 5000 6000 7000) (net GND))\n"
+               "    (via \"Via[0-1]_600:300_um\" 6000 7000 (net GND))\n";
+    Board b = read_dsn(make_dsn(s));
+    const int g = net_of(b, "GND");
+    const auto ec = detail::analyse_existing(b, {}, {});
+    REQUIRE(ec.pad_group[static_cast<std::size_t>(pad_of(b, "S1"))] >= 0);
+    CHECK(ec.group_pour[static_cast<std::size_t>(ec.pad_group[static_cast<std::size_t>(pad_of(b, "S1"))])] == 1);
+    RouterOptions o = opts();
+    o.skip_nets = {"GND"};
+    RouteResult r = route_board(b, o);
+    CHECK(r.nets[g].connections == 2);
+    CHECK(r.nets[g].connections_existing == 1);
+    CHECK(r.nets[g].connections_routed == 2);
+    REQUIRE(r.nets[g].vias.size() == 1);  // S2's only
+    CHECK(norm(r.nets[g].vias[0].pos - Vec2{6000, 7000}) > 1000);
+    // Not incremental: both pads get a fan-out, as before.
+    o.incremental = 0;
+    RouteResult full = route_board(b, o);
+    CHECK(full.nets[g].connections_existing == 0);
+    CHECK(full.nets[g].vias.size() == 2);
+}
+
+TEST_CASE("router: a cancelled run still reports the connections existing copper keeps (review)", "[incremental][router]") {
+    BoardSpec s;
+    s.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 12000, 5000}};
+    s.nets = {{"N", {"T1-1", "T2-1"}}};
+    s.wiring = "    (wire (path F.Cu 250 3000 5000 12000 5000) (net N))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.cancel = [] { return true; };
+    RouteResult r = route_board(b, o);
+    REQUIRE(r.nets.size() == 1);
+    CHECK(r.nets[0].connections == 1);
+    CHECK(r.nets[0].connections_existing == 1);
+    CHECK(r.nets[0].connections_routed == 1);
+    CHECK(r.nets[0].complete());
+}
+
 TEST_CASE("router: rerouted nets are routed afresh, dangling copper dropped, the session says so", "[incremental][router][ses]") {
     Board b = read_dsn(make_dsn(dangling()));
     const int a = net_of(b, "A"), bn = net_of(b, "B");

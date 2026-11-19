@@ -301,7 +301,10 @@ so every connection was routed again around it. Now:
   from whichever of its terminals is cheapest. A net's routed count is its pads less the parts
   they form (`routed_count`), a group being one part, so a group the tree can't reach still
   counts its own connections. The same count is used where the endgame or repair takes a net's
-  routing away: what existing copper joins stays joined.
+  routing away: what existing copper joins stays joined, and it is each net's routed count
+  before routing starts, so a run stopped early (time limit, cancel) still reports it.
+- *Plane fan-out.* A skipped net with a pour gets no new via from a pad whose group already
+  reaches a pour of the net (a track to a via into the plane); that pad counts as existing.
 - *Selection.* `--only-nets` and `--only-parts` mark the other nets *not selected*: not routed,
   no plane fan-out, not counted in the totals. `--reroute-nets` nets are always routed.
 - *Removal.* Before the grid is built, `--reroute-nets` removes those nets' copper, and

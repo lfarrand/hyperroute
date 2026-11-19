@@ -98,7 +98,24 @@ void GridRouter::add_existing_terms(Ctx& cx, int net) {
     p.group.clear();
     p.rep.clear();
     p.existing = 0;
-    if (!inc_ || p.fanout || p.terms.size() != np) return;
+    p.fanout_existing.clear();
+    // A run stopped before reaching this net still reports what its existing copper keeps.
+    NetState& st = states_[static_cast<std::size_t>(net)];
+    st.routed = 0;
+    if (!inc_ || p.terms.size() != np) return;
+    if (p.fanout) {
+        // A fan-out pad whose existing copper already reaches the pour needs no new via.
+        p.fanout_existing.assign(np, 0);
+        for (std::size_t k = 0; k < np && k < p.fanout_pad.size(); ++k) {
+            const int g = existing_.pad_group[static_cast<std::size_t>(bn.pads[k])];
+            if (p.fanout_pad[k] && g >= 0 && existing_.group_pour[static_cast<std::size_t>(g)]) {
+                p.fanout_existing[k] = 1;
+                ++p.existing;
+            }
+        }
+        st.routed = p.existing;
+        return;
+    }
     p.group.assign(np, -1);
     p.rep.resize(np);
     for (std::size_t k = 0; k < np; ++k) {
@@ -152,10 +169,14 @@ void GridRouter::add_existing_terms(Ctx& cx, int net) {
         }
     }
     p.existing = routed_count(net, {});
+    st.routed = p.existing;
 }
 
 int GridRouter::routed_count(int net, const std::vector<uint8_t>& connected) const {
     const NetPlan& p = plans_[net];
+    // Fan-out pads are independent stubs, not a tree: what existing copper joins is the pads
+    // it already takes to the pour.
+    if (p.fanout) return p.existing;
     const std::size_t np = p.terms.size();
     std::vector<uint8_t> in(np, 0);
     for (std::size_t k = 0; k < np && k < connected.size(); ++k) in[k] = connected[k] ? 1 : 0;

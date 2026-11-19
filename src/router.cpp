@@ -241,7 +241,7 @@ std::vector<uint8_t> GridRouter::joined_pads(int net) const {
     std::vector<uint8_t> joined(np, 0);
     if (p.fanout) {
         for (std::size_t k = 0; k < np; ++k) {
-            if (!p.fanout_pad[k]) {
+            if (!p.fanout_pad[k] || (k < p.fanout_existing.size() && p.fanout_existing[k])) {
                 joined[k] = 1;
                 continue;
             }

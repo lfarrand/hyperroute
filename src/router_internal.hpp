@@ -120,6 +120,8 @@ struct NetPlan {
     bool fanout = false;
     std::vector<uint8_t> fanout_pad;  // per net pad
     int fanout_count = 0;
+    // Incremental: per net pad, existing copper already joins it to the pour (no new fan-out).
+    std::vector<uint8_t> fanout_existing;
     // Incremental routing: per net pad, the group of existing copper it is in (-1 = none) and
     // the group's first pad (the pad itself when none). That pad's terms hold the whole
     // group's terminals: its pads' and the grid cells on its copper. A group's pads join the

@@ -580,7 +580,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
     NetState& st = states_[net];
     const NetPlan& p = plans_[net];
     st.connections = p.fanout_count;
-    st.routed = 0;
+    st.routed = p.existing;  // pads existing copper already takes to the pour (incremental)
     const int reach = std::max(4, static_cast<int>(std::ceil(opt_.plane_fanout_um / g_)));
     const double via_r = p.via >= 0 ? b_.vias[p.via].diameter / 2 : 0;
     const double inset = via_r + p.c + sx_;
@@ -595,6 +595,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
     const Net& bn = b_.nets[net];
     for (std::size_t k = 0; k < p.terms.size(); ++k) {
         if (!p.fanout_pad[k] || p.terms[k].empty() || out_of_time()) continue;
+        if (k < p.fanout_existing.size() && p.fanout_existing[k]) continue;
         if (!hard_ && st.unreachable[k]) continue;
         const Pad& pad = b_.pads[bn.pads[k]];
         // The via must be within plane_fanout_um of the pad's copper (the box below is
