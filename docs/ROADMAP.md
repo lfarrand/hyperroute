@@ -38,6 +38,9 @@ plan is right: speed and incremental routing now come before the remaining compl
    coldfire, but Freerouting and fastroute complete interf_u cleanly (200 vs 188), and
    fastroute routes more of video (1458 vs 1351, with track-width violations). Next: close those gaps without giving up DRC-clean output,
    and benchmark each routing change against the latest of the others
+   (2026-11-19, record 0013: pcb-routing joined the comparison, and it too leaves no new DRC
+   violation on the six boards it finishes, routing interf_u 200/200; "the only one" above is
+   as found on 2026-11-17)
    (`tools/other_routers.py update` + `bench.py --others` + `tools/bench_history.py record`).
 
 ## Next: close the gaps to the other routers (planned 2026-11-17)

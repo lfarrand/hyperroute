@@ -1,21 +1,27 @@
 # Routing literature: what might be usable
 
-Surveyed 2026-11-19. This page merges two sweeps into one ranked list against the items of
-[the plan](PLAN.md):
+Surveyed 2026-11-19, in two rounds, against the items of [the plan](PLAN.md).
+
+The first round covered published papers and theses:
 
 - a hand sweep with web search (about 20 queries; six papers read in full), and
 - a Parallel deep-research run, kept as received in
   [research/parallel-deep-research-2026-11-19/REPORT.md](research/parallel-deep-research-2026-11-19/REPORT.md).
 
-A third run (2026-11-19) asked a different question, whether an electrical discharge or another
+The second round covered what papers miss: open routers' own documentation, blogs, forums and
+adjacent fields. It is the section "Second round" below, with its generated report in
+[research/parallel-deep-research-2026-11-19-sweep2/REPORT.md](research/parallel-deep-research-2026-11-19-sweep2/REPORT.md).
+
+A further run (2026-11-19) asked a different question, whether an electrical discharge or another
 physical process could find routes: see "Physical analogies" near the end. It is not ranked.
 
-**Nothing on this page has been built, run or measured on HyperRoute.** Every figure is the cited
-paper's own claim on its own benchmarks, which are mostly FPGA routing and VLSI global routing,
+**No technique on this page has been built, run or measured in HyperRoute.** The one measurement
+of ours is of a whole router, pcb-routing, on our eight demos (history record 0013); it is marked
+where it appears. Every other figure is the cited source's own claim on its own benchmarks, which are mostly FPGA routing and VLSI global routing,
 not PCB detailed routing. Each is a hypothesis for the item that takes it up, to be settled by
 that item's own measurements. No source was checked against a second, independent one.
 
-Evidence marks: **[read]** the paper's text was fetched and read; **[abstract]** only an abstract
+Evidence marks: **[read]** the source's text was fetched and read; **[abstract]** only an abstract
 or a search excerpt was seen; **[report]** known only from the Parallel report, not opened;
 **[blocked]** the page would not load.
 
@@ -170,6 +176,189 @@ Reading so far: published gains are large where the grid is coarse and modest wh
 
 A repository's licence does not settle the licence of each board in it. None was checked here.
 
+## Second round: open routers, blogs and adjacent fields
+
+Repositories and blogs are not peer-reviewed. Their figures are their authors' statements.
+
+| rank | idea | plan item | source | why it matters | main risk |
+|---|---|---|---|---|---|
+| 1 | Clearance as fields kept per size class and looked up, not computed per move | 10 | pcb-routing, AutoRoute | Two independent open routers do this for mixed widths | Memory per class; cost of updating the fields after rip-up |
+| 2 | Two-pass A*: a direction-free pass gives the exact cost-to-goal used as the heuristic of the cornered search | 9 | pcb-routing | An obstacle-aware heuristic with no landmarks to choose | The first pass is itself a search per connection |
+| 3 | Several differently ordered whole attempts in parallel, the best kept by a fixed ranking | 13 | pcb-routing | Uses cores with no shared state, so the same output at any thread count is easy | Buys completion, not speed; memory multiplies |
+| 4 | Closing pass (re-lay each net with the others fixed, keep it only if better); pull-taut refinement checked against exact geometry | 16 | pcb-routing, AutoRoute | Item 16 had no source in the first round | Changes output; needs its own DRC proof |
+| 5 | Pours as routable regions, pads stitched in with stubs and vias | 17 | AutoRoute | Item 17 had no source in the first round | AutoRoute does not refill or check the pour itself |
+| 6 | Repair from an infeasible state: pick some of the conflicting nets, replan them, repeat | 14 | MAPF-LNS2 | A cheaper relative of conflict-based search | The choice of neighbourhood decides everything; no PCB evidence |
+| 7 | A soft margin one cell wider than the hard footprint during negotiation | 12 | AutoRoute | Claimed to help convergence; cheap to try | Changes output; may cost completion on dense boards |
+
+### pcb-routing **[read: README, `docs/how-it-works.md`, `docs/design-notes.md`, `docs/benchmarks.md`, and the source named below]**
+
+<https://github.com/9thAxis/pcb-routing> Rust, MIT or Apache-2.0, read at commit `21650e7`
+(2026-11-18). The closest peer found: a grid router with negotiated congestion. It has been in
+our comparison since record 0013; see [BENCHMARKS.md](BENCHMARKS.md). Source read: `src/mask.rs`,
+`src/engine/claims.rs`, `price.rs`, `fixed.rs` (its head), `lookahead.rs` (its head), `search.rs`
+(its comments), `negotiate.rs` (the round loop), `src/router.rs`, and `tools/bridge/rules.py`
+(the clearance functions). The rest, about three quarters of its 10,800 lines, was not read.
+
+**How it uses threads, which changes how its figures read.** Inside one attempt the nets are
+laid one after another on one core. Threads run only whole attempts side by side
+(`Options::variants`, each a different, fixed shuffle of the net order), and the KiCad bridge's
+default is one attempt. Its own benchmark page says so: a single attempt uses one core, so the
+thread count does not change its figures. Two consequences:
+
+- Its "same output at any thread count" holds because nothing is shared between threads. It is
+  not evidence about deterministic parallel negotiation.
+- In record 0013 it ran on one core while we ran on two. Its times there are single-core times.
+
+**Clearance (plan item 10).** Two separate structures:
+
+- *Fixed copper: a mask per net, one byte per cell* (a bit per routing layer closed to its
+  tracks, one bit for "no via here"). A cell is closed when its centre is within half the track
+  width plus the clearance of foreign copper; distances are exact to the segment, circle or
+  polygon. Masks are filled lazily, in pages of 256 cells, the first time a search looks at a
+  page, from the things near it found through 32-cell bins. Nets with the same sizes,
+  clearances, layers and regions share a page wherever none of their own copper is near.
+  A page "is a function of the problem alone", so it is the same whoever asks first.
+- *Routed copper: one count array per size class.* Classes are the distinct (half track width,
+  quiet or not) for tracks and (via radius, quiet or not) for vias. There is one byte per
+  (layer, cell) per track class and one byte per cell per via class. When a net is laid, for
+  each class it adds one to every state where the centre of a track or via of that class would
+  be too close to it; ripping it up subtracts the same list, which it keeps. During a search a
+  step reads one byte: the count for the moving net's class, less the net's own claim.
+- So a move costs one lookup whatever the width, which is the "occupancy side" item 10
+  proposes. The cost moves to laying and ripping up: a disc of cells is marked round every
+  cell of the path, once per class, with a generation stamp to avoid marking twice. With a
+  large radius and several classes that is the expensive part, and it was not measured by us.
+- **A limit that matters for high-voltage boards:** between two nets laid in the same run it
+  keeps a single clearance, the largest any net of the run asks (`new_clearance` in the
+  bridge), or a second value for nets marked quiet. Per-pair clearance applies only against
+  copper already on the board. One high-clearance net therefore makes every pair of new nets
+  keep that distance. Item 10 needs a class per (width, clearance), not per width.
+- The test for conflict is at cell centres only. A comment in `claims.rs` accepts that the
+  middle of a diagonal step can come nearer by under 0.002 mm; the bridge adds that to every
+  clearance.
+
+**Two-pass search (plan item 9).** State is (arrival direction, layer, cell), nine directions.
+With corner costs in the state, each cell was being expanded in about seven of its nine
+directions. The first pass runs backwards from the goal with no corner costs, at the costs of
+the moment, and gives every state that could lie on a path up to a margin dearer than the
+cheapest its exact cost-to-goal; the second pass uses that as its look-ahead. The margin is
+capped at 20 corners; fixed margins of 1 to 150 corners gave 22 to 33 s on its test board.
+Its design notes give the gains on that board (16 nets, 964,371 cells by 4 layers, one core):
+
+| step | time |
+|---|---|
+| corner cost with direction in the state | 219 s |
+| look-ahead = true cost to the goal past fixed copper, not straight-line distance | 107 s |
+| one cost table per net and round; a cell's nine directions side by side | 76 s |
+| radix heap for the binary heap (57% of time was in `pop`) | 40 s |
+| bucket queue for the radix heap | 30% less processor time |
+| the direction-free first pass | 28 s |
+| search record 16 to 8 bytes | 21 s |
+
+Our search keeps one record per node, holding the direction of its best arrival (see
+[ARCHITECTURE.md](ARCHITECTURE.md), "Search data"), so the sevenfold re-expansion it cured
+does not exist here; what carries over is an exact, obstacle-aware look-ahead computed per
+connection at current costs. By its own notes the first pass "still covers about a quarter of
+the board per connection", and precomputed exact tables stopped paying once it existed.
+
+**Negotiation.** Each round re-lays only the nets in conflict, in a fixed order. Standing
+(history) cost is added at the conflicting states. On a stall (the count of nets in conflict
+not falling for some rounds) the standing cost is spread over the whole width a track claims
+round each conflict, and more each round, so one of two nets squeezed in a gap gives it up.
+If rounds do not end, the net standing in the most claimed ground is taken out, and so on,
+then each is tried once with the rest fixed.
+
+**Tried there and not kept, relevant to plan item 12:**
+
+- Laying all nets of a round at once against the previous round's picture: "does not settle"
+  on its bus board; five nets still in conflict after 80 rounds.
+- Laying a batch of six side by side and re-laying those that collide with a batch-mate:
+  settles, but nearly every net collides, so no time is gained.
+- Accepting paths up to 20% dearer for less search: 3% faster with worse lines; slower with
+  the two-pass search.
+
+These are one board of 16 bus nets, the hardest case for stale snapshots. They are a warning
+for item 12, not a refutation: SPRoute's scheduler exists to keep such nets out of one batch.
+
+**Scale.** Its published boards have 2 to 79 nets. Our coldfire and video have 534 and 1,458
+connections. It gave no result on either at its defaults, and coldfire only with
+`--coarse-first` (which its notes price at 1.7% more track, 5% more vias, and four more
+connections left on a crowded board).
+
+**Its own claim, not reproduced:** 119 of 119 boards of a PCBWorld set complete and clean in
+KiCad 10, at 0.6 s, 2.5 s and 16 s for small, medium and large boards, on an Apple M5 Max.
+
+**Measured by us (record 0013, its defaults):** six of our eight demos finished, none with a
+new DRC violation; interf_u 200/200 where we route 194; 2x to 60x slower than us on each, on
+one core against our two.
+
+### AutoRoute **[read: README]**
+
+<https://github.com/pingpongshow/AutoRoute> Rust, MIT. In our comparison since record 0004.
+
+- Uniform multi-layer grid; multi-source, multi-target A* in eight directions plus vias.
+- **Buckets.** Each distinct combination of width, clearance and via has its own obstacle and
+  congestion fields. Wires and vias have separate congestion fields, so the price matches the
+  wire-wire, wire-via and via-via thresholds.
+- Hard clearances at exact distances; grid quantisation is handled by "no-diagonal" zones
+  around pads, the board edge and committed vias, not by padding.
+- A soft zone one cell wider than each footprint; searches in a local window first and the
+  whole grid on failure; stuck conflict clusters retried in other orders; negotiation stops
+  when the conflict set stops changing.
+- Pours: zones are routable regions and pads outside them are stitched in; pours do not block
+  other nets; the tool does not refill.
+- After routing, each polyline is pulled taut wherever exact geometry clears.
+- No determinism statement and no benchmark figures in its README. On our demos it leaves new
+  DRC violations on seven of eight boards (record 0013), so its clearance model is a lead to
+  study, not a proof.
+
+### fastroute **[read: README]**
+
+<https://github.com/parisxmas/fastroute> Rust port of Freerouting, GPL-3.0-or-later. In our
+comparison. Its own figures: 20 boards in 510 s against 2102 s for Freerouting in Java, and a
+parallel optimiser 1.5 to 3x faster on most boards. On determinism the README says "for any
+thread count" in one place and "for a given thread count" in another. How passes are divided
+among threads is not described; its `PORTING.md` and `IMPROVEMENTS.md` were not read. Being
+GPL-3.0, its ideas may be studied but its code not copied into this AGPL project without care.
+
+### Others
+
+- **MAPF-LNS2**, Li et al., AAAI 2022. **[abstract]** Starts from paths that collide and
+  repeatedly replans a subset of the colliding agents until none collide. A 2024 re-evaluation
+  (arXiv 2407.09451, **[abstract]**) reports no clear advantage for learned neighbourhood
+  selection over rule-based selection.
+- **Key-Interval A***, Sui, arXiv 2607.23393, July 2026. **[abstract]** Searches a graph of
+  free-space intervals; optimality proved for 4-connected grids; fastest on seven of eight
+  benchmark groups, with no magnitudes given. No cost model beyond that is stated, so it does
+  not obviously survive congestion and via costs. Low priority.
+- **"13 things I would have told myself before building an autorouter"**, Ibarluzea
+  (tscircuit), March 2025, blog. **[read]** Anecdotal. What bears on us: partition space and
+  cache solved pieces, a spatial hash before a quadtree, weighted A*, no randomised search
+  because it is not repeatable, and measure where each stage fails.
+- **rpmroute**, pure Python. **[abstract]** A `--pack` option gives consistent parallel lanes to
+  several two-pin nets crossing the same gap.
+- From the generated report only **[report]**: Topola (rubber-band, work in progress),
+  tscircuit's power-trace-expander (widening traces around obstacles), LiDAR and a 2025
+  preprint on photonic routing (planner structure only), lazy successor generation (arXiv
+  2408.15443), 3D LineExplore, a Cadence patent, a Chinese group-routing paper, a hex-grid
+  router write-up.
+
+### Where the second generated report is wrong or incomplete
+
+- It presents fastroute, AutoRoute and KiCad Routing Tools as new finds. All three were already
+  in our comparison.
+- It says AutoRoute's licence was not verified. The README states MIT.
+- It did not find pcb-routing.
+- It says Key-Interval A* has the fastest runtime on its benchmarks. The abstract says seven of
+  eight groups.
+
+### Looked and found nothing usable
+
+Reddit, X, Hacker News and the EEVblog forum: nothing in what was searched gave an algorithm
+with a measurement. Quilter's and DeepPCB's public material describes products, not methods. No
+recent technical material on TopoR was found. These are limits of the search, not evidence that
+nothing exists.
+
 ## Done items: what the sweep adds
 
 - **Item 8 (done 2026-11-19, 1.31x and 1.25x against a 1.8x target).** The MultiQueue paper
@@ -258,6 +447,9 @@ Algorithm, a population metaheuristic that shares only the name. See "Physical a
 
 ## Not covered
 
-- Post-route optimisation (item 16) and pours (item 17) were not searched.
+- Post-route optimisation (item 16) and pours (item 17) have only the two open routers of the
+  second round as sources; no paper was searched for.
+- Of the other routers' source, only part of pcb-routing's was read (listed in its entry);
+  AutoRoute and fastroute are known from their READMEs.
 - Thesis repositories were reached only through general search.
 - Two conflict-based-search papers and one dissertation could not be opened.
