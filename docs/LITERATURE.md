@@ -188,63 +188,88 @@ A repository's licence does not settle the licence of each board in it. None was
 Lee's question (2026-11-19): a spark finds its way from cathode to anode; can that find routes?
 A Parallel deep-research run answered it, kept as received in
 [research/parallel-deep-research-2026-11-19-arc-discharge/REPORT.md](research/parallel-deep-research-2026-11-19-arc-discharge/REPORT.md).
-Of its 24 sources, nine have since been checked against an abstract, a catalogue record or a
-search excerpt (marked **[abstract]**), as was OrthoRoute's README; none was read in full. The
-rest are **[report]**. The reading below is ours.
+All 24 of its sources, and OrthoRoute's README, have since been opened. Three were read in
+part, the passages named in each entry (**[read]**); the rest were seen as an abstract or as
+excerpts (**[abstract]**). None was read from end to end. The reading below is ours.
 
 **The report's answer:** keep the parallel propagation, drop the plasma. A simulated discharge
 costs far more than a graph search and optimises something else.
 
-- **A discharge does not minimise path cost.** A streamer grows by local ionisation and field
-  enhancement at its tip (Nijdam, Teunissen and Ebert, 2020, **[report]**,
-  <https://ir.cwi.nl/pub/30029/30029.pdf>). The dielectric breakdown model picks growth sites at
-  random with probability rising with the local field, and re-solves the field after each step:
-  random by construction, so it cannot meet our determinism gate.
+- **A discharge does not minimise path cost.** A streamer is a conducting channel that grows
+  where the field at its tip, enhanced by the channel's own surface charge, exceeds the
+  breakdown value (Nijdam, Teunissen and Ebert, Plasma Sources Science and Technology 29, 2020,
+  **[read]** sections 1.2 and 3.1 and the time-step passage of section 6,
+  <https://ir.cwi.nl/pub/30029/30029.pdf>). Growth is decided at the tip, not by comparing
+  paths. A negative streamer moves with the electron drift, towards the anode; a positive one
+  moves against it and needs a source of electrons ahead of its front. Simulating one is
+  expensive: the time step is bound by a CFL condition and, unless a semi-implicit method is
+  used, by the dielectric relaxation time. The dielectric breakdown model picks growth sites at
+  random with probability rising with the local field, and re-solves the field after each step
+  (NIST's page on it lists the papers, **[abstract]**,
+  <https://math.nist.gov/mcsd/savg/parallel/dielectric/index.html>): random by construction, so
+  it cannot meet our determinism gate.
 - **Most current is not the shortest path.** A resistor network minimises dissipated energy over
   split flows, so parallel alternatives draw current even when each is longer. The report's
   example, checked by hand: a direct 2 ohm edge against a 1 ohm edge feeding three parallel
   2 ohm branches. Every path through the second costs 3, yet its resistance is 1 + 2/3, so it
   carries more current. Voltage or current is therefore not an admissible A* heuristic.
   Google's road routing uses electrical flow to build several alternate routes between a source
-  and a destination, not the shortest one (Sinop and Kollias, 2022, on a SIGSPATIAL 2021 paper,
-  **[abstract]**, <https://research.google/blog/robust-routing-using-electrical-flows/>).
+  and a destination, not the shortest one: each road is a resistor whose resistance is its
+  travel time, and the routes carrying most current are offered (Sinop and Kollias, 2022, on a
+  SIGSPATIAL 2021 paper, **[abstract]**,
+  <https://research.google/blog/robust-routing-using-electrical-flows/>). Harmonic potentials
+  for robot path planning are Connolly and Grupen, Journal of Robotic Systems 10, 1993
+  (**[abstract]**, <https://onlinelibrary.wiley.com/doi/10.1002/rob.4620100704>).
 - **Two nonlinear models do have a shortest-path result**, each for its own model and for one
   source and one sink.
-  - Physarum: a standard model of the slime mould converges to the shortest path in an
-    undirected network (Bonifaci, Information Processing Letters 113, 2013, **[abstract]**,
-    <https://www.iasi.cnr.it/~vbonifaci/semcn/physarum-ipl.pdf>; the first proof is Bonifaci,
-    Mehlhorn and Varma, SODA 2012, <https://arxiv.org/abs/1106.0423>). The tubes' conductances
-    adapt to the flow, so a simulation repeats a network solve until it settles.
+  - Physarum: a standard model of the slime mould computes the shortest path in an undirected
+    weighted graph (Bonifaci, Information Processing Letters 113, 2013, **[read]** abstract and
+    model, <https://www.iasi.cnr.it/~vbonifaci/semcn/physarum-ipl.pdf>; the first proof is
+    Bonifaci, Mehlhorn and Varma, SODA 2012, <https://arxiv.org/abs/1106.0423>). Each edge's
+    capacity `x` follows `dx/dt = |q| - x`, where `q` is the minimum-energy unit flow between
+    the two food sources with resistance length over capacity. A simulation therefore solves
+    the whole network at every time step until it settles.
   - Lightning: if every link conducts only above a threshold voltage and current enters at one
     point, the steady-state current runs along a single path, the one whose thresholds sum to
-    the least (Blanchini et al., Scientific Reports 11:280, 2021, **[abstract]**,
-    <https://www.nature.com/articles/s41598-020-79463-z>). With a link's threshold as its cost
-    that is an ordinary shortest path, which A* finds directly. A linear resistor network does
-    not have the property: the result comes from the threshold.
+    the least (Blanchini et al., Scientific Reports 11:280, 2021, **[read]** abstract,
+    Theorem 1 and the limitations section,
+    <https://pmc.ncbi.nlm.nih.gov/articles/PMC7801417/>). Theorem 1 is a limit: as the links'
+    characteristic approaches an ideal threshold the currents converge to that path, provided
+    the minimum path is unique. The authors back it with simulations on random graphs and say
+    the model covers only the start of a discharge, while the path is chosen. With a link's
+    threshold as its cost this is an ordinary shortest path, which A* finds directly. A linear
+    resistor network does not have the property: the result comes from the threshold.
 - **Physical maze solvers exist.** A glow discharge in low-pressure air found the shortest way
   through a reconfigurable maze at the first attempt (Dubinov et al., Physics of Plasmas 21,
   2014, **[abstract]**, <https://www.osti.gov/biblio/22303662>); a 2024 experiment did it in
   argon (Sakai et al., PLoS ONE 19, **[abstract]**,
   <https://pmc.ncbi.nlm.nih.gov/articles/PMC11006191/>). The memristor result cited by the
-  report is a circuit simulation in PSPICE, not hardware (Ye, Wu and Prodromakis, 2013,
-  **[abstract]**, <https://arxiv.org/abs/1303.3927>). A review of twelve physical prototypes,
+  report is a circuit simulation in PSPICE, not hardware; its demonstration is a 4 by 4 network
+  of 12 memristive fuses (Ye, Wu and Prodromakis, 2013, **[abstract]**,
+  <https://arxiv.org/abs/1303.3927>). A second proposes memristor circuits for the shortest
+  path and validates them on a device model (Mizrahi et al., NIST, 2018, **[abstract]**,
+  <https://www.nist.gov/publications/scalable-method-find-shortest-path-graph-circuits-memristors>).
+  A review of twelve physical prototypes,
   not in the report, is titled "Physical maze solvers. All twelve prototypes implement 1961 Lee
   algorithm" (Adamatzky, 2016, **[abstract]**, <https://arxiv.org/abs/1601.04672>): the physics
   performs the breadth-first wave of maze routing. Their parallelism is free in hardware only;
   software pays for every step and for reading the path out.
 - **PORA**, Guo and Huang, Applied Mathematical Modelling 78, 2020. **[abstract]**
   <https://www.sciencedirect.com/science/article/pii/S0307904X19306158> A Physarum-inspired
-  obstacle-avoiding rectilinear Steiner tree construction for integrated circuits; it claims
-  shorter wirelength than several existing methods. The page itself would not open, so the
-  report's "test circuits of 10 to 500 pins" is unchecked. It builds one net's tree; it does not
-  share space between nets.
+  obstacle-avoiding rectilinear Steiner tree construction for integrated circuits. Seen through
+  a search tool's excerpts of the page: 25 benchmarks, the largest with 200 pins and 1000
+  obstacles, and an average wirelength 1.16% to 22.41% shorter than existing heuristics. The
+  claim is wirelength; no runtime was in what was seen, and the report's "10 to 500 pins" was
+  not found. It builds one net's tree; it does not share space between nets.
 - **A first-arrival wavefront is the analogy that fits.** Arrival time is the minimum accumulated
   cost by construction, which is what A* and maze routing already compute.
 - **FastGR**, Liu et al., IJCAI 2023 (extended abstract). **[abstract]**
   <https://ijcai.org/proceedings/2023/720> Claimed 9.324x for a GPU L-shape pattern-routing
   kernel against the sequential CPU version, and 2.489x for the whole router against a "state
-  of the art" global router the abstract does not name. With GAMER's 19.85x and 2.7x (item 19
-  above): a kernel's gain is several times the router's.
+  of the art" global router the abstract does not name. The earlier DATE 2022 version names
+  it: 2.426x against CUGR on the ICCAD 2019 benchmarks with one RTX 2080, with maze routing
+  left on the CPU. With GAMER's 19.85x and 2.7x (item 19 above): a kernel's gain is several
+  times the router's.
 
 **Against the plan:**
 
@@ -263,8 +288,14 @@ costs far more than a graph search and optimises something else.
 - Several discharges grown at once do not solve congestion: they merge, which is a short, or the
   first blocks the rest. Negotiation stays.
 
-Still **[report]**, never opened: the streamer review and the report's fourteen other sources
-not named on this page. No figure in this section is from HyperRoute.
+The report's remaining sources were opened as abstracts or excerpts and add nothing to the
+reading above: a 2008 workshop introduction on streamers and lightning; the Lightning Search
+Algorithm survey (a metaheuristic proposed in 2015); a fast iterative eikonal solver for
+triangulated surfaces (Fu et al., 2011); InstantGR's repository, paper and journal version;
+PathFinder (McMurchie and Ebeling, 1995) and architecture-adaptive A* (Sharma and Hauck); a
+routing-demand estimator for placement (Spindler and Johannes, DATE 2007); the Delaunay-mesh
+conflict-based-search paper listed under item 14, whose abstract now opens; and KiCad 10's
+manual. No figure in this section is from HyperRoute.
 
 ## Not recommended now
 
