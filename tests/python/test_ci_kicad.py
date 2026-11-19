@@ -4,9 +4,10 @@
 
 The KiCad PPA's download server fails for minutes at a time and serves only the newest release, so
 the jobs that need KiCad take it from lfarrand/kicad-packages instead. This fails when a workflow
-goes back to the PPA, when the two workflows name different KiCad versions or different commits of
+goes back to the PPA, when two workflows name different KiCad versions or different commits of
 the action, when the action is not pinned by commit, or when the version is not the one the
-regression baselines were set with.
+regression baselines were set with. It also holds the full gate (plan item 26) to its shape: weekly,
+by hand, on pull requests that edit it or the baselines, all 8 demos against the "full" set.
 """
 import os
 import re
@@ -15,7 +16,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
-KICAD_JOBS = ["ci.yml", "planner-gate.yml", "incremental-gate.yml"]
+KICAD_JOBS = ["ci.yml", "planner-gate.yml", "incremental-gate.yml", "full-gate.yml"]
 
 USES = re.compile(r"^\s*uses:\s*lfarrand/kicad-packages@(\S+)\s*\n\s*with:\s*\n\s*version:\s*(\S+)\s*\n"
                   r"\s*packages:\s*(.+?)\s*$", re.M)
@@ -36,7 +37,32 @@ def installs(text):
     return USES.findall(text)
 
 
+def pr_paths(text):
+    """The paths of a workflow's `pull_request:` trigger, or None when it has no such trigger
+    (an empty list: the trigger has no path filter)."""
+    m = re.search(r"^  pull_request:[^\n]*\n((?:[ ]{4,}\S[^\n]*\n|\s*\n)*)", code(text) + "\n", re.M)
+    if not m:
+        return None
+    return re.findall(r"^\s{6}-\s+(\S+)\s*$", m.group(1), re.M)
+
+
+def triggers(text):
+    """The names under a workflow's top-level `on:`"""
+    m = re.search(r"^on:[^\n]*\n((?:[ ]+[^\n]*\n|\s*\n)*)", code(text) + "\n", re.M)
+    return re.findall(r"^  (\w+):", m.group(1), re.M) if m else []
+
+
 class Parsing(unittest.TestCase):
+    WORKFLOW = ("name: x\non:\n  schedule:\n    - cron: \"1 2 * * 1\"\n  workflow_dispatch:\n  pull_request:\n"
+                "    paths:\n      # why\n      - a/b.yml\n      - src/c.cpp\njobs:\n  j:\n    steps:\n      - run: x\n")
+
+    def test_triggers_and_paths(self):
+        self.assertEqual(triggers(self.WORKFLOW), ["schedule", "workflow_dispatch", "pull_request"])
+        self.assertEqual(pr_paths(self.WORKFLOW), ["a/b.yml", "src/c.cpp"])
+        self.assertEqual(pr_paths("on:\n  pull_request:\n  push:\n    branches: [main]\njobs:\n"), [])
+        self.assertIsNone(pr_paths("on:\n  workflow_dispatch:\njobs:\n"))
+        self.assertEqual(triggers("jobs:\n  j:\n"), [])
+
     def test_installs(self):
         text = ("      - uses: actions/checkout@v5\n      - name: Install KiCad 10\n        # why\n"
                 "        uses: lfarrand/kicad-packages@abc\n        with:\n          version: \"1.2.3\"\n"
@@ -69,6 +95,26 @@ class ThisRepository(unittest.TestCase):
     def test_the_version_is_the_one_the_baselines_were_set_with(self):
         version = installs(self.texts["ci.yml"])[0][1].strip('"')
         self.assertIn("KiCad %s" % version, read(os.path.join(ROOT, "tools", "ci_regression.py")))
+
+    def test_the_full_gate_keeps_its_shape(self):
+        text = self.texts["full-gate.yml"]
+        self.assertEqual(sorted(triggers(text)), ["pull_request", "schedule", "workflow_dispatch"])
+        # Not on every pull request: only one that edits the workflow or the baselines.
+        self.assertEqual(pr_paths(text), [".github/workflows/full-gate.yml", "tools/ci_regression.py"])
+        body = code(text)
+        self.assertIn("tools/ci_regression.py --baselines full ", body)
+        self.assertIn(" --demos", body)
+        self.assertNotIn("--time-limit-s", body)  # a run cut short by time cannot be compared
+        self.assertRegex(body, r"timeout-minutes: \d+")
+        self.assertIn("actions/upload-artifact@", body)
+        # It is not a job of ci.yml, so it cannot be one of the required checks AGENTS.md counts.
+        self.assertNotIn("--baselines full", self.texts["ci.yml"])
+
+    def test_the_weekly_gates_run_on_their_own_pull_requests_only(self):
+        for name in ("planner-gate.yml", "incremental-gate.yml", "full-gate.yml"):
+            paths = pr_paths(self.texts[name])
+            self.assertTrue(paths, name)
+            self.assertIn(".github/workflows/" + name, paths, name)
 
     def test_no_workflow_uses_the_ppa(self):
         for name in sorted(os.listdir(WORKFLOWS)):
