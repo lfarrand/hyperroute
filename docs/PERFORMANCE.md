@@ -1,11 +1,32 @@
 # Where the time goes
 
-The baseline profile of the router, measured for plan item 3 so that every speed item after it
-has a number to move. Measured 2026-11-18 at commit `8770370` (routing identical to plan item 1:
-every routed count, via and expansion count matches record 0008 and the CI gate), on the 2-core
-x86-64 VM with KiCad 10.0.8, all threads, no time limit, pours stripped. The 8 demos are record
-0009 in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md); StickHub-rules and interf_u-rules come
-from `tools/rule_corpus.py`.
+The profile of the router, first measured for plan item 3 and measured again for plan item 22 so
+that the speed items after it have today's numbers to move. Measured 2026-11-19 at commit
+`f8c6c7b` (the next commit, `d7fbd49`, changed only `docs/PLAN.md`) on the 2-core x86-64 VM (Intel Xeon at 2.10 GHz) with KiCad 10.0.8, all threads, no
+time limit, pours stripped. The 8 demos are the boards of record 0012 in
+[BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md); StickHub-rules and interf_u-rules come from
+`tools/rule_corpus.py`. The ten boards were routed one after another in one job, under a machine
+lock that excluded other builds and routing; light editing sessions were present. The load
+average stayed between 0.9 and 1.4 through the job.
+
+**What changed since item 3 (commit `8770370`), and what did not:**
+
+- **The work did not change.** Every board's expansions, routed count and vias equal record
+  0012's, phase by phase, and the two rules boards expand exactly what item 3 measured
+  (16,362,627 and 72,284,936). Items 4, 6 and 8 landed in between; none moved a count. So every
+  expansion count, batch count, share of expansions and search in this page is as it was.
+- **The seconds changed, because of item 8** (the A* layout and open list). The 8 demos take
+  956 s of router time against 1,282 s; video 665 s against 916 s (1.38x), coldfire 251 s
+  against 313 s (1.25x), interf_u 25.3 s against 34.3 s (1.36x). Not interleaved with the old
+  build, so allow about 10% either way: record 0012 measured this same routing at 887 s (video
+  627 s, coldfire 221 s) earlier the same day, and a second run of the demos an hour before this
+  one gave coldfire 244 s and video 669 s.
+- **The high-clearance board did not get faster.** StickHub-rules takes 246.9 s against 250.4 s
+  (1.01x), and interf_u-rules 76.1 s against 86.5 s (1.14x). Item 8 made the A* loop cheaper; on
+  StickHub-rules the time is in the exact clearance checks, which it did not touch. That is
+  plan item 10's case, now measured rather than supposed.
+- New in this page: the cost per expansion, per board and per phase; the rules boards in the
+  parallel table; the 1-thread run of video.
 
 How to get these numbers for any board:
 
@@ -16,9 +37,14 @@ How to get these numbers for any board:
   `--threads 1,2,4,8,16` sweeps one board over thread counts.
 - `tools/bench_history.py record` keeps both in the history (schema 2).
 
+This page's run was `tools/bench.py --router hyperroute --demos StickHub-rules.kicad_pcb
+interf_u-rules.kicad_pcb -- --profile-searches 10`: the search list costs one comparison per
+search, and the expansions equal those of record 0012, which ran without it.
+
 Expansions are the measure the CI gate holds; seconds inform. The phases partition the run, so
-their expansions add up to the report's total (tested), and every count here is the same for
-any thread count (tested). Wall times are for 2 threads on this VM.
+their expansions add up to the report's total (tested, and checked again on these ten runs), and
+every count here is the same for any thread count (tested). Wall times are for 2 threads on this
+VM. No routing changed, so this measurement has no record in the benchmark history.
 
 ## The three questions
 
@@ -26,16 +52,20 @@ any thread count (tested). Wall times are for 2 threads on this VM.
 
 | board | router (s) | negotiation | endgame | second chance | repair | clean-up |
 |---|---|---|---|---|---|---|
-| coldfire | 313 | 140 s, 52% of expansions | 13 s, 5% | 108 s, 28% | 12 s, 2% | 40 s, 13% |
-| video | 916 | 444 s, 53% | 190 s, 21% | 208 s, 17% | 0 s, 0% | 73 s, 9% |
+| coldfire | 251 | 109 s, 52% of expansions | 10 s, 5% | 87 s, 28% | 11 s, 2% | 33 s, 13% |
+| video | 665 | 330 s, 53% | 135 s, 21% | 149 s, 17% | 0 s, 0% | 49 s, 9% |
 
 "Second chance" is both of its runs: after the endgame and after clean-up. Setup and static
 build take under 2 s; export, smoothing and verify under 0.1 s. After negotiation, the work is
-the endgame and second chance on coldfire, and those two on video, where repair finds its work
-budget already spent. On video, 51% of the time is after negotiation, so speeding up negotiation
-alone cannot take video below about half its time.
+second chance and clean-up on coldfire, and the endgame and second chance on video, where repair
+finds its work budget already spent. On video, 50% of the time is after negotiation (333 s), and
+on coldfire 56% (141 s), so speeding up negotiation alone cannot take either below about half
+its time. The shares are item 3's; item 8 sped every phase up by about the same factor (video:
+negotiation 1.35x, endgame 1.40x, second chance 1.39x, clean-up 1.50x; coldfire: 1.29x, 1.26x,
+1.24x, 1.20x, and repair 1.06x).
 
-**What fraction of negotiation ran in parallel?** Little, because batches are small:
+**What fraction of negotiation ran in parallel?** Little, because batches are small. These
+counts do not depend on the machine and equal item 3's; the two rules boards are new here:
 
 | board | passes | batches | mean nets per batch | expansions in batches of 2+ nets |
 |---|---|---|---|---|
@@ -46,13 +76,16 @@ alone cannot take video below about half its time.
 | multichannel | 11 | 114 | 1.79 | 13% |
 | complex_hierarchy | 9 | 70 | 1.80 | 12% |
 | pic_programmer | 17 | 111 | 1.24 | 2% |
+| StickHub-rules | 15 | 262 | 1.19 | 7% |
+| interf_u-rules | 22 | 873 | 1.25 | 9% |
 
 A batch takes up to 32 nets whose windows don't overlap, scanning at most 256 nets ahead, so on a
 dense board nearly every batch holds one net. No net failed in its window and had to be rerouted
-alone (0 on all 8). With unlimited threads, negotiation on video could be at most 1/(1 - 0.24) =
+alone (0 on all ten). With unlimited threads, negotiation on video could be at most 1/(1 - 0.24) =
 1.3x faster, and coldfire's 1.06x; the whole run less. The thread sweep agrees: interf_u at 1 and
-2 threads took 34.7 s and 35.1 s (1.0x), with identical expansions. Item 12's 5x at 8 threads
-needs batches of many nets, which needs a different grouping, not more threads.
+2 threads took 25.3 s and 24.4 s (1.04x), with identical expansions and a byte-identical session.
+Item 12's 5x at 8 threads needs batches of many nets, which needs a different grouping, not more
+threads.
 
 **What share of an end-to-end run on a small board is KiCad?** On the small demos, most of it.
 The end-to-end run is KiCad's DSN export, the router process, the session import and KiCad's DRC
@@ -60,64 +93,110 @@ of the routed board:
 
 | board | export (s) | route (s) | import (s) | DRC (s) | KiCad's share |
 |---|---|---|---|---|---|
-| ecc83-pp | 0.24 | 0.06 | 0.01 | 0.67 | 94% |
-| complex_hierarchy | 0.58 | 1.33 | 0.05 | 0.68 | 50% |
-| multichannel | 0.33 | 3.31 | 0.09 | 0.74 | 26% |
-| pic_programmer | 0.30 | 5.17 | 0.04 | 0.71 | 17% |
-| StickHub | 0.39 | 8.69 | 0.07 | 0.72 | 12% |
-| interf_u | 0.35 | 34.28 | 0.08 | 0.72 | 3% |
-| coldfire | 0.74 | 313.06 | 0.17 | 1.01 | 1% |
-| video | 2.09 | 915.96 | 0.39 | 1.23 | 0.4% |
+| ecc83-pp | 0.14 | 0.04 | 0.02 | 0.61 | 96% |
+| complex_hierarchy | 0.33 | 1.20 | 0.04 | 0.71 | 47% |
+| multichannel | 0.30 | 2.68 | 0.11 | 0.74 | 30% |
+| pic_programmer | 0.29 | 3.88 | 0.04 | 0.70 | 21% |
+| StickHub | 0.41 | 7.79 | 0.07 | 0.70 | 13% |
+| interf_u | 0.30 | 25.27 | 0.06 | 0.75 | 4% |
+| coldfire | 0.79 | 250.91 | 0.15 | 0.91 | 0.7% |
+| video | 2.07 | 664.72 | 0.35 | 1.19 | 0.5% |
 
-KiCad's part is 0.9 to 1.3 s on the six smaller demos, 1.9 s on coldfire and 3.7 s on video,
-and DRC is most of it. Below
-about 5 s of routing, a faster router barely changes what the user waits for. The export here
-is `kicad_roundtrip.py`'s, which also strips the board and saves a copy; the plugin's own export
-(item 7) should be a little faster.
+KiCad's part is 0.8 to 1.2 s on the six smaller demos, 1.9 s on coldfire and 3.6 s on video,
+and DRC is most of it. It is as it was at item 3; the router is faster, so KiCad's share rose a
+little (complex_hierarchy's fell: its export took 0.58 s then). Below about 5 s of routing, a
+faster router barely changes what the user waits for. The export here is `kicad_roundtrip.py`'s,
+which also strips the board and saves a copy; the plugin's own export (item 7) should be a
+little faster.
 
 ## Phase profile, all ten boards
 
-Wall seconds, with the share of the run's A* expansions in brackets.
+Wall seconds, with the share of the run's A* expansions in brackets. The expansions and the
+shares equal item 3's; the seconds are new.
 
 | board | router (s) | expansions | negotiation | endgame | second chance | repair | clean-up |
 |---|---|---|---|---|---|---|---|
-| ecc83-pp | 0.06 | 52,290 | 0.0 (100%) | 0.0 | 0.0 | 0.0 | 0.0 |
-| complex_hierarchy | 1.3 | 1,234,017 | 1.1 (89%) | 0.0 | 0.0 | 0.0 | 0.2 (11%) |
-| pic_programmer | 5.2 | 5,975,912 | 4.8 (92%) | 0.0 (1%) | 0.0 | 0.0 | 0.2 (7%) |
-| multichannel | 3.3 | 5,776,850 | 2.2 (74%) | 0.0 | 0.5 (14%) | 0.0 | 0.4 (12%) |
-| StickHub | 8.7 | 6,901,002 | 7.4 (87%) | 0.0 | 0.1 (0%) | 0.6 (6%) | 0.5 (6%) |
-| interf_u | 34.3 | 64,367,582 | 10.9 (29%) | 2.2 (8%) | 9.9 (27%) | 9.2 (32%) | 2.0 (5%) |
-| coldfire | 313.0 | 293,643,806 | 140.2 (52%) | 12.8 (5%) | 107.9 (28%) | 11.6 (2%) | 39.7 (13%) |
-| video | 915.9 | 1,178,726,653 | 443.5 (53%) | 189.5 (21%) | 207.8 (17%) | 0.0 (0%) | 73.3 (9%) |
-| StickHub-rules | 250.4 | 16,362,627 | 56.6 (27%) | 0.2 (0%) | 11.9 (8%) | 174.7 (63%) | 6.4 (3%) |
-| interf_u-rules | 86.5 | 72,284,936 | 54.1 (57%) | 2.7 (5%) | 9.8 (17%) | 17.2 (18%) | 2.6 (4%) |
+| ecc83-pp | 0.03 | 52,290 | 0.0 (100%) | 0.0 | 0.0 | 0.0 | 0.0 |
+| complex_hierarchy | 1.2 | 1,234,017 | 1.0 (89%) | 0.0 | 0.0 | 0.0 | 0.1 (11%) |
+| pic_programmer | 3.9 | 5,975,912 | 3.6 (92%) | 0.0 (1%) | 0.0 | 0.0 | 0.1 (7%) |
+| multichannel | 2.7 | 5,776,850 | 1.6 (74%) | 0.0 | 0.4 (14%) | 0.0 | 0.4 (12%) |
+| StickHub | 7.8 | 6,901,002 | 6.6 (87%) | 0.0 | 0.1 (0%) | 0.6 (6%) | 0.4 (6%) |
+| interf_u | 25.3 | 64,367,582 | 8.7 (29%) | 1.5 (8%) | 6.8 (27%) | 6.6 (32%) | 1.4 (5%) |
+| coldfire | 250.9 | 293,643,806 | 108.5 (52%) | 10.1 (5%) | 87.2 (28%) | 11.0 (2%) | 33.1 (13%) |
+| video | 664.6 | 1,178,726,653 | 329.7 (53%) | 135.0 (21%) | 149.1 (17%) | 0.0 (0%) | 49.0 (9%) |
+| StickHub-rules | 246.9 | 16,362,627 | 54.3 (27%) | 0.2 (0%) | 11.5 (8%) | 174.2 (63%) | 6.3 (3%) |
+| interf_u-rules | 76.1 | 72,284,936 | 47.7 (57%) | 2.2 (5%) | 7.7 (16%) | 16.1 (18%) | 2.3 (4%) |
+
+The 8 demos together: 1,556,678,112 expansions in 956.3 s of router time. By KiCad's count they
+route 2,698 of 2,875 connections, StickHub-rules 206 of 226 and interf_u-rules 178 of 200, all
+with 0 new DRC violations.
 
 On interf_u, 71% of the expansions come after negotiation, 59% in second chance and repair. That is
 where plan item 1's extra time went: it added penalised passes after clean-up and re-searches
 after barring cells (record 0008: 14.6% more expansions there, 29% more time). This profile has
 no before-item-1 counterpart, so the split of that increase is not measured.
 
+## Cost per expansion
+
+Router seconds divided by expansions, in microseconds, for the whole run and for each phase
+(the phase's seconds over the phase's expansions). The phase seconds include the phase's
+stamping, conflict counting and ripping up, not only A*. "Item 3" is the whole-run figure at
+`8770370`. A dash is a phase with under 100,000 expansions: too few to divide by.
+
+| board | item 3 | now | negotiation | endgame | second chance | repair | clean-up |
+|---|---|---|---|---|---|---|---|
+| complex_hierarchy | 1.07 | 0.97 | 0.89 | – | – | – | 0.96 |
+| pic_programmer | 0.86 | 0.65 | 0.65 | – | – | – | 0.31 |
+| multichannel | 0.57 | 0.46 | 0.37 | – | 0.55 | – | 0.53 |
+| StickHub | 1.26 | 1.13 | 1.10 | – | – | 1.29 | 1.01 |
+| interf_u | 0.53 | 0.39 | 0.47 | 0.31 | 0.39 | 0.33 | 0.48 |
+| coldfire | 1.07 | 0.85 | 0.71 | 0.64 | 1.05 | 2.00 | 0.90 |
+| video | 0.78 | 0.56 | 0.53 | 0.55 | 0.73 | – | 0.47 |
+| StickHub-rules | 15.30 | 15.09 | 12.48 | – | 8.96 | 17.01 | 13.12 |
+| interf_u-rules | 1.20 | 1.05 | 1.17 | 0.61 | 0.64 | 1.23 | 0.82 |
+
+ecc83-pp is left out: 52,290 expansions in 0.03 s.
+
+What the table says:
+
+- A plain expansion costs 0.4 to 0.6 µs on this VM (interf_u, multichannel, video): 1.8 to
+  2.6 million a second.
+- coldfire's cost 0.85 µs, half as much again as video's, and most in second chance (1.05 µs)
+  and repair (2.00 µs). coldfire makes 51.5 M exact edge checks in 294 M expansions, video
+  46.9 M in 1,179 M (the table below), so the likely cause is the exact checks its net classes
+  need; that is read from the counters, not timed.
+- StickHub-rules' cost 15 µs in every phase, 13 times StickHub's, and item 8 did not move it.
+  interf_u-rules costs 2.7 times interf_u.
+- Since the expansions are fixed, a speed item that keeps the output identical must lower these
+  figures, and one that changes the search must lower the expansions in the table above.
+
 ## Work outside A*
+
+The counts equal item 3's; the seconds are new.
 
 | board | stamps | stamping (s) | conflict checks | conflict counting (s) | exact edge checks | cached edge lookups | via checks |
 |---|---|---|---|---|---|---|---|
+| StickHub | 1,003 | 0.3 | 2,657 | 0.0 | 6.8 M | 7.9 M | 5.7 M |
 | interf_u | 2,419 | 1.2 | 12,469 | 0.1 | 7.8 M | 17.2 M | 38.4 M |
-| coldfire | 3,891 | 5.4 | 21,287 | 1.2 | 51.5 M | 26.9 M | 105.9 M |
-| video | 9,835 | 21.7 | 87,201 | 9.7 | 46.9 M | 203.9 M | 444.9 M |
+| coldfire | 3,891 | 5.2 | 21,287 | 1.2 | 51.5 M | 26.9 M | 105.9 M |
+| video | 9,835 | 20.8 | 87,201 | 7.9 | 46.9 M | 203.9 M | 444.9 M |
 | StickHub-rules | 2,689 | 1.8 | 19,892 | 0.1 | 62.4 M | 6.7 M | 13.3 M |
-| interf_u-rules | 2,835 | 2.6 | 19,392 | 0.2 | 88.1 M | 12.4 M | 43.2 M |
+| interf_u-rules | 2,835 | 2.5 | 19,392 | 0.2 | 88.1 M | 12.4 M | 43.2 M |
 
-Stamping and conflict counting are 2 to 4% of the run on interf_u, coldfire and video. The exact checks
+Stamping and conflict counting are 2.5 to 5% of the run on interf_u, coldfire and video (item 8
+left them alone, so their share rose from 2 to 4%), and under 1% on StickHub-rules: stamping is
+not where that board's time goes. The exact checks
 (a spatial-index query each) run inside A* and are not timed apart, but the rules boards show
-what they cost: StickHub-rules expands 2.4x the nodes StickHub does and takes 29x as long, about
-15 µs per expansion against 1.3 µs, with 62 M exact edge checks against StickHub's 6.8 M. Wide
-classes (the 0.8 mm POWER class) are checked exactly near every obstacle; repair is 70% of
+what they cost: StickHub-rules expands 2.4x the nodes StickHub does and takes 32x as long, about
+15 µs per expansion against 1.1 µs, with 62 M exact edge checks against StickHub's 6.8 M. Wide
+classes (the 0.8 mm POWER class) are checked exactly near every obstacle; repair is 71% of
 StickHub-rules' time. Which nets repair spends it on is not yet measured. Faster exact checks (a cache by net class, as
 `edge_blocker` already does for default-class nets) would serve every board with net classes.
 
 ## The most expensive searches
 
-`--profile-searches 10` on the two big boards: 18 of the 20 are whole-board searches
+`--profile-searches 10` on the two big boards, run again for item 22: the same twenty searches
+as at item 3, count for count. 18 of the 20 are whole-board searches
 (the full grid: 3,445 x 1,181 = 4,068,545 cells per layer on video, 1,865 x 1,085 = 2,023,525 on
 coldfire; /RCON- and one /UCTS0 search had 81% and 71% of it), all after negotiation, none in a corridor.
 
@@ -130,7 +209,7 @@ coldfire; /RCON- and one /UCTS0 search had 81% and 71% of it), all after negotia
 | video | /PTBE-1 | second chance | 9,416,128 | yes |
 | video | /CSYNC-OUT | endgame | 7,544,421 | no (twice, identical) |
 | video | /X_PROG- | endgame | 7,441,243 to 7,458,141 | no (three times, two identical) |
-| coldfire | /QSPI_CS1 | second chance | 7,141,849 | yes (twice) |
+| coldfire | /QSPI_CS1 | second chance | 7,140,820 and 7,141,849 | yes (twice) |
 | coldfire | /UCTS0 | second chance | 7,037,876 | yes |
 | coldfire | /QSPI_CS1 | endgame, second chance, clean-up | 6,195,016 to 6,268,091 | no (four times) |
 | coldfire | /UCTS0 | second chance | 4,299,653 to 6,186,843 | no (twice) |
@@ -138,33 +217,87 @@ coldfire; /RCON- and one /UCTS0 search had 81% and 71% of it), all after negotia
 
 Of the ten costliest searches, five fail on video and seven on coldfire, and some fail identically more than once
 (the same net, the same expansion count): the board did not change between them in any way that
-mattered. A failed whole-board search costs as much as 7 M expansions, about 5 s on this VM.
-Remembering a failure until the copper near the net changes, or bounding the whole-board
-fallback, is a direct saving for item 13.
+mattered. A failed whole-board search costs as much as 7.5 M expansions: about 4 s on video and
+6 to 7 s on coldfire at the phase costs above (worked out from them; single searches are not
+timed). Remembering a failure until the copper near the net changes, or bounding the whole-board
+fallback, is a direct saving for items 23 and 13. The twelve failures listed cost 77.7 M
+expansions between them: 37.4 M on video (3.2% of its total) and 40.3 M on coldfire (13.7%). That is a floor for what
+item 23's memo can save, not an estimate: only the ten costliest searches of each board are
+listed.
 
-## After plan item 8 (2026-11-19)
+## Inside the A* loop (item 8's measurement, not repeated)
 
 The A* loop's own costs, single-threaded on video's first minute, after item 8 (perf sampling):
 the open list about a quarter of the loop, `via_check` 13% (its occupancy max over the via disk),
 the walk up the parent chain for nearby own vias 10%, and `track_ok` 7% (the first touch of
 another layer's node record). Expansions per second rose 1.31x on interf_u and 1.25x on video
-(1.36x in negotiation); details in [PLAN.md](PLAN.md), item 8.
+(1.36x in negotiation), single-threaded; details in [PLAN.md](PLAN.md), item 8. Item 22 did not
+sample again: the code is the same.
 
 ## Thread sweep
 
+On the VM, measured for item 22 at `f8c6c7b`. It has two cores, so this says only that the
+result does not depend on the thread count and that a second thread gains almost nothing:
+
 | machine | board | threads | router (s) | speed-up | expansions |
 |---|---|---|---|---|---|
-| 2-core VM | interf_u | 1 | 34.70 | 1.00x | 64,367,582 |
-| 2-core VM | interf_u | 2 | 35.13 | 0.99x | 64,367,582 |
+| 2-core VM | interf_u | 1 | 25.32 | 1.00x | 64,367,582 |
+| 2-core VM | interf_u | 2 | 24.39 | 1.04x | 64,367,582 |
+| 2-core VM | video | 1 | 660.82 | 1.00x | 1,178,726,653 |
+| 2-core VM | video | 2 | 664.64 | 0.99x | 1,178,726,653 |
 
-On Lee's PC: **not yet run** (decision 2). This session had a link to the PC (Windows) but no
-folder connected to it; one linked session with a folder can do this sweep together with item 7's
-GUI check. Command, once hyperroute and KiCad are on that machine:
+The sessions at 1 and 2 threads are the same file, byte for byte, on both boards, and video's
+expansions are equal phase by phase. At item 3 the interf_u sweep gave 34.70 s and 35.13 s.
 
-```bash
-python3 tools/bench.py --router build/hyperroute --threads 1,2,4,8,16 --json sweep.json \
-    "C:/Program Files/KiCad/10.0/share/kicad/demos/video/video.kicad_pcb"
+video's two rows are separate runs half an hour apart (the 2-thread row is the profile above),
+so the 0.99x is within the VM's drift: a second thread neither helps nor hurts. video's
+negotiation took 327.5 s at 1 thread and 329.7 s at 2, although 24% of its expansions ran in
+batches of two or more nets. Why that 24% gains nothing here is **not measured**: two threads on
+this VM may compete for memory or for one physical core, and the PC's sweep will show which.
+Plan item 8 recorded a larger gain from its change at 2 threads than at 1 (record 0012) and
+supposed memory traffic; that comparison was against the older build, and this one does not
+bear on it.
+
+### On Lee's PC: not yet run
+
+The sweep at 1, 2, 4, 8 and 16 threads on interf_u, coldfire and video, the determinism check
+at 1 thread against all cores, and the PC's core count (decision 2) are **not yet run**. The
+reason: they need the Windows build run on the PC itself. The shell a session gets on the PC is
+a 2-core Linux machine beside the clone, not Windows, so a sweep run there would measure that
+machine and could not go past 2 cores. No figure in this page is from the PC.
+
+For Lee, in PowerShell on the PC, with KiCad 10 installed in its default folder. These commands
+were written from the tools' usage text and have **not been run on Windows**; if one fails, the
+message is worth keeping. KiCad's own Python is used because the tools import `pcbnew`.
+
+```powershell
+cd D:\github\hyperroute
+git pull
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
+$env:Path = "C:\Program Files\KiCad\10.0\bin;" + $env:Path
+$py = "C:\Program Files\KiCad\10.0\bin\python.exe"
+$hr = "build\Release\hyperroute.exe"
+$demos = "C:\Program Files\KiCad\10.0\share\kicad\demos"
+
+# 1. The core count, for decision 2.
+(Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors)
+
+# 2. The sweep: one board per run, about 5 runs each. Close other programs first.
+& $py tools\bench.py --router $hr --threads 1,2,4,8,16 --out sweep\interf_u --json sweep\interf_u.json "$demos\interf_u\interf_u.kicad_pcb"
+& $py tools\bench.py --router $hr --threads 1,2,4,8,16 --out sweep\coldfire --json sweep\coldfire.json "$demos\kit-dev-coldfire-xilinx_5213\kit-dev-coldfire-xilinx_5213.kicad_pcb"
+& $py tools\bench.py --router $hr --threads 1,2,4,8,16 --out sweep\video --json sweep\video.json "$demos\video\video.kicad_pcb"
+
+# 3. Determinism: two runs on all cores and one on a single thread, per board. The DSNs are
+#    the ones step 2 left behind.
+& $py tools\determinism.py --router $hr --project-rules --json sweep\determinism.json sweep\interf_u\hyperroute-t1\interf_u.dsn sweep\coldfire\hyperroute-t1\kit-dev-coldfire-xilinx_5213.dsn sweep\video\hyperroute-t1\video.dsn
 ```
+
+What to send back: the three `sweep\*.json` files, `sweep\determinism.json` and the output of
+step 1. Each `bench.py` run ends with a sweep table; every row of a board must show the same
+expansions (64,367,582 for interf_u, 293,643,806 for coldfire, 1,178,726,653 for video), or the
+PC's build routes differently from the VM's and that comes before any timing. Step 2 routes
+video five times: on the VM one such run takes 11 minutes.
 
 Given the parallel shares above, expect video's negotiation to gain at most 1.3x at any thread
 count until batching changes.
