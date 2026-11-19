@@ -39,6 +39,9 @@ plan is right: speed and incremental routing now come before the remaining compl
    fastroute routes more of video (1458 vs 1351, with track-width violations). Next: close those gaps without giving up DRC-clean output,
    and benchmark each routing change against the latest of the others
    (`tools/other_routers.py update` + `bench.py --others` + `tools/bench_history.py record`).
+   Since 2026-11-19 (record 0013) pcb-routing is tracked too, and "the only one with zero new
+   DRC violations" holds only for whole runs: pcb-routing has none on the six boards it
+   finishes, and routes interf_u 200/200.
 
 ## Next: close the gaps to the other routers (planned 2026-11-17)
 1. ~~Failure diagnostics~~ (done: `--explain-unrouted` names, per unrouted pad, the nets on its

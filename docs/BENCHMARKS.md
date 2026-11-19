@@ -138,16 +138,45 @@ What it shows:
   item 14 addresses.
 - **It is slower on every board it finished**, by 2x to 60x (StickHub 493 s against 8 s), and
   it produced nothing on the two large boards within the cap and its default limits. Its
-  README reports seconds per board on another board set; that was not reproduced here and
-  these boards were not run with its faster `--coarse-first` option, because every router
-  runs at its defaults.
+  README reports seconds per board on another board set; that was not reproduced here. The
+  record runs every router at its defaults; its faster options are tried below, outside the
+  record.
 - **KiCad Routing Tools now completes coldfire (534/534)** and all of interf_u, with many
   violations from its own fab-floor rules as before. Its drop to 1018 in record 0006 was the
   shared machine: alone, it scores 1376, and loses video to the cap.
 - fastroute, AutoRoute and Freerouting are at the versions of record 0006 and score the same
   totals (Freerouting 878 against 876).
-- hyperroute's routing is that of record 0012. Its 991 s against 887 s there is the VM, three
-  hours apart; no router code changed.
+- hyperroute's routing is that of record 0012. Its 991 s against 887 s there is the machine,
+  not the code: see the second check below.
+
+Two checks made after the record, the same afternoon on the same VM. Neither is in the history.
+
+**pcb-routing with its faster options** (`--coarse-first --max-states 60000000`, which its
+README describes as about three times faster for a little more track and vias), on the two
+boards it gave no result for:
+
+| board | pcb-routing, tuned | time (s) | hyperroute (record 0013) | time (s) |
+|---|---|---|---|---|
+| coldfire | 527/534, 0 new DRC | 520 | 516/534, 0 new DRC | 254 |
+| video | no result: not finished in 1200 s | | 1347/1458, 0 new DRC | 694 |
+
+So with one option it routes 11 more connections of coldfire than we do, cleanly, in twice the
+time; video is still beyond it at this cap. coldfire's 18 misses join interf_u's 6 as connections
+another DRC-clean router finds and we do not.
+
+**Is hyperroute slower than in record 0012?** No. `main` (`cc3b951`) and a separate build of
+item 8's commit (`bc2da3e`) were run alternately. The two have the same router sources and
+produce byte-identical binaries.
+
+| board | `cc3b951` (s) | `bc2da3e` (s) | record 0012 (s) | expansions, all runs and both records |
+|---|---|---|---|---|
+| interf_u, 3 runs each | 26.2, 25.9, 26.1 | 26.4, 26.3, 26.3 | 23.6 | 64,367,582 |
+| coldfire, 2 runs each | 251.9, 256.4 | 256.6, 252.3 | 221.4 | 293,643,806 |
+
+The work is identical to the last expansion; the same binary takes 11 to 16% longer in this
+cloud session than record 0012 measured in its own. Both report the same CPU model, but a new
+session is not known to be the same machine. This is why the gate counts expansions, and why
+times in different records should not be compared to better than about 15%.
 
 ## Plan item 6: incremental routing (2026-11-19)
 

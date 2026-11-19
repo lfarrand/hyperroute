@@ -824,7 +824,8 @@ installs from the zip on a clean KiCad 10 on Windows.
 - route-rnd, OrthoRoute and the commercial routers in the comparison: they cannot run in this
   environment (see [OTHER_ROUTERS.md](OTHER_ROUTERS.md)).
 - pcb-routing (a grid router with negotiated congestion; 200/200 on interf_u with no new DRC
-  violation) has been tracked in the comparison since record 0013 (2026-11-19). Its per-size
+  violation, and 527/534 on coldfire with its `--coarse-first` option) has been tracked in the
+  comparison since record 0013 (2026-11-19). Its per-size
   clearance fields bear on item 10 and its two-pass search on item 9; neither has been read in
   its source or measured here.
 - No work in this plan belongs to another repository.
