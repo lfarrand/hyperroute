@@ -7,6 +7,9 @@ Surveyed 2026-11-19. This page merges two sweeps into one ranked list against th
 - a Parallel deep-research run, kept as received in
   [research/parallel-deep-research-2026-11-19/REPORT.md](research/parallel-deep-research-2026-11-19/REPORT.md).
 
+A third run (2026-11-19) asked a different question, whether an electrical discharge or another
+physical process could find routes: see "Physical analogies" near the end. It is not ranked.
+
 **Nothing on this page has been built, run or measured on HyperRoute.** Every figure is the cited
 paper's own claim on its own benchmarks, which are mostly FPGA routing and VLSI global routing,
 not PCB detailed routing. Each is a hypothesis for the item that takes it up, to be settled by
@@ -142,10 +145,16 @@ fall back to today's repair.
 
 - **GAMER**, Lin, Liu and Wong, TCAD 2022. **[abstract]** Maze routing as alternating horizontal
   and vertical sweeps. Claimed 19.85x on the coarse stage, 2.59x on the fine stage, 2.7x overall
-  inside a VLSI global router.
+  inside a VLSI global router. The conference version (ICCAD 2021) claims an average 16x on
+  the coarse stage: quote one version, not a mix.
 - **OrthoRoute**, <https://github.com/bbenchoff/OrthoRoute>. **[abstract]** PathFinder on a
   Manhattan lattice with CUDA, as a KiCad IPC-API plugin; its author says it is not a
-  general-purpose router. Worth reading for item 7's IPC plumbing too.
+  general-purpose router. Worth reading for item 7's IPC plumbing too. Its README (seen
+  2026-11-19) says nets are routed one after another on a shared congestion map, with the GPU
+  speeding up each net's shortest-path search; it gives no absolute runtime or completion rate.
+  It relays a third-party benchmark (PCBWorld, arXiv:2607.05915): 1% of boards clean and 30%
+  routability on one set, 2% and 51% on another, behind Freerouting and KiCad Routing Tools, on
+  small ordinary boards, which are not the large backplanes it is written for. Not run here.
 - A 2026 GPU sweep spike, <https://github.com/gpu-eda/gpu-pnr>. **[report]** 7.4x to 12.6x over
   CPU for full-grid shortest paths; a work in progress with no routing-quality result.
 
@@ -174,11 +183,78 @@ A repository's licence does not settle the licence of each board in it. None was
   **[abstract]**, <https://www.eecg.utoronto.ca/~kmurray/air/aspdac2020_air.pdf>); "bump and
   refit" for FPGA changes (2001, **[report]**, <https://dl.acm.org/doi/10.1145/605440.605449>).
 
+## Physical analogies: discharge, fields and adaptive networks
+
+Lee's question (2026-11-19): a spark finds its way from cathode to anode; can that find routes?
+A Parallel deep-research run answered it, kept as received in
+[research/parallel-deep-research-2026-11-19-arc-discharge/REPORT.md](research/parallel-deep-research-2026-11-19-arc-discharge/REPORT.md).
+Of its 24 sources, three were then checked by hand and one would not open; the rest are
+**[report]**. The reading below is ours.
+
+**The report's answer:** keep the parallel propagation, drop the plasma. A simulated discharge
+costs far more than a graph search and optimises something else.
+
+- **A discharge does not minimise path cost.** A streamer grows by local ionisation and field
+  enhancement at its tip (Nijdam, Teunissen and Ebert, 2020, **[report]**,
+  <https://ir.cwi.nl/pub/30029/30029.pdf>). The dielectric breakdown model picks growth sites at
+  random with probability rising with the local field, and re-solves the field after each step:
+  random by construction, so it cannot meet our determinism gate.
+- **Most current is not the shortest path.** A resistor network minimises dissipated energy over
+  split flows, so parallel alternatives draw current even when each is longer. The report's
+  example, checked by hand: a direct 2 ohm edge against a 1 ohm edge feeding three parallel
+  2 ohm branches. Every path through the second costs 3, yet its resistance is 1 + 2/3, so it
+  carries more current. Voltage or current is therefore not an admissible A* heuristic.
+  Google's road routing uses electrical flow to propose alternative routes, not shortest ones
+  (**[report]**, <https://research.google/blog/robust-routing-using-electrical-flows/>).
+- **Two adaptive models do have a shortest-path result**, each for its own model and for one
+  source and one sink: Physarum on an undirected weighted graph (Bonifaci, Information
+  Processing Letters 2013, **[report]**, <https://www.sciencedirect.com/science/article/pii/S0020019012002621>),
+  and a threshold lightning model (Scientific Reports, 2021, **[report]**,
+  <https://www.nature.com/articles/s41598-020-79463-z>). In both the result comes from the
+  adaptation rule and needs repeated network solves to converge.
+- **Physical maze solvers exist** in glow discharge, plasma and memristor networks
+  (**[report]**, <https://www.osti.gov/biblio/22303662>, <https://arxiv.org/html/1303.3927v1>).
+  Their parallelism is free in hardware only; software pays for every solve and for reading the
+  path out.
+- **PORA**, a Physarum-inspired obstacle-avoiding Steiner tree router for integrated circuits,
+  Applied Mathematical Modelling. **[blocked]**
+  <https://www.sciencedirect.com/science/article/pii/S0307904X19306158> The report gives test
+  circuits of 10 to 500 pins. It builds one net's tree; it does not share space between nets.
+- **A first-arrival wavefront is the analogy that fits.** Arrival time is the minimum accumulated
+  cost by construction, which is what A* and maze routing already compute.
+- **FastGR**, Liu et al., IJCAI 2023 (extended abstract). **[abstract]**
+  <https://ijcai.org/proceedings/2023/720> Claimed 9.324x for a GPU L-shape pattern-routing
+  kernel against the sequential CPU version, and 2.489x for the whole router against a "state
+  of the art" global router the abstract does not name. With GAMER's 19.85x and 2.7x (item 19
+  above): a kernel's gain is several times the router's.
+
+**Against the plan:**
+
+- The architecture the report recommends first, A* under negotiated congestion with legality
+  checked at commit, is what HyperRoute is.
+- Its second, GPU sweeps, is item 19's question. Nothing here changes the order: CPU first.
+- Its third is new: a coarse field, or a conductance network reinforced by a threshold rule, that
+  proposes corridors for the exact search. It would compete with items 9 and 11. A wavefront run
+  once without direction state gives an exact cost-to-goal on the static grid, which a field
+  cannot; pcb-routing's two-pass search is reported to work that way (the plan, section 5; its
+  source has not been read).
+- If a field is tried, three things decide it. It must be deterministic: fixed iteration counts
+  and integer or fixed-order arithmetic, or sessions will differ between machines. Its work must
+  be counted, since the gate measures A* expansions and would not see it. And the search needs an
+  unrestricted fallback, or a wrong corridor makes a routable connection fail.
+- Several discharges grown at once do not solve congestion: they merge, which is a short, or the
+  first blocks the rest. Negotiation stays.
+
+Not opened: 20 of the 24 sources. No figure in this section is from HyperRoute.
+
 ## Not recommended now
 
 End-to-end learned routers (world-model reinforcement learning around Freerouting, diffusion
 global routers, language-model routing). By their own reports they trail rule-based routers on
 large boards, and none targets speed.
+
+Simulating a discharge (streamer physics, dielectric breakdown growth) and the Lightning Search
+Algorithm, a population metaheuristic that shares only the name. See "Physical analogies".
 
 ## Not covered
 
