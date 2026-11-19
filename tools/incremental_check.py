@@ -222,15 +222,18 @@ def run(board, router, part, dx, dy, outdir, routed=None, max_seconds=None, rout
     if max_seconds is not None and rep["seconds"] > max_seconds:
         fail(f"re-route took {rep['seconds']:.2f} s, over {max_seconds} s")
     kr.import_ses(moved, ses, rerouted)
-    baseline = kr.drc(moved, os.path.join(outdir, name + ".moved.drc.json"))
-    after = kr.drc(rerouted)
+    # Retained pours must be refilled around the moved part and the new copper before they can be
+    # judged: stale fills would report clearance errors, or hide missing connections, that the
+    # filled board does not have. Every board is refilled alike (a no-op without zones).
+    baseline = kr.drc(moved, os.path.join(outdir, name + ".moved.drc.json"), refill=True)
+    after = kr.drc(rerouted, refill=True)
     new = new_violations_by_place(after["report"], baseline["report"])
     result["new_violations"] = new
     if new:
         fail(f"{len(new)} new DRC violations")
-    result["unconnected_full"] = kr.unconnected_count(routed)
-    result["unconnected_moved"] = kr.unconnected_count(moved)
-    result["unconnected_rerouted"] = kr.unconnected_count(rerouted)
+    result["unconnected_full"] = kr.unconnected_count(routed, refill=True)
+    result["unconnected_moved"] = kr.unconnected_count(moved, refill=True)
+    result["unconnected_rerouted"] = kr.unconnected_count(rerouted, refill=True)
     if result["unconnected_rerouted"] > result["unconnected_full"]:
         fail(f"{result['unconnected_rerouted']} unrouted connections, the full route had {result['unconnected_full']}")
     # Incremental: only what the move broke is routed again; the rest counts as existing.

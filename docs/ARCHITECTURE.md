@@ -307,9 +307,11 @@ so every connection was routed again around it. Now:
 - *Removal.* Before the grid is built, `--reroute-nets` removes those nets' copper, and
   `--drop-dangling` removes the selected nets' copper that no longer reaches a pad: a piece or
   via touching at most one other element (a pour of the net counts as one), or a piece with a
-  free end whose every neighbour touches its other end (a stub off a junction), repeatedly, so
-  it walks back from each loose end to the first junction; then any island with no pad or pour.
-  A piece whose middle joins two others is kept even if its ends overhang. The working board
+  free end whose every neighbour touches its other end (a stub off a junction) when those
+  neighbours touch one another without it, repeatedly, so it walks back from each loose end to
+  the first junction; then any island with no pad or pour. A piece whose middle joins two others
+  is kept even if its ends overhang, and so is a stub whose end cap is the only bridge between
+  its neighbours (two pads joined by a track's end). The working board
   loses that copper (a wire losing only some pieces is split into the runs left), and the result
   says what went (`fixed_wire_removed`, `fixed_via_removed`, the kept parts, `removed_copper`),
   so `write_ses` leaves it out. KiCad's session import replaces all tracks with the session's,

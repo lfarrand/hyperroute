@@ -192,6 +192,39 @@ TEST_CASE("dangling copper is removed back to the first junction", "[incremental
     CHECK(res.removed_copper[1].length_um == 4000 + 1500);
 }
 
+TEST_CASE("a stub whose end is the only bridge between its neighbours is kept (review)", "[incremental]") {
+    // Two pads 0.4 mm apart; a 0.5 mm track runs from the gap's middle out to nowhere. Its end
+    // cap is all that joins the pads.
+    BoardSpec s;
+    s.comps = {{"SMD1", "S1", 5000, 5000}, {"SMD1", "S2", 6200, 5000}};
+    s.nets = {{"N", {"S1-1", "S2-1"}}};
+    s.wiring = "    (wire (path F.Cu 500 5600 5000 5600 8000) (net N))\n";
+    Board b = read_dsn(make_dsn(s));
+    const auto ec = detail::analyse_existing(b, {}, flags(b, {"N"}));
+    REQUIRE(ec.segs.size() == 1);
+    CHECK(ec.seg_removed[0] == Removal::Kept);
+    CHECK(ec.pad_group[static_cast<std::size_t>(pad_of(b, "S1"))] == ec.pad_group[static_cast<std::size_t>(pad_of(b, "S2"))]);
+    RouterOptions o = opts();
+    o.drop_dangling = true;
+    RouteResult r = route_board(b, o);
+    CHECK(r.nets[0].connections_existing == 1);
+    CHECK(r.nets[0].wires.empty());
+    CHECK(r.removed_copper.empty());
+    // A stub off a junction whose neighbours touch each other still goes: two pieces meeting
+    // at a corner, and a third hanging off that corner.
+    BoardSpec t;
+    t.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 12000, 8000}};
+    t.nets = {{"N", {"T1-1", "T2-1"}}};
+    t.wiring = "    (wire (path F.Cu 250 3000 5000 12000 5000 12000 8000) (net N))\n"
+               "    (wire (path F.Cu 250 12000 5000 15000 5000) (net N))\n";
+    Board c = read_dsn(make_dsn(t));
+    const auto ed = detail::analyse_existing(c, {}, flags(c, {"N"}));
+    REQUIRE(ed.segs.size() == 3);
+    CHECK(ed.seg_removed[0] == Removal::Kept);
+    CHECK(ed.seg_removed[1] == Removal::Kept);
+    CHECK(ed.seg_removed[2] == Removal::Dangling);
+}
+
 TEST_CASE("rerouted nets lose all their copper; nothing removed leaves the result empty", "[incremental]") {
     Board b = read_dsn(make_dsn(dangling()));
     const auto ec = detail::analyse_existing(b, flags(b, {"B"}), {});

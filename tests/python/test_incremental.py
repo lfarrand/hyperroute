@@ -203,8 +203,18 @@ class Pipeline(unittest.TestCase):
         kr.project_rules = lambda b: ["--edge-clearance-um", "300"]
         kr.run_tree = run_tree
         kr.import_ses = lambda b, s, o: o
-        kr.drc = lambda p, report=None, refill=False: {"report": report or p + ".drc.json"}
-        kr.unconnected_count = lambda p, refill=False: self.unconnected[kind(p)]
+        self.refills = []
+
+        def drc(p, report=None, refill=False):
+            self.refills.append(("drc", kind(p), refill))
+            return {"report": report or p + ".drc.json"}
+
+        def unconnected_count(p, refill=False):
+            self.refills.append(("unconnected", kind(p), refill))
+            return self.unconnected[kind(p)]
+
+        kr.drc = drc
+        kr.unconnected_count = unconnected_count
 
     def tearDown(self):
         for n, f in self.saved.items():
@@ -245,6 +255,16 @@ class Pipeline(unittest.TestCase):
                 failures = self.go(max_seconds=10)["failures"]
                 self.assertEqual(len(failures), 1, failures)
                 self.assertIn(text, failures[0])
+
+    def test_pours_are_refilled_before_every_check(self):
+        # Review: retained zones keep their old fill unless refilled, so DRC and the ratsnest
+        # would judge stale copper around the moved part.
+        self.go()
+        self.assertEqual(len(self.refills), 5, self.refills)
+        self.assertTrue(all(refill for _, _, refill in self.refills), self.refills)
+        self.assertEqual({(what, k) for what, k, _ in self.refills},
+                         {("drc", "moved"), ("drc", "rerouted"), ("unconnected", "routed"),
+                          ("unconnected", "moved"), ("unconnected", "rerouted")})
 
     def test_the_part_may_change_its_own_nets(self):
         self.copper["rerouted"]["PART"] = [("track", "B.Cu", 5, 5, 6, 6, 200)]

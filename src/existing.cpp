@@ -214,15 +214,32 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
         if (live.size() + static_cast<std::size_t>(pours[e]) <= 1) return true;
         if (pours[e] > 0 || e >= P + S) return false;
         const ExistingSeg& s = ec.segs[e - P];
+        bool stub = false;
         for (const auto& [end, other] : {std::pair{s.a, s.b}, std::pair{s.b, s.a}}) {
             bool free = true, all_other = true;
             for (std::size_t o : live) {
                 free &= !at_end(s, end, o);
                 all_other &= at_end(s, other, o);
             }
-            if (free && all_other) return true;
+            stub |= free && all_other;
         }
-        return false;
+        if (!stub) return false;
+        // A stub off a junction goes only if the junction holds without it: its neighbours
+        // must touch one another directly. Otherwise its end may be their only bridge (two
+        // pads joined by a track's end cap), and it is kept.
+        std::vector<int> part(live.size());
+        for (std::size_t i = 0; i < live.size(); ++i) part[i] = static_cast<int>(i);
+        auto root = [&](int i) {
+            while (part[static_cast<std::size_t>(i)] != i) i = part[static_cast<std::size_t>(i)];
+            return i;
+        };
+        for (std::size_t i = 0; i < live.size(); ++i)
+            for (std::size_t j = i + 1; j < live.size(); ++j)
+                if (std::find(adj[live[i]].begin(), adj[live[i]].end(), live[j]) != adj[live[i]].end())
+                    part[static_cast<std::size_t>(root(static_cast<int>(j)))] = root(static_cast<int>(i));
+        for (std::size_t i = 1; i < live.size(); ++i)
+            if (root(static_cast<int>(i)) != root(0)) return false;
+        return true;
     };
     std::vector<std::size_t> todo;
     for (std::size_t e = P; e < E; ++e)
