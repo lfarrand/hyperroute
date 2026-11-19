@@ -513,8 +513,8 @@ costs far more than a graph search and optimises something else.
   2019 cases with one RTX 2080. In both papers the GPU runs only the pattern stage; maze
   routing in rip-up and re-route stays on the CPU, sped up 2.307x on average in the DATE paper
   by a task-graph scheduler. Whole-router gain in the DATE paper's table: 2.426x on average,
-  1.38x to 3.34x by case. **The gain falls with the layer count:** on the six five-layer cases the pattern kernel
-  gains 2.8x to 6.6x and the router 1.38x to 2.41x, against 10x to 27x and 2.6x to 3.3x on
+  1.38x to 3.34x by case. **Fewer layers, smaller gain:** on the six five-layer cases the
+  pattern kernel gains 2.8x to 6.6x and the router 1.38x to 2.41x, against 10x to 27x and 2.6x to 3.3x on
   nine layers. The authors note the weakening; that the kernel works over pairs of layers is
   our reading of why. A two- or four-layer board is below their smallest case. With GAMER's
   19.85x and 2.7x (item 19 above): a kernel's gain is several times the router's.
