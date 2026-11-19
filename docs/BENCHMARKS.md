@@ -136,6 +136,9 @@ What it shows:
 - **It routes interf_u completely and cleanly (200/200)**, where we stop at 194, and one more
   connection on StickHub. Those seven connections are a real routing gap, the same one plan
   item 14 addresses.
+- **It ran on one core.** Its nets are laid one after another within an attempt, and the
+  bridge's default is one attempt; threads only run extra attempts side by side. We ran on
+  both cores of the VM. Read its times as single-core times.
 - **It is slower on every board it finished**, by 2x to 60x (StickHub 493 s against 8 s), and
   it produced nothing on the two large boards within the cap and its default limits. Its
   README reports seconds per board on another board set; that was not reproduced here and
@@ -146,8 +149,32 @@ What it shows:
   shared machine: alone, it scores 1376, and loses video to the cap.
 - fastroute, AutoRoute and Freerouting are at the versions of record 0006 and score the same
   totals (Freerouting 878 against 876).
-- hyperroute's routing is that of record 0012. Its 991 s against 887 s there is the VM, three
-  hours apart; no router code changed.
+- hyperroute's routing is that of record 0012, and so is its work: the A* expansion count is
+  the same on every board (video 1,178,726,653, coldfire 293,643,806, interf_u 64,367,582), as
+  are the vias and the track length. Its 991 s against 887 s there is therefore the machine,
+  three hours apart, not the router: every board that takes more than a second is 1% to 24%
+  slower for identical work.
+
+### pcb-routing with its faster options, on the two boards it did not finish (2026-11-19)
+
+Outside the comparison, which runs every router at its defaults, and not in the history: the
+same build (`21650e7`), the same VM and cap, with `--coarse-first` (a first pass on a grid twice
+as coarse) and `--max-states 60000000` (video's grid has 54.8M states; the default limit is 40M).
+
+| board | pcb-routing, these options | time (s) | new DRC | vias | hyperroute (record 0013) | time (s) | vias |
+|---|---|---|---|---|---|---|---|
+| coldfire | 527/534 | 496.6 | 0 | 146 | 516/534 | 254.2 | 276 |
+| video | no result: not finished in 1200 s | | | | 1347/1458 | 694.3 | |
+
+- **On coldfire it then routes 11 more connections than we do, with no new DRC violation**, in
+  about twice our time. KiCad Routing Tools reaches 534/534 there with violations and fastroute
+  524/534 with violations; this is the first clean result above ours on that board.
+- It uses about half our vias there (146 against 276) and 29% more track (8921 mm against
+  6900 mm).
+- **On video it still gives nothing in 1200 s.** With the limit raised it accepts the board;
+  how long it would need was not measured.
+- One run each; not repeated. With these options added to the six boards it finished at its
+  defaults, nothing was run.
 
 ## Plan item 6: incremental routing (2026-11-19)
 

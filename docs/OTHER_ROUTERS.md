@@ -113,8 +113,10 @@ How routers are given:
   repository) with that bridge's defaults: it reads the net classes from the board, adds
   0.002 mm to every clearance for its grid, and refills zones itself. Its engine accepts at
   most seven routing layers and refuses a board whose grid exceeds its `--max-states`; such a
-  board scores nothing. Its README states the same output at any thread count; this
-  benchmark does not check that.
+  board scores nothing. It lays the nets of an attempt one after another on one core and
+  uses threads only to run several attempts side by side; the bridge's default is one attempt,
+  so here it runs single-threaded, and its "same output at any thread count" follows from
+  that.
 - hyperroute is deterministic for a given build. fastroute's parallel mode is
   deterministic for any thread count. Freerouting's optimiser isn't: run it more than once
   if a difference looks small.
