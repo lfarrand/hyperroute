@@ -841,6 +841,9 @@ installs from the zip on a clean KiCad 10 on Windows.
 - Published techniques that might serve items 9 to 15 and 19 are collected in
   [LITERATURE.md](LITERATURE.md) (surveyed 2026-11-19). It changes no item's scope, order or
   acceptance test: an item that takes an idea from it measures it like any other candidate.
+  Its "Physical analogies" section (2026-11-19) answers whether a simulated electrical discharge
+  could find routes: not as a simulation; a field that proposes corridors is the one untried
+  idea, and it belongs to items 9 and 11 if it is taken up.
 
 ## 6. What the plan rests on, and what was not checked
 
