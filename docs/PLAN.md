@@ -997,7 +997,10 @@ on a commit of `main` at or after `bc2da3e`.
     finish in 280 s; without it 20,000 take 22 s. Hence the separate `fuzz/regressions` folder.
   - The job is not a required check: only Lee can add it to the branch's protection.
 - **G2, the weekly gates.** Path filters as decision 14 says. Both gates were started by hand on
-  `main` at `ccd8488`; their outcome is in pull request #26's description.
+  `main` at `ccd8488` and passed (the planner gate and the incremental gate, each on coldfire),
+  and both passed again on pull request #26, which they now run on because it edits them. So
+  coldfire with `--escape-planner` and the coldfire re-route are confirmed on the router as it
+  stands after items 6 and 8.
 - **G3, the release dry run.** `release.yml` runs by hand and on a pull request that edits it or
   the two tools it calls; only a pushed tag reaches `publish`, which alone may write to the
   repository. A new tool, `tools/check_release_zip.py`, checks each zip against its own kind's
@@ -1008,9 +1011,19 @@ on a commit of `main` at or after `bc2da3e`.
 - **Drift checks.** Three, in `tests/python/test_briefs.py`. None found drift on its first run:
   the seven required checks match `ci.yml`'s jobs, every source file is named in
   [ARCHITECTURE.md](ARCHITECTURE.md), and every research folder has its row.
-- **Seen red.** Locally: each drift check against a deliberate break, the zip checker's every
-  fault through its unit tests, the far-track test with the old sizing, and the harness itself on
-  the defect above. In CI: see pull request #26's description.
+- **Seen red in CI**, on one scratch commit of pull request #26 (`2c4ab43`, reverted in the same
+  pull request, which quotes each failure): the release build on a README copied into the plugin
+  zip; the `fuzz` job's replay on the old index sizing, with the same 3.7 GB allocation; and the
+  three drift checks on a wrong count, an unnamed source file and a research folder with no row.
+  The zip checker's other faults are seen through its unit tests.
+- **What the far-track unit test does not do.** With the old sizing it still passed in the
+  `build-test` jobs: a runner with memory to spare simply makes the 3.7 GB table. It fails only
+  under a memory limit. The check that holds on any machine is the `fuzz` job's replay, with
+  libFuzzer's 2 GB limit, and the unit test of `bucket_grid` itself.
+- **Review (Codex and Copilot, five threads, all valid and fixed).** Undefined behaviour did not
+  stop the harness: the fuzz build now has `-fno-sanitize-recover=undefined`, as the sanitizers
+  job has. The two new router tests lacked `copper_connected()`; both have it, and the far-track
+  comparison now covers vias, layers and widths.
 - No benchmark record: the routing of every board in the benchmark is unchanged (their bucket
   tables are far under the bound), and the gate, determinism and the golden hashes confirm it on
   the boards they cover.
