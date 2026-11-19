@@ -52,6 +52,7 @@
 
 #include "kr/router.hpp"
 #include "obstacles.hpp"
+#include "existing.hpp"
 #include "reverse_bar.hpp"
 
 namespace kr::grid_router {
@@ -119,6 +120,15 @@ struct NetPlan {
     bool fanout = false;
     std::vector<uint8_t> fanout_pad;  // per net pad
     int fanout_count = 0;
+    // Incremental: per net pad, existing copper already joins it to the pour (no new fan-out).
+    std::vector<uint8_t> fanout_existing;
+    // Incremental routing: per net pad, the group of existing copper it is in (-1 = none) and
+    // the group's first pad (the pad itself when none). That pad's terms hold the whole
+    // group's terminals: its pads' and the grid cells on its copper. A group's pads join the
+    // tree together. Empty when incremental routing is off.
+    std::vector<int> group, rep;
+    int existing = 0;          // connections existing copper makes: pads less their groups
+    bool not_selected = false; // only_nets / only_parts leave the net alone
 };
 
 // A routed connection: grid node path from a new pad to the existing tree.
@@ -145,7 +155,10 @@ class GridRouter {
 public:
     // The router works on its own copy of the board, so that planned escapes can sit in it as
     // existing copper of their nets while routing (see plan_escapes).
-    GridRouter(const Board& b, const RouterOptions& o) : work_(b), b_(work_), opt_(o) {}
+    // o: the options with the safety margin folded in (detail::with_margin); raw: as given,
+    // for judging existing copper by the board's own rules.
+    GridRouter(const Board& b, const RouterOptions& o, const RouterOptions& raw)
+        : work_(b), b_(work_), opt_(o), raw_opt_(raw) {}
 
     RouteResult run();
 
@@ -153,6 +166,7 @@ private:
     Board work_;
     const Board& b_;
     RouterOptions opt_;
+    RouterOptions raw_opt_;
 
     // grid
     int nl_ = 0, nx_ = 0, ny_ = 0;
@@ -449,6 +463,23 @@ private:
     void finish_escapes(RouteResult& res);
 
     void build_terminals(RouteResult& res);
+
+    // ------------------------------------------------------------ incremental routing
+    // (router_incremental.cpp)
+    bool inc_ = false;                     // existing copper joins pads (RouterOptions::incremental)
+    detail::ExistingCopper existing_;      // over the board as given (indices into its wiring)
+    std::vector<FixedVia> existing_vias_;  // the board's vias as given (existing_.via_* index them)
+    // Decide incremental routing, analyse the existing copper and remove what is dropped
+    // (reroute_nets, drop_dangling) from the working board. After plan_nets, before the grid.
+    void plan_existing(RouteResult& res);
+    // Give each group of existing copper its terminals (on its first pad), and count the
+    // connections it makes. After a net's own pad terms are built.
+    void add_existing_terms(Ctx& cx, int net);
+    // A net's routed connections when `connected` pads (per net pad) are in the tree: pads less
+    // the parts they form, a group of existing copper being one part. Empty = none connected.
+    int routed_count(int net, const std::vector<uint8_t>& connected) const;
+    // Existing copper that breaks a clearance rule, by the board's own rules (no margin).
+    void report_existing(RouteResult& res);
 
     void allocate();
 

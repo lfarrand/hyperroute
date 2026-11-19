@@ -94,6 +94,11 @@ plan is right: speed and incremental routing now come before the remaining compl
   `src/router_internal.hpp`, with its threading rules, and defined over eight files by stage: the
   run and diagnostics, grid, search, negotiation, endgame, repair, escape planner and clean-up.
   Sessions and work counts are byte-identical on all 8 demos, and the time is unchanged.
+- **Item 6, incremental routing (2026-11-19).** Existing copper joins the pads it touches: those
+  connections count as routed, a new connection may end on an existing track part-way, and
+  `--only-nets`, `--only-parts`, `--reroute-nets` and `--drop-dangling` choose what is routed and
+  removed. Moving one part on coldfire and re-routing takes 0.8 s instead of 380 s, with no new
+  DRC violation and nothing else changed. Boards without tracks route exactly as before.
 
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and

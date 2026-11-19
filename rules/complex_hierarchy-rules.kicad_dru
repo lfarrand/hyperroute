@@ -1,0 +1,7 @@
+(version 1)
+(rule "HV clearance"
+  (condition "A.NetClass == 'HV' && B.NetClass != 'HV'")
+  (constraint clearance (min 1.5mm)))
+(rule "POWER width"
+  (condition "A.NetClass == 'POWER'")
+  (constraint track_width (min 0.8mm)))

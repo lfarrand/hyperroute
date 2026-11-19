@@ -36,12 +36,16 @@ void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std
     os << "    (resolution " << b.resolution_unit << " " << b.resolution_value << ")\n";
     os << "    (parser\n      (host_cad \"hyperroute\")\n      (host_version \"" KR_VERSION "\")\n    )\n";
 
+    // Existing copper the router removed (RouteResult::fixed_wire_removed) is left out; a wire
+    // removed in part is written as the pieces of it that remain.
+    auto wire_kept = [&](std::size_t i) { return i >= r.fixed_wire_removed.size() || !r.fixed_wire_removed[i]; };
+    auto via_kept = [&](std::size_t i) { return i >= r.fixed_via_removed.size() || !r.fixed_via_removed[i]; };
     std::set<int> used_vias;
     for (const auto& n : r.nets)
         for (const auto& v : n.vias)
             if (v.padstack >= 0) used_vias.insert(v.padstack);
-    for (const auto& v : b.fixed_vias)
-        if (v.padstack >= 0) used_vias.insert(v.padstack);
+    for (std::size_t i = 0; i < b.fixed_vias.size(); ++i)
+        if (b.fixed_vias[i].padstack >= 0 && via_kept(i)) used_vias.insert(b.fixed_vias[i].padstack);
     os << "    (library_out\n";
     for (int vi : used_vias) {
         const ViaPadstack& v = b.vias.at(static_cast<std::size_t>(vi));
@@ -55,9 +59,11 @@ void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std
     os << "    (network_out\n";
     for (std::size_t ni = 0; ni < b.nets.size(); ++ni) {
         const NetRoute* nr = ni < r.nets.size() ? &r.nets[ni] : nullptr;
+        const int net = static_cast<int>(ni);
         bool has_fixed = false;
-        for (const auto& w : b.fixed_wires) has_fixed |= w.net == static_cast<int>(ni);
-        for (const auto& v : b.fixed_vias) has_fixed |= v.net == static_cast<int>(ni);
+        for (std::size_t i = 0; i < b.fixed_wires.size(); ++i) has_fixed |= b.fixed_wires[i].net == net && wire_kept(i);
+        for (std::size_t i = 0; i < b.fixed_vias.size(); ++i) has_fixed |= b.fixed_vias[i].net == net && via_kept(i);
+        for (const auto& [src, part] : r.fixed_wire_kept_parts) has_fixed |= part.net == net;
         if (!has_fixed && (!nr || (nr->wires.empty() && nr->vias.empty()))) continue;
         os << "      (net " << ses_token(b.nets[ni].name) << "\n";
         auto wire = [&](int layer, double width, const std::vector<Vec2>& pts) {
@@ -66,12 +72,22 @@ void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std
             for (const auto& p : pts) os << "  " << coord(p.x, upu) << " " << coord(p.y, upu);
             os << "))\n";
         };
-        for (const auto& w : b.fixed_wires)
-            if (w.net == static_cast<int>(ni)) wire(w.layer, w.width, w.pts);
-        for (const auto& v : b.fixed_vias)
-            if (v.net == static_cast<int>(ni))
+        for (std::size_t i = 0; i < b.fixed_wires.size(); ++i) {
+            const FixedWire& w = b.fixed_wires[i];
+            if (w.net != net) continue;
+            if (wire_kept(i)) {
+                wire(w.layer, w.width, w.pts);
+                continue;
+            }
+            for (const auto& [src, part] : r.fixed_wire_kept_parts)
+                if (src == static_cast<int>(i)) wire(part.layer, part.width, part.pts);
+        }
+        for (std::size_t i = 0; i < b.fixed_vias.size(); ++i) {
+            const FixedVia& v = b.fixed_vias[i];
+            if (v.net == net && via_kept(i))
                 os << "        (via " << ses_token(b.vias[v.padstack].name) << " " << coord(v.pos.x, upu) << " "
                    << coord(v.pos.y, upu) << ")\n";
+        }
         if (nr) {
             for (const auto& w : nr->wires) wire(w.layer, w.width, w.pts);
             for (const auto& v : nr->vias)
