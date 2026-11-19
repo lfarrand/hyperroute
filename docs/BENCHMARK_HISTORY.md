@@ -21,6 +21,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | Plan item 1 (dense negotiation) | 2026-11-18 | edc8ac2 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 1355.1 |
 | Plan item 3 (profile baseline) | 2026-11-18 | 8770370 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 1281.9 |
 | Plan item 4 (router split) | 2026-11-18 | de1c913 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 1467.5 |
+| Plan item 8 (A* layout and open list) | 2026-11-19 | edb7fc9 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 886.6 |
 
 ### Router time per board (s)
 
@@ -36,6 +37,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | Plan item 1 (dense negotiation) | 0.1 | 1.3 | 5.9 | 3.6 | 9.7 | 38.2 | 349.8 | 946.5 |
 | Plan item 3 (profile baseline) | 0.1 | 1.3 | 5.2 | 3.3 | 8.7 | 34.3 | 313.1 | 916.0 |
 | Plan item 4 (router split) | 0.1 | 1.6 | 6.0 | 3.9 | 9.9 | 42.2 | 359.4 | 1044.4 |
+| Plan item 8 (A* layout and open list) | 0.0 | 1.1 | 3.5 | 2.6 | 7.2 | 23.6 | 221.4 | 627.2 |
 
 ## Latest comparison with other routers: PR #7, other routers re-run (2026-11-17)
 
@@ -60,6 +62,50 @@ Router time per board (s):
 | krt | 9.4 | 16.1 | 18.4 | 33.2 | 473.4 | 42.5 | 219.0 | 1082.5 |
 
 ## Results by version (newest first)
+
+### Plan item 8 (A* layout and open list): 2026-11-19, `edb7fc9`
+
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: hyperroute with all threads and no time limit; 1200 s wall-clock cap; pours stripped. Plan item 8: the A* open list and memory layout; output must stay identical. Every session is byte-identical to main (record 0010), with the same expansions and searches, so every routed count, via and violation matches. Router time 887 s against 1468 s for main (record 0010) on the same VM, not interleaved, so allow about 10% drift; single-threaded interleaved A/B on interf_u gave 1.31x. hyperroute only; 0006 stands as the comparison with other routers.
+
+**hyperroute** (change against Plan item 4 (router split))
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.0 | -0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 1.1 | -0.5 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 3.5 | -2.5 | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 | = | 2.6 | -1.3 | 37 | 1612.0 | 0 |
+| StickHub | 224/226 | 99.1 | = | 7.2 | -2.7 | 65 | 472.2 | 0 |
+| interf_u | 194/200 | 97.0 | = | 23.6 | -18.7 | 67 | 4399.2 | 0 |
+| coldfire | 516/534 | 96.6 | = | 221.4 | -137.9 | 276 | 6900.3 | 0 |
+| video | 1347/1458 | 92.4 | = | 627.2 | -417.2 | 711 | 26855.3 | 0 |
+| **total** | **2698/2875** | 93.8 | | 886.6 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 1.1 | 0.1 (0%) | 0.9 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (11%) | 0.0 (0%) | 12% |
+| pic_programmer | 3.5 | 0.1 (0%) | 3.2 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.2 (7%) | 0.0 (0%) | 2% |
+| multichannel | 2.6 | 0.2 (0%) | 1.7 (74%) | 0.0 (0%) | 0.4 (14%) | 0.0 (0%) | 0.3 (12%) | 0.0 (0%) | 13% |
+| StickHub | 7.2 | 0.1 (0%) | 5.9 (87%) | 0.0 (0%) | 0.1 (0%) | 0.7 (6%) | 0.5 (6%) | 0.0 (0%) | 4% |
+| interf_u | 23.6 | 0.1 (0%) | 7.9 (29%) | 1.5 (8%) | 6.5 (27%) | 6.1 (32%) | 1.4 (5%) | 0.0 (0%) | 17% |
+| coldfire | 221.4 | 0.7 (0%) | 96.7 (52%) | 9.0 (5%) | 76.5 (28%) | 9.5 (2%) | 29.0 (13%) | 0.0 (0%) | 5% |
+| video | 627.2 | 2.3 (0%) | 295.4 (53%) | 132.0 (21%) | 143.7 (17%) | 0.0 (0%) | 53.7 (9%) | 0.0 (0%) | 24% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.36 | 0.03 | 0.01 | 0.57 | 97% |
+| complex_hierarchy | 0.32 | 1.12 | 0.04 | 0.66 | 48% |
+| pic_programmer | 0.27 | 3.52 | 0.04 | 0.66 | 22% |
+| multichannel | 0.31 | 2.59 | 0.09 | 0.63 | 28% |
+| StickHub | 0.36 | 7.17 | 0.07 | 0.66 | 13% |
+| interf_u | 0.31 | 23.55 | 0.05 | 0.67 | 4% |
+| coldfire | 0.91 | 221.41 | 0.13 | 0.87 | 1% |
+| video | 1.95 | 627.24 | 0.38 | 1.19 | 1% |
 
 ### Plan item 4 (router split): 2026-11-18, `de1c913`
 

@@ -142,6 +142,14 @@ mattered. A failed whole-board search costs as much as 7 M expansions, about 5 s
 Remembering a failure until the copper near the net changes, or bounding the whole-board
 fallback, is a direct saving for item 13.
 
+## After plan item 8 (2026-11-19)
+
+The A* loop's own costs, single-threaded on video's first minute, after item 8 (perf sampling):
+the open list about a quarter of the loop, `via_check` 13% (its occupancy max over the via disk),
+the walk up the parent chain for nearby own vias 10%, and `track_ok` 7% (the first touch of
+another layer's node record). Expansions per second rose 1.31x on interf_u and 1.25x on video
+(1.36x in negotiation); details in [PLAN.md](PLAN.md), item 8.
+
 ## Thread sweep
 
 | machine | board | threads | router (s) | speed-up | expansions |

@@ -94,6 +94,10 @@ plan is right: speed and incremental routing now come before the remaining compl
   `src/router_internal.hpp`, with its threading rules, and defined over eight files by stage: the
   run and diagnostics, grid, search, negotiation, endgame, repair, escape planner and clean-up.
   Sessions and work counts are byte-identical on all 8 demos, and the time is unchanged.
+- **Item 8, A* memory layout and open list (2026-11-19).** A radix-heap open list on 64-bit keys,
+  each node's search state in one 32-byte record, and division-free decoding. Output is
+  byte-identical; single-threaded interf_u is 1.31x faster and video 1.25x, short of the plan's
+  1.8x (why is in the plan). With two threads the 8 demos take 887 s instead of 1468 s.
 
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and
