@@ -123,10 +123,14 @@ def board_name(row):
     return corpus.board_label(row.get("board", ""), row.get("synthetic"))
 
 
-def corpus_boards(folder):
+def corpus_boards(folder, keep_pours=False):
     """(manifest, [(board path, manifest entry)]) for --boards: the folder's manifest, or the
-    folder as read when it has none."""
+    folder as read when it has none. keep_pours is the command's --keep-pours: it keeps every
+    board's pours, so every entry says so, and the table and the record describe the run as it
+    was routed rather than as the manifest on disk has it."""
     manifest = corpus.for_bench(folder)
+    if keep_pours:
+        manifest = dict(manifest, boards=[dict(b, keep_pours=True) for b in manifest["boards"]])
     return manifest, [(os.path.join(folder, b["file"]), b) for b in manifest["boards"]]
 
 
@@ -218,7 +222,7 @@ def main():
     manifest, entries = None, {}
     if args.corpus:
         try:
-            manifest, found = corpus_boards(args.corpus)
+            manifest, found = corpus_boards(args.corpus, args.keep_pours)
         except (OSError, ValueError) as e:
             ap.error(f"--boards: {e}")
         boards += [path for path, _ in found]

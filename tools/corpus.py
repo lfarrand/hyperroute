@@ -156,6 +156,14 @@ def build(root, synthetic=None, source=None, keep_pours=None, notes=None, old=No
             "source": old.get("source", "") if source is None else source, "boards": boards}
 
 
+def inside_folder(rel):
+    """True if rel is a relative path that stays inside the folder it is joined to. The rule is
+    the same on every platform, whichever the manifest was written on: no leading slash or
+    backslash, no drive (C:), no `..` part, and not empty."""
+    parts = rel.replace("\\", "/").split("/")
+    return bool(rel) and parts[0] != "" and ":" not in parts[0] and ".." not in parts
+
+
 def check(manifest):
     """Raise ValueError unless manifest has the shape `build` writes. Returns it."""
     if not isinstance(manifest, dict) or not isinstance(manifest.get("boards"), list):
@@ -168,7 +176,7 @@ def check(manifest):
     for b in manifest["boards"]:
         if not isinstance(b, dict) or not isinstance(b.get("board"), str) or not isinstance(b.get("file"), str):
             raise ValueError("every board of a corpus manifest has a name (board) and a file")
-        if os.path.isabs(b["file"]) or ".." in b["file"].replace("\\", "/").split("/"):
+        if not inside_folder(b["file"]):
             raise ValueError("%s: a board's file is a path inside the corpus folder" % b["board"])
         if b["board"] in seen:
             raise ValueError("the board %s is listed twice" % b["board"])

@@ -444,6 +444,18 @@ class Table(unittest.TestCase):
                                  [("my-boards", True, "made up")] * 2)
                 self.assertIn("SYNTHETIC", text)
                 self.assertEqual(text.count("| ruled (synthetic) |"), 3)   # manifest, results and stage tables
+                # --keep-pours on the command keeps every board's pours: the rows and the table say so
+                # (the manifest on disk has plain's pours stripped)
+                del calls[:]
+                code, text = run(["--router", "build/hyperroute", "--out", d, "--json", js, "--keep-pours",
+                                  "--boards", folder])
+                self.assertEqual(["--keep-pours" in c for c in calls], [True, True])
+                self.assertEqual([r["manifest"]["keep_pours"] for r in json.load(open(js))], [True, True])
+                self.assertEqual(text.count(", kept |"), 2)
+                self.assertNotIn("stripped", text)
+                self.assertEqual([b["keep_pours"] for b in corpus.load(folder)["boards"]], [False, True])  # disk untouched
+                with open(js) as f:
+                    self.assertEqual([b["keep_pours"] for b in bh.corpus_of(json.load(f))["boards"]], [True, True])
                 # a board given by path beside the folder carries no manifest entry
                 other = write_board(os.path.join(d, "elsewhere"), "other")
                 code, _ = run(["--router", "build/hyperroute", "--out", d, "--json", js, "--boards", folder, other])
@@ -1185,6 +1197,17 @@ class Corpus(unittest.TestCase):
                 corpus.check(dict(good, **change))
         with self.assertRaisesRegex(ValueError, "list of boards"):
             corpus.check([])
+
+    def test_a_boards_file_stays_inside_the_folder_on_every_platform(self):
+        # Seen red on Windows: os.path.isabs("/abs/b.kicad_pcb") is False there, so the manifest
+        # was accepted on one platform and refused on the others. The rule is now the tool's own.
+        for good in ("b.kicad_pcb", "sub/b.kicad_pcb", "sub\\b.kicad_pcb", "a..b/c.kicad_pcb", "..a/b.kicad_pcb"):
+            self.assertTrue(corpus.inside_folder(good), good)
+        for bad in ("", "/abs/b.kicad_pcb", "\\abs\\b.kicad_pcb", "\\\\server\\share\\b.kicad_pcb", "C:/x/b.kicad_pcb",
+                    "C:\\x\\b.kicad_pcb", "c:b.kicad_pcb", "../b.kicad_pcb", "a/../../b.kicad_pcb", "a\\..\\b.kicad_pcb", ".."):
+            self.assertFalse(corpus.inside_folder(bad), bad)
+            with self.assertRaisesRegex(ValueError, "inside"):
+                corpus.check({"schema": 1, "synthetic": False, "boards": [{"board": "b", "file": bad}]})
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, corpus.MANIFEST), "w") as f:
                 f.write("{not json")
