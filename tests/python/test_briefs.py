@@ -3,8 +3,9 @@
 """The agent briefs and the plan stay consistent (no KiCad needed).
 
 AGENTS.md, CLAUDE.md and docs/PLAN.md are maintained by hand. This fails when a brief is missing,
-when one links to or names a file that is not there, when the plan's item numbers have a gap, or
-when the plan's table and its item sections disagree about an item's status.
+when one links to or names a file that is not there, when the plan's item numbers have a gap, when
+the plan's table and its item sections disagree about an item's status, or when its "Order of work"
+list is not exactly the items that are not done.
 """
 import os
 import re
@@ -143,6 +144,45 @@ def plan_problems(text):
     return problems
 
 
+def order_items(text):
+    """Item numbers in the plan's `### Order of work` section, in the order written: the numbers set
+    in bold (`**7**`). The section ends at the next heading. None when there is no such section."""
+    found, inside = None, False
+    for line in text.splitlines():
+        if line.startswith("#"):
+            inside = re.match(r"^###\s+Order of work\s*$", line) is not None
+            if inside and found is None:
+                found = []
+            continue
+        if inside:
+            found.extend(int(n) for n in re.findall(r"\*\*(\d+)\*\*", line))
+    return found
+
+
+def order_problems(text):
+    """Everything wrong with the order of work: it must name each item that is not done exactly
+    once, and no item that is done or that the table does not have."""
+    order = order_items(text)
+    if order is None:
+        return ["the plan has no 'Order of work' section"]
+    try:
+        table = table_items(text)
+    except ValueError as e:
+        return [str(e)]
+    problems = []
+    twice = sorted({n for n in order if order.count(n) > 1})
+    if twice:
+        problems.append("the order of work names items %s more than once" % twice)
+    todo = {n for n, status in table.items() if not status.startswith("done")}
+    lost = sorted(todo - set(order))
+    if lost:
+        problems.append("the order of work lacks items %s, which are not done" % lost)
+    extra = sorted(set(order) - todo)
+    if extra:
+        problems.append("the order of work names items %s, which are done or not in the table" % extra)
+    return problems
+
+
 class Briefs(unittest.TestCase):
     def test_briefs_exist(self):
         for rel in BRIEFS:
@@ -161,6 +201,9 @@ class Briefs(unittest.TestCase):
 
     def test_plan_is_consistent(self):
         self.assertEqual(plan_problems(read(os.path.join("docs", "PLAN.md"))), [])
+
+    def test_order_of_work_is_the_items_not_done(self):
+        self.assertEqual(order_problems(read(os.path.join("docs", "PLAN.md"))), [])
 
     def test_readme_names_the_briefs_without_links(self):
         # README.md ships in the release zips, where these files are absent: plain text only.
@@ -240,6 +283,27 @@ class Parsers(unittest.TestCase):
         self.assertEqual(swap("| 1 | first", "| 3 | first")[0], "the table lack items [1] (numbers must run from 1 with no gap)")
         self.assertEqual(swap("| 1 | first", "| 0 | first")[0], "the table lack items [1] (numbers must run from 1 with no gap)")
         self.assertEqual(plan_problems("no table here"), ["the plan has no item table"])
+
+    ORDER = PLAN + "\n### Order of work\n\nNumbers are names.\n\n1. First **2**, a note with a plain 1 and **bold words**.\n"
+
+    def test_order_items(self):
+        self.assertIsNone(order_items(self.PLAN))
+        self.assertEqual(order_items(self.ORDER), [2])
+        # the section ends at the next heading, whatever its level; a list number is not an item
+        self.assertEqual(order_items("### Order of work\n1. **3** then **1**\n## Next\n**9**\n### 2. Two\n**8**"), [3, 1])
+        self.assertEqual(order_items("### Order of work\nnothing yet"), [])
+        self.assertIsNone(order_items("### Order of work, old\n**4**"))
+
+    def test_order_problems(self):
+        self.assertEqual(order_problems(self.ORDER), [])
+        self.assertEqual(order_problems(self.PLAN), ["the plan has no 'Order of work' section"])
+        self.assertEqual(order_problems(self.ORDER.replace("**2**", "**2** **2**")), ["the order of work names items [2] more than once"])
+        self.assertEqual(order_problems(self.ORDER.replace("**2**", "two")), ["the order of work lacks items [2], which are not done"])
+        self.assertEqual(order_problems(self.ORDER.replace("**2**", "**2** **1** **7**")), ["the order of work names items [1, 7], which are done or not in the table"])
+        # an item in progress or blocked is still to do
+        for status in ("in progress", "blocked"):
+            self.assertEqual(order_problems(self.ORDER.replace("| 2 | second | open |", "| 2 | second | %s |" % status)), [])
+        self.assertEqual(order_problems(self.ORDER.replace("| 2 | second", "| 1 | second")), ["item 1 is in the table twice"])
 
 
 if __name__ == "__main__":
