@@ -1,6 +1,6 @@
 # HyperRoute roadmap
 
-**The order of future work is in [PLAN.md](PLAN.md)** (20 numbered items, re-planned 2026-11-18).
+**The order of future work is in [PLAN.md](PLAN.md)** (numbered items, re-planned 2026-11-18 and re-assessed 2026-11-19: 20 open, 21 to 26 added).
 This page records what was built and why. Where a "Next" list below disagrees with the plan, the
 plan is right: speed and incremental routing now come before the remaining completion work.
 

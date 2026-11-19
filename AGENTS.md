@@ -1,7 +1,8 @@
 # HyperRoute: brief for agents
 
 **Status:** v0.1, the CPU backend. Work follows the numbered plan in [docs/PLAN.md](docs/PLAN.md):
-continue from the first item that is not done.
+continue with the next open item in its "Order of work" list (section 4). Item numbers are names,
+not the order.
 
 This file holds the standing rules. They do not change with the plan. The plan holds the order of
 work, the open decisions and what is done. If the two disagree, this file wins and the plan is fixed
@@ -17,7 +18,7 @@ in the same pull request.
 6. [docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md): every benchmarked version (generated; do not edit by hand).
    [docs/PERFORMANCE.md](docs/PERFORMANCE.md): where the router's time goes, per phase. Read it before a speed item.
 7. [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) and [docs/USER_GUIDE.md](docs/USER_GUIDE.md) when the item touches them.
-8. [docs/LITERATURE.md](docs/LITERATURE.md) before starting items 9 to 15 or 19: published techniques
+8. [docs/LITERATURE.md](docs/LITERATURE.md) before starting items 9 to 16, 19, 23 or 24: published techniques
    ranked against the plan's items. Nothing in it is measured on this router; treat each as a
    hypothesis for the item to test.
 
@@ -68,10 +69,10 @@ in the same pull request.
 
 - One pull request per plan item, squash-merged. Commit author: `Lee Farrand <lee@leefarrand.com>`.
 - The pull request that completes an item updates `docs/PLAN.md` (the status in the table and in the
-  item's section, with the date) and every other Markdown file the change makes stale: `README.md`,
+  item's section, with the date, and the "Order of work" list) and every other Markdown file the change makes stale: `README.md`,
   and in `docs/` the architecture, benchmarks, roadmap, user guide and other-routers pages.
-  `tests/python/test_briefs.py` fails if the plan's table and sections disagree or a brief links to
-  a file that is not there.
+  `tests/python/test_briefs.py` fails if the plan's table, sections and order of work disagree or
+  a brief links to a file that is not there.
 - Every routing change is benchmarked on all 8 KiCad demos and recorded:
   `tools/bench_history.py record` writes a file in `bench/history/` and regenerates
   `docs/BENCHMARK_HISTORY.md`. Run benchmark rows alone on the machine; shared runs inflate times.
@@ -133,6 +134,9 @@ in the same pull request.
   describe it from memory: look at it, and check how far behind `main` it is. From a Linux shell a
   Windows checkout can show every file as modified: compare with
   `-c core.autocrlf=true -c core.fileMode=false`. Never ask for a key, token or password.
+- **A shallow clone holds `main` only.** To look at another branch, fetch it by name:
+  `git fetch --depth=30 origin "+refs/heads/NAME:refs/remotes/origin/NAME"`. Without that, a
+  comparison against the branch fails or silently compares nothing.
 - **CI** runs on pushes to `main` and on pull requests only. A run that ends in `startup_failure`
   cannot be re-run: push a new commit.
 - **In the cloud environment** force-push and branch deletion are refused, and GitHub's GraphQL API
@@ -156,6 +160,8 @@ in the same pull request.
   as a routing failure.
 - `sudo apt-get install` of the KiCad packages fails on a fresh cloud machine until
   `sudo apt-get update` has run.
+- The weekly gates run on a schedule and by hand, not on `main`'s pushes. "Run it by hand before
+  merging" is easy to skip: say in the pull request that it was run, with the run's link.
 - A test that passes because its KiCad cases were skipped proves nothing about them: the plugin's
   live-flow tests skip wherever `pcbnew` cannot be imported. Since item 2 the `kicad-roundtrip` job
   runs them with `KR_REQUIRE_LIVE=1`, which turns a skip into a failure; elsewhere they still skip.

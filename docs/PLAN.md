@@ -1,52 +1,149 @@
-# HyperRoute: implementation plan, next 20 items
+# HyperRoute: implementation plan
 
-Written 2026-11-18 against `main` = `ad2ffbd` (pull requests #1 to #10 merged) and
-`feature/dense-negotiation` = `49930b0`. It replaces the plan of the same morning, which had not
-been checked against the repository's CI, tests and settings, and the numbered lists in
-[ROADMAP.md](ROADMAP.md). It is written for the model that implements it (Opus 5.5; see decision 6).
+First written 2026-11-18 against `main` = `ad2ffbd`. **Re-assessed 2026-11-19 against `main` =
+`3e7e529`** (pull requests #1 to #24 merged): six of the first 20 items are done, six items are
+added (21 to 26), and the order of work has changed. With the 14 still open, that is 20 open items.
+
+**Item numbers are kept and are not the order.** Other documents cite items by number
+([LITERATURE.md](LITERATURE.md), [PERFORMANCE.md](PERFORMANCE.md), the benchmark records), so no
+item is renumbered. The order of work is the list in section 4.
 
 **The pull request that completes an item updates this file**: the status in the table of section 4
-and in the item's own section, with the date. `tests/python/test_briefs.py` fails if the two
-disagree.
+and in the item's own section, with the date, and the order of work. `tests/python/test_briefs.py`
+fails if they disagree.
 
 Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis", it has not been
 measured: measure before building on it.
 
 ## 1. Reassessment
 
-### What the recent work established
+### 2026-11-19: what the work since the first plan established
 
-The project's goal is fast design iteration: routing a board must not be the slow step. Since pull
-request #3 the work has mostly bought completion and paid for it in time. (#3's video run was cut
-at a 600 s limit, so its total flatters it; coldfire shows the direction.)
+The project's goal is fast design iteration: routing a board must not be the slow step.
 
-| measure (2-core VM, default settings) | #3 | now (`ad2ffbd`) |
+1. **The engine now re-routes a small change in seconds, and Lee cannot use that yet.** Item 6:
+   coldfire with one part moved re-routes in 0.78 s where it took 380 s. It is reachable only from
+   the command line. The plugin (item 7) is what puts it in front of Lee, so item 7 is the open item
+   closest to the goal. It needs the PC for its last check, and the PC is now reachable from a
+   session with the clone's folder connected (see section 6).
+2. **Making an expansion cheaper is used up; the next speed must come from fewer expansions.**
+   Item 8 gave 1.25x to 1.31x on one thread against a 1.8x target, and its own analysis says what is
+   left needs fewer expansions (item 9). Where the phase C target stands, from record 0012 (2-core
+   VM, two threads):
+
+   | board | at the first plan | now (record 0012) | target |
+   |---|---|---|---|
+   | video | 913 s | 627 s | 300 s |
+   | coldfire | 300 s | 221 s | 100 s |
+   | interf_u | about 41 s (item 4's A/B) | 23.6 s | 15 s |
+   | all 8 demos | 1267 s | 887 s | |
+
+3. **Much of the work after negotiation is repeated or failing.** Item 3's profile: 71% of
+   interf_u's expansions come after negotiation; of the 20 costliest searches on video and coldfire,
+   18 are whole-board searches after negotiation and 12 fail, some identically twice. A search that
+   failed and is asked again with nothing changed can be answered without searching. That is exact
+   and small, so it goes ahead of the heuristic work (item 23).
+4. **Parallel negotiation is the riskiest item in the plan.** Batches average 1.43 nets on video
+   and 1.26 on coldfire, so today's grouping caps the gain at 1.3x. One published router reports
+   that batches need not be disjoint (SPRoute 2.0, in LITERATURE.md); pcb-routing tried
+   whole-round snapshots and batches of six and dropped both. Item 12 therefore starts with an
+   experiment that has a stop rule, before any of it is built in.
+5. **High clearance is where the router is worst, and it is what Lee's boards are.**
+   StickHub-rules takes 250 s against 7 s for StickHub: about 15 µs per expansion against 1.3 µs,
+   with repair 70% of its time. pcb-routing's source gives item 10 a concrete shape (one count
+   array per size class) and names its limit (one clearance for all new nets). Item 10 moves ahead
+   of items 11 to 13.
+6. **A clean competitor now shows what is reachable.** pcb-routing routes interf_u 200/200 (we
+   194) and, with its faster options, coldfire 527/534 with 146 vias (we 516 with 276), both with
+   no new DRC violation, on one core and 2x to 60x slower. Before items 14 to 16 build anything,
+   a study says what its routes do that ours cannot (item 24).
+7. **The second corpus is still blocked on Lee, and two items leaned on it.** Items 10 and 17 need
+   high-voltage, high-current boards. A synthetic stand-in, labelled synthetic everywhere, and the
+   corpus tooling are split out as item 25 so neither waits.
+8. **Evidence for the GPU item is weaker than before.** The one published GPU router read in full
+   gains less the fewer layers a design has, and on its five-layer cases most of the saving is CPU
+   scheduling (FastGR, in LITERATURE.md). Item 19 stays last, with its go/no-go unchanged.
+
+### 2026-11-19: new findings
+
+"Run" means executed in the planning session of 2026-11-19; "read" means read in the code, the
+settings or GitHub's API and not executed.
+
+| # | finding | how obtained | goes to |
+|---|---|---|---|
+| G1 | The libFuzzer harness (`fuzz/fuzz_dsn.cpp`, the `KR_FUZZ` option) is built and run by no workflow. Only the mutation tests in `tests/test_fuzz.cpp` run. The harness can stop compiling unnoticed. | read (search of `.github/workflows` and the CMake files) | item 21 |
+| G2 | Neither weekly gate has run on its schedule yet (the first Monday is 2026-11-23), and neither has run on `main`. The planner gate last ran on 2026-11-18 on pull request #15, before items 6 and 8 changed the router; the incremental gate last ran on #17, before item 8. The five most recent runs of each are all pull-request runs; none was started by hand. So coldfire with `--escape-planner` is unchecked on today's `main`. | read (GitHub API, workflow runs) | items 21, 26 |
+| G3 | `release.yml` has never run, and the repository has no tag, not even for v0.1. Item 20 would be the first time the release build, the zips and the tag check run for real. | read (GitHub API: no runs, no tags) | item 21 |
+| G4 | Nothing gates default coldfire, video or multichannel. The gate covers five small demos and two rules boards; those three boards hold 2192 of the 2875 connections and 851 of the 887 s (record 0012). A regression there shows only when someone runs the full benchmark by hand. | read (`tools/ci_regression.py`, the workflows) | item 26 |
+| G5 | [PERFORMANCE.md](PERFORMANCE.md) was measured at `8770370`, before item 8. Its expansion counts still hold (items 4, 6 and 8 left the 8 demos byte-identical); its seconds and its cost per expansion do not. Items 9, 11, 12 and 13 state targets relative to "now". | read | item 22 |
+| G6 | `tests/test_router.cpp` line 589 sleeps 150 ms to outlast a 100 ms poll. It passed 30 runs in a row when added (#22) and was left as is. It is the suite's one test that depends on wall time. | read | item 21 |
+| G7 | Item 8 left caching Prim's pad distances until #17 merged. #17 is merged. | read | item 23 |
+| G8 | This plan said "items 1 and 2 can start at once" and listed checks as of `ad2ffbd`, 24 pull requests ago. | read | fixed in this revision |
+| G9 | Six branches other than `main` are on the remote; four are named in the status notes as merged. Git cannot confirm that for three of them (table in section 6). | run (`git ls-remote`, diffs against the squash commits) | decision 8 |
+| G10 | `AGENTS.md` said "continue from the first item that is not done", which was the numeric order. With numbers kept and the order changed, that sends the implementer to item 5, which is blocked. | read | fixed with this revision |
+
+Checked and found sound: `main` at `3e7e529` builds and 161 of 161 `ctest` cases pass (run); branch
+protection still requires the seven checks `AGENTS.md` names, with up-to-date branches, linear
+history and resolved conversations (read, GitHub API); no pull request and no issue is open (read).
+
+### 2026-11-19: what that does to the order
+
+- **Item 7 no longer waits its turn.** It shares no file with the router work, so it runs beside
+  everything else, and it is the item Lee will notice.
+- **A second guard round comes first** (item 21), for the same reason as item 2: G1 to G3 and G6
+  are things the project relies on and no machine checks, and the speed items are about to change
+  output on purpose.
+- **The big boards get a gate before the items that move them** (item 26). Until it exists, the
+  only check on coldfire and video is a 25-minute benchmark run by hand.
+- **Measure again before setting out** (item 22): the relative targets of items 9 to 13 get
+  absolute numbers from today's `main`.
+- **Exact savings before changed output**: item 23, then item 9.
+- **Item 10 before items 11 to 13** (point 5 above), once item 25 gives it boards.
+- **Expensive steps, and how the order protects them:**
+  - The full benchmark (about 25 minutes for HyperRoute on the VM) and the comparison with the
+    other routers (three hours ten minutes on 2026-11-19) are the costly steps. An item whose
+    output is identical proves that with the determinism tool and a session comparison and adds
+    no comparison run. The comparison is re-run only when another router has a new version, or at
+    item 20.
+  - Once item 26 exists, nobody waits for the big boards: the weekly run checks them, a pull
+    request that changes output updates their baselines from its own benchmark record, and only
+    the release needs a green run at the commit being tagged.
+  - Everything that needs Lee's PC is collected into one linked session with the clone's folder
+    connected: the thread sweep and the many-core determinism check (item 22) and the GUI check
+    (item 7). The 8-thread figures of items 12 and 13 and the GPU decision (item 19) come later
+    and need it again.
+  - The release (item 20) is last, after everything that can change output.
+
+Combined speed target after phase C, default settings, 2-core VM, routed counts not below today's:
+**video 300 s or less, coldfire 100 s or less, interf_u 15 s or less.** Unchanged.
+
+### 2026-11-18: the first reassessment (kept: the items cite its findings)
+
+Since pull request #3 the work had mostly bought completion and paid for it in time. (#3's video
+run was cut at a 600 s limit, so its total flatters it; coldfire shows the direction.)
+
+| measure (2-core VM, default settings) | #3 | at `ad2ffbd` |
 |---|---|---|
 | all 8 demos, router time | 779 s | 1267 s |
 | coldfire | 139 s | 300 s |
 | video | 605 s (hit the limit) | 913 s |
 | routed, KiCad's count | 2658/2875 | 2691/2875 |
 
-1. **Speed has gone backwards while completion gained 1.2 points.** The largest demo takes 15
-   minutes, and 31 with the escape planner. CPU speed moves ahead of the remaining completion work.
+1. **Speed had gone backwards while completion gained 1.2 points.** CPU speed moved ahead of the
+   remaining completion work.
 2. **Completion by tuning is exhausted.** The sweep (seven settings, three finer grids) ruled out
-   every single knob. The open branch gains one connection on interf_u for 9% more expansions. The
-   six left need several nets moved at once, which is new algorithm work (item 14).
-3. **Incremental routing is the shortest way to re-routes in seconds.** Existing tracks are
-   obstacles only (`fixed_wires` in `src/obstacles.cpp`; the router uses them only for escapes, in
-   `src/router_escape.cpp` since item 4). The router does not know that pads joined by existing copper are connected, so it
-   routes every connection again.
+   every single knob. The six connections left on interf_u need several nets moved at once, which
+   is new algorithm work (item 14).
+3. **Incremental routing was the shortest way to re-routes in seconds.** Done as item 6.
 4. **The benchmark set does not look like Lee's boards.** The demos are logic boards. Lee's are
-   high-voltage and high-current: wide classes, clearances in millimetres, pours. The one
-   high-clearance data point is bad: StickHub with a 1.5 mm rule takes 311 s against 9 s.
+   high-voltage and high-current: wide classes, clearances in millimetres, pours.
 5. **The plugin and the harness use an interface KiCad is removing.** Four files import the SWIG
    `pcbnew` module: `kicad_plugin/hyperroute/action.py`, `tools/kicad_roundtrip.py`,
-   `tools/rule_corpus.py` and `tests/python/test_plugin.py`.
+   `tools/rule_corpus.py` and `tests/python/test_plugin.py`. (Since item 6,
+   `tools/incremental_check.py` does too.)
 
-### New findings from this reassessment
-
-Each is labelled with how it was obtained. "Run" means executed in the planning session of
-2026-11-18; "read" means read in the code or settings and not executed.
+Its findings. "Run" means executed in the planning session of 2026-11-18; "read" means read in the
+code or settings and not executed.
 
 | # | finding | how obtained | goes to |
 |---|---|---|---|
@@ -67,49 +164,36 @@ Each is labelled with how it was obtained. "Run" means executed in the planning 
 Checked and found sound: the branch's `bar_reverse_conflicts` builds its `hits` and `reach` lists
 in step (`conflicts()` appends), and `main` and the branch both build and pass their tests here.
 
-### What that does to the order
-
-- **A guard item comes second.** F4 to F9 are checks nothing performs. They are cheap, they touch
-  CI and tests and not the router, and every later item leans on them. They go in before the speed
-  work changes output on purpose.
-- **The escape planner gets a gate board before anything depends on it** (F6).
-- **Item 7 must decide how the board reaches the router on KiCad 10** before building the plugin
-  (F1). That decision is shared with item 18, so item 7 makes it and item 18 reuses it.
-- **Expensive steps, and how the order protects them:**
-  - The full benchmark (all 8 demos, then the other routers at a 1200 s cap each) is the costly
-    gate. Items whose output must stay byte-identical (4 and 8) prove that with the determinism
-    tool and a session comparison, and reuse the last record's comparison with other routers.
-  - Anything that needs Lee's PC is collected: the thread sweep (item 3), the GUI check (item 7),
-    the 8-thread measurements (items 12, 13) and the GPU decision (item 19). One linked session can
-    do the first two together.
-  - The release (item 20) is last, after everything that can change output.
-- Phases B and C are independent after item 4. Two sessions can run them side by side.
-
-Combined speed target after phase C, default settings, 2-core VM, routed counts not below today's:
-**video 300 s or less, coldfire 100 s or less, interf_u 15 s or less.**
-
 ## 2. Rules for the implementer
 
 The standing rules are in [AGENTS.md](../AGENTS.md) at the root of the repository, and only there.
 
 ## 3. Decisions for Lee
 
-None of these blocks the implementer: each has a working assumption.
+None of these blocks the implementer: each has a working assumption. Rows marked **settled** are
+kept for the record.
 
 | # | decision | working assumption | why | what reverses it |
 |---|---|---|---|---|
 | 1 | Which of Lee's boards form the second corpus, and may they be committed? | Yes to committing, since the repository is private. Item 5 waits for the boards themselves. | The repository is private. | Lee says no: the corpus lives outside the repository and only result tables are committed. |
-| 2 | Where thread scaling is measured. | On Lee's PC through a linked session when one is available; until then the 2-core VM, with the 8-thread targets recorded as not yet measured. | CI and the VM have too few cores. | Lee names another machine. |
-| 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 3 measures it there. |
-| 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. This is a target, not today's figure: measured today, coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more), for 15 and 19 more connections. | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
-| 5 | Incremental routing (phase B) before raw speed (phase C)? | Yes. | It assumes most waiting is on re-routes after small changes. | First-time full routes matter more: swap the phases. |
-| 6 | The implementing model. | Opus 5.5, as named for the earlier plan. It was not named again for this one. | Carried forward. | Lee names another. Nothing in the plan depends on it. |
-| 7 | Add coldfire with `--escape-planner` to the CI gate (item 2)? | Yes, if the `kicad-roundtrip` job stays under 25 minutes; otherwise a weekly scheduled job. | F6. It costs CI minutes on a private repository. | Lee prefers the minutes. |
-| 8 | Delete the remote branches `feature/quality` and `wip/items-1-2`? | Keep both until Lee says. `feature/quality` has nothing `main` lacks. `wip/items-1-2` has one commit of its own: early versions of tools merged in #8 and #9, and a `wip-runs/` folder of run outputs found nowhere else. | Deleting cannot be undone from the cloud session. | Lee says delete. |
-| 9 | Python coverage floor in CI (item 2). | 80% over `tools` and `kicad_plugin`, measured in the job that has KiCad. | It is Lee's stated minimum, and today's figure without KiCad. | Lee wants 90%: the item raises it once the KiCad paths are covered. |
+| 2 | Where thread scaling is measured. | On Lee's PC, in a linked session with the clone's folder connected; until then the 2-core VM, with the 8-thread targets recorded as not yet measured. The PC's core count is still unknown. | CI and the VM have too few cores. | Lee names another machine. |
+| 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. Today: 627 s and 221 s. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 22 measures it there. |
+| 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
+| 5 | **Settled.** Incremental routing before raw speed. | Done as item 6. | | |
+| 6 | The implementing model. | Whichever model Lee starts. None was named for this revision; the first plan named Opus 5.5. | Nothing in the plan depends on it. | Lee names one. |
+| 7 | **Settled.** coldfire with `--escape-planner` is gated weekly, not on every pull request (item 2). | | | |
+| 8 | Delete the stray remote branches? | Keep all six until Lee says which. Section 6 has the table. Only `docs/physical-analogies-sources` is shown identical to its squash commit. | Deleting cannot be undone from the cloud session, and the cloud session cannot delete. | Lee names the branches and deletes them. |
+| 9 | **Settled.** Python coverage floor in CI: 80% over `tools` and `kicad_plugin`; 89% measured. Lee's preferred 90% waits for item 7, which replaces the plugin's dialog. | | | |
+| 10 | Is item 8 closed at 1.25x to 1.31x, short of its 1.8x target? | Yes. What is left needs fewer expansions, and that is items 23 and 9. | Item 8's own analysis; four further candidates were measured and not kept. | Lee wants the 1.8x: a new item for the two changes item 8 judged unsafe for identical output. |
+| 11 | Item 10 (high clearance) before items 11 to 13? | Yes. | High clearance is the worst measured case (about 35x slower) and is what Lee's boards are. | Lee's boards turn out not to be limited by clearance (item 5 or 25 shows it): item 10 goes back behind item 13. |
+| 12 | Keep item numbers and add 21 to 26, or renumber in order of work? | Keep. | Other documents and the benchmark records' labels cite items by number. | Lee prefers one numbered order: renumber, and fix every citation in the same pull request. |
+| 13 | A weekly run of all 8 demos in CI (item 26)? | Yes, weekly and by hand, not required on pull requests. Perhaps 30 to 60 runner minutes a week on a private repository: a guess, to be measured in the item. | G4. | Lee prefers the minutes: the run is by hand only, before a release. |
+| 14 | Should the planner and incremental gates also run on pull requests that touch their source files (item 21)? | Yes, by path filter, not as required checks. | G2: "run it by hand before merging" was not done for #17 or #18. | Lee prefers the minutes: the rule stays a rule. |
+| 15 | The synthetic high-voltage stand-in (item 25): what widths and clearances? | Proposals in the item, taken from the rules corpus already here (a 1.5 mm clearance rule and a wide POWER class), plus one wider and one higher step. | Lee's real figures are not in the repository. | Lee gives the classes of a real board: the stand-in uses those. |
 
-Assumption 6 differs from nothing Lee has decided. Assumption 8 differs from the earlier note "delete
-the stray branches": that note did not record that `wip/items-1-2` holds files found nowhere else.
+Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
+of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
+corpus fix move to the new item 25. None overturns a decision recorded as settled in `AGENTS.md`.
 
 ## 4. The items
 
@@ -125,25 +209,42 @@ answer or an action from him).
 | 2 | Checks that nothing performs today | CI | CI, tests, tools, version | | done 2026-11-18 |
 | 3 | Per-phase profile, round-trip timing, thread sweep | VM, PC | router report, bench tools | 1 | done 2026-11-18 |
 | 4 | Split `router.cpp` (pure move) | CI | router | 3 | done 2026-11-18 |
-| 5 | Lee's boards as the second corpus | VM, Lee | bench tools, corpus | Lee | blocked |
+| 5 | Lee's boards as the second corpus | VM, Lee | corpus | 25, Lee | blocked |
 | 6 | Incremental routing in the engine | VM | router, reader, writer, CLI | 4 | done 2026-11-19 |
 | 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | open |
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
-| 9 | Obstacle-aware heuristic | VM | router search | 8 | open |
-| 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid, corpus | 3, 4 | open |
+| 9 | Obstacle-aware heuristic | VM | router search | 22, 23 | open |
+| 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25 | open |
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
-| 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 3, 4 | open |
-| 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair | 12 | open |
-| 14 | Region rip-up and re-negotiation | VM | router repair | 6, 13 | open |
-| 15 | Escape planner by default; video to full completion | VM | router escape | 11, 14 | open |
-| 16 | Post-route optimisation | VM | router clean-up | 13 | open |
-| 17 | Pours and power nets | VM | router, harness | 5 | open |
+| 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22 | open |
+| 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair | 12, 23 | open |
+| 14 | Region rip-up and re-negotiation | VM | router repair | 13, 24 | open |
+| 15 | Escape planner by default; video to full completion | VM | router escape | 11, 14, 24 | open |
+| 16 | Post-route optimisation | VM | router clean-up | 13, 24 | open |
+| 17 | Pours and power nets | VM | router, harness | 25 | open |
 | 18 | KiCad 11 readiness: the harness without SWIG | VM | tools, CI | 7 | open |
 | 19 | GPU backend spike, with a go/no-go | PC | new backend | 13 | open |
-| 20 | v0.2 release | CI, PC, Lee | release, docs | 19 | open |
+| 20 | v0.2 release | CI, PC, Lee | release, docs | 19, 21, 26 | open |
+| 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | open |
+| 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | open |
+| 23 | Exact savings: failed-search memo, Prim distance cache | VM | router search, endgame, report | 22 | open |
+| 24 | Differential study against pcb-routing | VM | tools, docs | | open |
+| 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | open |
+| 26 | Weekly gate on all 8 demos | CI | CI, gate baselines | 21 | open |
 
-**Can start at once:** items 1 and 2 (they share no files), and item 5's tooling
-(`tools/bench.py --boards`) ahead of the boards.
+### Order of work
+
+Numbers are names, not the order. Work in this order; items on one line share no files and can run
+side by side in separate sessions. A pull request that completes an item removes it from this list.
+
+1. Start at once: **21**, **22**, **24**, **25**, and **7** (which stays `in progress` until its
+   check on the PC).
+2. Then **26** (it edits the workflows item 21 edits) and **23**.
+3. Then **9** and **10** (search and grid: different files).
+4. Then **11**, and beside it **12**, then **13**.
+5. Then **14**, **16**, then **15**.
+6. Then **17**, and **5** when Lee's boards arrive (it may reorder what is left).
+7. Last: **18**, **19**, **20**.
 
 Done before this plan: pull requests #1 to #10 (see [ROADMAP.md](ROADMAP.md) and
 [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md)), and on 2026-11-18 the handover itself: `AGENTS.md`,
@@ -366,17 +467,14 @@ workers read. No routing change, so no benchmark record.
 
 **Why.** Finding 4 of the reassessment. Its results may reorder items 10, 15 and 17.
 
-**Do.**
-- `tools/bench.py --boards <dir>`: route any folder of `.kicad_pcb` projects with their own rules,
-  scored as the demos are. This part can be built before the boards arrive.
-- A corpus manifest (board, layers, classes, largest clearance, pours) and a history series separate
-  from the demos.
+**Do.** The tooling (`tools/bench.py --boards`, the manifest, the separate history series) moved
+to item 25 on 2026-11-19, so that it does not wait for the boards.
 - Per board: routed count, time, new DRC, `--explain-unrouted` output, the rule notes (custom rules
   the router could not apply), and a comparison with Lee's own routing (vias, track length) where
   the board is already routed.
 - A findings section in `docs/BENCHMARKS.md`: what failed and which item covers it.
 
-**Tests.** The `--boards` path with a synthetic folder; manifest parsing.
+**Tests.** Item 25's; none new unless a board needs a tool change.
 
 **Done when.** Every board round-trips with 0 new DRC, results are recorded, and each gap is mapped
 to an item or added as a new one. Blocked on decision 1.
@@ -470,6 +568,9 @@ in the GUI.
 - Results arrive as one undo step. Cancel keeps what is routed. Progress shows the phase and the
   nets in conflict.
 
+- Raise Python coverage of `tools` and `kicad_plugin` to Lee's preferred 90% (decision 9): the gap
+  left by item 2 is the old plugin's wx dialog.
+
 **Tests.** The `tests/python/test_plugin.py` pattern with the API mocked; a headless IPC test in CI
 if KiCad's API server runs there (verify before relying on it).
 
@@ -546,7 +647,8 @@ reached, which float rounding doesn't guarantee). The via occupancy max is about
 rest is cache misses on neighbours. Larger gains need fewer expansions, which is item 9.
 Not done: the read-only and negotiated per-cell records (estimated at 5% at most from the
 profile), and caching Prim's pad distances in `route_net_from` (`hypot` is 3% on video; exact,
-but it rewrites the loop item 6 rewrote, so it waits for #17 to merge).
+but it rewrites the loop item 6 rewrote, so it waited for #17 to merge; it is now part of
+item 23).
 
 ### 9. Obstacle-aware heuristic
 
@@ -588,8 +690,10 @@ behind StickHub-rules taking 311 s. Confirm with item 3's profile before buildin
 - **Occupancy side:** one count map per distinct class radius. Stamps write each map at its radius;
   a lookup is one cell.
 - Own pads are handled as now.
-- Fix `tools/rule_corpus.py` so the high-voltage rule does not land on two pins of a fine-pitch
-  part, and keep the old layout as a second, deliberately hard case.
+- Key the maps by (width, clearance) class, not by one clearance for every net laid in a run: that
+  is pcb-routing's limit (section 5), and a single high-voltage net would make every pair keep its
+  distance.
+- The corpus fix this item listed moved to item 25 on 2026-11-19.
 
 **Output.** Identical if the disk and the field agree cell for cell; a test asserts that on random
 boards and classes. If exact agreement costs too much, accept a baseline change and show it.
@@ -597,7 +701,8 @@ boards and classes. If exact agreement costs too much, accept a baseline change 
 **Tests.** Disk against field; stamping and unstamping restore every map.
 
 **Done when.** StickHub-rules under 30 s and interf_u-rules no more than 25% slower than interf_u,
-both with 0 new DRC; StickHub-rules joins the gate.
+both with 0 new DRC; StickHub-rules joins the gate; item 25's stand-in boards are recorded before
+and after.
 
 ### 11. Congestion-aware global routing
 
@@ -633,6 +738,13 @@ so much of each pass is serial. During sharing passes overlap is harmless: two n
 conflict, and negotiation exists to resolve that.
 
 **Do.**
+- **First an experiment, with a stop rule** (point 4 of the 2026-11-19 reassessment). Behind a
+  hidden option, on video, coldfire and a bus-like synthetic board: record conflicts left after
+  each pass, total expansions and routed count for the sequential run and for each batch schedule
+  tried. Stop and write up a no-go if no schedule ends within 10% of the sequential run's
+  expansions with no fewer routed; the item is then complete as a recorded negative and item 13
+  proceeds on its own. pcb-routing's two failed attempts are in LITERATURE.md; do not repeat them
+  unchanged.
 - In sharing passes, route a batch against a frozen snapshot of the maps and stamp results back in
   net order, without disjoint windows and without clipping. The result depends on batch composition,
   not on the thread count.
@@ -818,6 +930,9 @@ alone on the VM against the latest of every other router (record 0013 did this o
 pcb-routing added, and replaced the provisional KiCad Routing Tools result); a changelog from the
 history records.
 
+Release gates: a green run of item 26's weekly gate at the commit being tagged, and a green
+release dry run (item 21) at that commit. Neither is waited for during ordinary work.
+
 Housekeeping before the tag: decision 8 (the two remote branches), remove the "Claude VM" deploy key
 when it is no longer needed, bring the clone on Lee's PC up to date.
 
@@ -825,6 +940,186 @@ when it is no longer needed, bring the clone on Lee's PC up to date.
 
 **Done when.** The release candidate is built and checked, and Lee has tagged `v0.2.0`. The plugin
 installs from the zip on a clean KiCad 10 on Windows.
+
+### Phase F: added on 2026-11-19
+
+These six come early in the order of work (section 4); they are placed here only to keep the numbers.
+
+### 21. Checks that nothing performs, second round
+
+**Status:** open
+
+**Why.** Findings G1, G2, G3 and G6. Same reason as item 2: each is something the project relies on
+and no machine verifies, and the speed items change output on purpose.
+
+**Do.**
+- G1: build the `KR_FUZZ` harness in CI with Clang and run `fuzz_dsn` over `fuzz/corpus`, then for
+  a fixed number of runs with a fixed seed, so the step is repeatable. A crash fails the job and
+  uploads the input.
+- G2: start both weekly gates by hand on `main` (Actions, Run workflow) and record the result in
+  the pull request. If either is red, fix the cause or the baseline first and say which. Then add
+  path filters (decision 14): `planner-gate.yml` also runs on a pull request that touches
+  `src/router_escape.cpp`; `incremental-gate.yml` on one that touches `src/existing.cpp`,
+  `src/existing.hpp` or `src/router_incremental.cpp`. Neither becomes a required check.
+- G3: a dry run of `release.yml` through `workflow_dispatch`: build all six zips (a command-line
+  zip and a plugin zip per platform), upload them as workflow artefacts, and skip the publishing
+  step, so nothing is released and no tag is made. A step unpacks each zip and checks what that
+  kind holds. The command-line zip: the binary, which must print the version in `CMakeLists.txt`,
+  with `README.md`, `LICENSE` and `NOTICE`. The plugin zip: `LICENSE`, `NOTICE`, the plugin's
+  Python files and `kicad_roundtrip.py` under its `hyperroute` folder, and the binary under that
+  folder's `bin`, printing the same version. The plugin zip has no README.
+- G6: remove the 150 ms sleep in `tests/test_router.cpp`: wait on the condition with a deadline, or
+  make the cancel poll interval a parameter the test sets.
+- Drift checks in `tests/python/test_briefs.py`, each with a unit test of its parser: the seven
+  required checks `AGENTS.md` names are job names in `ci.yml`; every `src/*.cpp` is named in
+  `docs/ARCHITECTURE.md` or in the file map of `src/router_internal.hpp`; every folder under
+  `docs/research/` has a row in its README.
+
+**Tests.** Each check is shown to fail once on a scratch commit, with the failure text in the pull
+request, as in item 2.
+
+**Done when.** All are in CI and green, each has been seen red once, and both weekly gates are green
+on a commit of `main` at or after `bc2da3e`.
+
+### 22. Re-baseline the profile; thread sweep on the PC
+
+**Status:** open
+
+**Why.** Finding G5, and the part of item 3 that was never run. Items 9, 11, 12 and 13 promise
+gains "against now"; this fixes what "now" is.
+
+**Do.**
+- On the VM, alone on the machine: re-measure [PERFORMANCE.md](PERFORMANCE.md) at today's `main`
+  for the 8 demos, StickHub-rules and interf_u-rules. On the 8 demos, expansions must equal record
+  0012's; if they do not, stop and find out why before anything else. Record 0012 does not hold
+  the two rules boards: their reference is the page's own figures from item 3 (16,362,627 and
+  72,284,936 expansions). Nothing since has been shown to leave those two unchanged, so a
+  difference there is not a stop: record the new figure and find which merge moved it. Record
+  seconds per phase and the cost per expansion.
+- Write the absolute figure beside each relative target in items 9, 11, 12 and 13 of this file.
+- On Lee's PC, in a linked session with the clone's folder connected: the thread sweep
+  (`tools/bench.py --threads 1,2,4,8,16`) on interf_u, coldfire and video;
+  `tools/determinism.py` at 1 thread against all cores; the PC's core count, into decision 2.
+- No routing change, so no history record.
+
+**Tests.** Tests for any tool change; otherwise none.
+
+**Done when.** The page is dated at the new commit; items 9, 11, 12 and 13 carry absolute
+denominators; the PC sweep is recorded, or recorded as not yet run
+with the reason.
+
+### 23. Exact savings: failed-search memo and Prim distance cache
+
+**Status:** open
+
+**Why.** Point 3 of the 2026-11-19 reassessment and finding G7. Both are exact: they remove work
+without changing which path a search returns.
+
+**Do.**
+- **The change stamp.** Give the grid a cheap stamp: a counter per coarse cell, raised by every
+  stamp, unstamp and history update that touches it. A search's stamp is taken over the coarse
+  cells its window covers. A search's identity is its net, its source and target sets, its mode,
+  its window and that stamp.
+- **Measure first, over every search.** `--profile-searches` lists only the costliest N with
+  their net, phase and size: it has neither the endpoints nor any state, so it cannot tell a
+  repeat from a new question, and a top-N list cannot give a share of the total. Add counters to
+  the report instead: failed searches, and failed searches whose identity was seen before, each
+  with their expansions, per phase. If repeated failures are under 3% of total expansions on both
+  video and coldfire, record that here, keep the counters, and build only the Prim cache.
+- **Failed-search memo.** A failed search is remembered by its identity. The same identity again
+  returns failure without searching.
+- **Budgets.** Budgets are counted in expansions, so a skipped search moves where a budget runs
+  out. Charge a memo hit nothing, show per board whether any session changes, and update the gate
+  baselines where it does.
+- **Prim cache.** Cache pad-to-pad distances in `route_net_from` (item 8 measured `hypot` at about
+  3% on video).
+
+**Output.** The Prim cache: identical. The memo: identical where no budget is reached; otherwise
+shown per board.
+
+**Tests.** The memo forgets on stamp, unstamp, a history update, a mode change and a window
+change; on random boards with unlimited budgets, sessions are byte-identical with the memo on and
+off; `copper_connected()` on every router test.
+
+**Done when.** Total expansions on video and coldfire fall by at least the measured repeat share
+less one point, routed counts are not lower, 0 new DRC, determinism green. Or the
+memo is recorded as not worth building, with the measurement.
+
+### 24. Differential study against pcb-routing
+
+**Status:** open
+
+**Why.** Point 6 of the 2026-11-19 reassessment. Items 14, 15 and 16 each propose a mechanism from
+our own failures. A router that succeeds cleanly on the same boards is direct evidence of what is
+missing, and nobody has looked at its routes.
+
+**Do.**
+- Route interf_u with pcb-routing at its defaults and coldfire with `--coarse-first --max-states
+  60000000` (497 s on the VM), as in [BENCHMARKS.md](BENCHMARKS.md).
+- A tool, `tools/compare_routes.py`: given two routed copies of one board, list per connection who
+  routed it, and per net the vias, length and layers used.
+- For each connection it makes and we miss: is its path legal on our grid, with our margin and our
+  clearance model? Which of our nets sit where it runs, and how do its routes of those nets differ?
+  Group the causes.
+- For vias on coldfire (276 against 146): where ours come from, by net and by cause (escapes, layer
+  changes mid-route, plane fan-out).
+- Write the result into [BENCHMARKS.md](BENCHMARKS.md) and amend the **Do** lists of items 14, 15
+  and 16 where the study contradicts or sharpens them. No router change in this item.
+
+**Tests.** `tools/compare_routes.py` on synthetic board pairs; coverage as `AGENTS.md` asks.
+
+**Done when.** Each of interf_u's six missing connections, and each coldfire connection it routes
+and we do not, has a cause and an item; the via difference is broken down by cause; items 14 to 16
+say what changed, or that nothing did.
+
+### 25. Corpus tooling and a synthetic high-voltage stand-in
+
+**Status:** open
+
+**Why.** Point 7 of the 2026-11-19 reassessment. Item 5 is blocked on Lee; items 10 and 17 need
+boards with wide classes, clearances in millimetres and pours.
+
+**Do.**
+- `tools/bench.py --boards <dir>`: route any folder of `.kicad_pcb` projects with their own rules,
+  scored as the demos are (moved here from item 5).
+- A corpus manifest (board, layers, classes, largest clearance, pours) and a history series separate
+  from the demos.
+- Fix `tools/rule_corpus.py` so the high-voltage rule does not land on two pins of a fine-pitch
+  part, and keep the old layout as a second, deliberately hard case (moved here from item 10).
+- A stand-in set made from the demos by `tools/rule_corpus.py` (decision 15): a wide power class
+  and a high-clearance class at two steps each, on at least three boards, one of them with pours
+  kept. **Every table, record and page that shows these boards says "synthetic".** They are not
+  evidence about Lee's boards.
+
+**Tests.** The `--boards` path with a synthetic folder; manifest parsing; the corpus generator's
+rule placement.
+
+**Done when.** `--boards` runs a folder end to end with 0 new DRC; the stand-in's results are
+recorded in their own series; item 5 is reduced to adding Lee's boards to a folder.
+
+### 26. Weekly gate on all 8 demos
+
+**Status:** open
+
+**Why.** Finding G4. This is also what stops anyone waiting for the big boards: they are checked
+on a schedule, and only the release needs a green run.
+
+**Do.**
+- A workflow `.github/workflows/full-gate.yml`, weekly and by hand (decision 13): all 8 demos at
+  default settings through `tools/ci_regression.py` with a new `FULL_BASELINES` set: routed floors
+  by both counts, 0 new DRC, expansions within 5%. Upload the report as an artefact.
+- Measure the run on a GitHub runner and set the timeout from it (video takes 627 s on the 2-core
+  VM).
+- Consider folding `planner-gate.yml` and `incremental-gate.yml` into it as jobs, so there is one
+  weekly workflow; keep their path-filtered pull-request runs from item 21.
+- `AGENTS.md`: a pull request that changes output updates `FULL_BASELINES` from its own benchmark
+  record; a release needs a green run of this workflow at the commit being tagged.
+
+**Tests.** The baseline set in `tests/python/test_checks.py`'s pattern; seen red once on a scratch
+branch with a wrong baseline.
+
+**Done when.** One green run on `main` started by hand, one red run seen, and `AGENTS.md` and
+item 20 name it as a release gate.
 
 ## 5. Findings for later stages, and left out on purpose
 
@@ -843,6 +1138,9 @@ installs from the zip on a clean KiCad 10 on Windows.
   no new violation (we route 516), which bears on item 15; see
   [BENCHMARKS.md](BENCHMARKS.md) and [LITERATURE.md](LITERATURE.md), "Second round".
 - No work in this plan belongs to another repository.
+- Not items, and waiting for Lee: the stray remote branches (decision 8, table in section 6), the
+  "Claude VM" deploy key, and the stale clone on the PC. They are listed under item 20's
+  housekeeping.
 - Published techniques that might serve items 9 to 15 and 19 are collected in
   [LITERATURE.md](LITERATURE.md) (surveyed 2026-11-19). It changes no item's scope, order or
   acceptance test: an item that takes an idea from it measures it like any other candidate.
@@ -852,20 +1150,45 @@ installs from the zip on a clean KiCad 10 on Windows.
 
 ## 6. What the plan rests on, and what was not checked
 
-**Checked on 2026-11-18, in a fresh cloud workspace (2 cores):**
-- `main` at `ad2ffbd` builds; 108 of 108 `ctest` cases pass (106 C++, 2 Python suites).
-- `feature/dense-negotiation` at `49930b0` builds; its 107 C++ cases pass.
-- No pull request is open. The last CI run on `main` passed.
-- Remote branches: `main`, `feature/dense-negotiation`, `feature/quality`, `wip/items-1-2`.
-- F4, F5 and F9 were run; the other findings were read, as the table says. F3 was wrong and is
-  withdrawn: a review of this plan's pull request found the test that already covers it.
+**Checked on 2026-11-19, in a fresh cloud workspace (2 cores):**
+- `main` at `3e7e529` builds (Release, GCC); 161 of 161 `ctest` cases pass.
+- No pull request and no issue is open. The last CI run on a pull request passed; the run on
+  `main` for #24 was still in progress when read.
+- Branch protection, the workflow runs behind G2 and G3, and the tag list were read through
+  GitHub's API.
+- G1, G4, G5, G6 and G7 were read in the files named. Nothing in G1 to G7 was reproduced by
+  breaking something.
+- Per-board figures are record 0012's, read from `bench/history/`.
+- The clone on Lee's PC, looked at once Lee connected its folder (16:50): on `main` at `3e7e529`,
+  level with the remote, nothing modified, no stash, no extra worktree, no lock file under `.git`,
+  and every remote branch fetched. It needed nothing. The status notes of 2026-11-18 had it at #7.
 
-**Not checked:**
-- No benchmark and no gate run: KiCad was not installed in the planning session. Every routed count,
-  time and expansion figure comes from the repository's recorded history and the project's status
-  document.
-- The clone on Lee's PC was not looked at: no folder was connected. The status document says it is
-  at #7.
-- F1 and F2 rest on KiCad's documentation and a developer-list post, not on a KiCad 11 build.
-- The thread count of Lee's PC is unknown.
-- Whether KiCad 10 can be installed in a new cloud session was not tried.
+**Remote branches on 2026-11-19** (decision 8). "Differs" compares the branch tip with the squash
+commit of its pull request; a squash-merged branch always shows as unmerged to git.
+
+| branch | tip | against its squash commit | proposed |
+|---|---|---|---|
+| `docs/physical-analogies-sources` | `084687f`, 2026-11-19 | identical to `3e7e529` (#24) | delete |
+| `feature/split-router` | `52ae434`, 2026-11-18 | differs from `50506b4` (#16) in 7 files; the differences read as `main`'s later CI changes missing from the branch, not confirmed line by line | delete after a look |
+| `feature/track-pcb-routing` | `6ee752e`, 2026-11-19 | differs from `fb9f7c5` (#20) in 6 documentation files: it carries the second research sweep under a folder name `main` does not have. The same material appears to have landed through #23 under another name; not confirmed | keep until compared |
+| `feature/dense-negotiation` | `49930b0`, 2026-11-18 | the branch before item 1's landing branch; differs from `51a5dd7` (#12) in 21 files | delete after a look |
+| `feature/quality` | `aa521e6`, 2026-11-17 | has no file that `main` lacks | delete |
+| `wip/items-1-2` | `e10c884`, 2026-11-17 | one commit of its own; 10 files under `wip-runs/` found nowhere else | keep until Lee decides |
+
+Nothing was deleted. The cloud session cannot delete a remote branch.
+
+**Not checked on 2026-11-19:**
+- No benchmark, no gate run and no other router: KiCad was not installed in the planning session.
+- The PC's core count. The shell a session gets on the PC is a 2-core Linux machine beside the
+  clone, not Windows itself, so it cannot say, and a thread sweep run in it would measure that
+  machine. Item 22's sweep must run the Windows build on the PC proper.
+- Whether either weekly gate passes on today's `main` (G2). Item 21 finds out.
+- Whether the release workflow works (G3).
+- pcb-routing's routes were not opened; item 24's premise rests on its recorded counts.
+- F1 and F2 (KiCad's IPC API and SWIG removal) were not re-read; they are as of 2026-11-18.
+- This repository holds no board of its own: the two files under `rules/` are corpus boards
+  generated from KiCad's demos. So there is no project board for a board-level DRC here.
+
+**Checked on 2026-11-18, for the first plan:** `main` at `ad2ffbd` built and 108 of 108 `ctest`
+cases passed; F4, F5 and F9 were run; the other F findings were read. F3 was wrong and is
+withdrawn.
