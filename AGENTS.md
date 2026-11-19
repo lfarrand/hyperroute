@@ -54,12 +54,13 @@ in the same pull request.
   the stored hashes (the failure prints the new ones) in the same pull request.
 - **Router tests** use `copper_connected()` from `tests/route_checks.hpp` as well as the verifier:
   the verifier checks clearance only.
-- **Seven checks are required on `main`**: the three `build-test` jobs, `coverage`, both
-  `sanitizers` jobs and `kicad-roundtrip`. The branch must be up to date with `main`, history is
-  linear (squash merge), and every review conversation must be resolved.
-  `tests/python/test_briefs.py` fails if this sentence and the jobs of `ci.yml` disagree.
-- **The `fuzz` job** runs on every pull request and is not one of the seven until Lee adds it to
-  the branch's protection: treat a red `fuzz` job as a failure all the same. It builds the
+- **Eight checks are required on `main`**: the three `build-test` jobs, `coverage`, both
+  `sanitizers` jobs, `kicad-roundtrip` and `fuzz`. The branch must be up to date with `main`,
+  history is linear (squash merge), and every review conversation must be resolved.
+  `tests/python/test_briefs.py` fails if this sentence and the jobs of `ci.yml` disagree. It
+  cannot see the branch's protection itself: when a check is added or dropped there, change this
+  sentence in the same pull request.
+- **The `fuzz` job** (required since 2026-11-19) builds the
   libFuzzer harness, replays `fuzz/regressions` and `fuzz/corpus`, and runs a fixed number of
   mutations from a fixed seed. An input that breaks something goes into `fuzz/regressions` in the
   pull request that fixes it, with a unit test of the cause.

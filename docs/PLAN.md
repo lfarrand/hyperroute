@@ -995,7 +995,7 @@ on a commit of `main` at or after `bc2da3e`.
   back, that board's test fails with `std::bad_alloc` under a 2 GB limit.
   - Learnt: keep slow inputs out of `fuzz/corpus`. With that input as a seed, 5,000 runs did not
     finish in 280 s; without it 20,000 take 22 s. Hence the separate `fuzz/regressions` folder.
-  - The job is not a required check: only Lee can add it to the branch's protection.
+  - Lee made the job a required check on 2026-11-19, so `main` now requires eight.
 - **G2, the weekly gates.** Path filters as decision 14 says. Both gates were started by hand on
   `main` at `ccd8488` and passed (the planner gate and the incremental gate, each on coldfire),
   and both passed again on pull request #26, which they now run on because it edits them. So
@@ -1009,7 +1009,7 @@ on a commit of `main` at or after `bc2da3e`.
 - **G6.** `RouterOptions::cancel_poll_ms` (100 by default). The endgame test sets it to 0 and no
   longer sleeps; a second test counts polls at 0 and at one hour, with no clock in either.
 - **Drift checks.** Three, in `tests/python/test_briefs.py`. None found drift on its first run:
-  the seven required checks match `ci.yml`'s jobs, every source file is named in
+  the required checks `AGENTS.md` counts match `ci.yml`'s jobs, every source file is named in
   [ARCHITECTURE.md](ARCHITECTURE.md), and every research folder has its row.
 - **Seen red in CI**, on one scratch commit of pull request #26 (`2c4ab43`, reverted in the same
   pull request, which quotes each failure): the release build on a README copied into the plugin
