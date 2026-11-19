@@ -6,6 +6,10 @@ AGENTS.md, CLAUDE.md and docs/PLAN.md are maintained by hand. This fails when a 
 when one links to or names a file that is not there, when the plan's item numbers have a gap, when
 the plan's table and its item sections disagree about an item's status, or when its "Order of work"
 list is not exactly the items that are not done.
+
+It also checks three things written by hand in one place and true in another (plan item 21): the
+required checks AGENTS.md counts are jobs of ci.yml, every source file is named in the
+architecture page, and every folder of the research archive has a row in its README.
 """
 import os
 import re
@@ -183,6 +187,112 @@ def order_problems(text):
     return problems
 
 
+NUMBER_WORDS = {w: n for n, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve".split())}
+
+
+def indent(line):
+    return len(line) - len(line.lstrip(" "))
+
+
+def matrix_size(body):
+    """How many jobs a job's `strategy: matrix:` makes, from the job's lines: the length of an
+    inline list (`os: [a, b, c]`) or the number of entries under `include:`; 1 with no matrix.
+    Comment lines are ignored. Only these two shapes are read, which are the ones ci.yml uses."""
+    lines = [l for l in body if l.strip() and not l.lstrip().startswith("#")]
+    for i, line in enumerate(lines):
+        if not re.match(r"^\s+matrix:\s*$", line):
+            continue
+        block = []
+        for inner in lines[i + 1:]:
+            if indent(inner) <= indent(line):
+                break
+            block.append(inner)
+        size = 1
+        for k, inner in enumerate(block):
+            inline = re.match(r"^\s+[A-Za-z0-9_-]+:\s*\[([^\]]*)\]\s*$", inner)
+            if inline:
+                size *= len([v for v in inline.group(1).split(",") if v.strip()])
+            elif re.match(r"^\s+include:\s*$", inner):
+                entries = [e for e in block[k + 1:] if indent(e) > indent(inner)]
+                first = min((indent(e) for e in entries if e.lstrip().startswith("- ")), default=None)
+                size *= sum(1 for e in entries if indent(e) == first and e.lstrip().startswith("- "))
+        return size
+    return 1
+
+
+def ci_jobs(text):
+    """{job: how many checks it makes} for a workflow's text: the keys two spaces in under a
+    top-level `jobs:`, each with its matrix_size."""
+    bodies, current, inside = {}, None, False
+    for line in text.splitlines():
+        if re.match(r"^jobs:\s*$", line):
+            inside = True
+            continue
+        if inside and line[:1] not in ("", " ", "#"):
+            inside, current = False, None  # another top-level key ends the jobs
+        if not inside:
+            continue
+        key = re.match(r"^  ([A-Za-z0-9_-]+):\s*(#.*)?$", line)
+        if key:
+            current = key.group(1)
+            bodies[current] = []
+        elif current is not None:
+            bodies[current].append(line)
+    return {name: matrix_size(body) for name, body in bodies.items()}
+
+
+def required_checks(text):
+    """(count, [job names]) from the brief's sentence "**Seven checks are required on `main`**:
+    ...": the number it gives, and the backticked names up to the sentence's full stop. None when
+    the brief has no such sentence or the count is not a word this knows."""
+    m = re.search(r"\*\*(\w+) checks are required on `main`\*\*:(.*?)\.\s", text, re.S)
+    if not m or m.group(1).lower() not in NUMBER_WORDS:
+        return None
+    return NUMBER_WORDS[m.group(1).lower()], re.findall(r"`([^`\s]+)`", m.group(2))
+
+
+def check_problems(agents, workflow):
+    """What the brief says about required checks that the workflow's jobs do not bear out."""
+    found = required_checks(agents)
+    if found is None:
+        return ["the brief does not say how many checks are required on `main`"]
+    count, names = found
+    jobs = ci_jobs(workflow)
+    problems = ["the brief names the check `%s`, which is not a job of the workflow" % n for n in names if n not in jobs]
+    if not problems:
+        made = sum(jobs[n] for n in names)
+        if made != count:
+            problems.append("the brief counts %d required checks; the jobs it names make %d" % (count, made))
+    return problems
+
+
+def unnamed_sources(page, files):
+    """Source files the architecture page never names: a file counts as named when its name
+    without the extension stands in the page as a word of its own (`dsn_reader`, `main.cpp`)."""
+    gone = []
+    for name in sorted(files):
+        stem = name.rsplit(".", 1)[0]
+        if not re.search(r"(?<![A-Za-z0-9_])" + re.escape(stem) + r"(?![A-Za-z0-9_])", page):
+            gone.append(name)
+    return gone
+
+
+def folder_rows(readme):
+    """Folders a README's tables give a row to: a first cell that is one backticked name ending
+    in a slash."""
+    return re.findall(r"^\|\s*`([^`/\s]+)/`\s*\|", readme, re.M)
+
+
+def folder_problems(readme, folders):
+    """Folders without a row, and rows without a folder."""
+    rows = folder_rows(readme)
+    problems = ["the folder %s/ has no row" % f for f in sorted(folders) if f not in rows]
+    problems += ["the row for %s/ names no folder" % r for r in rows if r not in folders]
+    problems += ["%s/ has %d rows" % (r, rows.count(r)) for r in sorted(set(rows)) if rows.count(r) > 1]
+    return problems
+
+
 class Briefs(unittest.TestCase):
     def test_briefs_exist(self):
         for rel in BRIEFS:
@@ -204,6 +314,21 @@ class Briefs(unittest.TestCase):
 
     def test_order_of_work_is_the_items_not_done(self):
         self.assertEqual(order_problems(read(os.path.join("docs", "PLAN.md"))), [])
+
+    def test_required_checks_are_jobs_of_the_workflow(self):
+        workflow = read(os.path.join(".github", "workflows", "ci.yml"))
+        self.assertEqual(check_problems(read("AGENTS.md"), workflow), [])
+
+    def test_every_source_file_is_named_in_the_architecture_page(self):
+        files = [n for n in os.listdir(os.path.join(ROOT, "src")) if n.endswith((".cpp", ".hpp"))]
+        self.assertGreater(len(files), 10)
+        self.assertEqual(unnamed_sources(read(os.path.join("docs", "ARCHITECTURE.md")), files), [])
+
+    def test_every_research_folder_has_a_row(self):
+        base = os.path.join(ROOT, "docs", "research")
+        folders = [n for n in os.listdir(base) if os.path.isdir(os.path.join(base, n))]
+        self.assertGreater(len(folders), 2)
+        self.assertEqual(folder_problems(read(os.path.join("docs", "research", "README.md")), folders), [])
 
     def test_readme_names_the_briefs_without_links(self):
         # README.md ships in the release zips, where these files are absent: plain text only.
@@ -283,6 +408,61 @@ class Parsers(unittest.TestCase):
         self.assertEqual(swap("| 1 | first", "| 3 | first")[0], "the table lack items [1] (numbers must run from 1 with no gap)")
         self.assertEqual(swap("| 1 | first", "| 0 | first")[0], "the table lack items [1] (numbers must run from 1 with no gap)")
         self.assertEqual(plan_problems("no table here"), ["the plan has no item table"])
+
+    WORKFLOW = "\n".join([
+        "name: ci", "on:", "  push:", "jobs:",
+        "  build-test:", "    strategy:", "      fail-fast: false", "      matrix:",
+        "        # os: [not, this, one, either]", "        os: [ubuntu-latest, windows-latest, macos-latest]",
+        "    runs-on: ${{ matrix.os }}", "    steps:", "      - name: Build", "        run: make",
+        "  coverage:  # one job", "    runs-on: ubuntu-latest", "    steps:", "      - name: a", "      - name: b",
+        "  sanitizers:", "    strategy:", "      matrix:", "        include:",
+        "          - name: asan-ubsan", "            flags: -fsanitize=address", "            tests: \"\"",
+        "          - name: tsan", "            flags: -fsanitize=thread",
+        "    name: sanitizers (${{ matrix.name }})", "    steps:", "      - name: Configure",
+        "  kicad-roundtrip:", "    steps:", "      - uses: x",
+        "env:", "  not-a-job:", ""])
+    AGENTS = ("- **Seven checks are required on `main`**: the three `build-test` jobs, `coverage`, both\n"
+              "  `sanitizers` jobs and `kicad-roundtrip`. The branch must be up to date with `main`.\n")
+
+    def test_ci_jobs_and_matrix_sizes(self):
+        self.assertEqual(ci_jobs(self.WORKFLOW), {"build-test": 3, "coverage": 1, "sanitizers": 2, "kicad-roundtrip": 1})
+        self.assertEqual(ci_jobs("name: x\non: push\n"), {})
+        self.assertEqual(matrix_size([]), 1)
+        self.assertEqual(matrix_size(["    strategy:", "      matrix:", "        os: [a, b]", "        cc: [gcc, clang, msvc]"]), 6)
+        self.assertEqual(matrix_size(["      matrix:", "        include:", "          - os: a", "            cc: x",
+                                      "          - os: b", "    steps:", "      - name: not an entry"]), 2)
+        self.assertEqual(matrix_size(["      matrix:", "        include:"]), 0)  # an empty matrix makes no job
+
+    def test_required_checks(self):
+        self.assertEqual(required_checks(self.AGENTS), (7, ["build-test", "coverage", "sanitizers", "kicad-roundtrip"]))
+        self.assertIsNone(required_checks("Checks are required."))
+        self.assertIsNone(required_checks(self.AGENTS.replace("Seven", "Several")))
+
+    def test_check_problems(self):
+        self.assertEqual(check_problems(self.AGENTS, self.WORKFLOW), [])
+        self.assertEqual(check_problems("nothing", self.WORKFLOW), ["the brief does not say how many checks are required on `main`"])
+        self.assertEqual(check_problems(self.AGENTS, self.WORKFLOW.replace("  coverage:", "  cover:")),
+                         ["the brief names the check `coverage`, which is not a job of the workflow"])
+        self.assertEqual(check_problems(self.AGENTS, self.WORKFLOW.replace(", macos-latest]", "]")),
+                         ["the brief counts 7 required checks; the jobs it names make 6"])
+        self.assertEqual(check_problems(self.AGENTS.replace("Seven", "Eight"), self.WORKFLOW),
+                         ["the brief counts 8 required checks; the jobs it names make 7"])
+
+    def test_unnamed_sources(self):
+        page = "| `dsn_reader` | reads | and `main.cpp` only calls run; router_grid, (smooth)."
+        self.assertEqual(unnamed_sources(page, ["dsn_reader.cpp", "main.cpp", "router_grid.cpp", "smooth.cpp"]), [])
+        # part of a longer word does not count, and neither does a different extension's stem
+        self.assertEqual(unnamed_sources(page, ["router.cpp", "reader.cpp", "dsn.cpp", "grid.hpp"]),
+                         ["dsn.cpp", "grid.hpp", "reader.cpp", "router.cpp"])
+        self.assertEqual(unnamed_sources("a+b", ["a+b.cpp", "a.b.cpp"]), ["a.b.cpp"])  # names are not patterns
+
+    def test_folder_rows_and_problems(self):
+        readme = "| Folder | Contents |\n|---|---|\n| `a/` | first |\n| `b-2/` | second, see `c/` |\n| plain | no |\n| `d/e/` | nested |\n"
+        self.assertEqual(folder_rows(readme), ["a", "b-2"])
+        self.assertEqual(folder_problems(readme, ["a", "b-2"]), [])
+        self.assertEqual(folder_problems(readme, ["a", "b-2", "c"]), ["the folder c/ has no row"])
+        self.assertEqual(folder_problems(readme, ["a"]), ["the row for b-2/ names no folder"])
+        self.assertEqual(folder_problems(readme + "| `a/` | again |\n", ["a", "b-2"]), ["a/ has 2 rows"])
 
     ORDER = PLAN + "\n### Order of work\n\nNumbers are names.\n\n1. First **2**, a note with a plain 1 and **bold words**.\n"
 

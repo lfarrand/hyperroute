@@ -114,20 +114,25 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
     return items;
 }
 
+double bucket_grid(const Box& area, double bucket, int& nx, int& ny) {
+    if (!(bucket > 0) || !std::isfinite(bucket)) bucket = 1000;
+    const double w = area.x1 - area.x0, h = area.y1 - area.y0;
+    nx = ny = 1;
+    if (!std::isfinite(w) || !std::isfinite(h) || w < 0 || h < 0) return bucket;
+    // Counted in doubles: an extent of many kilometres must not overflow an int on the way.
+    auto count = [&](double extent) { return std::ceil(extent / bucket) + 1; };
+    while (count(w) * count(h) > kMaxBuckets) bucket *= 2;
+    nx = static_cast<int>(count(w));
+    ny = static_cast<int>(count(h));
+    return bucket;
+}
+
 void SpatialIndex::build(const std::vector<Box>& boxes, double bucket) {
     boxes_ = boxes;
     area_ = Box{};
     for (const auto& b : boxes_) area_.add(b);
     if (area_.empty()) area_ = Box{0, 0, 1, 1};
-    bucket_ = bucket > 0 ? bucket : 1000;
-    nx_ = std::max(1, static_cast<int>(std::ceil((area_.x1 - area_.x0) / bucket_)) + 1);
-    ny_ = std::max(1, static_cast<int>(std::ceil((area_.y1 - area_.y0) / bucket_)) + 1);
-    // Keep the bucket table bounded for huge sparse layouts.
-    while (static_cast<double>(nx_) * ny_ > 4e6) {
-        bucket_ *= 2;
-        nx_ = std::max(1, static_cast<int>(std::ceil((area_.x1 - area_.x0) / bucket_)) + 1);
-        ny_ = std::max(1, static_cast<int>(std::ceil((area_.y1 - area_.y0) / bucket_)) + 1);
-    }
+    bucket_ = bucket_grid(area_, bucket, nx_, ny_);  // bounded for huge sparse layouts
     cells_.assign(static_cast<std::size_t>(nx_) * ny_, {});
     own_ = QueryScratch{};
     for (std::size_t i = 0; i < boxes_.size(); ++i) {

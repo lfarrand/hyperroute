@@ -81,6 +81,14 @@ private:
     SpatialIndex* sidx_;
     double max_c_ = 0;
 };
+// The bucket table of an index over `area`. Starting from `bucket` (1000 if it is not positive),
+// the bucket size is doubled until the table has at most kMaxBuckets entries: one item far from
+// the rest, such as a stray track metres off the board, must not make the table gigabytes. Sets
+// nx and ny, each at least 1, and returns the size used. An area that is empty or not finite
+// gets one bucket.
+inline constexpr double kMaxBuckets = 4e6;
+double bucket_grid(const Box& area, double bucket, int& nx, int& ny);
+
 // Per-caller de-duplication state for SpatialIndex::query, so several threads can query
 // the same index concurrently (each with its own scratch).
 struct QueryScratch {

@@ -183,3 +183,76 @@ TEST_CASE("pull-tight: a nearby via of another net blocks the shortcut", "[smoot
     CHECK(verify_routes(g.b, g.r, opts()).empty());
     CHECK(dist_to(g.r.nets[g.n].wires[0], {6000, 5000}) > 300);
 }
+
+TEST_CASE("bucket_grid: the table stays bounded and ordinary areas are unchanged", "[smooth][obstacles]") {
+    using kr::detail::bucket_grid;
+    using kr::detail::kMaxBuckets;
+    int nx = 0, ny = 0;
+    // An ordinary board: the bucket asked for, and one more column than the extent needs.
+    CHECK(bucket_grid(Box{0, 0, 100000, 50000}, 2000, nx, ny) == 2000);
+    CHECK(nx == 51);
+    CHECK(ny == 26);
+    CHECK(bucket_grid(Box{0, 0, 100001, 0}, 2000, nx, ny) == 2000);
+    CHECK(nx == 52);
+    CHECK(ny == 1);
+    // Exactly at the limit is kept: 1999 by 1999 buckets of extent, 2000 by 2000 in the table.
+    CHECK(bucket_grid(Box{0, 0, 1999 * 2000.0, 1999 * 2000.0}, 2000, nx, ny) == 2000);
+    CHECK(static_cast<double>(nx) * ny == kMaxBuckets);
+    // One step over: the bucket doubles.
+    CHECK(bucket_grid(Box{0, 0, 2000 * 2000.0, 1999 * 2000.0}, 2000, nx, ny) == 4000);
+    CHECK(static_cast<double>(nx) * ny <= kMaxBuckets);
+    // The fuzz harness's case: a track 25 m from a 20 mm board.
+    double used = bucket_grid(Box{-1000, -1000, 25003000, 11000}, 2000, nx, ny);
+    CHECK(used == 2000);  // long and thin: 12503 by 7 buckets
+    CHECK(static_cast<double>(nx) * ny <= kMaxBuckets);
+    used = bucket_grid(Box{-1000, -25000000, 25003000, 11000}, 2000, nx, ny);
+    CHECK(used > 2000);   // 25 m both ways would be 156 million buckets
+    CHECK(static_cast<double>(nx) * ny <= kMaxBuckets);
+    CHECK(nx >= 1);
+    CHECK(ny >= 1);
+    // Extents no int could count, a bucket that is not a size, and areas that are not areas.
+    CHECK(bucket_grid(Box{0, 0, 1e18, 1e18}, 2000, nx, ny) > 2000);
+    CHECK(static_cast<double>(nx) * ny <= kMaxBuckets);
+    for (double bad : {0.0, -5.0, std::nan(""), HUGE_VAL}) {
+        CHECK(bucket_grid(Box{0, 0, 3000, 1000}, bad, nx, ny) == 1000);
+        CHECK(nx == 4);
+        CHECK(ny == 2);
+    }
+    for (const Box& odd : {Box{}, Box{0, 0, HUGE_VAL, 10}, Box{0, 0, std::nan(""), 10}, Box{5, 5, 4, 9}}) {
+        CHECK(bucket_grid(odd, 2000, nx, ny) == 2000);
+        CHECK(nx == 1);
+        CHECK(ny == 1);
+    }
+}
+
+TEST_CASE("pull-tight: existing copper far from the board does not size the index", "[smooth][router]") {
+    // Found by the fuzz harness (plan item 21): a protected track with one end 25 m away, and
+    // another 25 m the other way, made the pull-tight index ask for gigabytes. The route must
+    // come out as it does without them: they touch nothing.
+    BoardSpec s;
+    s.comps.push_back({"TP1", "A", 3000, 5000});
+    s.comps.push_back({"TP1", "B", 17000, 5000});
+    s.comps.push_back({"TP1", "C", 10000, 8000});
+    s.nets.push_back({"N", {"A-1", "B-1"}});
+    s.nets.push_back({"C", {"C-1"}});
+    Board plain = read_dsn(make_dsn(s));
+    s.wiring = "    (wire (path F.Cu 250 25002000 2000 25003000 2000) (net C) (type protect))\n"
+               "    (wire (path F.Cu 250 2000 -25002000 2000 -25003000) (net C) (type protect))\n";
+    Board far = read_dsn(make_dsn(s));
+    REQUIRE(far.fixed_wires.size() == 2);
+    RouterOptions o = opts();
+    o.incremental = 0;  // the far copper is an obstacle only, as in the fuzz run
+    RouteResult a = route_board(plain, o), b = route_board(far, o);
+    const int n = net_index(far, "N");
+    REQUIRE(n >= 0);
+    CHECK(b.nets[n].complete());
+    CHECK(verify_routes(far, b, o).empty());
+    REQUIRE(a.nets[n].wires.size() == b.nets[n].wires.size());
+    for (std::size_t i = 0; i < a.nets[n].wires.size(); ++i) {
+        REQUIRE(a.nets[n].wires[i].pts.size() == b.nets[n].wires[i].pts.size());
+        for (std::size_t k = 0; k < a.nets[n].wires[i].pts.size(); ++k) {
+            CHECK(a.nets[n].wires[i].pts[k].x == b.nets[n].wires[i].pts[k].x);
+            CHECK(a.nets[n].wires[i].pts[k].y == b.nets[n].wires[i].pts[k].y);
+        }
+    }
+}

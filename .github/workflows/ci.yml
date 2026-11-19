@@ -62,6 +62,40 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: print_stacktrace=1
         run: ctest --test-dir build --output-on-failure ${{ matrix.tests }} -E python
+  fuzz:
+    # The libFuzzer harness (fuzz/fuzz_dsn.cpp), which nothing built before plan item 21: it
+    # builds, replays every input that once broke something (fuzz/regressions), and then runs a
+    # fixed number of mutations of fuzz/corpus from a fixed seed, under the address and
+    # undefined-behaviour sanitizers and libFuzzer's 2 GB memory limit. Not a search for new
+    # bugs (run it for longer by hand for that, as fuzz_dsn.cpp says) but a check that the
+    # harness still works and the old failures stay fixed. New inputs go to a scratch folder,
+    # never into the repository's corpus.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the harness
+        run: |
+          cmake -S . -B build-fuzz -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DKR_FUZZ=ON -DKR_BUILD_TESTS=OFF
+          cmake --build build-fuzz --target fuzz_dsn --parallel 4
+      - name: Replay the regressions and the corpus
+        run: |
+          mkdir -p fuzz-work fuzz-failures
+          build-fuzz/fuzz/fuzz_dsn -artifact_prefix=fuzz-failures/ fuzz/regressions/* fuzz/corpus/*
+      - name: Mutate the corpus, fixed seed
+        # A slow input is a failure too (-timeout): one that takes seconds would make the next
+        # change to this step's run count a guess.
+        run: |
+          build-fuzz/fuzz/fuzz_dsn -seed=1 -runs=20000 -max_len=4096 -timeout=30 \
+            -artifact_prefix=fuzz-failures/ fuzz-work fuzz/corpus
+      - name: Keep the failing input
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-failures
+          path: fuzz-failures/
+          if-no-files-found: ignore
   kicad-roundtrip:
     # The regression gate. A real KiCad 10 round trip on the small demo boards: export, route,
     # import, DRC. Fails on any new DRC violation, fewer connections routed, more A* expansions

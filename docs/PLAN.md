@@ -90,7 +90,7 @@ history and resolved conversations (read, GitHub API); no pull request and no is
 
 - **Item 7 no longer waits its turn.** It shares no file with the router work, so it runs beside
   everything else, and it is the item Lee will notice.
-- **A second guard round comes first** (item 21), for the same reason as item 2: G1 to G3 and G6
+- **A second guard round comes first** (item 21, done 2026-11-19), for the same reason as item 2: G1 to G3 and G6
   are things the project relies on and no machine checks, and the speed items are about to change
   output on purpose.
 - **The big boards get a gate before the items that move them** (item 26). Until it exists, the
@@ -225,7 +225,7 @@ answer or an action from him).
 | 18 | KiCad 11 readiness: the harness without SWIG | VM | tools, CI | 7 | open |
 | 19 | GPU backend spike, with a go/no-go | PC | new backend | 13 | open |
 | 20 | v0.2 release | CI, PC, Lee | release, docs | 19, 21, 26 | open |
-| 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | open |
+| 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | done 2026-11-19 |
 | 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | open |
 | 23 | Exact savings: failed-search memo, Prim distance cache | VM | router search, endgame, report | 22 | open |
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
@@ -237,9 +237,9 @@ answer or an action from him).
 Numbers are names, not the order. Work in this order; items on one line share no files and can run
 side by side in separate sessions. A pull request that completes an item removes it from this list.
 
-1. Start at once: **21**, **22**, **24**, **25**, and **7** (which stays `in progress` until its
+1. Start at once: **22**, **24**, **25**, **26**, and **7** (which stays `in progress` until its
    check on the PC).
-2. Then **26** (it edits the workflows item 21 edits) and **23**.
+2. Then **23**.
 3. Then **9** and **10** (search and grid: different files).
 4. Then **11**, and beside it **12**, then **13**.
 5. Then **14**, **16**, then **15**.
@@ -947,7 +947,7 @@ These six come early in the order of work (section 4); they are placed here only
 
 ### 21. Checks that nothing performs, second round
 
-**Status:** open
+**Status:** done 2026-11-19
 
 **Why.** Findings G1, G2, G3 and G6. Same reason as item 2: each is something the project relies on
 and no machine verifies, and the speed items change output on purpose.
@@ -980,6 +980,40 @@ request, as in item 2.
 
 **Done when.** All are in CI and green, each has been seen red once, and both weekly gates are green
 on a commit of `main` at or after `bc2da3e`.
+
+**Result (2026-11-19).** All five parts are in. What each found:
+- **G1, the fuzz harness: it found a defect on its first run.** A new `fuzz` job in `ci.yml` builds
+  the harness with Clang, replays `fuzz/regressions` and `fuzz/corpus`, then runs 20,000 mutations
+  from seed 1 (22 s on the 2-core VM). Within the first 20,000 runs here the harness stopped on an
+  allocation of 3.7 GB: one existing track with an end 25 m from the board made the pull-tight
+  index (`DynamicIndex` in `src/smooth.cpp`) size its bucket table over the whole span. The static
+  index already had a bound; this one did not. Both now take their table from one function,
+  `bucket_grid` in `src/obstacles.cpp`: at most 4 million buckets, counted in doubles so that no
+  extent overflows an int. It gives the same table as before for every area the old bound
+  accepted, so no route changes. The input is `fuzz/regressions/far-existing-track.dsn`; two unit
+  tests cover the function and a board with tracks 25 m away each way. With the old sizing put
+  back, that board's test fails with `std::bad_alloc` under a 2 GB limit.
+  - Learnt: keep slow inputs out of `fuzz/corpus`. With that input as a seed, 5,000 runs did not
+    finish in 280 s; without it 20,000 take 22 s. Hence the separate `fuzz/regressions` folder.
+  - The job is not a required check: only Lee can add it to the branch's protection.
+- **G2, the weekly gates.** Path filters as decision 14 says. Both gates were started by hand on
+  `main` at `ccd8488`; their outcome is in pull request #26's description.
+- **G3, the release dry run.** `release.yml` runs by hand and on a pull request that edits it or
+  the two tools it calls; only a pushed tag reaches `publish`, which alone may write to the
+  repository. A new tool, `tools/check_release_zip.py`, checks each zip against its own kind's
+  contents and, in the job that built it, unpacks the binary and runs `--version`; a `verify` job
+  checks the six as a set.
+- **G6.** `RouterOptions::cancel_poll_ms` (100 by default). The endgame test sets it to 0 and no
+  longer sleeps; a second test counts polls at 0 and at one hour, with no clock in either.
+- **Drift checks.** Three, in `tests/python/test_briefs.py`. None found drift on its first run:
+  the seven required checks match `ci.yml`'s jobs, every source file is named in
+  [ARCHITECTURE.md](ARCHITECTURE.md), and every research folder has its row.
+- **Seen red.** Locally: each drift check against a deliberate break, the zip checker's every
+  fault through its unit tests, the far-track test with the old sizing, and the harness itself on
+  the defect above. In CI: see pull request #26's description.
+- No benchmark record: the routing of every board in the benchmark is unchanged (their bucket
+  tables are far under the bound), and the gate, determinism and the golden hashes confirm it on
+  the boards they cover.
 
 ### 22. Re-baseline the profile; thread sweep on the PC
 
