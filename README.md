@@ -184,8 +184,8 @@ See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how 
 | `tools/` | KiCad round-trip harness, benchmark runner, benchmark history, other routers' fetcher, regression gate (`ci_regression.py`, `determinism.py`), custom-rules corpus (`rule_corpus.py`) |
 | `bench/history/` | One condensed JSON record per benchmarked version, rendered into docs/BENCHMARK_HISTORY.md |
 | `kicad_plugin/` | KiCad action plugin (one-click route from the PCB editor) |
-| `docs/` | User guide, architecture, roadmap, the plan (`docs/PLAN.md`), benchmark results and history, comparison with other routers |
-| `docs/research/` | Archived Grok handover and Specctra notes (reference only, not built) |
+| `docs/` | User guide, architecture, roadmap, the plan (`docs/PLAN.md`), the literature survey (`docs/LITERATURE.md`), benchmark results and history, comparison with other routers |
+| `docs/research/` | Archived Grok handover, Specctra notes and a generated literature report (reference only, not built) |
 
 ## Licence
 

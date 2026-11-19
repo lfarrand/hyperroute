@@ -823,6 +823,9 @@ installs from the zip on a clean KiCad 10 on Windows.
 - route-rnd, OrthoRoute and the commercial routers in the comparison: they cannot run in this
   environment (see [OTHER_ROUTERS.md](OTHER_ROUTERS.md)).
 - No work in this plan belongs to another repository.
+- Published techniques that might serve items 9 to 15 and 19 are collected in
+  [LITERATURE.md](LITERATURE.md) (surveyed 2026-11-19). It changes no item's scope, order or
+  acceptance test: an item that takes an idea from it measures it like any other candidate.
 
 ## 6. What the plan rests on, and what was not checked
 
