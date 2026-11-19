@@ -350,6 +350,16 @@ pass on the CI gate's boards, rules boards included. Time is unchanged within no
 interleaved A/B, four runs each, gave interf_u a median of 41.5 s against 42.4 s and pic_programmer
 5.76 s against 5.83 s. Line coverage of `src` and `include`: see the pull request.
 
+**Follow-up review (2026-11-19).** A second review of #16 found the move and the two new members
+faithful to the code they replaced, and the threading rules true of the code. Three things were
+fixed. No test reached the endgame's third step: keep a net's clean connections and drop the rest
+(`seed_state`). That step runs when a time limit or a cancel cuts the endgame short;
+`router_endgame.cpp` was the router's least-covered file in CI (88% of lines). A test now cancels
+a run as the endgame starts and checks that the conflicting nets are trimmed, legal and
+connected. The header's file map and `README.md`'s layout row now name `router_incremental.cpp`
+(item 6). The header's list of state frozen during a batch now includes `batch_seeds_`, which
+workers read. No routing change, so no benchmark record.
+
 ### 5. Lee's boards as the second corpus
 
 **Status:** blocked

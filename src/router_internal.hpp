@@ -12,6 +12,7 @@
 //   router_repair.cpp     rip-up repair and its undo log
 //   router_escape.cpp     the escape planner
 //   router_cleanup.cpp    clean-up
+//   router_incremental.cpp  existing copper joined into the tree (incremental routing)
 //
 // Small helpers stay defined in the class, so every file can inline them. The hot A* helpers
 // (edge_blocker, exact_ok, via_check, ...) live in router_search.cpp with search_window.
@@ -21,9 +22,10 @@
 //   belongs to the routing thread whenever no batch runs.
 // - Everything else is shared and frozen while a batch runs: the grid and static maps
 //   (static_, near_, near_wide_, wire_block_, no_via_, cfree_, dir_step_, via_classes_), the
-//   occupancy and history maps (count_, count_m_, stamp_gen_, stamp_gen_m_, hist_), plans_ and
-//   the search settings (pres_, hard_, penalised_, want_clean_). The routing thread changes
-//   them only between batches (stamp_net, negotiate, the endgame, repair, clean-up).
+//   occupancy and history maps (count_, count_m_, stamp_gen_, stamp_gen_m_, hist_), plans_, the
+//   batch's seeds (batch_seeds_, filled by route_pass) and the search settings (pres_, hard_,
+//   penalised_, want_clean_). The routing thread changes them only between batches (stamp_net,
+//   route_pass, negotiate, the endgame, repair, clean-up).
 // - Exceptions, all thread-safe: edge_val_ (atomics filled lazily; every thread computes the
 //   same value), stopped_early_, cancelled_ and last_cancel_poll_ (atomics). The profile
 //   counters (stamps_, conflict_calls_, ...) and phase_open_ are touched on the routing thread

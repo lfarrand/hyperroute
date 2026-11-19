@@ -4,8 +4,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <functional>
 #include <random>
+#include <thread>
 
 #include "fixtures.hpp"
 #include "route_checks.hpp"
@@ -559,6 +562,43 @@ TEST_CASE("router: endgame keeps a net's clean connections", "[router]") {
     CHECK(partial);
     CHECK(r.connections_routed == 6);
     CHECK(verify_routes(b, r, opts()).empty());
+}
+
+TEST_CASE("router: a cancel in the endgame keeps only clean connections", "[router][endgame]") {
+    // Plan item 4 moved the endgame into settle_conflicts; its third step (keep just the clean
+    // connections, seed_state) had no test. With the run cancelled as the endgame starts, the
+    // two reroutes are skipped, so each conflicting net with a clean part must be trimmed to it,
+    // and the result must still be legal and connected as far as it goes.
+    BoardSpec s;
+    for (int k = 0; k < 4; ++k) {
+        s.comps.push_back({"TP1", "H" + std::to_string(k), 1500.0 + k * 3000, 5000.0});
+        s.comps.push_back({"TP1", "V" + std::to_string(k), 6000.0, 1500.0 + k * 2500});
+    }
+    s.nets.push_back({"H", {"H0-1", "H1-1", "H2-1", "H3-1"}});
+    s.nets.push_back({"V", {"V0-1", "V1-1", "V2-1", "V3-1"}});
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.max_iterations = 1;
+    std::atomic<bool> stop{false};  // cancel may be polled from a worker thread
+    o.cancel = [&] { return stop.load(); };
+    o.progress = [&](const Progress& p) {
+        if (p.phase != "endgame") return;
+        stop.store(true);
+        // cancel is polled at most every 100 ms: let that window pass, so the endgame's first
+        // check sees the cancel.
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    };
+    RouteResult r = route_board(b, o);
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    CHECK(has_note(r, "cancelled"));
+    CHECK(has_note(r, "lost only their conflicting connections"));
+    CHECK_FALSE(has_note(r, "kept their clean connections"));  // step 1 was skipped
+    CHECK(r.connections_routed > 0);
+    CHECK(r.connections_routed < 6);
+    CHECK(verify_routes(b, r, opts()).empty());
+    CHECK(r.nets_dropped_by_verifier == 0);
+    for (int n : {b.net_index("H"), b.net_index("V")})
+        if (r.nets[n].complete()) CHECK(copper_connected(b, r, n));
 }
 
 TEST_CASE("router: clean-up never makes the routing worse", "[router]") {
