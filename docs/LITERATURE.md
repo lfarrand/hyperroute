@@ -389,12 +389,16 @@ costs far more than a graph search and optimises something else.
 - **A discharge does not minimise path cost.** A streamer is a conducting channel that grows
   where the field at its tip, enhanced by the channel's own surface charge, exceeds the
   breakdown value (Nijdam, Teunissen and Ebert, Plasma Sources Science and Technology 29, 2020,
-  **[read]** sections 1 to 8, <https://ir.cwi.nl/pub/30029/30029.pdf>). Growth is decided at
+  **[read]** sections 1 to 8, the 29 figure captions and the 384 references; the figure
+  images themselves were not seen, <https://ir.cwi.nl/pub/30029/30029.pdf>). Growth is decided at
   the tip, not by comparing paths. What the review says of the path itself:
   - **It follows a field line**, of the field as it stood before the discharge, which is a
     Laplace field. That is a gradient line, not a least-cost path (compare the next entry).
     The streamer's own charge and any ionisation left by earlier discharges pull it off that
-    line; a weakly ionised trail can lead one at right angles to the field.
+    line; a weakly ionised trail can lead one at right angles to the field. The one picture
+    offered for the field-line rule (figure 16) sets a photograph, a flat projection of a
+    branching tree, beside field lines computed for an axisymmetric gap, in nitrogen with 0.2%
+    oxygen at 200 mbar: an illustration, not a measurement of how closely paths follow lines.
   - **It need not arrive.** A streamer's length is limited to about the voltage divided by a
     "stability field" (about 5 kV/cm for positive streamers in air, 10 to 12 for negative),
     and thin ones in a weakening field simply stop.
@@ -405,7 +409,14 @@ costs far more than a graph search and optimises something else.
     streamers in air start at a far lower voltage and travel faster and further.
   - **Neighbours repel.** Streamers from one electrode carry like charge and push apart; one
     joins another, in the cases the review reports, where the other has already crossed the
-    gap or the two start almost side by side.
+    gap or the two start almost side by side. In the review's simulated pair (figure 19) two
+    seeds 4 mm apart repel and two 8 mm apart attract, so which happens turns on spacing.
+  - **Nothing in its 384 references treats a discharge as an optimiser.** They are plasma
+    physics, diagnostics and numerical methods (about twenty on Poisson solvers alone); none
+    is on shortest paths, routing or optimisation. The dielectric breakdown model is cited
+    once, to Niemeyer, Pietronero and Wiesmann (1984), as a study of fractal shape. The
+    nearest thing to a cheap whole-tree model is Luque and Ebert's "discharge trees" (New
+    Journal of Physics 16, 2014, not opened), which the review calls an early-stage approach.
 
   Simulating one is expensive. Features of a few micrometres must be resolved along a channel centimetres long,
   and the review says a coarser grid changes the outcome, so low resolution is not an option;
@@ -501,23 +512,42 @@ costs far more than a graph search and optimises something else.
   It builds one net's tree; it does not share space between nets.
 - **A first-arrival wavefront is the analogy that fits.** Arrival time is the minimum accumulated
   cost by construction, which is what A* and maze routing already compute.
-- **FastGR**, Liu et al., IEEE TCAD 42(7), 2023. **[read]** text in full; its result tables
-  did not survive extraction. <https://www.cse.cuhk.edu.hk/~byu/papers/J86-TCAD2023-FastGR.pdf>
-  (The IJCAI 2023 extended abstract, <https://ijcai.org/proceedings/2023/720>, is the report's
-  source.) Claimed 9.324x for a GPU L-shape pattern-routing kernel against the sequential CPU
-  version, and 2.489x for the whole router against CUGR, on which it is built, with one RTX
-  3090. A second variant adds Z-shape patterns: 27.855% fewer shorts, but its kernel gains only
-  2.070x and the router 1.970x, because it weighs many more candidate paths. The earlier DATE
-  2022 paper (**[read]** in full, with its tables,
-  <https://past.date-conference.com/proceedings-archive/2022/pdf/0440.pdf>) ran twelve ICCAD
-  2019 cases with one RTX 2080. In both papers the GPU runs only the pattern stage; maze
-  routing in rip-up and re-route stays on the CPU, sped up 2.307x on average in the DATE paper
-  by a task-graph scheduler. Whole-router gain in the DATE paper's table: 2.426x on average,
-  1.38x to 3.34x by case. **Fewer layers, smaller gain:** on the six five-layer cases the
-  pattern kernel gains 2.8x to 6.6x and the router 1.38x to 2.41x, against 10x to 27x and 2.6x to 3.3x on
-  nine layers. The authors note the weakening; that the kernel works over pairs of layers is
-  our reading of why. A two- or four-layer board is below their smallest case. With GAMER's
-  19.85x and 2.7x (item 19 above): a kernel's gain is several times the router's.
+- **FastGR**, Liu et al., IEEE TCAD 42(7), 2023. **[read]** in full, tables included (the
+  tables are images in the PDF and were read from the PDF Lee supplied; the IJCAI 2023 extended
+  abstract, <https://ijcai.org/proceedings/2023/720>, the report's source, carries the same
+  runtime table as text). <https://www.cse.cuhk.edu.hk/~byu/papers/J86-TCAD2023-FastGR.pdf>
+  Claimed 9.324x for a GPU L-shape pattern-routing kernel against the sequential CPU version,
+  and 2.489x for the whole router against CUGR, on which it is built, with one RTX 3090. A
+  second variant adds Z-shape patterns: 27.855% fewer shorts, but its kernel gains only 2.070x
+  and the router 1.970x, because it weighs many more candidate paths. The GPU runs only the
+  pattern stage; maze routing in rip-up and re-route stays on the CPU, sped up 2.501x on
+  average by a task-graph scheduler.
+  - **Fewer layers, smaller gain, and the journal's tables make it a controlled comparison.**
+    The twelve ICCAD 2019 cases are six pairs with the same nets and the same grid, one of
+    nine metal layers and one of five (Table III). From Tables VII and VIII:
+
+    | L-shape version against CUGR | nine layers | five layers |
+    |---|---|---|
+    | whole router | 2.68x to 3.36x | 1.46x to 2.50x |
+    | GPU pattern stage | 9.1x to 22.9x | 2.2x to 4.9x |
+    | CPU maze stage (scheduler) | 1.74x to 4.14x | 1.62x to 3.93x |
+    | pattern stage's share of CUGR's time | 35% to 67% | 5% to 14% |
+
+    The CPU scheduler gains the same on both; the GPU stage gains about a quarter as much on
+    five layers. Our arithmetic from Table VIII, not a figure of the paper's: on the five-layer
+    cases the GPU stage accounts for about 18% of the time saved and the CPU scheduler for the
+    rest; on nine layers about 75%. With the Z-shape variant the GPU pattern stage is slower
+    than CUGR's CPU one on three of the six five-layer cases (0.57x, 0.77x, 0.76x). The
+    authors' own remark is that designs now have more than five layers.
+  - The earlier DATE 2022 paper (**[read]** in full, with its tables,
+    <https://past.date-conference.com/proceedings-archive/2022/pdf/0440.pdf>), on one RTX 2080,
+    shows the same split: 2.426x on average, 1.38x to 2.41x on five layers against 2.6x to
+    3.3x on nine, the kernel 2.8x to 6.6x against 10x to 27x. So the larger GPU did not close
+    the gap. The authors note the weakening; that the kernel works over pairs of layers (its
+    candidate count grows as the square of the layer count) is our reading of why.
+  - **For item 19:** a two- or four-layer board has fewer layers than any of their cases, and
+    on their five-layer cases most of the gain was CPU scheduling, not the GPU. With GAMER's
+    19.85x and 2.7x (item 19 above): a kernel's gain is several times the router's.
 
 **Against the plan:**
 
