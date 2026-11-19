@@ -1003,9 +1003,12 @@ class Regression(unittest.TestCase):
         for name in sorted(os.listdir(history)):
             with open(os.path.join(history, name), encoding="utf-8") as f:
                 record = json.load(f)
-            if ci_regression.default_settings(record):
+            # A record of other boards (a corpus, a single board) says nothing about the 8 demos.
+            boards = {r.get("board") for r in record.get("routers", {}).get("hyperroute", [])}
+            if ci_regression.default_settings(record) and set(ci_regression.FULL_BASELINES) <= boards:
                 records.append((name, record))
-        self.assertTrue(records, "no benchmark record at default settings")
+        self.assertTrue(records, "no benchmark record of the 8 demos at default settings")
+        self.assertGreaterEqual(records[-1][0][:4], "0013")  # the scan reached the newest records
         name, newest = records[-1]
         self.assertEqual(ci_regression.record_problems(newest, ci_regression.FULL_BASELINES), [],
                          "FULL_BASELINES in tools/ci_regression.py and %s disagree: a change of output "
