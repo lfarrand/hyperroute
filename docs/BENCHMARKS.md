@@ -37,6 +37,49 @@ results, and `--threads 1,2,4,8,16` sweeps one board over thread counts (hyperro
 column per count, then a sweep table of time, speed-up and expansions, which must not change).
 Where the time goes is in [PERFORMANCE.md](PERFORMANCE.md).
 
+## A corpus of your own boards
+
+Plan item 25. A corpus is a folder of KiCad projects; `tools/bench.py --boards DIR` routes every
+`.kicad_pcb` under it (KiCad's backup folders and autosave files aside), each with the rules of
+the project beside it (`.kicad_pro` design rules and net classes, `.kicad_dru` custom rules), and
+scores it as the demos are scored.
+
+```bash
+python3 tools/corpus.py manifest ~/boards --keep-pours mainboard psu   # writes ~/boards/corpus.json and prints it
+python3 tools/bench.py --router build/hyperroute --boards ~/boards --route-timeout 1200 --json run.json -- --time-limit-s 900
+python3 tools/bench_history.py record run.json --series lee-boards --label "first run" \
+  --commit $(git rev-parse --short HEAD) --settings "all threads, --time-limit-s 900, 1200 s cap"
+```
+
+- **The manifest** (`corpus.json`, written by `tools/corpus.py manifest DIR`, no KiCad needed)
+  lists per board: copper layers, net classes with track width and clearance, the floors the
+  custom rules give the router, how many custom rules the router can't take (KiCad's DRC still
+  checks those), the largest clearance and widest track, and the pours with their nets.
+  `--keep-pours BOARD...` names the boards routed with their pours kept (their nets are left to
+  the pour and the zones refilled before DRC); the others are stripped of pours, as the demos
+  are. Without a manifest, `--boards` reads the folder as it stands and keeps no pours. A
+  manifest that no longer lists exactly the boards in the folder stops the run: write it again
+  (what was set before is kept).
+- **The series.** `record --series NAME` files the run in `bench/history/NAME/`, numbered on its
+  own, and [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md) shows each series in its own section
+  with the manifest of each run. The demo tables never include a corpus, and `record` refuses
+  corpus results without `--series`. The change columns compare a run with the series' run
+  before it.
+- **Time limits.** A run the router's own `--time-limit-s` cut short is marked `(limit)` beside
+  its time: the result is what the router had by then, not a failure to route. `(cap)` and
+  `timeout` are runs the harness stopped at `--route-timeout`.
+- Two boards may not share a file name: results are filed by board name.
+
+### The synthetic high-voltage stand-in
+
+**Synthetic.** These boards are KiCad's demos with classes and rules added by
+`tools/rule_corpus.py --stand-in`. They exist so that the items on wide classes, clearances in
+millimetres and pours (plan items 10 and 17) have something to measure before real
+high-voltage, high-current boards are in a corpus. They are not evidence about any real board,
+and nothing below says how one routes.
+
+STANDIN_SECTION
+
 Since this version, "routed" is counted by KiCad's connectivity on the routed board, the same
 way for every router. The earlier tables below show the router's own count; KiCad's DRC report
 truncates its unconnected list at about 500, so on video and coldfire the DRC list could not

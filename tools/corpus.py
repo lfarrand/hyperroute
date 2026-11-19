@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+"""A corpus is a folder of KiCad boards to benchmark; its manifest says what is in it.
+
+Usage:
+  python3 tools/corpus.py manifest DIR [--synthetic] [--source TEXT] [--keep-pours BOARD ...]
+  python3 tools/corpus.py show DIR
+
+`manifest` finds every .kicad_pcb under DIR (KiCad's backup folders and autosave files aside),
+reads each board and the project next to it, and writes DIR/corpus.json: per board its copper
+layers, its net classes, the floors its custom rules (.kicad_dru) give the router and the rules
+the router can't take, its largest clearance and widest track, and its copper pours. It needs
+no KiCad: the files are read as text.
+
+`tools/bench.py --boards DIR` routes the boards the manifest lists, each with its own rules, and
+keeps the pours of the boards named by --keep-pours. Without a manifest it reads the folder the
+same way and keeps no pours. Running `manifest` again keeps what was set before (synthetic,
+source, kept pours, notes) unless the option is given again.
+
+--synthetic marks a corpus of generated boards (tools/rule_corpus.py --stand-in): every table
+and record made from it then says so. Leave it out for real boards.
+
+`show` prints the manifest as a table.
+"""
+import argparse
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from kicad_roundtrip import custom_rule_floors, sexpr_parse  # noqa: E402
+
+MANIFEST = "corpus.json"
+SCHEMA = 1
+SYNTHETIC_NOTE = ("SYNTHETIC boards, generated from KiCad's demos: they are not evidence about any real "
+                  "board.")
+
+
+def find_boards(root):
+    """Paths of the boards under root, relative to it, sorted. KiCad's own copies are skipped:
+    `*-backups` folders, `_autosave-` and `*-bak` files, and hidden folders."""
+    out = []
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and not d.endswith("-backups"))
+        for name in sorted(files):
+            if name.endswith(".kicad_pcb") and not name.startswith("_autosave-"):
+                out.append(os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/"))
+    return sorted(out)
+
+
+def _children(node, key):
+    return [c for c in node if isinstance(c, list) and c and c[0] == key]
+
+
+def board_facts(text):
+    """(copper layer count, zone count, [pour nets]) from a .kicad_pcb file's text. A pour is a
+    zone with a net that is not a rule area."""
+    tree = sexpr_parse(text)
+    root = tree[0] if tree and isinstance(tree[0], list) else []
+    if not root or root[0] != "kicad_pcb":
+        raise ValueError("not a KiCad board file")
+    layers = 0
+    for group in _children(root, "layers"):
+        layers += sum(1 for l in group[1:] if isinstance(l, list) and len(l) > 1 and str(l[1]).endswith(".Cu"))
+    zones, nets = 0, []
+    for zone in _children(root, "zone"):
+        if _children(zone, "keepout"):
+            continue
+        name = next((c[1] for c in _children(zone, "net_name") if len(c) > 1), "")
+        if not name:  # KiCad 10 may write the name in (net "NAME")
+            name = next((c[1] for c in _children(zone, "net") if len(c) > 1 and not c[1].lstrip("-").isdigit()), "")
+        if name:
+            zones += 1
+            if name not in nets:
+                nets.append(name)
+    return layers, zones, sorted(nets)
+
+
+def project_facts(pro_path):
+    """([{name, track_width_mm, clearance_mm, patterns}], board minimum clearance in mm or None)
+    from a .kicad_pro; ([], None) when there is none or it can't be read."""
+    try:
+        with open(pro_path, encoding="utf-8") as f:
+            pro = json.load(f)
+    except (OSError, ValueError):
+        return [], None
+    if not isinstance(pro, dict):
+        return [], None
+    ns = pro.get("net_settings") or {}
+    patterns = {}
+    for p in ns.get("netclass_patterns") or []:
+        patterns[p.get("netclass")] = patterns.get(p.get("netclass"), 0) + 1
+    classes = []
+    for c in ns.get("classes") or []:
+        classes.append({"name": c.get("name", "?"), "track_width_mm": c.get("track_width"),
+                        "clearance_mm": c.get("clearance"), "patterns": patterns.get(c.get("name"), 0)})
+    rules = ((pro.get("board") or {}).get("design_settings") or {}).get("rules") or {}
+    return classes, rules.get("min_clearance")
+
+
+def floor_values(args):
+    """(largest clearance floor, largest width floor), in mm, among the router options the
+    custom rules became (see kicad_roundtrip.custom_rule_floors); None where there is none."""
+    clearance = width = None
+    for opt, value in zip(args[::2], args[1::2]):
+        mm = float(value.rsplit("=", 1)[-1]) / 1000.0
+        if opt in ("--min-clearance-um", "--class-clearance-um", "--net-clearance-um"):
+            clearance = mm if clearance is None else max(clearance, mm)
+        elif opt in ("--class-width-um", "--net-width-um"):
+            width = mm if width is None else max(width, mm)
+    return clearance, width
+
+
+def scan_board(root, rel):
+    """One board's manifest entry."""
+    path = os.path.join(root, rel)
+    with open(path, encoding="utf-8") as f:
+        layers, zones, nets = board_facts(f.read())
+    stem = os.path.splitext(path)[0]
+    classes, min_clearance = project_facts(stem + ".kicad_pro")
+    floors, notes = custom_rule_floors(stem + ".kicad_dru")
+    floor_clearance, floor_width = floor_values(floors)
+    clearances = [c["clearance_mm"] for c in classes if c["clearance_mm"] is not None] + \
+        [v for v in (min_clearance, floor_clearance) if v is not None]
+    widths = [c["track_width_mm"] for c in classes if c["track_width_mm"] is not None] + \
+        [v for v in (floor_width,) if v is not None]
+    return {"board": os.path.splitext(os.path.basename(rel))[0], "file": rel, "layers": layers,
+            "classes": classes, "rule_floors": floors, "rule_notes": notes,
+            "largest_clearance_mm": max(clearances) if clearances else None,
+            "widest_track_mm": max(widths) if widths else None,
+            "pours": {"zones": zones, "nets": nets}, "keep_pours": False}
+
+
+def build(root, synthetic=None, source=None, keep_pours=None, notes=None, old=None):
+    """The manifest of the folder root. synthetic, source and keep_pours (board names) default
+    to what `old` (an earlier manifest) had; notes is {board: text}."""
+    old = old or {}
+    old_boards = {b.get("board"): b for b in old.get("boards", [])}
+    boards = [scan_board(root, rel) for rel in find_boards(root)]
+    names = [b["board"] for b in boards]
+    twice = sorted({n for n in names if names.count(n) > 1})
+    if twice:
+        raise ValueError("two boards share a name (results are filed by board name): " + ", ".join(twice))
+    unknown = sorted(set(keep_pours or []) - set(names))
+    if unknown:
+        raise ValueError("--keep-pours names no board of the corpus: " + ", ".join(unknown))
+    for b in boards:
+        before = old_boards.get(b["board"], {})
+        b["keep_pours"] = b["board"] in keep_pours if keep_pours is not None else bool(before.get("keep_pours"))
+        note = (notes or {}).get(b["board"], before.get("note"))
+        if note:
+            b["note"] = note
+    return {"schema": SCHEMA, "synthetic": bool(old.get("synthetic")) if synthetic is None else bool(synthetic),
+            "source": old.get("source", "") if source is None else source, "boards": boards}
+
+
+def check(manifest):
+    """Raise ValueError unless manifest has the shape `build` writes. Returns it."""
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("boards"), list):
+        raise ValueError("a corpus manifest is an object with a list of boards")
+    if manifest.get("schema") != SCHEMA:
+        raise ValueError("corpus manifest schema %r is not %d" % (manifest.get("schema"), SCHEMA))
+    if not isinstance(manifest.get("synthetic"), bool):
+        raise ValueError("a corpus manifest says whether it is synthetic (true or false)")
+    seen = set()
+    for b in manifest["boards"]:
+        if not isinstance(b, dict) or not isinstance(b.get("board"), str) or not isinstance(b.get("file"), str):
+            raise ValueError("every board of a corpus manifest has a name (board) and a file")
+        if os.path.isabs(b["file"]) or ".." in b["file"].replace("\\", "/").split("/"):
+            raise ValueError("%s: a board's file is a path inside the corpus folder" % b["board"])
+        if b["board"] in seen:
+            raise ValueError("the board %s is listed twice" % b["board"])
+        seen.add(b["board"])
+    return manifest
+
+
+def load(root):
+    """The manifest stored in the folder root, checked; None when it has none."""
+    path = os.path.join(root, MANIFEST)
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        try:
+            manifest = json.load(f)
+        except ValueError as e:
+            raise ValueError("%s is not JSON: %s" % (path, e))
+    return check(manifest)
+
+
+def write(root, manifest):
+    path = os.path.join(root, MANIFEST)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(manifest, f, indent=1)
+        f.write("\n")
+    return path
+
+
+def for_bench(root):
+    """The manifest `bench.py --boards` works from: the stored one, which must list exactly the
+    boards the folder holds, or a fresh reading of the folder when none is stored."""
+    manifest = load(root)
+    if manifest is None:
+        manifest = build(root)
+    else:
+        listed, there = sorted(b["file"] for b in manifest["boards"]), find_boards(root)
+        if listed != there:
+            raise ValueError("%s does not list the boards in the folder (%s): run tools/corpus.py manifest %s"
+                             % (os.path.join(root, MANIFEST),
+                                ", ".join(sorted(set(listed) ^ set(there))), root))
+    if not manifest["boards"]:
+        raise ValueError("no .kicad_pcb under %s" % root)
+    return manifest
+
+
+def _mm(value):
+    return "" if value is None else "%g" % value
+
+
+def classes_text(board):
+    """'Default 0.25/0.2, POWER 0.8/0.2': each class's track width / clearance in mm."""
+    return ", ".join("%s %s/%s" % (c.get("name", "?"), _mm(c.get("track_width_mm")), _mm(c.get("clearance_mm")))
+                     for c in board.get("classes") or [])
+
+
+def floors_text(board):
+    """'--class-clearance-um HV=1500.0, ...' as 'HV clearance 1.5, POWER width 0.8' (mm)."""
+    out = []
+    args = board.get("rule_floors") or []
+    for opt, value in zip(args[::2], args[1::2]):
+        name, _, um = value.rpartition("=")
+        kind = opt.strip("-")[:-len("-um")].replace("-", " ")
+        for prefix in ("class ", "net "):
+            if kind.startswith(prefix):
+                kind = kind[len(prefix):]
+        out.append("%s %g" % ((name + " " if name else "") + kind, float(um) / 1000.0))
+    return ", ".join(out)
+
+
+def pours_text(board):
+    pours = board.get("pours") or {}
+    if not pours.get("zones"):
+        return "none"
+    text = "%d (%s)" % (pours["zones"], ", ".join(pours.get("nets") or []))
+    return text + (", kept" if board.get("keep_pours") else ", stripped")
+
+
+def table(manifest):
+    """Markdown lines describing a manifest: a synthetic corpus says so first and on every row."""
+    lines = []
+    if manifest.get("synthetic"):
+        lines += ["**%s**" % SYNTHETIC_NOTE, ""]
+    if manifest.get("source"):
+        lines += ["Source: %s." % manifest["source"].rstrip("."), ""]
+    lines += ["| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | "
+              "largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |",
+              "|---|---|---|---|---|---|---|---|"]
+    for b in manifest.get("boards", []):
+        name = board_label(b.get("board", "?"), manifest.get("synthetic"))
+        notes = len(b.get("rule_notes") or [])
+        lines.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
+            name, b.get("layers", ""), classes_text(b), floors_text(b), _mm(b.get("largest_clearance_mm")),
+            _mm(b.get("widest_track_mm")), pours_text(b), notes or "none"))
+    with_notes = [b for b in manifest.get("boards", []) if b.get("note")]
+    if with_notes:
+        lines.append("")
+        lines += ["- %s: %s" % (board_label(b["board"], manifest.get("synthetic")), b["note"]) for b in with_notes]
+    return lines
+
+
+def board_label(name, synthetic):
+    """The name a table shows: a synthetic board says so, unless its name already does."""
+    if synthetic and "synthetic" not in name.lower():
+        return name + " (synthetic)"
+    return name
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    man = sub.add_parser("manifest")
+    man.add_argument("dir")
+    man.add_argument("--synthetic", action="store_true", default=None)
+    man.add_argument("--source")
+    man.add_argument("--keep-pours", nargs="*", metavar="BOARD")
+    show = sub.add_parser("show")
+    show.add_argument("dir")
+    args = ap.parse_args(argv)
+    try:
+        if args.cmd == "manifest":
+            manifest = build(args.dir, synthetic=args.synthetic, source=args.source, keep_pours=args.keep_pours,
+                             old=load(args.dir))
+            print(write(args.dir, manifest))
+        else:
+            manifest = for_bench(args.dir)
+        print("\n".join(table(manifest)))
+    except (OSError, ValueError) as e:
+        print("corpus: %s" % e, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

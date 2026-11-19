@@ -19,6 +19,14 @@ column, and a sweep table follows:
 Every row records the round-trip stages separately (`stages`: export, route, import, drc, plus
 the bench-only baseline_drc and score), and the stage table shows them.
 
+A corpus: `--boards DIR` routes every .kicad_pcb under DIR, each with the rules of its own
+project (.kicad_pro, .kicad_dru), scored as the demos are. DIR/corpus.json, written by
+`tools/corpus.py manifest DIR`, says which boards keep their pours and whether the corpus is
+synthetic; without it the folder is read as it stands and no pours are kept. The manifest is
+printed above the results, and each row carries its board's entry, so that
+`tools/bench_history.py record --series NAME` can file the run in a series of its own:
+  python3 tools/bench.py --router build/hyperroute --boards ~/boards --route-timeout 600 --json run.json
+
 Other routers at their latest versions: `python3 tools/other_routers.py update DIR`, then pass
 `--others DIR/routers.json` (see docs/OTHER_ROUTERS.md).
 
@@ -39,6 +47,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from kicad_roundtrip import round_trip_share, router_kind, run_tree, split_label  # noqa: E402
+import corpus  # noqa: E402
 import other_routers  # noqa: E402
 DEMOS = ["ecc83/ecc83-pp", "interf_u/interf_u", "pic_programmer/pic_programmer", "stickhub/StickHub",
          "multichannel/multichannel_mixer-unrouted", "complex_hierarchy/complex_hierarchy",
@@ -79,7 +88,7 @@ def table(rows):
         t["boards"].add(r.get("board"))
         if "error" in r or "score" not in r:
             t["failed"] += 1
-            out.append(f"| {r.get('board', '')} | {label} | {r.get('error', 'no result')[:60]} | | "
+            out.append(f"| {board_name(r)} | {label} | {r.get('error', 'no result')[:60]} | | "
                        f"{r.get('route_seconds', 0):.1f} | | | |")
             continue
         sc, cu = r["score"], r.get("copper", {})
@@ -88,8 +97,8 @@ def table(rows):
         t["routed"] += sc["routed"]
         t["seconds"] += r.get("route_seconds", 0)
         t["violations"] += len(new)
-        cap = " (cap)" if r.get("timed_out") else ""
-        out.append(f"| {r['board']} | {label} | {sc['routed']}/{sc['connections']} | {sc['percent']:.1f} | "
+        cap = " (cap)" if r.get("timed_out") else " (limit)" if (r.get("router") or {}).get("stopped_early") else ""
+        out.append(f"| {board_name(r)} | {label} | {sc['routed']}/{sc['connections']} | {sc['percent']:.1f} | "
                    f"{r.get('route_seconds', 0):.2f}{cap} | {cu.get('vias', '')} | {cu.get('track_mm', '')} | "
                    f"{len(new)}{' ' + json.dumps(types) if types else ''} |")
     out.append("")
@@ -103,7 +112,22 @@ def table(rows):
                    f"({pct:.1f}%) | {t['seconds']:.1f} | {t['violations']} |")
     out.append("")
     out.append("A board without a result counts as nothing routed; times count the boards with a result.")
+    if any((r.get("router") or {}).get("stopped_early") for r in rows):
+        out.append("(limit): the router reached its `--time-limit-s` and wrote what it had; the board is not "
+                   "one the router failed on.")
     return "\n".join(out)
+
+
+def board_name(row):
+    """The board as a table shows it: a row of a synthetic corpus says so."""
+    return corpus.board_label(row.get("board", ""), row.get("synthetic"))
+
+
+def corpus_boards(folder):
+    """(manifest, [(board path, manifest entry)]) for --boards: the folder's manifest, or the
+    folder as read when it has none."""
+    manifest = corpus.for_bench(folder)
+    return manifest, [(os.path.join(folder, b["file"]), b) for b in manifest["boards"]]
 
 
 STAGES = ("export", "route", "import", "drc")
@@ -118,7 +142,7 @@ def stage_table(rows):
         st = r.get("stages") or {}
         share = round_trip_share(st)
         cells = [f"{st[k]:.2f}" if k in st else "" for k in STAGES]
-        out.append(f"| {r.get('board', '')} | {r.get('label', '')} | " + " | ".join(cells) +
+        out.append(f"| {board_name(r)} | {r.get('label', '')} | " + " | ".join(cells) +
                    f" | {'' if share is None else f'{100 * share:.0f}%'} |")
     return "\n".join(out)
 
@@ -153,7 +177,7 @@ def sweep_table(rows):
         base = first[key]
         speed = f"{base / secs:.2f}x" if secs and base else ""
         sc = r.get("score") or {}
-        out.append(f"| {r.get('board', '')} | {r.get('sweep_router', '')} | {r['threads']} | "
+        out.append(f"| {board_name(r)} | {r.get('sweep_router', '')} | {r['threads']} | "
                    f"{r.get('route_seconds', 0):.2f} | "
                    f"{'' if secs is None else f'{secs:.2f}'} | {speed} | {rep_.get('expansions', '')} | "
                    f"{sc.get('routed', '')}/{sc.get('connections', '')} |")
@@ -170,6 +194,9 @@ def main():
     ap.add_argument("--json")
     ap.add_argument("--md", help="also write the results table to this file")
     ap.add_argument("--demos", action="store_true")
+    ap.add_argument("--boards", dest="corpus", metavar="DIR",
+                    help="route every .kicad_pcb under DIR with its own project's rules (a corpus; see "
+                         "tools/corpus.py for its manifest)")
     ap.add_argument("--route-timeout", type=float, default=None,
                     help="wall-clock cap per router run, seconds (a session already on disk is still scored)")
     ap.add_argument("--timeout", type=int, default=None,
@@ -188,8 +215,20 @@ def main():
     args.router_args = router_args
     outer = args.timeout or ((args.route_timeout + 900) if args.route_timeout else 1800)
     boards = list(args.boards) + (demo_boards() if args.demos else [])
+    manifest, entries = None, {}
+    if args.corpus:
+        try:
+            manifest, found = corpus_boards(args.corpus)
+        except (OSError, ValueError) as e:
+            ap.error(f"--boards: {e}")
+        boards += [path for path, _ in found]
+        entries = dict(found)
     if not boards:
-        ap.error("no boards given (pass paths or --demos)")
+        ap.error("no boards given (pass paths, --demos or --boards DIR)")
+    stems = [os.path.splitext(os.path.basename(b))[0] for b in boards]
+    twice = sorted({n for n in stems if stems.count(n) > 1})
+    if twice:  # results and output files are named by board
+        ap.error("two boards share a name: " + ", ".join(twice))
     routers = [split_label(spec) for spec in args.router]
     versions = {}
     if args.others:
@@ -219,7 +258,8 @@ def main():
             extra = args.router_args if router_kind(router) == "hyperroute" else []
             if threads:
                 extra = extra + ["--threads", str(threads)]
-            if args.keep_pours:
+            entry = entries.get(board)
+            if args.keep_pours or (entry and entry.get("keep_pours")):
                 extra = ["--keep-pours"] + extra
             if args.route_timeout:
                 extra = ["--route-timeout", str(args.route_timeout)] + extra
@@ -232,6 +272,13 @@ def main():
                 line = [l for l in out.splitlines() if l.startswith("{")]
                 row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
             row["label"] = label
+            if entry:  # the board's manifest entry travels with its result
+                row["corpus"] = os.path.basename(os.path.normpath(args.corpus))
+                row["manifest"] = entry
+                if manifest.get("synthetic"):
+                    row["synthetic"] = True
+                if manifest.get("source"):
+                    row["corpus_source"] = manifest["source"]
             if sweep:
                 row["sweep_router"], row["threads"] = sweep
             if label in versions:
@@ -243,6 +290,9 @@ def main():
                 with open(args.json, "w", encoding="utf-8") as f:
                     json.dump(rows, f, indent=2)
     md = table(rows) + "\n\n" + stage_table(rows)
+    if manifest:
+        md = "\n".join([f"Corpus `{os.path.basename(os.path.normpath(args.corpus))}`:", ""] +
+                       corpus.table(manifest)) + "\n\n" + md
     if args.threads:
         md += "\n\n" + sweep_table(rows)
     print(md)
