@@ -190,7 +190,7 @@ A Parallel deep-research run answered it, kept as received in
 [research/parallel-deep-research-2026-11-19-arc-discharge/REPORT.md](research/parallel-deep-research-2026-11-19-arc-discharge/REPORT.md).
 All 24 of its sources, and OrthoRoute's README, have since been opened. Five are marked
 **[read]**, each with what was read: PORA and FastGR's conference paper from end to end, the
-threshold-lightning paper except its supplement, section 6 of the streamer review, and the
+threshold-lightning paper with its supplement, section 6 of the streamer review, and the
 start of the Physarum proof. The rest were seen as an abstract or as excerpts
 (**[abstract]**). The reading below is ours.
 
@@ -219,7 +219,8 @@ costs far more than a graph search and optimises something else.
   split flows, so parallel alternatives draw current even when each is longer. The report's
   example, checked by hand: a direct 2 ohm edge against a 1 ohm edge feeding three parallel
   2 ohm branches. Every path through the second costs 3, yet its resistance is 1 + 2/3, so it
-  carries more current. Voltage or current is therefore not an admissible A* heuristic.
+  carries more current. In a linear network, voltage or current is therefore not an admissible
+  A* heuristic.
   Google's road routing uses electrical flow to build several alternate routes between a source
   and a destination, not the shortest one: each road is a resistor whose resistance is its
   travel time, and the routes carrying most current are offered (Sinop and Kollias, 2022, on a
@@ -238,19 +239,30 @@ costs far more than a graph search and optimises something else.
     the whole network at every time step until it settles.
   - Lightning: if every link conducts only above a threshold voltage and current enters at one
     point, the steady-state current runs along a single path, the one whose thresholds sum to
-    the least (Blanchini et al., Scientific Reports 11:280, 2021, **[read]** in full except
-    the supplement, which holds the proofs,
-    <https://pmc.ncbi.nlm.nih.gov/articles/PMC7801417/>). With an ideal threshold the network
-    minimises the sum over links of threshold times current, and a minimum of that puts all the
-    current on a minimum-threshold path. Theorem 1 is the limit: as the links' characteristic
-    approaches the ideal one the currents converge to that path, provided it is unique. The
-    transient is simulated with an ordinary differential-equation solver, each link a capacitor
-    beside the nonlinear resistor; the authors note that one of their two characteristic
-    functions needs a stiff solver and long run times. They say the model covers only the start
-    of a discharge,
-    while the path is chosen. With a link's threshold as its cost this is an ordinary shortest
-    path, which A* finds directly, and simulating the circuit to find it is the slow way round.
-    A linear resistor network does not have the property: the result comes from the threshold.
+    the least (Blanchini et al., Scientific Reports 11:280, 2021, **[read]** in full with its
+    supplement, <https://pmc.ncbi.nlm.nih.gov/articles/PMC7801417/>; supplement at
+    <https://static-content.springer.com/esm/art%3A10.1038%2Fs41598-020-79463-z/MediaObjects/41598_2020_79463_MOESM1_ESM.pdf>).
+    The proofs, in three steps:
+    - Any network of increasing nonlinear resistors settles where the sum over links of
+      `f(i) = integral of the inverse characteristic` is least, subject to Kirchhoff's current
+      law. It is a convex problem; its Lagrange multipliers are the node voltages. For linear
+      resistors `f` is half the dissipated power, which is the familiar case.
+    - With an ideal threshold `f(i)` becomes threshold times `|i|`, so the problem is linear:
+      send one unit from source to ground at least cost. That is the shortest-path problem
+      written as a minimum-cost flow, and the proof ends by citing a network-flows textbook.
+    - Theorem 1, by a compactness argument: as real characteristics sharpen towards the ideal
+      one, the currents converge to that path, provided it is unique.
+    So the model does not find shortest paths by a new mechanism: it is the shortest-path
+    linear program, solved by letting a circuit settle. The transient is simulated with an
+    ordinary differential-equation solver, each link a capacitor beside the nonlinear
+    resistor (stable, with the capacitors' energy as Lyapunov function); the authors note that
+    one of their two characteristic functions needs a stiff solver and long run times. They
+    say the model covers only the start of a discharge, while the path is chosen.
+    Our inference, not the paper's: at the ideal limit no link can hold more than its
+    threshold, so the settled voltages are a feasible dual of that program, which is the
+    condition for a consistent A* heuristic. It is no shortcut. Getting those voltages means
+    solving the problem, and a backward wavefront gives exact distances for less work. A
+    linear resistor network has neither property: both come from the threshold.
 - **Physical maze solvers exist.** A glow discharge in low-pressure air found the shortest way
   through a reconfigurable maze at the first attempt (Dubinov et al., Physics of Plasmas 21,
   2014, **[abstract]**, <https://www.osti.gov/biblio/22303662>); a 2024 experiment did it in
