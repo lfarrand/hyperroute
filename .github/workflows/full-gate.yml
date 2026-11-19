@@ -1,0 +1,70 @@
+name: full-gate
+# The regression gate on all 8 KiCad demos at default settings (docs/PLAN.md item 26, decision
+# 13): every demo through a real KiCad 10 round trip, then checked against FULL_BASELINES in
+# tools/ci_regression.py: no new DRC violation, the routed floors by the router's count and by
+# KiCad's, and A* expansions within 5%. The kicad-roundtrip job in ci.yml gates five small demos
+# on every pull request; coldfire, video and multichannel hold most of the connections and nearly
+# all of the time, and are gated only here. Weekly rather than on every pull request: the run
+# takes about 20 minutes, most of it video. Run it by hand (Actions > full-gate > Run workflow)
+# at the commit a release is to be tagged from: a release needs it green there. A pull request
+# that edits this file or tools/ci_regression.py (as every change of a baseline does) runs it; it
+# is not a required check.
+on:
+  schedule:
+    - cron: "17 4 * * 1"  # Mondays 04:17 UTC, after planner-gate and incremental-gate
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/full-gate.yml
+      - tools/ci_regression.py
+concurrency:
+  # A new push to a pull request replaces its run; a scheduled or hand-started run is never cut.
+  group: full-gate-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  all-demos:
+    runs-on: ubuntu-24.04
+    # Set from measured runs: see docs/BENCHMARKS.md, "The regression gate".
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install KiCad 10
+        # From the package store, as in ci.yml and planner-gate.yml (see there).
+        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.8"
+          packages: kicad kicad-demos
+      - name: KiCad's Python module
+        run: python3 -c "import pcbnew; print(pcbnew.Version())"
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+          cmake --build build --parallel 4
+      - name: Route all 8 demos
+        # No --time-limit-s: a run the limit cuts short depends on timing, and the gate fails it.
+        # The harness's caps are far above the wall-time guard, so a slow run is reported by the
+        # gate with its time, not cut off without one.
+        run: |
+          python3 tools/bench.py --router build/hyperroute --out bench-full --json bench-full.json \
+            --md bench-full.md --route-timeout 2400 --timeout 3000 --demos
+      - name: Check for regressions
+        run: python3 tools/ci_regression.py --baselines full bench-full.json | tee full-gate.txt
+        shell: bash  # with pipefail, so the gate's exit code is the step's, not tee's
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo '```'; cat full-gate.txt 2>/dev/null || echo "the gate did not run"; echo '```'
+            echo; cat bench-full.md 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-gate
+          path: |
+            full-gate.txt
+            bench-full.json
+            bench-full.md
+            bench-full/*.drc.json
+            bench-full/*.route.json

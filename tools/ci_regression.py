@@ -20,7 +20,8 @@ by tools/determinism.py.
 Usage: python3 tools/ci_regression.py [--baselines NAME] bench.json
 
 NAME picks the set of baselines the run is compared with (default "default"): "escape-planner"
-holds the boards the gate routes with --escape-planner, in a run of their own.
+holds the boards the gate routes with --escape-planner, in a run of their own, and "full" holds
+all 8 KiCad demos at default settings (the weekly full gate, and the release gate).
 
 The baselines are what the router reached when they were last set. Routing is deterministic
 for a given build, so a change that moves a board moves it exactly; when one does so on
@@ -50,7 +51,25 @@ BASELINES = {
 PLANNER_BASELINES = {
     "kit-dev-coldfire-xilinx_5213": {"routed": 539, "kicad": 530, "expansions": 236854861, "seconds": 210.6},  # (542; KiCad 534)
 }
-BASELINE_SETS = {"default": BASELINES, "escape-planner": PLANNER_BASELINES}
+# All 8 KiCad demos at default settings, gated weekly, by hand, and before a release by
+# .github/workflows/full-gate.yml (docs/PLAN.md item 26, decision 13). Set at plan item 26 with
+# KiCad 10.0.8: KiCad's count, the expansions and the seconds are benchmark record 0012's (the
+# 2-core VM; routing unchanged since), and the router's own count, which a record does not hold,
+# is from a run of the same router on that VM. A pull request that changes output updates these
+# lines from its own benchmark run (`--baselines full` on the benchmark's JSON prints them);
+# tests/python/test_tools.py fails while they disagree with the newest benchmark record or with
+# BASELINES on the five boards both hold.
+FULL_BASELINES = {
+    "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 52290, "seconds": 0.1},                         # (20)
+    "interf_u": {"routed": 194, "kicad": 194, "expansions": 64367582, "seconds": 23.6},                   # (200)
+    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5975912, "seconds": 3.5},               # (125)
+    "StickHub": {"routed": 231, "kicad": 224, "expansions": 6901002, "seconds": 7.2},                     # (233; KiCad 226)
+    "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 5776850, "seconds": 2.6},  # (200)
+    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1234017, "seconds": 1.1},            # (112)
+    "kit-dev-coldfire-xilinx_5213": {"routed": 525, "kicad": 516, "expansions": 293643806, "seconds": 221.4},  # (542; KiCad 534)
+    "video": {"routed": 1360, "kicad": 1347, "expansions": 1178726653, "seconds": 627.2},                 # (1471; KiCad 1458)
+}
+BASELINE_SETS = {"default": BASELINES, "escape-planner": PLANNER_BASELINES, "full": FULL_BASELINES}
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)
 WALL_FACTOR = 1.5            # fail above baseline * this + WALL_SLACK_S
 WALL_SLACK_S = 5.0           # so start-up noise on the small boards can't fail them
@@ -123,6 +142,36 @@ def suggestions(results, baselines=None):
                        % (board, max(base["routed"], rr.get("connections_routed", 0)), max(base.get("kicad", 0), kicad),
                           rr["expansions"], max(0.1, r.get("route_seconds", rr.get("seconds", 0.0)))))
     return out
+
+
+def record_problems(record, baselines, column="hyperroute"):
+    """How a set of baselines disagrees with a benchmark record (a file of bench/history, read
+    as JSON): the record's KiCad count and expansions of every board must be the baseline's.
+    The record does not hold the router's own count or a comparable time, so neither is read."""
+    rows = {r.get("board"): r for r in record.get("routers", {}).get(column, [])}
+    problems = []
+    for board, base in baselines.items():
+        row = rows.get(board)
+        if row is None:
+            problems.append("%s: not in the record" % board)
+            continue
+        kicad = row.get("routed") if row.get("measure") == "kicad" else None  # else the router's own count
+        if kicad != base.get("kicad"):
+            problems.append("%s: the record has KiCad counting %s routed, the baseline %s" % (board, kicad, base.get("kicad")))
+        if row.get("expansions") != base.get("expansions"):
+            problems.append("%s: the record has %s expansions, the baseline %s"
+                            % (board, row.get("expansions"), base.get("expansions")))
+        if row.get("new_violations") or row.get("timed_out") or "error" in row:
+            problems.append("%s: the record's run did not pass (new violations, a cap or an error)" % board)
+    return problems
+
+
+def default_settings(record, column="hyperroute"):
+    """Whether a benchmark record measured the router at default settings: it has per-board
+    expansions for the column, and its settings line names no option (as "--escape-planner"
+    or "--time-limit-s" would)."""
+    rows = record.get("routers", {}).get(column, [])
+    return bool(rows) and all("expansions" in r for r in rows) and "--" not in record.get("settings", "")
 
 
 def main(argv):

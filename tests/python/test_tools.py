@@ -919,6 +919,108 @@ class Regression(unittest.TestCase):
             self.assertEqual(ci_regression.main(["x", "--baselines", "nope", path]), 64)
             self.assertEqual(ci_regression.main(["x", "--baselines"]), 64)
 
+    RECORD = {"settings": "hyperroute with all threads and no time limit; pours stripped",
+              "routers": {"hyperroute": [
+                  {"board": "a", "routed": 9, "measure": "kicad", "expansions": 1000, "new_violations": 0},
+                  {"board": "gone", "routed": 1, "measure": "kicad", "expansions": 1, "new_violations": 0}],
+                  "other": [{"board": "a", "routed": 3, "measure": "kicad"}]}}
+
+    def test_record_problems(self):
+        base = {k: self.BASE[k] for k in ("a", "gone")}
+        self.assertEqual(ci_regression.record_problems(self.RECORD, base), [])
+        rec = json.loads(json.dumps(self.RECORD))
+        a = rec["routers"]["hyperroute"][0]
+        a["routed"] = 8
+        self.assertEqual(ci_regression.record_problems(rec, base),
+                         ["a: the record has KiCad counting 8 routed, the baseline 9"])
+        a["routed"], a["measure"] = 9, "router"  # the router's own count is not KiCad's
+        self.assertEqual(ci_regression.record_problems(rec, base),
+                         ["a: the record has KiCad counting None routed, the baseline 9"])
+        a["measure"], a["expansions"] = "kicad", 1001
+        self.assertEqual(ci_regression.record_problems(rec, base), ["a: the record has 1001 expansions, the baseline 1000"])
+        del a["expansions"]
+        self.assertEqual(ci_regression.record_problems(rec, base), ["a: the record has None expansions, the baseline 1000"])
+        a["expansions"] = 1000
+        for bad in ({"new_violations": 2}, {"timed_out": True}, {"error": "timeout"}):
+            with self.subTest(bad):
+                rec2 = json.loads(json.dumps(rec))
+                rec2["routers"]["hyperroute"][0].update(bad)
+                self.assertEqual(ci_regression.record_problems(rec2, base),
+                                 ["a: the record's run did not pass (new violations, a cap or an error)"])
+        del rec["routers"]["hyperroute"][1]
+        self.assertEqual(ci_regression.record_problems(rec, base), ["gone: not in the record"])
+        self.assertEqual(ci_regression.record_problems({}, {"a": self.BASE["a"]}), ["a: not in the record"])
+        # Another column of the same record is another router.
+        self.assertEqual(ci_regression.record_problems(self.RECORD, {"a": self.BASE["a"]}, column="other"),
+                         ["a: the record has KiCad counting 3 routed, the baseline 9",
+                          "a: the record has None expansions, the baseline 1000"])
+
+    def test_default_settings(self):
+        self.assertTrue(ci_regression.default_settings(self.RECORD))
+        self.assertFalse(ci_regression.default_settings(self.RECORD, column="other"))  # no expansions
+        self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="hyperroute --escape-planner")))
+        self.assertFalse(ci_regression.default_settings({"settings": "", "routers": {}}))
+        self.assertFalse(ci_regression.default_settings({}))
+
+    def test_the_full_set_is_the_8_demos(self):
+        full = ci_regression.FULL_BASELINES
+        self.assertIs(ci_regression.BASELINE_SETS["full"], full)
+        self.assertEqual(sorted(full), sorted(d.split("/")[1] for d in bench.DEMOS))
+        self.assertEqual(len(full), 8)
+        for board, base in full.items():
+            # The router counts airwires and KiCad counts connections, so neither bounds the other:
+            # only that both floors are there.
+            self.assertEqual(sorted(base), ["expansions", "kicad", "routed", "seconds"], board)
+
+    def test_the_full_set_agrees_with_the_default_set(self):
+        # The five demos the per-pull-request gate also routes, at the same settings: one router,
+        # one result. The seconds may differ: they were set on different days.
+        shared = [b for b in ci_regression.FULL_BASELINES if b in ci_regression.BASELINES]
+        self.assertEqual(len(shared), 5)
+        for board in shared:
+            for key in ("routed", "kicad", "expansions"):
+                self.assertEqual(ci_regression.FULL_BASELINES[board][key], ci_regression.BASELINES[board][key],
+                                 "%s %s: update FULL_BASELINES and BASELINES together" % (board, key))
+
+    def test_the_full_set_agrees_with_the_newest_benchmark_record(self):
+        history = os.path.join(HERE, "..", "..", "bench", "history")
+        records = []
+        for name in sorted(os.listdir(history)):
+            with open(os.path.join(history, name), encoding="utf-8") as f:
+                record = json.load(f)
+            if ci_regression.default_settings(record):
+                records.append((name, record))
+        self.assertTrue(records, "no benchmark record at default settings")
+        name, newest = records[-1]
+        self.assertEqual(ci_regression.record_problems(newest, ci_regression.FULL_BASELINES), [],
+                         "FULL_BASELINES in tools/ci_regression.py and %s disagree: a change of output "
+                         "updates the baselines from its own benchmark run" % name)
+
+    def test_main_with_the_full_baselines(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "r.json")
+            rows = [self.ok(b, v["routed"], v["expansions"], v["seconds"], kicad=v["kicad"])
+                    for b, v in ci_regression.FULL_BASELINES.items()]
+            with open(path, "w") as f:
+                json.dump(rows, f)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(ci_regression.main(["x", "--baselines", "full", path]), 0)
+            self.assertNotIn("FAIL", out.getvalue())
+            self.assertNotIn("Baselines from this run", out.getvalue())  # nothing moved: nothing to paste
+            video = [r for r in rows if r["board"] == "video"][0]
+            video["score"]["routed"] -= 1  # copper lost on the way to KiCad, on a board only this set holds
+            with open(path, "w") as f:
+                json.dump(rows, f)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(ci_regression.main(["x", "--baselines", "full", path]), 1)
+            self.assertIn("FAIL: video: KiCad counts %d routed, floor is %d"
+                          % (ci_regression.FULL_BASELINES["video"]["kicad"] - 1, ci_regression.FULL_BASELINES["video"]["kicad"]),
+                          out.getvalue())
+            # The default set does not hold video, so the same rows pass nothing there but the five shared boards.
+            self.assertEqual(ci_regression.main(["x", path]), 1)
+
 
 class FakeRouter:
     """Stands in for run_tree + hyperroute: writes a session and report per call."""

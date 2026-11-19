@@ -43,6 +43,15 @@ in the same pull request.
   `src/existing.cpp`, `src/existing.hpp` and `src/router_incremental.cpp` for incremental routing.
   A change that reaches either through another file still needs the run by hand. When a change moves a board on purpose, update that board's
   `BASELINES` (or `PLANNER_BASELINES`) line in the same pull request and say why in its description.
+- **The full gate**: `.github/workflows/full-gate.yml` routes all 8 KiCad demos at default
+  settings and checks them against `FULL_BASELINES` in `tools/ci_regression.py` (no new DRC
+  violation, both routed floors, expansions within 5%). It runs weekly, by hand, and, without
+  being required, on a pull request that edits it or `tools/ci_regression.py`. It is not waited
+  for during ordinary work. A pull request that changes output updates `FULL_BASELINES` from its
+  own benchmark run, in the same pull request as the benchmark record:
+  `python3 tools/ci_regression.py --baselines full` on the benchmark's JSON prints the lines.
+  `tests/python/test_tools.py` fails while `FULL_BASELINES` disagrees with the newest benchmark
+  record at default settings, or with `BASELINES` on the five boards both hold.
 - **Coverage.** CI fails under 90% line coverage of `src` and `include`, and under 80% of `tools`
   and `kicad_plugin` in the `kicad-roundtrip` job, where the plugin's live flow runs. Tests cover at
   least 80% of the changed lines, 90% preferred, Python tools included. Every review finding that is
@@ -70,6 +79,9 @@ in the same pull request.
 ## Release gates
 
 - Do not merge, tag or publish a release. Lee merges and tags.
+- A release needs a green run of the full gate (`.github/workflows/full-gate.yml`: Actions,
+  full-gate, Run workflow) at the commit being tagged, and a green release dry run at that
+  commit. Give both runs' links where the release is proposed.
 - A tag `v*` triggers `.github/workflows/release.yml`, which builds and publishes for three
   platforms. The version is written once, in `CMakeLists.txt`'s `project(VERSION)`; the code reads
   it from the generated `kr/version.hpp`. The release fails unless the tag is `v` plus that
@@ -177,7 +189,7 @@ in the same pull request.
   as a routing failure.
 - `sudo apt-get install` of the KiCad packages fails on a fresh cloud machine until
   `sudo apt-get update` has run.
-- The weekly gates run on a schedule and by hand, not on `main`'s pushes. "Run it by hand before
+- The weekly gates (planner, incremental and full) run on a schedule and by hand, not on `main`'s pushes. "Run it by hand before
   merging" is easy to skip: say in the pull request that it was run, with the run's link.
 - A test must not wait for the clock. Cancelling is polled every `cancel_poll_ms` (100 by
   default): a test that needs the cancel seen at once sets it to 0.
