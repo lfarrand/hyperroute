@@ -126,7 +126,7 @@ answer or an action from him).
 | 3 | Per-phase profile, round-trip timing, thread sweep | VM, PC | router report, bench tools | 1 | done 2026-11-18 |
 | 4 | Split `router.cpp` (pure move) | CI | router | 3 | done 2026-11-18 |
 | 5 | Lee's boards as the second corpus | VM, Lee | bench tools, corpus | Lee | blocked |
-| 6 | Incremental routing in the engine | VM | router, reader, writer, CLI | 4 | open |
+| 6 | Incremental routing in the engine | VM | router, reader, writer, CLI | 4 | done 2026-11-19 |
 | 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | open |
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
 | 9 | Obstacle-aware heuristic | VM | router search | 8 | open |
@@ -375,7 +375,7 @@ to an item or added as a new one. Blocked on decision 1.
 
 ### 6. Incremental routing in the engine
 
-**Status:** open
+**Status:** done 2026-11-19
 
 **Why.** Finding 3. This is the item that makes a re-route take seconds.
 
@@ -404,6 +404,39 @@ route coldfire fully, move one part, re-route.
 **Done when.** After moving one part on coldfire, the re-route finishes in under 10 s on the 2-core
 VM with 0 new DRC, untouched nets byte-identical in the session, and no more unrouted connections
 than the full route had. A gate entry holds this.
+
+**Result (2026-11-19).** Met. On the 2-core VM, coldfire routed by this branch, C105 moved 1.5 mm
+and re-routed with `--only-parts C105 --drop-dangling`: 0.78 s (1,760 expansions), 0 new DRC
+violations, 18 unrouted connections as after the full route (20 on the moved board), every net
+without a pad on C105 the same numbers in the session as in the DSN, and in KiCad the same
+tracks to within 0.3 µm (KiCad's DSN rounding, below). Before this item the same re-route took
+380 s and left more unrouted than the full route. Three harder moves on coldfire (C110 by 4 mm,
+the 16-pin U202 by 3 mm, Q101 by 2.8 mm) took 0.6, 2.9 and 1.2 s and also passed every check;
+U202 ended one connection better than the full route.
+- What was built: `src/existing.cpp` (which pads existing copper joins, by exact geometry;
+  `--reroute-nets` and `--drop-dangling` removal) and `src/router_incremental.cpp` (a group's
+  pads join the tree together; its copper's grid cells are terminals, so a connection may join a
+  track part-way; the routed count is pads less parts). Options `--incremental` (on when the DSN
+  has wiring), `--no-incremental`, `--only-nets`, `--only-parts`, `--reroute-nets`,
+  `--drop-dangling`; report fields `connections_existing`, `nets_not_selected`,
+  `removed_copper`, `existing_violations`. Not done as the plan asked: the escape stub code was
+  not generalised. The rule is the same (a cell whose centre is on the copper, where the net's
+  track fits), but an escape adds the cells of its planned path, not every cell on its copper,
+  so moving it onto the new loop would change the planner's routes (and its gate baseline).
+- Cost scaling: not needed. The static build is 1.2 s on coldfire, and the whole re-route of
+  every incomplete net (no `--only-parts`) 3.9 s.
+- Gate: `tools/incremental_check.py` (route, move a part, re-route, check with KiCad) runs on
+  pic_programmer (Q1 moved 3 mm, 0.19 s) in the `kicad-roundtrip` job, and on coldfire weekly in
+  `incremental-gate.yml`. It compares DRC violations by place, not by item UUID: importing a
+  session gives every track a new UUID.
+- Unchanged where there is no wiring: the 8 demos route byte-identically to `main` with equal
+  expansions (record 0011), the golden test is unchanged, and the gate and determinism pass.
+  Incremental runs are deterministic too (coldfire moved, with and without `--only-parts`).
+- Found: KiCad's DSN export writes about six significant digits, so existing copper more than
+  100 mm from the origin moves by up to 0.5 µm in any DSN round trip. That is KiCad's; the session
+  repeats the DSN exactly.
+- Not done: existing copper is never moved (item 14), so a part moved onto another net's track
+  leaves that short, reported in `existing_violations`. The plugin's modes are item 7.
 
 ### 7. Plugin on the IPC API, with incremental modes
 

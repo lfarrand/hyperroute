@@ -429,3 +429,74 @@ TEST_CASE("cli: the search list says when a search found no path", "[cli][profil
     CHECK_THAT(r.err, ContainsSubstring("no path"));
     CHECK_THAT(read_file(d.at("w.json")), ContainsSubstring("\"path_cells\": 0, \"found\": false"));
 }
+
+TEST_CASE("cli: incremental options, name lists and the report's existing copper", "[cli][incremental]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "T1", 3000, 3000}, {"TP1", "T2", 9000, 3000}, {"TP1", "T3", 15000, 3000},
+               {"TP1", "T4", 3000, 7000}, {"TP1", "T5", 15000, 7000}};
+    s.nets = {{"A", {"T1-1", "T2-1", "T3-1"}}, {"B,C", {"T4-1", "T5-1"}}};
+    // A: T1-T2 already joined, plus a stub off T2 that leads nowhere.
+    s.wiring = "    (wire (path F.Cu 250 3000 3000 9000 3000) (net A))\n"
+               "    (wire (path F.Cu 250 9000 3000 9000 1500) (net A))\n";
+    std::string dsn = d.file("i.dsn", krtest::make_dsn(s));
+    std::string out = d.at("i.ses"), rep = d.at("i.json");
+
+    Run r = cli({"--input", dsn, "--output", out, "--report", rep, "--edge-clearance-um", "300", "--drop-dangling"});
+    INFO(r.err);
+    CHECK(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("(1 connections were already made by existing copper)"));
+    std::string report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"connections_existing\": 1"));
+    CHECK_THAT(report, ContainsSubstring("\"nets_not_selected\": 0"));
+    CHECK_THAT(report, ContainsSubstring("{\"net\": \"A\", \"why\": \"dangling\", \"segments\": 1, \"vias\": 0, \"length_mm\": 1.5"));
+    CHECK_THAT(report, ContainsSubstring("\"existing_violations\": []"));
+    CHECK(read_file(out).find("90000 30000  90000 15000") == std::string::npos);  // the stub is gone
+    CHECK(read_file(out).find("30000 30000  90000 30000") != std::string::npos);  // the rest stays
+
+    // --no-incremental: the existing track is only an obstacle; --incremental is the default here.
+    Run off = cli({"--input", dsn, "--output", out, "--report", rep, "--edge-clearance-um", "300", "--no-incremental"});
+    CHECK(off.code == kExitOk);
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"connections_existing\": 0"));
+    Run on = cli({"--input", dsn, "--output", out, "--report", rep, "--edge-clearance-um", "300", "--incremental"});
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"connections_existing\": 1"));
+
+    // A list file keeps a name with a comma whole; comma lists and repeats add up.
+    std::string names = d.file("nets.txt", "\n  B,C  \r\n\n");
+    Run only = cli({"--input", dsn, "--output", out, "--report", rep, "--edge-clearance-um", "300", "--only-nets", "@" + names});
+    CHECK(only.code == kExitOk);
+    report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"nets_not_selected\": 1"));
+    CHECK_THAT(report, ContainsSubstring("\"connections\": 1,"));
+    Run parts = cli({"--input", dsn, "--output", out, "--report", rep, "--edge-clearance-um", "300", "--only-parts", "T9, T3",
+                     "--only-parts", "T4"});
+    CHECK(parts.code == kExitOk);
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"nets_not_selected\": 0"));
+    CHECK_THAT(parts.err, ContainsSubstring("--only-parts: no part 'T9'"));
+    Run rr = cli({"--input", dsn, "--output", out, "--report", rep, "--edge-clearance-um", "300", "--reroute-nets", "A"});
+    CHECK(rr.code == kExitOk);
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"why\": \"rerouted\", \"segments\": 2"));
+
+    // Usage errors: no list, an empty list, an unreadable file.
+    for (const char* opt : {"--only-nets", "--only-parts", "--reroute-nets"}) {
+        CHECK(cli({opt}).code == kExitUsage);
+        CHECK_THAT(cli({opt, " , ,"}).err, ContainsSubstring("needs at least one name"));
+        CHECK_THAT(cli({opt, "@" + d.at("missing.txt")}).err, ContainsSubstring("cannot read"));
+    }
+    CHECK_THAT(cli({"--only-nets", "@" + d.file("blank.txt", "\n \n")}).err, ContainsSubstring("needs at least one name"));
+}
+
+TEST_CASE("cli: existing copper breaking a clearance rule is in the report", "[cli][incremental]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 15000, 5000}, {"TP1", "T3", 9000, 5000}, {"TP1", "T4", 9000, 9000}};
+    s.nets = {{"A", {"T1-1", "T2-1"}}, {"B", {"T3-1", "T4-1"}}};
+    s.wiring = "    (wire (path F.Cu 250 3000 5000 15000 5000) (net A))\n";  // straight through B's pad T3
+    std::string dsn = d.file("v.dsn", krtest::make_dsn(s));
+    std::string rep = d.at("v.json");
+    Run r = cli({"--input", dsn, "--output", d.at("v.ses"), "--report", rep, "--edge-clearance-um", "300"});
+    INFO(r.err);
+    CHECK_THAT(r.err, ContainsSubstring("existing copper: 1 pieces break a clearance rule"));
+    CHECK_THAT(read_file(rep), ContainsSubstring("{\"what\": \"clearance "));  // (no newline: CRLF on Windows)
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"net\": \"A\", \"other\": \"B\""));
+}

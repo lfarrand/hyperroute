@@ -1398,6 +1398,38 @@ BoardSpec quad_part(double cx, double cy, double out = 6000) {
 }
 }  // namespace
 
+TEST_CASE("router: no escape is kept for pins existing copper already connects (review)", "[router][escape][incremental]") {
+    BoardSpec s = quad_part(15000, 15000);
+    // The test point first: the group's first pad is then not the pin with the escape, so it
+    // holds a copy of the escape's terminals (what the review found).
+    for (auto& n : s.nets) std::swap(n.pins[0], n.pins[1]);
+    // Every pin already wired straight out to its test point.
+    Board plain = read_dsn(make_dsn(s));
+    std::ostringstream wiring;
+    for (const auto& n : plain.nets) {
+        const Pad& a = plain.pads[n.pads[0]];
+        const Pad& t = plain.pads[n.pads[1]];
+        wiring << "    (wire (path F.Cu 150 " << a.pos.x << " " << a.pos.y << " " << t.pos.x << " " << t.pos.y << ") (net "
+               << n.name << "))\n";
+    }
+    s.wiring = wiring.str();
+    s.width = 150;
+    s.clearance = 150;
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions on = opts();
+    on.escape_planner = true;
+    RouteResult r = route_board(b, on);
+    for (const auto& n : r.notes) UNSCOPED_INFO(n);
+    CHECK(r.connections_existing == 16);
+    for (const auto& n : r.nets) {
+        CHECK(n.wires.empty());
+        CHECK(n.vias.empty());
+    }
+    // Escapes may be planned, but none is used: the pins are connected already.
+    CHECK(has_note(r, "fine-pitch pins given an escape via"));
+    CHECK(has_note(r, "escape planner: 0 escapes used"));
+}
+
 TEST_CASE("router: the escape planner gives fine-pitch pins a stub and via, kept where used", "[router][escape]") {
     Board b = read_dsn(make_dsn(quad_part(15000, 15000)));
     RouterOptions off = opts();

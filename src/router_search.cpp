@@ -472,7 +472,8 @@ void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, 
 
     // Prim order over pad positions.
     const Net& bn = b_.nets[net];
-    std::vector<bool> in_tree(np, false);
+    std::vector<bool> in_tree(np, false);    // visited: in the tree, or tried and failed
+    std::vector<uint8_t> connected(np, 0);  // in the tree
     std::vector<int> tree_nodes;
     auto add_target = [&](int n) {
         if (cx.nodes[n].target == cx.target_gen) return;
@@ -480,14 +481,28 @@ void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         tree_nodes.push_back(n);
     };
     std::vector<Vec2> tree_pts;
+    // Incremental routing: a pad joined to others by existing copper connects with them all,
+    // from any of the group's terminals (all held by the group's first pad).
+    const bool groups = p.group.size() == np;
+    auto group_terms = [&](std::size_t k) -> const std::vector<int>& {
+        return groups ? terms[static_cast<std::size_t>(p.rep[k])] : terms[k];
+    };
+    auto join = [&](std::size_t k) {
+        for (std::size_t m = 0; m < np; ++m) {
+            const bool mate = m == k || (groups && p.group[k] >= 0 && p.rep[m] == p.rep[k]);
+            if (!mate || connected[m]) continue;
+            connected[m] = 1;
+            in_tree[m] = true;
+            for (int n : terms[m]) add_target(n);
+            tree_pts.push_back(b_.pads[bn.pads[m]].pos);
+        }
+    };
     std::size_t in_count = 0;
     if (!seed_pads.empty()) {
         for (std::size_t k = 0; k < np; ++k)
             if (seed_pads[k] && !terms[k].empty()) {
-                in_tree[k] = true;
                 ++in_count;
-                for (int n : terms[k]) add_target(n);
-                tree_pts.push_back(b_.pads[bn.pads[k]].pos);
+                join(k);
             }
         for (auto& c : seed_conns) {
             mark_own_vias(cx, net, c.nodes);
@@ -496,22 +511,21 @@ void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, 
             for (int n : c.nodes) add_target(n);
             st.conns.push_back(std::move(c));
         }
-        st.routed = in_count > 0 ? static_cast<int>(in_count) - 1 : 0;
     }
     if (in_count == 0) {
         std::size_t first = np;
         for (std::size_t k = 0; k < np; ++k)
-            if (!terms[k].empty()) {
+            if (!group_terms(k).empty()) {
                 first = k;
                 break;
             }
-        if (first == np) return;
-        in_tree[first] = true;
-        in_count = 1;
-        for (int n : terms[first]) add_target(n);
-        tree_pts.push_back(b_.pads[bn.pads[first]].pos);
+        if (first == np) {
+            st.routed = routed_count(net, connected);
+            return;
+        }
+        join(first);
     }
-    for (std::size_t step = in_count; step < np; ++step) {
+    for (;;) {
         // choose the closest pad not yet in the tree
         std::size_t best = np;
         double bd = 1e300;
@@ -528,21 +542,21 @@ void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         }
         if (best == np) break;
         in_tree[best] = true;
-        if (terms[best].empty()) continue;
+        const std::vector<int>& src = group_terms(best);
+        if (src.empty()) continue;
         if (out_of_time()) continue;  // remaining connections stay unrouted
         // Already touching the tree (overlapping pads)?
         bool touching = false;
-        for (int n : terms[best])
+        for (int n : src)
             if (cx.nodes[n].target == cx.target_gen) touching = true;
         std::vector<int> path;
         bool ok = touching;
         if (!ok && !st.unreachable[best]) {
-            ok = route_connection(cx, net, terms[best], tree_nodes, path);
+            ok = route_connection(cx, net, src, tree_nodes, path);
             if (!ok && cx.clipped) cx.clip_failed = true;
             else if (!ok && detail::may_mark_unreachable(hard_, cx.forbid_on, cx.forbid_any)) st.unreachable[best] = 1;
         }
         if (ok) {
-            st.routed++;
             if (!path.empty()) {
                 mark_own_vias(cx, net, path);
                 st.junctions.push_back(path.back());
@@ -553,17 +567,17 @@ void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, 
                     for (std::size_t k = 0; k < path.size(); ++k) narrow[k] = in_neck(cx, path[k]) ? 1 : 0;
                 st.conns.push_back({std::move(path), std::move(narrow)});
             }
-            for (int n : terms[best]) add_target(n);
-            tree_pts.push_back(b_.pads[bn.pads[best]].pos);
+            join(best);
         }
     }
+    st.routed = routed_count(net, connected);
 }
 
 void GridRouter::route_fanout(Ctx& cx, int net) {
     NetState& st = states_[net];
     const NetPlan& p = plans_[net];
     st.connections = p.fanout_count;
-    st.routed = 0;
+    st.routed = p.existing;  // pads existing copper already takes to the pour (incremental)
     const int reach = std::max(4, static_cast<int>(std::ceil(opt_.plane_fanout_um / g_)));
     const double via_r = p.via >= 0 ? b_.vias[p.via].diameter / 2 : 0;
     const double inset = via_r + p.c + sx_;
@@ -578,6 +592,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
     const Net& bn = b_.nets[net];
     for (std::size_t k = 0; k < p.terms.size(); ++k) {
         if (!p.fanout_pad[k] || p.terms[k].empty() || out_of_time()) continue;
+        if (k < p.fanout_existing.size() && p.fanout_existing[k]) continue;
         if (!hard_ && st.unreachable[k]) continue;
         const Pad& pad = b_.pads[bn.pads[k]];
         // The via must be within plane_fanout_um of the pad's copper (the box below is

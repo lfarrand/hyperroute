@@ -6,6 +6,7 @@
 #include <sstream>
 
 #include "kr/router.hpp"
+#include "existing.hpp"
 #include "obstacles.hpp"
 
 namespace kr {
@@ -35,6 +36,9 @@ std::string describe(const Board& b, const std::string& what, int na, int nb) {
 }  // namespace
 
 std::vector<Violation> verify_routes(const Board& b, const RouteResult& r, const RouterOptions& opt) {
+    // Existing copper the result removed (incremental routing) is not on the board any more.
+    if (!r.fixed_wire_removed.empty() || !r.fixed_via_removed.empty())
+        return detail::verify_routes_raw(detail::board_as_written(b, r), r, detail::with_margin(opt));
     return detail::verify_routes_raw(b, r, detail::with_margin(opt));
 }
 

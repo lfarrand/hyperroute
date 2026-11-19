@@ -10,6 +10,7 @@ add_executable(kr_tests
   test_reverse_bar.cpp
   test_golden.cpp
   test_profile.cpp
+  test_incremental.cpp
   test_astar_heap.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
@@ -30,4 +31,7 @@ if(Python3_Interpreter_FOUND)
   # interpreter; otherwise those cases skip.
   add_test(NAME python_plugin COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin.py)
   set_tests_properties(python_plugin PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # tools/incremental_check.py; its live round trip runs where KiCad is importable, as above.
+  add_test(NAME python_incremental COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_incremental.py)
+  set_tests_properties(python_incremental PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()

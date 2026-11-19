@@ -12,6 +12,8 @@ RouteResult GridRouter::run() {
     res.nets.resize(b_.nets.size());
     phase("setup");
     plan_nets();
+    plan_existing(res);
+    report_existing(res);
     res.nets_skipped = skipped_;
     if (skipped_ > 0) note(res, std::to_string(skipped_) + " nets skipped as requested (left to copper pours)");
     choose_grid(res);
@@ -71,7 +73,7 @@ RouteResult GridRouter::run() {
         res.notes.push_back(ss.str());
         res.nets[worst].wires.clear();
         res.nets[worst].vias.clear();
-        res.nets[worst].connections_routed = 0;
+        res.nets[worst].connections_routed = res.nets[worst].connections_existing;  // its existing copper stays
         res.nets[worst].issues = {"removed by the exact clearance verifier (" + why + ")"};
         if (opt_.explain_unrouted) {
             UnroutedExplain e;
@@ -92,8 +94,10 @@ RouteResult GridRouter::run() {
     }
     res.nets_complete = 0;
     res.connections_routed = 0;
+    res.connections_existing = 0;
     for (const auto& n : res.nets) {
         res.connections_routed += n.connections_routed;
+        res.connections_existing += n.connections_existing;
         if (n.connections > 0 && n.complete()) res.nets_complete++;
     }
     // All the A* work, the coarse corridor searches included (the repair budget,
@@ -168,6 +172,7 @@ void GridRouter::export_result(RouteResult& res) {
         const NetState& st = states_[ni];
         out.connections = p.fanout ? p.fanout_count : static_cast<int>(b_.nets[ni].pads.size()) - 1;
         out.connections_routed = st.routed;
+        out.connections_existing = p.existing;
         if (st.routed < out.connections) {
             out.issues = unrouted_reasons(static_cast<int>(ni));
             if (opt_.explain_unrouted) out.explain = explain_net(static_cast<int>(ni));
@@ -236,7 +241,7 @@ std::vector<uint8_t> GridRouter::joined_pads(int net) const {
     std::vector<uint8_t> joined(np, 0);
     if (p.fanout) {
         for (std::size_t k = 0; k < np; ++k) {
-            if (!p.fanout_pad[k]) {
+            if (!p.fanout_pad[k] || (k < p.fanout_existing.size() && p.fanout_existing[k])) {
                 joined[k] = 1;
                 continue;
             }
@@ -253,6 +258,15 @@ std::vector<uint8_t> GridRouter::joined_pads(int net) const {
                     joined[k] = 1;
                     break;
                 }
+        }
+        // Existing copper joins a group's pads whatever the routed paths do (incremental
+        // routing): a pad joined to the tree by it is not unrouted.
+        if (p.group.size() == np) {
+            std::vector<uint8_t> reached(np, 0);
+            for (std::size_t k = 0; k < np; ++k)
+                if (joined[k] && p.group[k] >= 0) reached[static_cast<std::size_t>(p.rep[k])] = 1;
+            for (std::size_t k = 0; k < np; ++k)
+                if (p.group[k] >= 0 && reached[static_cast<std::size_t>(p.rep[k])]) joined[k] = 1;
         }
     }
     return joined;
@@ -537,7 +551,7 @@ RoutedWire GridRouter::make_wire(const std::vector<int>& run, double width, cons
 namespace kr {
 
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
-    grid_router::GridRouter r(board, detail::with_margin(opt));
+    grid_router::GridRouter r(board, detail::with_margin(opt), opt);
     return r.run();
 }
 

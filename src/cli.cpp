@@ -74,6 +74,18 @@ Options:
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
                          routing (kept only where used); --no-escape-planner turns it off
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
+  --incremental          existing copper (the DSN's wiring) joins the pads it touches: those
+                         connections count as routed, and new ones may end on that copper; the
+                         default when the DSN has wiring. --no-incremental routes every
+                         connection again, with existing copper only as an obstacle
+  --only-nets LIST       route only these nets (comma-separated, repeatable; @FILE reads one name
+                         per line); the others keep their copper and are not touched
+  --only-parts REFS      route only the nets with a pad on these parts (comma-separated,
+                         repeatable, or @FILE); combines with --only-nets
+  --reroute-nets LIST    remove these nets' existing copper and route them afresh (comma-separated,
+                         repeatable, or @FILE)
+  --drop-dangling        remove existing copper of the nets being routed that no longer reaches a
+                         pad, back to the first junction (listed in --report)
   --profile-searches N   list the N searches that expanded the most nodes (stderr and --report;
                          default 0 = off); -v also prints the per-phase profile
   --report FILE          write a JSON summary
@@ -121,6 +133,36 @@ std::FILE* open_exclusive(const fs::path& p) {
 #else
     return std::fopen(p.c_str(), "wbx");
 #endif
+}
+
+// Names for --only-nets and the like: comma-separated, or "@FILE" with one name per line (a
+// name may then contain commas). Blank entries are skipped; an empty result is an error.
+bool name_list(const std::string& arg, std::vector<std::string>& out, std::string& why) {
+    out.clear();
+    auto trim = [](std::string s) {
+        const auto b = s.find_first_not_of(" \t\r\n");
+        const auto e = s.find_last_not_of(" \t\r\n");
+        return b == std::string::npos ? std::string() : s.substr(b, e - b + 1);
+    };
+    if (!arg.empty() && arg[0] == '@') {
+        std::ifstream f(fs::path(arg.substr(1)));
+        if (!f) {
+            why = "a readable file (cannot read '" + arg.substr(1) + "')";
+            return false;
+        }
+        for (std::string line; std::getline(f, line);)
+            if (!trim(line).empty()) out.push_back(trim(line));
+    } else {
+        std::size_t start = 0;
+        while (start <= arg.size()) {
+            const std::size_t comma = std::min(arg.find(',', start), arg.size());
+            const std::string name = trim(arg.substr(start, comma - start));
+            if (!name.empty()) out.push_back(name);
+            start = comma + 1;
+        }
+    }
+    if (out.empty()) why = "at least one name";
+    return !out.empty();
 }
 
 // Random suffix for temporary files.
@@ -244,6 +286,31 @@ std::string explain_json(const std::vector<UnroutedExplain>& ex) {
         o << "]}";
     }
     o << "]";
+    return o.str();
+}
+
+std::string removed_json(const Board& board, const RouteResult& res) {
+    std::ostringstream o;
+    o << "[";
+    for (std::size_t i = 0; i < res.removed_copper.size(); ++i) {
+        const RemovedCopper& r = res.removed_copper[i];
+        o << (i ? ",\n    " : "\n    ") << "{\"net\": " << json_str(r.net >= 0 ? board.nets[r.net].name : std::string())
+          << ", \"why\": " << json_str(r.why) << ", \"segments\": " << r.segments << ", \"vias\": " << r.vias
+          << ", \"length_mm\": " << mm(r.length_um) << "}";
+    }
+    o << (res.removed_copper.empty() ? "]" : "\n  ]");
+    return o.str();
+}
+
+std::string violations_json(const Board& board, const std::vector<Violation>& v) {
+    auto name = [&](int n) { return json_str(n >= 0 ? board.nets[n].name : std::string()); };
+    std::ostringstream o;
+    o << "[";
+    for (std::size_t i = 0; i < v.size(); ++i)
+        o << (i ? ",\n    " : "\n    ") << "{\"what\": " << json_str(v[i].what) << ", \"net\": " << name(v[i].net_a)
+          << ", \"other\": " << name(v[i].net_b) << ", \"x_mm\": " << mm(v[i].where.x) << ", \"y_mm\": " << mm(v[i].where.y)
+          << "}";
+    o << (v.empty() ? "]" : "\n  ]");
     return o.str();
 }
 
@@ -410,6 +477,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.escape_planner = false;
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
+        } else if (a == "--incremental") {
+            opt.incremental = 1;
+        } else if (a == "--no-incremental") {
+            opt.incremental = 0;
+        } else if (a == "--only-nets" || a == "--only-parts" || a == "--reroute-nets") {
+            std::vector<std::string> names;
+            std::string why;
+            if (i + 1 >= args.size() || !name_list(args[i + 1], names, why)) {
+                err << "error: " << a << " needs " << (i + 1 >= args.size() ? "a list of names" : why) << "\n";
+                return kExitUsage;
+            }
+            ++i;
+            auto& dst = a == "--only-nets" ? opt.only_nets : a == "--only-parts" ? opt.only_parts : opt.reroute_nets;
+            dst.insert(dst.end(), names.begin(), names.end());
+        } else if (a == "--drop-dangling") {
+            opt.drop_dangling = true;
         } else if (a == "--profile-searches") {
             if (!need(v, 0, 10000)) return kExitUsage;
             opt.profile_searches = static_cast<int>(v);
@@ -522,7 +605,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     int unrouted = res.connections - res.connections_routed;
     out << "routed " << res.connections_routed << "/" << res.connections << " connections, " << res.nets_complete << "/"
         << res.nets_to_route << " nets complete, grid " << res.grid_um << " um, " << res.iterations << " iterations, "
-        << std::fixed << std::setprecision(2) << res.seconds << " s\n";
+        << std::fixed << std::setprecision(2) << res.seconds << " s";
+    if (res.connections_existing > 0) out << " (" << res.connections_existing << " connections were already made by existing copper)";
+    out << "\n";
     for (const auto& n : res.notes) err << "note: " << n << "\n";
     if (unrouted > 0) {
         err << "unrouted nets:";
@@ -549,7 +634,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"grid_um\": " << res.grid_um << ",\n  \"grid_nx\": " << res.grid_nx
           << ",\n  \"grid_ny\": " << res.grid_ny << ",\n  \"iterations\": " << res.iterations
           << ",\n  \"nets_dropped_by_verifier\": " << res.nets_dropped_by_verifier
-          << ",\n  \"nets_skipped\": " << res.nets_skipped << ",\n  \"expansions\": " << res.expansions
+          << ",\n  \"nets_skipped\": " << res.nets_skipped
+          << ",\n  \"connections_existing\": " << res.connections_existing
+          << ",\n  \"nets_not_selected\": " << res.nets_not_selected
+          << ",\n  \"removed_copper\": " << removed_json(board, res)
+          << ",\n  \"existing_violations\": " << violations_json(board, res.existing_violations)
+          << ",\n  \"expansions\": " << res.expansions
           << ",\n  \"searches\": " << res.searches
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
           << ",\n  \"phases\": " << phases_json(res) << ",\n  \"work\": " << work_json(res.work)

@@ -67,6 +67,13 @@ corpus (below) through a real KiCad 10 round trip with no time limit, then:
 - `tools/determinism.py` routes each exported DSN twice with all threads and once with one,
   and fails unless the sessions are byte-identical and the work counts equal.
 
+- `tools/incremental_check.py` (plan item 6) moves Q1 of the routed pic_programmer by 3 mm and
+  re-routes it with `--only-parts Q1 --drop-dangling`. It fails on a new DRC violation (matched
+  by type and place, since importing a session renews every track's UUID), more unrouted
+  connections than the full route, any change to a net without a pad on Q1 (in the session, or
+  in KiCad beyond its 0.5 µm DSN rounding), more new connections than the move broke, or a
+  re-route over 10 s. `incremental-gate.yml` runs the same on coldfire (C105) weekly.
+
 coldfire with `--escape-planner` gets the same checks weekly, and on demand, from the
 `planner-gate` workflow: the planner is opt-in, so the default runs never exercise it, and in the
 `kicad-roundtrip` job it took that job to 25 minutes on a slow runner.
@@ -85,6 +92,25 @@ when it joined.
 | weaker A* heuristic (`astar_weight` 0.9) | ecc83 +63%, complex_hierarchy +34%, pic_programmer +18% expansions |
 | via cost jittered at random | sessions, connections and expansions differ between runs and thread counts on 4 of 5 boards |
 | `--escape-planner` ignored (plan item 2) | coldfire with the planner: routed 525, floor is 539; KiCad counts 516, floor is 530; expansions 24% over |
+| incremental routing off (`--no-incremental`, plan item 6) | pic_programmer, Q1 moved: routed 42 connections again; the moved board had only 4 unrouted (every other check passed) |
+
+## Plan item 6: incremental routing (2026-11-19)
+
+The demos are routed from boards stripped of tracks, so nothing changes there (record 0011 is
+byte-identical to 0010). The re-route after moving one part, with `tools/incremental_check.py`
+on the 2-core VM, from boards this version routed in full:
+
+| board | part moved | re-route | expansions | new connections | unrouted (full route / moved / re-routed) | new DRC |
+|---|---|---|---|---|---|---|
+| coldfire | C105, 1.5 mm | 0.78 s | 1,760 | 3 | 18 / 20 / 18 | 0 |
+| coldfire | C110, 4 mm | 0.56 s | 120,155 | 3 | 18 / 21 / 18 | 0 |
+| coldfire | U202 (16 pins), 3 mm | 2.9 s | 1,602,902 | 19 | 18 / 36 / 17 | 0 |
+| coldfire | Q101, 2.8 mm | 1.2 s | 116,200 | 4 | 18 / 22 / 18 | 0 |
+| pic_programmer | Q1, 3 mm | 0.24 s | 24,028 | 4 | 0 / 4 / 0 | 0 |
+
+The coldfire rows other than C105 started from main's routed board (the same routing: record
+0010 equals 0011). Before item 6 the C105 re-route took 380 s, every connection routed again
+around the existing copper, and left more unrouted than the full route.
 
 ## Plan item 8: A* layout and open list (2026-11-19)
 

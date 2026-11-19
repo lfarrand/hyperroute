@@ -15,7 +15,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
-KICAD_JOBS = ["ci.yml", "planner-gate.yml"]
+KICAD_JOBS = ["ci.yml", "planner-gate.yml", "incremental-gate.yml"]
 
 USES = re.compile(r"^\s*uses:\s*lfarrand/kicad-packages@(\S+)\s*\n\s*with:\s*\n\s*version:\s*(\S+)\s*\n"
                   r"\s*packages:\s*(.+?)\s*$", re.M)

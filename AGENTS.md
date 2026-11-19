@@ -31,7 +31,10 @@ in the same pull request.
 - **The regression gate passes**: `tools/ci_regression.py` and `tools/determinism.py`, run by the
   `kicad-roundtrip` job in `.github/workflows/ci.yml` on the small demos. coldfire with
   `--escape-planner` is gated weekly by `.github/workflows/planner-gate.yml`: run it by hand before
-  merging a change to the planner. When a change moves a board on purpose, update that board's
+  merging a change to the planner. Incremental routing is checked by `tools/incremental_check.py`
+  (move a part, re-route, check with KiCad): on pic_programmer in the same job, and weekly on
+  coldfire by `.github/workflows/incremental-gate.yml`, which to run by hand before merging a
+  change to incremental routing. When a change moves a board on purpose, update that board's
   `BASELINES` (or `PLANNER_BASELINES`) line in the same pull request and say why in its description.
 - **Coverage.** CI fails under 90% line coverage of `src` and `include`, and under 80% of `tools`
   and `kicad_plugin` in the `kicad-roundtrip` job, where the plugin's live flow runs. Tests cover at
@@ -148,6 +151,13 @@ in the same pull request.
 - A test that passes because its KiCad cases were skipped proves nothing about them: the plugin's
   live-flow tests skip wherever `pcbnew` cannot be imported. Since item 2 the `kicad-roundtrip` job
   runs them with `KR_REQUIRE_LIVE=1`, which turns a skip into a failure; elsewhere they still skip.
+
+- Importing a session gives every KiCad track and via a new UUID, so the harness's violation
+  identity (`violation_signature`) calls every violation that involves existing copper new.
+  Compare re-imported boards by place, as `tools/incremental_check.py` does.
+- KiCad's DSN export writes coordinates to about six significant digits: existing copper more than
+  100 mm from the origin comes back from a round trip moved by up to 0.5 µm. The session repeats
+  the DSN exactly; the shift is KiCad's.
 
 ## Every pull request
 

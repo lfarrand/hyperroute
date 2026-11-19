@@ -31,11 +31,20 @@ void GridRouter::plan_nets() {
     states_.assign(b_.nets.size(), {});
     w_def_ = 1e300;
     c_def_ = 1e300;
+    // only_nets / only_parts: the nets to route (reroute_nets always are).
+    const bool select = !opt_.only_nets.empty() || !opt_.only_parts.empty();
+    const std::set<std::string> parts(opt_.only_parts.begin(), opt_.only_parts.end());
+    auto named = [](const std::vector<std::string>& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); };
     for (std::size_t i = 0; i < b_.nets.size(); ++i) {
         const Net& n = b_.nets[i];
         NetPlan& p = plans_[i];
         p.routable = n.pads.size() >= 2;
-        if (std::find(opt_.skip_nets.begin(), opt_.skip_nets.end(), n.name) != opt_.skip_nets.end()) {
+        if (select && !named(opt_.only_nets, n.name) && !named(opt_.reroute_nets, n.name) &&
+            std::none_of(n.pads.begin(), n.pads.end(), [&](int pi) { return parts.count(b_.pads[pi].ref) > 0; })) {
+            p.not_selected = true;
+            p.routable = false;
+        }
+        if (!p.not_selected && named(opt_.skip_nets, n.name)) {
             if (p.routable) ++skipped_;
             p.routable = false;
             // Fan-out doesn't need two pads: one pad off the pour layer still needs a via.
@@ -463,6 +472,7 @@ void GridRouter::build_terminals(RouteResult& res) {
                                        : "has no legal grid terminal; try a finer --grid-um"));
             }
         }
+        add_existing_terms(cx, static_cast<int>(ni));
     }
 }
 

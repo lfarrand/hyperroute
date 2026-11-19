@@ -41,7 +41,8 @@ plugin's `bin/` folder (or on the PATH, or set `HYPERROUTE` to its path). In the
 editor, use **Tools > External Plugins > HyperRoute** or its toolbar button. The plugin:
 1. saves the board;
 2. exports a DSN from the saved copy, keeping existing tracks and the pours (pour nets are
-   left to their pours and get vias into them);
+   left to their pours and get vias into them); the connections existing tracks already make
+   are not routed again;
 3. runs the router with a progress dialog (Cancel keeps what is routed so far);
 4. imports the session into the open board, refills the pours, and lists anything left
    unrouted, with the reasons, and any custom rule it could not pass to the router.
@@ -57,6 +58,11 @@ The saved file keeps the unrouted version until you save again.
 1. In the PCB editor: **File > Export > Specctra DSN...** → `board.dsn`
 2. `hyperroute --input board.dsn --output board.ses`
 3. **File > Import > Specctra Session...** → `board.ses`, then run DRC.
+
+After a change (a part moved, say), export again and re-route only what changed:
+`hyperroute --input board.dsn --output board.ses --only-parts R7 --drop-dangling`. Existing
+tracks are kept and the connections they make count as routed; see the options `--incremental`,
+`--only-nets`, `--only-parts`, `--reroute-nets` and `--drop-dangling` below.
 
 The input is never modified: `--output` must be a `.ses` file, and neither it nor `--report` may
 name the input (symlinks and other path aliases included). The session is written to a freshly
@@ -96,6 +102,11 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--explain-unrouted` | | For each pad left unrouted, list the nets blocking its cheapest path, the congestion there and the stage that lost it, on stderr and in the `--report` JSON. Each blocker also has the number of its own vertices the path would put in conflict (`reverse_cells`), so a net whose wider class or via reaches a path that is clear of its copper is named too. |
 | `--escape-planner`, `--no-escape-planner` | off | Before routing, give each pin of a fine-pitch part (pins too close for a track to pass between them) a reserved stub and via, alternately outward and inward, kept only where a connection uses it. It helps dense 4-layer QFP boards (coldfire: 15 more connections, and faster), but costs vias, and time on video, so it is off by default; see [docs/BENCHMARKS.md](docs/BENCHMARKS.md). `--no-escape-planner` turns it off again. |
 | `--no-cleanup` | | Skip the clean-up passes: rerouting each net that has vias, keeping the result only if it has fewer vias (or as many and less track) with no new conflicts, and pull-tight, which straightens wires into octilinear segments and 45° doglegs with exact clearance checks. |
+| `--incremental`, `--no-incremental` | on when the DSN has wiring | Incremental routing. Existing copper (the DSN's `wiring`: the tracks and vias already on the board) joins the pads it touches, by exact geometry: those connections count as routed (`connections_existing` in the report), only the missing ones are routed, and a new connection may end anywhere on existing copper of its net. Existing copper is never moved. `--no-incremental` routes every connection again, with existing copper only as an obstacle (the behaviour of 0.1). Existing copper that breaks a clearance rule is kept and listed in the report (`existing_violations`). |
+| `--only-nets LIST` | all nets | Route only these nets: comma-separated, repeatable, or `@FILE` with one name per line. The other nets keep their copper and are not touched (`nets_not_selected` in the report). |
+| `--only-parts REFS` | | Route only the nets with a pad on these parts (comma-separated, repeatable, or `@FILE`), e.g. the part just moved. Combines with `--only-nets`. |
+| `--reroute-nets LIST` | | Remove these nets' existing copper and route them afresh (comma-separated, repeatable, or `@FILE`). They are routed even when `--only-nets` or `--only-parts` leave them out. |
+| `--drop-dangling` | | Remove existing copper of the nets being routed that no longer reaches a pad, such as the tracks a moved part leaves behind: back from each loose end to the first junction (a pad, a pour of the net, or copper joining two or more others), and copper islands. The session leaves it out; the report lists it per net (`removed_copper`). |
 | `--profile-searches N` | 0 | List the N A* searches that expanded the most nodes (net, phase, window, path length, corridor or not) on stderr and in the `--report` JSON. The report always has the per-phase profile (`phases`: wall time, expansions, searches, coarse expansions and, for negotiation passes, batch accounting) and the work outside A* (`work`); `-v` prints both as a table. See `docs/PERFORMANCE.md` in the repository. |
 | `--report FILE` | | JSON summary: counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. The grid is `grid_um`, `grid_nx` and `grid_ny` (cells per layer). It also gives the work done, `expansions` and `searches` (A* node expansions and searches over the whole run: the same on any machine and for any `--threads`), and `stopped_early` (true when the time limit or a cancel cut work short, so the run depends on timing). |
 | `-v`, `--verbose` | | Progress and warnings on stderr. |
