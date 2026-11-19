@@ -9,6 +9,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "obstacles.hpp"
+#include "route_checks.hpp"
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -245,10 +246,25 @@ TEST_CASE("pull-tight: existing copper far from the board does not size the inde
     RouteResult a = route_board(plain, o), b = route_board(far, o);
     const int n = net_index(far, "N");
     REQUIRE(n >= 0);
+    REQUIRE(net_index(plain, "N") == n);
+    // Each result on its own first: complete, legal, and its copper really joins the pads.
+    CHECK(a.nets[n].complete());
     CHECK(b.nets[n].complete());
+    CHECK(verify_routes(plain, a, o).empty());
     CHECK(verify_routes(far, b, o).empty());
+    CHECK(krtest::copper_connected(plain, a, n));
+    CHECK(krtest::copper_connected(far, b, n));
+    // Then the same copper: wires by layer, width and point, vias by padstack and place.
+    REQUIRE(a.nets[n].vias.size() == b.nets[n].vias.size());
+    for (std::size_t i = 0; i < a.nets[n].vias.size(); ++i) {
+        CHECK(a.nets[n].vias[i].padstack == b.nets[n].vias[i].padstack);
+        CHECK(a.nets[n].vias[i].pos.x == b.nets[n].vias[i].pos.x);
+        CHECK(a.nets[n].vias[i].pos.y == b.nets[n].vias[i].pos.y);
+    }
     REQUIRE(a.nets[n].wires.size() == b.nets[n].wires.size());
     for (std::size_t i = 0; i < a.nets[n].wires.size(); ++i) {
+        CHECK(a.nets[n].wires[i].layer == b.nets[n].wires[i].layer);
+        CHECK(a.nets[n].wires[i].width == b.nets[n].wires[i].width);
         REQUIRE(a.nets[n].wires[i].pts.size() == b.nets[n].wires[i].pts.size());
         for (std::size_t k = 0; k < a.nets[n].wires[i].pts.size(); ++k) {
             CHECK(a.nets[n].wires[i].pts[k].x == b.nets[n].wires[i].pts[k].x);

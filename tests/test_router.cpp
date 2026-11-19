@@ -896,6 +896,8 @@ TEST_CASE("router: cancel is asked no more often than cancel_poll_ms", "[router]
         CHECK(r->nets[0].complete());
         CHECK_FALSE(r->stopped_early);
         CHECK(r->expansions == every.expansions);
+        CHECK(verify_routes(b, *r, opts()).empty());
+        CHECK(copper_connected(b, *r, 0));
     }
 }
 
