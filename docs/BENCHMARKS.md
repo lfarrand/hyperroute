@@ -230,6 +230,15 @@ The coldfire rows other than C105 started from main's routed board (the same rou
 0010 equals 0011). Before item 6 the C105 re-route took 380 s, every connection routed again
 around the existing copper, and left more unrouted than the full route.
 
+## Plan item 22: the profile measured again (2026-11-19)
+
+No routing change and no record. At `f8c6c7b` the 8 demos expand exactly what record 0012 holds
+(1,556,678,112, equal phase by phase) and route the same 2,698 of 2,875; router time was 956 s
+against 0012's 887 s for the same routing, which is the VM's drift. With the custom rules passed,
+StickHub-rules routes 206/226 in 247 s and interf_u-rules 178/200 in 76 s, both with 0 new DRC
+and with item 3's expansions (the table under "Rule fidelity: the custom-rules corpus" below is from before plan item 1).
+Seconds per phase and the cost per expansion are in [PERFORMANCE.md](PERFORMANCE.md).
+
 ## Plan item 8: A* layout and open list (2026-11-19)
 
 Routing unchanged: record 0012 is byte-identical to 0010 in every session, with equal expansions.
