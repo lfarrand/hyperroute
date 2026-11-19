@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "kr/board.hpp"
@@ -73,6 +74,21 @@ struct RouterOptions {
     // inward; kept only where a connection uses it.
     bool escape_planner = false;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
+    // Incremental routing. Existing copper (the DSN's wiring) joins the pads it touches: those
+    // connections count as routed (NetRoute::connections_existing), and a new connection may
+    // end anywhere on that copper. -1 = on when the DSN has wiring, 0 = off (existing copper is
+    // only an obstacle and every connection is routed again), 1 = on.
+    int incremental = -1;
+    // Route only these nets, and the nets with a pad on these parts (references); empty both =
+    // every net. The others keep their copper and are not touched.
+    std::vector<std::string> only_nets;
+    std::vector<std::string> only_parts;
+    // Remove these nets' existing copper and route them afresh (routed even when only_nets or
+    // only_parts leave them out).
+    std::vector<std::string> reroute_nets;
+    // Remove existing copper of the nets being routed that no longer reaches a pad (see
+    // RouteResult::removed_copper).
+    bool drop_dangling = false;
     bool verify = true;               // exact re-check; drop nets that violate (keep on!)
     // Failure diagnostics: for every pad left unrouted, re-search its connection with sharing
     // allowed (but heavily penalised) and report the nets the cheapest such path still
@@ -132,6 +148,8 @@ struct NetRoute {
     std::vector<RoutedVia> vias;
     int connections = 0;          // pin-to-tree connections required
     int connections_routed = 0;
+    // Of connections_routed, those existing copper already made (incremental routing).
+    int connections_existing = 0;
     std::vector<std::string> issues;  // why the net is incomplete, one line per reason (pads listed)
     std::vector<UnroutedExplain> explain;  // per unrouted pad, with RouterOptions::explain_unrouted
     bool complete() const { return connections_routed == connections; }
@@ -141,6 +159,15 @@ struct Violation {
     std::string what;
     int net_a = -1, net_b = -1;
     Vec2 where;
+};
+
+// Existing copper removed before routing, per net and reason.
+struct RemovedCopper {
+    int net = -1;
+    std::string why;      // "rerouted" (--reroute-nets) or "dangling" (--drop-dangling)
+    int segments = 0;     // straight pieces of wire
+    int vias = 0;
+    double length_um = 0;
 };
 
 // Work and wall time of one routing phase (RouteResult::phases). The phases partition the run:
@@ -200,6 +227,20 @@ struct RouteResult {
     int connections_routed = 0;
     int nets_dropped_by_verifier = 0;
     int nets_skipped = 0;
+    // Incremental routing: connections existing copper already made (part of
+    // connections_routed), and nets left alone by only_nets / only_parts.
+    int connections_existing = 0;
+    int nets_not_selected = 0;
+    // Existing copper the router removed (reroute_nets, drop_dangling). Per Board::fixed_wires
+    // and Board::fixed_vias element: 1 = removed (write_ses leaves it out); empty = none removed.
+    // A wire removed only in part is replaced by the pieces of its path that remain, each
+    // given with the index of the wire it came from.
+    std::vector<uint8_t> fixed_wire_removed, fixed_via_removed;
+    std::vector<std::pair<int, FixedWire>> fixed_wire_kept_parts;
+    std::vector<RemovedCopper> removed_copper;
+    // Existing copper that breaks a clearance rule (against pads, other nets' copper, the
+    // edge or keepouts). It is kept, and reported here.
+    std::vector<Violation> existing_violations;
     // Work done, in A* node expansions and searches, over the whole run (every phase, every
     // thread, the coarse corridor searches included). Unlike `seconds`, these are the same on any machine and for any thread
     // count, so they are what the regression gate measures speed by.

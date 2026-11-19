@@ -1,0 +1,49 @@
+name: incremental-gate
+# Plan item 6's acceptance test on the board it names: coldfire routed in full through a real
+# KiCad 10 round trip, then C105 moved 1.5 mm and re-routed with --only-parts C105
+# --drop-dangling (tools/incremental_check.py). Fails on a re-route over 10 s, a new DRC
+# violation, more unrouted connections than the full route, or any change to a net without a
+# pad on C105. Weekly: the full route takes minutes. The kicad-roundtrip job in ci.yml runs the
+# same check on pic_programmer for every pull request. Run it by hand (Actions >
+# incremental-gate > Run workflow) before merging a change to incremental routing. A pull
+# request that edits this file runs it.
+on:
+  schedule:
+    - cron: "47 3 * * 1"  # Mondays 03:47 UTC
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/incremental-gate.yml
+jobs:
+  coldfire-move-one-part:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install KiCad 10
+        # From the package store, as in ci.yml and planner-gate.yml (see there).
+        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.8"
+          packages: kicad kicad-demos
+      - name: KiCad's Python module
+        run: python3 -c "import pcbnew; print(pcbnew.Version())"
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+          cmake --build build --parallel 4
+      - name: Route coldfire, move C105, re-route
+        run: |
+          python3 tools/incremental_check.py --router build/hyperroute --part C105 --dy -1.5 --max-seconds 10 \
+            --out incremental-out --json incremental-coldfire.json \
+            /usr/share/kicad/demos/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: incremental-gate
+          path: |
+            incremental-coldfire.json
+            incremental-out/*.drc.json
+            incremental-out/*.route.json
+            incremental-out/full/*.route.json

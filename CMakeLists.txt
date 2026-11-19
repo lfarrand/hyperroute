@@ -28,6 +28,8 @@ add_library(kr_core STATIC
   src/router_repair.cpp
   src/router_escape.cpp
   src/router_cleanup.cpp
+  src/router_incremental.cpp
+  src/existing.cpp
   src/verify.cpp
   src/smooth.cpp
   src/ses_writer.cpp

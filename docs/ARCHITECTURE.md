@@ -18,7 +18,8 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
 | `obstacles` | Static copper and keepouts as `StaticItem`s, plus a bucketed `SpatialIndex`. Shared by the router and the verifier. |
-| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_escape` and `router_cleanup`. |
+| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_escape`, `router_cleanup` and `router_incremental` (existing copper as part of the tree). |
+| `existing` | Incremental routing's view of existing copper: which pads it joins, and what `--reroute-nets` and `--drop-dangling` remove. Pure functions of the board. |
 | `verify` | Independent exact clearance checker. |
 | `ses_writer` | Session output: via padstacks in `library_out`, wires and vias in `network_out`, existing wiring re-emitted. |
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
@@ -285,6 +286,50 @@ still fixed copper, and keeps a wire touching any same-net fixed copper it touch
 pads. Then an escape that any routed path of its net touches (at an end or part-way) becomes
 routed copper of the net, and the rest are dropped, so an unused escape costs nothing.
 
+**Incremental routing** (`--incremental`, on when the DSN has wiring; `src/existing.cpp` and
+`src/router_incremental.cpp`). Existing copper (the DSN's `wiring`) used to be only an obstacle,
+so every connection was routed again around it. Now:
+- *What it connects.* The wires are split into straight pieces, and pieces, vias and pads of each
+  net are joined where their copper touches, by exact geometry (union-find; touching means a gap
+  of at most 0.5 µm, the rounding of DSN coordinates). Copper of different nets never joins, even
+  where it overlaps. Each connected group with two or more elements is a *group*.
+- *As part of the tree.* A group's pads join a net's tree together, in one step and with no
+  search, and those connections count as routed (`connections_existing`). The group's first pad
+  holds the whole group's terminals: its pads' grid cells, and the cells whose centres lie on its
+  copper where the net's track fits (the way an escape stub joins its pad). So a new connection
+  may start from, or end on, an existing track part-way along it, and a group joins the tree
+  from whichever of its terminals is cheapest. A net's routed count is its pads less the parts
+  they form (`routed_count`), a group being one part, so a group the tree can't reach still
+  counts its own connections. The same count is used where the endgame or repair takes a net's
+  routing away: what existing copper joins stays joined.
+- *Selection.* `--only-nets` and `--only-parts` mark the other nets *not selected*: not routed,
+  no plane fan-out, not counted in the totals. `--reroute-nets` nets are always routed.
+- *Removal.* Before the grid is built, `--reroute-nets` removes those nets' copper, and
+  `--drop-dangling` removes the selected nets' copper that no longer reaches a pad: a piece or
+  via touching at most one other element (a pour of the net counts as one), or a piece with a
+  free end whose every neighbour touches its other end (a stub off a junction), repeatedly, so
+  it walks back from each loose end to the first junction; then any island with no pad or pour.
+  A piece whose middle joins two others is kept even if its ends overhang. The working board
+  loses that copper (a wire losing only some pieces is split into the runs left), and the result
+  says what went (`fixed_wire_removed`, `fixed_via_removed`, the kept parts, `removed_copper`),
+  so `write_ses` leaves it out. KiCad's session import replaces all tracks with the session's,
+  so the session must repeat every piece that stays, and it does, number for number.
+- *Existing violations.* Existing copper is checked against the board's own rules, without the
+  router's margin (`detail::StaticChecker`); a piece that breaks one is kept and reported
+  (`existing_violations`). Fixed nets never move.
+
+Cost: on coldfire with C105 moved, the old behaviour took 380 s and still left the board
+incomplete. Incremental with `--only-parts C105 --drop-dangling` takes 0.9 s. Re-routing every
+incomplete net instead (no `--only-parts`) takes 3.9 s, of which the static build is 1.2 s (and
+clean-up 1.4 s), so building the grid over only the region that changes was not needed to meet
+the plan's 10 s. Measured on four moves on coldfire (0.6 to 2.9 s)
+and three on pic_programmer (0.1 to 0.3 s), every one with 0 new DRC violations and no more
+unrouted connections than the full route. KiCad's DSN export writes coordinates to about six
+significant digits, so existing copper more than 100 mm from the origin comes back from a round
+trip moved by up to 0.5 µm; that is KiCad's rounding, in every DSN round trip of existing copper.
+`tools/incremental_check.py` is the test (route, move a part, re-route, check with KiCad); the
+`kicad-roundtrip` job runs it on pic_programmer and `incremental-gate.yml` weekly on coldfire.
+
 **Safety net.** `verify_routes` re-checks the result with exact geometry (tracks, vias, holes,
 pads, keepouts, edge). Touching or overlapping copper is always a violation, even when the
 required clearance is zero. Any net it flags is removed and reported as unrouted. It has not fired
@@ -296,6 +341,8 @@ on the demo boards.
 - Neck-down is all-or-nothing within a zone around a pad: the net is narrow throughout the
   zone (`--neckdown-um`), not tapered.
 - No copper pours or planes: power nets are routed as tracks.
+- Incremental routing never moves existing copper: a part moved into another net's track is
+  reported (`existing_violations`), not cleared. Moving neighbours aside is plan item 14.
 - No differential pairs, length matching or curved traces.
 - About 1.7 M A* expansions/s per thread after the inner-loop work; large 4-layer boards
   still take minutes, so they are where multithreading and later the GPU matter most.

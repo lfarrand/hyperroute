@@ -55,7 +55,7 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
         states_[worst] = saved;
         states_[worst].conns.clear();
         states_[worst].junctions.clear();
-        states_[worst].routed = 0;
+        states_[worst].routed = routed_count(worst, {});  // what existing copper still joins
         states_[worst].fate = 2;
     }
 }
@@ -199,9 +199,7 @@ void GridRouter::seed_state(int net, const NetState& base, const std::vector<Con
         st.junctions.push_back(c.nodes.front());
         st.junctions.push_back(c.nodes.back());
     }
-    int in = 0;
-    for (auto p : pads) in += p ? 1 : 0;
-    st.routed = std::max(0, in - 1);
+    st.routed = routed_count(net, pads);
 }
 
 std::vector<int> GridRouter::conflict_counts(int skip) const {

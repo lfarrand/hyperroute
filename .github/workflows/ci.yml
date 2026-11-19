@@ -109,6 +109,16 @@ jobs:
         # identical sessions and work.
         if: always()
         run: python3 tools/determinism.py --router build/hyperroute --project-rules --timeout 600 --json determinism.json bench-out/*.dsn
+      - name: Incremental re-route
+        # Plan item 6: the routed pic_programmer from the step above, with Q1 moved 3 mm, re-routed
+        # with --only-parts Q1 --drop-dangling. Fails on a new DRC violation, more unrouted
+        # connections than the full route, any change to a net without a pad on Q1, or a re-route
+        # over 10 s. coldfire, the board the plan names, runs weekly in incremental-gate.yml.
+        if: always()
+        run: |
+          python3 tools/incremental_check.py --router build/hyperroute --part Q1 --dy 3 --max-seconds 10 \
+            --routed bench-out/pic_programmer.routed.kicad_pcb --out incremental-out --json incremental.json \
+            /usr/share/kicad/demos/pic_programmer/pic_programmer.kicad_pcb
       - name: Plugin and tool tests with KiCad, under coverage
         # Last, and whatever came before, so neither it nor the gate hides the other.
         if: always()
@@ -125,6 +135,7 @@ jobs:
           python3 -m coverage run --source=tools,kicad_plugin tests/python/test_plugin.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tools.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_checks.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_incremental.py || rc=1
           python3 -m coverage report --fail-under=80 || rc=1
           exit $rc
       - name: Keep the results
@@ -135,5 +146,6 @@ jobs:
           path: |
             bench.json
             determinism.json
+            incremental.json
             bench-out/*.drc.json
             bench-out/*.route.json

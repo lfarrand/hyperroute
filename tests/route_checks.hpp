@@ -16,8 +16,9 @@ namespace krtest {
 // touching on a shared layer. A pad's shapes are one conductor (a through-hole pad's layers are
 // joined by its plating), so a track reaching it on any layer reaches all of it. The verifier
 // only checks clearance, so this is the check that a net reported complete is really one piece
-// of copper.
-inline bool copper_connected(const kr::Board& b, const kr::RouteResult& r, int ni) {
+// of copper. With `existing`, the board's existing copper that the session keeps counts too
+// (incremental routing: RouteResult::fixed_wire_removed and its kept parts).
+inline bool copper_connected(const kr::Board& b, const kr::RouteResult& r, int ni, bool existing = false) {
     struct Item {
         int layer;  // -1: every layer
         kr::Shape shape;
@@ -30,6 +31,24 @@ inline bool copper_connected(const kr::Board& b, const kr::RouteResult& r, int n
     for (const auto& w : r.nets[ni].wires)
         for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) items.push_back({w.layer, kr::Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2), -1});
     for (const auto& v : r.nets[ni].vias) items.push_back({-1, kr::Shape::circle(v.pos, b.vias[v.padstack].diameter / 2), -1});
+    if (existing) {
+        auto wire = [&](const kr::FixedWire& w) {
+            if (w.net != ni) return;
+            for (std::size_t k = 0; k == 0 || k + 1 < w.pts.size(); ++k) {
+                if (w.pts.empty()) break;
+                const kr::Vec2 c = w.pts.size() > 1 ? w.pts[k + 1] : w.pts[k];
+                items.push_back({w.layer, kr::Shape::capsule(w.pts[k], c, w.width / 2), -1});
+            }
+        };
+        for (std::size_t i = 0; i < b.fixed_wires.size(); ++i)
+            if (i >= r.fixed_wire_removed.size() || !r.fixed_wire_removed[i]) wire(b.fixed_wires[i]);
+        for (const auto& part : r.fixed_wire_kept_parts) wire(part.second);
+        for (std::size_t i = 0; i < b.fixed_vias.size(); ++i) {
+            const kr::FixedVia& v = b.fixed_vias[i];
+            if (v.net == ni && (i >= r.fixed_via_removed.size() || !r.fixed_via_removed[i]))
+                items.push_back({-1, kr::Shape::circle(v.pos, b.vias[v.padstack].diameter / 2), -1});
+        }
+    }
     std::vector<int> up(items.size());
     for (std::size_t i = 0; i < up.size(); ++i) up[i] = static_cast<int>(i);
     std::function<int(int)> find = [&](int i) { return up[i] == i ? i : up[i] = find(up[i]); };

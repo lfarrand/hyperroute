@@ -227,7 +227,7 @@ bool GridRouter::repair_net(Ctx& cx, int n, int depth, std::vector<int>& locked)
             change_begin(b);
             states_[b].conns.clear();
             states_[b].junctions.clear();
-            states_[b].routed = 0;
+            states_[b].routed = routed_count(b, {});  // what existing copper still joins
         }
     }
     if (!clean_since(m0)) {
