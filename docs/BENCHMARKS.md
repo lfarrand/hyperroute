@@ -303,8 +303,8 @@ choosing the most constrained pins first and allowing dog-legs, 530 with 7 left.
 ## Rule fidelity: the custom-rules corpus
 
 `tools/rule_corpus.py` makes copies of demo boards whose projects add what the DSN can't carry:
-a POWER class (0.8 mm) with a custom `track_width` minimum at that width, and an HV class (two
-two-pad nets) with a custom 1.5 mm clearance to every other class. KiCad's DRC then fails any
+a POWER class (0.8 mm) with a custom `track_width` minimum at that width, and an HV class (up to
+two two-pad nets) with a custom 1.5 mm clearance to every other class. The boards are synthetic. KiCad's DRC then fails any
 copper that breaks either rule, and `kicad_roundtrip.py` also fails a net routed without a track
 at its class width (KiCad's DRC doesn't check class widths). pic_programmer and
 complex_hierarchy variants run in the regression gate.
@@ -313,8 +313,28 @@ complex_hierarchy variants run in the regression gate.
 |---|---|---|
 | pic_programmer-rules | 125/125, 0 new DRC | 15 HV clearance violations |
 | complex_hierarchy-rules | 112/112, 0 new DRC | 80 track width, 4 HV clearance violations |
-| interf_u-rules | 179/200, 0 new DRC | not run |
-| StickHub-rules | 205/226, 0 new DRC (311 s: the generator put HV on two pins of the fine-pitch U1, so the floor seals them in; kept out of CI) | not run |
+| interf_u-rules | 178/200, 0 new DRC (75 s) | not run |
+| StickHub-rules | 197/226, 0 new DRC (193 s; kept out of CI) | not run |
+| StickHub-rules-sealed | 206/226, 0 new DRC (248 s; kept out of CI) | not run |
+
+The last three rows are the `rule-corpus` series of [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md),
+run on 2026-11-19 with the router of `f8c6c7b`.
+
+**Where the HV class lands (plan item 25).** The generator used to take the first two two-pad
+nets by name. On StickHub those are /LED1 and /LED2, on two 0.5 mm pins of the QFN U1, and a
+1.5 mm clearance seals such a pin in. It now measures each two-pad net's *room*, the smallest
+centre-to-centre distance from one of its pads to a pad of any other net, and takes the first
+two by name with at least 1 mm of it (one net if only one has it, the single roomiest if none
+has). pic_programmer-rules, complex_hierarchy-rules and interf_u-rules come out as before, byte
+for byte for the two in the gate, so no baseline moved. On StickHub one net has the room
+(Net-(J1-Pin_1), 1.7 mm). `--sealed` writes the old choice as StickHub-rules-sealed: a
+deliberately hard case, which reproduces the earlier StickHub-rules run exactly (16,362,627
+expansions).
+
+**What that showed.** Moving the class off the fine-pitch pins did not make the board fast or
+complete: 193 s against 248 s, and 197 connections against 206. So the sealed pins were not
+the main cost. This table's earlier figures (interf_u-rules 179, StickHub-rules 205 in
+311 s) were measured with an earlier router and are replaced by this run.
 
 The corpus found two real fidelity bugs, both fixed before the numbers above: KiCad writes a net
 in two classes under a composite class (`POWER,power`), and its rule conditions compare names

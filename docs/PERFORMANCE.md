@@ -5,7 +5,14 @@ has a number to move. Measured 2026-11-18 at commit `8770370` (routing identical
 every routed count, via and expansion count matches record 0008 and the CI gate), on the 2-core
 x86-64 VM with KiCad 10.0.8, all threads, no time limit, pours stripped. The 8 demos are record
 0009 in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md); StickHub-rules and interf_u-rules come
-from `tools/rule_corpus.py`.
+from `tools/rule_corpus.py`. Both are synthetic: demo boards with rules added.
+
+Since plan item 25 (2026-11-19) the generator places the high-voltage class elsewhere on
+StickHub. The StickHub-rules of this page is the board now written by
+`tools/rule_corpus.py --sealed` and called **StickHub-rules-sealed**: re-run for item 25 at
+`f8c6c7b`, it took the same 16,362,627 expansions (248.4 s). interf_u-rules is unchanged
+(72,284,936 expansions again). The new StickHub-rules is in the `rule-corpus` series of the
+history page.
 
 How to get these numbers for any board:
 
