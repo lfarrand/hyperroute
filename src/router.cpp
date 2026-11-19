@@ -298,22 +298,22 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net) {
     ++cx.target_gen;
     ++cx.own_via_gen;
     if (cx.term_gen == 0 || cx.target_gen == 0 || cx.own_via_gen == 0) {
-        std::fill(cx.term.begin(), cx.term.end(), 0);
-        std::fill(cx.target.begin(), cx.target.end(), 0);
-        std::fill(cx.own_via.begin(), cx.own_via.end(), 0);
+        clear_marks(cx, &NodeRec::term);
+        clear_marks(cx, &NodeRec::target);
+        clear_sites(cx, &SiteRec::own);
         cx.term_gen = cx.target_gen = cx.own_via_gen = 1;
     }
     for (const auto& t : p.terms)
-        for (int n : t) cx.term[n] = cx.term_gen;
+        for (int n : t) cx.nodes[n].term = cx.term_gen;
     if (++cx.neck_gen == 0) {
-        std::fill(cx.neck.begin(), cx.neck.end(), 0);
+        clear_marks(cx, &NodeRec::neck);
         cx.neck_gen = 1;
     }
     if (p.has_neck) mark_neck_zone(cx, net);
     std::vector<int> tree;
     auto add = [&](int n) {
-        if (cx.target[n] == cx.target_gen) return;
-        cx.target[n] = cx.target_gen;
+        if (cx.nodes[n].target == cx.target_gen) return;
+        cx.nodes[n].target = cx.target_gen;
         tree.push_back(n);
     };
     for (std::size_t k = 0; k < p.terms.size(); ++k)
