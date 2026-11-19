@@ -804,8 +804,9 @@ completes the item.
 **Do.** Release zips for Windows, Linux and macOS; the IPC plugin packaged for KiCad's Plugin and
 Content Manager with the router inside; `docs/USER_GUIDE.md` rewritten around the incremental
 workflow; F11 (links in the zipped README that point outside the zip); the benchmark table re-run
-alone on the VM against the latest of every other router, including the provisional KiCad Routing
-Tools result; a changelog from the history records.
+alone on the VM against the latest of every other router (record 0013 did this on 2026-11-19, with
+pcb-routing added, and replaced the provisional KiCad Routing Tools result); a changelog from the
+history records.
 
 Housekeeping before the tag: decision 8 (the two remote branches), remove the "Claude VM" deploy key
 when it is no longer needed, bring the clone on Lee's PC up to date.
@@ -822,6 +823,10 @@ installs from the zip on a clean KiCad 10 on Windows.
 - More parameter tuning. The sweep is done and negative.
 - route-rnd, OrthoRoute and the commercial routers in the comparison: they cannot run in this
   environment (see [OTHER_ROUTERS.md](OTHER_ROUTERS.md)).
+- pcb-routing (a grid router with negotiated congestion; 200/200 on interf_u with no new DRC
+  violation) has been tracked in the comparison since record 0013 (2026-11-19). Its per-size
+  clearance fields bear on item 10 and its two-pass search on item 9; neither has been read in
+  its source or measured here.
 - No work in this plan belongs to another repository.
 - Published techniques that might serve items 9 to 15 and 19 are collected in
   [LITERATURE.md](LITERATURE.md) (surveyed 2026-11-19). It changes no item's scope, order or

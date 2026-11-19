@@ -151,7 +151,11 @@ in the same pull request.
   cheaper also shrinks repair.
 - StickHub with the high-voltage rule takes minutes, because the corpus puts the rule on two
   fine-pitch pins. It is kept out of CI.
-- KiCad Routing Tools' last result (1018) was measured on a shared machine and is provisional.
+- A router that writes its result only when it finishes scores nothing if the 1200 s cap stops it:
+  Freerouting, pcb-routing, and KiCad Routing Tools on video (record 0013). Do not read such a zero
+  as a routing failure.
+- `sudo apt-get install` of the KiCad packages fails on a fresh cloud machine until
+  `sudo apt-get update` has run.
 - A test that passes because its KiCad cases were skipped proves nothing about them: the plugin's
   live-flow tests skip wherever `pcbnew` cannot be imported. Since item 2 the `kicad-roundtrip` job
   runs them with `KR_REQUIRE_LIVE=1`, which turns a skip into a failure; elsewhere they still skip.
