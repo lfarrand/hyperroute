@@ -227,7 +227,7 @@ answer or an action from him).
 | 20 | v0.2 release | CI, PC, Lee | release, docs | 19, 21, 26 | open |
 | 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | open |
 | 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | open |
-| 23 | Exact savings: failed-search memo, Prim distance cache | VM | router search, endgame | 22 | open |
+| 23 | Exact savings: failed-search memo, Prim distance cache | VM | router search, endgame, report | 22 | open |
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | open |
 | 26 | Weekly gate on all 8 demos | CI | CI, gate baselines | 21 | open |
@@ -961,9 +961,13 @@ and no machine verifies, and the speed items change output on purpose.
   path filters (decision 14): `planner-gate.yml` also runs on a pull request that touches
   `src/router_escape.cpp`; `incremental-gate.yml` on one that touches `src/existing.cpp`,
   `src/existing.hpp` or `src/router_incremental.cpp`. Neither becomes a required check.
-- G3: a dry run of `release.yml` through `workflow_dispatch`: build the three zips, upload them as
-  workflow artefacts, publish nothing and create no tag. A step unpacks each zip and checks that
-  the binary prints the version in `CMakeLists.txt` and that the README and licence are inside.
+- G3: a dry run of `release.yml` through `workflow_dispatch`: build all six zips (a command-line
+  zip and a plugin zip per platform), upload them as workflow artefacts, and skip the publishing
+  step, so nothing is released and no tag is made. A step unpacks each zip and checks what that
+  kind holds. The command-line zip: the binary, which must print the version in `CMakeLists.txt`,
+  with `README.md`, `LICENSE` and `NOTICE`. The plugin zip: `LICENSE`, `NOTICE`, the plugin's
+  Python files and `kicad_roundtrip.py` under its `hyperroute` folder, and the binary under that
+  folder's `bin`, printing the same version. The plugin zip has no README.
 - G6: remove the 150 ms sleep in `tests/test_router.cpp`: wait on the condition with a deadline, or
   make the cancel poll interval a parameter the test sets.
 - Drift checks in `tests/python/test_briefs.py`, each with a unit test of its parser: the seven
@@ -986,12 +990,13 @@ gains "against now"; this fixes what "now" is.
 
 **Do.**
 - On the VM, alone on the machine: re-measure [PERFORMANCE.md](PERFORMANCE.md) at today's `main`
-  for the 8 demos, StickHub-rules and interf_u-rules. Expansions must equal record 0012's; if they
-  do not, stop and find out why before anything else. Record seconds per phase and the cost per
-  expansion.
+  for the 8 demos, StickHub-rules and interf_u-rules. On the 8 demos, expansions must equal record
+  0012's; if they do not, stop and find out why before anything else. Record 0012 does not hold
+  the two rules boards: their reference is the page's own figures from item 3 (16,362,627 and
+  72,284,936 expansions). Nothing since has been shown to leave those two unchanged, so a
+  difference there is not a stop: record the new figure and find which merge moved it. Record
+  seconds per phase and the cost per expansion.
 - Write the absolute figure beside each relative target in items 9, 11, 12 and 13 of this file.
-- Re-run `--profile-searches 20` on video and coldfire and count how many of the costliest searches
-  are repeats of a failed one with nothing changed between them. That number sizes item 23.
 - On Lee's PC, in a linked session with the clone's folder connected: the thread sweep
   (`tools/bench.py --threads 1,2,4,8,16`) on interf_u, coldfire and video;
   `tools/determinism.py` at 1 thread against all cores; the PC's core count, into decision 2.
@@ -1000,7 +1005,7 @@ gains "against now"; this fixes what "now" is.
 **Tests.** Tests for any tool change; otherwise none.
 
 **Done when.** The page is dated at the new commit; items 9, 11, 12 and 13 carry absolute
-denominators; the repeat count is recorded; the PC sweep is recorded, or recorded as not yet run
+denominators; the PC sweep is recorded, or recorded as not yet run
 with the reason.
 
 ### 23. Exact savings: failed-search memo and Prim distance cache
@@ -1011,13 +1016,18 @@ with the reason.
 without changing which path a search returns.
 
 **Do.**
-- **Measure first** (item 22's repeat count). If repeated failed searches are under 3% of total
-  expansions on both video and coldfire, record that here and build only the Prim cache.
-- **Failed-search memo.** A search that failed is remembered with its net, its source and target
-  sets, its mode and window, and a change stamp of everything it could read. Give the grid a cheap
-  stamp: a counter per coarse cell, raised by every stamp, unstamp and history update that touches
-  it; the search's stamp is taken over the coarse cells its window covers. The same question with
-  the same stamp returns failure without searching.
+- **The change stamp.** Give the grid a cheap stamp: a counter per coarse cell, raised by every
+  stamp, unstamp and history update that touches it. A search's stamp is taken over the coarse
+  cells its window covers. A search's identity is its net, its source and target sets, its mode,
+  its window and that stamp.
+- **Measure first, over every search.** `--profile-searches` lists only the costliest N with
+  their net, phase and size: it has neither the endpoints nor any state, so it cannot tell a
+  repeat from a new question, and a top-N list cannot give a share of the total. Add counters to
+  the report instead: failed searches, and failed searches whose identity was seen before, each
+  with their expansions, per phase. If repeated failures are under 3% of total expansions on both
+  video and coldfire, record that here, keep the counters, and build only the Prim cache.
+- **Failed-search memo.** A failed search is remembered by its identity. The same identity again
+  returns failure without searching.
 - **Budgets.** Budgets are counted in expansions, so a skipped search moves where a budget runs
   out. Charge a memo hit nothing, show per board whether any session changes, and update the gate
   baselines where it does.
@@ -1031,8 +1041,8 @@ shown per board.
 change; on random boards with unlimited budgets, sessions are byte-identical with the memo on and
 off; `copper_connected()` on every router test.
 
-**Done when.** Expansions after negotiation on video and coldfire fall by at least the measured
-repeat share less one point, routed counts are not lower, 0 new DRC, determinism green. Or the
+**Done when.** Total expansions on video and coldfire fall by at least the measured repeat share
+less one point, routed counts are not lower, 0 new DRC, determinism green. Or the
 memo is recorded as not worth building, with the measurement.
 
 ### 24. Differential study against pcb-routing
