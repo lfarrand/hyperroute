@@ -3,6 +3,8 @@
 First written 2026-11-18 against `main` = `ad2ffbd`. **Re-assessed 2026-11-19 against `main` =
 `3e7e529`** (pull requests #1 to #24 merged): six of the first 20 items are done, six items are
 added (21 to 26), and the order of work has changed. With the 14 still open, that is 20 open items.
+**Revised the same evening against `main` = `f8c6c7b`** (#26 merged, so 19 are open): the next ten
+items are named, chosen for speed and completion (section 1, "the next ten").
 
 **Item numbers are kept and are not the order.** Other documents cite items by number
 ([LITERATURE.md](LITERATURE.md), [PERFORMANCE.md](PERFORMANCE.md), the benchmark records), so no
@@ -117,6 +119,52 @@ history and resolved conversations (read, GitHub API); no pull request and no is
 Combined speed target after phase C, default settings, 2-core VM, routed counts not below today's:
 **video 300 s or less, coldfire 100 s or less, interf_u 15 s or less.** Unchanged.
 
+### 2026-11-19, evening: the next ten, for speed and completion
+
+Lee asked for the next ten items, chosen for performance and completeness and drawing on the day's
+research ([LITERATURE.md](LITERATURE.md)). No item is added or renumbered: ten of the 19 open items
+are picked and ordered, and seven of them gain steps from the research. Every such step is a
+hypothesis from a source's own claim; none is measured on this router.
+
+What decides the choice:
+
+1. **The speed target is on the 2-core VM, so it is reached by fewer expansions, not by threads.**
+   Items 23, 9 and 11 cut expansions and can be judged on the VM. Items 12 and 13 are judged at 8
+   threads on Lee's PC, which no session can measure yet (section 6). Item 12 stays in the ten for
+   its experiment, which is measured in expansions; item 13 is the eleventh (decision 16).
+2. **Most of what is unrouted is on video, and nothing looks at it before item 15.** Record 0013:
+   177 of 2875 are unrouted: video 111, multichannel 40 (parts outside the outline), coldfire 18,
+   interf_u 6, StickHub 2. Item 24 studies interf_u and coldfire only, because pcb-routing does
+   not finish video. Item 24 gains a video part.
+3. **High clearance stays in**: it is the worst measured case and what Lee's boards are
+   (items 25 and 10).
+4. **Two things read in the code on 2026-11-19 that the research depends on:**
+   - `astar_weight` is 1.0 by default (`include/kr/router.hpp`), so the default search runs with a
+     heuristic that does not overestimate. A lower-bound heuristic (item 9) and the deterministic
+     mode of parallel search inside one connection (item 13) both need that.
+   - A connection that cannot be routed runs a corridor search, a window search and a
+     fallback-window search before it gives up (`route_net_from` in `src/router_search.cpp`). The
+     later ones repeat the earlier ones' work. Item 23 counts that and item 9 can cut it.
+
+The ten, in order of work. "Adds" names what the research gives the item; the steps are in each
+item's **Do**.
+
+| order | item | for | adds |
+|---|---|---|---|
+| 1 | 22 Re-baseline the profile | measure | nothing; the VM half is enough to start item 23 |
+| 2 | 26 Weekly gate on all 8 demos | guard | nothing; it must exist before items 9 to 14 move the big boards |
+| 3 | 24 Differential study | completion | video's misses grouped by cause; fastroute as a second reference |
+| 4 | 25 Corpus tooling, synthetic stand-in | boards for item 10 | nothing |
+| 5 | 23 Exact savings | speed, same output | the search chain counted; a failure that never met its window's edge |
+| 6 | 9 Obstacle-aware heuristic | speed | the backward pass as an exact failure test; a landmark table as the comparison |
+| 7 | 10 Constant-time clearance | speed on high-voltage boards | the cost of stamping measured; lazy shared pages; one paper to read first |
+| 8 | 11 Congestion-aware global routing | speed, video's convergence | no field solve; coarse work counted in the gated total |
+| 9 | 12 Snapshot batches | speed with cores | schedules from SPRoute 2.0; two convergence candidates |
+| 10 | 14 Region rip-up and re-negotiation | completion | cheaper mechanisms tried first; no longer waits for item 13 |
+
+Not in the ten: item 7 (the plugin; it shares no file with these and can run in a session of its
+own, decision 17), then 13, 16, 15, 17, 5, 18, 19, 20 in that order.
+
 ### 2026-11-18: the first reassessment (kept: the items cite its findings)
 
 Since pull request #3 the work had mostly bought completion and paid for it in time. (#3's video
@@ -190,10 +238,15 @@ kept for the record.
 | 13 | A weekly run of all 8 demos in CI (item 26)? | Yes, weekly and by hand, not required on pull requests. Perhaps 30 to 60 runner minutes a week on a private repository: a guess, to be measured in the item. | G4. | Lee prefers the minutes: the run is by hand only, before a release. |
 | 14 | Should the planner and incremental gates also run on pull requests that touch their source files (item 21)? | Yes, by path filter, not as required checks. | G2: "run it by hand before merging" was not done for #17 or #18. | Lee prefers the minutes: the rule stays a rule. |
 | 15 | The synthetic high-voltage stand-in (item 25): what widths and clearances? | Proposals in the item, taken from the rules corpus already here (a 1.5 mm clearance rule and a wide POWER class), plus one wider and one higher step. | Lee's real figures are not in the repository. | Lee gives the classes of a real board: the stand-in uses those. |
+| 16 | Speed that the VM can measure (items 9 and 11) before thread scaling (item 13)? | Yes: item 13 is the eleventh, after the ten. | The target is set on the 2-core VM, and the 8-thread figures of items 12 and 13 cannot be measured until a session can run the Windows build on the PC. | Lee gives the PC's core count and a way to run the build there: item 13 moves ahead of item 14, and item 12's build-out is judged on the PC. |
+| 17 | Is the plugin (item 7) outside the next ten? | Yes. It is not counted in the ten and can run beside them in a session of its own. | Lee asked for performance and completeness; the plugin is neither, though it is how the re-route in seconds reaches him. | Lee wants it first: it goes to the head of the order. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
 corpus fix move to the new item 25. None overturns a decision recorded as settled in `AGENTS.md`.
+The evening revision of 2026-11-19 differs from #25 in three ways: item 7 is no longer in the
+first line of the order (17), item 13 follows item 14 (16), and item 14 no longer depends on
+item 13.
 
 ## 4. The items
 
@@ -218,7 +271,7 @@ answer or an action from him).
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22 | open |
 | 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair | 12, 23 | open |
-| 14 | Region rip-up and re-negotiation | VM | router repair | 13, 24 | open |
+| 14 | Region rip-up and re-negotiation | VM | router repair | 23, 24 | open |
 | 15 | Escape planner by default; video to full completion | VM | router escape | 11, 14, 24 | open |
 | 16 | Post-route optimisation | VM | router clean-up | 13, 24 | open |
 | 17 | Pours and power nets | VM | router, harness | 25 | open |
@@ -237,16 +290,21 @@ answer or an action from him).
 Numbers are names, not the order. Work in this order; items on one line share no files and can run
 side by side in separate sessions. A pull request that completes an item removes it from this list.
 
-1. Start at once: **24**, **25**, **26**, and **7** (which stays `in progress` until its
-   check on the PC). **22** is `in progress` for its PC half only, which needs Lee at the PC and
-   no session can do: its VM half is done (2026-11-19), and that is all the items that depend on
-   it need.
-2. Then **23**.
+1. Start at once: **26**, **24**, **25**. **22** is `in progress` for its PC half only, which needs
+   Lee at the PC and no session can do; its VM half is done (2026-11-19).
+2. Then **23** (it needs only the VM half of the re-baseline, which is done).
 3. Then **9** and **10** (search and grid: different files).
-4. Then **11**, and beside it **12**, then **13**.
-5. Then **14**, **16**, then **15**.
-6. Then **17**, and **5** when Lee's boards arrive (it may reorder what is left).
-7. Last: **18**, **19**, **20**.
+4. Then **11**, and beside it **12**.
+5. Then **14**.
+
+Those are the next ten (section 1, "the next ten"). After them:
+
+6. **13**, then **16**, then **15**.
+7. **17**, and **5** when Lee's boards arrive (it may reorder what is left).
+8. Last: **18**, **19**, **20**.
+
+Beside any of it, in a session of its own: **7**, which stays `in progress` until its check on the
+PC.
 
 Done before this plan: pull requests #1 to #10 (see [ROADMAP.md](ROADMAP.md) and
 [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md)), and on 2026-11-18 the handover itself: `AGENTS.md`,
@@ -668,6 +726,20 @@ walls, so a search that must go round a dense part floods its window.
 - Keep corridors, then measure whether they are still needed.
 - The repair budget is a fraction of negotiation's expansions: fix it to absolute values or
   re-derive the fraction, and say which.
+- Added 2026-11-19 (evening), from [LITERATURE.md](LITERATURE.md); each is a hypothesis:
+  - **The backward pass as an exact failure test.** Build the coarse grid so that a coarse cell
+    is passable when any fine cell in it is. Where the backward pass cannot reach the source, the
+    fine search cannot either: return failure without it. 12 of the 20 costliest searches on
+    video and coldfire fail. A test compares outcomes with the test on and off.
+  - **Run the pass at the costs of the moment**, as pcb-routing's first pass does, and say
+    whether that or static costs gives fewer expansions. Its notes say the pass still covers
+    about a quarter of the board per connection: hence the threshold and the cache above.
+  - **Measure a landmark table beside it** (distances from a few landmarks on the static grid,
+    one lookup per landmark). Keep whichever takes fewer expansions in total; record both.
+  - **Count the pass's work in the gated total.** The gate measures expansions; a pass the gate
+    cannot see would look free. The report already carries coarse expansions.
+  - `astar_weight` is 1.0 by default. With a weight above 1, keep the octile heuristic or say in
+    the user guide what the new one does to the result.
 
 **Output.** Changes. Baselines updated.
 
@@ -702,6 +774,16 @@ behind StickHub-rules taking 311 s. Confirm with item 3's profile before buildin
   is pcb-routing's limit (section 5), and a single high-voltage net would make every pair keep its
   distance.
 - The corpus fix this item listed moved to item 25 on 2026-11-19.
+- Added 2026-11-19 (evening), from [LITERATURE.md](LITERATURE.md); each is a hypothesis:
+  - **Read the 2025 frontier-checking paper first** (IEEE 11115112). It is the only PCB source
+    for this item and nobody has read it. If it cannot be fetched, say so and ask Lee for the PDF.
+  - **Measure stamping, not only lookups.** With a count map per class, a move is one read and
+    the cost moves to stamping and unstamping: a disk of cells round every cell of a path, once
+    per class. Repair is 70% of StickHub-rules's time and repair rips up and re-lays. Record
+    stamp and unstamp time per phase before and after.
+  - **Build the static field lazily, in pages**, shared by classes whose rules are the same, if
+    building it whole costs more than a small re-route (item 6 re-routes in under a second).
+    A page must depend on the board alone, so that it is the same whichever search asks first.
 
 **Output.** Identical if the disk and the field agree cell for cell; a test asserts that on random
 boards and classes. If exact agreement costs too much, accept a baseline change and show it.
@@ -734,6 +816,10 @@ endgame does the rest. Corridors are chosen without regard to congestion.
 - Every few detailed passes, re-plan the nets still in conflict with real occupancy as demand.
 - Layer assignment from the coarse route biases; it does not forbid.
 - Small boards skip the stage.
+- Added 2026-11-19 (evening): no floating-point field solve chooses corridors. A resistor or
+  harmonic field gives no lower bound and puts byte-identical output at risk (LITERATURE.md,
+  "Physical analogies"); negotiated routing on the coarse graph is the form to build. Count the
+  coarse stage's work in the gated total, as in item 9.
 
 **Output.** Changes. Keep it behind `--global-route` until the numbers hold on all boards.
 
@@ -773,6 +859,20 @@ conflict, and negotiation exists to resolve that.
   Record every schedule tried.
 - No-sharing phases keep disjoint windows.
 - Check `max_scratch_mb` at 16 or more threads on video's grid.
+- Added 2026-11-19 (evening), from [LITERATURE.md](LITERATURE.md); each is a hypothesis:
+  - **Schedules to try first** (SPRoute 2.0): results buffered and applied when the whole batch
+    has finished; nets that share a congested region put in different batches; the batch size
+    falling with the pass number by a fixed rule; small nets kept out of the first pass. The
+    batch size must never depend on the thread count.
+  - **The bus-like board is the hard case**: it is where pcb-routing's two attempts failed.
+  - **Two convergence candidates, run sequentially and recorded apart from batching**, since
+    the harness already records conflicts per pass: a two-phase schedule (present cost growing
+    fast at first, then slowly while history grows faster, once conflicts stop falling), and on
+    a stall spreading history cost over the width a track claims round each conflict. A
+    schedule is not one of the single static knobs `AGENTS.md` rules out; if neither helps, add
+    them to that list.
+  - The experiment is judged in expansions on the VM. The 8-thread figure of **Done when** needs
+    the PC: if it cannot be measured, build on a go and record the figure as not yet measured.
 
 **Output.** Changes.
 
@@ -810,6 +910,11 @@ green.
 - **Budget:** charge expansions in commit order, so the outcome matches a sequential run with the
   same batching.
 - **Clean-up:** the same batching over nets with vias.
+- Added 2026-11-19 (evening), a hypothesis: 18 of the 20 costliest searches are whole-board
+  searches that batching cannot help. Parallel search inside one connection (the MultiQueue
+  router in [LITERATURE.md](LITERATURE.md)) is deterministic only with a heuristic that does
+  not overestimate and a stop rule that waits until no queued node can beat the best path.
+  Measure it on those searches before building the batching for them.
 
 **Output.** May change. Deterministic for any thread count.
 
@@ -855,6 +960,17 @@ cleanly, so a legal solution exists.
   and is conflict-free; otherwise restore through the undo log.
 - Grow the region and retry a bounded number of times, budgeted in expansions.
 - Record what `--explain-unrouted` says about each remaining miss.
+- Added 2026-11-19 (evening). This item no longer waits for item 13: whichever lands second
+  adapts to the first. Start from item 24's causes. Try the cheaper mechanisms first, each
+  with a fixed order and a budget in expansions, each a hypothesis:
+  - take out the net standing in the most contested ground, and so on, then try each once with
+    the rest fixed (pcb-routing's rule on a stall);
+  - replan a subset of the conflicting nets chosen by a fixed rule, and repeat (the
+    large-neighbourhood search of LITERATURE.md's second round);
+  - re-negotiate the region in several fixed net orders and keep the best by a fixed ranking:
+    complete first, then fewest missing, then least length plus vias. The attempts share
+    nothing, so they may run on separate threads with the same result;
+  - a solver over candidate paths only if all three fall short, bounded in nets and effort.
 
 **Tests.** A synthetic board that needs two nets moved at once; restore leaves the board
 byte-identical when the attempt fails.
@@ -1175,6 +1291,15 @@ without changing which path a search returns.
   baselines where it does.
 - **Prim cache.** Cache pad-to-pad distances in `route_net_from` (item 8 measured `hypot` at about
   3% on video).
+- Added 2026-11-19 (evening):
+  - Count the chain apart: failures in the corridor search, the window search and the
+    fallback-window search, with their expansions, per phase. A failing connection runs all
+    three (read in `route_net_from`).
+  - **A failure that never met the window's edge.** Hypothesis, ours and from no source: if a
+    window search empties its open list, was not stopped by a budget, and expanded no node on
+    the window's boundary, a larger window reaches the same nodes and fails too, so the
+    fallback search can be skipped. Prove it with the on-and-off test below before relying on
+    it; count how often it applies first.
 
 **Output.** The Prim cache: identical. The memo: identical where no budget is reached; otherwise
 shown per board.
@@ -1205,14 +1330,20 @@ missing, and nobody has looked at its routes.
   Group the causes.
 - For vias on coldfire (276 against 146): where ours come from, by net and by cause (escapes, layer
   changes mid-route, plane fan-out).
+- Added 2026-11-19 (evening): **video.** It holds 111 of the 177 unrouted connections and
+  pcb-routing does not finish it. Run `--explain-unrouted` on video at default settings and
+  group the misses by cause, as item 15 plans to; amend item 15 with the groups. Use fastroute's
+  routed video as a second reference for connections it makes and we miss. It leaves new DRC
+  violations on four boards, so a path of its counts only if it is legal by our model.
 - Write the result into [BENCHMARKS.md](BENCHMARKS.md) and amend the **Do** lists of items 14, 15
   and 16 where the study contradicts or sharpens them. No router change in this item.
 
 **Tests.** `tools/compare_routes.py` on synthetic board pairs; coverage as `AGENTS.md` asks.
 
 **Done when.** Each of interf_u's six missing connections, and each coldfire connection it routes
-and we do not, has a cause and an item; the via difference is broken down by cause; items 14 to 16
-say what changed, or that nothing did.
+and we do not, has a cause and an item; video's misses are grouped by cause with a count per
+group; the via difference is broken down by cause; items 14 to 16 say what changed, or that
+nothing did.
 
 ### 25. Corpus tooling and a synthetic high-voltage stand-in
 
@@ -1304,6 +1435,15 @@ item 20 name it as a release gate.
 - The clone on Lee's PC, looked at once Lee connected its folder (16:50): on `main` at `3e7e529`,
   level with the remote, nothing modified, no stash, no extra worktree, no lock file under `.git`,
   and every remote branch fetched. It needed nothing. The status notes of 2026-11-18 had it at #7.
+
+**Checked on 2026-11-19, evening, for the next ten (2 cores, no KiCad):**
+- `main` at `f8c6c7b` builds (Release, GCC); 164 of 164 `ctest` cases pass (run).
+- No pull request is open (read, GitHub API).
+- `astar_weight`'s default and the corridor, window, fallback chain were read in the files named.
+- The unrouted counts per board are record 0013's and 0012's, read from
+  [BENCHMARKS.md](BENCHMARKS.md), not re-run.
+- Not checked: no benchmark, gate or profile was run; none of the added steps was tried; the
+  frontier-checking paper and the two conflict-based-search papers are still unread.
 
 **Remote branches on 2026-11-19** (decision 8). "Differs" compares the branch tip with the squash
 commit of its pull request; a squash-merged branch always shows as unmerged to git.
