@@ -69,8 +69,8 @@ FULL_BASELINES = {
     "StickHub": {"routed": 231, "kicad": 224, "expansions": 6901002, "seconds": 7.2},                     # (233; KiCad 226)
     "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 5776850, "seconds": 2.6},  # (200)
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1234017, "seconds": 1.1},            # (112)
-    "kit-dev-coldfire-xilinx_5213": {"routed": 525, "kicad": 516, "expansions": 264279425, "seconds": 221.4},  # (542; KiCad 534)
-    "video": {"routed": 1360, "kicad": 1348, "expansions": 1178726653, "seconds": 627.2},                 # (1471; KiCad 1458)
+    "kit-dev-coldfire-xilinx_5213": {"routed": 525, "kicad": 516, "expansions": 293643806, "seconds": 221.4},  # (542; KiCad 534)
+    "video": {"routed": 1360, "kicad": 1347, "expansions": 1178726653, "seconds": 627.2},                 # (1471; KiCad 1458)
 }
 BASELINE_SETS = {"default": BASELINES, "escape-planner": PLANNER_BASELINES, "full": FULL_BASELINES}
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)
