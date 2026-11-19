@@ -2,8 +2,8 @@
 
 The profile of the router, first measured for plan item 3 and measured again for plan item 22 so
 that the speed items after it have today's numbers to move. Measured 2026-11-19 at commit
-`f8c6c7b` (the next commit, `d7fbd49`, changed only `docs/PLAN.md`) on the 2-core x86-64 VM
-(Intel Xeon at 2.10 GHz) with KiCad 10.0.8, all threads, no time limit, pours stripped. The router is a Release build (GCC, `-O3`) of sources identical to
+`f8c6c7b` (the two commits since, `d7fbd49` and `1be83dc`, changed no file under `src/` or
+`include/`, so the router is the same) on the 2-core x86-64 VM (Intel Xeon at 2.10 GHz) with KiCad 10.0.8, all threads, no time limit, pours stripped. The router is a Release build (GCC, `-O3`) of sources identical to
 that commit's. The 8 demos are the boards of record 0012 in
 [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md); StickHub-rules and interf_u-rules come from
 `tools/rule_corpus.py`. The ten boards were routed one after another in one job, under a machine
