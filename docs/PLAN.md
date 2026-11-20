@@ -1295,6 +1295,16 @@ on a commit of `main` at or after `bc2da3e`.
 - No benchmark record: the routing of every board in the benchmark is unchanged (their bucket
   tables are far under the bound), and the gate, determinism and the golden hashes confirm it on
   the boards they cover.
+- **Follow-up (2026-11-20): a second far-copper defect.** The `fuzz` job on pull request #32
+  stopped on undefined behaviour: an existing track ending 2e14 um off the board made the router's
+  cell index (`to_cy` in `src/router_internal.hpp`) cast 1.7e12 to `int`. The same cast before a
+  clamp was in `SpatialIndex::cx`/`cy` and the pull-tight index (the "not reached" case noted
+  above). All five now go through `detail::floor_to_cell` (`src/obstacles.hpp`): floor, saturated
+  at plus or minus 2^30, NaN to the low end. Every in-range value is unchanged, so no route moves.
+  The input is `fuzz/regressions/far-wire-cell-index.dsn`, with a unit test of the function and a
+  router test of the board. Why `main` passed and #32 did not with the same seed: the harness gives
+  each input `time_limit_s = 1`, so how far a run gets, and so its coverage and the mutations that
+  follow, depends on the runner's speed. The job is deterministic in its inputs, not in its path.
 
 ### 22. Re-baseline the profile; thread sweep on the PC
 

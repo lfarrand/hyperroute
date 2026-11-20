@@ -65,8 +65,8 @@ private:
         for (int y = y0; y <= y1; ++y)
             for (int x = x0; x <= x1; ++x) f(cells_[static_cast<std::size_t>(y) * nx_ + x]);
     }
-    int cx(double x) const { return std::clamp(static_cast<int>(std::floor((x - area_.x0) / bucket_)), 0, nx_ - 1); }
-    int cy(double y) const { return std::clamp(static_cast<int>(std::floor((y - area_.y0) / bucket_)), 0, ny_ - 1); }
+    int cx(double x) const { return std::clamp(floor_to_cell((x - area_.x0) / bucket_), 0, nx_ - 1); }
+    int cy(double y) const { return std::clamp(floor_to_cell((y - area_.y0) / bucket_), 0, ny_ - 1); }
     Box area_;
     double bucket_;
     int nx_ = 1, ny_ = 1;
