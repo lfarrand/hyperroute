@@ -123,6 +123,15 @@ def board_name(row):
     return corpus.board_label(row.get("board", ""), row.get("synthetic"))
 
 
+def inside(path, folder):
+    """True if path is folder or under it (links and relative parts resolved)."""
+    path, folder = os.path.realpath(path), os.path.realpath(folder)
+    try:
+        return os.path.commonpath([path, folder]) == folder
+    except ValueError:  # different drives on Windows
+        return False
+
+
 def corpus_boards(folder, keep_pours=False):
     """(manifest, [(board path, manifest entry)]) for --boards: the folder's manifest, or the
     folder as read when it has none. keep_pours is the command's --keep-pours: it keeps every
@@ -221,6 +230,9 @@ def main():
     boards = list(args.boards) + (demo_boards() if args.demos else [])
     manifest, entries = None, {}
     if args.corpus:
+        if inside(args.out, args.corpus):
+            ap.error("--out %s is inside the corpus %s: its board copies would be read as corpus boards "
+                     "on the next run; give an --out outside it" % (args.out, args.corpus))
         try:
             manifest, found = corpus_boards(args.corpus, args.keep_pours)
         except (OSError, ValueError) as e:

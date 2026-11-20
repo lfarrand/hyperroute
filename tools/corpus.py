@@ -69,9 +69,11 @@ def board_facts(text):
     for zone in _children(root, "zone"):
         if _children(zone, "keepout"):
             continue
-        name = next((c[1] for c in _children(zone, "net_name") if len(c) > 1), "")
-        if not name:  # KiCad 10 may write the name in (net "NAME")
-            name = next((c[1] for c in _children(zone, "net") if len(c) > 1 and not c[1].lstrip("-").isdigit()), "")
+        legacy = _children(zone, "net_name")
+        if legacy:  # KiCad 9 and before: (net 3) (net_name "GND"); "" is no net
+            name = next((str(c[1]) for c in legacy if len(c) > 1), "")
+        else:  # KiCad 10: (net "NAME"), which may be all digits ("123"): the parser drops quotes
+            name = next((str(c[1]) for c in _children(zone, "net") if len(c) > 1), "")
         if name:
             zones += 1
             if name not in nets:

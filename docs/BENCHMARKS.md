@@ -62,6 +62,8 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
   (what was set before is kept). Each run reads the boards' facts afresh and takes only the
   settings (synthetic, source, kept pours, notes) from the manifest, so a project or rule file
   edited since the manifest was written is recorded as it was routed.
+  `--out` must be outside the corpus folder (the run refuses it otherwise): the board copies it
+  writes would be read as corpus boards on the next run.
 - **The series.** `record --series NAME` files the run in `bench/history/NAME/`, numbered on its
   own, and [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md) shows each series in its own section
   with the manifest of each run. The demo tables never include a corpus, and `record` refuses

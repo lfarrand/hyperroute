@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
@@ -456,6 +457,17 @@ class Table(unittest.TestCase):
                 self.assertEqual([b["keep_pours"] for b in corpus.load(folder)["boards"]], [False, True])  # disk untouched
                 with open(js) as f:
                     self.assertEqual([b["keep_pours"] for b in bh.corpus_of(json.load(f))["boards"]], [True, True])
+                # Review of #30: an --out inside the corpus would be read as corpus boards next time
+                del calls[:]
+                for out in (os.path.join(folder, "bench-out"), folder, os.path.join(folder, "sub", "..")):
+                    with self.assertRaises(SystemExit):
+                        run(["--router", "build/hyperroute", "--out", out, "--boards", folder])
+                    self.assertIn("is inside the corpus", errs.getvalue())
+                self.assertEqual(calls, [])  # refused before anything is routed
+                self.assertFalse(bench.inside(d, folder))
+                self.assertTrue(bench.inside(os.path.join(folder, "x", "y"), folder + os.sep))
+                with mock.patch("os.path.commonpath", side_effect=ValueError("different drives")):
+                    self.assertFalse(bench.inside("D:\\out", "C:\\boards"))
                 # a board given by path beside the folder carries no manifest entry
                 other = write_board(os.path.join(d, "elsewhere"), "other")
                 code, _ = run(["--router", "build/hyperroute", "--out", d, "--json", js, "--boards", folder, other])
@@ -1111,6 +1123,11 @@ class Corpus(unittest.TestCase):
     def test_board_facts(self):
         self.assertEqual(corpus.board_facts(PCB_TEXT), (3, 3, ["+5V", "GND"]))
         self.assertEqual(corpus.board_facts("(kicad_pcb (version 1))"), (0, 0, []))
+        # Review of #30: a KiCad 10 pour on a net named with digits only is a pour; a legacy zone
+        # with no net (net 0, net_name "") and a KiCad 10 zone with an empty name are not.
+        text = ('(kicad_pcb (zone (net "123") (layer "F.Cu")) (zone (net "") (layer "F.Cu"))\n'
+                '  (zone (net 0) (net_name "") (layer "B.Cu")) (zone (net 7) (net_name "-5V") (layer "B.Cu")))')
+        self.assertEqual(corpus.board_facts(text), (0, 2, ["-5V", "123"]))
         for bad in ("", "(module x)", "words"):
             with self.assertRaises(ValueError):
                 corpus.board_facts(bad)
