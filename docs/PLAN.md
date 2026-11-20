@@ -1135,6 +1135,43 @@ expansions at 15.1 µs each, against StickHub's 1.1 µs; repair is 174 s of it),
 today's interf_u. Item 8 did not move StickHub-rules (250.4 s before it), and stamping is 1.8 s of
 its run: the time is in the exact checks, as the hypothesis above says.
 
+**Added 2026-11-20 (evening), at Lee's request: vectorisation, and a profile by function.** Lee
+asked whether compiler auto-vectorisation could help. Read and measured on `13a9977` in the cloud
+VM; the figures are in [PERFORMANCE.md](PERFORMANCE.md) ("Work outside A*") and
+[bench/profiles/2026-11-20_stickhub-rules-sealed-gprof](../bench/profiles/2026-11-20_stickhub-rules-sealed-gprof/README.md).
+Each point below is a hypothesis until this item measures it.
+- **Where the time is.** One instrumented run of StickHub-rules-sealed (synthetic): 81% of the
+  sampled self time in the exact geometry under `exact_ok`, 13% in the grid's disk loops. The
+  instrumentation overstates the first by an unknown amount. Confirm with a sampling profiler on
+  the ordinary build before choosing between the points below.
+- **The disk loops as row runs** (the idea Lee liked; the answer that proposed it said the disk
+  loops were where this board's time goes, which the profile does not bear out). Store each disk
+  as runs (`dy`, first `dx`, length); take a path without bounds checks when the cell is at
+  least the disk's reach from the grid's edge; each run is then a maximum over adjacent `uint16`
+  counts or a comparison over adjacent `int32` owners, which the compiler vectorises and which
+  is exact, being integers. **Its ceiling on this board is about 1.15x** (13% of the time), and
+  the count map per class above removes the occupancy loop altogether. Worth doing only if the
+  maps are not built, or for the loops they leave (`static_ok`, `wire_ok` if the field is put
+  off). Test: runs against offsets, cell for cell, on random disks; identical sessions.
+- **The exact checks are the larger target**, and the static field above is what removes them:
+  record `exact_edge_checks` before and after, and how many shapes each remaining check walks.
+  For the checks that remain, in rising order of cost: reject a shape by its bounding box before
+  walking its edges (`dist_segment_shape` is called 4.7 times a check and a polygon costs 13.5
+  segment distances); a cache by class and edge, as `edge_blocker` keeps for the default class;
+  polygon edges stored as arrays so that the minimum over edges vectorises. The last is
+  floating point: it is exact only if each edge's distance is computed by the same operations
+  in the same order (a minimum may be taken in any order), with no fused multiply-add. The
+  golden hashes on all three platforms decide.
+- **Build flags.** Add an option that names an instruction set (`-march=x86-64-v3`,
+  `/arch:AVX2`), off by default so that release binaries and CI stay portable. Not
+  `-march=native`. Never `-ffast-math` or `/fp:fast`: they let the compiler reorder floating
+  point and the sessions would differ between machines. With AVX2 on GCC and Linux `ctest`
+  passed 167 of 167, golden hashes included; MSVC and Clang were not tried, and the build sets
+  no contraction flag for MSVC, so the golden test on Windows is the check there.
+- **Measure before keeping any of it:** on Lee's PC, when it is idle, the AVX2 build against
+  the ordinary one on interf_u and StickHub-rules-sealed, three runs each, interleaved, median
+  and range, expansions and sessions equal. Under about 5% it is not worth an option.
+
 **Done when.** StickHub-rules under 30 s and interf_u-rules no more than 25% slower than interf_u,
 both with 0 new DRC; StickHub-rules joins the gate; item 25's stand-in boards are recorded before
 and after. (The 30 s was set against the layout now called StickHub-rules-sealed. Working

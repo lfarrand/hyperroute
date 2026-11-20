@@ -202,6 +202,24 @@ classes (the 0.8 mm POWER class) are checked exactly near every obstacle; repair
 StickHub-rules' time. Which nets repair spends it on is not yet measured. Faster exact checks (a cache by net class, as
 `edge_blocker` already does for default-class nets) would serve every board with net classes.
 
+**By function, 2026-11-20 (one instrumented run, `13a9977`).** StickHub-rules-sealed
+(synthetic) under gprof,
+[bench/profiles/2026-11-20_stickhub-rules-sealed-gprof](../bench/profiles/2026-11-20_stickhub-rules-sealed-gprof/README.md):
+81% of the sampled self time is the exact geometry under `exact_ok` (62.3 M calls, 293.9 M
+segment-to-shape distances, 3,972 M segment-to-segment distances), 13% is the grid's disk loops
+(`occupancy`, `static_ok`, `wire_ok`) and 4% the A* loop. The instrumented build keeps small
+functions out of line, which overstates the geometry's share by an unknown amount; the call
+counts are exact. So the exact checks are now timed apart, roughly, and they are most of the
+cost; a sampling profile of the ordinary build has not been made.
+
+**Compiler vectorisation, 2026-11-20 (read from GCC 13.3's report, `-O3`, `13a9977`).** The
+Release build already runs the vectoriser, for SSE2 only, since no instruction set is named. In
+`src/router_search.cpp` it vectorises 1 loop of ours and reports 80 it could not; in
+`src/router_grid.cpp` 2 and 59. The disk loops are refused for control flow in the loop (a
+bounds check and an early return per cell). With `-march=x86-64-v3` (AVX2) `ctest` passes 167 of
+167, the golden session hashes included: the output did not move on this compiler and machine.
+No speed was measured: plan item 10 holds the measurement to make.
+
 ## The most expensive searches
 
 `--profile-searches 10` on the two big boards, run again for item 22: the same twenty searches
