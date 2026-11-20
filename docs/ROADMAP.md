@@ -118,6 +118,13 @@ plan is right: speed and incremental routing now come before the remaining compl
   default settings and holds it to `FULL_BASELINES`: weekly, by hand, and on a pull request that
   edits the baselines. 13 to 17 minutes on a GitHub runner. Until now nothing gated default
   coldfire, video or multichannel. A release needs a green run at the commit being tagged.
+- **Item 7, a plugin on KiCad's IPC API (2026-11-19, in progress).** `kicad_plugin/hyperroute_ipc`,
+  beside the SWIG plugin: Route unrouted, Route selected nets, Re-route selected parts, Explain
+  unrouted. The result is one commit (one undo), read from the session without `pcbnew`
+  (`tools/session_copper.py`); the DSN export still goes through `pcbnew`, in a helper process,
+  because KiCad 10's API cannot export. Run against a real KiCad 10.0.8 PCB editor with no
+  screen, in CI (`tools/ipc_headless_check.py`). Not yet used in KiCad's window by a person, nor
+  on Windows: that check on the PC is what keeps the item open.
 
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and

@@ -1,7 +1,7 @@
 name: release
 # Push a tag like v0.2.0 to build every platform and publish a GitHub release with:
 #   hyperroute-<tag>-<os>.zip               the command-line router
-#   hyperroute-kicad-plugin-<tag>-<os>.zip  the KiCad action plugin with the router inside
+#   hyperroute-kicad-plugin-<tag>-<os>.zip  both KiCad plugins (SWIG and IPC) with the router inside
 #
 # A dry run builds and checks the same six zips and publishes nothing: start it by hand
 # (Actions > release > Run workflow), and a pull request that edits this file or the tools it
@@ -63,7 +63,7 @@ jobs:
           TAG="${{ steps.tag.outputs.tag }}"
           BIN=build/${{ matrix.exe }}
           [ -f "$BIN" ] || BIN=build/Release/${{ matrix.exe }}
-          mkdir -p dist/cli dist/plugin/hyperroute/bin
+          mkdir -p dist/cli dist/plugin/hyperroute/bin dist/plugin/hyperroute_ipc/bin
           # Both archives carry the licence text and the project notice (copyright and the
           # "or any later version" grant), which cover the router executable inside them.
           cp "$BIN" README.md LICENSE NOTICE dist/cli/
@@ -71,6 +71,12 @@ jobs:
           cp kicad_plugin/hyperroute/*.py dist/plugin/hyperroute/
           cp tools/kicad_roundtrip.py dist/plugin/hyperroute/
           cp "$BIN" dist/plugin/hyperroute/bin/
+          # The IPC plugin (KiCad 9 and later) goes to another KiCad folder than the SWIG one,
+          # so it carries its own copy of the router and of the shared tools.
+          cp kicad_plugin/hyperroute_ipc/*.py kicad_plugin/hyperroute_ipc/*.png kicad_plugin/hyperroute_ipc/plugin.json \
+            kicad_plugin/hyperroute_ipc/requirements.txt dist/plugin/hyperroute_ipc/
+          cp tools/kicad_roundtrip.py tools/session_copper.py dist/plugin/hyperroute_ipc/
+          cp "$BIN" dist/plugin/hyperroute_ipc/bin/
           cd dist
           python -c "import shutil; shutil.make_archive('hyperroute-$TAG-${{ matrix.name }}', 'zip', 'cli'); shutil.make_archive('hyperroute-kicad-plugin-$TAG-${{ matrix.name }}', 'zip', 'plugin')"
       - name: Check both zips, and run the binary inside each

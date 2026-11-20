@@ -85,6 +85,126 @@ class Progress(unittest.TestCase):
         self.assertIsNone(rt.parse_progress('{"progress": broken'))
 
 
+class FakeWxForAction:
+    """Stands in for wx in the SWIG plugin's dialog: records the boxes, answers the question."""
+    ICON_ERROR, ICON_INFORMATION, ICON_QUESTION, YES_NO, YES, NO = 1, 2, 4, 8, 16, 32
+    PD_APP_MODAL, PD_CAN_ABORT, PD_ELAPSED_TIME = 1, 2, 4
+
+    def __init__(self, answer=None, keep_going=True):
+        self.boxes, self.pulses, self.destroyed = [], [], 0
+        self.answer = self.YES if answer is None else answer
+        wx = self
+
+        class ProgressDialog:
+            def __init__(self, *a, **kw):
+                pass
+
+            def Pulse(self, text):
+                wx.pulses.append(text)
+                return keep_going, False
+
+            def Destroy(self):
+                wx.destroyed += 1
+        self.ProgressDialog = ProgressDialog
+
+    def GetActiveWindow(self):
+        return None
+
+    def MessageBox(self, text, title, style, parent):
+        self.boxes.append((text, style))
+        return self.answer
+
+
+class SwigAction(unittest.TestCase):
+    """The SWIG plugin's Run, with stand-ins for pcbnew, wx and the round trip (synthetic):
+    the part of the plugin no headless KiCad reaches, since it opens windows."""
+
+    def load(self, wx, path="/p/b.kicad_pcb", saves=True):
+        import importlib
+        import types
+        from unittest import mock
+        calls = []
+        pcbnew = types.ModuleType("pcbnew")
+        pcbnew.ActionPlugin = type("ActionPlugin", (), {"register": lambda self: calls.append("register")})
+        pcbnew.GetBoard = lambda: types.SimpleNamespace(GetFileName=lambda: path)
+        pcbnew.SaveBoard = lambda p, b: calls.append(("save", p)) or saves
+        pcbnew.Refresh = lambda: calls.append("refresh")
+        patch = mock.patch.dict(sys.modules, {"pcbnew": pcbnew, "wx": wx})
+        before = dict(vars(action))
+
+        def restore():  # the module as it was loaded, without importing the real wx again
+            vars(action).clear()
+            vars(action).update(before)
+        patch.start()
+        self.addCleanup(restore)
+        self.addCleanup(patch.stop)
+        importlib.reload(action)
+        return action.HyperRouteAction(), calls
+
+    REPORT = {"connections": 2, "connections_routed": 2, "nets_complete": 1, "nets_to_route": 1, "seconds": 1}
+
+    def test_defaults(self):
+        plugin, _ = self.load(FakeWxForAction())
+        plugin.defaults()
+        self.assertEqual((plugin.name, plugin.category, plugin.show_toolbar_button), ("HyperRoute", "Routing", True))
+
+    def test_routes_and_reports(self):
+        from unittest import mock
+        wx = FakeWxForAction(keep_going=False)
+        plugin, calls = self.load(wx)
+        seen = {}
+
+        def route_live(board, path, router, workdir, router_args, on_progress, cancel_file):
+            on_progress({"progress": "static"})
+            self.assertTrue(os.path.exists(cancel_file))  # the dialog said stop
+            on_progress({"progress": "negotiate", "pass": 2, "nets_in_conflict": 3})
+            seen.update(path=path, router=router, args=router_args, workdir=workdir)
+            return 0, dict(self.REPORT), ""
+        with mock.patch.object(action, "find_router", return_value="/r/hyperroute"), \
+                mock.patch.object(action.rt, "route_live", route_live):
+            plugin.Run()
+        self.assertEqual(calls, [("save", "/p/b.kicad_pcb"), "refresh"])
+        self.assertEqual((seen["path"], seen["router"], seen["args"]), ("/p/b.kicad_pcb", "/r/hyperroute", ["--time-limit-s", "300"]))
+        self.assertEqual(wx.pulses, ["static", "Negotiation pass 2: 3 nets in conflict"])
+        self.assertIn("Route now?", wx.boxes[0][0])
+        self.assertIn("Routed 2 of 2 connections", wx.boxes[-1][0])
+        self.assertEqual(wx.destroyed, 1)
+        self.assertFalse(os.path.exists(seen["workdir"]))
+
+    def test_every_way_out(self):
+        from unittest import mock
+
+        def run(wx, router="/r/hyperroute", route=None, **kw):
+            plugin, calls = self.load(wx, **kw)
+            with mock.patch.object(action, "find_router", return_value=router), \
+                    mock.patch.object(action.rt, "route_live", route or (lambda *a, **k: self.fail("not routed"))):
+                plugin.Run()
+            return calls
+
+        wx = FakeWxForAction()
+        self.assertEqual(run(wx, router=None), [])
+        self.assertIn("hyperroute was not found", wx.boxes[0][0])
+        wx = FakeWxForAction()
+        self.assertEqual(run(wx, path=""), [])
+        self.assertEqual(wx.boxes, [("Save the board first.", wx.ICON_INFORMATION)])
+        wx = FakeWxForAction(answer=FakeWxForAction.NO)
+        self.assertEqual(run(wx), [])  # the user said no: nothing is saved
+        wx = FakeWxForAction()
+        self.assertEqual(run(wx, saves=False), [("save", "/p/b.kicad_pcb")])
+        self.assertEqual(wx.boxes[-1][0], "Saving the board failed.")
+
+        def raises(*a, **k):
+            raise RuntimeError("ImportSpecctraSES failed")
+        wx = FakeWxForAction()
+        run(wx, route=raises)
+        self.assertEqual((wx.boxes[-1][0], wx.destroyed), ("Routing failed: ImportSpecctraSES failed", 1))
+        wx = FakeWxForAction()
+        calls = run(wx, route=lambda *a, **k: (1, None, "x" * 2000 + "the end"))
+        self.assertIn("refresh", calls)
+        self.assertTrue(wx.boxes[-1][0].startswith("hyperroute exited with code 1."))
+        self.assertTrue(wx.boxes[-1][0].endswith("the end"))
+
+
 ROUTER = os.environ.get("KR_ROUTER", "")
 # Set in CI's KiCad job: there a live-flow case that can't run is a failure, not a skip, so the
 # job can't pass on tests that never ran.
