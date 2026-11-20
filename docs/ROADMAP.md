@@ -125,6 +125,12 @@ plan is right: speed and incremental routing now come before the remaining compl
   because KiCad 10's API cannot export. Run against a real KiCad 10.0.8 PCB editor with no
   screen, in CI (`tools/ipc_headless_check.py`). Not yet used in KiCad's window by a person, nor
   on Windows: that check on the PC is what keeps the item open.
+- **Item 25, corpus tooling and a synthetic stand-in (2026-11-19).** `tools/bench.py --boards`
+  routes a folder of KiCad projects with their own rules, `tools/corpus.py` writes its manifest,
+  and `tools/bench_history.py record --series` keeps it apart from the demos. The rule corpus
+  no longer puts its high-voltage class on fine-pitch pins, which did not make StickHub-rules
+  fast (193 s against 248 s). A synthetic stand-in of 25 boards made from the demos is recorded
+  as the series `synthetic-hv`: 0 new DRC on all of them. It is not evidence about real boards.
 
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and

@@ -7,6 +7,7 @@ Usage:
   python3 tools/bench_history.py record RESULTS.json --label "PR #5" --commit abc1234 \\
       [--date 2026-11-18] [--settings "..."] [--notes "..."] [--machine "..."] [--kicad 10.0.8] \\
       [--rename kr-v9=hyperroute] [--version freerouting=2.5.0]
+  python3 tools/bench_history.py record RESULTS.json --series lee-boards --label ... --commit ...
   python3 tools/bench_history.py report            # rewrite docs/BENCHMARK_HISTORY.md
   python3 tools/bench_history.py check             # fail if the page is out of date
 
@@ -20,6 +21,14 @@ Schema 2 (plan item 3) adds, per hyperroute row, the router's work and its per-p
 (`expansions`, `router_seconds`, `phases`) and the round-trip stages (`stages`); the page
 shows them as a phase table and a stage table. Schema 1 records have neither and render as
 before.
+
+Series (plan item 25). The records in bench/history/ itself are the KiCad demos. A run of
+another corpus (`tools/bench.py --boards DIR`) is recorded with `--series NAME` into
+bench/history/NAME/, numbered on its own, and shown in its own section of the page with the
+corpus manifest its rows carry; the demo tables never include it. `record` refuses corpus
+results without `--series`. A series whose boards are synthetic says so in its record
+(`"synthetic": true`), in its section, in each record's heading and on each board's row. A
+series is all synthetic or all real: `record` refuses a run that would mix them.
 """
 import argparse
 import datetime
@@ -31,6 +40,9 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import corpus  # noqa: E402
+
 ROOT = os.path.dirname(HERE)
 HISTORY = os.path.join(ROOT, "bench", "history")
 PAGE = os.path.join(ROOT, "docs", "BENCHMARK_HISTORY.md")
@@ -74,6 +86,8 @@ def condense(row):
     out["seconds"] = round(secs or 0.0, 2)
     if row.get("timed_out"):
         out["timed_out"] = True
+    if rep.get("stopped_early"):  # the router's own time limit (or a cancel): a result, cut short
+        out["stopped_early"] = True
     new = row.get("new_violations", [])
     out["new_violations"] = len(new)
     # kicad-cli lists at most DRC_TYPE_CAP violations of a type. Whether the routed board's list
@@ -122,8 +136,9 @@ def phase_groups(phases):
     return out
 
 
-def phase_table(rows, boards):
-    """Markdown table of where the router's time and work went, per board (schema 2 rows)."""
+def phase_table(rows, boards, synthetic=False):
+    """Markdown table of where the router's time and work went, per board (schema 2 rows). The
+    boards of a synthetic run say so, as in every table of it."""
     rows = [r for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards))
             if r.get("phases")]
     if not rows:
@@ -143,13 +158,15 @@ def phase_table(rows, boards):
             cells.append(f"{g[c]['seconds']:.1f}{share}")
         par = "" if g["parallel"] is None else f"{100.0 * g['parallel']:.0f}%"
         secs = r.get("router_seconds")
-        out.append(f"| {SHORT.get(r['board'], r['board'])} | {'' if secs is None else f'{secs:.1f}'} | " +
+        out.append(f"| {corpus.board_label(SHORT.get(r['board'], r['board']), synthetic)} | "
+                   f"{'' if secs is None else f'{secs:.1f}'} | " +
                    " | ".join(cells) + f" | {par} |")
     return out
 
 
-def stage_table(rows, boards):
-    """Markdown table of the round-trip stages per board (schema 2 rows)."""
+def stage_table(rows, boards, synthetic=False):
+    """Markdown table of the round-trip stages per board (schema 2 rows); synthetic as for
+    phase_table."""
     rows = [r for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards))
             if r.get("stages")]
     if not rows:
@@ -164,7 +181,8 @@ def stage_table(rows, boards):
         cells = [f"{st[k]:.2f}" if k in st else "–" for k in keys]
         total = sum(st.get(k, 0.0) for k in keys)
         share = f"{100.0 * (total - st.get('route', 0.0)) / total:.0f}%" if total and all(k in st for k in keys) else "–"
-        out.append(f"| {SHORT.get(r['board'], r['board'])} | " + " | ".join(cells) + f" | {share} |")
+        out.append(f"| {corpus.board_label(SHORT.get(r['board'], r['board']), synthetic)} | " + " | ".join(cells) +
+                   f" | {share} |")
     return out
 
 
@@ -201,10 +219,46 @@ def slug(text):
     return re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-").lower() or "run"
 
 
+SERIES_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+
+def corpus_of(rows):
+    """What a run's rows say about the corpus they came from (bench.py --boards), or None for
+    a run of plain boards: {"name", "source", "synthetic", "boards": [manifest entries]}.
+    A record is of one corpus: rows of two corpora, or of a real and a synthetic one, raise
+    ValueError, because the record's one name and one synthetic mark would be put on all of them."""
+    tagged = [r for r in rows if r.get("corpus")]
+    if not tagged:
+        return None
+    names = sorted({r["corpus"] for r in tagged})
+    sources = sorted({r["corpus_source"] for r in tagged if r.get("corpus_source")})
+    if len(names) > 1 or len(sources) > 1:
+        raise ValueError("these rows come from more than one corpus (%s): record each corpus apart"
+                         % ", ".join(names if len(names) > 1 else sources))
+    if len({bool(r.get("synthetic")) for r in tagged}) > 1:
+        raise ValueError("some rows of the corpus %s are synthetic and some are not: record them apart" % names[0])
+    boards, seen = [], set()
+    for r in tagged:
+        entry = r.get("manifest")
+        if entry and entry.get("board") not in seen:
+            seen.add(entry.get("board"))
+            boards.append(entry)
+    return {"name": tagged[0]["corpus"], "source": next((r["corpus_source"] for r in tagged if r.get("corpus_source")), ""),
+            "synthetic": any(r.get("synthetic") for r in tagged), "boards": boards}
+
+
 def record(results_path, label, commit, date=None, settings="", notes="", machine=None, kicad=None, history=HISTORY,
-           rename=None, versions=None):
+           rename=None, versions=None, series=None):
     with open(results_path, encoding="utf-8") as f:
         rows = json.load(f)
+    about = corpus_of(rows)
+    if series is not None and not SERIES_NAME.match(series):
+        raise ValueError("a series name is lower-case letters, digits and hyphens, not %r" % series)
+    if about and series is None:
+        raise ValueError("these results are of the corpus %r%s: record them with --series NAME, "
+                         "not among the demos" % (about["name"], " (synthetic)" if about["synthetic"] else ""))
+    if about and len(about["boards"]) != len({r.get("board") for r in rows}):
+        raise ValueError("some rows come from a corpus and some do not: record them apart")
     date = date or datetime.date.today().isoformat()
     rename = rename or {}
     router_versions = {}
@@ -217,6 +271,17 @@ def record(results_path, label, commit, date=None, settings="", notes="", machin
              "machine": machine or machine_description(), "kicad": kicad or kicad_version(),
              "settings": settings, "notes": notes, "versions": router_versions,
              "routers": condense_run(rows, rename)}
+    if series is not None:
+        entry["series"] = series
+        entry["synthetic"] = bool(about and about["synthetic"])
+        if about:
+            entry["corpus"] = about
+        history = os.path.join(history, series)
+        mixed = [e["label"] for e in load(history) if bool(e.get("synthetic")) != entry["synthetic"]]
+        if mixed:  # a series is all synthetic or all real: its section and tables say which
+            raise ValueError("the series %s holds %s runs (%s); these results are %s: record them in a "
+                             "series of their own" % (series, "real-board" if entry["synthetic"] else "synthetic",
+                                                       ", ".join(mixed), "synthetic" if entry["synthetic"] else "of real boards"))
     os.makedirs(history, exist_ok=True)
     seq = 1 + max([int(n[:4]) for n in os.listdir(history) if re.match(r"^\d{4}_.*\.json$", n)] or [0])
     path = os.path.join(history, f"{seq:04d}_{date}_{slug(label)}_{commit[:7]}.json")
@@ -238,6 +303,18 @@ def load(history=HISTORY):
                 entries.append(e)
     entries.sort(key=lambda e: e["_file"])  # files are numbered in the order they were recorded
     return entries
+
+
+def load_series(history=HISTORY):
+    """{series name: its recorded runs, oldest first} for the folders under history."""
+    out = {}
+    if os.path.isdir(history):
+        for name in sorted(os.listdir(history)):
+            if os.path.isdir(os.path.join(history, name)):
+                entries = load(os.path.join(history, name))
+                if entries:
+                    out[name] = entries
+    return out
 
 
 def by_board(rows):
@@ -274,7 +351,7 @@ def time_cell(r):
         return "–"
     if r.get("error") == "timeout":
         return f"{r['seconds']:.1f} (timeout)"
-    return f"{r['seconds']:.1f}" + (" (cap)" if r.get("timed_out") else "")
+    return f"{r['seconds']:.1f}" + (" (cap)" if r.get("timed_out") else " (limit)" if r.get("stopped_early") else "")
 
 
 def boards_of(entries):
@@ -311,7 +388,83 @@ def entry_board_conns(e):
     return out
 
 
-def render(entries):
+def version_block(e, boards, previous, synthetic=False, level="###"):
+    """The lines of one recorded run: a table per router, with the change against that router's
+    rows in `previous` (label -> (run label, rows)), which this run then replaces. A synthetic
+    run says so in its heading and on every board."""
+    def shown(b):
+        return corpus.board_label(SHORT.get(b, b), synthetic)
+    block = [f"{level} {e['label']}{' (synthetic)' if synthetic else ''}: {e['date']}, `{e['commit'][:7]}`", ""]
+    block.append(f"{e.get('machine') or 'unknown machine'}; KiCad {e.get('kicad') or '?'}." +
+                 (f" Settings: {e['settings']}." if e.get("settings") else "") +
+                 (f" {e['notes']}" if e.get("notes") else ""))
+    if e.get("corpus"):
+        block += [""] + corpus.table(dict(e["corpus"], synthetic=synthetic))
+    labels = sorted(e["routers"], key=lambda l: (l != OURS, list(e["routers"]).index(l)))
+    for label in labels:
+        rows = e["routers"][label]
+        before = previous.get(label)
+        ver = e.get("versions", {}).get(label)
+        block += ["", f"**{label}**" + (f" {ver}" if ver else "") +
+                  (f" (change against {before[0]})" if before else ""), ""]
+        block.append("| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |")
+        block.append("|---|---|---|---|---|---|---|---|---|")
+        prev_rows = by_board(before[1]) if before else {}
+        for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards)):
+            b = r["board"]
+            if "error" in r:
+                block.append(f"| {shown(b)} | {r['error'][:60]} | | | {time_cell(r)} | | | | |")
+                continue
+            pct = f"{100.0 * r['routed'] / r['connections']:.1f}" if r.get("connections") else ""
+            p = prev_rows.get(b)
+            d_routed = d_time = ""
+            if p and "error" not in p and p.get("routed") is not None and r.get("routed") is not None:
+                d = r["routed"] - p["routed"]
+                d_routed = f"{d:+d}" if d else "="
+                d_time = f"{r.get('seconds', 0) - p.get('seconds', 0):+.1f}"
+            types = r.get("violation_types")
+            viol = violations_text(r.get("new_violations", 0), capped(r)) + \
+                (" (" + ", ".join(f"{k} {v}" for k, v in types.items()) + ")" if types else "")
+            block.append(f"| {shown(b)} | {r['routed']}/{r['connections']} | {pct} | {d_routed} | "
+                         f"{time_cell(r)} | {d_time} | {r.get('vias', '')} | {r.get('track_mm', '')} | {viol} |")
+        routed, _, secs, viol = totals(by_board(rows), [r["board"] for r in rows])
+        conns = sum(entry_board_conns(e).get(r["board"], 0) for r in rows)  # a failed board routed nothing
+        pct = f"{100.0 * routed / conns:.1f}" if conns else ""
+        block.append(f"| **total** | **{routed}/{conns}** | {pct} | | {secs:.1f} | | | | "
+                     f"{violations_text(viol, any(capped(r) for r in rows))} |")
+        for extra in (phase_table(rows, boards, synthetic), stage_table(rows, boards, synthetic)):
+            if extra:
+                block += [""] + extra
+        previous[label] = (e["label"], rows)
+    block.append("")
+    return block
+
+
+def series_section(name, runs):
+    """The page's section for one series: its runs, newest first, each with its corpus table.
+    The change columns compare a run with the series' run before it."""
+    synthetic = any(e.get("synthetic") for e in runs)
+    mixed = synthetic and not all(e.get("synthetic") for e in runs)  # recorded before that was refused
+    boards = []
+    for e in runs:
+        for rows in e["routers"].values():
+            boards += [r["board"] for r in rows if r["board"] not in boards]
+    lines = [f"## Series `{name}`" + (" (some runs synthetic)" if mixed else " (synthetic)" if synthetic else ""), ""]
+    if synthetic:
+        lines += [f"**{corpus.SYNTHETIC_NOTE}** They stand in for boards with wide power classes and "
+                  "clearances in millimetres until real ones are recorded; nothing here says how a real "
+                  "board routes.", ""]
+    lines += ["Recorded apart from the demos above and never counted in their tables. Times marked (limit) "
+              "are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not "
+              "a failure to route. (cap) and (timeout) are runs the harness stopped.", ""]
+    previous = {}
+    sections = [version_block(e, boards, previous, synthetic=bool(e.get("synthetic"))) for e in runs]
+    for block in reversed(sections):
+        lines += block
+    return lines
+
+
+def render(entries, series=None):
     lines = ["# Benchmark history", "",
              "Generated by `tools/bench_history.py report` from the runs recorded in `bench/history/`;",
              "do not edit by hand. How to add a run: see [BENCHMARKS.md](BENCHMARKS.md#tracking-progress).",
@@ -371,52 +524,11 @@ def render(entries):
     if entries:
         lines += ["## Results by version (newest first)", ""]
     previous = {}  # label -> rows of the version before, for the change columns
-    sections = []
-    for e in entries:
-        block = [f"### {e['label']}: {e['date']}, `{e['commit'][:7]}`", ""]
-        block.append(f"{e.get('machine') or 'unknown machine'}; KiCad {e.get('kicad') or '?'}." +
-                     (f" Settings: {e['settings']}." if e.get("settings") else "") +
-                     (f" {e['notes']}" if e.get("notes") else ""))
-        labels = sorted(e["routers"], key=lambda l: (l != OURS, list(e["routers"]).index(l)))
-        for label in labels:
-            rows = e["routers"][label]
-            before = previous.get(label)
-            ver = e.get("versions", {}).get(label)
-            block += ["", f"**{label}**" + (f" {ver}" if ver else "") +
-                      (f" (change against {before[0]})" if before else ""), ""]
-            block.append("| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |")
-            block.append("|---|---|---|---|---|---|---|---|---|")
-            prev_rows = by_board(before[1]) if before else {}
-            for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards)):
-                b = r["board"]
-                if "error" in r:
-                    block.append(f"| {SHORT.get(b, b)} | {r['error'][:60]} | | | {time_cell(r)} | | | | |")
-                    continue
-                pct = f"{100.0 * r['routed'] / r['connections']:.1f}" if r.get("connections") else ""
-                p = prev_rows.get(b)
-                d_routed = d_time = ""
-                if p and "error" not in p and p.get("routed") is not None and r.get("routed") is not None:
-                    d = r["routed"] - p["routed"]
-                    d_routed = f"{d:+d}" if d else "="
-                    d_time = f"{r.get('seconds', 0) - p.get('seconds', 0):+.1f}"
-                types = r.get("violation_types")
-                viol = violations_text(r.get("new_violations", 0), capped(r)) + \
-                    (" (" + ", ".join(f"{k} {v}" for k, v in types.items()) + ")" if types else "")
-                block.append(f"| {SHORT.get(b, b)} | {r['routed']}/{r['connections']} | {pct} | {d_routed} | "
-                             f"{time_cell(r)} | {d_time} | {r.get('vias', '')} | {r.get('track_mm', '')} | {viol} |")
-            routed, _, secs, viol = totals(by_board(rows), [r["board"] for r in rows])
-            conns = sum(entry_board_conns(e).get(r["board"], 0) for r in rows)  # a failed board routed nothing
-            pct = f"{100.0 * routed / conns:.1f}" if conns else ""
-            block.append(f"| **total** | **{routed}/{conns}** | {pct} | | {secs:.1f} | | | | "
-                         f"{violations_text(viol, any(capped(r) for r in rows))} |")
-            for extra in (phase_table(rows, boards), stage_table(rows, boards)):
-                if extra:
-                    block += [""] + extra
-            previous[label] = (e["label"], rows)
-        block.append("")
-        sections.append(block)
+    sections = [version_block(e, boards, previous) for e in entries]
     for block in reversed(sections):
         lines += block
+    for name, runs in sorted((series or {}).items()):
+        lines += series_section(name, runs)
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
@@ -436,6 +548,9 @@ def main(argv=None):
                      help="file the results labelled OLD under NEW, e.g. kr-v9=hyperroute")
     rec.add_argument("--version", action="append", default=[], metavar="LABEL=VERSION",
                      help="the version a router ran at, when the results don't say (bench.py --others records it)")
+    rec.add_argument("--series", metavar="NAME",
+                     help="file the run in bench/history/NAME/, a series apart from the demos (needed for "
+                          "results of bench.py --boards)")
     for name in ("report", "check"):
         sub.add_parser(name)
     for p in sub.choices.values():
@@ -455,11 +570,15 @@ def main(argv=None):
             if not sep or not lab or not ver:
                 ap.error(f"--version wants LABEL=VERSION, not {pair!r}")
             versions[lab] = ver
-        path = record(args.results, args.label, args.commit, args.date, args.settings, args.notes,
-                      args.machine, args.kicad, history=args.history, rename=rename, versions=versions)
+        try:
+            path = record(args.results, args.label, args.commit, args.date, args.settings, args.notes,
+                          args.machine, args.kicad, history=args.history, rename=rename, versions=versions,
+                          series=args.series)
+        except ValueError as e:
+            ap.error(str(e))
         print(path)
         args.cmd = "report"
-    text = render(load(args.history))
+    text = render(load(args.history), load_series(args.history))
     if args.cmd == "check":
         current = ""
         if os.path.exists(args.page):

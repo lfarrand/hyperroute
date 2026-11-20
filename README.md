@@ -178,6 +178,20 @@ python3 tools/other_routers.py update ~/routers     # Freerouting, fastroute, Au
 python3 tools/bench.py --demos --route-timeout 1200 --router build/hyperroute --others ~/routers/routers.json
 ```
 
+Your own boards, as a corpus: put the KiCad projects in a folder and route them all, each with
+its own project's rules, scored the same way:
+
+```bash
+python3 tools/corpus.py manifest ~/boards            # what is in the folder: layers, classes, largest clearance, pours
+python3 tools/bench.py --router build/hyperroute --boards ~/boards --route-timeout 1200 --json run.json
+python3 tools/bench_history.py record run.json --series my-boards --label "first run" --commit $(git rev-parse --short HEAD)
+```
+
+A corpus is recorded in a series of its own, apart from the demos; see
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md#a-corpus-of-your-own-boards). The two series recorded so
+far, `synthetic-hv` and `rule-corpus`, are synthetic boards generated from KiCad's demos: they
+are not evidence about any real board.
+
 Every push and PR runs the **regression gate** in CI: a real KiCad 10 round trip of five demo
 boards and two copies carrying POWER-width and high-voltage custom rules, which fails on any new
 DRC violation, fewer connections routed, more than 5% extra A*
@@ -198,8 +212,8 @@ See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how 
 | `AGENTS.md`, `CLAUDE.md` | The brief for agents working on the repository: gates, how work is done, environment, traps. `CLAUDE.md` points to it |
 | `tests/` | Catch2 unit tests (synthetic boards, mutation fuzzing; about 95% line coverage) and Python tool, plugin and brief tests (`tests/python/test_briefs.py` keeps `AGENTS.md` and `docs/PLAN.md` consistent; `tests/python/test_ci_kicad.py` keeps the workflows installing one pinned KiCad from the package store) |
 | `fuzz/` | libFuzzer harness for the DSN reader and router (`-DKR_FUZZ=ON`, Clang). `fuzz/corpus` holds the seeds it mutates, `fuzz/regressions` the inputs that once broke something; CI replays both and runs a fixed number of mutations |
-| `tools/` | KiCad round-trip harness, benchmark runner, benchmark history, other routers' fetcher, regression gate (`ci_regression.py`, `determinism.py`), custom-rules corpus (`rule_corpus.py`), the session reader the IPC plugin applies results with (`session_copper.py`), the IPC plugin's check against a headless PCB editor (`ipc_headless_check.py`), and the checks on options, the version and the release zips (`check_options.py`, `check_version.py`, `check_release_zip.py`) |
-| `bench/history/` | One condensed JSON record per benchmarked version, rendered into docs/BENCHMARK_HISTORY.md |
+| `tools/` | KiCad round-trip harness, benchmark runner, benchmark history, other routers' fetcher, regression gate (`ci_regression.py`, `determinism.py`), custom-rules corpus and the synthetic high-voltage stand-in (`rule_corpus.py`), corpus manifests (`corpus.py`), the session reader the IPC plugin applies results with (`session_copper.py`), the IPC plugin's check against a headless PCB editor (`ipc_headless_check.py`), and the checks on options, the version and the release zips (`check_options.py`, `check_version.py`, `check_release_zip.py`) |
+| `bench/history/` | One condensed JSON record per benchmarked version, rendered into docs/BENCHMARK_HISTORY.md. A subfolder is a series of another corpus, numbered on its own (`synthetic-hv/`, `rule-corpus/`: synthetic boards) |
 | `kicad_plugin/` | The two KiCad plugins: `hyperroute_ipc` on KiCad's IPC API (route, route selected nets, re-route selected parts, explain unrouted) and `hyperroute`, the older SWIG action plugin (one-click route) |
 | `docs/` | User guide, architecture, roadmap, the plan (`docs/PLAN.md`), the literature survey (`docs/LITERATURE.md`), benchmark results and history, comparison with other routers |
 | `docs/research/` | Archived Grok handover, Specctra notes and a generated literature report (reference only, not built) |
