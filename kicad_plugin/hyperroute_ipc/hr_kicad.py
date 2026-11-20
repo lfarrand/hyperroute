@@ -233,7 +233,12 @@ class LiveBoard:
         them), within the DSN's rounding (_tol). The router planned its new copper with those
         items gone, so if one cannot be found, or several different ones match, ValueError is
         raised and nothing is changed: nothing is ever deleted that the router did not name,
-        and nothing is added beside copper it meant to remove."""
+        and nothing is added beside copper it meant to remove.
+
+        The same holds for copper the router added that cannot be made here (a net or layer
+        the board does not have, a via whose size the session does not give): ValueError is
+        raised and nothing is changed, because the rest would be a part of a route shown as
+        the whole. Items the session itself could not read (changes["skipped"]) stay notes."""
         from kipy.board_types import Track, Via
         from kipy.geometry import Vector2
         notes = list(changes.get("skipped", []))
@@ -245,15 +250,16 @@ class LiveBoard:
             return layers.get(name, folded.get(name.casefold()))
 
         create = []
+        missing = []
         for item in changes["add"]:
             net = nets.get(item["net"])
             if net is None:
-                notes.append("not added: net %s is not on the board" % item["net"])
+                missing.append("net %s is not on the board" % item["net"])
                 continue
             if item["kind"] == "track":
                 layer = layer_of(item["layer"])
                 if layer is None:
-                    notes.append("not added: a track of %s on unknown layer %s" % (item["net"], item["layer"]))
+                    missing.append("a track of %s on unknown layer %s" % (item["net"], item["layer"]))
                     continue
                 t = Track()
                 t.start = Vector2.from_xy(*item["start"])
@@ -264,8 +270,8 @@ class LiveBoard:
                 create.append(t)
             else:
                 if item["diameter"] is None or item["drill"] is None:
-                    notes.append("not added: a via of %s whose size the session does not give (%s)"
-                                 % (item["net"], item["padstack"]))
+                    missing.append("a via of %s whose size the session does not give (%s)"
+                                   % (item["net"], item["padstack"]))
                     continue
                 v = Via()
                 v.position = Vector2.from_xy(*item["pos"])
@@ -273,6 +279,9 @@ class LiveBoard:
                 v.drill_diameter = item["drill"]
                 v.net = net
                 create.append(v)
+
+        if missing:
+            raise ValueError("the router added copper that cannot be made on this board: " + "; ".join(missing))
 
         remove = []
         if changes["remove"]:
