@@ -98,7 +98,7 @@ python3 tools/bench.py --router build/hyperroute --boards /tmp/standin --route-t
 python3 tools/bench_history.py record standin.json --series synthetic-hv --label ... --commit ...
 ```
 
-First record, 2026-11-19, router of `f8c6c7b`, 2-core VM, alone on the machine, 13.4 minutes
+First record, 2026-11-19, router of `f8c6c7b`, 2-core VM, under a machine lock that excluded other builds and routing (other sessions were editing on the same machine), 13.4 minutes
 for the 25 boards. All synthetic; the full tables are the `synthetic-hv` series of
 [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 

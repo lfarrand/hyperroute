@@ -5,7 +5,7 @@
  "date": "2026-11-19",
  "machine": "Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz",
  "kicad": "10.0.8",
- "settings": "all threads, --time-limit-s 180, 420 s cap, pours stripped except on the -pours- boards; alone on the machine",
+ "settings": "all threads, --time-limit-s 180, 420 s cap, pours stripped except on the -pours- boards; under a machine lock that excluded other builds and routing, with other sessions editing on the same machine",
  "notes": "Router of main f8c6c7b (no router change in item 25). Decision 15's working figures: POWER 0.8 and 1.6 mm, HV clearance 1.5 and 3.0 mm, one factor per board, beside a control (-base) that is the demo unchanged. The whole run took 13.4 minutes. One board reached the time limit (synthetic-StickHub-pw16). The 12 boards that an earlier run of the same day also routed took the same expansions both times.",
  "versions": {},
  "routers": {

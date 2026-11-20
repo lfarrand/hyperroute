@@ -683,7 +683,7 @@ Recorded apart from the demos above and never counted in their tables. Times mar
 
 ### plan item 25: HV placement, spaced and sealed (synthetic): 2026-11-19, `f8c6c7b`
 
-Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: all threads, no time limit, 900 s cap, pours stripped; alone on the machine. Router of main f8c6c7b (no router change in item 25). StickHub-rules is the new placement (HV on one net with 1.7 mm of room); StickHub-rules-sealed is the old one (HV on /LED1 and /LED2, two 0.5 mm pins of U1) and reproduces docs/PERFORMANCE.md's StickHub-rules run: 16,362,627 expansions. interf_u-rules is unchanged by the new placement: 72,284,936 expansions, as in docs/PERFORMANCE.md.
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: all threads, no time limit, 900 s cap, pours stripped; under a machine lock that excluded other builds and routing, with other sessions editing on the same machine. Router of main f8c6c7b (no router change in item 25). StickHub-rules is the new placement (HV on one net with 1.7 mm of room); StickHub-rules-sealed is the old one (HV on /LED1 and /LED2, two 0.5 mm pins of U1) and reproduces docs/PERFORMANCE.md's StickHub-rules run: 16,362,627 expansions. interf_u-rules is unchanged by the new placement: 72,284,936 expansions, as in docs/PERFORMANCE.md.
 
 **SYNTHETIC boards, generated from KiCad's demos: they are not evidence about any real board.**
 
@@ -728,7 +728,7 @@ Recorded apart from the demos above and never counted in their tables. Times mar
 
 ### plan item 25: the stand-in, first record (synthetic): 2026-11-19, `f8c6c7b`
 
-Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: all threads, --time-limit-s 180, 420 s cap, pours stripped except on the -pours- boards; alone on the machine. Router of main f8c6c7b (no router change in item 25). Decision 15's working figures: POWER 0.8 and 1.6 mm, HV clearance 1.5 and 3.0 mm, one factor per board, beside a control (-base) that is the demo unchanged. The whole run took 13.4 minutes. One board reached the time limit (synthetic-StickHub-pw16). The 12 boards that an earlier run of the same day also routed took the same expansions both times.
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: all threads, --time-limit-s 180, 420 s cap, pours stripped except on the -pours- boards; under a machine lock that excluded other builds and routing, with other sessions editing on the same machine. Router of main f8c6c7b (no router change in item 25). Decision 15's working figures: POWER 0.8 and 1.6 mm, HV clearance 1.5 and 3.0 mm, one factor per board, beside a control (-base) that is the demo unchanged. The whole run took 13.4 minutes. One board reached the time limit (synthetic-StickHub-pw16). The 12 boards that an earlier run of the same day also routed took the same expansions both times.
 
 **SYNTHETIC boards, generated from KiCad's demos: they are not evidence about any real board.**
 
