@@ -237,7 +237,7 @@ kept for the record.
 | 12 | Keep item numbers and add 21 to 26, or renumber in order of work? | Keep. | Other documents and the benchmark records' labels cite items by number. | Lee prefers one numbered order: renumber, and fix every citation in the same pull request. |
 | 13 | A weekly run of all 8 demos in CI (item 26)? | Yes, weekly and by hand, not required on pull requests. Measured in item 26: 13 to 17 runner minutes a run (two runs; the guess was 30 to 60), plus one run for each pull request that edits the baselines. | G4. | Lee prefers the minutes: the run is by hand only, before a release. |
 | 14 | Should the planner and incremental gates also run on pull requests that touch their source files (item 21)? | Yes, by path filter, not as required checks. | G2: "run it by hand before merging" was not done for #17 or #18. | Lee prefers the minutes: the rule stays a rule. |
-| 15 | The synthetic high-voltage stand-in (item 25): what widths and clearances? | Proposals in the item, taken from the rules corpus already here (a 1.5 mm clearance rule and a wide POWER class), plus one wider and one higher step. | Lee's real figures are not in the repository. | Lee gives the classes of a real board: the stand-in uses those. |
+| 15 | The synthetic high-voltage stand-in (item 25): what widths and clearances? | Proposals in the item, taken from the rules corpus already here (a 1.5 mm clearance rule and a wide POWER class), plus one wider and one higher step. As built by item 25: POWER at 0.8 and 1.6 mm, HV clearance at 1.5 and 3.0 mm. | Lee's real figures are not in the repository. | Lee gives the classes of a real board: the stand-in uses those. |
 | 16 | Speed that the VM can measure (items 9 and 11) before thread scaling (item 13)? | Yes: item 13 is the eleventh, after the ten. | The target is set on the 2-core VM, and the 8-thread figures of items 12 and 13 cannot be measured until a session can run the Windows build on the PC. | Lee gives the PC's core count and a way to run the build there: item 13 moves ahead of item 14, and item 12's build-out is judged on the PC. |
 | 17 | Is the plugin (item 7) outside the next ten? | Yes. It is not counted in the ten and can run beside them in a session of its own. | Lee asked for performance and completeness; the plugin is neither, though it is how the re-route in seconds reaches him. | Lee wants it first: it goes to the head of the order. |
 
@@ -282,7 +282,7 @@ answer or an action from him).
 | 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | in progress |
 | 23 | Exact savings: failed-search memo, Prim distance cache | VM | router search, endgame, report | 22 | open |
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
-| 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | open |
+| 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | done 2026-11-19 |
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
 
 ### Order of work
@@ -290,7 +290,7 @@ answer or an action from him).
 Numbers are names, not the order. Work in this order; items on one line share no files and can run
 side by side in separate sessions. A pull request that completes an item removes it from this list.
 
-1. Start at once: **24**, **25**. **22** is `in progress` for its PC half only, which needs Lee at
+1. Start at once: **24**. **22** is `in progress` for its PC half only, which needs Lee at
    the PC and no session can do; its VM half is done (2026-11-19).
 2. Then **23** (it needs only the VM half of the re-baseline, which is done).
 3. Then **9** and **10** (search and grid: different files).
@@ -528,11 +528,18 @@ workers read. No routing change, so no benchmark record.
 
 **Why.** Finding 4 of the reassessment. Its results may reorder items 10, 15 and 17.
 
-**Do.** The tooling (`tools/bench.py --boards`, the manifest, the separate history series) moved
-to item 25 on 2026-11-19, so that it does not wait for the boards.
-- Per board: routed count, time, new DRC, `--explain-unrouted` output, the rule notes (custom rules
-  the router could not apply), and a comparison with Lee's own routing (vias, track length) where
-  the board is already routed.
+**Do.** The tooling was built by item 25 on 2026-11-19, so what is left starts with putting the
+boards in a folder:
+- `python3 tools/corpus.py manifest DIR --keep-pours BOARD...` (name the boards to route with
+  their pours kept), then `python3 tools/bench.py --router build/hyperroute --boards DIR
+  --route-timeout S --json run.json -- --time-limit-s S`, then
+  `python3 tools/bench_history.py record run.json --series lee-boards ...`. The manifest gives
+  the rule notes; [BENCHMARKS.md](BENCHMARKS.md#a-corpus-of-your-own-boards) has the details.
+- Once real classes are known, decision 15: `tools/rule_corpus.py`'s stand-in figures change to
+  them, and the `synthetic-hv` series is recorded again.
+- Per board, beyond what the run records (routed count, time, new DRC, rule notes): the
+  `--explain-unrouted` output, and a comparison with Lee's own routing (vias, track length) where
+  the board is already routed. Neither is in the tooling yet.
 - A findings section in `docs/BENCHMARKS.md`: what failed and which item covers it.
 
 **Tests.** Item 25's; none new unless a board needs a tool change.
@@ -898,7 +905,15 @@ behind StickHub-rules taking 311 s. Confirm with item 3's profile before buildin
 - Key the maps by (width, clearance) class, not by one clearance for every net laid in a run: that
   is pcb-routing's limit (section 5), and a single high-voltage net would make every pair keep its
   distance.
-- The corpus fix this item listed moved to item 25 on 2026-11-19.
+- The corpus fix this item listed moved to item 25 on 2026-11-19, and is done. **Names changed
+  with it:** the board this item calls StickHub-rules, with the 250 s and 311 s figures, is now
+  written by `tools/rule_corpus.py --sealed` as **StickHub-rules-sealed** (248 s, the same
+  16,362,627 expansions). The default StickHub-rules is a new layout (193 s, 197/226). Item 25's
+  measurements, all on synthetic boards, bear on the hypothesis above: with one HV net on a
+  stripped StickHub, a 1.5 mm clearance costs 5.1 µs per expansion and 3.0 mm 11.4 µs against
+  1.1 µs, with about the same expansions, which this item's maps address; a 0.8 mm POWER class
+  costs 2.5x the expansions and 21 connections, which they do not. Record both series
+  (`rule-corpus`, `synthetic-hv`) before and after.
 - Added 2026-11-19 (evening), from [LITERATURE.md](LITERATURE.md); each is a hypothesis:
   - **Read the 2025 frontier-checking paper first** (IEEE 11115112). It is the only PCB source
     for this item and nobody has read it. If it cannot be fetched, say so and ask Lee for the PDF.
@@ -923,7 +938,8 @@ its run: the time is in the exact checks, as the hypothesis above says.
 
 **Done when.** StickHub-rules under 30 s and interf_u-rules no more than 25% slower than interf_u,
 both with 0 new DRC; StickHub-rules joins the gate; item 25's stand-in boards are recorded before
-and after.
+and after. (The 30 s was set against the layout now called StickHub-rules-sealed. Working
+assumption since item 25: it applies to both layouts, and the implementer says which was met.)
 
 ### 11. Congestion-aware global routing
 
@@ -1339,7 +1355,9 @@ gains "against now"; this fixes what "now" is.
 
 **Do.**
 - On the VM, alone on the machine: re-measure [PERFORMANCE.md](PERFORMANCE.md) at today's `main`
-  for the 8 demos, StickHub-rules and interf_u-rules. On the 8 demos, expansions must equal record
+  for the 8 demos, StickHub-rules and interf_u-rules (since item 25 the StickHub-rules meant here
+  is `tools/rule_corpus.py --sealed`'s StickHub-rules-sealed; item 25 re-ran both at `f8c6c7b` and
+  got item 3's expansions exactly). On the 8 demos, expansions must equal record
   0012's; if they do not, stop and find out why before anything else. Record 0012 does not hold
   the two rules boards: their reference is the page's own figures from item 3 (16,362,627 and
   72,284,936 expansions). Nothing since has been shown to leave those two unchanged, so a
@@ -1485,7 +1503,7 @@ nothing did.
 
 ### 25. Corpus tooling and a synthetic high-voltage stand-in
 
-**Status:** open
+**Status:** done 2026-11-19
 
 **Why.** Point 7 of the 2026-11-19 reassessment. Item 5 is blocked on Lee; items 10 and 17 need
 boards with wide classes, clearances in millimetres and pours.
@@ -1507,6 +1525,51 @@ rule placement.
 
 **Done when.** `--boards` runs a folder end to end with 0 new DRC; the stand-in's results are
 recorded in their own series; item 5 is reduced to adding Lee's boards to a folder.
+
+**Result (2026-11-19).** Met, with the router of `f8c6c7b` unchanged. Everything below is about
+synthetic boards and says nothing about Lee's.
+- `tools/bench.py --boards DIR` routes a folder, each board with its own project's rules;
+  `tools/corpus.py manifest DIR` writes its manifest (layers, classes, custom-rule floors and the
+  rules the router can't take, largest clearance, widest track, pours, which boards keep their
+  pours); `tools/bench_history.py record --series NAME` files the run in `bench/history/NAME/`
+  and the page shows it in a section of its own. Old records render byte for byte as before.
+- `tools/rule_corpus.py` now gives the HV class to two-pad nets with at least 1 mm between
+  their pads and any other net's pad. The two gate boards come out byte for byte the same, so
+  no baseline moved. `--sealed` keeps the old choice as StickHub-rules-sealed.
+- **The fix did not make StickHub-rules fast.** Sealed (the old layout): 206/226 in 248 s,
+  16,362,627 expansions, exactly item 3's run. New layout: 197/226 in 193 s. Series
+  `rule-corpus`, record 0001. The sealed pins were not the main cost.
+- The stand-in (`tools/rule_corpus.py --stand-in`, decision 15's working figures): pic_programmer,
+  complex_hierarchy, interf_u and StickHub, and StickHub again with its pours kept; per board a
+  control, POWER at 0.8 and 1.6 mm, HV clearance at 1.5 and 3.0 mm, one factor per board. 25
+  boards in 13.4 minutes with `--time-limit-s 180`; 0 new DRC on all 25; one reached the limit
+  (synthetic-StickHub-pw16) and is recorded as reaching it. Series `synthetic-hv`, record 0001.
+- What it shows about the router, on synthetic boards: a clearance in millimetres makes an
+  expansion dearer without adding expansions (synthetic-StickHub: 1.1, 5.1 and 11.4 µs per
+  expansion at the control, 1.5 mm and 3.0 mm); a wide class adds expansions and loses
+  connections (synthetic-StickHub at 0.8 mm: 2.5x the expansions, 21 connections fewer;
+  synthetic-interf_u at 1.6 mm: 6x the time, 23 fewer); StickHub with its pours kept routes
+  97 of 128 before any rule is added, against 224 of 226 stripped. The tables are in
+  [BENCHMARKS.md](BENCHMARKS.md#the-synthetic-high-voltage-stand-in).
+- Not done: no control run with the rules withheld from the router on the stand-in (the rule
+  corpus has that for the two gate boards); no other router was run on these boards; the
+  stand-in boards are not committed (25 copies of KiCad's demos), only the command that makes
+  them, their manifest inside each record, and the results.
+- Review (Codex six threads, Copilot two; all valid and fixed). `--keep-pours` given to
+  `bench.py` was not written into the rows; a stored manifest's board facts were trusted even
+  after the project or rules changed; an `--out` inside the corpus folder (the default with
+  `--boards .`) was read as corpus boards on the next run, and is now refused; a KiCad 10 pour
+  on a net named only with digits was not counted as a pour. Then Codex once more: one
+  synthetic run would have marked a whole series synthetic; a series is now all synthetic or
+  all real (`record` refuses a mix) and each run is rendered as what it is. And three more:
+  `tools/rule_corpus.py` now writes a synthetic manifest for its ordinary and `--sealed`
+  boards too, so `bench.py --boards` on its folder labels them; the phase and round-trip tables
+  of a synthetic run label its boards (the `rule-corpus` series' tables on the history page
+  now do); a control copied again no longer keeps a rule file its source has lost. `corpus.for_bench` now reads the facts afresh for every run and
+  takes only the settings from the manifest (2026-11-20). The records already made were not
+  re-checked against this. And Copilot once more, after `main` was merged in: a results file
+  holding rows of two corpora, or of a real and a synthetic one, was filed as one synthetic
+  record under the first corpus's name; `record` now refuses it.
 
 ### 26. Weekly gate on all 8 demos
 

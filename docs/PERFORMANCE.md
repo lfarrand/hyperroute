@@ -6,9 +6,17 @@ that the speed items after it have today's numbers to move. Measured 2026-11-19 
 `include/`, so the router is the same) on the 2-core x86-64 VM (Intel Xeon at 2.10 GHz) with KiCad 10.0.8, all threads, no time limit, pours stripped. The router is a Release build (GCC, `-O3`) of sources identical to
 that commit's. The 8 demos are the boards of record 0012 in
 [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md); StickHub-rules and interf_u-rules come from
-`tools/rule_corpus.py`. The ten boards were routed one after another in one job, under a machine
+`tools/rule_corpus.py` and are **synthetic**: KiCad's demos with a POWER and an HV class and their
+custom rules added by the generator. Wherever this page names them, in text or in a table, it
+means those generated boards; they are not evidence about any real board. The ten boards were routed one after another in one job, under a machine
 lock that excluded other builds and routing; light editing sessions were present. The load
 average stayed between 0.9 and 1.4 through the job.
+
+Since plan item 25 (2026-11-19) the generator places the high-voltage class elsewhere on
+StickHub. The synthetic StickHub-rules of this page is the board now written by
+`tools/rule_corpus.py --sealed` and called **StickHub-rules-sealed** (synthetic too): re-run for item 25 at
+`f8c6c7b`, it took the same 16,362,627 expansions (248.4 s). interf_u-rules is unchanged. The new
+synthetic StickHub-rules is in the `rule-corpus` series of the history page.
 
 **What changed since item 3 (commit `8770370`), and what did not:**
 
@@ -77,8 +85,8 @@ counts do not depend on the machine and equal item 3's; the two rules boards are
 | multichannel | 11 | 114 | 1.79 | 13% |
 | complex_hierarchy | 9 | 70 | 1.80 | 12% |
 | pic_programmer | 17 | 111 | 1.24 | 2% |
-| StickHub-rules | 15 | 262 | 1.19 | 7% |
-| interf_u-rules | 22 | 873 | 1.25 | 9% |
+| StickHub-rules (synthetic) | 15 | 262 | 1.19 | 7% |
+| interf_u-rules (synthetic) | 22 | 873 | 1.25 | 9% |
 
 A batch takes up to 32 nets whose windows don't overlap, scanning at most 256 nets ahead, so on a
 dense board nearly every batch holds one net. No net failed in its window and had to be rerouted
@@ -125,8 +133,8 @@ shares equal item 3's; the seconds are new.
 | interf_u | 25.3 | 64,367,582 | 8.7 (29%) | 1.5 (8%) | 6.8 (27%) | 6.6 (32%) | 1.4 (5%) |
 | coldfire | 250.9 | 293,643,806 | 108.5 (52%) | 10.1 (5%) | 87.2 (28%) | 11.0 (2%) | 33.1 (13%) |
 | video | 664.6 | 1,178,726,653 | 329.7 (53%) | 135.0 (21%) | 149.1 (17%) | 0.0 (0%) | 49.0 (9%) |
-| StickHub-rules | 246.9 | 16,362,627 | 54.3 (27%) | 0.2 (0%) | 11.5 (8%) | 174.2 (63%) | 6.3 (3%) |
-| interf_u-rules | 76.1 | 72,284,936 | 47.7 (57%) | 2.2 (5%) | 7.7 (16%) | 16.1 (18%) | 2.3 (4%) |
+| StickHub-rules (synthetic) | 246.9 | 16,362,627 | 54.3 (27%) | 0.2 (0%) | 11.5 (8%) | 174.2 (63%) | 6.3 (3%) |
+| interf_u-rules (synthetic) | 76.1 | 72,284,936 | 47.7 (57%) | 2.2 (5%) | 7.7 (16%) | 16.1 (18%) | 2.3 (4%) |
 
 The 8 demos together: 1,556,678,112 expansions in 956.3 s of router time. By KiCad's count they
 route 2,698 of 2,875 connections, StickHub-rules 206 of 226 and interf_u-rules 178 of 200, all
@@ -153,8 +161,8 @@ stamping, conflict counting and ripping up, not only A*. "Item 3" is the whole-r
 | interf_u | 0.53 | 0.39 | 0.47 | 0.31 | 0.39 | 0.33 | 0.48 |
 | coldfire | 1.07 | 0.85 | 0.71 | 0.64 | 1.05 | 2.00 | 0.90 |
 | video | 0.78 | 0.56 | 0.53 | 0.55 | 0.73 | – | 0.47 |
-| StickHub-rules | 15.30 | 15.09 | 12.48 | – | 8.96 | 17.01 | 13.12 |
-| interf_u-rules | 1.20 | 1.05 | 1.17 | 0.61 | 0.64 | 1.23 | 0.82 |
+| StickHub-rules (synthetic) | 15.30 | 15.09 | 12.48 | – | 8.96 | 17.01 | 13.12 |
+| interf_u-rules (synthetic) | 1.20 | 1.05 | 1.17 | 0.61 | 0.64 | 1.23 | 0.82 |
 
 ecc83-pp is left out: 52,290 expansions in 0.03 s.
 
@@ -181,8 +189,8 @@ The counts equal item 3's; the seconds are new.
 | interf_u | 2,419 | 1.2 | 12,469 | 0.1 | 7.8 M | 17.2 M | 38.4 M |
 | coldfire | 3,891 | 5.2 | 21,287 | 1.2 | 51.5 M | 26.9 M | 105.9 M |
 | video | 9,835 | 20.8 | 87,201 | 7.9 | 46.9 M | 203.9 M | 444.9 M |
-| StickHub-rules | 2,689 | 1.8 | 19,892 | 0.1 | 62.4 M | 6.7 M | 13.3 M |
-| interf_u-rules | 2,835 | 2.5 | 19,392 | 0.2 | 88.1 M | 12.4 M | 43.2 M |
+| StickHub-rules (synthetic) | 2,689 | 1.8 | 19,892 | 0.1 | 62.4 M | 6.7 M | 13.3 M |
+| interf_u-rules (synthetic) | 2,835 | 2.5 | 19,392 | 0.2 | 88.1 M | 12.4 M | 43.2 M |
 
 Stamping and conflict counting are 2.5 to 5% of the run on interf_u, coldfire and video (item 8
 left them alone, so their share rose from 2 to 4%), and under 1% on StickHub-rules: stamping is

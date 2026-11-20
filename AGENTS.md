@@ -182,8 +182,11 @@ in the same pull request.
   legal path.
 - The repair budget is `max(40M, 10% of negotiation's expansions)`: a change that makes negotiation
   cheaper also shrinks repair.
-- StickHub with the high-voltage rule takes minutes, because the corpus puts the rule on two
-  fine-pitch pins. It is kept out of CI.
+- StickHub with the corpus rules takes minutes wherever the high-voltage class sits: 248 s with it
+  on two fine-pitch pins (`tools/rule_corpus.py --sealed`, StickHub-rules-sealed) and 193 s with
+  it on a net with room (StickHub-rules, the default since item 25). Both are kept out of CI.
+- A board made by `tools/rule_corpus.py` is synthetic. Say so wherever one is shown, and do not
+  read its results as evidence about Lee's boards.
 - A router that writes its result only when it finishes scores nothing if the 1200 s cap stops it:
   Freerouting, pcb-routing, and KiCad Routing Tools on video (record 0013). Do not read such a zero
   as a routing failure.

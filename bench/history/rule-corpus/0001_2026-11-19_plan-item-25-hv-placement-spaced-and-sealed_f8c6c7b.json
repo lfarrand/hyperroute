@@ -1,0 +1,878 @@
+{
+ "schema": 2,
+ "label": "plan item 25: HV placement, spaced and sealed",
+ "commit": "f8c6c7b",
+ "date": "2026-11-19",
+ "machine": "Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz",
+ "kicad": "10.0.8",
+ "settings": "all threads, no time limit, 900 s cap, pours stripped; under a machine lock that excluded other builds and routing, with other sessions editing on the same machine",
+ "notes": "Router of main f8c6c7b (no router change in item 25). StickHub-rules is the new placement (HV on one net with 1.7 mm of room); StickHub-rules-sealed is the old one (HV on /LED1 and /LED2, two 0.5 mm pins of U1) and reproduces docs/PERFORMANCE.md's StickHub-rules run: 16,362,627 expansions. interf_u-rules is unchanged by the new placement: 72,284,936 expansions, as in docs/PERFORMANCE.md.",
+ "versions": {},
+ "routers": {
+  "hyperroute": [
+   {
+    "board": "StickHub-rules-sealed",
+    "routed": 206,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 248.38,
+    "new_violations": 0,
+    "vias": 50,
+    "tracks": 453,
+    "track_mm": 383.4,
+    "expansions": 16362627,
+    "router_seconds": 248.38,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.515
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 3.793,
+      "expansions": 258813,
+      "searches": 210,
+      "batches": 29,
+      "batched_nets": 45,
+      "parallel_expansions": 34596
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 3.164,
+      "expansions": 335203,
+      "searches": 196,
+      "batches": 24,
+      "batched_nets": 32,
+      "parallel_expansions": 38725
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 3.297,
+      "expansions": 303412,
+      "searches": 189,
+      "batches": 21,
+      "batched_nets": 27,
+      "parallel_expansions": 39528
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 2.637,
+      "expansions": 295621,
+      "searches": 182,
+      "batches": 19,
+      "batched_nets": 24,
+      "parallel_expansions": 49440
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 3.806,
+      "expansions": 294426,
+      "searches": 181,
+      "batches": 18,
+      "batched_nets": 24,
+      "parallel_expansions": 43755
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 4.288,
+      "expansions": 287139,
+      "searches": 155,
+      "batches": 16,
+      "batched_nets": 17,
+      "parallel_expansions": 17908
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 3.954,
+      "expansions": 271607,
+      "searches": 172,
+      "batches": 17,
+      "batched_nets": 20,
+      "parallel_expansions": 28693
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 4.69,
+      "expansions": 322417,
+      "searches": 171,
+      "batches": 16,
+      "batched_nets": 19,
+      "parallel_expansions": 32262
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 4.175,
+      "expansions": 299717,
+      "searches": 167,
+      "batches": 15,
+      "batched_nets": 18,
+      "parallel_expansions": 28202
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 4.337,
+      "expansions": 267975,
+      "searches": 152,
+      "batches": 14,
+      "batched_nets": 14
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 4.079,
+      "expansions": 297107,
+      "searches": 152,
+      "batches": 14,
+      "batched_nets": 14
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 3.847,
+      "expansions": 292753,
+      "searches": 153,
+      "batches": 15,
+      "batched_nets": 15
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 4.041,
+      "expansions": 297990,
+      "searches": 153,
+      "batches": 16,
+      "batched_nets": 16
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 4.331,
+      "expansions": 271864,
+      "searches": 145,
+      "batches": 14,
+      "batched_nets": 14
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 2.568,
+      "expansions": 249883,
+      "searches": 151,
+      "batches": 14,
+      "batched_nets": 14
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.196,
+      "expansions": 17837,
+      "searches": 27
+     },
+     {
+      "phase": "second chance",
+      "seconds": 10.537,
+      "expansions": 1016925,
+      "searches": 189
+     },
+     {
+      "phase": "repair",
+      "seconds": 172.023,
+      "expansions": 10240858,
+      "searches": 2462
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 6.46,
+      "expansions": 479023,
+      "searches": 148
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 1.622,
+      "expansions": 262057,
+      "searches": 73
+     },
+     {
+      "phase": "export",
+      "seconds": 0.001
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.011
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.005
+     }
+    ],
+    "stages": {
+     "export": 0.36,
+     "route": 248.38,
+     "import": 0.09,
+     "drc": 0.76,
+     "baseline_drc": 0.43,
+     "score": 0.14
+    }
+   },
+   {
+    "board": "StickHub-rules",
+    "routed": 197,
+    "connections": 226,
+    "measure": "kicad",
+    "seconds": 193.47,
+    "new_violations": 0,
+    "vias": 52,
+    "tracks": 487,
+    "track_mm": 449.3,
+    "expansions": 13614716,
+    "router_seconds": 193.46,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.469
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 3.791,
+      "expansions": 291932,
+      "searches": 221,
+      "batches": 34,
+      "batched_nets": 45,
+      "parallel_expansions": 23370
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 2.961,
+      "expansions": 365791,
+      "searches": 204,
+      "batches": 26,
+      "batched_nets": 32,
+      "parallel_expansions": 64569
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 3.363,
+      "expansions": 316724,
+      "searches": 197,
+      "batches": 24,
+      "batched_nets": 29,
+      "parallel_expansions": 43951
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 2.536,
+      "expansions": 315058,
+      "searches": 198,
+      "batches": 22,
+      "batched_nets": 28,
+      "parallel_expansions": 71649
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 2.96,
+      "expansions": 282537,
+      "searches": 187,
+      "batches": 20,
+      "batched_nets": 23,
+      "parallel_expansions": 30478
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 4.326,
+      "expansions": 322115,
+      "searches": 175,
+      "batches": 18,
+      "batched_nets": 19,
+      "parallel_expansions": 4731
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 2.471,
+      "expansions": 245351,
+      "searches": 166,
+      "batches": 18,
+      "batched_nets": 20,
+      "parallel_expansions": 21951
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 3.312,
+      "expansions": 228337,
+      "searches": 153,
+      "batches": 12,
+      "batched_nets": 14,
+      "parallel_expansions": 17262
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 2.947,
+      "expansions": 223393,
+      "searches": 155,
+      "batches": 13,
+      "batched_nets": 15,
+      "parallel_expansions": 30434
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 2.951,
+      "expansions": 201940,
+      "searches": 151,
+      "batches": 12,
+      "batched_nets": 13,
+      "parallel_expansions": 4702
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 4.357,
+      "expansions": 289489,
+      "searches": 152,
+      "batches": 14,
+      "batched_nets": 14
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 4.626,
+      "expansions": 301775,
+      "searches": 144,
+      "batches": 12,
+      "batched_nets": 12
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 2.199,
+      "expansions": 213080,
+      "searches": 163,
+      "batches": 15,
+      "batched_nets": 16,
+      "parallel_expansions": 1909
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 2.677,
+      "expansions": 240726,
+      "searches": 165,
+      "batches": 15,
+      "batched_nets": 17,
+      "parallel_expansions": 20211
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 2.586,
+      "expansions": 221319,
+      "searches": 142,
+      "batches": 13,
+      "batched_nets": 13
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 2.745,
+      "expansions": 227017,
+      "searches": 153,
+      "batches": 17,
+      "batched_nets": 17
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 3.247,
+      "expansions": 213718,
+      "searches": 148,
+      "batches": 16,
+      "batched_nets": 16
+     },
+     {
+      "phase": "endgame",
+      "seconds": 7.046,
+      "expansions": 283891,
+      "searches": 61
+     },
+     {
+      "phase": "second chance",
+      "seconds": 24.245,
+      "expansions": 1170099,
+      "searches": 225
+     },
+     {
+      "phase": "repair",
+      "seconds": 89.469,
+      "expansions": 6044872,
+      "searches": 1370
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 10.479,
+      "expansions": 1214060,
+      "searches": 242
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 7.676,
+      "expansions": 401492,
+      "searches": 77
+     },
+     {
+      "phase": "export",
+      "seconds": 0.001
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.015
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.007
+     }
+    ],
+    "stages": {
+     "export": 0.34,
+     "route": 193.47,
+     "import": 0.09,
+     "drc": 0.69,
+     "baseline_drc": 0.43,
+     "score": 0.14
+    }
+   },
+   {
+    "board": "interf_u-rules",
+    "routed": 178,
+    "connections": 200,
+    "measure": "kicad",
+    "seconds": 75.2,
+    "new_violations": 0,
+    "vias": 85,
+    "tracks": 988,
+    "track_mm": 4911.5,
+    "expansions": 72284936,
+    "router_seconds": 75.19,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.213
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 31.491,
+      "expansions": 18090430,
+      "searches": 300,
+      "coarse_expansions": 68501,
+      "batches": 69,
+      "batched_nets": 110,
+      "parallel_expansions": 98344
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.725,
+      "expansions": 1154383,
+      "searches": 220,
+      "coarse_expansions": 36091,
+      "batches": 66,
+      "batched_nets": 98,
+      "parallel_expansions": 99954
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 1.067,
+      "expansions": 1257310,
+      "searches": 198,
+      "coarse_expansions": 35266,
+      "batches": 56,
+      "batched_nets": 77,
+      "parallel_expansions": 221308
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.921,
+      "expansions": 1240866,
+      "searches": 183,
+      "coarse_expansions": 36787,
+      "batches": 49,
+      "batched_nets": 65,
+      "parallel_expansions": 158003
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 1.103,
+      "expansions": 1306466,
+      "searches": 178,
+      "coarse_expansions": 35869,
+      "batches": 46,
+      "batched_nets": 61,
+      "parallel_expansions": 136577
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 1.098,
+      "expansions": 1267999,
+      "searches": 170,
+      "coarse_expansions": 36138,
+      "batches": 41,
+      "batched_nets": 55,
+      "parallel_expansions": 251045
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 1.124,
+      "expansions": 1157043,
+      "searches": 163,
+      "coarse_expansions": 35295,
+      "batches": 40,
+      "batched_nets": 49,
+      "parallel_expansions": 177116
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.786,
+      "expansions": 1136558,
+      "searches": 156,
+      "coarse_expansions": 38037,
+      "batches": 38,
+      "batched_nets": 43,
+      "parallel_expansions": 240652
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.754,
+      "expansions": 1139807,
+      "searches": 146,
+      "coarse_expansions": 35141,
+      "batches": 34,
+      "batched_nets": 38,
+      "parallel_expansions": 209080
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.663,
+      "expansions": 1010809,
+      "searches": 153,
+      "coarse_expansions": 37123,
+      "batches": 38,
+      "batched_nets": 42,
+      "parallel_expansions": 137265
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.729,
+      "expansions": 1006087,
+      "searches": 149,
+      "coarse_expansions": 36308,
+      "batches": 35,
+      "batched_nets": 40,
+      "parallel_expansions": 151339
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.776,
+      "expansions": 1043793,
+      "searches": 144,
+      "coarse_expansions": 37691,
+      "batches": 33,
+      "batched_nets": 37,
+      "parallel_expansions": 170317
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.584,
+      "expansions": 866670,
+      "searches": 143,
+      "coarse_expansions": 32312,
+      "batches": 32,
+      "batched_nets": 36,
+      "parallel_expansions": 152455
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.706,
+      "expansions": 1030729,
+      "searches": 146,
+      "coarse_expansions": 33444,
+      "batches": 33,
+      "batched_nets": 38,
+      "parallel_expansions": 154010
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.574,
+      "expansions": 967606,
+      "searches": 151,
+      "coarse_expansions": 37129,
+      "batches": 34,
+      "batched_nets": 41,
+      "parallel_expansions": 198233
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.602,
+      "expansions": 1036848,
+      "searches": 144,
+      "coarse_expansions": 37981,
+      "batches": 32,
+      "batched_nets": 37,
+      "parallel_expansions": 136534
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.628,
+      "expansions": 987098,
+      "searches": 139,
+      "coarse_expansions": 36880,
+      "batches": 31,
+      "batched_nets": 35,
+      "parallel_expansions": 188450
+     },
+     {
+      "phase": "negotiate 18",
+      "seconds": 0.581,
+      "expansions": 1025049,
+      "searches": 143,
+      "coarse_expansions": 37219,
+      "batches": 32,
+      "batched_nets": 36,
+      "parallel_expansions": 203367
+     },
+     {
+      "phase": "negotiate 19",
+      "seconds": 0.7,
+      "expansions": 1032603,
+      "searches": 148,
+      "coarse_expansions": 36602,
+      "batches": 34,
+      "batched_nets": 39,
+      "parallel_expansions": 191835
+     },
+     {
+      "phase": "negotiate 20",
+      "seconds": 0.681,
+      "expansions": 1108211,
+      "searches": 144,
+      "coarse_expansions": 35886,
+      "batches": 33,
+      "batched_nets": 37,
+      "parallel_expansions": 114692
+     },
+     {
+      "phase": "negotiate 21",
+      "seconds": 0.806,
+      "expansions": 1196567,
+      "searches": 152,
+      "coarse_expansions": 31934,
+      "batches": 35,
+      "batched_nets": 41,
+      "parallel_expansions": 305268
+     },
+     {
+      "phase": "negotiate 22",
+      "seconds": 0.644,
+      "expansions": 851247,
+      "searches": 149,
+      "coarse_expansions": 35029,
+      "batches": 32,
+      "batched_nets": 38,
+      "parallel_expansions": 142333
+     },
+     {
+      "phase": "endgame",
+      "seconds": 2.306,
+      "expansions": 3615421,
+      "searches": 137,
+      "coarse_expansions": 13405
+     },
+     {
+      "phase": "second chance",
+      "seconds": 4.826,
+      "expansions": 7592018,
+      "searches": 283,
+      "coarse_expansions": 41584
+     },
+     {
+      "phase": "repair",
+      "seconds": 15.536,
+      "expansions": 13073924,
+      "searches": 936,
+      "coarse_expansions": 237008
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 1.952,
+      "expansions": 2781193,
+      "searches": 186,
+      "coarse_expansions": 13829
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 2.597,
+      "expansions": 4308201,
+      "searches": 119,
+      "coarse_expansions": 26826
+     },
+     {
+      "phase": "export",
+      "seconds": 0.002
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.011
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.002
+     }
+    ],
+    "stages": {
+     "export": 0.35,
+     "route": 75.2,
+     "import": 0.07,
+     "drc": 0.68,
+     "baseline_drc": 0.4,
+     "score": 0.14
+    }
+   }
+  ]
+ },
+ "series": "rule-corpus",
+ "synthetic": true,
+ "corpus": {
+  "name": "rulecorpus",
+  "source": "SYNTHETIC: generated by tools/rule_corpus.py from KiCad's demo boards (StickHub-rules-sealed with --sealed); not evidence about any real board",
+  "synthetic": true,
+  "boards": [
+   {
+    "board": "StickHub-rules-sealed",
+    "file": "StickHub-rules-sealed.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 0.8,
+      "clearance_mm": 0.15,
+      "patterns": 1
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 2
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "HV=1500.0",
+     "--class-width-um",
+     "POWER=800.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 1.5,
+    "widest_track_mm": 0.8,
+    "pours": {
+     "zones": 5,
+     "nets": [
+      "+1V8",
+      "+5V",
+      "GND"
+     ]
+    },
+    "keep_pours": false
+   },
+   {
+    "board": "StickHub-rules",
+    "file": "StickHub-rules.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 0.8,
+      "clearance_mm": 0.15,
+      "patterns": 1
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "HV=1500.0",
+     "--class-width-um",
+     "POWER=800.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 1.5,
+    "widest_track_mm": 0.8,
+    "pours": {
+     "zones": 5,
+     "nets": [
+      "+1V8",
+      "+5V",
+      "GND"
+     ]
+    },
+    "keep_pours": false
+   },
+   {
+    "board": "interf_u-rules",
+    "file": "interf_u-rules.kicad_pcb",
+    "layers": 2,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.254,
+      "patterns": 0
+     },
+     {
+      "name": "Power",
+      "track_width_mm": 0.5,
+      "clearance_mm": 0.254,
+      "patterns": 2
+     },
+     {
+      "name": "POWER",
+      "track_width_mm": 0.8,
+      "clearance_mm": 0.254,
+      "patterns": 1
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.254,
+      "patterns": 2
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "HV=1500.0",
+     "--class-width-um",
+     "POWER=800.0"
+    ],
+    "rule_notes": [],
+    "largest_clearance_mm": 1.5,
+    "widest_track_mm": 0.8,
+    "pours": {
+     "zones": 1,
+     "nets": [
+      "GND"
+     ]
+    },
+    "keep_pours": false
+   }
+  ]
+ }
+}
