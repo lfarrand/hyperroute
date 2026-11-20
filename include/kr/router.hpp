@@ -175,6 +175,33 @@ struct RemovedCopper {
 
 // Work and wall time of one routing phase (RouteResult::phases). The phases partition the run:
 // their expansions, searches and coarse expansions add up to the run's totals.
+// Repeated and failed searches in one phase (plan item 23). Counts and expansions are of fine
+// searches (corridor searches included, their coarse part not); they do not depend on the
+// thread count. "Seen" means a search with the same identity ran earlier in the run (see
+// src/search_memo.hpp): exactly, by the event stamp, which no change in reach of the window has
+// moved since; or by content, by a hash of the values in reach of the window.
+struct SearchRepeats {
+    long long failed = 0, failed_expansions = 0;                    // searches that found no path
+    long long repeat_failed = 0, repeat_failed_expansions = 0;      // failed, identity seen exactly
+    long long repeat_found = 0, repeat_found_expansions = 0;        // found a path, identity seen exactly
+    long long content_repeat_failed = 0, content_repeat_failed_expansions = 0;  // the same, by content
+    long long content_repeat_found = 0, content_repeat_found_expansions = 0;
+    // The search chain of a connection (route_connection): failures of each link.
+    long long corridor_failed = 0, corridor_failed_expansions = 0;
+    long long window_failed = 0, window_failed_expansions = 0;
+    long long fallback_failed = 0, fallback_failed_expansions = 0;
+    // Window searches that failed without expanding a node on the window's edge, followed by a
+    // fallback search from the same sources over a window that contains it; and how many of
+    // those fallbacks found a path (none should: a larger window reaches the same nodes), with
+    // the fallbacks' expansions.
+    long long interior_failed = 0;
+    long long interior_fallback_found = 0, interior_fallback_expansions = 0;
+
+    SearchRepeats& operator+=(const SearchRepeats& o);
+    SearchRepeats& operator-=(const SearchRepeats& o);
+    bool operator==(const SearchRepeats& o) const;
+};
+
 struct PhaseProfile {
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
     // "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing",
@@ -191,6 +218,7 @@ struct PhaseProfile {
     int batched_nets = 0;             // nets routed in batches (sum of the batch sizes)
     int solo_reroutes = 0;            // nets that failed inside their batch window and were rerouted alone
     long long parallel_expansions = 0;  // expansions inside batches of 2+ nets
+    SearchRepeats repeats;              // plan item 23
 };
 
 // One expensive A* search (RouterOptions::profile_searches).
@@ -217,6 +245,11 @@ struct WorkProfile {
     // between threads, and two may both miss one edge (never more than once per thread).
     long long edge_cache_misses = 0;
     long long via_checks = 0;         // via site legality checks (memo misses)
+    // The table of search identities (SearchRepeats): its size in entries, and how many
+    // inserts and drops (oldest entry of a full set) each of its two keys made.
+    long long search_table_capacity = 0;
+    long long search_table_inserts = 0;
+    long long search_table_drops = 0, search_table_content_drops = 0;
 };
 
 struct RouteResult {

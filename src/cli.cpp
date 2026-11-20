@@ -197,6 +197,24 @@ std::string mm(double um) {
     return o.str();
 }
 
+// Plan item 23's counts of one phase, as a JSON object.
+std::string repeats_json(const SearchRepeats& r) {
+    std::ostringstream o;
+    o << "{\"failed\": " << r.failed << ", \"failed_expansions\": " << r.failed_expansions
+      << ", \"repeat_failed\": " << r.repeat_failed << ", \"repeat_failed_expansions\": " << r.repeat_failed_expansions
+      << ", \"repeat_found\": " << r.repeat_found << ", \"repeat_found_expansions\": " << r.repeat_found_expansions
+      << ", \"content_repeat_failed\": " << r.content_repeat_failed
+      << ", \"content_repeat_failed_expansions\": " << r.content_repeat_failed_expansions
+      << ", \"content_repeat_found\": " << r.content_repeat_found
+      << ", \"content_repeat_found_expansions\": " << r.content_repeat_found_expansions
+      << ", \"corridor_failed\": " << r.corridor_failed << ", \"corridor_failed_expansions\": " << r.corridor_failed_expansions
+      << ", \"window_failed\": " << r.window_failed << ", \"window_failed_expansions\": " << r.window_failed_expansions
+      << ", \"fallback_failed\": " << r.fallback_failed << ", \"fallback_failed_expansions\": " << r.fallback_failed_expansions
+      << ", \"interior_failed\": " << r.interior_failed << ", \"interior_fallback_found\": " << r.interior_fallback_found
+      << ", \"interior_fallback_expansions\": " << r.interior_fallback_expansions << "}";
+    return o.str();
+}
+
 // Per-phase profile (RouteResult::phases), one object per phase.
 std::string phases_json(const RouteResult& res) {
     std::ostringstream o;
@@ -207,7 +225,8 @@ std::string phases_json(const RouteResult& res) {
           << ", \"expansions\": " << p.expansions << ", \"searches\": " << p.searches
           << ", \"coarse_expansions\": " << p.coarse_expansions << ", \"batches\": " << p.batches
           << ", \"batched_nets\": " << p.batched_nets << ", \"solo_reroutes\": " << p.solo_reroutes
-          << ", \"parallel_expansions\": " << p.parallel_expansions << "}";
+          << ", \"parallel_expansions\": " << p.parallel_expansions << ", \"repeats\": " << repeats_json(p.repeats)
+          << "}";
     }
     o << (res.phases.empty() ? "]" : "\n  ]");
     return o.str();
@@ -218,7 +237,10 @@ std::string work_json(const WorkProfile& w) {
     o << "{\"stamps\": " << w.stamps << ", \"stamp_seconds\": " << w.stamp_seconds
       << ", \"conflict_checks\": " << w.conflict_checks << ", \"conflict_seconds\": " << w.conflict_seconds
       << ", \"exact_edge_checks\": " << w.exact_edge_checks << ", \"edge_cache_lookups\": " << w.edge_cache_lookups
-      << ", \"edge_cache_misses\": " << w.edge_cache_misses << ", \"via_checks\": " << w.via_checks << "}";
+      << ", \"edge_cache_misses\": " << w.edge_cache_misses << ", \"via_checks\": " << w.via_checks
+      << ", \"search_table_capacity\": " << w.search_table_capacity << ", \"search_table_inserts\": " << w.search_table_inserts
+      << ", \"search_table_drops\": " << w.search_table_drops
+      << ", \"search_table_content_drops\": " << w.search_table_content_drops << "}";
     return o.str();
 }
 
@@ -253,6 +275,20 @@ std::string profile_text(const RouteResult& res) {
               << std::setprecision(3) << "% in parallel batches";
         o << "\n";
     }
+    SearchRepeats rep;
+    long long exp = 0;
+    for (const auto& p : res.phases) {
+        rep += p.repeats;
+        exp += p.expansions - p.coarse_expansions;
+    }
+    auto pct = [exp](long long e) { return exp > 0 ? 100.0 * static_cast<double>(e) / static_cast<double>(exp) : 0.0; };
+    o << std::setprecision(1) << "  searches: " << rep.failed << " failed (" << pct(rep.failed_expansions)
+      << "% of fine expansions); seen before, exactly: " << rep.repeat_failed << " failed (" << pct(rep.repeat_failed_expansions)
+      << "%), " << rep.repeat_found << " found (" << pct(rep.repeat_found_expansions) << "%); by content: "
+      << rep.content_repeat_failed << " failed (" << pct(rep.content_repeat_failed_expansions) << "%), "
+      << rep.content_repeat_found << " found (" << pct(rep.content_repeat_found_expansions) << "%); fallbacks after an interior failure: "
+      << rep.interior_failed << " (" << rep.interior_fallback_found << " found a path, " << pct(rep.interior_fallback_expansions)
+      << "%)\n" << std::setprecision(3);
     const WorkProfile& w = res.work;
     o << "  outside A*: " << w.stamps << " stamps (" << w.stamp_seconds << " s), " << w.conflict_checks
       << " conflict checks (" << w.conflict_seconds << " s); " << w.exact_edge_checks << " exact edge checks, "

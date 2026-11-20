@@ -57,6 +57,7 @@
 #include "existing.hpp"
 #include "astar_heap.hpp"
 #include "reverse_bar.hpp"
+#include "search_memo.hpp"
 
 namespace kr::grid_router {
 
@@ -296,8 +297,37 @@ private:
         // The most expensive searches so far (RouterOptions::profile_searches): a heap with
         // the cheapest of them at the front.
         std::vector<SearchRec> top;
+        // Plan item 23: what a search's identity needs beyond its arguments, and its counts.
+        int marks_net = -1;          // the net whose terminal and neck marks are set (route_net_from)
+        uint64_t goal_hash = 0;      // set hash of the goal marks (goal_gen)
+        uint64_t own_hash = 0;       // set hash of the own-via sites (own_via_gen)
+        uint64_t corr_hash = 0;      // set hash of the corridor's coarse cells (corr_gen)
+        uint64_t forbid_bars = 0;    // bar_reverse_conflicts calls that barred cells, this series
+        int role = 0;                // the search's link in the chain (kRole*)
+        bool met_edge = false;       // the last search expanded a node on its window's edge
+        SearchRepeats rep;
+        // Inside a batch, identities seen are kept here and added to the shared tables after
+        // the batch, in batch order (commit_search_tables), so no worker sees another's.
+        bool defer_seen = false;
+        int batch_pos = 0;
+        struct Seen {
+            int pos;
+            detail::SearchKey exact, content;
+            bool found;
+        };
+        std::vector<Seen> seen_later;
     };
+    static constexpr int kRoleOther = 0, kRoleCorridor = 1, kRoleWindow = 2, kRoleFallback = 3, kRoleDetour = 4;
     std::vector<Ctx> ctx_;
+    // Plan item 23: the change stamp of the occupancy and history maps, and the identities of
+    // the searches run so far, keyed by the event stamp (exact) and by the content stamp.
+    // Written on the routing thread only; read by workers while a batch runs.
+    detail::GridStamp grid_stamp_;
+    // The static maps are built once, before allocate() resets these. 2^16 sets of 4 ways:
+    // 262,144 identities each, 8 MB each.
+    static constexpr int kSearchTableBits = 16;
+    // The static maps are built once, before allocate() resets these.
+    detail::SearchTable seen_exact_, seen_content_;
     bool hard_ = false;
     // A penalised search is running (sharing allowed, priced above any detour). Set
     // explicitly: negotiation's own present-congestion factor can grow past kPenalisedPres.
@@ -344,6 +374,7 @@ private:
     // between batches only, while no worker runs.
     struct WorkSnap {
         long long expansions = 0, searches = 0, coarse = 0;
+        SearchRepeats rep;
     };
     WorkSnap work_now() const {
         WorkSnap w;
@@ -351,6 +382,7 @@ private:
             w.expansions += c.expansions + c.coarse_expansions;
             w.searches += c.searches + c.corridor_searches;
             w.coarse += c.coarse_expansions;
+            w.rep += c.rep;
         }
         return w;
     }
@@ -556,6 +588,32 @@ private:
     bool recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const;
 
     void mark_own_vias(Ctx& cx, int net, const std::vector<int>& path);
+    // Mark site (x, y) too close to one of the current net's vias, keeping cx.own_hash.
+    void mark_own_site(Ctx& cx, std::size_t site) const {
+        SiteRec& r = cx.sites[site];
+        if (r.own == cx.own_via_gen) return;
+        r.own = cx.own_via_gen;
+        cx.own_hash += detail::set_term(0x6f776e, site);
+    }
+    // Plan item 23: the identity of a search about to run, and its accounting.
+    void search_keys(const Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0,
+                     int rx1, int ry1, detail::SearchKey& exact, detail::SearchKey& content) const;
+    // A value of a shared map changed (node index i; map 0 count_, 1 count_m_, 2 hist_).
+    void note_change(std::size_t i, int map, uint64_t before, uint64_t after) {
+        const std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
+        const std::size_t c = i % layer_cells;
+        grid_stamp_.note(static_cast<int>(c % nx_), static_cast<int>(c / nx_), i, static_cast<uint64_t>(map), before, after);
+    }
+    // A fallback search after a window search that failed without meeting its edge.
+    static void count_interior(Ctx& cx, bool found, long long e0) {
+        ++cx.rep.interior_failed;
+        if (found) ++cx.rep.interior_fallback_found;
+        cx.rep.interior_fallback_expansions += cx.expansions - e0;
+    }
+    // Add the identities workers kept during a batch to the shared tables, in batch order.
+    void commit_search_tables();
+    // The stamp's read reach: the widest disk any routable net tests, in cells.
+    int search_read_reach() const;
 
     // ------------------------------------------------------------ per net
     void route_net(Ctx& cx, int net) { route_net_from(cx, net, {}, {}); }

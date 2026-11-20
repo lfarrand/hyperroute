@@ -104,6 +104,27 @@ several arrays. Node indices are decoded to (layer, x, y) with a multiply instea
 division (Lemire's exact method). Measured single-threaded against the search before item 8: interf_u
 1.31x, video 1.25x overall and 1.36x in negotiation, with identical sessions and expansions.
 
+**Search identities** (plan item 23, `src/search_memo.hpp`). Every search is given an identity:
+its net, sources, goals, window and heuristic box, its mode (hard or soft, the congestion
+factor, layers closed to tracks), the per-thread marks it obeys (the net's own via sites, a
+corridor, barred cells) and a stamp of the occupancy and history maps within reach of its
+window. The stamp is kept per coarse cell of 16 x 16 grid cells in two Fenwick trees, updated
+when a net is stamped or unstamped and when history is added: an event count, which only grows
+(the same count means nothing changed, but a net unstamped and stamped back counts as a
+change), and a sum of hashes of the cells' values (the same values give the same sum). The
+identity is two 128-bit keys, one per stamp, from our own hash (`mix64`), never `std::hash`. A
+bounded table (2^16 sets of 4, the oldest of a full set dropped) remembers each key and whether
+the search found a path; the report's `repeats` counts, per phase, the failed searches, those
+whose identity was seen before by either key, and the failures of each link of a connection's
+search chain (corridor, window, fallback). The table is read by the workers of a batch and
+written only by the routing thread: a worker keeps what its batch sees, and the routing thread
+adds it after the batch in batch order, so the counts do not depend on the thread count. Nothing
+is skipped yet: the counts measure what a memo would save.
+
+**Prim's order.** Each pad's distance to the nearest point of the net's tree is kept as points
+join, instead of recomputed over every tree point for every pad at every step (plan item 23).
+The values and the tie-break are the same, so the order is.
+
 **Corridors.** Grids over 250k cells per layer also get a coarse grid of about 1 mm cells. A
 coarse cell is passable on a layer when at least a row's worth of its fine cells is
 statically free. When a connection's search window exceeds 250k cells, a coarse A* first finds

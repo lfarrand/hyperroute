@@ -99,6 +99,10 @@ void GridRouter::allocate() {
     stamp_gen_.assign(n, 0);
     stamp_gen_m_.assign(n, 0);
     hist_.assign(n, 0.0f);
+    // Plan item 23: a fresh change stamp and tables of identities for this run.
+    grid_stamp_.reset(nx_, ny_, search_read_reach());
+    seen_exact_.reset(kSearchTableBits);
+    seen_content_.reset(kSearchTableBits);
     // Each worker needs full-grid search state; size the pool to the hardware and the budget.
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
     double per_ctx = static_cast<double>(n) * sizeof(NodeRec) + static_cast<double>(layer_cells) * sizeof(SiteRec);
@@ -221,6 +225,7 @@ float GridRouter::node_cost(int n, int occ) const {
 
 bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1, int ry1,
                         std::vector<int>& path) {
+    cx.met_edge = false;  // nothing expanded yet (a window the clip leaves empty stays so)
     if (cx.clipped) {
         rx0 = std::max(rx0, cx.clip[0]);
         ry0 = std::max(ry0, cx.clip[1]);
@@ -228,8 +233,42 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
         ry1 = std::min(ry1, cx.clip[3]);
         if (rx0 > rx1 || ry0 > ry1) return false;
     }
+    detail::SearchKey kx, kc;
+    search_keys(cx, net, sources, tbox, rx0, ry0, rx1, ry1, kx, kc);
+    // Seen before: in the shared tables, or earlier in this worker's part of the batch.
+    uint8_t sx = seen_exact_.find(kx), sc = seen_content_.find(kc);
+    for (const auto& e : cx.seen_later) {
+        if (e.pos != cx.batch_pos) continue;  // another net's: which worker had it must not matter
+        if (sx == detail::SearchTable::kUnseen && e.exact == kx) sx = e.found ? detail::SearchTable::kFound : detail::SearchTable::kFailed;
+        if (sc == detail::SearchTable::kUnseen && e.content == kc) sc = e.found ? detail::SearchTable::kFound : detail::SearchTable::kFailed;
+    }
     const long long e0 = cx.expansions;
     const bool found = search_window(cx, net, sources, tbox, rx0, ry0, rx1, ry1, path);
+    {
+        const long long ex = cx.expansions - e0;
+        SearchRepeats& r = cx.rep;
+        if (!found) {
+            ++r.failed;
+            r.failed_expansions += ex;
+            if (cx.role == kRoleCorridor) ++r.corridor_failed, r.corridor_failed_expansions += ex;
+            if (cx.role == kRoleWindow) ++r.window_failed, r.window_failed_expansions += ex;
+            if (cx.role == kRoleFallback) ++r.fallback_failed, r.fallback_failed_expansions += ex;
+        }
+        if (sx != detail::SearchTable::kUnseen) {
+            if (found) ++r.repeat_found, r.repeat_found_expansions += ex;
+            else ++r.repeat_failed, r.repeat_failed_expansions += ex;
+        }
+        if (sc != detail::SearchTable::kUnseen) {
+            if (found) ++r.content_repeat_found, r.content_repeat_found_expansions += ex;
+            else ++r.content_repeat_failed, r.content_repeat_failed_expansions += ex;
+        }
+        if (cx.defer_seen) {
+            cx.seen_later.push_back({cx.batch_pos, kx, kc, found});
+        } else {
+            seen_exact_.insert(kx, found);
+            seen_content_.insert(kc, found);
+        }
+    }
     if (opt_.profile_searches > 0) {
         SearchRec r;
         r.expansions = cx.expansions - e0;
@@ -302,6 +341,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
         push(h(x, y), s);
     }
     const int layer_stride = nx_ * ny_;
+    cx.met_edge = false;
     while (!open.empty()) {
         const uint64_t top = open.pop();
         const int n = detail::heap_node(top);
@@ -310,6 +350,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
         float gn = cx.nodes[n].g;
         if (detail::heap_f(top) > gn + h(x, y) + 1e-4f) continue;  // stale entry
         ++cx.expansions;
+        if (x == rx0 || x == rx1 || y == ry0 || y == ry1) cx.met_edge = true;
         if (cx.nodes[n].goal == cx.goal_gen) {
             path.clear();
             for (int c = n; c >= 0; c = cx.nodes[c].parent) path.push_back(c);
@@ -434,7 +475,7 @@ void GridRouter::mark_own_vias(Ctx& cx, int net, const std::vector<int>& path) {
             int xx = x + o.dx, yy = y + o.dy;
             if (xx < 0 || yy < 0 || xx >= nx_ || yy >= ny_) continue;
             if (len2(o.dx, o.dy) * g_ >= p.via_spacing - 1e-9) continue;
-            cx.sites[static_cast<std::size_t>(yy) * nx_ + xx].own = cx.own_via_gen;
+            mark_own_site(cx, static_cast<std::size_t>(yy) * nx_ + xx);
         }
     }
 }
@@ -458,6 +499,8 @@ void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         clear_sites(cx, &SiteRec::own);
         cx.term_gen = cx.target_gen = cx.own_via_gen = 1;
     }
+    cx.own_hash = 0;
+    cx.marks_net = net;
     for (const auto& t : terms)
         for (int n : t) cx.nodes[n].term = cx.term_gen;
     if (++cx.neck_gen == 0) {
@@ -480,7 +523,18 @@ void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         cx.nodes[n].target = cx.target_gen;
         tree_nodes.push_back(n);
     };
-    std::vector<Vec2> tree_pts;
+    // Prim's distances, cached: each pad's distance to the nearest tree point so far, updated
+    // as points join (the same norm() values, so the same choice as recomputing them).
+    std::vector<Vec2> pad_pos(np);
+    for (std::size_t k = 0; k < np; ++k) pad_pos[k] = b_.pads[bn.pads[k]].pos;
+    std::vector<double> near_d(np, std::numeric_limits<double>::infinity());
+    auto add_tree_pt = [&](Vec2 tp) {
+        for (std::size_t k = 0; k < np; ++k) {
+            if (in_tree[k]) continue;
+            const double d = norm(pad_pos[k] - tp);
+            if (d < near_d[k]) near_d[k] = d;
+        }
+    };
     // Incremental routing: a pad joined to others by existing copper connects with them all,
     // from any of the group's terminals (all held by the group's first pad).
     const bool groups = p.group.size() == np;
@@ -494,7 +548,7 @@ void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, 
             connected[m] = 1;
             in_tree[m] = true;
             for (int n : terms[m]) add_target(n);
-            tree_pts.push_back(b_.pads[bn.pads[m]].pos);
+            add_tree_pt(pad_pos[m]);
         }
     };
     std::size_t in_count = 0;
@@ -531,13 +585,9 @@ void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         double bd = 1e300;
         for (std::size_t k = 0; k < np; ++k) {
             if (in_tree[k]) continue;
-            Vec2 pp = b_.pads[bn.pads[k]].pos;
-            for (auto tp : tree_pts) {
-                double d = norm(pp - tp);
-                if (d < bd) {
-                    bd = d;
-                    best = k;
-                }
+            if (near_d[k] < bd) {
+                bd = near_d[k];
+                best = k;
             }
         }
         if (best == np) break;
@@ -611,6 +661,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
             cx.goal_gen = 1;
         }
         int goals = 0;
+        cx.goal_hash = 0;
         for (const auto& pl : b_.planes) {
             if (pl.net != net) continue;
             for (int y = y0; y <= y1; ++y)
@@ -621,7 +672,9 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
                     for (const auto& w : pl.windows)
                         if (point_in_polygon(c, w) || !far_inside(c, w)) in_hole = true;
                     if (in_hole) continue;
-                    cx.nodes[idx(pl.layer, x, y)].goal = cx.goal_gen;
+                    const int gn = idx(pl.layer, x, y);
+                    if (cx.nodes[gn].goal != cx.goal_gen) cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(gn));
+                    cx.nodes[gn].goal = cx.goal_gen;
                     ++goals;
                 }
         }
@@ -638,7 +691,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
                 ok = true;
                 break;
             }
-            cx.sites[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)].own = cx.own_via_gen;
+            mark_own_site(cx, static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad));
         }
         cx.no_track_layers = 0;
         if (!ok) {
@@ -735,13 +788,16 @@ bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_ter
         cx.corr_gen = 1;
     }
     int bx0 = cnx_, by0 = cny_, bx1 = -1, by1 = -1;
+    cx.corr_hash = 0;
     for (int c = found; c >= 0; c = cx.cparent[c]) {
         int Y = (c % cl) / cnx_, X = c % cnx_;
         for (int dy = -kCorridorR; dy <= kCorridorR; ++dy)
             for (int dx = -kCorridorR; dx <= kCorridorR; ++dx) {
                 int XX = X + dx, YY = Y + dy;
                 if (XX < 0 || YY < 0 || XX >= cnx_ || YY >= cny_) continue;
-                cx.corr[static_cast<std::size_t>(YY) * cnx_ + XX] = cx.corr_gen;
+                const std::size_t cc = static_cast<std::size_t>(YY) * cnx_ + XX;
+                if (cx.corr[cc] != cx.corr_gen) cx.corr_hash += detail::set_term(0x636f7272, cc);
+                cx.corr[cc] = cx.corr_gen;
                 bx0 = std::min(bx0, XX), by0 = std::min(by0, YY), bx1 = std::max(bx1, XX), by1 = std::max(by1, YY);
             }
     }
@@ -759,7 +815,10 @@ bool GridRouter::corridor_search(Ctx& cx, int net, const std::vector<int>& sourc
     ++cx.corridor_searches;
     if (!make_corridor(cx, net, pad_terms, tree, win)) return false;
     cx.corr_on = true;
+    const int role = cx.role;
+    cx.role = kRoleCorridor;
     bool ok = search(cx, net, sources, tbox, win[0], win[1], win[2], win[3], path);
+    cx.role = role;
     cx.corr_on = false;
     if (ok) ++cx.corridor_hits;
     return ok;
@@ -772,7 +831,9 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
         cx.goal_gen = 1;
     }
     Box pbox;
+    cx.goal_hash = 0;
     for (int t : pad_terms) {
+        if (cx.nodes[t].goal != cx.goal_gen) cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(t));
         cx.nodes[t].goal = cx.goal_gen;
         pbox.add(Vec2{static_cast<double>(node_x(t)), static_cast<double>(node_y(t))});
     }
@@ -810,7 +871,11 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
             clear_marks(cx, &NodeRec::goal);
             cx.goal_gen = 1;
         }
-        for (int n : tree) cx.nodes[n].goal = cx.goal_gen;
+        cx.goal_hash = 0;
+        for (int n : tree) {
+            if (cx.nodes[n].goal != cx.goal_gen) cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(n));
+            cx.nodes[n].goal = cx.goal_gen;
+        }
         Box sb2 = tb;
         sb2.add(pbox);
         double sp2 = std::max(sb2.x1 - sb2.x0, sb2.y1 - sb2.y0);
@@ -821,53 +886,134 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
             // Large windows: try the corridor first, it is far cheaper when it works.
             const bool big = static_cast<double>(ax1 - ax0 + 1) * (ay1 - ay0 + 1) > kCorridorFirstCells;
             bool found = big && corridor_search(cx, net, pad_terms, tb, pad_terms, tree, path);
-            if (!found) found = search(cx, net, pad_terms, tb, ax0, ay0, ax1, ay1, path);
+            bool interior = false;
+            if (!found) {
+                cx.role = kRoleWindow;
+                found = search(cx, net, pad_terms, tb, ax0, ay0, ax1, ay1, path);
+                interior = !found && !cx.met_edge;
+            }
             if (!found && !big) found = corridor_search(cx, net, pad_terms, tb, pad_terms, tree, path);
             if (!found) {
                 int w[4];
                 fallback_window(sb2, w);
+                cx.role = kRoleFallback;
+                const long long e0 = cx.expansions;
                 found = search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], path);
+                if (interior && w[0] <= ax0 && w[1] <= ay0 && w[2] >= ax1 && w[3] >= ay1) count_interior(cx, found, e0);
             } else if (penalised() && want_clean_ && path_crosses(net, path)) {
                 // A crossing path from a corridor or window: a legal detour beyond it may exist.
                 int w[4];
                 fallback_window(sb2, w);
                 std::vector<int> alt;
+                cx.role = kRoleDetour;
                 if (search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], alt) && !path_crosses(net, alt)) path.swap(alt);
             }
+            cx.role = kRoleOther;
             if (!found) return false;
             int bad = bad_via_in_path(net, path);
             if (bad < 0) return true;
-            cx.sites[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)].own = cx.own_via_gen;
+            mark_own_site(cx, static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad));
         }
         return false;
     }
     for (int attempt = 0; attempt < 32; ++attempt) {
         const bool big = static_cast<double>(rx1 - rx0 + 1) * (ry1 - ry0 + 1) > kCorridorFirstCells;
         bool found = big && corridor_search(cx, net, near_tree, pbox, pad_terms, near_tree, path);
-        if (!found) found = search(cx, net, near_tree, pbox, rx0, ry0, rx1, ry1, path);
+        bool interior = false;
+        if (!found) {
+            cx.role = kRoleWindow;
+            found = search(cx, net, near_tree, pbox, rx0, ry0, rx1, ry1, path);
+            // The fallback searches from the whole tree: the same sources only if all of it is near.
+            interior = !found && !cx.met_edge && near_tree.size() == tree.size();
+        }
         if (!found && !full && !big) found = corridor_search(cx, net, tree, pbox, pad_terms, tree, path);
         if (!found && !full) {
             int w[4];
             fallback_window(sb, w);
+            cx.role = kRoleFallback;
+            const long long e0 = cx.expansions;
             found = search(cx, net, tree, pbox, w[0], w[1], w[2], w[3], path);
+            if (interior && w[0] <= rx0 && w[1] <= ry0 && w[2] >= rx1 && w[3] >= ry1) count_interior(cx, found, e0);
         } else if (found && !full && penalised() && want_clean_ && path_crosses(net, path)) {
             int w[4];
             fallback_window(sb, w);
             std::vector<int> alt;
+            cx.role = kRoleDetour;
             if (search(cx, net, tree, pbox, w[0], w[1], w[2], w[3], alt) && !path_crosses(net, alt)) path.swap(alt);
         }
+        cx.role = kRoleOther;
         if (!found) return false;
         int bad = bad_via_in_path(net, path);
         if (bad < 0) return true;
-        cx.sites[static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad)].own = cx.own_via_gen;
+        mark_own_site(cx, static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad));
     }
     return false;
+}
+
+void GridRouter::search_keys(const Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0,
+                             int rx1, int ry1, detail::SearchKey& exact, detail::SearchKey& content) const {
+    // Everything search_window reads besides the shared maps: the arguments, the mode, and the
+    // per-context marks (terminals and neck zone come with marks_net; goals, own vias, corridor
+    // and barred cells with their hashes).
+    detail::SeqHash h(0x7365617263680001ULL);
+    h.add(static_cast<uint64_t>(net));
+    h.add(static_cast<uint64_t>(static_cast<int64_t>(cx.marks_net)));
+    h.add(static_cast<uint64_t>(rx0) | (static_cast<uint64_t>(ry0) << 32));
+    h.add(static_cast<uint64_t>(rx1) | (static_cast<uint64_t>(ry1) << 32));
+    h.add(detail::double_bits(tbox.x0));
+    h.add(detail::double_bits(tbox.y0));
+    h.add(detail::double_bits(tbox.x1));
+    h.add(detail::double_bits(tbox.y1));
+    h.add((hard_ ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u));
+    h.add(detail::float_bits(pres_));
+    h.add(cx.no_track_layers);
+    h.add(cx.goal_hash);
+    h.add(cx.own_hash);
+    h.add(cx.corr_on ? cx.corr_hash : 0);
+    h.add(cx.forbid_on ? (static_cast<uint64_t>(cx.forbid_gen) << 32 | cx.forbid_bars) : 0);
+    h.add(sources.size());
+    for (int v : sources) h.add(static_cast<uint64_t>(v));
+    const detail::GridStamp::Value st = grid_stamp_.window(rx0, ry0, rx1, ry1);
+    detail::SeqHash ex = h, co = h;
+    ex.add(st.events);
+    co.add(st.content);
+    // A second, independent hash of the same fields makes each key 128 bits.
+    detail::SeqHash ex2(ex.h ^ 0x0123456789abcdefULL), co2(co.h ^ 0xfedcba9876543210ULL);
+    ex2.add(st.events ^ static_cast<uint64_t>(net));
+    co2.add(st.content ^ static_cast<uint64_t>(net));
+    exact = {ex.h, ex2.h};
+    content = {co.h, co2.h};
+}
+
+void GridRouter::commit_search_tables() {
+    std::vector<Ctx::Seen> all;
+    for (auto& c : ctx_) {
+        all.insert(all.end(), c.seen_later.begin(), c.seen_later.end());
+        c.seen_later.clear();
+    }
+    // A net of the batch is routed by one worker, in order: sorting by batch position alone
+    // keeps each net's own order.
+    std::stable_sort(all.begin(), all.end(), [](const Ctx::Seen& a, const Ctx::Seen& b) { return a.pos < b.pos; });
+    for (const auto& e : all) {
+        seen_exact_.insert(e.exact, e.found);
+        seen_content_.insert(e.content, e.found);
+    }
+}
+
+int GridRouter::search_read_reach() const {
+    int r = 0;
+    for (const auto& p : plans_) {
+        if (!p.routable) continue;
+        r = std::max({r, disk_reach(p.track_disk), disk_reach(p.via_disk), disk_reach(p.neck_disk)});
+    }
+    return r + 1;
 }
 
 void GridRouter::begin_forbid(Ctx& cx) const {
     detail::next_generation(cx.forbid, cx.forbid_gen, static_cast<std::size_t>(nl_) * nx_ * ny_);
     cx.forbid_on = true;
     cx.forbid_any = false;
+    cx.forbid_bars = 0;
 }
 
 int GridRouter::bar_reverse_conflicts(Ctx& cx, int net, const std::vector<int>& before) {
@@ -907,7 +1053,10 @@ int GridRouter::bar_reverse_conflicts(Ctx& cx, int net, const std::vector<int>& 
     std::set<int> terms;
     for (const auto& t : p.terms) terms.insert(t.begin(), t.end());
     const int barred = detail::bar_near_hits(nx_, ny_, states_[net].conns, terms, hits, cx.forbid, cx.forbid_gen);
-    if (barred > 0) cx.forbid_any = true;
+    if (barred > 0) {
+        cx.forbid_any = true;
+        ++cx.forbid_bars;
+    }
     return barred;
 }
 

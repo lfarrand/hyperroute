@@ -22,11 +22,15 @@ void GridRouter::stamp_net(int net, int delta) {
     auto touch = [&](std::size_t i, double d, double r, double extra = 0) {
         if (d <= r + mc + extra + 1e-9 && stamp_gen_m_[i] != stamp_counter_) {
             stamp_gen_m_[i] = stamp_counter_;
+            const uint16_t was = count_m_[i];
             count_m_[i] = static_cast<uint16_t>(count_m_[i] + delta);
+            note_change(i, 1, was, count_m_[i]);
         }
         if (d <= r + 1e-9 && stamp_gen_[i] != stamp_counter_) {
             stamp_gen_[i] = stamp_counter_;
+            const uint16_t was = count_[i];
             count_[i] = static_cast<uint16_t>(count_[i] + delta);
+            note_change(i, 0, was, count_[i]);
         }
     };
     double rc = p.stamp_r / g_;
@@ -66,6 +70,7 @@ void GridRouter::stamp_net(int net, int delta) {
                 }
         }
     }
+    grid_stamp_.flush();
 }
 
 int GridRouter::conflicts(int net, std::vector<int>* cells) const {
@@ -161,6 +166,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
         for (int n : batch) stamp_net(n, -1);
         const long long e0 = batch.size() > 1 ? work_now().expansions : 0;
         std::vector<char> deferred = run_batch(batch);
+        commit_search_tables();
         ++phase_open_.batches;
         phase_open_.batched_nets += static_cast<int>(batch.size());
         if (batch.size() > 1) phase_open_.parallel_expansions += work_now().expansions - e0;
@@ -198,7 +204,10 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch) {
         cx.clipped = clip;
         cx.clip_failed = false;
         if (clip) batch_clip(batch[k], cx.clip);
+        cx.defer_seen = true;  // plan item 23: see commit_search_tables
+        cx.batch_pos = static_cast<int>(k);
         route_batch_net(cx, batch, k);
+        cx.defer_seen = false;
         deferred[k] = cx.clip_failed ? 1 : 0;
         cx.clipped = cx.clip_failed = false;
     };
@@ -273,9 +282,14 @@ void GridRouter::negotiate(RouteResult& res) {
             cells.clear();
             if (conflicts(n, &cells) > 0) {
                 next.push_back(n);
-                for (int cell : cells) hist_[cell] += static_cast<float>(opt_.hist_increment);
+                for (int cell : cells) {
+                    const float was = hist_[cell];
+                    hist_[cell] += static_cast<float>(opt_.hist_increment);
+                    note_change(static_cast<std::size_t>(cell), 2, detail::float_bits(was), detail::float_bits(hist_[cell]));
+                }
             }
         }
+        grid_stamp_.flush();
         long long searches = 0, expansions = 0, corridors = 0, corridor_hits = 0;
         for (const auto& w : ctx_) {
             searches += w.searches;
