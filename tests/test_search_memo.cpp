@@ -195,6 +195,20 @@ Board walled_board() {
 
 std::string session(const Board& b, const RouteResult& r);
 
+// Every routing result in these tests: clearance (the verifier) and copper that really joins
+// every net reported complete (AGENTS.md: the verifier checks clearance only).
+void check_routes(const Board& b, const RouteResult& r) {
+    CHECK(verify_routes(b, r, opts()).empty());
+    int complete = 0;
+    for (std::size_t n = 0; n < r.nets.size(); ++n)
+        if (r.nets[n].connections > 0 && r.nets[n].complete()) {
+            INFO("net " << b.nets[n].name);
+            CHECK(krtest::copper_connected(b, r, static_cast<int>(n)));
+            ++complete;
+        }
+    CHECK(complete == r.nets_complete);
+}
+
 SearchRepeats total(const RouteResult& r) {
     SearchRepeats t;
     for (const auto& p : r.phases) t += p.repeats;
@@ -239,6 +253,7 @@ TEST_CASE("search memo: the report counts failed and repeated searches", "[memo]
     o.skip_known_failures = false;  // every fallback runs, so the repeats are there to count
     RouteResult r = route_board(b, o);
     check_repeats(r);
+    check_routes(b, r);
     const SearchRepeats t = total(r);
     CHECK(t.failed > 0);             // E is walled in
     CHECK(t.failed_expansions > 0);
@@ -250,6 +265,8 @@ TEST_CASE("search memo: the report counts failed and repeated searches", "[memo]
     // With the skip, those fallbacks do not run, and no other search is seen twice here.
     RouteResult s = route_board(b, opts());
     check_repeats(s);
+    check_routes(b, s);
+    CHECK(s.nets_complete == 2);  // AB and CD; EF cannot be
     const SearchRepeats u = total(s);
     CHECK(u.skipped_same + u.skipped_interior > 0);
     CHECK(u.failed + u.skipped_same + u.skipped_interior == t.failed);
@@ -290,6 +307,8 @@ TEST_CASE("search memo: repeat counts are the same for 1 and N threads", "[memo]
         o.threads = 4;
         RouteResult four = route_board(*bb, o);
         check_repeats(one);
+        check_routes(*bb, one);
+        check_routes(*bb, four);
         REQUIRE(one.phases.size() == four.phases.size());
         for (std::size_t i = 0; i < one.phases.size(); ++i) {
             INFO(one.phases[i].name);
@@ -303,6 +322,8 @@ TEST_CASE("search memo: repeat counts are the same for 1 and N threads", "[memo]
     RouteResult one = route_board(w, o);
     o.threads = 4;
     RouteResult four = route_board(w, o);
+    check_routes(w, one);
+    check_routes(w, four);
     for (std::size_t i = 0; i < one.phases.size() && i < four.phases.size(); ++i) CHECK(one.phases[i].repeats == four.phases[i].repeats);
 }
 
@@ -383,9 +404,8 @@ TEST_CASE("search memo: skipping fallbacks known to fail changes no route", "[me
         CHECK(session(b, on) == session(b, off));
         CHECK(on.connections_routed == off.connections_routed);
         CHECK(on.expansions <= off.expansions);
-        CHECK(verify_routes(b, on, opts()).empty());
-        for (std::size_t n = 0; n < on.nets.size(); ++n)
-            if (on.nets[n].connections > 0 && on.nets[n].complete()) CHECK(krtest::copper_connected(b, on, static_cast<int>(n)));
+        check_routes(b, on);
+        check_routes(b, off);
         const SearchRepeats t = total(on), u = total(off);
         CHECK(u.skipped_same == 0);
         CHECK(u.skipped_interior == 0);
@@ -481,7 +501,10 @@ TEST_CASE("search memo: a backward search's fallback known to fail is skipped", 
     CHECK(u.interior_fallback_found == 0);
     CHECK(session(b, on) == session(b, off));
     CHECK(on.expansions < off.expansions);
-    CHECK(verify_routes(b, on, o).empty());
+    check_routes(b, on);
+    check_routes(b, off);
+    CHECK(on.nets_complete == 0);  // P cannot be reached, so the net is not complete...
+    CHECK(on.nets[0].connections_routed == 15);  // ...but the square is joined
     check_repeats(on);
     check_repeats(off);
 }
