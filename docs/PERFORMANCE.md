@@ -269,31 +269,95 @@ video's two rows are separate runs half an hour apart (the 2-thread row is the p
 so the 0.99x is within the VM's drift: a second thread neither helps nor hurts. video's
 negotiation took 327.5 s at 1 thread and 329.7 s at 2, although 24% of its expansions ran in
 batches of two or more nets. Why that 24% gains nothing here is **not measured**: two threads on
-this VM may compete for memory or for one physical core, and the PC's sweep will show which.
+this VM may compete for memory or for one physical core. The PC's sweep (2026-11-20, below) did
+not settle it: there the same phase gains 1.16x to 1.31x, inside a spread between runs of about
+that size.
 Plan item 8 recorded a larger gain from its change at 2 threads than at 1 (record 0012) and
 supposed memory traffic; that comparison was against the older build, and this one does not
 bear on it.
 
-### On Lee's PC: not yet run
+### On Lee's PC: first sweep, 2026-11-20
 
-The sweep at 1, 2, 4, 8 and 16 threads on interf_u, coldfire and video, the determinism check
-at 1 thread against all cores, and the PC's core count (decision 2) are **not yet run**. The
-reason: they need the Windows build run on the PC itself. The shell a session gets on the PC is
-a 2-core Linux machine beside the clone, not Windows, so a sweep run there would measure that
-machine and could not go past 2 cores. No figure in this page is from the PC.
+Run by a session through the desktop app's command tool, on Windows itself. AMD Ryzen 9 9950X3D
+(16 cores, 32 threads), 126 GB, Windows 11 Pro, KiCad 10.0.8. A Release build with Visual Studio
+18 2026 (MSVC), in a folder outside the clone, from the clone when it stood at `e6d8969`; no file
+under `src/` or `include/` differs between that commit and `ca58967`. **The PC was in use the
+whole time** (Lee was working on it; between 8% and 28% of the processor was busy with other
+programs when looked at), and **each thread count was run once**, in rising order.
 
-**2026-11-20: the core count is known, and a session may be able to run this.** A session linked
-to the PC had, beside that shell, a command tool that runs on Windows itself. One read-only query
-through it: AMD Ryzen 9 9950X3D, 16 cores and 32 threads, 126 GB, Windows 11 Pro; CMake, Ninja,
-Git, Python and MinGW `g++` on the path; the clone's folder present. Nothing was built or run,
-and whether KiCad is installed was not looked at. So the sweep below should go to 32 threads, and
-the session that takes plan item 22's PC half or item 27's third step can run it without Lee at
-the keyboard, if it has the same tool (the steps are in item 22 of [PLAN.md](PLAN.md)). Still
-true: no figure in this page is from the PC.
+| board | threads | route (s) | against 1 thread | expansions | routed | new DRC |
+|---|---|---|---|---|---|---|
+| interf_u | 1 | 19.52 | 1.00x | 64,367,582 | 194/200 | 0 |
+| interf_u | 2 | 16.13 | 1.21x | 64,367,582 | 194/200 | 0 |
+| interf_u | 4 | 14.24 | 1.37x | 64,367,582 | 194/200 | 0 |
+| interf_u | 8 | 18.80 | 1.04x | 64,367,582 | 194/200 | 0 |
+| interf_u | 16 | 15.93 | 1.23x | 64,367,582 | 194/200 | 0 |
+| interf_u | 32 | 17.77 | 1.10x | 64,367,582 | 194/200 | 0 |
+| coldfire | 1 | 136.88 | 1.00x | 293,643,806 | 516/534 | 0 |
+| coldfire | 2 | 137.79 | 0.99x | 293,643,806 | 516/534 | 0 |
+| coldfire | 4 | 144.64 | 0.95x | 293,643,806 | 516/534 | 0 |
+| coldfire | 8 | 156.08 | 0.88x | 293,643,806 | 516/534 | 0 |
+| coldfire | 16 | 154.84 | 0.88x | 293,643,806 | 516/534 | 0 |
+| coldfire | 32 | 154.35 | 0.89x | 293,643,806 | 516/534 | 0 |
+| video | 1 | 420.22 | 1.00x | 1,178,726,653 | 1347/1458 | 0 |
+| video | 2 | 358.58 | 1.17x | 1,178,726,653 | 1347/1458 | 0 |
+| video | 4 | 341.39 | 1.23x | 1,178,726,653 | 1347/1458 | 0 |
+| video | 8 | 338.09 | 1.24x | 1,178,726,653 | 1347/1458 | 0 |
+| video | 16 | 356.42 | 1.18x | 1,178,726,653 | 1347/1458 | 0 |
+| video | 32 | 361.21 | 1.16x | 1,178,726,653 | 1347/1458 | 0 |
 
-For Lee, in PowerShell on the PC, with KiCad 10 installed in its default folder. These commands
-were written from the tools' usage text and have **not been run on Windows**; if one fails, the
-message is worth keeping. KiCad's own Python is used because the tools import `pcbnew`.
+A check on the order, straight after: coldfire again with 8 threads first and 1 thread second.
+
+| board | order | threads | route (s) | second chance (s), a one-thread phase |
+|---|---|---|---|---|
+| coldfire | first | 8 | 126.65 | 30.6 |
+| coldfire | second | 1 | 146.79 | 40.2 |
+
+What the sweep shows, and what it does not:
+
+- **The Windows build routes what the Linux build routes.** Every row has the VM's expansions,
+  routed count and no new DRC violation (record 0013), at every thread count.
+  `tools/determinism.py` on interf_u and coldfire (two runs on all cores, one on a single
+  thread) reports the same session for all three. video's determinism run was not made.
+- **More threads give nothing that can be told from the spread between runs.** coldfire took
+  between 126.7 s and 156.1 s over eight runs, and the same thread count is both the fastest and
+  among the slowest depending on when it ran: 8 threads 156.1 s then 126.7 s, 1 thread 136.9 s
+  then 146.8 s. The apparent fall of coldfire with more threads in the first table is that
+  spread, not the threads.
+- **Phases that run on one thread move by up to 30% from run to run** (coldfire's second chance:
+  30.6 s to 40.2 s; video's endgame: 64.3 s in the first run, 52.0 s to 54.0 s after). So one run
+  per count on a PC in use cannot show an effect under about 20%, and interf_u's 1.37x at 4
+  threads is not evidence of a gain: its one-thread phases moved by the same amount.
+- **video is the one board where a gain may be real, and it is small**: negotiation takes 260.4 s
+  at 1 thread and between 198.6 s and 223.9 s at 2 to 32, the whole run 1.16x to 1.24x. That is
+  about the 1.15x that the parallel shares above allow. The first run was also the slowest in
+  its one-thread phases, so part of even this is the spread.
+- **The PC is 1.3x to 1.9x faster than the VM on one thread**: interf_u 19.5 s against 26.3 s,
+  coldfire 136.9 s against 254.2 s, video 420.2 s against 694.3 s (record 0013, 2 threads there).
+
+Per phase on video, seconds (negotiation is the only phase with threads):
+
+| threads | negotiation | endgame | second chance | clean-up | whole run |
+|---|---|---|---|---|---|
+| 1 | 260.4 | 64.3 | 67.7 | 26.6 | 420.1 |
+| 2 | 223.9 | 54.0 | 55.9 | 23.5 | 358.4 |
+| 4 | 206.7 | 52.8 | 57.2 | 23.4 | 341.2 |
+| 8 | 198.6 | 52.0 | 58.7 | 27.5 | 337.9 |
+| 16 | 211.7 | 54.0 | 65.0 | 24.4 | 356.3 |
+| 32 | 216.0 | 53.3 | 60.7 | 30.0 | 361.0 |
+
+At 8 threads 138 s of video's 338 s (41%) is in phases that run on one thread.
+
+**For the next sweep** (plan item 27, step 3): three runs per thread count, with the counts
+interleaved and not in rising order, the median reported with the range, on the PC when Lee is
+not using it. The files of this sweep are on the PC in `D:\hr-sweep` (the build, the three
+`sweep\*.json` files, `determinism.json` and the logs); nothing was added to the benchmark
+history, whose schema has no place for a sweep.
+
+The commands, as first written for Lee. They ran on Windows as written, with three differences:
+the build went to `D:\hr-sweep\build` and not into the clone, `-DKR_BUILD_TESTS=OFF` was
+added, and the determinism step was given two boards. KiCad's own Python is used because the
+tools import `pcbnew`.
 
 ```powershell
 cd D:\github\hyperroute
@@ -324,5 +388,5 @@ expansions (64,367,582 for interf_u, 293,643,806 for coldfire, 1,178,726,653 for
 PC's build routes differently from the VM's and that comes before any timing. Step 2 routes
 video five times: on the VM one such run takes 11 minutes.
 
-Given the parallel shares above, expect video's negotiation to gain at most 1.3x at any thread
-count until batching changes.
+The parallel shares above put video's negotiation at no more than 1.3x at any thread count until
+batching changes; the sweep measured 1.16x to 1.31x for that phase.

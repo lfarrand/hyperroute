@@ -139,7 +139,8 @@ each. The graph and the lanes are in the plan's section 4.
   a file of another lane, say so in the pull request and keep the change there as small as it can
   be.
 - **Push early and often.** Sessions share one usage limit and can all stop at once: work that is
-  not pushed is lost. Raw data that matters goes into the branch, not `/tmp`.
+  not pushed is lost. There is no fixed number of sessions (plan decision 20); this rule is what
+  makes that safe. Raw data that matters goes into the branch, not `/tmp`.
 - **Pull requests that change output land one at a time.** Make the benchmark record and the
   gate baselines as the last step, after merging `main` into the branch. If another pull request
   that changes output merges first, merge `main` again, re-run the benchmark, and take the next
@@ -227,6 +228,10 @@ each. The graph and the lanes are in the plan's section 4.
 - A router that writes its result only when it finishes scores nothing if the 1200 s cap stops it:
   Freerouting, pcb-routing, and KiCad Routing Tools on video (record 0013). Do not read such a zero
   as a routing failure.
+- One run per thread count shows nothing under about 20% on Lee's PC while he is using it: a
+  phase with no threads in it moved by 30% between two runs (2026-11-20). Repeat each count three
+  times, interleave the counts, give the median and the range, and compare the phases that have
+  no threads as the control.
 - `sudo apt-get install` of the KiCad packages fails on a fresh cloud machine until
   `sudo apt-get update` has run.
 - The weekly gates (planner, incremental and full) run on a schedule and by hand, not on `main`'s pushes. "Run it by hand before
