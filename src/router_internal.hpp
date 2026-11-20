@@ -326,7 +326,6 @@ private:
     // The static maps are built once, before allocate() resets these. 2^16 sets of 4 ways:
     // 262,144 identities each, 8 MB each.
     static constexpr int kSearchTableBits = 16;
-    // The static maps are built once, before allocate() resets these.
     detail::SearchTable seen_exact_, seen_content_;
     bool hard_ = false;
     // A penalised search is running (sharing allowed, priced above any detour). Set
