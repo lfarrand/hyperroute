@@ -224,10 +224,19 @@ SERIES_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 def corpus_of(rows):
     """What a run's rows say about the corpus they came from (bench.py --boards), or None for
-    a run of plain boards: {"name", "source", "synthetic", "boards": [manifest entries]}."""
+    a run of plain boards: {"name", "source", "synthetic", "boards": [manifest entries]}.
+    A record is of one corpus: rows of two corpora, or of a real and a synthetic one, raise
+    ValueError, because the record's one name and one synthetic mark would be put on all of them."""
     tagged = [r for r in rows if r.get("corpus")]
     if not tagged:
         return None
+    names = sorted({r["corpus"] for r in tagged})
+    sources = sorted({r["corpus_source"] for r in tagged if r.get("corpus_source")})
+    if len(names) > 1 or len(sources) > 1:
+        raise ValueError("these rows come from more than one corpus (%s): record each corpus apart"
+                         % ", ".join(names if len(names) > 1 else sources))
+    if len({bool(r.get("synthetic")) for r in tagged}) > 1:
+        raise ValueError("some rows of the corpus %s are synthetic and some are not: record them apart" % names[0])
     boards, seen = [], set()
     for r in tagged:
         entry = r.get("manifest")

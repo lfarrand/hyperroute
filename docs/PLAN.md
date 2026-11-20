@@ -1557,7 +1557,9 @@ synthetic boards and says nothing about Lee's.
   of a synthetic run label its boards (the `rule-corpus` series' tables on the history page
   now do); a control copied again no longer keeps a rule file its source has lost. `corpus.for_bench` now reads the facts afresh for every run and
   takes only the settings from the manifest (2026-11-20). The records already made were not
-  re-checked against this.
+  re-checked against this. And Copilot once more, after `main` was merged in: a results file
+  holding rows of two corpora, or of a real and a synthetic one, was filed as one synthetic
+  record under the first corpus's name; `record` now refuses it.
 
 ### 26. Weekly gate on all 8 demos
 

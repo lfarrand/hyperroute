@@ -2166,6 +2166,25 @@ class History(unittest.TestCase):
         self.assertNotIn("stopped_early", bh.condense(bench_row("a", 1, 1, 0.1, router={"stopped_early": False})))
         self.assertIsNone(bh.corpus_of([bench_row("a", 1, 1, 0.1)]))
 
+    def test_a_record_is_of_one_corpus(self):
+        # Review of #30: rows of a real and a synthetic corpus in one file were all marked synthetic
+        # and filed under the first corpus's name.
+        rows = self.corpus_rows()
+        self.assertEqual(bh.corpus_of(rows)["name"], "standin")
+        with self.assertRaisesRegex(ValueError, r"more than one corpus \(lee-boards, standin\)"):
+            bh.corpus_of([rows[0], dict(rows[1], corpus="lee-boards")])
+        with self.assertRaisesRegex(ValueError, r"more than one corpus \(made up, other source\)"):
+            bh.corpus_of([rows[0], dict(rows[1], corpus_source="other source")])
+        with self.assertRaisesRegex(ValueError, "some rows of the corpus standin are synthetic and some are not"):
+            bh.corpus_of([rows[0], dict(rows[1], synthetic=False)])
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "r.json")
+            with open(path, "w") as f:
+                json.dump([rows[0], dict(rows[1], corpus="lee-boards", synthetic=False)], f)
+            with self.assertRaisesRegex(ValueError, "more than one corpus"):
+                bh.record(path, "x", "abcdef0", series="mixed", history=os.path.join(d, "h"))
+            self.assertFalse(os.path.exists(os.path.join(d, "h")))  # nothing was filed
+
     def test_empty_history_renders(self):
         with tempfile.TemporaryDirectory() as d:
             text = bh.render(bh.load(os.path.join(d, "missing")))
