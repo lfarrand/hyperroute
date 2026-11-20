@@ -129,8 +129,11 @@ plan is right: speed and incremental routing now come before the remaining compl
   routes a folder of KiCad projects with their own rules, `tools/corpus.py` writes its manifest,
   and `tools/bench_history.py record --series` keeps it apart from the demos. The rule corpus
   no longer puts its high-voltage class on fine-pitch pins, which did not make StickHub-rules
-  fast (193 s against 248 s). A synthetic stand-in of 25 boards made from the demos is recorded
+  fast (193 s against 248 s). A synthetic stand-in made from the demos is recorded
   as the series `synthetic-hv`: 0 new DRC on all of them. It is not evidence about real boards.
+  Since 2026-11-20 it has 19 boards: an HV clearance step is made only where a net has that much
+  copper gap, its sources are pinned by hash, and `bench.py` can explain what is left unrouted
+  and reads each result against the board's own routing.
 
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and

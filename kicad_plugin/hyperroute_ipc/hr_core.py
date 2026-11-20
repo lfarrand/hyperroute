@@ -149,20 +149,8 @@ def progress_text(p):
 
 def explain_rows(report):
     """(rows for the table, the pad name of each row) from a report made with
-    --explain-unrouted. A net left unrouted without a pad-level entry still gets a row."""
-    rows, pads = [], []
-    for d in report.get("unrouted_details", []):
-        entries = d.get("explain") or [{}]
-        for e in entries:
-            blockers = ", ".join(
-                "%s (%d%s)" % (b["net"], b.get("cells", 0),
-                               "; %d of its own" % b["reverse_cells"] if b.get("reverse_cells") else "")
-                for b in e.get("blockers", []))
-            where = "%.3f, %.3f" % (e["x_mm"], -e["y_mm"]) if "x_mm" in e and "y_mm" in e else ""
-            rows.append((d["net"], e.get("pad", ""), e.get("kind", ""), blockers, where,
-                         e.get("stage", "") or "; ".join(d.get("reasons", []))))
-            pads.append(e.get("pad", ""))
-    return rows, pads
+    --explain-unrouted: kicad_roundtrip's, which tools/bench.py shows too."""
+    return rt.explain_rows(report)
 
 
 def result_text(report, created, removed, notes, has_pours):

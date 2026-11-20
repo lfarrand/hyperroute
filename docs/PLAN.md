@@ -237,7 +237,7 @@ kept for the record.
 | 12 | Keep item numbers and add 21 to 26, or renumber in order of work? | Keep. | Other documents and the benchmark records' labels cite items by number. | Lee prefers one numbered order: renumber, and fix every citation in the same pull request. |
 | 13 | A weekly run of all 8 demos in CI (item 26)? | Yes, weekly and by hand, not required on pull requests. Measured in item 26: 13 to 17 runner minutes a run (two runs; the guess was 30 to 60), plus one run for each pull request that edits the baselines. | G4. | Lee prefers the minutes: the run is by hand only, before a release. |
 | 14 | Should the planner and incremental gates also run on pull requests that touch their source files (item 21)? | Yes, by path filter, not as required checks. | G2: "run it by hand before merging" was not done for #17 or #18. | Lee prefers the minutes: the rule stays a rule. |
-| 15 | The synthetic high-voltage stand-in (item 25): what widths and clearances? | Proposals in the item, taken from the rules corpus already here (a 1.5 mm clearance rule and a wide POWER class), plus one wider and one higher step. As built by item 25: POWER at 0.8 and 1.6 mm, HV clearance at 1.5 and 3.0 mm. | Lee's real figures are not in the repository. | Lee gives the classes of a real board: the stand-in uses those. |
+| 15 | The synthetic high-voltage stand-in (item 25): what widths and clearances? | Proposals in the item, taken from the rules corpus already here (a 1.5 mm clearance rule and a wide POWER class), plus one wider and one higher step. As built by item 25: POWER at 0.8 and 1.6 mm, HV clearance at 1.5 and 3.0 mm. Still Lee's to decide; since 2026-11-20 the figures are options (`--stand-in --power-widths MM,MM --hv-clearances MM,MM`), so real classes need no code change. | Lee's real figures are not in the repository. | Lee gives the classes of a real board: the stand-in uses those. |
 | 16 | Speed that the VM can measure (items 9 and 11) before thread scaling (item 13)? | Yes: item 13 is the eleventh, after the ten. | The target is set on the 2-core VM, and the 8-thread figures of items 12 and 13 cannot be measured until a session can run the Windows build on the PC. | Lee gives the PC's core count and a way to run the build there: item 13 moves ahead of item 14, and item 12's build-out is judged on the PC. |
 | 17 | Is the plugin (item 7) outside the next ten? | Yes. It is not counted in the ten and can run beside them in a session of its own. | Lee asked for performance and completeness; the plugin is neither, though it is how the re-route in seconds reaches him. | Lee wants it first: it goes to the head of the order. |
 
@@ -535,11 +535,15 @@ boards in a folder:
   --route-timeout S --json run.json -- --time-limit-s S`, then
   `python3 tools/bench_history.py record run.json --series lee-boards ...`. The manifest gives
   the rule notes; [BENCHMARKS.md](BENCHMARKS.md#a-corpus-of-your-own-boards) has the details.
-- Once real classes are known, decision 15: `tools/rule_corpus.py`'s stand-in figures change to
-  them, and the `synthetic-hv` series is recorded again.
-- Per board, beyond what the run records (routed count, time, new DRC, rule notes): the
-  `--explain-unrouted` output, and a comparison with Lee's own routing (vias, track length) where
-  the board is already routed. Neither is in the tooling yet.
+- Once real classes are known, decision 15: the stand-in is made with them
+  (`tools/rule_corpus.py OUT --stand-in --power-widths MM,MM --hv-clearances MM,MM`) and recorded
+  as a series of its own (a set with other figures is another set, not a next run of
+  `synthetic-hv`).
+- Per board, beyond what the run records (routed count, time, new DRC, rule notes): add
+  `--explain-unrouted` to the `bench.py` command for a table of each pad left and why; the
+  comparison with Lee's own routing (vias, track length, and the connections each leaves open)
+  is in every run's output and record where the board comes routed. Both are in the tooling
+  since 2026-11-20 and have been run on synthetic boards only.
 - A findings section in `docs/BENCHMARKS.md`: what failed and which item covers it.
 
 **Tests.** Item 25's; none new unless a board needs a tool change.
@@ -1543,8 +1547,37 @@ synthetic boards and says nothing about Lee's.
   [BENCHMARKS.md](BENCHMARKS.md#the-synthetic-high-voltage-stand-in).
 - Not done: no control run with the rules withheld from the router on the stand-in (the rule
   corpus has that for the two gate boards); no other router was run on these boards; the
-  stand-in boards are not committed (25 copies of KiCad's demos), only the command that makes
-  them, their manifest inside each record, and the results.
+  stand-in boards are not committed, only the command that makes them, their manifest inside
+  each record, and the results (since 2026-11-20 with their sources pinned, below).
+- **Follow-up to the six points left open when #30 merged (2026-11-20).** All on synthetic boards.
+  - *Boards not committed.* Still not committed. `tools/rule_corpus.py` now pins the sha256 of
+    each source file (kicad-demos 10.0.8); `--stand-in` refuses other sources and names the
+    files; `--unpinned` runs and says so in the manifest and every record. Each control's note
+    carries its source's hash.
+  - *Room was centre to centre.* Kept, and named for what it is, a pitch that keeps the class
+    off a fine-pitch row. Beside it there is now the *copper gap*: pad copper to pad copper on a
+    shared layer, on KiCad's pad shapes, exact to 1 µm under 10 mm. Every variant's note gives
+    both. The ordinary corpus still chooses by pitch, so its boards are byte for byte what they
+    were and no gate baseline moved.
+  - *The 3.0 mm step on nets without the room.* The stand-in chooses by copper gap and makes an
+    HV step only where a net has it: 19 boards instead of 25, with no HV board on interf_u
+    (largest gap 1.14 mm) or StickHub (0.225 mm). Because the HV boards are now other boards,
+    the set is recorded as a new series, `synthetic-hv-gap` (record 0001: 0 new DRC on all 19,
+    10.7 minutes); `synthetic-hv` is kept as history.
+  - *Item 5's two gaps.* `bench.py --explain-unrouted` adds a table of each pad left and why;
+    every run reads its result against the routing the board came with (vias, track length,
+    open connections), with a ratio only where both leave the same connections open.
+  - *Decision 15.* Still Lee's. The figures are now options (`--power-widths`, `--hv-clearances`).
+  - *The "Order of work" list.* Resolved by hand when #32 and then #30 merged.
+  - **Found, not fixed:** the ordinary rule corpus puts its 1.5 mm HV class on nets with less
+    copper gap than that on four of its five boards, the two gate boards included
+    (pic_programmer-rules: /PC-DATA-IN 0.94 mm; complex_hierarchy-rules 2.0 mm, the one with
+    room; interf_u-rules 1.14 mm; StickHub-rules 0.15 mm; StickHub-rules-sealed 0.2 mm). Those
+    boards test that a rule reaches the router and KiCad's DRC, which they still do, and moving
+    them moves the gate's baselines, so they were left. Whether to move them is a decision.
+  - Not done: the comparison with a board's own routing is not on the history page (the record
+    keeps the figures); `--explain-unrouted`'s extra time was not measured; nothing here was
+    run on a real board.
 - Review (Codex six threads, Copilot two; all valid and fixed). `--keep-pours` given to
   `bench.py` was not written into the rows; a stored manifest's board facts were trusted even
   after the project or rules changed; an `--out` inside the corpus folder (the default with

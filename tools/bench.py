@@ -46,7 +46,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from kicad_roundtrip import round_trip_share, router_kind, run_tree, split_label  # noqa: E402
+from kicad_roundtrip import explain_rows, round_trip_share, router_kind, run_tree, split_label  # noqa: E402
 import corpus  # noqa: E402
 import other_routers  # noqa: E402
 DEMOS = ["ecc83/ecc83-pp", "interf_u/interf_u", "pic_programmer/pic_programmer", "stickhub/StickHub",
@@ -116,6 +116,52 @@ def table(rows):
         out.append("(limit): the router reached its `--time-limit-s` and wrote what it had; the board is not "
                    "one the router failed on.")
     return "\n".join(out)
+
+
+def _ratio(ours, theirs):
+    return "" if ours is None or not theirs else f"{ours / theirs:.2f}x"
+
+
+def original_table(rows):
+    """Markdown table reading each result against the routing the board came with (vias, track
+    length), for the boards that came routed; "" if none did. A ratio is given only where both
+    routings leave the same number of connections open: copper is only comparable between
+    routings that connect the same things, and a result that routed less has less copper for
+    that reason."""
+    shown = [r for r in rows if r.get("original") and "score" in r and "error" not in r]
+    if not shown:
+        return ""
+    out = ["| board | router | unconnected: ours | original | vias: ours | original | ratio | "
+           "track (mm): ours | original | ratio |", "|---|---|---|---|---|---|---|---|---|---|"]
+    for r in shown:
+        cu, og = r.get("copper", {}), r["original"]
+        same = og.get("unconnected") == r["score"]["unconnected"]
+        vias = _ratio(cu.get("vias"), og["vias"]) if same else ""
+        length = _ratio(cu.get("track_mm"), og["track_mm"]) if same else ""
+        out.append(f"| {board_name(r)} | {r.get('label', '')} | {r['score']['unconnected']} | {og.get('unconnected', '')} | "
+                   f"{cu.get('vias', '')} | {og['vias']} | {vias} | {cu.get('track_mm', '')} | {og['track_mm']} | {length} |")
+    out.append("")
+    out.append("Original: the tracks and vias the board file came with, before it was stripped for routing; "
+               "its pours are not counted as track. A ratio is given only where both leave the same number "
+               "of connections open; elsewhere the copper is not comparable.")
+    return "\n".join(out)
+
+
+def unrouted_table(rows):
+    """Markdown table of what each board left unrouted and why, from the router's
+    --explain-unrouted report (hyperroute only); "" if no row has one."""
+    out = []
+    for r in rows:
+        report = r.get("router") or {}
+        if not any(d.get("explain") for d in report.get("unrouted_details", [])):
+            continue
+        for net, pad, kind, blockers, where, stage in explain_rows(report)[0]:
+            cells = [board_name(r), r.get("label", ""), net, pad, kind, blockers, where, stage]
+            out.append("| " + " | ".join(str(c).replace("|", "\\|") for c in cells) + " |")
+    if not out:
+        return ""
+    return "\n".join(["| board | router | net | pad | kind | nets in the way (cells) | at (mm) | lost at |",
+                      "|---|---|---|---|---|---|---|---|"] + out)
 
 
 def board_name(row):
@@ -216,6 +262,9 @@ def main():
                     help="cap for the whole prepare/route/DRC step per board (default: route timeout + 900 s, or 1800 s)")
     ap.add_argument("--keep-pours", action="store_true",
                     help="keep copper pours and leave their nets to them (zones refilled before DRC)")
+    ap.add_argument("--explain-unrouted", action="store_true",
+                    help="ask hyperroute why each pad it left unrouted was left (its --explain-unrouted) and "
+                         "add a table of the answers; other routers are run as they are")
     ap.add_argument("--threads", type=parse_threads, metavar="N,N,...",
                     help="thread sweep: route with each of these thread counts (hyperroute only), e.g. 1,2,4,8,16")
     ap.add_argument("boards", nargs="*")
@@ -274,6 +323,8 @@ def main():
             extra = args.router_args if router_kind(router) == "hyperroute" else []
             if threads:
                 extra = extra + ["--threads", str(threads)]
+            if args.explain_unrouted and router_kind(router) == "hyperroute" and "--explain-unrouted" not in extra:
+                extra = extra + ["--explain-unrouted"]
             entry = entries.get(board)
             if args.keep_pours or (entry and entry.get("keep_pours")):
                 extra = ["--keep-pours"] + extra
@@ -311,6 +362,9 @@ def main():
                        corpus.table(manifest)) + "\n\n" + md
     if args.threads:
         md += "\n\n" + sweep_table(rows)
+    for extra_table in (original_table(rows), unrouted_table(rows)):
+        if extra_table:
+            md += "\n\n" + extra_table
     print(md)
     if args.md:
         with open(args.md, "w", encoding="utf-8") as f:

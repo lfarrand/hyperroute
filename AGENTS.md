@@ -187,6 +187,11 @@ in the same pull request.
   it on a net with room (StickHub-rules, the default since item 25). Both are kept out of CI.
 - A board made by `tools/rule_corpus.py` is synthetic. Say so wherever one is shown, and do not
   read its results as evidence about Lee's boards.
+- The stand-in's boards are made from KiCad's installed demos and pinned by sha256 in
+  `tools/rule_corpus.py`: `--stand-in` refuses other demos. A set made with `--unpinned`, or with
+  other widths or clearances, is a different set: record it as a series of its own.
+- In `tools/rule_corpus.py`, *room* is a pitch (centre to centre) and *copper gap* is copper to
+  copper. Only the gap says whether a clearance fits.
 - A router that writes its result only when it finishes scores nothing if the 1200 s cap stops it:
   Freerouting, pcb-routing, and KiCad Routing Tools on video (record 0013). Do not read such a zero
   as a routing failure.
