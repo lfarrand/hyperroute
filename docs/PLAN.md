@@ -707,6 +707,22 @@ not attempted. What exists, and how far each part was checked:
   does (`MP`, `MP@1`, `MP@2`... in pad order, read in KiCad's `specctra_export.cpp`; mounting
   holes and pads with no copper take no name). Also fixed: the headless check's socket URL on
   Windows (`build-test (windows-latest)` failed on a backslash).
+- **Second review (Copilot thirteen threads, Codex two, 2026-11-20), after `main` was merged
+  in.** Fixed, each with a test: the session reader took `(network_out` or `(wiring` inside a
+  quoted net name such as `"Net-(network_out 1)"` for the section, which made existing copper
+  look removed (sections are now found outside strings, the header's lone quote handled);
+  copper with no net, or on a net the network does not list, read as removed although the
+  router keeps it; session numbers were rounded half-to-even against the writer's `llround`;
+  a removal the board does not hold, or one several different tracks or vias match (width,
+  via size), now stops the whole result instead of being noted while the additions went in;
+  the match tolerance grows with the coordinate (KiCad's six significant digits); a working
+  folder that is the board's own is refused before anything is saved; "unchanged" is said only
+  when KiCad confirmed the rollback; "One Undo" only when something changed; the fingerprint
+  also covers board text and each net's net class; the router's stderr is read as UTF-8 and
+  its reader always ends; `ipc_headless_check.py --out` must be empty, its own, and not hold
+  the board; the Linux plugin folder is `~/.local/share/kicad/10.0/plugins`. Not covered: the
+  custom rules and Board Setup's other limits changed during a run (KiCad's API does not give
+  them).
 - **Not done, and why.** The plugin's windows (progress, messages, the table and its row
   selection) have never been opened: no wxPython loads on the VM, so they are tested with a
   stand-in `wx` only. Nothing was run on Windows or macOS. No board of Lee's was used.

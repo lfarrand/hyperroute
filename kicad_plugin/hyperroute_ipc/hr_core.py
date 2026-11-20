@@ -166,8 +166,9 @@ def explain_rows(report):
 
 
 def result_text(report, created, removed, notes, has_pours):
-    lines = [rt.summary(report), "", "Added %d tracks and vias, removed %d." % (created, removed),
-             "One Undo takes all of it back."]
+    lines = [rt.summary(report), "", "Added %d tracks and vias, removed %d." % (created, removed)]
+    if created or removed:  # nothing changed makes no undo step: an Undo would take the user's last edit
+        lines.append("One Undo takes all of it back.")
     if has_pours and (created or removed):
         lines.append("Press B to refill the copper pours (a refill is its own undo step, so it is left to you).")
     if report.get("existing_violations"):
@@ -210,6 +211,10 @@ def run(action, live, ui, env, workdir, runner=subprocess.run, poll_s=0.1):
     original = live.path()
     name = os.path.splitext(os.path.basename(original))[0] if original else "board"
     copy = os.path.join(workdir, name + ".kicad_pcb")
+    if original and rt.same_file(os.path.dirname(original) or ".", workdir):
+        # The copy would be the user's own file, and the working files would replace theirs.
+        raise Problem("The working folder (HYPERROUTE_WORKDIR) is the board's own folder: the copy would "
+                      "overwrite your board. Give a folder of its own.")
     dsn, ses, report_path = (os.path.join(workdir, name + ext) for ext in (".dsn", ".ses", ".route.json"))
     cancel_file = os.path.join(workdir, "cancel")
     for stale in (dsn, ses, report_path, cancel_file):  # a working folder may be the caller's, used before
@@ -272,6 +277,12 @@ def run(action, live, ui, env, workdir, runner=subprocess.run, poll_s=0.1):
             create, remove, notes = live.plan(session_copper.changes(dsn_text, ses_text))
             created, removed = live.apply(create, remove, "HyperRoute: " + ACTIONS[action])
         except Exception as e:
+            undone = getattr(e, "rollback_error", None)
+            if undone is not None:  # KiCad did not confirm the half-made commit was dropped
+                raise Problem("The result could not be added to the board, and KiCad did not confirm that "
+                              "what was already changed was taken back. Check the board (Edit > Undo may "
+                              "be needed).\n%s: %s\nWhile taking it back: %s: %s"
+                              % (type(e).__name__, e, type(undone).__name__, undone))
             raise Problem("The result could not be added to the board; it is unchanged.\n%s: %s"
                           % (type(e).__name__, e))
         progress.close()

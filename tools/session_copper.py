@@ -15,6 +15,7 @@ Lengths in the result are KiCad's: nanometres, Y down (a DSN's Y axis points up)
 """
 import collections
 import json
+import math
 import re
 import sys
 
@@ -46,11 +47,42 @@ def tree(text):
     return here
 
 
+def _structure(text):
+    """Yield (index, word) for every list opening "(word" in a Specctra text that is not inside
+    a quoted string. The quote character is '"'; the lone quote of KiCad's parser header,
+    (string_quote "), is read as the header's value, not as the start of a string."""
+    i, n, quoted = 0, len(text), False
+    while i < n:
+        c = text[i]
+        if quoted:
+            if c == '"':
+                quoted = False
+            i += 1
+        elif c == '"':
+            quoted = True
+            i += 1
+        elif c == "(":
+            m = _WORD.match(text, i + 1)
+            word = m.group(0) if m else ""
+            if word == "string_quote":
+                close = text.find(")", m.end())  # its value is one character, the quote itself
+                i = n if close < 0 else close + 1
+                continue
+            yield i, word
+            i += 1
+        else:
+            i += 1
+
+
+_WORD = re.compile(r'[^\s()"]+')
+
+
 def section(text, name):
-    """The text of the last top-level-looking `(name ...)` list in `text`, parentheses
-    balanced, or "" when there is none. Reading one section keeps the DSN's parser header,
-    with its lone quote character in (string_quote "), away from the tokeniser."""
-    starts = [m.start() for m in re.finditer(r"\(" + re.escape(name) + r"(?=[\s()])", text)]
+    """The text of the last `(name ...)` list in `text` that is not inside a quoted string,
+    parentheses balanced, or "" when there is none. A net called "Net-(wiring 1)" or
+    "x (network_out y)" is a string, not a section. Reading one section keeps the DSN's parser
+    header, with its lone quote character in (string_quote "), away from the tokeniser."""
+    starts = [i for i, word in _structure(text) if word == name]
     if not starts:
         return ""
     depth, quoted = 0, False
@@ -67,6 +99,12 @@ def section(text, name):
             if depth == 0:
                 return text[starts[-1]:i + 1]
     raise ValueError("the (%s section never closes" % name)
+
+
+def _llround(v):
+    """v to the nearest integer, halves away from zero: std::llround, as src/ses_writer.cpp
+    writes every session number. Python's round() takes halves to even."""
+    return int(math.floor(v + 0.5)) if v >= 0 else -int(math.floor(-v + 0.5))
 
 
 def resolution(text):
@@ -94,14 +132,21 @@ def _wire(node, scale):
     shape = node[1] if len(node) > 1 and isinstance(node[1], list) else None
     if shape and shape[0] in ("path", "polyline_path") and len(shape) >= 7 and len(shape) % 2 == 1 \
             and not any(isinstance(t, list) for t in shape):
-        nums = [round(float(c) * scale) for c in shape[3:]]
+        nums = [_llround(float(c) * scale) for c in shape[3:]]
         pts = tuple(zip(nums[0::2], nums[1::2]))
-        return ("wire", shape[1], round(float(shape[2]) * scale), min(pts, pts[::-1]))
+        return ("wire", shape[1], _llround(float(shape[2]) * scale), min(pts, pts[::-1]))
     return ("shape", json.dumps(shape, sort_keys=True))
 
 
 def _via(node, scale):
-    return ("via", node[1], round(float(node[2]) * scale), round(float(node[3]) * scale))
+    return ("via", node[1], _llround(float(node[2]) * scale), _llround(float(node[3]) * scale))
+
+
+def dsn_nets(dsn_text):
+    """The names of the nets in a DSN's (network ...): the only nets a session repeats."""
+    network = section(dsn_text, "network")
+    return {node[1] for node in (tree(network)[0][1:] if network else [])
+            if isinstance(node, list) and node and node[0] == "net" and len(node) > 1}
 
 
 def dsn_items(dsn_text):
@@ -164,7 +209,8 @@ def changes(dsn_text, ses_text):
 
     An item is {"kind": "track", "net", "layer", "width", "start": [x, y], "end": [x, y]} or
     {"kind": "via", "net", "pos": [x, y], "padstack", "diameter", "drill", "layers"}, in nm with
-    KiCad's Y. "kept" counts the DSN's wires and vias the session repeats. "skipped" names
+    KiCad's Y. "kept" counts the DSN's wires and vias the session repeats, and those it cannot
+    repeat (no net, or a net the DSN's network does not list), which are never removed. "skipped" names
     what could not be turned into a track: a wire that is not a path."""
     unit, value = resolution(ses_text)
     dsn_unit, dsn_value = resolution(dsn_text)
@@ -177,11 +223,17 @@ def changes(dsn_text, ses_text):
 
     before = dsn_items(dsn_text)
     after, padstacks = session_items(ses_text)
+    nets = dsn_nets(dsn_text)
     result = {"add": [], "remove": [], "kept": 0, "skipped": []}
     for net in sorted(set(before) | set(after)):
         old = collections.Counter(before.get(net, []))
         new = collections.Counter(after.get(net, []))
         result["kept"] += sum((old & new).values())
+        if net not in nets:
+            # Copper with no net, or a net the network does not list: the router keeps it as an
+            # obstacle but its session cannot repeat it, so its absence there removes nothing.
+            result["kept"] += sum((old - new).values())
+            old = new & old
         for key, side in (("add", new - old), ("remove", old - new)):
             for item in sorted(side.elements(), key=lambda i: (_ORDER[i[0]], repr(i))):
                 if item[0] == "shape":

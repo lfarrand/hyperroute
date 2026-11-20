@@ -239,7 +239,9 @@ def run_router(cmd, on_progress=None, tick=None, poll_s=0.1):
     Without `tick` the call just reads until the router ends. With it, stderr is read on a
     thread and tick() is called about every poll_s seconds while the router runs, so a caller
     with a window can keep it alive and see a Cancel between two progress lines."""
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    # UTF-8 whatever the locale (net names are UTF-8); a bad byte is replaced, never raised.
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8",
+                            errors="replace")
     lines = []
 
     def take(line):
@@ -257,9 +259,11 @@ def run_router(cmd, on_progress=None, tick=None, poll_s=0.1):
     pending = queue.Queue()
 
     def read():
-        for line in proc.stderr:
-            pending.put(line)
-        pending.put(None)
+        try:
+            for line in proc.stderr:
+                pending.put(line)
+        finally:  # the end marker even if reading fails, or the loop below would wait for ever
+            pending.put(None)
 
     reader = threading.Thread(target=read, daemon=True)
     reader.start()

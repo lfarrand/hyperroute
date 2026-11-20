@@ -40,7 +40,7 @@ Install:
 1. Unzip the plugin zip and copy its `hyperroute_ipc` folder into KiCad's IPC plugin folder,
    `<KiCad documents folder>/<version>/plugins`: on Windows usually
    `Documents\KiCad\10.0\plugins`, on macOS `~/Documents/KiCad/10.0/plugins`, on Linux
-   `~/.local/share/KiCad/10.0/plugins`. (This is not the "scripting/plugins" folder the older
+   `~/.local/share/kicad/10.0/plugins` (lower case). (This is not the "scripting/plugins" folder the older
    plugin uses.) From a source checkout: copy `kicad_plugin/hyperroute_ipc`, and put
    `tools/kicad_roundtrip.py` and `tools/session_copper.py` into the copy.
 2. With a source build, put `hyperroute` in the plugin's `bin/` folder, put it on the PATH, or
@@ -79,8 +79,9 @@ What to expect:
 - **Pours are not refilled.** Nets with a copper pour are left to the pour, as with the older
   plugin, but a refill through KiCad's API is an undo step of its own, so it is left to you:
   press **B**.
-- Only what the router names is ever removed. A track it removed that cannot be found on the
-  board again is left alone and listed in the result.
+- Only what the router names is ever removed. If a track or via it removed cannot be found on
+  the board again, or several different ones match, nothing is added or removed: the router
+  planned its new copper with that one gone. Copper with no net is never removed.
 - The project's design rules and custom rules go with the board, as described under
   [Custom design rules](#custom-design-rules).
 

@@ -28,8 +28,19 @@ def _type_name(any_message):
     return any_message.type_url.rsplit(".", 1)[-1]
 
 
-def _near(a, b, tol=MATCH_TOL_NM):
-    return abs(a[0] - b[0]) <= tol and abs(a[1] - b[1]) <= tol
+def _tol(v):
+    """How far KiCad's DSN export may move a length v (nm) by rounding it to about six
+    significant digits: half a step of the sixth digit is at most 5e-6 of v. Never under
+    MATCH_TOL_NM."""
+    return max(MATCH_TOL_NM, 5e-6 * abs(v))
+
+
+def _close(a, b):
+    return abs(a - b) <= _tol(max(abs(a), abs(b)))
+
+
+def _near(a, b):
+    return _close(a[0], b[0]) and _close(a[1], b[1])
 
 
 def _xy(v):
@@ -49,6 +60,14 @@ def _exported(pad, board_types_pb2):
                       for c in shapes):
         return False
     return True
+
+
+def _via_span(v):
+    """A via's layer span, as far as the object tells it, for telling stacked vias apart."""
+    try:
+        return (v.padstack.drill.start_layer, v.padstack.drill.end_layer, v.type)
+    except Exception:
+        return None
 
 
 class LiveBoard:
@@ -130,9 +149,11 @@ class LiveBoard:
         return {"ref": fp.reference_field.text.text.text, "id": fp.id.value, "pads": pads}
 
     def fingerprint(self):
-        """A digest of everything on the board the route depends on: footprints with their pads,
-        tracks, arcs, vias, zone outlines and settings, and graphic shapes (the board edge
-        among them). Taken before the copy is saved and again before the result is applied, so
+        """A digest of the board items the route depends on: footprints with their pads,
+        tracks, arcs, vias, zone outlines and settings, graphic shapes (the board edge among
+        them), and board text and text boxes (the export makes copper text an obstacle). The
+        net class of every net is in it too. The custom rules and Board Setup's other limits are
+        not: KiCad's API does not give them. Taken before the copy is saved and again before the result is applied, so
         a result routed on a board the user has since edited is not applied to it (the plugin
         runs in its own process: its dialog does not stop editing in KiCad). A zone's fill is
         left out, so refilling pours while routing runs does not count as a change."""
@@ -142,7 +163,8 @@ class LiveBoard:
         from kipy.proto.common.types import KiCadObjectType
         command = editor_commands_pb2.GetItems()
         for kind in (KiCadObjectType.KOT_PCB_FOOTPRINT, KiCadObjectType.KOT_PCB_TRACE, KiCadObjectType.KOT_PCB_ARC,
-                     KiCadObjectType.KOT_PCB_VIA, KiCadObjectType.KOT_PCB_ZONE, KiCadObjectType.KOT_PCB_SHAPE):
+                     KiCadObjectType.KOT_PCB_VIA, KiCadObjectType.KOT_PCB_ZONE, KiCadObjectType.KOT_PCB_SHAPE,
+                     KiCadObjectType.KOT_PCB_TEXT, KiCadObjectType.KOT_PCB_TEXTBOX):
             command.types.append(kind)
         parts = []
         for item in self._raw(command, editor_commands_pb2.GetItemsResponse):
@@ -154,6 +176,13 @@ class LiveBoard:
                 zone.ClearField("filled_polygons")
                 body = zone.SerializeToString(deterministic=True)
             parts.append(hashlib.sha256(item.type_url.encode() + b"\0" + body).digest())
+        try:  # each net's class (clearance, widths): a change in Board Setup counts too
+            classes = self.board.get_netclass_for_nets(list(self.board.get_nets()))
+            for net in sorted(classes):
+                parts.append(hashlib.sha256(b"netclass\0" + net.encode() + b"\0" +
+                                            classes[net]._proto.SerializeToString(deterministic=True)).digest())
+        except Exception:  # an API without it: compare the items alone, the same way both times
+            parts.append(b"no net classes")
         return hashlib.sha256(b"".join(sorted(parts))).hexdigest()
 
     def selection(self):
@@ -199,9 +228,12 @@ class LiveBoard:
         """Turn session_copper.changes() into what to do on this board:
         (items to create, items to remove, notes). Nothing is changed yet.
 
-        A track or via the session removed is looked up among the board's own by net, layer
-        and place (within MATCH_TOL_NM); one that cannot be found is left alone and noted, so
-        nothing is ever deleted that the router did not name."""
+        A track or via the session removed is looked up among the board's own by net, layer,
+        place and width (a via by net, place, and diameter and drill when the session gives
+        them), within the DSN's rounding (_tol). The router planned its new copper with those
+        items gone, so if one cannot be found, or several different ones match, ValueError is
+        raised and nothing is changed: nothing is ever deleted that the router did not name,
+        and nothing is added beside copper it meant to remove."""
         from kipy.board_types import Track, Via
         from kipy.geometry import Vector2
         notes = list(changes.get("skipped", []))
@@ -247,30 +279,39 @@ class LiveBoard:
             tracks = [t for t in self.board.get_tracks() if type(t).__name__ == "Track"]
             vias = list(self.board.get_vias())
             taken = set()
+            problems = []
             for item in changes["remove"]:
-                found = None
                 if item["kind"] == "track":
                     layer = layer_of(item["layer"])
                     a, b = tuple(item["start"]), tuple(item["end"])
-                    for t in tracks:
-                        if t.id.value in taken or t.net.name != item["net"] or t.layer != layer:
-                            continue
-                        s, e = _xy(t.start), _xy(t.end)
-                        if (_near(s, a) and _near(e, b)) or (_near(s, b) and _near(e, a)):
-                            found = t
-                            break
+                    found = [t for t in tracks
+                             if t.id.value not in taken and t.net.name == item["net"] and t.layer == layer
+                             and (item.get("width") is None or _close(t.width, item["width"]))
+                             and ((_near(_xy(t.start), a) and _near(_xy(t.end), b))
+                                  or (_near(_xy(t.start), b) and _near(_xy(t.end), a)))]
+                    # identical tracks are interchangeable: any of them is the one
+                    kinds = {(t.width, frozenset((_xy(t.start), _xy(t.end)))) for t in found}
+                    where = item["start"]
                 else:
-                    for v in vias:
-                        if v.id.value not in taken and v.net.name == item["net"] and _near(_xy(v.position), tuple(item["pos"])):
-                            found = v
-                            break
-                if found is None:
-                    where = item["start"] if item["kind"] == "track" else item["pos"]
-                    notes.append("not removed: no %s of %s found at (%.3f, %.3f) mm"
-                                 % (item["kind"], item["net"], where[0] / 1e6, where[1] / 1e6))
+                    found = [v for v in vias
+                             if v.id.value not in taken and v.net.name == item["net"]
+                             and _near(_xy(v.position), tuple(item["pos"]))
+                             and (item.get("diameter") is None or _close(v.diameter, item["diameter"]))
+                             and (item.get("drill") is None or _close(v.drill_diameter, item["drill"]))]
+                    kinds = {(v.diameter, v.drill_diameter, _via_span(v)) for v in found}
+                    where = item["pos"]
+                if not found:
+                    problems.append("no %s of %s found at (%.3f, %.3f) mm"
+                                    % (item["kind"], item["net"], where[0] / 1e6, where[1] / 1e6))
+                elif len(kinds) > 1:
+                    problems.append("%d different %ss of %s at (%.3f, %.3f) mm match; which one to remove "
+                                    "is not clear" % (len(kinds), item["kind"], item["net"], where[0] / 1e6, where[1] / 1e6))
                 else:
-                    taken.add(found.id.value)
-                    remove.append(found)
+                    taken.add(found[0].id.value)
+                    remove.append(found[0])
+            if problems:
+                raise ValueError("the router removed copper that is not on the board as it was exported: "
+                                 + "; ".join(problems))
         return create, remove, notes
 
     def apply(self, create, remove, message):
@@ -286,11 +327,11 @@ class LiveBoard:
             if create:
                 self.board.create_items(create)
             self.board.push_commit(commit, message)
-        except Exception:
+        except Exception as e:
             try:
                 self.board.drop_commit(commit)
-            except Exception:
-                pass  # the first error is the one to report
+            except Exception as drop:
+                e.rollback_error = drop  # the first error is the one raised; the caller warns
             raise
         return len(create), len(remove)
 

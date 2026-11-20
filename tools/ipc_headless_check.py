@@ -79,6 +79,18 @@ def free_display(taken=None, first=90, last=120):
     raise RuntimeError("no free X display between :%d and :%d" % (first, last))
 
 
+OUT_MARK = ".ipc-headless-out"
+
+
+def kr_inside(path, folder):
+    """True if path is folder or under it (links and relative parts resolved)."""
+    path, folder = os.path.realpath(path), os.path.realpath(folder)
+    try:
+        return os.path.commonpath([path, folder]) == folder
+    except ValueError:  # different drives on Windows
+        return False
+
+
 def socket_candidates(pid, folder=SOCKET_DIR):
     """Where the API socket of the KiCad with this pid may be: KiCad names it api.sock, or
     api-<pid>.sock when another KiCad already holds the first."""
@@ -391,8 +403,18 @@ def main(argv):
     except SystemExit as e:
         return 64 if e.code else 0
     out = os.path.abspath(args.out)
+    # --out is emptied first, so it must be a folder this check made (it leaves OUT_MARK in it),
+    # or empty, and must not hold the board it checks.
+    if kr_inside(args.board, out):
+        print("--out %s holds the board %s: give a folder of its own" % (args.out, args.board), file=sys.stderr)
+        return 64
+    if os.path.isdir(out) and os.listdir(out) and not os.path.exists(os.path.join(out, OUT_MARK)):
+        print("--out %s is not empty and was not made by this check: give an empty or new folder" % args.out,
+              file=sys.stderr)
+        return 64
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(os.path.join(out, "board"))
+    open(os.path.join(out, OUT_MARK), "w").close()
     board = os.path.join(out, "board", os.path.basename(args.board))
     shutil.copyfile(args.board, board)
     kr.copy_project_rules(args.board, board)

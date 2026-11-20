@@ -50,6 +50,11 @@ DSN = """(pcb x
   )
   (resolution um 10)
   (unit um)
+  (network
+    (net "Net-(A 1)" (pins R1-1 R2-1))
+    (net B (pins R1-2 R2-2))
+    (class kicad_default "" "Net-(A 1)" B (circuit (use_via "Via[0-1]_600:300_um")))
+  )
   (wiring
     (wire (path F.Cu 250  1000 -2000  3000.4 -2000)(net "Net-(A 1)")(type route))
     (wire (path B.Cu 250  1 2  3 4)(net B)(type route))
@@ -102,6 +107,43 @@ class SessionCopper(unittest.TestCase):
         with self.assertRaises(ValueError):
             sc.section("(wiring (a)", "wiring")
 
+    def test_a_section_name_inside_a_quoted_net_name_is_not_a_section(self):
+        # Review of #31 (Codex P1, Copilot): "Net-(network_out 1)" after the real section made
+        # the session look empty, so every existing wire was to be removed.
+        text = '(session s (routes (network_out (net "Net-(network_out 1)" (via V 1 2)))))'
+        self.assertEqual(sc.section(text, "network_out"), '(network_out (net "Net-(network_out 1)" (via V 1 2)))')
+        dsn = ('(pcb x (parser (string_quote ") (space_in_quoted_tokens on)) (resolution um 10)\n'
+               ' (wiring (wire (path F.Cu 250 0 0 1 0)(net "Net-(wiring 1)")))\n'
+               ' (network (net "Net-(wiring 1)" (pins A-1)) (net "x (network y)" (pins B-1))))')
+        self.assertTrue(sc.section(dsn, "wiring").startswith("(wiring (wire"))
+        self.assertEqual(sc.dsn_nets(dsn), {"Net-(wiring 1)", "x (network y)"})
+        # the lone quote of the header does not open a string
+        self.assertEqual(sc.section('(parser (string_quote ")) (wiring (a "b"))', "wiring"), '(wiring (a "b"))')
+        self.assertEqual(sc.section('(parser (string_quote "', "wiring"), "")  # a header cut short
+        ses = ('(session s (routes (resolution um 10) (network_out (net "Net-(wiring 1)" '
+               '(wire (path F.Cu 2500 0 0 10 0))))))')
+        c = sc.changes(dsn, ses)
+        self.assertEqual((c["add"], c["remove"], c["kept"]), ([], [], 1))
+
+    def test_copper_the_session_cannot_repeat_is_never_removed(self):
+        # Review of #31: a wire with no net, or on a net the network does not list, is kept by
+        # the router but cannot be written in its session; its absence there is not a removal.
+        dsn = ("(pcb x (resolution um 10) (network (net A (pins R1-1)))\n"
+               " (wiring (wire (path F.Cu 250 0 0 1 0)) (wire (path F.Cu 250 0 0 2 0)(net Ghost))\n"
+               "  (via V 5 5) (wire (path F.Cu 250 0 0 3 0)(net A))))")
+        c = sc.changes(dsn, "(session s (routes (resolution um 10) (network_out)))")
+        self.assertEqual([(i["kind"], i["net"]) for i in c["remove"]], [("track", "A")])
+        self.assertEqual(c["kept"], 3)
+
+    def test_numbers_round_halves_away_from_zero_as_the_writer_does(self):
+        # Review of #31: Python's round() takes halves to even; ses_writer.cpp uses llround.
+        self.assertEqual([sc._llround(v) for v in (0.5, 1.5, 2.5, -0.5, -1.5, -2.5, 2.4999, -2.4999, 0.0)],
+                         [1, 2, 3, -1, -2, -3, 2, -2, 0])
+        dsn = "(pcb x (resolution um 2) (network (net A (pins R1-1))) (wiring (wire (path F.Cu 0.25 0.25 -0.25 1.25 0.75)(net A)) (via V 0.25 -0.25 (net A))))"
+        ses = "(session s (routes (resolution um 2) (network_out (net A (wire (path F.Cu 1 1 -1 3 2)) (via V 1 -1)))))"
+        c = sc.changes(dsn, ses)
+        self.assertEqual((c["add"], c["remove"], c["kept"]), ([], [], 2))
+
     def test_resolution(self):
         self.assertEqual(sc.resolution("(resolution um 10)"), ("um", 10.0))
         self.assertEqual(sc.resolution("(resolution mil 2.5)"), ("mil", 2.5))
@@ -137,13 +179,14 @@ class SessionCopper(unittest.TestCase):
                                      "drill": None, "layers": []}])
 
     def test_a_wire_that_is_not_a_path_is_skipped_and_said(self):
-        dsn = "(pcb x (resolution um 10) (wiring (wire (qarc F.Cu 250 0 0 10 10 5 5)(net A)) (junk) (via V 1 2)))"
+        dsn = ("(pcb x (resolution um 10) (network (net A (pins R1-1)))"
+               " (wiring (wire (qarc F.Cu 250 0 0 10 10 5 5)(net A)) (junk) (via V 1 2) (via V 3 4 (net A))))")
         ses = "(session s (routes (resolution um 10) (network_out (net A (wire (path F.Cu 2500 0 0 0 0))))))"
         c = sc.changes(dsn, ses)
         self.assertEqual(c["add"], [])  # a path of no length makes no track
         self.assertEqual(len(c["skipped"]), 1)
         self.assertIn("remove: a wire of net A that is not a path", c["skipped"][0])
-        self.assertEqual([i["kind"] for i in c["remove"]], ["via"])  # the DSN via of no net
+        self.assertEqual([(i["kind"], i["net"]) for i in c["remove"]], [("via", "A")])  # the via of no net stays
 
     def test_resolutions_must_agree(self):
         with self.assertRaises(ValueError):
@@ -262,6 +305,35 @@ class RunRouter(unittest.TestCase):
             code, err = rt.run_router(self.cmd, None, tick=lambda: None, poll_s=0.01)
         self.assertEqual(code, 5)
         self.assertIn("fake router: broken", err)
+
+
+    def test_stderr_is_utf8_whatever_the_locale_and_a_bad_byte_does_not_hang(self):
+        # Review of #31: a decode error in the reader thread lost the end marker, and the loop
+        # ticked for ever.
+        script = os.path.join(self.d, "bytes.py")
+        with open(script, "w") as f:
+            f.write("import sys\nsys.stderr.buffer.write('net \u00b5V\\n'.encode() + b'bad \\xff\\n')\n")
+        for tick in (None, lambda: None):
+            code, err = rt.run_router([sys.executable, script], None, tick=tick, poll_s=0.01)
+            self.assertEqual(code, 0)
+            self.assertEqual(err, "net \u00b5V\nbad \ufffd\n")
+
+        class Broken:
+            def __iter__(self):
+                raise OSError("pipe gone")
+
+            def close(self):
+                pass
+        real = subprocess.Popen
+
+        def popen(*a, **kw):
+            p = real(*a, **kw)
+            p.stderr.close()
+            p.stderr = Broken()
+            return p
+        with mock.patch.object(subprocess, "Popen", popen), mock.patch("threading.excepthook"):
+            code, err = rt.run_router(self.cmd, None, tick=lambda: None, poll_s=0.01)
+        self.assertEqual(err, "")  # the end still arrives: no hang (the router's own exit is whatever it is)
 
 
 class Bridge(unittest.TestCase):
@@ -400,9 +472,11 @@ class Helpers(unittest.TestCase):
         text = hr_core.result_text(report, 3, 1, [], True)
         self.assertIn("Added 3 tracks and vias, removed 1.", text)
         self.assertIn("Press B to refill", text)
+        self.assertIn("One Undo takes all of it back.", text)
         self.assertNotIn("Notes:", text)
         text = hr_core.result_text(dict(report, existing_violations=[1, 2]), 0, 0, ["n%d" % i for i in range(12)], True)
         self.assertNotIn("Press B", text)  # nothing changed: nothing to refill
+        self.assertNotIn("Undo", text)  # and no undo step (review of #31): an Undo would take the user's edit
         self.assertIn("2 existing tracks break a clearance rule", text)
         self.assertIn("  n9", text)
         self.assertNotIn("  n10", text)
@@ -658,6 +732,37 @@ class Flow(unittest.TestCase):
             self.run_action("route_unrouted", FakeLive(fail_apply=True), FakeUi())
         self.assertIn("it is unchanged", str(e.exception))
         self.assertIn("RuntimeError: KiCad is busy", str(e.exception))
+
+    def test_a_rollback_kicad_did_not_confirm_is_said(self):
+        # Review of #31: "it is unchanged" only when the commit was dropped, or nothing was done.
+        class Half(FakeLive):
+            def apply(self, create, remove, message):
+                e = RuntimeError("KiCad refused")
+                e.rollback_error = RuntimeError("no commit")
+                raise e
+        with self.assertRaises(hr_core.Problem) as e:
+            self.run_action("route_unrouted", Half(), FakeUi())
+        text = str(e.exception)
+        self.assertNotIn("it is unchanged", text)
+        self.assertIn("did not confirm that what was already changed was taken back", text)
+        self.assertIn("RuntimeError: KiCad refused", text)
+        self.assertIn("While taking it back: RuntimeError: no commit", text)
+
+    def test_the_working_folder_may_not_be_the_boards_own(self):
+        # Review of #31: the copy would be the user's own file.
+        board_dir = os.path.join(self.d, "proj")
+        os.makedirs(board_dir)
+        mine = os.path.join(board_dir, "demo.dsn")
+        with open(mine, "w") as f:
+            f.write("mine")
+        for alias in (board_dir, os.path.join(board_dir, "sub", ".."), board_dir + os.sep):
+            live = FakeLive(saved=os.path.join(board_dir, "demo.kicad_pcb"))
+            with self.assertRaises(hr_core.Problem) as e:
+                hr_core.run("route_unrouted", live, FakeUi(), {}, alias, runner=self.export, poll_s=0)
+            self.assertIn("is the board's own folder", str(e.exception))
+            self.assertEqual(live.calls, [])  # nothing saved
+        with open(mine) as f:
+            self.assertEqual(f.read(), "mine")  # and nothing of the user's removed
 
     def test_a_board_changed_while_routing_is_left_alone(self):
         # Review of #31: the result was routed on the saved copy; if the user edited the board in
@@ -1220,9 +1325,7 @@ class Adapter(unittest.TestCase):
             # 0.4 um from t4, reversed: KiCad's DSN rounding
             {"kind": "track", "net": "B", "layer": "B.Cu", "width": 250000, "start": [1000, -2000000], "end": [3000000, -4000]},
             {"kind": "track", "net": "B", "layer": "B.Cu", "width": 250000, "start": [1000, -2000], "end": [3000, -4000]},
-            {"kind": "track", "net": "B", "layer": "B.Cu", "width": 250000, "start": [1000, -2000], "end": [3000, -4000]},
-            {"kind": "via", "net": "A", "pos": [100500, 50000], "padstack": "V", "diameter": None, "drill": None, "layers": []},
-            {"kind": "via", "net": "B", "pos": [9000000, 5000], "padstack": "V", "diameter": None, "drill": None, "layers": []}]}
+            {"kind": "via", "net": "A", "pos": [100500, 50000], "padstack": "V", "diameter": None, "drill": None, "layers": []}]}
 
     def test_plan(self):
         create, remove, notes = self.live.plan(self.changes())
@@ -1231,14 +1334,64 @@ class Adapter(unittest.TestCase):
         self.assertEqual((t.start.x, t.end.x, t.width, t.layer, t.net.name), (0, 100000, 200000, self.bt.BL_F_Cu, "B"))
         self.assertEqual((v.position.x, v.position.y, v.diameter, v.drill_diameter, v.net.name),
                          (100000, 50000, 600000, 300000, "A"))
-        # each board item is taken once: the second identical removal finds nothing left
         self.assertEqual([i.id.value for i in remove], ["t4", "t1", "v2"])
         self.assertEqual(notes, ["add: a wire that is not a path",
                                  "not added: a track of B on unknown layer In1.Cu",
                                  "not added: net Z is not on the board",
-                                 "not added: a via of A whose size the session does not give (odd)",
-                                 "not removed: no track of B found at (0.001, -0.002) mm",
-                                 "not removed: no via of B found at (9.000, 0.005) mm"])
+                                 "not added: a via of A whose size the session does not give (odd)"])
+
+    def test_a_removal_that_cannot_be_matched_stops_the_plan(self):
+        # Review of #31: the router planned its new copper with these items gone; adding it beside
+        # copper still there could short, so nothing is done.
+        base = self.changes()
+
+        def plan_with(*removals):
+            return self.live.plan(dict(base, remove=list(base["remove"]) + list(removals)))
+
+        t1 = {"kind": "track", "net": "B", "layer": "B.Cu", "width": 250000, "start": [1000, -2000], "end": [3000, -4000]}
+        far = {"kind": "via", "net": "B", "pos": [9000000, 5000], "padstack": "V", "diameter": None, "drill": None,
+               "layers": []}
+        with self.assertRaisesRegex(ValueError, r"no track of B found at \(0\.001, -0\.002\) mm; "
+                                                r"no via of B found at \(9\.000, 0\.005\) mm"):
+            plan_with(t1, far)  # t1 is taken by the first removal: each board item is taken once
+        with self.assertRaisesRegex(ValueError, "no track of B"):  # the width differs (the session kept t1)
+            self.live.plan(dict(base, remove=[dict(t1, width=400000)]))
+        self.assertEqual([i.id.value for i in self.live.plan(dict(base, remove=[dict(t1, width=250400)]))[1]],
+                         ["t1"])  # within the export's rounding
+
+    def test_stacked_vias_must_be_told_apart(self):
+        # Review of #31: two vias of one net at one place with different sizes: the session's
+        # sizes pick one; without them, which to remove is not clear, so nothing is removed.
+        from kipy.board_types import Net, Via
+        from kipy.geometry import Vector2
+        big = Via()
+        big.id.value, big.diameter, big.drill_diameter = "big", 800000, 400000
+        n = Net()
+        n.name = "A"
+        big.net, big.position = n, Vector2.from_xy(100000, 50000)
+        self.vias[1].diameter, self.vias[1].drill_diameter = 600000, 300000
+        self.vias.append(big)
+        at = {"kind": "via", "net": "A", "pos": [100000, 50000], "padstack": "V", "layers": []}
+        empty = {"add": [], "remove": []}
+        with self.assertRaisesRegex(ValueError, "2 different vias of A .* which one to remove is not clear"):
+            self.live.plan(dict(empty, remove=[dict(at, diameter=None, drill=None)]))
+        self.assertEqual([v.id.value for v in self.live.plan(dict(empty, remove=[dict(at, diameter=800000, drill=None)]))[1]],
+                         ["big"])
+        self.assertEqual([v.id.value for v in self.live.plan(dict(empty, remove=[dict(at, diameter=None, drill=300000)]))[1]],
+                         ["v2"])
+        with self.assertRaisesRegex(ValueError, "no via of A"):
+            self.live.plan(dict(empty, remove=[dict(at, diameter=700000, drill=None)]))
+        twin = Via()
+        twin.id.value, twin.diameter, twin.drill_diameter, twin.net, twin.position = "twin", 800000, 400000, n, big.position
+        self.vias.append(twin)  # two identical vias: either is the one
+        self.assertEqual(len(self.live.plan(dict(empty, remove=[dict(at, diameter=800000, drill=400000)]))[1]), 1)
+
+    def test_tolerance_grows_with_the_coordinate(self):
+        self.assertEqual(hr_kicad._tol(0), hr_kicad.MATCH_TOL_NM)
+        self.assertEqual(hr_kicad._tol(-2e9), 1e4)  # 2 m: six digits are 10 um steps
+        self.assertTrue(hr_kicad._near((2000004000, 1), (2000000000, 900)))
+        self.assertFalse(hr_kicad._near((2000020000, 1), (2000000000, 1)))
+        self.assertFalse(hr_kicad._near((1, 1), (1, 1002)))
 
     def test_plan_without_removals_reads_no_tracks(self):
         with mock.patch.object(type(self.live.board), "get_tracks", side_effect=AssertionError("not needed")):
@@ -1262,11 +1415,13 @@ class Adapter(unittest.TestCase):
         with self.assertRaises(RuntimeError) as e:
             self.live.apply(create, remove, "x")
         self.assertEqual(str(e.exception), "KiCad refused")
+        self.assertFalse(hasattr(e.exception, "rollback_error"))  # dropped: the board is as it was
         self.assertEqual([e[0] for e in self.log], ["begin", "remove", "drop"])
         self.drop_fails = True
         with self.assertRaises(RuntimeError) as e:
             self.live.apply(create, remove, "x")
         self.assertEqual(str(e.exception), "KiCad refused")  # the first error, not the drop's
+        self.assertEqual(str(e.exception.rollback_error), "no commit")  # but the caller is told
 
     def test_select_pad(self):
         self.assertEqual(self.live.pad_id("U1-2"), "p2")
@@ -1327,7 +1482,7 @@ class Adapter(unittest.TestCase):
         kinds = set(self.sent[-1].types)
         from kipy.proto.common.types import KiCadObjectType as K
         self.assertEqual(kinds, {K.KOT_PCB_FOOTPRINT, K.KOT_PCB_TRACE, K.KOT_PCB_ARC, K.KOT_PCB_VIA,
-                                 K.KOT_PCB_ZONE, K.KOT_PCB_SHAPE})
+                                 K.KOT_PCB_ZONE, K.KOT_PCB_SHAPE, K.KOT_PCB_TEXT, K.KOT_PCB_TEXTBOX})
         self.assertEqual(self.sent[-1].header.document, self.live.board.document)
         self.assertEqual(self.live.fingerprint(), first)
         self.others = [z, t]
@@ -1346,6 +1501,19 @@ class Adapter(unittest.TestCase):
         self.assertNotEqual(self.live.fingerprint(), first)
         self.fps.pop()
         self.assertNotEqual(self.live.fingerprint(), first)  # a footprint went
+        # each net's class counts too (review of #31): a clearance raised in Board Setup
+        from kipy.proto.common.types import project_settings_pb2 as ps
+        from kipy.project_types import NetClass
+        cls = ps.NetClass()
+        cls.name = "Default"
+        cls.board.clearance.value_nm = 200000
+        board = type(self.live.board)
+        with mock.patch.object(board, "get_netclass_for_nets", create=True,
+                               side_effect=lambda nets: {n.name: NetClass(cls) for n in nets}):
+            plain = self.live.fingerprint()
+            self.assertEqual(self.live.fingerprint(), plain)
+            cls.board.clearance.value_nm = 300000
+            self.assertNotEqual(self.live.fingerprint(), plain)
 
     def test_connect_asks_kipy(self):
         with mock.patch("kipy.KiCad", return_value="k") as k:
@@ -1582,6 +1750,28 @@ class HeadlessCheck(unittest.TestCase):
                 self.assertEqual(hc.main([]), 64)
             self.assertIn("could not be reached: RuntimeError: no Xvfb", err.getvalue())
             self.assertEqual(stopped, [True])
+
+    def test_out_must_be_its_own_or_empty_and_not_hold_the_board(self):
+        # Review of #31: --out is emptied first; --out . deleted the board it was to check.
+        hc = self.hc
+        with tempfile.TemporaryDirectory() as d:
+            board = os.path.join(d, "b.kicad_pcb")
+            open(board, "w").close()
+            other = os.path.join(d, "other")
+            os.makedirs(other)
+            open(os.path.join(other, "keep.txt"), "w").close()
+            err = io.StringIO()
+            with redirect_stderr(err):
+                self.assertEqual(hc.main(["--router", "r", "--out", d, board]), 64)
+                self.assertIn("holds the board", err.getvalue())
+                self.assertEqual(hc.main(["--router", "r", "--out", other, board]), 64)
+                self.assertIn("is not empty and was not made by this check", err.getvalue())
+            self.assertTrue(os.path.exists(board))
+            self.assertTrue(os.path.exists(os.path.join(other, "keep.txt")))
+            self.assertTrue(hc.kr_inside(os.path.join(d, "x", ".."), d))
+            self.assertFalse(hc.kr_inside(d, other))
+            with mock.patch("os.path.commonpath", side_effect=ValueError("different drives")):
+                self.assertFalse(hc.kr_inside("D:\\b", "C:\\o"))
 
     def test_main_reports_and_fails_on_a_failed_check(self):
         hc = self.hc
