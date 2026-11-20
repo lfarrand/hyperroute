@@ -68,6 +68,24 @@ struct SearchKey {
     bool operator==(const SearchKey& o) const { return a == o.a && b == o.b; }
 };
 
+// Plan item 23: whether a connection's fallback search over window w can only fail as the
+// window search over a just did, from the same sources (same_sources) with nothing a search reads
+// changed in between. Same: w == a, the same search again. Interior: the window search failed
+// without expanding a node on a's edge, so no node it expanded has a neighbour outside a; over w,
+// which contains a, it makes the same pushes in the same order and fails the same way.
+enum class KnownFailure { None, Same, Interior };
+
+inline bool contains_window(const int outer[4], const int inner[4]) {
+    return outer[0] <= inner[0] && outer[1] <= inner[1] && outer[2] >= inner[2] && outer[3] >= inner[3];
+}
+
+inline KnownFailure known_failure(bool same_sources, bool interior, const int a[4], const int w[4]) {
+    if (!same_sources) return KnownFailure::None;
+    if (w[0] == a[0] && w[1] == a[1] && w[2] == a[2] && w[3] == a[3]) return KnownFailure::Same;
+    if (interior && contains_window(w, a)) return KnownFailure::Interior;
+    return KnownFailure::None;
+}
+
 class Fenwick2D {
 public:
     void reset(int w, int h) {

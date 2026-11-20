@@ -401,3 +401,87 @@ TEST_CASE("search memo: skipping fallbacks known to fail changes no route", "[me
     CHECK(same > 0);      // both rules were exercised
     CHECK(interior > 0);
 }
+
+TEST_CASE("search memo: the rule for a fallback known to fail", "[memo]") {
+    const int a[4] = {10, 10, 20, 20};
+    const int same[4] = {10, 10, 20, 20}, wider[4] = {0, 5, 30, 25}, part[4] = {12, 0, 40, 40};
+    CHECK(known_failure(true, false, a, same) == KnownFailure::Same);
+    CHECK(known_failure(true, true, a, same) == KnownFailure::Same);
+    CHECK(known_failure(true, true, a, wider) == KnownFailure::Interior);
+    CHECK(known_failure(true, false, a, wider) == KnownFailure::None);  // it met its edge
+    CHECK(known_failure(true, true, a, part) == KnownFailure::None);    // does not contain a
+    CHECK(known_failure(false, true, a, same) == KnownFailure::None);   // other sources
+    CHECK(known_failure(false, true, a, wider) == KnownFailure::None);
+    CHECK(contains_window(wider, a));
+    CHECK(contains_window(a, a));
+    CHECK_FALSE(contains_window(a, wider));
+    CHECK_FALSE(contains_window(part, a));
+}
+
+namespace {
+// A net whose search for its last pad runs backward, from the tree to the pad, and fails
+// without leaving its window. Sixteen pads 3.25 mm apart on a square around the last pad, P,
+// so Prim's order joins the square first (each next pad is nearer than P), and P lies inside the
+// tree's box but over 80 grid cells from it: the search goes from the tree (route_connection's
+// backward branch). P is walled in by a square ring, and the whole net by a larger one, so the
+// search from the tree empties its open list inside the outer ring, well inside its window,
+// which stops short of the board's edge.
+Board backward_board() {
+    BoardSpec s;
+    s.layers = 1;
+    s.w = 70000;
+    s.h = 36000;
+    const double cx = 35000, cy = 18000, half = 6500;
+    std::vector<std::pair<double, double>> ring;
+    for (int k = 0; k < 4; ++k) ring.push_back({cx - half + k * half / 2, cy - half});  // bottom, left to right
+    for (int k = 0; k < 4; ++k) ring.push_back({cx + half, cy - half + k * half / 2});  // right, upwards
+    for (int k = 0; k < 4; ++k) ring.push_back({cx + half - k * half / 2, cy + half});  // top, right to left
+    for (int k = 0; k < 4; ++k) ring.push_back({cx - half, cy + half - k * half / 2});  // left, downwards
+    NetDef nd{"SQ", {}};
+    for (std::size_t k = 0; k < ring.size(); ++k) {
+        const std::string ref = "S" + std::to_string(k);
+        s.comps.push_back({"TP1", ref, ring[k].first, ring[k].second});
+        nd.pins.push_back(ref + "-1");
+    }
+    s.comps.push_back({"TP1", "P", cx, cy});
+    nd.pins.push_back("P-1");
+    s.nets.push_back(nd);
+    std::ostringstream ks;
+    auto square = [&](double h, double t) {  // a ring of keepout, outer half-size h, thickness t
+        auto rect = [&](double x0, double y0, double x1, double y1) {
+            ks << "    (keepout \"\" (polygon signal 0  " << x0 << " " << y0 << " " << x1 << " " << y0 << " " << x1 << " " << y1 << " "
+               << x0 << " " << y1 << "))\n";
+        };
+        rect(cx - h, cy - h, cx + h, cy - h + t);
+        rect(cx - h, cy + h - t, cx + h, cy + h);
+        rect(cx - h, cy - h, cx - h + t, cy + h);
+        rect(cx + h - t, cy - h, cx + h, cy + h);
+    };
+    square(4500, 200);  // around P: 3.5 mm clear of it, 1.2 mm clear of the square's pads
+    square(8500, 200);  // around the net
+    s.extra_structure = ks.str();
+    return read_dsn(make_dsn(s));
+}
+}  // namespace
+
+TEST_CASE("search memo: a backward search's fallback known to fail is skipped", "[memo]") {
+    Board b = backward_board();
+    RouterOptions o = opts();
+    o.grid_um = 50;
+    o.skip_known_failures = false;
+    RouteResult off = route_board(b, o);
+    o.skip_known_failures = true;
+    RouteResult on = route_board(b, o);
+    const SearchRepeats t = total(on), u = total(off);
+    CHECK(on.connections_routed == 15);  // the square, not P
+    CHECK(t.skipped_backward > 0);
+    CHECK(t.skipped_backward <= t.skipped_same + t.skipped_interior);
+    CHECK(u.skipped_backward == 0);
+    CHECK(u.interior_failed > 0);
+    CHECK(u.interior_fallback_found == 0);
+    CHECK(session(b, on) == session(b, off));
+    CHECK(on.expansions < off.expansions);
+    CHECK(verify_routes(b, on, o).empty());
+    check_repeats(on);
+    check_repeats(off);
+}

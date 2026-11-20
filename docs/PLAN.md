@@ -492,8 +492,11 @@ so this is a merge to make and not a design to agree: whichever lands second mer
 and keeps both sets. Whether the two also meet in `src/router_internal.hpp` was not looked at.
 Item 23 landed first: its fields are one nested object (`PhaseProfile::repeats`, `"repeats"` in
 the JSON, kept as is by the reader), four `WorkProfile` fields, and in `src/router_internal.hpp`
-new `Ctx` members and a line each in `stamp_net`, the history update, `run_batch` and
-`route_pass` (`src/router_negotiate.cpp`).
+new `Ctx` members and helpers. In `src/router_negotiate.cpp` it changes call sites only:
+`stamp_net`'s two map writes call `add_count` (its `touch` takes the cell's x and y), the history
+update calls `add_history`, each is followed by `grid_stamp_.flush()`, and `route_pass` calls
+`commit_search_tables()` after `run_batch`. `run_batch` itself is untouched: a search in a batch
+is told apart by its clip.
 
 The longest chains, which set how soon each gap can close:
 - interf_u 200/200 and StickHub 226/226: 24, then 14.
@@ -1751,8 +1754,9 @@ Built:
 - **Search identities and counters**: two 128-bit keys per search from our own hash (`mix64`),
   a bounded table of 2^16 sets of 4 that drops the oldest of a full set, and per phase in the
   report (`repeats`): failed, repeated by either key, each link of the chain, interior
-  failures, skips. Workers keep what a batch sees; the routing thread adds it after the batch in
-  batch order, so the counts are the same at any thread count (tested at 1 and 4).
+  failures, skips, and the skips in the backward direction apart. A search confined to its batch
+  window keeps what it sees; the routing thread adds it after the batch in net order, so the
+  counts are the same at any thread count (tested at 1 and 4).
 - **Fallbacks known to fail are skipped** (`RouterOptions::skip_known_failures`, on): the same
   window as the failed window search, or after an interior failure, from the same sources. No
   hash is involved, so a collision cannot change a route.

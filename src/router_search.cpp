@@ -238,7 +238,7 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
     // Seen before: in the shared tables, or earlier in this worker's part of the batch.
     uint8_t sx = seen_exact_.find(kx), sc = seen_content_.find(kc);
     for (const auto& e : cx.seen_later) {
-        if (e.pos != cx.batch_pos) continue;  // another net's: which worker had it must not matter
+        if (e.net != net) continue;  // another net's: which worker had it must not matter
         if (sx == detail::SearchTable::kUnseen && e.exact == kx) sx = e.found ? detail::SearchTable::kFound : detail::SearchTable::kFailed;
         if (sc == detail::SearchTable::kUnseen && e.content == kc) sc = e.found ? detail::SearchTable::kFound : detail::SearchTable::kFailed;
     }
@@ -262,8 +262,8 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
             if (found) ++r.content_repeat_found, r.content_repeat_found_expansions += ex;
             else ++r.content_repeat_failed, r.content_repeat_failed_expansions += ex;
         }
-        if (cx.defer_seen) {
-            cx.seen_later.push_back({cx.batch_pos, kx, kc, found});
+        if (cx.clipped) {
+            cx.seen_later.push_back({net, kx, kc, found});
         } else {
             seen_exact_.insert(kx, found);
             seen_content_.insert(kc, found);
@@ -898,7 +898,7 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
                 int w[4];
                 fallback_window(sb2, w);
                 const int a[4] = {ax0, ay0, ax1, ay1};
-                if (!fallback_known_to_fail(cx, window_ran, interior, a, w)) {
+                if (!fallback_known_to_fail(cx, window_ran, interior, a, w, false)) {
                     cx.role = kRoleFallback;
                     const long long e0 = cx.expansions;
                     found = search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], path);
@@ -937,7 +937,7 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
             int w[4];
             fallback_window(sb, w);
             const int a[4] = {rx0, ry0, rx1, ry1};
-            if (!fallback_known_to_fail(cx, window_ran, interior, a, w)) {
+            if (!fallback_known_to_fail(cx, window_ran, interior, a, w, true)) {
                 cx.role = kRoleFallback;
                 const long long e0 = cx.expansions;
                 found = search(cx, net, tree, pbox, w[0], w[1], w[2], w[3], path);
@@ -1000,9 +1000,9 @@ void GridRouter::commit_search_tables() {
         all.insert(all.end(), c.seen_later.begin(), c.seen_later.end());
         c.seen_later.clear();
     }
-    // A net of the batch is routed by one worker, in order: sorting by batch position alone
-    // keeps each net's own order.
-    std::stable_sort(all.begin(), all.end(), [](const Ctx::Seen& a, const Ctx::Seen& b) { return a.pos < b.pos; });
+    // A net of the batch is routed by one worker, in order: a stable sort by net keeps each
+    // net's own order, and no order depends on which worker took which net.
+    std::stable_sort(all.begin(), all.end(), [](const Ctx::Seen& a, const Ctx::Seen& b) { return a.net < b.net; });
     for (const auto& e : all) {
         seen_exact_.insert(e.exact, e.found);
         seen_content_.insert(e.content, e.found);

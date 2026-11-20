@@ -570,7 +570,8 @@ namespace kr {
     X(repeat_found_expansions) X(content_repeat_failed) X(content_repeat_failed_expansions)                     \
     X(content_repeat_found) X(content_repeat_found_expansions) X(corridor_failed) X(corridor_failed_expansions) \
     X(window_failed) X(window_failed_expansions) X(fallback_failed) X(fallback_failed_expansions)               \
-    X(interior_failed) X(interior_fallback_found) X(interior_fallback_expansions) X(skipped_same) X(skipped_interior)
+    X(interior_failed) X(interior_fallback_found) X(interior_fallback_expansions) X(skipped_same) X(skipped_interior) \
+    X(skipped_backward)
 
 SearchRepeats& SearchRepeats::operator+=(const SearchRepeats& o) {
 #define KR_ADD(f) f += o.f;

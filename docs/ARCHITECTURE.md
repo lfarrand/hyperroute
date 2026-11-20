@@ -117,9 +117,20 @@ bounded table (2^16 sets of 4, the oldest of a full set dropped) remembers each 
 the search found a path; the report's `repeats` counts, per phase, the failed searches, those
 whose identity was seen before by either key, and the failures of each link of a connection's
 search chain (corridor, window, fallback). The table is read by the workers of a batch and
-written only by the routing thread: a worker keeps what its batch sees, and the routing thread
-adds it after the batch in batch order, so the counts do not depend on the thread count. Nothing
-is skipped yet: the counts measure what a memo would save.
+written only by the routing thread: a search confined to its batch window (the only kind that
+runs beside other workers) keeps what it sees, and the routing thread adds it after the batch in
+net order, so the counts do not depend on the thread count. The table only counts; nothing is
+skipped by it.
+
+**Fallbacks known to fail** (plan item 23, `detail::known_failure`). A connection whose window
+search fails runs a fallback search over a larger window. It is skipped, as exact, when it is the
+same search again (the same window and sources) or when the window search failed without
+expanding a node on its window's edge: then no node it expanded has a neighbour outside the
+window, so the larger window makes the same pushes in the same order and fails the same way. In
+the backward direction (from the tree to the pad) the sources are the same only when the whole
+tree is near the pad. `RouterOptions::skip_known_failures` turns it off, for the test that shows
+the sessions are the same either way. The report counts the skips per phase, and those in the
+backward direction apart (`skipped_backward`).
 
 **Prim's order.** Each pad's distance to the nearest point of the net's tree is kept as points
 join, instead of recomputed over every tree point for every pad at every step (plan item 23).

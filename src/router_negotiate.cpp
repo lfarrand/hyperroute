@@ -23,15 +23,11 @@ void GridRouter::stamp_net(int net, int delta) {
     auto touch = [&](std::size_t i, int x, int y, double d, double r, double extra = 0) {
         if (d <= r + mc + extra + 1e-9 && stamp_gen_m_[i] != stamp_counter_) {
             stamp_gen_m_[i] = stamp_counter_;
-            const uint16_t was = count_m_[i];
-            count_m_[i] = static_cast<uint16_t>(count_m_[i] + delta);
-            grid_stamp_.note(x, y, i, 1, was, count_m_[i]);
+            add_count(count_m_, 1, i, x, y, delta);
         }
         if (d <= r + 1e-9 && stamp_gen_[i] != stamp_counter_) {
             stamp_gen_[i] = stamp_counter_;
-            const uint16_t was = count_[i];
-            count_[i] = static_cast<uint16_t>(count_[i] + delta);
-            grid_stamp_.note(x, y, i, 0, was, count_[i]);
+            add_count(count_, 0, i, x, y, delta);
         }
     };
     double rc = p.stamp_r / g_;
@@ -205,10 +201,7 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch) {
         cx.clipped = clip;
         cx.clip_failed = false;
         if (clip) batch_clip(batch[k], cx.clip);
-        cx.defer_seen = true;  // plan item 23: see commit_search_tables
-        cx.batch_pos = static_cast<int>(k);
         route_batch_net(cx, batch, k);
-        cx.defer_seen = false;
         deferred[k] = cx.clip_failed ? 1 : 0;
         cx.clipped = cx.clip_failed = false;
     };
@@ -283,11 +276,7 @@ void GridRouter::negotiate(RouteResult& res) {
             cells.clear();
             if (conflicts(n, &cells) > 0) {
                 next.push_back(n);
-                for (int cell : cells) {
-                    const float was = hist_[cell];
-                    hist_[cell] += static_cast<float>(opt_.hist_increment);
-                    note_change(static_cast<std::size_t>(cell), 2, detail::float_bits(was), detail::float_bits(hist_[cell]));
-                }
+                for (int cell : cells) add_history(static_cast<std::size_t>(cell));
             }
         }
         grid_stamp_.flush();

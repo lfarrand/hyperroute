@@ -204,6 +204,7 @@ struct SearchRepeats {
     // Fallback searches not run because they could only fail (RouterOptions::skip_known_failures):
     // the same window as the failed window search, or after an interior failure.
     long long skipped_same = 0, skipped_interior = 0;
+    long long skipped_backward = 0;  // of those, skipped in a search from the tree to the pad
 
     SearchRepeats& operator+=(const SearchRepeats& o);
     SearchRepeats& operator-=(const SearchRepeats& o);

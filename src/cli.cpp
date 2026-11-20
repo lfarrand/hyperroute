@@ -212,7 +212,8 @@ std::string repeats_json(const SearchRepeats& r) {
       << ", \"fallback_failed\": " << r.fallback_failed << ", \"fallback_failed_expansions\": " << r.fallback_failed_expansions
       << ", \"interior_failed\": " << r.interior_failed << ", \"interior_fallback_found\": " << r.interior_fallback_found
       << ", \"interior_fallback_expansions\": " << r.interior_fallback_expansions
-      << ", \"skipped_same\": " << r.skipped_same << ", \"skipped_interior\": " << r.skipped_interior << "}";
+      << ", \"skipped_same\": " << r.skipped_same << ", \"skipped_interior\": " << r.skipped_interior
+      << ", \"skipped_backward\": " << r.skipped_backward << "}";
     return o.str();
 }
 
@@ -289,7 +290,8 @@ std::string profile_text(const RouteResult& res) {
       << rep.content_repeat_failed << " failed (" << pct(rep.content_repeat_failed_expansions) << "%), "
       << rep.content_repeat_found << " found (" << pct(rep.content_repeat_found_expansions) << "%); fallbacks after an interior failure: "
       << rep.interior_failed << " (" << rep.interior_fallback_found << " found a path, " << pct(rep.interior_fallback_expansions)
-      << "%); skipped as known to fail: " << rep.skipped_same << " repeated, " << rep.skipped_interior << " after an interior failure\n"
+      << "%); skipped as known to fail: " << rep.skipped_same << " repeated, " << rep.skipped_interior << " after an interior failure ("
+      << rep.skipped_backward << " searching from the tree)\n"
       << std::setprecision(3);
     const WorkProfile& w = res.work;
     o << "  outside A*: " << w.stamps << " stamps (" << w.stamp_seconds << " s), " << w.conflict_checks
