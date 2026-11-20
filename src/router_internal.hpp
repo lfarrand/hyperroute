@@ -385,8 +385,8 @@ private:
         l = static_cast<int>(r);
     }
     Vec2 center(int x, int y) const { return {origin_.x + x * g_, origin_.y + y * g_}; }
-    int to_cx(double x) const { return static_cast<int>(std::floor((x - origin_.x) / g_ + 0.5)); }
-    int to_cy(double y) const { return static_cast<int>(std::floor((y - origin_.y) / g_ + 0.5)); }
+    int to_cx(double x) const { return detail::floor_to_cell((x - origin_.x) / g_ + 0.5); }
+    int to_cy(double y) const { return detail::floor_to_cell((y - origin_.y) / g_ + 0.5); }
 
     void note(RouteResult& r, const std::string& s) {
         r.notes.push_back(s);

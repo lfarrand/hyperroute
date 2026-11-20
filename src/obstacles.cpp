@@ -144,12 +144,12 @@ void SpatialIndex::build(const std::vector<Box>& boxes, double bucket) {
 }
 
 int SpatialIndex::cx(double x) const {
-    int v = static_cast<int>(std::floor((x - area_.x0) / bucket_));
+    int v = floor_to_cell((x - area_.x0) / bucket_);
     return std::clamp(v, 0, nx_ - 1);
 }
 
 int SpatialIndex::cy(double y) const {
-    int v = static_cast<int>(std::floor((y - area_.y0) / bucket_));
+    int v = floor_to_cell((y - area_.y0) / bucket_);
     return std::clamp(v, 0, ny_ - 1);
 }
 
