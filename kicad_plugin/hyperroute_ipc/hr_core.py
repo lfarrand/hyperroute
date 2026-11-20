@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))  # realpath: works when the folder is a symlink
 for _cand in (HERE, os.path.join(HERE, "..", "..", "tools")):
@@ -91,11 +92,36 @@ def python_candidates(env, kicad_cli=None, platform=None, executable=None, base_
     return out
 
 
-def export_dsn(board_copy, dsn, candidates, runner=subprocess.run, bridge=None):
+def run_pumped(cmd, tick, timeout=600, poll_s=0.1, **_):
+    """subprocess.run(cmd, capture_output=True, text=True, timeout=timeout), but tick() is
+    called about every poll_s seconds while it runs, so a window stays alive and its Cancel is
+    seen. If tick raises (a cancel), the command is killed and the error goes on."""
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    start = time.monotonic()
+    try:
+        while True:
+            try:
+                out, err = proc.communicate(timeout=poll_s)
+                return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+            except subprocess.TimeoutExpired:
+                if time.monotonic() - start > timeout:
+                    raise subprocess.TimeoutExpired(cmd, timeout)
+                tick()
+    except BaseException:
+        proc.kill()
+        proc.communicate()
+        raise
+
+
+def export_dsn(board_copy, dsn, candidates, runner=subprocess.run, bridge=None, tick=None):
     """Export the DSN with the first interpreter that has pcbnew. Returns (pour nets, the
     interpreter used). Raises Problem naming every interpreter tried when none has it, or
-    with the exporter's own message when the export fails."""
+    with the exporter's own message when the export fails. With tick, the default runner
+    becomes run_pumped: the export can take minutes, and the window must answer meanwhile."""
     bridge = os.path.join(HERE, "hr_bridge.py") if bridge is None else bridge
+    if tick is not None and runner is subprocess.run:
+        def runner(cmd, **kw):
+            return run_pumped(cmd, tick, **kw)
     tried = []
     for python in candidates:
         try:
@@ -234,7 +260,10 @@ def run(action, live, ui, env, workdir, runner=subprocess.run, poll_s=0.1):
         bring_rules(original, copy)
         step("Exporting the board")
         candidates = python_candidates(env, live.kicad_binary("kicad-cli"))
-        pour_nets, _ = export_dsn(copy, dsn, candidates, runner)
+        def still_wanted():
+            if not progress.pump():
+                raise Problem("Cancelled before routing started: nothing was changed.")
+        pour_nets, _ = export_dsn(copy, dsn, candidates, runner, tick=still_wanted)
         rule_notes = []
         rules = rt.project_rules(copy, rule_notes) + [a for net in pour_nets for a in ("--skip-net", net)]
         extra = rt.split_command(env.get("HYPERROUTE_ARGS", ""))

@@ -723,6 +723,12 @@ not attempted. What exists, and how far each part was checked:
   the board; the Linux plugin folder is `~/.local/share/kicad/10.0/plugins`. Not covered: the
   custom rules and Board Setup's other limits changed during a run (KiCad's API does not give
   them).
+  Five more threads on that commit, also fixed: anything of a result that cannot be applied
+  (an unknown layer or net, a via of unknown size, a wire that is not a path) now stops all of
+  it, as an unmatched removal does; the DSN export runs with the progress window pumped, so
+  Cancel works during it; `wx.App()`'s `SystemExit` without a display falls back to the log;
+  `(resolution` is read outside quoted strings (a board file named `sensor (resolution um 1)`
+  scaled every coordinate).
 - **Not done, and why.** The plugin's windows (progress, messages, the table and its row
   selection) have never been opened: no wxPython loads on the VM, so they are tested with a
   stand-in `wx` only. Nothing was run on Windows or macOS. No board of Lee's was used.

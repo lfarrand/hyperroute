@@ -80,8 +80,9 @@ What to expect:
   plugin, but a refill through KiCad's API is an undo step of its own, so it is left to you:
   press **B**.
 - Only what the router names is ever removed. If a track or via it removed cannot be found on
-  the board again, or several different ones match, nothing is added or removed: the router
-  planned its new copper with that one gone. Copper with no net is never removed.
+  the board again, or several different ones match, or anything it added cannot be made on the
+  board, nothing is added or removed: the result is applied whole or not at all. Copper with no
+  net is never removed.
 - The project's design rules and custom rules go with the board, as described under
   [Custom design rules](#custom-design-rules).
 

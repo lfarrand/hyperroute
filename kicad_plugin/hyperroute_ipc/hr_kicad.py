@@ -226,7 +226,9 @@ class LiveBoard:
 
     def plan(self, changes):
         """Turn session_copper.changes() into what to do on this board:
-        (items to create, items to remove, notes). Nothing is changed yet.
+        (items to create, items to remove, notes: always empty now). Nothing is changed yet.
+        Anything of the session that cannot be applied (a wire that is not a path, an unknown
+        net or layer, a via of unknown size) raises ValueError, as an unmatched removal does.
 
         A track or via the session removed is looked up among the board's own by net, layer,
         place and width (a via by net, place, and diameter and drill when the session gives
@@ -236,7 +238,7 @@ class LiveBoard:
         and nothing is added beside copper it meant to remove."""
         from kipy.board_types import Track, Via
         from kipy.geometry import Vector2
-        notes = list(changes.get("skipped", []))
+        problems = list(changes.get("skipped", []))  # what the session holds that cannot be applied
         layers = self.layers_by_name()
         folded = {name.casefold(): layer for name, layer in layers.items()}
         nets = {n.name: n for n in self.board.get_nets()}
@@ -248,12 +250,12 @@ class LiveBoard:
         for item in changes["add"]:
             net = nets.get(item["net"])
             if net is None:
-                notes.append("not added: net %s is not on the board" % item["net"])
+                problems.append("not added: net %s is not on the board" % item["net"])
                 continue
             if item["kind"] == "track":
                 layer = layer_of(item["layer"])
                 if layer is None:
-                    notes.append("not added: a track of %s on unknown layer %s" % (item["net"], item["layer"]))
+                    problems.append("not added: a track of %s on unknown layer %s" % (item["net"], item["layer"]))
                     continue
                 t = Track()
                 t.start = Vector2.from_xy(*item["start"])
@@ -264,8 +266,8 @@ class LiveBoard:
                 create.append(t)
             else:
                 if item["diameter"] is None or item["drill"] is None:
-                    notes.append("not added: a via of %s whose size the session does not give (%s)"
-                                 % (item["net"], item["padstack"]))
+                    problems.append("not added: a via of %s whose size the session does not give (%s)"
+                                    % (item["net"], item["padstack"]))
                     continue
                 v = Via()
                 v.position = Vector2.from_xy(*item["pos"])
@@ -279,7 +281,6 @@ class LiveBoard:
             tracks = [t for t in self.board.get_tracks() if type(t).__name__ == "Track"]
             vias = list(self.board.get_vias())
             taken = set()
-            problems = []
             for item in changes["remove"]:
                 if item["kind"] == "track":
                     layer = layer_of(item["layer"])
@@ -301,18 +302,20 @@ class LiveBoard:
                     kinds = {(v.diameter, v.drill_diameter, _via_span(v)) for v in found}
                     where = item["pos"]
                 if not found:
-                    problems.append("no %s of %s found at (%.3f, %.3f) mm"
+                    problems.append("not removed: no %s of %s found at (%.3f, %.3f) mm"
                                     % (item["kind"], item["net"], where[0] / 1e6, where[1] / 1e6))
                 elif len(kinds) > 1:
-                    problems.append("%d different %ss of %s at (%.3f, %.3f) mm match; which one to remove "
+                    problems.append("not removed: %d different %ss of %s at (%.3f, %.3f) mm match; which one to remove "
                                     "is not clear" % (len(kinds), item["kind"], item["net"], where[0] / 1e6, where[1] / 1e6))
                 else:
                     taken.add(found[0].id.value)
                     remove.append(found[0])
-            if problems:
-                raise ValueError("the router removed copper that is not on the board as it was exported: "
-                                 + "; ".join(problems))
-        return create, remove, notes
+        if problems:
+            # The router's result is one whole: copper it meant to remove that stays, or copper it
+            # added that is missing, can short or strand what is added beside it.
+            raise ValueError("the result does not fit the board as it was exported, so none of it was "
+                             "applied: " + "; ".join(problems))
+        return create, remove, []
 
     def apply(self, create, remove, message):
         """Remove and create the items as one commit: one step in the editor's undo history.

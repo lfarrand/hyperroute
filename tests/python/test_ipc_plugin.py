@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -145,6 +146,11 @@ class SessionCopper(unittest.TestCase):
         self.assertEqual((c["add"], c["remove"], c["kept"]), ([], [], 2))
 
     def test_resolution(self):
+        # Review of #31 (Codex): the file name is in the first line, and may hold "(resolution"
+        self.assertEqual(sc.resolution('(pcb "sensor (resolution um 1).dsn" (resolution um 10))'), ("um", 10.0))
+        self.assertEqual(sc.resolution('(session "a (resolution mm 9)" (routes (resolution um 10)))'), ("um", 10.0))
+        with self.assertRaises(ValueError):
+            sc.resolution('(pcb "only (resolution um 1) here")')
         self.assertEqual(sc.resolution("(resolution um 10)"), ("um", 10.0))
         self.assertEqual(sc.resolution("(resolution mil 2.5)"), ("mil", 2.5))
         for bad in ("nothing", "(resolution furlong 10)", "(resolution um 0)"):
@@ -334,6 +340,46 @@ class RunRouter(unittest.TestCase):
         with mock.patch.object(subprocess, "Popen", popen), mock.patch("threading.excepthook"):
             code, err = rt.run_router(self.cmd, None, tick=lambda: None, poll_s=0.01)
         self.assertEqual(err, "")  # the end still arrives: no hang (the router's own exit is whatever it is)
+
+
+class Pumped(unittest.TestCase):
+    """hr_core.run_pumped: the export runs while the window is kept alive (review of #31)."""
+
+    def test_output_and_ticks(self):
+        ticks = []
+        done = hr_core.run_pumped([sys.executable, "-c", "import sys, time; time.sleep(0.3); print('out'); "
+                                   "sys.stderr.write('err'); sys.exit(3)"], lambda: ticks.append(1), poll_s=0.02)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (3, "out\n", "err"))
+        self.assertGreater(len(ticks), 2)
+
+    def test_a_cancel_kills_the_command(self):
+        def tick():
+            raise hr_core.Problem("Cancelled")
+        start = time.monotonic()
+        with self.assertRaises(hr_core.Problem):
+            hr_core.run_pumped([sys.executable, "-c", "import time; time.sleep(30)"], tick, poll_s=0.02)
+        self.assertLess(time.monotonic() - start, 10)
+
+    def test_timeout(self):
+        with self.assertRaises(subprocess.TimeoutExpired):
+            hr_core.run_pumped([sys.executable, "-c", "import time; time.sleep(30)"], lambda: None, timeout=0.2,
+                               poll_s=0.05)
+
+    def test_export_uses_it_only_for_the_default_runner(self):
+        seen = []
+
+        def pumped(cmd, tick, **kw):
+            seen.append((cmd[2:4], kw.get("timeout")))
+            tick()
+            return Done(0, '{"pour_nets": ["GND"]}\n')
+        with mock.patch.object(hr_core, "run_pumped", pumped):
+            ticked = []
+            self.assertEqual(hr_core.export_dsn("b.kicad_pcb", "b.dsn", ["py"], tick=lambda: ticked.append(1),
+                                                bridge="br.py"), (["GND"], "py"))
+            self.assertEqual((seen, ticked), ([(["export", "b.kicad_pcb"], 600)], [1]))
+            hr_core.export_dsn("b.kicad_pcb", "b.dsn", ["py"], runner=lambda cmd, **kw: Done(0, '{"pour_nets": []}'),
+                               tick=lambda: None, bridge="br.py")
+            self.assertEqual(len(seen), 1)  # a runner of the caller's is used as given
 
 
 class Bridge(unittest.TestCase):
@@ -764,6 +810,18 @@ class Flow(unittest.TestCase):
         with open(mine) as f:
             self.assertEqual(f.read(), "mine")  # and nothing of the user's removed
 
+    def test_cancel_during_the_export_stops_before_routing(self):
+        # Review of #31: the export runs with the window pumped; a Cancel there stops the action.
+        class Ui(FakeUi):
+            def progress(self, title):
+                p = super().progress(title)
+                p.pump = lambda: False
+                return p
+
+        with mock.patch.object(hr_core, "run_pumped", lambda cmd, tick, **kw: tick()), \
+                self.assertRaisesRegex(hr_core.Problem, "Cancelled before routing started"):
+            hr_core.run("route_unrouted", FakeLive(), Ui(), {}, self.work, poll_s=0)
+
     def test_a_board_changed_while_routing_is_left_alone(self):
         # Review of #31: the result was routed on the saved copy; if the user edited the board in
         # KiCad meanwhile, it must not be applied to the board as it now is.
@@ -1012,6 +1070,8 @@ class FakeWx:
         self.ProgressDialog, self.ListCtrl, self.Dialog, self.BoxSizer = ProgressDialog, ListCtrl, Dialog, BoxSizer
 
     def App(self):
+        if self.no_display == "exit":
+            raise SystemExit("Unable to access the X Display, is $DISPLAY set properly?")
         if self.no_display:
             raise RuntimeError("no display")
         return "app"
@@ -1098,6 +1158,9 @@ class Ui(unittest.TestCase):
             self.assertIn("wxPython could not be imported", out.getvalue())
             self.assertIsInstance(hr_ui.make_ui({}, lambda name: FakeWx(no_display=True), ()), hr_ui.LogUi)
             self.assertIn("no window could be opened (no display)", out.getvalue())
+            # what wx really does without a display (review of #31)
+            self.assertIsInstance(hr_ui.make_ui({}, lambda name: FakeWx(no_display="exit"), ()), hr_ui.LogUi)
+            self.assertIn("Unable to access the X Display", out.getvalue())
             self.assertIsInstance(hr_ui.make_ui({}, lambda name: FakeWx(), ()), hr_ui.WxUi)
 
 
@@ -1314,13 +1377,10 @@ class Adapter(unittest.TestCase):
         self.assertEqual(refs, {"J-2", "U1"})
 
     def changes(self):
-        return {"skipped": ["add: a wire that is not a path"], "add": [
+        return {"skipped": [], "add": [
             {"kind": "track", "net": "B", "layer": "top_layer", "width": 200000, "start": [0, 0], "end": [100000, 0]},
-            {"kind": "track", "net": "B", "layer": "In1.Cu", "width": 200000, "start": [0, 0], "end": [1, 0]},
-            {"kind": "track", "net": "Z", "layer": "B.Cu", "width": 200000, "start": [0, 0], "end": [1, 0]},
             {"kind": "via", "net": "A", "pos": [100000, 50000], "padstack": "V", "diameter": 600000, "drill": 300000,
-             "layers": []},
-            {"kind": "via", "net": "A", "pos": [1, 1], "padstack": "odd", "diameter": 600000, "drill": None, "layers": []}],
+             "layers": []}],
             "remove": [
             # 0.4 um from t4, reversed: KiCad's DSN rounding
             {"kind": "track", "net": "B", "layer": "B.Cu", "width": 250000, "start": [1000, -2000000], "end": [3000000, -4000]},
@@ -1335,10 +1395,22 @@ class Adapter(unittest.TestCase):
         self.assertEqual((v.position.x, v.position.y, v.diameter, v.drill_diameter, v.net.name),
                          (100000, 50000, 600000, 300000, "A"))
         self.assertEqual([i.id.value for i in remove], ["t4", "t1", "v2"])
-        self.assertEqual(notes, ["add: a wire that is not a path",
-                                 "not added: a track of B on unknown layer In1.Cu",
-                                 "not added: net Z is not on the board",
-                                 "not added: a via of A whose size the session does not give (odd)"])
+        self.assertEqual(notes, [])
+
+    def test_anything_that_cannot_be_applied_stops_the_whole_result(self):
+        # Review of #31: applying the rest would leave a route half made, or new copper beside
+        # old copper the router meant to remove.
+        base = self.changes()
+        for change, message in (
+                ({"skipped": ["add: a wire of net B that is not a path: x"]}, "add: a wire of net B that is not a path"),
+                ({"add": base["add"] + [{"kind": "track", "net": "B", "layer": "In1.Cu", "width": 200000,
+                                         "start": [0, 0], "end": [1, 0]}]}, "a track of B on unknown layer In1.Cu"),
+                ({"add": base["add"] + [{"kind": "track", "net": "Z", "layer": "B.Cu", "width": 200000,
+                                         "start": [0, 0], "end": [1, 0]}]}, "net Z is not on the board"),
+                ({"add": base["add"] + [{"kind": "via", "net": "A", "pos": [1, 1], "padstack": "odd", "diameter": 600000,
+                                         "drill": None, "layers": []}]}, "whose size the session does not give \\(odd\\)")):
+            with self.assertRaisesRegex(ValueError, "none of it was applied: .*" + message):
+                self.live.plan(dict(base, **change))
 
     def test_a_removal_that_cannot_be_matched_stops_the_plan(self):
         # Review of #31: the router planned its new copper with these items gone; adding it beside
@@ -1351,8 +1423,8 @@ class Adapter(unittest.TestCase):
         t1 = {"kind": "track", "net": "B", "layer": "B.Cu", "width": 250000, "start": [1000, -2000], "end": [3000, -4000]}
         far = {"kind": "via", "net": "B", "pos": [9000000, 5000], "padstack": "V", "diameter": None, "drill": None,
                "layers": []}
-        with self.assertRaisesRegex(ValueError, r"no track of B found at \(0\.001, -0\.002\) mm; "
-                                                r"no via of B found at \(9\.000, 0\.005\) mm"):
+        with self.assertRaisesRegex(ValueError, r"not removed: no track of B found at \(0\.001, -0\.002\) mm; "
+                                                r"not removed: no via of B found at \(9\.000, 0\.005\) mm"):
             plan_with(t1, far)  # t1 is taken by the first removal: each board item is taken once
         with self.assertRaisesRegex(ValueError, "no track of B"):  # the width differs (the session kept t1)
             self.live.plan(dict(base, remove=[dict(t1, width=400000)]))

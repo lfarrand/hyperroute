@@ -111,7 +111,10 @@ def resolution(text):
     """(unit, value) of the first (resolution UNIT VALUE) in a Specctra text. A session's
     coordinates are integers of 1/VALUE of the unit; a KiCad DSN writes the unit itself, with
     decimals. Raises ValueError when there is none or the unit is unknown."""
-    m = re.search(r"\(resolution\s+(\S+)\s+([0-9.]+)\s*\)", text)
+    # only a (resolution outside quoted strings: KiCad puts the file name in the DSN's and the
+    # session's first line, and "sensor (resolution um 1)" is a possible name
+    at = next((i for i, word in _structure(text) if word == "resolution"), None)
+    m = None if at is None else re.compile(r"\(resolution\s+(\S+)\s+([0-9.]+)\s*\)").match(text, at)
     if not m:
         raise ValueError("no (resolution UNIT VALUE)")
     if m.group(1) not in UNIT_NM or float(m.group(2)) <= 0:
