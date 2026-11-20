@@ -1422,11 +1422,13 @@ synthetic boards and says nothing about Lee's.
   corpus has that for the two gate boards); no other router was run on these boards; the
   stand-in boards are not committed (25 copies of KiCad's demos), only the command that makes
   them, their manifest inside each record, and the results.
-- Review (Codex two threads, Copilot two; all valid and fixed). `--keep-pours` given to
+- Review (Codex three threads, Copilot two; all valid and fixed). `--keep-pours` given to
   `bench.py` was not written into the rows; a stored manifest's board facts were trusted even
   after the project or rules changed; an `--out` inside the corpus folder (the default with
   `--boards .`) was read as corpus boards on the next run, and is now refused; a KiCad 10 pour
-  on a net named only with digits was not counted as a pour. `corpus.for_bench` now reads the facts afresh for every run and
+  on a net named only with digits was not counted as a pour. Then Codex once more: one
+  synthetic run would have marked a whole series synthetic; a series is now all synthetic or
+  all real (`record` refuses a mix) and each run is rendered as what it is. `corpus.for_bench` now reads the facts afresh for every run and
   takes only the settings from the manifest (2026-11-20). The records already made were not
   re-checked against this.
 

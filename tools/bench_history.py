@@ -27,7 +27,8 @@ another corpus (`tools/bench.py --boards DIR`) is recorded with `--series NAME` 
 bench/history/NAME/, numbered on its own, and shown in its own section of the page with the
 corpus manifest its rows carry; the demo tables never include it. `record` refuses corpus
 results without `--series`. A series whose boards are synthetic says so in its record
-(`"synthetic": true`), in its section, in each record's heading and on each board's row.
+(`"synthetic": true`), in its section, in each record's heading and on each board's row. A
+series is all synthetic or all real: `record` refuses a run that would mix them.
 """
 import argparse
 import datetime
@@ -263,6 +264,11 @@ def record(results_path, label, commit, date=None, settings="", notes="", machin
         if about:
             entry["corpus"] = about
         history = os.path.join(history, series)
+        mixed = [e["label"] for e in load(history) if bool(e.get("synthetic")) != entry["synthetic"]]
+        if mixed:  # a series is all synthetic or all real: its section and tables say which
+            raise ValueError("the series %s holds %s runs (%s); these results are %s: record them in a "
+                             "series of their own" % (series, "real-board" if entry["synthetic"] else "synthetic",
+                                                       ", ".join(mixed), "synthetic" if entry["synthetic"] else "of real boards"))
     os.makedirs(history, exist_ok=True)
     seq = 1 + max([int(n[:4]) for n in os.listdir(history) if re.match(r"^\d{4}_.*\.json$", n)] or [0])
     path = os.path.join(history, f"{seq:04d}_{date}_{slug(label)}_{commit[:7]}.json")
@@ -425,11 +431,12 @@ def series_section(name, runs):
     """The page's section for one series: its runs, newest first, each with its corpus table.
     The change columns compare a run with the series' run before it."""
     synthetic = any(e.get("synthetic") for e in runs)
+    mixed = synthetic and not all(e.get("synthetic") for e in runs)  # recorded before that was refused
     boards = []
     for e in runs:
         for rows in e["routers"].values():
             boards += [r["board"] for r in rows if r["board"] not in boards]
-    lines = [f"## Series `{name}`" + (" (synthetic)" if synthetic else ""), ""]
+    lines = [f"## Series `{name}`" + (" (some runs synthetic)" if mixed else " (synthetic)" if synthetic else ""), ""]
     if synthetic:
         lines += [f"**{corpus.SYNTHETIC_NOTE}** They stand in for boards with wide power classes and "
                   "clearances in millimetres until real ones are recorded; nothing here says how a real "
@@ -438,7 +445,7 @@ def series_section(name, runs):
               "are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not "
               "a failure to route. (cap) and (timeout) are runs the harness stopped.", ""]
     previous = {}
-    sections = [version_block(e, boards, previous, synthetic=synthetic) for e in runs]
+    sections = [version_block(e, boards, previous, synthetic=bool(e.get("synthetic"))) for e in runs]
     for block in reversed(sections):
         lines += block
     return lines

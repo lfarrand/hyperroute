@@ -2103,6 +2103,29 @@ class History(unittest.TestCase):
             os.makedirs(os.path.join(hist, "empty"))
             self.assertEqual(sorted(bh.load_series(hist)), ["lee-boards"])
 
+    def test_a_series_is_all_synthetic_or_all_real(self):
+        # Review of #30 (Codex): one synthetic run made the whole series render as synthetic.
+        with tempfile.TemporaryDirectory() as d:
+            hist, page, run = os.path.join(d, "history"), os.path.join(d, "page.md"), os.path.join(d, "run.json")
+            common = ["--history", hist, "--page", page, "--machine", "m", "--kicad", "k", "--commit", "abcdef1"]
+            with open(run, "w") as f:
+                json.dump(self.corpus_rows(synthetic=False), f)
+            self.assertEqual(bh.main(["record", run, "--series", "s", "--label", "real"] + common), 0)
+            with open(run, "w") as f:
+                json.dump(self.corpus_rows(), f)
+            with self.assertRaisesRegex(ValueError, "holds real-board runs \\(real\\); these results are synthetic"):
+                bh.record(run, "syn", "c", history=hist, series="s")
+            self.assertEqual(len(bh.load_series(hist)["s"]), 1)
+            # a series mixed before this was refused renders each run as what it is
+            real = bh.load_series(hist)["s"][0]
+            syn = dict(real, label="syn", synthetic=True, corpus=dict(real["corpus"], synthetic=True))
+            text = "\n".join(bh.series_section("s", [real, syn]))
+            self.assertIn("## Series `s` (some runs synthetic)", text)
+            self.assertIn("### syn (synthetic):", text)
+            self.assertIn("### real: ", text)
+            real_part = text[text.index("### real: "):]
+            self.assertNotIn("(synthetic)", real_part)
+
     def test_limit_mark(self):
         self.assertEqual(bh.time_cell({"seconds": 180.04, "stopped_early": True}), "180.0 (limit)")
         self.assertEqual(bh.time_cell({"seconds": 600.0, "stopped_early": True, "timed_out": True}), "600.0 (cap)")

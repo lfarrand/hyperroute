@@ -68,7 +68,8 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
   own, and [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md) shows each series in its own section
   with the manifest of each run. The demo tables never include a corpus, and `record` refuses
   corpus results without `--series`. The change columns compare a run with the series' run
-  before it.
+  before it. A series is all synthetic or all real boards: `record` refuses a run that would
+  mix them.
 - **Time limits.** A run the router's own `--time-limit-s` cut short is marked `(limit)` beside
   its time: the result is what the router had by then, not a failure to route. `(cap)` and
   `timeout` are runs the harness stopped at `--route-timeout`.
