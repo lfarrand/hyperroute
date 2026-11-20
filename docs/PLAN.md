@@ -1138,30 +1138,47 @@ its run: the time is in the exact checks, as the hypothesis above says.
 **Added 2026-11-20 (evening), at Lee's request: vectorisation, and a profile by function.** Lee
 asked whether compiler auto-vectorisation could help. Read and measured on `13a9977` in the cloud
 VM; the figures are in [PERFORMANCE.md](PERFORMANCE.md) ("Work outside A*") and
-[bench/profiles/2026-11-20_stickhub-rules-sealed-gprof](../bench/profiles/2026-11-20_stickhub-rules-sealed-gprof/README.md).
-Each point below is a hypothesis until this item measures it.
-- **Where the time is.** One instrumented run of StickHub-rules-sealed (synthetic): 81% of the
-  sampled self time in the exact geometry under `exact_ok`, 13% in the grid's disk loops. The
-  instrumentation overstates the first by an unknown amount. Confirm with a sampling profiler on
-  the ordinary build before choosing between the points below.
+[bench/profiles/2026-11-20_stickhub-rules-sealed](../bench/profiles/2026-11-20_stickhub-rules-sealed/README.md).
+Each point below is a hypothesis until this item measures it. (It came in pull request #40,
+whose branch was named `item-10-...`: that was not a claim on this item.)
+- **Where the time is.** One sampled run of the ordinary build on StickHub-rules-sealed
+  (synthetic): `exact_ok` and what it calls is 86% of the processor time, the grid's disk loops
+  7%. One board, one machine: sample a second board with classes (interf_u-rules, coldfire)
+  before the design rests on it.
+- **`hypot` is 46% of that run.** The exact checks take lengths with `norm()`
+  (`include/kr/geometry.hpp`), which calls `std::hypot`, four times for each segment-to-segment
+  distance and 16,105 M times in the run. The grid router already avoids it (`len2` in
+  `src/router_internal.hpp`) because C libraries may round it differently. Two ways, cheapest
+  first, to try before anything larger:
+  1. Compare squared distances first, and call `hypot` only when the squared distance is
+     within a guard band of the threshold. Identical output by construction if the band is
+     wide enough for the rounding of the squares; a test asserts it against today's function
+     on random segments and shapes at the threshold.
+  2. `sqrt(dx*dx + dy*dy)` in `norm()`, as `len2` does. Simpler and the same on every
+     platform, but a length may differ from `hypot`'s in the last bit, so a check at the
+     threshold may flip: run the gate and the golden hashes, and treat any moved board as a
+     baseline change to show.
+  Either is a small change in `src/geometry.cpp` and `include/kr/geometry.hpp`, which every
+  lane reads: say so in the pull request.
+- **The exact checks after that.** The static field above is what removes most of them: record
+  `exact_edge_checks` before and after, and how many shapes each remaining check walks. For the
+  checks that remain: reject a shape by its bounding box before walking its edges
+  (`dist_segment_shape` is called 4.7 times a check and a polygon costs 13.5 segment
+  distances); a cache by class and edge, as `edge_blocker` keeps for the default class; polygon
+  edges stored as arrays so that the minimum over edges vectorises. The last is floating point:
+  it is exact only if each edge's distance is computed by the same operations in the same order
+  (a minimum may be taken in any order), with no fused multiply-add. The golden hashes on all
+  three platforms decide.
 - **The disk loops as row runs** (the idea Lee liked; the answer that proposed it said the disk
   loops were where this board's time goes, which the profile does not bear out). Store each disk
   as runs (`dy`, first `dx`, length); take a path without bounds checks when the cell is at
   least the disk's reach from the grid's edge; each run is then a maximum over adjacent `uint16`
   counts or a comparison over adjacent `int32` owners, which the compiler vectorises and which
-  is exact, being integers. **Its ceiling on this board is about 1.15x** (13% of the time), and
+  is exact, being integers. **Its ceiling on this board is about 1.08x** (7% of the time), and
   the count map per class above removes the occupancy loop altogether. Worth doing only if the
-  maps are not built, or for the loops they leave (`static_ok`, `wire_ok` if the field is put
-  off). Test: runs against offsets, cell for cell, on random disks; identical sessions.
-- **The exact checks are the larger target**, and the static field above is what removes them:
-  record `exact_edge_checks` before and after, and how many shapes each remaining check walks.
-  For the checks that remain, in rising order of cost: reject a shape by its bounding box before
-  walking its edges (`dist_segment_shape` is called 4.7 times a check and a polygon costs 13.5
-  segment distances); a cache by class and edge, as `edge_blocker` keeps for the default class;
-  polygon edges stored as arrays so that the minimum over edges vectorises. The last is
-  floating point: it is exact only if each edge's distance is computed by the same operations
-  in the same order (a minimum may be taken in any order), with no fused multiply-add. The
-  golden hashes on all three platforms decide.
+  maps are not built, or for the loops they leave, and only after the exact checks are cheap
+  enough for 7% to matter. Test: runs against offsets, cell for cell, on random disks; identical
+  sessions.
 - **Build flags.** Add an option that names an instruction set (`-march=x86-64-v3`,
   `/arch:AVX2`), off by default so that release binaries and CI stay portable. Not
   `-march=native`. Never `-ffast-math` or `/fp:fast`: they let the compiler reorder floating

@@ -202,15 +202,17 @@ classes (the 0.8 mm POWER class) are checked exactly near every obstacle; repair
 StickHub-rules' time. Which nets repair spends it on is not yet measured. Faster exact checks (a cache by net class, as
 `edge_blocker` already does for default-class nets) would serve every board with net classes.
 
-**By function, 2026-11-20 (one instrumented run, `13a9977`).** StickHub-rules-sealed
-(synthetic) under gprof,
-[bench/profiles/2026-11-20_stickhub-rules-sealed-gprof](../bench/profiles/2026-11-20_stickhub-rules-sealed-gprof/README.md):
-81% of the sampled self time is the exact geometry under `exact_ok` (62.3 M calls, 293.9 M
-segment-to-shape distances, 3,972 M segment-to-segment distances), 13% is the grid's disk loops
-(`occupancy`, `static_ok`, `wire_ok`) and 4% the A* loop. The instrumented build keeps small
-functions out of line, which overstates the geometry's share by an unknown amount; the call
-counts are exact. So the exact checks are now timed apart, roughly, and they are most of the
-cost; a sampling profile of the ordinary build has not been made.
+**By function, 2026-11-20 (`13a9977`, one sampled run of the ordinary build).**
+StickHub-rules-sealed (synthetic), 276.6 s, 27,447 samples of processor time
+([bench/profiles/2026-11-20_stickhub-rules-sealed](../bench/profiles/2026-11-20_stickhub-rules-sealed/README.md)): `exact_ok` and everything under it is 86% of the samples, and the grid's disk
+loops (`occupancy`, `static_ok`, `wire_ok`) 7%. **46% of all samples are inside the C library's
+`hypot`**, reached through `norm()` in `include/kr/geometry.hpp` from `dist_point_segment`;
+`segments_intersect` is 12% and `point_in_polygon` 9%. An instrumented run gives the counts:
+62.3 M exact checks make 293.9 M segment-to-shape distances and 3,972 M segment-to-segment
+distances. So the exact checks are now timed apart, on this one synthetic board: they are most
+of its cost, and half of that is one library call. `src/router_internal.hpp` avoids
+`std::hypot` in the grid router because C libraries may round it differently; the exact checks
+still use it. Not measured on any other board.
 
 **Compiler vectorisation, 2026-11-20 (read from GCC 13.3's report, `-O3`, `13a9977`).** The
 Release build already runs the vectoriser, for SSE2 only, since no instruction set is named. In
