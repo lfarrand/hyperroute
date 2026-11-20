@@ -162,7 +162,7 @@ def make_ui(env=None, importer=__import__, site_dirs=SYSTEM_SITE_DIRS):
         return ui
     try:
         return WxUi(wx)
-    except Exception as e:  # no display, say
+    except (Exception, SystemExit) as e:  # no display, say: wx.App can call sys.exit when GTK cannot start
         ui = LogUi()
         ui.write("no window could be opened (%s); messages are in %s" % (e, ui.path))
         return ui

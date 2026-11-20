@@ -82,6 +82,11 @@ What to expect:
 - Only what the router names is ever removed. If a track or via it removed cannot be found on
   the board again, or several different ones match, nothing is added or removed: the router
   planned its new copper with that one gone. Copper with no net is never removed.
+- All of the result or none of it. If a track or via the router added cannot be made on the
+  board (its net or layer is not there, or the session does not give a via's size), nothing is
+  added or removed, and the message names what could not be made.
+- The progress window does not repaint, and Cancel is not read, while the board is being
+  exported (the first step).
 - The project's design rules and custom rules go with the board, as described under
   [Custom design rules](#custom-design-rules).
 

@@ -75,6 +75,7 @@ def _structure(text):
 
 
 _WORD = re.compile(r'[^\s()"]+')
+_RESOLUTION = re.compile(r"\(resolution\s+(\S+)\s+([0-9.]+)\s*\)")
 
 
 def section(text, name):
@@ -108,10 +109,16 @@ def _llround(v):
 
 
 def resolution(text):
-    """(unit, value) of the first (resolution UNIT VALUE) in a Specctra text. A session's
-    coordinates are integers of 1/VALUE of the unit; a KiCad DSN writes the unit itself, with
-    decimals. Raises ValueError when there is none or the unit is unknown."""
-    m = re.search(r"\(resolution\s+(\S+)\s+([0-9.]+)\s*\)", text)
+    """(unit, value) of the first (resolution UNIT VALUE) in a Specctra text that is not inside
+    a quoted string. A session's coordinates are integers of 1/VALUE of the unit; a KiCad DSN
+    writes the unit itself, with decimals. Both files carry the board's file name as a quoted
+    identifier, so a board called "x (resolution um 1).kicad_pcb" must not set the scale.
+    Raises ValueError when there is none or the unit is unknown."""
+    m = None
+    for i, word in _structure(text):
+        if word == "resolution":
+            m = _RESOLUTION.match(text, i)
+            break
     if not m:
         raise ValueError("no (resolution UNIT VALUE)")
     if m.group(1) not in UNIT_NM or float(m.group(2)) <= 0:

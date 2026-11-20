@@ -147,9 +147,23 @@ class SessionCopper(unittest.TestCase):
     def test_resolution(self):
         self.assertEqual(sc.resolution("(resolution um 10)"), ("um", 10.0))
         self.assertEqual(sc.resolution("(resolution mil 2.5)"), ("mil", 2.5))
-        for bad in ("nothing", "(resolution furlong 10)", "(resolution um 0)"):
+        for bad in ("nothing", "(resolution furlong 10)", "(resolution um 0)", "(resolution um)",
+                    '(pcb "x (resolution um 1).kicad_pcb")'):
             with self.assertRaises(ValueError):
                 sc.resolution(bad)
+
+    def test_resolution_is_not_read_from_a_quoted_name(self):
+        # Review of #31: both files carry the board's file name; a name that looks like a
+        # resolution must not set the scale.
+        name = '"x (resolution um 1).kicad_pcb"'
+        self.assertEqual(sc.resolution('(pcb %s (parser (string_quote ")) (resolution um 10))' % name), ("um", 10.0))
+        dsn = ("(pcb %s (parser (string_quote \")) (resolution um 2) (network (net A (pins R1-1))) "
+               "(wiring (wire (path F.Cu 0.25 0.25 -0.25 1.25 0.75)(net A))))" % name)
+        ses = ("(session %s (routes (resolution um 2) (network_out (net A (wire (path F.Cu 1 1 -1 3 2)) "
+               "(wire (path F.Cu 1 3 2 5 2))))))" % name)
+        c = sc.changes(dsn, ses)
+        self.assertEqual((c["remove"], c["kept"]), ([], 1))
+        self.assertEqual([(w["start"], w["end"]) for w in c["add"]], [([1500, -1000], [2500, -1000])])
 
     def test_drill(self):
         self.assertEqual(sc.drill_nm("Via[0-1]_600:300_um"), 300000)
@@ -1013,7 +1027,7 @@ class FakeWx:
 
     def App(self):
         if self.no_display:
-            raise RuntimeError("no display")
+            raise self.no_display if isinstance(self.no_display, BaseException) else RuntimeError("no display")
         return "app"
 
     def MessageBox(self, text, title, style):
@@ -1098,6 +1112,9 @@ class Ui(unittest.TestCase):
             self.assertIn("wxPython could not be imported", out.getvalue())
             self.assertIsInstance(hr_ui.make_ui({}, lambda name: FakeWx(no_display=True), ()), hr_ui.LogUi)
             self.assertIn("no window could be opened (no display)", out.getvalue())
+            # Review of #31: wx.App can end the process (SystemExit) when GTK cannot start
+            self.assertIsInstance(hr_ui.make_ui({}, lambda name: FakeWx(no_display=SystemExit("no GTK")), ()), hr_ui.LogUi)
+            self.assertIn("no window could be opened (no GTK)", out.getvalue())
             self.assertIsInstance(hr_ui.make_ui({}, lambda name: FakeWx(), ()), hr_ui.WxUi)
 
 
@@ -1313,14 +1330,17 @@ class Adapter(unittest.TestCase):
         self.assertEqual(nets, {"N1", "N2", "GND", "C", "D", "A", "B"})  # U1's unconnected pad adds no net
         self.assertEqual(refs, {"J-2", "U1"})
 
+    UNMAKEABLE = [
+        {"kind": "track", "net": "B", "layer": "In1.Cu", "width": 200000, "start": [0, 0], "end": [1, 0]},
+        {"kind": "track", "net": "Z", "layer": "B.Cu", "width": 200000, "start": [0, 0], "end": [1, 0]},
+        {"kind": "via", "net": "A", "pos": [1, 1], "padstack": "odd", "diameter": 600000, "drill": None, "layers": []},
+        {"kind": "via", "net": "A", "pos": [1, 1], "padstack": "odd", "diameter": None, "drill": 300000, "layers": []}]
+
     def changes(self):
         return {"skipped": ["add: a wire that is not a path"], "add": [
             {"kind": "track", "net": "B", "layer": "top_layer", "width": 200000, "start": [0, 0], "end": [100000, 0]},
-            {"kind": "track", "net": "B", "layer": "In1.Cu", "width": 200000, "start": [0, 0], "end": [1, 0]},
-            {"kind": "track", "net": "Z", "layer": "B.Cu", "width": 200000, "start": [0, 0], "end": [1, 0]},
             {"kind": "via", "net": "A", "pos": [100000, 50000], "padstack": "V", "diameter": 600000, "drill": 300000,
-             "layers": []},
-            {"kind": "via", "net": "A", "pos": [1, 1], "padstack": "odd", "diameter": 600000, "drill": None, "layers": []}],
+             "layers": []}],
             "remove": [
             # 0.4 um from t4, reversed: KiCad's DSN rounding
             {"kind": "track", "net": "B", "layer": "B.Cu", "width": 250000, "start": [1000, -2000000], "end": [3000000, -4000]},
@@ -1335,10 +1355,21 @@ class Adapter(unittest.TestCase):
         self.assertEqual((v.position.x, v.position.y, v.diameter, v.drill_diameter, v.net.name),
                          (100000, 50000, 600000, 300000, "A"))
         self.assertEqual([i.id.value for i in remove], ["t4", "t1", "v2"])
-        self.assertEqual(notes, ["add: a wire that is not a path",
-                                 "not added: a track of B on unknown layer In1.Cu",
-                                 "not added: net Z is not on the board",
-                                 "not added: a via of A whose size the session does not give (odd)"])
+        self.assertEqual(notes, ["add: a wire that is not a path"])
+
+    def test_an_addition_that_cannot_be_made_stops_the_plan(self):
+        # Review of #31: adding the rest would show a part of a route as the whole, so nothing is done.
+        base = self.changes()
+        with mock.patch.object(type(self.live.board), "get_tracks", side_effect=AssertionError("not reached")):
+            with self.assertRaises(ValueError) as e:
+                self.live.plan(dict(base, add=base["add"] + self.UNMAKEABLE))
+        self.assertEqual(str(e.exception), "the router added copper that cannot be made on this board: "
+                         "a track of B on unknown layer In1.Cu; net Z is not on the board; "
+                         "a via of A whose size the session does not give (odd); "
+                         "a via of A whose size the session does not give (odd)")
+        for item, text in zip(self.UNMAKEABLE, ("unknown layer In1.Cu", "net Z is not", "does not give", "does not give")):
+            with self.assertRaisesRegex(ValueError, text):
+                self.live.plan({"add": [item], "remove": []})
 
     def test_a_removal_that_cannot_be_matched_stops_the_plan(self):
         # Review of #31: the router planned its new copper with these items gone; adding it beside
