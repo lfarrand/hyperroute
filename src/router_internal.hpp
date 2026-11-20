@@ -604,6 +604,29 @@ private:
         const std::size_t c = i % layer_cells;
         grid_stamp_.note(static_cast<int>(c % nx_), static_cast<int>(c / nx_), i, static_cast<uint64_t>(map), before, after);
     }
+    static bool contains(const int outer[4], const int inner[4]) {
+        return outer[0] <= inner[0] && outer[1] <= inner[1] && outer[2] >= inner[2] && outer[3] >= inner[3];
+    }
+    // Plan item 23: whether a connection's fallback search over window w can only fail as the
+    // window search over a did, from the same sources (`same_sources`: it ran, from the sources
+    // the fallback uses; nothing a search reads has changed since: the corridor search in
+    // between writes only its own marks, which a fallback does not read). Either it is the same
+    // search (w == a), or the window search failed without expanding a node on a's edge
+    // (`interior`): then no node it expanded has a neighbour outside a, so over w, which
+    // contains a, the search makes the same pushes in the same order and fails the same way.
+    // The clip of a batch narrows both windows alike. Counted when skipped.
+    bool fallback_known_to_fail(Ctx& cx, bool same_sources, bool interior, const int a[4], const int w[4]) const {
+        if (!opt_.skip_known_failures || !same_sources) return false;
+        if (w[0] == a[0] && w[1] == a[1] && w[2] == a[2] && w[3] == a[3]) {
+            ++cx.rep.skipped_same;
+            return true;
+        }
+        if (interior && contains(w, a)) {
+            ++cx.rep.skipped_interior;
+            return true;
+        }
+        return false;
+    }
     // A fallback search after a window search that failed without meeting its edge.
     static void count_interior(Ctx& cx, bool found, long long e0) {
         ++cx.rep.interior_failed;

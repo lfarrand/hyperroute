@@ -1,0 +1,403 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+// Plan item 23: search identities, the change stamp, the table of searches seen, and the
+// repeat counts in the report.
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <random>
+#include <string>
+#include <vector>
+
+#include <sstream>
+
+#include "fixtures.hpp"
+#include "route_checks.hpp"
+#include "kr/dsn_reader.hpp"
+#include "kr/router.hpp"
+#include "kr/ses_writer.hpp"
+#include "search_memo.hpp"
+
+using namespace kr;
+using namespace kr::detail;
+using krtest::BoardSpec;
+using krtest::make_dsn;
+using krtest::NetDef;
+
+TEST_CASE("search memo: our hash gives the same values on every platform", "[memo]") {
+    // splitmix64's published finaliser; std::hash would differ between standard libraries.
+    CHECK(mix64(0) == 0xe220a8397b1dcdafULL);
+    CHECK(mix64(1) == 0x910a2dec89025cc1ULL);
+    CHECK(mix64(0xdeadbeefULL) == 0x4adfb90f68c9eb9bULL);
+    SeqHash a(7), b(7);
+    a.add(1);
+    a.add(2);
+    b.add(2);
+    b.add(1);
+    CHECK(a.h != b.h);  // ordered
+    CHECK(set_term(3, 1) + set_term(3, 2) == set_term(3, 2) + set_term(3, 1));  // a set's sum is not
+    CHECK(set_term(3, 1) != set_term(4, 1));
+    CHECK(float_bits(0.5f) == 0x3f000000u);
+    CHECK(double_bits(1.0) == 0x3ff0000000000000ULL);
+}
+
+TEST_CASE("search memo: Fenwick box sums equal sums cell by cell", "[memo]") {
+    const int w = 13, h = 9;
+    Fenwick2D f;
+    f.reset(w, h);
+    CHECK(f.width() == w);
+    CHECK(f.height() == h);
+    std::vector<uint64_t> cells(static_cast<std::size_t>(w) * h, 0);
+    std::mt19937_64 rng(42);
+    for (int k = 0; k < 200; ++k) {
+        const int x = static_cast<int>(rng() % w), y = static_cast<int>(rng() % h);
+        const uint64_t v = rng();  // any value: the sums wrap
+        f.add(x, y, v);
+        cells[static_cast<std::size_t>(y) * w + x] += v;
+    }
+    for (int k = 0; k < 300; ++k) {
+        int x0 = static_cast<int>(rng() % w), x1 = static_cast<int>(rng() % w);
+        int y0 = static_cast<int>(rng() % h), y1 = static_cast<int>(rng() % h);
+        if (x0 > x1) std::swap(x0, x1);
+        if (y0 > y1) std::swap(y0, y1);
+        uint64_t s = 0;
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) s += cells[static_cast<std::size_t>(y) * w + x];
+        CHECK(f.box(x0, y0, x1, y1) == s);
+    }
+}
+
+TEST_CASE("search memo: the change stamp moves on a change in reach, and only then", "[memo]") {
+    GridStamp g;
+    g.reset(100, 50, 3);  // 7 x 4 coarse cells of 16
+    CHECK(g.reach() == 3);
+    const GridStamp::Value start = g.window(20, 20, 30, 30);
+    CHECK(g.window(0, 0, 99, 49) == start);
+
+    // A change far from the window leaves its stamp alone.
+    g.note(90, 45, 9045, 0, 0, 1);
+    CHECK(g.pending());
+    g.flush();
+    CHECK_FALSE(g.pending());
+    CHECK(g.window(20, 20, 30, 30) == start);
+    // ... but not the whole board's.
+    CHECK_FALSE(g.window(0, 0, 99, 49) == start);
+
+    // A change inside the window moves both stamps.
+    g.note(25, 25, 2525, 0, 0, 1);
+    g.flush();
+    const GridStamp::Value one = g.window(20, 20, 30, 30);
+    CHECK(one.events != start.events);
+    CHECK(one.content != start.content);
+
+    // Putting the value back restores the content stamp, not the event count.
+    g.note(25, 25, 2525, 0, 1, 0);
+    g.flush();
+    const GridStamp::Value back = g.window(20, 20, 30, 30);
+    CHECK(back.content == start.content);
+    CHECK(back.events != start.events);
+    CHECK(back.events != one.events);
+
+    // A change in the window's reach (3 cells beyond it, in the next coarse cell) counts.
+    const GridStamp::Value before = g.window(20, 20, 30, 30);
+    g.note(33, 20, 2033, 1, 0, 5);
+    g.flush();
+    CHECK_FALSE(g.window(20, 20, 30, 30) == before);
+    // A window wholly inside one coarse cell, far from it, does not see it.
+    CHECK(g.window(50, 36, 60, 44) == g.window(50, 36, 60, 44));
+    const GridStamp::Value far = g.window(68, 36, 75, 44);
+    g.note(20, 20, 2020, 0, 0, 1);
+    g.flush();
+    CHECK(g.window(68, 36, 75, 44) == far);
+
+    // A value that does not change is no change.
+    const GridStamp::Value same = g.window(0, 0, 99, 49);
+    g.note(10, 10, 1010, 2, 7, 7);
+    CHECK_FALSE(g.pending());
+    g.flush();
+    CHECK(g.window(0, 0, 99, 49) == same);
+
+    // Equal values in different maps or cells are different content.
+    GridStamp a, b;
+    a.reset(32, 32, 0);
+    b.reset(32, 32, 0);
+    a.note(1, 1, 33, 0, 0, 1);
+    b.note(1, 1, 33, 1, 0, 1);
+    a.flush();
+    b.flush();
+    CHECK(a.window(0, 0, 31, 31).events == b.window(0, 0, 31, 31).events);
+    CHECK(a.window(0, 0, 31, 31).content != b.window(0, 0, 31, 31).content);
+
+    // Windows clamp to the grid; an empty grid has a zero stamp.
+    CHECK(g.window(-50, -50, 500, 500) == g.window(0, 0, 99, 49));
+    GridStamp e;
+    e.reset(0, 0, 0);
+    CHECK(e.window(0, 0, 5, 5) == GridStamp::Value{});
+    GridStamp neg;
+    neg.reset(10, 10, -4);
+    CHECK(neg.reach() == 0);
+}
+
+TEST_CASE("search memo: the table remembers, refreshes, and drops the oldest of a full set", "[memo]") {
+    SearchTable t(1);  // 2 sets of 4
+    CHECK(t.capacity() == 8);
+    const SearchKey a{0, 1}, b{2, 1}, c{4, 1}, d{6, 1}, e{8, 1}, odd{1, 1};
+    CHECK(t.find(a) == SearchTable::kUnseen);
+    t.insert(a, false);
+    CHECK(t.find(a) == SearchTable::kFailed);
+    CHECK(t.find(SearchKey{0, 2}) == SearchTable::kUnseen);  // both halves compared
+    t.insert(b, true);
+    t.insert(c, true);
+    t.insert(d, true);
+    CHECK(t.drops() == 0);
+    t.insert(a, true);  // refreshed: now the newest of its set, and found
+    CHECK(t.find(a) == SearchTable::kFound);
+    t.insert(e, false);  // the set is full: b, now the oldest, goes
+    CHECK(t.drops() == 1);
+    CHECK(t.find(b) == SearchTable::kUnseen);
+    for (const SearchKey& k : {a, c, d, e}) CHECK(t.find(k) != SearchTable::kUnseen);
+    t.insert(odd, false);  // the other set is untouched
+    CHECK(t.drops() == 1);
+    CHECK(t.find(odd) == SearchTable::kFailed);
+    CHECK(t.inserts() == 7);
+    t.reset(2);
+    CHECK(t.capacity() == 16);
+    CHECK(t.find(a) == SearchTable::kUnseen);
+    CHECK(t.drops() == 0);
+    CHECK(t.inserts() == 0);
+    CHECK(SearchTable().capacity() == (std::size_t{1} << 15) * 4);
+}
+
+namespace {
+RouterOptions opts() {
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    return o;
+}
+
+// Several nets, one of whose pads is walled in on its layer: its searches fail, in more than
+// one phase.
+Board walled_board() {
+    BoardSpec s;
+    s.layers = 1;
+    // TP1 is a round pad 1600 um across: E (4200..5800) sits in a ring of keepout 200 um thick,
+    // 300 um clear of the pad all round.
+    s.comps = {{"TP1", "A", 1500, 1500}, {"TP1", "B", 10000, 1500}, {"TP1", "C", 1500, 8500},
+               {"TP1", "D", 10000, 8500}, {"TP1", "E", 5000, 5000}, {"TP1", "F", 15000, 5000}};
+    s.nets = {{"AB", {"A-1", "B-1"}}, {"CD", {"C-1", "D-1"}}, {"EF", {"E-1", "F-1"}}};
+    s.extra_structure =
+        "    (keepout \"\" (polygon signal 0  3700 3700 6300 3700 6300 3900 3700 3900))\n"
+        "    (keepout \"\" (polygon signal 0  3700 6100 6300 6100 6300 6300 3700 6300))\n"
+        "    (keepout \"\" (polygon signal 0  3700 3700 3900 3700 3900 6300 3700 6300))\n"
+        "    (keepout \"\" (polygon signal 0  6100 3700 6300 3700 6300 6300 6100 6300))\n";
+    return read_dsn(make_dsn(s));
+}
+
+std::string session(const Board& b, const RouteResult& r);
+
+SearchRepeats total(const RouteResult& r) {
+    SearchRepeats t;
+    for (const auto& p : r.phases) t += p.repeats;
+    return t;
+}
+
+void check_repeats(const RouteResult& r) {
+    for (const auto& p : r.phases) {
+        INFO(p.name);
+        const SearchRepeats& q = p.repeats;
+        const long long fine = p.expansions - p.coarse_expansions;
+        CHECK(q.failed <= p.searches);
+        CHECK(q.failed_expansions <= fine);
+        CHECK(q.repeat_failed <= q.failed);
+        CHECK(q.repeat_failed_expansions <= q.failed_expansions);
+        CHECK(q.content_repeat_failed <= q.failed);
+        // An exact repeat is a repeat by content too (the same values in reach).
+        CHECK(q.repeat_failed <= q.content_repeat_failed);
+        CHECK(q.repeat_found <= q.content_repeat_found);
+        CHECK(q.repeat_found + q.repeat_failed <= p.searches);
+        CHECK(q.corridor_failed + q.window_failed + q.fallback_failed <= q.failed);
+        CHECK(q.corridor_failed_expansions + q.window_failed_expansions + q.fallback_failed_expansions <= q.failed_expansions);
+        CHECK(q.interior_fallback_found <= q.interior_failed);
+        CHECK(q.interior_fallback_expansions <= fine);
+        // The hypothesis of plan item 23: a window search that failed without meeting its
+        // edge leaves nothing for a larger window to find.
+        CHECK(q.interior_fallback_found == 0);
+    }
+    CHECK(r.work.search_table_capacity > 0);
+    // One insert per search that reached the A* loop; the searches count corridor attempts
+    // that found no corridor too.
+    long long searches = 0;
+    for (const auto& p : r.phases) searches += p.searches;
+    CHECK(r.work.search_table_inserts > 0);
+    CHECK(r.work.search_table_inserts <= searches);
+}
+}  // namespace
+
+TEST_CASE("search memo: the report counts failed and repeated searches", "[memo]") {
+    Board b = walled_board();
+    RouterOptions o = opts();
+    o.skip_known_failures = false;  // every fallback runs, so the repeats are there to count
+    RouteResult r = route_board(b, o);
+    check_repeats(r);
+    const SearchRepeats t = total(r);
+    CHECK(t.failed > 0);             // E is walled in
+    CHECK(t.failed_expansions > 0);
+    CHECK(t.repeat_failed > 0);      // a fallback over the same window as the search before it
+    CHECK(t.content_repeat_failed >= t.repeat_failed);
+    CHECK(t.interior_failed > 0);
+    CHECK(t.skipped_same + t.skipped_interior == 0);
+    CHECK(r.connections_routed == 2);
+    // With the skip, those fallbacks do not run, and no other search is seen twice here.
+    RouteResult s = route_board(b, opts());
+    check_repeats(s);
+    const SearchRepeats u = total(s);
+    CHECK(u.skipped_same + u.skipped_interior > 0);
+    CHECK(u.failed + u.skipped_same + u.skipped_interior == t.failed);
+    CHECK(s.expansions < r.expansions);
+    CHECK(session(b, s) == session(b, r));
+    CHECK(r.work.search_table_drops == 0);  // a small board fits the table
+    CHECK(r.work.search_table_content_drops == 0);
+
+    // SearchRepeats' arithmetic.
+    SearchRepeats z;
+    SearchRepeats v = t;
+    v -= t;
+    CHECK(v == z);
+    v += t;
+    CHECK(v == t);
+    CHECK_FALSE(v == z);
+}
+
+TEST_CASE("search memo: repeat counts are the same for 1 and N threads", "[memo]") {
+    // Batches of several nets run on several workers: what each saw goes into the table after
+    // the batch, in batch order, so the counts cannot depend on which worker took which net.
+    BoardSpec s;
+    int k = 0;
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 4; ++col) {
+            std::string a = "A" + std::to_string(k), c = "B" + std::to_string(k);
+            s.comps.push_back({"TP1", a, 1500.0 + col * 4500, 1500.0 + row * 3000});
+            s.comps.push_back({"TP1", c, 3500.0 + col * 4500, 2500.0 + row * 3000});
+            s.nets.push_back({"N" + std::to_string(k), {a + "-1", c + "-1"}});
+            ++k;
+        }
+    s.nets.push_back({"LONG", {"A0-1", "B11-1"}});
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    for (Board* bb : {&b}) {
+        o.threads = 1;
+        RouteResult one = route_board(*bb, o);
+        o.threads = 4;
+        RouteResult four = route_board(*bb, o);
+        check_repeats(one);
+        REQUIRE(one.phases.size() == four.phases.size());
+        for (std::size_t i = 0; i < one.phases.size(); ++i) {
+            INFO(one.phases[i].name);
+            CHECK(one.phases[i].repeats == four.phases[i].repeats);
+        }
+        CHECK(one.work.search_table_inserts == four.work.search_table_inserts);
+        CHECK(one.work.search_table_drops == four.work.search_table_drops);
+    }
+    Board w = walled_board();
+    o.threads = 1;
+    RouteResult one = route_board(w, o);
+    o.threads = 4;
+    RouteResult four = route_board(w, o);
+    for (std::size_t i = 0; i < one.phases.size() && i < four.phases.size(); ++i) CHECK(one.phases[i].repeats == four.phases[i].repeats);
+}
+
+namespace {
+std::string session(const Board& b, const RouteResult& r) {
+    std::ostringstream os;
+    write_ses(os, b, r, "memo", "memo.dsn");
+    return os.str();
+}
+
+// A random board: two- and three-pin nets on a lattice, some keepout walls, and sometimes a
+// pad walled in, so that connections fail in every phase.
+Board random_board(unsigned seed) {
+    std::mt19937 rng(seed);
+    BoardSpec s;
+    s.layers = 1 + static_cast<int>(rng() % 2);
+    std::vector<std::pair<int, int>> spots;
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 8; ++x) spots.push_back({1250 + x * 2500, 1250 + y * 2500});
+    std::shuffle(spots.begin(), spots.end(), rng);
+    std::size_t next = 0;
+    const int nets = 5 + static_cast<int>(rng() % 5);
+    for (int n = 0; n < nets && next + 3 <= spots.size(); ++n) {
+        const int pins = 2 + static_cast<int>(rng() % 2);
+        NetDef nd{"N" + std::to_string(n), {}};
+        for (int k = 0; k < pins; ++k) {
+            const std::string ref = "P" + std::to_string(n) + "_" + std::to_string(k);
+            s.comps.push_back({"TP1", ref, static_cast<double>(spots[next].first), static_cast<double>(spots[next].second)});
+            nd.pins.push_back(ref + "-1");
+            ++next;
+        }
+        s.nets.push_back(nd);
+    }
+    std::ostringstream ks;
+    const int walls = static_cast<int>(rng() % 4);
+    for (int w = 0; w < walls; ++w) {
+        // A vertical wall between lattice columns, from one edge part of the way across.
+        const int x = 2500 * (1 + static_cast<int>(rng() % 7));
+        const int len = 2500 + static_cast<int>(rng() % 6000);
+        const bool top = rng() % 2;
+        const int y0 = top ? -100 : 10100 - len, y1 = top ? len : 10100;
+        ks << "    (keepout \"\" (polygon signal 0  " << x - 100 << " " << y0 << " " << x + 100 << " " << y0 << " " << x + 100 << " "
+           << y1 << " " << x - 100 << " " << y1 << "))\n";
+    }
+    if (rng() % 2 && !s.comps.empty()) {
+        // Wall in the first pad: a ring 200 um thick, 300 um clear of it.
+        const double cx = s.comps[0].x, cy = s.comps[0].y;
+        const double i = 1100, o = 1300;
+        auto rect = [&](double x0, double y0, double x1, double y1) {
+            ks << "    (keepout \"\" (polygon signal 0  " << x0 << " " << y0 << " " << x1 << " " << y0 << " " << x1 << " " << y1 << " "
+               << x0 << " " << y1 << "))\n";
+        };
+        rect(cx - o, cy - o, cx + o, cy - i);
+        rect(cx - o, cy + i, cx + o, cy + o);
+        rect(cx - o, cy - o, cx - i, cy + o);
+        rect(cx + i, cy - o, cx + o, cy + o);
+    }
+    s.extra_structure = ks.str();
+    return read_dsn(make_dsn(s));
+}
+}  // namespace
+
+TEST_CASE("search memo: skipping fallbacks known to fail changes no route", "[memo]") {
+    // The on-and-off test of plan item 23: with budgets out of reach (small boards: the repair
+    // budget is at least 40M expansions), the sessions are byte-identical with the skip on and
+    // off, and the skip only removes work.
+    long long same = 0, interior = 0;
+    for (unsigned seed = 1; seed <= 16; ++seed) {
+        INFO("seed " << seed);
+        Board b = random_board(seed);
+        RouterOptions o = opts();
+        o.skip_known_failures = false;
+        RouteResult off = route_board(b, o);
+        o.skip_known_failures = true;
+        RouteResult on = route_board(b, o);
+        REQUIRE_FALSE(off.stopped_early);
+        REQUIRE_FALSE(on.stopped_early);
+        CHECK(session(b, on) == session(b, off));
+        CHECK(on.connections_routed == off.connections_routed);
+        CHECK(on.expansions <= off.expansions);
+        CHECK(verify_routes(b, on, opts()).empty());
+        for (std::size_t n = 0; n < on.nets.size(); ++n)
+            if (on.nets[n].connections > 0 && on.nets[n].complete()) CHECK(krtest::copper_connected(b, on, static_cast<int>(n)));
+        const SearchRepeats t = total(on), u = total(off);
+        CHECK(u.skipped_same == 0);
+        CHECK(u.skipped_interior == 0);
+        CHECK(u.interior_fallback_found == 0);  // the hypothesis, with every fallback run
+        // Every skipped fallback is one the run without the skip ran and saw fail.
+        CHECK(t.skipped_same + t.skipped_interior <= u.fallback_failed);
+        CHECK(t.failed + t.skipped_same + t.skipped_interior == u.failed);
+        check_repeats(on);
+        check_repeats(off);
+        same += t.skipped_same;
+        interior += t.skipped_interior;
+    }
+    CHECK(same > 0);      // both rules were exercised
+    CHECK(interior > 0);
+}

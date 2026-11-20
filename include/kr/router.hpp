@@ -56,6 +56,11 @@ struct RouterOptions {
     double bend_cost = 0.25;
     double layer_direction_cost = 0;  // extra cost (x step) against a layer's preferred direction: even layers horizontal, odd vertical          // extra cost per direction change (grid steps)
     double astar_weight = 1.0;        // heuristic weight (>1 = faster, slightly less optimal)
+    // Plan item 23: skip a connection's fallback search when it can only fail as the window
+    // search before it did (the same search, or a failure that never met its window's edge).
+    // Exact: the routes are the same either way unless a budget in expansions is reached. Off
+    // only for tests that show that.
+    bool skip_known_failures = true;
     double pres_growth = 1.7;         // negotiation: present-congestion factor growth per pass
     double hist_increment = 0.5;      // negotiation: history cost added per conflict per pass
     bool reroute_all = false;         // negotiation: reroute every net each pass (classic PathFinder)
@@ -196,6 +201,9 @@ struct SearchRepeats {
     // the fallbacks' expansions.
     long long interior_failed = 0;
     long long interior_fallback_found = 0, interior_fallback_expansions = 0;
+    // Fallback searches not run because they could only fail (RouterOptions::skip_known_failures):
+    // the same window as the failed window search, or after an interior failure.
+    long long skipped_same = 0, skipped_interior = 0;
 
     SearchRepeats& operator+=(const SearchRepeats& o);
     SearchRepeats& operator-=(const SearchRepeats& o);

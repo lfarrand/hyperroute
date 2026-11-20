@@ -886,20 +886,24 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
             // Large windows: try the corridor first, it is far cheaper when it works.
             const bool big = static_cast<double>(ax1 - ax0 + 1) * (ay1 - ay0 + 1) > kCorridorFirstCells;
             bool found = big && corridor_search(cx, net, pad_terms, tb, pad_terms, tree, path);
-            bool interior = false;
+            bool interior = false, window_ran = false;
             if (!found) {
                 cx.role = kRoleWindow;
                 found = search(cx, net, pad_terms, tb, ax0, ay0, ax1, ay1, path);
+                window_ran = true;
                 interior = !found && !cx.met_edge;
             }
             if (!found && !big) found = corridor_search(cx, net, pad_terms, tb, pad_terms, tree, path);
             if (!found) {
                 int w[4];
                 fallback_window(sb2, w);
-                cx.role = kRoleFallback;
-                const long long e0 = cx.expansions;
-                found = search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], path);
-                if (interior && w[0] <= ax0 && w[1] <= ay0 && w[2] >= ax1 && w[3] >= ay1) count_interior(cx, found, e0);
+                const int a[4] = {ax0, ay0, ax1, ay1};
+                if (!fallback_known_to_fail(cx, window_ran, interior, a, w)) {
+                    cx.role = kRoleFallback;
+                    const long long e0 = cx.expansions;
+                    found = search(cx, net, pad_terms, tb, w[0], w[1], w[2], w[3], path);
+                    if (interior && contains(w, a)) count_interior(cx, found, e0);
+                }
             } else if (penalised() && want_clean_ && path_crosses(net, path)) {
                 // A crossing path from a corridor or window: a legal detour beyond it may exist.
                 int w[4];
@@ -919,21 +923,26 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
     for (int attempt = 0; attempt < 32; ++attempt) {
         const bool big = static_cast<double>(rx1 - rx0 + 1) * (ry1 - ry0 + 1) > kCorridorFirstCells;
         bool found = big && corridor_search(cx, net, near_tree, pbox, pad_terms, near_tree, path);
-        bool interior = false;
+        bool interior = false, window_ran = false;
         if (!found) {
             cx.role = kRoleWindow;
             found = search(cx, net, near_tree, pbox, rx0, ry0, rx1, ry1, path);
-            // The fallback searches from the whole tree: the same sources only if all of it is near.
-            interior = !found && !cx.met_edge && near_tree.size() == tree.size();
+            // The fallback searches from the whole tree: the same sources only if all of it is
+            // near (near_tree keeps tree's order, so the same size is the same list).
+            window_ran = near_tree.size() == tree.size();
+            interior = !found && !cx.met_edge && window_ran;
         }
         if (!found && !full && !big) found = corridor_search(cx, net, tree, pbox, pad_terms, tree, path);
         if (!found && !full) {
             int w[4];
             fallback_window(sb, w);
-            cx.role = kRoleFallback;
-            const long long e0 = cx.expansions;
-            found = search(cx, net, tree, pbox, w[0], w[1], w[2], w[3], path);
-            if (interior && w[0] <= rx0 && w[1] <= ry0 && w[2] >= rx1 && w[3] >= ry1) count_interior(cx, found, e0);
+            const int a[4] = {rx0, ry0, rx1, ry1};
+            if (!fallback_known_to_fail(cx, window_ran, interior, a, w)) {
+                cx.role = kRoleFallback;
+                const long long e0 = cx.expansions;
+                found = search(cx, net, tree, pbox, w[0], w[1], w[2], w[3], path);
+                if (interior && contains(w, a)) count_interior(cx, found, e0);
+            }
         } else if (found && !full && penalised() && want_clean_ && path_crosses(net, path)) {
             int w[4];
             fallback_window(sb, w);
