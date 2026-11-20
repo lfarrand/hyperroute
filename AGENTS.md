@@ -100,8 +100,10 @@ in the same pull request.
 - The pull request that completes an item updates `docs/PLAN.md` (the status in the table and in the
   item's section, with the date, the "Order of work" list and the dependency graph) and every other Markdown file the change makes stale: `README.md`,
   and in `docs/` the architecture, benchmarks, roadmap, user guide and other-routers pages.
-  `tests/python/test_briefs.py` fails if the plan's table, sections and order of work disagree or
-  a brief links to a file that is not there.
+  `tests/python/test_briefs.py` fails if the plan's table, sections and order of work disagree, if
+  the order puts an item before one it depends on, if the lane table and the graph's subgraphs
+  disagree or a lane names a file that is not there, or if a brief links to a file that is not
+  there.
 - Every routing change is benchmarked on all 8 KiCad demos and recorded:
   `tools/bench_history.py record` writes a file in `bench/history/` and regenerates
   `docs/BENCHMARK_HISTORY.md`. Run benchmark rows alone on the machine; shared runs inflate times.
@@ -137,7 +139,9 @@ each. The graph and the lanes are in the plan's section 4.
   already there, stand down and take another item of the wave.
 - **Stay in your lane.** The plan's lane table names each item's source files. If the work needs
   a file of another lane, say so in the pull request and keep the change there as small as it can
-  be.
+  be. The report (`PhaseProfile`, its JSON in `src/cli.cpp`, its reader in
+  `tools/bench_history.py`) is shared by every item that adds a counter: add fields, do not
+  reorder or rename the ones there, and merge `main` before the pull request is opened.
 - **Push early and often.** Sessions share one usage limit and can all stop at once: work that is
   not pushed is lost. There is no fixed number of sessions (plan decision 20); this rule is what
   makes that safe. Raw data that matters goes into the branch, not `/tmp`.

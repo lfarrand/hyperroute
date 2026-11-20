@@ -477,12 +477,23 @@ item 27.
 
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
-| measure and study | `tools/`, `docs/`, `bench/` | 24, 29 | tells items 14, 15, 16 and 28 what to build |
-| search | `src/router_search.cpp`, the report | 23, then 9, then 11 | the time targets on the 2-core VM |
-| cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | 27, then 12, then 28 | use of the cores; pic_programmer |
-| after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | 13 and 14 (whichever lands second adapts), then 16 | use of the cores; interf_u, StickHub |
-| grid | `src/router_grid.cpp`, `src/obstacles.cpp` | 10, after item 23's change stamp is in the grid | high-clearance boards |
-| escape | `src/router_escape.cpp` | 15 | coldfire, video |
+| measure and study | `tools/`, `docs/`, `bench/` | **24**, **29** | tells items 14, 15, 16 and 28 what to build |
+| search | `src/router_search.cpp`, the report | **23**, then **9**, then **11** | the time targets on the 2-core VM |
+| cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **27**, then **12**, then **28** | use of the cores; pic_programmer |
+| after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
+| grid | `src/router_grid.cpp`, `src/obstacles.cpp` | **10**, after item 23's change stamp is in the grid | high-clearance boards |
+| escape | `src/router_escape.cpp` | **15** | coldfire, video |
+
+A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
+exactly the items the graph draws in its subgraphs other than "Later", grouped as the graph groups
+them, unless every file a lane names is there, and if the order of work puts an item in an earlier
+step than one it depends on.
+
+**The report is the one thing two lanes share** (read 2026-11-20). Items 23 and 27, both of wave
+1, each add per-phase fields to it: one struct (`PhaseProfile` in `include/kr/router.hpp`), one
+JSON writer (`src/cli.cpp`) and one reader (`tools/bench_history.py`). They add different fields,
+so this is a merge to make and not a design to agree: whichever lands second merges `main` first
+and keeps both sets. Whether the two also meet in `src/router_internal.hpp` was not looked at.
 
 The longest chains, which set how soon each gap can close:
 - interf_u 200/200 and StickHub 226/226: 24 and 23, then 14.
@@ -2124,6 +2135,15 @@ the planner gate's run is linked; or what could not be run is recorded with the 
   idea, and it belongs to items 9 and 11 if it is taken up.
 
 ## 6. What the plan rests on, and what was not checked
+
+**Read on 2026-11-20, about 19:30 UTC, when the handover was run again (cloud workspace, no
+KiCad):** nothing reordered the work. Three things were found by reading and two are fixed in
+the same pull request: the lane table and the waves were checked by nothing (now by
+`tests/python/test_briefs.py`), and items 23 and 27 share the report (section 4, under the lane
+table). The third is not fixed: the full gate last ran on `main` at `1be83dc`, before #33
+changed the router, and the planner and incremental gates have never run on `main` (their first
+scheduled runs are Monday 2026-11-23). Run the three by hand on `main` before the first
+pull request of wave 1 that changes output merges, and give the runs' links there.
 
 **Run on 2026-11-20, evening, on Lee's PC (for item 22, decisions 19 and 20):**
 - A Release build with Visual Studio 18 2026 in `D:\hr-sweep`, outside the clone; the sweep, the
