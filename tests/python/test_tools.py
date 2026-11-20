@@ -1023,6 +1023,35 @@ class RuleCorpus(unittest.TestCase):
                 rule_corpus.make_variant = saved
             self.assertEqual(calls, [(src, {"sealed": True, "suffix": "-rules-sealed"}),
                                      (src, {"sealed": False, "suffix": "-rules"})])
+            # the folder is a synthetic corpus: bench.py --boards labels it so (review of #30)
+            m = corpus.load(out)
+            self.assertEqual((m["synthetic"], m["source"]), (True, rule_corpus.RULES_SOURCE))
+            self.assertEqual(sorted(b["board"] for b in m["boards"]), ["b-rules", "b-rules-sealed", "kept"])
+            self.assertTrue(corpus.for_bench(out)["synthetic"])
+
+    def test_variant_note_and_manifest_notes(self):
+        self.assertEqual(rule_corpus.variant_note({"power": "VCC", "hv": ["/C", "/D"]}), "POWER on VCC; HV on /C, /D")
+        self.assertEqual(rule_corpus.variant_note({"power": [], "hv": []}), "POWER on no net; HV on no net")
+        self.assertEqual(rule_corpus.variant_note({}), "POWER on no net; HV on no net")
+        with tempfile.TemporaryDirectory() as d:
+            write_board(d, "x-rules")
+            rule_corpus.write_manifest(d, "src", {"x-rules": "POWER on A; HV on no net", "absent": "ignored"})
+            m = corpus.load(d)
+            self.assertEqual([(b["board"], b["note"]) for b in m["boards"]], [("x-rules", "POWER on A; HV on no net")])
+            rule_corpus.write_manifest(d, "src", {})  # a later run keeps what an earlier one noted
+            self.assertEqual(corpus.load(d)["boards"][0]["note"], "POWER on A; HV on no net")
+
+    def test_a_control_carries_only_todays_rules(self):
+        # Review of #30: a source rule file removed since an earlier run must not survive in the control.
+        with tempfile.TemporaryDirectory() as d:
+            src = write_board(os.path.join(d, "src"), "b", PRO, DRU)
+            out = os.path.join(d, "out")
+            dst = rule_corpus.copy_control(src, out, "ctl")
+            self.assertTrue(os.path.exists(os.path.join(out, "ctl.kicad_dru")))
+            os.remove(os.path.join(d, "src", "b.kicad_dru"))
+            os.remove(os.path.join(d, "src", "b.kicad_pro"))
+            self.assertEqual(rule_corpus.copy_control(src, out, "ctl"), dst)
+            self.assertEqual(sorted(os.listdir(out)), ["ctl.kicad_pcb"])
 
     def test_stand_in_set(self):
         self.assertEqual(rule_corpus.stand_in_name("StickHub", "hv", 3.0), "synthetic-StickHub-hv30")
@@ -1863,6 +1892,11 @@ class History(unittest.TestCase):
         c = bh.condense(row)
         self.assertEqual(c["expansions"], 800)
         self.assertEqual(c["router_seconds"], 2.6)
+        # a synthetic run's boards say so in the phase and round-trip tables too (review of #30)
+        for synthetic, label in ((False, "| video |"), (True, "| video (synthetic) |")):
+            self.assertTrue(bh.phase_table([c], ["video"], synthetic)[-1].startswith(label))
+            self.assertTrue(bh.stage_table([c], ["video"], synthetic)[-1].startswith(label))
+        self.assertTrue(bh.phase_table([c], ["video"])[-1].startswith("| video |"))
         self.assertEqual(c["phases"], [{"phase": "setup", "seconds": 0.012},
                                        {"phase": "negotiate 1", "seconds": 2.5, "expansions": 800, "searches": 40,
                                         "coarse_expansions": 10, "batches": 5, "batched_nets": 20,

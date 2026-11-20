@@ -708,17 +708,17 @@ Phase profile: each cell is the phase's wall time in seconds and its share of th
 
 | board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
 |---|---|---|---|---|---|---|---|---|---|
-| StickHub-rules-sealed | 248.4 | 0.5 (0%) | 57.0 (27%) | 0.2 (0%) | 12.2 (8%) | 172.0 (63%) | 6.5 (3%) | 0.0 (0%) | 7% |
-| StickHub-rules | 193.5 | 0.5 (0%) | 54.1 (33%) | 7.0 (2%) | 31.9 (12%) | 89.5 (44%) | 10.5 (9%) | 0.0 (0%) | 7% |
-| interf_u-rules | 75.2 | 0.2 (0%) | 47.7 (57%) | 2.3 (5%) | 7.4 (16%) | 15.5 (18%) | 2.0 (4%) | 0.0 (0%) | 9% |
+| StickHub-rules-sealed (synthetic) | 248.4 | 0.5 (0%) | 57.0 (27%) | 0.2 (0%) | 12.2 (8%) | 172.0 (63%) | 6.5 (3%) | 0.0 (0%) | 7% |
+| StickHub-rules (synthetic) | 193.5 | 0.5 (0%) | 54.1 (33%) | 7.0 (2%) | 31.9 (12%) | 89.5 (44%) | 10.5 (9%) | 0.0 (0%) | 7% |
+| interf_u-rules (synthetic) | 75.2 | 0.2 (0%) | 47.7 (57%) | 2.3 (5%) | 7.4 (16%) | 15.5 (18%) | 2.0 (4%) | 0.0 (0%) | 9% |
 
 Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
 
 | board | export | route | import | DRC | outside |
 |---|---|---|---|---|---|
-| StickHub-rules-sealed | 0.36 | 248.38 | 0.09 | 0.76 | 0% |
-| StickHub-rules | 0.34 | 193.47 | 0.09 | 0.69 | 1% |
-| interf_u-rules | 0.35 | 75.20 | 0.07 | 0.68 | 1% |
+| StickHub-rules-sealed (synthetic) | 0.36 | 248.38 | 0.09 | 0.76 | 0% |
+| StickHub-rules (synthetic) | 0.34 | 193.47 | 0.09 | 0.69 | 1% |
+| interf_u-rules (synthetic) | 0.35 | 75.20 | 0.07 | 0.68 | 1% |
 
 ## Series `synthetic-hv` (synthetic)
 

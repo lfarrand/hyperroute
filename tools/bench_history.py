@@ -136,8 +136,9 @@ def phase_groups(phases):
     return out
 
 
-def phase_table(rows, boards):
-    """Markdown table of where the router's time and work went, per board (schema 2 rows)."""
+def phase_table(rows, boards, synthetic=False):
+    """Markdown table of where the router's time and work went, per board (schema 2 rows). The
+    boards of a synthetic run say so, as in every table of it."""
     rows = [r for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards))
             if r.get("phases")]
     if not rows:
@@ -157,13 +158,15 @@ def phase_table(rows, boards):
             cells.append(f"{g[c]['seconds']:.1f}{share}")
         par = "" if g["parallel"] is None else f"{100.0 * g['parallel']:.0f}%"
         secs = r.get("router_seconds")
-        out.append(f"| {SHORT.get(r['board'], r['board'])} | {'' if secs is None else f'{secs:.1f}'} | " +
+        out.append(f"| {corpus.board_label(SHORT.get(r['board'], r['board']), synthetic)} | "
+                   f"{'' if secs is None else f'{secs:.1f}'} | " +
                    " | ".join(cells) + f" | {par} |")
     return out
 
 
-def stage_table(rows, boards):
-    """Markdown table of the round-trip stages per board (schema 2 rows)."""
+def stage_table(rows, boards, synthetic=False):
+    """Markdown table of the round-trip stages per board (schema 2 rows); synthetic as for
+    phase_table."""
     rows = [r for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards))
             if r.get("stages")]
     if not rows:
@@ -178,7 +181,8 @@ def stage_table(rows, boards):
         cells = [f"{st[k]:.2f}" if k in st else "–" for k in keys]
         total = sum(st.get(k, 0.0) for k in keys)
         share = f"{100.0 * (total - st.get('route', 0.0)) / total:.0f}%" if total and all(k in st for k in keys) else "–"
-        out.append(f"| {SHORT.get(r['board'], r['board'])} | " + " | ".join(cells) + f" | {share} |")
+        out.append(f"| {corpus.board_label(SHORT.get(r['board'], r['board']), synthetic)} | " + " | ".join(cells) +
+                   f" | {share} |")
     return out
 
 
@@ -419,7 +423,7 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
         pct = f"{100.0 * routed / conns:.1f}" if conns else ""
         block.append(f"| **total** | **{routed}/{conns}** | {pct} | | {secs:.1f} | | | | "
                      f"{violations_text(viol, any(capped(r) for r in rows))} |")
-        for extra in (phase_table(rows, boards), stage_table(rows, boards)):
+        for extra in (phase_table(rows, boards, synthetic), stage_table(rows, boards, synthetic)):
             if extra:
                 block += [""] + extra
         previous[label] = (e["label"], rows)
