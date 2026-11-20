@@ -350,9 +350,10 @@ At 8 threads 138 s of video's 338 s (41%) is in phases that run on one thread.
 
 **For the next sweep** (plan item 27, step 3): three runs per thread count, with the counts
 interleaved and not in rising order, the median reported with the range, on the PC when Lee is
-not using it. The files of this sweep are on the PC in `D:\hr-sweep` (the build, the three
-`sweep\*.json` files, `determinism.json` and the logs); nothing was added to the benchmark
-history, whose schema has no place for a sweep.
+not using it. Every run of this sweep, with its phases, is in
+[bench/sweeps/2026-11-20_pc-first-sweep](../bench/sweeps/2026-11-20_pc-first-sweep/README.md),
+with the determinism result; the full reports and logs were left on the PC in `D:\hr-sweep`.
+Nothing was added to the benchmark history, whose schema has no place for a sweep.
 
 The commands, as first written for Lee. They ran on Windows as written, with three differences:
 the build went to `D:\hr-sweep\build` and not into the clone, `-DKR_BUILD_TESTS=OFF` was

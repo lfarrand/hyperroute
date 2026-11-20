@@ -2003,8 +2003,9 @@ batching; they need one scheduler under them, and the cores need work offered to
   the two are compared on the same evening. 1, 2, 4, 8, 16 and 32 threads on interf_u,
   coldfire and video on Lee's PC, as a table in
   [PERFORMANCE.md](PERFORMANCE.md) with the efficiency and, per phase, the share of time on one
-  thread. Sessions must be byte-identical across the whole sweep. If the history's schema has no
-  place for a sweep, say so in the pull request; do not start a series for it without Lee's word.
+  thread. Sessions must be byte-identical across the whole sweep. The history's schema has no
+  place for a sweep: put every run's figures in a folder of `bench/sweeps/`, as the first sweep's
+  are, and do not start a history series for it without Lee's word.
 
 **Output.** Step 1: identical. Step 2: changes if built; baselines updated.
 
@@ -2132,7 +2133,8 @@ the planner gate's run is linked; or what could not be run is recorded with the 
   router had been built before that, and no file under `src/` or `include/` differs.
 - Not run: video's determinism check; any repeat beyond coldfire at 1 and 8 threads; anything on
   an idle PC. The bars of decision 19 and item 27 are targets set from these measurements, not
-  results. `D:\hr-sweep` (78 MB) is still on the PC: the session may not delete there.
+  results. Every run's figures are in `bench/sweeps/2026-11-20_pc-first-sweep/`; the full reports
+  and logs are in `D:\hr-sweep` (78 MB) on the PC, where the session may not delete.
 
 **Checked on 2026-11-20, for the gap revision (cloud workspace, 2 cores, no KiCad):**
 - `main` at `f9f06f5` builds (Release, GCC); 167 of 167 `ctest` cases pass (run).

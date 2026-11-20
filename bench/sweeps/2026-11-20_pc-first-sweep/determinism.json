@@ -1,0 +1,21 @@
+{
+  "rows": [
+    {
+      "board": "interf_u",
+      "ok": true,
+      "sha256": "9cffcb6a88f5c1ee6cdaadd5009b633c5efad729e7ed42e8379e22a89463a003",
+      "connections_routed": 194,
+      "expansions": 64367582,
+      "searches": 4165
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "ok": true,
+      "sha256": "3767ca017c5473e6f56c564e4471693b8c361308eb9e87eec8969ee8348da52d",
+      "connections_routed": 525,
+      "expansions": 293643806,
+      "searches": 14875
+    }
+  ],
+  "failures": []
+}
