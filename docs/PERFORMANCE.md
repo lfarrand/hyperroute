@@ -282,6 +282,15 @@ reason: they need the Windows build run on the PC itself. The shell a session ge
 a 2-core Linux machine beside the clone, not Windows, so a sweep run there would measure that
 machine and could not go past 2 cores. No figure in this page is from the PC.
 
+**2026-11-20: the core count is known, and a session may be able to run this.** A session linked
+to the PC had, beside that shell, a command tool that runs on Windows itself. One read-only query
+through it: AMD Ryzen 9 9950X3D, 16 cores and 32 threads, 126 GB, Windows 11 Pro; CMake, Ninja,
+Git, Python and MinGW `g++` on the path; the clone's folder present. Nothing was built or run,
+and whether KiCad is installed was not looked at. So the sweep below should go to 32 threads, and
+the session that takes plan item 22's PC half or item 27's third step can run it without Lee at
+the keyboard, if it has the same tool (the steps are in item 22 of [PLAN.md](PLAN.md)). Still
+true: no figure in this page is from the PC.
+
 For Lee, in PowerShell on the PC, with KiCad 10 installed in its default folder. These commands
 were written from the tools' usage text and have **not been run on Windows**; if one fails, the
 message is worth keeping. KiCad's own Python is used because the tools import `pcbnew`.
@@ -300,9 +309,9 @@ $demos = "C:\Program Files\KiCad\10.0\share\kicad\demos"
 (Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors)
 
 # 2. The sweep: one board per run, about 5 runs each. Close other programs first.
-& $py tools\bench.py --router $hr --threads 1,2,4,8,16 --out sweep\interf_u --json sweep\interf_u.json "$demos\interf_u\interf_u.kicad_pcb"
-& $py tools\bench.py --router $hr --threads 1,2,4,8,16 --out sweep\coldfire --json sweep\coldfire.json "$demos\kit-dev-coldfire-xilinx_5213\kit-dev-coldfire-xilinx_5213.kicad_pcb"
-& $py tools\bench.py --router $hr --threads 1,2,4,8,16 --out sweep\video --json sweep\video.json "$demos\video\video.kicad_pcb"
+& $py tools\bench.py --router $hr --threads 1,2,4,8,16,32 --out sweep\interf_u --json sweep\interf_u.json "$demos\interf_u\interf_u.kicad_pcb"
+& $py tools\bench.py --router $hr --threads 1,2,4,8,16,32 --out sweep\coldfire --json sweep\coldfire.json "$demos\kit-dev-coldfire-xilinx_5213\kit-dev-coldfire-xilinx_5213.kicad_pcb"
+& $py tools\bench.py --router $hr --threads 1,2,4,8,16,32 --out sweep\video --json sweep\video.json "$demos\video\video.kicad_pcb"
 
 # 3. Determinism: two runs on all cores and one on a single thread, per board. The DSNs are
 #    the ones step 2 left behind.

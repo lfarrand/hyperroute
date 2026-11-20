@@ -5,6 +5,10 @@ First written 2026-11-18 against `main` = `ad2ffbd`. **Re-assessed 2026-11-19 ag
 added (21 to 26), and the order of work has changed. With the 14 still open, that is 20 open items.
 **Revised the same evening against `main` = `f8c6c7b`** (#26 merged, so 19 are open): the next ten
 items are named, chosen for speed and completion (section 1, "the next ten").
+**Revised 2026-11-20 against `main` = `f9f06f5`** (#35 merged): the gap to the other routers is
+set out board by board, three items are added (27 to 29), the cores come first, and the order of
+work is a set of waves with a dependency graph, for several implementing sessions at once
+(section 1, "2026-11-20", and section 4).
 
 **Item numbers are kept and are not the order.** Other documents cite items by number
 ([LITERATURE.md](LITERATURE.md), [PERFORMANCE.md](PERFORMANCE.md), the benchmark records), so no
@@ -18,6 +22,79 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-11-20: the gap to the other routers, and the plan to close it
+
+Lee asked how far HyperRoute is from the other routers in speed and completeness, and for a plan
+that closes the gap and passes them, with Opus 5.5 implementing in several sessions at once. While
+it was written he added three requirements, taken up below: use the cores, let an idle core take
+work from the others, and never repeat a search already done.
+
+**The gap, from record 0013** (2026-11-19, 2-core VM, each router alone, 1200 s cap, the others at
+their defaults; one run each). "Clean" means no new DRC violation.
+
+| board | HyperRoute | most routed by another router | fastest other router that routes at least as many as we do | what closes it |
+|---|---|---|---|---|
+| ecc83-pp | 20/20, 0.04 s | 20/20 | AutoRoute 0.01 s, clean | nothing to close |
+| complex_hierarchy | 112/112, 1.3 s | 112/112 | pcb-routing 5.5 s, clean | ahead |
+| pic_programmer | 125/125, 4.4 s | 125/125 | **fastroute 0.54 s, clean** | item 28 |
+| multichannel | 160/200, 2.6 s | Freerouting 200/200, 73 violations | KRT 25 s, 421 violations; clean: pcb-routing 123 s | item 24 says whether the 40 are routable |
+| StickHub | 224/226, 8.2 s | pcb-routing, fastroute and KRT 225/226; only pcb-routing clean | fastroute 174 s, 108 violations | items 24, 14 |
+| interf_u | 194/200, 26.3 s | **200/200 clean: fastroute, Freerouting, pcb-routing** | AutoRoute 12.3 s, 198 routed, 25 violations; **clean: fastroute 22.8 s, 200/200** | items 24, 14; 23, 9 |
+| coldfire | 516/534, 254 s | KRT 534/534, 842 violations; pcb-routing 527 clean with options outside its defaults | pcb-routing 497 s (those options) | items 24, 29, 14, 15; 23, 9, 13 |
+| video | 1347/1458, 694 s | fastroute 1458/1458, 199+ violations | AutoRoute 278 s, 1348 routed, 184 violations | items 24, 11, 15; 23, 9, 27, 12, 13 |
+| all 8 | 2698/2875, 991 s, 8 boards clean | fastroute 2818, 4 boards clean | AutoRoute 622 s, 2459 routed, 1 board clean | |
+
+What it comes to:
+- **We are the only router clean on all 8 boards**, and second in total time.
+- **Completeness: 177 unrouted.** video 111, multichannel 40, coldfire 18, interf_u 6, StickHub 2.
+  Only 7 of them (interf_u and StickHub) are routed by a clean router at its defaults.
+- **Speed: three boards lost.** To a clean router: pic_programmer by 8x and interf_u by 1.15x,
+  both to fastroute. To a router that leaves violations: interf_u by 2.1x and video by 2.5x, both
+  to AutoRoute. Against our own phase C targets (video 300 s, coldfire 100 s, interf_u 15 s):
+  2.3x, 2.5x and 1.75x to find.
+- **The phase C targets do not pass AutoRoute's raw times** on video (278 s against a target of
+  300 s) or interf_u (12.3 s against 15 s). Those targets are for two cores. Passing a router
+  that does not check its clearances, on time alone, is left to the cores (items 27, 12 and 13)
+  and is not promised by any item's **Done when**. How many threads AutoRoute used was not
+  looked at.
+- The bar this plan works to is decision 18.
+
+**A correction to the answer Lee was given on 2026-11-20.** It said negotiation looked like a
+fixed number of passes and that stopping early would be the cheapest gain. Read in
+`src/router_negotiate.cpp` the same day, that is wrong: a pass re-routes only the nets still in
+conflict, and the loop stops when none is left, after `stall_iterations` (6) passes without fewer
+conflicts, or at `max_iterations` (40). pic_programmer takes 17 passes because nets are still in
+conflict after each of the first 16. The gap on that board is slow convergence, not a schedule:
+item 28.
+
+**New findings.** "Read" and "run" as in the table of 2026-11-19 below.
+
+| # | finding | how obtained | goes to |
+|---|---|---|---|
+| H1 | Negotiation is 92% of pic_programmer's expansions (5,499,887 of 5,975,912, in 17 passes) and 87% of StickHub's, which runs to the 40-pass limit. On interf_u, coldfire and video the last pass expands about as much as the first or more (interf_u 926,437 then 1,168,259; video 26,246,186 then 35,090,994): conflicts are not falling when negotiation stops. | read (record 0013's `phases`) | item 28; items 11, 12 |
+| H2 | Threads exist only inside one batch of a negotiation pass. Each batch creates its threads and joins them; within a batch they take nets from one shared counter, so an idle thread already takes the next net, but a batch averages 1.43 nets on video, the pass waits for a batch's slowest net before forming the next, and a net that fails in its clip is redone alone. Everything after negotiation runs on one thread. | read (`run_batch`, `route_pass`) | item 27; items 12, 13 |
+| H3 | About 13% of video's expansions can run beside anything today: negotiation is 53% of the total and 24% of that is in batches of two or more nets. So no number of cores can give video more than about 1.15x as the router stands. Item 22 measured 660.8 s at 1 thread and 664.6 s at 2. | our arithmetic from item 22's figures | decision 19; items 27, 12, 13 |
+| H4 | Lee's PC can be measured from a session: 16 cores, 32 threads (decision 2). The blocker recorded since item 3 is gone if the implementing session has the same tool. | run (one read-only query on the PC) | items 22, 27 |
+| H5 | The escape planner's 2725/2875 is record 0007's, from before items 1, 6 and 8, and has not been run since. The weekly planner gate covers coldfire only. | read (the history) | item 29 |
+| H6 | The report's `phases` rows hold seconds, expansions, searches and batches, but not the nets re-routed in a pass or the conflicts left after it. Item 12 says the harness records conflicts per pass; it is in the log line only. | read (record 0013; `negotiate`) | items 12, 28 |
+| H7 | Item 24 was started on 2026-11-19 and stopped at a usage limit: a tool on one branch, results on another, no pull request, the raw data gone. The plan's table says `open` and did not mention it. | read (branch list; the status notes) | item 24 |
+
+**What Lee added on 2026-11-20, and where it goes.**
+- *Use the cores.* Decision 16 is reversed. Items 27, 12 and 13 form a lane of their own and are
+  taken first when sessions are short. Decision 19 proposes a bar.
+- *An idle core takes work from the others.* Item 27: one pool for the whole run, with work
+  stealing, and nets started as soon as what they depend on is done instead of batch by batch.
+  Stealing alone changes little while a batch holds 1.43 nets (H2): the work has to be offered
+  first, which is the second step of item 27 and items 12 and 13.
+- *Never repeat a search already done.* Item 23 already planned a memo of failed searches. It now
+  keys every search by a hash of its identity and counts repeated successful searches as well.
+
+**What that does to the order.** The source work is five lanes that share no file, beside one
+lane of measurement and study, so five sessions could change the router side by side; decision 20
+assumes three. The lanes, the waves and the graph
+are in section 4. Three things differ from the order of 2026-11-19 (decisions 16, 21 and 22), and
+no item is renumbered.
 
 ### 2026-11-19: what the work since the first plan established
 
@@ -224,11 +301,11 @@ kept for the record.
 | # | decision | working assumption | why | what reverses it |
 |---|---|---|---|---|
 | 1 | Which of Lee's boards form the second corpus, and may they be committed? | Yes to committing, since the repository is private. Item 5 waits for the boards themselves. | The repository is private. | Lee says no: the corpus lives outside the repository and only result tables are committed. |
-| 2 | Where thread scaling is measured. | On Lee's PC, in a linked session with the clone's folder connected; until then the 2-core VM, with the 8-thread targets recorded as not yet measured. The PC's core count is still unknown: item 22 could not run on the PC (2026-11-19), and the commands for Lee are in [PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC". | CI and the VM have too few cores. | Lee names another machine. |
+| 2 | Where thread scaling is measured. | On Lee's PC, in a session linked to it. **Since 2026-11-20 a session can run commands on Windows itself there** (the desktop app's command tool; the device shell is still a 2-core Linux machine). Read that day: AMD Ryzen 9 9950X3D, 16 cores and 32 threads, 126 GB, Windows 11 Pro; CMake, Ninja, Git, Python and MinGW `g++` on the path; the clone at `D:\github\hyperroute`. Nothing was built or run there. The sweep is item 22's PC half and item 27's third step. | CI and the VM have too few cores. | Lee names another machine, or the tool is not there in the implementing session: then the commands in [PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC", are for Lee. |
 | 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. Today: 627 s and 221 s (record 0012); item 22 measured the same routing again at 665 s and 251 s, so read either figure as within about 10%. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 22 measures it there. |
 | 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
 | 5 | **Settled.** Incremental routing before raw speed. | Done as item 6. | | |
-| 6 | The implementing model. | Whichever model Lee starts. None was named for this revision; the first plan named Opus 5.5. | Nothing in the plan depends on it. | Lee names one. |
+| 6 | The implementing model. | Opus 5.5, named by Lee on 2026-11-20, in several sessions at once (decision 20). | Nothing in the plan depends on the model; the waves of section 4 depend on there being more than one session. | Lee names another. |
 | 7 | **Settled.** coldfire with `--escape-planner` is gated weekly, not on every pull request (item 2). | | | |
 | 8 | Delete the stray remote branches? | Keep all six until Lee says which. Section 6 has the table. Only `docs/physical-analogies-sources` is shown identical to its squash commit. | Deleting cannot be undone from the cloud session, and the cloud session cannot delete. | Lee names the branches and deletes them. |
 | 9 | **Settled.** Python coverage floor in CI: 80% over `tools` and `kicad_plugin`; 89% measured. Lee's preferred 90% waits for item 7, which replaces the plugin's dialog. Since item 7 (2026-11-19) 96% is measured; the floor is still 80% and can go to 90% when Lee says. | | | |
@@ -238,8 +315,13 @@ kept for the record.
 | 13 | A weekly run of all 8 demos in CI (item 26)? | Yes, weekly and by hand, not required on pull requests. Measured in item 26: 13 to 17 runner minutes a run (two runs; the guess was 30 to 60), plus one run for each pull request that edits the baselines. | G4. | Lee prefers the minutes: the run is by hand only, before a release. |
 | 14 | Should the planner and incremental gates also run on pull requests that touch their source files (item 21)? | Yes, by path filter, not as required checks. | G2: "run it by hand before merging" was not done for #17 or #18. | Lee prefers the minutes: the rule stays a rule. |
 | 15 | The synthetic high-voltage stand-in (item 25): what widths and clearances? | Proposals in the item, taken from the rules corpus already here (a 1.5 mm clearance rule and a wide POWER class), plus one wider and one higher step. As built by item 25: POWER at 0.8 and 1.6 mm, HV clearance at 1.5 and 3.0 mm. Still Lee's to decide; since 2026-11-20 the figures are options (`--stand-in --power-widths MM,MM --hv-clearances MM,MM`), so real classes need no code change. | Lee's real figures are not in the repository. | Lee gives the classes of a real board: the stand-in uses those. |
-| 16 | Speed that the VM can measure (items 9 and 11) before thread scaling (item 13)? | Yes: item 13 is the eleventh, after the ten. | The target is set on the 2-core VM, and the 8-thread figures of items 12 and 13 cannot be measured until a session can run the Windows build on the PC. | Lee gives the PC's core count and a way to run the build there: item 13 moves ahead of item 14, and item 12's build-out is judged on the PC. |
+| 16 | **Reversed by Lee, 2026-11-20** ("we should be taking advantage of parallelisation"): the cores come first. Items 27, 12 and 13 are taken before items 9, 14 and 10 when sessions are short (section 4). The row as it stood: Speed that the VM can measure (items 9 and 11) before thread scaling (item 13)? | Yes: item 13 is the eleventh, after the ten. | The target is set on the 2-core VM, and the 8-thread figures of items 12 and 13 cannot be measured until a session can run the Windows build on the PC. | Lee gives the PC's core count and a way to run the build there: item 13 moves ahead of item 14, and item 12's build-out is judged on the PC. |
 | 17 | Is the plugin (item 7) outside the next ten? | Yes. It is not counted in the ten and can run beside them in a session of its own. | Lee asked for performance and completeness; the plugin is neither, though it is how the re-route in seconds reaches him. | Lee wants it first: it goes to the head of the order. |
+| 18 | What "match and exceed the other routers" means. | On every demo: no new DRC violation; at least as many routed as any other router routes there cleanly; and no slower than the fastest router that routes at least as many cleanly. Times of routers that leave violations are shown beside and are to be passed where the cores allow, without a promise. In total at least 2835/2875 (fastroute: 2818, with violations) and all 8 demos in under 622 s on the 2-core VM (AutoRoute's total; the phase C targets come to about 430 s). The bar per board is in section 1, "2026-11-20". | It is the comparison Lee asked for, held to this project's own rule that a new violation is a regression. | Lee sets another bar, or another router's new version moves it: the comparison is re-run and the table follows. |
+| 19 | How well must it use the cores? | A proposal: on Lee's PC the whole run on video and on coldfire at least 3.5x faster at 8 threads than at 1, with the same output. Items 12 and 13 meeting their own targets come to about 3.7x (arithmetic from their targets and item 22's shares, not a measurement). 16 and 32 threads are recorded without a bar until the first sweep exists. | Lee, 2026-11-20. Today a second thread gains nothing (item 22). | The first sweep on the PC (item 22) shows the bar is wrong either way. |
+| 20 | How many implementing sessions run at once? | Three, each on one item of the current wave, each pushing its branch early. | Subagents and sessions share the account's usage limit: on 2026-11-19 several long ones stopped at once with work unpushed (item 24). | Lee says more or fewer: the waves do not change, only how many of a wave run together. |
+| 21 | Small boards' convergence (item 28) before or after the cores (items 27 and 12)? | After. All three change the negotiation loop, so they cannot run side by side. | Decision 16 as reversed. The cost: pic_programmer stays 8x behind fastroute until item 28. | Lee wants the small boards first: item 28 moves ahead of item 12 and item 12 re-measures against its result. |
+| 22 | May item 13 start before item 12 has landed? | Yes: it now depends on the pool (item 27) and on item 23, not on item 12. | Item 13's batching uses disjoint boxes, not item 12's snapshots; waiting would leave half of each big board's time on one thread for longer. | Item 12's experiment shows a batching that item 13 should reuse: item 13 waits for it. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
@@ -247,6 +329,11 @@ corpus fix move to the new item 25. None overturns a decision recorded as settle
 The evening revision of 2026-11-19 differs from #25 in three ways: item 7 is no longer in the
 first line of the order (17), item 13 follows item 14 (16), and item 14 no longer depends on
 item 13.
+The revision of 2026-11-20 differs from #27 in five ways: decision 16 is reversed on Lee's word
+(the cores first); item 13 depends on item 27 and no longer on item 12 (22); item 14 may run beside
+items 9 and 10 instead of after items 11 and 12; the two convergence candidates leave item 12 for
+the new item 28 (21); and item 15 also waits for item 29. None overturns a decision recorded as
+settled in `AGENTS.md`.
 
 ## 4. The items
 
@@ -269,10 +356,10 @@ answer or an action from him).
 | 9 | Obstacle-aware heuristic | VM | router search | 22, 23 | open |
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25 | open |
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
-| 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22 | open |
-| 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair | 12, 23 | open |
+| 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | open |
+| 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | open |
 | 14 | Region rip-up and re-negotiation | VM | router repair | 23, 24 | open |
-| 15 | Escape planner by default; video to full completion | VM | router escape | 11, 14, 24 | open |
+| 15 | Escape planner by default; video to full completion | VM | router escape | 11, 14, 24, 29 | open |
 | 16 | Post-route optimisation | VM | router clean-up | 13, 24 | open |
 | 17 | Pours and power nets | VM | router, harness | 25 | open |
 | 18 | KiCad 11 readiness: the harness without SWIG | VM | tools, CI | 7 | open |
@@ -280,28 +367,32 @@ answer or an action from him).
 | 20 | v0.2 release | CI, PC, Lee | release, docs | 19, 21, 26 | open |
 | 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | done 2026-11-19 |
 | 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | in progress |
-| 23 | Exact savings: failed-search memo, Prim distance cache | VM | router search, endgame, report | 22 | open |
+| 23 | Exact savings: search memo by hash, Prim distance cache | VM | router search, grid, endgame, report | 22 | open |
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | done 2026-11-19 |
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
+| 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22 | open |
+| 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | open |
+| 29 | The escape planner measured again on today's `main` | VM | bench records, docs | | open |
 
 ### Order of work
 
-Numbers are names, not the order. Work in this order; items on one line share no files and can run
-side by side in separate sessions. A pull request that completes an item removes it from this list.
+Numbers are names, not the order. Since 2026-11-20 the order is a set of waves: every item of a
+wave can be worked at once, each in a session of its own, once the items it depends on have
+merged. The graph and the lanes are in the two sections after this one, and the rules for working
+side by side are in [AGENTS.md](../AGENTS.md). A pull request that completes an item removes it
+from this list.
 
-1. Start at once: **24**. **22** is `in progress` for its PC half only, which needs Lee at
-   the PC and no session can do; its VM half is done (2026-11-19).
-2. Then **23** (it needs only the VM half of the re-baseline, which is done).
-3. Then **9** and **10** (search and grid: different files).
-4. Then **11**, and beside it **12**.
-5. Then **14**.
-
-Those are the next ten (section 1, "the next ten"). After them:
-
-6. **13**, then **16**, then **15**.
-7. **17**, and **5** when Lee's boards arrive (it may reorder what is left).
-8. Last: **18**, **19**, **20**.
+1. **Wave 1, start at once:** **23**, **27** and **24**; with them **22**, `in progress` for its
+   PC half only, which a session linked to the PC can now run (decision 2); and **29** when a
+   session is free.
+2. **Wave 2, as each one's dependencies merge:** **12** and **13** first (the cores), then **9**,
+   **14** and **10**.
+3. **Wave 3:** **11**, **28** and **16**.
+4. **Wave 4:** **15**.
+5. After the gap is closed: **17**, and **5** when Lee's boards arrive (it may reorder what is
+   left).
+6. Last: **18**, **19**, **20**.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
 against a PCB editor with no screen; outstanding is the check in KiCad's window on the PC (moving
@@ -310,6 +401,104 @@ a part and "Re-route selected parts": under 10 s, one undo), whose steps are in 
 Done before this plan: pull requests #1 to #10 (see [ROADMAP.md](ROADMAP.md) and
 [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md)), and on 2026-11-18 the handover itself: `AGENTS.md`,
 this file and `tests/python/test_briefs.py`.
+
+### Dependency graph
+
+A solid arrow is the table's "depends on": the item at the head cannot be finished before the item
+at the tail has merged. A dotted arrow is not a dependency: the two items change the same source
+file, so they are not worked at the same time, and the one at the head goes second. Items that are
+done are left out. `tests/python/test_briefs.py` fails unless the solid arrows are exactly the
+table's dependencies among the items not done.
+
+```mermaid
+flowchart LR
+  subgraph measure [Measure and study: no source file]
+    i22[22 profile and PC sweep]
+    i24[24 differential study]
+    i29[29 planner measured again]
+  end
+  subgraph search [Lane: search]
+    i23[23 search memo by hash]
+    i9[9 obstacle-aware heuristic]
+    i11[11 global routing]
+  end
+  subgraph cores [Lane: cores and negotiation]
+    i27[27 pool, stealing, scheduling]
+    i12[12 snapshot batches]
+    i28[28 convergence]
+  end
+  subgraph after [Lane: after negotiation]
+    i13[13 endgame to clean-up in parallel]
+    i14[14 region rip-up]
+    i16[16 post-route optimisation]
+  end
+  subgraph grid [Lane: grid]
+    i10[10 constant-time clearance]
+  end
+  subgraph escape [Lane: escape]
+    i15[15 planner by default, video complete]
+  end
+  subgraph later [Later]
+    i5["5 Lee's boards"]
+    i7[7 IPC plugin]
+    i17[17 pours and power nets]
+    i18[18 KiCad 11 readiness]
+    i19[19 GPU spike]
+    i20[20 v0.2 release]
+  end
+  i22 --> i23
+  i22 --> i9
+  i22 --> i10
+  i22 --> i12
+  i22 --> i27
+  i23 --> i9
+  i9 --> i11
+  i27 --> i12
+  i12 --> i28
+  i23 --> i13
+  i27 --> i13
+  i23 --> i14
+  i24 --> i14
+  i11 --> i15
+  i14 --> i15
+  i24 --> i15
+  i29 --> i15
+  i13 --> i16
+  i24 --> i16
+  i7 --> i18
+  i13 --> i19
+  i19 --> i20
+  i23 -.-> i10
+```
+
+Items 13 and 14 both change `src/router_repair.cpp` and are still worked side by side: whichever
+lands second adapts to the first (item 14's section), so no arrow joins them.
+
+Item 22 stands at the tail of five arrows and blocks none of them for its VM half, which is done:
+items 23, 9, 10 and 12 need only that. Item 27's third step and the 8-thread figures of items 12
+and 13 need its PC half.
+
+### Lanes, and what each gap waits for
+
+| lane | files | items, in the lane's order | closes |
+|---|---|---|---|
+| measure and study | `tools/`, `docs/`, `bench/` | 22 (PC half), 24, 29 | tells items 14, 15, 16 and 28 what to build |
+| search | `src/router_search.cpp`, the report | 23, then 9, then 11 | the time targets on the 2-core VM |
+| cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | 27, then 12, then 28 | use of the cores; pic_programmer |
+| after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | 13 and 14 (whichever lands second adapts), then 16 | use of the cores; interf_u, StickHub |
+| grid | `src/router_grid.cpp`, `src/obstacles.cpp` | 10, after item 23's change stamp is in the grid | high-clearance boards |
+| escape | `src/router_escape.cpp` | 15 | coldfire, video |
+
+The longest chains, which set how soon each gap can close:
+- interf_u 200/200 and StickHub 226/226: 24 and 23, then 14.
+- coldfire 534/534 and video 1458/1458: 23, 9, 11, then 15; beside them 24, 14 and 29.
+- The cores: 27, then 12 and 13 side by side.
+- video 300 s and coldfire 100 s on the 2-core VM: 23, 9, 11.
+- pic_programmer: 27, 12, then 28 (decision 21).
+
+With three sessions (decision 20), wave 1 is one session each on items 23, 27 and 24; the PC
+sweep of item 22 and item 29 are short and go to whichever session is free first.
+
 
 ### Phase A: close out, guard, measure, prepare
 
@@ -1010,12 +1199,20 @@ conflict, and negotiation exists to resolve that.
     falling with the pass number by a fixed rule; small nets kept out of the first pass. The
     batch size must never depend on the thread count.
   - **The bus-like board is the hard case**: it is where pcb-routing's two attempts failed.
-  - **Two convergence candidates, run sequentially and recorded apart from batching**, since
-    the harness already records conflicts per pass: a two-phase schedule (present cost growing
-    fast at first, then slowly while history grows faster, once conflicts stop falling), and on
-    a stall spreading history cost over the width a track claims round each conflict. A
-    schedule is not one of the single static knobs `AGENTS.md` rules out; if neither helps, add
-    them to that list.
+  - The two convergence candidates that stood here moved to item 28 on 2026-11-20: they change
+    how many passes a board needs, not how a pass uses the cores, and are judged on other boards.
+- Added 2026-11-20:
+  - **Use item 27's pool.** No thread is created in this item; a batch is a set of tasks.
+  - **Record conflicts after each pass in the report** (`phases` rows have no such field today;
+    the count is only in the log line). Item 28 reads the same field.
+  - **One more schedule to try, exact where the others are not. A hypothesis, ours and from no
+    source read:** route a net ahead of its turn against the maps as they stand, and when its
+    turn comes keep the result only if nothing it read has changed since (item 23's change
+    stamp over the coarse cells it expanded, if item 23 has landed; otherwise a stamp of this
+    item's own). A result that fails the test is thrown away and the net is routed in its turn.
+    What is kept is what the sequential run would have routed, so the session is the sequential
+    run's for any thread count, and idle workers always have something to take. Count how often
+    the test fails per pass: the wasted work is the cost.
   - The experiment is judged in expansions on the VM. The 8-thread figure of **Done when** needs
     the PC: if it cannot be measured, build on a go and record the figure as not yet measured.
 
@@ -1045,6 +1242,12 @@ green.
 **Status:** open
 
 **Why.** These phases run on one thread and are a large share of coldfire's time.
+
+**Changed 2026-11-20.** Decision 16 is reversed: this item is no longer the eleventh. It depends
+on item 27 (the pool) and item 23, not on item 12 (decision 22). Its tasks go through item 27's
+pool, so a worker that finishes its net takes another's. It shares `src/router_repair.cpp` with
+item 14: whichever lands second adapts to the first. Half of video's time and 56% of coldfire's
+are in these phases (item 22), so no gain in negotiation alone can give more than about 2x.
 
 **Do.**
 - **Endgame and second chance:** take the next nets in the fixed order whose touch boxes are
@@ -1130,7 +1333,8 @@ byte-identical when the attempt fails.
 **Why.** The planner routes 15 more on coldfire and 19 more on video, but adds vias (coldfire 273 to
 406) and doubles video's time. Video is the largest gap left: 96 to 115 connections.
 
-**Do, in two pull requests.**
+**Do, in two pull requests.** Start from item 29's figures for today's `main` (added 2026-11-20):
+the via and time figures in **Why** are record 0007's, from before items 1, 6 and 8.
 - **Planner:** tell the global router about escapes (reserve coarse capacity outward from each
   escape via); find why video doubles (**hypothesis:** the extra fixed copper lengthens searches
   near the parts); remove unneeded escape vias in clean-up; use a smaller via class for escapes
@@ -1414,6 +1618,21 @@ session gets there is a 2-core Linux machine, not Windows (section 6). No VM fig
 a PC figure anywhere. The commands for Lee are in PERFORMANCE.md, "On Lee's PC"; they were
 written from the tools' usage text and have not been run on Windows.
 
+**2026-11-20: a session can now run the PC half.** A session linked to the PC had a command tool
+that runs on Windows itself (decision 2 has what it read: 16 cores, 32 threads). Nothing was
+built or run. For the session that takes it:
+- Check first what you have: `(Get-CimInstance Win32_Processor).NumberOfLogicalProcessors` must
+  say 32. The device shell says 2: do not measure there.
+- `git pull` in `D:\github\hyperroute` only with a clean tree (the clone was nine merges behind
+  on 2026-11-20); build Release in a folder outside the clone. Only MinGW `g++` and a `clang` were
+  on the path; CI's Windows job names its compiler in `.github/workflows/ci.yml`: say which was
+  used, and do not install or upgrade a toolchain without Lee's word.
+- KiCad on the PC was not looked for. The sweep needs only DSN files: export them on the VM, or
+  on the PC if KiCad 10.0.8 is there, and say which.
+- Sweep 1, 2, 4, 8, 16 and 32 threads. The processor has two groups of eight cores with
+  different cache sizes: record the figures as measured and do not pin threads.
+- Nothing else running on the PC during a row; ask Lee for a time if he is using it.
+
 **Why `in progress` and not `done`.** The **Done when** is met as written: it allows the sweep to
 be "recorded as not yet run with the reason". But the third step of **Do** is not done, and it
 has results nothing else carries (the sweep table, the core count, the 1-thread figures items 12
@@ -1426,7 +1645,7 @@ decision 2, that is a change to the status here, in the table and in the order o
 
 No tool changed, so no test was added; no routing changed, so there is no history record.
 
-### 23. Exact savings: failed-search memo and Prim distance cache
+### 23. Exact savings: a search memo by hash, and a Prim distance cache
 
 **Status:** open
 
@@ -1451,6 +1670,23 @@ without changing which path a search returns.
   baselines where it does.
 - **Prim cache.** Cache pad-to-pad distances in `route_net_from` (item 8 measured `hypot` at about
   3% on video).
+- Added 2026-11-20, from Lee ("record searches already done using hashes and avoid repeating
+  work already done"):
+  - **Key every search by a hash of its identity**, in one table for the run: a 64-bit hash
+    computed by our own function, never `std::hash`, whose value differs between standard
+    libraries. On a hit compare the whole identity, or prove in a test that a colliding entry
+    cannot be returned: a collision that answered the wrong search would change the output
+    silently.
+  - **Count repeated successful searches too**, with the same counters: a net ripped up and
+    routed again with nothing changed in its window asks a question already answered (clean-up
+    and both second chances re-route nets). If their share passes the 3% that the failed ones
+    are held to, remember the path as well and return it without searching. That is exact for
+    the same reason: the same identity and the same stamp give the same search.
+  - Bound the table by a fixed number of entries, with a fixed rule for what is dropped, so
+    that memory and output do not depend on the machine. Count hits, misses and drops in the
+    report.
+  - The table is read from several threads once items 27, 12 and 13 land: a hit must not depend
+    on which worker asked first. Say how that holds.
 - Added 2026-11-19 (evening):
   - Count the chain apart: failures in the corridor search, the window search and the
     fallback-window search, with their expansions, per phase. A failing connection runs all
@@ -1497,13 +1733,27 @@ missing, and nobody has looked at its routes.
   violations on four boards, so a path of its counts only if it is legal by our model.
 - Write the result into [BENCHMARKS.md](BENCHMARKS.md) and amend the **Do** lists of items 14, 15
   and 16 where the study contradicts or sharpens them. No router change in this item.
+- Added 2026-11-20:
+  - **Work was started and is not on `main`.** Branch `item-24-differential-study` holds
+    `tools/compare_routes.py` (commit `8904128`, no pull request); branch
+    `wip/item-24-study-data` holds unreviewed text results and scripts. Their raw data was in a
+    cloud session and is gone. Fetch both by name, review them as someone else's work, and
+    continue from them or say why not.
+  - **fastroute is a second clean reference on interf_u**: 200/200 with no new DRC violation in
+    22.8 s and 47 vias, against our 194 in 26.3 s and 67 vias (record 0013). Compare its routes
+    of the six connections we miss as well as pcb-routing's.
+  - **pic_programmer for item 28**: fastroute routes it in 0.54 s with no via and no violation;
+    we take 4.4 s and 9 vias. List where our routes differ, for item 28 to read.
+  - **multichannel's 40.** The plan counts them as parts outside the outline and unroutable.
+    Freerouting connects all 200 with 73 new violations. Check each of the 40 with
+    `--explain-unrouted` and say how many are outside the outline and how many are not.
 
 **Tests.** `tools/compare_routes.py` on synthetic board pairs; coverage as `AGENTS.md` asks.
 
 **Done when.** Each of interf_u's six missing connections, and each coldfire connection it routes
 and we do not, has a cause and an item; video's misses are grouped by cause with a count per
 group; the via difference is broken down by cause; items 14 to 16 say what changed, or that
-nothing did.
+nothing did; multichannel's 40 are counted by cause (added 2026-11-20).
 
 ### 25. Corpus tooling and a synthetic high-voltage stand-in
 
@@ -1690,6 +1940,144 @@ run green on `main` started by hand.
   coldfire with the planner weekly. The wall-time guard uses the VM's seconds, which the runner
   beats, so it is looser here than its 1.5x suggests; expansions are the speed measure.
 
+### Phase G: added on 2026-11-20
+
+These three are placed here only to keep the numbers; their place in the work is the order of
+work in section 4.
+
+### 27. A worker pool with work stealing, and scheduling by dependence
+
+**Status:** open
+
+**Why.** Lee, 2026-11-20: on a machine with more cores the router must use them, and a core that
+finishes early must take work from the others. Findings H2 and H3: threads are made and joined
+once per batch, a batch averages 1.43 nets on video, each pass waits for a batch's slowest net,
+and everything after negotiation is on one thread, so about 13% of video's work can run beside
+anything and a second thread gains nothing (item 22). Items 12 and 13 each planned their own
+batching; they need one scheduler under them, and the cores need work offered to them.
+
+**Do, in three pull requests.**
+- **1. The pool (identical output).**
+  - One pool for the whole run, in a file of its own (`src/scheduler.hpp`, named in
+    [ARCHITECTURE.md](ARCHITECTURE.md)): the workers are started once, each with its own queue; a
+    worker takes its own newest task and, when it has none, steals another's oldest. No thread is
+    created per batch. `ctx_[t]` stays one per worker.
+  - `run_batch` hands the same batches to it, so every session is byte-identical and the golden
+    hashes do not move.
+  - The standard library only. A scheduling library is a new dependency for three platforms:
+    add one only with the reason and the measurement recorded here.
+  - The report gains, per phase: tasks run, tasks stolen, and each worker's busy time against the
+    phase's wall time. `tools/bench.py --threads` prints the speed-up and the efficiency
+    (1-thread time over N times the N-thread time).
+  - Count the batches per pass on video and coldfire first, and time one thread's creation and
+    join on the VM: that product is what this step can save, and it may be small. Record it.
+- **2. Scheduling by dependence (output may change). A hypothesis, ours and from no source read.**
+  - In a pass's fixed order, net k may start as soon as every earlier net whose window overlaps
+    k's window has been stamped back. Nets are tasks; a free worker takes or steals any net that
+    is ready. There is no batch and no wait for a batch's slowest net.
+  - The result is that of routing the nets in the fixed order, each clipped to its window, for
+    any thread count and any order in which workers happen to finish. Prove that with a test that
+    shuffles which worker runs what.
+  - A net that fails in its clip becomes a task that waits for every earlier net and runs
+    unclipped, instead of being redone on one thread at the end of its batch.
+  - **Measure before building:** from one sequential run, compute how many nets would be ready
+    at once, per pass, on video, coldfire and interf_u. If the mean is under 2 on video, write
+    that up, stop at step 1, and leave the cores to items 12 and 13. A big net's window covers
+    the board, and this does nothing about that: item 12 does.
+  - Budgets are charged in the fixed order, never in the order of finishing. Nothing may depend
+    on the clock, on the thread count, or on which worker ran a task.
+- **3. The scaling record.** With item 22's PC half: 1, 2, 4, 8, 16 and 32 threads on interf_u,
+  coldfire and video on Lee's PC, before step 1, after step 1 and after step 2, as a table in
+  [PERFORMANCE.md](PERFORMANCE.md) with the efficiency and, per phase, the share of time on one
+  thread. Sessions must be byte-identical across the whole sweep. If the history's schema has no
+  place for a sweep, say so in the pull request; do not start a series for it without Lee's word.
+
+**Output.** Step 1: identical. Step 2: changes if built; baselines updated.
+
+**Tests.** The pool: every task runs exactly once; a worker given all the tasks has some stolen;
+an exception in a task reaches the caller and stops the rest; cancelling is seen. Identical
+sessions at 1 and N threads, and with the worker order shuffled. A synthetic board whose ready
+set is wide, and one where a net fails in its clip. The thread sanitizer job.
+
+**Done when.**
+- Step 1: at 1 and 2 threads the 8 demos' sessions are byte-identical to those of `main` as
+  merged into the branch, expansions equal, and the VM's times are not worse beyond its drift.
+- Step 2: the ready-set widths are recorded, with a go or a no-go. On a go: negotiation on video
+  at least 2x faster at 8 threads than at 1 on the PC (a proposal; item 12 carries the 5x),
+  routed counts not lower, 0 new DRC, determinism green.
+- Step 3: the sweep is in PERFORMANCE.md, or recorded as not run with the reason.
+
+### 28. Convergence of negotiation on the boards that route completely
+
+**Status:** open
+
+**Why.** Finding H1 and the gap table: fastroute routes pic_programmer in 0.54 s with no
+violation; we take 4.4 s, 92% of it in 17 negotiation passes on a board where every connection
+routes. StickHub runs to the 40-pass limit. On interf_u, coldfire and video the last pass costs
+as much as the first. Single static knobs are ruled out in `AGENTS.md`; schedules and the shape
+of the cost are not, and item 12 carried two such candidates that nobody would have judged on
+the small boards. It follows item 12 because both change the negotiation loop (decision 21).
+
+**Do.**
+- **Measure first.** With the conflicts per pass that item 12 adds to the report, and per pass
+  the nets re-routed and the expansions per search: on all 8 demos, which nets are still in
+  conflict in the last five passes, where, and whether the same few nets trade the same cells.
+  On pic_programmer, why the later passes still cost a third to a half of the first, when few
+  nets should be left by then (how many are is not recorded: H6).
+- Read item 24's list of where fastroute's pic_programmer routes differ from ours (no via
+  against our 9).
+- **Candidates, each run alone and recorded, each a hypothesis:**
+  - the two from item 12: a two-phase schedule (present cost growing fast at first, then slowly
+    while history grows faster, once conflicts stop falling); on a stall, history spread over the
+    width a track claims round each conflict;
+  - the order of the nets within a pass after the first: the nets in conflict longest first, by
+    a fixed rule, against today's order by size;
+  - handing the last few nets in conflict to the endgame once their number falls under a fixed
+    count, measured as the outcome for each count. This is not "more iterations", which is ruled
+    out; if it does not help, add it to that list.
+- Keep a candidate only if it holds on all 8 demos. A candidate that fails goes into
+  `AGENTS.md`'s ruled-out list in the same pull request.
+
+**Output.** Changes if a candidate is kept; baselines updated.
+
+**Tests.** Per kept candidate, a synthetic board that shows the behaviour it fixes; determinism;
+`copper_connected()` on every router test.
+
+**Done when.** The per-pass record is in [PERFORMANCE.md](PERFORMANCE.md) for all 8 demos. Then
+either a candidate is kept that at least halves pic_programmer's expansions (5,975,912 today, so
+at most 2,987,956) with 125/125, with no demo routing fewer, 0 new DRC, and coldfire's and
+video's expansions not higher; or each candidate is recorded as not kept, with its figures. The
+0.54 s of fastroute is 8x and is not promised: say how far the kept result is from it.
+
+### 29. The escape planner measured again on today's `main`
+
+**Status:** open
+
+**Why.** Finding H5. With `--escape-planner` the total was 2725/2875 in record 0007, the best
+clean total recorded, but that was before items 1, 6 and 8, and item 15's via and time figures
+date from then too. Item 15 waits for items 11 and 14; this measurement need not, and decision 4
+(how many more vias Lee accepts) is easier to answer with today's figures.
+
+**Do.**
+- `tools/other_routers.py update`; if no other router has a new version, say so and reuse
+  record 0013's comparison.
+- Benchmark all 8 demos with `--escape-planner` and at default settings, alone on the machine,
+  interleaved if the times are to be compared. Record it with `tools/bench_history.py record`.
+  `tests/python/test_tools.py` compares `FULL_BASELINES` with the newest record at default
+  settings: check that a record with the planner on does not count as one, and fix the test's
+  reading if it does.
+- Per board, on and off: routed, vias, track length, expansions and seconds per phase. For
+  coldfire and video, where the extra vias are (escape vias a connection used, escape vias
+  nothing used, others) and which phase holds video's extra time.
+- Run the weekly planner gate by hand on `main` and give the run's link.
+- Write the table into [BENCHMARKS.md](BENCHMARKS.md), today's figures into item 15's **Why**
+  and decision 4, and the planner's row into the gap table of section 1. No router change.
+
+**Tests.** Tests for any tool change; otherwise none.
+
+**Done when.** The record and the table exist, item 15 and decision 4 carry today's figures, and
+the planner gate's run is linked; or what could not be run is recorded with the reason.
+
 ## 5. Findings for later stages, and left out on purpose
 
 - Differential pairs, length matching, curved traces, blind, buried and micro vias. None is needed
@@ -1718,6 +2106,25 @@ run green on `main` started by hand.
   idea, and it belongs to items 9 and 11 if it is taken up.
 
 ## 6. What the plan rests on, and what was not checked
+
+**Checked on 2026-11-20, for the gap revision (cloud workspace, 2 cores, no KiCad):**
+- `main` at `f9f06f5` builds (Release, GCC); 167 of 167 `ctest` cases pass (run).
+- No pull request is open (read, GitHub API); the branches are those of the status notes, with
+  #34's and #35's gone.
+- Every figure of the gap table was recomputed from
+  `bench/history/0013_2026-11-19_pcb-routing-added-all-routers-re-run_cc3b951.json` and agrees
+  with [BENCHMARKS.md](BENCHMARKS.md). Nothing was re-run: `main` has had merges since `cc3b951`
+  and no benchmark of the 8 demos since record 0013, so whether today's `main` still routes
+  2698 rests on the pull requests' own gates.
+- H1 and H6 were read in that record; H2 in `src/router_negotiate.cpp`; H3 is arithmetic.
+- H4: one read-only query was run on Lee's PC through the desktop app's command tool (processor,
+  memory, operating system, the tools on the path, whether the clone's folder exists). Nothing
+  was built, changed or run there.
+- Not checked: no board was routed; nothing in items 27 to 29 was tried; the width of the ready
+  set (item 27) and the share of repeated searches (item 23) are unmeasured; fastroute's and
+  pcb-routing's routes were not opened; the branches of item 24 were not fetched; whether the
+  implementing session will have the command tool on the PC; whether KiCad is installed there;
+  which compiler CI's Windows job uses was not compared with what is on the PC's path.
 
 **Checked on 2026-11-19, in a fresh cloud workspace (2 cores):**
 - `main` at `3e7e529` builds (Release, GCC); 161 of 161 `ctest` cases pass.
