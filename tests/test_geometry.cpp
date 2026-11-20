@@ -111,3 +111,13 @@ TEST_CASE("shape distances for every shape kind", "[geometry]") {
     CHECK(k.bbox().x1 == 5);
     CHECK(Shape::rect(2, 2, 0, 0).bbox().x0 == 0);  // normalised corners
 }
+
+TEST_CASE("norm is the correctly rounded square root of the sum of squares", "[geometry]") {
+    CHECK(norm({3, 4}) == 5.0);
+    CHECK(norm({-300, 400}) == 500.0);
+    CHECK(norm({0, 0}) == 0.0);
+    CHECK(norm({0, -7.5}) == 7.5);
+    // The same operations as the grid router's own length, so the two agree to the last bit.
+    const double x = 71.4286 * 13, y = 71.4286 * 29;
+    CHECK(norm({x, y}) == std::sqrt(x * x + y * y));
+}

@@ -17,7 +17,9 @@ inline Vec2 operator-(Vec2 a, Vec2 b) { return {a.x - b.x, a.y - b.y}; }
 inline Vec2 operator*(Vec2 a, double s) { return {a.x * s, a.y * s}; }
 inline double dot(Vec2 a, Vec2 b) { return a.x * b.x + a.y * b.y; }
 inline double cross(Vec2 a, Vec2 b) { return a.x * b.y - a.y * b.x; }
-inline double norm(Vec2 a) { return std::hypot(a.x, a.y); }
+// sqrt is rounded the same way everywhere; std::hypot may differ between C libraries in the last
+// bit (see len2 in src/router_internal.hpp). Lengths here are far from overflow: micrometres.
+inline double norm(Vec2 a) { return std::sqrt(a.x * a.x + a.y * a.y); }
 
 struct Box {
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
