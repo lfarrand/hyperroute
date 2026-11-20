@@ -101,8 +101,9 @@ jobs:
     # import, DRC. Fails on any new DRC violation, fewer connections routed, more A* expansions
     # or (loosely) more wall time than the baselines in tools/ci_regression.py, or any
     # difference between repeated runs and thread counts (tools/determinism.py). It also runs
-    # the plugin's live flow and the Python coverage floor. coldfire with the escape planner is
-    # gated weekly instead, by planner-gate.yml: here it took the job past 25 minutes.
+    # the plugins' live flows (the IPC one against a headless PCB editor) and the Python coverage
+    # floor. coldfire with the escape planner is gated weekly instead, by planner-gate.yml: here
+    # it took the job past 25 minutes.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -159,17 +160,27 @@ jobs:
         # The plugin's live flow needs pcbnew and a router: here both exist, so KR_REQUIRE_LIVE
         # makes a live-flow case that can't run fail instead of skipping. The floor is over
         # tools/ and kicad_plugin/ (docs/PLAN.md, decision 9).
+        # The IPC plugin (plan item 7) is checked twice: its unit tests, which here must use
+        # kicad-python's real messages (KR_REQUIRE_LIVE), and tools/ipc_headless_check.py, which
+        # starts KiCad's PCB editor under Xvfb with its API server on and runs the plugin's
+        # actions through it: route, one undo, re-route a moved part, explain. A KiCad whose
+        # API cannot be reached fails the step (exit 3); it does not skip.
         env:
           KR_ROUTER: ${{ github.workspace }}/build/hyperroute
           KR_REQUIRE_LIVE: "1"
         # Every command runs even after one fails, so the coverage figure is always reported.
         run: |
-          python3 -m pip install --break-system-packages coverage
+          sudo apt-get install -y xvfb
+          python3 -m pip install --break-system-packages coverage kicad-python
           rc=0
           python3 -m coverage run --source=tools,kicad_plugin tests/python/test_plugin.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tools.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_checks.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_incremental.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_ipc_plugin.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tools/ipc_headless_check.py \
+            --router build/hyperroute --out ipc-headless-out --json ipc-headless.json --max-seconds 10 \
+            /usr/share/kicad/demos/pic_programmer/pic_programmer.kicad_pcb || rc=1
           python3 -m coverage report --fail-under=80 || rc=1
           exit $rc
       - name: Keep the results
@@ -181,5 +192,7 @@ jobs:
             bench.json
             determinism.json
             incremental.json
+            ipc-headless.json
+            ipc-headless-out/*.log
             bench-out/*.drc.json
             bench-out/*.route.json

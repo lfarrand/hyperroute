@@ -5,6 +5,7 @@
 // bucketed spatial index over them. Shared by the router and the verifier.
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -87,6 +88,18 @@ private:
 // nx and ny, each at least 1, and returns the size used. An area that is empty or not finite
 // gets one bucket.
 inline constexpr double kMaxBuckets = 4e6;
+
+// floor(v) as an int, saturated to +-2^30 (NaN gives the low end). Casting a double outside int's
+// range is undefined, and a cell or bucket index can be that far out when a coordinate in the DSN
+// is metres off the board (fuzz/regressions/far-wire-cell-index.dsn). Every in-range value is
+// unchanged, so no route moves; callers clamp to their grid as before, and the margin of 2^30
+// leaves room for their +-1.
+inline constexpr int kCellLimit = 1 << 30;
+inline int floor_to_cell(double v) {
+    if (!(v > -static_cast<double>(kCellLimit))) return -kCellLimit;
+    if (!(v < static_cast<double>(kCellLimit))) return kCellLimit;
+    return static_cast<int>(std::floor(v));
+}
 double bucket_grid(const Box& area, double bucket, int& nx, int& ny);
 
 // Per-caller de-duplication state for SpatialIndex::query, so several threads can query

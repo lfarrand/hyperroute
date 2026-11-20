@@ -224,14 +224,14 @@ kept for the record.
 | # | decision | working assumption | why | what reverses it |
 |---|---|---|---|---|
 | 1 | Which of Lee's boards form the second corpus, and may they be committed? | Yes to committing, since the repository is private. Item 5 waits for the boards themselves. | The repository is private. | Lee says no: the corpus lives outside the repository and only result tables are committed. |
-| 2 | Where thread scaling is measured. | On Lee's PC, in a linked session with the clone's folder connected; until then the 2-core VM, with the 8-thread targets recorded as not yet measured. The PC's core count is still unknown. | CI and the VM have too few cores. | Lee names another machine. |
-| 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. Today: 627 s and 221 s. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 22 measures it there. |
+| 2 | Where thread scaling is measured. | On Lee's PC, in a linked session with the clone's folder connected; until then the 2-core VM, with the 8-thread targets recorded as not yet measured. The PC's core count is still unknown: item 22 could not run on the PC (2026-11-19), and the commands for Lee are in [PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC". | CI and the VM have too few cores. | Lee names another machine. |
+| 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. Today: 627 s and 221 s (record 0012); item 22 measured the same routing again at 665 s and 251 s, so read either figure as within about 10%. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 22 measures it there. |
 | 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
 | 5 | **Settled.** Incremental routing before raw speed. | Done as item 6. | | |
 | 6 | The implementing model. | Whichever model Lee starts. None was named for this revision; the first plan named Opus 5.5. | Nothing in the plan depends on it. | Lee names one. |
 | 7 | **Settled.** coldfire with `--escape-planner` is gated weekly, not on every pull request (item 2). | | | |
 | 8 | Delete the stray remote branches? | Keep all six until Lee says which. Section 6 has the table. Only `docs/physical-analogies-sources` is shown identical to its squash commit. | Deleting cannot be undone from the cloud session, and the cloud session cannot delete. | Lee names the branches and deletes them. |
-| 9 | **Settled.** Python coverage floor in CI: 80% over `tools` and `kicad_plugin`; 89% measured. Lee's preferred 90% waits for item 7, which replaces the plugin's dialog. | | | |
+| 9 | **Settled.** Python coverage floor in CI: 80% over `tools` and `kicad_plugin`; 89% measured. Lee's preferred 90% waits for item 7, which replaces the plugin's dialog. Since item 7 (2026-11-19) 96% is measured; the floor is still 80% and can go to 90% when Lee says. | | | |
 | 10 | Is item 8 closed at 1.25x to 1.31x, short of its 1.8x target? | Yes. What is left needs fewer expansions, and that is items 23 and 9. | Item 8's own analysis; four further candidates were measured and not kept. | Lee wants the 1.8x: a new item for the two changes item 8 judged unsafe for identical output. |
 | 11 | Item 10 (high clearance) before items 11 to 13? | Yes. | High clearance is the worst measured case (about 35x slower) and is what Lee's boards are. | Lee's boards turn out not to be limited by clearance (item 5 or 25 shows it): item 10 goes back behind item 13. |
 | 12 | Keep item numbers and add 21 to 26, or renumber in order of work? | Keep. | Other documents and the benchmark records' labels cite items by number. | Lee prefers one numbered order: renumber, and fix every citation in the same pull request. |
@@ -264,7 +264,7 @@ answer or an action from him).
 | 4 | Split `router.cpp` (pure move) | CI | router | 3 | done 2026-11-18 |
 | 5 | Lee's boards as the second corpus | VM, Lee | corpus | 25, Lee | blocked |
 | 6 | Incremental routing in the engine | VM | router, reader, writer, CLI | 4 | done 2026-11-19 |
-| 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | open |
+| 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | in progress |
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
 | 9 | Obstacle-aware heuristic | VM | router search | 22, 23 | open |
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25 | open |
@@ -279,7 +279,7 @@ answer or an action from him).
 | 19 | GPU backend spike, with a go/no-go | PC | new backend | 13 | open |
 | 20 | v0.2 release | CI, PC, Lee | release, docs | 19, 21, 26 | open |
 | 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | done 2026-11-19 |
-| 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | open |
+| 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | in progress |
 | 23 | Exact savings: failed-search memo, Prim distance cache | VM | router search, endgame, report | 22 | open |
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | open |
@@ -290,8 +290,9 @@ answer or an action from him).
 Numbers are names, not the order. Work in this order; items on one line share no files and can run
 side by side in separate sessions. A pull request that completes an item removes it from this list.
 
-1. Start at once: **22**, **24**, **25**.
-2. Then **23** (it needs only the VM half of the re-baseline).
+1. Start at once: **24**, **25**. **22** is `in progress` for its PC half only, which needs Lee at
+   the PC and no session can do; its VM half is done (2026-11-19).
+2. Then **23** (it needs only the VM half of the re-baseline, which is done).
 3. Then **9** and **10** (search and grid: different files).
 4. Then **11**, and beside it **12**.
 5. Then **14**.
@@ -302,8 +303,9 @@ Those are the next ten (section 1, "the next ten"). After them:
 7. **17**, and **5** when Lee's boards arrive (it may reorder what is left).
 8. Last: **18**, **19**, **20**.
 
-Beside any of it, in a session of its own: **7**, which stays `in progress` until its check on the
-PC.
+Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
+against a PCB editor with no screen; outstanding is the check in KiCad's window on the PC (moving
+a part and "Re-route selected parts": under 10 s, one undo), whose steps are in the item's section.
 
 Done before this plan: pull requests #1 to #10 (see [ROADMAP.md](ROADMAP.md) and
 [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md)), and on 2026-11-18 the handover itself: `AGENTS.md`,
@@ -607,7 +609,9 @@ U202 ended one connection better than the full route.
 
 ### 7. Plugin on the IPC API, with incremental modes
 
-**Status:** open
+**Status:** in progress
+
+Landed on 2026-11-19 with the GUI check on the PC outstanding (see **Result** below).
 
 **Why.** Finding 5, F1 and F2. The plugin is how Lee uses the router, and it has never been checked
 in the GUI.
@@ -637,6 +641,118 @@ if KiCad's API server runs there (verify before relying on it).
 selected parts" finishes in under 10 s and is undone in one step. Needs Lee, or a session with
 computer use on the PC, for the GUI check. Until then the item is merged with the GUI check recorded
 as outstanding and stays `in progress`.
+
+**Result (2026-11-19).** Landed, not done: the **Done when** needs KiCad's window on the PC and was
+not attempted. What exists, and how far each part was checked:
+- **How the board reaches the router (F1), decided: option 1, in a helper process.** The plugin's
+  interpreter was tried first, as the plan asks. In a plain virtual environment `import pcbnew`
+  fails; in the environment KiCad 10.0.8 itself builds for the plugin on Linux it works, because
+  KiCad makes it with `--system-site-packages` (read in its `pyvenv.cfg`, and run). The plugin
+  relies on neither: `kicad_plugin/hyperroute_ipc/hr_bridge.py` exports the DSN and is run with
+  the first interpreter that has the module (an override, the environment's base, the plugin's
+  own, the Python beside KiCad's programs, the usual places). Windows and macOS: not run.
+  Option 2 (a DSN from the API's objects) and option 3 (our own board reader) were not built.
+  The record, with what was read where, is in [USER_GUIDE.md](USER_GUIDE.md), "How the board
+  reaches the router on KiCad 10".
+- **F1 and F2, re-read on 2026-11-19** in KiCad's developer documentation. F1 stands ("For
+  Add-on Developers": plotting, exporting and use without the editor arrive in KiCad 11; run
+  here: `kicad-cli` 10.0.8 has no Specctra export). F2 is firmer than recorded: the page on the
+  SWIG bindings now says the plan is to remove them in KiCad 11.0, and a KiCad forum thread of
+  September 2026 reports the 10.99 Windows nightlies without them and without a bundled Python.
+  So option 1 ends with KiCad 10, as item 18 already assumes.
+- **The module shared with item 18** is `tools/session_copper.py`: it reads a session and its
+  DSN as text and gives the tracks and vias to add and to remove, with no `pcbnew`. It is the
+  reading half of item 18's "writer for tracks and vias". The export still needs `pcbnew`
+  (`tools/kicad_roundtrip.py`, as before), so item 7 gives item 18 nothing new on that side.
+- **The plugin**: four actions (Route unrouted, Route selected nets, Re-route selected parts,
+  Explain unrouted) in `kicad_plugin/hyperroute_ipc`, beside the SWIG plugin, which is
+  unchanged in behaviour. It asks KiCad for a copy of the board (the user's file is not
+  saved), applies the result as one commit, cancels through `--cancel-file`, and shows the
+  phase and the nets in conflict from the router's `--progress` lines, which were already
+  machine-readable: the router needed no change.
+- **Checked against a real KiCad 10.0.8 PCB editor with no screen** (Xvfb, the API server on;
+  `tools/ipc_headless_check.py`, on pic_programmer, 2-core VM, alone on the machine): Route
+  unrouted added 223 tracks and vias in 1.6 s (86 of 86 connections); the board is track for track what KiCad's own import of the
+  same session gives, with no new DRC violation and as many unconnected (1, below); one undo restored the stripped board exactly
+  and one redo the routed one. With Q1 moved 3 mm and selected, Re-route selected parts took
+  0.7 s from start to commit, with no new DRC violation, no net without a pad on
+  Q1 changed, and one undo restoring the moved board. Explain unrouted changed nothing. The
+  `kicad-roundtrip` job now runs this check; a KiCad whose API cannot be reached fails it.
+- **Seen in KiCad's window under Xvfb, once, by hand**: KiCad 10.0.8 found the plugin in its
+  plugins folder, built its environment, and listed the four actions under Preferences > PCB
+  Editor > Plugins. Without icons no toolbar button appeared; with them the two buttons did.
+  With the board stripped through the API, a click on the green button (sent by `xdotool`)
+  made KiCad start the action in the environment it had built: 86 of 86 connections about
+  1.6 s after the click, and one undo took the 223 tracks and vias back. No window of the
+  plugin opened there (no wxPython loads on the VM); its messages went to the log.
+- **Coverage** of `tools` and `kicad_plugin`: 96% measured on the VM with the live flows and the headless check run as CI runs them (89% before); CI's floor stays at 80% until Lee raises it. The SWIG plugin's dialog, the gap
+  decision 9 names, is now run with stand-ins for `pcbnew` and `wx`.
+- **Found**: `kicad-python` 0.8.0 cannot read footprints from KiCad 10.0.8 through its own
+  classes (it fails on `ReferencePoint`), so the plugin reads them as raw messages. A zone
+  refill through the API is an undo step of its own, so the plugin leaves the refill to the
+  user (key B) to keep its promise of one. With `KICAD_DOCUMENTS_HOME` set, KiCad 10.0.8
+  looks for IPC plugins in `<that>/kicad/10.0/plugins`. Moving a footprint through the API
+  does not move its pads; the check moves both. On pic_programmer with its GND pour kept, one
+  GND pad stays unconnected to the pour after routing, through the plugin and through KiCad's
+  own import alike: a matter for item 17, not the plugin.
+- **Review (Codex, two threads, both valid and fixed, 2026-11-20).** A result was applied even
+  if the board had been edited in KiCad while the router ran (the plugin's dialog is in its own
+  process and does not stop editing): `LiveBoard.fingerprint()` now digests footprints, tracks,
+  arcs, vias, zone outlines and shapes (not a pour's fill) before the copy is saved and before
+  applying, and a changed board gets no result. A small window remains between that check and
+  the commit; the rules and net classes are not compared. And a pad with a repeated number
+  could not be selected from Explain unrouted: the plugin now names pads as KiCad's DSN export
+  does (`MP`, `MP@1`, `MP@2`... in pad order, read in KiCad's `specctra_export.cpp`; mounting
+  holes and pads with no copper take no name). Also fixed: the headless check's socket URL on
+  Windows (`build-test (windows-latest)` failed on a backslash).
+- **Second review (Copilot thirteen threads, Codex two, 2026-11-20), after `main` was merged
+  in.** Fixed, each with a test: the session reader took `(network_out` or `(wiring` inside a
+  quoted net name such as `"Net-(network_out 1)"` for the section, which made existing copper
+  look removed (sections are now found outside strings, the header's lone quote handled);
+  copper with no net, or on a net the network does not list, read as removed although the
+  router keeps it; session numbers were rounded half-to-even against the writer's `llround`;
+  a removal the board does not hold, or one several different tracks or vias match (width,
+  via size), now stops the whole result instead of being noted while the additions went in;
+  the match tolerance grows with the coordinate (KiCad's six significant digits); a working
+  folder that is the board's own is refused before anything is saved; "unchanged" is said only
+  when KiCad confirmed the rollback; "One Undo" only when something changed; the fingerprint
+  also covers board text and each net's net class; the router's stderr is read as UTF-8 and
+  its reader always ends; `ipc_headless_check.py --out` must be empty, its own, and not hold
+  the board; the Linux plugin folder is `~/.local/share/kicad/10.0/plugins`. Not covered: the
+  custom rules and Board Setup's other limits changed during a run (KiCad's API does not give
+  them).
+- **Not done, and why.** The plugin's windows (progress, messages, the table and its row
+  selection) have never been opened: no wxPython loads on the VM, so they are tested with a
+  stand-in `wx` only. Nothing was run on Windows or macOS. No board of Lee's was used.
+
+**Outstanding: the GUI check on the PC** (Lee, or a session with computer use there). Exact
+steps:
+1. Build or download the router and the plugin zip for Windows. Copy the zip's `hyperroute_ipc`
+   folder to `Documents\KiCad\10.0\plugins\hyperroute_ipc` (create `plugins` if it is not
+   there). From the clone instead: copy `kicad_plugin\hyperroute_ipc`, then copy
+   `tools\kicad_roundtrip.py`, `tools\session_copper.py` into it and `hyperroute.exe` into its
+   `bin` folder.
+2. Start KiCad 10. Preferences > Preferences > Plugins: tick **Enable KiCad API**; the line
+   under the interpreter path should say "Found Python ..." and "Listening at ...". OK.
+3. Open the PCB editor on a copy of one of your routed boards. Wait for the plugin's
+   environment (the first time it downloads `kicad-python` and wxPython). Expect two new
+   buttons at the right end of the top toolbar: green (Route unrouted) and orange (Re-route
+   selected parts). Preferences > PCB Editor > Plugins lists all four actions; tick **Show
+   Button** there for the other two if you want them.
+4. Move one part a few millimetres, leave it selected, and press the orange button. Expect a
+   progress window (phase, then "Negotiation pass N: M nets in conflict"), then a message
+   "Routed X of Y connections ... Added N tracks and vias, removed M. One Undo takes all of it
+   back." Time it from the click to the message: under 10 s is the bar.
+5. Press Ctrl+Z once. Expect the new tracks gone and the removed ones back, with the part
+   still where you moved it. (A second Ctrl+Z undoes the move.)
+6. Also worth a minute each: the green button on a board with unrouted connections, Cancel
+   during a long route (what was routed stays), and Explain unrouted (enable its button):
+   choosing a row should select that pad.
+7. If something fails: a message naming the interpreters tried means `pcbnew` was not found
+   (set `HYPERROUTE_KICAD_PYTHON` to KiCad's `bin\python.exe` and restart KiCad); no window
+   at all means wxPython did not load (the text is in `%TEMP%\hyperroute-ipc.log`). Either
+   way, report the message or that file.
+The item is done when steps 4 and 5 hold on one of Lee's boards.
 
 ### Phase C: CPU speed
 
@@ -748,6 +864,12 @@ invalidation when the tree changes.
 **Done when.** Total expansions down at least 30% on coldfire and on video, no board routes fewer by
 KiCad's count, 0 new DRC.
 
+**In absolute terms (item 22, `f8c6c7b`).** coldfire expands 293,643,806 today, so at most
+205,550,664; video 1,178,726,653, so at most 825,108,657. Routed today, by KiCad's count:
+ecc83-pp 20/20, complex_hierarchy 112/112, pic_programmer 125/125, multichannel 160/200, StickHub
+224/226, interf_u 194/200, coldfire 516/534, video 1347/1458. If item 23 lands first and lowers
+the expansions with the same output, the 30% is of item 23's recorded figures, not these.
+
 ### 10. Constant-time clearance for wide and high-clearance classes
 
 **Status:** open
@@ -783,6 +905,12 @@ boards and classes. If exact agreement costs too much, accept a baseline change 
 
 **Tests.** Disk against field; stamping and unstamping restore every map.
 
+**Measured for item 22 (`f8c6c7b`, the 2-core VM).** StickHub-rules 246.9 s (16,362,627
+expansions at 15.1 µs each, against StickHub's 1.1 µs; repair is 174 s of it), so under 30 s is
+8.2x. interf_u-rules 76.1 s against interf_u's 25.3 s, 3.0x: no more than 25% slower is 31.6 s at
+today's interf_u. Item 8 did not move StickHub-rules (250.4 s before it), and stamping is 1.8 s of
+its run: the time is in the exact checks, as the hypothesis above says.
+
 **Done when.** StickHub-rules under 30 s and interf_u-rules no more than 25% slower than interf_u,
 both with 0 new DRC; StickHub-rules joins the gate; item 25's stand-in boards are recorded before
 and after.
@@ -815,6 +943,13 @@ when the corridor fails.
 
 **Done when.** video's expansions down at least 40% against item 9's result with at least as many
 routed; interf_u, StickHub and pic_programmer route no fewer and take no more expansions; 0 new DRC.
+
+**In absolute terms (item 22, `f8c6c7b`).** The denominator is item 9's result, which does not
+exist yet. video expands 1,178,726,653 today; if item 9 exactly meets its target (825,108,657),
+this item's bar is at most 495,065,194, which is 42% of today's. Whatever item 9 records
+replaces the 825,108,657. Today's figures for the three small boards, to be replaced the same
+way: interf_u 64,367,582 expansions and 194/200 routed, StickHub 6,901,002 and 224/226,
+pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
 
 ### 12. Snapshot batches: negotiation that scales with cores
 
@@ -862,6 +997,19 @@ conflict, and negotiation exists to resolve that.
 machine), total expansions within 10% of the sequential run, routed counts not lower, determinism
 green.
 
+**In absolute terms (item 22, `f8c6c7b`).**
+- Negotiation on video is 624,915,128 expansions in 18 passes, for any thread count.
+  On the 2-core VM it takes 327.5 s at 1 thread and 329.7 s at 2, so 5x of the VM's 1-thread
+  figure is 65.5 s; the VM cannot run 8 threads.
+  The 1-thread and 8-thread seconds on Lee's PC are **not yet measured** (item 22's PC half); the
+  5x is of the PC's 1-thread figure once it exists.
+- The sequential run's total on video is 1,178,726,653 expansions, so within 10% is at most
+  1,296,599,318; on coldfire 293,643,806, so at most 323,008,186. If item 9 or 11 lands first,
+  the sequential run is theirs.
+- The experiment's stop rule uses the same totals. Routed today: video 1347/1458, coldfire
+  516/534.
+- Today 24% of video's negotiation expansions run in batches of two or more nets (coldfire 5%).
+
 ### 13. Endgame, second chance, repair and clean-up in parallel
 
 **Status:** open
@@ -891,6 +1039,22 @@ way; the thread sanitizer job.
 **Done when.** Endgame plus repair plus clean-up at least 3x faster at 8 threads on coldfire and
 video, routed counts not lower, determinism green. Then check the phase C target (video 300 s,
 coldfire 100 s on the 2-core VM) and record the result either way.
+
+**In absolute terms (item 22, `f8c6c7b`, the 2-core VM; these phases run on one thread, so the
+thread count does not enter).**
+
+| board | endgame (s) | repair (s) | clean-up (s) | the three | a third of that | second chance (s) | all four | a third |
+|---|---|---|---|---|---|---|---|---|
+| coldfire | 10.1 | 11.0 | 33.1 | 54.3 | 18.1 | 87.2 | 141.4 | 47.1 |
+| video | 135.0 | 0.0 | 49.0 | 183.9 | 61.3 | 149.1 | 333.0 | 111.0 |
+
+The **Done when** names three phases and the title four: second chance is the largest of them on
+both boards, so the table gives both sums, and the item should say which it met. In expansions,
+the three are 58,043,534 on coldfire and 350,153,755 on video; second chance adds 83,355,134 and
+203,657,770. The same phases on Lee's PC, at 1 thread and at 8, are **not yet measured**. Phase
+C's target against today: video 665 s (target 300 s, 2.2x), coldfire 251 s (target 100 s, 2.5x);
+record 0012 has the same routing at 627 s and 221 s. Routed today: coldfire 516/534, video
+1347/1458.
 
 ### Phase D: completion and quality
 
@@ -1145,10 +1309,20 @@ on a commit of `main` at or after `bc2da3e`.
 - No benchmark record: the routing of every board in the benchmark is unchanged (their bucket
   tables are far under the bound), and the gate, determinism and the golden hashes confirm it on
   the boards they cover.
+- **Follow-up (2026-11-20): a second far-copper defect.** The `fuzz` job on pull request #32
+  stopped on undefined behaviour: an existing track ending 2e14 um off the board made the router's
+  cell index (`to_cy` in `src/router_internal.hpp`) cast 1.7e12 to `int`. The same cast before a
+  clamp was in `SpatialIndex::cx`/`cy` and the pull-tight index (the "not reached" case noted
+  above). All five now go through `detail::floor_to_cell` (`src/obstacles.hpp`): floor, saturated
+  at plus or minus 2^30, NaN to the low end. Every in-range value is unchanged, so no route moves.
+  The input is `fuzz/regressions/far-wire-cell-index.dsn`, with a unit test of the function and a
+  router test of the board. Why `main` passed and #32 did not with the same seed: the harness gives
+  each input `time_limit_s = 1`, so how far a run gets, and so its coverage and the mutations that
+  follow, depends on the runner's speed. The job is deterministic in its inputs, not in its path.
 
 ### 22. Re-baseline the profile; thread sweep on the PC
 
-**Status:** open
+**Status:** in progress
 
 **Why.** Finding G5, and the part of item 3 that was never run. Items 9, 11, 12 and 13 promise
 gains "against now"; this fixes what "now" is.
@@ -1172,6 +1346,53 @@ gains "against now"; this fixes what "now" is.
 **Done when.** The page is dated at the new commit; items 9, 11, 12 and 13 carry absolute
 denominators; the PC sweep is recorded, or recorded as not yet run
 with the reason.
+
+**Result (2026-11-19): the VM half is done; the PC half is not yet run.**
+[PERFORMANCE.md](PERFORMANCE.md) is measured again at `f8c6c7b` (#27 and #28, merged after it,
+changed nothing under `src/` or `include/`), with a Release build of sources identical to that commit's, the ten boards in one job under
+a machine lock that excluded other builds and routing; light editing sessions were present.
+- **The work is unchanged.** All 8 demos expand what record 0012 holds, phase by phase
+  (1,556,678,112 in total), with the same routed counts and vias and 0 new DRC. The two rules
+  boards expand exactly item 3's figures (16,362,627 and 72,284,936), so no merge moved them and
+  there was none to find.
+- **Seconds.** The 8 demos take 956 s of router time (item 3: 1,282 s; record 0012, the same
+  routing earlier the same day: 887 s, so the VM drifts by about 8% here). video 665 s, coldfire
+  251 s, interf_u 25.3 s. Negotiation is 330 s of video and 109 s of coldfire; half of video's
+  time and 56% of coldfire's come after it.
+- **Cost per expansion** (new in the page, per board and per phase): 0.56 µs on video, 0.85 µs
+  on coldfire, 0.39 µs on interf_u, against 0.78, 1.07 and 0.53 at item 3.
+- **Found: item 8 did nothing for the high-clearance board.** StickHub-rules takes 246.9 s
+  against 250.4 s, at 15.1 µs an expansion, and stamping is 1.8 s of it. Item 10's hypothesis
+  holds on this board; the figures are in item 10.
+- **Found: a second thread gains nothing on this VM.** interf_u 25.3 s at 1 thread and 24.4 s at
+  2; video 660.8 s and 664.6 s, with byte-identical sessions on both. Why video's 24% of batched
+  expansions gains nothing is not measured.
+- **The cost of the failed searches among the ten costliest of each board:** 77.7 M expansions
+  over twelve searches, 3.2% of video's total and 13.7% of coldfire's. That is not what item 23's
+  memo would save, nor a lower bound on it: the first search of each kind still runs, and the
+  list holds no search identity. The saving is unmeasured until item 23's counters exist.
+- Items 9, 11, 12 and 13 carry their absolute figures, and item 10 its measured starting point.
+  Item 11's denominator is item 9's result, which does not exist yet, and the others move if
+  an earlier item lands first; each text says what replaces what.
+
+**Not yet run: the PC half.** The thread sweep at 1, 2, 4, 8 and 16 threads on interf_u, coldfire
+and video, the determinism check at 1 thread against all cores, and the PC's core count
+(decision 2). The reason: they need the Windows build run on the PC itself, and the shell a
+session gets there is a 2-core Linux machine, not Windows (section 6). No VM figure stands in for
+a PC figure anywhere. The commands for Lee are in PERFORMANCE.md, "On Lee's PC"; they were
+written from the tools' usage text and have not been run on Windows.
+
+**Why `in progress` and not `done`.** The **Done when** is met as written: it allows the sweep to
+be "recorded as not yet run with the reason". But the third step of **Do** is not done, and it
+has results nothing else carries (the sweep table, the core count, the 1-thread figures items 12
+and 13 divide by). Item 3 was closed in exactly this state and this item had to be created to
+pick its sweep up again; item 7 stays `in progress` for its PC check on the same ground. So the
+item stays open for that step alone. **Nothing waits for it:** items 23, 9, 10 and 12 depend on
+this item for the VM figures above and can start. What closes it: Lee runs the commands and the
+results go into PERFORMANCE.md and decision 2. If Lee prefers `done` with the sweep left to
+decision 2, that is a change to the status here, in the table and in the order of work.
+
+No tool changed, so no test was added; no routing changed, so there is no history record.
 
 ### 23. Exact savings: failed-search memo and Prim distance cache
 
@@ -1432,7 +1653,8 @@ Nothing was deleted. The cloud session cannot delete a remote branch.
 - Whether either weekly gate passes on today's `main` (G2). Item 21 finds out.
 - Whether the release workflow works (G3).
 - pcb-routing's routes were not opened; item 24's premise rests on its recorded counts.
-- F1 and F2 (KiCad's IPC API and SWIG removal) were not re-read; they are as of 2026-11-18.
+- F1 and F2 (KiCad's IPC API and SWIG removal) were not re-read on 2026-11-18. Item 7 re-read
+  them on 2026-11-19: see its Result.
 - This repository holds no board of its own: the two files under `rules/` are corpus boards
   generated from KiCad's demos. So there is no project board for a board-level DRC here.
 

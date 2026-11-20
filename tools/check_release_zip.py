@@ -7,9 +7,13 @@ A release is two zips per platform, and they do not hold the same things:
 
   hyperroute-<tag>-<os>.zip               the command-line router: the binary, README.md,
                                           LICENSE and NOTICE
-  hyperroute-kicad-plugin-<tag>-<os>.zip  the KiCad plugin: LICENSE and NOTICE, and a folder
-                                          hyperroute with the plugin's Python files,
-                                          kicad_roundtrip.py and the binary under bin/
+  hyperroute-kicad-plugin-<tag>-<os>.zip  the KiCad plugins: LICENSE and NOTICE; a folder
+                                          hyperroute with the SWIG plugin's Python files,
+                                          kicad_roundtrip.py and the binary under bin/; and
+                                          a folder hyperroute_ipc with the IPC plugin's
+                                          files (Python, plugin.json, requirements.txt, icons),
+                                          kicad_roundtrip.py, session_copper.py and the
+                                          binary under bin/
 
 Usage:
   python3 tools/check_release_zip.py ZIP...           check names and contents
@@ -33,6 +37,8 @@ import check_version  # noqa: E402
 
 ROOT = check_version.ROOT
 PLUGIN_DIR = os.path.join("kicad_plugin", "hyperroute")
+IPC_DIR = os.path.join("kicad_plugin", "hyperroute_ipc")
+IPC_SHARED = ("kicad_roundtrip.py", "session_copper.py")  # from tools/, copied beside the IPC plugin
 NAME = re.compile(r"^hyperroute-(kicad-plugin-)?(v[0-9][0-9.]*)-([A-Za-z0-9_-]+)\.zip$")
 
 
@@ -56,13 +62,27 @@ def plugin_sources(root=ROOT):
     return sorted(n for n in os.listdir(folder) if n.endswith(".py") and os.path.isfile(os.path.join(folder, n)))
 
 
-def expected(kind, platform, sources):
-    """The files a zip of this kind must hold, exactly, as paths inside the zip."""
+def ipc_sources(root=ROOT):
+    """The IPC plugin's files in the repository: its Python files, its manifest, its
+    requirements and its toolbar icons. Each must be in the plugin zip. Empty when the folder
+    is not there."""
+    folder = os.path.join(root, IPC_DIR)
+    if not os.path.isdir(folder):
+        return []
+    return sorted(n for n in os.listdir(folder)
+                  if n.endswith((".py", ".json", ".txt", ".png")) and os.path.isfile(os.path.join(folder, n)))
+
+
+def expected(kind, platform, sources, ipc=()):
+    """The files a zip of this kind must hold, exactly, as paths inside the zip. `ipc` is the
+    IPC plugin's own files; with none, the zip holds no hyperroute_ipc folder."""
     exe = exe_name(platform)
     if kind == "cli":
         return sorted([exe, "README.md", "LICENSE", "NOTICE"])
     names = ["LICENSE", "NOTICE", "hyperroute/kicad_roundtrip.py", "hyperroute/bin/" + exe]
     names += ["hyperroute/" + n for n in sources]
+    if ipc:
+        names += ["hyperroute_ipc/" + n for n in list(ipc) + list(IPC_SHARED)] + ["hyperroute_ipc/bin/" + exe]
     return sorted(set(names))
 
 
@@ -71,10 +91,10 @@ def binary_path(kind, platform):
     return exe_name(platform) if kind == "cli" else "hyperroute/bin/" + exe_name(platform)
 
 
-def content_problems(names, kind, platform, sources):
+def content_problems(names, kind, platform, sources, ipc=()):
     """What is wrong with a zip's list of files: anything missing, anything extra."""
     have = sorted(n for n in names if not n.endswith("/"))  # a zip may list its folders
-    want = expected(kind, platform, sources)
+    want = expected(kind, platform, sources, ipc)
     problems = []
     lost = [n for n in want if n not in have]
     extra = [n for n in have if n not in want]
@@ -109,7 +129,7 @@ def run_binary(zf, member, runner=subprocess.run):
         return done.stdout, None
 
 
-def zip_problems(path, version, sources, run=False, runner=subprocess.run):
+def zip_problems(path, version, sources, run=False, runner=subprocess.run, ipc=()):
     """Everything wrong with one release zip (empty when it is right)."""
     parsed = parse_name(path)
     if parsed is None:
@@ -121,7 +141,7 @@ def zip_problems(path, version, sources, run=False, runner=subprocess.run):
         problems.append(tag_problem)
     try:
         with zipfile.ZipFile(path) as zf:
-            problems += content_problems(zf.namelist(), kind, platform, sources)
+            problems += content_problems(zf.namelist(), kind, platform, sources, ipc)
             if run:
                 member = binary_path(kind, platform)
                 output, problem = run_binary(zf, member, runner)
@@ -158,10 +178,10 @@ def main(argv, root=ROOT, runner=subprocess.run):
     if version is None:
         print("FAIL: no project(... VERSION x.y.z) in CMakeLists.txt")
         return 1
-    sources = plugin_sources(root)
+    sources, ipc = plugin_sources(root), ipc_sources(root)
     failed = False
     for path in args.zips:
-        problems = zip_problems(path, version, sources, run=args.run, runner=runner)
+        problems = zip_problems(path, version, sources, run=args.run, runner=runner, ipc=ipc)
         for p in problems:
             print("FAIL: %s %s" % (os.path.basename(path), p))
         if not problems:
