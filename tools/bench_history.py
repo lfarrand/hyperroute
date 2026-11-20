@@ -104,6 +104,9 @@ def condense(row):
     for k in ("vias", "tracks", "track_mm"):
         if k in row.get("copper", {}):
             out[k] = row["copper"][k]
+    if row.get("original"):  # the routing the board came with (plan item 5); not rendered on the page
+        out["original"] = {k: row["original"][k] for k in ("vias", "tracks", "track_mm", "unconnected")
+                           if k in row["original"]}
     if rep.get("expansions") is not None:
         out["expansions"] = rep["expansions"]
     if rep.get("seconds") is not None:

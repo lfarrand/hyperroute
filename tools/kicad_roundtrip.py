@@ -370,6 +370,26 @@ def summary(report):
     return "\n".join(lines)
 
 
+def explain_rows(report):
+    """(rows, the pad name of each row) from a router report made with --explain-unrouted. A
+    row is (net, pad, kind, blockers, where, stage): the nets in the way with their cells,
+    the pad's place in mm as KiCad shows it (y down), and the stage that lost it. A net left
+    unrouted without a pad-level entry still gets a row."""
+    rows, pads = [], []
+    for d in report.get("unrouted_details", []):
+        entries = d.get("explain") or [{}]
+        for e in entries:
+            blockers = ", ".join(
+                "%s (%d%s)" % (b["net"], b.get("cells", 0),
+                               "; %d of its own" % b["reverse_cells"] if b.get("reverse_cells") else "")
+                for b in e.get("blockers", []))
+            where = "%.3f, %.3f" % (e["x_mm"], -e["y_mm"]) if "x_mm" in e and "y_mm" in e else ""
+            rows.append((d["net"], e.get("pad", ""), e.get("kind", ""), blockers, where,
+                         e.get("stage", "") or "; ".join(d.get("reasons", []))))
+            pads.append(e.get("pad", ""))
+    return rows, pads
+
+
 def sexpr_parse(text):
     """Parse KiCad s-expression text into nested lists of strings. Quoted strings keep their
     quotes stripped; comments (# to end of line, outside quotes) are skipped."""
@@ -900,6 +920,16 @@ def copper_stats(board_path):
     return {"tracks": tracks, "track_mm": round(length, 1), "vias": vias}
 
 
+def original_routing(board_path):
+    """The routing the board came with: copper_stats() of the board as given, plus
+    "unconnected", the connections KiCad still counts open on it (its pours as the file has
+    them filled). None if the board has no track and no via."""
+    copper = copper_stats(board_path)
+    if not copper["tracks"] and not copper["vias"]:
+        return None
+    return dict(copper, unconnected=unconnected_count(board_path))
+
+
 # A net whose tracks total less than this may be all neck-down (a short hop between fine-pitch
 # pads), so it can't be held to having some track at full class width.
 CLASS_WIDTH_MIN_MM = 2.5
@@ -1028,6 +1058,11 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     result["copper"] = copper_stats(routed)
     result["class_width_issues"] = class_width_issues(routed)
     stages["score"] = round(time.perf_counter() - t_stage, 3)
+    # The board's own routing, where it has one: what the result is read against (plan item 5).
+    # Bench-only work, timed apart like the baseline DRC.
+    t_stage = time.perf_counter()
+    result["original"] = original_routing(board_path)
+    stages["original"] = round(time.perf_counter() - t_stage, 3)
     if kind == "hyperroute" and os.path.exists(report):
         with open(report) as f:
             result["router"] = json.load(f)

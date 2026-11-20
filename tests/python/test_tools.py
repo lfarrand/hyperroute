@@ -2,8 +2,10 @@
 # Copyright (C) 2026 Lee Farrand
 """Unit tests for tools/kicad_roundtrip.py and tools/bench.py (no KiCad needed)."""
 import contextlib
+import hashlib
 import io
 import json
+import math
 import os
 import sys
 import tempfile
@@ -252,7 +254,10 @@ class RunPipeline(unittest.TestCase):
     def test_round_trip_stages_are_timed_apart(self):
         r = self.run_mode("ok")
         st = r["stages"]
-        self.assertEqual(sorted(st), sorted(["export", "route", "baseline_drc", "import", "drc", "score"]))
+        self.assertEqual(sorted(st), sorted(["export", "route", "baseline_drc", "import", "drc", "score", "original"]))
+        # the routing the board came with is read from the board as given, its pours as the file has them
+        self.assertEqual(r["original"], {"tracks": 1, "track_mm": 2.0, "vias": 3, "unconnected": 10})
+        self.assertIn(("b.kicad_pcb", False), self.refills)
         self.assertTrue(all(v >= 0 for v in st.values()))
         self.assertEqual(st["route"], r["route_seconds"])
         share = kr.round_trip_share(st)
@@ -262,6 +267,16 @@ class RunPipeline(unittest.TestCase):
         self.assertIn("error", bad)
         self.assertEqual(sorted(bad["stages"]), ["baseline_drc", "export", "route"])
         self.assertIsNone(kr.round_trip_share(bad["stages"]))
+
+    def test_a_board_that_came_unrouted_has_no_original_routing(self):
+        kr.copper_stats = lambda p: {"tracks": 0, "track_mm": 0.0, "vias": 0}
+        asked = []
+        kr.unconnected_count = lambda path, refill=False: asked.append(path) or 5
+        self.assertIsNone(kr.original_routing("/boards/b.kicad_pcb"))
+        self.assertEqual(asked, [])
+        kr.copper_stats = lambda p: {"tracks": 0, "track_mm": 0.0, "vias": 2}  # vias alone are routing
+        self.assertEqual(kr.original_routing("/boards/b.kicad_pcb"), {"tracks": 0, "track_mm": 0.0, "vias": 2, "unconnected": 5})
+        self.assertEqual(asked, ["/boards/b.kicad_pcb"])
 
     def test_round_trip_share(self):
         self.assertAlmostEqual(kr.round_trip_share({"export": 1, "route": 6, "import": 1, "drc": 2}), 0.4)
@@ -486,6 +501,96 @@ class Table(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     run(["--router", "build/hyperroute"])
                 self.assertIn("--boards DIR", errs.getvalue())
+        finally:
+            bench.run_tree, sys.argv = saved_rt, saved_argv
+
+    EXPLAINED = {"unrouted_details": [
+        {"net": "+5V", "missing": 2, "reasons": ["no way out"], "explain": [
+            {"pad": "J7-1", "kind": "plane fan-out", "stage": "no legal via site", "x_mm": 148.15, "y_mm": -96.25,
+             "blockers": []},
+            {"pad": "U1-3", "kind": "signal", "stage": "negotiation", "x_mm": 1.0, "y_mm": 2.0,
+             "blockers": [{"net": "/A|B", "cells": 7, "reverse_cells": 2}, {"net": "GND"}]}]},
+        {"net": "/X", "missing": 1, "reasons": ["dropped by the verifier", "again"]}]}
+
+    def test_explain_rows(self):
+        rows, pads = kr.explain_rows(self.EXPLAINED)
+        self.assertEqual(rows, [("+5V", "J7-1", "plane fan-out", "", "148.150, 96.250", "no legal via site"),
+                                ("+5V", "U1-3", "signal", "/A|B (7; 2 of its own), GND (0)", "1.000, -2.000", "negotiation"),
+                                ("/X", "", "", "", "", "dropped by the verifier; again")])
+        self.assertEqual(pads, ["J7-1", "U1-3", ""])
+        self.assertEqual(kr.explain_rows({}), ([], []))
+
+    def test_unrouted_table(self):
+        rows = [{"board": "a", "label": "hr", "synthetic": True, "router": self.EXPLAINED},
+                {"board": "b", "label": "hr", "router": {"unrouted_details": [{"net": "/Y", "missing": 1, "reasons": ["r"]}]}},
+                {"board": "c", "label": "fr"}, {"board": "d", "label": "hr", "error": "timeout"}]
+        lines = bench.unrouted_table(rows).splitlines()
+        self.assertEqual(lines[0], "| board | router | net | pad | kind | nets in the way (cells) | at (mm) | lost at |")
+        self.assertEqual(len(lines), 5)  # the heading, its rule, and a's three rows: b was not asked to explain
+        self.assertEqual(lines[2], "| a (synthetic) | hr | +5V | J7-1 | plane fan-out |  | 148.150, 96.250 | no legal via site |")
+        self.assertIn("| /A\\|B (7; 2 of its own), GND (0) |", lines[3])  # a bar in a net name does not split the cell
+        self.assertTrue(lines[4].startswith("| a (synthetic) | hr | /X |  |  |  |  | dropped by the verifier; again |"))
+        self.assertEqual(bench.unrouted_table(rows[1:]), "")
+
+    def test_original_table(self):
+        rows = [{"board": "a", "label": "hr", "score": kr.score(10, 0), "copper": {"vias": 30, "track_mm": 150.0},
+                 "original": {"tracks": 90, "vias": 20, "track_mm": 100.0, "unconnected": 0}},
+                {"board": "b", "label": "hr", "synthetic": True, "score": kr.score(10, 4), "copper": {"vias": 5, "track_mm": 9.0},
+                 "original": {"tracks": 3, "vias": 0, "track_mm": 0.0, "unconnected": 2}},
+                {"board": "c", "label": "hr", "score": kr.score(10, 0), "copper": {"vias": 1, "track_mm": 1.0}, "original": None},
+                {"board": "d", "label": "hr", "error": "timeout", "original": {"tracks": 1, "vias": 1, "track_mm": 1.0}},
+                {"board": "e", "label": "hr", "score": kr.score(10, 0),
+                 "original": {"tracks": 1, "vias": 2, "track_mm": 4.0, "unconnected": 0}},
+                {"board": "f", "label": "hr", "score": kr.score(10, 0), "copper": {"vias": 5, "track_mm": 9.0},
+                 "original": {"tracks": 3, "vias": 0, "track_mm": 3.0, "unconnected": 0}},
+                {"board": "g", "label": "hr", "score": kr.score(10, 0), "copper": {"vias": 5, "track_mm": 9.0},
+                 "original": {"tracks": 3, "vias": 1, "track_mm": 3.0}}]
+        text = bench.original_table(rows)
+        self.assertIn("| a | hr | 0 | 0 | 30 | 20 | 1.50x | 150.0 | 100.0 | 1.50x |", text)
+        self.assertIn("| b (synthetic) | hr | 4 | 2 | 5 | 0 |  | 9.0 | 0.0 |  |", text)  # not the same connections: no ratio
+        self.assertIn("| f | hr | 0 | 0 | 5 | 0 |  | 9.0 | 3.0 | 3.00x |", text)       # no via to take a ratio of
+        self.assertIn("| e | hr | 0 | 0 |  | 2 |  |  | 4.0 |  |", text)  # a row without copper figures
+        self.assertIn("| g | hr | 0 |  | 5 | 1 |  | 9.0 | 3.0 |  |", text)   # the original's open connections unknown: no ratio
+        self.assertNotIn("| c |", text)   # came unrouted
+        self.assertNotIn("| d |", text)   # no result to compare
+        self.assertIn("A ratio is given only where", text)
+        self.assertEqual(bench.original_table(rows[2:4]), "")
+
+    def test_explain_unrouted_is_passed_to_hyperroute_only_and_the_tables_are_added(self):
+        calls = []
+
+        def fake_run_tree(cmd, timeout):
+            calls.append(cmd)
+            row = {"board": "ok", "route_seconds": 1.0, "score": kr.score(10, 2), "new_violations": [],
+                   "copper": {"vias": 4, "track_mm": 3.0}, "timed_out": False,
+                   "original": {"tracks": 5, "vias": 2, "track_mm": 6.0, "unconnected": 0}}
+            if "--explain-unrouted" in cmd:
+                row["router"] = self.EXPLAINED
+            return 0, json.dumps(row) + "\n", ""
+
+        saved_rt, saved_argv = bench.run_tree, sys.argv
+        bench.run_tree = fake_run_tree
+        try:
+            with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                md = os.path.join(d, "r.md")
+                sys.argv = ["bench.py", "--out", os.path.join(d, "o"), "--md", md, "--explain-unrouted", "--router",
+                            "build/hyperroute", "--router", "fr=/x/fr.jar", "/b/ok.kicad_pcb"]
+                self.assertEqual(bench.main(), 0)
+                text = open(md, encoding="utf-8").read()
+                self.assertEqual(text.count("| +5V | J7-1 |"), 1)                 # hyperroute's row only
+                self.assertIn("| ok | fr | 2 | 0 | 4 | 2 |  | 3.0 | 6.0 |  |", text)
+                self.assertEqual(["--explain-unrouted" in c for c in calls], [True, False])
+                del calls[:]
+                sys.argv = ["bench.py", "--out", os.path.join(d, "o"), "--md", md, "--explain-unrouted", "--router",
+                            "build/hyperroute", "/b/ok.kicad_pcb", "--", "--explain-unrouted"]
+                self.assertEqual(bench.main(), 0)
+                self.assertEqual(calls[0].count("--explain-unrouted"), 1)         # not given twice
+                del calls[:]
+                sys.argv = ["bench.py", "--out", os.path.join(d, "o"), "--md", md, "--router", "build/hyperroute", "/b/ok.kicad_pcb"]
+                self.assertEqual(bench.main(), 0)
+                self.assertNotIn("--explain-unrouted", calls[0])
+                self.assertNotIn("nets in the way", open(md, encoding="utf-8").read())
         finally:
             bench.run_tree, sys.argv = saved_rt, saved_argv
 
@@ -828,9 +933,57 @@ class FakePos:
         self.x, self.y = int(x_mm * 1e6), int(y_mm * 1e6)
 
 
+class FakeBox:
+    def __init__(self, x_mm, y_mm, w_mm, h_mm):
+        self.box = tuple(int(round(v * 1e6)) for v in (x_mm - w_mm / 2, y_mm - h_mm / 2, x_mm + w_mm / 2, y_mm + h_mm / 2))
+
+    def GetLeft(self):
+        return self.box[0]
+
+    def GetTop(self):
+        return self.box[1]
+
+    def GetRight(self):
+        return self.box[2]
+
+    def GetBottom(self):
+        return self.box[3]
+
+
+class FakeShape:
+    """A pad's copper: a circle of diameter w when round, else its box. Collide answers as
+    pcbnew's SHAPE does: whether the two come within the clearance (nm) of each other."""
+    asked = 0
+
+    def __init__(self, box, centre_nm=None, radius_nm=None):
+        self.box, self.centre, self.radius = box, centre_nm, radius_nm
+
+    def distance(self, other):
+        if self.radius is not None and other.radius is not None:
+            return max(0.0, math.hypot(self.centre[0] - other.centre[0], self.centre[1] - other.centre[1])
+                       - self.radius - other.radius)
+        a, b = self.box, other.box
+        return math.hypot(max(a[0] - b[2], b[0] - a[2], 0), max(a[1] - b[3], b[1] - a[3], 0))
+
+    def Collide(self, other, clearance=0):
+        FakeShape.asked += 1
+        return self.distance(other) <= 0 if clearance == 0 else self.distance(other) < clearance
+
+
+class FakeLayers:
+    def __init__(self, layers):
+        self.layers = layers
+
+    def CuStack(self):
+        return list(self.layers)
+
+
 class FakePad:
-    def __init__(self, net, pos):
-        self.net, self.pos = net, pos
+    """A pad at pos with a w x h mm box of copper on `layers` (a point on F.Cu by default);
+    round: a circle of diameter w; per_layer: {layer: (w, h)} where a layer's copper differs."""
+    def __init__(self, net, pos, w=0.0, h=0.0, layers=(0,), round=False, per_layer=None):
+        self.net, self.pos, self.size, self.layers, self.round = net, pos, (w, h), layers, round
+        self.per_layer = per_layer or {}
 
     def GetNetname(self):
         return self.net
@@ -838,14 +991,30 @@ class FakePad:
     def GetPosition(self):
         return self.pos
 
+    def GetBoundingBox(self):
+        w = max([self.size[0]] + [s[0] for s in self.per_layer.values()])
+        h = max([self.size[1]] + [s[1] for s in self.per_layer.values()])
+        return FakeBox(self.pos.x / 1e6, self.pos.y / 1e6, w, h)
+
+    def GetLayerSet(self):
+        return FakeLayers(self.layers)
+
+    def GetEffectiveShape(self, layer):
+        w, h = self.per_layer.get(layer, self.size)
+        box = FakeBox(self.pos.x / 1e6, self.pos.y / 1e6, w, h).box
+        if self.round:
+            return FakeShape(box, (self.pos.x, self.pos.y), w * 1e6 / 2)
+        return FakeShape(box)
+
 
 class FakeFootprint:
-    """Pads are net names, or (net, x mm, y mm); a bare name sits 100 mm from everything."""
+    """Pads are net names, (net, x mm, y mm), or (net, x mm, y mm, {FakePad options}); a bare
+    name sits 100 mm from everything."""
     def __init__(self, nets, index):
         self.pads = []
         for i, n in enumerate(nets):
-            net, x, y = n if isinstance(n, tuple) else (n, 1000.0 * (index + 1), 100.0 * i)
-            self.pads.append(FakePad(net, FakePos(x, y)))
+            n = n if isinstance(n, tuple) else (n, 1000.0 * (index + 1), 100.0 * i)
+            self.pads.append(FakePad(n[0], FakePos(n[1], n[2]), **(n[3] if len(n) > 3 else {})))
 
     def Pads(self):
         return self.pads
@@ -976,7 +1145,8 @@ class RuleCorpus(unittest.TestCase):
             out = os.path.join(d, "out")
             path, chosen = rule_corpus.make_variant(src, out, pcbnew=fake)
             self.assertEqual(path, os.path.join(out, "b-rules.kicad_pcb"))
-            self.assertEqual(chosen, {"power": "VCC", "hv": ["/A", "/B"], "hv_room_mm": [100.0, 100.0]})
+            self.assertEqual(chosen, {"power": "VCC", "hv": ["/A", "/B"], "hv_room_mm": [100.0, 100.0],
+                                      "hv_gap_mm": [100.0, 100.0]})
             self.assertTrue(os.path.exists(os.path.join(out, "b-rules.kicad_dru")))
             with open(os.path.join(out, "b-rules.kicad_pro")) as f:
                 self.assertEqual(len(json.load(f)["net_settings"]["netclass_patterns"]), 3)
@@ -990,7 +1160,15 @@ class RuleCorpus(unittest.TestCase):
         try:
             rule_corpus.demo_root = lambda: None
             self.assertEqual(rule_corpus.main(["x", "out", "--demos"]), 1)
-            self.assertEqual(rule_corpus.main(["x", "out", "--stand-in"]), 1)
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(rule_corpus.main(["x", "out", "--stand-in"]), 1)
+                self.assertEqual(rule_corpus.main(["x", "out", "--stand-in", "--bogus"]), 64)
+                self.assertEqual(rule_corpus.main(["x", "out", "--stand-in", "--power-widths"]), 64)
+                self.assertEqual(rule_corpus.main(["x", "out", "--stand-in", "--hv-clearances", "3,1.5"]), 64)
+            self.assertIn("were not found", err.getvalue())
+            self.assertIn("unknown option --bogus", err.getvalue())
+            self.assertIn("an option needs a value", err.getvalue())
+            self.assertIn("increasing figures", err.getvalue())
         finally:
             rule_corpus.demo_root = saved
 
@@ -1002,10 +1180,11 @@ class RuleCorpus(unittest.TestCase):
             path, chosen = rule_corpus.make_variant(src, out, pcbnew=fake)
             self.assertEqual(chosen["hv"], ["/C", "/D"])           # /A and /B sit on U's 0.5 mm pins
             self.assertEqual(chosen["hv_room_mm"], [6.0, 2.0])
+            self.assertEqual(chosen["hv_gap_mm"], [6.0, 2.0])      # the stand-ins' pads are points
             self.assertEqual(chosen["power"], "VCC")
             path, chosen = rule_corpus.make_variant(src, out, pcbnew=fake, sealed=True, suffix="-rules-sealed")
             self.assertEqual(os.path.basename(path), "b-rules-sealed.kicad_pcb")
-            self.assertEqual((chosen["hv"], chosen["hv_room_mm"]), (["/A", "/B"], [0.5, 0.5]))
+            self.assertEqual((chosen["hv"], chosen["hv_room_mm"], chosen["hv_gap_mm"]), (["/A", "/B"], [0.5, 0.5], [0.5, 0.5]))
             # pours kept: the pour's net (VCC) takes no class; a rule area's net is no pour
             _, chosen = rule_corpus.make_variant(src, out, pcbnew=fake, keep_pours=True, name="kept")
             self.assertEqual((chosen["power"], chosen["hv"]), ([], ["/C", "/D"]))
@@ -1033,6 +1212,8 @@ class RuleCorpus(unittest.TestCase):
         self.assertEqual(rule_corpus.variant_note({"power": "VCC", "hv": ["/C", "/D"]}), "POWER on VCC; HV on /C, /D")
         self.assertEqual(rule_corpus.variant_note({"power": [], "hv": []}), "POWER on no net; HV on no net")
         self.assertEqual(rule_corpus.variant_note({}), "POWER on no net; HV on no net")
+        self.assertEqual(rule_corpus.variant_note({"power": "VCC", "hv": ["/C"], "hv_room_mm": [5.0], "hv_gap_mm": [3.4]}),
+                         "POWER on VCC; HV on /C (pitch room 5 mm, copper gap 3.4 mm)")
         with tempfile.TemporaryDirectory() as d:
             write_board(d, "x-rules")
             rule_corpus.write_manifest(d, "src", {"x-rules": "POWER on A; HV on no net", "absent": "ignored"})
@@ -1087,11 +1268,13 @@ class RuleCorpus(unittest.TestCase):
             by = {b["board"]: b for b in manifest["boards"]}
             self.assertEqual(sorted(by), sorted(names))
             self.assertEqual([b["keep_pours"] for b in manifest["boards"]], [False] * 5 + [True] * 5)
-            self.assertEqual(by["synthetic-one-base"]["note"], "control: the demo board and its rules unchanged")
+            self.assertEqual(by["synthetic-one-base"]["note"], "control: the demo board and its rules unchanged (sha256 %s)"
+                             % rule_corpus.file_sha256(os.path.join(d, "one.kicad_pcb")))  # of the file as it is on disk
+            self.assertEqual(manifest["source"], rule_corpus.STAND_IN_SOURCE + "; POWER 0.8, 1.6 mm, HV 1.5, 3 mm")
             self.assertEqual(by["synthetic-two-pours-hv30"]["largest_clearance_mm"], 3.0)
             self.assertEqual(by["synthetic-two-pours-hv30"]["rule_floors"], ["--class-clearance-um", "HV=3000.0"])
             self.assertEqual(by["synthetic-one-pw16"]["widest_track_mm"], 1.6)
-            self.assertEqual(by["synthetic-one-hv15"]["note"], "HV (1.5 mm) on /C (room 6 mm)")
+            self.assertEqual(by["synthetic-one-hv15"]["note"], "HV (1.5 mm) on /C (pitch room 6 mm, copper gap 6 mm)")
             self.assertEqual(by["synthetic-one-pw08"]["note"], "POWER (0.8 mm) on VCC, +5V")
             self.assertEqual(by["synthetic-two-pours-pw08"]["note"], "POWER (0.8 mm) on no net")
             text = "\n".join(corpus.table(manifest))
@@ -1099,6 +1282,202 @@ class RuleCorpus(unittest.TestCase):
             for line in text.splitlines():
                 if line.startswith("| synthetic") or line.startswith("- "):
                     self.assertIn("synthetic", line)
+
+    def test_copper_gap_is_copper_to_copper_not_centre_to_centre(self):
+        # The defect: a large pad close to a small one was given its pitch as room.
+        def copper(*pads):
+            return rule_corpus.board_copper(FakeBoardPcbnew([list(pads)]).LoadBoard("x"))
+
+        big_and_small = copper(("/A", 0.0, 0.0, {"w": 4.0, "h": 4.0}), ("/A", 50.0, 0.0), ("/B", 3.0, 0.0, {"w": 0.5, "h": 0.5}))
+        self.assertEqual(rule_corpus.net_rooms([(c["net"], (c["box"][0] + c["box"][2]) / 2, 0.0) for c in big_and_small],
+                                               ["/A"]), {"/A": 3.0})
+        self.assertEqual(rule_corpus.net_gaps(big_and_small, ["/A", "/none"]), {"/A": 0.75, "/none": float("inf")})
+        # exact on the pads' own shapes, not their boxes: two round pads on a diagonal
+        a, b = copper(("/A", 0.0, 0.0, {"w": 1.6, "h": 1.6, "round": True}), ("/B", 2.0, 2.0, {"w": 1.6, "h": 1.6, "round": True}))
+        self.assertAlmostEqual(rule_corpus.box_gap_mm(a["box"], b["box"]), math.hypot(0.4, 0.4))
+        self.assertAlmostEqual(rule_corpus.copper_gap_mm(a, b), math.hypot(2, 2) - 1.6, delta=0.0011)
+        self.assertGreater(rule_corpus.copper_gap_mm(a, b), rule_corpus.box_gap_mm(a["box"], b["box"]))
+        # boxes that overlap around copper that does not touch: two round pads corner to corner
+        a, b = copper(("/A", 0.0, 0.0, {"w": 1.6, "h": 1.6, "round": True}), ("/B", 1.4, 1.4, {"w": 1.6, "h": 1.6, "round": True}))
+        self.assertEqual(rule_corpus.box_gap_mm(a["box"], b["box"]), 0.0)
+        self.assertAlmostEqual(rule_corpus.copper_gap_mm(a, b), math.hypot(1.4, 1.4) - 1.6, delta=0.0011)
+        # touching and overlapping copper has no gap
+        a, b = copper(("/A", 0.0, 0.0, {"w": 1.0, "h": 1.0}), ("/B", 0.9, 0.0, {"w": 1.0, "h": 1.0}))
+        self.assertEqual(rule_corpus.copper_gap_mm(a, b), 0.0)
+        a, b = copper(("/A", 0.0, 0.0, {"w": 1.0, "h": 1.0}), ("/B", 1.0, 0.0, {"w": 1.0, "h": 1.0}))
+        self.assertEqual(rule_corpus.copper_gap_mm(a, b), 0.0)
+        # copper on different layers is not a neighbour; a pad with no copper is not counted
+        top, bottom, hole = copper(("/A", 0.0, 0.0, {"w": 1.0, "h": 1.0}), ("/B", 0.2, 0.0, {"w": 1.0, "h": 1.0, "layers": (2,)}),
+                                   ("/C", 0.1, 0.0, {"layers": ()})) + [None]
+        self.assertIsNone(hole)
+        self.assertEqual(rule_corpus.copper_gap_mm(top, bottom), float("inf"))
+        self.assertEqual(rule_corpus.net_gaps([top, bottom], ["/A"]), {"/A": float("inf")})
+        # a through-hole pad is measured on every shared layer: the closest counts
+        a, b = copper(("/A", 0.0, 0.0, {"w": 1.0, "h": 1.0, "layers": (0, 2)}),
+                      ("/B", 3.0, 0.0, {"w": 1.0, "h": 1.0, "layers": (0, 2), "per_layer": {2: (3.0, 1.0)}}))
+        self.assertAlmostEqual(rule_corpus.copper_gap_mm(a, b), 1.0, delta=0.0011)
+        # beyond the limit a lower bound is enough, and KiCad's shapes are not asked
+        a, b = copper(("/A", 0.0, 0.0), ("/B", 30.0, 0.0))
+        FakeShape.asked = 0
+        self.assertEqual(rule_corpus.copper_gap_mm(a, b), 30.0)
+        self.assertEqual(rule_corpus.copper_gap_mm(a, b, limit_mm=40.0), 30.0 - 0.001 * 0)  # found to the step
+        self.assertGreater(FakeShape.asked, 0)
+        a, b = copper(("/A", 0.0, 0.0, {"w": 1.6, "h": 1.6, "round": True}), ("/B", 8.0, 8.0, {"w": 1.6, "h": 1.6, "round": True}))
+        self.assertEqual(rule_corpus.copper_gap_mm(a, b, limit_mm=9.5), 9.5)  # boxes 9.05 apart, copper 9.71: at least the limit
+        # the closest pad of any other net decides, a pad with no net included
+        board = copper(("/A", 0.0, 0.0), ("/A", 10.0, 0.0), ("/B", 0.0, 4.0), ("", 12.0, 0.0), ("/B", 99.0, 0.0))
+        self.assertEqual(rule_corpus.net_gaps(board, ["/A", "/B"]), {"/A": 2.0, "/B": 4.0})
+
+    def test_stand_in_makes_an_hv_step_only_where_there_is_copper_room_for_it(self):
+        counts = {"/A": 2, "/B": 2, "/C": 2, "VCC": 5, "GND": 2}
+        nets = rule_corpus.stand_in_hv_nets
+        self.assertEqual(nets(counts, [], {"/A": 3.4, "/B": 2.0, "/C": 0.2}, (1.5, 3.0)), (["/A"], [1.5, 3.0]))
+        self.assertEqual(nets(counts, [], {"/A": 3.4, "/B": 3.0, "/C": 9.0}, (1.5, 3.0)), (["/A", "/B"], [1.5, 3.0]))
+        self.assertEqual(nets(counts, [], {"/A": 2.9, "/B": 2.0, "/C": 0.2}, (1.5, 3.0)), (["/A", "/B"], [1.5]))
+        self.assertEqual(nets(counts, [], {"/A": 1.14, "/B": 1.0, "/C": 0.2}, (1.5, 3.0)), ([], []))
+        self.assertEqual(nets(counts, [], {"/A": 9.0}, (1.5, 3.0), exclude=["/A"]), ([], []))
+        self.assertEqual(nets({"GND": 2}, [], {}, (1.5, 3.0)), ([], []))
+        self.assertEqual(nets(counts, ["/A"], {"/A": 9.0, "/B": 1.6}, (1.5, 3.0)), (["/B"], [1.5]))  # /A is POWER
+        # a dense board: /A and /B sit 1 mm copper to copper from their neighbours
+        dense = [[("/A", 0.0, 0.0, {"w": 1.5, "h": 1.5}), ("/B", 2.5, 0.0, {"w": 1.5, "h": 1.5}), ("VCC", 5.0, 0.0, {"w": 1.5, "h": 1.5})],
+                 [("/A", 0.0, 2.5, {"w": 1.5, "h": 1.5}), ("/B", 2.5, 2.5, {"w": 1.5, "h": 1.5}), ("VCC", 5.0, 2.5, {"w": 1.5, "h": 1.5})],
+                 ["VCC"]]
+        with tempfile.TemporaryDirectory() as d:
+            src, out = write_board(d, "dense"), os.path.join(d, "standin")
+            for stale in ("synthetic-dense-hv15", "synthetic-dense-hv30"):  # left by an earlier, laxer run
+                write_board(out, stale, PRO, DRU)
+            made = rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew(dense))
+            self.assertEqual([os.path.basename(p) for p, _ in made],
+                             ["synthetic-dense-base.kicad_pcb", "synthetic-dense-pw08.kicad_pcb", "synthetic-dense-pw16.kicad_pcb"])
+            self.assertEqual(sorted(os.listdir(out)), sorted(
+                ["corpus.json"] + ["synthetic-dense-%s.%s" % (k, e) for k in ("pw08", "pw16") for e in ("kicad_pcb", "kicad_pro", "kicad_dru")]
+                + ["synthetic-dense-base.kicad_pcb"]))
+            by = {b["board"]: b for b in corpus.load(out)["boards"]}
+            self.assertEqual(sorted(by), ["synthetic-dense-base", "synthetic-dense-pw08", "synthetic-dense-pw16"])
+            self.assertTrue(by["synthetic-dense-base"]["note"].endswith(
+                "; no HV variant at 1.5, 3 mm: the most copper gap a two-pad net has is 1 mm"))
+            # the figures are options (decision 15): a clearance the board has room for is made
+            made = rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew(dense), widths=(0.5,), clearances=(0.6, 1.0, 2.0))
+            self.assertEqual([os.path.basename(p)[len("synthetic-dense-"):-len(".kicad_pcb")] for p, _ in made],
+                             ["base", "pw05", "hv06", "hv10"])
+            m = corpus.load(out)
+            self.assertTrue(m["source"].endswith("; POWER 0.5 mm, HV 0.6, 1, 2 mm"))
+            by = {b["board"]: b for b in m["boards"]}
+            self.assertEqual(by["synthetic-dense-hv10"]["note"],
+                             "HV (1 mm) on /A (pitch room 2.5 mm, copper gap 1 mm), /B (pitch room 2.5 mm, copper gap 1 mm)")
+            self.assertIn("; no HV variant at 2 mm: the most copper gap a two-pad net has is 1 mm", by["synthetic-dense-base"]["note"])
+            # Review of #35: a run with other figures leaves none of the last run's variants behind
+            # (the manifest lists every board in the folder), and touches nothing it did not name
+            write_board(out, "synthetic-other-pw08")       # another board's variant
+            write_board(out, "synthetic-dense-notes")      # not a name the generator gives
+            write_board(out, "mine")
+            made = rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew(dense), widths=(0.5,), clearances=(0.6,))
+            self.assertEqual(sorted(f[:-len(".kicad_pcb")] for f in os.listdir(out) if f.endswith(".kicad_pcb")),
+                             ["mine", "synthetic-dense-base", "synthetic-dense-hv06", "synthetic-dense-notes",
+                              "synthetic-dense-pw05", "synthetic-other-pw08"])
+            self.assertFalse([f for f in os.listdir(out) if "hv10" in f or "pw16" in f])   # projects and rules too
+            for extra in ("synthetic-other-pw08", "synthetic-dense-notes", "mine"):
+                os.remove(os.path.join(out, extra + ".kicad_pcb"))
+            # two figures that would name two boards alike are refused before anything is written
+            before = sorted(os.listdir(out))
+            with self.assertRaisesRegex(ValueError, "two figures of 0.21, 0.24 give boards the same name"):
+                rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew(dense), clearances=(0.21, 0.24))
+            with self.assertRaisesRegex(ValueError, "two figures of 1, 1.04"):
+                rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew(dense), widths=(1.0, 1.04))
+            self.assertEqual(sorted(os.listdir(out)), before)
+            # a board with no two-pad net at all
+            rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew([["VCC", "VCC", "VCC"]]))
+            self.assertTrue(corpus.load(out)["boards"][0]["note"].endswith("the board has no two-pad net to give the class to"))
+
+    def test_a_clearance_past_the_usual_limit_is_still_measured_exactly(self):
+        # Review of #35: past 10 mm a gap was only the boxes' lower bound, so a step with room was left out.
+        far = [[("/A", 0.0, 0.0, {"w": 1.6, "h": 1.6, "round": True}), ("/B", 10.0, 10.0, {"w": 1.6, "h": 1.6, "round": True}),
+                ("VCC", 80.0, 0.0)], [("/A", 0.0, 0.0, {"w": 1.6, "h": 1.6, "round": True}), ("VCC", 80.0, 40.0), ("VCC", 90.0, 0.0)],
+               [("/B", 10.0, 10.0, {"w": 1.6, "h": 1.6, "round": True})]]
+        copper = rule_corpus.board_copper(FakeBoardPcbnew(far).LoadBoard("x"))
+        self.assertAlmostEqual(rule_corpus.net_gaps(copper, ["/A"])["/A"], 11.879, places=3)        # the boxes, at the default limit
+        self.assertAlmostEqual(rule_corpus.net_gaps(copper, ["/A"], 12.0)["/A"], 12.0, places=3)    # at least the limit
+        self.assertAlmostEqual(rule_corpus.net_gaps(copper, ["/A"], 13.0)["/A"], 12.542, places=2)  # the copper
+        with tempfile.TemporaryDirectory() as d:
+            src, out = write_board(d, "far"), os.path.join(d, "standin")
+            made = rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew(far), widths=(0.8,), clearances=(12.0, 12.5, 13.0))
+            self.assertEqual([os.path.basename(p)[len("synthetic-far-"):-len(".kicad_pcb")] for p, _ in made],
+                             ["base", "pw08", "hv120", "hv125"])
+            by = {b["board"]: b for b in corpus.load(out)["boards"]}
+            self.assertIn("copper gap 12.54", by["synthetic-far-hv125"]["note"])
+            self.assertIn("no HV variant at 13 mm: the most copper gap a two-pad net has is 12.54", by["synthetic-far-base"]["note"])
+
+    def test_mm_lists(self):
+        self.assertEqual(rule_corpus.parse_mm_list("0.8,1.6"), (0.8, 1.6))
+        self.assertEqual(rule_corpus.parse_mm_list("3"), (3.0,))
+        for bad in ("", "a", "1.6,0.8", "1,1", "0,1", "-1", "nan", "inf", "1,,2"):
+            with self.assertRaises(ValueError, msg=bad):
+                rule_corpus.parse_mm_list(bad)
+
+    def test_stand_in_sources_are_pinned(self):
+        with tempfile.TemporaryDirectory() as d:
+            def put(rel, text):
+                os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+                with open(os.path.join(d, rel), "w") as f:
+                    f.write(text)
+                return hashlib.sha256(text.encode()).hexdigest()
+            pins = {"a/a.kicad_pcb": put("a/a.kicad_pcb", "A"), "a/a.kicad_pro": put("a/a.kicad_pro", "{}"),
+                    "b/b.kicad_pcb": put("b/b.kicad_pcb", "B")}
+            self.assertEqual(rule_corpus.file_sha256(os.path.join(d, "a/a.kicad_pcb")), pins["a/a.kicad_pcb"])
+            self.assertEqual(rule_corpus.pin_differences(d, pins), [])
+            put("a/a.kicad_pcb", "A2")               # changed
+            os.remove(os.path.join(d, "a/a.kicad_pro"))  # gone
+            put("b/b.kicad_dru", "(version 1)")      # a rule file the pinned board did not have
+            put("b/b.kicad_pro", "{}")
+            put("c/c.kicad_pcb", "not a source")     # other demos are not the stand-in's business
+            self.assertEqual(rule_corpus.pin_differences(d, pins),
+                             ["a/a.kicad_pcb has changed", "a/a.kicad_pro is missing", "b/b.kicad_pro is new", "b/b.kicad_dru is new"])
+        # the real pins: every stand-in board's .kicad_pcb and .kicad_pro, by sha256
+        files = rule_corpus.STAND_IN_PINS["files"]
+        self.assertEqual(sorted(files), sorted(b + e for b in {b for b, _ in rule_corpus.STAND_IN_BOARDS} for e in (".kicad_pcb", ".kicad_pro")))
+        self.assertTrue(all(len(h) == 64 and set(h) <= set("0123456789abcdef") for h in files.values()))
+        self.assertEqual(rule_corpus.stand_in_source((0.8, 1.6), (1.5, 3.0)), rule_corpus.STAND_IN_SOURCE + "; POWER 0.8, 1.6 mm, HV 1.5, 3 mm")
+        self.assertEqual(rule_corpus.stand_in_source((1.0,), (2.0,), ["x has changed", "y is new"]),
+                         rule_corpus.STAND_IN_SOURCE + "; POWER 1 mm, HV 2 mm; UNPINNED: 2 source file(s) differ from "
+                         "kicad-demos 10.0.8, which the records before it were made from (x has changed; y is new)")
+
+    def test_stand_in_command_refuses_sources_that_are_not_the_pinned_ones(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, out = os.path.join(d, "demos"), os.path.join(d, "out")
+            for board, _ in rule_corpus.STAND_IN_BOARDS:
+                write_board(os.path.join(root, os.path.dirname(board)), os.path.basename(board), PRO)
+            saved = rule_corpus.demo_root, rule_corpus.stand_in, rule_corpus.STAND_IN_PINS
+            calls = []
+            try:
+                rule_corpus.demo_root = lambda: root
+                rule_corpus.stand_in = lambda o, boards, **kw: (calls.append((len(boards), kw)), [("p", {"hv": []})])[1]
+                with contextlib.redirect_stdout(io.StringIO()) as shown, contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(rule_corpus.main(["x", out, "--stand-in"]), 1)   # these are not KiCad's demos
+                    self.assertEqual(calls, [])
+                    self.assertIn("pic_programmer/pic_programmer.kicad_pcb has changed", err.getvalue())
+                    self.assertIn("--unpinned", err.getvalue())
+                    self.assertEqual(rule_corpus.main(["x", out, "--stand-in", "--unpinned", "--hv-clearances", "2",
+                                                       "--power-widths", "1,2"]), 0)
+                    self.assertEqual(shown.getvalue(), "p\n")
+                    rule_corpus.stand_in = saved[1]   # the real one refuses figures that name two boards alike
+                    self.assertEqual(rule_corpus.main(["x", out, "--stand-in", "--unpinned", "--hv-clearances", "0.21,0.24"]), 64)
+                    self.assertIn("give boards the same name", err.getvalue())
+                    self.assertFalse(os.path.exists(out))
+                    rule_corpus.stand_in = lambda o, boards, **kw: (calls.append((len(boards), kw)), [("p", {"hv": []})])[1]
+                    (n, kw), = calls
+                    self.assertEqual((n, kw["widths"], kw["clearances"]), (5, (1.0, 2.0), (2.0,)))
+                    self.assertIn("; UNPINNED: 8 source file(s) differ from kicad-demos 10.0.8", kw["source"])
+                    # sources that are the pinned ones need no flag, and the source line says nothing more
+                    rule_corpus.STAND_IN_PINS = dict(saved[2], files={
+                        os.path.relpath(os.path.join(dp, f), root).replace(os.sep, "/"): rule_corpus.file_sha256(os.path.join(dp, f))
+                        for dp, _, fs in os.walk(root) for f in fs})
+                    self.assertEqual(rule_corpus.main(["x", out, "--stand-in"]), 0)
+                    self.assertEqual(calls[-1][1], {"widths": rule_corpus.STAND_IN_WIDTHS_MM,
+                                                    "clearances": rule_corpus.STAND_IN_CLEARANCES_MM,
+                                                    "source": rule_corpus.stand_in_source(rule_corpus.STAND_IN_WIDTHS_MM,
+                                                                                          rule_corpus.STAND_IN_CLEARANCES_MM)})
+            finally:
+                rule_corpus.demo_root, rule_corpus.stand_in, rule_corpus.STAND_IN_PINS = saved
 
 
 PCB_TEXT = """(kicad_pcb (version 20250907) (generator "pcbnew")
@@ -1865,6 +2244,12 @@ class History(unittest.TestCase):
         c = bh.condense(bench_row("b", 5, 5, 1.0, new=["x|%d" % i for i in range(5)], drc={"violation_types": {"x": 5}}))
         self.assertNotIn("drc_truncated", c)
         self.assertFalse(bh.capped(dict(c, drc_truncated=[], violation_types={"x": 300})))
+
+    def test_condense_keeps_the_original_routing(self):
+        row = dict(bench_row("b", 5, 5, 1.0), original={"tracks": 9, "vias": 2, "track_mm": 30.5, "unconnected": 1, "x": 0})
+        self.assertEqual(bh.condense(row)["original"], {"vias": 2, "tracks": 9, "track_mm": 30.5, "unconnected": 1})
+        self.assertNotIn("original", bh.condense(dict(bench_row("b", 5, 5, 1.0), original=None)))
+        self.assertNotIn("original", bh.condense(bench_row("b", 5, 5, 1.0)))
 
     def test_condense_old_router_report(self):
         c = bh.condense({"board": "b", "route_seconds": 9.0, "new_violations": [],

@@ -74,6 +74,18 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
   its time: the result is what the router had by then, not a failure to route. `(cap)` and
   `timeout` are runs the harness stopped at `--route-timeout`.
 - Two boards may not share a file name: results are filed by board name.
+- **Why a pad was left.** `--explain-unrouted` (before the `--`) passes hyperroute's option of
+  that name and adds a table to the output and to `--md`: per board, each pad left unrouted,
+  the nets in the way with their cells, the pad's place and the stage that lost it. The router
+  searches each such connection once more after routing, so the run takes longer; the result is
+  the same (checked on one board: synthetic-StickHub-pours-base, 97 of 128 and 1,063,360
+  expansions with and without). The full answers are in the `--json` rows under `router`.
+- **Against the board's own routing.** For a board that comes routed, each row carries
+  `original`: the tracks, vias and track length the file came with, and the connections KiCad
+  counts open on it (pours as the file has them filled). The output gets a table of ours beside
+  it. A ratio is given only where both leave the same number of connections open: copper is
+  only comparable between routings that connect the same things. The record keeps `original`
+  per board; the history page does not show it.
 
 ### The synthetic high-voltage stand-in
 
@@ -84,19 +96,82 @@ high-voltage, high-current boards are in a corpus. They are not evidence about a
 and nothing below says how one routes.
 
 For each of pic_programmer, complex_hierarchy, interf_u and StickHub (StickHub twice: stripped
-of its pours like the others, and with its GND, +5V and +1V8 pours kept), five boards: a control
-that is the demo unchanged (`-base`), a wide POWER class at 0.8 and 1.6 mm (`-pw08`, `-pw16`)
-and an HV class with a custom clearance of 1.5 and 3.0 mm to every other class (`-hv15`,
-`-hv30`). One factor per board. The figures are decision 15's working assumption: the corpus's
-own 0.8 mm and 1.5 mm, then one wider and one higher. Both clearance steps of a board use the
-same nets, chosen for room; on the dense boards the room is less than the clearance (interf_u
-2.54 mm, StickHub 1.7 mm), and the manifest in each record says so.
+of its pours like the others, and with its GND, +5V and +1V8 pours kept): a control that is the
+demo unchanged (`-base`), a wide POWER class at 0.8 and 1.6 mm (`-pw08`, `-pw16`) and, where the
+board has room for it, an HV class with a custom clearance of 1.5 and 3.0 mm to every other
+class (`-hv15`, `-hv30`). One factor per board. The figures are decision 15's working
+assumption, still Lee's to replace: the corpus's own 0.8 mm and 1.5 mm, then one wider and one
+higher. `--power-widths MM,MM` and `--hv-clearances MM,MM` make the set with other figures; the
+manifest's source line names the figures used, and a set with other figures is recorded as a
+series of its own.
+
+**An HV step is made only where there is copper room for it** (since 2026-11-20). A net's
+*copper gap* is the smallest distance between the copper of one of its pads and the copper of
+any other net's pad on a layer they share, measured on KiCad's own pad shapes to 1 µm (exactly up to 10 mm, or the largest clearance
+asked for if that is more; past that a gap is given as a lower bound). A step
+is made on a board only if a two-pad net has at least that gap, and both steps of a board use
+the same nets. With the demos as they are that gives 19 boards, not 25: one HV net each on
+pic_programmer (3.4 mm of gap) and complex_hierarchy (4.713 mm), and no HV board on interf_u
+or StickHub, whose largest gaps are 1.14 mm and 0.225 mm; each control's note in the manifest
+says so. What the gap does not measure: tracks, vias and pours (the boards are routed stripped
+of them), holes with no copper, and the room a track needs to leave the pad. It is a check on
+where the class is put, not a clearance check of a layout.
+
+**The boards are not committed; their sources are pinned.** They are made from the demos KiCad
+installs. `tools/rule_corpus.py` holds the sha256 of each source `.kicad_pcb` and `.kicad_pro`
+as they were when the records were made (kicad-demos 10.0.8), and `--stand-in` refuses to run
+on sources that differ, naming the files. `--unpinned` runs anyway and writes that into the
+manifest's source line, which every row and record of the run carries. Each control's note
+gives its source board's sha256.
 
 ```bash
-/usr/bin/python3 tools/rule_corpus.py /tmp/standin --stand-in    # the 25 boards and their manifest
-python3 tools/bench.py --router build/hyperroute --boards /tmp/standin --route-timeout 420 --json standin.json -- --time-limit-s 180
-python3 tools/bench_history.py record standin.json --series synthetic-hv --label ... --commit ...
+/usr/bin/python3 tools/rule_corpus.py /tmp/standin --stand-in    # the 19 boards and their manifest
+python3 tools/bench.py --router build/hyperroute --boards /tmp/standin --out /tmp/standin-out --route-timeout 420 --json standin.json -- --time-limit-s 180
+python3 tools/bench_history.py record standin.json --series synthetic-hv-gap --label ... --commit ...
 ```
+
+Record of 2026-11-20, series `synthetic-hv-gap`, router of `a8184d0`, 2-core VM, under a machine
+lock that excluded other builds and routing (one session was editing text on the same machine),
+10.7 minutes for the 19 boards. All synthetic; the full tables are that series in
+[BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
+
+| synthetic board | control | POWER 0.8 mm | POWER 1.6 mm | HV 1.5 mm | HV 3.0 mm |
+|---|---|---|---|---|---|
+| synthetic-pic_programmer | 125/125, 5.4 s | 125/125, 4.2 s | 125/125, 7.5 s | 125/125, 6.3 s | 125/125, 7.7 s |
+| synthetic-complex_hierarchy | 112/112, 1.5 s | 112/112, 2.3 s | 112/112, 4.8 s | 112/112, 2.4 s | 112/112, 5.3 s |
+| synthetic-interf_u | 194/200, 27.8 s | 179/200, 84.1 s | 171/200, 172.4 s | not made | not made |
+| synthetic-StickHub | 224/226, 9.1 s | 203/226, 71.0 s | 200/226, 180.4 s (limit) | not made | not made |
+| synthetic-StickHub-pours (pours kept) | 97/128, 1.5 s | 85/128, 6.7 s | 83/128, 1.2 s | not made | not made |
+
+Every one of the 19 has 0 new KiCad DRC violations and no net routed under its class width.
+(limit): the router reached `--time-limit-s 180` and wrote what it had; no run reached the 420 s
+cap. The controls and POWER boards are byte for byte those of the first set below (compared
+file by file against the old generator's output; only the four HV projects differ), and route
+the same connections as they did there. A run of the same 19 an hour earlier gave the same routed
+counts on all, and the same expansions on 17; the other two ran to or near the limit
+(synthetic-interf_u-pw16 reached it then, at 180.2 s, and finished in 172.4 s here).
+
+What this set can and cannot say about a clearance in millimetres: with room for it, on one net,
+a 3.0 mm clearance leaves both boards complete, with about the control's expansions
+(pic_programmer: control 5,975,912, 3.0 mm 5,998,683; complex_hierarchy: 1,234,017 and
+1,227,794) and more time (5.4 s and 7.7 s; 1.5 s and 5.3 s). It no longer has a dense board under an HV rule at
+all, so it says nothing about that case; the first set's StickHub and interf_u HV boards did,
+on nets no high-voltage layout would use.
+
+Against the demos' own routing (the table `bench.py` now prints; ratios only where both leave
+the same connections open): synthetic-pic_programmer-base uses 9 vias against the demo's 6 and
+1698.6 mm of track against 1745.7 mm (0.97x); synthetic-complex_hierarchy-base 3 vias against
+none and 1142.8 mm against 1264.7 mm (0.90x). The interf_u and StickHub results leave
+connections open that the demos' routing does not, so their copper is not compared.
+
+#### The first set (series `synthetic-hv`, 2026-11-19): chosen by pitch
+
+The first set chose the HV nets by *room*, a centre-to-centre pitch, and asked for 3 mm of it.
+That gave 25 boards, with the 3.0 mm step on nets with less copper gap than the clearance (on
+interf_u and StickHub no two-pad net had 3 mm even of pitch, so the step sat on nets with
+2.54 mm and 1.7 mm of it). Its HV boards are therefore other boards than today's of the same
+names, and are kept as a record, not as a baseline. They can be made again only with the tool
+as it was at `e6d8969`.
 
 First record, 2026-11-19, router of `f8c6c7b`, 2-core VM, under a machine lock that excluded other builds and routing (other sessions were editing on the same machine), 13.4 minutes
 for the 25 boards. All synthetic; the full tables are the `synthetic-hv` series of
@@ -409,7 +484,12 @@ choosing the most constrained pins first and allowing dog-legs, 530 with 7 left.
 
 `tools/rule_corpus.py` makes copies of demo boards whose projects add what the DSN can't carry:
 a POWER class (0.8 mm) with a custom `track_width` minimum at that width, and an HV class (up to
-two two-pad nets) with a custom 1.5 mm clearance to every other class. The boards are synthetic. KiCad's DRC then fails any
+two two-pad nets) with a custom 1.5 mm clearance to every other class. The boards are synthetic.
+The HV nets are chosen by *room*, which is a pitch (the centre-to-centre distance from the net's
+pads to any other net's pad, at least 1 mm): it keeps the class off a fine-pitch row and is not a
+clearance check. Each variant's manifest note also gives the net's *copper gap*, the distance
+between its pads' copper and any other net's pad copper on a shared layer, measured on KiCad's
+pad shapes; that is the figure a clearance is held against. KiCad's DRC then fails any
 copper that breaks either rule, and `kicad_roundtrip.py` also fails a net routed without a track
 at its class width (KiCad's DRC doesn't check class widths). pic_programmer and
 complex_hierarchy variants run in the regression gate.
