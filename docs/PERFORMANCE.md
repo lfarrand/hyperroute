@@ -391,3 +391,16 @@ video five times: on the VM one such run takes 11 minutes.
 
 The parallel shares above put video's negotiation at no more than 1.3x at any thread count until
 batching changes; the sweep measured 1.16x to 1.31x for that phase.
+
+## `hypot` in the exact checks (2026-11-20)
+
+A sampled profile of StickHub-rules-sealed (synthetic) put 46% of its processor time in the C
+library's `hypot`, which the exact clearance checks reached through `norm()`. Two changes were
+tried against `main` at `13a9977`, and
+[bench/profiles/2026-11-20_hypot-ab](../bench/profiles/2026-11-20_hypot-ab/README.md) has every
+run: comparing squared lengths with the limit and taking the length only at the limit (A), and
+`sqrt` in place of `hypot` in `norm()` (B). Both wrote the base build's session byte for byte on
+ten boards, with the same expansions. On StickHub-rules-sealed, three interleaved runs each on
+the 2-core VM: base 249 to 294 s, A 174 to 176 s (1.52x by the medians), B 180 to 188 s (1.44x).
+interf_u-rules (synthetic) gained 3 to 17% with either; interf_u and coldfire moved by less than
+this VM can show. Nothing was measured on Windows, macOS or Lee's PC.

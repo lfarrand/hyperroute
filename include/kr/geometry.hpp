@@ -74,6 +74,14 @@ double dist_point_polyline_closed(Vec2 p, const std::vector<Vec2>& poly);
 double dist_point_shape(Vec2 p, const Shape& s);
 double dist_segment_shape(Vec2 a, Vec2 b, const Shape& s);
 double dist_shape_shape(const Shape& s, const Shape& t);
+
+// Exactly `dist_segment_shape(a, b, s) < limit` and `dist_segment_shape(a, b, s) >= limit`, for
+// the clearance checks, which need only the comparison. A length is compared by its square
+// first; the length itself (std::hypot, as in dist_segment_shape) is taken only when the square
+// is within a narrow band of the limit, so the answer is the same and most checks take no
+// square root at all. They also stop at the first part of the shape that is close enough.
+bool segment_shape_closer(Vec2 a, Vec2 b, const Shape& s, double limit);
+bool segment_shape_clear(Vec2 a, Vec2 b, const Shape& s, double limit);
 bool point_in_shape(Vec2 p, const Shape& s);
 
 }  // namespace kr

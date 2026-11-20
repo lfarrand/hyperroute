@@ -5,6 +5,10 @@
 
 #include "kr/geometry.hpp"
 
+#include <cmath>
+#include <limits>
+#include <random>
+
 using namespace kr;
 using Catch::Approx;
 
@@ -110,4 +114,108 @@ TEST_CASE("shape distances for every shape kind", "[geometry]") {
     CHECK(c.bbox().x0 == -1);
     CHECK(k.bbox().x1 == 5);
     CHECK(Shape::rect(2, 2, 0, 0).bbox().x0 == 0);  // normalised corners
+}
+
+namespace {
+
+// Both comparisons against the distance they stand for.
+void check_comparisons(Vec2 a, Vec2 b, const Shape& s, double limit) {
+    const double d = dist_segment_shape(a, b, s);
+    CAPTURE(a.x, a.y, b.x, b.y, static_cast<int>(s.kind), s.r, d, limit);
+    CHECK(segment_shape_closer(a, b, s, limit) == (d < limit));
+    CHECK(segment_shape_clear(a, b, s, limit) == (d >= limit));
+}
+
+// A limit on each side of the distance, at it, and one step of the last place either way: the
+// places where a comparison by squares could disagree with the comparison of lengths.
+void check_around(Vec2 a, Vec2 b, const Shape& s) {
+    const double d = dist_segment_shape(a, b, s);
+    const double inf = std::numeric_limits<double>::infinity();
+    for (double limit : {d, std::nextafter(d, inf), std::nextafter(d, -inf), d * (1 + 1e-12), d * (1 - 1e-12),
+                         d * (1 + 3e-9), d * (1 - 3e-9), d * 0.5, d * 2 + 1.0, d + 1e-6, d - 1e-6})
+        check_comparisons(a, b, s, limit);
+}
+
+}  // namespace
+
+TEST_CASE("segment_shape_closer and _clear equal the distance comparison on random shapes", "[geometry]") {
+    std::mt19937 rng(20261120);
+    // Coordinates in micrometres, as on a board; grid-like values make exact ties likely.
+    std::uniform_real_distribution<double> coord(-50000.0, 50000.0);
+    std::uniform_int_distribution<int> grid(-200, 200);
+    std::uniform_real_distribution<double> radius(0.0, 800.0);
+    std::uniform_int_distribution<int> pick(0, 3), sides(1, 8);
+    auto point = [&](bool snapped) { return snapped ? Vec2{grid(rng) * 71.4286, grid(rng) * 71.4286} : Vec2{coord(rng), coord(rng)}; };
+    for (int i = 0; i < 20000; ++i) {
+        const bool snapped = (i % 2) == 0;
+        Vec2 a = point(snapped);
+        Vec2 b = pick(rng) == 0 ? a : Vec2{a.x + grid(rng) * 71.4286, a.y + grid(rng) * 71.4286};
+        Shape s;
+        switch (pick(rng)) {
+            case 0: s = Shape::circle(point(snapped), radius(rng)); break;
+            case 1: s = Shape::capsule(point(snapped), point(snapped), radius(rng)); break;
+            case 2: {
+                Vec2 c = point(snapped);
+                s = Shape::rect(c.x, c.y, c.x + radius(rng) + 1, c.y + radius(rng) + 1);
+                break;
+            }
+            default: {
+                std::vector<Vec2> pts;
+                Vec2 c = point(snapped);
+                for (int k = sides(rng); k > 0; --k) pts.push_back({c.x + grid(rng) * 20.0, c.y + grid(rng) * 20.0});
+                s = Shape::polygon(pts);
+            }
+        }
+        check_around(a, b, s);
+        check_comparisons(a, b, s, 150.0 + radius(rng));
+    }
+}
+
+TEST_CASE("segment_shape_closer and _clear at exact ties and touching copper", "[geometry]") {
+    // A 3-4-5 triangle: the distance is exactly 500, and its square exactly 250000.
+    Shape dot0 = Shape::circle({300, 400}, 0);
+    check_around({0, 0}, {0, 0}, dot0);
+    CHECK_FALSE(segment_shape_closer({0, 0}, {0, 0}, dot0, 500.0));
+    CHECK(segment_shape_clear({0, 0}, {0, 0}, dot0, 500.0));
+    CHECK(segment_shape_closer({0, 0}, {0, 0}, dot0, std::nextafter(500.0, 501.0)));
+    // The same with a radius: 500 - 100 = 400.
+    Shape disc = Shape::circle({300, 400}, 100);
+    CHECK_FALSE(segment_shape_closer({0, 0}, {0, 0}, disc, 400.0));
+    CHECK(segment_shape_closer({0, 0}, {0, 0}, disc, std::nextafter(400.0, 401.0)));
+    // Crossing, inside and touching: distance 0, closer than any positive limit.
+    Shape box = Shape::rect(0, 0, 100, 100);
+    check_around({-50, 50}, {150, 50}, box);
+    check_around({40, 40}, {60, 60}, box);
+    check_around({100, 0}, {200, 0}, box);
+    CHECK(segment_shape_closer({40, 40}, {60, 60}, box, 1e-6));
+    Shape cap = Shape::capsule({0, 0}, {100, 0}, 25);
+    check_around({50, -50}, {50, 50}, cap);
+    check_around({0, 30}, {100, 30}, cap);
+}
+
+TEST_CASE("segment_shape_closer and _clear fall back where the square cannot decide", "[geometry]") {
+    Shape disc = Shape::circle({300, 400}, 100);
+    Shape box = Shape::rect(0, 0, 100, 100);
+    // Limits that are zero, negative, tiny, huge or not a number.
+    for (double limit : {0.0, -1.0, 1e-200, 1e200, std::numeric_limits<double>::infinity(), std::nan("")}) {
+        check_comparisons({0, 0}, {10, 0}, disc, limit);
+        check_comparisons({-50, 50}, {150, 50}, box, limit);
+        check_comparisons({500, 500}, {600, 500}, box, limit);
+    }
+    // A negative radius, which no reader produces, still gives the distance's own answer.
+    Shape odd = Shape::circle({300, 400}, -10);
+    check_around({0, 0}, {10, 0}, odd);
+    Shape odd_cap = Shape::capsule({0, 0}, {100, 0}, -10);
+    check_around({50, -50}, {50, 50}, odd_cap);
+    // Polygons with no area, and with no points at all.
+    check_around({0, 50}, {100, 50}, Shape::polygon({{0, 0}, {100, 0}}));
+    check_around({0, 50}, {100, 50}, Shape::polygon({{7, 9}}));
+    check_comparisons({0, 0}, {1, 1}, Shape::polygon({}), 10.0);
+    CHECK_FALSE(segment_shape_closer({0, 0}, {1, 1}, Shape::polygon({}), 10.0));
+    CHECK(segment_shape_clear({0, 0}, {1, 1}, Shape::polygon({}), 10.0));
+    // Coordinates whose squares overflow: std::hypot does not, so the length decides.
+    Shape far = Shape::circle({1e200, 0}, 0);
+    check_comparisons({0, 0}, {0, 0}, far, 5e99);
+    check_comparisons({0, 0}, {0, 0}, far, 100.0);
+    CHECK(segment_shape_clear({0, 0}, {0, 0}, far, 100.0));
 }

@@ -52,7 +52,7 @@ int32_t GridRouter::edge_blocker(Ctx& cx, int n, int d) {
         double need = it.kind == StaticItem::Kind::Edge      ? opt_.edge_clearance_um + w_def_ / 2
                       : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout) ? c_def_ + sx_ + w_def_ / 2
                                                              : std::max(it.clearance, c_def_ + sx_) + w_def_ / 2;
-        if (dist_segment_shape(a, b, it.shape) >= need - 1e-6) return;
+        if (segment_shape_clear(a, b, it.shape, need - 1e-6)) return;
         int owner = ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper) && it.net >= 0)
                         ? it.net
                         : -1;
@@ -85,7 +85,7 @@ bool GridRouter::exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b, double wi
         double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w / 2
                       : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout) ? p.c + sx_ + w / 2
                                                              : std::max(p.c + sx_, it.clearance) + w / 2;
-        if (dist_segment_shape(a, b, it.shape) < need - 1e-6) ok = false;
+        if (segment_shape_closer(a, b, it.shape, need - 1e-6)) ok = false;
     });
     if (!ok) return false;
     if (!b_.boundaries.empty() && (!b_.inside_outline(a) || !b_.inside_outline(b))) return false;
