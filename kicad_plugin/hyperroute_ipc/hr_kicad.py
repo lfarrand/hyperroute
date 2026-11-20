@@ -36,6 +36,21 @@ def _xy(v):
     return (v.x, v.y)
 
 
+def _exported(pad, board_types_pb2):
+    """Whether KiCad's DSN export writes this pad as a pin (specctra_export.cpp, makeIMAGE):
+    not when it has no copper layer, nor when it is a round keepout, a circle on every copper
+    layer whose hole is at least its size (a plain mounting hole)."""
+    from kipy.util import board_layer
+    stack = pad.pad_stack
+    if not any(board_layer.is_copper_layer(layer) for layer in stack.layers):
+        return False
+    shapes = list(stack.copper_layers)
+    if shapes and all(c.shape == board_types_pb2.PSS_CIRCLE and stack.drill.diameter.x_nm >= c.size.x_nm
+                      for c in shapes):
+        return False
+    return True
+
+
 class LiveBoard:
     def __init__(self, kicad):
         self.kicad = kicad
@@ -94,13 +109,52 @@ class LiveBoard:
 
     @staticmethod
     def _footprint(fp, board_types_pb2):
-        pads = []
+        """A footprint's reference, id and pads. Each pad's "name" is what KiCad's DSN export,
+        and so the router's report, calls it: the number, or for a repeated number "N@1",
+        "N@2"... in pad order (the first keeps the plain number; an empty number always gets
+        the suffix). Pads the export leaves out (_exported) take no name and shift no count."""
+        pads, seen = [], {}
         for inner in fp.definition.items:
             if _type_name(inner) == "Pad":
                 pad = board_types_pb2.Pad()
                 inner.Unpack(pad)
-                pads.append({"number": pad.number, "id": pad.id.value, "net": pad.net.name})
+                name = None
+                if _exported(pad, board_types_pb2):
+                    if pad.number and pad.number not in seen:
+                        seen[pad.number] = 0
+                        name = pad.number
+                    else:
+                        seen[pad.number] = seen.get(pad.number, 0) + 1
+                        name = "%s@%d" % (pad.number, seen[pad.number])
+                pads.append({"number": pad.number, "name": name, "id": pad.id.value, "net": pad.net.name})
         return {"ref": fp.reference_field.text.text.text, "id": fp.id.value, "pads": pads}
+
+    def fingerprint(self):
+        """A digest of everything on the board the route depends on: footprints with their pads,
+        tracks, arcs, vias, zone outlines and settings, and graphic shapes (the board edge
+        among them). Taken before the copy is saved and again before the result is applied, so
+        a result routed on a board the user has since edited is not applied to it (the plugin
+        runs in its own process: its dialog does not stop editing in KiCad). A zone's fill is
+        left out, so refilling pours while routing runs does not count as a change."""
+        import hashlib
+        from kipy.proto.board import board_types_pb2
+        from kipy.proto.common.commands import editor_commands_pb2
+        from kipy.proto.common.types import KiCadObjectType
+        command = editor_commands_pb2.GetItems()
+        for kind in (KiCadObjectType.KOT_PCB_FOOTPRINT, KiCadObjectType.KOT_PCB_TRACE, KiCadObjectType.KOT_PCB_ARC,
+                     KiCadObjectType.KOT_PCB_VIA, KiCadObjectType.KOT_PCB_ZONE, KiCadObjectType.KOT_PCB_SHAPE):
+            command.types.append(kind)
+        parts = []
+        for item in self._raw(command, editor_commands_pb2.GetItemsResponse):
+            body = item.value
+            if _type_name(item) == "Zone":
+                zone = board_types_pb2.Zone()
+                item.Unpack(zone)
+                zone.ClearField("filled")
+                zone.ClearField("filled_polygons")
+                body = zone.SerializeToString(deterministic=True)
+            parts.append(hashlib.sha256(item.type_url.encode() + b"\0" + body).digest())
+        return hashlib.sha256(b"".join(sorted(parts))).hexdigest()
 
     def selection(self):
         """({net names}, {references}) of what is selected: the nets of selected tracks, vias,
@@ -243,9 +297,10 @@ class LiveBoard:
     # --- selecting a pad ---------------------------------------------------------------
 
     def pad_id(self, name):
-        """The id of the pad a router report calls `name` ("U3-14": reference, dash, pad
-        number), or None. Either part may hold a dash, so every split is tried."""
-        pads = {(f["ref"], p["number"]): p["id"] for f in self.footprints() for p in f["pads"]}
+        """The id of the pad a router report calls `name` ("U3-14": reference, dash, pad name
+        as the DSN export gives it, "U3-MP@1" for a repeated number), or None. Either part may
+        hold a dash, so every split is tried."""
+        pads = {(f["ref"], p["name"]): p["id"] for f in self.footprints() for p in f["pads"] if p["name"] is not None}
         for i, c in enumerate(name):
             if c == "-" and (name[:i], name[i + 1:]) in pads:
                 return pads[(name[:i], name[i + 1:])]

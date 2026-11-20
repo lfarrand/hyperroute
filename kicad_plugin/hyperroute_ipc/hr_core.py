@@ -224,6 +224,7 @@ def run(action, live, ui, env, workdir, runner=subprocess.run, poll_s=0.1):
 
     try:
         step("Saving a copy of the board")
+        before = live.fingerprint()
         live.save_copy(copy)
         bring_rules(original, copy)
         step("Exporting the board")
@@ -263,6 +264,10 @@ def run(action, live, ui, env, workdir, runner=subprocess.run, poll_s=0.1):
             dsn_text = f.read()
         with open(ses, encoding="utf-8") as f:
             ses_text = f.read()
+        if live.fingerprint() != before:
+            raise Problem("The board was changed in KiCad while HyperRoute was routing, so the result "
+                          "no longer fits it and was not added; the board is as you left it. Run the "
+                          "action again on the board as it is now.")
         try:
             create, remove, notes = live.plan(session_copper.changes(dsn_text, ses_text))
             created, removed = live.apply(create, remove, "HyperRoute: " + ACTIONS[action])

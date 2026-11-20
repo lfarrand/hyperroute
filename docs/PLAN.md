@@ -695,6 +695,16 @@ not attempted. What exists, and how far each part was checked:
   does not move its pads; the check moves both. On pic_programmer with its GND pour kept, one
   GND pad stays unconnected to the pour after routing, through the plugin and through KiCad's
   own import alike: a matter for item 17, not the plugin.
+- **Review (Codex, two threads, both valid and fixed, 2026-11-20).** A result was applied even
+  if the board had been edited in KiCad while the router ran (the plugin's dialog is in its own
+  process and does not stop editing): `LiveBoard.fingerprint()` now digests footprints, tracks,
+  arcs, vias, zone outlines and shapes (not a pour's fill) before the copy is saved and before
+  applying, and a changed board gets no result. A small window remains between that check and
+  the commit; the rules and net classes are not compared. And a pad with a repeated number
+  could not be selected from Explain unrouted: the plugin now names pads as KiCad's DSN export
+  does (`MP`, `MP@1`, `MP@2`... in pad order, read in KiCad's `specctra_export.cpp`; mounting
+  holes and pads with no copper take no name). Also fixed: the headless check's socket URL on
+  Windows (`build-test (windows-latest)` failed on a backslash).
 - **Not done, and why.** The plugin's windows (progress, messages, the table and its row
   selection) have never been opened: no wxPython loads on the VM, so they are tested with a
   stand-in `wx` only. Nothing was run on Windows or macOS. No board of Lee's was used.

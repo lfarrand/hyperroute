@@ -472,9 +472,14 @@ class FakeUi:
 class FakeLive:
     """Stands in for hr_kicad.LiveBoard: a board file is "saved" by writing the DSN beside it."""
 
-    def __init__(self, selection=(set(), set()), saved="/proj/demo.kicad_pcb", fail_apply=False):
+    def __init__(self, selection=(set(), set()), saved="/proj/demo.kicad_pcb", fail_apply=False, prints=None):
         self._selection, self.saved, self.fail_apply = selection, saved, fail_apply
+        self.prints = list(prints or [])  # fingerprint() answers in turn; then "same" for ever
         self.calls = []
+
+    def fingerprint(self):
+        self.fingerprints = getattr(self, "fingerprints", 0) + 1
+        return self.prints.pop(0) if self.prints else "same"
 
     def path(self):
         return self.saved
@@ -653,6 +658,20 @@ class Flow(unittest.TestCase):
             self.run_action("route_unrouted", FakeLive(fail_apply=True), FakeUi())
         self.assertIn("it is unchanged", str(e.exception))
         self.assertIn("RuntimeError: KiCad is busy", str(e.exception))
+
+    def test_a_board_changed_while_routing_is_left_alone(self):
+        # Review of #31: the result was routed on the saved copy; if the user edited the board in
+        # KiCad meanwhile, it must not be applied to the board as it now is.
+        live, ui = FakeLive(prints=["before", "after"]), FakeUi()
+        with self.assertRaises(hr_core.Problem) as e:
+            self.run_action("route_unrouted", live, ui)
+        self.assertIn("was changed in KiCad while HyperRoute was routing", str(e.exception))
+        self.assertEqual([c for c in live.calls if c[0] in ("plan", "apply")], [])
+        self.assertEqual(live.fingerprints, 2)  # before the copy was saved, and before applying
+        self.assertEqual(ui.events[-1], ("closed",))
+        live = FakeLive(prints=["same", "same"])
+        self.assertEqual(self.run_action("route_unrouted", live, FakeUi()), 0)
+        self.assertEqual(len([c for c in live.calls if c[0] == "apply"]), 1)
 
     def test_a_board_never_saved_and_no_router(self):
         live = FakeLive(saved=None)
@@ -998,20 +1017,38 @@ class Adapter(unittest.TestCase):
             return a
 
         def footprint(ref, uid, pads):
+            """pads: (number, id, net) or (number, id, net, kind), kind "smd" (the default),
+            "hole" (a round pad no larger than its hole: a keepout in the export) or "tech"
+            (no copper layer)."""
             fp = bt.FootprintInstance()
             fp.id.value = uid
             fp.reference_field.text.text.text = ref
-            for number, pid, net in pads:
+            for number, pid, net, *kind in pads:
+                kind = kind[0] if kind else "smd"
                 pad = bt.Pad()
                 pad.id.value, pad.number, pad.net.name = pid, number, net
+                stack = pad.pad_stack
+                if kind == "tech":
+                    stack.layers.append(bt.BL_F_SilkS)
+                else:
+                    stack.layers.extend([bt.BL_F_Cu] if kind == "smd" else [bt.BL_F_Cu, bt.BL_B_Cu])
+                    for layer in stack.layers:
+                        c = stack.copper_layers.add()
+                        c.layer = layer
+                        c.shape = bt.PSS_CIRCLE if kind == "hole" else bt.PSS_RECTANGLE
+                        c.size.x_nm = c.size.y_nm = 1000000
+                    if kind == "hole":
+                        stack.drill.diameter.x_nm = stack.drill.diameter.y_nm = 1000000
                 fp.definition.items.append(pack(pad))
             fp.definition.items.append(pack(bt.BoardText()))
             return fp
 
+        self.footprint = footprint
         self.fps = [footprint("U1", "f1", [("1", "p1", "A"), ("2", "p2", "B"), ("3", "p3", "")]),
                     footprint("J-2", "f2", [("A-1", "p4", "C")])]
         self.selected = []
         self.sent = []
+        self.others = []  # what GetItems answers besides footprints, when asked for more kinds
 
         class Client:
             def send(self, command, response):
@@ -1019,6 +1056,8 @@ class Adapter(unittest.TestCase):
                 r = response()
                 if isinstance(command, ec.GetItems):
                     r.items.extend(pack(f) for f in test.fps)
+                    if len(command.types) > 1:
+                        r.items.extend(pack(m) for m in test.others)
                 elif isinstance(command, ec.GetSelection):
                     r.items.extend(pack(m) for m in test.selected)
                 return r
@@ -1241,6 +1280,72 @@ class Adapter(unittest.TestCase):
         add = self.sent[-1]
         self.assertIsInstance(add, self.ec.AddToSelection)
         self.assertEqual([i.value for i in add.items], ["p2"])
+
+    def test_duplicate_pad_numbers_are_named_as_the_dsn_export_names_them(self):
+        # Review of #31: a repeated pad number is "MP@1", "MP@2" in the router's report; the
+        # first keeps "MP". An empty number always takes the suffix; a mounting hole and a pad
+        # with no copper are not pins in the export, so they take no name and shift no count.
+        self.fps.append(self.footprint("U2", "f3", [
+            ("MP", "m0", ""), ("1", "q1", "A"), ("MP", "m1", ""), ("", "e1", ""), ("MP", "hole", "", "hole"),
+            ("MP", "tech", "", "tech"), ("MP", "m2", ""), ("", "e2", "")]))
+        names = {p["id"]: p["name"] for f in self.live.footprints() for p in f["pads"]}
+        self.assertEqual(names, {"p1": "1", "p2": "2", "p3": "3", "p4": "A-1", "m0": "MP", "q1": "1", "m1": "MP@1",
+                                 "e1": "@1", "hole": None, "tech": None, "m2": "MP@2", "e2": "@2"})
+        self.assertEqual(self.live.pad_id("U2-MP"), "m0")      # the first, not the last
+        self.assertEqual(self.live.pad_id("U2-MP@1"), "m1")
+        self.assertEqual(self.live.pad_id("U2-MP@2"), "m2")
+        self.assertEqual(self.live.pad_id("U2-@2"), "e2")
+        self.assertIsNone(self.live.pad_id("U2-MP@3"))
+        self.assertTrue(self.live.select_pad("U2-MP@1"))
+        self.assertEqual([i.value for i in self.sent[-1].items], ["m1"])
+
+    def test_exported(self):
+        bt = self.bt
+        pad = bt.Pad()
+        self.assertFalse(hr_kicad._exported(pad, bt))  # no layer at all
+        pad.pad_stack.layers.append(bt.BL_F_Cu)
+        self.assertTrue(hr_kicad._exported(pad, bt))  # copper, no shape given: a pin
+        c = pad.pad_stack.copper_layers.add()
+        c.shape, c.size.x_nm = bt.PSS_CIRCLE, 1000000
+        pad.pad_stack.drill.diameter.x_nm = 999999
+        self.assertTrue(hr_kicad._exported(pad, bt))  # a ring of copper round the hole
+        pad.pad_stack.drill.diameter.x_nm = 1000000
+        self.assertFalse(hr_kicad._exported(pad, bt))  # the hole swallows the pad
+        c2 = pad.pad_stack.copper_layers.add()
+        c2.shape, c2.size.x_nm = bt.PSS_OVAL, 500000
+        self.assertTrue(hr_kicad._exported(pad, bt))  # not round on every layer
+
+    def test_fingerprint(self):
+        bt = self.bt
+        t = bt.Track()
+        t.id.value = "t1"
+        t.start.x_nm, t.end.x_nm = 0, 1000
+        z = bt.Zone()
+        z.id.value, z.name = "z1", "GND"
+        self.others = [t, z]
+        first = self.live.fingerprint()
+        kinds = set(self.sent[-1].types)
+        from kipy.proto.common.types import KiCadObjectType as K
+        self.assertEqual(kinds, {K.KOT_PCB_FOOTPRINT, K.KOT_PCB_TRACE, K.KOT_PCB_ARC, K.KOT_PCB_VIA,
+                                 K.KOT_PCB_ZONE, K.KOT_PCB_SHAPE})
+        self.assertEqual(self.sent[-1].header.document, self.live.board.document)
+        self.assertEqual(self.live.fingerprint(), first)
+        self.others = [z, t]
+        self.assertEqual(self.live.fingerprint(), first)  # the order KiCad answers in does not matter
+        z.filled = True
+        z.filled_polygons.add()
+        self.assertEqual(self.live.fingerprint(), first)  # a refill is not a change
+        t.end.x_nm = 2000
+        moved = self.live.fingerprint()
+        self.assertNotEqual(moved, first)  # a track moved
+        t.end.x_nm = 1000
+        z.name = "VCC"
+        self.assertNotEqual(self.live.fingerprint(), first)  # a zone's settings changed
+        z.name = "GND"
+        self.fps[0].definition.items.pop()  # a footprint changed (its last item went)
+        self.assertNotEqual(self.live.fingerprint(), first)
+        self.fps.pop()
+        self.assertNotEqual(self.live.fingerprint(), first)  # a footprint went
 
     def test_connect_asks_kipy(self):
         with mock.patch("kipy.KiCad", return_value="k") as k:

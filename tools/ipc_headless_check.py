@@ -28,6 +28,7 @@ plugin runs in this interpreter (or --plugin-python), not in the environment KiC
 import argparse
 import json
 import os
+import posixpath
 import shutil
 import subprocess
 import sys
@@ -81,7 +82,9 @@ def free_display(taken=None, first=90, last=120):
 def socket_candidates(pid, folder=SOCKET_DIR):
     """Where the API socket of the KiCad with this pid may be: KiCad names it api.sock, or
     api-<pid>.sock when another KiCad already holds the first."""
-    return ["ipc://" + os.path.join(folder, "api-%d.sock" % pid), "ipc://" + os.path.join(folder, "api.sock")]
+    # posixpath: an ipc:// URL takes forward slashes on every platform (the check itself runs on
+    # Linux, but its unit test runs on Windows too).
+    return ["ipc://" + posixpath.join(folder, "api-%d.sock" % pid), "ipc://" + posixpath.join(folder, "api.sock")]
 
 
 def copper(board):

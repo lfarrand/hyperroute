@@ -70,6 +70,10 @@ What to expect:
   editor, unsaved changes included, and routes the copy.
 - **One undo step.** The new tracks and vias, and the removal of dangling ones, arrive as one
   commit: one **Undo** takes all of it back.
+- **Do not edit the board while it routes.** The progress window does not stop you, but the
+  plugin compares the board before routing and before adding the result (footprints, tracks,
+  vias, zone outlines, graphics; a pour's fill is not compared). If anything changed, the
+  result is not added and the board stays as you left it: run the action again.
 - **Cancel keeps what is routed.** The progress window shows the phase and, during negotiation,
   the pass and the number of nets still in conflict.
 - **Pours are not refilled.** Nets with a copper pour are left to the pour, as with the older
