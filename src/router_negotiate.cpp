@@ -19,18 +19,19 @@ void GridRouter::stamp_net(int net, int delta) {
     }
     const double mc = m_ / g_;  // margin in cells
     // d = distance in cells; exact stamp if d <= r, margin stamp if d <= r + mc
-    auto touch = [&](std::size_t i, double d, double r, double extra = 0) {
+    // (x, y): the cell's position, for the change stamp (plan item 23).
+    auto touch = [&](std::size_t i, int x, int y, double d, double r, double extra = 0) {
         if (d <= r + mc + extra + 1e-9 && stamp_gen_m_[i] != stamp_counter_) {
             stamp_gen_m_[i] = stamp_counter_;
             const uint16_t was = count_m_[i];
             count_m_[i] = static_cast<uint16_t>(count_m_[i] + delta);
-            note_change(i, 1, was, count_m_[i]);
+            grid_stamp_.note(x, y, i, 1, was, count_m_[i]);
         }
         if (d <= r + 1e-9 && stamp_gen_[i] != stamp_counter_) {
             stamp_gen_[i] = stamp_counter_;
             const uint16_t was = count_[i];
             count_[i] = static_cast<uint16_t>(count_[i] + delta);
-            note_change(i, 0, was, count_[i]);
+            grid_stamp_.note(x, y, i, 0, was, count_[i]);
         }
     };
     double rc = p.stamp_r / g_;
@@ -51,7 +52,7 @@ void GridRouter::stamp_net(int net, int delta) {
                     for (int xx = std::max(0, x - r); xx <= std::min(nx_ - 1, x + r); ++xx) {
                         double d = len2(xx - x, yy - y);
                         if (d <= vr + mc + vx + 1e-9)
-                            for (int ll = 0; ll < nl_; ++ll) touch(idx(ll, xx, yy), d, vr, vx);
+                            for (int ll = 0; ll < nl_; ++ll) touch(idx(ll, xx, yy), xx, yy, d, vr, vx);
                     }
                 nn = n;
             }
@@ -66,7 +67,7 @@ void GridRouter::stamp_net(int net, int delta) {
             for (int yy = std::max(0, std::min(y, y2) - r); yy <= std::min(ny_ - 1, std::max(y, y2) + r); ++yy)
                 for (int xx = std::max(0, std::min(x, x2) - r); xx <= std::min(nx_ - 1, std::max(x, x2) + r); ++xx) {
                     double d = dist_point_segment({double(xx), double(yy)}, {double(x), double(y)}, {double(x2), double(y2)});
-                    if (d <= rs + mc + tx + 1e-9) touch(idx(l, xx, yy), d, rs, tx);
+                    if (d <= rs + mc + tx + 1e-9) touch(idx(l, xx, yy), xx, yy, d, rs, tx);
                 }
         }
     }

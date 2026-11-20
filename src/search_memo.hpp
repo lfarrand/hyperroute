@@ -16,9 +16,10 @@
 //     events  - how many stamp operations touched the cell. It only grows, so the same window
 //               with the same event sum has seen no change at all in between: exact, never a
 //               false "same". But a net unstamped and stamped back counts as a change.
-//     content - the sum of a hash of every cell's values. The same values give the same sum,
+//     content - a linear hash of every cell's values: the sum of value x R, R an odd 64-bit
+//               number drawn per cell and map by mix64. The same values give the same sum,
 //               whatever happened in between; equal sums with different values are a hash
-//               collision.
+//               collision. Linear, so a change costs one multiply by the difference.
 // - SearchTable: a bounded, set-associative table of identities already seen, with whether
 //   each search found a path. The oldest entry of a full set is dropped. Memory and contents
 //   depend only on the order of inserts, never on the machine.
@@ -130,7 +131,7 @@ public:
             mark_[c] = 1;
             touched_.push_back(c);
         }
-        pend_[c] += term(cell, map, after) - term(cell, map, before);
+        pend_[c] += (after - before) * weight(cell, map);
     }
 
     // Apply the noted changes: one event per touched coarse cell. Call before any search reads
@@ -162,9 +163,7 @@ public:
 
 private:
     static int clampc(int v, int n) { return v < 0 ? 0 : (v >= n ? n - 1 : v); }
-    static uint64_t term(uint64_t cell, uint64_t map, uint64_t value) {
-        return mix64(mix64(cell * 4 + map) ^ mix64(value ^ 0x5bd1e995ULL));
-    }
+    static uint64_t weight(uint64_t cell, uint64_t map) { return mix64(cell * 4 + map) | 1; }
     int nx_ = 0, ny_ = 0, reach_ = 0, cw_ = 0, ch_ = 0;
     Fenwick2D events_, content_;
     std::vector<uint64_t> pend_;

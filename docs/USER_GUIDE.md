@@ -272,7 +272,10 @@ of that net's copper but inside its conflict zone.
 
 `-v` ends with a table of the run's phases: wall time, A* expansions and searches each, and for
 every negotiation pass how many batches it ran and what share of its work ran in batches of
-several nets (the part extra threads can speed up). `--profile-searches N` lists the N searches
+several nets (the part extra threads can speed up). A line under the table counts the searches
+that found no path, those that repeated a search already made, and the fallback searches the
+router skipped because they could only fail (each phase's `repeats` in the report).
+`--profile-searches N` lists the N searches
 that expanded the most nodes, with their net and phase. Both are in the `--report` JSON too
 (`phases`, `work`, `top_searches`). A long run is usually a few nets: the list names them.
 
