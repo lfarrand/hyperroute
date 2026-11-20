@@ -73,5 +73,8 @@ from them.
 - No run on Lee's PC, on Windows or with MSVC.
 - No second synthetic board and no real board with a high-clearance class for `sqrt`.
 - `norm()` was not replaced by comparisons of squared distances, which would remove the root
-  as well; only the one-line change was measured.
+  as well; only the one-line change was measured. Pull request #41 does that, and #42 is the
+  same one-line change as `sqrt` here, measured by another session the same evening (1.44x on
+  StickHub-rules-sealed, three rounds; `bench/profiles/2026-11-20_hypot-ab/` on its branch).
+  These runs were made without knowledge of either and are a second measurement, not a first.
 - coldfire and StickHub-rules-sealed have two rounds, not three.

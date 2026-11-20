@@ -604,9 +604,12 @@ partitioning tools do not fit.
   expansions and a byte-identical session on GCC and Linux, 0 new DRC violations, and `ctest`
   167 of 167. interf_u and coldfire do not move (under 2%). So the gain is where a wide or
   high-clearance class makes the exact checks dominate, which is item 10's case, and nowhere
-  else that was measured. Not known: the session on MSVC and on macOS (the golden test on the
-  three `build-test` jobs would say); any real board. Comparing squared distances, with no
-  root at all, was not tried. `src/router_internal.hpp` already explains why the grid router's
+  else that was measured. Not known from these runs: the session on MSVC and on macOS; any real
+  board. **This repeats, independently, what pull request #42 measured the same evening**
+  (the same one line, 1.44x on that board, draft), and #41 compares squared distances with no
+  root at all (1.52x, draft). This session learned of both only after its own runs. Their
+  `build-test` jobs, golden hashes included, were green on Linux, Windows and macOS when read
+  at 22:56 UTC; Lee decides which lands. `src/router_internal.hpp` already explains why the grid router's
   own lengths avoid `hypot` (it need not be correctly rounded; `sqrt` must be), so the change
   moves the exact checks towards the gate's determinism rule, not away from it.
 - **"`-march=native`" (note 1).** With `-march=x86-64-v3` the sessions are identical and nothing
@@ -712,11 +715,10 @@ partitioning tools do not fit.
 
 ### What this changes
 
-Nothing in the order of work. The `norm()` change is the only gain found that is ready: it is one
-line, it helps only boards with wide or high-clearance classes, and it touches a header every
-lane reads, so it wants Lee's word and the three platforms' golden test (pull request #40's
-notes on item 10 raise the same change, untried there). Fixed-point costs is a candidate for a
-later item.
+Nothing in the order of work. The way round `hypot` is the only gain found that is ready, and it
+is already in hand as pull requests #41 and #42: this round adds a second, separate measurement
+of #42's change and nothing more. It helps only boards with wide or high-clearance classes.
+Fixed-point costs is a candidate for a later item.
 
 ## Not recommended now
 
