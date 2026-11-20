@@ -224,8 +224,8 @@ kept for the record.
 | # | decision | working assumption | why | what reverses it |
 |---|---|---|---|---|
 | 1 | Which of Lee's boards form the second corpus, and may they be committed? | Yes to committing, since the repository is private. Item 5 waits for the boards themselves. | The repository is private. | Lee says no: the corpus lives outside the repository and only result tables are committed. |
-| 2 | Where thread scaling is measured. | On Lee's PC, in a linked session with the clone's folder connected; until then the 2-core VM, with the 8-thread targets recorded as not yet measured. The PC's core count is still unknown. | CI and the VM have too few cores. | Lee names another machine. |
-| 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. Today: 627 s and 221 s. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 22 measures it there. |
+| 2 | Where thread scaling is measured. | On Lee's PC, in a linked session with the clone's folder connected; until then the 2-core VM, with the 8-thread targets recorded as not yet measured. The PC's core count is still unknown: item 22 could not run on the PC (2026-11-19), and the commands for Lee are in [PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC". | CI and the VM have too few cores. | Lee names another machine. |
+| 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. Today: 627 s and 221 s (record 0012); item 22 measured the same routing again at 665 s and 251 s, so read either figure as within about 10%. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 22 measures it there. |
 | 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
 | 5 | **Settled.** Incremental routing before raw speed. | Done as item 6. | | |
 | 6 | The implementing model. | Whichever model Lee starts. None was named for this revision; the first plan named Opus 5.5. | Nothing in the plan depends on it. | Lee names one. |
@@ -279,7 +279,7 @@ answer or an action from him).
 | 19 | GPU backend spike, with a go/no-go | PC | new backend | 13 | open |
 | 20 | v0.2 release | CI, PC, Lee | release, docs | 19, 21, 26 | open |
 | 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | done 2026-11-19 |
-| 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | open |
+| 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | in progress |
 | 23 | Exact savings: failed-search memo, Prim distance cache | VM | router search, endgame, report | 22 | open |
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | open |
@@ -290,9 +290,11 @@ answer or an action from him).
 Numbers are names, not the order. Work in this order; items on one line share no files and can run
 side by side in separate sessions. A pull request that completes an item removes it from this list.
 
-1. Start at once: **22**, **24**, **25**. **26** is built and stays `in progress` until Lee has
+1. Start at once: **24**, **25**. **26** is built and stays `in progress` until Lee has
    started its one run by hand on `main` (Actions, full-gate, Run workflow) and it is green.
-2. Then **23** (it needs only the VM half of the re-baseline).
+   **22** is `in progress` for its PC half only, which needs Lee at the PC and no session can
+   do; its VM half is done (2026-11-19).
+2. Then **23** (it needs only the VM half of the re-baseline, which is done).
 3. Then **9** and **10** (search and grid: different files).
 4. Then **11**, and beside it **12**.
 5. Then **14**.
@@ -848,6 +850,12 @@ invalidation when the tree changes.
 **Done when.** Total expansions down at least 30% on coldfire and on video, no board routes fewer by
 KiCad's count, 0 new DRC.
 
+**In absolute terms (item 22, `f8c6c7b`).** coldfire expands 293,643,806 today, so at most
+205,550,664; video 1,178,726,653, so at most 825,108,657. Routed today, by KiCad's count:
+ecc83-pp 20/20, complex_hierarchy 112/112, pic_programmer 125/125, multichannel 160/200, StickHub
+224/226, interf_u 194/200, coldfire 516/534, video 1347/1458. If item 23 lands first and lowers
+the expansions with the same output, the 30% is of item 23's recorded figures, not these.
+
 ### 10. Constant-time clearance for wide and high-clearance classes
 
 **Status:** open
@@ -883,6 +891,12 @@ boards and classes. If exact agreement costs too much, accept a baseline change 
 
 **Tests.** Disk against field; stamping and unstamping restore every map.
 
+**Measured for item 22 (`f8c6c7b`, the 2-core VM).** StickHub-rules 246.9 s (16,362,627
+expansions at 15.1 µs each, against StickHub's 1.1 µs; repair is 174 s of it), so under 30 s is
+8.2x. interf_u-rules 76.1 s against interf_u's 25.3 s, 3.0x: no more than 25% slower is 31.6 s at
+today's interf_u. Item 8 did not move StickHub-rules (250.4 s before it), and stamping is 1.8 s of
+its run: the time is in the exact checks, as the hypothesis above says.
+
 **Done when.** StickHub-rules under 30 s and interf_u-rules no more than 25% slower than interf_u,
 both with 0 new DRC; StickHub-rules joins the gate; item 25's stand-in boards are recorded before
 and after.
@@ -915,6 +929,13 @@ when the corridor fails.
 
 **Done when.** video's expansions down at least 40% against item 9's result with at least as many
 routed; interf_u, StickHub and pic_programmer route no fewer and take no more expansions; 0 new DRC.
+
+**In absolute terms (item 22, `f8c6c7b`).** The denominator is item 9's result, which does not
+exist yet. video expands 1,178,726,653 today; if item 9 exactly meets its target (825,108,657),
+this item's bar is at most 495,065,194, which is 42% of today's. Whatever item 9 records
+replaces the 825,108,657. Today's figures for the three small boards, to be replaced the same
+way: interf_u 64,367,582 expansions and 194/200 routed, StickHub 6,901,002 and 224/226,
+pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
 
 ### 12. Snapshot batches: negotiation that scales with cores
 
@@ -962,6 +983,19 @@ conflict, and negotiation exists to resolve that.
 machine), total expansions within 10% of the sequential run, routed counts not lower, determinism
 green.
 
+**In absolute terms (item 22, `f8c6c7b`).**
+- Negotiation on video is 624,915,128 expansions in 18 passes, for any thread count.
+  On the 2-core VM it takes 327.5 s at 1 thread and 329.7 s at 2, so 5x of the VM's 1-thread
+  figure is 65.5 s; the VM cannot run 8 threads.
+  The 1-thread and 8-thread seconds on Lee's PC are **not yet measured** (item 22's PC half); the
+  5x is of the PC's 1-thread figure once it exists.
+- The sequential run's total on video is 1,178,726,653 expansions, so within 10% is at most
+  1,296,599,318; on coldfire 293,643,806, so at most 323,008,186. If item 9 or 11 lands first,
+  the sequential run is theirs.
+- The experiment's stop rule uses the same totals. Routed today: video 1347/1458, coldfire
+  516/534.
+- Today 24% of video's negotiation expansions run in batches of two or more nets (coldfire 5%).
+
 ### 13. Endgame, second chance, repair and clean-up in parallel
 
 **Status:** open
@@ -991,6 +1025,22 @@ way; the thread sanitizer job.
 **Done when.** Endgame plus repair plus clean-up at least 3x faster at 8 threads on coldfire and
 video, routed counts not lower, determinism green. Then check the phase C target (video 300 s,
 coldfire 100 s on the 2-core VM) and record the result either way.
+
+**In absolute terms (item 22, `f8c6c7b`, the 2-core VM; these phases run on one thread, so the
+thread count does not enter).**
+
+| board | endgame (s) | repair (s) | clean-up (s) | the three | a third of that | second chance (s) | all four | a third |
+|---|---|---|---|---|---|---|---|---|
+| coldfire | 10.1 | 11.0 | 33.1 | 54.3 | 18.1 | 87.2 | 141.4 | 47.1 |
+| video | 135.0 | 0.0 | 49.0 | 183.9 | 61.3 | 149.1 | 333.0 | 111.0 |
+
+The **Done when** names three phases and the title four: second chance is the largest of them on
+both boards, so the table gives both sums, and the item should say which it met. In expansions,
+the three are 58,043,534 on coldfire and 350,153,755 on video; second chance adds 83,355,134 and
+203,657,770. The same phases on Lee's PC, at 1 thread and at 8, are **not yet measured**. Phase
+C's target against today: video 665 s (target 300 s, 2.2x), coldfire 251 s (target 100 s, 2.5x);
+record 0012 has the same routing at 627 s and 221 s. Routed today: coldfire 516/534, video
+1347/1458.
 
 ### Phase D: completion and quality
 
@@ -1248,7 +1298,7 @@ on a commit of `main` at or after `bc2da3e`.
 
 ### 22. Re-baseline the profile; thread sweep on the PC
 
-**Status:** open
+**Status:** in progress
 
 **Why.** Finding G5, and the part of item 3 that was never run. Items 9, 11, 12 and 13 promise
 gains "against now"; this fixes what "now" is.
@@ -1272,6 +1322,53 @@ gains "against now"; this fixes what "now" is.
 **Done when.** The page is dated at the new commit; items 9, 11, 12 and 13 carry absolute
 denominators; the PC sweep is recorded, or recorded as not yet run
 with the reason.
+
+**Result (2026-11-19): the VM half is done; the PC half is not yet run.**
+[PERFORMANCE.md](PERFORMANCE.md) is measured again at `f8c6c7b` (#27 and #28, merged after it,
+changed nothing under `src/` or `include/`), with a Release build of sources identical to that commit's, the ten boards in one job under
+a machine lock that excluded other builds and routing; light editing sessions were present.
+- **The work is unchanged.** All 8 demos expand what record 0012 holds, phase by phase
+  (1,556,678,112 in total), with the same routed counts and vias and 0 new DRC. The two rules
+  boards expand exactly item 3's figures (16,362,627 and 72,284,936), so no merge moved them and
+  there was none to find.
+- **Seconds.** The 8 demos take 956 s of router time (item 3: 1,282 s; record 0012, the same
+  routing earlier the same day: 887 s, so the VM drifts by about 8% here). video 665 s, coldfire
+  251 s, interf_u 25.3 s. Negotiation is 330 s of video and 109 s of coldfire; half of video's
+  time and 56% of coldfire's come after it.
+- **Cost per expansion** (new in the page, per board and per phase): 0.56 µs on video, 0.85 µs
+  on coldfire, 0.39 µs on interf_u, against 0.78, 1.07 and 0.53 at item 3.
+- **Found: item 8 did nothing for the high-clearance board.** StickHub-rules takes 246.9 s
+  against 250.4 s, at 15.1 µs an expansion, and stamping is 1.8 s of it. Item 10's hypothesis
+  holds on this board; the figures are in item 10.
+- **Found: a second thread gains nothing on this VM.** interf_u 25.3 s at 1 thread and 24.4 s at
+  2; video 660.8 s and 664.6 s, with byte-identical sessions on both. Why video's 24% of batched
+  expansions gains nothing is not measured.
+- **The cost of the failed searches among the ten costliest of each board:** 77.7 M expansions
+  over twelve searches, 3.2% of video's total and 13.7% of coldfire's. That is not what item 23's
+  memo would save, nor a lower bound on it: the first search of each kind still runs, and the
+  list holds no search identity. The saving is unmeasured until item 23's counters exist.
+- Items 9, 11, 12 and 13 carry their absolute figures, and item 10 its measured starting point.
+  Item 11's denominator is item 9's result, which does not exist yet, and the others move if
+  an earlier item lands first; each text says what replaces what.
+
+**Not yet run: the PC half.** The thread sweep at 1, 2, 4, 8 and 16 threads on interf_u, coldfire
+and video, the determinism check at 1 thread against all cores, and the PC's core count
+(decision 2). The reason: they need the Windows build run on the PC itself, and the shell a
+session gets there is a 2-core Linux machine, not Windows (section 6). No VM figure stands in for
+a PC figure anywhere. The commands for Lee are in PERFORMANCE.md, "On Lee's PC"; they were
+written from the tools' usage text and have not been run on Windows.
+
+**Why `in progress` and not `done`.** The **Done when** is met as written: it allows the sweep to
+be "recorded as not yet run with the reason". But the third step of **Do** is not done, and it
+has results nothing else carries (the sweep table, the core count, the 1-thread figures items 12
+and 13 divide by). Item 3 was closed in exactly this state and this item had to be created to
+pick its sweep up again; item 7 stays `in progress` for its PC check on the same ground. So the
+item stays open for that step alone. **Nothing waits for it:** items 23, 9, 10 and 12 depend on
+this item for the VM figures above and can start. What closes it: Lee runs the commands and the
+results go into PERFORMANCE.md and decision 2. If Lee prefers `done` with the sweep left to
+decision 2, that is a change to the status here, in the table and in the order of work.
+
+No tool changed, so no test was added; no routing changed, so there is no history record.
 
 ### 23. Exact savings: failed-search memo and Prim distance cache
 
