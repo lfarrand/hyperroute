@@ -6,14 +6,15 @@ StickHub demo with a POWER and an HV class added by `tools/rule_corpus.py --seal
 evidence about any real board.
 
 - Commit `13a9977`, GCC 13.3.0, the 2-core cloud VM (Intel Xeon at 2.10 GHz), KiCad 10.0.8,
-  2 threads, pours stripped, one run, other light work on the machine.
+  2 threads, pours stripped, one run, nothing else routing or building.
 - Build: `cmake -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
   -DCMAKE_CXX_FLAGS="-pg -fno-omit-frame-pointer -fno-inline-functions" -DCMAKE_EXE_LINKER_FLAGS=-pg`.
 - Run: `tools/rule_corpus.py OUT --sealed StickHub.kicad_pcb`, then
   `tools/kicad_roundtrip.py run OUT/StickHub-rules-sealed.kicad_pcb WORK hyperroute`.
-- Result: 16,362,627 expansions and 213/233 connections, as on the uninstrumented build
-  (`docs/PERFORMANCE.md`); 0 new DRC violations; 702 s of wall time against 248 s
-  uninstrumented, so the seconds here are the instrumented build's.
+- Result: 16,362,627 expansions and 62,366,871 exact checks, the counts `docs/PERFORMANCE.md`
+  gives for this board on the ordinary build; 213 of 233 connections by the router's count
+  (206 of 226 by KiCad's); 0 new DRC violations; 702 s of wall time against the 248 s recorded
+  for the ordinary build on another VM, so the seconds here are the instrumented build's.
 - `flat.txt`: the first rows of `gprof -b -p` (self time).
 
 ## What it says
