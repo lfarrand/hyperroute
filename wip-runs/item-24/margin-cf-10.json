@@ -1,0 +1,1254 @@
+{
+ "classes_before": [
+  [
+   "Default",
+   0.15
+  ],
+  [
+   "POWER",
+   0.15
+  ]
+ ],
+ "add_mm": 0.01,
+ "exit": 0,
+ "types": {
+  "clearance": 112,
+  "lib_footprint_issues": 160,
+  "track_dangling": 2,
+  "track_not_centered_on_via": 2
+ },
+ "clearance": [
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/AN2] on In2.Cu, length 43.1335 mm",
+    "Track [/AN3] on In2.Cu, length 5.0000 mm"
+   ],
+   "pos": {
+    "x": 165.2,
+    "y": 135.8
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/inout_user/CTS0] on In2.Cu, length 15.7756 mm",
+    "Track [/inout_user/RXD0] on In2.Cu, length 0.3000 mm"
+   ],
+   "pos": {
+    "x": 185.5,
+    "y": 81.6
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [Net-(U301-P11)] on Top_layer, length 8.2600 mm",
+    "Track [Net-(U301-P4)] on Top_layer, length 6.1660 mm"
+   ],
+   "pos": {
+    "x": 198.9,
+    "y": 96.4
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [Net-(U301-P4)] on Top_layer, length 0.9775 mm",
+    "Track [Net-(U301-P11)] on Top_layer, length 5.2609 mm"
+   ],
+   "pos": {
+    "x": 195.68,
+    "y": 101.0975
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [Net-(U301-P4)] on Top_layer, length 6.1660 mm",
+    "Track [Net-(U301-P11)] on Top_layer, length 5.2609 mm"
+   ],
+   "pos": {
+    "x": 195.68,
+    "y": 100.12
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/inout_user/CTS0] on In2.Cu, length 6.7850 mm",
+    "Track [/inout_user/RXD0] on In2.Cu, length 10.3803 mm"
+   ],
+   "pos": {
+    "x": 196.655,
+    "y": 70.445
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/LED_TEST2] on Top_layer, length 11.0061 mm",
+    "Track [/xilinx/LED_TEST1] on Top_layer, length 15.1025 mm"
+   ],
+   "pos": {
+    "x": 205.4625,
+    "y": 92.4375
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/LED_TEST1] on Top_layer, length 5.6851 mm",
+    "Track [/xilinx/LED_TEST2] on Top_layer, length 0.8775 mm"
+   ],
+   "pos": {
+    "x": 201.2,
+    "y": 96.2
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D18] on Top_layer, length 5.7000 mm",
+    "Track [/xilinx/XIL_D36] on Top_layer, length 0.9899 mm"
+   ],
+   "pos": {
+    "x": 221.0,
+    "y": 133.4
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D18] on Top_layer, length 1.1466 mm",
+    "Track [/xilinx/XIL_D36] on Top_layer, length 2.3700 mm"
+   ],
+   "pos": {
+    "x": 221.810736,
+    "y": 134.210736
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D36] on Top_layer, length 13.0390 mm",
+    "Track [/xilinx/XIL_D16] on Top_layer, length 0.8575 mm"
+   ],
+   "pos": {
+    "x": 215.4,
+    "y": 132.5
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D17] on Top_layer, length 0.8575 mm",
+    "Track [/xilinx/XIL_D16] on Top_layer, length 8.7964 mm"
+   ],
+   "pos": {
+    "x": 207.18,
+    "y": 123.28
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D17] on Top_layer, length 7.5236 mm",
+    "Track [/xilinx/XIL_D16] on Top_layer, length 8.7964 mm"
+   ],
+   "pos": {
+    "x": 212.5,
+    "y": 128.6
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D17] on Top_layer, length 6.2700 mm",
+    "Track [/xilinx/XIL_D16] on Top_layer, length 8.7964 mm"
+   ],
+   "pos": {
+    "x": 218.77,
+    "y": 128.6
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1550 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D34] on Top_layer, length 2.2000 mm",
+    "Pad 109 [/xilinx/XIL_D14] of U301 on Top_layer"
+   ],
+   "pos": {
+    "x": 211.6,
+    "y": 120.9
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D34] on Top_layer, length 2.0900 mm",
+    "Track [/xilinx/XIL_D15] on Top_layer, length 5.9089 mm"
+   ],
+   "pos": {
+    "x": 223.59,
+    "y": 125.8
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D34] on Top_layer, length 5.0000 mm",
+    "Track [/xilinx/XIL_D14] on Top_layer, length 5.5861 mm"
+   ],
+   "pos": {
+    "x": 217.6,
+    "y": 121.9
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D34] on Top_layer, length 5.5154 mm",
+    "Track [/xilinx/XIL_D14] on Top_layer, length 5.5861 mm"
+   ],
+   "pos": {
+    "x": 221.5,
+    "y": 125.8
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D15] on Top_layer, length 6.9425 mm",
+    "Track [/xilinx/XIL_D34] on Top_layer, length 5.5154 mm"
+   ],
+   "pos": {
+    "x": 217.6225,
+    "y": 122.4225
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D33] on Top_layer, length 4.8000 mm",
+    "Track [/xilinx/XIL_D13] on Top_layer, length 3.4083 mm"
+   ],
+   "pos": {
+    "x": 222.8,
+    "y": 120.8
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D33] on Top_layer, length 2.5314 mm",
+    "Track [/xilinx/XIL_D13] on Top_layer, length 3.4083 mm"
+   ],
+   "pos": {
+    "x": 218.0,
+    "y": 120.8
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D14] on Top_layer, length 4.1175 mm",
+    "Track [/xilinx/XIL_D13] on Top_layer, length 3.4083 mm"
+   ],
+   "pos": {
+    "x": 216.71,
+    "y": 120.51
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D14] on Top_layer, length 1.5900 mm",
+    "Track [/xilinx/XIL_D34] on Top_layer, length 5.5154 mm"
+   ],
+   "pos": {
+    "x": 222.25,
+    "y": 124.46
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D13] on Top_layer, length 3.4083 mm",
+    "Track [/xilinx/XIL_D14] on Top_layer, length 5.5861 mm"
+   ],
+   "pos": {
+    "x": 218.62,
+    "y": 121.92
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D13] on Top_layer, length 3.6300 mm",
+    "Track [/xilinx/XIL_D14] on Top_layer, length 5.5861 mm"
+   ],
+   "pos": {
+    "x": 222.25,
+    "y": 121.92
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D13] on Top_layer, length 3.6175 mm",
+    "Track [/xilinx/XIL_D33] on Top_layer, length 2.5314 mm"
+   ],
+   "pos": {
+    "x": 216.21,
+    "y": 119.51
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1552 mm)",
+   "items": [
+    "Pad 118 [/xilinx/XIL_D30] of U301 on Top_layer",
+    "Via [/xilinx/XIL_D29] on Top_layer - B.Cu"
+   ],
+   "pos": {
+    "x": 212.5925,
+    "y": 116.01
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D8] on Top_layer, length 5.3175 mm",
+    "Track [/xilinx/XIL_D26] on Top_layer, length 1.8243 mm"
+   ],
+   "pos": {
+    "x": 217.91,
+    "y": 107.01
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D8] on Top_layer, length 3.1254 mm",
+    "Track [/xilinx/XIL_D26] on Top_layer, length 4.4700 mm"
+   ],
+   "pos": {
+    "x": 220.12,
+    "y": 109.22
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D24] on Top_layer, length 8.8900 mm",
+    "Track [/xilinx/XIL_D5] on Top_layer, length 2.7011 mm"
+   ],
+   "pos": {
+    "x": 223.39,
+    "y": 103.0
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D5] on Top_layer, length 0.8975 mm",
+    "Track [/xilinx/XIL_D24] on Top_layer, length 1.4284 mm"
+   ],
+   "pos": {
+    "x": 213.49,
+    "y": 103.51
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D5] on Top_layer, length 2.7011 mm",
+    "Track [/xilinx/XIL_D24] on Top_layer, length 1.4284 mm"
+   ],
+   "pos": {
+    "x": 215.4,
+    "y": 101.6
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D2] on Top_layer, length 8.4000 mm",
+    "Track [/xilinx/XIL_D3] on Top_layer, length 5.5437 mm"
+   ],
+   "pos": {
+    "x": 219.4,
+    "y": 96.8
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D2] on Top_layer, length 4.6952 mm",
+    "Track [/xilinx/XIL_D3] on Top_layer, length 5.5437 mm"
+   ],
+   "pos": {
+    "x": 211.0,
+    "y": 96.8
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D2] on Top_layer, length 0.9775 mm",
+    "Track [/xilinx/XIL_D3] on Top_layer, length 5.5437 mm"
+   ],
+   "pos": {
+    "x": 207.68,
+    "y": 100.12
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D20] on Top_layer, length 0.9775 mm",
+    "Track [/xilinx/XIL_D2] on Top_layer, length 4.6952 mm"
+   ],
+   "pos": {
+    "x": 208.18,
+    "y": 100.12
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D20] on Top_layer, length 2.9981 mm",
+    "Track [/xilinx/XIL_D2] on Top_layer, length 4.6952 mm"
+   ],
+   "pos": {
+    "x": 210.3,
+    "y": 98.0
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/xilinx/XIL_D0] on Top_layer, length 13.0390 mm",
+    "Track [/xilinx/XIL_D1] on Top_layer, length 6.8300 mm"
+   ],
+   "pos": {
+    "x": 214.4,
+    "y": 90.7
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/GPT1] on Top_layer, length 2.2373 mm",
+    "Track [/GPT0] on Top_layer, length 2.0000 mm"
+   ],
+   "pos": {
+    "x": 131.8,
+    "y": 111.6
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/GPT0] on Top_layer, length 0.8700 mm",
+    "Track [/GPT1] on Top_layer, length 2.2373 mm"
+   ],
+   "pos": {
+    "x": 132.882,
+    "y": 110.018
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/GPT0] on Top_layer, length 1.6716 mm",
+    "Track [/GPT1] on Top_layer, length 2.2373 mm"
+   ],
+   "pos": {
+    "x": 131.699999,
+    "y": 111.2
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/URXD2] on In2.Cu, length 12.4451 mm",
+    "Track [/UCTS2] on In2.Cu, length 3.7000 mm"
+   ],
+   "pos": {
+    "x": 128.3,
+    "y": 92.3
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/URXD2] on In2.Cu, length 5.2080 mm",
+    "Track [/UCTS2] on In2.Cu, length 13.4393 mm"
+   ],
+   "pos": {
+    "x": 137.1,
+    "y": 83.5
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/URTS2] on In2.Cu, length 14.2836 mm",
+    "Track [/UTXD2] on In2.Cu, length 14.0007 mm"
+   ],
+   "pos": {
+    "x": 129.4,
+    "y": 92.8
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/URTS2] on In2.Cu, length 1.8740 mm",
+    "Track [/UTXD2] on In2.Cu, length 14.0007 mm"
+   ],
+   "pos": {
+    "x": 139.5,
+    "y": 82.7
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/UTXD2] on In2.Cu, length 5.0000 mm",
+    "Track [/URTS2] on In2.Cu, length 14.2836 mm"
+   ],
+   "pos": {
+    "x": 130.0,
+    "y": 97.7
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/UCTS0] on In2.Cu, length 9.8940 mm",
+    "Track [/UTXD0] on In2.Cu, length 26.3044 mm"
+   ],
+   "pos": {
+    "x": 189.0,
+    "y": 83.3
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/UCTS0] on B.Cu, length 0.6000 mm",
+    "Track [/URXD0] on B.Cu, length 1.5556 mm"
+   ],
+   "pos": {
+    "x": 137.4,
+    "y": 97.3
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/URXD0] on B.Cu, length 1.5556 mm",
+    "Track [/UCTS0] on B.Cu, length 0.5000 mm"
+   ],
+   "pos": {
+    "x": 136.8,
+    "y": 96.8
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/URTS0] on Top_layer, length 2.8840 mm",
+    "Track [/CANTX] on Top_layer, length 4.2681 mm"
+   ],
+   "pos": {
+    "x": 137.382,
+    "y": 96.682
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/URTS0] on Top_layer, length 0.8740 mm",
+    "Track [/CANTX] on Top_layer, length 4.2681 mm"
+   ],
+   "pos": {
+    "x": 138.0,
+    "y": 97.3
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/UTXD0] on In2.Cu, length 26.3044 mm",
+    "Track [/UCTS0] on In2.Cu, length 16.1220 mm"
+   ],
+   "pos": {
+    "x": 177.5,
+    "y": 94.3
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/UTXD0] on In2.Cu, length 37.3000 mm",
+    "Track [/UCTS0] on In2.Cu, length 16.1220 mm"
+   ],
+   "pos": {
+    "x": 140.2,
+    "y": 94.3
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/UTXD0] on B.Cu, length 33.7020 mm",
+    "Track [/UCTS0] on B.Cu, length 7.3539 mm"
+   ],
+   "pos": {
+    "x": 132.8,
+    "y": 136.102
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/UTXD0] on B.Cu, length 7.6368 mm",
+    "Track [/UCTS0] on B.Cu, length 7.3539 mm"
+   ],
+   "pos": {
+    "x": 132.8,
+    "y": 102.4
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1570 mm)",
+   "items": [
+    "Track [/IRQ-6] on Top_layer, length 0.6000 mm",
+    "Pad 93 [+3.3V] of U102 on Top_layer"
+   ],
+   "pos": {
+    "x": 142.0,
+    "y": 99.2
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/DTIN0] on B.Cu, length 8.3439 mm",
+    "Track [/QSPI_CS1] on B.Cu, length 13.0000 mm"
+   ],
+   "pos": {
+    "x": 142.4,
+    "y": 120.0
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1560 mm)",
+   "items": [
+    "Track [/DTIN0] on B.Cu, length 11.0000 mm",
+    "Track [/IRQ-7] on B.Cu, length 0.3451 mm"
+   ],
+   "pos": {
+    "x": 136.5,
+    "y": 114.1
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/CANTX] on Top_layer, length 4.2681 mm",
+    "Track [/URTS0] on Top_layer, length 0.8000 mm"
+   ],
+   "pos": {
+    "x": 139.9,
+    "y": 99.7
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/QSPI_CS1] on B.Cu, length 22.8028 mm",
+    "Track [/DTIN0] on B.Cu, length 8.3439 mm"
+   ],
+   "pos": {
+    "x": 153.924,
+    "y": 131.024
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1540 mm)",
+   "items": [
+    "Track [/AN6] on In2.Cu, length 5.0420 mm",
+    "PTH pad 21 [/QSPI_CLK] of MCU_PORT201"
+   ],
+   "pos": {
+    "x": 157.9,
+    "y": 138.342
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1563 mm)",
+   "items": [
+    "Pad 52 [/AN6] of U102 on Top_layer",
+    "Track [/AN5] on Top_layer, length 0.8062 mm"
+   ],
+   "pos": {
+    "x": 129.882,
+    "y": 109.148
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/AN3] on In2.Cu, length 43.4164 mm",
+    "Track [/AN2] on In2.Cu, length 43.1335 mm"
+   ],
+   "pos": {
+    "x": 165.5,
+    "y": 136.6
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1560 mm)",
+   "items": [
+    "Track [/AN2] on In2.Cu, length 2.0000 mm",
+    "PTH pad 15 [/PWM3] of MCU_PORT201"
+   ],
+   "pos": {
+    "x": 167.2,
+    "y": 135.8
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1540 mm)",
+   "items": [
+    "PTH pad 11 [/UCTS1] of MCU_PORT201",
+    "Track [/AN1] on In2.Cu, length 3.3420 mm"
+   ],
+   "pos": {
+    "x": 171.704,
+    "y": 136.906
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/AN1] on In2.Cu, length 25.8801 mm",
+    "Track [/AN0] on In2.Cu, length 2.0000 mm"
+   ],
+   "pos": {
+    "x": 157.0,
+    "y": 123.0
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/AN1] on In2.Cu, length 3.2000 mm",
+    "Track [/AN0] on In2.Cu, length 26.1630 mm"
+   ],
+   "pos": {
+    "x": 138.7,
+    "y": 104.7
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/UCTS1] on Top_layer, length 5.8000 mm",
+    "Track [/URTS1] on Top_layer, length 4.2426 mm"
+   ],
+   "pos": {
+    "x": 180.1,
+    "y": 125.8
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/UCTS1] on Top_layer, length 10.8894 mm",
+    "Track [/URTS1] on Top_layer, length 12.8552 mm"
+   ],
+   "pos": {
+    "x": 180.1,
+    "y": 120.0
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/UCTS1] on Top_layer, length 4.2426 mm",
+    "Track [/URTS1] on Top_layer, length 2.1000 mm"
+   ],
+   "pos": {
+    "x": 177.1,
+    "y": 128.8
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/UCTS1] on Top_layer, length 8.0000 mm",
+    "Track [/URTS1] on Top_layer, length 12.8552 mm"
+   ],
+   "pos": {
+    "x": 187.8,
+    "y": 112.3
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/URTS1] on B.Cu, length 1.1314 mm",
+    "Track [/UCTS1] on B.Cu, length 1.1314 mm"
+   ],
+   "pos": {
+    "x": 189.5,
+    "y": 87.4
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/URTS1] on B.Cu, length 2.1000 mm",
+    "Track [/UCTS1] on B.Cu, length 1.1314 mm"
+   ],
+   "pos": {
+    "x": 188.7,
+    "y": 86.6
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1540 mm)",
+   "items": [
+    "PTH pad 2 [Net-(MCU_PORT201-P1)] of VX_EN201",
+    "Track [/IRQ-2] on Top_layer, length 4.3000 mm"
+   ],
+   "pos": {
+    "x": 184.404,
+    "y": 130.302
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/IRQ-2] on Top_layer, length 0.5000 mm",
+    "Track [/IRQ-1] on Top_layer, length 2.1072 mm"
+   ],
+   "pos": {
+    "x": 193.0,
+    "y": 107.4
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/IRQ-2] on Top_layer, length 0.8103 mm",
+    "Track [/IRQ-1] on Top_layer, length 0.9518 mm"
+   ],
+   "pos": {
+    "x": 144.5,
+    "y": 100.9
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/IRQ-2] on Top_layer, length 0.8425 mm",
+    "Track [/IRQ-1] on Top_layer, length 2.1072 mm"
+   ],
+   "pos": {
+    "x": 192.11,
+    "y": 106.01
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/IRQ-1] on Top_layer, length 2.1072 mm",
+    "Track [/IRQ-2] on Top_layer, length 1.2587 mm"
+   ],
+   "pos": {
+    "x": 193.6,
+    "y": 107.0
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/IRQ-1] on Top_layer, length 0.9518 mm",
+    "Track [/IRQ-2] on Top_layer, length 0.8700 mm"
+   ],
+   "pos": {
+    "x": 144.6,
+    "y": 101.3
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/IRQ-1] on Top_layer, length 12.1000 mm",
+    "Track [/IRQ-2] on Top_layer, length 0.8103 mm"
+   ],
+   "pos": {
+    "x": 156.7,
+    "y": 101.3
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1558 mm)",
+   "items": [
+    "Track [/IRQ-7] on Top_layer, length 6.5337 mm",
+    "Via [/IRQ-1] on Top_layer - B.Cu"
+   ],
+   "pos": {
+    "x": 159.401,
+    "y": 101.539
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1540 mm)",
+   "items": [
+    "Pad 3 [Net-(U204-C1-)] of U204 on Top_layer",
+    "Track [Net-(COM_SEL203-P3)] on Top_layer, length 4.7000 mm"
+   ],
+   "pos": {
+    "x": 123.255,
+    "y": 75.946
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1540 mm)",
+   "items": [
+    "Track [Net-(U204-C1-)] on Top_layer, length 1.7098 mm",
+    "Track [Net-(COM_SEL203-P3)] on Top_layer, length 4.6330 mm"
+   ],
+   "pos": {
+    "x": 120.142,
+    "y": 74.737
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1540 mm)",
+   "items": [
+    "Track [Net-(U204-C1-)] on Top_layer, length 1.9040 mm",
+    "Track [Net-(COM_SEL203-P3)] on Top_layer, length 4.6330 mm"
+   ],
+   "pos": {
+    "x": 121.351,
+    "y": 75.946
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1540 mm)",
+   "items": [
+    "Track [GNDA] on B.Cu, length 28.6000 mm",
+    "PTH pad 51 [/GPT2] of MCU_PORT201"
+   ],
+   "pos": {
+    "x": 119.7,
+    "y": 108.8
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/CLKIN/EXTAL] on In1.Cu, length 1.0210 mm",
+    "Track [/DDAT1] on In1.Cu, length 28.5940 mm"
+   ],
+   "pos": {
+    "x": 123.444,
+    "y": 120.777
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/CLKIN/EXTAL] on In1.Cu, length 17.6154 mm",
+    "Track [/DDAT1] on In1.Cu, length 28.5940 mm"
+   ],
+   "pos": {
+    "x": 123.444,
+    "y": 119.756
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/DDAT1] on In1.Cu, length 28.5940 mm",
+    "Track [/CLKIN/EXTAL] on In1.Cu, length 2.8000 mm"
+   ],
+   "pos": {
+    "x": 116.081,
+    "y": 126.619
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/DDAT1] on In1.Cu, length 8.3000 mm",
+    "Track [/DDAT2] on In1.Cu, length 29.9813 mm"
+   ],
+   "pos": {
+    "x": 136.3,
+    "y": 106.4
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/DDAT2] on In1.Cu, length 39.2540 mm",
+    "Track [/DDAT1] on In1.Cu, length 28.5940 mm"
+   ],
+   "pos": {
+    "x": 77.746,
+    "y": 125.2
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/DDAT2] on In1.Cu, length 29.9813 mm",
+    "Track [/DDAT1] on In1.Cu, length 28.5940 mm"
+   ],
+   "pos": {
+    "x": 117.0,
+    "y": 125.2
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/PST0] on In2.Cu, length 9.6000 mm",
+    "Track [/PST2] on In2.Cu, length 15.1321 mm"
+   ],
+   "pos": {
+    "x": 119.4,
+    "y": 114.2
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/PST0] on In2.Cu, length 12.0208 mm",
+    "Track [/PST2] on In2.Cu, length 15.1321 mm"
+   ],
+   "pos": {
+    "x": 110.9,
+    "y": 122.7
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/PST3] on In1.Cu, length 18.6676 mm",
+    "Track [/DSO] on In1.Cu, length 29.4000 mm"
+   ],
+   "pos": {
+    "x": 115.1,
+    "y": 120.6
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [/PST3] on In1.Cu, length 0.9000 mm",
+    "Track [/DSO] on In1.Cu, length 18.8090 mm"
+   ],
+   "pos": {
+    "x": 128.3,
+    "y": 107.4
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1578 mm)",
+   "items": [
+    "Track [/RSTI-] on In1.Cu, length 8.7681 mm",
+    "Track [/DSCLK] on In1.Cu, length 9.8132 mm"
+   ],
+   "pos": {
+    "x": 79.5,
+    "y": 107.7
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1578 mm)",
+   "items": [
+    "Track [/RSTI-] on In1.Cu, length 1.2000 mm",
+    "Track [/DSCLK] on In1.Cu, length 9.8132 mm"
+   ],
+   "pos": {
+    "x": 78.3,
+    "y": 107.7
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1530 mm)",
+   "items": [
+    "Track [/RSTI-] on Top_layer, length 8.2665 mm",
+    "Pad 1 [/IRQ-3] of R120 on Top_layer"
+   ],
+   "pos": {
+    "x": 149.3,
+    "y": 92.9
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1552 mm)",
+   "items": [
+    "Via [GND] on Top_layer - B.Cu",
+    "Via [+3.3V] on Top_layer - B.Cu"
+   ],
+   "pos": {
+    "x": 146.4,
+    "y": 103.15
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1552 mm)",
+   "items": [
+    "Via [GND] on Top_layer - B.Cu",
+    "Via [+3.3V] on Top_layer - B.Cu"
+   ],
+   "pos": {
+    "x": 146.4,
+    "y": 103.15
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1552 mm)",
+   "items": [
+    "Via [GND] on Top_layer - B.Cu",
+    "Via [+3.3V] on Top_layer - B.Cu"
+   ],
+   "pos": {
+    "x": 146.4,
+    "y": 103.15
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1552 mm)",
+   "items": [
+    "Via [GND] on Top_layer - B.Cu",
+    "Via [+3.3V] on Top_layer - B.Cu"
+   ],
+   "pos": {
+    "x": 146.4,
+    "y": 103.15
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1550 mm)",
+   "items": [
+    "Pad 1 [+3.3V] of VR201 on Top_layer",
+    "Track [GND] on Top_layer, length 12.8120 mm"
+   ],
+   "pos": {
+    "x": 74.705,
+    "y": 95.915
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [GND] on Top_layer, length 0.3677 mm",
+    "Track [+3.3V] on Top_layer, length 0.9334 mm"
+   ],
+   "pos": {
+    "x": 192.04,
+    "y": 113.01
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [GND] on Top_layer, length 0.7725 mm",
+    "Track [+3.3V] on Top_layer, length 0.9334 mm"
+   ],
+   "pos": {
+    "x": 191.2675,
+    "y": 113.01
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1550 mm)",
+   "items": [
+    "Track [GND] on Top_layer, length 2.5500 mm",
+    "Pad 130 [+3.3V] of U301 on Top_layer"
+   ],
+   "pos": {
+    "x": 211.6,
+    "y": 110.3
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1540 mm)",
+   "items": [
+    "Track [GND] on Top_layer, length 6.0435 mm",
+    "Pad 1 [Net-(C104-Pad1)] of R105 on Top_layer"
+   ],
+   "pos": {
+    "x": 166.586,
+    "y": 115.1
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [GND] on Top_layer, length 0.3394 mm",
+    "Track [+3.3V] on Top_layer, length 0.9051 mm"
+   ],
+   "pos": {
+    "x": 192.3,
+    "y": 110.75
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1591 mm)",
+   "items": [
+    "Via [+3.3V] on Top_layer - B.Cu",
+    "Pad 49 [/UCTS1] of U301 on Top_layer"
+   ],
+   "pos": {
+    "x": 192.3,
+    "y": 109.6
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [+3.3V] on Top_layer, length 0.9334 mm",
+    "Track [GND] on Top_layer, length 2.0000 mm"
+   ],
+   "pos": {
+    "x": 192.7,
+    "y": 112.85
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [+3.3V] on Top_layer, length 0.9051 mm",
+    "Track [GND] on Top_layer, length 0.7925 mm"
+   ],
+   "pos": {
+    "x": 192.06,
+    "y": 110.01
+   }
+  },
+  {
+   "desc": "Clearance violation ( clearance 0.1600 mm; actual 0.1536 mm)",
+   "items": [
+    "Track [+3.3V] on Top_layer, length 0.9051 mm",
+    "Track [GND] on Top_layer, length 0.5500 mm"
+   ],
+   "pos": {
+    "x": 214.0,
+    "y": 110.65
+   }
+  }
+ ]
+}

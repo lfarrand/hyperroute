@@ -1,0 +1,107 @@
+{
+ "none": [],
+ "long6": [
+  "/ENBBUF",
+  "/MA10",
+  "/MA16",
+  "/MA2",
+  "/MD1",
+  "/PROG-"
+ ],
+ "blockers-of-U9-L11": [
+  "/CLKLCA",
+  "/PC-A1",
+  "/PC-A5"
+ ],
+ "blockers-of-U9-F1": [
+  "/MA13",
+  "/MA16",
+  "/MA4",
+  "/MA5",
+  "/MD0",
+  "/MA1",
+  "/MA2"
+ ],
+ "blockers-of-U9-H3": [
+  "/MA10",
+  "GND",
+  "VCC",
+  "/PROG-"
+ ],
+ "blockers-of-BUS1-58": [
+  "/PC-A6",
+  "/PC-A5",
+  "/PC-A0"
+ ],
+ "blockers-of-U9-H1": [
+  "/MA10",
+  "/REF8",
+  "/REF9",
+  "/REF11",
+  "/PC-A6",
+  "/PC-A7",
+  "/PROG-"
+ ],
+ "blockers-of-U9-N7": [
+  "/PC-RD",
+  "/PC-A0",
+  "/PC-A2",
+  "/ENBBUF",
+  "/PC-A5",
+  "/PC-A10",
+  "/PC-A11",
+  "/CLKLCA"
+ ],
+ "all-blockers": [
+  "/CLKLCA",
+  "/ENBBUF",
+  "/MA1",
+  "/MA10",
+  "/MA13",
+  "/MA16",
+  "/MA2",
+  "/MA4",
+  "/MA5",
+  "/MD0",
+  "/PC-A0",
+  "/PC-A1",
+  "/PC-A10",
+  "/PC-A11",
+  "/PC-A2",
+  "/PC-A5",
+  "/PC-A6",
+  "/PC-A7",
+  "/PC-RD",
+  "/PROG-",
+  "/REF11",
+  "/REF8",
+  "/REF9",
+  "GND",
+  "VCC"
+ ],
+ "all-blockers-no-power": [
+  "/CLKLCA",
+  "/ENBBUF",
+  "/MA1",
+  "/MA10",
+  "/MA13",
+  "/MA16",
+  "/MA2",
+  "/MA4",
+  "/MA5",
+  "/MD0",
+  "/PC-A0",
+  "/PC-A1",
+  "/PC-A10",
+  "/PC-A11",
+  "/PC-A2",
+  "/PC-A5",
+  "/PC-A6",
+  "/PC-A7",
+  "/PC-RD",
+  "/PROG-",
+  "/REF11",
+  "/REF8",
+  "/REF9"
+ ]
+}

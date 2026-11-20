@@ -1,0 +1,153 @@
+{
+ "none": [],
+ "blockers-of-U102-68": [
+  "GND"
+ ],
+ "blockers-of-U102-93": [
+  "GND",
+  "/URXD1",
+  "/IRQ-6"
+ ],
+ "blockers-of-U102-76": [
+  "/DDAT3",
+  "/DSI",
+  "GND",
+  "/DSCLK",
+  "/PWM7",
+  "/GPT0"
+ ],
+ "blockers-of-U102-70": [
+  "/IRQ-7",
+  "/DDAT0",
+  "/AN4",
+  "+3.3V",
+  "/DSI",
+  "/DDAT3",
+  "/TCLK",
+  "/AN7",
+  "/DTIN2"
+ ],
+ "blockers-of-U102-66": [
+  "GND",
+  "/DTIN0",
+  "+3.3V",
+  "/DDAT3",
+  "/PWM5",
+  "/DTIN2"
+ ],
+ "blockers-of-U102-65": [
+  "Net-(U102-TCLK{slash}PSTCLK{slash}CLKOUT)",
+  "GND",
+  "/TCLK",
+  "/PWM5",
+  "/DTIN1"
+ ],
+ "blockers-of-U102-78": [
+  "/DSI",
+  "/DSO",
+  "/QSPI_CS3",
+  "+3.3V",
+  "/DDAT0",
+  "/QSPI_CS2",
+  "/DDAT2",
+  "/PWM7",
+  "/GPT0"
+ ],
+ "blockers-of-U102-38": [
+  "GND",
+  "/AN1",
+  "/QSPI_CS3",
+  "/DTIN1",
+  "/CLKMOD0"
+ ],
+ "blockers-of-U102-33": [
+  "/URTS2",
+  "+3.3V",
+  "/DSCLK",
+  "/DDAT3",
+  "/DDAT0",
+  "/DTIN0",
+  "/URXD0"
+ ],
+ "blockers-of-U102-46": [
+  "GNDA",
+  "/GPT0",
+  "/GPT3"
+ ],
+ "blockers-of-U102-17": [
+  "/DSCLK",
+  "/DSI",
+  "/DDAT3",
+  "/QSPI_DIN",
+  "/QSPI_CLK"
+ ],
+ "blockers-of-U301-46": [
+  "/DSPI_DOUT"
+ ],
+ "blockers-of-U102-19": [
+  "/DSCLK",
+  "/DDAT3",
+  "/DDAT0",
+  "/QSPI_CLK"
+ ],
+ "blockers-of-U102-6": [
+  "/RSTI-",
+  "/URXD1"
+ ],
+ "blockers-of-U102-59": [
+  "+3.3V",
+  "GND",
+  "/TCLK",
+  "/AN6",
+  "/DTIN1"
+ ],
+ "blockers-of-U102-61": [
+  "/UTXD0",
+  "+3.3V",
+  "/AN4",
+  "/DDAT3",
+  "/GPT0",
+  "/DTIN1"
+ ],
+ "blockers-of-U102-26": [
+  "/URTS2",
+  "+3.3V",
+  "/DTIN1",
+  "/CLKMOD1"
+ ],
+ "all-blockers-no-power": [
+  "/AN1",
+  "/AN4",
+  "/AN6",
+  "/AN7",
+  "/CLKMOD0",
+  "/CLKMOD1",
+  "/DDAT0",
+  "/DDAT2",
+  "/DDAT3",
+  "/DSCLK",
+  "/DSI",
+  "/DSO",
+  "/DSPI_DOUT",
+  "/DTIN0",
+  "/DTIN1",
+  "/DTIN2",
+  "/GPT0",
+  "/GPT3",
+  "/IRQ-6",
+  "/IRQ-7",
+  "/PWM5",
+  "/PWM7",
+  "/QSPI_CLK",
+  "/QSPI_CS2",
+  "/QSPI_CS3",
+  "/QSPI_DIN",
+  "/RSTI-",
+  "/TCLK",
+  "/URTS2",
+  "/URXD0",
+  "/URXD1",
+  "/UTXD0",
+  "Net-(U102-TCLK{slash}PSTCLK{slash}CLKOUT)"
+ ]
+}
