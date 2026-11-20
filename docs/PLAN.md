@@ -370,7 +370,7 @@ answer or an action from him).
 | 20 | v0.2 release | CI, PC, Lee | release, docs | 19, 21, 26 | open |
 | 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | done 2026-11-19 |
 | 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | done 2026-11-20 |
-| 23 | Exact savings: search memo by hash, Prim distance cache | VM | router search, grid, endgame, report | 22 | open |
+| 23 | Exact savings: search memo by hash, Prim distance cache | VM | router search, grid, endgame, report | 22 | in progress |
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | done 2026-11-19 |
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
@@ -1666,7 +1666,7 @@ paragraphs above that say the PC half is not yet run are kept as the record of 2
 
 ### 23. Exact savings: a search memo by hash, and a Prim distance cache
 
-**Status:** open
+**Status:** in progress (taken 2026-11-20, branch `item-23-search-memo`)
 
 **Why.** Point 3 of the 2026-11-19 reassessment and finding G7. Both are exact: they remove work
 without changing which path a search returns.
