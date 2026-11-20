@@ -728,6 +728,16 @@ not attempted. What exists, and how far each part was checked:
   the board; the Linux plugin folder is `~/.local/share/kicad/10.0/plugins`. Not covered: the
   custom rules and Board Setup's other limits changed during a run (KiCad's API does not give
   them).
+- **Follow-up to findings left open when #31 merged (2026-11-20).** Fixed, each with a test:
+  `(resolution` inside a quoted string, such as a board file named `x (resolution um 1).kicad_pcb`
+  (both files carry the name), no longer sets the scale; an addition that cannot be made (a net
+  or layer the board does not have, a via whose size the session does not give) now stops the
+  whole result, as an unmatched removal does, instead of the rest going in with a note; and a
+  `wx.App` that ends the process (`SystemExit`) falls back to the log as any other failure to
+  open a window does. **Known and not fixed:** the DSN export runs in the plugin's one thread,
+  so the progress window does not repaint and Cancel is not read until the export returns (it
+  is bounded by a 600 s limit; how long it takes was not measured). Moving it to a worker
+  needs the window, which has never been opened: it belongs with the GUI check below.
 - **Not done, and why.** The plugin's windows (progress, messages, the table and its row
   selection) have never been opened: no wxPython loads on the VM, so they are tested with a
   stand-in `wx` only. Nothing was run on Windows or macOS. No board of Lee's was used.
