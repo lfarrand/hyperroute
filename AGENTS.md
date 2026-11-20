@@ -1,8 +1,8 @@
 # HyperRoute: brief for agents
 
 **Status:** v0.1, the CPU backend. Work follows the numbered plan in [docs/PLAN.md](docs/PLAN.md):
-continue with the next open item in its "Order of work" list (section 4). Item numbers are names,
-not the order.
+take an item of the current wave in its "Order of work" list (section 4) that no other session
+has taken ("Working side by side", below). Item numbers are names, not the order.
 
 This file holds the standing rules. They do not change with the plan. The plan holds the order of
 work, the open decisions and what is done. If the two disagree, this file wins and the plan is fixed
@@ -98,7 +98,7 @@ in the same pull request.
 
 - One pull request per plan item, squash-merged. Commit author: `Lee Farrand <lee@leefarrand.com>`.
 - The pull request that completes an item updates `docs/PLAN.md` (the status in the table and in the
-  item's section, with the date, and the "Order of work" list) and every other Markdown file the change makes stale: `README.md`,
+  item's section, with the date, the "Order of work" list and the dependency graph) and every other Markdown file the change makes stale: `README.md`,
   and in `docs/` the architecture, benchmarks, roadmap, user guide and other-routers pages.
   `tests/python/test_briefs.py` fails if the plan's table, sections and order of work disagree or
   a brief links to a file that is not there.
@@ -125,6 +125,34 @@ in the same pull request.
   `needs input:` in place of it when one action from Lee unblocks you, and `failed:` when the task
   is impossible as framed.
 - Write plainly, in the style of the documents already here.
+
+## Working side by side
+
+Since 2026-11-20 the plan's order of work is in waves, and several sessions work at once, one item
+each. The graph and the lanes are in the plan's section 4.
+
+- **Take one item, and say so before writing code.** Read the open pull requests and the remote
+  branches first. Push the branch (`item-N-short-name`) and open a draft pull request at once, so
+  that no other session takes the item. If a pull request or a fresh branch for the item is
+  already there, stand down and take another item of the wave.
+- **Stay in your lane.** The plan's lane table names each item's source files. If the work needs
+  a file of another lane, say so in the pull request and keep the change there as small as it can
+  be.
+- **Push early and often.** Sessions share one usage limit and can all stop at once: work that is
+  not pushed is lost. Raw data that matters goes into the branch, not `/tmp`.
+- **Pull requests that change output land one at a time.** Make the benchmark record and the
+  gate baselines as the last step, after merging `main` into the branch. If another pull request
+  that changes output merges first, merge `main` again, re-run the benchmark, and take the next
+  record number then: two branches made the same day will both want the same number.
+- **A target "against today" is against `main` as merged into the branch.** Say which commit.
+  Compare in expansions; each cloud machine drifts about 10% in seconds and no two are alike, so
+  seconds are compared only between runs interleaved on one machine.
+- **In the plan, change only your own item:** its row, its section, its place in the order of
+  work, and its node and arrows in the dependency graph. Section 1 and the decisions change only
+  where the item's result says so.
+- **A speed-up from threads is measured on a machine that has them** (plan decision 2), with the
+  thread count, the processor and the commit recorded. The 2-core cloud machine cannot show it.
+- Lee merges, unless he asks a session to.
 
 ## Design decisions already made
 
@@ -160,7 +188,11 @@ in the same pull request.
   that has KiCad's `pcbnew`, so run it with `/usr/bin/python3`). Earlier workspaces do not
   survive.
 - **Lee's PC** is Windows. The clone there is `D:\github\hyperroute`, with an SSH remote. Do not
-  describe it from memory: look at it, and check how far behind `main` it is. From a Linux shell a
+  describe it from memory: look at it, and check how far behind `main` it is. A session linked to
+  the PC may have two ways in: the device shell, which is a 2-core Linux machine beside the clone
+  and measures nothing about the PC, and a command tool that runs on Windows itself (seen
+  2026-11-20). Ask the machine for its core count before measuring anything, and do not install,
+  upgrade or delete anything there without Lee's word. From a Linux shell a
   Windows checkout can show every file as modified: compare with
   `-c core.autocrlf=true -c core.fileMode=false`. Never ask for a key, token or password.
 - **A shallow clone holds `main` only.** To look at another branch, fetch it by name:

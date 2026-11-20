@@ -4,8 +4,9 @@
 
 AGENTS.md, CLAUDE.md and docs/PLAN.md are maintained by hand. This fails when a brief is missing,
 when one links to or names a file that is not there, when the plan's item numbers have a gap, when
-the plan's table and its item sections disagree about an item's status, or when its "Order of work"
-list is not exactly the items that are not done.
+the plan's table and its item sections disagree about an item's status, when its "Order of work"
+list is not exactly the items that are not done, or when its dependency graph does not draw
+exactly those items with exactly the table's dependencies between them.
 
 It also checks three things written by hand in one place and true in another (plan item 21): the
 required checks AGENTS.md counts are jobs of ci.yml, every source file is named in the
@@ -187,6 +188,74 @@ def order_problems(text):
     return problems
 
 
+def table_depends(text):
+    """{number: set of item numbers} from the "depends on" column of the plan's item table (the
+    table whose header row ends in a `status` column). Words in the cell, such as "Lee", are not
+    items and are left out. An item table with no such column gives an empty dict."""
+    deps = {}
+    in_table, column = False, None
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().split("|")]
+        if len(cells) < 4 or cells[0] != "" or cells[-1] != "":
+            in_table, column = False, None
+            continue
+        if not in_table:
+            in_table = True
+            heads = [c.lower() for c in cells]
+            column = heads.index("depends on") if heads[-2] == "status" and "depends on" in heads else None
+            continue
+        if column is None or not cells[1].isdigit() or column >= len(cells):
+            continue
+        deps[int(cells[1])] = {int(n) for n in re.findall(r"\b\d+\b", cells[column])}
+    return deps
+
+
+def graph(text):
+    """(nodes, arrows) of the plan's `### Dependency graph` section: the items drawn as `iN[...]`
+    and the solid arrows `iA --> iB` as (A, B) pairs. Dotted arrows (`-.->`) are not
+    dependencies and are left out. None when there is no such section."""
+    nodes, arrows, inside, found = set(), set(), False, False
+    for line in text.splitlines():
+        if line.startswith("#"):
+            inside = re.match(r"^###\s+Dependency graph\s*$", line) is not None
+            found = found or inside
+            continue
+        if not inside:
+            continue
+        node = re.match(r"^\s*i(\d+)\[", line)
+        if node:
+            nodes.add(int(node.group(1)))
+        arrow = re.match(r"^\s*i(\d+)\s*-->\s*i(\d+)\s*$", line)
+        if arrow:
+            arrows.add((int(arrow.group(1)), int(arrow.group(2))))
+    return (nodes, arrows) if found else None
+
+
+def graph_problems(text):
+    """Everything wrong with the dependency graph: it must draw exactly the items not done, and
+    its solid arrows must be exactly the table's dependencies between those items."""
+    drawn = graph(text)
+    if drawn is None:
+        return ["the plan has no 'Dependency graph' section"]
+    nodes, arrows = drawn
+    try:
+        table = table_items(text)
+    except ValueError as e:
+        return [str(e)]
+    todo = {n for n, status in table.items() if not status.startswith("done")}
+    want = {(d, n) for n, deps in table_depends(text).items() if n in todo for d in deps if d in todo}
+    problems = []
+    if sorted(todo - nodes):
+        problems.append("the graph lacks items %s, which are not done" % sorted(todo - nodes))
+    if sorted(nodes - todo):
+        problems.append("the graph draws items %s, which are done or not in the table" % sorted(nodes - todo))
+    if sorted(want - arrows):
+        problems.append("the graph lacks the arrows %s, which the table's dependencies ask for" % sorted(want - arrows))
+    if sorted(arrows - want):
+        problems.append("the graph has the arrows %s, which are not dependencies in the table" % sorted(arrows - want))
+    return problems
+
+
 NUMBER_WORDS = {w: n for n, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve".split())}
 
@@ -314,6 +383,9 @@ class Briefs(unittest.TestCase):
 
     def test_order_of_work_is_the_items_not_done(self):
         self.assertEqual(order_problems(read(os.path.join("docs", "PLAN.md"))), [])
+
+    def test_dependency_graph_is_the_table(self):
+        self.assertEqual(graph_problems(read(os.path.join("docs", "PLAN.md"))), [])
 
     def test_required_checks_are_jobs_of_the_workflow(self):
         workflow = read(os.path.join(".github", "workflows", "ci.yml"))
@@ -465,6 +537,42 @@ class Parsers(unittest.TestCase):
         self.assertEqual(folder_problems(readme + "| `a/` | again |\n", ["a", "b-2"]), ["a/ has 2 rows"])
 
     ORDER = PLAN + "\n### Order of work\n\nNumbers are names.\n\n1. First **2**, a note with a plain 1 and **bold words**.\n"
+
+    GRAPH = ("| # | item | depends on | status |\n|---|---|---|---|\n"
+             "| 1 | first | | done 2026-01-01 |\n| 2 | second | 1, Lee | open |\n"
+             "| 3 | third | 1, 2 | in progress |\n| 4 | fourth | 2, 3 | blocked |\n\n"
+             "### Dependency graph\n\ntext with i9 --> i8 in a sentence\n```mermaid\nflowchart LR\n"
+             "  subgraph one [A lane]\n    i2[2 second]\n    i3[3 third]\n  end\n  i4[4 fourth]\n"
+             "  i2 --> i3\n  i2 --> i4\n  i3 --> i4\n  i3 -.-> i2\n```\n\n### Next\n  i7[7 other]\n  i7 --> i2\n")
+
+    def test_table_depends(self):
+        self.assertEqual(table_depends(self.GRAPH), {1: set(), 2: {1}, 3: {1, 2}, 4: {2, 3}})
+        # A table with no "depends on" column, a table that is not the item table, and a short row.
+        self.assertEqual(table_depends("| # | item | status |\n|---|---|---|\n| 1 | a | open |\n"), {})
+        self.assertEqual(table_depends("| # | depends on | why |\n|---|---|---|\n| 1 | 2 | x |\n"), {})
+        self.assertEqual(table_depends("| # | item | depends on | status |\n|---|---|---|---|\n| x | a | 1 | open |\n"), {})
+
+    def test_graph(self):
+        self.assertEqual(graph(self.GRAPH), ({2, 3, 4}, {(2, 3), (2, 4), (3, 4)}))
+        self.assertIsNone(graph("### Dependency graph, old\n  i1 --> i2\n"))
+        self.assertEqual(graph("### Dependency graph\n"), (set(), set()))
+
+    def test_graph_problems(self):
+        self.assertEqual(graph_problems(self.GRAPH), [])
+        self.assertEqual(graph_problems("| # | item | status |\n|---|---|---|\n| 1 | a | open |\n"),
+                         ["the plan has no 'Dependency graph' section"])
+        self.assertEqual(graph_problems(self.GRAPH.replace("    i3[3 third]\n", "")),
+                         ["the graph lacks items [3], which are not done"])
+        self.assertEqual(graph_problems(self.GRAPH.replace("  i4[4 fourth]", "  i4[4 fourth]\n  i1[1 first]")),
+                         ["the graph draws items [1], which are done or not in the table"])
+        self.assertEqual(graph_problems(self.GRAPH.replace("  i2 --> i4\n", "")),
+                         ["the graph lacks the arrows [(2, 4)], which the table's dependencies ask for"])
+        self.assertEqual(graph_problems(self.GRAPH.replace("  i3 -.-> i2", "  i4 --> i2")),
+                         ["the graph has the arrows [(4, 2)], which are not dependencies in the table"])
+        # An arrow from a done item is not drawn, and a done item's own dependencies are not asked for.
+        self.assertEqual(graph_problems(self.GRAPH.replace("| 4 | fourth | 2, 3 | blocked |", "| 4 | fourth | 2, 3 | done 2026-01-02 |")
+                                        .replace("  i4[4 fourth]\n", "").replace("  i2 --> i4\n", "").replace("  i3 --> i4\n", "")), [])
+        self.assertEqual(graph_problems(self.GRAPH.replace("| 2 | second", "| 1 | second")), ["item 1 is in the table twice"])
 
     def test_order_items(self):
         self.assertIsNone(order_items(self.PLAN))
