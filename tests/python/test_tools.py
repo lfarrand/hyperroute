@@ -1269,7 +1269,7 @@ class RuleCorpus(unittest.TestCase):
             self.assertEqual(sorted(by), sorted(names))
             self.assertEqual([b["keep_pours"] for b in manifest["boards"]], [False] * 5 + [True] * 5)
             self.assertEqual(by["synthetic-one-base"]["note"], "control: the demo board and its rules unchanged (sha256 %s)"
-                             % hashlib.sha256(PCB_TEXT.encode()).hexdigest())
+                             % rule_corpus.file_sha256(os.path.join(d, "one.kicad_pcb")))  # of the file as it is on disk
             self.assertEqual(manifest["source"], rule_corpus.STAND_IN_SOURCE + "; POWER 0.8, 1.6 mm, HV 1.5, 3 mm")
             self.assertEqual(by["synthetic-two-pours-hv30"]["largest_clearance_mm"], 3.0)
             self.assertEqual(by["synthetic-two-pours-hv30"]["rule_floors"], ["--class-clearance-um", "HV=3000.0"])
@@ -1366,6 +1366,18 @@ class RuleCorpus(unittest.TestCase):
             self.assertEqual(by["synthetic-dense-hv10"]["note"],
                              "HV (1 mm) on /A (pitch room 2.5 mm, copper gap 1 mm), /B (pitch room 2.5 mm, copper gap 1 mm)")
             self.assertIn("; no HV variant at 2 mm: the most copper gap a two-pad net has is 1 mm", by["synthetic-dense-base"]["note"])
+            # Review of #35: a run with other figures leaves none of the last run's variants behind
+            # (the manifest lists every board in the folder), and touches nothing it did not name
+            write_board(out, "synthetic-other-pw08")       # another board's variant
+            write_board(out, "synthetic-dense-notes")      # not a name the generator gives
+            write_board(out, "mine")
+            made = rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew(dense), widths=(0.5,), clearances=(0.6,))
+            self.assertEqual(sorted(f[:-len(".kicad_pcb")] for f in os.listdir(out) if f.endswith(".kicad_pcb")),
+                             ["mine", "synthetic-dense-base", "synthetic-dense-hv06", "synthetic-dense-notes",
+                              "synthetic-dense-pw05", "synthetic-other-pw08"])
+            self.assertFalse([f for f in os.listdir(out) if "hv10" in f or "pw16" in f])   # projects and rules too
+            for extra in ("synthetic-other-pw08", "synthetic-dense-notes", "mine"):
+                os.remove(os.path.join(out, extra + ".kicad_pcb"))
             # two figures that would name two boards alike are refused before anything is written
             before = sorted(os.listdir(out))
             with self.assertRaisesRegex(ValueError, "two figures of 0.21, 0.24 give boards the same name"):
@@ -1376,6 +1388,24 @@ class RuleCorpus(unittest.TestCase):
             # a board with no two-pad net at all
             rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew([["VCC", "VCC", "VCC"]]))
             self.assertTrue(corpus.load(out)["boards"][0]["note"].endswith("the board has no two-pad net to give the class to"))
+
+    def test_a_clearance_past_the_usual_limit_is_still_measured_exactly(self):
+        # Review of #35: past 10 mm a gap was only the boxes' lower bound, so a step with room was left out.
+        far = [[("/A", 0.0, 0.0, {"w": 1.6, "h": 1.6, "round": True}), ("/B", 10.0, 10.0, {"w": 1.6, "h": 1.6, "round": True}),
+                ("VCC", 80.0, 0.0)], [("/A", 0.0, 0.0, {"w": 1.6, "h": 1.6, "round": True}), ("VCC", 80.0, 40.0), ("VCC", 90.0, 0.0)],
+               [("/B", 10.0, 10.0, {"w": 1.6, "h": 1.6, "round": True})]]
+        copper = rule_corpus.board_copper(FakeBoardPcbnew(far).LoadBoard("x"))
+        self.assertAlmostEqual(rule_corpus.net_gaps(copper, ["/A"])["/A"], 11.879, places=3)        # the boxes, at the default limit
+        self.assertAlmostEqual(rule_corpus.net_gaps(copper, ["/A"], 12.0)["/A"], 12.0, places=3)    # at least the limit
+        self.assertAlmostEqual(rule_corpus.net_gaps(copper, ["/A"], 13.0)["/A"], 12.542, places=2)  # the copper
+        with tempfile.TemporaryDirectory() as d:
+            src, out = write_board(d, "far"), os.path.join(d, "standin")
+            made = rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew(far), widths=(0.8,), clearances=(12.0, 12.5, 13.0))
+            self.assertEqual([os.path.basename(p)[len("synthetic-far-"):-len(".kicad_pcb")] for p, _ in made],
+                             ["base", "pw08", "hv120", "hv125"])
+            by = {b["board"]: b for b in corpus.load(out)["boards"]}
+            self.assertIn("copper gap 12.54", by["synthetic-far-hv125"]["note"])
+            self.assertIn("no HV variant at 13 mm: the most copper gap a two-pad net has is 12.54", by["synthetic-far-base"]["note"])
 
     def test_mm_lists(self):
         self.assertEqual(rule_corpus.parse_mm_list("0.8,1.6"), (0.8, 1.6))

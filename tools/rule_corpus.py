@@ -60,6 +60,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import sys
 
@@ -294,13 +295,14 @@ def pour_nets(board):
 
 def make_variant(board_path, outdir, pcbnew=None, suffix="-rules", sealed=False, min_room_mm=FINE_PITCH_MM,
                  power_width_mm=POWER_WIDTH_MM, hv_clearance_mm=HV_CLEARANCE_MM, keep_pours=False, name=None,
-                 hv_nets=None):
+                 hv_nets=None, gap_limit_mm=GAP_LIMIT_MM):
     """Write the variant; return (path, {"power": net, "hv": [nets], "hv_room_mm": [mm],
     "hv_gap_mm": [mm]}): each HV net's room (a pitch) and copper gap (see the module text).
     sealed: the old HV placement (first two by name). power_width_mm or hv_clearance_mm None
     leaves that class and its rule out. keep_pours: the board will be routed with its pours
     kept, so their nets take neither class. name: the variant's file stem (default: the
-    board's, plus suffix). hv_nets: the HV nets, chosen by the caller (the stand-in)."""
+    board's, plus suffix). hv_nets: the HV nets, chosen by the caller (the stand-in).
+    gap_limit_mm: how far copper gaps are measured exactly (see copper_gap_mm)."""
     if pcbnew is None:
         import pcbnew  # noqa: F811
     stem = name or os.path.splitext(os.path.basename(board_path))[0] + suffix
@@ -333,7 +335,7 @@ def make_variant(board_path, outdir, pcbnew=None, suffix="-rules", sealed=False,
         f.write(dru_text(hv_clearance_mm, power_width_mm))
     chosen = {"power": power or (power_patterns if power_width_mm is not None else []), "hv": hv}
     if hv:
-        gaps = net_gaps(board_copper(board), hv)
+        gaps = net_gaps(board_copper(board), hv, gap_limit_mm)
         chosen["hv_room_mm"] = [round(rooms[n], 3) for n in hv]
         chosen["hv_gap_mm"] = [round(gaps[n], 3) for n in hv]
     return dst, chosen
@@ -437,12 +439,19 @@ def copy_control(board_path, outdir, name):
     return dst
 
 
-def _drop_variant(outdir, name):
-    """Remove a variant an earlier run left in outdir and this run does not make."""
-    for ext in (".kicad_pcb", ".kicad_pro", ".kicad_dru"):
-        path = os.path.join(outdir, name + ext)
-        if os.path.exists(path):
-            os.remove(path)
+def _drop_stale_variants(outdir, stems, made):
+    """Remove the stand-in variants of the boards `stems` that an earlier run left in outdir and
+    this one did not make (other figures, or a step there is no longer room for): the manifest
+    lists every board in the folder, so a leftover would be benchmarked as part of this set.
+    Only files named as stand_in_name() names them are touched."""
+    if not os.path.isdir(outdir):
+        return
+    names = "|".join(re.escape(s) for s in stems)
+    ours = re.compile(r"^(synthetic-(?:%s)(?:-pours)?-(?:base|pw\d+|hv\d+))\.kicad_(?:pcb|pro|dru)$" % names)
+    for f in sorted(os.listdir(outdir)):
+        m = ours.match(f)
+        if m and m.group(1) not in made:
+            os.remove(os.path.join(outdir, f))
 
 
 def stand_in(outdir, boards, pcbnew=None, widths=STAND_IN_WIDTHS_MM, clearances=STAND_IN_CLEARANCES_MM,
@@ -450,7 +459,9 @@ def stand_in(outdir, boards, pcbnew=None, widths=STAND_IN_WIDTHS_MM, clearances=
     """Write the synthetic stand-in set for `boards` ([(path, keep pours)]) and its manifest.
     Returns [(path, chosen nets)]. An HV step is made only where a two-pad net has that much
     copper gap, on the same nets for every step of a board (stand_in_hv_nets); a step that is
-    not made is removed if an earlier run left it, and the control's note says why."""
+    not made is said so in the control's note. Variants of these boards that an earlier run
+    left in outdir and this one does not make are removed. Gaps are measured exactly at least as
+    far as the largest clearance asked for."""
     import corpus
     for kind, values in (("pw", widths), ("hv", clearances)):
         tags = [stand_in_name("", kind, v) for v in values]
@@ -459,6 +470,7 @@ def stand_in(outdir, boards, pcbnew=None, widths=STAND_IN_WIDTHS_MM, clearances=
                              % ", ".join("%g" % v for v in values))
     if pcbnew is None:
         import pcbnew  # noqa: F811
+    gap_limit = max([GAP_LIMIT_MM] + list(clearances))  # a gap past the limit is only a lower bound
     made, keep, notes = [], [], {}
     for path, keep_pours in boards:
         stem = os.path.splitext(os.path.basename(path))[0]
@@ -471,7 +483,7 @@ def stand_in(outdir, boards, pcbnew=None, widths=STAND_IN_WIDTHS_MM, clearances=
                             if p.get("netclass") == "POWER"]
         exclude = pour_nets(board) if keep_pours else []
         two = sorted(n for n in counts if counts[n] == 2)
-        gaps = net_gaps(board_copper(board), two)
+        gaps = net_gaps(board_copper(board), two, gap_limit)
         hv_nets, hv_steps = stand_in_hv_nets(counts, patterns, gaps, clearances, exclude)
         base = stand_in_name(stem, "base", keep_pours=keep_pours)
         made.append((copy_control(path, outdir, base), {"power": [], "hv": []}))
@@ -487,11 +499,11 @@ def stand_in(outdir, boards, pcbnew=None, widths=STAND_IN_WIDTHS_MM, clearances=
         if keep_pours:
             keep.append(base)
         steps = [("pw", w, {"power_width_mm": w, "hv_clearance_mm": None}) for w in widths] + \
-                [("hv", c, {"power_width_mm": None, "hv_clearance_mm": c, "hv_nets": hv_nets}) for c in clearances]
+                [("hv", c, {"power_width_mm": None, "hv_clearance_mm": c, "hv_nets": hv_nets,
+                            "gap_limit_mm": gap_limit}) for c in clearances]
         for kind, value, args in steps:
             name = stand_in_name(stem, kind, value, keep_pours)
             if kind == "hv" and value not in hv_steps:
-                _drop_variant(outdir, name)
                 continue
             made.append(make_variant(path, outdir, pcbnew=pcbnew, name=name, keep_pours=keep_pours, **args))
             chosen = made[-1][1]
@@ -502,6 +514,8 @@ def stand_in(outdir, boards, pcbnew=None, widths=STAND_IN_WIDTHS_MM, clearances=
                 notes[name] = "HV (%g mm) on %s" % (value, hv_text(chosen))
             if keep_pours:
                 keep.append(name)
+    _drop_stale_variants(outdir, {os.path.splitext(os.path.basename(p))[0] for p, _ in boards},
+                         {os.path.splitext(os.path.basename(p))[0] for p, _ in made})
     corpus.write(outdir, corpus.build(outdir, synthetic=True, source=source or stand_in_source(widths, clearances),
                                       keep_pours=keep, notes=notes))
     return made

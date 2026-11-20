@@ -1556,7 +1556,7 @@ synthetic boards and says nothing about Lee's.
     carries its source's hash.
   - *Room was centre to centre.* Kept, and named for what it is, a pitch that keeps the class
     off a fine-pitch row. Beside it there is now the *copper gap*: pad copper to pad copper on a
-    shared layer, on KiCad's pad shapes, exact to 1 µm under 10 mm. Every variant's note gives
+    shared layer, on KiCad's pad shapes, exact to 1 µm up to 10 mm (or the largest clearance asked for, if more). Every variant's note gives
     both. The ordinary corpus still chooses by pitch, so its boards are byte for byte what they
     were and no gate baseline moved.
   - *The 3.0 mm step on nets without the room.* The stand-in chooses by copper gap and makes an
@@ -1575,6 +1575,10 @@ synthetic boards and says nothing about Lee's.
     room; interf_u-rules 1.14 mm; StickHub-rules 0.15 mm; StickHub-rules-sealed 0.2 mm). Those
     boards test that a rule reaches the router and KiCad's DRC, which they still do, and moving
     them moves the gate's baselines, so they were left. Whether to move them is a decision.
+  - Review (Codex, two threads, both valid and fixed): a stand-in made again into the same
+    folder with other figures kept the last run's variants, which the manifest then listed; and
+    a clearance over 10 mm was held against a gap measured only as a lower bound. Also fixed: a
+    test compared a hash of text with a hash of the file, which differ on Windows.
   - Not done: the comparison with a board's own routing is not on the history page (the record
     keeps the figures); `--explain-unrouted`'s extra time was not measured; nothing here was
     run on a real board.

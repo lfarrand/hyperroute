@@ -107,7 +107,8 @@ series of its own.
 
 **An HV step is made only where there is copper room for it** (since 2026-11-20). A net's
 *copper gap* is the smallest distance between the copper of one of its pads and the copper of
-any other net's pad on a layer they share, measured on KiCad's own pad shapes to 1 µm. A step
+any other net's pad on a layer they share, measured on KiCad's own pad shapes to 1 µm (exactly up to 10 mm, or the largest clearance
+asked for if that is more; past that a gap is given as a lower bound). A step
 is made on a board only if a two-pad net has at least that gap, and both steps of a board use
 the same nets. With the demos as they are that gives 19 boards, not 25: one HV net each on
 pic_programmer (3.4 mm of gap) and complex_hierarchy (4.713 mm), and no HV board on interf_u
