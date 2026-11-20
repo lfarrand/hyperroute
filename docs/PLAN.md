@@ -1666,7 +1666,7 @@ paragraphs above that say the PC half is not yet run are kept as the record of 2
 
 ### 23. Exact savings: a search memo by hash, and a Prim distance cache
 
-**Status:** in progress (taken 2026-11-20, branch `item-23-search-memo`)
+**Status:** in progress
 
 **Why.** Point 3 of the 2026-11-19 reassessment and finding G7. Both are exact: they remove work
 without changing which path a search returns.
