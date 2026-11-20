@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "fixtures.hpp"
 #include "kr/dsn_reader.hpp"
@@ -223,6 +224,55 @@ TEST_CASE("bucket_grid: the table stays bounded and ordinary areas are unchanged
         CHECK(bucket_grid(odd, 2000, nx, ny) == 2000);
         CHECK(nx == 1);
         CHECK(ny == 1);
+    }
+}
+
+TEST_CASE("floor_to_cell: floor for every in-range value, saturated outside int", "[smooth][obstacles]") {
+    using kr::detail::floor_to_cell;
+    using kr::detail::kCellLimit;
+    CHECK(floor_to_cell(0.0) == 0);
+    CHECK(floor_to_cell(2.7) == 2);
+    CHECK(floor_to_cell(-0.5) == -1);
+    CHECK(floor_to_cell(-3.0) == -3);
+    CHECK(floor_to_cell(kCellLimit - 0.5) == kCellLimit - 1);
+    CHECK(floor_to_cell(-kCellLimit + 0.5) == -kCellLimit);
+    // The fuzz harness's case (fuzz/regressions/far-wire-cell-index.dsn): a coordinate of 2e14
+    // over a 10 um grid. A plain cast is undefined there.
+    CHECK(floor_to_cell(1.74292e12) == kCellLimit);
+    CHECK(floor_to_cell(-1e300) == -kCellLimit);
+    CHECK(floor_to_cell(std::numeric_limits<double>::infinity()) == kCellLimit);
+    CHECK(floor_to_cell(-std::numeric_limits<double>::infinity()) == -kCellLimit);
+    CHECK(floor_to_cell(std::numeric_limits<double>::quiet_NaN()) == -kCellLimit);
+    // Room for a caller's +-1 without overflow.
+    CHECK(floor_to_cell(1e18) + 1 > 0);
+    CHECK(floor_to_cell(-1e18) - 1 < 0);
+}
+
+TEST_CASE("router: an existing track ending 2e8 mm off the board routes legally", "[smooth][router]") {
+    // Found by the fuzz job on pull request #32: the far end's cell index was cast from a double
+    // beyond int's range (undefined; the sanitizers stop on it). The route of N must be unchanged.
+    BoardSpec s;
+    s.comps.push_back({"TP1", "A", 3000, 5000});
+    s.comps.push_back({"TP1", "B", 17000, 5000});
+    s.comps.push_back({"TP1", "C", 10000, 8000});
+    s.nets.push_back({"N", {"A-1", "B-1"}});
+    s.nets.push_back({"C", {"C-1"}});
+    Board plain = read_dsn(make_dsn(s));
+    s.wiring = "    (wire (path F.Cu 250 2000 2000 3000 200000000000000) (net C) (type protect))\n";
+    Board far = read_dsn(make_dsn(s));
+    REQUIRE(far.fixed_wires.size() == 1);
+    for (int inc : {0, 1}) {
+        RouterOptions o = opts();
+        o.incremental = inc;
+        RouteResult a = route_board(plain, o), b = route_board(far, o);
+        const int n = net_index(far, "N");
+        REQUIRE(n >= 0);
+        CHECK(a.nets[n].complete());
+        CHECK(b.nets[n].complete());
+        CHECK(verify_routes(far, b, o).empty());
+        CHECK(krtest::copper_connected(far, b, n));
+        REQUIRE(a.nets[n].wires.size() == b.nets[n].wires.size());
+        CHECK(a.nets[n].vias.size() == b.nets[n].vias.size());
     }
 }
 
