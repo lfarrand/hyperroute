@@ -15,7 +15,8 @@ no KiCad: the files are read as text.
 
 `tools/bench.py --boards DIR` routes the boards the manifest lists, each with its own rules, and
 keeps the pours of the boards named by --keep-pours. Without a manifest it reads the folder the
-same way and keeps no pours. Running `manifest` again keeps what was set before (synthetic,
+same way and keeps no pours. Either way the board facts are read afresh for each run; only the
+settings come from the manifest. Running `manifest` again keeps what was set before (synthetic,
 source, kept pours, notes) unless the option is given again.
 
 --synthetic marks a corpus of generated boards (tools/rule_corpus.py --stand-in): every table
@@ -206,17 +207,20 @@ def write(root, manifest):
 
 
 def for_bench(root):
-    """The manifest `bench.py --boards` works from: the stored one, which must list exactly the
-    boards the folder holds, or a fresh reading of the folder when none is stored."""
-    manifest = load(root)
-    if manifest is None:
-        manifest = build(root)
-    else:
-        listed, there = sorted(b["file"] for b in manifest["boards"]), find_boards(root)
+    """The manifest `bench.py --boards` works from: the boards the folder holds, read now, with
+    the stored manifest's settings (synthetic, source, kept pours, notes). A stored manifest must
+    list exactly those boards. Its board facts (layers, classes, rule floors, pours) are not
+    trusted: a project or rule file edited since it was written would otherwise put the old
+    widths and clearances into the record of a run routed with the new ones. Nothing is
+    written."""
+    stored = load(root)
+    if stored is not None:
+        listed, there = sorted(b["file"] for b in stored["boards"]), find_boards(root)
         if listed != there:
             raise ValueError("%s does not list the boards in the folder (%s): run tools/corpus.py manifest %s"
                              % (os.path.join(root, MANIFEST),
                                 ", ".join(sorted(set(listed) ^ set(there))), root))
+    manifest = build(root, old=stored)
     if not manifest["boards"]:
         raise ValueError("no .kicad_pcb under %s" % root)
     return manifest

@@ -1175,6 +1175,23 @@ class Corpus(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "share a name.*plain"):
                 corpus.build(d)
 
+    def test_bench_reads_board_facts_afresh_and_keeps_the_manifests_settings(self):
+        # Review of #30: a project edited after corpus.json was written must not leave the old
+        # widths in the record of a run routed with the new ones.
+        with tempfile.TemporaryDirectory() as d:
+            write_board(d, "b", PRO, DRU)
+            corpus.write(d, corpus.build(d, synthetic=True, source="gen", keep_pours=["b"], notes={"b": "n"}))
+            pro = json.loads(json.dumps(PRO))
+            pro["net_settings"]["classes"][1]["track_width"] = 3.0
+            write_board(d, "b", pro, DRU.replace("2.5mm", "3.5mm"))
+            m = corpus.for_bench(d)
+            b = m["boards"][0]
+            self.assertEqual([c["track_width_mm"] for c in b["classes"] if c["name"] == "POWER"], [3.0])
+            self.assertEqual((b["widest_track_mm"], b["largest_clearance_mm"]), (3.0, 3.5))
+            self.assertEqual((m["synthetic"], m["source"], b["keep_pours"], b["note"]), (True, "gen", True, "n"))
+            with open(os.path.join(d, corpus.MANIFEST), encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["boards"][0]["widest_track_mm"], 2.0)  # the file is not rewritten
+
     def test_a_folder_without_a_manifest_is_read_as_it_stands(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaisesRegex(ValueError, "no .kicad_pcb"):

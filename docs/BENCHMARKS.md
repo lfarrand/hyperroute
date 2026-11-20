@@ -59,7 +59,9 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
   the pour and the zones refilled before DRC); the others are stripped of pours, as the demos
   are. Without a manifest, `--boards` reads the folder as it stands and keeps no pours. A
   manifest that no longer lists exactly the boards in the folder stops the run: write it again
-  (what was set before is kept).
+  (what was set before is kept). Each run reads the boards' facts afresh and takes only the
+  settings (synthetic, source, kept pours, notes) from the manifest, so a project or rule file
+  edited since the manifest was written is recorded as it was routed.
 - **The series.** `record --series NAME` files the run in `bench/history/NAME/`, numbered on its
   own, and [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md) shows each series in its own section
   with the manifest of each run. The demo tables never include a corpus, and `record` refuses
@@ -323,6 +325,15 @@ on the 2-core VM, from boards this version routed in full:
 The coldfire rows other than C105 started from main's routed board (the same routing: record
 0010 equals 0011). Before item 6 the C105 re-route took 380 s, every connection routed again
 around the existing copper, and left more unrouted than the full route.
+
+## Plan item 22: the profile measured again (2026-11-19)
+
+No routing change and no record. At `f8c6c7b` the 8 demos expand exactly what record 0012 holds
+(1,556,678,112, equal phase by phase) and route the same 2,698 of 2,875; router time was 956 s
+against 0012's 887 s for the same routing, which is the VM's drift. With the custom rules passed,
+StickHub-rules routes 206/226 in 247 s and interf_u-rules 178/200 in 76 s, both with 0 new DRC
+and with item 3's expansions (the table under "Rule fidelity: the custom-rules corpus" below is from before plan item 1).
+Seconds per phase and the cost per expansion are in [PERFORMANCE.md](PERFORMANCE.md).
 
 ## Plan item 8: A* layout and open list (2026-11-19)
 
