@@ -8,7 +8,9 @@ items are named, chosen for speed and completion (section 1, "the next ten").
 **Revised 2026-11-20 against `main` = `f9f06f5`** (#35 merged): the gap to the other routers is
 set out board by board, three items are added (27 to 29), the cores come first, and the order of
 work is a set of waves with a dependency graph, for several implementing sessions at once
-(section 1, "2026-11-20", and section 4).
+(section 1, "2026-11-20", and section 4). **The same evening, against `main` = `ca58967`** (#36
+merged): the first thread sweep on Lee's PC is in, item 22 is done, the bars for the cores have
+measured starting points, and the cap on sessions is gone (decisions 19 and 20).
 
 **Item numbers are kept and are not the order.** Other documents cite items by number
 ([LITERATURE.md](LITERATURE.md), [PERFORMANCE.md](PERFORMANCE.md), the benchmark records), so no
@@ -78,6 +80,8 @@ item 28.
 | H4 | Lee's PC can be measured from a session: 16 cores, 32 threads (decision 2). The blocker recorded since item 3 is gone if the implementing session has the same tool. | run (one read-only query on the PC) | items 22, 27 |
 | H5 | The escape planner's 2725/2875 is record 0007's, from before items 1, 6 and 8, and has not been run since. The weekly planner gate covers coldfire only. | read (the history) | item 29 |
 | H6 | The report's `phases` rows hold seconds, expansions, searches and batches, but not the nets re-routed in a pass or the conflicts left after it. Item 12 says the harness records conflicts per pass; it is in the log line only. | read (record 0013; `negotiate`) | items 12, 28 |
+| H8 | **Measured on Lee's PC (16 cores, 32 threads), one run per count, the PC in use:** the thread count changes nothing that can be told from the spread between runs. coldfire: 126.7 s to 156.1 s over eight runs at 1 to 32 threads, with 8 threads both the slowest and the fastest. video: 420.2 s at 1 thread, 338.1 s to 361.2 s at 2 to 32 (1.16x to 1.24x). interf_u: 14.2 s to 19.5 s. Expansions, routed counts and DRC equal the VM's on every row; the sessions are the same at 1 thread and all cores on interf_u and coldfire. | run ([PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC") | decision 19; items 27, 12, 13 |
+| H9 | Phases that run on one thread moved by up to 30% from run to run on the PC (coldfire's second chance: 30.6 s and 40.2 s). One run per count cannot show an effect under about 20%. | run (the same sweep, and coldfire run again in the opposite order) | item 27, step 3 |
 | H7 | Item 24 was started on 2026-11-19 and stopped at a usage limit: a tool on one branch, results on another, no pull request, the raw data gone. The plan's table says `open` and did not mention it. | read (branch list; the status notes) | item 24 |
 
 **What Lee added on 2026-11-20, and where it goes.**
@@ -91,8 +95,7 @@ item 28.
   keys every search by a hash of its identity and counts repeated successful searches as well.
 
 **What that does to the order.** The source work is five lanes that share no file, beside one
-lane of measurement and study, so five sessions could change the router side by side; decision 20
-assumes three. The lanes, the waves and the graph
+lane of measurement and study, so five sessions can change the router side by side (decision 20). The lanes, the waves and the graph
 are in section 4. Three things differ from the order of 2026-11-19 (decisions 16, 21 and 22), and
 no item is renumbered.
 
@@ -301,7 +304,7 @@ kept for the record.
 | # | decision | working assumption | why | what reverses it |
 |---|---|---|---|---|
 | 1 | Which of Lee's boards form the second corpus, and may they be committed? | Yes to committing, since the repository is private. Item 5 waits for the boards themselves. | The repository is private. | Lee says no: the corpus lives outside the repository and only result tables are committed. |
-| 2 | Where thread scaling is measured. | On Lee's PC, in a session linked to it. **Since 2026-11-20 a session can run commands on Windows itself there** (the desktop app's command tool; the device shell is still a 2-core Linux machine). Read that day: AMD Ryzen 9 9950X3D, 16 cores and 32 threads, 126 GB, Windows 11 Pro; CMake, Ninja, Git, Python and MinGW `g++` on the path; the clone at `D:\github\hyperroute`. Nothing was built or run there. The sweep is item 22's PC half and item 27's third step. | CI and the VM have too few cores. | Lee names another machine, or the tool is not there in the implementing session: then the commands in [PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC", are for Lee. |
+| 2 | Where thread scaling is measured. | On Lee's PC, in a session linked to it. **Since 2026-11-20 a session can run commands on Windows itself there** (the desktop app's command tool; the device shell is still a 2-core Linux machine). Read that day: AMD Ryzen 9 9950X3D, 16 cores and 32 threads, 126 GB, Windows 11 Pro; KiCad 10.0.8 with its demos; Visual Studio 18 2026; the clone at `D:\github\hyperroute`. The first sweep was run there the same evening (item 22; finding H8). Later sweeps are item 27's third step. | CI and the VM have too few cores. | Lee names another machine, or the tool is not there in the implementing session: then the commands in [PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC", are for Lee. |
 | 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. Today: 627 s and 221 s (record 0012); item 22 measured the same routing again at 665 s and 251 s, so read either figure as within about 10%. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 22 measures it there. |
 | 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
 | 5 | **Settled.** Incremental routing before raw speed. | Done as item 6. | | |
@@ -318,8 +321,8 @@ kept for the record.
 | 16 | **Reversed by Lee, 2026-11-20** ("we should be taking advantage of parallelisation"): the cores come first. Items 27, 12 and 13 are taken before items 9, 14 and 10 when sessions are short (section 4). The row as it stood: Speed that the VM can measure (items 9 and 11) before thread scaling (item 13)? | Yes: item 13 is the eleventh, after the ten. | The target is set on the 2-core VM, and the 8-thread figures of items 12 and 13 cannot be measured until a session can run the Windows build on the PC. | Lee gives the PC's core count and a way to run the build there: item 13 moves ahead of item 14, and item 12's build-out is judged on the PC. |
 | 17 | Is the plugin (item 7) outside the next ten? | Yes. It is not counted in the ten and can run beside them in a session of its own. | Lee asked for performance and completeness; the plugin is neither, though it is how the re-route in seconds reaches him. | Lee wants it first: it goes to the head of the order. |
 | 18 | What "match and exceed the other routers" means. | On every demo: no new DRC violation; at least as many routed as any other router routes there cleanly; and no slower than the fastest router that routes at least as many cleanly. Times of routers that leave violations are shown beside and are to be passed where the cores allow, without a promise. In total at least 2835/2875 (fastroute: 2818, with violations) and all 8 demos in under 622 s on the 2-core VM (AutoRoute's total; the phase C targets come to about 430 s). The bar per board is in section 1, "2026-11-20". | It is the comparison Lee asked for, held to this project's own rule that a new violation is a regression. | Lee sets another bar, or another router's new version moves it: the comparison is re-run and the table follows. |
-| 19 | How well must it use the cores? | A proposal: on Lee's PC the whole run on video and on coldfire at least 3.5x faster at 8 threads than at 1, with the same output. Items 12 and 13 meeting their own targets come to about 3.7x (arithmetic from their targets and item 22's shares, not a measurement). 16 and 32 threads are recorded without a bar until the first sweep exists. | Lee, 2026-11-20. Today a second thread gains nothing (item 22). | The first sweep on the PC (item 22) shows the bar is wrong either way. |
-| 20 | How many implementing sessions run at once? | Three, each on one item of the current wave, each pushing its branch early. | Subagents and sessions share the account's usage limit: on 2026-11-19 several long ones stopped at once with work unpushed (item 24). | Lee says more or fewer: the waves do not change, only how many of a wave run together. |
+| 19 | How well must it use the cores? | On Lee's PC, at 8 threads, with the same output: **video in 120 s or less and coldfire in 39 s or less.** That is 3.5x of what one thread was measured at on 2026-11-20 (420.2 s and 136.9 s). Where it stands, measured the same day: video 338.1 s at 8 threads (1.24x), coldfire between 126.7 s and 156.1 s at any count (nothing). The 3.5x itself is still a target and not a measurement: it is what items 12 and 13 come to if both meet their own bars (about 3.7x, arithmetic). At 16 and 32 threads the first sweep is slower than at 8 on video (356.4 s and 361.2 s); the bar there is only "not slower than at 8" until a change gives those cores work. Each figure is the median of three interleaved runs with its range (H9). | Lee, 2026-11-20. Measured: more threads give at most 1.24x today (H8). | Item 27's measurement of the ready set, or item 12's experiment, shows 3.5x cannot be reached by scheduling: the bar is restated from what they measure, and parallel search inside one connection (item 13) carries the rest. |
+| 20 | How many implementing sessions run at once? | As many as the current wave has items that share no file: up to five that change the router, and the measurement lane beside them. No fixed number. (Lee, 2026-11-20, asked for the cap of three first written here to be taken out.) | What stopped several sessions at once on 2026-11-19 was the shared usage limit with work unpushed (item 24). The rules in `AGENTS.md`, "Working side by side", answer that directly: claim the item with a draft pull request, push early, keep data in the branch. A cap only slowed the work. | Sessions stop at the usage limit again with a wave half done: Lee names a number, and the wave's order of priority (the cores first) says which items run. |
 | 21 | Small boards' convergence (item 28) before or after the cores (items 27 and 12)? | After. All three change the negotiation loop, so they cannot run side by side. | Decision 16 as reversed. The cost: pic_programmer stays 8x behind fastroute until item 28. | Lee wants the small boards first: item 28 moves ahead of item 12 and item 12 re-measures against its result. |
 | 22 | May item 13 start before item 12 has landed? | Yes: it now depends on the pool (item 27) and on item 23, not on item 12. | Item 13's batching uses disjoint boxes, not item 12's snapshots; waiting would leave half of each big board's time on one thread for longer. | Item 12's experiment shows a batching that item 13 should reuse: item 13 waits for it. |
 
@@ -366,7 +369,7 @@ answer or an action from him).
 | 19 | GPU backend spike, with a go/no-go | PC | new backend | 13 | open |
 | 20 | v0.2 release | CI, PC, Lee | release, docs | 19, 21, 26 | open |
 | 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | done 2026-11-19 |
-| 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | in progress |
+| 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | done 2026-11-20 |
 | 23 | Exact savings: search memo by hash, Prim distance cache | VM | router search, grid, endgame, report | 22 | open |
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | done 2026-11-19 |
@@ -383,9 +386,7 @@ merged. The graph and the lanes are in the two sections after this one, and the 
 side by side are in [AGENTS.md](../AGENTS.md). A pull request that completes an item removes it
 from this list.
 
-1. **Wave 1, start at once:** **23**, **27** and **24**; with them **22**, `in progress` for its
-   PC half only, which a session linked to the PC can now run (decision 2); and **29** when a
-   session is free.
+1. **Wave 1, start at once:** **23**, **27**, **24** and **29**.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** first (the cores), then **9**,
    **14** and **10**.
 3. **Wave 3:** **11**, **28** and **16**.
@@ -413,7 +414,6 @@ table's dependencies among the items not done.
 ```mermaid
 flowchart LR
   subgraph measure [Measure and study: no source file]
-    i22[22 profile and PC sweep]
     i24[24 differential study]
     i29[29 planner measured again]
   end
@@ -446,11 +446,6 @@ flowchart LR
     i19[19 GPU spike]
     i20[20 v0.2 release]
   end
-  i22 --> i23
-  i22 --> i9
-  i22 --> i10
-  i22 --> i12
-  i22 --> i27
   i23 --> i9
   i9 --> i11
   i27 --> i12
@@ -474,15 +469,15 @@ flowchart LR
 Items 13 and 14 both change `src/router_repair.cpp` and are still worked side by side: whichever
 lands second adapts to the first (item 14's section), so no arrow joins them.
 
-Item 22 stands at the tail of five arrows and blocks none of them for its VM half, which is done:
-items 23, 9, 10 and 12 need only that. Item 27's third step and the 8-thread figures of items 12
-and 13 need its PC half.
+Item 22 was done on 2026-11-20 and is no longer drawn. Item 27's third step and the 8-thread
+figures of items 12 and 13 are measured on the PC as item 22's sweep was, by the protocol in
+item 27.
 
 ### Lanes, and what each gap waits for
 
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
-| measure and study | `tools/`, `docs/`, `bench/` | 22 (PC half), 24, 29 | tells items 14, 15, 16 and 28 what to build |
+| measure and study | `tools/`, `docs/`, `bench/` | 24, 29 | tells items 14, 15, 16 and 28 what to build |
 | search | `src/router_search.cpp`, the report | 23, then 9, then 11 | the time targets on the 2-core VM |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | 27, then 12, then 28 | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | 13 and 14 (whichever lands second adapts), then 16 | use of the cores; interf_u, StickHub |
@@ -496,8 +491,8 @@ The longest chains, which set how soon each gap can close:
 - video 300 s and coldfire 100 s on the 2-core VM: 23, 9, 11.
 - pic_programmer: 27, 12, then 28 (decision 21).
 
-With three sessions (decision 20), wave 1 is one session each on items 23, 27 and 24; the PC
-sweep of item 22 and item 29 are short and go to whichever session is free first.
+Wave 1 is a session each on items 23, 27, 24 and 29 (decision 20). Where fewer sessions run than
+a wave has items, take them in the order the wave lists them.
 
 
 ### Phase A: close out, guard, measure, prepare
@@ -1228,8 +1223,8 @@ green.
 - Negotiation on video is 624,915,128 expansions in 18 passes, for any thread count.
   On the 2-core VM it takes 327.5 s at 1 thread and 329.7 s at 2, so 5x of the VM's 1-thread
   figure is 65.5 s; the VM cannot run 8 threads.
-  The 1-thread and 8-thread seconds on Lee's PC are **not yet measured** (item 22's PC half); the
-  5x is of the PC's 1-thread figure once it exists.
+  On Lee's PC, measured 2026-11-20 (one run each, the PC in use): 260.4 s at 1 thread and
+  198.6 s at 8, so 5x of the 1-thread figure is 52.1 s.
 - The sequential run's total on video is 1,178,726,653 expansions, so within 10% is at most
   1,296,599,318; on coldfire 293,643,806, so at most 323,008,186. If item 9 or 11 lands first,
   the sequential run is theirs.
@@ -1284,7 +1279,11 @@ thread count does not enter).**
 The **Done when** names three phases and the title four: second chance is the largest of them on
 both boards, so the table gives both sums, and the item should say which it met. In expansions,
 the three are 58,043,534 on coldfire and 350,153,755 on video; second chance adds 83,355,134 and
-203,657,770. The same phases on Lee's PC, at 1 thread and at 8, are **not yet measured**. Phase
+203,657,770. The same phases on Lee's PC, measured 2026-11-20 (one run each, the PC in use;
+these phases have no threads, so the two columns differ only by the spread between runs):
+coldfire's endgame, repair and clean-up 23.0 s in the 1-thread run and 26.4 s in the 8-thread
+run, second chance 34.2 s and 38.4 s; video's 90.9 s and 79.5 s, second chance 67.7 s and
+58.7 s. A third of the three is then about 8 s on coldfire and 27 s to 30 s on video. Phase
 C's target against today: video 665 s (target 300 s, 2.2x), coldfire 251 s (target 100 s, 2.5x);
 record 0012 has the same routing at 627 s and 221 s. Routed today: coldfire 516/534, video
 1347/1458.
@@ -1556,7 +1555,7 @@ on a commit of `main` at or after `bc2da3e`.
 
 ### 22. Re-baseline the profile; thread sweep on the PC
 
-**Status:** in progress
+**Status:** done 2026-11-20
 
 **Why.** Finding G5, and the part of item 3 that was never run. Items 9, 11, 12 and 13 promise
 gains "against now"; this fixes what "now" is.
@@ -1644,6 +1643,15 @@ results go into PERFORMANCE.md and decision 2. If Lee prefers `done` with the sw
 decision 2, that is a change to the status here, in the table and in the order of work.
 
 No tool changed, so no test was added; no routing changed, so there is no history record.
+
+**Result (2026-11-20, evening): the PC half is run, and the item is done.** The sweep at 1, 2, 4,
+8, 16 and 32 threads on interf_u, coldfire and video, the determinism check on interf_u and
+coldfire, and the core count are in [PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC", and in
+findings H8 and H9 of section 1. In short: the Windows build routes exactly what the Linux build
+routes; more threads give video 1.16x to 1.24x and the other two nothing measurable; and one run
+per count on a PC in use cannot resolve less than about 20%. Not run: video's determinism check
+(three more runs of six minutes), and no repeat of any count except coldfire at 1 and 8. The
+paragraphs above that say the PC half is not yet run are kept as the record of 2026-11-19.
 
 ### 23. Exact savings: a search memo by hash, and a Prim distance cache
 
@@ -1953,7 +1961,8 @@ work in section 4.
 finishes early must take work from the others. Findings H2 and H3: threads are made and joined
 once per batch, a batch averages 1.43 nets on video, each pass waits for a batch's slowest net,
 and everything after negotiation is on one thread, so about 13% of video's work can run beside
-anything and a second thread gains nothing (item 22). Items 12 and 13 each planned their own
+anything. Measured on Lee's PC on 2026-11-20 (H8): video gains 1.24x at best, at 8 threads, and
+is slower again at 16 and 32; coldfire and interf_u gain nothing that can be measured. Items 12 and 13 each planned their own
 batching; they need one scheduler under them, and the cores need work offered to them.
 
 **Do, in three pull requests.**
@@ -1986,11 +1995,17 @@ batching; they need one scheduler under them, and the cores need work offered to
     the board, and this does nothing about that: item 12 does.
   - Budgets are charged in the fixed order, never in the order of finishing. Nothing may depend
     on the clock, on the thread count, or on which worker ran a task.
-- **3. The scaling record.** With item 22's PC half: 1, 2, 4, 8, 16 and 32 threads on interf_u,
-  coldfire and video on Lee's PC, before step 1, after step 1 and after step 2, as a table in
+- **3. The scaling record.** The "before" exists: item 22's sweep of 2026-11-20 (H8). After
+  step 1 and after step 2, sweep again by this protocol, because that sweep could not resolve
+  less than about 20% (H9): three runs per thread count, the counts interleaved and not in
+  rising order, the median and the range reported, on the PC when Lee is not using it (ask him
+  for a time). Run the "before" build in the same session, interleaved with the new one, so that
+  the two are compared on the same evening. 1, 2, 4, 8, 16 and 32 threads on interf_u,
+  coldfire and video on Lee's PC, as a table in
   [PERFORMANCE.md](PERFORMANCE.md) with the efficiency and, per phase, the share of time on one
-  thread. Sessions must be byte-identical across the whole sweep. If the history's schema has no
-  place for a sweep, say so in the pull request; do not start a series for it without Lee's word.
+  thread. Sessions must be byte-identical across the whole sweep. The history's schema has no
+  place for a sweep: put every run's figures in a folder of `bench/sweeps/`, as the first sweep's
+  are, and do not start a history series for it without Lee's word.
 
 **Output.** Step 1: identical. Step 2: changes if built; baselines updated.
 
@@ -2003,8 +2018,11 @@ set is wide, and one where a net fails in its clip. The thread sanitizer job.
 - Step 1: at 1 and 2 threads the 8 demos' sessions are byte-identical to those of `main` as
   merged into the branch, expansions equal, and the VM's times are not worse beyond its drift.
 - Step 2: the ready-set widths are recorded, with a go or a no-go. On a go: negotiation on video
-  at least 2x faster at 8 threads than at 1 on the PC (a proposal; item 12 carries the 5x),
-  routed counts not lower, 0 new DRC, determinism green.
+  in 130 s or less at 8 threads on the PC, routed counts not lower, 0 new DRC, determinism green.
+  Measured on 2026-11-20: 260.4 s at 1 thread and 198.6 s at 8 (1.31x), so 130 s is 2x of one
+  thread. The 2x is a target, to be restated from the ready-set widths once they are measured:
+  if the mean width on video is W, the bar is the smaller of 2x and what W allows. Item 12
+  carries the 5x (52 s).
 - Step 3: the sweep is in PERFORMANCE.md, or recorded as not run with the reason.
 
 ### 28. Convergence of negotiation on the boards that route completely
@@ -2106,6 +2124,17 @@ the planner gate's run is linked; or what could not be run is recorded with the 
   idea, and it belongs to items 9 and 11 if it is taken up.
 
 ## 6. What the plan rests on, and what was not checked
+
+**Run on 2026-11-20, evening, on Lee's PC (for item 22, decisions 19 and 20):**
+- A Release build with Visual Studio 18 2026 in `D:\hr-sweep`, outside the clone; the sweep, the
+  determinism check on two boards and coldfire again in the opposite order
+  ([PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC"). 26 routing runs in all.
+- The clone was not changed by the session. Lee pulled it to `ca58967` while the sweep ran; the
+  router had been built before that, and no file under `src/` or `include/` differs.
+- Not run: video's determinism check; any repeat beyond coldfire at 1 and 8 threads; anything on
+  an idle PC. The bars of decision 19 and item 27 are targets set from these measurements, not
+  results. Every run's figures are in `bench/sweeps/2026-11-20_pc-first-sweep/`; the full reports
+  and logs are in `D:\hr-sweep` (78 MB) on the PC, where the session may not delete.
 
 **Checked on 2026-11-20, for the gap revision (cloud workspace, 2 cores, no KiCad):**
 - `main` at `f9f06f5` builds (Release, GCC); 167 of 167 `ctest` cases pass (run).
