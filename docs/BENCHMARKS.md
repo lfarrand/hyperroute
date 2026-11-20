@@ -199,7 +199,11 @@ be started by hand on `main` only once it is merged):
 Both runs gave the same counts and the same expansions on every board; the second runner was
 simply slower (1.3x on video). The same boards took 244 s and 669 s on the 2-core VM that
 afternoon (221 s and 627 s in record 0012), again with the same counts and expansions. The run
-of the pull request's final commit is linked in its description. The job's timeout is 60
+at pull request #28's final commit `16cbdbe`
+([44609774375](https://github.com/lfarrand/hyperroute/actions/runs/44609774375)) and the run
+started by hand on `main` after it merged
+([44612338661](https://github.com/lfarrand/hyperroute/actions/runs/44612338661)) were both
+green; their figures are in item 26 of [PLAN.md](PLAN.md). The job's timeout is 60
 minutes: each router run is capped at 1500 s, above video's wall-time guard of 946 s, so a slow
 board is failed by the gate with its figures before the job's timeout can cut the run off.
 
