@@ -283,17 +283,15 @@ answer or an action from him).
 | 23 | Exact savings: failed-search memo, Prim distance cache | VM | router search, endgame, report | 22 | open |
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | open |
-| 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | in progress |
+| 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
 
 ### Order of work
 
 Numbers are names, not the order. Work in this order; items on one line share no files and can run
 side by side in separate sessions. A pull request that completes an item removes it from this list.
 
-1. Start at once: **24**, **25**. **26** is built and stays `in progress` until Lee has
-   started its one run by hand on `main` (Actions, full-gate, Run workflow) and it is green.
-   **22** is `in progress` for its PC half only, which needs Lee at the PC and no session can
-   do; its VM half is done (2026-11-19).
+1. Start at once: **24**, **25**. **22** is `in progress` for its PC half only, which needs Lee at
+   the PC and no session can do; its VM half is done (2026-11-19).
 2. Then **23** (it needs only the VM half of the re-baseline, which is done).
 3. Then **9** and **10** (search and grid: different files).
 4. Then **11**, and beside it **12**.
@@ -1512,10 +1510,7 @@ recorded in their own series; item 5 is reduced to adding Lee's boards to a fold
 
 ### 26. Weekly gate on all 8 demos
 
-**Status:** in progress
-
-Built and seen green and red on pull request #28 (2026-11-19). The green run by hand on `main`
-waits for the merge: see the result below.
+**Status:** done 2026-11-19
 
 **Why.** Finding G4. This is also what stops anyone waiting for the big boards: they are checked
 on a schedule, and only the release needs a green run.
@@ -1537,12 +1532,14 @@ branch with a wrong baseline.
 **Done when.** One green run on `main` started by hand, one red run seen, and `AGENTS.md` and
 item 20 name it as a release gate.
 
-**Result (2026-11-19).** The gate exists and has been seen green and red on a GitHub runner. One
-part of the **Done when** is not met and cannot be from a pull request: a workflow can be started
-by hand only once its file is on `main`.
-- **Outstanding, for Lee, after merging:** Actions, full-gate, Run workflow, on `main`. When that
-  run is green, this item is `done` and leaves the order of work. If it is red, the baselines or
-  the router moved between this pull request and the merge: the run prints the lines to compare.
+**Result (2026-11-19).** The gate exists, has been seen green and red on a GitHub runner, and has
+run green on `main` started by hand.
+- **The run by hand on `main`**, after pull request #28 merged as `1be83dc`: run
+  [44612338661](https://github.com/lfarrand/hyperroute/actions/runs/44612338661), started through
+  the API (`workflow_dispatch`), green, 16 min 59 s for the job, 15 min 28 s of it routing
+  (coldfire 231.2 s, video 633.1 s). All 8 demos at their baselines with no new violation: the
+  same counts and expansions as the pull request's runs (coldfire 293,643,806 expansions and 516
+  of 534 by KiCad's count; video 1,178,726,653 and 1347 of 1458).
 - **The workflow.** `.github/workflows/full-gate.yml`: Mondays 04:17 UTC, by hand, and on a pull
   request that edits it or `tools/ci_regression.py`; not a required check. It routes the 8 demos
   with `tools/bench.py --demos` and no time limit, checks them with
@@ -1562,7 +1559,8 @@ by hand only once its file is on `main`.
     (coldfire 171.6 s, video 473.9 s);
   - red as intended, run [44606068591](https://github.com/lfarrand/hyperroute/actions/runs/44606068591) at the scratch commit: 16 min 34 s, 15 min 5 s routing (coldfire
     224.2 s, video 615.9 s), on a slower runner, with the same counts and expansions;
-  - the run of the pull request's final commit is linked in its description.
+  - green, run [44609774375](https://github.com/lfarrand/hyperroute/actions/runs/44609774375) at the pull request's final commit `16cbdbe`: 16 min 14 s (video
+    600.7 s).
   The timeout is 60 minutes, and each router run is capped at 1500 s, above video's wall-time
   guard (946 s), so a slow board is failed by the gate with its figures, not cut off by the job.
   Both runners were faster than the VM (video 669 s there the same afternoon).
