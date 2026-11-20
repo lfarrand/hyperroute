@@ -15,9 +15,13 @@ adjacent fields. It is the section "Second round" below, with its generated repo
 A further run (2026-11-19) asked a different question, whether an electrical discharge or another
 physical process could find routes: see "Physical analogies" near the end. It is not ranked.
 
-**No technique on this page has been built, run or measured in HyperRoute.** The one measurement
-of ours is of a whole router, pcb-routing, on our eight demos (history record 0013); it is marked
-where it appears. Every other figure is the cited source's own claim on its own benchmarks, which are mostly FPGA routing and VLSI global routing,
+A third round (2026-11-20) set five notes supplied by Lee against the plan and the code: see
+"Third round" near the end. It is not ranked either.
+
+**No technique on this page has been built, run or measured in HyperRoute, with two exceptions.**
+One is a measurement of a whole router, pcb-routing, on our eight demos (history record 0013).
+The other is the third round's three quick experiments on unmerged builds. Each is marked where
+it appears. Every other figure is the cited source's own claim on its own benchmarks, which are mostly FPGA routing and VLSI global routing,
 not PCB detailed routing. Each is a hypothesis for the item that takes it up, to be settled by
 that item's own measurements. No source was checked against a second, independent one.
 
@@ -576,6 +580,143 @@ PathFinder (McMurchie and Ebeling, 1995) and architecture-adaptive A* (Sharma an
 routing-demand estimator for placement (Spindler and Johannes, DATE 2007); the Delaunay-mesh
 conflict-based-search paper listed under item 14, whose abstract now opens; and KiCad 10's
 manual. No figure in this section is from HyperRoute.
+
+## Third round: five notes on search, hierarchy and hypergraph partitioning (2026-11-20)
+
+Lee supplied five text notes and asked what speed they hold for us. They are kept as received in
+`research/notes-2026-11-20-search-and-partitioning/`; their source is not stated and they cite
+almost nothing, so each statement in them is a claim, not a finding. This section sets them
+against the plan and the code of `main` at `13a9977`. Three of their suggestions were cheap
+enough to try at once; the runs are in
+[bench/sweeps/2026-11-20_vm-hypot-avx2-weight/](../bench/sweeps/2026-11-20_vm-hypot-avx2-weight/README.md)
+(the 2-core VM, GCC, unmerged builds). Everything else here is reading.
+
+**In one line:** most of the notes describe what HyperRoute already is or already plans. One
+suggestion is worth a small change now, one is a new candidate for the plan, and the two
+partitioning tools do not fit.
+
+### Measured (unmerged builds; nothing on `main` changed)
+
+- **"Squared or plain Euclidean distance when only comparing" (note 1): `norm()` without `hypot`.**
+  `norm()` in `include/kr/geometry.hpp` calls `std::hypot`; the exact clearance checks reach it
+  through the distance functions of `src/geometry.cpp`. With `std::sqrt(x*x + y*y)` in its place, **StickHub-rules-sealed
+  (synthetic) routes in 193 s against 272 s, 1.41x** (two interleaved rounds), with the same
+  expansions and a byte-identical session on GCC and Linux, 0 new DRC violations, and `ctest`
+  167 of 167. interf_u and coldfire do not move (under 2%). So the gain is where a wide or
+  high-clearance class makes the exact checks dominate, which is item 10's case, and nowhere
+  else that was measured. Not known: the session on MSVC and on macOS (the golden test on the
+  three `build-test` jobs would say); any real board. Comparing squared distances, with no
+  root at all, was not tried. `src/router_internal.hpp` already explains why the grid router's
+  own lengths avoid `hypot` (it need not be correctly rounded; `sqrt` must be), so the change
+  moves the exact checks towards the gate's determinism rule, not away from it.
+- **"`-march=native`" (note 1).** With `-march=x86-64-v3` the sessions are identical and nothing
+  is faster on interf_u, coldfire or StickHub-rules-sealed. Pull request #40's notes on item 10
+  report that GCC's vectoriser accepts almost no loop of the hot files, which fits. Not worth a
+  second release binary.
+  Item 8 had already measured link-time optimisation (no change) and profile-guided
+  optimisation (9.5% on interf_u, none on video, not adopted).
+- **"Weighted A\*" (note 1).** `--astar-weight` exists. Above 1 the whole run costs more, not
+  less: interf_u expands 6% more at 1.1 and 3.6 times as much at 2; StickHub twice as much at 1.1
+  and loses six connections. A cheaper single search gives worse paths, and negotiation and the
+  later phases pay for them. The README's "the sweep found no better setting" stands, now with
+  figures above 1. (interf_u at 1.1 routes 197 of 200 with 101 vias against 67: one run, not a
+  setting to adopt.)
+
+### Already done, or measured and set aside
+
+| the notes suggest | here |
+|---|---|
+| flat arrays indexed `y * width + x`, packed hot records, no allocation per node | item 8 (done): one 32-byte search record per node, one record per cell for the via memo |
+| a heap of plain keys instead of `std::set` | item 8: 64-bit keys in a radix heap with a small exact 4-ary heap |
+| an indexed heap with decrease-key | set aside in item 8: it changes which nodes the stale tolerance lets be expanded twice, so the output moves |
+| neighbours computed on the fly | so it is |
+| a spatial hash rather than a tree for clearance | `SpatialIndex` in `src/obstacles.hpp` is a bucket grid |
+| prefetching, link-time and profile-guided optimisation | item 8: measured, not kept |
+| rip-up and reroute with negotiated congestion; via and layer costs in the edge cost | the router's design |
+| order nets by difficulty | negotiation starts in order of half-perimeter and then negotiates; item 28 is about its convergence |
+| route independent nets in parallel | items 27, 12 and 13 |
+| GPU | item 19 |
+
+### Already in the plan under another name
+
+- **Global then detailed routing; hierarchy; "search a small abstract problem first" (notes 2
+  and 3).** Item 11 is this: a coarse graph with a capacity on every boundary, negotiated, then
+  the detailed search inside the corridor with a fallback. Today's coarse corridors are the same
+  idea without capacities.
+- **The region-and-port graph of tscircuit's "hypergraph" autorouter (note 3).** Its regions are
+  free space and its ports are the crossings between regions; search is A* over ports
+  (<https://github.com/tscircuit/hg>, **[README only]**; the blog post the README points to,
+  <https://blog.autorouting.com/p/hypergraph-autorouting>, was seen only as a search excerpt).
+  Item 11's capacities on boundaries are the same object on a uniform coarse grid. What the
+  note adds is regions of unequal size, so that open areas are one node. That would shrink a
+  graph which is already small; no source gives a figure, and the coarse part of our expansions
+  is already counted, so item 11 can say whether the coarse graph's size matters before anyone
+  builds an irregular one. The note's "almost free" is the author's description of his own
+  router, in TypeScript, on his own boards.
+- **HPA\* and precomputed crossing costs; "jump tables" for static obstacles (notes 1 and 2).**
+  A cached cost of crossing a cluster is stale as soon as negotiation changes a cell's cost,
+  which is every pass. The part that survives is a distance on the static grid, and that is
+  item 9: a backward pass on the coarse grid as an admissible look-ahead, cached per net tree,
+  doubling as an exact failure test.
+- **Bidirectional A\* (note 1).** Our search grows from a net's whole tree towards a set of goal
+  cells with marks per net; a second frontier needs a meeting rule that stays exact under
+  direction-dependent costs. Its best case is about half the expansions of a search that
+  succeeds in the open. 12 of the 20 costliest searches on video and coldfire fail, and a search
+  that fails floods from both ends. Item 9's backward pass gets the benefit on both kinds.
+- **Escape first, then area routing (note 2).** Item 15.
+
+### New: one candidate that is in no item
+
+- **Integer (fixed-point) costs (note 1).** Costs are `float` today. Item 8's result names two
+  exact savings that float rounding blocks: a heap without stale entries (the open list is
+  still about a quarter of the A* loop) and a cache of via ancestors (the parent-chain walk is
+  about 10%). The second round found a bucket queue credited with 30% less processor time in
+  pcb-routing and a bucket heap for small integer costs (Fereday and Hansen), both on this page
+  and both set aside
+  because they change the pop order. With costs as scaled integers, ties and re-parenting are
+  exact, a bucket queue is an exact priority queue, and the result no longer rests on any
+  platform's float behaviour. **This is our inference, not a source's claim, and nothing was
+  measured.** What it costs: the output changes once (every baseline and golden hash); history
+  and present-congestion costs are real multipliers today and would have to be quantised without
+  changing how negotiation converges, which is the part most likely to fail; and the diagonal
+  step needs a fixed ratio. Its ceiling is the cost per expansion, not the expansions: if half of
+  the open list's quarter and all of the 10% went, about 1.3x on the plain boards, and less
+  where exact checks dominate. That figure is a guess from item 8's shares.
+  Item 9 lowers expansions and is worth more. If it is wanted it is an item of its own in the
+  search lane, after item 9, because both move every baseline.
+
+### Does not fit
+
+- **Jump Point Search (note 1).** It needs a uniform-cost grid. Ours has a cost per cell that
+  negotiation changes every pass, per-class clearance, via and corner costs. On a non-uniform
+  grid its pruning is not valid, and the note's "order of magnitude" is for open game maps.
+- **Multilevel routing with coarsening and uncoarsening (note 2).** It was built for designs of
+  10^5 to 10^6 nets. The largest demo has 1,458 connections; two levels (item 11) are the whole
+  hierarchy a board this size has.
+- **Mt-KaHyPar and PaToH (notes 4 and 5), and netlist partitioning in general (note 3).** They
+  divide a netlist into balanced blocks with few nets cut. That decides something when the parts
+  are still to be placed. Ours are placed: which nets meet is fixed by where the pads are, not
+  by the netlist's connectivity, and two nets with no pin in common contend whenever their
+  windows overlap. What items 12 and 27 need is independence in space (ParaDRo's cut lines,
+  above) or a conflict graph, whose connected components and a greedy colouring are a few lines.
+  Scale says the same: these tools earn their keep at millions of pins. And as dependencies:
+  Mt-KaHyPar is MIT-licensed (<https://github.com/kahypar/mt-kahypar>, **[README]**) but brings
+  TBB to three platforms and needs its deterministic preset for our gate; PaToH is distributed
+  as binaries, free for non-commercial research use only, with a commercial licence otherwise
+  (Zoltan's user guide, <https://sandialabs.github.io/Zoltan/ug_html/ug_alg_patoh.html>,
+  **[read]**), so it cannot ship in an AGPL release. The notes' speed and quality figures for
+  both are for partitioning benchmarks and say nothing about routing time.
+- **`restrict`, `inline`, templates for the cost function (note 1).** The profile is cache
+  misses, the open list and the exact checks; none of these is a call the compiler fails to
+  inline. Not measured.
+
+### What this changes
+
+Nothing in the order of work. The `norm()` change is the only gain found that is ready: it is one
+line, it helps only boards with wide or high-clearance classes, and it touches a header every
+lane reads, so it wants Lee's word and the three platforms' golden test (pull request #40's
+notes on item 10 raise the same change, untried there). Fixed-point costs is a candidate for a
+later item.
 
 ## Not recommended now
 

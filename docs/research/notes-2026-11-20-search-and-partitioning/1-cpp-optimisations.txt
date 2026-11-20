@@ -1,0 +1,41 @@
+Here are practical C++ optimizations that apply especially well to route finding (A*, Dijkstra variants, maze routing, etc.) and PCB autorouting.
+
+1. Data Structures and Memory Layout (Biggest Wins)
+PCB routing is usually memory-bound. Cache behavior dominates.
+
+Flattened arrays over 2D containers: Use a single std::vector or raw array with index = y * width + x (or with layer). This is far more cache-friendly than vector<vector<>>.
+Bit-packed occupancy / closed sets: Use std::vector<std::uint8_t> or bitsets for visited/closed states instead of hash sets when the grid is dense.
+Indexed binary heap for the open set: Store nodes in a std::vector and keep a heap_index on each node so decrease-key is O(log n) instead of rebuilding the heap. Pair it with a fast membership test (bit array or dense hash).
+Pool / arena allocation for search nodes. Avoid per-node new/unique_ptr in the hot path.
+Hot/cold split: Keep g_cost, parent index, and closed flag tightly packed; put rarely used data elsewhere.
+2. Algorithmic Speed-ups for Grids
+Jump Point Search (JPS): On uniform-cost grids (common in PCB routing), JPS prunes symmetric paths and can be an order of magnitude faster than plain A* while remaining optimal. Especially effective in open areas.
+Bidirectional A*: Search from both ends. Often faster for longer routes, though less so in highly congested multi-net PCB cases with heavy rip-up/reroute.
+Better heuristics: Manhattan or octile distance for grid routing; Euclidean (or squared Euclidean when only comparing) for any-angle. Weighted A* (f = g + w·h with w > 1) trades optimality for speed.
+Avoid re-expansions: With a consistent heuristic you can skip closed-list cost checks.
+Early pruning: Skip nodes that cannot beat the current best path; use hierarchical or hierarchical A* / HPA* for very large boards.
+3. PCB-Specific Techniques
+Grid resolution vs. performance: Coarse grids are fast but may miss routes; adaptive or hierarchical grids help. Some modern approaches abandon pure grids for hypergraphs or capacity meshes (regions + ports) to reduce the search space dramatically.
+Rip-up and reroute with congestion costs: Track overuse and increase edge costs over iterations (PathFinder-style negotiation). Cache the current routing state tightly.
+Via and layer costs: Encode preferred directions and via penalties directly in the edge costs so the search naturally prefers good solutions.
+Spatial indexing for clearance: Spatial hashes or simple grid-based occupancy maps are usually faster than trees (quadtrees, R-trees) for the dense, local queries common in routing.
+Multi-net ordering: Sort nets by difficulty (length, congestion estimate) or use iterative negotiation rather than pure sequential routing.
+4. C++ Implementation Details
+Prefer integer costs (fixed-point or scaled integers) over floating point in the priority queue and heuristic when possible — faster and more predictable.
+Compute neighbors on the fly for grids instead of storing adjacency lists (saves memory and is often faster due to better locality).
+Use std::priority_queue or a custom binary heap; avoid std::set for the open set.
+Mark hot functions inline or use templates for the heuristic/cost functions so the compiler can optimize them away.
+restrict/__restrict on grid pointers when you know there is no aliasing.
+Compile with -O3 -march=native -flto (and PGO if you have representative boards).
+5. Parallelism and Higher-Level Strategies
+Route independent nets in parallel (with care around shared occupancy).
+GPU acceleration (e.g., PathFinder-style algorithms on a Manhattan lattice) can be effective for very large, high-density boards.
+Hierarchical routing: coarse global routing first, then detailed routing inside corridors.
+Precompute connected components or jump tables for static obstacles when the board layout changes infrequently.
+Practical Priority for a PCB Router
+Cache-friendly grid representation + indexed open set.
+Good heuristic + (optionally) weighted A* or JPS.
+Efficient rip-up/reroute with congestion costing.
+Reduce the effective search space (hierarchical grids, hypergraphs, or region-based methods).
+Only then micro-optimize the inner loop or drop to SIMD/intrinsics.
+Most of the large gains come from reducing the number of nodes expanded and improving memory locality rather than from low-level instruction tweaks. Profile on real boards — the bottlenecks in dense multi-layer routing are often different from those in open-grid pathfinding.
