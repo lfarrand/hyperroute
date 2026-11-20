@@ -672,7 +672,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
                     for (const auto& w : pl.windows)
                         if (point_in_polygon(c, w) || !far_inside(c, w)) in_hole = true;
                     if (in_hole) continue;
-                    const int gn = idx(pl.layer, x, y);
+                    const std::size_t gn = idx(pl.layer, x, y);
                     if (cx.nodes[gn].goal != cx.goal_gen) cx.goal_hash += detail::set_term(0x676f616c, static_cast<uint64_t>(gn));
                     cx.nodes[gn].goal = cx.goal_gen;
                     ++goals;
