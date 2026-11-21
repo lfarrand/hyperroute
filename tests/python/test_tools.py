@@ -16,6 +16,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
 
+import ab_bench  # noqa: E402
 import bench  # noqa: E402
 import bench_history as bh  # noqa: E402
 import corpus  # noqa: E402
@@ -1944,16 +1945,8 @@ class Regression(unittest.TestCase):
 
     def test_the_full_set_agrees_with_the_newest_benchmark_record(self):
         history = os.path.join(HERE, "..", "..", "bench", "history")
-        records = []
-        for record in bh.load(history):  # the demo records; a series (a subfolder) is another corpus
-            name = record["_file"]
-            # A record of other boards (a corpus, a single board) says nothing about the 8 demos.
-            boards = {r.get("board") for r in record.get("routers", {}).get("hyperroute", [])}
-            if ci_regression.default_settings(record) and set(ci_regression.FULL_BASELINES) <= boards:
-                records.append((name, record))
-        self.assertTrue(records, "no benchmark record of the 8 demos at default settings")
-        self.assertGreaterEqual(records[-1][0][:4], "0013")  # the scan reached the newest records
-        name, newest = records[-1]
+        name, newest = ci_regression.baseline_record(history, ci_regression.FULL_BASELINES)
+        self.assertIsNotNone(newest, "no benchmark record of the 8 demos at default settings")
         self.assertEqual(ci_regression.record_problems(newest, ci_regression.FULL_BASELINES), [],
                          "FULL_BASELINES in tools/ci_regression.py and %s disagree: a change of output "
                          "updates the baselines from its own benchmark run" % name)
@@ -2664,6 +2657,242 @@ class History(unittest.TestCase):
         with open(bh.PAGE, encoding="utf-8", newline="") as f:
             self.assertEqual(f.read(), bh.render(bh.load(), bh.load_series()),
                              "run: python3 tools/bench_history.py report")
+
+    def test_pc_series_filing_rendering_and_baseline_selection(self):
+        """Plan item 35 / decision 29: PC records file in bench/history/pc/, render apart from
+        cloud records without comparing their seconds, and FULL_BASELINES follows the PC series
+        once it holds a default-settings 8-demo record."""
+        with tempfile.TemporaryDirectory() as d:
+            hist, page = os.path.join(d, "history"), os.path.join(d, "page.md")
+            cloud_run = os.path.join(d, "cloud.json")
+            pc_run = os.path.join(d, "pc.json")
+            pc_opt_run = os.path.join(d, "pc_opt.json")
+            pc_bad_run = os.path.join(d, "pc_bad.json")
+            base_rows = [
+                bench_row(b, v["kicad"], v["kicad"], v["seconds"],
+                          router={"seconds": v["seconds"], "expansions": v["expansions"]})
+                for b, v in ci_regression.FULL_BASELINES.items()
+            ]
+            pc_rows = [
+                bench_row(b, v["kicad"], v["kicad"], max(0.05, round(v["seconds"] / 2.0, 2)),
+                          router={"seconds": max(0.05, round(v["seconds"] / 2.0, 2)), "expansions": v["expansions"]})
+                for b, v in ci_regression.FULL_BASELINES.items()
+            ]
+            bad_rows = [dict(r) for r in pc_rows]
+            bad_rows[0] = bench_row(
+                bad_rows[0]["board"], bad_rows[0]["score"]["routed"], bad_rows[0]["score"]["connections"], 0.1,
+                router={"seconds": 0.1, "expansions": bad_rows[0]["router"]["expansions"] + 99},
+            )
+            for path, rows in ((cloud_run, base_rows), (pc_run, pc_rows), (pc_opt_run, pc_rows), (pc_bad_run, bad_rows)):
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(rows, f)
+            common = ["--history", hist, "--page", page, "--kicad", "10.0.8"]
+            # Before any PC record exists, baseline_record follows the root cloud records.
+            self.assertEqual(bh.main(["record", cloud_run, "--label", "cloud-1", "--commit", "1111111",
+                                      "--date", "2026-11-20", "--machine", "2-core VM",
+                                      "--settings", "all threads"] + common), 0)
+            name, rec = ci_regression.baseline_record(hist, ci_regression.FULL_BASELINES)
+            self.assertTrue(name.startswith("0001_"), name)
+            self.assertEqual(ci_regression.record_problems(rec, ci_regression.FULL_BASELINES), [])
+            # A non-default PC record (--escape-planner) is filed in pc/ but does not become the default baseline.
+            self.assertEqual(bh.main(["record", pc_opt_run, "--series", "pc", "--label", "pc-planner",
+                                      "--commit", "2222222", "--date", "2026-11-21",
+                                      "--machine", "9950X3D2", "--compiler", "Clang 23.1.6",
+                                      "--settings", "all threads, --escape-planner"] + common), 0)
+            name, _ = ci_regression.baseline_record(hist, ci_regression.FULL_BASELINES)
+            self.assertTrue(name.startswith("0001_"), name)
+            # Once a default-settings PC record exists, baseline_record switches to pc/.
+            self.assertEqual(bh.main(["record", pc_run, "--series", "pc", "--label", "pc-1",
+                                      "--commit", "3333333", "--date", "2026-11-21",
+                                      "--machine", "9950X3D2", "--compiler", "Clang 23.1.6",
+                                      "--settings", "all threads (32), pours stripped"] + common), 0)
+            self.assertEqual(len([n for n in os.listdir(hist) if n.endswith(".json")]), 1)
+            self.assertEqual(len([n for n in os.listdir(os.path.join(hist, "pc")) if n.endswith(".json")]), 2)
+            name, rec = ci_regression.baseline_record(hist, ci_regression.FULL_BASELINES)
+            self.assertTrue(name.startswith("pc/0002_"), name)
+            self.assertEqual(rec["compiler"], "Clang 23.1.6")
+            self.assertEqual(ci_regression.record_problems(rec, ci_regression.FULL_BASELINES), [])
+            # Rendered page holds both cloud and PC sections, shows compiler, and passes check.
+            with open(page, encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn("## Series `pc`", text)
+            self.assertIn("### hyperroute by version (pc)", text)
+            self.assertIn("### Router time per board (s) (pc)", text)
+            self.assertIn("Clang 23.1.6", text)
+            self.assertIn("never compared with the cloud records above", text)
+            self.assertEqual(bh.main(["check", "--history", hist, "--page", page]), 0)
+            # A newer PC record with changed expansions fails record_problems against FULL_BASELINES.
+            self.assertEqual(bh.main(["record", pc_bad_run, "--series", "pc", "--label", "pc-2",
+                                      "--commit", "4444444", "--date", "2026-11-22",
+                                      "--machine", "9950X3D2", "--compiler", "Clang 23.1.6",
+                                      "--settings", "all threads (32)"] + common), 0)
+            name, rec = ci_regression.baseline_record(hist, ci_regression.FULL_BASELINES)
+            self.assertTrue(name.startswith("pc/0003_"), name)
+            self.assertTrue(ci_regression.record_problems(rec, ci_regression.FULL_BASELINES))
+
+
+class TestABBench(unittest.TestCase):
+    """Plan item 35: cross-platform interleaved A/B harness (tools/ab_bench.py)."""
+
+    def test_rotation_gives_every_variant_every_position(self):
+        vs = ["a", "b", "c"]
+        seen_pos = {v: set() for v in vs}
+        for r in range(len(vs)):
+            order = ab_bench.rotate_variants(vs, r)
+            self.assertEqual(sorted(order), vs)
+            for pos, v in enumerate(order):
+                seen_pos[v].add(pos)
+        for v in vs:
+            self.assertEqual(seen_pos[v], {0, 1, 2})
+        self.assertEqual(ab_bench.rotate_variants([], 0), [])
+
+    def test_parse_variant(self):
+        self.assertEqual(ab_bench.parse_variant("base=C:\\build\\hyperroute.exe"),
+                         ("base", "C:\\build\\hyperroute.exe", []))
+        self.assertEqual(ab_bench.parse_variant("esc=/opt/hr::--escape-planner --threads 4"),
+                         ("esc", "/opt/hr", ["--escape-planner", "--threads", "4"]))
+        for bad in ("noequals", "=path", "name=", "name=::--flag"):
+            with self.assertRaises(ValueError):
+                ab_bench.parse_variant(bad)
+
+    def test_session_hash_ignores_only_filename_lines(self):
+        with tempfile.TemporaryDirectory() as d:
+            s1 = os.path.join(d, "a.ses")
+            s2 = os.path.join(d, "b.ses")
+            s3 = os.path.join(d, "c.ses")
+            body = "  (routes\n    (resolution um 10)\n    (network_out (net N1 (wire (path F.Cu 250 0 0 100 0))))\n  )\n)\n"
+            with open(s1, "wb") as f:
+                f.write(b'(session "dir1/a.ses"\n  (base_design "dir1/a.dsn")\n' + body.encode())
+            with open(s2, "wb") as f:
+                f.write(b'(session "dir2/sub/b.ses"\n  (base_design "other/b.dsn")\n' + body.encode())
+            with open(s3, "wb") as f:
+                f.write(b'(session "dir1/a.ses"\n  (base_design "dir1/a.dsn")\n' +
+                        body.replace("100 0", "101 0").encode())
+            self.assertEqual(ab_bench.session_hash(s1), ab_bench.session_hash(s2))
+            self.assertNotEqual(ab_bench.session_hash(s1), ab_bench.session_hash(s3))
+
+    def test_compare_ranges_and_summarize(self):
+        base = {"wall_min": 10.0, "wall_max": 12.0, "wall_median": 11.0, "failures": 0}
+        # Disjoint faster and slower.
+        self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 8.0, "wall_max": 9.5, "failures": 0}), "faster")
+        self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 12.5, "wall_max": 14.0, "failures": 0}), "slower")
+        # Touching boundary and overlapping inside the range are both "not resolved".
+        self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 8.0, "wall_max": 10.0, "failures": 0}), "not resolved")
+        self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 12.0, "wall_max": 14.0, "failures": 0}), "not resolved")
+        self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 10.5, "wall_max": 11.5, "failures": 0}), "not resolved")
+        self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 8.0, "wall_max": 9.0, "failures": 1}), "error")
+        self.assertEqual(ab_bench.compare_ranges(None, base), "error")
+
+    def test_run_process_real_child_and_timeout(self):
+        rc, wall, cpu, err = ab_bench.run_process([sys.executable, "-c", "import sys; sys.exit(2)"], timeout=10)
+        self.assertEqual(rc, 2)
+        self.assertGreaterEqual(wall, 0.0)
+        self.assertIsNotNone(cpu)
+        self.assertGreaterEqual(cpu, 0.0)
+        self.assertEqual(err, "")
+        rc_to, wall_to, cpu_to, err_to = ab_bench.run_process(
+            [sys.executable, "-c", "import time; time.sleep(5)"], timeout=0.2)
+        self.assertIsNone(rc_to)
+        self.assertIsNone(cpu_to)
+        self.assertEqual(err_to, "timeout")
+        self.assertGreaterEqual(wall_to, 0.1)
+
+    def test_main_interleaved_exit2_kept_and_failure_reported(self):
+        with tempfile.TemporaryDirectory() as d:
+            dsn_dir = os.path.join(d, "dsns")
+            os.makedirs(dsn_dir)
+            dsn = os.path.join(dsn_dir, "demo.dsn")
+            with open(dsn, "w", encoding="utf-8") as f:
+                f.write("(pcb demo)\n")
+            rules_file = os.path.join(d, "rules.json")
+            with open(rules_file, "w", encoding="utf-8") as f:
+                json.dump({"demo": ["--min-clearance-um", "150"]}, f)
+            out_dir = os.path.join(d, "out")
+            summary_json = os.path.join(d, "summary.json")
+
+            call_order = []
+            timings = {"t1": [10.0, 11.0, 12.0], "t4": [5.0, 6.0, 7.0]}
+            idx = {"t1": 0, "t4": 0}
+
+            def fake_runner(cmd, timeout):
+                ses = cmd[cmd.index("--output") + 1]
+                rep = cmd[cmd.index("--report") + 1]
+                th = cmd[cmd.index("--threads") + 1]
+                tag = f"t{th}"
+                call_order.append(tag)
+                self.assertIn("--min-clearance-um", cmd)
+                with open(ses, "wb") as f:
+                    f.write(f'(session "{ses}"\n  (base_design "{dsn}")\n  (routes (ok 1))\n)\n'.encode())
+                with open(rep, "w", encoding="utf-8") as f:
+                    json.dump({"seconds": timings[tag][idx[tag]], "expansions": 1000, "searches": 5,
+                               "connections_routed": 3, "connections": 4, "stopped_early": False}, f)
+                w = timings[tag][idx[tag]]
+                idx[tag] += 1
+                # Exit code 2 (incomplete routing) must be accepted as a valid result.
+                return 2, w, w * 0.9, ""
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = ab_bench.main(["--router", "fake-hr", "--threads", "1,4", "--dsn-dir", dsn_dir,
+                                    "--rules-json", rules_file, "--rounds", "3", "--out", out_dir,
+                                    "--json", summary_json, "--idle"], runner=fake_runner)
+            self.assertEqual(rc, 0)
+            # Round 1: t1, t4; Round 2: t4, t1; Round 3: t1, t4.
+            self.assertEqual(call_order, ["t1", "t4", "t4", "t1", "t1", "t4"])
+            with open(summary_json, encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertEqual(data["machine_state"], "idle")
+            rec = data["boards"]["demo"]
+            self.assertTrue(rec["sessions_match"])
+            self.assertTrue(rec["expansions_match"])
+            self.assertEqual(rec["variants"]["t1"]["wall_median"], 11.0)
+            self.assertEqual(rec["variants"]["t4"]["wall_median"], 6.0)
+            self.assertEqual(rec["comparisons"]["t4"]["verdict"], "faster")
+            self.assertIn("faster", buf.getvalue())
+
+            # Non-zero exit code other than 2 is reported as a failure and returns exit status 1.
+            def failing_runner(cmd, timeout):
+                return 1, 0.2, 0.1, "boom"
+
+            buf2 = io.StringIO()
+            with contextlib.redirect_stdout(buf2):
+                rc2 = ab_bench.main(["--variant", "a=hr1", "--variant", "b=hr2", "--rounds", "1", dsn],
+                                    runner=failing_runner)
+            self.assertEqual(rc2, 1)
+            self.assertIn("error", buf2.getvalue())
+
+    def test_collect_boards_pcb_and_cli_errors(self):
+        with tempfile.TemporaryDirectory() as d:
+            pcb = os.path.join(d, "b.kicad_pcb")
+            with open(pcb, "w", encoding="utf-8") as f:
+                f.write("(kicad_pcb)\n")
+            exported = []
+
+            def fake_exporter(p, ed):
+                out = os.path.join(ed, "b.dsn")
+                with open(out, "w", encoding="utf-8") as f:
+                    f.write("(pcb b)\n")
+                exported.append(p)
+                return out
+
+            boards = ab_bench.collect_boards(board_paths=[pcb], export_dir=os.path.join(d, "e"),
+                                             exporter=fake_exporter)
+            self.assertEqual(len(boards), 1)
+            self.assertEqual(boards[0][0], "b")
+            self.assertEqual(exported, [pcb])
+            with self.assertRaises(ValueError):
+                ab_bench.collect_boards(board_paths=[os.path.join(d, "bad.txt")])
+            with self.assertRaises(ValueError):
+                ab_bench.collect_boards()
+            for bad_argv in (
+                ["--rounds", "0", "--variant", "a=x", "--variant", "b=y", pcb],
+                ["--variant", "a=x", pcb],
+                ["--variant", "a=x", "--variant", "a=y", pcb],
+                ["--router", "x", "--threads", "0", pcb],
+            ):
+                with self.assertRaises(SystemExit):
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        ab_bench.main(bad_argv)
 
 
 if __name__ == "__main__":
