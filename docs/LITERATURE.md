@@ -592,8 +592,9 @@ enough to try at once; the runs are in
 (the 2-core VM, GCC, unmerged builds). Everything else here is reading.
 
 **In one line:** most of the notes describe what HyperRoute already is or already plans. One
-suggestion is worth a small change now, one is a new candidate for the plan, and the two
-partitioning tools do not fit.
+suggestion is worth a small change now, two are new candidates for the plan (fixed-point costs,
+and multilevel routing for boards above a size threshold), and the two partitioning tools do
+not fit.
 
 ### Measured (unmerged builds; nothing on `main` changed)
 
@@ -688,14 +689,46 @@ partitioning tools do not fit.
   Item 9 lowers expansions and is worth more. If it is wanted it is an item of its own in the
   search lane, after item 9, because both move every baseline.
 
+### New: multilevel routing above a size threshold
+
+**Corrected on 2026-11-21.** This section first put multilevel routing under "Does not fit",
+because the largest board measured has 1,458 connections. Lee's correction: larger boards are
+coming, so the size of today's sample boards is not a reason to rule it out. It is a candidate,
+chosen at run time by a decision of the form "if connections > N, try multilevel".
+
+- **What it is (note 2, unverified: no paper was read for it).** More than two levels of the
+  hierarchy item 11 starts: cells are merged into larger cells level by level, local nets are
+  routed and the remaining capacity is estimated on the way up, the smallest problem is solved
+  at the top, and the result is refined level by level on the way down, with rip-up where a
+  level is congested. The note names Cong and others, Lin and Chang, and MARS as the sources;
+  none was opened, so its "very high" reduction and "excellent" quality are the note's words.
+- **How it sits beside the plan.** Item 11 is its first two levels. If item 11's coarse stage
+  takes a graph with capacities on its boundaries and a cell size as a parameter, and does not
+  assume that the level below it is the fine grid, a third level is the same code applied to
+  its own output. That costs item 11 little if it is asked for at the start and a rewrite if
+  it is not. This is our inference.
+- **The decision.** `N` is not known and must come from measurement, not from this page. No
+  board in either corpus is large enough to show where two levels stop being enough. A count
+  of connections is the simplest test; the number of nodes in item 11's coarse graph (board
+  area and layers over the cell size) may predict the cost better, since a large sparse board
+  and a small dense one can have the same count. Both should be recorded per board so the
+  threshold can be chosen from data. Below `N` the router must behave exactly as it does
+  without the option, so that today's baselines do not move.
+- **What it needs before it can be judged.** Boards well above 1,458 connections (item 5's
+  boards, or a synthetic stand-in made by tiling a demo, labelled synthetic); item 11 landed,
+  with its coarse expansions and time reported per board; and the sources read in full.
+- **Why it might fail.** The known weakness of every hierarchy: a level's answer may have no
+  realisation one level down, and each extra level adds a place for that to happen. Item 11's
+  fallback (search without the corridor) is the guard and would be needed at every level.
+  Determinism at any thread count has to hold through the levels.
+- **Where it goes.** In no item. It is not before item 11 and not needed for the bar of
+  decision 18, which is on today's eight boards. For Lee to decide when larger boards arrive.
+
 ### Does not fit
 
 - **Jump Point Search (note 1).** It needs a uniform-cost grid. Ours has a cost per cell that
   negotiation changes every pass, per-class clearance, via and corner costs. On a non-uniform
   grid its pruning is not valid, and the note's "order of magnitude" is for open game maps.
-- **Multilevel routing with coarsening and uncoarsening (note 2).** It was built for designs of
-  10^5 to 10^6 nets. The largest demo has 1,458 connections; two levels (item 11) are the whole
-  hierarchy a board this size has.
 - **Mt-KaHyPar and PaToH (notes 4 and 5), and netlist partitioning in general (note 3).** They
   divide a netlist into balanced blocks with few nets cut. That decides something when the parts
   are still to be placed. Ours are placed: which nets meet is fixed by where the pads are, not
@@ -718,7 +751,8 @@ partitioning tools do not fit.
 Nothing in the order of work. The way round `hypot` is the only gain found that is ready, and it
 is already in hand as pull requests #41 and #42: this round adds a second, separate measurement
 of #42's change and nothing more. It helps only boards with wide or high-clearance classes.
-Fixed-point costs is a candidate for a later item.
+Fixed-point costs and multilevel routing above a size threshold are candidates for later
+items; the second bears on how item 11 is built.
 
 ## Not recommended now
 
