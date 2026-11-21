@@ -42,8 +42,9 @@ def run(variant, slice_, tag):
     rep = f"/tmp/ab-{tag}.json"
     cmd = [exe, "--input", dsn, "--output", ses, "--report", rep, "--threads", "1"] + extra
     e = dict(os.environ)
+    for name in ("GLIBC_TUNABLES", "LD_PRELOAD"):
+        e.pop(name, None)
     e.update(env)
-    r0 = resource.getrusage(resource.RUSAGE_CHILDREN)
     t0 = time.perf_counter()
     p = subprocess.Popen(cmd, cwd=AB, env=e, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     peak = {"rss": 0, "thp": 0}
