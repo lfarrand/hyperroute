@@ -241,6 +241,43 @@ list does not record. The second runs of the two equal pairs come to 15.0 M expa
 video; on coldfire no two failures have the same count. What a memo can save is unmeasured
 until plan item 23's counters of search identity exist.
 
+## Repeated and failed searches (plan item 23)
+
+Measured 2026-11-20 on the 2-core VM at `3b25631` (the counters, nothing skipped), all 8 demos
+at default settings. The sessions are byte-identical to `main`'s (`13a9977`) and the expansions
+equal, board by board. Shares are of each board's fine expansions (coarse corridor work left
+out). "Exact" is the event stamp, which cannot call a changed window the same; "by content"
+is the hash of the values in reach, which also sees a net unstamped and stamped back as no
+change (see [ARCHITECTURE.md](ARCHITECTURE.md), "Search identities").
+
+| board | fine expansions | failed | repeated failures, exact | repeated finds, exact | repeated failures, by content | repeated finds, by content | interior failures (fallbacks that found a path) | their fallbacks |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 52,290 | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% | 0 (0) | 0.00% |
+| interf_u | 63,709,686 | 42.28% | 0.00% | 0.00% | 12.34% | 2.26% | 29 (0) | 0.09% |
+| pic_programmer | 5,690,577 | 0.54% | 0.00% | 0.00% | 0.00% | 0.00% | 0 (0) | 0.00% |
+| StickHub | 6,901,002 | 7.51% | 0.00% | 0.00% | 3.02% | 0.82% | 71 (0) | 3.31% |
+| multichannel | 5,622,899 | 0.34% | 0.00% | 0.00% | 0.00% | 0.04% | 0 (0) | 0.00% |
+| complex_hierarchy | 1,184,384 | 0.30% | 0.00% | 0.00% | 0.00% | 0.00% | 0 (0) | 0.00% |
+| coldfire | 290,016,333 | 27.15% | 0.00% | 0.00% | 0.01% | 0.17% | 85 (0) | 0.01% |
+| video | 1,162,040,169 | 27.19% | 4.88% | 0.00% | 4.88% | 0.00% | 360 (0) | 4.91% |
+
+What it says:
+- **Failed searches are a quarter to two fifths of the work** on the big boards (coldfire and
+  video 27%, interf_u 42%), nearly all after negotiation, and most of it in the fallback link
+  of a connection's chain: on video 189 M of the 316 M failed expansions are fallbacks.
+- **Exact repeats are one thing only: the fallback that repeats the window search.** On video
+  the 4.88% is 38 failures, 36 of them in the endgame and second chance, whose fallback window is
+  the window search's own (the whole board, outside hard mode), so the fallback is the same search again.
+  Across the run, no other failed search, and no search that found a path, is asked again
+  exactly: a memo over the whole run would save nothing these rules don't.
+- **By content, interf_u repeats 12.3% of its expansions in failures** (repair and second
+  chance) and StickHub 3.0%: a net ripped up and put back leaves the same values, which the event
+  stamp cannot see. Saving those needs the content key, whose "same" is a 128-bit hash, not a
+  comparison (decision 23 in the plan).
+- **The interior hypothesis held on every board**: 545 window searches failed without
+  expanding a node on their window's edge, and not one of the fallbacks after them found a path.
+- **Repeated finds stay under the plan's 3%** by either key, so paths are not remembered.
+
 ## Inside the A* loop (item 8's measurement, not repeated)
 
 The A* loop's own costs, single-threaded on video's first minute, after item 8 (perf sampling):

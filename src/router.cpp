@@ -120,6 +120,8 @@ void GridRouter::phase(const std::string& next) {
         phase_open_.expansions = w.expansions - phase_w0_.expansions;
         phase_open_.searches = w.searches - phase_w0_.searches;
         phase_open_.coarse_expansions = w.coarse - phase_w0_.coarse;
+        phase_open_.repeats = w.rep;
+        phase_open_.repeats -= phase_w0_.rep;
         phases_.push_back(std::move(phase_open_));
     }
     phase_open_ = PhaseProfile{};
@@ -145,6 +147,10 @@ void GridRouter::finish_profile(RouteResult& res) {
         res.work.via_checks += c.via_checks;
         top.insert(top.end(), c.top.begin(), c.top.end());
     }
+    res.work.search_table_capacity = static_cast<long long>(seen_exact_.capacity());
+    res.work.search_table_inserts = seen_exact_.inserts();
+    res.work.search_table_drops = seen_exact_.drops();
+    res.work.search_table_content_drops = seen_content_.drops();
     std::sort(top.begin(), top.end(), costlier);
     if (top.size() > static_cast<std::size_t>(std::max(0, opt_.profile_searches)))
         top.resize(static_cast<std::size_t>(std::max(0, opt_.profile_searches)));
@@ -554,5 +560,41 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
     grid_router::GridRouter r(board, detail::with_margin(opt), opt);
     return r.run();
 }
+
+}  // namespace kr
+
+namespace kr {
+
+#define KR_REPEATS_FIELDS(X)                                                                                  \
+    X(failed) X(failed_expansions) X(repeat_failed) X(repeat_failed_expansions) X(repeat_found)                 \
+    X(repeat_found_expansions) X(content_repeat_failed) X(content_repeat_failed_expansions)                     \
+    X(content_repeat_found) X(content_repeat_found_expansions) X(corridor_failed) X(corridor_failed_expansions) \
+    X(window_failed) X(window_failed_expansions) X(fallback_failed) X(fallback_failed_expansions)               \
+    X(interior_failed) X(interior_fallback_found) X(interior_fallback_expansions) X(skipped_same) X(skipped_interior) \
+    X(skipped_backward)
+
+SearchRepeats& SearchRepeats::operator+=(const SearchRepeats& o) {
+#define KR_ADD(f) f += o.f;
+    KR_REPEATS_FIELDS(KR_ADD)
+#undef KR_ADD
+    return *this;
+}
+
+SearchRepeats& SearchRepeats::operator-=(const SearchRepeats& o) {
+#define KR_SUB(f) f -= o.f;
+    KR_REPEATS_FIELDS(KR_SUB)
+#undef KR_SUB
+    return *this;
+}
+
+bool SearchRepeats::operator==(const SearchRepeats& o) const {
+    bool same = true;
+#define KR_EQ(f) same = same && f == o.f;
+    KR_REPEATS_FIELDS(KR_EQ)
+#undef KR_EQ
+    return same;
+}
+
+#undef KR_REPEATS_FIELDS
 
 }  // namespace kr

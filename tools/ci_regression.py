@@ -37,13 +37,15 @@ import sys
 #           comment), kicad: minimum KiCad counts routed on the imported board, expansions: A*
 #           expansions at the last update, seconds: router process wall time then}
 # Set at PR #8 (routing unchanged from PR #7) on a 2-core VM with KiCad 10.0.8, the CI job's
-# boards and options. Expansions include the coarse corridor searches.
+# boards and options. Expansions include the coarse corridor searches. StickHub's and interf_u's
+# lines are plan item 23's (fallback searches known to fail are skipped; the same routes), from
+# the same 2-core VM on 2026-11-20; CI's runners took 6.0 s and 19.1 s on them that evening.
 BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 52290, "seconds": 0.1},                 # (20)
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1234017, "seconds": 1.9},    # (112)
     "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5975912, "seconds": 5.9},       # (125)
-    "StickHub": {"routed": 231, "kicad": 224, "expansions": 6901002, "seconds": 9.7},             # (233; KiCad 226)
-    "interf_u": {"routed": 194, "kicad": 194, "expansions": 64367582, "seconds": 40.7},           # (200)
+    "StickHub": {"routed": 231, "kicad": 224, "expansions": 6672479, "seconds": 8.2},             # (233; KiCad 226)
+    "interf_u": {"routed": 194, "kicad": 194, "expansions": 64308313, "seconds": 25.9},           # (200)
     # The rule-fidelity corpus (tools/rule_corpus.py): POWER width and HV clearance custom rules.
     "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5532712, "seconds": 5.2},     # (125)
     "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1790981, "seconds": 4.8},   # (112)
@@ -61,16 +63,17 @@ PLANNER_BASELINES = {
 # is from a run of the same router on that VM. A pull request that changes output updates these
 # lines from its own benchmark run (`--baselines full` on the benchmark's JSON prints them);
 # tests/python/test_tools.py fails while they disagree with the newest benchmark record or with
-# BASELINES on the five boards both hold.
+# BASELINES on the five boards both hold. interf_u, StickHub, coldfire and video are record 0014's
+# (plan item 23: the same routes, fewer expansions).
 FULL_BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 52290, "seconds": 0.1},                         # (20)
-    "interf_u": {"routed": 194, "kicad": 194, "expansions": 64367582, "seconds": 23.6},                   # (200)
+    "interf_u": {"routed": 194, "kicad": 194, "expansions": 64308313, "seconds": 25.7},                   # (200)
     "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5975912, "seconds": 3.5},               # (125)
-    "StickHub": {"routed": 231, "kicad": 224, "expansions": 6901002, "seconds": 7.2},                     # (233; KiCad 226)
+    "StickHub": {"routed": 231, "kicad": 224, "expansions": 6672479, "seconds": 7.7},                     # (233; KiCad 226)
     "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 5776850, "seconds": 2.6},  # (200)
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1234017, "seconds": 1.1},            # (112)
-    "kit-dev-coldfire-xilinx_5213": {"routed": 525, "kicad": 516, "expansions": 293643806, "seconds": 221.4},  # (542; KiCad 534)
-    "video": {"routed": 1360, "kicad": 1347, "expansions": 1178726653, "seconds": 627.2},                 # (1471; KiCad 1458)
+    "kit-dev-coldfire-xilinx_5213": {"routed": 525, "kicad": 516, "expansions": 293620764, "seconds": 240.2},  # (542; KiCad 534)
+    "video": {"routed": 1360, "kicad": 1347, "expansions": 1121643719, "seconds": 631.2},                 # (1471; KiCad 1458)
 }
 BASELINE_SETS = {"default": BASELINES, "escape-planner": PLANNER_BASELINES, "full": FULL_BASELINES}
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)
