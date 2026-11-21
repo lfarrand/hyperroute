@@ -106,7 +106,9 @@ in the same pull request.
   there.
 - Every routing change is benchmarked on all 8 KiCad demos and recorded:
   `tools/bench_history.py record` writes a file in `bench/history/` and regenerates
-  `docs/BENCHMARK_HISTORY.md`. Run benchmark rows alone on the machine; shared runs inflate times.
+  `docs/BENCHMARK_HISTORY.md`. **Since 2026-11-21 the benchmark is run on Lee's PC** ("Speed is
+  measured on Lee's PC", below). Run one router at a time: two benchmark rows run together inflate
+  each other's times.
 - Other routers are never pinned. Run `tools/other_routers.py update` first. If none has a new
   version since the last record, say so in the record and reuse that comparison.
 - Before opening the pull request: build, run the tests, and re-read the item's **Done when**. Then
@@ -119,7 +121,10 @@ in the same pull request.
   fix before it ships.
 - Make the reasonable choice and record it as an assumption. Stop and ask Lee only when one human
   action unblocks the work and guessing costs more than the round trip, or before anything that
-  deletes or cannot be undone.
+  deletes or cannot be undone. **Needing Lee's PC and not reaching it is such a case: tell him the
+  moment it happens** ("Speed is measured on Lee's PC", below).
+- Do not rule a technique out by the size of today's boards alone: larger boards will be routed
+  (Lee, 2026-11-21). Say what size it is for, and what would have to be measured to judge it.
 - If a **Done when** cannot be met after a real attempt, merge what is proven, record in the plan
   what was not reached and why, and move on.
 - End each task with a report: what now exists and where, what was checked, what you would fix
@@ -150,14 +155,54 @@ each. The graph and the lanes are in the plan's section 4.
   that changes output merges first, merge `main` again, re-run the benchmark, and take the next
   record number then: two branches made the same day will both want the same number.
 - **A target "against today" is against `main` as merged into the branch.** Say which commit.
-  Compare in expansions; each cloud machine drifts about 10% in seconds and no two are alike, so
-  seconds are compared only between runs interleaved on one machine.
+  Compare in expansions wherever the claim allows it: an expansion count is the same on every
+  machine. Seconds are measured on Lee's PC, between runs interleaved there ("Speed is measured
+  on Lee's PC", below).
 - **In the plan, change only your own item:** its row, its section, its place in the order of
   work, and its node and arrows in the dependency graph. Section 1 and the decisions change only
   where the item's result says so.
-- **A speed-up from threads is measured on a machine that has them** (plan decision 2), with the
+- **A speed-up from threads is measured on Lee's PC** (plan decisions 2 and 24), with the
   thread count, the processor and the commit recorded. The 2-core cloud machine cannot show it.
 - Lee merges, unless he asks a session to.
+
+## Speed is measured on Lee's PC
+
+Lee, 2026-11-21: a comparison on a 2-core cloud machine can miss improvements that are real on
+the machine the router is used on. His PC is an AMD Ryzen 9 9950X3D (16 cores, 32 threads) with
+128 GB, Windows 11 Pro and KiCad 10.0.8.
+
+- **Every check of speed is run on the PC.** That is every timing and every comparison of
+  speed: an A/B test of a change, a thread sweep, a speed-up claimed for a pull request or a plan
+  item, the seconds of a benchmark record, and a finding that something "showed no gain".
+- **What does not depend on the machine may still run in the cloud or in CI:** whether the
+  output is the same (sessions, routed counts, DRC), expansion counts, the tests, coverage and
+  the gates, which measure in expansions.
+- **A session that needs the PC and cannot reach it tells Lee at that moment, so that he can
+  grant access.** Not in its final report, and not after carrying on without the PC. It says in
+  the chat exactly what is missing and what he should do: open the Claude desktop app on the PC,
+  link the chat to it, connect a folder, or approve a request that was refused. This holds for
+  any need of the PC, not only for timing. While it waits, the session does the work that does
+  not need the PC.
+- **A time from a cloud machine never stands in for a time from the PC.** Until the PC is
+  reached, report expansions and identical output, and mark the timing "to be measured on the
+  PC".
+- **Sessions may measure while Lee is using the PC.** No idle machine and no further word is
+  needed. The cost is noise (a phase with no threads in it moved by 30% between two runs while
+  he worked), so: at least three runs of each variant, interleaved and not in a fixed order; the
+  same DSN and options for every variant; the median and the range reported; the sessions
+  compared too. Say that the machine was in use. A difference inside the range of the runs is
+  "not resolved", not "no gain".
+- **Benchmark records are made on the PC.** The machine changes every time in a record, so the
+  PC's records are a series of their own, and their seconds are not compared with those of the
+  records made on cloud machines before 2026-11-21. How they are filed (the series' name, and
+  which records the gate's baselines follow) is not built into `tools/bench_history.py` yet: the
+  pull request that makes the first PC record settles it and says how.
+- **Sessions may install on the PC whatever the work needs** (Lee, 2026-11-21): a compiler, the
+  other routers and what they need, a profiler. Say in the report what was installed and where.
+  Upgrading or deleting what is already there still needs his word. Build in a folder outside
+  the clone.
+- **Results timed on a cloud machine before this rule are provisional** until measured on the
+  PC. A page that quotes one says which machine it came from.
 
 ## Design decisions already made
 
@@ -192,12 +237,14 @@ each. The graph and the lanes are in the plan's section 4.
   `tools/other_routers.py update` again (Freerouting needs a JDK; pcb-routing needs the Python
   that has KiCad's `pcbnew`, so run it with `/usr/bin/python3`). Earlier workspaces do not
   survive.
-- **Lee's PC** is Windows. The clone there is `D:\github\hyperroute`, with an SSH remote. Do not
+- **Lee's PC** is Windows, and is where speed is measured ("Speed is measured on Lee's PC",
+  above). The clone there is `D:\github\hyperroute`, with an SSH remote. Do not
   describe it from memory: look at it, and check how far behind `main` it is. A session linked to
   the PC may have two ways in: the device shell, which is a 2-core Linux machine beside the clone
   and measures nothing about the PC, and a command tool that runs on Windows itself (seen
-  2026-11-20). Ask the machine for its core count before measuring anything, and do not install,
-  upgrade or delete anything there without Lee's word. From a Linux shell a
+  2026-11-20). Ask the machine for its core count before measuring anything. A session may
+  install what the work needs there; do not upgrade or delete anything there without Lee's
+  word. From a Linux shell a
   Windows checkout can show every file as modified: compare with
   `-c core.autocrlf=true -c core.fileMode=false`. Never ask for a key, token or password.
 - **A shallow clone holds `main` only.** To look at another branch, fetch it by name:

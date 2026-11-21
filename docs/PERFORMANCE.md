@@ -1,5 +1,11 @@
 # Where the time goes
 
+**Since 2026-11-21 speed is measured on Lee's PC, not on a cloud machine** (`AGENTS.md`, "Speed is
+measured on Lee's PC"; plan decision 24). The times on this page are from the 2-core VM, except in
+the section "On Lee's PC". The VM's times stay as the record of what was measured there; they
+are provisional as statements about speed until measured on the PC. Expansion counts are the
+same on every machine.
+
 The profile of the router, first measured for plan item 3 and measured again for plan item 22 so
 that the speed items after it have today's numbers to move. Measured 2026-11-19 at commit
 `f8c6c7b` (the two commits since, `d7fbd49` and `1be83dc`, changed no file under `src/` or
