@@ -6,19 +6,23 @@ has taken ("Working side by side", below). Item numbers are names, not the order
 
 This file holds the standing rules. They do not change with the plan. The plan holds the order of
 work, the open decisions and what is done. If the two disagree, this file wins and the plan is fixed
-in the same pull request.
+in the same pull request. Anything dated (what merged, what is open today, the latest figures)
+is in [STATUS.md](STATUS.md), not here.
 
 ## Read in this order
 
 1. This file.
-2. [docs/PLAN.md](docs/PLAN.md): the items, their status, and the decisions waiting for Lee.
-3. [README.md](README.md): build, command-line options, repository layout.
-4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the router works. Read it before touching the router (`src/router*.cpp`).
-5. [docs/BENCHMARKS.md](docs/BENCHMARKS.md): the latest results and the regression gate.
-6. [docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md): every benchmarked version (generated; do not edit by hand).
+2. [STATUS.md](STATUS.md): what is merged, what is open and who it waits for, and the latest
+   measurements, each with its date. It goes stale: where it disagrees with the repository, the
+   repository is right.
+3. [docs/PLAN.md](docs/PLAN.md): the items, their status, and the decisions waiting for Lee.
+4. [README.md](README.md): build, command-line options, repository layout.
+5. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the router works. Read it before touching the router (`src/router*.cpp`).
+6. [docs/BENCHMARKS.md](docs/BENCHMARKS.md): the latest results and the regression gate.
+7. [docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md): every benchmarked version (generated; do not edit by hand).
    [docs/PERFORMANCE.md](docs/PERFORMANCE.md): where the router's time goes, per phase. Read it before a speed item.
-7. [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) and [docs/USER_GUIDE.md](docs/USER_GUIDE.md) when the item touches them.
-8. [docs/LITERATURE.md](docs/LITERATURE.md) before starting items 9 to 16, 19, 23 or 24: published techniques
+8. [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) and [docs/USER_GUIDE.md](docs/USER_GUIDE.md) when the item touches them.
+9. [docs/LITERATURE.md](docs/LITERATURE.md) before starting items 9 to 16, 19, 23 or 24: published techniques
    ranked against the plan's items. Nothing in it is measured on this router; treat each as a
    hypothesis for the item to test.
 
@@ -98,9 +102,11 @@ in the same pull request.
 
 - One pull request per plan item, squash-merged. Commit author: `Lee Farrand <lee@leefarrand.com>`.
 - The pull request that completes an item updates `docs/PLAN.md` (the status in the table and in the
-  item's section, with the date, the "Order of work" list and the dependency graph) and every other Markdown file the change makes stale: `README.md`,
+  item's section, with the date, the "Order of work" list and the dependency graph) and every other Markdown file the change makes stale: `STATUS.md`
+  (its header, its order of work and the lists the change touches), `README.md`,
   and in `docs/` the architecture, benchmarks, roadmap, user guide and other-routers pages.
   `tests/python/test_briefs.py` fails if the plan's table, sections and order of work disagree, if
+  `STATUS.md`'s order of work is not the plan's, if
   the order puts an item before one it depends on, if the lane table and the graph's subgraphs
   disagree or a lane names a file that is not there, or if a brief links to a file that is not
   there.
