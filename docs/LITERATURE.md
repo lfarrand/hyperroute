@@ -1242,9 +1242,15 @@ only]**.
   measure (its **Done when** is 30% fewer expansions on coldfire and video). What it has that a
   network has not is that it is exact where it speaks, runs on the processor, and is the same
   on every machine.
-- `f = g + h - 800 * r` is not admissible. It is a learned relative of a weight above 1, which
-  raised our total expansions and lost connections (third round). The paper's boards are sparse
-  and are routed once in a fixed order; nothing in it bears on a congested endgame.
+- `f = g + h - 800 * r` does not overestimate: with `r` between 0 and 1 it is never above `h`,
+  so where `h` is admissible it is too. It is therefore not a weight above 1, and what a weight
+  above 1 did to us (third round) is no evidence about it. Its faults are others (ours, by
+  reading). It is not consistent: the term can change by up to 800 between two neighbouring
+  cells at the region's edge. Our search takes a cheaper path to a cell it has already expanded
+  (`src/router_search.cpp`), so it would keep the cheapest path and pay in cells expanded more
+  than once; a search that closes a cell for good would lose the cheapest path. And the estimate
+  at the goal is below zero unless `r` is made 0 there. The paper's boards are sparse and are
+  routed once in a fixed order; nothing in it bears on a congested endgame.
 - A network in floating point on a graphics card does not give the same session on every
   machine. That alone fails a gate.
 - A form without a network is in the router (`src/router_search.cpp`, `docs/ARCHITECTURE.md`):
