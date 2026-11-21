@@ -218,7 +218,9 @@ loops (`occupancy`, `static_ok`, `wire_ok`) 7%. **46% of all samples are inside 
 distances. So the exact checks are now timed apart, on this one synthetic board: they are most
 of its cost, and half of that is one library call. `src/router_internal.hpp` avoids
 `std::hypot` in the grid router because C libraries may round it differently; the exact checks
-still use it. Not measured on any other board.
+still used it when this profile was made. Not measured on any other board. (Since #42, on
+2026-11-21, `norm()` takes `sqrt` instead: see "`hypot` in the exact checks" at the end of this
+page for the change and what it gained.)
 
 **Compiler vectorisation, 2026-11-20 (read from GCC 13.3's report, `-O3`, `13a9977`).** The
 Release build already runs the vectoriser, for SSE2 only, since no instruction set is named. In
@@ -461,17 +463,20 @@ A sampled profile of StickHub-rules-sealed (synthetic) put 46% of its processor 
 library's `hypot`, which the exact clearance checks reached through `norm()`. `norm()` now takes
 `sqrt` of the sum of squares, as the grid router's `len2` does, and falls back to `std::hypot`
 only where that sum would overflow or vanish (a coordinate beyond about 1e140 or below 1e-140).
-`pull_tight` counts a same-net contact within 1e-6 um as contact, so that an exactly tangent pad
-is kept whichever way its gap rounds.
+A gap within 1e-6 um (`kZeroGap`) is touching for `pull_tight` and the verifier, so that copper
+exactly tangent to other copper is judged the same whichever way its gap rounds;
+`point_in_shape` stays exact, because a tolerance there changes which cells are a pad's
+terminals.
 
 Against `main` at `593144f`, on the 2-core VM
 ([bench/profiles/2026-11-20_hypot-ab](../bench/profiles/2026-11-20_hypot-ab/README.md) has every
 run): the session of `main` byte for byte on ten boards, with the same expansions. On
-StickHub-rules-sealed, three interleaved pairs: 270 to 276 s before, 197 to 209 s after, 1.34x by
+StickHub-rules-sealed, three interleaved pairs: 272 to 283 s before, 200 to 204 s after, 1.38x by
 the medians. interf_u-rules (synthetic), interf_u and coldfire moved by less than this VM can
 show. A first trial the evening before, of the bare `sqrt` and of an alternative that compares
 squared lengths in the exact checks only (1.44x and 1.52x on the `main` of that day), is on the
-same page. Nothing was measured on Lee's PC.
+same page. **Nothing was measured on Lee's PC: by plan decision 24 these cloud times stand until
+the PC's are made, and do not stand in for them.**
 
 ## Micro-optimisation A/B, 2026-11-20
 

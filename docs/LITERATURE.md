@@ -613,6 +613,12 @@ not fit.
   at 22:56 UTC; Lee decides which lands. `src/router_internal.hpp` already explains why the grid router's
   own lengths avoid `hypot` (it need not be correctly rounded; `sqrt` must be), so the change
   moves the exact checks towards the gate's determinism rule, not away from it.
+  **Since then (2026-11-21): #42 was merged** (`ccb96d9`), with a fallback to `hypot` where the
+  sum of squares would overflow or vanish and a contact tolerance in the verifier and
+  `pull_tight`, both asked for by review; #41 was closed. As merged it measures 1.38x on
+  StickHub-rules-sealed (synthetic) against the `main` before it, with byte-identical sessions
+  on ten boards; see [PERFORMANCE.md](PERFORMANCE.md), "`hypot` in the exact checks". The
+  paragraph above is the measurement as it was made, before that.
 - **"`-march=native`" (note 1).** With `-march=x86-64-v3` the sessions are identical and nothing
   is faster on interf_u, coldfire or StickHub-rules-sealed. Pull request #40's notes on item 10
   report that GCC's vectoriser accepts almost no loop of the hot files, which fits. Not worth a

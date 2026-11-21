@@ -1170,6 +1170,30 @@ whose branch was named `item-10-...`: that was not a claim on this item.)
      baseline change to show.
   Either is a small change in `src/geometry.cpp` and `include/kr/geometry.hpp`, which every
   lane reads: say so in the pull request.
+  **Done, 2026-11-21: the second way, as #42** (`ccb96d9`; the item itself stays open). `norm()`
+  takes `sqrt` of the sum of squares and falls back to `std::hypot` only where that sum would
+  overflow or vanish. Measured on the 2-core VM against `main` `593144f`
+  ([bench/profiles/2026-11-20_hypot-ab](../bench/profiles/2026-11-20_hypot-ab/README.md)):
+  byte-identical sessions on ten boards; StickHub-rules-sealed (synthetic) 1.38x by the medians
+  of three interleaved pairs, less than the 46% suggested because the squares, divisions and
+  intersection tests that feed each length are still paid; interf_u-rules (synthetic), interf_u
+  and coldfire within what the VM can show; all 8 demos unchanged in routed counts and
+  expansions (record 0015, and a run of the merged code kept beside the profile). **The timings
+  are a screen: cloud times, with interleaved pairs on four boards only. The gain is to be
+  measured on Lee's PC, on all 8 demos** (decision 24).
+  - The first way (#41, closed) measured 1.52x on the `main` of the day before, against 1.44x
+    for the bare `sqrt`, and is exact by construction. It was not merged: it is about 80 lines
+    for about 5% more on one synthetic board. It remains an option on top of #42.
+  - What review of #42 found, and what was done: a coordinate near 1e155 overflowed (the
+    fallback); an exactly tangent contact computes a gap of 0 or of one rounding error
+    depending on how a length rounds, so the verifier and `pull_tight` now treat a gap within
+    1e-6 um (`kZeroGap`) as touching.
+  - **Left open, a hypothesis for whoever takes this item:** `point_in_shape` is still an exact
+    test. A grid point exactly on a pad's edge is a terminal or not depending on the last bit
+    of a length (it was so with `hypot` too, differently on each C library). A tolerance there
+    changes which cells are terminals: two router tests then route differently, so it is a
+    routing change with baselines to move, to be tried and measured on its own.
+  - `dist_point_segment`'s own dot products still overflow for coordinates near 1e155.
 - **The exact checks after that.** The static field above is what removes most of them: record
   `exact_edge_checks` before and after, and how many shapes each remaining check walks. For the
   checks that remain: reject a shape by its bounding box before walking its edges
@@ -1195,9 +1219,17 @@ whose branch was named `item-10-...`: that was not a claim on this item.)
   point and the sessions would differ between machines. With AVX2 on GCC and Linux `ctest`
   passed 167 of 167, golden hashes included; MSVC and Clang were not tried, and the build sets
   no contraction flag for MSVC, so the golden test on Windows is the check there.
-- **Measure before keeping any of it:** on Lee's PC, when it is idle, the AVX2 build against
-  the ordinary one on interf_u and StickHub-rules-sealed, three runs each, interleaved, median
-  and range, expansions and sessions equal. Under about 5% it is not worth an option.
+- **Measure before keeping any of it:** on Lee's PC (it may be in use: `AGENTS.md`, "Speed is
+  measured on Lee's PC"), the AVX2 build against the ordinary one on all 8 demos, and on
+  StickHub-rules-sealed beside them, at least three runs each, interleaved, median and range,
+  expansions and sessions equal. Under about 5% it is not worth an option.
+  **A screen on the cloud VM, 2026-11-20, not a verdict:** `-march=x86-64-v3` showed no gain on
+  the three boards tried (interf_u, coldfire and the synthetic StickHub-rules-sealed), with
+  identical sessions
+  ([bench/sweeps/2026-11-20_vm-hypot-avx2-weight](../bench/sweeps/2026-11-20_vm-hypot-avx2-weight/README.md),
+  two or three interleaved rounds). Five demos were not run and nothing was run on the PC, so
+  whether the flag gains anything is still open: the comparison above, on all 8 demos on the PC,
+  decides.
 
 **Done when.** StickHub-rules under 30 s and interf_u-rules no more than 25% slower than interf_u,
 both with 0 new DRC; StickHub-rules joins the gate; item 25's stand-in boards are recorded before
