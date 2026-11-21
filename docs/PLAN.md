@@ -1150,8 +1150,11 @@ whose branch was named `item-10-...`: that was not a claim on this item.)
   before the design rests on it.
 - **`hypot` is 46% of that run.** The exact checks take lengths with `norm()`
   (`include/kr/geometry.hpp`), which calls `std::hypot`: four times for each pair of segments
-  that do not cross (a pair that crosses returns 0 before any length is taken), and 16,105 M
-  times in the run from all of its callers together. The grid router already avoids it (`len2` in
+  that do not cross (a pair that crosses returns 0 before any length is taken). How often
+  `norm()` or `hypot` ran was not counted: the 46% is the sampled run's share of processor time,
+  and the nearest count is from the other, instrumented run (gprof), where `dist_point_segment`,
+  which takes one length a call, was called 16,105 M times; `norm()`'s other callers are not in
+  that figure. The grid router already avoids it (`len2` in
   `src/router_internal.hpp`) because C libraries may round it differently. Two ways, cheapest
   first, to try before anything larger:
   1. Compare squared distances first, and call `hypot` only when the squared distance is
