@@ -455,13 +455,15 @@ A sampled profile of StickHub-rules-sealed (synthetic) put 46% of its processor 
 library's `hypot`, which the exact clearance checks reached through `norm()`. `norm()` now takes
 `sqrt` of the sum of squares, as the grid router's `len2` does, and falls back to `std::hypot`
 only where that sum would overflow or vanish (a coordinate beyond about 1e140 or below 1e-140).
-`pull_tight` counts a same-net contact within 1e-6 um as contact, so that an exactly tangent pad
-is kept whichever way its gap rounds.
+A gap within 1e-6 um (`kZeroGap`) is touching for `pull_tight` and the verifier, so that copper
+exactly tangent to other copper is judged the same whichever way its gap rounds;
+`point_in_shape` stays exact, because a tolerance there changes which cells are a pad's
+terminals.
 
 Against `main` at `593144f`, on the 2-core VM
 ([bench/profiles/2026-11-20_hypot-ab](../bench/profiles/2026-11-20_hypot-ab/README.md) has every
 run): the session of `main` byte for byte on ten boards, with the same expansions. On
-StickHub-rules-sealed, three interleaved pairs: 270 to 276 s before, 197 to 209 s after, 1.34x by
+StickHub-rules-sealed, three interleaved pairs: 272 to 283 s before, 200 to 204 s after, 1.38x by
 the medians. interf_u-rules (synthetic), interf_u and coldfire moved by less than this VM can
 show. A first trial the evening before, of the bare `sqrt` and of an alternative that compares
 squared lengths in the exact checks only (1.44x and 1.52x on the `main` of that day), is on the

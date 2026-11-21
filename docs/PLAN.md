@@ -1167,6 +1167,27 @@ whose branch was named `item-10-...`: that was not a claim on this item.)
      baseline change to show.
   Either is a small change in `src/geometry.cpp` and `include/kr/geometry.hpp`, which every
   lane reads: say so in the pull request.
+  **Done, 2026-11-21: the second way, as #42** (`ccb96d9`; the item itself stays open). `norm()`
+  takes `sqrt` of the sum of squares and falls back to `std::hypot` only where that sum would
+  overflow or vanish. Measured on the 2-core VM against `main` `593144f`
+  ([bench/profiles/2026-11-20_hypot-ab](../bench/profiles/2026-11-20_hypot-ab/README.md)):
+  byte-identical sessions on ten boards; StickHub-rules-sealed (synthetic) 1.38x by the medians
+  of three interleaved pairs, less than the 46% suggested because the squares, divisions and
+  intersection tests that feed each length are still paid; interf_u-rules (synthetic), interf_u
+  and coldfire within what the VM can show; all 8 demos unchanged (records 0015 and 0016).
+  - The first way (#41, closed) measured 1.52x on the `main` of the day before, against 1.44x
+    for the bare `sqrt`, and is exact by construction. It was not merged: it is about 80 lines
+    for about 5% more on one synthetic board. It remains an option on top of #42.
+  - What review of #42 found, and what was done: a coordinate near 1e155 overflowed (the
+    fallback); an exactly tangent contact computes a gap of 0 or of one rounding error
+    depending on how a length rounds, so the verifier and `pull_tight` now treat a gap within
+    1e-6 um (`kZeroGap`) as touching.
+  - **Left open, a hypothesis for whoever takes this item:** `point_in_shape` is still an exact
+    test. A grid point exactly on a pad's edge is a terminal or not depending on the last bit
+    of a length (it was so with `hypot` too, differently on each C library). A tolerance there
+    changes which cells are terminals: two router tests then route differently, so it is a
+    routing change with baselines to move, to be tried and measured on its own.
+  - `dist_point_segment`'s own dot products still overflow for coordinates near 1e155.
 - **The exact checks after that.** The static field above is what removes most of them: record
   `exact_edge_checks` before and after, and how many shapes each remaining check walks. For the
   checks that remain: reject a shape by its bounding box before walking its edges
