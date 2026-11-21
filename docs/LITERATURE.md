@@ -18,6 +18,10 @@ physical process could find routes: see "Physical analogies" near the end. It is
 A third round (2026-11-20) set five notes supplied by Lee against the plan and the code: see
 "Third round" near the end. It is not ranked either.
 
+A fourth round (2026-11-21) asked for speed techniques the earlier rounds had not covered, in old
+literature and new: see "Fourth round" near the end. It adds evidence to items the ranked list
+already names and is not ranked itself.
+
 **No technique on this page has been built, run or measured in HyperRoute, with two exceptions.**
 One is a measurement of a whole router, pcb-routing, on our eight demos (history record 0013).
 The other is the third round's three quick experiments on unmerged builds. Each is marked where
@@ -760,6 +764,184 @@ of #42's change and nothing more. It helps only boards with wide or high-clearan
 Fixed-point costs and multilevel routing above a size threshold are candidates for later
 items; the second bears on how item 11 is built.
 
+## Fourth round: speed techniques not covered before (2026-11-21)
+
+Lee asked for further research into areas not considered before, in old literature as well as
+new. Three generated reports are kept as received in
+[research/parallel-deep-research-2026-11-21/](research/parallel-deep-research-2026-11-21/REPORT.md)
+(one Parallel deep-research run and two chained follow-ups, processor `pro-fast`, with the
+prompts; the first prompt listed everything in the rounds above as already covered). This
+section is our reading of them against `main` at `6603df8`.
+
+**Nothing here has been built, run or measured on HyperRoute.** Every figure is the source's own,
+on its own benchmark, which is named. Evidence marks as above, with one addition: **[excerpt]**
+means the paper or file was fetched and the passages that hold the quoted figures were read, not
+the whole text.
+
+**In one line:** no technique was found that is both new to the plan and backed by a
+measurement on PCB detailed routing. The useful finds are evidence and method for items the
+plan already has (13, 9, 11, 14), three cheap experiments for the PC, and several negative
+results that close questions.
+
+### The reports' suggestions that the router already has, or has already rejected
+
+The reports were given a short description of the router, not its code, so some of their
+ranked suggestions are not news:
+
+- **"Compact hot search state plus deterministic heap variants"** (the first report's rank 1).
+  Item 8 did this: the open list is a radix heap of 64-bit keys with a small 4-ary heap beside
+  it, and a node's search state is one 32-byte record (`src/astar_heap.hpp`). d-ary heaps,
+  insert-only updates and generation stamps add nothing to that.
+- **"Connection-local rip-up with whole-net escalation"** (rank 2). That is
+  `--partial-negotiation`, measured and rejected: the endgame did much worse after partial
+  passes, and "partial negotiation as the default" is on the ruled-out list of `AGENTS.md`.
+  The source behind the suggestion does give new figures, below; they do not reverse our
+  measurement.
+- **Local pull-tight inside a fixed corridor.** `src/smooth.cpp` does it after export.
+- **Searching a window first and the whole board on failure**, and the coarse corridor for
+  large windows, are in the router already; so "adaptive guides" is item 11 under another name.
+- **Bulk-synchronous batches of independent nets** (Dr. CU) is what a negotiation pass does
+  today, with the mean batch of 1.43 nets on video that item 12 exists to fix.
+
+### New evidence for items the plan already has
+
+| plan item | source | what it adds | mark |
+|---|---|---|---|
+| 13 (and 27) | Moctar and Brisk, *Deterministic Parallel Routing for FPGAs based on Galois Parallel Execution Model* <https://infoscience.epfl.ch/server/api/core/bitstreams/76527363-19d6-49de-bb45-5bf2ce7a6236/content> | PathFinder in VPR 5.0 parallelised two ways, on one machine: nets in parallel, and the maze expansion of one net in parallel. At 8 threads the deterministic versions reach **1.84x and 3.67x**; without determinism 2.67x and 5.46x (ten IWLS 2005 circuits, 8 Xeon E5540 cores, against sequential VPR). | [excerpt] |
+| 13 | fastroute, `docs/PERFORMANCE.md` <https://github.com/parisxmas/fastroute/blob/main/docs/PERFORMANCE.md> | Its parallel optimiser hands candidates to workers in order and **consumes results strictly in candidate order as soon as each is ready**, discarding everything after the stop point, so the result is the same at any thread count: interf_u 9.74 s to 7.93 s at 8 threads against fixed chunks with a barrier. The file says the output was checked identical at 1, 2, 3, 5 and 8 threads. | [excerpt] |
+| 9 | Sturtevant, Felner, Barrer, Schaeffer and Burch, *Memory-Based Heuristics for Explicit State Spaces*, IJCAI 2009 <https://ijcai.org/Proceedings/09/Papers/107.pdf> | **Canonical heuristics**, the counterpart of the differential (landmark) heuristic already ranked: exact distances among k chosen states, and for each state its nearest one. On a 512 x 512 room map: octile distance expands 21,686 nodes on average, 10 canonical states 3,440, 125 canonical states 760. Game maps, uniform costs, no time or hardware seen. | [excerpt] |
+| 11 | Qi et al., *High-Performance Detailed Routing With Route-Based ILP and Adaptive Global Guides*, TCAD 2026 <https://www.cse.cuhk.edu.hk/~byu/papers/J193-TCAD2026-DRoute.pdf> | Whether a search follows the global guide is decided **per region, not per design**: 19.5% shorter runtime and 9.2% fewer vias on ispd18_test10 against their own earlier version. Overall 3.6% faster than TritonRoute-WXL at 6 threads. VLSI detailed routing. | [excerpt] |
+| 28 | Vercruyce, Vansteenkiste and Stroobandt, *CRoute*, FCCM 2019 <https://backoffice.biblio.ugent.be/download/8640095/8640096> | Rerouting only congested connections: **8.5x fewer rerouted connections, 6.2x fewer PathFinder iterations, 3.4x less routing runtime** than VPR 7.0.7 on Titan23 (Stratix IV). Their schedule: present factor 0.5 for two iterations, then doubled each iteration; history factor 1 throughout. | [excerpt] |
+| 14 | Shin and Sangiovanni-Vincentelli, MIGHTY, UCB/ERL M87/92 <http://www2.eecs.berkeley.edu/Pubs/TechRpts/1987/Archive/ERL-87-92.pdf> | **Weak modification**: move part of an existing path aside while keeping its connection, before anything is ripped up; strong modification removes and reschedules. No figure for the operator alone. | [report] |
+
+What each means for us (our reading, not the sources'):
+
+- **Item 13: the Moctar figures are the only measurement found of both kinds of parallelism in
+  one PathFinder router, with determinism required.** Parallelism inside a search scaled twice
+  as well as parallelism across nets, and determinism cost a third of the speed-up. That agrees
+  with our own finding that batches of disjoint nets are small, and with the first round's
+  MultiQueue paper. Their determinism is "the same parent for each vertex at any thread
+  count"; ours also needs the same expansion count against a budget, which they do not address.
+  Their queue is built on software transactional memory, which we would not copy.
+- **Item 13: fastroute's ordered consumption is a pattern for the endgame, repair and
+  clean-up**, where a list of candidates is tried in a fixed order and the first that passes
+  is kept: evaluate candidates on workers against the board as it stands, take results in list
+  order, and throw away everything computed after the first one that changes the board. It
+  reproduces the serial result exactly; the cost is discarded work. This is the one concrete,
+  measured mechanism in this round for work that is serial today.
+- **Item 9: canonical states are a second way to hold static-grid distances.** The first
+  round's caution holds and the second follow-up repeats it: such a table is a lower bound
+  during negotiation only if it is built on a fixed relaxed metric (pads and keepouts, no
+  congestion, no bend cost). A table built from negotiated costs is not.
+- **Item 11: decide per region whether a search is held to its corridor**, not once per board.
+- **Item 28: CRoute's figures are from an FPGA, where a legal routing has no endgame.** Our
+  partial negotiation lost in the endgame. They are a reason to look at *why* ours lost when
+  item 28 studies convergence, not a reason to turn it on. Their present-cost schedule is a
+  data point for that item; single knobs stay ruled out.
+- **Item 14: a bounded "push aside" operator before rip-up** is the one idea from the old
+  literature that the plan does not have. KiCad's interactive router shoves tracks in the same
+  spirit; that comparison is ours. Unmeasured anywhere we could read.
+
+### Cheap experiments for the PC (all 8 demos, interleaved, as `AGENTS.md` says)
+
+None has a figure for this router or this processor. Each keeps the output byte-identical, so
+the session's hash is the first check.
+
+1. **mimalloc in place of the MSVC allocator.** fastroute reports bm05 15.22 s to 13.78 s and
+   interf_u 17.15 s to 15.91 s from restoring mimalloc, about 8 to 10% [excerpt]. Against it:
+   jemalloc on the Linux VM showed nothing for us (#44), and our A* loop does not allocate.
+2. **Profile-guided optimisation with link-time code generation** (MSVC `/GL`, `/LTCG`,
+   `/GENPROFILE` then `/USEPROFILE`). fastroute has a PGO build script trained on several
+   boards; its measured effect was not in the passages read. Train on some demos, measure on
+   all, and compare the sessions: the build must not change floating-point results.
+3. **Large pages on Windows.** Microsoft's procedure [excerpt,
+   <https://learn.microsoft.com/en-us/windows/win32/memory/large-page-support>]: the account
+   holds `SeLockMemoryPrivilege`, enabled in the token with `AdjustTokenPrivileges`; the size
+   comes from `GetLargePageMinimum`; `VirtualAlloc` is called with `MEM_LARGE_PAGES` and a
+   size that is a multiple of it. This needs code (an allocator for the grid arrays with a
+   fallback when the request fails) and the right on Lee's account. The 1.14x on Linux (#44)
+   is the reason to try; it is not a figure for Windows.
+
+### From the old literature
+
+- **Dion, *Fast Printed Circuit Board Routing*, DEC WRL 88/1**
+  <http://bitsavers.trailing-edge.com/pdf/dec/tech_reports/WRL-88-1.pdf> [excerpt]. The `grr`
+  router routed all thirteen boards of the Titan workstation in 5 to 30 minutes of VAX 11/785
+  time each. Two things in it bear on us. **The order in which a net's pins are chained
+  changed one board's run time 25 times** (2 minutes against 50, same board, both completed).
+  We order by Prim; whether another deterministic order changes expansions is cheap to count.
+  And it rejects a bitmap for the grid because of poor locality, in favour of per-channel
+  lists; the generated report says a later change of that structure "halved the running time
+  on most problems", which the passages we read did not contain [report].
+- **Finch et al., *A Method for Gridless Routing of Printed Circuit Boards*, DAC 1985**
+  [report]: a cost-driven, multi-pass, multilayer gridless router whose storage grows with
+  obstacles, not with resolution; 285 connections on two layers, 100% after two passes, 13 to
+  15 minutes a pass on a VAX 11/750. No comparison with a grid router. A different
+  architecture; of interest only for boards far larger than today's.
+- **Soukup 1978, Hightower 1969, Mikami and Tabuchi 1968, Hadlock 1977, Heyns et al. 1980,
+  Rubin 1974**: line probes and detour ordering assume uniform costs. Under negotiated costs a
+  long probe must still add up every cell's cost, so they do not replace the search. A
+  pattern-first step (try a straight or dogleg route before A*) saves little here: with a
+  consistent heuristic A* already expands little more than the path on an open connection.
+  That last sentence is our inference; no source measures it.
+- Not recovered by any of the three reports, so still unknown: Burstein and Pelavin; Cooper
+  and Chyan (SPECCTRA) and its patents; SURF's incremental checking; the TopoR papers;
+  Marek-Sadowska; corner stitching's measurements.
+
+### Negative results
+
+- **The 2025 shortest-path result that beats Dijkstra's bound** (Duan et al.,
+  <https://arxiv.org/abs/2504.17033>) is no use here. An implementation study
+  (<https://arxiv.org/abs/2511.03007>) finds Dijkstra with a binary heap 3 to 4 times faster
+  on graphs of up to 10 million vertices, grids included [abstract]. It also computes all
+  distances from a source, where we stop at a target.
+- **Lifelong Planning A\* and D\* Lite** (reusing a search's labels when costs change): no
+  router was found that does it, and no figure. Our own item 23 counted how much there is to
+  reuse: exact repeats are 4.88% of video's expansions and nothing elsewhere. The labels would
+  also multiply the memory. Not recommended.
+- **Customizable route planning and contraction hierarchies** (metric-independent
+  preprocessing, quick re-customisation): turn costs alone grow the hierarchy four to more
+  than ten times on road networks, by the source's own account [report]; we have eight arrival
+  directions, vias and per-class clearances, and costs that change within a pass. A
+  larger-board idea at most; multilevel routing above a size threshold (third round) is the
+  simpler form of it.
+- **Hash-distributed A\*** (up to 6.6x on 8 cores, planning problems) [report] is
+  asynchronous: which parent wins depends on message timing. It breaks determinism as it
+  stands.
+- **Multi-agent path finding (PIBT, LaCAM)**: agents share a cell at different times; copper
+  occupies its whole route at once. No application to wiring was found. Scheduling ideas only.
+- **3D LineExplore** (Scientific Reports, January 2026,
+  <https://www.nature.com/articles/s41598-026-36925-0>) [excerpt]: a gridless one-shot router
+  claiming over 98% success on 11 public boards in seconds on a laptop, against Freerouting,
+  ELECTRA and DeepPCB. No rip-up, small boards, the authors' own comparison, no code seen. Not
+  a speed technique we can take.
+- **FLUTE in place of Prim**: obstacle-free rectilinear Steiner trees. Our searches already
+  join a pad to any point of the net's tree, so Steiner points arise without it. Unmeasured.
+
+### Leads not followed
+
+- FCRoute (TCAD 2022): "soft routing-space pruning" inside the A* connection router, a claimed
+  45% average runtime reduction against VPR 8's connection router [abstract]
+  <https://doi.org/10.1109/TCAD.2022.3188964>. The one lead in this round that claims fewer
+  expansions inside the search itself; to be read before item 9 or 11 starts.
+- The Tao of PAO (pin-access precomputation) for item 15's escape candidates; RWRoute (4.9x
+  against Vivado at a 10% quality cost, the whole router, not one technique) [excerpt]; VTR 8's
+  lookahead maps; CUGR 2.0 (routing by dynamic programming over a DAG of patterns before any
+  maze search).
+- The reports found no measured figure for: Windows large pages, Morton or Hilbert grid
+  layouts, software prefetch in A*, clang-cl against MSVC, learned admissible heuristics, via
+  minimisation, or incremental pour refill. These are gaps in the search, not negative results.
+
+### What we would do with this
+
+Nothing here changes the order of work or any item's acceptance test.
+
+1. Whoever takes item 13 reads the Moctar paper and fastroute's `stream_parallel` first.
+2. The three PC experiments above, when a session next has the PC: each is an afternoon, and
+   two of them need no code.
+3. Count, in expansions, what a different deterministic pin order does on all 8 demos (Dion).
+4. Read FCRoute before item 9.
+
 ## Not recommended now
 
 End-to-end learned routers (world-model reinforcement learning around Freerouting, diffusion
@@ -777,3 +959,6 @@ Algorithm, a population metaheuristic that shares only the name. See "Physical a
   AutoRoute and fastroute are known from their READMEs.
 - Thesis repositories were reached only through general search.
 - Two conflict-based-search papers and one dissertation could not be opened.
+- The fourth round's generated reports could not recover measurements for most of the 1960s to
+  1990s routers they were asked about, nor for memory-layout and Windows-specific tuning; its
+  section lists them.
