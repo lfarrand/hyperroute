@@ -922,10 +922,7 @@ the session's hash is the first check.
 
 ### Leads not followed
 
-- FCRoute (TCAD 2022): "soft routing-space pruning" inside the A* connection router, a claimed
-  45% average runtime reduction against VPR 8's connection router [abstract]
-  <https://doi.org/10.1109/TCAD.2022.3188964>. The one lead in this round that claims fewer
-  expansions inside the search itself; to be read before item 9 or 11 starts.
+- FCRoute is now followed up: see "FCRoute, read further" below.
 - The Tao of PAO (pin-access precomputation) for item 15's escape candidates; RWRoute (4.9x
   against Vivado at a 10% quality cost, the whole router, not one technique) [excerpt]; VTR 8's
   lookahead maps; CUGR 2.0 (routing by dynamic programming over a DAG of patterns before any
@@ -933,6 +930,59 @@ the session's hash is the first check.
 - The reports found no measured figure for: Windows large pages, Morton or Hilbert grid
   layouts, software prefetch in A*, clang-cl against MSVC, learned admissible heuristics, via
   minimisation, or incremental pour refill. These are gaps in the search, not negative results.
+
+### FCRoute, read further (2026-11-21, later the same day)
+
+Wang, Feng, Zhou, Hao and Zhang, *FCRoute: A Fast FPGA Connection Router Using Soft
+Routing-Space Pruning Algorithm*, IEEE TCAD 42(3), 887 to 899, March 2023
+<https://doi.org/10.1109/TCAD.2022.3188964>. **[abstract]: the full text is behind IEEE's
+paywall and no open copy was found.** What follows is from its abstract, and from an
+open-access paper that builds on it and criticises it: Liu and Xiong, *DeepRoute*, Electronics
+14(23), 2025 <https://www.mdpi.com/2079-9292/14/23/4572> [excerpt].
+
+- **What it does.** When a node is expanded its successors are sorted into high and low
+  priority, and only the high-priority ones are explored ("fast maze search"). If that search
+  runs dry before it reaches the sink, a backtracking step lets in the low-priority nodes that
+  look promising, and the fast search starts again. DeepRoute's authors say the priority is
+  geometric nearness to the target.
+- **Its figures.** Fewer than half the routing-resource nodes explored on average, 38% less
+  runtime, and 45% with a second change that simplifies the cost computation of a node, with
+  quality "not sacrificed", against VPR 8's connection router. Benchmarks and hardware not seen.
+- **What others say of it.** DeepRoute: the high-priority set is too narrow, so searches fail
+  and backtrack often, which caps the gain; their own filter is about 10% faster again (51.31%
+  against VTR 8, wire length up to 10% worse). A paper that cites FCRoute says the gain is
+  against VPR 8 with its classic lookahead, not the stronger map lookahead (seen as a citing
+  excerpt only).
+
+**For us it is a bounded-greedy search, not an exact one**, and three things count against
+taking it as it is. It gives up the shortest path, as a weight above 1 does, and our weighted
+A* raised total expansions under negotiation (third round). Its gain comes from an FPGA's
+routing graph, where a wire has many successors and the heuristic is loose; our grid has eight
+neighbours and a via, and a consistent octile heuristic. And 12 of the 20 costliest searches
+on video and coldfire fail, where a search that prunes and then backtracks does the pruned
+work anyway.
+
+**What it does point at, in our code (our reading of `src/router_search.cpp` at `6603df8`;
+not built, not counted):** the A* loop tests a neighbour's legality (`static_ok`, `wire_ok`,
+`exact_ok`, `edge_blocker`) *before* it tests whether the neighbour is already reached at no
+greater cost (`ng < cx.nodes[nb].g`). The second test is a few loads; the first is the disk
+loops and the exact geometry that are 86% of StickHub-rules-sealed's time. A neighbour that
+fails either test is left alone, so the order does not matter to the result. The cost needs
+the occupancy, which for a wide class is a disk loop of its own, but
+`node_cost(nb, 0)` is a lower bound of it (`node_cost` grows with occupancy, and float
+rounding is monotone), so "seen, and `gn + step * node_cost(nb, 0) + bend >= g[nb]`" rejects
+the neighbour exactly, before any legality test. That is FCRoute's saving (do not pay for
+successors that cannot matter) without its pruning: same pops, same paths, same session.
+Counters such as `edge_lookups` would fall, and the edge cache would hold fewer entries.
+
+- **How much it saves is not known.** In an expanding wavefront roughly half of a node's
+  neighbours were reached earlier at lower cost; that is a guess, not a count.
+- **How to find out without building it:** count, per board, the legality tests whose
+  neighbour then fails the cost test. That is a number of the same kind as expansions: the
+  same on any machine, so the VM can give it, on all 8 demos and the synthetic rule boards.
+- **Where it belongs:** item 10 (it is a saving on the exact checks of wide and
+  high-clearance classes). On default-class nets the legality test is two loads and there is
+  little to save.
 
 ### What we would do with this
 
@@ -942,7 +992,8 @@ Nothing here changes the order of work or any item's acceptance test.
 2. The three PC experiments above, when a session next has the PC: each is an afternoon, and
    two of them need no code.
 3. Count, in expansions, what a different deterministic pin order does on all 8 demos (Dion).
-4. Read FCRoute before item 9.
+4. Count how many legality tests in the A* loop a cost test placed first would skip ("FCRoute,
+   read further"): a counter, no change of output, and the VM can give it.
 
 ## Not recommended now
 
