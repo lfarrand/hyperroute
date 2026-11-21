@@ -4,12 +4,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "fixtures.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
+#include "kr/ses_writer.hpp"
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -293,4 +295,110 @@ TEST_CASE("profile: a run cut short still adds up", "[profile]") {
     CHECK(r.stopped_early);
     check_sums(r);
     CHECK(names(r).back() == "verify");
+}
+
+namespace {
+// grid_board() with a wide, high-clearance class on four nets: its tracks take the disk
+// loops and, near pads, the exact checks, which a default-class net never does.
+Board wide_board() {
+    BoardSpec s;
+    int k = 0;
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 4; ++col) {
+            std::string a = "A" + std::to_string(k), b = "B" + std::to_string(k);
+            s.comps.push_back({"TP1", a, 1500.0 + col * 4500, 1500.0 + row * 3000});
+            s.comps.push_back({"TP1", b, 3500.0 + col * 4500, 2500.0 + row * 3000});
+            s.nets.push_back({"N" + std::to_string(k), {a + "-1", b + "-1"}});
+            ++k;
+        }
+    s.nets.push_back({"LONG", {"A0-1", "B11-1"}});
+    s.classes = "    (class wide N1 N6 N10 LONG (rule (width 500) (clearance 300)))\n";
+    return read_dsn(make_dsn(s));
+}
+
+std::string session_of(const Board& b, const RouteResult& r) {
+    std::ostringstream os;
+    write_ses(os, b, r, "profile", "profile.dsn");
+    return os.str();
+}
+
+long long tests_of(const LegalityCounts& g) { return g.cell + g.disk + g.exact + g.edge; }
+}  // namespace
+
+TEST_CASE("profile: --count-cost-first counts tests a cost test would skip, and routes the same", "[profile][legality]") {
+    for (const bool wide : {false, true}) {
+        CAPTURE(wide);
+        Board b = wide ? wide_board() : grid_board();
+        RouterOptions o = opts();
+        RouteResult off = route_board(b, o);
+        // Off by default: nothing is counted.
+        CHECK(tests_of(off.work.legality) == 0);
+        CHECK(off.work.legality.skippable_relaxed == 0);
+
+        o.count_cost_first = true;
+        RouteResult on = route_board(b, o);
+        const LegalityCounts& g = on.work.legality;
+        // Counting changes no route and no other count.
+        CHECK(session_of(b, on) == session_of(b, off));
+        CHECK(on.expansions == off.expansions);
+        CHECK(on.work.exact_edge_checks == off.work.exact_edge_checks);
+        CHECK(on.work.edge_cache_lookups == off.work.edge_cache_lookups);
+        // Every kind is a subset of what ran, and some neighbours really are skippable.
+        CHECK(g.cell_skippable <= g.cell);
+        CHECK(g.disk_skippable <= g.disk);
+        CHECK(g.exact_skippable <= g.exact);
+        CHECK(g.edge_skippable <= g.edge);
+        CHECK(g.cell > 0);
+        CHECK(g.cell_skippable > 0);
+        CHECK(g.exact > 0);  // pad terminals are always checked exactly
+        // Each cached edge lookup of the loop is one counted edge test.
+        CHECK(g.edge == on.work.edge_cache_lookups);
+        if (wide) {
+            CHECK(g.disk > 0);
+            CHECK(g.disk_skippable > 0);
+        } else {
+            CHECK(g.disk == 0);  // default-class nets never take the disk loops
+        }
+        // The rule is exact: no neighbour the cost test would reject was then accepted.
+        CHECK(g.skippable_relaxed == 0);
+    }
+}
+
+TEST_CASE("profile: the legality counts are the same for 1 and N threads", "[profile][legality]") {
+    Board b = wide_board();
+    RouterOptions o = opts();
+    o.count_cost_first = true;
+    o.threads = 1;
+    RouteResult one = route_board(b, o);
+    o.threads = 4;
+    RouteResult four = route_board(b, o);
+    const LegalityCounts &x = one.work.legality, &y = four.work.legality;
+    CHECK(x.cell == y.cell);
+    CHECK(x.cell_skippable == y.cell_skippable);
+    CHECK(x.disk == y.disk);
+    CHECK(x.disk_skippable == y.disk_skippable);
+    CHECK(x.exact == y.exact);
+    CHECK(x.exact_skippable == y.exact_skippable);
+    CHECK(x.edge == y.edge);
+    CHECK(x.edge_skippable == y.edge_skippable);
+    CHECK(x.skippable_relaxed == 0);
+    CHECK(y.skippable_relaxed == 0);
+    CHECK(session_of(b, one) == session_of(b, four));
+}
+
+TEST_CASE("profile: LegalityCounts adds field by field", "[profile][legality]") {
+    LegalityCounts a, b;
+    a.cell = 1, a.cell_skippable = 2, a.disk = 3, a.disk_skippable = 4;
+    a.exact = 5, a.exact_skippable = 6, a.edge = 7, a.edge_skippable = 8, a.skippable_relaxed = 9;
+    b = a;
+    b += a;
+    CHECK(b.cell == 2);
+    CHECK(b.cell_skippable == 4);
+    CHECK(b.disk == 6);
+    CHECK(b.disk_skippable == 8);
+    CHECK(b.exact == 10);
+    CHECK(b.exact_skippable == 12);
+    CHECK(b.edge == 14);
+    CHECK(b.edge_skippable == 16);
+    CHECK(b.skippable_relaxed == 18);
 }

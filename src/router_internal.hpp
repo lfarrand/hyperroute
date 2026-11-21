@@ -294,6 +294,7 @@ private:
         long long coarse_expansions = 0;  // coarse-grid A* (corridors); not in the repair budget
         // Work outside the A* loop proper (RouteResult::work).
         long long exact_checks = 0, edge_lookups = 0, edge_misses = 0, via_checks = 0;
+        LegalityCounts legality;  // RouterOptions::count_cost_first
         // The most expensive searches so far (RouterOptions::profile_searches): a heap with
         // the cheapest of them at the front.
         std::vector<SearchRec> top;

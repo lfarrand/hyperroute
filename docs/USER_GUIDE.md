@@ -279,6 +279,11 @@ router skipped because they could only fail (each phase's `repeats` in the repor
 that expanded the most nodes, with their net and phase. Both are in the `--report` JSON too
 (`phases`, `work`, `top_searches`). A long run is usually a few nets: the list names them.
 
+`--count-cost-first` is a measurement for the router's developers. It counts the legality tests
+the search runs on each neighbouring cell, by kind, and how many of them would be skipped if the
+search first asked whether the neighbour was already reached at no greater cost. It changes no
+route. The counts are in `-v` and under `work.legality` in the report.
+
 ## Custom design rules
 
 KiCad's Specctra export carries each net class's width and clearance, but none of the custom

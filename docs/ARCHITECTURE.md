@@ -178,6 +178,16 @@ each worker's N costliest searches in a small heap, ordered by a strict total or
 listed don't depend on which thread ran what. All of it lands in the `--report` JSON
 (`phases`, `work`, `top_searches`); [PERFORMANCE.md](PERFORMANCE.md) has the baseline.
 
+`--count-cost-first` (off by default) counts, in the A* loop, the legality tests run on a track
+neighbour by kind (the two loads of a default-class net, the disk loops of a wider class, an
+exact segment check, a cached edge lookup) and how many of each a cost test placed first would
+have skipped. The loop tests legality before it asks whether the neighbour is already reached
+at no greater cost; the counter asks first, with `node_cost(nb, 0)` as the cell's least cost, a
+lower bound of the cost computed afterwards in the same float operations. It changes no route
+and nothing reads its answer but the counters, one of which (`skippable_relaxed`) counts the
+neighbours the test would have rejected and the loop then accepted: zero, or the bound is wrong.
+The counts are per worker, deterministic, and in `work.legality` of the report.
+
 **Negotiation (PathFinder).** Pass 1 routes every net with sharing allowed. Later passes rip up
 and reroute only the nets in conflict, with present-congestion cost growing ×1.7 per pass and
 history cost accumulating where conflicts persist. Negotiation stops after 6 passes without

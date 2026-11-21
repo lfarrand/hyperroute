@@ -320,6 +320,8 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     // already inside the search window, which is inside the grid.
     const bool single = p.track_disk.size() == 1 && p.track_disk[0].dx == 0 && p.track_disk[0].dy == 0;
     const std::vector<uint16_t>& cnt = hard_ ? count_m_ : count_;
+    const bool count_dom = opt_.count_cost_first;
+    LegalityCounts& lc = cx.legality;
     float bend_tab[9][8];
     for (int a = 0; a < 9; ++a)
         for (int d = 0; d < 8; ++d) {
@@ -369,6 +371,13 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
             int nb = n + kDy[d] * nx_ + kDx[d];
             if (cx.forbid_on && cx.forbid[nb] == cx.forbid_gen) continue;
             const bool term_nb = is_term(cx, nb);
+            // Counting only (RouterOptions::count_cost_first): would a cost test placed here
+            // reject this neighbour? node_cost(nb, 0) is the least its cell can cost, so the
+            // sum below is a lower bound of the `ng` computed after the legality tests, in
+            // the same float operations (rounding is monotone). Nothing below reads `dom`
+            // except the counters.
+            const bool dom = count_dom && cx.nodes[nb].seen == cx.search_gen &&
+                             gn + (dir_step_[l][d] * node_cost(nb, 0) + bend_row[d]) >= cx.nodes[nb].g;
             // Inside a neck-down zone the net uses the narrow width (and its own clearance).
             const bool narrow_nb = p.has_neck && in_neck(cx, nb);
             const bool narrow_seg = narrow_nb || (p.has_neck && in_neck(cx, n));
@@ -383,15 +392,19 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                                                                   : (near_wide_[n] || near_wide_[nb]));
             if (!term_nb && !exact_narrow) {
                 if (one) {
+                    if (count_dom) { ++lc.cell; lc.cell_skippable += dom ? 1 : 0; }
                     int32_t s = static_[nb];
                     if ((s != kFree && s != net) || wire_block_[nb]) continue;
-                } else if (!static_ok(net, l, xx, yy, disk) || !wire_ok(l, xx, yy, disk)) {
-                    continue;
+                } else {
+                    if (count_dom) { ++lc.disk; lc.disk_skippable += dom ? 1 : 0; }
+                    if (!static_ok(net, l, xx, yy, disk) || !wire_ok(l, xx, yy, disk)) continue;
                 }
             }
             if (term_n || term_nb || exact_narrow) {
+                if (count_dom) { ++lc.exact; lc.exact_skippable += dom ? 1 : 0; }
                 if (!exact_ok(cx, net, l, center(x, y), center(xx, yy), narrow_seg ? w_def_ : p.w)) continue;
             } else if ((narrow_seg ? p.neck_exact_edges : p.exact_edges) && (near_n || near_[nb])) {
+                if (count_dom) { ++lc.edge; lc.edge_skippable += dom ? 1 : 0; }
                 int32_t bl = edge_blocker(cx, n, d);
                 if (bl != kFree && bl != net) continue;
             }
@@ -402,6 +415,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
             cost += bend_row[d];
             float ng = gn + cost;
             if (cx.nodes[nb].seen != cx.search_gen || ng < cx.nodes[nb].g) {
+                if (dom) ++lc.skippable_relaxed;  // never: `dom` implies ng >= g
                 cx.nodes[nb].seen = cx.search_gen;
                 cx.nodes[nb].g = ng;
                 cx.nodes[nb].parent = n;

@@ -412,6 +412,37 @@ TEST_CASE("cli: the report carries the profile; --profile-searches lists searche
     CHECK_THAT(cli({"--help"}).out, ContainsSubstring("--profile-searches N"));
 }
 
+TEST_CASE("cli: --count-cost-first puts the legality counts in -v and the report", "[cli][profile][legality]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    // Without the option the report has the object, all zero, and -v has no such line.
+    std::string rep0 = d.at("c0.json");
+    Run r0 = cli({"--input", dsn, "--output", d.at("c0.ses"), "--report", rep0, "--edge-clearance-um", "300", "-v"});
+    INFO(r0.err);
+    REQUIRE(r0.code == kExitOk);
+    CHECK_THAT(read_file(rep0), ContainsSubstring("\"legality\": {\"cell\": 0, \"cell_skippable\": 0, \"disk\": 0, "
+                                                  "\"disk_skippable\": 0, \"exact\": 0, \"exact_skippable\": 0, "
+                                                  "\"edge\": 0, \"edge_skippable\": 0, \"skippable_relaxed\": 0}}"));
+    CHECK_THAT(r0.err, !ContainsSubstring("--count-cost-first"));
+    // With it: counts in both places, and the same session.
+    std::string rep = d.at("c1.json");
+    Run r = cli({"--input", dsn, "--output", d.at("c1.ses"), "--report", rep, "--edge-clearance-um", "300", "-v",
+                 "--count-cost-first"});
+    INFO(r.err);
+    REQUIRE(r.code == kExitOk);
+    const std::string report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"legality\": {\"cell\": "));
+    CHECK_THAT(report, !ContainsSubstring("\"legality\": {\"cell\": 0,"));
+    CHECK_THAT(report, ContainsSubstring("\"skippable_relaxed\": 0}}"));
+    CHECK_THAT(r.err, ContainsSubstring("legality tests a cost test first would skip (--count-cost-first): cell "));
+    CHECK_THAT(r.err, ContainsSubstring("wrongly skippable 0\n"));
+    // The same session, after its first line, which holds the file's own name.
+    const std::string s0 = read_file(d.at("c0.ses")), s1 = read_file(d.at("c1.ses"));
+    REQUIRE(s0.find('\n') != std::string::npos);
+    REQUIRE(s1.find('\n') != std::string::npos);
+    CHECK(s1.substr(s1.find('\n')) == s0.substr(s0.find('\n')));
+}
+
 TEST_CASE("cli: the search list says when a search found no path", "[cli][profile]") {
     // A pad with no route: its searches fail, and the list says so.
     TempDir d;
