@@ -755,8 +755,9 @@ chosen at run time by a decision of the form "if connections > N, try multilevel
 
 ### What this changes
 
-Nothing in the order of work. The way round `hypot` is the only gain found that is ready, and it
-is already in hand as pull requests #41 and #42: this round adds a second, separate measurement
+No existing item of the order of work is moved; two items are added to its step "after the
+gap is closed" (below). The way round `hypot` is the only gain found that is ready, and it is
+already in hand as pull requests #41 and #42: this round adds a second, separate measurement
 of #42's change and nothing more. It helps only boards with wide or high-clearance classes.
 Fixed-point costs and multilevel routing above a size threshold became items 30 and 31 of
 [PLAN.md](PLAN.md) on 2026-11-21, both after the gap is closed; the second adds one bullet to
