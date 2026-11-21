@@ -11,6 +11,8 @@ work is a set of waves with a dependency graph, for several implementing session
 (section 1, "2026-11-20", and section 4). **The same evening, against `main` = `ca58967`** (#36
 merged): the first thread sweep on Lee's PC is in, item 22 is done, the bars for the cores have
 measured starting points, and the cap on sessions is gone (decisions 19 and 20).
+**Revised 2026-11-21 against `main` = `6603df8`** (#43 merged): two items are added on Lee's word
+(30 and 31), both after the gap is closed; nothing is reordered (section 1, "2026-11-21").
 
 **Item numbers are kept and are not the order.** Other documents cite items by number
 ([LITERATURE.md](LITERATURE.md), [PERFORMANCE.md](PERFORMANCE.md), the benchmark records), so no
@@ -24,6 +26,25 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-11-21: two candidates from the third literature round become items
+
+Lee supplied five notes on search, hierarchy and partitioning; they were set against the plan and
+the code in [LITERATURE.md](LITERATURE.md), "Third round" (pull request #43). Two things in them
+were in no item, and on 2026-11-21 Lee asked for both to be added: **item 30**, integer
+(fixed-point) search costs, and **item 31**, multilevel routing above a size threshold.
+
+- Nothing is reordered and no existing dependency changes. Both are placed after the gap is
+  closed: neither is needed for the bar of decision 18, which is on today's eight boards.
+- Neither was built or measured. Item 30 is our inference from item 8's result; item 31's
+  account of multilevel routing comes from an unverified note, and no paper was read for it.
+  Each item's first step is therefore a measurement that can end the item.
+- **A rule Lee set with item 31:** larger boards will be routed than the demos, so the size of
+  today's sample boards is not a reason to rule a technique out. The third round first listed
+  multilevel routing as not fitting on that ground and was corrected.
+- Item 31 changes one thing now: item 11 is asked to build its coarse stage so that it can be
+  applied to its own output (a bullet in item 11's **Do**). That costs item 11 little and saves
+  a rewrite.
 
 ### 2026-11-20: the gap to the other routers, and the plan to close it
 
@@ -326,6 +347,8 @@ kept for the record.
 | 21 | Small boards' convergence (item 28) before or after the cores (items 27 and 12)? | After. All three change the negotiation loop, so they cannot run side by side. | Decision 16 as reversed. The cost: pic_programmer stays 8x behind fastroute until item 28. | Lee wants the small boards first: item 28 moves ahead of item 12 and item 12 re-measures against its result. |
 | 22 | May item 13 start before item 12 has landed? | Yes: it now depends on the pool (item 27) and on item 23, not on item 12. | Item 13's batching uses disjoint boxes, not item 12's snapshots; waiting would leave half of each big board's time on one thread for longer. | Item 12's experiment shows a batching that item 13 should reuse: item 13 waits for it. |
 | 23 | A memo of failed searches keyed by content (item 23)? | No: not built. The content key sees a net ripped up and put back as no change, so it finds repeats the exact key cannot (interf_u 12.3% of its expansions, StickHub 3.0%, video 4.88%, coldfire 0.01%); but its "same" is a 128-bit hash of the board's values, not a comparison, so a collision would change a route silently, and the plan asks for an exact memo. | The plan's rule for item 23: compare the whole identity on a hit, or prove a collision cannot answer. Neither can be done for the board's state. | Lee accepts a hash for a hit (a 2^-128 chance per pair of searches), or a later item finds a cheap exact comparison of the cells in reach: then a content memo would save about 12% on interf_u. |
+| 25 | Integer costs (item 30): what makes them worth moving every baseline once? | Keep them only if, with no demo routing fewer and no new DRC violation, the time per expansion falls by at least 15% on interf_u and on coldfire. Decision 24 is pull request #45's, open when this was written. | Our guess is about 1.3x per expansion, worked from item 8's shares and not from a run; item 9 lowers the number of expansions and is worth more. | A measured gain under the bar that Lee still wants for its side effects (ties and results that do not rest on any platform's floating point); or the first step showing the ceiling is too low, which ends the item. |
+| 26 | Multilevel routing (item 31): when is it tried? | By a decision at run time: above a threshold `N` of connections (Lee, 2026-11-21), with the number of nodes in item 11's coarse graph recorded beside it. `N` is unset until item 31 measures it. Below `N` the output is byte-identical to the router without the option. | No board in either corpus is large enough to show where two levels stop being enough, so any `N` written today would be invented. | Item 31's boards show no size, up to the largest tried, at which two levels fall short: `N` stays unset and the item ends there. Or Lee gives a board size that must route in a given time. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
@@ -338,6 +361,8 @@ The revision of 2026-11-20 differs from #27 in five ways: decision 16 is reverse
 items 9 and 10 instead of after items 11 and 12; the two convergence candidates leave item 12 for
 the new item 28 (21); and item 15 also waits for item 29. None overturns a decision recorded as
 settled in `AGENTS.md`.
+The revision of 2026-11-21 adds items 30 and 31 on Lee's word, after the gap is closed, and one
+bullet to item 11. It reorders nothing and overturns no decision.
 
 ## 4. The items
 
@@ -378,6 +403,8 @@ answer or an action from him).
 | 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22 | open |
 | 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | open |
 | 29 | The escape planner measured again on today's `main` | VM | bench records, docs | | open |
+| 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
+| 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
 
 ### Order of work
 
@@ -392,8 +419,8 @@ from this list.
    **14** and **10**.
 3. **Wave 3:** **11**, **28** and **16**.
 4. **Wave 4:** **15**.
-5. After the gap is closed: **17**, and **5** when Lee's boards arrive (it may reorder what is
-   left).
+5. After the gap is closed: **17**, **30** and **31**, and **5** when Lee's boards arrive (it may
+   reorder what is left). Items 30 and 31 each open with a measurement that can end them.
 6. Last: **18**, **19**, **20**.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
@@ -445,6 +472,8 @@ flowchart LR
     i18[18 KiCad 11 readiness]
     i19[19 GPU spike]
     i20[20 v0.2 release]
+    i30[30 integer costs]
+    i31[31 multilevel above a size]
   end
   i9 --> i11
   i27 --> i12
@@ -460,10 +489,16 @@ flowchart LR
   i7 --> i18
   i13 --> i19
   i19 --> i20
+  i9 --> i30
+  i11 --> i31
+  i11 -.-> i30
 ```
 
 Items 13 and 14 both change `src/router_repair.cpp` and are still worked side by side: whichever
 lands second adapts to the first (item 14's section), so no arrow joins them.
+
+Items 11 and 30 both change `src/router_search.cpp` and its cost type, and item 30 moves every
+baseline: it goes second (the dotted arrow), after item 11 has landed or been set aside.
 
 Items 22 and 23 were done on 2026-11-20 and are no longer drawn. Item 27's third step and the 8-thread
 figures of items 12 and 13 are measured on the PC as item 22's sweep was, by the protocol in
@@ -1159,6 +1194,11 @@ endgame does the rest. Corridors are chosen without regard to congestion.
 - Every few detailed passes, re-plan the nets still in conflict with real occupancy as demand.
 - Layer assignment from the coarse route biases; it does not forbid.
 - Small boards skip the stage.
+- Added 2026-11-21 (item 31): build the coarse stage so that it can be applied to its own output.
+  It takes a graph with a capacity on each boundary and a cell size as a parameter, and does not
+  assume that the level below it is the fine grid; the corridor it hands down is a set of the
+  lower level's cells, whatever that level is. Record per board, in the report, the number of
+  nodes in the coarse graph and the coarse stage's time. Do not build a third level here.
 - Added 2026-11-19 (evening): no floating-point field solve chooses corridors. A resistor or
   harmonic field gives no lower bound and puts byte-identical output at risk (LITERATURE.md,
   "Physical analogies"); negotiated routing on the coarse graph is the form to build. Count the
@@ -2154,6 +2194,119 @@ date from then too. Item 15 waits for items 11 and 14; this measurement need not
 **Done when.** The record and the table exist, item 15 and decision 4 carry today's figures, and
 the planner gate's run is linked; or what could not be run is recorded with the reason.
 
+### Phase H: added on 2026-11-21
+
+These two are placed here only to keep the numbers; their place in the work is the order of work
+in section 4. Both come from [LITERATURE.md](LITERATURE.md), "Third round", and both are
+proposals: nothing in either was built or measured when it was written.
+
+### 30. Integer (fixed-point) search costs, and the exact savings they allow
+
+**Status:** open
+
+**Why.** Search costs are `float` (`g` in the search record, `hist_` and `pres_` in
+`src/router_internal.hpp`), and a stale heap entry is told apart with a tolerance of `1e-4`
+(`src/router_search.cpp`). Item 8's result names two exact savings that the rounding blocks: a
+heap without stale entries (the open list was about a quarter of the A* loop) and a cache of via
+ancestors (the parent-chain walk was about 10%). LITERATURE.md has a bucket queue credited by
+pcb-routing's author with 30% less processor time, and a bucket heap for small integer costs;
+both were set aside because they change the pop order. With costs as scaled integers, ties and
+re-parenting are exact, a bucket queue is an exact priority queue, and the result rests on no
+platform's floating point. **This is our inference. No source claims it for a router like ours
+and no run supports it.** It lowers the cost of an expansion, not their number, so it is worth
+less than item 9 and follows it (decision 25).
+
+**Do.**
+- **Measure first, and stop if the ceiling is too low.** On `main` after item 9, profile by
+  function on interf_u, coldfire and one board with classes: the open list's share and the
+  parent-chain walk's share of the route time. Item 8's shares predate items 9 and 23 and may
+  have moved. If the two together are under 15% of the route time on interf_u and on coldfire,
+  record the profile, mark the item not kept, and add it to `AGENTS.md`'s ruled-out list with
+  the figures.
+- **Choose the unit and prove the bound.** One fine-grid step is a fixed integer (a power of
+  two); the diagonal step a fixed integer ratio to it, used by the edge cost and the heuristic
+  alike so that the heuristic stays consistent; via, corner and class costs in the same unit.
+  State the largest path cost a board at the grid-size cap can reach and show that it fits the
+  integer type with room, as a test.
+- **Quantise the congestion costs.** History and present-congestion costs are real multipliers
+  today. Give each a fixed-point form and show, per pass on all 8 demos, the conflicts left
+  beside today's. This is the step most likely to fail: a coarser cost can change how
+  negotiation converges.
+- **Step 1, the one change of output.** Integer costs with today's radix heap. Develop behind a
+  build option; when it lands the option goes and `main` has one cost type. New gate baselines,
+  new golden hashes, one benchmark record.
+- **Step 2, each alone, each with output identical to step 1.** The stale tolerance removed; the
+  via-ancestor cache; a bucket queue in place of the radix heap if the range of keys allows.
+  Keep each only if it is identical and measurably faster; record the others with their figures.
+- Speed is measured by the protocol in force when the item is taken (item 27's; pull request #45
+  proposes Lee's PC as the place speed is measured). Expansions and routed counts are compared on
+  any machine.
+
+**Output.** Changes once, in step 1. Every baseline and golden hash moves once.
+
+**Tests.** The cost bound; each quantised cost against its real value within the unit; the
+heuristic is consistent on a grid with every cost class; determinism at 1 and N threads; the
+golden boards on the three `build-test` jobs; `copper_connected()` on every router test.
+
+**Done when.** Either: on all 8 demos no board routes fewer, there is no new DRC violation, no
+board takes more negotiation passes, total expansions are within 5% of the result before step 1,
+and the time per expansion is at least 15% lower on interf_u and on coldfire (decision 25), with
+each step 2 change recorded as kept or not. Or: the item is recorded as not kept, with the
+profile or the failing step's figures, and added to the ruled-out list.
+
+### 31. Multilevel routing above a size threshold
+
+**Status:** open
+
+**Why.** Lee, 2026-11-21: larger boards will be routed than the demos, so multilevel routing is
+not to be ruled out because today's boards are small; it is to be tried by a decision of the form
+"if connections > N" (decision 26). The largest demo has 1,458 connections. Item 11 gives two
+levels: a coarse graph with capacities, then the fine grid. Multilevel routing adds levels above
+that: cells merged into larger cells level by level, the smallest problem solved at the top, the
+result refined on the way down with rip-up where a level is congested. **That account is from an
+unverified note** (`research/notes-2026-11-20-search-and-partitioning/2-hierarchical-routing.txt`),
+which names Cong and others, Lin and Chang, and MARS; none was read, and the note's "very high"
+reduction and "excellent" quality are its own words. One fact of ours bears on large boards
+already: the grid is capped (`max_cells`, 60 million cells over all layers, in
+`include/kr/router.hpp`) and coarsened to fit, so a board large enough loses resolution before
+it loses time.
+
+**Do.**
+- **With item 11, not after it:** item 11's coarse stage is built so that it can be applied to
+  its own output, and reports its node count and time per board (the bullet added to item 11).
+- **A corpus of large boards.** A tool that tiles a demo into one board of 2, 4, 8 and 16 times
+  its connections, with nets joined across the tiles so that it is not several small problems
+  side by side. Label it synthetic, in a series of its own, pinned as item 25's stand-in is.
+  Add item 5's boards when they exist; a tiled demo is not evidence about a real large board.
+- **Read the sources in full** and write them into LITERATURE.md: what each scheme coarsens,
+  what it routes on the way up, and what it reports on boards as opposed to chips.
+- **Find where two levels stop being enough.** With item 11 on, per board of the corpus:
+  connections, fine cells, whether the cap coarsened the grid, coarse nodes, the coarse stage's
+  share of the route time, peak memory, routed and expansions. Name the smallest board at which
+  the coarse stage is more than 20% of the route time, or the cap coarsens the grid, or memory
+  passes what the PC has. **If no board up to 16 times video shows any of the three, record
+  that, leave `N` unset, and end the item:** two levels are enough at the sizes tried.
+- **Otherwise build the third level** as item 11's stage applied to its own output, with item
+  11's fallback at every level (a level's answer may have no realisation one level down).
+  `--multilevel auto|on|off`, default `auto`: on above the threshold chosen from the data, in
+  connections and with the coarse node count as a second test if the data shows it predicts
+  better. A large sparse board and a small dense one can have the same number of connections.
+- Below the threshold the output is byte-identical to the router without the option: the gate's
+  golden hashes do not move.
+
+**Output.** No change below the threshold. Above it, changes, on boards no gate holds today: add
+the smallest tiled board that crosses the threshold to the weekly gate.
+
+**Tests.** The tiling tool; the threshold decision at, below and above `N`; a board where the
+third level's corridor fails and the fallback routes it; determinism at 1 and N threads above
+the threshold; `copper_connected()` on every router test.
+
+**Done when.** Either: the corpus and its table exist, the sources are read, `N` is chosen from
+the table, the 8 demos and every board under `N` are byte-identical, and on the largest board of
+the corpus the route time is at least 25% lower than with two levels, with no fewer routed and
+no new DRC violation. Or: the table shows that two levels are enough at every size tried, or the
+third level did not help, and that is recorded with its figures and `N` left unset.
+
 ## 5. Findings for later stages, and left out on purpose
 
 - Differential pairs, length matching, curved traces, blind, buried and micro vias. None is needed
@@ -2182,6 +2335,14 @@ the planner gate's run is linked; or what could not be run is recorded with the 
   idea, and it belongs to items 9 and 11 if it is taken up.
 
 ## 6. What the plan rests on, and what was not checked
+
+**Written on 2026-11-21 (items 30 and 31, decisions 25 and 26, one bullet in item 11):** by
+reading, with one run: `pytest tests/python` (322 passed, 20 skipped), which holds the checks of
+the table, the order, the graph and the lanes. Read in the source: the cost types and the stale
+tolerance (`src/router_internal.hpp`, `src/router_search.cpp`) and the grid cap
+(`include/kr/router.hpp`). Not checked: every share and gain item 30 quotes is item 8's or
+another router author's, from before items 9 and 23; no source on multilevel routing was read;
+no board larger than video was routed; no tiling tool exists yet.
 
 **Read on 2026-11-20, about 19:30 UTC, when the handover was run again (cloud workspace, no
 KiCad):** nothing reordered the work. Three things were found by reading and two are fixed in
