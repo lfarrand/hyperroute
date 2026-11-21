@@ -1437,23 +1437,24 @@ connection count and the congestion the rest of the board sees. Wider traces mee
 - Report, per power net, the narrowest copper on its route. Where currents are given, report it
   per connection as well, beside the width that connection's current needs: a net's branches can
   carry different currents, and one figure per net cannot show that each is met.
-- A connection served by a pour has no single track width, so it gets a check of its own, against
-  the same current: the summed width of the thermal spokes at each of its pads, the vias into the
-  pour (their count and size), and the narrowest neck of pour copper between its two pads. How the
-  neck is found (the narrowest cut of the filled area between the pads) is not decided.
+- A pad served by a pour has no single track width to its net, so it gets a check of its own,
+  against the same current: the summed width of its thermal spokes, its vias into the pour (their
+  count and size), and the pour copper that joins it to the rest of its net. A net on a pour has
+  no pairs of pads to measure between, so that last check is on the pour itself (a cut of the
+  filled area that separates the pad from the rest of the net); how it is found is not decided.
 
 **Tests.** A pad cut off from its pour gets connected; a spoke is kept clear; the narrowest-width
 report on a known board. A connection given a current gets at least the width that current needs,
 and the report shows it per connection (two branches of one net with different currents, each
 checked);
 a net chosen for a pour has fewer routed connections than without it and every pad of it
-connected; a pour connection whose spokes, vias or neck are too small for its current is
-reported; a board with no currents gives the session it gives today.
+connected; a pad on a pour whose spokes, vias or pour copper are too small for its current is
+reported, on a net of three pads or more; a board with no currents gives the session it gives today.
 
 **Done when.** On Lee's boards: 0 new DRC after refill, 0 pads isolated from their pour, every power
 net's narrowest width reported, and, where currents are given, every routed connection's
 narrowest copper reported beside the width its current needs, with none narrower, and every
-connection served by a pour passing the pour check above (spokes, vias, neck). Routed counts and
+pad served by a pour passing the pour check above (spokes, vias, pour copper). Routed counts and
 DRC do not show these: they need the per-connection report.
 
 ### Phase E: platform, GPU, release
