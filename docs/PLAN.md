@@ -530,8 +530,8 @@ flowchart LR
   i11 -.-> i30
 ```
 
-Item 32 is drawn with the measurements: its two experiments change the build and no source
-file. Item 33 is a measurement too, but its counters are code in `src/router_search.cpp` and a
+Item 32 is drawn with the measurements: its two experiments change the build (`CMakeLists.txt`,
+which that lane names for it) and no source file. Item 33 is a measurement too, but its counters are code in `src/router_search.cpp` and a
 field of the report (count 1, in pull request #50, is exactly that), so it is drawn in the search
 lane. It changes no route and its counters are off by default, so it is worked beside item 9 and
 no arrow joins them: whichever lands second merges round the first. Item 34 (large pages) changes
@@ -554,11 +554,11 @@ item 27.
 
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
-| measure and study | `tools/`, `docs/`, `bench/` | **24**, **29**, **32** | tells items 14, 15, 16 and 28 what to build |
+| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **24**, **29**, **32** | tells items 14, 15, 16 and 28 what to build |
 | search | `src/router_search.cpp`, the report | **33** beside **9** (33 adds counters only, off by default), then **11** | the time targets on the 2-core VM |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **27**, then **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
-| grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/cli.cpp` and the report | **10** (item 23's change stamp is in: `src/search_memo.hpp`), then **34** | high-clearance boards |
+| grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/router_internal.hpp` (where the grid's arrays are declared), `src/cli.cpp` and the report | **10** (item 23's change stamp is in: `src/search_memo.hpp`), then **34** | high-clearance boards |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -2412,10 +2412,12 @@ no new DRC violation. Or: the table shows that two levels are enough at every si
 third level did not help, and that is recorded with its figures and `N` left unset.
 ### Phase I: added on 2026-11-21, from the fourth literature round
 
-Two measurement items and one small item of source work. Their place in the work is the order
-of work in section 4. Both come from
-[LITERATURE.md](LITERATURE.md), "Fourth round", and nothing in either was built or measured on
-this router when it was written.
+Three items: two of measurement (32 and 33) and one small item of source work (34). Their
+place in the work is the order of work in section 4. All three come from
+[LITERATURE.md](LITERATURE.md), "Fourth round". One part was built and counted on this router
+the day they were written: count 1 of item 33, in pull request #50. Nothing else in the three
+was built or measured on this router when they were written (counts 2 and 3 of item 33, and all
+of items 32 and 34).
 
 ### 32. Two build experiments on the PC that change no route: allocator, profile-guided build
 
