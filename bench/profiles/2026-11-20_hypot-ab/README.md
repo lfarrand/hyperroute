@@ -41,9 +41,11 @@ round it to be tried. Base is `main` at `13a9977`.
   itself only when the square is within one part in 10^9 of the limit. The two exact checks of
   `src/router_search.cpp` (`exact_ok`, `edge_blocker`) call them. Same answer by construction;
   a test compares it with the distance on random shapes at and around the limit.
-- **B, `sqrt`:** `norm()` returns `std::sqrt(x*x + y*y)`, as the grid router's `len2` already
-  does. One line. A length may differ from `hypot`'s in the last bit, and a coordinate beyond
-  about 1e154 µm now overflows where `hypot` did not.
+- **B, `sqrt`:** the runs and test totals below are from the unguarded
+  `std::sqrt(x*x + y*y)` prototype. It may differ from `hypot` in the last bit and overflow
+  for coordinates beyond about 1e154 µm. The proposed `norm()` uses `sqrt` only for a sum of
+  squares in [1e-280, 1e280], and `std::hypot` otherwise, including zero, infinities and NaN.
+  The recorded B timings do not measure that guarded implementation.
 - **A+B:** both.
 
 ## Result
