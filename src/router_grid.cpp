@@ -226,16 +226,18 @@ double GridRouter::choose_aligned_pitch(double target, Vec2& off) const {
 }
 
 void GridRouter::mark(std::size_t i, int net) {
-    int32_t cur = static_[i];
-    if (cur == kBlocked) return;
-    if (net < 0) {
-        static_[i] = kBlocked;
+    const uint32_t sc = static_cell_[i];
+    const uint32_t cur = sc & kStaticOwnerMask;
+    if (cur == kCellBlocked) return;
+    if (net < 0 || static_cast<uint32_t>(net) >= kCellBlocked) {
+        static_cell_[i] = (sc & ~kStaticOwnerMask) | kCellBlocked;
         return;
     }
-    if (cur == kFree)
-        static_[i] = net;
-    else if (cur != net)
-        static_[i] = kBlocked;
+    const uint32_t un = static_cast<uint32_t>(net);
+    if (cur == kCellFree)
+        static_cell_[i] = (sc & ~kStaticOwnerMask) | un;
+    else if (cur != un)
+        static_cell_[i] = (sc & ~kStaticOwnerMask) | kCellBlocked;
 }
 
 void GridRouter::stamp_static_shape(const Shape& s, int layer, double r, int net) {
@@ -249,9 +251,9 @@ void GridRouter::stamp_static_shape(const Shape& s, int layer, double r, int net
             if (d >= band) continue;
             for (int l = (layer < 0 ? 0 : layer); l < (layer < 0 ? nl_ : layer + 1); ++l) {
                 std::size_t i = idx(l, x, y);
-                if (!near_wide_.empty()) near_wide_[i] = 1;
+                if (has_wide_) static_cell_[i] |= kStaticNearWide;
                 if (d >= r + m_) continue;
-                near_[i] = 1;
+                static_cell_[i] |= kStaticNear;
                 if (d < r) mark(i, net);
             }
         }
@@ -268,27 +270,25 @@ void GridRouter::stamp_wire_block(const Shape& s, int layer, double r) {
             if (d >= band) continue;
             for (int l = (layer < 0 ? 0 : layer); l < (layer < 0 ? nl_ : layer + 1); ++l) {
                 std::size_t i = idx(l, x, y);
-                if (!near_wide_.empty()) near_wide_[i] = 1;
+                if (has_wide_) static_cell_[i] |= kStaticNearWide;
                 if (d >= r + m_) continue;
-                near_[i] = 1;
-                if (d < r) wire_block_[i] = 1;
+                static_cell_[i] |= kStaticNear;
+                if (d < r) static_cell_[i] |= kStaticWireBlock;
             }
         }
 }
 
 void GridRouter::build_static() {
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
-    static_.assign(layer_cells * nl_, kFree);
-    near_.assign(layer_cells * nl_, 0);
+    layer_cells_ = layer_cells;
+    static_cell_.assign(layer_cells * nl_, kCellFree);
     e_max_ = 0;
     for (const auto& p : plans_)
         if (p.routable) {
             e_max_ = std::max(e_max_, (p.w - w_def_) / 2 + (p.c - c_def_));
             if (p.has_neck) e_max_ = std::max(e_max_, p.c - c_def_);
         }
-    if (e_max_ > 1e-9) near_wide_.assign(layer_cells * nl_, 0);
-    else near_wide_.clear();
-    wire_block_.assign(layer_cells * nl_, 0);
+    has_wide_ = e_max_ > 1e-9;
     edge_slot_.assign(layer_cells * nl_, -1);
     edge_val_.reset();
     no_via_.assign(layer_cells, 0);
@@ -322,7 +322,7 @@ void GridRouter::build_static() {
                     ++k;
                 }
                 if (!inside)
-                    for (int l = 0; l < nl_; ++l) static_[idx(l, x, y)] = kBlocked;
+                    for (int l = 0; l < nl_; ++l) static_cell_[idx(l, x, y)] = kCellBlocked;
             }
         }
     }
@@ -371,8 +371,8 @@ void GridRouter::compute_reach() {
 
 void GridRouter::allocate_edge_cache() {
     int32_t slots = 0;
-    for (std::size_t i = 0; i < near_.size(); ++i)
-        if (near_[i]) edge_slot_[i] = slots++;
+    for (std::size_t i = 0; i < static_cell_.size(); ++i)
+        if (static_cell_[i] & kStaticNear) edge_slot_[i] = slots++;
     edge_val_ = std::make_unique<std::atomic<int32_t>[]>(static_cast<std::size_t>(slots) * 8);
     for (std::size_t k = 0; k < static_cast<std::size_t>(slots) * 8; ++k) edge_val_[k].store(kUnknown, std::memory_order_relaxed);
 }
@@ -392,7 +392,7 @@ void GridRouter::build_via_classes() {
     std::vector<uint8_t> free2d(layer_cells, 1);
     for (int l = 0; l < nl_; ++l)
         for (std::size_t c = 0; c < layer_cells; ++c)
-            if (static_[l * layer_cells + c] != kFree) free2d[c] = 0;
+            if (cell_owner(static_cell_[l * layer_cells + c]) != kCellFree) free2d[c] = 0;
     for (auto& p : plans_) {
         if (!p.routable || p.via < 0) continue;
         for (std::size_t k = 0; k < via_classes_.size(); ++k)
@@ -403,6 +403,13 @@ void GridRouter::build_via_classes() {
         for (const auto& o : vc.disk) {
             vc.lin.push_back(o.dy * nx_ + o.dx);
             vc.r = std::max({vc.r, std::abs(o.dx), std::abs(o.dy)});
+        }
+        // Group sorted disk offsets into contiguous horizontal spans for 2D site scans.
+        for (const auto& o : vc.disk) {
+            if (!vc.spans.empty() && vc.spans.back().dy == o.dy && vc.spans.back().dx1 + 1 == o.dx)
+                vc.spans.back().dx1 = o.dx;
+            else
+                vc.spans.push_back({o.dy, o.dx, o.dx});
         }
         vc.free.assign(layer_cells, 0);
         for (int y = vc.r; y < ny_ - vc.r; ++y)
@@ -419,6 +426,70 @@ void GridRouter::build_via_classes() {
             }
         p.via_class = static_cast<int>(via_classes_.size());
         via_classes_.push_back(std::move(vc));
+    }
+}
+
+void GridRouter::build_stamp_tables() {
+    track_stamp_classes_.clear();
+    via_stamp_classes_.clear();
+    const double mc = m_ / g_;
+    auto get_track = [&](double rs, double tx) {
+        for (std::size_t k = 0; k < track_stamp_classes_.size(); ++k)
+            if (track_stamp_classes_[k].rs == rs && track_stamp_classes_[k].tx == tx) return static_cast<int>(k);
+        TrackStampClass tc;
+        tc.rs = rs;
+        tc.tx = tx;
+        const int r = static_cast<int>(std::ceil(rs + mc + tx));
+        for (int sdy = -1; sdy <= 1; ++sdy)
+            for (int sdx = -1; sdx <= 1; ++sdx) {
+                const int s = (sdy + 1) * 3 + (sdx + 1);
+                const int dy0 = std::max(-(ny_ - 1), std::min(0, sdy) - r);
+                const int dy1 = std::min(ny_ - 1, std::max(0, sdy) + r);
+                const int dx0 = std::max(-(nx_ - 1), std::min(0, sdx) - r);
+                const int dx1 = std::min(nx_ - 1, std::max(0, sdx) + r);
+                for (int dy = dy0; dy <= dy1; ++dy)
+                    for (int dx = dx0; dx <= dx1; ++dx) {
+                        const double d =
+                            dist_point_segment({static_cast<double>(dx), static_cast<double>(dy)}, {0.0, 0.0},
+                                               {static_cast<double>(sdx), static_cast<double>(sdy)});
+                        if (d > rs + mc + tx + 1e-9) continue;
+                        const StampOff off{dx, dy, dy * nx_ + dx};
+                        tc.reach = std::max({tc.reach, std::abs(dx), std::abs(dy)});
+                        if (d <= rs + 1e-9) tc.exact[s].push_back(off);
+                        else tc.margin[s].push_back(off);
+                    }
+            }
+        const int id = static_cast<int>(track_stamp_classes_.size());
+        track_stamp_classes_.push_back(std::move(tc));
+        return id;
+    };
+    auto get_via = [&](double vr, double vx) {
+        for (std::size_t k = 0; k < via_stamp_classes_.size(); ++k)
+            if (via_stamp_classes_[k].vr == vr && via_stamp_classes_[k].vx == vx) return static_cast<int>(k);
+        ViaStampClass vc;
+        vc.vr = vr;
+        vc.vx = vx;
+        const int r = static_cast<int>(std::ceil(vr + mc + vx));
+        const int dy0 = std::max(-(ny_ - 1), -r), dy1 = std::min(ny_ - 1, r);
+        const int dx0 = std::max(-(nx_ - 1), -r), dx1 = std::min(nx_ - 1, r);
+        for (int dy = dy0; dy <= dy1; ++dy)
+            for (int dx = dx0; dx <= dx1; ++dx) {
+                const double d = len2(dx, dy);
+                if (d > vr + mc + vx + 1e-9) continue;
+                const StampOff off{dx, dy, dy * nx_ + dx};
+                vc.reach = std::max({vc.reach, std::abs(dx), std::abs(dy)});
+                if (d <= vr + 1e-9) vc.exact.push_back(off);
+                else vc.margin.push_back(off);
+            }
+        const int id = static_cast<int>(via_stamp_classes_.size());
+        via_stamp_classes_.push_back(std::move(vc));
+        return id;
+    };
+    for (auto& p : plans_) {
+        if (!p.routable) continue;
+        p.track_stamp_class = get_track(p.stamp_r / g_, !p.exact_edges ? 2 * m_ / g_ : 0.0);
+        p.neck_stamp_class = get_track(p.stamp_r_neck / g_, !p.neck_exact_edges ? 2 * m_ / g_ : 0.0);
+        if (p.via >= 0) p.via_stamp_class = get_via(p.via_stamp_r / g_, p.via_padded ? 2 * m_ / g_ : 0.0);
     }
 }
 
@@ -500,8 +571,9 @@ void GridRouter::build_coarse() {
     for (int l = 0; l < nl_; ++l)
         for (int y = 0; y < ny_; ++y)
             for (int x = 0; x < nx_; ++x) {
-                std::size_t i = idx(l, x, y);
-                if (static_[i] == kFree && !wire_block_[i]) ++cfree_[(static_cast<std::size_t>(l) * cny_ + y / cf_) * cnx_ + x / cf_];
+                const uint32_t sc = static_cell_[idx(l, x, y)];
+                if (cell_owner(sc) == kCellFree && !(sc & kStaticWireBlock))
+                    ++cfree_[(static_cast<std::size_t>(l) * cny_ + y / cf_) * cnx_ + x / cf_];
             }
 }
 

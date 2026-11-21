@@ -30,6 +30,7 @@ RouteResult GridRouter::run() {
     build_dir_steps();
     allocate_edge_cache();
     build_via_classes();
+    build_stamp_tables();
     allocate();
     build_terminals(res);
     compute_reach();

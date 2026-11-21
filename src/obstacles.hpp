@@ -131,10 +131,13 @@ public:
             std::fill(s.seen.begin(), s.seen.end(), 0u);
             s.stamp = 1;
         }
-        for (int y = y0; y <= y1; ++y)
+        for (int y = y0; y <= y1; ++y) {
+            const std::size_t row = static_cast<std::size_t>(y) * nx_;
             for (int x = x0; x <= x1; ++x) {
-                const auto& cell = cells_[static_cast<std::size_t>(y) * nx_ + x];
-                for (int i : cell) {
+                const std::size_t c = row + static_cast<std::size_t>(x);
+                const uint32_t end = cell_off_[c + 1];
+                for (uint32_t k = cell_off_[c]; k < end; ++k) {
+                    const int i = cell_items_[k];
                     if (s.seen[i] == s.stamp) continue;
                     s.seen[i] = s.stamp;
                     const Box& b = boxes_[i];
@@ -146,6 +149,7 @@ public:
                     }
                 }
             }
+        }
     }
 
     // Single-threaded convenience overload using the index's own scratch.
@@ -156,7 +160,9 @@ public:
 
 private:
     std::vector<Box> boxes_;
-    std::vector<std::vector<int>> cells_;
+    // Compressed sparse row (CSR) bucket table: bucket c holds cell_items_[cell_off_[c]..cell_off_[c+1]).
+    std::vector<uint32_t> cell_off_;
+    std::vector<int> cell_items_;
     mutable QueryScratch own_;
     Box area_;
     double bucket_ = 1;

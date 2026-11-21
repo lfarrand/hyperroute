@@ -7,10 +7,13 @@
 namespace kr::grid_router {
 
 void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, EndgameTally& t) {
+    net_conflicts_.assign(states_.size(), 0);
+    for (int n : order)
+        if (!states_[n].conns.empty()) net_conflicts_[static_cast<std::size_t>(n)] = conflicts(n);
     for (int guard = 0; guard < 4 * static_cast<int>(order.size()) + 4; ++guard) {
         int worst = -1, wc = 0, wconn = 0;
         for (int n : order) {
-            int c = conflicts(n);
+            int c = net_conflicts_[static_cast<std::size_t>(n)];
             if (c == 0) continue;
             int conn = states_[n].connections;
             if (worst < 0 || conn < wconn || (conn == wconn && c > wc)) {
@@ -26,13 +29,16 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
         std::vector<uint8_t> seed_pads;
         const bool has_seed = clean_seed(worst, seed, seed_pads);
         const NetState saved = states_[worst];
+        int obx[4];
+        const bool had_box = net_widen_box(worst, obx);
         stamp_net(worst, -1);
-        const std::vector<int> before = conflict_counts(worst);
+        net_conflicts_[static_cast<std::size_t>(worst)] = 0;
+        if (had_box) refresh_conflicts_near(worst, obx, nullptr);
         // Try a state; keep it if it introduces no conflict, else rip it up again.
         auto attempt = [&](auto&& build) {
             build();
             stamp_net(worst, +1);
-            if (!introduced_conflicts(worst, before)) return true;
+            if (!introduced_conflicts(worst, net_conflicts_)) return true;
             stamp_net(worst, -1);
             return false;
         };
@@ -82,8 +88,13 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
             if (pass == 2 && !has_seed) continue;
             if (pass >= 2 && !extra_left()) break;
             NetState saved = st;
+            int obx[4];
+            const bool had_box = net_widen_box(n, obx);
             stamp_net(n, -1);
-            std::vector<int> before = conflict_counts(n);
+            const int saved_self_c = net_conflicts_[static_cast<std::size_t>(n)];
+            net_conflicts_[static_cast<std::size_t>(n)] = 0;
+            std::vector<std::pair<int, int>> saved_c;
+            if (had_box) refresh_conflicts_near(n, obx, &saved_c);
             const bool penalised = pass >= 2;
             if (penalised) {
                 hard_ = false;
@@ -108,7 +119,7 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                     detail::kForbidRounds, search,
                     [&] {
                         stamp_net(n, +1);
-                        const int barred = bar_reverse_conflicts(cx, n, before);
+                        const int barred = bar_reverse_conflicts(cx, n, net_conflicts_);
                         stamp_net(n, -1);
                         return barred;
                     },
@@ -125,10 +136,12 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                 extra_end();
             }
             stamp_net(n, +1);
-            if (st.routed <= saved.routed || introduced_conflicts(n, before)) {
+            if (st.routed <= saved.routed || introduced_conflicts(n, net_conflicts_)) {
                 stamp_net(n, -1);
                 st = std::move(saved);
                 stamp_net(n, +1);
+                net_conflicts_[static_cast<std::size_t>(n)] = saved_self_c;
+                for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
             } else {
                 kept = true;
                 if (penalised) ++t.penalised_wins;
@@ -202,21 +215,41 @@ void GridRouter::seed_state(int net, const NetState& base, const std::vector<Con
     st.routed = routed_count(net, pads);
 }
 
-std::vector<int> GridRouter::conflict_counts(int skip) const {
-    Timed timed(conflict_calls_, conflict_seconds_, conflict_depth_);
-    std::vector<int> c(states_.size(), 0);
-    for (std::size_t o = 0; o < states_.size(); ++o)
-        if (static_cast<int>(o) != skip && !states_[o].conns.empty()) c[o] = conflicts(static_cast<int>(o));
-    return c;
+bool GridRouter::net_widen_box(int net, int bx[4]) const {
+    if (states_[net].conns.empty()) return false;
+    const auto& nb = net_box_[static_cast<std::size_t>(net)];
+    bx[0] = nb[0];
+    bx[1] = nb[1];
+    bx[2] = nb[2];
+    bx[3] = nb[3];
+    return widen_box(bx);
+}
+
+void GridRouter::refresh_conflicts_near(int skip, const int bx[4], std::vector<std::pair<int, int>>* saved) {
+    for (std::size_t o = 0; o < states_.size(); ++o) {
+        if (static_cast<int>(o) == skip || net_conflicts_[o] == 0 || states_[o].conns.empty()) continue;
+        if (!boxes_overlap(net_box_[o].data(), bx)) continue;
+        const int prev = net_conflicts_[o];
+        const int now = conflicts(static_cast<int>(o));
+        if (now != prev) {
+            if (saved) saved->emplace_back(static_cast<int>(o), prev);
+            net_conflicts_[o] = now;
+        }
+    }
 }
 
 bool GridRouter::introduced_conflicts(int net, const std::vector<int>& before) const {
     if (states_[net].conns.empty()) return false;
     Timed timed(conflict_calls_, conflict_seconds_, conflict_depth_);
     if (conflicts(net) > 0) return true;
-    for (std::size_t o = 0; o < states_.size(); ++o)
-        if (static_cast<int>(o) != net && !states_[o].conns.empty() && conflicts(static_cast<int>(o)) > before[o])
-            return true;
+    int bx[4];
+    if (!net_widen_box(net, bx)) return false;
+    for (std::size_t o = 0; o < states_.size(); ++o) {
+        if (static_cast<int>(o) == net || states_[o].conns.empty()) continue;
+        if (!boxes_overlap(net_box_[o].data(), bx)) continue;
+        const int now = before[o] == 0 ? conflicts_in(static_cast<int>(o), bx) : conflicts(static_cast<int>(o));
+        if (now > before[o]) return true;
+    }
     return false;
 }
 

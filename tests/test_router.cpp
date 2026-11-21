@@ -1915,3 +1915,18 @@ TEST_CASE("router: weighted A* with vias stays DRC-clean and connected under re-
     CHECK(verify_routes(b, r, o).empty());
     for (int i = 0; i < 4; ++i) CHECK(copper_connected(b, r, i));
 }
+
+TEST_CASE("SpatialIndex: CSR buckets deduplicate multi-bucket items and skip empty boxes", "[router][spatial]") {
+    kr::detail::SpatialIndex idx;
+    std::vector<Box> boxes{
+        Box{},                           // empty box skipped
+        {0.0, 0.0, 250.0, 250.0},        // spans multiple buckets
+        {200.0, 200.0, 300.0, 300.0},    // overlaps bucket edge
+        {500.0, 500.0, 520.0, 520.0},    // far bucket
+    };
+    idx.build(boxes, 100.0);
+    std::vector<int> hits;
+    idx.query({50.0, 50.0, 220.0, 220.0}, [&](int i) { hits.push_back(i); });
+    std::sort(hits.begin(), hits.end());
+    CHECK(hits == std::vector<int>{1, 2});
+}

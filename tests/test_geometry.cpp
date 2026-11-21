@@ -169,3 +169,40 @@ TEST_CASE("a shape at an absurd coordinate is still found by the distance functi
     CHECK(std::isfinite(dist_point_shape({5000, 5000}, away)));
     CHECK(dist_point_shape({5000, 5000}, away) > 9e154);
 }
+
+TEST_CASE("segment_closer_than agrees with dist_segment_shape across kinds and boundary band", "[geometry]") {
+    const Shape circle = Shape::circle({0, 0}, 1.0);
+    const Shape capsule = Shape::capsule({0, 0}, {4, 0}, 1.0);
+    const Shape rect = Shape::rect(0, 0, 2, 2);
+    const Shape empty = Shape::polygon({});
+    const Shape huge = Shape::circle({1e155, 0}, 2e155);
+    const Shape away = Shape::circle({1e155, 0}, 1000);
+
+    // Non-positive limit is always false.
+    CHECK_FALSE(segment_closer_than({0, 0}, {1, 0}, circle, 0.0));
+    CHECK_FALSE(segment_closer_than({0, 0}, {1, 0}, circle, -1.0));
+    CHECK_FALSE(segment_closer_than({0, 0}, {1, 0}, empty, 10.0));
+
+    // Circle: far, near, degenerate segment, and exact 1e-12 boundary band.
+    CHECK_FALSE(segment_closer_than({-5, 3}, {5, 3}, circle, 1.5));
+    CHECK(segment_closer_than({-5, 3}, {5, 3}, circle, 2.5));
+    CHECK(segment_closer_than({0, 3}, {0, 3}, circle, 2.5));
+    CHECK_FALSE(segment_closer_than({-5, 3}, {5, 3}, circle, 2.0));
+    CHECK(segment_closer_than({-5, 3}, {5, 3}, circle, 2.0 + 1e-13));
+    CHECK_FALSE(segment_closer_than({-5, 3}, {5, 3}, circle, 2.0 - 1e-13));
+
+    // Capsule: intersecting, close, far, and boundary band.
+    CHECK(segment_closer_than({2, -1}, {2, 1}, capsule, 0.01));
+    CHECK(segment_closer_than({-5, 3}, {5, 3}, capsule, 2.0 + 1e-13));
+    CHECK_FALSE(segment_closer_than({-5, 3}, {5, 3}, capsule, 2.0 - 1e-13));
+
+    // Polygon: endpoint inside, crossing edge, close edge, far edge, boundary band.
+    CHECK(segment_closer_than({1, 1}, {1, 1.5}, rect, 0.01));
+    CHECK(segment_closer_than({-1, 1}, {3, 1}, rect, 0.01));
+    CHECK(segment_closer_than({-1, 5}, {3, 5}, rect, 3.0 + 1e-13));
+    CHECK_FALSE(segment_closer_than({-1, 5}, {3, 5}, rect, 3.0 - 1e-13));
+
+    // Extreme coordinates fall back to exact distance cleanly.
+    CHECK(segment_closer_than({5000, 5000}, {6000, 5000}, huge, 1.0));
+    CHECK_FALSE(segment_closer_than({5000, 5000}, {6000, 5000}, away, 1.0));
+}

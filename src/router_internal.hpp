@@ -21,8 +21,9 @@
 // - A worker writes only its own Ctx (ctx_[t]) and the NetState of the net it routes. Ctx 0
 //   belongs to the routing thread whenever no batch runs.
 // - Everything else is shared and frozen while a batch runs: the grid and static maps
-//   (static_, near_, near_wide_, wire_block_, no_via_, cfree_, dir_step_, via_classes_), the
-//   occupancy and history maps (count_, count_m_, stamp_gen_, stamp_gen_m_, hist_), plans_, the
+//   (static_cell_, no_via_, cfree_, dir_step_, via_classes_, track_stamp_classes_,
+//   via_stamp_classes_), the occupancy and history maps (count_, count_m_, site_occ_,
+//   site_m_nz_, blk_nz_, blk_nz_m_, stamp_mark_, hist_), plans_, the
 //   batch's seeds (batch_seeds_, filled by route_pass) and the search settings (pres_, hard_,
 //   penalised_, want_clean_). The routing thread changes them only between batches (stamp_net,
 //   route_pass, negotiate, the endgame, repair, clean-up).
@@ -86,10 +87,37 @@ struct Offset {
 // grid positions where that disk touches no static obstacle of any net at all (so the
 // static part of the via check passes for every net without looking at the disk).
 struct ViaClass {
+    struct RowSpan {
+        int dy, dx0, dx1;
+    };
     std::vector<Offset> disk;
     std::vector<int> lin;          // disk as linear offsets within one layer
+    std::vector<RowSpan> spans;    // contiguous horizontal spans of disk for 2D site scans
     int r = 0;                     // max |dx|, |dy|
     std::vector<uint8_t> free;     // per (x,y): 1 = disk clear of all static items on all layers
+};
+
+// Precomputed cell offset for stamp_net(): relative (dx, dy) and linear offset dy * nx_ + dx.
+struct StampOff {
+    int32_t dx, dy, lin;
+};
+
+// Precomputed track stamp offsets for one (stamp_r, extra) pair, indexed by relative step
+// s = (sdy + 1) * 3 + (sdx + 1) for sdx, sdy in {-1, 0, 1}. exact[s] updates both count_ and
+// count_m_; margin[s] holds the ring that updates count_m_ only.
+struct TrackStampClass {
+    double rs = 0, tx = 0;
+    int reach = 0;
+    std::array<std::vector<StampOff>, 9> exact;
+    std::array<std::vector<StampOff>, 9> margin;
+};
+
+// Precomputed via stamp offsets for one (via_stamp_r, extra) pair (stamped on every layer).
+struct ViaStampClass {
+    double vr = 0, vx = 0;
+    int reach = 0;
+    std::vector<StampOff> exact;
+    std::vector<StampOff> margin;
 };
 
 // Grid cells whose centres lie within `r` (um) of the origin cell centre.
@@ -110,6 +138,9 @@ struct NetPlan {
     int via = -1;             // via padstack index, -1 = no vias
     double via_spacing = 0;   // min centre distance between this net's own vias
     int via_class = -1;       // index into GridRouter::via_classes_
+    int track_stamp_class = -1;  // index into GridRouter::track_stamp_classes_
+    int neck_stamp_class = -1;   // index into GridRouter::track_stamp_classes_
+    int via_stamp_class = -1;    // index into GridRouter::via_stamp_classes_
     // Neck-down: pads a wide net can only reach at the narrowest class width get a zone
     // around them where the net is routed at that width (keeping its own clearance).
     bool has_neck = false;
@@ -174,6 +205,7 @@ private:
 
     // grid
     int nl_ = 0, nx_ = 0, ny_ = 0;
+    std::size_t layer_cells_ = 0;
     detail::FastDiv div_x_, div_y_;  // by nx_ and ny_ (node_x, node_y, node_l)
     double g_ = 0, m_ = 0;
     Vec2 origin_;
@@ -187,13 +219,28 @@ private:
     std::vector<NetPlan> plans_;
     std::vector<NetState> states_;
 
-    std::vector<int32_t> static_;    // per node: kFree, kBlocked or owning net
-    std::vector<uint8_t> near_;      // per node: within a grid margin of some static obstacle
-    // Per node: close enough to a static obstacle that a wider-class track (one with a padded
-    // disk) is checked exactly there instead of with its disk; empty if every net is default.
-    std::vector<uint8_t> near_wide_;
+    // Packed per-node static flags and owner (one 4-byte word instead of four separate maps):
+    // bits 0..27: owning net index, kCellFree (0x0FFFFFFF) or kCellBlocked (0x0FFFFFFE);
+    // bit 28: wire keepout (tracks only); bit 29: near obstacle (exact edge check);
+    // bit 30: near obstacle for wide-class exact checks.
+    static constexpr uint32_t kStaticOwnerMask = 0x0FFFFFFFu;
+    static constexpr uint32_t kCellFree        = 0x0FFFFFFFu;
+    static constexpr uint32_t kCellBlocked     = 0x0FFFFFFEu;
+    static constexpr uint32_t kStaticWireBlock = 1u << 28;
+    static constexpr uint32_t kStaticNear      = 1u << 29;
+    static constexpr uint32_t kStaticNearWide  = 1u << 30;
+    static uint32_t cell_owner(uint32_t sc) { return sc & kStaticOwnerMask; }
+    static bool cell_static_ok(uint32_t sc, uint32_t u_net) {
+        const uint32_t own = sc & kStaticOwnerMask;
+        return own == kCellFree || own == u_net;
+    }
+    static bool cell_track_ok(uint32_t sc, uint32_t u_net) {
+        const uint32_t own = sc & kStaticOwnerMask;
+        return (own == kCellFree || own == u_net) && !(sc & kStaticWireBlock);
+    }
+    std::vector<uint32_t> static_cell_;
+    bool has_wide_ = false;
     double e_max_ = 0;               // largest class excess (width/2 + clearance over default)
-    std::vector<uint8_t> wire_block_;  // per node: inside a wire keepout (tracks only)
     // Coarse grid for corridor searches: cf_ x cf_ fine cells per coarse cell (0 = off), and
     // per layer and coarse cell the number of statically free fine cells.
     int cf_ = 0, cnx_ = 0, cny_ = 0;
@@ -209,12 +256,26 @@ private:
     std::vector<uint8_t> no_via_;    // per (x,y)
     std::vector<uint16_t> count_;    // per node: number of nets whose stamp covers it (exact radius)
     std::vector<uint16_t> count_m_;  // same with a grid margin: safe one-sided test for hard mode
-    std::vector<uint32_t> stamp_gen_;
-    std::vector<uint32_t> stamp_gen_m_;
-    uint32_t stamp_counter_ = 0;
+    // 2D collapsed occupancy maps for via_check(): per (x,y), max_l count_ and number of layers
+    // with count_m_ > 0, plus 8x8 coarse non-zero block counts for fast empty-space rejection.
+    std::vector<uint16_t> site_occ_;
+    std::vector<uint16_t> site_m_nz_;
+    int blk_nx_ = 0, blk_ny_ = 0;
+    std::vector<uint16_t> blk_nz_;
+    std::vector<uint16_t> blk_nz_m_;
+    // Per-node deduplication flags during a single stamp_net() call (bit 0 = exact, bit 1 = margin),
+    // cleared from stamp_touched_ at the end of stamp_net().
+    std::vector<uint8_t> stamp_mark_;
+    std::vector<std::size_t> stamp_touched_;
     std::vector<float> hist_;
 
     std::vector<ViaClass> via_classes_;
+    std::vector<TrackStampClass> track_stamp_classes_;
+    std::vector<ViaStampClass> via_stamp_classes_;
+    // Per-net cell bounding box {x0, y0, x1, y1} (updated by stamp_net(+1)) and incremental
+    // conflict counts used in the endgame, second chance and clean-up.
+    std::vector<std::array<int, 4>> net_box_;
+    std::vector<int> net_conflicts_;
     double via_cost_ = 10;
     float pres_ = 0;
     // The open lists pop the smallest f first, ties broken by the smaller node, so the pop
@@ -460,12 +521,10 @@ private:
     // Distance from an obstacle within which wider-class tracks are checked exactly: beyond
     // it, every cell of their padded disk (radius e + 2m) is at least r from the obstacle,
     // so the disk check can't reject what the exact check would accept.
-    double wide_band(double r) const { return near_wide_.empty() ? r + m_ : std::max(r + m_, r + e_max_ + 2 * m_ + 1e-6); }
+    double wide_band(double r) const { return !has_wide_ ? r + m_ : std::max(r + m_, r + e_max_ + 2 * m_ + 1e-6); }
 
     // Track-only blocking (wire keepouts): through vias may still pass these cells.
     void stamp_wire_block(const Shape& s, int layer, double r);
-
-    bool wire_ok(int l, int x, int y, const std::vector<Offset>& disk) const;
 
     static constexpr int32_t kUnknown = std::numeric_limits<int32_t>::min();
 
@@ -486,6 +545,7 @@ private:
     void stamp_no_via(const Shape& s, double r);
 
     void build_via_classes();
+    void build_stamp_tables();
 
     // Exact clearance of a point (or segment if a != b) of net `net` on `layer`.
     bool exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b, double width = -1) const;
@@ -552,6 +612,7 @@ private:
 
     // ------------------------------------------------------- legality / cost
     bool static_ok(int net, int l, int x, int y, const std::vector<Offset>& disk) const;
+    bool static_and_wire_ok(int net, int l, int x, int y, const std::vector<Offset>& disk) const;
 
     int occupancy(int l, int x, int y, const std::vector<Offset>& disk) const;
 
@@ -622,10 +683,33 @@ private:
     // The writes to the occupancy and history maps, each noted in the change stamp (plan item
     // 23; map 0 count_, 1 count_m_, 2 hist_). The routing thread calls grid_stamp_.flush() once
     // it has finished a run of them, before any search.
-    void add_count(std::vector<uint16_t>& m, int map, std::size_t i, int x, int y, int delta) {
-        const uint16_t was = m[i];
-        m[i] = static_cast<uint16_t>(m[i] + delta);
-        grid_stamp_.note(x, y, i, static_cast<uint64_t>(map), was, m[i]);
+    std::size_t blk_idx(int x, int y) const { return static_cast<std::size_t>(y >> 3) * blk_nx_ + static_cast<std::size_t>(x >> 3); }
+    void add_count(std::size_t i, std::size_t c, int x, int y, int delta) {
+        const uint16_t was = count_[i];
+        const uint16_t now = static_cast<uint16_t>(was + delta);
+        count_[i] = now;
+        grid_stamp_.note(x, y, i, 0, was, now);
+        const uint16_t old_max = site_occ_[c];
+        if (now > old_max) {
+            site_occ_[c] = now;
+            if (old_max == 0) ++blk_nz_[blk_idx(x, y)];
+        } else if (was == old_max && now < was) {
+            uint16_t mx = 0;
+            for (int l = 0; l < nl_; ++l) mx = std::max(mx, count_[static_cast<std::size_t>(l) * layer_cells_ + c]);
+            site_occ_[c] = mx;
+            if (mx == 0) --blk_nz_[blk_idx(x, y)];
+        }
+    }
+    void add_count_m(std::size_t i, std::size_t c, int x, int y, int delta) {
+        const uint16_t was = count_m_[i];
+        const uint16_t now = static_cast<uint16_t>(was + delta);
+        count_m_[i] = now;
+        grid_stamp_.note(x, y, i, 1, was, now);
+        if (was == 0 && now > 0) {
+            if (site_m_nz_[c]++ == 0) ++blk_nz_m_[blk_idx(x, y)];
+        } else if (was > 0 && now == 0) {
+            if (--site_m_nz_[c] == 0) --blk_nz_m_[blk_idx(x, y)];
+        }
     }
     void add_history(std::size_t i) {
         const float was = hist_[i];
@@ -928,8 +1012,12 @@ private:
     // join count as routed, the rest are left unrouted.
     void seed_state(int net, const NetState& base, const std::vector<Conn>& seed, const std::vector<uint8_t>& pads);
 
-    // Conflict count of every net while `skip` is ripped up (its entry is left at 0).
-    std::vector<int> conflict_counts(int skip) const;
+    // Widened cell box of `net`'s current copper; false when it has no routed connections.
+    bool net_widen_box(int net, int bx[4]) const;
+
+    // After unstamping `skip`, update net_conflicts_ for every conflicting net whose box overlaps
+    // `bx`. When `saved` is non-null, records (net, previous_count) for any entry that changed.
+    void refresh_conflicts_near(int skip, const int bx[4], std::vector<std::pair<int, int>>* saved);
 
     // Hard mode only checks the rerouted net's own vertices; the reverse direction (others'
     // vertices near its new segments) is checked here. Only conflicts this net introduced

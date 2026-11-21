@@ -29,18 +29,23 @@ void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
         auto [v0, l0] = via_len(n);
         if (v0 == 0 || st.conns.empty() || conflicts(n) > 0) continue;
         NetState saved = st;
+        int obx[4];
+        const bool had_box = net_widen_box(n, obx);
         stamp_net(n, -1);
-        std::vector<int> before = conflict_counts(n);
+        std::vector<std::pair<int, int>> saved_c;
+        if (had_box) refresh_conflicts_near(n, obx, &saved_c);
         route_net(cx, n);
         stamp_net(n, +1);
         auto [v1, l1] = via_len(n);
         bool better = v1 < v0 || (v1 == v0 && l1 < l0 - 1e-9);
-        if (st.routed < saved.routed || !better || introduced_conflicts(n, before)) {
+        if (st.routed < saved.routed || !better || introduced_conflicts(n, net_conflicts_)) {
             stamp_net(n, -1);
             st = std::move(saved);
             stamp_net(n, +1);
+            for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
             continue;
         }
+        net_conflicts_[static_cast<std::size_t>(n)] = 0;
         ++improved;
         vias_removed += v0 - v1;
     }

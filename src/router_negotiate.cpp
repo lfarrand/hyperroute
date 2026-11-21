@@ -11,62 +11,85 @@ void GridRouter::stamp_net(int net, int delta) {
     const NetState& st = states_[net];
     if (st.conns.empty()) return;
     Timed timed(stamps_, stamp_seconds_, stamp_depth_);
-    ++stamp_counter_;
-    if (stamp_counter_ == 0) {
-        std::fill(stamp_gen_.begin(), stamp_gen_.end(), 0);
-        std::fill(stamp_gen_m_.begin(), stamp_gen_m_.end(), 0);
-        stamp_counter_ = 1;
-    }
-    const double mc = m_ / g_;  // margin in cells
-    // d = distance in cells; exact stamp if d <= r, margin stamp if d <= r + mc
-    // (x, y): the cell's position, for the change stamp (plan item 23).
-    auto touch = [&](std::size_t i, int x, int y, double d, double r, double extra = 0) {
-        if (d <= r + mc + extra + 1e-9 && stamp_gen_m_[i] != stamp_counter_) {
-            stamp_gen_m_[i] = stamp_counter_;
-            add_count(count_m_, 1, i, x, y, delta);
-        }
-        if (d <= r + 1e-9 && stamp_gen_[i] != stamp_counter_) {
-            stamp_gen_[i] = stamp_counter_;
-            add_count(count_, 0, i, x, y, delta);
+    auto stamp_exact = [&](std::size_t i, std::size_t c, int x, int y) {
+        uint8_t& mk = stamp_mark_[i];
+        if (mk == 3) return;
+        if (mk == 0) stamp_touched_.push_back(i);
+        if (!(mk & 2)) add_count_m(i, c, x, y, delta);
+        if (!(mk & 1)) add_count(i, c, x, y, delta);
+        mk = 3;
+    };
+    auto stamp_margin = [&](std::size_t i, std::size_t c, int x, int y) {
+        uint8_t& mk = stamp_mark_[i];
+        if (mk & 2) return;
+        if (mk == 0) stamp_touched_.push_back(i);
+        mk |= 2;
+        add_count_m(i, c, x, y, delta);
+    };
+    auto apply_track = [&](const std::vector<StampOff>& offs, bool exact, std::size_t loff, std::size_t base_c,
+                           int x, int y, bool interior) {
+        for (const auto& o : offs) {
+            const int xx = x + o.dx, yy = y + o.dy;
+            if (!interior && (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_)) continue;
+            const std::size_t cc = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(base_c) + o.lin);
+            if (exact) stamp_exact(loff + cc, cc, xx, yy);
+            else stamp_margin(loff + cc, cc, xx, yy);
         }
     };
-    double rc = p.stamp_r / g_;
-    double vr = p.via_stamp_r / g_;
-    for (const auto& c : st.conns) {
-        for (std::size_t k = 0; k < c.nodes.size(); ++k) {
-            int n = c.nodes[k];
-            int l = node_l(n), x = node_x(n), y = node_y(n);
-            int nn = k + 1 < c.nodes.size() ? c.nodes[k + 1] : n;
-            if (node_l(nn) != l) {
-                // via: stamp on every layer
-                // Conflicts at a via vertex are counted with a disk 2m wider than exact (see
-                // via_disk), so the no-sharing margin map keeps tracks that much further off
-                // too: otherwise a hard-mode reroute could be legal yet counted as a clash.
-                const double vx = p.via_padded ? 2 * m_ / g_ : 0.0;
-                int r = static_cast<int>(std::ceil(vr + mc + vx));
-                for (int yy = std::max(0, y - r); yy <= std::min(ny_ - 1, y + r); ++yy)
-                    for (int xx = std::max(0, x - r); xx <= std::min(nx_ - 1, x + r); ++xx) {
-                        double d = len2(xx - x, yy - y);
-                        if (d <= vr + mc + vx + 1e-9)
-                            for (int ll = 0; ll < nl_; ++ll) touch(idx(ll, xx, yy), xx, yy, d, vr, vx);
-                    }
-                nn = n;
+    auto apply_via = [&](const std::vector<StampOff>& offs, bool exact, std::size_t base_c, int x, int y, bool interior) {
+        for (const auto& o : offs) {
+            const int xx = x + o.dx, yy = y + o.dy;
+            if (!interior && (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_)) continue;
+            const std::size_t cc = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(base_c) + o.lin);
+            for (int ll = 0; ll < nl_; ++ll) {
+                const std::size_t i = static_cast<std::size_t>(ll) * layer_cells_ + cc;
+                if (exact) stamp_exact(i, cc, xx, yy);
+                else stamp_margin(i, cc, xx, yy);
             }
-            int x2 = node_x(nn), y2 = node_y(nn);
+        }
+    };
+    int bx0 = nx_, by0 = ny_, bx1 = -1, by1 = -1;
+    const TrackStampClass& tc_wide = track_stamp_classes_[static_cast<std::size_t>(p.track_stamp_class)];
+    const TrackStampClass& tc_neck = track_stamp_classes_[static_cast<std::size_t>(p.neck_stamp_class)];
+    const ViaStampClass* vc = p.via_stamp_class >= 0 ? &via_stamp_classes_[static_cast<std::size_t>(p.via_stamp_class)] : nullptr;
+    for (const auto& c : st.conns) {
+        const std::size_t sz = c.nodes.size();
+        for (std::size_t k = 0; k < sz; ++k) {
+            const int n = c.nodes[k];
+            int l, x, y;
+            decode(n, l, x, y);
+            if (delta > 0) {
+                bx0 = std::min(bx0, x);
+                by0 = std::min(by0, y);
+                bx1 = std::max(bx1, x);
+                by1 = std::max(by1, y);
+            }
+            int nn = k + 1 < sz ? c.nodes[k + 1] : n;
+            int l2 = l, x2 = x, y2 = y;
+            if (nn != n) decode(nn, l2, x2, y2);
+            const std::size_t base_c = static_cast<std::size_t>(y) * nx_ + static_cast<std::size_t>(x);
+            if (l2 != l) {
+                // via: stamp on every layer
+                const bool interior = x >= vc->reach && x < nx_ - vc->reach && y >= vc->reach && y < ny_ - vc->reach;
+                apply_via(vc->exact, true, base_c, x, y, interior);
+                apply_via(vc->margin, false, base_c, x, y, interior);
+                nn = n;
+                x2 = x;
+                y2 = y;
+            }
             // a segment touching a neck-down zone is routed (and stamped) narrow
-            bool narrow = c.narrow[k] || (k + 1 < c.nodes.size() && nn != n && c.narrow[k + 1]);
-            double rs = narrow ? p.stamp_r_neck / g_ : rc;
-            // Padded conflict disk (wider or higher-clearance class): widen the margin
-            // stamp by the same 2m, as for vias below.
-            const double tx = (narrow ? !p.neck_exact_edges : !p.exact_edges) ? 2 * m_ / g_ : 0.0;
-            int r = static_cast<int>(std::ceil(rs + mc + tx));
-            for (int yy = std::max(0, std::min(y, y2) - r); yy <= std::min(ny_ - 1, std::max(y, y2) + r); ++yy)
-                for (int xx = std::max(0, std::min(x, x2) - r); xx <= std::min(nx_ - 1, std::max(x, x2) + r); ++xx) {
-                    double d = dist_point_segment({double(xx), double(yy)}, {double(x), double(y)}, {double(x2), double(y2)});
-                    if (d <= rs + mc + tx + 1e-9) touch(idx(l, xx, yy), xx, yy, d, rs, tx);
-                }
+            const bool narrow = c.narrow[k] || (k + 1 < sz && nn != n && c.narrow[k + 1]);
+            const TrackStampClass& tc = narrow ? tc_neck : tc_wide;
+            const int s = (y2 - y + 1) * 3 + (x2 - x + 1);
+            const std::size_t loff = static_cast<std::size_t>(l) * layer_cells_;
+            const bool interior = x >= tc.reach && x < nx_ - tc.reach && y >= tc.reach && y < ny_ - tc.reach;
+            apply_track(tc.exact[s], true, loff, base_c, x, y, interior);
+            apply_track(tc.margin[s], false, loff, base_c, x, y, interior);
         }
     }
+    if (delta > 0) net_box_[static_cast<std::size_t>(net)] = {bx0, by0, bx1, by1};
+    for (std::size_t i : stamp_touched_) stamp_mark_[i] = 0;
+    stamp_touched_.clear();
     grid_stamp_.flush();
 }
 
@@ -355,7 +378,11 @@ void GridRouter::negotiate(RouteResult& res) {
         if (gained == 0) break;
     }
     if (!extra_left() && opt_.repair_rounds > 0) note(res, "rip-up repair stopped at its work budget");
-    if (repairs > 0) note(res, std::to_string(repairs) + " incomplete nets were completed further by ripping up and rerouting the nets in their way");
+    if (repairs > 0) {
+        note(res, std::to_string(repairs) + " incomplete nets were completed further by ripping up and rerouting the nets in their way");
+        for (std::size_t o = 0; o < states_.size(); ++o)
+            if (net_conflicts_[o] > 0) net_conflicts_[o] = states_[o].conns.empty() ? 0 : conflicts(static_cast<int>(o));
+    }
     if (opt_.cleanup) {
         phase("cleanup");
         progress("cleanup");
