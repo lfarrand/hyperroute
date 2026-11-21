@@ -39,9 +39,13 @@ run.
 - The first trial's 1.44x was the bare `sqrt` against the `main` of that day; the VM was slower
   on the second morning (the bare `sqrt` build, run once beside the guarded one, took 199.0 s
   against 208.3 s, where it had taken 180 to 188 s the evening before).
-- The 8-demo benchmark is in `docs/BENCHMARK_HISTORY.md`: record 0015 is the change before the
-  last round of review (`3e9e13d`), record 0016 the change as merged. In both every routed
-  count, via count and expansion count equals record 0014.
+- All 8 demos: record 0015 in `docs/BENCHMARK_HISTORY.md` is the change before the last round
+  of review (`3e9e13d`). The code as merged was run on all 8 again on the same VM
+  (`demos-as-merged.jsonl`): every routed count and expansion count equals records 0014 and
+  0015, with no new DRC violation. That run is not a record: since 2026-11-21 benchmark records
+  are made on Lee's PC (plan decision 24).
+- **Every time on this page is from the 2-core cloud VM. The speed-up on Lee's PC is still to
+  be measured** (decision 24: a cloud time does not stand in for one from the PC).
 
 # The first trial, 2026-11-20
 

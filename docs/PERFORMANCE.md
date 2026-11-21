@@ -469,4 +469,5 @@ StickHub-rules-sealed, three interleaved pairs: 272 to 283 s before, 200 to 204 
 the medians. interf_u-rules (synthetic), interf_u and coldfire moved by less than this VM can
 show. A first trial the evening before, of the bare `sqrt` and of an alternative that compares
 squared lengths in the exact checks only (1.44x and 1.52x on the `main` of that day), is on the
-same page. Nothing was measured on Lee's PC.
+same page. **Nothing was measured on Lee's PC: by plan decision 24 these cloud times stand until
+the PC's are made, and do not stand in for them.**

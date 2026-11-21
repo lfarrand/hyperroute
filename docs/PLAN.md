@@ -1174,7 +1174,9 @@ whose branch was named `item-10-...`: that was not a claim on this item.)
   byte-identical sessions on ten boards; StickHub-rules-sealed (synthetic) 1.38x by the medians
   of three interleaved pairs, less than the 46% suggested because the squares, divisions and
   intersection tests that feed each length are still paid; interf_u-rules (synthetic), interf_u
-  and coldfire within what the VM can show; all 8 demos unchanged (records 0015 and 0016).
+  and coldfire within what the VM can show; all 8 demos unchanged (record 0015, and a run of the
+  merged code kept beside the profile). **These are cloud times: the gain on Lee's PC is to be
+  measured** (decision 24).
   - The first way (#41, closed) measured 1.52x on the `main` of the day before, against 1.44x
     for the bare `sqrt`, and is exact by construction. It was not merged: it is about 80 lines
     for about 5% more on one synthetic board. It remains an option on top of #42.
