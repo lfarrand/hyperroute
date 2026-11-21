@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 // Incremental routing (plan item 6): what existing copper connects, what is removed, and how
 // the router and the session writer use it.
+#include <cmath>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -190,6 +191,27 @@ TEST_CASE("dangling copper is removed back to the first junction", "[incremental
     CHECK(res.removed_copper[1].segments == 2);
     CHECK(res.removed_copper[1].vias == 1);
     CHECK(res.removed_copper[1].length_um == 4000 + 1500);
+}
+
+TEST_CASE("removed copper at an absurd coordinate still has a finite length (review)", "[incremental]") {
+    // A stub off the middle of a complete T1-T2 track, at right angles to it, running out to
+    // 1e155: the square of its length overflows, and the report's length_mm must not become
+    // "inf", which is not JSON.
+    BoardSpec s;
+    s.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 12000, 5000}};
+    s.nets = {{"A", {"T1-1", "T2-1"}}};
+    s.wiring = "    (wire (path F.Cu 250 3000 5000 12000 5000) (net A))\n"
+               "    (wire (path F.Cu 250 8000 5000 8000 1e155) (net A))\n";
+    Board b = read_dsn(make_dsn(s));
+    const auto ec = detail::analyse_existing(b, {}, flags(b, {"A"}));
+    std::vector<FixedWire> wires;
+    std::vector<FixedVia> vias;
+    RouteResult res;
+    detail::apply_removals(b, ec, wires, vias, res);
+    REQUIRE(res.removed_copper.size() == 1);
+    CHECK(res.removed_copper[0].segments == 1);
+    CHECK(std::isfinite(res.removed_copper[0].length_um));
+    CHECK(res.removed_copper[0].length_um > 9e154);
 }
 
 TEST_CASE("a stub whose end is the only bridge between its neighbours is kept (review)", "[incremental]") {
