@@ -497,8 +497,9 @@ flowchart LR
 Items 13 and 14 both change `src/router_repair.cpp` and are still worked side by side: whichever
 lands second adapts to the first (item 14's section), so no arrow joins them.
 
-Items 11 and 30 both change `src/router_search.cpp` and its cost type, and item 30 moves every
-baseline: it goes second (the dotted arrow), after item 11 has landed or been set aside.
+Items 11 and 30 both change `src/router_search.cpp`. Item 30 also changes the cost type and
+moves every baseline, so it goes second (the dotted arrow), after item 11 has landed or been
+set aside.
 
 Items 22 and 23 were done on 2026-11-20 and are no longer drawn. Item 27's third step and the 8-thread
 figures of items 12 and 13 are measured on the PC as item 22's sweep was, by the protocol in
