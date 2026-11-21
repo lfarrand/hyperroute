@@ -1,7 +1,7 @@
 # HyperRoute: status
 
 **Describes `main` at `c3f0c0a` with pull request #58 on top of it (the pull request this page
-came in with), read on 2026-11-21 at 22:00 UTC.** Everything on this page is
+came in with), read on 2026-11-21 at 22:20 UTC.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -17,8 +17,11 @@ are not done.
 - Pull requests #1 to #58 are merged, except #41, which was closed. Since this page was first
   written: #54 (this page and its test), #55 (the plan revision: speed on the PC, item 35), #56
   (the A* hot path), #57 (a flaky test on macOS) and #58 (the grid and serial hot path).
-- **#59's content came in with #58** (the `segments_intersect` tests and this page's refresh):
-  its branch was merged into #58's so that one merge lands both. #59 itself is to be closed.
+- **#59's and #60's content came in with #58.** #59 is the `segments_intersect` tests and this
+  page's refresh; #60 runs the coverage job's tests with `ctest --parallel 8` (its test step took
+  3m39 on #60's own run against 15m01 serial on `main`'s run of the same commit, with the same 193
+  tests and the same 97% of lines covered). #60's branch was merged into #59's and #59's into
+  #58's, on Lee's instruction, so that one merge lands all three; #59 and #60 were then closed.
 - **#56 and #58 are speed-ups from another agent, outside the plan's items.** The plan's section
   1, "2026-11-21, night", says what each changed and in whose files, and items 9, 10, 13, 14, 27
   and 34 open with a note on what changed under them.
@@ -178,7 +181,10 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   rounds, all 8 demos, the PC in use, Clang 23.1.6, `4710c3d` against `9290c53`): 1.16x on video
   to 1.41x on ecc83-pp, 1.18x on the sum of the medians, every session identical.
   `bench/sweeps/2026-11-21_grid-via-stamp-ab/`. That is of the pull request before its review
-  fixes; the same folder says what was measured after them.
+  fixes. A second A/B on the PC, of the final commit against the build before the review fixes,
+  was still running when #58 merged: its first round and the start of its second showed every
+  session and expansion count identical and times within run-to-run spread. Its results are not
+  in the repository yet; they are to follow in a pull request of their own.
 - **#58 checked on a cloud machine** (2026-11-21, GCC, against `4710c3d`): the sessions and the
   expansion counts are the same on all 8 demos and the two synthetic rule boards, with
   `--escape-planner` on coldfire and at one thread; and `RouterOptions::self_check` finds no
