@@ -348,7 +348,7 @@ kept for the record.
 | 22 | May item 13 start before item 12 has landed? | Yes: it now depends on the pool (item 27) and on item 23, not on item 12. | Item 13's batching uses disjoint boxes, not item 12's snapshots; waiting would leave half of each big board's time on one thread for longer. | Item 12's experiment shows a batching that item 13 should reuse: item 13 waits for it. |
 | 23 | A memo of failed searches keyed by content (item 23)? | No: not built. The content key sees a net ripped up and put back as no change, so it finds repeats the exact key cannot (interf_u 12.3% of its expansions, StickHub 3.0%, video 4.88%, coldfire 0.01%); but its "same" is a 128-bit hash of the board's values, not a comparison, so a collision would change a route silently, and the plan asks for an exact memo. | The plan's rule for item 23: compare the whole identity on a hit, or prove a collision cannot answer. Neither can be done for the board's state. | Lee accepts a hash for a hit (a 2^-128 chance per pair of searches), or a later item finds a cheap exact comparison of the cells in reach: then a content memo would save about 12% on interf_u. |
 | 25 | Integer costs (item 30): what makes them worth moving every baseline once? | Keep them only if, with no demo routing fewer and no new DRC violation, the time per expansion falls by at least 15% on interf_u and on coldfire. Decision 24 is pull request #45's, open when this was written. | Our guess is about 1.3x per expansion, worked from item 8's shares and not from a run; item 9 lowers the number of expansions and is worth more. | A measured gain under the bar that Lee still wants for its side effects (ties and results that do not rest on any platform's floating point); or the first step showing the ceiling is too low, which ends the item. |
-| 26 | Multilevel routing (item 31): when is it tried? | By a decision at run time: above a threshold `N` of connections (Lee, 2026-11-21), with the number of nodes in item 11's coarse graph recorded beside it. `N` is unset until item 31 measures it. At or below `N`, with the option at its default (`auto`) or `off`, the output is byte-identical to the router without the option; `on` forces the third level at any size and is outside that guarantee. | No board in either corpus is large enough to show where two levels stop being enough, so any `N` written today would be invented. | Item 31's boards show no size, up to the largest tried, at which two levels fall short: `N` stays unset and the item ends there. Or Lee gives a board size that must route in a given time. |
+| 26 | Multilevel routing (item 31): when is it tried? | By a decision at run time: above a threshold `N` of connections (Lee, 2026-11-21), with the number of nodes in item 11's coarse graph recorded beside it. The trigger is connections alone; a test on the coarse node count may only be added as a further condition that must also hold, so it can narrow the trigger and never widen it. `N` is unset until item 31 measures it. At or below `N`, with the option at its default (`auto`) or `off`, the output is byte-identical to the router without the option; `on` forces the third level at any size and is outside that guarantee. | No board in either corpus is large enough to show where two levels stop being enough, so any `N` written today would be invented. | Item 31's boards show no size, up to the largest tried, at which two levels fall short: `N` stays unset and the item ends there. Or Lee gives a board size that must route in a given time. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
@@ -2348,9 +2348,12 @@ it loses time.
 - **Otherwise build the third level** as item 11's stage applied to its own output, with item
   11's fallback at every level (a level's answer may have no realisation one level down).
   `--multilevel auto|on|off`, default `auto`:
-  - `auto` uses the third level only above the threshold chosen from the data, in connections
-    and with the coarse node count as a second test if the data shows it predicts better (a
-    large sparse board and a small dense one can have the same number of connections);
+  - `auto` uses the third level only when the board has more than `N` connections, `N` chosen
+    from the data. That is the whole trigger, as decision 26 has it. If the data shows that the
+    coarse node count predicts better (a large sparse board and a small dense one can have the
+    same number of connections), it may be added only as a second condition that must also
+    hold: it can keep a board above `N` on two levels, and it can never send a board at or
+    below `N` to the third;
   - `off` never uses it, at any size;
   - `on` uses it at any size, the threshold ignored. It is for tests and for measuring a board
     under the threshold, and it may change that board's output.
@@ -2362,8 +2365,10 @@ it loses time.
 the smallest tiled board that crosses the threshold to the weekly gate.
 
 **Tests.** The tiling tool; the threshold decision at, below and above `N` for each of `auto`,
-`on` and `off`; a board where the third level's corridor fails and the fallback routes it;
-determinism at 1 and N threads above the threshold; `copper_connected()` on every router test.
+`on` and `off`; if a coarse-node-count condition is added, a board at or below `N` with a large
+coarse graph stays on two levels under `auto`; a board where the third level's corridor fails and
+the fallback routes it; determinism at 1 and N threads above the threshold; `copper_connected()`
+on every router test.
 
 **Done when.** Either: the corpus and its table exist, the sources are read, `N` is chosen from
 the table, the 8 demos and every board under `N` are byte-identical, and on the largest board of
