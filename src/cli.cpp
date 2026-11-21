@@ -88,6 +88,9 @@ Options:
                          pad, back to the first junction (listed in --report)
   --profile-searches N   list the N searches that expanded the most nodes (stderr and --report;
                          default 0 = off); -v also prints the per-phase profile
+  --count-cost-first     count the legality tests of the A* loop that a cost test placed before
+                         them would skip (-v and --report, under work.legality); routes nothing
+                         differently
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -242,7 +245,13 @@ std::string work_json(const WorkProfile& w) {
       << ", \"edge_cache_misses\": " << w.edge_cache_misses << ", \"via_checks\": " << w.via_checks
       << ", \"search_table_capacity\": " << w.search_table_capacity << ", \"search_table_inserts\": " << w.search_table_inserts
       << ", \"search_table_drops\": " << w.search_table_drops
-      << ", \"search_table_content_drops\": " << w.search_table_content_drops << "}";
+      << ", \"search_table_content_drops\": " << w.search_table_content_drops;
+    const LegalityCounts& g = w.legality;
+    o << ", \"legality\": {\"cell\": " << g.cell << ", \"cell_skippable\": " << g.cell_skippable
+      << ", \"disk\": " << g.disk << ", \"disk_skippable\": " << g.disk_skippable
+      << ", \"exact\": " << g.exact << ", \"exact_skippable\": " << g.exact_skippable
+      << ", \"edge\": " << g.edge << ", \"edge_skippable\": " << g.edge_skippable
+      << ", \"skippable_relaxed\": " << g.skippable_relaxed << "}}";
     return o.str();
 }
 
@@ -260,8 +269,10 @@ std::string searches_json(const RouteResult& res) {
     return o.str();
 }
 
-// The per-phase profile as a table (-v).
-std::string profile_text(const RouteResult& res) {
+// The per-phase profile as a table (-v). `counted_cost_first` is RouterOptions::count_cost_first:
+// when it was asked for, its line is printed even if every count is zero, so that a run that
+// tested nothing cannot be mistaken for one that did not count.
+std::string profile_text(const RouteResult& res, bool counted_cost_first) {
     std::ostringstream o;
     o << "profile:\n";
     o << std::fixed << std::setprecision(3);
@@ -297,6 +308,12 @@ std::string profile_text(const RouteResult& res) {
     o << "  outside A*: " << w.stamps << " stamps (" << w.stamp_seconds << " s), " << w.conflict_checks
       << " conflict checks (" << w.conflict_seconds << " s); " << w.exact_edge_checks << " exact edge checks, "
       << w.edge_cache_lookups << " cached edge lookups (" << w.edge_cache_misses << " missed), " << w.via_checks << " via checks\n";
+    const LegalityCounts& g = w.legality;
+    if (counted_cost_first)
+        o << "  legality tests a cost test first would skip (--count-cost-first): cell " << g.cell_skippable << " of "
+          << g.cell << ", disk " << g.disk_skippable << " of " << g.disk << ", exact " << g.exact_skippable << " of "
+          << g.exact << ", edge " << g.edge_skippable << " of " << g.edge << "; wrongly skippable "
+          << g.skippable_relaxed << "\n";
     return o.str();
 }
 
@@ -533,6 +550,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             dst.insert(dst.end(), names.begin(), names.end());
         } else if (a == "--drop-dangling") {
             opt.drop_dangling = true;
+        } else if (a == "--count-cost-first") {
+            opt.count_cost_first = true;
         } else if (a == "--profile-searches") {
             if (!need(v, 0, 10000)) return kExitUsage;
             opt.profile_searches = static_cast<int>(v);
@@ -659,7 +678,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 for (const auto& why : res.nets[i].issues) err << "  " << board.nets[i].name << ": " << why << "\n";
         if (opt.explain_unrouted) err << explain_text(board, res);
     }
-    if (opt.verbose) err << profile_text(res);
+    if (opt.verbose) err << profile_text(res, opt.count_cost_first);
     if (opt.profile_searches > 0) err << searches_text(res);
 
     if (!report.empty()) {

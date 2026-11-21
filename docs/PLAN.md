@@ -585,7 +585,7 @@ is told apart by its clip.
 
 **Items 33 and 34 write to the report too (added 2026-11-21), under the same rule:** each adds
 fields of its own, and whichever lands after another merges `main` first and keeps every field
-already there. Item 33's count 1 (pull request #50, not on `main` when this was written) adds
+already there. Item 33's count 1 (pull request #50) adds
 one nested object, `WorkProfile::legality` (`"legality"` inside `"work"` in the JSON), and its
 counts 2 and 3 are to add theirs beside it, not into it. Item 34 is to add what says which
 allocation the grid's arrays obtained; its field is not designed yet. Neither changes a field of
@@ -2603,6 +2603,14 @@ anything is built, and a count is the same on any machine.
   of sensitivity, not a candidate default, and its sessions are not compared.
 - For each count, one line in [PERFORMANCE.md](PERFORMANCE.md) with the table, and a verdict
   here: build it (as a step of which item) or not, with the figure that decided.
+
+**Count 1 is counted (2026-11-21, pull request #50); its verdict is not given yet.** On all
+8 demos and the two synthetic rule boards, 72.7 to 76.9% of the legality tests the loop ran
+were on a neighbour a cost test first would have rejected, no kind on any board under 71%, and
+no such neighbour was then accepted. The table is in [PERFORMANCE.md](PERFORMANCE.md),
+"Legality tests a cost test placed first would skip". The count says how many tests would go,
+not what they cost: the time is to be measured on the PC, on all 8 demos, once the test is
+moved, and the verdict waits for that. Counts 2 and 3 are not started.
 
 **Tests.** Each counter is equal at 1 and at 4 threads, leaves the session identical when
 switched on (counts 1 and 2), and is zero when off. Count 1's check that nothing skippable is

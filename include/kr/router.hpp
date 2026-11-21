@@ -102,6 +102,10 @@ struct RouterOptions {
     // Profiling: record the N searches that expanded the most nodes (RouteResult::top_searches).
     // 0 = off. The per-phase profile (RouteResult::phases) is always kept.
     int profile_searches = 0;
+    // Profiling: count the legality tests of the A* loop that a cost test placed before them
+    // would skip (WorkProfile::legality). Changes no route; off by default because the count
+    // itself costs a few loads per neighbour.
+    bool count_cost_first = false;
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
@@ -241,6 +245,29 @@ struct SearchProfile {
     bool corridor = false;            // confined to a coarse-grid corridor
 };
 
+// Legality tests of track neighbours in the A* loop (RouterOptions::count_cost_first).
+// "cell": the two loads of a default-class net. "disk": the static and wire disk loops of a
+// wider or higher-clearance class. "exact": an exact segment check (a terminal, or a padded
+// class near an obstacle). "edge": a cached exact edge lookup near an obstacle.
+// *_skippable counts those of each kind whose neighbour the cost test would have rejected.
+struct LegalityCounts {
+    long long cell = 0, cell_skippable = 0;
+    long long disk = 0, disk_skippable = 0;
+    long long exact = 0, exact_skippable = 0;
+    long long edge = 0, edge_skippable = 0;
+    // A check of the rule itself: neighbours the cost test would have rejected that the loop
+    // then accepted. Always 0, or the lower bound is wrong.
+    long long skippable_relaxed = 0;
+    LegalityCounts& operator+=(const LegalityCounts& o) {
+        cell += o.cell; cell_skippable += o.cell_skippable;
+        disk += o.disk; disk_skippable += o.disk_skippable;
+        exact += o.exact; exact_skippable += o.exact_skippable;
+        edge += o.edge; edge_skippable += o.edge_skippable;
+        skippable_relaxed += o.skippable_relaxed;
+        return *this;
+    }
+};
+
 // Work outside the A* inner loop, over the whole run. Counts are deterministic (except
 // edge_cache_misses); seconds are wall time on the routing thread.
 struct WorkProfile {
@@ -254,6 +281,11 @@ struct WorkProfile {
     // between threads, and two may both miss one edge (never more than once per thread).
     long long edge_cache_misses = 0;
     long long via_checks = 0;         // via site legality checks (memo misses)
+    // RouterOptions::count_cost_first: the legality tests the A* loop ran on a track
+    // neighbour, by kind, and how many of each a cost test placed first would have skipped
+    // (the neighbour was already reached at no greater cost than this move can give it, even
+    // with no congestion on it). All zero when the option is off. Deterministic.
+    LegalityCounts legality;
     // The table of search identities (SearchRepeats): its size in entries, and how many
     // inserts and drops (oldest entry of a full set) each of its two keys made.
     long long search_table_capacity = 0;

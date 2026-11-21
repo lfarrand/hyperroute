@@ -306,6 +306,49 @@ What it says:
   expanding a node on their window's edge, and not one of the fallbacks after them found a path.
 - **Repeated finds stay under the plan's 3%** by either key, so paths are not remembered.
 
+## Legality tests a cost test placed first would skip (2026-11-21, a count, not a timing)
+
+The A* loop tests a track neighbour's legality before it asks whether that neighbour is already
+reached at no greater cost. `--count-cost-first` counts, by kind, the legality tests the loop
+runs and how many of them were on a neighbour the cost test would have rejected, using the
+cell's least cost (`node_cost(nb, 0)`) as a lower bound that needs no occupancy
+([ARCHITECTURE.md](ARCHITECTURE.md), "Profile"). **Nothing is skipped: this is a count of what
+could be.** `main` at `6603df8` plus the counter, the 2-core VM, KiCad 10.0.8, all 8 demos at
+default settings and the two synthetic StickHub rule boards; every figure is a count, the same
+on any machine. Each cell is "share skippable of the tests run".
+
+| board | routed | A* expansions | cell | disk | exact | cached edge | all kinds |
+|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 52,290 | 71% of 396,067 | none run | 91% of 24,916 | 75% of 53,940 | 72.8% |
+| interf_u | 194/200 | 64,308,313 | 73% of 479,781,411 | 75% of 20,307,635 | 77% of 7,692,418 | 71% of 17,164,482 | 72.7% |
+| pic_programmer | 125/125 | 5,975,912 | 76% of 30,009,691 | 75% of 11,040,320 | 81% of 4,224,339 | 77% of 1,539,958 | 76.3% |
+| StickHub | 224/226 | 6,672,479 | 73% of 47,251,571 | none run | 87% of 6,636,065 | 77% of 7,700,135 | 75.0% |
+| multichannel_mixer-unrouted | 160/200 | 5,776,850 | 77% of 43,405,730 | none run | 94% of 1,286,425 | 76% of 1,785,991 | 76.9% |
+| complex_hierarchy | 112/112 | 1,234,017 | 72% of 3,000,197 | 76% of 4,916,928 | 78% of 1,465,805 | 74% of 275,905 | 75.2% |
+| kit-dev-coldfire-xilinx_5213 | 516/534 | 293,620,764 | 75% of 1,850,973,810 | 79% of 404,875,927 | 80% of 50,983,184 | 74% of 26,916,206 | 76.0% |
+| video | 1347/1458 | 1,121,643,719 | 73% of 8,728,202,053 | 76% of 13,200,602 | 93% of 45,898,025 | 74% of 194,832,755 | 73.2% |
+| StickHub-rules-sealed (synthetic) | 206/226 | 15,662,482 | 71% of 50,941,841 | 77% of 15,017,354 | 76% of 59,545,239 | 75% of 6,546,712 | 74.3% |
+| StickHub-rules (synthetic) | 197/226 | 13,363,826 | 73% of 52,741,517 | 71% of 6,854,575 | 75% of 47,644,081 | 76% of 6,709,179 | 74.0% |
+
+- **About three quarters of the legality tests are on neighbours the search then discards**:
+  72.7 to 76.9% over the ten boards, and no kind on any board under 71%.
+- **The rule held everywhere it was tried:** in 12.3 billion tests no neighbour the cost test
+  would have rejected was then accepted (`skippable_relaxed` is 0 on every board).
+- **Counting changed nothing:** each board's expansions are `main`'s (video 1,121,643,719,
+  interf_u 64,308,313, StickHub 6,672,479), the routed counts are record 0014's, and no board
+  has a new DRC violation.
+- **What it could be worth is not measured.** A skipped cell test saves two loads; a skipped
+  disk or exact test saves more. How much more on today's build is not known: the one profile
+  by function (pull request #40, at `13a9977`) gave the exact checks 86% of
+  StickHub-rules-sealed's time and the disk loops 7%, but it predates the change to `norm()`
+  (#42), which made the exact checks cheaper, so those shares are not this build's. What the
+  count does say for that board is that 76% of its exact tests are skippable. The time is to
+  be measured on the PC, on all 8 demos, once the test is moved (a change of a few lines that
+  keeps every session byte for byte, by the rule above).
+- Not counted: via moves, whose legality goes through its own memo.
+
+Raw counts: [bench/sweeps/2026-11-21_cost-first-count/](../bench/sweeps/2026-11-21_cost-first-count/README.md).
+
 ## Inside the A* loop (item 8's measurement, not repeated)
 
 The A* loop's own costs, single-threaded on video's first minute, after item 8 (perf sampling):

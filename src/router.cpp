@@ -145,6 +145,7 @@ void GridRouter::finish_profile(RouteResult& res) {
         res.work.edge_cache_lookups += c.edge_lookups;
         res.work.edge_cache_misses += c.edge_misses;
         res.work.via_checks += c.via_checks;
+        res.work.legality += c.legality;
         top.insert(top.end(), c.top.begin(), c.top.end());
     }
     res.work.search_table_capacity = static_cast<long long>(seen_exact_.capacity());
