@@ -349,6 +349,31 @@ on any machine. Each cell is "share skippable of the tests run".
 
 Raw counts: [bench/sweeps/2026-11-21_cost-first-count/](../bench/sweeps/2026-11-21_cost-first-count/README.md).
 
+### Measured on Lee's PC after building count 1 + A* hot-path speedups (2026-11-21)
+
+Measured on Lee's PC (AMD Ryzen 9 9950X3D2, 16 cores / 32 threads, 125.6 GB, Windows 11, KiCad
+10.0.8, PC in use), Clang `23.1.6` (`-O3 -ffp-contract=off`), CMake `4.5.1`, Ninja, 3 interleaved
+rounds across all 8 demos on identical pre-exported DSNs (`main` `170c3ee` vs
+`item-33-astar-hot-path` `889d84c`, combining cost-first track/via pruning, 16 B `NodeRec` / 8 B
+`SiteRec`, O(1) `since_via` guard, O(1) `RadixHeap` bitmask, and per-item `need` AABB reject +
+early exit in `exact_ok` / `SpatialIndex::query`):
+
+| board | base median `[min..max]` (s) | opt median `[min..max]` (s) | speed-up (median / paired) | `exact_edge_checks` | `.ses` identical |
+|---|---:|---:|---:|---:|---|
+| ecc83-pp | 0.03 `[0.03..0.03]` | 0.02 `[0.02..0.02]` | 1.58x (1.45x) | 30,380 -> 7,783 | yes (3/3) |
+| complex_hierarchy | 1.12 `[0.98..1.18]` | 0.50 `[0.42..0.54]` | 2.27x (2.27x) | 1,500,077 -> 355,915 | yes (3/3) |
+| multichannel_mixer-unrouted | 2.12 `[1.86..2.25]` | 1.43 `[1.40..1.66]` | 1.48x (1.32x) | 1,375,111 -> 166,762 | yes (3/3) |
+| pic_programmer | 2.72 `[2.70..3.35]` | 1.52 `[1.52..1.81]` | 1.79x (1.79x) | 4,259,603 -> 853,676 | yes (3/3) |
+| StickHub | 7.30 `[7.19..8.25]` | 2.18 `[2.12..2.57]` | 3.34x (3.34x) | 6,677,375 -> 896,577 | yes (3/3) |
+| interf_u | 14.25 `[13.78..17.13]` | 10.11 `[10.07..12.60]` | 1.41x (1.36x) | 7,751,232 -> 1,824,791 | yes (3/3) |
+| kit-dev-coldfire-xilinx_5213 | 134.32 `[113.49..139.64]` | 68.02 `[68.01..83.03]` | 1.97x (1.68x) | 51,468,489 -> 10,693,548 | yes (3/3) |
+| video | 370.24 `[342.16..374.68]` | 294.85 `[267.09..295.56]` | 1.26x (1.27x) | 46,679,739 -> 4,206,203 | yes (3/3) |
+
+Clear gain (non-overlapping ranges) on all 8 boards: sum of medians 532.10 s -> 378.63 s (1.41x
+overall), `coldfire` 1.97x, `StickHub` 3.34x, `video` 1.26x, with identical expansions and
+byte-identical `.ses` output on every board. Raw data:
+[bench/sweeps/2026-11-21_astar-hot-path-ab/](../bench/sweeps/2026-11-21_astar-hot-path-ab/README.md).
+
 ## Inside the A* loop (item 8's measurement, not repeated)
 
 The A* loop's own costs, single-threaded on video's first minute, after item 8 (perf sampling):
