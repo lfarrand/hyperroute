@@ -412,7 +412,7 @@ def main(argv=None, runner=run_process, exporter=None):
         summary["machine"] = args.machine or bh.machine_description()
         summary["machine_state"] = "idle" if args.idle else "in use"
         summary["rounds"] = args.rounds
-        summary["runs"] = runs
+        summary["runs"] = [{k: v for k, v in r.items() if k not in ("phases", "work")} for r in runs]
         print(format_table(summary))
         if args.json:
             os.makedirs(os.path.dirname(os.path.abspath(args.json)), exist_ok=True)
