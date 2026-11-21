@@ -90,7 +90,9 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
 - The "Claude VM" deploy key: remove it when it is no longer needed.
 - On the PC: the folder `D:\hr-sweep` (keep or delete; its `boards` folder holds the DSN files
   of all 8 demos, which a session without KiCad measures on), and the clone at
-  `D:\github\hyperroute`, last looked at on 2026-11-20 at `ca58967` and not since.
+  `D:\github\hyperroute`: looked at on 2026-11-21 at 17:45 UTC, on `main` at `170c3ee`, level
+  with the remote, nothing modified, no untracked or ignored Markdown file, one worktree, no
+  lock file under `.git`. Nothing there needs him.
 - FCRoute's paper (IEEE TCAD 42(3), 2023) is behind a paywall he has no access to; the
   literature page holds what its abstract and a later paper say.
 
