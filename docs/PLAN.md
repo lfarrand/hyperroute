@@ -1216,6 +1216,10 @@ whose branch was named `item-10-...`: that was not a claim on this item.)
 - **Measure before keeping any of it:** on Lee's PC, when it is idle, the AVX2 build against
   the ordinary one on interf_u and StickHub-rules-sealed, three runs each, interleaved, median
   and range, expansions and sessions equal. Under about 5% it is not worth an option.
+  **Measured on the VM, 2026-11-20:** `-march=x86-64-v3` gained nothing on interf_u, coldfire or
+  StickHub-rules-sealed, with identical sessions
+  ([bench/sweeps/2026-11-20_vm-hypot-avx2-weight](../bench/sweeps/2026-11-20_vm-hypot-avx2-weight/README.md),
+  two or three interleaved rounds). The PC is not measured; expect little.
 
 **Done when.** StickHub-rules under 30 s and interf_u-rules no more than 25% slower than interf_u,
 both with 0 new DRC; StickHub-rules joins the gate; item 25's stand-in boards are recorded before
