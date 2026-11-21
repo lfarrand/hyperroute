@@ -1,0 +1,66 @@
+Hierarchical routing strategies are the standard way to make PCB autorouting scale from small boards to dense multi-layer designs with hundreds or thousands of nets. Flat grid-based search (even with strong A*, Jump Point Search, or good heuristics) becomes too slow or memory-heavy once the board is large or heavily constrained. Hierarchy reduces the effective search space by solving a coarse problem first, then refining it.Here are the main approaches used in academic and practical PCB/IC routers, with notes on how they interact with the low-level C++ optimisations discussed earlier.1. Classic Global + Detailed RoutingThis is the foundational two-stage split used almost everywhere (including many commercial tools).
+Global routing: Partition the board into coarse tiles or regions (G-cells, channels, or polygons). Build a graph whose nodes are these regions and whose edges have capacities (number of tracks that can cross the boundary, accounting for obstacles, keep-outs, and via budgets). Find a sequence of regions for each net (or multi-pin net via Steiner trees / MST + successive pathfinding). Algorithms range from sequential maze/A*, multicommodity flow, to Monte Carlo Tree Search (MCTS).
+Detailed routing: Inside the corridors or regions assigned by the global stage, realise the actual geometry (tracks, vias, layer changes). This is usually done with maze routing, A*, or line-search methods, often with rip-up-and-reroute.
+Strengths: Clear separation of concerns; global stage is small and fast; detailed stage can be highly optimised.
+
+Weaknesses: The two stages can disagree — a global path may have no valid detailed realisation (especially with variable widths, length matching, or differential pairs). Modern work tries to close this gap with dynamic region partitioning.Recent PCB-specific work (e.g., pad-focused polygon partitioning + MCTS global + A* detailed, with hierarchical MCTS rip-up) shows strong results by making the global and detailed stages more consistent.2. Multilevel Hierarchical Routing (Coarsening / Uncoarsening)This is the approach that scaled best for large VLSI designs and has been adapted to PCBs. It is more sophisticated than a simple two-level global/detailed split.Typical flow (A-shaped or V-shaped variants exist):
+Coarsening (bottom-up): Recursively merge fine tiles into larger super-tiles. At each level, route local nets, estimate remaining capacity/congestion, and produce a coarser graph. Resource estimation is critical — better multilevel routers integrate global routing, detailed routing, and congestion estimation at every level rather than treating them separately.
+Solve the tiny problem at the coarsest level.
+Uncoarsening (top-down refinement): Expand the solution level by level. Failed or congested nets are refined with maze/A* or rip-up-and-reroute, guided by the coarser solution.
+Classic references include the multilevel frameworks of Cong et al., Lin & Chang, and systems such as MARS. The key advantage over pure hierarchical (top-down only) methods is that coarsening gives better global resource awareness before committing to detailed decisions.Practical note: Multilevel methods pair extremely well with the cache-friendly data structures and algorithmic improvements discussed earlier. The abstract levels are tiny; the expensive detailed refinement only happens inside limited corridors and can reuse indexed open sets, bit-packed occupancy grids, SoA layouts, etc.3. HPA*-Style Hierarchical PathfindingAdapted from game AI (Botea et al., “Near Optimal Hierarchical Path-Finding”). It works well for grid-based PCB routers.
+Partition the grid into clusters.
+Identify entrances/portals on cluster boundaries.
+Precompute (or lazily compute) the cost of crossing each cluster between its entrances.
+Build an abstract graph of clusters and portals.
+Pathfinding: search the small abstract graph first, then refine the path segment-by-segment inside the relevant clusters.
+Paths are usually near-optimal (often within ~1 % of true optimal) but can be an order of magnitude faster on large maps. The hierarchy can be extended to multiple levels. Dynamic variants exist for changing obstacles, though PCB obstacles are mostly static once placement is fixed.This is essentially a specialised form of hierarchical abstraction that maps cleanly onto a C++ implementation using the same low-level grid techniques you already optimised.4. Region-Based, Capacity-Mesh, and Hypergraph ApproachesMany modern PCB-oriented ideas are hierarchical even when not labelled as such:
+Dynamic polygon / pad-focused partitioning: Partition the free space according to pad locations and sizes into polygons. Global routing assigns sequences of polygons; detailed routing turns those into polylines. This avoids the classic “global says yes, detailed says no” problem.
+Hypergraph / capacity meshes: Represent empty regions and their shared boundaries (bottlenecks) explicitly. Search happens over the much smaller set of ports and region transitions rather than every grid cell. Congestion is estimated at the region level first.
+Escape + area hierarchy: For high-pin-count packages (BGAs), first do simultaneous escape routing (ordering and layer assignment of pins leaving the package), then area routing between components. Concurrent or hierarchical treatment of both stages avoids the classic failure mode where good escapes leave the board unroutable.
+Topological routers and some commercial tools also use related ideas — they reason about connectivity and capacity at a coarse topological level before committing to geometry.Trade-offs and Practical Considerations for a C++ Implementation
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ApproachSearch space reductionQuality / completenessImplementation complexityBest forGlobal + DetailedHighGood (with good coupling)MediumMost practical autoroutersMultilevelVery highExcellentHighLarge / dense boardsHPA*-styleHighNear-optimalMediumGrid-based enginesPolygon / HypergraphVery highStrong (esp. consistency)Medium–HighVariable-width / pad-centricKey engineering points:
+The abstract search is almost always tiny. All the hard low-level work (cache behaviour, open-set indexing, bit-packing, vectorisation where it applies) happens in the detailed refinement stage and benefits directly from the optimisations covered earlier.
+Congestion estimation and capacity tracking are more important than the exact search algorithm. History-based costs and negotiation-based rip-up (PathFinder-style) work well at multiple levels.
+For multi-pin nets, most hierarchical methods still reduce to 2-pin connections via MST or Steiner tree construction, then route the edges hierarchically.
+Length matching, differential pairs, and via minimisation are usually handled as costs or constraints during refinement rather than in the coarsest abstract search.
+Dynamic obstacles or incremental rerouting are easier with hierarchical methods because only the affected clusters/regions need updating.
+In short, hierarchy is what turns a theoretically interesting pathfinder into something that can finish a real multi-layer PCB in acceptable time while still leaving room for high-quality detailed geometry. The most effective practical systems combine a coarse global or multilevel stage with a highly optimised detailed router that reuses the same data-oriented techniques already shown to matter on the fine grid.
