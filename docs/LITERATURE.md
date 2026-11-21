@@ -1223,18 +1223,27 @@ only]**.
 - **Its own stated flaw:** where the region is predicted wrongly the route gains needless bends.
 
 **For us.**
-- **The set it learns is what item 9 computes exactly** (ours). "Distance from the start plus
-  distance to the goal within a margin of the best" is what a backward pass gives: with the
-  true cost-to-goal as its heuristic an A* search stays inside that set unaided. Item 9 does it
-  on the coarse grid, with a bound that never overestimates, on the processor, and the same on
-  every machine.
+- **The set it learns is the one an exact cost-to-goal defines, and item 9 aims at the same
+  knowledge from below** (ours). With the true cost-to-goal as its heuristic an A* search stays
+  inside "distance from the start plus distance to the goal within a margin of the best"
+  unaided. Item 9 does not compute that set: its backward pass is on the coarse grid, with
+  layers projected, and gives a bound with slack that never overestimates. So it is related,
+  not equivalent, and how much of a perfect region's saving it captures is for item 9 to
+  measure (its **Done when** is 30% fewer expansions on coldfire and video). What it has that a
+  network has not is that it is exact where it speaks, runs on the processor, and is the same
+  on every machine.
 - `f = g + h - 800 * r` is not admissible. It is a learned relative of a weight above 1, which
   raised our total expansions and lost connections (third round). The paper's boards are sparse
   and are routed once in a fixed order; nothing in it bears on a congested endgame.
 - A network in floating point on a graphics card does not give the same session on every
   machine. That alone fails a gate.
-- The form without a network is in the router: grids over 250,000 cells per layer search a
-  coarse corridor first, then a window, then without restriction (`corridor_search()`).
+- A form without a network is in the router (`src/router_search.cpp`, `docs/ARCHITECTURE.md`):
+  a grid of 250,000 cells per layer or more also gets a coarse grid. On such a grid a
+  connection whose search window exceeds 250,000 cells tries a coarse corridor first and its
+  window only if that fails; a smaller window is searched first and a corridor is tried after
+  it fails. Last comes the wide fallback (`fallback_window()`), which is the whole grid
+  during negotiation and, once sharing is no longer allowed (the endgame, the second chance
+  and repair), a window bounded by the connection's span.
 - Its 4x is over a Python A* with a plain distance heuristic and no corridor. It is no
   evidence about this router.
 - Leaving the short connections out agrees with Dion (fourth round): most connections are
@@ -1312,8 +1321,9 @@ large boards, and none targets speed.
 
 Learned guidance for the search (Unet-Astar's predicted region, DeepRoute's embeddings; fifth
 round). Each speeds up a search that has a plain distance heuristic and no corridor, by telling
-it where the obstacles are. Items 9 and 11 give the search that exactly, on the processor, with
-the same session everywhere. If the search still floods once item 9 is measured, the question
+it where the obstacles are. Items 9 and 11 aim to give the search that knowledge as bounds and
+capacities that are exact where they speak, on the processor, with the same session everywhere;
+whether that is enough is theirs to measure. If the search still floods once item 9 is measured, the question
 belongs to item 19, under the conditions set for a coarse field in "Physical analogies".
 
 Simulating a discharge (streamer physics, dielectric breakdown growth) and the Lightning Search
