@@ -1578,20 +1578,75 @@ lost; 0 new DRC; time up by no more than 5%.
 **Why.** Lee's boards carry high current. Scope is set by item 5's findings; this is the expected
 minimum.
 
+**Lee's requirement of 2026-11-21: current decides the copper, before routing.** His words,
+restated; nothing below is built or measured.
+- Before it attempts to route, the router takes into account the current (amps) each connection
+  has to carry.
+- Higher current generally means wider traces or power planes.
+- The router tries to use power planes (copper pours) where it judges they are needed.
+- A pour connects several points to the same copper, so it reduces the number of traces needed.
+- A pour may also suit lower-current connections, because one pour covers several connections.
+
+What that asks of the item (our reading, not Lee's words): current is an input to planning, ahead
+of the search. It sets a connection's width, or sends its net to a pour, before any path is looked
+for. The choice of a pour is not only "the current is high": it is also "one pour would replace
+enough traces", which depends on how many pads the net has and where they are. A net given a pour
+leaves the trace problem, or shrinks to stubs and vias into the pour, so the choice changes the
+connection count and the congestion the rest of the board sees. Wider traces meet item 10's cost
+(a wide class adds expansions and loses connections on the synthetic boards).
+
+**Not decided; each is Lee's, or the implementer's with the assumption recorded.**
+- Where the current of a connection comes from. The DSN carries widths and clearances by class,
+  not current. Whether KiCad 10.0.8 holds a current on a net or a net class was not checked.
+  Candidates: a file beside the board giving amps per net or class; a net-class naming convention;
+  a user field.
+- Per net or per connection. Lee said "each connection": the branches of one net can carry
+  different currents (a rail's trunk against its taps), which a figure per net cannot say.
+- From current to width: which rule (IPC-2221 and IPC-2152 are the usual candidates; neither was
+  read for this), and with what copper weight, temperature rise and inner or outer layer.
+- Trace or pour: the threshold, the layer, a whole plane or a local pour, its shape round other
+  nets, and whether the router writes a zone for KiCad to fill or fills it itself. A zone refill
+  through KiCad's IPC API is an undo step of its own (item 7).
+- Vias into a pour carry the current too: their count and size follow from the same figure.
+- How copper on a pour is checked against current. A pour has no track width. What limits it is
+  whichever is smallest in the path: a pad's thermal spokes, its vias, or a neck of the filled
+  area; these are different cross-sections and are not to be added together. Copper shared by
+  several branches carries the sum of their currents, so a check pad by pad is not enough: it
+  needs a model of where current enters and leaves the net, which the input does not give today.
+
 **Do.**
+- Read a current per connection and, before routing, turn it into a width for that connection or
+  a pour for its net. If the decision above settles on a figure per net instead, every connection
+  of the net is sized for the net's figure: no branch is assumed to carry less. A board that gives
+  no currents routes exactly as it does today.
+- Choose a pour where the current needs one, and where one pour would replace enough traces even
+  at low current; route what is left of such a net as connections into the pour.
 - Leave room for thermal spokes around pour-net pads on the pour layer.
 - After routing, flood each pour's free area on the grid and connect any pad the flood does not
   reach.
 - Check the pour's clearance to routed tracks of high-clearance classes, so KiCad's refill does not
   eat the margin.
 - Neck-down that tapers in steps, with a per-class maximum neck length.
-- Report, per power net, the narrowest copper on its route.
+- Report, per power net, the narrowest copper on its route. Where currents are given, report it
+  per connection as well, beside the width that connection's current needs: a net's branches can
+  carry different currents, and one figure per net cannot show that each is met.
+- Check the copper of a net served by a pour against its currents, by the method the decision
+  above settles: the narrowest-width report does not cover it.
 
 **Tests.** A pad cut off from its pour gets connected; a spoke is kept clear; the narrowest-width
-report on a known board.
+report on a known board. A connection given a current gets at least the width that current needs,
+and the report shows it per connection (two branches of one net with different currents, each
+checked); a net chosen for a pour has every pad connected; a net chosen for a pour only to save
+traces has fewer routed connections than without it (a pour chosen for current need not: a pad
+off the pour's layer still gets its own stub to a via, `docs/ARCHITECTURE.md`, "Plane fan-out");
+a pour whose copper is too small for its currents is reported, by the check once it is decided;
+a board with no currents gives the session it gives today.
 
 **Done when.** On Lee's boards: 0 new DRC after refill, 0 pads isolated from their pour, every power
-net's narrowest width reported.
+net's narrowest width reported, and, where currents are given, every routed connection's
+narrowest copper reported beside the width its current needs, with none narrower, and every
+net served by a pour passing the pour check once it is decided. Routed counts and DRC do not show
+these: they need the reports.
 
 ### Phase E: platform, GPU, release
 
