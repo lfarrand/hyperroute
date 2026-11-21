@@ -1149,8 +1149,9 @@ whose branch was named `item-10-...`: that was not a claim on this item.)
   7%. One board, one machine: sample a second board with classes (interf_u-rules, coldfire)
   before the design rests on it.
 - **`hypot` is 46% of that run.** The exact checks take lengths with `norm()`
-  (`include/kr/geometry.hpp`), which calls `std::hypot`, four times for each segment-to-segment
-  distance and 16,105 M times in the run. The grid router already avoids it (`len2` in
+  (`include/kr/geometry.hpp`), which calls `std::hypot`: four times for each pair of segments
+  that do not cross (a pair that crosses returns 0 before any length is taken), and 16,105 M
+  times in the run from all of its callers together. The grid router already avoids it (`len2` in
   `src/router_internal.hpp`) because C libraries may round it differently. Two ways, cheapest
   first, to try before anything larger:
   1. Compare squared distances first, and call `hypot` only when the squared distance is

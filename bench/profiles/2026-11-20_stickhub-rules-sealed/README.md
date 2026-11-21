@@ -30,8 +30,14 @@ violations. The board: `tools/rule_corpus.py OUT --sealed StickHub.kicad_pcb`, t
 | of which `point_in_polygon` (two rows) | 8.9% |
 | the grid's disk loops: `occupancy` 4.6%, `static_ok` 1.5%, `wire_ok` 1.0% | 7.2% |
 
-- `hypot` is reached through `norm()` in `include/kr/geometry.hpp`, from `dist_point_segment`,
-  four times for each segment-to-segment distance.
+- `hypot` is reached through `norm()` in `include/kr/geometry.hpp`, mostly from
+  `dist_point_segment` (one call each). `dist_segment_segment` (`src/geometry.cpp`) returns 0
+  at once for a pair of segments that cross, and calls `dist_point_segment` four times only for
+  a pair that does not; a polygon's distance does that once per edge. `norm()` has other
+  callers too: a point against a circle, capsule or polygon edge in `src/geometry.cpp`, and
+  direct calls in `src/existing.cpp`, `src/router_search.cpp`, `src/router_escape.cpp`,
+  `src/verify.cpp`, `src/router_incremental.cpp` and `src/smooth.cpp`. The profile counts
+  `hypot` as a whole; it was not split by caller, so the 46.3% is not all segment pairs.
 - `src/router_internal.hpp` already avoids `std::hypot` in the grid router (`len2`), because it
   is not required to be correctly rounded and can differ between C libraries. The exact checks
   still use it.
