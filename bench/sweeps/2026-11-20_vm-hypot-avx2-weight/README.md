@@ -41,8 +41,8 @@ One line per run. `route_s` is the round trip's `route_seconds`; `exp` the route
   the session is the same on Windows and macOS is not known; the golden test on the three
   `build-test` jobs is what would say.
 - **`sqrt` on interf_u and coldfire:** no difference that these runs resolve (under 2%).
-- **`v3`:** no gain on any of the three boards; coldfire's first round was 5% slower and its
-  second level.
+- **`v3`:** no gain on any of the three boards; coldfire's first round was 5% slower than
+  `base` and its second round was within 0.2% of it.
 
 ## `weights.jsonl`: `--astar-weight` above 1
 
