@@ -14,6 +14,9 @@ def main(paths):
     for path in paths:
         with open(path, newline="") as f:
             rows.extend(csv.DictReader(f))
+    if not rows:
+        print("no rows to summarize", file=sys.stderr)
+        return 1
     bad = False
     for s in dict.fromkeys(r["slice"] for r in rows):
         every = [r for r in rows if r["slice"] == s]
