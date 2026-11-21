@@ -304,7 +304,7 @@ on any machine. Each cell is "share skippable of the tests run".
 
 - **About three quarters of the legality tests are on neighbours the search then discards**:
   72.7 to 76.9% over the ten boards, and no kind on any board under 71%.
-- **The rule held everywhere it was tried:** in 13.5 billion tests no neighbour the cost test
+- **The rule held everywhere it was tried:** in 12.3 billion tests no neighbour the cost test
   would have rejected was then accepted (`skippable_relaxed` is 0 on every board).
 - **Counting changed nothing:** each board's expansions are `main`'s (video 1,121,643,719,
   interf_u 64,308,313, StickHub 6,672,479), the routed counts are record 0014's, and no board
