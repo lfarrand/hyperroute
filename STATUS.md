@@ -1,0 +1,142 @@
+# HyperRoute: status
+
+**Describes `main` at `170c3ee`, read on 2026-11-21 at 17:00 UTC.** Everything on this page is
+dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
+the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
+the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
+here.
+
+The pull request that completes a plan item, or that changes what is open, brings this page up to
+date: the header, "Order of work" and whichever list the change touches.
+`tests/python/test_briefs.py` fails unless the order below names exactly the plan's items that
+are not done.
+
+## What is merged
+
+- Pull requests #1 to #53 are merged, except #41, which was closed. No pull request is open.
+- `main`'s own CI on `170c3ee`: all eight required checks green (read from the API, 2026-11-21).
+- The three weekly gates (planner, incremental, full) were run by hand on `main` at `ad5cfd7` on
+  2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882). `170c3ee` differs from
+  `ad5cfd7` only in `docs/PLAN.md`.
+- Done plan items: 1, 2, 3, 4, 6, 8, 21, 22, 23, 25, 26. Item 7 is `in progress` (below).
+- The newest benchmark record is 0015, the last made on a cloud machine. No record has been
+  made on Lee's PC yet, and none is to be made in the cloud (plan decision 24).
+
+## Order of work
+
+The plan's section 4 has the list with its reasons, the dependency graph and the lanes. In short,
+as on `main` at `170c3ee`:
+
+1. Wave 1, start at once: **27**, **24**, **29**, **32**, **33**.
+2. Wave 2: **12** and **13** first, then **9**, **14**, **10**.
+3. Wave 3: **11**, **28**, **16**, **34**.
+4. Wave 4: **15**.
+5. After the gap is closed: **17**, **30**, **31**, and **5** when Lee's boards arrive.
+6. Last: **18**, **19**, **20**.
+
+Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
+
+## What is open, and what each waits for
+
+- **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on
+  the PC; the steps are in the item's section of the plan.
+- **Item 24** (differential study): started on 2026-11-19 and stopped at a usage limit. Branch
+  `item-24-differential-study` holds a route-comparison tool (compare_routes.py, under tools) at
+  commit `8904128`; branch
+  `wip/item-24-study-data` holds unreviewed text results. No pull request. The raw data is gone.
+- **Item 33**: count 1 is counted (#50) and its verdict is "build it, as a step of item 33"
+  (#53). The reordering of the A* loop's tests is not built and not timed. Counts 2 and 3 are
+  not started.
+- **Item 10**: not taken. #40 and #52 added notes to it; #42 (merged) is a small part of it
+  (`norm()` by `sqrt`).
+- **Item 17**: not taken. Lee's requirement of 2026-11-21 (the current each connection needs
+  decides width or pour before routing) is in its section (#49).
+- **Item 5**: blocked on Lee's boards. The tooling is ready (item 25).
+- **Waiting to be measured on Lee's PC, each on all 8 demos, and in no plan item on `main` at
+  `170c3ee`** (found by the handover of 2026-11-21; the plan revision that follows this page
+  gives each a home): the first benchmark record of the PC series, and how
+  `tools/bench_history.py` files it; an interleaved A/B harness that runs on Windows
+  (`bench/sweeps/2026-11-20_micro-ab/ab.py` reads `/proc` and uses `resource`, so it is
+  Linux-only); the instruction-set test (`/arch:AVX2`, `/arch:AVX512`); clang-cl against MSVC;
+  the hoisting patch of #44; the gain of #42's `norm()` change; video's determinism check
+  (1 thread against all cores), which the first sweep did not run.
+- **Blocked until the first PC record is filed:** every pull request that moves the gate's
+  baselines (AGENTS.md, "How Lee wants work done").
+
+## Still needs Lee
+
+Each has a working assumption in the plan's section 3 unless it says otherwise here.
+
+- Access to the PC from the implementing session, and for item 34 the "Lock pages in memory"
+  right on his account.
+- How the other routers are run on the PC: as they are, as reviewed and pinned commits, or in a
+  sandbox. `AGENTS.md` says to ask him before the first build or run of one there.
+- The plan's bars on the PC: decisions 3 and 18 and the phase C targets are stated for the
+  2-core cloud machine, where speed is no longer measured. They need the first PC record, then
+  his figures.
+- Item 17: where a connection's current comes from (a file beside the board, a net-class
+  convention, a user field), and whether the Tests and Done-when lines #49 added stay.
+- Decision 23: the content-keyed memo is not built, and stands unless he accepts a hash.
+- Item 31: where boards well above 1,458 connections come from.
+- Item 5: which of his boards form the second corpus, and whether they may be committed.
+- Decision 15: real widths and clearances for the stand-in. Whether the ordinary rule corpus's
+  high-voltage nets move to nets with the copper gap (it moves the gate's baselines).
+- Decision 4: how many more vias the escape planner may cost to be on by default.
+- The stray remote branches (decision 8): `item-7-ipc-plugin`, docs/physical-analogies-sources
+  (a branch, not a folder) and `feature/quality` are deletable once compared with their squash commits;
+  `item-24-differential-study` and `wip/item-24-study-data` are kept for item 24;
+  `feature/split-router`, `feature/dense-negotiation`, `feature/track-pcb-routing` and
+  `wip/items-1-2` are kept until compared or he decides. A cloud session cannot delete a branch.
+- The "Claude VM" deploy key: remove it when it is no longer needed.
+- On the PC: the folder `D:\hr-sweep` (keep or delete; its `boards` folder holds the DSN files
+  of all 8 demos, which a session without KiCad measures on), and the clone at
+  `D:\github\hyperroute`: looked at on 2026-11-21 at 17:45 UTC, on `main` at `170c3ee`, level
+  with the remote, nothing modified, no untracked or ignored Markdown file, one worktree, no
+  lock file under `.git`. Nothing there needs him.
+- FCRoute's paper (IEEE TCAD 42(3), 2023) is behind a paywall he has no access to; the
+  literature page holds what its abstract and a later paper say.
+
+## Findings to keep
+
+Each is on a page of its own; this list says where to look. A figure timed on a cloud machine is
+a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
+
+- About three quarters of the A* loop's legality tests are on neighbours the search then
+  discards, on all 8 demos and two synthetic rule boards (#50; [docs/PERFORMANCE.md](docs/PERFORMANCE.md),
+  "Legality tests a cost test placed first would skip"). A count, not a timing.
+- Huge pages gave 1.14x on coldfire on the Linux cloud machine with identical output (#44,
+  `bench/sweeps/2026-11-20_micro-ab/`). Windows gets none of it without code (item 34).
+- On the synthetic StickHub-rules-sealed, 46% of the time was the C library's `hypot`; #42 took
+  it out of `norm()` for 1.38x to 1.52x on that board on the cloud machine
+  (`bench/profiles/2026-11-20_stickhub-rules-sealed/`, `bench/profiles/2026-11-20_hypot-ab/`).
+- Repeated searches are rare and exact (item 23, #39): a memo across the run has nothing exact
+  to find.
+- A weighted A* does not pay, and Jump Point Search does not fit
+  (`bench/sweeps/2026-11-20_vm-hypot-avx2-weight/`; [docs/LITERATURE.md](docs/LITERATURE.md), "Third round").
+- Threads exist only inside one batch of a negotiation pass, and a batch averages 1.43 nets on
+  video (plan finding H2). On the PC the thread count changes nothing that one run per count
+  can show (H8, H9; `bench/sweeps/2026-11-20_pc-first-sweep/`).
+- The report is one struct, one JSON writer and one reader; every item that adds a counter
+  touches all three (plan section 4, under the lane table).
+- A far-off track is no longer fatal but is still slow: the tables it reaches are bounded at
+  96 MB each. Sizing them by item count is in no plan item on `main` at `170c3ee`.
+- `tests/python/test_briefs.py` allows a dependency inside one step of the order of work, and
+  does not check the order inside a lane (left as it is by #38).
+- The DSN export runs in the IPC plugin's one thread (recorded as known in #34).
+- For record 0014, KiCad Routing Tools was killed by signal 9 on video after 1022 s; the cause
+  is not known.
+
+## Latest measurements, and where each came from
+
+- **Record 0013** (2026-11-19, 2-core cloud machine, every router re-run): HyperRoute 2698 of
+  2875 routed, no new DRC violation on all 8 demos, 991 s; fastroute 2818 with 4 boards clean,
+  2630 s; AutoRoute 2459 with 1 board clean, 622 s. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the table.
+- **Unrouted, 177:** video 111, multichannel 40, coldfire 18, interf_u 6, StickHub 2.
+- **Records 0014 and 0015** (cloud machine): the same routed counts; video 4.84% fewer
+  expansions since item 23. [docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md) has every record.
+- **The first sweep on Lee's PC** (2026-11-20, one run per thread count, the PC in use):
+  interf_u 14.2 s to 19.5 s, coldfire 126.7 s to 156.1 s, video 420.2 s at 1 thread and 338.1 s
+  at 8. One run per count resolves nothing under about 20%. [docs/PERFORMANCE.md](docs/PERFORMANCE.md), "On Lee's PC".
+- **Tests on `main` at `170c3ee`** (cloud machine, 2026-11-21, no KiCad): the Python tests, 328
+  passed and 21 skipped. The C++ build and `ctest` were last run on #50's branch the same day:
+  191 of 191.

@@ -2,11 +2,12 @@
 # Copyright (C) 2026 Lee Farrand
 """The agent briefs and the plan stay consistent (no KiCad needed).
 
-AGENTS.md, CLAUDE.md and docs/PLAN.md are maintained by hand. This fails when a brief is missing,
+AGENTS.md, CLAUDE.md, STATUS.md and docs/PLAN.md are maintained by hand. This fails when a brief is missing,
 when one links to or names a file that is not there, when the plan's item numbers have a gap, when
 the plan's table and its item sections disagree about an item's status, when its "Order of work"
 list is not exactly the items that are not done, or when its dependency graph does not draw
-exactly those items with exactly the table's dependencies between them.
+exactly those items with exactly the table's dependencies between them. STATUS.md repeats the
+order of work in short: this fails when its steps are not the plan's.
 
 It also checks three things written by hand in one place and true in another (plan item 21): the
 required checks AGENTS.md counts are jobs of ci.yml, every source file is named in the
@@ -19,7 +20,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 
-BRIEFS = ["AGENTS.md", "CLAUDE.md", os.path.join("docs", "PLAN.md")]
+BRIEFS = ["AGENTS.md", "CLAUDE.md", "STATUS.md", os.path.join("docs", "PLAN.md")]
 # A backticked word in a brief is taken as a repository path when it starts with one of these.
 PATH_ROOTS = ("docs/", "tools/", "tests/", "src/", "include/", "kicad_plugin/", "bench/", "fuzz/", ".github/")
 ROOT_FILES = re.compile(r"^[A-Za-z_]+\.(md|txt)$|^(LICENSE|NOTICE)$")
@@ -185,6 +186,29 @@ def order_problems(text):
     extra = sorted(set(order) - todo)
     if extra:
         problems.append("the order of work names items %s, which are done or not in the table" % extra)
+    return problems
+
+
+def status_order_problems(status, plan):
+    """Everything wrong with the order of work STATUS.md repeats (under a `## Order of work`
+    heading, the items in bold as in the plan): it must have the plan's steps, each with the
+    plan's items, and the same items outside the numbered list. The order inside a step is free."""
+    page = re.sub(r"(?m)^##\s+Order of work\s*$", "### Order of work", status)
+    mine, theirs = order_steps(page), order_steps(plan)
+    if mine is None:
+        return ["STATUS.md has no 'Order of work' section"]
+    if theirs is None:
+        return ["the plan has no 'Order of work' section"]
+    problems = []
+    if len(mine) != len(theirs):
+        problems.append("STATUS.md's order of work has %d steps and the plan's has %d" % (len(mine), len(theirs)))
+    for k, (a, b) in enumerate(zip(mine, theirs)):
+        if sorted(a) != sorted(b):
+            problems.append("step %d of STATUS.md's order of work holds items %s and the plan's holds %s"
+                            % (k + 1, sorted(a), sorted(b)))
+    a, b = sorted(order_items(page)), sorted(order_items(plan))
+    if a != b:
+        problems.append("STATUS.md's order of work names items %s and the plan's names %s" % (a, b))
     return problems
 
 
@@ -509,6 +533,18 @@ class Briefs(unittest.TestCase):
         self.assertIn("AGENTS.md", links(read("CLAUDE.md")))
         self.assertIn("docs/PLAN.md", links(read("AGENTS.md")))
         self.assertIn("../AGENTS.md", links(read(os.path.join("docs", "PLAN.md"))))
+        self.assertIn("STATUS.md", links(read("AGENTS.md")))
+        self.assertIn("AGENTS.md", links(read("STATUS.md")))
+        self.assertIn("docs/PLAN.md", links(read("STATUS.md")))
+
+    def test_status_says_what_it_describes(self):
+        # The page is dated: its head names a commit of main and the day it was read.
+        head = read("STATUS.md").split("\n## ", 1)[0]
+        self.assertRegex(head, r"`[0-9a-f]{7,40}`")
+        self.assertRegex(head, r"\b\d{4}-\d{2}-\d{2}\b")
+
+    def test_status_repeats_the_plans_order_of_work(self):
+        self.assertEqual(status_order_problems(read("STATUS.md"), read(os.path.join("docs", "PLAN.md"))), [])
 
     def test_plan_is_consistent(self):
         self.assertEqual(plan_problems(read(os.path.join("docs", "PLAN.md"))), [])
@@ -545,7 +581,7 @@ class Briefs(unittest.TestCase):
     def test_readme_names_the_briefs_without_links(self):
         # README.md ships in the release zips, where these files are absent: plain text only.
         text = read("README.md")
-        for name in ("AGENTS.md", "docs/PLAN.md"):
+        for name in ("AGENTS.md", "STATUS.md", "docs/PLAN.md"):
             self.assertIn("`%s`" % name, text)
             self.assertNotIn(name, links(text))
 
@@ -739,6 +775,26 @@ class Parsers(unittest.TestCase):
              "### Order of work\n\nNumbers such as **9** in the opening words are in no step.\n\n"
              "1. **Wave 1:** **2**.\n2. **Wave 2:** **3**,\n   and on its second line **4**.\n\n"
              "Beside it: **5**.\n\n### Next\n1. **7**\n")
+
+    def test_status_order_problems(self):
+        status = "# Status\n\n## Order of work\n\nIn short; **9** is in no step.\n\n1. **2**.\n2. **4**, **3**.\n\nBeside it: **5**.\n\n## Next\n**9**\n"
+        self.assertEqual(status_order_problems(status, self.WAVES), [])
+        self.assertEqual(status_order_problems("# Status\n", self.WAVES), ["STATUS.md has no 'Order of work' section"])
+        self.assertEqual(status_order_problems(status, self.PLAN), ["the plan has no 'Order of work' section"])
+        # a third-level heading is the plan's, not the status page's
+        self.assertEqual(status_order_problems(status.replace("## Order", "#### Order"), self.WAVES),
+                         ["STATUS.md has no 'Order of work' section"])
+        # an item in the wrong step
+        self.assertEqual(status_order_problems(status.replace("1. **2**.\n2. **4**, **3**.", "1. **2**, **3**.\n2. **4**."), self.WAVES),
+                         ["step 1 of STATUS.md's order of work holds items [2, 3] and the plan's holds [2]",
+                          "step 2 of STATUS.md's order of work holds items [4] and the plan's holds [3, 4]"])
+        # a step missing, and with it an item
+        self.assertEqual(status_order_problems(status.replace("2. **4**, **3**.\n", ""), self.WAVES),
+                         ["STATUS.md's order of work has 1 steps and the plan's has 2",
+                          "STATUS.md's order of work names items [2, 5, 9] and the plan's names [2, 3, 4, 5, 9]"])
+        # the item worked beside the list is compared too
+        self.assertEqual(status_order_problems(status.replace("Beside it: **5**.", "Beside it: nothing."), self.WAVES),
+                         ["STATUS.md's order of work names items [2, 3, 4, 9] and the plan's names [2, 3, 4, 5, 9]"])
 
     def test_order_steps(self):
         self.assertEqual(order_steps(self.WAVES), [[2], [3, 4]])

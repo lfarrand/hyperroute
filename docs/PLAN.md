@@ -2695,6 +2695,23 @@ not be obtained, that is recorded and the item waits.
 
 ## 6. What the plan rests on, and what was not checked
 
+**Read on 2026-11-21, about 17:00 UTC, for the refresh of the briefs (cloud workspace, no
+KiCad; `main` = `170c3ee`):** every Markdown file of the repository was listed (66) and the 19
+that are ours were read or, for the long ones, read by heading and searched; the 47 under
+`docs/research/` are third-party and were left out. Nothing in this file was changed but this
+paragraph: no item is added, dropped, renumbered or reordered here.
+- **R3 of the 2026-11-20 paragraph below is closed:** the three weekly gates were run by hand on
+  `main` at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
+- `main`'s CI on `170c3ee`: all eight required checks green (read from the API).
+- `pytest tests/python`: 328 passed, 21 skipped on `170c3ee` (run). The C++ build and `ctest`
+  were not run: no source or tool changed.
+- [STATUS.md](../STATUS.md) at the root now holds what is dated: what is merged, what is open,
+  what needs Lee and the latest figures. `tests/python/test_briefs.py` fails unless its order
+  of work names this file's items that are not done.
+- Found and not settled here: seven measurements wait for Lee's PC and are in no item (the
+  first benchmark record there, a harness that runs on Windows, and five re-measurements).
+  STATUS.md lists them; the next revision of this plan gives each a home.
+
 **Written on 2026-11-21, later (items 32, 33 and 34, from the fourth literature round):** the
 three items were written by reading, and this pull request builds and times nothing.
 `tests/python/test_briefs.py` passed (37 cases) on this revision; the C++ build and `ctest`
