@@ -113,7 +113,8 @@ is in [STATUS.md](STATUS.md), not here.
 - Every routing change is benchmarked on all 8 KiCad demos and recorded:
   `tools/bench_history.py record` writes a file in `bench/history/` and regenerates
   `docs/BENCHMARK_HISTORY.md`. **Since 2026-11-21 the benchmark is run on Lee's PC** ("Speed is
-  measured on Lee's PC", below). **Until the pull request that files the first PC record lands,
+  measured on Lee's PC", below). **Until the pull request that files the first PC record lands
+  (plan item 35),
   the recording half waits:** keep the PC run's JSON in a dated folder under `bench/sweeps/`, say
   so in the pull request, and do not run `bench_history.py record` on it (that section says why).
   Recording resumes with that pull request. **A change that moves the gate's baselines (routed
@@ -220,7 +221,8 @@ carry), Windows 11 Pro and KiCad 10.0.8.
   PC's records are a series of their own, and their seconds are not compared with those of the
   records made on cloud machines before 2026-11-21. How they are filed (the series' name, and
   which records the gate's baselines follow) is not built into `tools/bench_history.py` yet: the
-  pull request that makes the first PC record settles it and says how. **Until that pull request
+  pull request that makes the first PC record (plan item 35; decision 29 has the working answer)
+  settles it and says how. **Until that pull request
   lands, do not run `bench_history.py record` on a PC run:** without `--series` it files the
   record in `bench/history/` beside the cloud records, where the test that ties the gate's
   baselines to the newest record would read it as the next of one sequence. Keep the PC run's
