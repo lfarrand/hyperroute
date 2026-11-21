@@ -813,7 +813,7 @@ ranked suggestions are not news:
 | 9 | Sturtevant, Felner, Barrer, Schaeffer and Burch, *Memory-Based Heuristics for Explicit State Spaces*, IJCAI 2009 <https://ijcai.org/Proceedings/09/Papers/107.pdf> | **Canonical heuristics**, the counterpart of the differential (landmark) heuristic already ranked: exact distances among k chosen states, and for each state its nearest one. On a 512 x 512 room map: octile distance expands 21,686 nodes on average, 10 canonical states 3,440, 125 canonical states 760. Game maps, uniform costs, no time or hardware seen. | [excerpt] |
 | 11 | Qi et al., *High-Performance Detailed Routing With Route-Based ILP and Adaptive Global Guides*, TCAD 2026 <https://www.cse.cuhk.edu.hk/~byu/papers/J193-TCAD2026-DRoute.pdf> | Whether a search follows the global guide is decided **per region, not per design**: 19.5% shorter runtime and 9.2% fewer vias on ispd18_test10 against their own earlier version. Overall 3.6% faster than TritonRoute-WXL at 6 threads. VLSI detailed routing. | [excerpt] |
 | 28 | Vercruyce, Vansteenkiste and Stroobandt, *CRoute*, FCCM 2019 <https://backoffice.biblio.ugent.be/download/8640095/8640096> | Rerouting only congested connections: **8.5x fewer rerouted connections, 6.2x fewer PathFinder iterations, 3.4x less routing runtime** than VPR 7.0.7 on Titan23 (Stratix IV). Their schedule: present factor 0.5 for two iterations, then doubled each iteration; history factor 1 throughout. | [excerpt] |
-| 14 | Shin and Sangiovanni-Vincentelli, MIGHTY, UCB/ERL M87/92 <http://www2.eecs.berkeley.edu/Pubs/TechRpts/1987/Archive/ERL-87-92.pdf> | **Weak modification**: move part of an existing path aside while keeping its connection, before anything is ripped up; strong modification removes and reschedules. No figure for the operator alone. | [report] |
+| 14 | Shin, *Two-Dimensional Routing and Compaction in Computer-Aided Design of Integrated Circuits*, PhD thesis, UCB/ERL M87/92 (the MIGHTY router is its chapter 2) <http://www2.eecs.berkeley.edu/Pubs/TechRpts/1987/Archive/ERL-87-92.pdf> | **Weak modification**: push part of an existing path aside while keeping its connection, tried before anything is ripped up, and tried when a path is merely bad (too many bends), not only when it is blocked. Strong modification rips up along a least-cost path. Details below. | [read: chapter 2 and section 4.1.1] |
 
 What each means for us (our reading, not the sources'):
 
@@ -862,33 +862,176 @@ the session's hash is the first check.
    size that is a multiple of it. This needs code (an allocator for the grid arrays with a
    fallback when the request fails) and the right on Lee's account. The 1.14x on Linux (#44)
    is the reason to try; it is not a figure for Windows.
+   "The gaps, searched again" below has two measurements from other programs on Windows.
 
 ### From the old literature
 
+Three of these were read in full on 2026-11-21, after the first version of this section had
+quoted them from the generated report alone. The report's figures for them were right.
+
 - **Dion, *Fast Printed Circuit Board Routing*, DEC WRL 88/1**
-  <http://bitsavers.trailing-edge.com/pdf/dec/tech_reports/WRL-88-1.pdf> [excerpt]. The `grr`
-  router routed all thirteen boards of the Titan workstation in 5 to 30 minutes of VAX 11/785
-  time each. Two things in it bear on us. **The order in which a net's pins are chained
-  changed one board's run time 25 times** (2 minutes against 50, same board, both completed).
-  We order by Prim; whether another deterministic order changes expansions is cheap to count.
-  And it rejects a bitmap for the grid because of poor locality. The generated report says its
-  structure is a list per channel, and that changing it from a binary tree to a linked list
-  with a moving cursor "halved the running time on most problems"; the passages we read did
-  not contain either statement [report].
-- **Finch et al., *A Method for Gridless Routing of Printed Circuit Boards*, DAC 1985**
-  [report]: a cost-driven, multi-pass, multilayer gridless router whose storage grows with
-  obstacles, not with resolution; 285 connections on two layers, 100% after two passes, 13 to
-  15 minutes a pass on a VAX 11/750. No comparison with a grid router. A different
-  architecture; of interest only for boards far larger than today's.
+  <http://bitsavers.trailing-edge.com/pdf/dec/tech_reports/WRL-88-1.pdf> **[read]**. The `grr`
+  router: a rectilinear grid, one trace width, vias on a coarser grid, a preferred direction
+  per layer. It routed all thirteen board types of the Titan workstation with no manual wiring.
+  Its table: 1,184 to 5,937 connections on four or six signal layers in 2.2 to 28.5 minutes of
+  VAX 11/785 time (about 1.5 MIPS), and one failure: a board on two layers, given up after
+  about 30 minutes with about 80% of its connections made. What bears on us:
+  - **Cheap patterns first.** Each connection is tried with no via on one layer, then with one
+    via from a short list of candidates, best first; only then a maze search. "About 90%" of
+    connections must route this way or the board has too few layers; the table's maze share is
+    2 to 14%. **The remaining tenth takes "well over 90%" of the time.** That is the shape of
+    our own profile (a few searches cost most of the run).
+  - **The maze search is over vias, not cells:** a via's neighbours are the via sites one
+    single-layer trace away, found by a recursive walk of free channel segments whose cost
+    depends on the segments met, not the distance.
+  - **Blocked connections are found from the congested end.** Wavefronts spread from both ends
+    at once, and the search fails as soon as either is exhausted. His reason: usually one end
+    is boxed in and reaches one or two free vias, while the other reaches most of the board,
+    so a search from the free end marks a very large area before it fails.
+  - **Rip-up is local and undone where possible:** the connections around the point that got
+    nearest the target are removed, the new one is routed, and the removed ones are put back
+    exactly where they were; only those that no longer fit are routed again.
+  - **Order matters more than anything else he measured:** the same board with its pins chained
+    at random took 50 minutes against 2. Connections are sorted by straightness
+    (`min(dx, dy)`), then length.
+  - **"Halved the running time on most problems"** is confirmed, and its context matters: each
+    channel was a binary tree of segments, and became a doubly linked list with a moving head
+    pointer, because accesses while routing one connection are local to a small part of the
+    channel. He also says that of the many changes tried for speed, "only a few were
+    beneficial, and these could not be predicted ahead of time".
+- **Finch, Mackenzie, Balsdon and Symonds, *A Method for Gridless Routing of Printed Circuit
+  Boards*, DAC 1985**
+  <https://www.cs.york.ac.uk/rts/docs/DAC-1964-2006/PAPERS/1985/DAC85_509.PDF> **[read]**. A
+  flood router with no cell size: each "cell" is the largest free rectangle, entered across an
+  edge or through a via site, and the track is only placed on the way back. Obstacles are held
+  in a four-dimensional binary tree after Lauther (DAC 1980), whose size follows the number of
+  obstacles, not the grid. One board is reported: 285 connections, 96 nets, two layers,
+  17.25 square inches, on a VAX 11/750. Single pass 96.8% in 13 minutes; multi-pass 95.1%
+  valid after 15.0 minutes and 100% after a second pass of 13.6; two smoothing passes of 12.8
+  and 11.8 minutes took vias from 93 to 83 and segments from 1,151 to 908. No comparison with
+  a grid router on the same board. Two things worth knowing:
+  - **"Least invalid routing" is negotiation, in 1985.** Every connection gets a path on every
+    pass; where no legal one exists it takes the path that crosses others least, and a
+    crossing costs more against a net already laid this pass than against one left from the
+    last. Nets are ordered by their cost on the pass before, dearest first.
+  - A different architecture from ours. Of interest only for boards far larger than today's,
+    and the authors note that forcing a coarse grid on it makes it slower, not faster.
+- **Shin's thesis (MIGHTY), chapter 2 and section 4.1.1** **[read]**; the compaction chapter
+  was not read. A two-layer switchbox and channel router on a symbolic grid, for integrated
+  circuits, not boards.
+  - **The path search starts from every component of the net at once** and stops where two
+    wavefronts meet; he proves the path found is a cheapest one joining any two components.
+  - **A path is judged before it is kept.** One with too many "floating" segments (three to
+    five) is a bad path, and weak modification is tried to get a better one, so that poor
+    intermediate results are not built on.
+  - **Weak modification** has three moves in four directions (push one grid step, jump over
+    another net's segment, push with a change of layer at the blocked point), applied
+    recursively to a stack of nets. A table of which move was last tried between each pair of
+    nets stops it oscillating.
+  - **Strong modification** rips up along the cheapest of the straight, L and Z paths between
+    the blocked pins. A net's "difficulty" rises by a fixed amount each time it is ripped, so
+    the same net is not ripped again and again: a history cost by another name.
+  - **Figures**, on a VAX 11/785: Burstein's switchbox in 2.7 s plus 1.3 s of post-processing,
+    in 22 columns where every other router listed needed 23 (39 vias, length 541; WEAVER 41
+    and 531, and 1,390 s on a VAX 11/780, a different machine and a rule-based program);
+    Deutsch's channel in 178 s with 27 weak and 16 strong modifications. Both kinds were
+    needed: some examples were settled by weak modification alone, others hardly helped by it.
+    Measured run time grew as the grid size to the power 1 to 1.5. No figure for either
+    operator alone.
+  - He expects the multi-layer successor to need a gridless structure, because pitches and
+    widths differ by layer.
+  - **Checked against a second source:** a Berkeley survey of 1999 (Khatri et al., UCB/ERL
+    M99/15 <https://www2.eecs.berkeley.edu/Pubs/TechRpts/1999/Archive/ERL-99-15.pdf>
+    [excerpt]) describes the same moves, the same history and the same difficulty index, and
+    lists MIGHTY among several shove-aside routers; the journal paper's abstract (TCAD 1987)
+    gives the same switchbox result.
 - **Soukup 1978, Hightower 1969, Mikami and Tabuchi 1968, Hadlock 1977, Heyns et al. 1980,
-  Rubin 1974**: line probes and detour ordering assume uniform costs. Under negotiated costs a
-  long probe must still add up every cell's cost, so they do not replace the search. A
-  pattern-first step (try a straight or dogleg route before A*) saves little here: with a
-  consistent heuristic A* already expands little more than the path on an open connection.
-  That last sentence is our inference; no source measures it.
-- Not recovered by any of the three reports, so still unknown: Burstein and Pelavin; Cooper
-  and Chyan (SPECCTRA) and its patents; SURF's incremental checking; the TopoR papers;
-  Marek-Sadowska; corner stitching's measurements.
+  Rubin 1974**: known from the generated report only **[report]**. Line probes and detour
+  ordering assume uniform costs. Under negotiated costs a long probe must still add up every
+  cell's cost, so they do not replace the search.
+
+What the three add for us (our reading):
+
+- **A failed search could be found from its other end.** Twelve of our 20 costliest searches
+  on video and coldfire fail, after flooding their window from the source. Dion's observation
+  is that the boxed-in end is usually the cheap one to exhaust. Whether that holds here is a
+  count, not a build: for each failed search, the number of cells reachable from its target
+  inside the same window. If that number is usually small, a probe from the target with a
+  small budget, before or beside the search, would end most failures early. It would change
+  expansion counts, and so output wherever a budget binds. A candidate for the search lane
+  beside item 9; third-round reading had set aside bidirectional search for *found* paths,
+  which is a different use.
+- **A cheap first try.** We wrote in the first version of this section that a pattern-first
+  step saves little here, since A* with a consistent heuristic expands little more than the
+  path on an open connection. That is still our inference and still unmeasured; Dion's 90% is
+  evidence that most connections of a board are of that easy kind, not that a pattern step
+  beats A* on them.
+- **Pin order** (Dion) and **"push aside before rip-up"** (MIGHTY, and Dion's "put back where
+  it was") are the two ideas the plan does not have. The first is cheap to count; the second
+  is item 14's to weigh.
+
+### The gaps, searched again (2026-11-21)
+
+The three reports recovered nothing for these. A second search by hand found the following;
+none of it is a measurement on a router like ours.
+
+- **SPECCTRA (Cooper and Chyan, 1989).** No paper by its authors was found. Its own tutorial
+  [excerpt, <https://www.eltm.ru/old/store/tutorial.pdf>] says only that it stores pins, pads,
+  wires and vias as shapes and not as the grid points they cover, so memory follows the number
+  of shapes, and each shape carries its own rules. Its method, from the tutorial and a
+  magazine series: every connection is routed on the first pass whatever it crosses, and later
+  passes cut the conflicts by rip-up and by pushing neighbours; after five passes only the
+  connections in conflict are routed again. One published log (437 connections) shows crossing
+  conflicts falling 400, 408, 214, 129, 85, 43, 30 over seven passes of one or two seconds.
+  That is negotiation with a shove step, which is what we already do without the shove. No
+  comparison with a grid router. A Cadence patent by Chyan on tessellation-based routing
+  (US 7,222,322) was filed in 2003; its status was not checked, and none was read.
+- **SURF, the rubber-band router (Dai, Dayan, Staepelaere, Santa Cruz).** Four phases: global
+  routing, local routing into a rubber-band sketch over a constrained Delaunay triangulation,
+  "spoke" creation that turns the sketch into one that meets the spacings, and geometric
+  wiring [excerpt, UCSC-CRL-92-39 and 93-04]. The routability test is on the triangulation's
+  cuts. No run time was found in what was read. A related measurement from package routing:
+  Liu et al. (DAC 2008, TCAD 2009) [excerpt] route 6,100 nets of nine package substrates with
+  a topological router and leave 212 unrouted where an industrial A* with rip-up left 936, at
+  run times "in the same order of magnitude" (and several times longer on most cases). It
+  buys completion, not speed.
+- **TopoR.** No algorithm paper with a measurement was found, only the vendor's articles and
+  claims. Still unknown.
+- **Burstein and Pelavin, *Hierarchical Wire Routing*, TCAD 1983** [abstract]: split the area
+  in two, solve a 2 x n problem exactly, recurse. The authors say it is "usually by an order
+  of magnitude faster than the routers based on wave propagation", and that the result does
+  not depend on net or pin order. Its conditions are a uniform gate array, one direction per
+  layer, a via at every turn and no wrong-way wire, none of which a board meets. Shin's thesis
+  gives the standing objection: each level decides without the information of the levels
+  below. A hybrid that searches a pyramid of coarser grids as a third dimension of the maze
+  (Lin, Hsu and Tsai, ICCAD 1989 [abstract]) claims a hierarchical router's speed with a maze
+  router's quality. Both belong with multilevel routing (third round), for whoever takes it.
+- **Large pages on Windows.** Two engines that live on random access to large tables report
+  it: Stockfish's documentation gives 5 to 10% more nodes per second as typical and up to 30%
+  measured, on Linux and Windows [excerpt,
+  <https://official-stockfish.github.io/docs/stockfish-wiki/Advanced-topics.html>]; a shogi
+  engine's author measured a little over 10% on Windows from putting its hash and evaluation
+  tables on large pages [excerpt, <https://yaneuraou.yaneu.com/2020/05/31/all-about-large-page>].
+  Both warn that after a long session Windows may not find the contiguous memory, and advise
+  a fresh boot. Windows has no automatic large pages: the program must ask. These are game
+  engines, not routers; with #44's 1.14x on Linux they make the experiment worth its cost.
+- **Morton or Hilbert order, and prefetching.** Nothing was found for A* on a grid. Nearby
+  results: for Floyd-Warshall, Morton and blocked layouts came within 15% of each other (Park,
+  Penner and Prasanna, TPDS 2004 [excerpt]); a better node order gave a route planner 1.3x
+  over its default and 1.7x over a random order (Jacob and Sachdeva, ETH TR 531, 2006
+  [excerpt]); a hardware prefetcher that knows the graph's layout gave breadth-first search
+  2.3x in simulation (Ainsworth and Jones, ICS 2016 [excerpt]), which is not software
+  prefetching. Our grid is already stored row by row with a 32-byte record per node, so the
+  gain of a reorder is bounded by what row order loses on vertical moves. Still a gap.
+
+### What was checked twice, and what was not
+
+Lee asked that claims be checked against a second source. Done for: MIGHTY (above); the
+shortest-path negative result (two versions of the implementation study's abstract agree);
+CRoute (the conference paper and the later journal abstract by the same group, which is not
+independent). Not done, each resting on one source: the Moctar figures, the canonical
+heuristics, fastroute's own measurements, Dion and Finch (single reports of their authors'
+own programs, on machines and boards that no longer exist).
 
 ### Negative results
 
@@ -927,9 +1070,9 @@ the session's hash is the first check.
   against Vivado at a 10% quality cost, the whole router, not one technique) [excerpt]; VTR 8's
   lookahead maps; CUGR 2.0 (routing by dynamic programming over a DAG of patterns before any
   maze search).
-- The reports found no measured figure for: Windows large pages, Morton or Hilbert grid
-  layouts, software prefetch in A*, clang-cl against MSVC, learned admissible heuristics, via
-  minimisation, or incremental pour refill. These are gaps in the search, not negative results.
+- Still without a measured figure after the second search: software prefetching in A*,
+  clang-cl against MSVC, learned admissible heuristics, via minimisation, incremental pour
+  refill, and TopoR. These are gaps in the search, not negative results.
 
 ### FCRoute, read further (2026-11-21, later the same day)
 
@@ -992,6 +1135,7 @@ Nothing here changes the order of work or any item's acceptance test.
 2. The three PC experiments above, when a session next has the PC: each is an afternoon, and
    two of them need no code.
 3. Count, in expansions, what a different deterministic pin order does on all 8 demos (Dion).
+   Count too, for each failed search, the cells reachable from its target (Dion, above).
 4. Count how many legality tests in the A* loop a cost test placed first would skip ("FCRoute,
    read further"): a counter, no change of output, and the VM can give it.
 
