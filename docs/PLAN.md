@@ -1705,7 +1705,10 @@ built or run. For the session that takes it:
   on the PC if KiCad 10.0.8 is there, and say which.
 - Sweep 1, 2, 4, 8, 16 and 32 threads. The processor has two groups of eight cores with
   different cache sizes: record the figures as measured and do not pin threads.
-- Nothing else running on the PC during a row; ask Lee for a time if he is using it.
+- The PC may be in use while it is measured (decision 24; `AGENTS.md`, "Speed is measured on
+  Lee's PC"): no idle slot is needed. Then at least three runs of each thread count, interleaved
+  and not in a fixed order, with the median and the range reported, and a note that the machine
+  was in use. One router at a time all the same: two rows run together inflate each other.
 
 **Why `in progress` and not `done`.** The **Done when** is met as written: it allows the sweep to
 be "recorded as not yet run with the reason". But the third step of **Do** is not done, and it
