@@ -1433,16 +1433,20 @@ connection count and the congestion the rest of the board sees. Wider traces mee
 - Check the pour's clearance to routed tracks of high-clearance classes, so KiCad's refill does not
   eat the margin.
 - Neck-down that tapers in steps, with a per-class maximum neck length.
-- Report, per power net, the narrowest copper on its route.
+- Report, per power net, the narrowest copper on its route. Where currents are given, report it
+  per connection as well, beside the width that connection's current needs: a net's branches can
+  carry different currents, and one figure per net cannot show that each is met.
 
 **Tests.** A pad cut off from its pour gets connected; a spoke is kept clear; the narrowest-width
-report on a known board. A connection given a current gets at least the width that current needs;
+report on a known board. A connection given a current gets at least the width that current needs, and the report
+shows it per connection (two branches of one net with different currents, each checked);
 a net chosen for a pour has fewer routed connections than without it and every pad of it
 connected; a board with no currents gives the session it gives today.
 
 **Done when.** On Lee's boards: 0 new DRC after refill, 0 pads isolated from their pour, every power
-net's narrowest width reported, and, where currents are given, no connection narrower than its
-current needs. Routed counts and DRC do not show that last one: it needs the report.
+net's narrowest width reported, and, where currents are given, every connection's narrowest
+copper reported beside the width its current needs, with none narrower. Routed counts and DRC do
+not show that last one: it needs the per-connection report.
 
 ### Phase E: platform, GPU, release
 
