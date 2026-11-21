@@ -16,10 +16,6 @@
 namespace kr::detail {
 
 namespace {
-// A gap this small (micrometres) between a run and same-net copper is contact for pull_tight: far
-// above the rounding of a length (about 1e-13 here), far below anything a board can mean.
-constexpr double kContactTol = 1e-6;
-
 
 struct Item {
     int net;
@@ -171,7 +167,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
                     break;
             }
             double d = dist_shape_shape(seg, s.shape);
-            if (d < need || d <= 0) ok = false;
+            if (d < need || d <= kZeroGap) ok = false;
         });
         if (!ok) return false;
         idx.query(q, [&](const Item& o) {
@@ -179,7 +175,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
             if (o.layer >= 0 && o.layer != layer) return;
             double need = std::max(routed_clearance(b, net, opt), routed_clearance(b, o.net, opt));
             double d = dist_shape_shape(seg, o.shape);
-            if (d < need || d <= 0) ok = false;
+            if (d < need || d <= kZeroGap) ok = false;
             if (o.drill > 0 && dist_point_shape(o.shape.a, seg) < o.drill / 2 + opt.hole_clearance_um) ok = false;
         });
         return ok;
@@ -226,7 +222,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
             anchor[0] = anchor[m - 1] = 1;
             for (std::size_t k = 1; k + 1 < m; ++k) anchor[k] = ends.count(key(w.pts[k])) ? 1 : 0;
             // Whether a run comes within `tol` of a piece of copper. The old run counts as touching
-            // within kContactTol, the new one only when it reaches the copper outright: a contact
+            // within kZeroGap, the new one only when it reaches the copper outright: a contact
             // that is exactly tangent has a gap of zero or of one rounding error, depending on how
             // a length happens to round, and this way it is kept whichever it is.
             auto touches = [&](const std::vector<Shape>& segs, const LayerShape* cs, double tol) {
@@ -277,7 +273,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
                         for (std::size_t p = 0; ok && p < pads.size(); ++p) {
                             const LayerShape* cs = pads[p];
                             if (cs->layer != -1 && cs->layer != w.layer) continue;
-                            if (touches(old_segs, cs, kContactTol) && !touches(segs, cs, 0.0)) ok = false;
+                            if (touches(old_segs, cs, kZeroGap) && !touches(segs, cs, 0.0)) ok = false;
                         }
                         if (!ok) continue;
                         out.insert(out.end(), cand.begin(), cand.end());
