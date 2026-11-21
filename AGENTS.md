@@ -169,14 +169,18 @@ each. The graph and the lanes are in the plan's section 4.
 
 Lee, 2026-11-21: a comparison on a 2-core cloud machine can miss improvements that are real on
 the machine the router is used on. His PC is an AMD Ryzen 9 9950X3D (16 cores, 32 threads) with
-128 GB, Windows 11 Pro and KiCad 10.0.8.
+128 GB installed (Windows reports 126 GB, the figure plan decision 2 and `docs/PERFORMANCE.md`
+carry), Windows 11 Pro and KiCad 10.0.8.
 
 - **Every check of speed is run on the PC.** That is every timing and every comparison of
   speed: an A/B test of a change, a thread sweep, a speed-up claimed for a pull request or a plan
   item, the seconds of a benchmark record, and a finding that something "showed no gain".
 - **What does not depend on the machine may still run in the cloud or in CI:** whether the
-  output is the same (sessions, routed counts, DRC), expansion counts, the tests, coverage and
-  the gates, which measure in expansions.
+  output is the same (sessions, routed counts, DRC), expansion counts, determinism, the tests
+  and coverage. The gates' expansion and determinism checks are of this kind. Their wall-time
+  guard (`tools/ci_regression.py`: a multiple of a baseline in seconds taken on a cloud machine,
+  plus slack) is not: it stays enforced as CI's loose guard against a gross slowdown, and it is
+  neither a measurement of speed nor a substitute for one on the PC.
 - **A session that needs the PC and cannot reach it tells Lee at that moment, so that he can
   grant access.** Not in its final report, and not after carrying on without the PC. It says in
   the chat exactly what is missing and what he should do: open the Claude desktop app on the PC,
@@ -196,7 +200,11 @@ the machine the router is used on. His PC is an AMD Ryzen 9 9950X3D (16 cores, 3
   PC's records are a series of their own, and their seconds are not compared with those of the
   records made on cloud machines before 2026-11-21. How they are filed (the series' name, and
   which records the gate's baselines follow) is not built into `tools/bench_history.py` yet: the
-  pull request that makes the first PC record settles it and says how.
+  pull request that makes the first PC record settles it and says how. **Until that pull request
+  lands, do not run `bench_history.py record` on a PC run:** without `--series` it files the
+  record in `bench/history/` beside the cloud records, where the test that ties the gate's
+  baselines to the newest record would read it as the next of one sequence. Keep the PC run's
+  JSON with the work (a dated folder under `bench/sweeps/`).
 - **Sessions may install on the PC whatever the work needs** (Lee, 2026-11-21): a compiler, the
   other routers and what they need, a profiler. Say in the report what was installed and where.
   Upgrading or deleting what is already there still needs his word. Build in a folder outside
