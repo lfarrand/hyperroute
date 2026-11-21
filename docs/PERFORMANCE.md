@@ -465,6 +465,7 @@ source changed, and KiCad was not run: the sessions were compared.
 | Clang 18 in place of GCC 13 | 0.94x | 0.99x | 0.93x |
 | `-march=x86-64-v3` | 1.00x | 1.00x | 0.99x |
 | the A* loop's unchanging reads copied into locals | 1.03x | 1.00x | 0.98x |
+| huge pages + hoisting (second screen) | 1.09x | 1.19x | not measured |
 
 Three rounds each (two screens for huge pages); a figure within 5% of 1 is not resolved, because
 `main` alone ranged over 11 to 13% between rounds.
