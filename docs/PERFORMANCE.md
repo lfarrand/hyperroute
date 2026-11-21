@@ -212,7 +212,9 @@ loops (`occupancy`, `static_ok`, `wire_ok`) 7%. **46% of all samples are inside 
 distances. So the exact checks are now timed apart, on this one synthetic board: they are most
 of its cost, and half of that is one library call. `src/router_internal.hpp` avoids
 `std::hypot` in the grid router because C libraries may round it differently; the exact checks
-still use it. Not measured on any other board.
+still used it when this profile was made. Not measured on any other board. (Since #42, on
+2026-11-21, `norm()` takes `sqrt` instead: see "`hypot` in the exact checks" at the end of this
+page for the change and what it gained.)
 
 **Compiler vectorisation, 2026-11-20 (read from GCC 13.3's report, `-O3`, `13a9977`).** The
 Release build already runs the vectoriser, for SSE2 only, since no instruction set is named. In
