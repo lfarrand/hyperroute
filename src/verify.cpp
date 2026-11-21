@@ -24,8 +24,9 @@ struct RItem {
 };
 
 // Shape distances are clamped at 0, so a zero requirement would accept overlap; touching or
-// overlapping copper (or copper touching a keepout or the board edge) always violates.
-bool too_close(double d, double need, double tol) { return d < need - tol || d <= 0.0; }
+// overlapping copper (or copper touching a keepout or the board edge) always violates, and a gap
+// within kZeroGap is touching: an exact tangency may compute as either.
+bool too_close(double d, double need, double tol) { return d < need - tol || d <= kZeroGap; }
 
 std::string describe(const Board& b, const std::string& what, int na, int nb) {
     std::ostringstream ss;
