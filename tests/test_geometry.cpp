@@ -5,6 +5,9 @@
 
 #include "kr/geometry.hpp"
 
+#include <cmath>
+#include <limits>
+
 using namespace kr;
 using Catch::Approx;
 
@@ -120,4 +123,37 @@ TEST_CASE("norm is the correctly rounded square root of the sum of squares", "[g
     // The same operations as the grid router's own length, so the two agree to the last bit.
     const double x = 71.4286 * 13, y = 71.4286 * 29;
     CHECK(norm({x, y}) == std::sqrt(x * x + y * y));
+}
+
+TEST_CASE("norm does not overflow or underflow where the sum of squares would", "[geometry]") {
+    // Coordinates a DSN can hold whose squares are not finite: the length still is.
+    CHECK(norm({1e155, 0}) == 1e155);
+    CHECK(norm({0, -1e200}) == 1e200);
+    CHECK(norm({3e200, 4e200}) == Catch::Approx(5e200).epsilon(1e-15));
+    CHECK(std::isfinite(norm({1e154, 1e154})));
+    // And ones whose squares vanish.
+    CHECK(norm({1e-200, 0}) == 1e-200);
+    CHECK(norm({3e-170, 4e-170}) == Catch::Approx(5e-170).epsilon(1e-15));
+    CHECK(norm({0, 0}) == 0.0);
+    // Infinities and NaN keep std::hypot's meaning.
+    const double inf = std::numeric_limits<double>::infinity();
+    CHECK(norm({inf, 1}) == inf);
+    CHECK(norm({-inf, std::nan("")}) == inf);
+    CHECK(std::isnan(norm({std::nan(""), 1})));
+    // Each side of the switch between the two ways agrees with the other to rounding.
+    for (double v : {0.9e140, 1.1e140, 0.9e-140, 1.1e-140}) {
+        CAPTURE(v);
+        CHECK(norm({v, 0}) == v);
+        CHECK(norm({v, v}) == Catch::Approx(std::hypot(v, v)).epsilon(1e-15));
+    }
+}
+
+TEST_CASE("a shape at an absurd coordinate is still found by the distance functions", "[geometry]") {
+    // The squared distance to the centre overflows; the circle covers the point all the same.
+    Shape huge = Shape::circle({1e155, 0}, 2e155);
+    CHECK(dist_point_shape({5000, 5000}, huge) == 0.0);
+    CHECK(dist_segment_shape({5000, 5000}, {6000, 5000}, huge) == 0.0);
+    Shape away = Shape::circle({1e155, 0}, 1000);
+    CHECK(std::isfinite(dist_point_shape({5000, 5000}, away)));
+    CHECK(dist_point_shape({5000, 5000}, away) > 9e154);
 }

@@ -17,9 +17,16 @@ inline Vec2 operator-(Vec2 a, Vec2 b) { return {a.x - b.x, a.y - b.y}; }
 inline Vec2 operator*(Vec2 a, double s) { return {a.x * s, a.y * s}; }
 inline double dot(Vec2 a, Vec2 b) { return a.x * b.x + a.y * b.y; }
 inline double cross(Vec2 a, Vec2 b) { return a.x * b.y - a.y * b.x; }
-// sqrt is rounded the same way everywhere; std::hypot may differ between C libraries in the last
-// bit (see len2 in src/router_internal.hpp). Lengths here are far from overflow: micrometres.
-inline double norm(Vec2 a) { return std::sqrt(a.x * a.x + a.y * a.y); }
+// The length of a vector. For any length a board can hold this is sqrt of the sum of squares,
+// which is rounded the same way everywhere; std::hypot may differ between C libraries in the last
+// bit (see len2 in src/router_internal.hpp) and costs far more. Where the sum of squares would
+// overflow or lose its precision (a coordinate beyond about 1e140 or below 1e-140, which a DSN
+// may still hold), and for the zero vector, an infinity or a NaN, std::hypot gives the answer.
+inline double norm(Vec2 a) {
+    const double q = a.x * a.x + a.y * a.y;
+    if (q >= 1e-280 && q <= 1e280) return std::sqrt(q);
+    return std::hypot(a.x, a.y);
+}
 
 struct Box {
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
