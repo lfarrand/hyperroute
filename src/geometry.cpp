@@ -135,6 +135,8 @@ double dist_point_polyline_closed(Vec2 p, const std::vector<Vec2>& poly) {
     return best;
 }
 
+// Exact, not within kZeroGap: grid points that lie on a pad's edge to within rounding decide which
+// cells are its terminals, and counting them in changes routes (two router tests fail with it).
 bool point_in_shape(Vec2 p, const Shape& s) { return dist_point_shape(p, s) <= 0.0; }
 
 double dist_point_shape(Vec2 p, const Shape& s) {
