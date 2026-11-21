@@ -42,10 +42,13 @@ which needs source code and so is an item of its own (one pull request per item)
 lane.
 
 - Nothing is reordered and no dependency changes. Items 32 and 33 can start at once and neither
-  holds up another: they are measurements, each in a session of its own. Item 34 goes second in
-  the grid lane, after item 10.
-- Neither is evidence yet. Every figure behind them is another program's, named in the
-  literature page.
+  holds up another: they are measurements, each in a session of its own. Item 33's counters are
+  source code in the search's file, so it is in the search lane, beside item 9. Item 34 goes
+  second in the grid lane, after item 10.
+- One part is evidence already: count 1 of item 33 was built and counted the same day on all 8
+  demos, in pull request #50 (72.7 to 76.9% of the A* loop's legality tests skippable, none
+  wrongly). The rest is not evidence yet (counts 2 and 3 of item 33, items 32 and 34): every
+  figure behind it is another program's, named in the literature page.
 - The literature section they rest on is pull request #47's and was not on `main` when this
   was written: **#47 merges before this does.**
 - Item 33's counts are in expansions and tests, the same on any machine, so the VM gives them.
@@ -474,9 +477,9 @@ flowchart LR
     i24[24 differential study]
     i29[29 planner measured again]
     i32[32 PC experiments]
-    i33[33 three counts]
   end
   subgraph search [Lane: search]
+    i33[33 three counts]
     i9[9 obstacle-aware heuristic]
     i11[11 global routing]
   end
@@ -528,8 +531,13 @@ flowchart LR
 ```
 
 Item 32 is drawn with the measurements: its two experiments change the build and no source
-file. Item 34 (large pages) changes how the grid's arrays are allocated, so it is in the grid lane
-and goes second there, after item 10 (the dotted arrow).
+file. Item 33 is a measurement too, but its counters are code in `src/router_search.cpp` and a
+field of the report (count 1, in pull request #50, is exactly that), so it is drawn in the search
+lane. It changes no route and its counters are off by default, so it is worked beside item 9 and
+no arrow joins them: whichever lands second merges round the first. Item 34 (large pages) changes
+how the grid's arrays are allocated, adds an option to `src/cli.cpp` and a line to the report
+saying which allocation was obtained, so it is in the grid lane and goes second there, after
+item 10 (the dotted arrow).
 
 Items 13 and 14 both change `src/router_repair.cpp` and are still worked side by side: whichever
 lands second adapts to the first (item 14's section), so no arrow joins them.
@@ -546,11 +554,11 @@ item 27.
 
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
-| measure and study | `tools/`, `docs/`, `bench/` | **24**, **29**, **32**, **33** | tells items 14, 15, 16 and 28 what to build |
-| search | `src/router_search.cpp`, the report | **9**, then **11** | the time targets on the 2-core VM |
+| measure and study | `tools/`, `docs/`, `bench/` | **24**, **29**, **32** | tells items 14, 15, 16 and 28 what to build |
+| search | `src/router_search.cpp`, the report | **33** beside **9** (33 adds counters only, off by default), then **11** | the time targets on the 2-core VM |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **27**, then **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
-| grid | `src/router_grid.cpp`, `src/obstacles.cpp` | **10** (item 23's change stamp is in: `src/search_memo.hpp`), then **34** | high-clearance boards |
+| grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/cli.cpp` and the report | **10** (item 23's change stamp is in: `src/search_memo.hpp`), then **34** | high-clearance boards |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
