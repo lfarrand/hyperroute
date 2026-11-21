@@ -493,6 +493,7 @@ void GridRouter::build_coarse() {
     cf_ = 0;
     if (static_cast<std::size_t>(nx_) * ny_ < kCorridorMinCells) return;
     cf_ = std::max(3, static_cast<int>(std::lround(1000.0 / g_)));
+    div_cf_ = detail::FastDiv(static_cast<uint32_t>(cf_));
     cnx_ = (nx_ + cf_ - 1) / cf_;
     cny_ = (ny_ + cf_ - 1) / cf_;
     cfree_.assign(static_cast<std::size_t>(nl_) * cnx_ * cny_, 0);

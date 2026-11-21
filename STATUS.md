@@ -47,9 +47,9 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   `item-24-differential-study` holds a route-comparison tool (compare_routes.py, under tools) at
   commit `8904128`; branch
   `wip/item-24-study-data` holds unreviewed text results. No pull request. The raw data is gone.
-- **Item 33**: count 1 is counted (#50) and its verdict is "build it, as a step of item 33"
-  (#53). The reordering of the A* loop's tests is not built and not timed. Counts 2 and 3 are
-  not started.
+- **Item 33**: count 1 is counted (#50), approved (#53), and built together with byte-identical A*
+  hot-path speedups in PR #56 (1.26x to 3.34x across all 8 demos on Lee's PC, byte-identical `.ses`
+  and equal expansions; `bench/sweeps/2026-11-21_astar-hot-path-ab/`). Counts 2 and 3 remain open.
 - **Item 10**: not taken. #40 and #52 added notes to it; #42 (merged) is a small part of it
   (`norm()` by `sqrt`).
 - **Item 17**: not taken. Lee's requirement of 2026-11-21 (the current each connection needs

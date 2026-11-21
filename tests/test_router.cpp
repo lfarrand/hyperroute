@@ -9,6 +9,7 @@
 #include <random>
 
 #include "fixtures.hpp"
+#include "obstacles.hpp"
 #include "route_checks.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
@@ -1881,4 +1882,36 @@ TEST_CASE("copper_connected: a through-hole pad is one conductor on every layer"
     // No copper at all.
     r.nets[static_cast<std::size_t>(n)].wires.clear();
     CHECK_FALSE(copper_connected(b, r, n));
+}
+
+TEST_CASE("SpatialIndex: returning false stops query early", "[router][spatial]") {
+    kr::detail::SpatialIndex idx;
+    std::vector<Box> boxes;
+    for (int i = 0; i < 20; ++i) boxes.push_back({0.0 + i * 10.0, 0.0, 50.0 + i * 10.0, 50.0});
+    idx.build(boxes, 100.0);
+    int visited = 0;
+    idx.query({0.0, 0.0, 500.0, 100.0}, [&](int i) -> bool {
+        ++visited;
+        CHECK(idx.box(i).x0 == Catch::Approx(i * 10.0));
+        return visited < 3;
+    });
+    CHECK(visited == 3);
+}
+
+TEST_CASE("router: weighted A* with vias stays DRC-clean and connected under re-parenting", "[router]") {
+    // Weighted A* (astar_weight > 1) can re-relax already-expanded nodes, exercising the
+    // via_cache_valid invalidation path of the since_via guard alongside cost-first pruning.
+    BoardSpec s;
+    for (int k = 0; k < 4; ++k) {
+        s.comps.push_back({"SMD1", "L" + std::to_string(k), 2500.0, 2000.0 + k * 2000.0});
+        s.comps.push_back({"SMD1", "R" + std::to_string(k), 17500.0, 8000.0 - k * 2000.0});
+        s.nets.push_back({"N" + std::to_string(k), {"L" + std::to_string(k) + "-1", "R" + std::to_string(k) + "-1"}});
+    }
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.astar_weight = 1.5;
+    RouteResult r = route_board(b, o);
+    CHECK(r.connections_routed == 4);
+    CHECK(verify_routes(b, r, o).empty());
+    for (int i = 0; i < 4; ++i) CHECK(copper_connected(b, r, i));
 }

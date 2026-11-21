@@ -315,26 +315,18 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net) {
     std::vector<Conn> seed;
     std::vector<uint8_t> seed_pads;
     if (!p.fanout && clean_seed(net, seed, seed_pads, /*need_conflict=*/false)) joined = seed_pads;
-    ++cx.term_gen;
-    ++cx.target_gen;
-    ++cx.own_via_gen;
-    if (cx.term_gen == 0 || cx.target_gen == 0 || cx.own_via_gen == 0) {
-        clear_marks(cx, &NodeRec::term);
-        clear_marks(cx, &NodeRec::target);
-        clear_sites(cx, &SiteRec::own);
-        cx.term_gen = cx.target_gen = cx.own_via_gen = 1;
-    }
+    clear_flag(cx, cx.marked_terms, kFlagTerm);
+    clear_flag(cx, cx.marked_targets, kFlagTarget);
+    clear_own_sites(cx);
+    clear_flag(cx, cx.marked_necks, kFlagNeck);
     for (const auto& t : p.terms)
-        for (int n : t) cx.nodes[n].term = cx.term_gen;
-    if (++cx.neck_gen == 0) {
-        clear_marks(cx, &NodeRec::neck);
-        cx.neck_gen = 1;
-    }
+        for (int n : t) set_flag(cx, cx.marked_terms, n, kFlagTerm);
     if (p.has_neck) mark_neck_zone(cx, net);
     std::vector<int> tree;
     auto add = [&](int n) {
-        if (cx.nodes[n].target == cx.target_gen) return;
-        cx.nodes[n].target = cx.target_gen;
+        if (cx.nodes[n].flags & kFlagTarget) return;
+        cx.nodes[n].flags |= kFlagTarget;
+        cx.marked_targets.push_back(n);
         tree.push_back(n);
     };
     for (std::size_t k = 0; k < p.terms.size(); ++k)
