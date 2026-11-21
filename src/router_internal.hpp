@@ -197,6 +197,7 @@ private:
     // Coarse grid for corridor searches: cf_ x cf_ fine cells per coarse cell (0 = off), and
     // per layer and coarse cell the number of statically free fine cells.
     int cf_ = 0, cnx_ = 0, cny_ = 0;
+    detail::FastDiv div_cf_;
     // Step length per layer and direction, times the preferred-direction penalty: even layers
     // prefer horizontal, odd layers vertical (--layer-direction-cost; 0 = plain lengths).
     std::vector<std::array<float, 8>> dir_step_;
@@ -232,39 +233,46 @@ private:
         return std::tie(b.expansions, a.phase, a.net, b.window, b.path, b.found, b.corridor) <
                std::tie(a.expansions, b.phase, b.net, a.window, a.path, a.found, a.corridor);
     }
-    // A node's search state, one record per node and per thread (plan item 8): the A* loop reads
-    // a neighbour's marks and cost and writes its parent with one cache line, not five arrays.
-    // The marks hold a generation: a node is in the set when its mark equals the context's
-    // counter (seen == search_gen, and so on), so a set is emptied by bumping the counter.
-    struct alignas(32) NodeRec {
+    // Bit flags in NodeRec::flags: per-net/per-connection boolean sets are cleared from small
+    // marked-node vectors rather than 32-bit generation counters, halving NodeRec from 32 B to
+    // 16 B (four node records per 64-byte cache line, half the per-thread memory and TLB footprint).
+    static constexpr uint8_t kFlagTerm     = 1u << 0;  // terminal of the current net
+    static constexpr uint8_t kFlagGoal     = 1u << 1;  // goal of the current connection
+    static constexpr uint8_t kFlagNeck     = 1u << 2;  // in the current net's neck-down zone
+    static constexpr uint8_t kFlagTarget   = 1u << 3;  // in the current net's tree
+    static constexpr uint8_t kFlagExpanded = 1u << 4;  // expanded in current search (valid when seen == search_gen)
+
+    // A node's search state, one 16-byte record per node and per thread.
+    struct alignas(16) NodeRec {
         float g = 0.0f;           // path cost, valid when seen == search_gen
         int32_t parent = -1;
         uint32_t seen = 0;
-        uint32_t term = 0;        // a terminal of the current net (term_gen)
-        uint32_t goal = 0;        // a terminal of the pad currently being connected (goal_gen)
-        uint32_t neck = 0;        // in the current net's neck-down zone (neck_gen)
-        uint32_t target = 0;      // in the current net's tree (target_gen)
         uint8_t dir = kDirNone;   // direction the node was reached in (kDirVia, kDirNone)
+        uint8_t flags = 0;        // kFlag*
+        uint8_t since_via = 255;  // lower bound on parent hops to nearest via (when via_cache_valid)
+        uint8_t pad_ = 0;
     };
-    static_assert(sizeof(NodeRec) == 32, "two node records per cache line");
+    static_assert(sizeof(NodeRec) == 16, "four node records per cache line");
     // Per (x,y) and per thread: the via site memo of the current search, and whether the site is
-    // too close to one of the current net's own vias. One record, read together per expansion.
-    struct SiteRec {
-        uint32_t seen = 0;  // == search_gen: occ is this search's via_check result
-        uint32_t own = 0;   // == own_via_gen: too close to one of the current net's vias
-        uint32_t occ = 0;   // 0xFFFF = illegal
+    // too close to one of the current net's own vias. One 8-byte record, read together per expansion.
+    struct alignas(8) SiteRec {
+        uint32_t seen = 0;   // == search_gen: occ is this search's via_check result
+        uint16_t occ = 0;    // 0xFFFF = illegal
+        uint8_t own = 0;     // 1 = too close to one of the current net's own vias
+        uint8_t pad_ = 0;
     };
+    static_assert(sizeof(SiteRec) == 8, "eight site records per cache line");
     // Per-thread search state. Everything a net's routing writes lives here or in that
     // net's own NetState, so nets can be routed concurrently against frozen shared maps.
     struct Ctx {
         std::vector<NodeRec> nodes;
         uint32_t search_gen = 0;
-        uint32_t target_gen = 0;
-        uint32_t goal_gen = 0;
-        uint32_t term_gen = 0;
-        uint32_t neck_gen = 0;
+        std::vector<int> marked_terms;
+        std::vector<int> marked_goals;
+        std::vector<int> marked_necks;
+        std::vector<int> marked_targets;
         std::vector<SiteRec> sites;     // per (x,y)
-        uint32_t own_via_gen = 0;
+        std::vector<std::size_t> marked_own_sites;
         // Cells the current search may not enter (sized on first use): a clean-wanted search
         // that ran too close to a wider net bars the cells that net's clearance needs, and
         // searches again (see bar_reverse_conflicts).
@@ -550,16 +558,29 @@ private:
     // Exact-radius occupancy, used for conflict accounting regardless of mode.
     int occupancy_exact(int l, int x, int y, const std::vector<Offset>& disk) const;
 
-    bool is_term(const Ctx& cx, int n) const { return cx.nodes[n].term == cx.term_gen; }
-    // Empty one generation mark of every node (when its counter wraps to 0).
+    bool is_term(const Ctx& cx, int n) const { return (cx.nodes[n].flags & kFlagTerm) != 0; }
+    // Empty one generation mark of every node (when search_gen wraps to 0).
     static void clear_marks(Ctx& cx, uint32_t NodeRec::*mark) {
         for (auto& r : cx.nodes) r.*mark = 0;
     }
     static void clear_sites(Ctx& cx, uint32_t SiteRec::*mark) {
         for (auto& r : cx.sites) r.*mark = 0;
     }
-
-    bool track_ok(const Ctx& cx, int net, int n) const;
+    static void clear_flag(Ctx& cx, std::vector<int>& marked, uint8_t bit) {
+        const uint8_t keep = static_cast<uint8_t>(~bit);
+        for (int n : marked) cx.nodes[n].flags &= keep;
+        marked.clear();
+    }
+    static void set_flag(Ctx& cx, std::vector<int>& marked, int n, uint8_t bit) {
+        if (cx.nodes[n].flags & bit) return;
+        cx.nodes[n].flags |= bit;
+        marked.push_back(n);
+    }
+    static void clear_own_sites(Ctx& cx) {
+        for (std::size_t s : cx.marked_own_sites) cx.sites[s].own = 0;
+        cx.marked_own_sites.clear();
+        cx.own_hash = 0;
+    }
 
     // Returns occupancy (>=0) if a via of `net` may be placed at (x,y), else -1.
     int via_check(Ctx& cx, int net, int x, int y);
@@ -581,7 +602,7 @@ private:
     // Cells within opt_.neckdown_um of a neck-down pad, on that pad's layers.
     void mark_neck_zone(Ctx& cx, int net);
 
-    bool in_neck(const Ctx& cx, int n) const { return cx.nodes[n].neck == cx.neck_gen; }
+    bool in_neck(const Ctx& cx, int n) const { return (cx.nodes[n].flags & kFlagNeck) != 0; }
 
     // True if the partial path ending at `n` already has a via closer than `spacing` to (x,y).
     bool recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const;
@@ -590,8 +611,9 @@ private:
     // Mark site (x, y) too close to one of the current net's vias, keeping cx.own_hash.
     void mark_own_site(Ctx& cx, std::size_t site) const {
         SiteRec& r = cx.sites[site];
-        if (r.own == cx.own_via_gen) return;
-        r.own = cx.own_via_gen;
+        if (r.own) return;
+        r.own = 1;
+        cx.marked_own_sites.push_back(site);
         cx.own_hash += detail::set_term(0x6f776e, site);
     }
     // Plan item 23: the identity of a search about to run, and its accounting.

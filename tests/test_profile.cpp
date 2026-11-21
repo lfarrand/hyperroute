@@ -338,11 +338,12 @@ TEST_CASE("profile: --count-cost-first counts tests a cost test would skip, and 
         o.count_cost_first = true;
         RouteResult on = route_board(b, o);
         const LegalityCounts& g = on.work.legality;
-        // Counting changes no route and no other count.
+        // Counting audits all legality checks (without skipping); normal routing skips every
+        // skippable track legality check while keeping the session and expansions identical.
         CHECK(session_of(b, on) == session_of(b, off));
         CHECK(on.expansions == off.expansions);
-        CHECK(on.work.exact_edge_checks == off.work.exact_edge_checks);
-        CHECK(on.work.edge_cache_lookups == off.work.edge_cache_lookups);
+        CHECK(off.work.exact_edge_checks == on.work.exact_edge_checks - g.exact_skippable);
+        CHECK(off.work.edge_cache_lookups == on.work.edge_cache_lookups - g.edge_skippable);
         // Every kind is a subset of what ran, and some neighbours really are skippable.
         CHECK(g.cell_skippable <= g.cell);
         CHECK(g.disk_skippable <= g.disk);

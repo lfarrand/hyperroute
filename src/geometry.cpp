@@ -99,6 +99,10 @@ static bool on_segment(Vec2 a, Vec2 b, Vec2 p) {
 }
 
 bool segments_intersect(Vec2 a, Vec2 b, Vec2 c, Vec2 d) {
+    // Disjoint AABBs (with on_segment's 1e-9 tolerance) cannot intersect.
+    if (std::max(a.x, b.x) < std::min(c.x, d.x) - 1e-9 || std::max(c.x, d.x) < std::min(a.x, b.x) - 1e-9 ||
+        std::max(a.y, b.y) < std::min(c.y, d.y) - 1e-9 || std::max(c.y, d.y) < std::min(a.y, b.y) - 1e-9)
+        return false;
     int o1 = orient(a, b, c), o2 = orient(a, b, d), o3 = orient(c, d, a), o4 = orient(c, d, b);
     if (o1 != o2 && o3 != o4) return true;
     if (o1 == 0 && on_segment(a, b, c)) return true;

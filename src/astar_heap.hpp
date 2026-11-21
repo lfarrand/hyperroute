@@ -109,7 +109,12 @@ private:
 class RadixHeap {
 public:
     void clear() {
-        for (auto& b : buckets_) b.clear();
+        buckets_[0].clear();
+        while (non_empty_ != 0) {
+            const unsigned bit = static_cast<unsigned>(std::countr_zero(non_empty_));
+            buckets_[bit + 1].clear();
+            non_empty_ &= non_empty_ - 1;
+        }
         low_.clear();
         last_ = 0;
         size_ = 0;
@@ -118,34 +123,64 @@ public:
     std::size_t size() const { return size_; }
     void push(uint64_t k) {
         ++size_;
-        if (k < last_) low_.push(k);
-        else buckets_[bucket(k)].push_back(k);
+        if (k < last_) {
+            low_.push(k);
+        } else if (k == last_) {
+            buckets_[0].push_back(k);
+        } else {
+            const unsigned b = 64u - static_cast<unsigned>(std::countl_zero(k ^ last_));
+            buckets_[b].push_back(k);
+            non_empty_ |= uint64_t{1} << (b - 1);
+        }
     }
     // The smallest key, removed. The heap must not be empty.
     uint64_t pop() {
         --size_;
         if (!low_.empty()) return low_.pop();
-        if (buckets_[0].empty()) {
-            std::size_t i = 1;
-            while (buckets_[i].empty()) ++i;
-            std::vector<uint64_t>& from = buckets_[i];
-            uint64_t m = from[0];
-            for (uint64_t k : from) m = k < m ? k : m;
-            last_ = m;
-            for (uint64_t k : from) buckets_[bucket(k)].push_back(k);  // every one lands below i
-            from.clear();
+        if (!buckets_[0].empty()) {
+            const uint64_t k = buckets_[0].back();
+            buckets_[0].pop_back();
+            return k;
         }
-        const uint64_t k = buckets_[0].back();
-        buckets_[0].pop_back();
-        return k;
+        // Jump straight to the lowest non-empty bucket in O(1) via tzcnt instead of scanning
+        // empty buckets linearly (unique (f, node) keys leave bucket 0 empty on nearly every pop).
+        const unsigned bit = static_cast<unsigned>(std::countr_zero(non_empty_));
+        non_empty_ &= non_empty_ - 1;
+        std::vector<uint64_t>& from = buckets_[bit + 1];
+        if (from.size() == 1) {
+            const uint64_t k = from[0];
+            from.clear();
+            last_ = k;
+            return k;
+        }
+        uint64_t m = from[0];
+        for (std::size_t idx = 1; idx < from.size(); ++idx) {
+            const uint64_t k = from[idx];
+            if (k < m) m = k;
+        }
+        last_ = m;
+        bool skipped = false;
+        for (uint64_t k : from) {
+            if (k == m) {
+                if (!skipped) {
+                    skipped = true;
+                    continue;
+                }
+                buckets_[0].push_back(k);
+            } else {
+                const unsigned b = 64u - static_cast<unsigned>(std::countl_zero(k ^ m));
+                buckets_[b].push_back(k);  // every one lands strictly below bit + 1
+                non_empty_ |= uint64_t{1} << (b - 1);
+            }
+        }
+        from.clear();
+        return m;
     }
 
 private:
-    std::size_t bucket(uint64_t k) const {
-        return k == last_ ? 0 : 64 - static_cast<std::size_t>(std::countl_zero(k ^ last_));
-    }
     std::vector<uint64_t> buckets_[65];
     QuadHeap low_;
+    uint64_t non_empty_ = 0;  // bit (b - 1) set iff !buckets_[b].empty(), for b in 1..64
     uint64_t last_ = 0;
     std::size_t size_ = 0;
 };

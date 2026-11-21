@@ -2781,13 +2781,18 @@ under 71%, and in 12.3 billion tests no such neighbour was then accepted. The ta
   protocol of `AGENTS.md`; until then no gain is claimed.
 - Its tests when built: every session and every expansion count identical to `main`'s on all 8
   demos and the synthetic rule boards, and `skippable_relaxed` still 0 with the counter on.
-- Counts 2 and 3 are not started.
-- **Order within the item since 2026-11-21, evening (decision 27):** build count 1's
-  reordering first, in a pull request of its own, since it is exact and small; its sessions
-  and expansion counts are checked on a cloud machine, and its time on the PC with item 35's
-  harness on all 8 demos. A hypothesis until then: the tests it skips may be the cheap ones,
-  and the bound it needs is itself a test on every neighbour, so the gain may be far smaller
-  than three quarters or nothing. Counts 2 and 3 follow.
+- **Count 1 built and measured on Lee's PC (2026-11-21, pull request #56):** cost-first pruning is
+  now active for both track neighbours and via moves (`src/router_search.cpp`), alongside compact
+  16 B `NodeRec` / 8 B `SiteRec`, an exact O(1) `since_via` guard for `recent_via_near`, an O(1)
+  `RadixHeap` non-empty bitmask (`src/astar_heap.hpp`), and per-item `need` AABB rejection + early
+  exit in `exact_ok` / `SpatialIndex::query`. Measured interleaved on Lee's PC (9950X3D2, Clang
+  23.1.6, 3 rounds, all 8 demos, PC in use): clear gain (non-overlapping ranges) on all 8 boards
+  — `StickHub` 3.34x, `complex_hierarchy` 2.27x, `coldfire` 1.97x (134.32 s -> 68.02 s),
+  `pic_programmer` 1.79x, `ecc83-pp` 1.58x, `multichannel` 1.48x, `interf_u` 1.41x, `video` 1.26x
+  (370.24 s -> 294.85 s); sum of medians 532.10 s -> 378.63 s (1.41x), with byte-identical `.ses`
+  and identical expansions on all 8 demos ([PERFORMANCE.md](PERFORMANCE.md);
+  [bench/sweeps/2026-11-21_astar-hot-path-ab/](../bench/sweeps/2026-11-21_astar-hot-path-ab/README.md)).
+  Counts 2 and 3 remain open.
 
 **Tests.** Each counter is equal at 1 and at 4 threads, leaves the session identical when
 switched on (counts 1 and 2), and is zero when off. Count 1's check that nothing skippable is
