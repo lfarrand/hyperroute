@@ -1,6 +1,7 @@
 # HyperRoute: status
 
-**Describes `main` at `170c3ee`, read on 2026-11-21 at 17:00 UTC.** Everything on this page is
+**Describes `main` at `c3f0c0a` with pull request #58 on top of it (the pull request this page
+came in with), read on 2026-11-21 at 22:13 UTC.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -13,11 +14,21 @@ are not done.
 
 ## What is merged
 
-- Pull requests #1 to #53 are merged, except #41, which was closed. No pull request is open.
-- `main`'s own CI on `170c3ee`: all eight required checks green (read from the API, 2026-11-21).
-- The three weekly gates (planner, incremental, full) were run by hand on `main` at `ad5cfd7` on
-  2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882). `170c3ee` differs from
-  `ad5cfd7` only in `docs/PLAN.md`.
+- Pull requests #1 to #58 are merged, except #41, which was closed. Since this page was first
+  written: #54 (this page and its test), #55 (the plan revision: speed on the PC, item 35), #56
+  (the A* hot path), #57 (a flaky test on macOS) and #58 (the grid and serial hot path).
+- **#59's and #60's content came in with #58.** #59 is the `segments_intersect` tests and this
+  page's refresh; #60 runs the coverage job's tests with `ctest --parallel 8` (its test step took
+  3m39 on #60's own run against 15m01 serial on `main`'s run of the same commit, with the same 193
+  tests and the same 97% of lines covered). #60's branch was merged into #59's and #59's into
+  #58's, on Lee's instruction, so that one merge lands all three; #59 and #60 were then closed.
+- **#56 and #58 are speed-ups from another agent, outside the plan's items.** The plan's section
+  1, "2026-11-21, night", says what each changed and in whose files, and items 9, 10, 13, 14, 27
+  and 34 open with a note on what changed under them.
+- `main`'s own CI on `c3f0c0a`: all eight required checks green (read from the API, 2026-11-21).
+- **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
+  by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
+  #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
 - Done plan items: 1, 2, 3, 4, 6, 8, 21, 22, 23, 25, 26. Item 7 is `in progress` (below).
 - The newest benchmark record is 0015, the last made on a cloud machine. No record has been
   made on Lee's PC yet, and none is to be made in the cloud (plan decision 24).
@@ -127,6 +138,19 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   can show (H8, H9; `bench/sweeps/2026-11-20_pc-first-sweep/`).
 - The report is one struct, one JSON writer and one reader; every item that adds a counter
   touches all three (plan section 4, under the lane table).
+- `segments_intersect` changed with #56: it rejects two segments whose bounding boxes are more
+  than 1e-9 apart before it looks at orientations. Before that, two segments on one line could be
+  reported as intersecting while far apart (a pair 38 mm apart is in `tests/test_geometry.cpp`).
+  The new answer is the right one; no demo's session moved.
+- `segments_intersect` can give a different answer when the ends of a segment are named in the
+  other order, at the edge of `orient`'s tolerance (the tolerance is scaled from the first
+  point). Found on 2026-11-21 by a test's walk: 1 pair in 200,000. Not fixed, and older than #56.
+- Lee's PC reports its processor as "AMD Ryzen 9 9950X3D2 16-Core Processor" (read from the
+  machine on 2026-11-21). Pages written before then call it a 9950X3D, among them
+  `bench/sweeps/2026-11-20_pc-first-sweep/` and [docs/PERFORMANCE.md](docs/PERFORMANCE.md), "On Lee's PC"; those
+  dated records are left as they were written.
+- On macOS `os.killpg` raises `PermissionError` for a process group that is dead and not yet
+  reaped; that failed a test twice on 2026-11-21 and is fixed (#57; AGENTS.md, "Traps").
 - A far-off track is no longer fatal but is still slow: the tables it reaches are bounded at
   96 MB each. Sizing them by item count is kept for later in the plan's section 5, not an item.
 - `tests/python/test_briefs.py` allows a dependency inside one step of the order of work, and
@@ -146,6 +170,24 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 - **The first sweep on Lee's PC** (2026-11-20, one run per thread count, the PC in use):
   interf_u 14.2 s to 19.5 s, coldfire 126.7 s to 156.1 s, video 420.2 s at 1 thread and 338.1 s
   at 8. One run per count resolves nothing under about 20%. [docs/PERFORMANCE.md](docs/PERFORMANCE.md), "On Lee's PC".
-- **Tests on `main` at `170c3ee`** (cloud machine, 2026-11-21, no KiCad): the Python tests, 328
-  passed and 21 skipped. The C++ build and `ctest` were last run on #50's branch the same day:
-  191 of 191.
+- **#56 on Lee's PC** (2026-11-21, measured by the session that wrote it: three interleaved
+  rounds, all 8 demos, the PC in use, Clang 23.1.6 and not MSVC, `170c3ee` against `889d84c`):
+  1.26x on video to 3.34x on StickHub, 1.41x on the sum of the medians, every session identical.
+  `bench/sweeps/2026-11-21_astar-hot-path-ab/`. Not a benchmark record: item 35 is still to do.
+- **#56 checked again on a cloud machine** (2026-11-21, GCC, `97149ec` against `f50f141`, one run
+  each): the sessions and the expansion counts are the same on all 8 demos and on the synthetic
+  interf_u-rules and StickHub-rules. Its seconds there are a screen and are not quoted.
+- **#58 on Lee's PC** (2026-11-21, measured by the agent that wrote it: three interleaved
+  rounds, all 8 demos, the PC in use, Clang 23.1.6, `4710c3d` against `9290c53`): 1.16x on video
+  to 1.41x on ecc83-pp, 1.18x on the sum of the medians, every session identical.
+  `bench/sweeps/2026-11-21_grid-via-stamp-ab/`. That is of the pull request before its review
+  fixes. A second A/B on the PC, of the final commit against the build before the review fixes,
+  was still running when #58 merged: its first round and the start of its second showed every
+  session and expansion count identical and times within run-to-run spread. Its results are not
+  in the repository yet; they are to follow in a pull request of their own.
+- **#58 checked on a cloud machine** (2026-11-21, GCC, against `4710c3d`): the sessions and the
+  expansion counts are the same on all 8 demos and the two synthetic rule boards, with
+  `--escape-planner` on coldfire and at one thread; and `RouterOptions::self_check` finds no
+  difference on any of them (917 comparisons on video).
+- **Tests with #58** (cloud machine with KiCad 10.0.8, 2026-11-21, GCC, warnings as errors):
+  `ctest` 198 of 198; the Python tests, 335 passed and 20 skipped.

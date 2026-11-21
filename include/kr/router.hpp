@@ -106,6 +106,11 @@ struct RouterOptions {
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.
     bool count_cost_first = false;
+    // Tests only (no command-line option): check the tables the router keeps beside the
+    // occupancy maps against the maps themselves, and the conflict counts it keeps per net
+    // against a fresh count, at every place the endgame, the second chance and clean-up rely on
+    // them (WorkProfile::self_check). Changes no route; costs a full recount each time.
+    bool self_check = false;
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
@@ -270,6 +275,28 @@ struct LegalityCounts {
 
 // Work outside the A* inner loop, over the whole run. Counts are deterministic (except
 // edge_cache_misses); seconds are wall time on the routing thread.
+// RouterOptions::self_check: what was compared and how often it differed. Every field but
+// `runs` is 0 in a correct router.
+struct SelfCheck {
+    long long runs = 0;             // comparisons made (of any kind)
+    long long conflict_counts = 0;  // nets whose kept conflict count was not the fresh count
+    long long introduced = 0;       // "did this net introduce a conflict" answered differently
+                                    // by the scoped test and by a count of every net
+    long long occupancy = 0;        // cells of count_ / count_m_ that a from-scratch stamp of
+                                    // every net (by distance, without the tables) disagrees with
+    long long site_maps = 0;        // entries of the 2D via maps and their block counts that
+                                    // the occupancy maps do not give
+    long long net_boxes = 0;        // routed nets with a node outside their kept box
+    long long failures() const { return conflict_counts + introduced + occupancy + site_maps + net_boxes; }
+};
+
+// Tests only. Sets `board` up as route_board does, routes nothing, and stamps one path twice on
+// the board's first routable net: once as the search gives a path (each step to a neighbour) and
+// once with its straight runs given by their ends only, which no path of the search has. Both
+// must leave the same occupancy maps, and the maps must be empty again once unstamped.
+// `runs` is 0 when the board has no routable net or its grid is under 24 cells a side.
+SelfCheck self_check_long_steps(const Board& board, const RouterOptions& opt);
+
 struct WorkProfile {
     long long stamps = 0;             // net stamp / unstamp operations on the shared maps
     double stamp_seconds = 0;
@@ -286,6 +313,7 @@ struct WorkProfile {
     // (the neighbour was already reached at no greater cost than this move can give it, even
     // with no congestion on it). All zero when the option is off. Deterministic.
     LegalityCounts legality;
+    SelfCheck self_check;  // RouterOptions::self_check; not in the JSON report
     // The table of search identities (SearchRepeats): its size in entries, and how many
     // inserts and drops (oldest entry of a full set) each of its two keys made.
     long long search_table_capacity = 0;

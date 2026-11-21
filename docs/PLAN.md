@@ -35,6 +35,34 @@ measured: measure before building on it.
 
 ## 1. Reassessment
 
+### 2026-11-21, night: two pull requests outside the items (#56 and #58)
+
+Another agent (Google Antigravity, working on Lee's PC) landed two pull requests of speed-ups that
+keep every session byte for byte. #56 claimed item 33's count 1 and carried four other changes;
+#58 claimed no item. Each was reviewed against its base on all 8 demos and the two synthetic rule
+boards (identical sessions and expansions), and #58 has a self-check and tests added in review.
+This section is where the plan accounts for them, since no item does.
+
+| pull request | what it changed | whose files (lanes of section 4) | what the items inherit |
+|---|---|---|---|
+| #56 | the cost test before the legality tests (item 33, count 1); a 1-byte bound on the hops since a via; a 16-byte node record; the radix heap's lookup; box rejects in the exact checks and in `segments_intersect` | search; and `src/geometry.cpp`, `src/obstacles.hpp`, which the grid lane uses | item 33's count 1 is built; items 9, 11 and 30 work in a loop that has changed |
+| #58 | one 4-byte static word per cell; 2D occupancy maps for the via check; stamp tables; conflict counts and a box kept per net; a loop of its own for default-class nets; `segment_closer_than` | grid; cores and negotiation (`stamp_net`); after negotiation (endgame, clean-up, repair); search | notes at the head of items 9, 10, 13, 14, 27 and 34 |
+
+- **Measured on Lee's PC by the agent that wrote them** (three interleaved rounds, all 8 demos,
+  the PC in use, Clang 23.1.6 and not the MSVC build the project ships): #56 1.26x to 3.34x, 1.41x
+  on the sum of the medians; #58 1.16x to 1.41x, 1.18x on the sum. `bench/sweeps/2026-11-21_astar-hot-path-ab/`
+  and `bench/sweeps/2026-11-21_grid-via-stamp-ab/`. Neither is a benchmark record: item 35 is
+  still first, and still not started.
+- **What it does to the order of work:** nothing is reordered, added or dropped. Every open item
+  that works in a file these touched merges round them; the six notes say what changed under each.
+- **What it costs:** the lanes no longer say who changed what. Two pull requests crossed four
+  lanes without a claim, which `AGENTS.md`, "Working side by side", asks sessions not to do. It
+  was done on Lee's word and reviewed after; a third should take an item or say in the plan
+  which lanes it will cross before it starts.
+- **Found on the way, not fixed:** `segments_intersect` can answer differently when a segment's
+  ends are named in the other order (STATUS.md, "Findings to keep"). The weekly gates have not
+  run on `main` since #56.
+
 ### 2026-11-21, evening: speed on the PC first (a forced revision)
 
 The handover was run again. Lee asked for the plan to be revised whatever was found, and gave
@@ -411,7 +439,7 @@ kept for the record.
 | # | decision | working assumption | why | what reverses it |
 |---|---|---|---|---|
 | 1 | Which of Lee's boards form the second corpus, and may they be committed? | Yes to committing, since the repository is private. Item 5 waits for the boards themselves. | The repository is private. | Lee says no: the corpus lives outside the repository and only result tables are committed. |
-| 2 | Where thread scaling is measured. | On Lee's PC, in a session linked to it. **Since 2026-11-20 a session can run commands on Windows itself there** (the desktop app's command tool; the device shell is still a 2-core Linux machine). Read that day: AMD Ryzen 9 9950X3D, 16 cores and 32 threads, 126 GB, Windows 11 Pro; KiCad 10.0.8 with its demos; Visual Studio 18 2026; the clone at `D:\github\hyperroute`. The first sweep was run there the same evening (item 22; finding H8). Later sweeps are item 27's third step. | CI and the VM have too few cores. | Lee names another machine, or the tool is not there in the implementing session: then the commands in [PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC", are for Lee. |
+| 2 | Where thread scaling is measured. | On Lee's PC, in a session linked to it. **Since 2026-11-20 a session can run commands on Windows itself there** (the desktop app's command tool; the device shell is still a 2-core Linux machine). Read that day: AMD Ryzen 9 9950X3D (the machine reports itself as 9950X3D2: read again 2026-11-21), 16 cores and 32 threads, 126 GB, Windows 11 Pro; KiCad 10.0.8 with its demos; Visual Studio 18 2026; the clone at `D:\github\hyperroute`. The first sweep was run there the same evening (item 22; finding H8). Later sweeps are item 27's third step. | CI and the VM have too few cores. | Lee names another machine, or the tool is not there in the implementing session: then the commands in [PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC", are for Lee. |
 | 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. Today: 627 s and 221 s (record 0012); item 22 measured the same routing again at 665 s and 251 s, so read either figure as within about 10%. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 22 measures it there. |
 | 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
 | 5 | **Settled.** Incremental routing before raw speed. | Done as item 6. | | |
@@ -1239,6 +1267,8 @@ item 23).
 
 **Status:** open
 
+**Read first (2026-11-21, pull requests #56 and #58).** The A* loop in `src/router_search.cpp` now has two copies of its track step: the general one, and one for default-class nets (`single && !p.has_neck && !count_dom`). A change to the step, the cost or the heuristic is made in both, and the golden hashes and `--count-cost-first` (which takes the general one) are what show a slip. The heuristic is computed in whole cells since #56.
+
 **Why.** The heuristic is the octile distance to the target's bounding box. It knows nothing about
 walls, so a search that must go round a dense part floods its window.
 
@@ -1292,6 +1322,8 @@ Dijkstra passes per sampled search. **Done when** does not depend on it.
 ### 10. Constant-time clearance for wide and high-clearance classes
 
 **Status:** open
+
+**Read first (2026-11-21, pull request #58).** Part of this item's ground is built: the four static maps are one 4-byte word per cell (`static_cell_`: owner in 28 bits, wire keepout, near, near-wide), and the exact checks use `segment_closer_than` (squared distances, falling back inside a 1e-12 band). #58 measured that on the 8 demos, not on the rule boards this item is about. Not built: anything that makes a wide or high-clearance class's disk test cheaper, which is still this item.
 
 **Why.** Finding 4. A net in a wide or high-clearance class tests a disk of cells per move, so the
 cost grows with the square of the clearance. **Hypothesis:** this, as much as the sealed-in pins, is
@@ -1551,6 +1583,8 @@ green.
 
 **Status:** open
 
+**Read first (2026-11-21, pull request #58).** The endgame, the second chance and clean-up no longer count every net's conflicts at each attempt: they keep `net_conflicts_` and each net's box (`net_box_`), and test only the nets whose boxes overlap. Batching these phases must keep both right for every net a batch touches. `RouterOptions::self_check` recounts everything and says what differed: run the item's tests with it on.
+
 **Why.** These phases run on one thread and are a large share of coldfire's time.
 
 **Changed 2026-11-20.** Decision 16 is reversed: this item is no longer the eleventh. It depends
@@ -1616,6 +1650,8 @@ record 0012 has the same routing at 627 s and 221 s. Routed today: coldfire 516/
 ### 14. Region rip-up and re-negotiation
 
 **Status:** open
+
+**Read first (2026-11-21, pull request #58).** `touches()` rejects by `net_box_`, which only `stamp_net(net, +1)` rewrites, and repair leaves `net_conflicts_` alone on the ground that it keeps a change only when no net is in conflict. A region rip-up that keeps a state with conflicts in it breaks that ground: recount there, and run the item's tests with `RouterOptions::self_check` on.
 
 **Why.** The six connections left on interf_u each need several nets around the PGA moved at once
 (26 to 55 conflicting vertices on their best paths). Freerouting and fastroute both route 200/200
@@ -2386,6 +2422,8 @@ work in section 4.
 
 **Status:** open
 
+**Read first (2026-11-21, pull request #58).** `stamp_net` in `src/router_negotiate.cpp` is rewritten: it stamps from per-class offset tables (`build_stamp_tables`), marks cells in one shared `stamp_mark_` array cleared from a list, keeps the 2D via maps and their block counts in step inside `add_count` and `add_count_m`, and writes the net's box. All of it assumes one stamping thread, as before. The pool merges with this; a stamp from more than one thread would need its own marks.
+
 **Why.** Lee, 2026-11-20: on a machine with more cores the router must use them, and a core that
 finishes early must take work from the others. Findings H2 and H3: threads are made and joined
 once per batch, a batch averages 1.43 nets on video, each pass waits for a batch's slowest net,
@@ -2806,6 +2844,8 @@ what was counted in its place is said.
 
 **Status:** open
 
+**Read first (2026-11-21, pull request #58).** The grid's arrays changed: `static_cell_` (4 bytes a node) replaces four maps, `stamp_mark_` (1 byte a node) replaces two 4-byte stamp generations, and `site_occ_`, `site_m_nz_` and the block counts are new (per site). The node record is 16 bytes since #56. The allocator this item adds covers the arrays as they are now.
+
 **Why.** Huge pages gave this router 1.14x on coldfire on the Linux VM with no code change
 (pull request #44: a glibc setting, two interleaved runs each; video 1.14x on one run each),
 and the gain grew with the memory the board holds. Windows has no automatic large pages: the
@@ -2959,6 +2999,14 @@ progress`, and what waits for Lee is said in [STATUS.md](../STATUS.md).
   bring it forward: a real board with a far-off item, or item 5's corpus.
 
 ## 6. What the plan rests on, and what was not checked
+
+**Written on 2026-11-21, night, with pull request #58 (the account of #56 and #58 in section 1
+and the six notes):** by reading both diffs and by runs on a cloud machine (GCC, KiCad 10.0.8):
+each pull request against its base on all 8 demos and the synthetic interf_u-rules and
+StickHub-rules, sessions and expansions compared; #58 also with `--escape-planner` on coldfire,
+at one thread, and with `RouterOptions::self_check` on (zero differences on every board). The
+speed figures are the other agent's, from Lee's PC, and were not repeated by the session that
+wrote this, except where STATUS.md says so. Not checked: the weekly gates; any board of Lee's.
 
 **Written on 2026-11-21, evening, for the forced revision (cloud workspace, no KiCad; `main` =
 `170c3ee`; Lee's priority: speed on the PC):** by reading, and by two scripts. Nothing was

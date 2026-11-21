@@ -6,9 +6,7 @@
 
 namespace kr::grid_router {
 
-RouteResult GridRouter::run() {
-    auto t0 = std::chrono::steady_clock::now();
-    RouteResult res;
+bool GridRouter::prepare(RouteResult& res) {
     res.nets.resize(b_.nets.size());
     phase("setup");
     plan_nets();
@@ -17,11 +15,7 @@ RouteResult GridRouter::run() {
     res.nets_skipped = skipped_;
     if (skipped_ > 0) note(res, std::to_string(skipped_) + " nets skipped as requested (left to copper pours)");
     choose_grid(res);
-    if (nl_ == 0 || nx_ == 0) {
-        finish_profile(res);
-        res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        return res;
-    }
+    if (nl_ == 0 || nx_ == 0) return false;
     if (opt_.escape_planner) phase("escape planning");
     plan_escapes(res);
     phase("static build");
@@ -30,9 +24,75 @@ RouteResult GridRouter::run() {
     build_dir_steps();
     allocate_edge_cache();
     build_via_classes();
+    build_stamp_tables();
     allocate();
     build_terminals(res);
     compute_reach();
+    return true;
+}
+
+SelfCheck GridRouter::probe_long_steps() {
+    RouteResult res;
+    SelfCheck out;
+    if (!prepare(res)) return out;
+    int net = -1;
+    for (std::size_t n = 0; n < plans_.size() && net < 0; ++n)
+        if (plans_[n].routable) net = static_cast<int>(n);
+    if (net < 0 || nx_ < 24 || ny_ < 24) return out;
+    // One path twice: as the search would give it (a neighbour at each step), and with its
+    // straight runs given by their ends only (steps of five, four and three cells, along a row,
+    // a column and both diagonals). The cells in reach of a run are those in reach of its unit
+    // steps, so the two must leave the same occupancy maps.
+    const int x0 = nx_ / 2 - 8, y0 = ny_ / 2 - 6;
+    const int corner[5][2] = {{x0, y0}, {x0 + 5, y0}, {x0 + 9, y0 + 4}, {x0 + 9, y0 + 7}, {x0 + 6, y0 + 10}};
+    Conn unit, sparse;
+    for (int k = 0; k < 5; ++k) {
+        sparse.nodes.push_back(static_cast<int>(idx(0, corner[k][0], corner[k][1])));
+        if (k == 0) {
+            unit.nodes.push_back(sparse.nodes.back());
+            continue;
+        }
+        int x = corner[k - 1][0], y = corner[k - 1][1];
+        while (x != corner[k][0] || y != corner[k][1]) {
+            x += (corner[k][0] > x) - (corner[k][0] < x);
+            y += (corner[k][1] > y) - (corner[k][1] < y);
+            unit.nodes.push_back(static_cast<int>(idx(0, x, y)));
+        }
+    }
+    unit.narrow.assign(unit.nodes.size(), 0);
+    sparse.narrow.assign(sparse.nodes.size(), 0);
+    NetState& st = states_[static_cast<std::size_t>(net)];
+    auto stamped = [&](const Conn& c, std::vector<uint16_t>& exact, std::vector<uint16_t>& margin) {
+        st.conns.assign(1, c);
+        stamp_net(net, +1);
+        exact = count_;
+        margin = count_m_;
+        check_maps();  // the 2D via maps, the block counts and the net's box, with it stamped
+        stamp_net(net, -1);
+        st.conns.clear();
+        for (std::size_t i = 0; i < count_.size(); ++i) self_.occupancy += (count_[i] != 0) + (count_m_[i] != 0);
+    };
+    std::vector<uint16_t> ue, um, se, sm;
+    stamped(unit, ue, um);
+    stamped(sparse, se, sm);
+    ++self_.runs;
+    long long cells = 0;
+    for (std::size_t i = 0; i < ue.size(); ++i) {
+        self_.occupancy += (ue[i] != se[i]) + (um[i] != sm[i]);
+        cells += ue[i] != 0;
+    }
+    if (cells == 0) ++self_.occupancy;  // the path stamped nothing: the probe proved nothing
+    return self_;
+}
+
+RouteResult GridRouter::run() {
+    auto t0 = std::chrono::steady_clock::now();
+    RouteResult res;
+    if (!prepare(res)) {
+        finish_profile(res);
+        res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        return res;
+    }
     negotiate(res);
     phase("export");
     export_result(res);
@@ -139,6 +199,7 @@ void GridRouter::finish_profile(RouteResult& res) {
     res.work.stamp_seconds = stamp_seconds_;
     res.work.conflict_checks = conflict_calls_;
     res.work.conflict_seconds = conflict_seconds_;
+    res.work.self_check = self_;
     std::vector<SearchRec> top;
     for (const auto& c : ctx_) {
         res.work.exact_edge_checks += c.exact_checks;
@@ -504,6 +565,8 @@ void GridRouter::explain_reverse(int net, const std::vector<int>& path, const st
     }
     stamp_net(net, -1);
     states_[net].conns.swap(kept);
+    // stamp_net(+1) left the trial path's box; the scoped conflict tests reject by this box.
+    net_box_[static_cast<std::size_t>(net)] = box_of(net);
     for (const auto& [o, k] : hit) {
         e.reverse_cells += k;
         auto it = std::find_if(e.blockers.begin(), e.blockers.end(), [&](const auto& b) { return b.net == b_.nets[o].name; });
@@ -552,6 +615,13 @@ namespace kr {
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
     grid_router::GridRouter r(board, detail::with_margin(opt), opt);
     return r.run();
+}
+
+SelfCheck self_check_long_steps(const Board& board, const RouterOptions& opt) {
+    RouterOptions checked = opt;
+    checked.self_check = true;
+    grid_router::GridRouter r(board, detail::with_margin(checked), checked);
+    return r.probe_long_steps();
 }
 
 }  // namespace kr

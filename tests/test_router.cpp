@@ -7,12 +7,14 @@
 #include <atomic>
 #include <functional>
 #include <random>
+#include <sstream>
 
 #include "fixtures.hpp"
 #include "obstacles.hpp"
 #include "route_checks.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
+#include "kr/ses_writer.hpp"
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -1914,4 +1916,116 @@ TEST_CASE("router: weighted A* with vias stays DRC-clean and connected under re-
     CHECK(r.connections_routed == 4);
     CHECK(verify_routes(b, r, o).empty());
     for (int i = 0; i < 4; ++i) CHECK(copper_connected(b, r, i));
+}
+
+TEST_CASE("SpatialIndex: CSR buckets deduplicate multi-bucket items and skip empty boxes", "[router][spatial]") {
+    kr::detail::SpatialIndex idx;
+    std::vector<Box> boxes{
+        Box{},                           // empty box skipped
+        {0.0, 0.0, 250.0, 250.0},        // spans multiple buckets
+        {200.0, 200.0, 300.0, 300.0},    // overlaps bucket edge
+        {500.0, 500.0, 520.0, 520.0},    // far bucket
+    };
+    idx.build(boxes, 100.0);
+    std::vector<int> hits;
+    idx.query({50.0, 50.0, 220.0, 220.0}, [&](int i) { hits.push_back(i); });
+    std::sort(hits.begin(), hits.end());
+    CHECK(hits == std::vector<int>{1, 2});
+}
+
+TEST_CASE("router: the self-check finds the kept conflict counts, via maps, boxes and stamps right", "[router][selfcheck]") {
+    // Dense random boards with little negotiation, half of them with a wider, higher-clearance
+    // class and half on two layers: the endgame settles conflicts, the second chance and repair
+    // rip nets up and put them back, and clean-up moves them. With RouterOptions::self_check the
+    // router counts every net's conflicts afresh wherever it relies on the counts it keeps,
+    // answers "did this net introduce a conflict" over every net as well as over the nets near
+    // it, and rebuilds the occupancy maps by distance, without the stamp tables. Nothing may
+    // differ, and the routing may not depend on the option.
+    long long runs = 0;
+    int repaired = 0, settled = 0;
+    for (int seed = 0; seed < 20; ++seed) {
+        std::mt19937 rng(static_cast<unsigned>(seed + 100));
+        BoardSpec s;
+        s.w = 14000;
+        s.h = 10000;
+        s.layers = 1 + seed % 2;
+        const int nnets = 6 + static_cast<int>(rng() % 5);
+        int k = 0;
+        for (int n = 0; n < nnets; ++n) {
+            const int np = 2 + static_cast<int>(rng() % 3);
+            krtest::NetDef nd{"N" + std::to_string(n), {}};
+            for (int p = 0; p < np; ++p) {
+                const std::string ref = "P" + std::to_string(k++);
+                const double x = 1500 + static_cast<double>(rng() % 22) * 500, y = 1500 + static_cast<double>(rng() % 14) * 500;
+                s.comps.push_back({"SMD1", ref, x, y});
+                nd.pins.push_back(ref + "-1");
+            }
+            s.nets.push_back(nd);
+        }
+        if (seed % 3 != 0) s.classes = "    (class wide N0 N2 (rule (width 400) (clearance 300)))\n";
+        const Board b = read_dsn(make_dsn(s));
+        for (int iters : {1, 3}) {
+            RouterOptions o = opts();
+            o.max_iterations = iters;
+            const RouteResult plain = route_board(b, o);
+            o.self_check = true;
+            const RouteResult checked = route_board(b, o);
+            INFO("seed " << seed << " iters " << iters);
+            const SelfCheck& c = checked.work.self_check;
+            CHECK(c.conflict_counts == 0);
+            CHECK(c.introduced == 0);
+            CHECK(c.occupancy == 0);
+            CHECK(c.site_maps == 0);
+            CHECK(c.net_boxes == 0);
+            CHECK(c.failures() == 0);
+            CHECK(c.runs >= 4);  // the maps, at least, at the end of each phase after negotiation
+            runs += c.runs;
+            // Off, it counts nothing; on, it changes no route.
+            CHECK(plain.work.self_check.runs == 0);
+            std::ostringstream a, d;
+            write_ses(a, b, plain, "s", "s.dsn");
+            write_ses(d, b, checked, "s", "s.dsn");
+            CHECK(a.str() == d.str());
+            CHECK(plain.expansions == checked.expansions);
+            repaired += has_note(checked, "ripping up and rerouting the nets in their way") ? 1 : 0;
+            settled += has_note(checked, "rerouted without sharing") ? 1 : 0;
+        }
+    }
+    // The boards reach what the check is for: nets ripped up and compared many times over, and
+    // both the endgame's reroutes and repair's.
+    CHECK(runs > 400);
+    CHECK(repaired > 0);
+    CHECK(settled > 0);
+}
+
+TEST_CASE("router: a path step longer than one cell is stamped as its unit steps are", "[router][selfcheck]") {
+    // The stamp tables hold the nine steps the search makes. A longer step falls back to the
+    // distance rule the tables are built from; no path of the search has one, so the library's
+    // probe stamps one by hand: runs of five, four and three cells along a row, a column and both
+    // diagonals, against the same path in unit steps. Default class, a wider class with a padded
+    // margin, one layer and two.
+    for (int variant = 0; variant < 4; ++variant) {
+        BoardSpec s;
+        s.w = 16000;
+        s.h = 12000;
+        s.layers = 1 + variant % 2;
+        s.comps.push_back({"SMD1", "A", 2000.0, 2000.0});
+        s.comps.push_back({"SMD1", "B", 14000.0, 10000.0});
+        s.nets.push_back({"N0", {"A-1", "B-1"}});
+        if (variant >= 2) s.classes = "    (class wide N0 (rule (width 400) (clearance 300)))\n";
+        const Board b = read_dsn(make_dsn(s));
+        INFO("variant " << variant);
+        const SelfCheck c = self_check_long_steps(b, opts());
+        CHECK(c.runs == 3);  // the maps with each form stamped, and the comparison of the two
+        CHECK(c.occupancy == 0);
+        CHECK(c.site_maps == 0);
+        CHECK(c.net_boxes == 0);
+        CHECK(c.failures() == 0);
+    }
+    // A board with nothing to route gives no grid and so no probe.
+    BoardSpec none;
+    none.w = 16000;
+    none.h = 12000;
+    none.comps.push_back({"SMD1", "A", 2000.0, 2000.0});
+    CHECK(self_check_long_steps(read_dsn(make_dsn(none)), opts()).runs == 0);
 }

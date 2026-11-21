@@ -56,6 +56,7 @@ bool GridRouter::widen_box(int bx[4]) const {
 }
 
 bool GridRouter::touches(int net, const int bx[4]) const {
+    if (states_[net].conns.empty() || !boxes_overlap(net_box_[static_cast<std::size_t>(net)].data(), bx)) return false;
     for (const auto& c : states_[net].conns)
         for (int n : c.nodes) {
             const int x = node_x(n), y = node_y(n);

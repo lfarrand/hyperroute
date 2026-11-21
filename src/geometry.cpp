@@ -175,6 +175,61 @@ double dist_segment_shape(Vec2 a, Vec2 b, const Shape& s) {
     return 1e300;
 }
 
+static double dist_point_segment_sq(Vec2 p, Vec2 a, Vec2 b) {
+    const Vec2 ab = b - a;
+    const double len2 = dot(ab, ab);
+    if (len2 <= 0) {
+        const Vec2 d = p - a;
+        return dot(d, d);
+    }
+    const double t = std::clamp(dot(p - a, ab) / len2, 0.0, 1.0);
+    const Vec2 d = p - (a + ab * t);
+    return dot(d, d);
+}
+
+// Fast squared-distance test for std::max(0.0, sqrt(d2) - r) < limit. Falls back to the exact
+// distance only inside a narrow relative band (1e-12) or outside the safe double-square range.
+static bool sq_closer_than(double d2, double r, double limit, Vec2 a, Vec2 b, const Shape& s) {
+    const double sum = limit + r;
+    if (!(sum > 0.0)) return false;
+    if (sum < 1e100 && (d2 == 0.0 || (d2 >= 1e-280 && d2 <= 1e280))) {
+        const double hi = sum * (1.0 + 1e-12);
+        if (d2 > hi * hi) return false;
+        const double lo = sum * (1.0 - 1e-12);
+        if (d2 < lo * lo) return true;
+        return std::max(0.0, std::sqrt(d2) - r) < limit;
+    }
+    return dist_segment_shape(a, b, s) < limit;
+}
+
+bool segment_closer_than(Vec2 a, Vec2 b, const Shape& s, double limit) {
+    if (!(limit > 0.0)) return false;
+    switch (s.kind) {
+        case Shape::Kind::Circle:
+            return sq_closer_than(dist_point_segment_sq(s.a, a, b), s.r, limit, a, b, s);
+        case Shape::Kind::Capsule: {
+            if (segments_intersect(a, b, s.a, s.b)) return true;
+            const double d2 = std::min({dist_point_segment_sq(a, s.a, s.b), dist_point_segment_sq(b, s.a, s.b),
+                                        dist_point_segment_sq(s.a, a, b), dist_point_segment_sq(s.b, a, b)});
+            return sq_closer_than(d2, s.r, limit, a, b, s);
+        }
+        case Shape::Kind::Polygon: {
+            const std::size_t n = s.pts.size();
+            if (n == 0) return false;
+            if (n >= 3 && (point_in_polygon(a, s.pts) || point_in_polygon(b, s.pts))) return true;
+            for (std::size_t i = 0; i < n; ++i) {
+                const Vec2 p0 = s.pts[i], p1 = s.pts[(i + 1) % n];
+                if (segments_intersect(a, b, p0, p1)) return true;
+                const double d2 = std::min({dist_point_segment_sq(a, p0, p1), dist_point_segment_sq(b, p0, p1),
+                                            dist_point_segment_sq(p0, a, b), dist_point_segment_sq(p1, a, b)});
+                if (sq_closer_than(d2, 0.0, limit, a, b, s)) return true;
+            }
+            return false;
+        }
+    }
+    return false;
+}
+
 double dist_shape_shape(const Shape& s, const Shape& t) {
     switch (s.kind) {
         case Shape::Kind::Circle:

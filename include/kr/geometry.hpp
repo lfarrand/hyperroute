@@ -91,6 +91,8 @@ double dist_point_polyline_closed(Vec2 p, const std::vector<Vec2>& poly);
 // Distance from a point / segment to the copper of a shape (0 if touching or inside).
 double dist_point_shape(Vec2 p, const Shape& s);
 double dist_segment_shape(Vec2 a, Vec2 b, const Shape& s);
+// Exact equivalent of dist_segment_shape(a, b, s) < limit, avoiding sqrt and stopping early.
+bool segment_closer_than(Vec2 a, Vec2 b, const Shape& s, double limit);
 double dist_shape_shape(const Shape& s, const Shape& t);
 bool point_in_shape(Vec2 p, const Shape& s);
 
