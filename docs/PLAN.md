@@ -559,7 +559,7 @@ item 27.
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **24**, **29**, **32** | tells items 14, 15, 16 and 28 what to build |
-| search | `src/router_search.cpp`, the report | **33** beside **9** (33 adds counters only, off by default), then **11** | the time targets on the 2-core VM |
+| search | `src/router_search.cpp`, the report | **33** beside **9** (33 adds counters, off by default, and count 1's reordering of the loop's tests, which changes no session), then **11** | the time targets on the 2-core VM |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **27**, then **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
 | grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/router_internal.hpp` (where the grid's arrays are declared), `src/cli.cpp` and the report | **10** (item 23's change stamp is in: `src/search_memo.hpp`), then **34** | high-clearance boards |
@@ -2604,13 +2604,21 @@ anything is built, and a count is the same on any machine.
 - For each count, one line in [PERFORMANCE.md](PERFORMANCE.md) with the table, and a verdict
   here: build it (as a step of which item) or not, with the figure that decided.
 
-**Count 1 is counted (2026-11-21, pull request #50); its verdict is not given yet.** On all
-8 demos and the two synthetic rule boards, 72.7 to 76.9% of the legality tests the loop ran
-were on a neighbour a cost test first would have rejected, no kind on any board under 71%, and
-no such neighbour was then accepted. The table is in [PERFORMANCE.md](PERFORMANCE.md),
-"Legality tests a cost test placed first would skip". The count says how many tests would go,
-not what they cost: the time is to be measured on the PC, on all 8 demos, once the test is
-moved, and the verdict waits for that. Counts 2 and 3 are not started.
+**Count 1 is counted (2026-11-21, pull request #50). Verdict: build it, as a step of this
+item.** On all 8 demos and the two synthetic rule boards, 72.7 to 76.9% of the legality tests
+the loop ran were on a neighbour a cost test first would have rejected, no kind on any board
+under 71%, and in 12.3 billion tests no such neighbour was then accepted. The table is in
+[PERFORMANCE.md](PERFORMANCE.md), "Legality tests a cost test placed first would skip".
+- What decided: about three quarters of the tests, on every board and of every kind, and a
+  rule that held without exception. The change is a few lines of `src/router_search.cpp` (the
+  search lane's file, so it is this item's and not item 10's, whose cost it bears on) and
+  keeps every session byte for byte.
+- What the verdict does not say: what it is worth in time. The count is of tests, not of their
+  cost. Once the test is moved, the time is measured on the PC, on all 8 demos, by the
+  protocol of `AGENTS.md`; until then no gain is claimed.
+- Its tests when built: every session and every expansion count identical to `main`'s on all 8
+  demos and the synthetic rule boards, and `skippable_relaxed` still 0 with the counter on.
+- Counts 2 and 3 are not started.
 
 **Tests.** Each counter is equal at 1 and at 4 threads, leaves the session identical when
 switched on (counts 1 and 2), and is zero when off. Count 1's check that nothing skippable is
