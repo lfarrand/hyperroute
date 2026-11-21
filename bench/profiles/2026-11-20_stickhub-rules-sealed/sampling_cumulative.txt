@@ -1,0 +1,18 @@
+# google-pprof --text --cum, selected rows
+Total: 27447 samples
+     201   0.7%   0.8%    27141  98.9% kr::grid_router::GridRouter::search_window
+      19   0.1%   0.8%    23699  86.3% kr::grid_router::GridRouter::exact_ok
+     526   1.9%   2.8%    23117  84.2% query (inline)
+     894   3.3%   6.9%    22090  80.5% kr::dist_segment_shape
+    1425   5.2%  12.1%    19989  72.8% kr::dist_segment_segment
+    9759  35.6%  47.7%     9759  35.6% kernel
+     330   1.2%  48.9%     3208  11.7% kr::segments_intersect
+    2938  10.7%  59.6%     2938  10.7% __hypot
+     606   2.2%  61.8%     2782  10.1% kr::dist_point_segment
+    1317   4.8%  71.4%     1317   4.8% kr::point_in_polygon
+     788   2.9%  79.1%     1258   4.6% kr::grid_router::GridRouter::occupancy
+      15   0.1%  96.6%      208   0.8% kr::grid_router::GridRouter::stamp_net
+       9   0.0%  97.2%      152   0.6% kr::grid_router::GridRouter::edge_blocker
+      32   0.1%  97.6%      119   0.4% kr::grid_router::GridRouter::via_check
+     255   0.9%  89.7%      425   1.5% kr::grid_router::GridRouter::static_ok (inline)
+     223   0.8%  96.6%      284   1.0% kr::grid_router::GridRouter::wire_ok (inline)

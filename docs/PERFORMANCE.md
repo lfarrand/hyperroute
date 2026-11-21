@@ -208,6 +208,26 @@ classes (the 0.8 mm POWER class) are checked exactly near every obstacle; repair
 StickHub-rules' time. Which nets repair spends it on is not yet measured. Faster exact checks (a cache by net class, as
 `edge_blocker` already does for default-class nets) would serve every board with net classes.
 
+**By function, 2026-11-20 (`13a9977`, one sampled run of the ordinary build).**
+StickHub-rules-sealed (synthetic), 276.6 s, 27,447 samples of processor time
+([bench/profiles/2026-11-20_stickhub-rules-sealed](../bench/profiles/2026-11-20_stickhub-rules-sealed/README.md)): `exact_ok` and everything under it is 86% of the samples, and the grid's disk
+loops (`occupancy`, `static_ok`, `wire_ok`) 7%. **46% of all samples are inside the C library's
+`hypot`**, reached through `norm()` in `include/kr/geometry.hpp` from `dist_point_segment`;
+`segments_intersect` is 12% and `point_in_polygon` 9%. An instrumented run gives the counts:
+62.3 M exact checks make 293.9 M segment-to-shape distances and 3,972 M segment-to-segment
+distances. So the exact checks are now timed apart, on this one synthetic board: they are most
+of its cost, and half of that is one library call. `src/router_internal.hpp` avoids
+`std::hypot` in the grid router because C libraries may round it differently; the exact checks
+still use it. Not measured on any other board.
+
+**Compiler vectorisation, 2026-11-20 (read from GCC 13.3's report, `-O3`, `13a9977`).** The
+Release build already runs the vectoriser, for SSE2 only, since no instruction set is named. In
+`src/router_search.cpp` it vectorises 1 loop of ours and reports 80 it could not; in
+`src/router_grid.cpp` 2 and 59. The disk loops are refused for control flow in the loop (a
+bounds check and an early return per cell). With `-march=x86-64-v3` (AVX2) `ctest` passes 167 of
+167, the golden session hashes included: the output did not move on this compiler and machine.
+No speed was measured in this profile; the existing VM build sweep is recorded in `bench/sweeps/2026-11-20_vm-hypot-avx2-weight/README.md`, while plan item 10 still holds the Lee's-PC measurement.
+
 ## The most expensive searches
 
 `--profile-searches 10` on the two big boards, run again for item 22: the same twenty searches

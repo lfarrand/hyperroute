@@ -1,0 +1,26 @@
+Flat profile:
+
+Each sample counts as 0.01 seconds.
+  %   cumulative   self              self     total           
+ time   seconds   seconds    calls   s/call   s/call  name    
+ 19.67     31.17    31.17 15886606936     0.00     0.00  kr::orient(kr::Vec2, kr::Vec2, kr::Vec2)
+ 19.55     62.15    30.98 16105419743     0.00     0.00  kr::dist_point_segment(kr::Vec2, kr::Vec2, kr::Vec2)
+ 12.67     82.23    20.08 531358564     0.00     0.00  kr::point_in_polygon(...)
+  9.98     98.05    15.82 3971596697     0.00     0.00  kr::dist_segment_segment(kr::Vec2, kr::Vec2, kr::Vec2, kr::Vec2)
+  8.67    111.79    13.74 3971712185     0.00     0.00  kr::segments_intersect(kr::Vec2, kr::Vec2, kr::Vec2, kr::Vec2)
+  8.48    125.23    13.44 77954121     0.00     0.00  kr::grid_router::GridRouter::occupancy(...)
+  5.77    134.37     9.14 62348081     0.00     0.00  kr::grid_router::GridRouter::exact_ok(...)
+  4.57    141.61     7.24 293883796     0.00     0.00  kr::dist_segment_shape(kr::Vec2, kr::Vec2, kr::Shape const&)
+  3.84    147.69     6.08     5392     0.00     0.03  kr::grid_router::GridRouter::search_window(...)
+  2.56    151.74     4.05 35111881     0.00     0.00  kr::grid_router::GridRouter::static_ok(...)
+  2.21    155.25     3.51 21365655     0.00     0.00  kr::grid_router::GridRouter::wire_ok(...)
+  0.33    155.78     0.53     2890     0.00     0.00  kr::grid_router::GridRouter::stamp_net(...)
+  0.28    156.22     0.44 15334194     0.00     0.00  kr::grid_router::GridRouter::via_check(...)
+  0.25    156.61     0.39 125044949     0.00     0.00  kr::detail::SpatialIndex::cx(double) const
+  0.23    156.98     0.37 120908264     0.00     0.00  kr::Board::inside_outline(kr::Vec2) const
+  0.20    157.30     0.32 125043485     0.00     0.00  kr::detail::SpatialIndex::cy(double) const
+  0.18    157.59     0.29  5536450     0.00     0.00  kr::grid_router::GridRouter::recent_via_near(...)
+  0.12    157.78     0.19     4869     0.00     0.03  kr::grid_router::GridRouter::route_connection(...)
+  0.10    157.94     0.16  2411141     0.00     0.00  kr::grid_router::GridRouter::occupancy_exact(...)
+  0.09    158.09     0.15  4802995     0.00     0.00  kr::grid_router::GridRouter::track_ok(...)
+  0.07    158.20     0.11  6657168     0.00     0.00  kr::grid_router::GridRouter::edge_blocker(...)
