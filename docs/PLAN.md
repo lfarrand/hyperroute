@@ -1438,8 +1438,9 @@ connection count and the congestion the rest of the board sees. Wider traces mee
   carry different currents, and one figure per net cannot show that each is met.
 
 **Tests.** A pad cut off from its pour gets connected; a spoke is kept clear; the narrowest-width
-report on a known board. A connection given a current gets at least the width that current needs, and the report
-shows it per connection (two branches of one net with different currents, each checked);
+report on a known board. A connection given a current gets at least the width that current needs,
+and the report shows it per connection (two branches of one net with different currents, each
+checked);
 a net chosen for a pour has fewer routed connections than without it and every pad of it
 connected; a board with no currents gives the session it gives today.
 
