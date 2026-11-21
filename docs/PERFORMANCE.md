@@ -220,7 +220,7 @@ Release build already runs the vectoriser, for SSE2 only, since no instruction s
 `src/router_grid.cpp` 2 and 59. The disk loops are refused for control flow in the loop (a
 bounds check and an early return per cell). With `-march=x86-64-v3` (AVX2) `ctest` passes 167 of
 167, the golden session hashes included: the output did not move on this compiler and machine.
-No speed was measured: plan item 10 holds the measurement to make.
+No speed was measured in this profile; the existing VM build sweep is recorded in `bench/sweeps/2026-11-20_vm-hypot-avx2-weight/README.md`, while plan item 10 still holds the Lee's-PC measurement.
 
 ## The most expensive searches
 
