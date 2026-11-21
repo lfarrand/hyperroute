@@ -353,6 +353,9 @@ TEST_CASE("profile: --count-cost-first counts tests a cost test would skip, and 
         CHECK(g.exact > 0);  // pad terminals are always checked exactly
         // Each cached edge lookup of the loop is one counted edge test.
         CHECK(g.edge == on.work.edge_cache_lookups);
+        // Each kind's skippable count moves: one that was never incremented stays at zero.
+        CHECK(g.exact_skippable > 0);
+        CHECK(g.edge_skippable > 0);
         if (wide) {
             CHECK(g.disk > 0);
             CHECK(g.disk_skippable > 0);
@@ -360,6 +363,37 @@ TEST_CASE("profile: --count-cost-first counts tests a cost test would skip, and 
             CHECK(g.disk == 0);  // default-class nets never take the disk loops
         }
         // The rule is exact: no neighbour the cost test would reject was then accepted.
+        CHECK(g.skippable_relaxed == 0);
+    }
+}
+
+// Pinned counts for two small boards. They are recorded from a run, not derived by hand: what
+// they catch is a counting site that moves, is dropped or counts twice, which the inequalities
+// above would let through. A change that alters routes or the search's order moves them, and
+// then they are recorded again; a change that should not alter either must leave them alone.
+TEST_CASE("profile: the legality counts of two small boards are pinned", "[profile][legality]") {
+    struct Pin { bool wide; LegalityCounts want; };
+    auto counts = [](long long c, long long cs, long long d, long long ds, long long x, long long xs, long long e, long long es) {
+        LegalityCounts g;
+        g.cell = c, g.cell_skippable = cs, g.disk = d, g.disk_skippable = ds;
+        g.exact = x, g.exact_skippable = xs, g.edge = e, g.edge_skippable = es;
+        return g;
+    };
+    for (const Pin& pin : {Pin{false, counts(57592, 38180, 0, 0, 7000, 6220, 20744, 15234)}, Pin{true, counts(8337, 6076, 29226, 21532, 97699, 64024, 7791, 5852)}}) {
+        CAPTURE(pin.wide);
+        Board b = pin.wide ? wide_board() : grid_board();
+        RouterOptions o = opts();
+        o.count_cost_first = true;
+        o.threads = 1;
+        const LegalityCounts g = route_board(b, o).work.legality;
+        CHECK(g.cell == pin.want.cell);
+        CHECK(g.cell_skippable == pin.want.cell_skippable);
+        CHECK(g.disk == pin.want.disk);
+        CHECK(g.disk_skippable == pin.want.disk_skippable);
+        CHECK(g.exact == pin.want.exact);
+        CHECK(g.exact_skippable == pin.want.exact_skippable);
+        CHECK(g.edge == pin.want.edge);
+        CHECK(g.edge_skippable == pin.want.edge_skippable);
         CHECK(g.skippable_relaxed == 0);
     }
 }

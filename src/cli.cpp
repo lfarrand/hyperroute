@@ -269,8 +269,10 @@ std::string searches_json(const RouteResult& res) {
     return o.str();
 }
 
-// The per-phase profile as a table (-v).
-std::string profile_text(const RouteResult& res) {
+// The per-phase profile as a table (-v). `counted_cost_first` is RouterOptions::count_cost_first:
+// when it was asked for, its line is printed even if every count is zero, so that a run that
+// tested nothing cannot be mistaken for one that did not count.
+std::string profile_text(const RouteResult& res, bool counted_cost_first) {
     std::ostringstream o;
     o << "profile:\n";
     o << std::fixed << std::setprecision(3);
@@ -307,7 +309,7 @@ std::string profile_text(const RouteResult& res) {
       << " conflict checks (" << w.conflict_seconds << " s); " << w.exact_edge_checks << " exact edge checks, "
       << w.edge_cache_lookups << " cached edge lookups (" << w.edge_cache_misses << " missed), " << w.via_checks << " via checks\n";
     const LegalityCounts& g = w.legality;
-    if (g.cell + g.disk + g.exact + g.edge > 0)
+    if (counted_cost_first)
         o << "  legality tests a cost test first would skip (--count-cost-first): cell " << g.cell_skippable << " of "
           << g.cell << ", disk " << g.disk_skippable << " of " << g.disk << ", exact " << g.exact_skippable << " of "
           << g.exact << ", edge " << g.edge_skippable << " of " << g.edge << "; wrongly skippable "
@@ -676,7 +678,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 for (const auto& why : res.nets[i].issues) err << "  " << board.nets[i].name << ": " << why << "\n";
         if (opt.explain_unrouted) err << explain_text(board, res);
     }
-    if (opt.verbose) err << profile_text(res);
+    if (opt.verbose) err << profile_text(res, opt.count_cost_first);
     if (opt.profile_searches > 0) err << searches_text(res);
 
     if (!report.empty()) {

@@ -436,6 +436,14 @@ TEST_CASE("cli: --count-cost-first puts the legality counts in -v and the report
     CHECK_THAT(report, ContainsSubstring("\"skippable_relaxed\": 0}}"));
     CHECK_THAT(r.err, ContainsSubstring("legality tests a cost test first would skip (--count-cost-first): cell "));
     CHECK_THAT(r.err, ContainsSubstring("wrongly skippable 0\n"));
+    // Asked for on a run that tests nothing (no net of the board is selected): the line is still
+    // printed, all zero, so that it cannot be mistaken for a run that did not count.
+    Run z = cli({"--input", dsn, "--output", d.at("c2.ses"), "--edge-clearance-um", "300", "-v", "--count-cost-first",
+                 "--only-nets", "NO_SUCH_NET"});
+    INFO(z.err);
+    CHECK(z.code == kExitOk);
+    CHECK_THAT(z.err, ContainsSubstring("(--count-cost-first): cell 0 of 0, disk 0 of 0, exact 0 of 0, edge 0 of 0; "
+                                        "wrongly skippable 0\n"));
     // The same session, after its first line, which holds the file's own name.
     const std::string s0 = read_file(d.at("c0.ses")), s1 = read_file(d.at("c1.ses"));
     REQUIRE(s0.find('\n') != std::string::npos);

@@ -330,12 +330,13 @@ on any machine. Each cell is "share skippable of the tests run".
   interf_u 64,308,313, StickHub 6,672,479), the routed counts are record 0014's, and no board
   has a new DRC violation.
 - **What it could be worth is not measured.** A skipped cell test saves two loads; a skipped
-  disk or exact test saves the work that is 86% of StickHub-rules-sealed's time (the profile
-  in pull request #40). On that board 76% of the exact tests are skippable. If the exact
-  checks' time fell in proportion, the board would take roughly a third of its time; that is
-  arithmetic on two figures from different runs, not a result. The time is to be measured on
-  the PC, on all 8 demos, once the test is moved (a change of a few lines that keeps every
-  session byte for byte, by the rule above).
+  disk or exact test saves more. How much more on today's build is not known: the one profile
+  by function (pull request #40, at `13a9977`) gave the exact checks 86% of
+  StickHub-rules-sealed's time and the disk loops 7%, but it predates the change to `norm()`
+  (#42), which made the exact checks cheaper, so those shares are not this build's. What the
+  count does say for that board is that 76% of its exact tests are skippable. The time is to
+  be measured on the PC, on all 8 demos, once the test is moved (a change of a few lines that
+  keeps every session byte for byte, by the rule above).
 - Not counted: via moves, whose legality goes through its own memo.
 
 Raw counts: [bench/sweeps/2026-11-21_cost-first-count/](../bench/sweeps/2026-11-21_cost-first-count/README.md).
