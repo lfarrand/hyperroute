@@ -845,8 +845,10 @@ What each means for us (our reading, not the sources'):
 
 ### Cheap experiments for the PC (all 8 demos, interleaved, as `AGENTS.md` says)
 
-None has a figure for this router or this processor. Each keeps the output byte-identical, so
-the session's hash is the first check.
+None has been run on this router, and none has a figure for it or for this processor. Each
+is required to leave the output byte-identical, and that is not known until it is checked: the
+session's hash against the base build's is the first check, and a variant that fails it is out
+(a profile-guided build in particular may change floating-point results).
 
 1. **mimalloc in place of the MSVC allocator.** fastroute reports bm05 15.22 s to 13.78 s and
    interf_u 17.15 s to 15.91 s from restoring mimalloc, 7 to 9% [excerpt]. Against it:
@@ -1114,7 +1116,8 @@ fails either test is left alone, so the order does not matter to the result. The
 the occupancy, which for a wide class is a disk loop of its own, but
 `node_cost(nb, 0)` is a lower bound of it (`node_cost` grows with occupancy, and float
 rounding is monotone), so "seen, and `gn + step * node_cost(nb, 0) + bend >= g[nb]`" rejects
-the neighbour exactly, before any legality test. That is FCRoute's saving (do not pay for
+only neighbours the loop would reject later, before any legality test. It does not catch all
+of them: one rejected only because of the congestion on it passes the bound. That is FCRoute's saving (do not pay for
 successors that cannot matter) without its pruning: same pops, same paths, same session.
 Counters such as `edge_lookups` would fall, and the edge cache would hold fewer entries.
 
