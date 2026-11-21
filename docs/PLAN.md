@@ -1177,9 +1177,10 @@ whose branch was named `item-10-...`: that was not a claim on this item.)
   byte-identical sessions on ten boards; StickHub-rules-sealed (synthetic) 1.38x by the medians
   of three interleaved pairs, less than the 46% suggested because the squares, divisions and
   intersection tests that feed each length are still paid; interf_u-rules (synthetic), interf_u
-  and coldfire within what the VM can show; all 8 demos unchanged (record 0015, and a run of the
-  merged code kept beside the profile). **These are cloud times: the gain on Lee's PC is to be
-  measured** (decision 24).
+  and coldfire within what the VM can show; all 8 demos unchanged in routed counts and
+  expansions (record 0015, and a run of the merged code kept beside the profile). **The timings
+  are a screen: cloud times, with interleaved pairs on four boards only. The gain is to be
+  measured on Lee's PC, on all 8 demos** (decision 24).
   - The first way (#41, closed) measured 1.52x on the `main` of the day before, against 1.44x
     for the bare `sqrt`, and is exact by construction. It was not merged: it is about 80 lines
     for about 5% more on one synthetic board. It remains an option on top of #42.
@@ -1218,13 +1219,17 @@ whose branch was named `item-10-...`: that was not a claim on this item.)
   point and the sessions would differ between machines. With AVX2 on GCC and Linux `ctest`
   passed 167 of 167, golden hashes included; MSVC and Clang were not tried, and the build sets
   no contraction flag for MSVC, so the golden test on Windows is the check there.
-- **Measure before keeping any of it:** on Lee's PC, when it is idle, the AVX2 build against
-  the ordinary one on interf_u and StickHub-rules-sealed, three runs each, interleaved, median
-  and range, expansions and sessions equal. Under about 5% it is not worth an option.
-  **Measured on the VM, 2026-11-20:** `-march=x86-64-v3` gained nothing on interf_u, coldfire or
-  StickHub-rules-sealed, with identical sessions
+- **Measure before keeping any of it:** on Lee's PC (it may be in use: `AGENTS.md`, "Speed is
+  measured on Lee's PC"), the AVX2 build against the ordinary one on all 8 demos, and on
+  StickHub-rules-sealed beside them, at least three runs each, interleaved, median and range,
+  expansions and sessions equal. Under about 5% it is not worth an option.
+  **A screen on the cloud VM, 2026-11-20, not a verdict:** `-march=x86-64-v3` showed no gain on
+  the three boards tried (interf_u, coldfire and the synthetic StickHub-rules-sealed), with
+  identical sessions
   ([bench/sweeps/2026-11-20_vm-hypot-avx2-weight](../bench/sweeps/2026-11-20_vm-hypot-avx2-weight/README.md),
-  two or three interleaved rounds). The PC is not measured; expect little.
+  two or three interleaved rounds). Five demos were not run and nothing was run on the PC, so
+  whether the flag gains anything is still open: the comparison above, on all 8 demos on the PC,
+  decides.
 
 **Done when.** StickHub-rules under 30 s and interf_u-rules no more than 25% slower than interf_u,
 both with 0 new DRC; StickHub-rules joins the gate; item 25's stand-in boards are recorded before
