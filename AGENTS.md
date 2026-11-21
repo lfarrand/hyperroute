@@ -325,6 +325,9 @@ carry), Windows 11 Pro and KiCad 10.0.8.
   `sudo apt-get update` has run.
 - The weekly gates (planner, incremental and full) run on a schedule and by hand, not on `main`'s pushes. "Run it by hand before
   merging" is easy to skip: say in the pull request that it was run, with the run's link.
+- On macOS `os.killpg` raises `PermissionError`, not `ProcessLookupError`, for a process group
+  whose members have all exited and are not yet reaped. `tools/kicad_roundtrip.py` treats both
+  as "nothing left to signal" (`_signal_group`); a new caller of `killpg` goes through it.
 - A test must not wait for the clock. Cancelling is polled every `cancel_poll_ms` (100 by
   default): a test that needs the cancel seen at once sets it to 0.
 - A test that passes because its KiCad cases were skipped proves nothing about them: the plugin's
