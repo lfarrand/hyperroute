@@ -43,6 +43,8 @@ three experiments on the PC that change the build or the memory and not the rout
   holds up another: they are measurements, each in a session of its own.
 - Neither is evidence yet. Every figure behind them is another program's, named in the
   literature page.
+- The literature section they rest on is pull request #47's and was not on `main` when this
+  was written: **#47 merges before this does.**
 - Item 33's counts are in expansions and tests, the same on any machine, so the VM gives them.
   Item 32's are times, so they are the PC's (AGENTS.md, "Speed is measured on Lee's PC", in
   pull request #45 when this was written).
@@ -518,6 +520,11 @@ flowchart LR
   i11 --> i31
   i11 -.-> i30
 ```
+
+Item 32 is drawn with the measurements because its first two experiments change the build and
+no source file. Its third, large pages, is a separate pull request that changes how the grid's
+arrays are allocated; it is not drawn as a node of its own, and the item's section says when it
+may be taken.
 
 Items 13 and 14 both change `src/router_repair.cpp` and are still worked side by side: whichever
 lands second adapts to the first (item 14's section), so no arrow joins them.
@@ -2363,12 +2370,19 @@ which is measured on Lee's PC.
   then `/USEPROFILE`; the clang-cl counterpart if clang-cl is installed). Train on three demos
   and measure on all eight, and say which were the training boards. The floating-point
   settings stay as they are (`/fp:precise`, no contraction).
-- **Large pages.** This one needs code: the grid's large arrays allocated with `VirtualAlloc`
-  and `MEM_LARGE_PAGES` behind an option, falling back without a word when the request fails,
-  and the Linux counterpart (`madvise` with `MADV_HUGEPAGE`) so that the option means the same
-  on both. It also needs the "Lock pages in memory" right on Lee's account, which is his to
-  grant: ask him before the first run, and say in the report whether the pages were obtained
-  (a request can fail on a machine that has been up for long).
+- **Large pages, as a second pull request of its own.** This one needs source code, so it is
+  not the measure lane's work: it changes how the grid's large arrays are allocated
+  (`src/router_internal.hpp`, `src/router.cpp`), which is the grid lane's ground, and is taken
+  when item 10 is not in progress there, or after it. On Windows the arrays are allocated
+  with `VirtualAlloc` and `MEM_LARGE_PAGES` behind an option, falling back when the request
+  fails; that either gives large pages or does not, and the report says which. On Linux
+  `madvise` with `MADV_HUGEPAGE` is only advice to the kernel's transparent huge pages and
+  guarantees nothing, so the two are not the same option under one name: the Linux variant
+  reports how much of the arrays the kernel in fact backed with huge pages
+  (`AnonHugePages` in `/proc/self/smaps`), and a run that got none is recorded as such, not as
+  a result. It also needs the "Lock pages in memory" right on Lee's account, which is his to
+  grant: ask him before the first run (a request can also fail on a machine that has been up
+  for long).
 - Write each result into [PERFORMANCE.md](PERFORMANCE.md) with the raw runs under
   `bench/sweeps/`. A gain inside the range of the runs is "not resolved", not "no gain".
 
@@ -2389,9 +2403,11 @@ with the reason.
 anything is built, and a count is the same on any machine.
 - **A cost test before the legality tests.** The A* loop tests a neighbour's legality before it
   asks whether the neighbour is already reached at no greater cost. Asking first, with a lower
-  bound that needs no occupancy, rejects exactly the neighbours the loop rejects later, so the
-  routes cannot change; what it saves is the legality tests of those neighbours, which on a
-  wide or high-clearance class are the disk loops and exact checks of item 10.
+  bound that needs no occupancy, rejects only neighbours the loop would reject later (not all
+  of them: one that is rejected only because of the congestion on it is not seen by the
+  bound), so the routes cannot change. What it saves is the legality tests of the neighbours
+  it does reject, which on a wide or high-clearance class are the disk loops and exact checks
+  of item 10. The count is of exactly those.
 - **Failures found from the target's end.** Most of the costliest searches fail after flooding
   their window. Dion's router of 1988 spread a wavefront from both ends because the boxed-in
   end is usually the cheap one to exhaust.
@@ -2452,6 +2468,15 @@ what was counted in its place is said.
   idea, and it belongs to items 9 and 11 if it is taken up.
 
 ## 6. What the plan rests on, and what was not checked
+
+**Written on 2026-11-21, later (items 32 and 33, from the fourth literature round):** by
+reading; nothing was built or timed for them. `tests/python/test_briefs.py` passed (37 cases) on
+this revision; the C++ build and `ctest` were not run for it, since no source or tool changed.
+Every figure in the two items' **Why** is another program's, cited in
+[LITERATURE.md](LITERATURE.md), "Fourth round", which is pull request #47. One thing was
+measured the same day, in a pull request of its own (#50): count 1 of item 33, on all 8 demos,
+72.7 to 76.9% of the A* loop's legality tests skippable and none wrongly. Items 32 and 33 are
+otherwise unrun.
 
 **Written on 2026-11-21 (items 30 and 31, decisions 25 and 26, one bullet in item 11):** by
 reading, with one run: `pytest tests/python` (322 passed, 20 skipped), which holds the checks of
