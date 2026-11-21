@@ -66,6 +66,17 @@ BOARDS = ["ecc83-pp", "complex_hierarchy", "pic_programmer", "multichannel_mixer
 SHORT = {"multichannel_mixer-unrouted": "multichannel", "kit-dev-coldfire-xilinx_5213": "coldfire"}
 
 
+def condense_phase(p):
+    """One phase of a report as kept in a record: zero counts left out (most phases run no
+    batches), and plan item 23's repeat counts as a nested object when any is not zero."""
+    out = dict([("phase", p.get("phase", "?")), ("seconds", round(p.get("seconds", 0.0), 3))] +
+               [(k, p[k]) for k in PHASE_KEYS if p.get(k)])
+    rep = {k: v for k, v in (p.get("repeats") or {}).items() if v}
+    if rep:
+        out["repeats"] = rep
+    return out
+
+
 def condense(row):
     """The figures worth keeping from one bench.py row."""
     out = {"board": row.get("board", "?")}
@@ -113,8 +124,7 @@ def condense(row):
         out["router_seconds"] = round(rep["seconds"], 2)
     if rep.get("phases"):
         # Zero counts are left out: most phases run no batches.
-        out["phases"] = [dict([("phase", p.get("phase", "?")), ("seconds", round(p.get("seconds", 0.0), 3))] +
-                              [(k, p[k]) for k in PHASE_KEYS if p.get(k)]) for p in rep["phases"]]
+        out["phases"] = [condense_phase(p) for p in rep["phases"]]
     st = row.get("stages")
     if st:
         out["stages"] = {k: round(st[k], 2) for k in STAGE_KEYS if k in st}

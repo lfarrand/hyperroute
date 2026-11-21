@@ -2251,6 +2251,22 @@ class History(unittest.TestCase):
         self.assertNotIn("original", bh.condense(dict(bench_row("b", 5, 5, 1.0), original=None)))
         self.assertNotIn("original", bh.condense(bench_row("b", 5, 5, 1.0)))
 
+    def test_condense_keeps_the_repeat_counts(self):
+        # Plan item 23: the nested repeats object is kept, without its zero counts, and left out
+        # when every count is zero or the report predates it.
+        phases = [{"phase": "negotiate 1", "seconds": 1.23456, "expansions": 10, "batches": 0,
+                   "repeats": {"failed": 2, "failed_expansions": 7, "repeat_failed": 0}},
+                  {"phase": "endgame", "seconds": 0.5, "expansions": 3, "repeats": {"failed": 0}},
+                  {"phase": "repair", "seconds": 0.25, "expansions": 1}]
+        row = dict(bench_row("b", 5, 5, 1.0))
+        row["router"] = dict(row.get("router", {}), phases=phases)
+        got = bh.condense(row)["phases"]
+        self.assertEqual(got[0], {"phase": "negotiate 1", "seconds": 1.235, "expansions": 10,
+                                  "repeats": {"failed": 2, "failed_expansions": 7}})
+        self.assertEqual(got[1], {"phase": "endgame", "seconds": 0.5, "expansions": 3})
+        self.assertEqual(got[2], {"phase": "repair", "seconds": 0.25, "expansions": 1})
+        self.assertEqual(bh.condense_phase({"repeats": None}), {"phase": "?", "seconds": 0.0})
+
     def test_condense_old_router_report(self):
         c = bh.condense({"board": "b", "route_seconds": 9.0, "new_violations": [],
                          "router": {"connections_routed": 7, "connections": 8, "seconds": 1.234}})

@@ -19,14 +19,15 @@ void GridRouter::stamp_net(int net, int delta) {
     }
     const double mc = m_ / g_;  // margin in cells
     // d = distance in cells; exact stamp if d <= r, margin stamp if d <= r + mc
-    auto touch = [&](std::size_t i, double d, double r, double extra = 0) {
+    // (x, y): the cell's position, for the change stamp (plan item 23).
+    auto touch = [&](std::size_t i, int x, int y, double d, double r, double extra = 0) {
         if (d <= r + mc + extra + 1e-9 && stamp_gen_m_[i] != stamp_counter_) {
             stamp_gen_m_[i] = stamp_counter_;
-            count_m_[i] = static_cast<uint16_t>(count_m_[i] + delta);
+            add_count(count_m_, 1, i, x, y, delta);
         }
         if (d <= r + 1e-9 && stamp_gen_[i] != stamp_counter_) {
             stamp_gen_[i] = stamp_counter_;
-            count_[i] = static_cast<uint16_t>(count_[i] + delta);
+            add_count(count_, 0, i, x, y, delta);
         }
     };
     double rc = p.stamp_r / g_;
@@ -47,7 +48,7 @@ void GridRouter::stamp_net(int net, int delta) {
                     for (int xx = std::max(0, x - r); xx <= std::min(nx_ - 1, x + r); ++xx) {
                         double d = len2(xx - x, yy - y);
                         if (d <= vr + mc + vx + 1e-9)
-                            for (int ll = 0; ll < nl_; ++ll) touch(idx(ll, xx, yy), d, vr, vx);
+                            for (int ll = 0; ll < nl_; ++ll) touch(idx(ll, xx, yy), xx, yy, d, vr, vx);
                     }
                 nn = n;
             }
@@ -62,10 +63,11 @@ void GridRouter::stamp_net(int net, int delta) {
             for (int yy = std::max(0, std::min(y, y2) - r); yy <= std::min(ny_ - 1, std::max(y, y2) + r); ++yy)
                 for (int xx = std::max(0, std::min(x, x2) - r); xx <= std::min(nx_ - 1, std::max(x, x2) + r); ++xx) {
                     double d = dist_point_segment({double(xx), double(yy)}, {double(x), double(y)}, {double(x2), double(y2)});
-                    if (d <= rs + mc + tx + 1e-9) touch(idx(l, xx, yy), d, rs, tx);
+                    if (d <= rs + mc + tx + 1e-9) touch(idx(l, xx, yy), xx, yy, d, rs, tx);
                 }
         }
     }
+    grid_stamp_.flush();
 }
 
 int GridRouter::conflicts(int net, std::vector<int>* cells) const {
@@ -161,6 +163,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
         for (int n : batch) stamp_net(n, -1);
         const long long e0 = batch.size() > 1 ? work_now().expansions : 0;
         std::vector<char> deferred = run_batch(batch);
+        commit_search_tables();
         ++phase_open_.batches;
         phase_open_.batched_nets += static_cast<int>(batch.size());
         if (batch.size() > 1) phase_open_.parallel_expansions += work_now().expansions - e0;
@@ -273,9 +276,10 @@ void GridRouter::negotiate(RouteResult& res) {
             cells.clear();
             if (conflicts(n, &cells) > 0) {
                 next.push_back(n);
-                for (int cell : cells) hist_[cell] += static_cast<float>(opt_.hist_increment);
+                for (int cell : cells) add_history(static_cast<std::size_t>(cell));
             }
         }
+        grid_stamp_.flush();
         long long searches = 0, expansions = 0, corridors = 0, corridor_hits = 0;
         for (const auto& w : ctx_) {
             searches += w.searches;

@@ -308,6 +308,23 @@ FAIL: kit-dev-coldfire-xilinx_5213: 293643806 A* expansions, 11.1% over the base
 FAIL: video: KiCad counts 1347 routed, floor is 1348
 ```
 
+## Plan item 23: fallbacks known to fail skipped, KRT re-run (2026-11-20)
+
+Record 0014. Routing unchanged: every session is byte-identical to `main` (`13a9977`) routing
+the same DSNs, so every routed count, via and violation is record 0013's (2698/2875, 0 new
+DRC). Expansions fall where a connection's fallback search could only fail as the search
+before it did: video 4.84% (1,178,726,653 to 1,121,643,719), StickHub 3.31%, interf_u 0.09%,
+coldfire 0.01%; the other four are unchanged. Router time 913 s for the 8 demos, not
+interleaved with `main`, so read the change in expansions. What is repeated and what fails, per
+board, is in [PERFORMANCE.md](PERFORMANCE.md), "Repeated and failed searches".
+
+Other routers: only KiCad Routing Tools had moved since record 0013 (v0.24.1-68 to v0.24.1-83,
+found with `git ls-remote`), so only it was rebuilt and run again; record 0013 stands for the
+other four. KRT routed coldfire 534/534 in 586 s with 842 new violations and the six smaller
+boards as before. On video its route step was killed by signal 9 after 1022 s and it shipped
+its board from before routing (114/1458); memory was not watched, so the cause is not
+established.
+
 ## pcb-routing added, all routers re-run (2026-11-19)
 
 [pcb-routing](https://github.com/9thAxis/pcb-routing) joins the routers this benchmark tracks:
