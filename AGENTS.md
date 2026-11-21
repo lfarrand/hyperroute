@@ -183,7 +183,8 @@ each. The graph and the lanes are in the plan's section 4.
 ## Speed is measured on Lee's PC
 
 Lee, 2026-11-21: a comparison on a 2-core cloud machine can miss improvements that are real on
-the machine the router is used on. His PC is an AMD Ryzen 9 9950X3D (16 cores, 32 threads) with
+the machine the router is used on. His PC is an AMD Ryzen 9 9950X3D2 (16 cores, 32 threads; the name the machine reports, read
+2026-11-21: pages written before then say 9950X3D) with
 128 GB installed (Windows reports 126 GB, the figure plan decision 2 and `docs/PERFORMANCE.md`
 carry), Windows 11 Pro and KiCad 10.0.8.
 

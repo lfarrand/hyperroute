@@ -5,7 +5,9 @@
 
 #include "kr/geometry.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 
 using namespace kr;
@@ -158,6 +160,94 @@ TEST_CASE("norm does not overflow or underflow where the sum of squares would", 
     CHECK(2 * 0.72e140 * 0.72e140 > 1e280);
     CHECK(2 * 0.70e-140 * 0.70e-140 < 1e-280);
     CHECK(2 * 0.72e-140 * 0.72e-140 > 1e-280);
+}
+
+// segments_intersect rejects two segments whose bounding boxes are more than 1e-9 apart before
+// it looks at orientations (pull request #56). That is not the same function as before: these
+// cases pin what it now answers, and the one answer that changed.
+TEST_CASE("segments_intersect: touching within the tolerance, disjoint beyond it", "[geometry]") {
+    // An end 0.5e-9 short of the other segment still touches (on_segment's tolerance is 1e-9),
+    // in x and in y, in either argument order.
+    CHECK(segments_intersect({0, 0}, {1, 0}, {1 + 5e-10, 0}, {2, 0}));
+    CHECK(segments_intersect({1 + 5e-10, 0}, {2, 0}, {0, 0}, {1, 0}));
+    CHECK(segments_intersect({0, 0}, {0, 1}, {0, 1 + 5e-10}, {0, 2}));
+    // A T whose stem stops a hair above the bar does not touch: the tolerance is for a point
+    // that is on the other segment's line, and this one is not.
+    CHECK_FALSE(segments_intersect({0, 0}, {2, 0}, {1, 5e-10}, {1, 1}));
+    // 2e-9 apart is apart, collinear or not.
+    CHECK_FALSE(segments_intersect({0, 0}, {1, 0}, {1 + 2e-9, 0}, {2, 0}));
+    CHECK_FALSE(segments_intersect({0, 0}, {0, 1}, {0, 1 + 2e-9}, {0, 2}));
+    CHECK_FALSE(segments_intersect({0, 0}, {2, 0}, {1, 2e-9}, {1, 1}));
+    CHECK_FALSE(segments_intersect({0, 0}, {1, 1}, {2, 2}, {3, 3}));
+    // Boxes that overlap do not decide it: these cross each other's boxes and do not meet.
+    CHECK_FALSE(segments_intersect({0, 0}, {4, 4}, {3, 0}, {4, 1}));
+    CHECK_FALSE(segments_intersect({0, 0}, {10, 1}, {0, 1}, {10, 2}));
+    // A point is a segment of no length.
+    CHECK(segments_intersect({1, 1}, {1, 1}, {0, 0}, {2, 2}));
+    CHECK_FALSE(segments_intersect({1, 1}, {1, 1}, {0, 2}, {2, 4}));
+}
+
+TEST_CASE("segments_intersect: two segments on one line, far apart, do not intersect", "[geometry]") {
+    // Before #56 this pair was reported as intersecting, and so as zero apart: the four
+    // orientation tests come out as a mix of "on the line" and "off it" at the edge of orient's
+    // tolerance, which the crossing rule read as a crossing. Their nearer ends are 38 mm apart (in um).
+    const Vec2 a{99837.049992776068, 187406.59141839913}, b{261393.64550612972, -124627.56389030782};
+    const Vec2 c{278964.29900247289, -158563.9315432813}, d{359742.59675914969, -314581.00919763476};
+    CHECK_FALSE(segments_intersect(a, b, c, d));
+    CHECK_FALSE(segments_intersect(c, d, a, b));
+    CHECK_FALSE(segments_intersect(b, a, d, c));
+    // The distance is the gap between the nearer ends, not 0.
+    const double gap = norm(c - b);
+    CHECK(gap > 38000);
+    CHECK(dist_segment_segment(a, b, c, d) == Approx(gap).epsilon(1e-9));
+    CHECK(dist_segment_shape(a, b, Shape::capsule(c, d, 100.0)) == Approx(gap - 100.0).epsilon(1e-9));
+}
+
+TEST_CASE("segments_intersect: never an intersection between segments whose boxes are apart", "[geometry]") {
+    // A fixed pseudo-random walk over grid-like and arbitrary segments, with ends nudged on to
+    // and just off the other segment's line: an intersection needs boxes within the tolerance,
+    // and then the distance is 0. (Not asserted: that the answer is the same for every order of
+    // the arguments. At the edge of orient's tolerance it is not, since the tolerance is scaled
+    // from the first point given; this walk meets such a pair. The order-dependent answers are
+    // counted below so that a change to them is seen.)
+    uint64_t s = 0x9e3779b97f4a7c15ull;
+    auto next = [&s]() {
+        s ^= s << 13; s ^= s >> 7; s ^= s << 17;
+        return s;
+    };
+    auto unit = [&]() { return static_cast<double>(next() >> 11) / 9007199254740992.0; };  // [0, 1)
+    const double eps[] = {0.0, 1e-13, 9e-10, 1e-9, 1.1e-9, 1e-6};
+    int hits = 0, misses = 0, order_dependent = 0;
+    for (int k = 0; k < 200000; ++k) {
+        const double scale = (k % 3 == 0) ? 1.0 : (k % 3 == 1 ? 100.0 : 3e5);
+        auto pt = [&]() {
+            if (k & 1) return Vec2{std::floor(unit() * 41 - 20) * scale / 20, std::floor(unit() * 41 - 20) * scale / 20};
+            return Vec2{(unit() * 2 - 1) * scale, (unit() * 2 - 1) * scale};
+        };
+        Vec2 a = pt(), b = pt(), c = pt(), d = pt();
+        if (k % 4 >= 2) {  // c on the line through a and b, inside or beyond its ends, nudged
+            const double t = unit() * 4 - 1.5, e = eps[next() % 6] * ((next() & 1) ? 1 : -1);
+            c = {a.x + t * (b.x - a.x) + e, a.y + t * (b.y - a.y) - e};
+        }
+        const bool r = segments_intersect(a, b, c, d);
+        if (segments_intersect(b, a, c, d) != r || segments_intersect(a, b, d, c) != r || segments_intersect(c, d, a, b) != r)
+            ++order_dependent;
+        if (r) {
+            ++hits;
+            const double gx = std::max({std::min(c.x, d.x) - std::max(a.x, b.x), std::min(a.x, b.x) - std::max(c.x, d.x), 0.0});
+            const double gy = std::max({std::min(c.y, d.y) - std::max(a.y, b.y), std::min(a.y, b.y) - std::max(c.y, d.y), 0.0});
+            // 1e-9, and the rounding of a coordinate of 3e5 (about 6e-11) on top of it
+            REQUIRE(gx <= 1.2e-9);
+            REQUIRE(gy <= 1.2e-9);
+            REQUIRE(dist_segment_segment(a, b, c, d) == 0.0);
+        } else {
+            ++misses;
+        }
+    }
+    CHECK(hits > 1000);    // the walk reaches both answers
+    CHECK(misses > 1000);
+    INFO("pairs whose answer depends on the order of the arguments: " << order_dependent);
+    CHECK(order_dependent < 200);  // under one in a thousand, all at the tolerance's edge
 }
 
 TEST_CASE("a shape at an absurd coordinate is still found by the distance functions", "[geometry]") {
