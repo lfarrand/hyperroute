@@ -107,8 +107,11 @@ in the same pull request.
 - Every routing change is benchmarked on all 8 KiCad demos and recorded:
   `tools/bench_history.py record` writes a file in `bench/history/` and regenerates
   `docs/BENCHMARK_HISTORY.md`. **Since 2026-11-21 the benchmark is run on Lee's PC** ("Speed is
-  measured on Lee's PC", below). Run one router at a time: two benchmark rows run together inflate
-  each other's times.
+  measured on Lee's PC", below). **Until the pull request that files the first PC record lands,
+  the recording half waits:** keep the PC run's JSON in a dated folder under `bench/sweeps/`, say
+  so in the pull request, and do not run `bench_history.py record` on it (that section says why).
+  Recording resumes with that pull request. Run one router at a time: two benchmark rows run
+  together inflate each other's times.
 - Other routers are never pinned. Run `tools/other_routers.py update` first. If none has a new
   version since the last record, say so in the record and reuse that comparison.
 - Before opening the pull request: build, run the tests, and re-read the item's **Done when**. Then
@@ -187,6 +190,12 @@ carry), Windows 11 Pro and KiCad 10.0.8.
   link the chat to it, connect a folder, or approve a request that was refused. This holds for
   any need of the PC, not only for timing. While it waits, the session does the work that does
   not need the PC.
+- **A possible speed improvement is tested on all 8 KiCad demos** (Lee, 2026-11-21). A change
+  that does nothing on three boards may pay on the other five, so a subset can rule nothing out.
+  A verdict of any kind (a gain, "no gain", "not resolved") names all 8 boards, each with its
+  own figures. A run on fewer boards, or on a cut-down slice of one, is a screen: label it so,
+  and let it decide only what to run in full next. This holds for build flags, allocators and
+  compilers as much as for changes to the source.
 - **A time from a cloud machine never stands in for a time from the PC.** Until the PC is
   reached, report expansions and identical output, and mark the timing "to be measured on the
   PC".
@@ -208,7 +217,12 @@ carry), Windows 11 Pro and KiCad 10.0.8.
 - **Sessions may install on the PC whatever the work needs** (Lee, 2026-11-21): a compiler, the
   other routers and what they need, a profiler. Say in the report what was installed and where.
   Upgrading or deleting what is already there still needs his word. Build in a folder outside
-  the clone.
+  the clone. **The other routers are a case of their own, open for Lee to decide:** they are not
+  pinned, so `tools/other_routers.py update` fetches each upstream's latest code (and one
+  downloaded JAR) and the benchmark builds and runs it, on the PC as his user on his main
+  machine. A folder outside the clone isolates nothing. Until he says how he wants that handled
+  (as it is, reviewed and pinned commits for PC runs, or a sandbox), ask him before the first
+  build or run of another router on the PC, and name the commit of each one run.
 - **Results timed on a cloud machine before this rule are provisional** until measured on the
   PC. A page that quotes one says which machine it came from.
 
