@@ -429,15 +429,20 @@ video five times: on the VM one such run takes 11 minutes.
 The parallel shares above put video's negotiation at no more than 1.3x at any thread count until
 batching changes; the sweep measured 1.16x to 1.31x for that phase.
 
-## `hypot` in the exact checks (2026-11-20)
+## `hypot` in the exact checks (2026-11-20 and 21)
 
 A sampled profile of StickHub-rules-sealed (synthetic) put 46% of its processor time in the C
-library's `hypot`, which the exact clearance checks reached through `norm()`. Two changes were
-tried against `main` at `13a9977`, and
-[bench/profiles/2026-11-20_hypot-ab](../bench/profiles/2026-11-20_hypot-ab/README.md) has every
-run: comparing squared lengths with the limit and taking the length only at the limit (A), and
-`sqrt` in place of `hypot` in `norm()` (B). Both wrote the base build's session byte for byte on
-ten boards, with the same expansions. On StickHub-rules-sealed, three interleaved runs each on
-the 2-core VM: base 249 to 294 s, A 174 to 176 s (1.52x by the medians), B 180 to 188 s (1.44x).
-interf_u-rules (synthetic) gained 3 to 17% with either; interf_u and coldfire moved by less than
-this VM can show. Nothing was measured on Windows, macOS or Lee's PC.
+library's `hypot`, which the exact clearance checks reached through `norm()`. `norm()` now takes
+`sqrt` of the sum of squares, as the grid router's `len2` does, and falls back to `std::hypot`
+only where that sum would overflow or vanish (a coordinate beyond about 1e140 or below 1e-140).
+`pull_tight` counts a same-net contact within 1e-6 um as contact, so that an exactly tangent pad
+is kept whichever way its gap rounds.
+
+Against `main` at `593144f`, on the 2-core VM
+([bench/profiles/2026-11-20_hypot-ab](../bench/profiles/2026-11-20_hypot-ab/README.md) has every
+run): the session of `main` byte for byte on ten boards, with the same expansions. On
+StickHub-rules-sealed, three interleaved pairs: 270 to 276 s before, 197 to 209 s after, 1.34x by
+the medians. interf_u-rules (synthetic), interf_u and coldfire moved by less than this VM can
+show. A first trial the evening before, of the bare `sqrt` and of an alternative that compares
+squared lengths in the exact checks only (1.44x and 1.52x on the `main` of that day), is on the
+same page. Nothing was measured on Lee's PC.

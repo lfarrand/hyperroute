@@ -1,5 +1,37 @@
 # `hypot` in the exact checks: two changes tried, 2026-11-20
 
+**The change as it stands is B with two additions, measured again on 2026-11-21: the first section.
+The rest of this page is the first trial of 2026-11-20, kept as it was run: its B is the bare
+one-line `sqrt`, before the additions, against the `main` of that day.**
+
+## The change as it stands, measured 2026-11-21
+
+`norm()` (`include/kr/geometry.hpp`) returns `sqrt(x*x + y*y)` when that sum is between 1e-280
+and 1e280 and `std::hypot(x, y)` otherwise (a coordinate beyond about 1e140 or below 1e-140, the
+zero vector, infinity, NaN). `pull_tight` (`src/smooth.cpp`) counts its old run as touching
+same-net copper within 1e-6 um and its new run only outright, so that a tangent contact is kept
+whichever way its gap rounds. Both additions came from review: a circle at 1e155 was missed and a
+removed wire got an infinite length; and a pad exactly tangent to a track computed a gap of 0
+with `hypot` and 1.4e-14 um with `sqrt`.
+
+Base is `main` at `593144f` (item 23 merged), the change is the branch with that `main` merged.
+Same machine, method and boards as below; `runs-final.jsonl` has every run.
+
+- **Output:** the session of `main`, byte for byte after the line that holds the file's name,
+  and the same expansions, on all ten boards.
+- **StickHub-rules-sealed (synthetic), three interleaved pairs:** `main` 275.7, 274.1, 270.5 s;
+  the change 204.3, 208.6, 197.2 s: **1.34x by the medians**.
+- interf_u-rules (synthetic): 85.5 against 78.7 s, one pair. coldfire: 240.1 against 235.8 s,
+  one pair. interf_u: 27.5 against 27.0 s. All three inside what this VM can show.
+- `ctest`: 182 of 182, golden hashes included (Linux).
+- The 1.34x is less than the first trial's 1.44x. The VM was slower that morning (the bare
+  `sqrt` build, run once more beside the guarded one, took 199.0 s against 208.3 s, where it
+  had taken 180 to 188 s the evening before), and the range check costs a few percent at most:
+  one pair is not enough to say how much.
+- The 8-demo benchmark is record 0015 in `docs/BENCHMARK_HISTORY.md`.
+
+# The first trial, 2026-11-20
+
 A sampled profile of StickHub-rules-sealed (**synthetic**) put 46% of its processor time in the
 C library's `hypot`, called by `norm()` from the exact clearance checks. Lee asked for both ways
 round it to be tried. Base is `main` at `13a9977`.
