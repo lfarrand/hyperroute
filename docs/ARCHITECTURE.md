@@ -89,20 +89,26 @@ as GND don't degrade to Dijkstra. Searches start in a window around the endpoint
 to the whole board on failure. A pad that fails while sharing is allowed is boxed in by static
 obstacles and is not retried every pass.
 
-**Search data** (plan item 8, `src/astar_heap.hpp`). The open list pops the smallest f, ties
+**Search data** (plan item 8 and item 33, `src/astar_heap.hpp`). The open list pops the smallest f, ties
 to the smaller node index: a total order, so any exact priority queue pops the same sequence
 and the routes don't depend on it. Each entry is one 64-bit key: f's bits mapped to an
 unsigned order above the node index. The queue is a radix heap: A* with a consistent
 heuristic pops keys in non-decreasing order, so a push is an append to a bucket chosen by the
-highest bit in which the key differs from the last pop. A key pushed below the last pop (float
-rounding, or `--astar-weight` above 1) goes to a small exact 4-ary heap that is popped first.
-Stale entries stay, as before (a decrease-key heap would change which nodes are expanded twice
-under the 1e-4 stale tolerance). A node's search state (cost, parent, direction, and the
-`seen`, terminal, goal, neck and tree marks) is one 32-byte record per node and thread, and a
-via site's memo and own-via mark one record per cell, so a neighbour is one cache line, not
-several arrays. Node indices are decoded to (layer, x, y) with a multiply instead of a
-division (Lemire's exact method). Measured single-threaded against the search before item 8: interf_u
-1.31x, video 1.25x overall and 1.36x in negotiation, with identical sessions and expansions.
+highest bit in which the key differs from the last pop; a 64-bit non-empty mask finds the next
+bucket with `std::countr_zero` in O(1) without scanning empty buckets. A key pushed below the
+last pop (float rounding, or `--astar-weight` above 1) goes to a small exact 4-ary heap that is
+popped first. Stale entries stay, as before (a decrease-key heap would change which nodes are
+expanded twice under the 1e-4 stale tolerance). A node's search state (cost, parent, `seen`
+generation, direction, 1-bit `term`/`goal`/`neck`/`target`/`expanded` flags cleared from small
+marked lists, and a 1-byte `since_via` lower bound that skips parent-chain walks in
+`recent_via_near` whenever no via can lie within via spacing) is one 16-byte record per node
+and thread (four per cache line), and a via site's memo and own-via mark one 8-byte record per
+cell. In the A* loop, a lower-bound cost test (`node_cost(nb, 0)`) runs before track legality
+checks (`static_ok`, `wire_ok`, `exact_ok`, `edge_blocker`) and before via checks (`via_check`,
+`recent_via_near`), skipping ~73–77% of track legality tests with identical pops and sessions.
+Node indices are decoded to (layer, x, y) with a multiply instead of a division (Lemire's exact
+method). Measured single-threaded against the search before item 8: interf_u 1.31x, video 1.25x
+overall and 1.36x in negotiation, with identical sessions and expansions.
 
 **Search identities** (plan item 23, `src/search_memo.hpp`). Every search is given an identity:
 its net, sources, goals, window and heuristic box, its mode (hard or soft, the congestion
@@ -178,15 +184,14 @@ each worker's N costliest searches in a small heap, ordered by a strict total or
 listed don't depend on which thread ran what. All of it lands in the `--report` JSON
 (`phases`, `work`, `top_searches`); [PERFORMANCE.md](PERFORMANCE.md) has the baseline.
 
-`--count-cost-first` (off by default) counts, in the A* loop, the legality tests run on a track
-neighbour by kind (the two loads of a default-class net, the disk loops of a wider class, an
-exact segment check, a cached edge lookup) and how many of each a cost test placed first would
-have skipped. The loop tests legality before it asks whether the neighbour is already reached
-at no greater cost; the counter asks first, with `node_cost(nb, 0)` as the cell's least cost, a
-lower bound of the cost computed afterwards in the same float operations. It changes no route
-and nothing reads its answer but the counters, one of which (`skippable_relaxed`) counts the
-neighbours the test would have rejected and the loop then accepted: zero, or the bound is wrong.
-The counts are per worker, deterministic, and in `work.legality` of the report.
+`--count-cost-first` (off by default) audits the cost-first rule in the A* loop: instead of
+skipping track legality tests when the lower-bound cost test rejects a neighbour, it runs them
+and counts each kind (the two loads of a default-class net, the disk loops of a wider class, an
+exact segment check, a cached edge lookup) alongside how many the cost test rejects, using
+`node_cost(nb, 0)` as the cell's least cost (a lower bound of the cost computed afterwards in
+the same float operations). It changes no route, and `skippable_relaxed` counts any neighbour the
+cost test would have rejected that the loop then accepted: zero, or the bound is wrong. The
+counts are per worker, deterministic, and in `work.legality` of the report.
 
 **Negotiation (PathFinder).** Pass 1 routes every net with sharing allowed. Later passes rip up
 and reroute only the nets in conflict, with present-congestion cost growing ×1.7 per pass and

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -113,9 +114,11 @@ class SpatialIndex {
 public:
     void build(const std::vector<Box>& boxes, double bucket);
     std::size_t size() const { return boxes_.size(); }
+    const Box& box(int i) const { return boxes_[static_cast<std::size_t>(i)]; }
 
     // Calls f(i) once for every item whose box may intersect `q`. Thread-safe as long as
-    // each concurrent caller passes its own scratch.
+    // each concurrent caller passes its own scratch. If `f(i)` returns bool, returning false
+    // stops the query immediately.
     template <class F>
     void query(const Box& q, QueryScratch& s, F&& f) const {
         if (boxes_.empty() || q.empty()) return;
@@ -136,7 +139,11 @@ public:
                     s.seen[i] = s.stamp;
                     const Box& b = boxes_[i];
                     if (b.x1 < q.x0 || b.x0 > q.x1 || b.y1 < q.y0 || b.y0 > q.y1) continue;
-                    f(i);
+                    if constexpr (std::is_same_v<decltype(f(i)), bool>) {
+                        if (!f(i)) return;
+                    } else {
+                        f(i);
+                    }
                 }
             }
     }

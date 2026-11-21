@@ -119,6 +119,25 @@ TEST_CASE("the quad and radix heaps pop exactly what std::priority order pops", 
     CHECK(r.pop() == heap_key(3.0f, 1));
     r.clear();
     CHECK(r.empty());
+    // Edge cases for the O(1) non-empty bitmask: key 0, duplicate minimums, highest bit (63), clear()
+    r.push(0);
+    r.push(0);
+    r.push(std::numeric_limits<uint64_t>::max());
+    r.push(1);
+    r.push(1);
+    CHECK(r.pop() == 0);
+    CHECK(r.pop() == 0);
+    CHECK(r.pop() == 1);
+    CHECK(r.pop() == 1);
+    CHECK(r.pop() == std::numeric_limits<uint64_t>::max());
+    CHECK(r.empty());
+    r.push(42);
+    r.push(std::numeric_limits<uint64_t>::max());
+    r.clear();
+    CHECK(r.empty());
+    r.push(7);
+    CHECK(r.pop() == 7);
+    CHECK(r.empty());
 }
 
 TEST_CASE("FastDiv divides exactly", "[heap]") {
