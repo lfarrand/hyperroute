@@ -16,6 +16,11 @@ measured starting points, and the cap on sessions is gone (decisions 19 and 20).
 **Revised again the same day**: three items are added
 on Lee's word (32, 33 and 34), from the fourth literature round; nothing is reordered (section 1,
 "2026-11-21: the fourth literature round").
+**Revised 2026-11-21, evening, against `main` = `170c3ee`** (#53 merged; a revision Lee asked to
+be written whatever the reassessment found): Lee's priority is **speed on the PC**. Item 35 is
+added (the first benchmark record on the PC and the tools to measure there), the order of work
+puts the speed items first, item 34 goes ahead of item 10, and what waited for the PC in no item
+has a home (section 1, "2026-11-21, evening").
 
 **Item numbers are kept and are not the order.** Other documents cite items by number
 ([LITERATURE.md](LITERATURE.md), [PERFORMANCE.md](PERFORMANCE.md), the benchmark records), so no
@@ -29,6 +34,58 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-11-21, evening: speed on the PC first (a forced revision)
+
+The handover was run again. Lee asked for the plan to be revised whatever was found, and gave
+one priority, in his words: **"Speed on the PC"** (decision 27). The collation behind this
+revision is in the project as `claude/COLLATION-20261121.md`; its counts are in section 6.
+
+**What the day's work established.** Speed is measured on the PC and nowhere else (decision
+24), and benchmark records are made there. Nothing has been timed there since the first sweep
+of 2026-11-20. Count 1 of item 33 says about three quarters of the A* loop's legality tests
+could be skipped with no change of output; it is not built.
+
+**New findings.** "Read" and "run" as in the tables below.
+
+| # | finding | how obtained | goes to |
+|---|---|---|---|
+| J1 | **The first benchmark record on the PC is in no item, and every change of output waits for it.** `AGENTS.md` says no record is made in the cloud, that `tools/bench_history.py` cannot yet file a PC record as a series of its own, and that a pull request that moves the gate's baselines cannot land until the pull request that files the first PC record has. No item owned that pull request: items 9, 10, 11, 12, 14, 28 and step 2 of item 27 were all blocked by work nobody could take. | read (`AGENTS.md`; a search of this file for the record found decision 24 only) | item 35 |
+| J2 | No interleaved A/B harness runs on Windows. The one there is (`bench/sweeps/2026-11-20_micro-ab/ab.py`) reads `/proc` and uses `resource`. Every verdict on the PC needs three interleaved runs per variant on all 8 demos, so each speed item would write its own. | read (the script) | item 35 |
+| J3 | Five measurements Lee asked to be repeated on the PC are in no item: the instruction-set test (`/arch:AVX2`, `/arch:AVX512`), clang-cl against MSVC, the hoisting patch of #44, the gain of #42's `norm()` change, and video's determinism check at 1 thread against all cores. They were on the project's status page only. | read (the project's status page of 15:35 UTC; a search of this file) | item 32 (four), item 35 (the determinism check) |
+| J4 | How the other routers are run on the PC is open in `AGENTS.md` and was in no decision row here. A PC record with the other routers in it cannot be made until it is answered. | read | decision 28 |
+| J5 | "Whoever takes item 13 reads the fourth literature round first" was on the status page's table and not in item 13. | read | item 13 |
+| J6 | Items 27 and 13 still asked for timings "on the VM", and item 27's sweep for "three boards" and "when Lee is not using the PC". Decision 24 replaced all three. Item 9's bar in absolute terms was of the figures before item 23. | read (a search of the open items for such lines) | items 9, 13, 27 |
+| J7 | The plan's history loses nothing: every finding, every bullet of section 5 and every item section of its 35 revisions is in today's file, and the bullets deleted on the way were each rewritten in the same pull request. | run (a script over `git log --follow` of this file) | section 6 |
+| J8 | Seven ideas of [LITERATURE.md](LITERATURE.md) were taken up by no revision of this plan. Four are taken in below as candidates or notes, each a hypothesis; three are kept for later (section 5). None is measured here. | read (the page's ranked lists and its "What we would do" sections against this file) | items 9, 13, 28; section 5 |
+
+**What the priority does to the order.** Section 4 has the list.
+- **Item 35 is first.** It is the baseline every later figure is read against, the harness every
+  verdict is made with, and the pull request that lets a change of output land (J1, J2).
+- **Moved forward:** item 33's reordering of the loop's tests (exact, a few lines, about three
+  quarters of the legality tests); item 32, with the four re-measurements added to it; item 34
+  (large pages), which now goes ahead of item 10 in the grid lane; item 9, which is free to start
+  since items 22 and 23 are done and lowers expansions on any machine; item 30 (integer costs),
+  from "after the gap is closed" to the wave after item 9.
+- **Moved back:** items 24 and 29, the study and the measurement that items 14, 15 and 16 wait
+  for, are still free to start but are taken after the speed items when sessions are short.
+  **What that costs:** the 177 unrouted connections wait longer, and items 14 and 15 with them.
+  Item 10 gives way to item 34 in its lane.
+- **Against an earlier word of Lee's:** on 2026-11-19 and 2026-11-20 he asked for speed and
+  completeness together (the next ten; decision 18's bar holds both). This revision keeps the
+  bar and reorders the work towards speed. It reverses no decision recorded as settled, and it
+  is his to confirm by merging. Decision 16 (the cores first) stands and agrees with it.
+- **Decision 11 gives way further.** Its working assumption put item 10 (high clearance) before
+  items 11 to 13; on 2026-11-20 the cores (12 and 13) went ahead of it, and this revision puts
+  item 9 and item 34 ahead of it too. **What that costs:** boards with wide and high-clearance
+  classes, which is what Lee's own boards are, stay slow for longer. Decision 11 was a working
+  assumption, not a settled row; it is named here so that the merge confirms the change.
+- **Not moved:** item 28 still follows item 12 (decision 21).
+
+**Recovered, and where each went.** From the status pages and older plans: eight entries that
+were open and in no item (J1 to J5; the restating of the bars set on the VM, now item 35's last
+step; the far-off track's tables, section 5). From the literature page: one reading note lost
+from the plan (J5) and seven entries never taken up (J8). The tables are in the collation.
 
 ### 2026-11-21: the fourth literature round: two measurement items and one small one
 
@@ -379,6 +436,9 @@ kept for the record.
 | 24 | **Settled by Lee, 2026-11-21.** Where speed is measured, and where benchmark records are made. | On Lee's PC (decision 2 has the machine), not on the 2-core cloud machine: every timing, every comparison of speed and every benchmark record. Cloud machines and CI keep what does not depend on the machine: identical output, expansion counts, determinism, tests, and the gates' expansion and determinism checks. The gates' wall-time guard (`tools/ci_regression.py`, against baselines in seconds from a cloud machine) stays as CI's loose guard against a gross slowdown; it is not a measurement of speed. A possible speed improvement is tested on all 8 demos: a subset is a screen and rules nothing out. Sessions may measure while he is using the PC, and may install, upgrade and delete there what the work needs. A session that needs the PC and cannot reach it tells him at once. The rules are in `AGENTS.md`, "Speed is measured on Lee's PC". **Not restated by this:** the bars this plan sets on the 2-core VM (decisions 3 and 18, the phase C targets of section 1, the targets inside items). They need a baseline on the PC first, which is the first PC benchmark record; until Lee restates them they are read in expansions where an item gives one, and are otherwise open. | A 2-core machine can miss improvements that are real on the machine the router is used on. | Lee names another machine. |
 | 25 | Integer costs (item 30): what makes them worth moving every baseline once? | Keep them only if, with no demo routing fewer and no new DRC violation, the time per expansion falls by at least 15% on interf_u and on coldfire, measured on Lee's PC with all 8 demos run and each board's figure given (decision 24). | Our guess is about 1.3x per expansion, worked from item 8's shares and not from a run; item 9 lowers the number of expansions and is worth more. | A measured gain under the bar that Lee still wants for its side effects (ties and results that do not rest on any platform's floating point); or the first step showing the ceiling is too low, which ends the item. |
 | 26 | Multilevel routing (item 31): when is it tried? | By a decision at run time: above a threshold `N` of connections (Lee, 2026-11-21), with the number of nodes in item 11's coarse graph recorded beside it. The trigger is connections alone; a test on the coarse node count may only be added as a further condition that must also hold, so it can narrow the trigger and never widen it. `N` is unset until item 31 measures it. At or below `N`, with the option at its default (`auto`) or `off`, the output is byte-identical to the router without the option; `on` forces the third level at any size and is outside that guarantee. | No board in either corpus is large enough to show where two levels stop being enough, so any `N` written today would be invented. | Item 31's boards show no size, up to the largest tried, at which two levels fall short: `N` stays unset and the item ends there. Or Lee gives a board size that must route in a given time. |
+| 27 | **Lee, 2026-11-21, evening.** What is prioritised. | **"Speed on the PC"** (his words, answering the handover's question; he also asked for this revision to be written whatever the reassessment found). The order of work puts item 35 first, then the items whose result is time on the PC with the same output (33, 32, 34, 27, then 12 and 13) and item 9; the completion items (24, 29, 14, 15, 16) follow. The bar of decision 18 is unchanged. | His answer. Until the first PC record there is no figure on the PC to plan against. | Lee names another priority: the order of work is re-derived, and no item is dropped or renumbered for it. |
+| 28 | How are the other routers run on the PC? | They are not run there until Lee says how: as they are (unpinned, upstream build scripts run as his user), as reviewed and pinned commits for PC runs only, or in a sandbox. Item 35's first record therefore holds HyperRoute's rows only and says so; the comparison of decision 18 stays record 0013's, made on a cloud machine, until then. | `AGENTS.md`, "Speed is measured on Lee's PC": ask him before the first build or run of one there. "Other routers are never pinned" is a settled rule for the comparison; pinning for PC runs would be an exception he must make. | Lee answers: the next PC record carries their rows, made the way he chose. |
+| 29 | How is a PC benchmark record filed? | As a series of its own beside the cloud records, which stop at 0015 and stay as they are. The gate's `FULL_BASELINES` follow the newest record at default settings of the PC series once it has one: the baselines are routed counts and expansions, which are the same on both machines, so the first PC record must reproduce record 0015's or explain the difference. The series' name is the implementer's to propose in item 35's pull request. | `AGENTS.md` leaves the filing to "the pull request that makes the first PC record"; this is that pull request's working answer. | Lee prefers one sequence with the machine in each record, or another name: item 35's pull request follows. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
@@ -393,6 +453,14 @@ the new item 28 (21); and item 15 also waits for item 29. None overturns a decis
 settled in `AGENTS.md`.
 The revision of 2026-11-21 adds items 30 and 31 on Lee's word, after the gap is closed, and one
 bullet to item 11. It reorders nothing and overturns no decision.
+The revision of 2026-11-21, evening, differs from #53 in five ways: item 35 is new and first;
+items 9, 10, 14, 27, 29, 32, 33 and 34 depend on it; item 34 goes ahead of item 10 in the grid
+lane (the dotted arrow is turned round); item 30 moves from "after the gap is closed" to the wave
+after item 9; and items 24 and 29 are taken after the speed items. Item 10 now follows items 9
+and 34, which goes further against decision 11's working assumption than the revision of
+2026-11-20 did. It overturns no decision
+recorded as settled; it leans the order towards speed where Lee had asked for speed and
+completeness together (decision 27 says so).
 
 ## 4. The items
 
@@ -414,12 +482,12 @@ item's work can be done on a cloud machine.
 | 6 | Incremental routing in the engine | VM | router, reader, writer, CLI | 4 | done 2026-11-19 |
 | 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | in progress |
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
-| 9 | Obstacle-aware heuristic | VM | router search | 22, 23 | open |
-| 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25 | open |
+| 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | open |
+| 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | open |
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | open |
 | 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | open |
-| 14 | Region rip-up and re-negotiation | VM | router repair | 23, 24 | open |
+| 14 | Region rip-up and re-negotiation | VM | router repair | 23, 24, 35 | open |
 | 15 | Escape planner by default; video to full completion | VM | router escape | 11, 14, 24, 29 | open |
 | 16 | Post-route optimisation | VM | router clean-up | 13, 24 | open |
 | 17 | Pours and power nets | VM | router, harness | 25 | open |
@@ -432,14 +500,15 @@ item's work can be done on a cloud machine.
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | done 2026-11-19 |
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
-| 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22 | open |
+| 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 | open |
 | 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | open |
-| 29 | The escape planner measured again on today's `main` | VM | bench records, docs | | open |
+| 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | open |
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
-| 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | | open |
-| 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM | router search (counters), report, docs | | open |
-| 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | | open |
+| 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | open |
+| 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | open |
+| 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | open |
+| 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | open |
 
 ### Order of work
 
@@ -449,14 +518,22 @@ merged. The graph and the lanes are in the two sections after this one, and the 
 side by side are in [AGENTS.md](../AGENTS.md). A pull request that completes an item removes it
 from this list.
 
-1. **Wave 1, start at once:** **27**, **24** and **29**; and the two measurement items **32**
-   and **33**, which wait for nothing and hold nothing up.
-2. **Wave 2, as each one's dependencies merge:** **12** and **13** first (the cores), then **9**,
-   **14** and **10**.
-3. **Wave 3:** **11**, **28** and **16**; and **34**, in the grid lane after item 10.
+Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
+run than a wave has items, take them in the order the wave lists them.
+
+1. **Wave 1, start at once:** **35** first: every other item of this wave can be built beside
+   it but cannot be finished before it merges. Then **33** (the reordering of the loop's tests
+   that count 1 asked for, then counts 2 and 3), **27**, **32**, **34** and **9**. After
+   them, when a session is free: **24** and **29**, which wait for nothing but item 35's series
+   (item 29) and are no longer first.
+2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores), then **10** and
+   **14**.
+3. **Wave 3:** **11**, **28**, **16** and **30**. Item 30 opens with a measurement that can end
+   it, and goes second in the search's file, after item 11 or beside it only if item 11 is not
+   in progress there.
 4. **Wave 4:** **15**.
-5. After the gap is closed: **17**, **30** and **31**, and **5** when Lee's boards arrive (it may
-   reorder what is left). Items 30 and 31 each open with a measurement that can end them.
+5. After the gap is closed: **17** and **31**, and **5** when Lee's boards arrive (it may
+   reorder what is left). Item 31 opens with a measurement that can end it.
 6. Last: **18**, **19**, **20**.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
@@ -478,6 +555,7 @@ table's dependencies among the items not done.
 ```mermaid
 flowchart LR
   subgraph measure [Measure and study: no source file]
+    i35[35 first PC record, tools]
     i24[24 differential study]
     i29[29 planner measured again]
     i32[32 PC experiments]
@@ -529,10 +607,27 @@ flowchart LR
   i13 --> i19
   i19 --> i20
   i9 --> i30
-  i10 -.-> i34
+  i34 -.-> i10
   i11 --> i31
   i11 -.-> i30
+  i35 --> i9
+  i35 --> i10
+  i35 --> i14
+  i35 --> i27
+  i35 --> i29
+  i35 --> i32
+  i35 --> i33
+  i35 --> i34
 ```
+
+Item 35's arrows (added 2026-11-21, evening) are of one kind: the item at the head needs the
+first PC record or the harness to be finished. Some need it for a time on the PC that their
+**Done when** asks for (27, 32, 33, 34), some because they change output, and a change of output
+cannot land before the pull request that files the first PC record (9, 10, 14; `AGENTS.md`, "How
+Lee wants work done"), and item 29 because it makes records. The same rule holds for every item
+that changes output, drawn or not: items 11, 12, 13, 15, 16, 28, 30 and 31 reach item 35 through
+an item they already depend on, and item 17 is bound by the rule itself. Each of them can be
+built beside item 35; none can be finished before it.
 
 Item 32 is drawn with the measurements: its two experiments change the build (`CMakeLists.txt`,
 which that lane names for it) and no source file. Item 33 is a measurement too, but its counters are code in `src/router_search.cpp` and a
@@ -540,8 +635,10 @@ field of the report (count 1, in pull request #50, is exactly that), so it is dr
 lane. It changes no route and its counters are off by default, so it is worked beside item 9 and
 no arrow joins them: whichever lands second merges round the first. Item 34 (large pages) changes
 how the grid's arrays are allocated, adds an option to `src/cli.cpp` and a line to the report
-saying which allocation was obtained, so it is in the grid lane and goes second there, after
-item 10 (the dotted arrow).
+saying which allocation was obtained, so it is in the grid lane. **Since 2026-11-21, evening, it
+goes first there, ahead of item 10 (the dotted arrow, turned round):** it is small, it changes no
+route, and its result is time on the PC, which is the priority (decision 27). Item 10 then adapts
+to the allocator item 34 leaves.
 
 Items 13 and 14 both change `src/router_repair.cpp` and are still worked side by side: whichever
 lands second adapts to the first (item 14's section), so no arrow joins them.
@@ -558,11 +655,11 @@ item 27.
 
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
-| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **24**, **29**, **32** | tells items 14, 15, 16 and 28 what to build |
-| search | `src/router_search.cpp`, the report | **33** beside **9** (33 adds counters, off by default, and count 1's reordering of the loop's tests, which changes no session), then **11** | the time targets on the 2-core VM |
+| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt`; for item 35 also `tests/python/` and `AGENTS.md` | **35**, then **32**; **24** and **29** | the baseline and the harness on the PC; tells items 14, 15, 16 and 28 what to build |
+| search | `src/router_search.cpp`, the report | **33** first (count 1's reordering of the loop's tests, which changes no session, then its other counters, off by default), **9** beside it, then **11** | fewer expansions and a cheaper expansion on every board |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **27**, then **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
-| grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/router_internal.hpp` (where the grid's arrays are declared), `src/cli.cpp` and the report | **10** (item 23's change stamp is in: `src/search_memo.hpp`), then **34** | high-clearance boards |
+| grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/router_internal.hpp` (where the grid's arrays are declared), `src/cli.cpp` and the report | **34**, then **10** (item 23's change stamp is in: `src/search_memo.hpp`) | large pages on the PC; high-clearance boards |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -597,9 +694,10 @@ The longest chains, which set how soon each gap can close:
 - The cores: 27, then 12 and 13 side by side.
 - video 300 s and coldfire 100 s on the 2-core VM: 9, 11.
 - pic_programmer: 27, 12, then 28 (decision 21).
+- Speed on the PC with the same output: 35, then 33, 32, 34 and step 1 of 27 side by side.
 
-Wave 1 is a session each on items 23, 27, 24 and 29 (decision 20). Where fewer sessions run than
-a wave has items, take them in the order the wave lists them.
+Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
+items, take them in the order the wave lists them.
 
 
 ### Phase A: close out, guard, measure, prepare
@@ -1182,6 +1280,15 @@ ecc83-pp 20/20, complex_hierarchy 112/112, pic_programmer 125/125, multichannel 
 224/226, interf_u 194/200, coldfire 516/534, video 1347/1458. If item 23 lands first and lowers
 the expansions with the same output, the 30% is of item 23's recorded figures, not these.
 
+**Restated 2026-11-21, evening.** Item 23 landed. From record 0015 (the newest; expansions are
+the same on any machine): coldfire expands 293,620,764, so at most 205,534,534; video
+1,121,643,719, so at most 785,150,603. The item changes output, so it lands after item 35's
+record (section 4). **Optional, before building** ([LITERATURE.md](LITERATURE.md), "Fifth
+round"; ours, unmeasured): on a sample of searches, the share of expansions that fall outside
+the band "distance from the start plus distance to the goal within 10% of the best". It bounds
+what confining the search to that band could save and nothing else, and it needs two whole
+Dijkstra passes per sampled search. **Done when** does not depend on it.
+
 ### 10. Constant-time clearance for wide and high-clearance classes
 
 **Status:** open
@@ -1326,6 +1433,12 @@ both with 0 new DRC; StickHub-rules joins the gate; item 25's stand-in boards ar
 and after. (The 30 s was set against the layout now called StickHub-rules-sealed. Working
 assumption since item 25: it applies to both layouts, and the implementer says which was met.)
 
+**Since 2026-11-21, evening.** The 30 s and the 25% were set on the 2-core cloud machine. They
+are times, so they are now measured on the PC (decision 24), with item 35's harness, and the 30 s
+is to be restated from the PC's figure for the board before the change: say in the pull request
+what it was restated to. Item 34 goes ahead of this item in the lane (section 4): build on the
+allocator it leaves. The item changes output, so it lands after item 35's record.
+
 ### 11. Congestion-aware global routing
 
 **Status:** open
@@ -1469,6 +1582,14 @@ way; the thread sanitizer job.
 **Done when.** Endgame plus repair plus clean-up at least 3x faster at 8 threads on coldfire and
 video, routed counts not lower, determinism green. Then check the phase C target (video 300 s,
 coldfire 100 s on the 2-core VM) and record the result either way.
+
+**Since 2026-11-21, evening.** The 3x is measured on the PC with item 35's harness, at 8 threads
+against 1, on all 8 demos with each board's figures given (decision 24); coldfire and video are
+the boards the bar is on. The phase C target was set on the 2-core cloud machine and is checked
+against whatever item 35's last step restates it to; until Lee restates it, record the PC's
+figures beside it and say that the target is open. **Read first** (restored: it was on the
+project's status page and not here): [LITERATURE.md](LITERATURE.md), "Fourth round", for the
+Moctar paper and fastroute's `stream_parallel`, before choosing how a single search is split.
 
 **In absolute terms (item 22, `f8c6c7b`, the 2-core VM; these phases run on one thread, so the
 thread count does not enter).**
@@ -1700,6 +1821,10 @@ workflow; F11 (links in the zipped README that point outside the zip); the bench
 alone on the VM against the latest of every other router (record 0013 did this on 2026-11-19, with
 pcb-routing added, and replaced the provisional KiCad Routing Tools result); a changelog from the
 history records.
+
+**Since 2026-11-21 (decision 24; noted by the revision of that evening).** "On the VM" is
+replaced: the release's benchmark table is a record of the PC series (item 35), and the other
+routers' rows in it are made the way Lee chooses in decision 28.
 
 Release gates: a green run of item 26's full gate (`.github/workflows/full-gate.yml`, started by
 hand: Actions, full-gate, Run workflow) at the commit being tagged, and a green release dry run
@@ -2283,7 +2408,8 @@ batching; they need one scheduler under them, and the cores need work offered to
     phase's wall time. `tools/bench.py --threads` prints the speed-up and the efficiency
     (1-thread time over N times the N-thread time).
   - Count the batches per pass on video and coldfire first, and time one thread's creation and
-    join on the VM: that product is what this step can save, and it may be small. Record it.
+    join on the PC (it is a time: decision 24): that product is what this step can save, and it
+    may be small. Record it.
 - **2. Scheduling by dependence (output may change). A hypothesis, ours and from no source read.**
   - In a pass's fixed order, net k may start as soon as every earlier net whose window overlaps
     k's window has been stamped back. Nets are tasks; a free worker takes or steals any net that
@@ -2302,10 +2428,13 @@ batching; they need one scheduler under them, and the cores need work offered to
 - **3. The scaling record.** The "before" exists: item 22's sweep of 2026-11-20 (H8). After
   step 1 and after step 2, sweep again by this protocol, because that sweep could not resolve
   less than about 20% (H9): three runs per thread count, the counts interleaved and not in
-  rising order, the median and the range reported, on the PC when Lee is not using it (ask him
-  for a time). Run the "before" build in the same session, interleaved with the new one, so that
-  the two are compared on the same evening. 1, 2, 4, 8, 16 and 32 threads on interf_u,
-  coldfire and video on Lee's PC, as a table in
+  rising order, the median and the range reported, on the PC. **Since 2026-11-21 no idle PC is
+  needed and none is asked for** (decision 24): say that the machine was in use, and call a
+  difference inside the range of the runs "not resolved". Use item 35's harness.
+  Run the "before" build in the same session, interleaved with the new one, so that
+  the two are compared on the same evening. 1, 2, 4, 8, 16 and 32 threads on **all 8 demos**
+  (decision 24; the first sweep's three boards, interf_u, coldfire and video, are where a gain
+  is expected) on Lee's PC, as a table in
   [PERFORMANCE.md](PERFORMANCE.md) with the efficiency and, per phase, the share of time on one
   thread. Sessions must be byte-identical across the whole sweep. The history's schema has no
   place for a sweep: put every run's figures in a folder of `bench/sweeps/`, as the first sweep's
@@ -2320,7 +2449,9 @@ set is wide, and one where a net fails in its clip. The thread sanitizer job.
 
 **Done when.**
 - Step 1: at 1 and 2 threads the 8 demos' sessions are byte-identical to those of `main` as
-  merged into the branch, expansions equal, and the VM's times are not worse beyond its drift.
+  merged into the branch, expansions equal, and on the PC the times at 1 thread and at all cores
+  are not worse on any of the 8 demos beyond the range of three interleaved runs (restated
+  2026-11-21, evening: it read "the VM's times are not worse beyond its drift").
 - Step 2: the ready-set widths are recorded, with a go or a no-go. On a go: negotiation on video
   in 130 s or less at 8 threads on the PC, routed counts not lower, 0 new DRC, determinism green.
   Measured on 2026-11-20: 260.4 s at 1 thread and 198.6 s at 8 (1.31x), so 130 s is 2x of one
@@ -2357,6 +2488,13 @@ the small boards. It follows item 12 because both change the negotiation loop (d
   - handing the last few nets in conflict to the endgame once their number falls under a fixed
     count, measured as the outcome for each count. This is not "more iterations", which is ruled
     out; if it does not help, add it to that list.
+  - **added 2026-11-21, evening, from [LITERATURE.md](LITERATURE.md); neither was taken up by
+    any earlier revision, and neither is measured on this router:**
+    - a history step that shrinks with the pass and is scaled by the conflict left ("Fifth
+      round", the sub-gradient router; it might fail because its proof is for a problem with
+      fixed capacities, which ours is not);
+    - a soft margin one cell wider than the hard footprint while negotiating ("Second round",
+      AutoRoute, its author's claim; it may cost completion on dense boards).
 - Keep a candidate only if it holds on all 8 demos. A candidate that fails goes into
   `AGENTS.md`'s ruled-out list in the same pull request.
 
@@ -2392,6 +2530,9 @@ date from then too. Item 15 waits for items 11 and 14; this measurement need not
   coldfire and video, where the extra vias are (escape vias a connection used, escape vias
   nothing used, others) and which phase holds video's extra time.
 - Run the weekly planner gate by hand on `main` and give the run's link.
+- **Since 2026-11-21:** its record is a benchmark record, so it is made on the PC and filed in
+  the PC series item 35 opens (decision 24); the vias, routed counts and expansions may be
+  counted on a cloud machine first.
 - Write the table into [BENCHMARKS.md](BENCHMARKS.md), today's figures into item 15's **Why**
   and decision 4, and the planner's row into the gap table of section 1. No router change.
 
@@ -2558,6 +2699,26 @@ of that round, needs source code and is item 34.)
   settings stay as they are (`/fp:precise`, no contraction).
 - Write each result into [PERFORMANCE.md](PERFORMANCE.md) with the raw runs under
   `bench/sweeps/`. A gain inside the range of the runs is "not resolved", not "no gain".
+- **Added 2026-11-21, evening: four re-measurements Lee asked for on the PC, which were in no
+  item** (finding J3). They are of this item's kind: the build or the commit changes, the routes
+  must not, and the answer is a time on the PC. Each on all 8 demos, with item 35's harness,
+  after the two experiments above or beside them. The cloud figures they replace are screens
+  ([PERFORMANCE.md](PERFORMANCE.md), "Micro-optimisation A/B").
+  - **Instruction sets.** MSVC's default (SSE2) against `/arch:AVX2`, `/arch:AVX512`, and
+    `/arch:AVX512` with `/vlen=256`. Expectation, not a result: small, since the vectoriser
+    finds almost nothing in the hot files. Not in this test: allowing FMA contraction, which
+    changes rounding and so is a change of output, not a flag.
+  - **clang-cl against MSVC**, at the default and with the same instruction sets, and with
+    `-march=znver5` if the installed Clang knows it (not checked). Record what was installed.
+  - **The hoisting patch** (`bench/sweeps/2026-11-20_micro-ab/hoist.patch`: the A* loop's
+    unchanging reads copied into locals). On the cloud machine it was 3 to 4% on interf_u in
+    every round and nothing on the larger grids.
+  - **The gain of #42's `norm()` change:** the commit before `ccb96d9` against it, on all 8
+    demos and on the synthetic StickHub-rules-sealed (labelled synthetic), where the cloud
+    machine showed 1.38x to 1.52x.
+  A variant whose session differs from the base build's is out, whatever its time; for a
+  compiler or an instruction set that is a finding to record, since the golden hashes say the
+  session should not depend on either.
 
 **Tests.** The build options are covered by building with them in one CI job each, if they are
 kept.
@@ -2565,7 +2726,9 @@ kept.
 **Done when.** Each of the two has, on all 8 demos, a median and a range against the base
 build and an identical session; and for each the plan says kept (with the option's name and
 the default it was given) or not kept, with the figures. What could not be run is recorded
-with the reason.
+with the reason. **Since 2026-11-21, evening:** the same for each of the four re-measurements,
+with the verdict "a gain", "no gain" or "not resolved" naming all 8 boards. The item may land
+in more than one pull request, the two experiments first.
 
 ### 33. Three counts: legality tests a cost test would skip, failures from the target's end, pin order
 
@@ -2619,6 +2782,12 @@ under 71%, and in 12.3 billion tests no such neighbour was then accepted. The ta
 - Its tests when built: every session and every expansion count identical to `main`'s on all 8
   demos and the synthetic rule boards, and `skippable_relaxed` still 0 with the counter on.
 - Counts 2 and 3 are not started.
+- **Order within the item since 2026-11-21, evening (decision 27):** build count 1's
+  reordering first, in a pull request of its own, since it is exact and small; its sessions
+  and expansion counts are checked on a cloud machine, and its time on the PC with item 35's
+  harness on all 8 demos. A hypothesis until then: the tests it skips may be the cheap ones,
+  and the bound it needs is itself a test on every neighbour, so the gain may be far smaller
+  than three quarters or nothing. Counts 2 and 3 follow.
 
 **Tests.** Each counter is equal at 1 and at 4 threads, leaves the session identical when
 switched on (counts 1 and 2), and is zero when off. Count 1's check that nothing skippable is
@@ -2655,7 +2824,8 @@ lane's ground, so it is an item of its own and not part of item 32.
   run's record whether the pages were obtained.
 - Measure on the PC on all 8 demos by the protocol of item 27 and of `AGENTS.md` (at least
   three runs per variant, interleaved, the median and the range), with every session compared
-  with the base build's. Taken when item 10 is not in progress in the same files, or after it.
+  with the base build's. Taken when item 10 is not in progress in the same files. **Since
+  2026-11-21, evening, it goes ahead of item 10** (section 4), and uses item 35's harness.
 
 **Tests.** The allocation falls back when large pages are refused (a unit test that forces the
 refusal); the session is identical with the option on and off; the report's field says what
@@ -2665,6 +2835,81 @@ was obtained.
 the base build, and identical sessions; and the plan says kept (with the option's name and
 its default) or not kept, with the figures. If the right could not be had or the pages could
 not be obtained, that is recorded and the item waits.
+
+### Phase J: added on 2026-11-21, evening, by the handover
+
+One item. It is what every timing and every change of output waits for (findings J1 to J4), and
+it was in no item. Nothing in it is built.
+
+### 35. The first benchmark record on the PC, and the tools to measure there
+
+**Status:** open
+
+**Why.** Since 2026-11-21 every timing and every benchmark record is made on Lee's PC (decision
+24). Three things that rule needs do not exist. No benchmark record has been made there: the
+only figures from the PC are one run per thread count on three boards, which resolve nothing
+under about 20% (H9). `tools/bench_history.py` cannot file a PC record as a series of its own,
+and until a pull request settles that, no change of output can land (`AGENTS.md`, "How Lee wants
+work done"). And the only interleaved A/B harness is Linux-only (J2). Lee's priority is speed on
+the PC (decision 27): this is its baseline and its ruler.
+
+**Do, in two pull requests if that is quicker; the harness may land first.**
+- **Reach the PC first.** The work needs a session linked to it with the command tool that runs
+  on Windows. If it cannot be reached, tell Lee at that moment (`AGENTS.md`) and meanwhile build
+  the two tools below on a cloud machine, where their tests run. Look at the clone at
+  `D:\github\hyperroute` before using it: on 2026-11-21 at 17:45 UTC it was on `main` at
+  `170c3ee`, clean and level with the remote. Build outside the clone.
+- **A harness that runs on Windows and Linux,** as a tool under `tools/` with tests. Given two
+  or more builds (or one build with different options or thread counts) and a set of boards: it
+  runs one process at a time, at least three rounds, the order of the variants rotated each
+  round; it records wall time and the process's own processor time by a call both systems have,
+  the router's report, and a hash of each session apart from the lines that hold file names; it
+  prints per board and variant the median and the range, and marks a difference inside the
+  range "not resolved". It takes its boards as the benchmark does (KiCad on the path) or from a
+  folder of DSN files with their rule options, as `D:\hr-sweep\boards` holds for all 8 demos.
+  The pattern is `bench/sweeps/2026-11-20_micro-ab/ab.py`; the first sweep's findings (H8, H9)
+  say why each part is needed. The router exits with 2 when it routed but left connections:
+  that is a result, not a failure.
+- **Filing.** Teach `tools/bench_history.py` to file a record made on the PC as a series of its
+  own (decision 29), with the machine, the compiler and KiCad's version in the record, so that
+  `report` and `check` hold both series and never compare their seconds. Move the test that
+  ties `FULL_BASELINES` to the newest record (`tests/python/test_tools.py`) to the rule of
+  decision 29, and say in the pull request how.
+- **The first record.** `main` at one named commit, all 8 demos, default settings, all cores,
+  one router at a time. Routed counts, new DRC violations and expansions must equal record
+  0015's on every board: five of the eight have never been routed on Windows. A difference is a
+  finding to chase before anything else, since the sessions are meant to be the same on every
+  platform. The other routers are not run (decision 28): the record says so.
+- **The spread.** With the harness: three interleaved runs per board at 1 thread and at all
+  cores, on all 8 demos, the PC in use or not as it happens and that said. This is the table
+  later items read "the range of the runs" from, and it holds **video's determinism check** (the
+  session at 1 thread against all cores), which the first sweep did not run.
+- **The bars.** From that table, propose to Lee the PC's figures for the bars this plan still
+  states for the 2-core cloud machine: decision 3 and the phase C targets (video, coldfire,
+  interf_u), decision 18's total, and decision 19's two starting points. A proposal in the
+  decisions table, each with the measured figure beside it; his to set.
+- **Lift the pause.** In the same pull request as the first record: `AGENTS.md`'s "until the
+  pull request that files the first PC record lands" sentences, `README.md`'s line on
+  `bench/history/`, [STATUS.md](../STATUS.md), [BENCHMARKS.md](BENCHMARKS.md) and
+  [PERFORMANCE.md](PERFORMANCE.md).
+
+**Output.** None: no router source changes.
+
+**Tests.** The harness: the rotation gives every variant every position; the median and the
+range; "not resolved" at, inside and outside the range; a run that exits with 2 is kept and one
+that fails is reported; the session hash ignores the lines that hold file names and nothing
+else; it runs on the Windows job. The filing: a PC record lands in its series and not among the
+cloud records; `report` renders both; `check` passes; the baselines test follows decision 29 and
+fails when `FULL_BASELINES` disagrees with the record it should follow. Coverage of the changed
+lines at 90% or more.
+
+**Done when.** The first PC record is in the repository in its own series, `bench_history.py
+check` passes and the baselines test holds; its routed counts and expansions equal record
+0015's, or each difference is explained; the harness is merged with its tests and has produced
+the spread table for all 8 demos in [PERFORMANCE.md](PERFORMANCE.md), with video's determinism
+check; the bars are proposed in section 3; and `AGENTS.md` no longer says recording is paused.
+If the PC could not be reached, the two tools are merged with their tests, the item stays `in
+progress`, and what waits for Lee is said in [STATUS.md](../STATUS.md).
 
 ## 5. Findings for later stages, and left out on purpose
 
@@ -2692,8 +2937,52 @@ not be obtained, that is recorded and the item waits.
   Its "Physical analogies" section (2026-11-19) answers whether a simulated electrical discharge
   could find routes: not as a simulation; a field that proposes corridors is the one untried
   idea, and it belongs to items 9 and 11 if it is taken up.
+- **Kept for later from the literature page (triaged 2026-11-21, evening; none measured here,
+  so the next handover need not triage them again):**
+  - Several differently ordered whole attempts in parallel, the best kept by a fixed ranking
+    ("Second round", pcb-routing). It buys completion, not speed, and multiplies memory. What
+    would bring it forward: item 13 landed with cores left idle, and completion the priority.
+  - The leads the fourth round did not follow: pin-access precomputation for item 15's escape
+    candidates (the Tao of PAO), RWRoute, VTR 8's lookahead maps, CUGR 2.0; and software
+    prefetching in the A* loop, which has no measured figure anywhere. What would bring one
+    forward: the item it bears on being taken (15, 11, 9), or a profile on the PC that shows
+    cache misses in the loop.
+- **A far-off track is no longer fatal but is still slow** (since #33): the tables it reaches
+  are bounded at 96 MB each. Sizing them by item count was noted on the project's status page
+  as wanting an item of its own and was in no revision of this plan. Kept here, not made an
+  item: it is about robustness on unusual input, not the priority (decision 27). What would
+  bring it forward: a real board with a far-off item, or item 5's corpus.
 
 ## 6. What the plan rests on, and what was not checked
+
+**Written on 2026-11-21, evening, for the forced revision (cloud workspace, no KiCad; `main` =
+`170c3ee`; Lee's priority: speed on the PC):** by reading, and by two scripts. Nothing was
+built, routed or timed, and nothing was run on the PC: no session was linked to it.
+- **Run:** `pytest tests/python` (the count is in the pull request); a script over the 35
+  revisions of this file (finding J7); a search of the open items for timings stated on the
+  cloud machine (J6); the figures of record 0015 read from its JSON for item 9.
+- **Status pages and older plans traced:** the project's status page of 15:35 UTC and three of
+  its four archive pages in full, and this file's 35 revisions. 15 entries: 3 done (each checked
+  in the repository), 4 in the plan or superseded, 8 lost and restored (J1 to J5, the bars, the
+  far-off track).
+- **Research pages:** the project's `claude/RESEARCH*` pages are copies of, or pointers to,
+  what #19, #21, #23, #24, #47 and #51 put in the repository; none was re-read, and none adds
+  an item. Read up to 2026-11-21.
+- **Literature page:** [LITERATURE.md](LITERATURE.md) as on `main`, by its headings, its two
+  ranked lists and its "What we would do" and "Leads not followed" sections, and its 9
+  revisions for deletions. In the plan: 16 entries. Never taken up: 7, of which 4 are taken in
+  (two candidates for item 28, a note on item 9, clang-cl in item 32) and 3 kept for later
+  (section 5). Lost from the plan: 1 (item 13's reading). Lost from the page: none.
+- **Every open item's Why, Do and Done when** was searched for what decision 24 made stale and
+  for files that are not there; items 9, 10, 13, 20, 27, 28, 29, 32, 33 and 34 were changed,
+  each change dated. **Not re-read line by line:** items 5, 7, 11, 12, 14 to 19, 24, 30 and 31.
+  Item 12's **Done when** already gives the PC's figure; item 20's benchmark "on the VM" has a
+  dated note; items 14 to 19 state no time on a cloud machine that the search found.
+- **Not checked:** whether the implementing session can reach the PC; whether clang-cl is
+  installed there; whether `/arch:AVX512` builds with the installed MSVC; what
+  `tools/bench_history.py` needs changed for a PC series (the item says what it must do, not
+  how); the fourth archive page of the status notes (three sections on #47 to #51, read in the
+  repository instead); the stray branches. (Lee's local clone was looked at once he connected its folder, at 17:45 UTC: `main` at `170c3ee`, clean, no untracked or ignored Markdown file.)
 
 **Read on 2026-11-21, about 17:00 UTC, for the refresh of the briefs (cloud workspace, no
 KiCad; `main` = `170c3ee`):** every Markdown file of the repository was listed (66) and the 19
