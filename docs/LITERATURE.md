@@ -1,6 +1,7 @@
 # Routing literature: what might be usable
 
-Surveyed 2026-11-19, in two rounds, against the items of [the plan](PLAN.md).
+Surveyed from 2026-11-19 to 2026-11-21 against the items of [the plan](PLAN.md): two ranked
+rounds on the first day, and the later rounds named below, which are not ranked.
 
 The first round covered published papers and theses:
 
@@ -1309,9 +1310,11 @@ Nothing here changes the order of work or any item's acceptance test.
 2. Item 31 (if it is taken up): a board generator of our own for sizes above the demos'.
 3. Item 9, optional and before it is built (ours): on a sample of searches, the share of the
    expansions that fall outside the set "distance from the start plus distance to the goal
-   within 10% of the best". That share is a ceiling for any guidance, learned or exact. It
-   needs two whole Dijkstra passes for each sampled search, so it is a study, not a counter to
-   leave in. Item 9's **Done when** does not depend on it.
+   within 10% of the best". That share bounds one thing only: what confining the search to
+   that band could save. It is not a ceiling for guidance in general, since a better heuristic
+   also cuts expansions inside the band. It needs two whole Dijkstra passes for each sampled
+   search, so it is a study, not a counter to leave in. Item 9's **Done when** does not depend
+   on it.
 
 ## Not recommended now
 
