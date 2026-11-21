@@ -220,7 +220,8 @@ private:
     std::vector<NetState> states_;
 
     // Packed per-node static flags and owner (one 4-byte word instead of four separate maps):
-    // bits 0..27: owning net index, kCellFree (0x0FFFFFFF) or kCellBlocked (0x0FFFFFFE);
+    // bits 0..27: owning net index, kCellFree (0x0FFFFFFF) or kCellBlocked (0x0FFFFFFE), so a
+    // net index of 0x0FFFFFFE or more cannot own a cell: mark() blocks the cell instead;
     // bit 28: wire keepout (tracks only); bit 29: near obstacle (exact edge check);
     // bit 30: near obstacle for wide-class exact checks.
     static constexpr uint32_t kStaticOwnerMask = 0x0FFFFFFFu;
@@ -1018,6 +1019,31 @@ private:
     // After unstamping `skip`, update net_conflicts_ for every conflicting net whose box overlaps
     // `bx`. When `saved` is non-null, records (net, previous_count) for any entry that changed.
     void refresh_conflicts_near(int skip, const int bx[4], std::vector<std::pair<int, int>>* saved);
+
+    // RouterOptions::self_check (tests only; each returns at once when it is off).
+    // With `skip` ripped up: is net_conflicts_ the fresh count of every other routed net? That
+    // is what the endgame, the second chance and clean-up take as "before".
+    void check_conflicts_before(int skip) const;
+    // Are the 2D via maps, their block counts, every net's box and the occupancy maps what a
+    // from-scratch pass over the routed nets gives? Call with every routed net stamped.
+    void check_maps() const;
+    // The cell box of a net's nodes ({nx_, ny_, -1, -1} when it has none).
+    std::array<int, 4> box_of(int net) const;
+    // Stamp one track segment of any length by distance (the general rule the stamp tables are
+    // built from): `touch(i, c, x, y, exact)` is called for each cell in reach.
+    template <class F>
+    void stamp_segment_by_distance(int l, int x, int y, int x2, int y2, double rs, double tx, F&& touch) const {
+        const double mc = m_ / g_;
+        const int r = static_cast<int>(std::ceil(rs + mc + tx));
+        for (int yy = std::max(0, std::min(y, y2) - r); yy <= std::min(ny_ - 1, std::max(y, y2) + r); ++yy)
+            for (int xx = std::max(0, std::min(x, x2) - r); xx <= std::min(nx_ - 1, std::max(x, x2) + r); ++xx) {
+                const double d = dist_point_segment({double(xx), double(yy)}, {double(x), double(y)}, {double(x2), double(y2)});
+                if (d > rs + mc + tx + 1e-9) continue;
+                const std::size_t c = static_cast<std::size_t>(yy) * nx_ + static_cast<std::size_t>(xx);
+                touch(static_cast<std::size_t>(l) * layer_cells_ + c, c, xx, yy, d <= rs + 1e-9);
+            }
+    }
+    mutable SelfCheck self_;
 
     // Hard mode only checks the rerouted net's own vertices; the reverse direction (others'
     // vertices near its new segments) is checked here. Only conflicts this net introduced

@@ -34,6 +34,7 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
         stamp_net(worst, -1);
         net_conflicts_[static_cast<std::size_t>(worst)] = 0;
         if (had_box) refresh_conflicts_near(worst, obx, nullptr);
+        check_conflicts_before(worst);
         // Try a state; keep it if it introduces no conflict, else rip it up again.
         auto attempt = [&](auto&& build) {
             build();
@@ -95,6 +96,7 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
             net_conflicts_[static_cast<std::size_t>(n)] = 0;
             std::vector<std::pair<int, int>> saved_c;
             if (had_box) refresh_conflicts_near(n, obx, &saved_c);
+            check_conflicts_before(n);
             const bool penalised = pass >= 2;
             if (penalised) {
                 hard_ = false;
@@ -241,16 +243,115 @@ void GridRouter::refresh_conflicts_near(int skip, const int bx[4], std::vector<s
 bool GridRouter::introduced_conflicts(int net, const std::vector<int>& before) const {
     if (states_[net].conns.empty()) return false;
     Timed timed(conflict_calls_, conflict_seconds_, conflict_depth_);
-    if (conflicts(net) > 0) return true;
-    int bx[4];
-    if (!net_widen_box(net, bx)) return false;
-    for (std::size_t o = 0; o < states_.size(); ++o) {
-        if (static_cast<int>(o) == net || states_[o].conns.empty()) continue;
-        if (!boxes_overlap(net_box_[o].data(), bx)) continue;
-        const int now = before[o] == 0 ? conflicts_in(static_cast<int>(o), bx) : conflicts(static_cast<int>(o));
-        if (now > before[o]) return true;
+    const bool scoped = [&] {
+        if (conflicts(net) > 0) return true;
+        int bx[4];
+        if (!net_widen_box(net, bx)) return false;
+        for (std::size_t o = 0; o < states_.size(); ++o) {
+            if (static_cast<int>(o) == net || states_[o].conns.empty()) continue;
+            if (!boxes_overlap(net_box_[o].data(), bx)) continue;
+            const int now = before[o] == 0 ? conflicts_in(static_cast<int>(o), bx) : conflicts(static_cast<int>(o));
+            if (now > before[o]) return true;
+        }
+        return false;
+    }();
+    if (opt_.self_check) {
+        // The rule the scoped test stands for: no routed net, anywhere, has more conflicts than
+        // it had before this net was put back.
+        bool whole = conflicts(net) > 0;
+        for (std::size_t o = 0; !whole && o < states_.size(); ++o)
+            whole = static_cast<int>(o) != net && !states_[o].conns.empty() && conflicts(static_cast<int>(o)) > before[o];
+        ++self_.runs;
+        if (whole != scoped) ++self_.introduced;
     }
-    return false;
+    return scoped;
+}
+
+void GridRouter::check_conflicts_before(int skip) const {
+    if (!opt_.self_check) return;
+    ++self_.runs;
+    for (std::size_t o = 0; o < states_.size(); ++o)
+        if (static_cast<int>(o) != skip && !states_[o].conns.empty() && net_conflicts_[o] != conflicts(static_cast<int>(o)))
+            ++self_.conflict_counts;
+}
+
+std::array<int, 4> GridRouter::box_of(int net) const {
+    std::array<int, 4> bx{nx_, ny_, -1, -1};
+    for (const auto& c : states_[net].conns)
+        for (int n : c.nodes) {
+            const int x = node_x(n), y = node_y(n);
+            bx = {std::min(bx[0], x), std::min(bx[1], y), std::max(bx[2], x), std::max(bx[3], y)};
+        }
+    return bx;
+}
+
+void GridRouter::check_maps() const {
+    if (!opt_.self_check) return;
+    ++self_.runs;
+    const std::size_t cells = layer_cells_, nodes = cells * static_cast<std::size_t>(nl_);
+    // 1. The occupancy maps, from scratch: every routed net stamped by distance, each cell once
+    //    per net and per map, with no table and no shared mark.
+    std::vector<uint16_t> exact(nodes, 0), margin(nodes, 0);
+    std::vector<uint8_t> mark(nodes, 0);
+    std::vector<std::size_t> touched;
+    const double mc = m_ / g_;
+    for (std::size_t net = 0; net < states_.size(); ++net) {
+        const NetState& st = states_[net];
+        if (st.conns.empty()) continue;
+        const NetPlan& p = plans_[net];
+        auto touch = [&](std::size_t i, std::size_t, int, int, bool is_exact) {
+            if (mark[i] == 0) touched.push_back(i);
+            if (!(mark[i] & 2)) ++margin[i];
+            if (is_exact && !(mark[i] & 1)) ++exact[i];
+            mark[i] |= is_exact ? 3 : 2;
+        };
+        for (const auto& c : st.conns)
+            for (std::size_t k = 0; k < c.nodes.size(); ++k) {
+                const int n = c.nodes[k];
+                const int l = node_l(n), x = node_x(n), y = node_y(n);
+                int nn = k + 1 < c.nodes.size() ? c.nodes[k + 1] : n;
+                if (node_l(nn) != l) {  // a via: a disk on every layer
+                    const double vr = p.via_stamp_r / g_, vx = p.via_padded ? 2 * m_ / g_ : 0.0;
+                    const int r = static_cast<int>(std::ceil(vr + mc + vx));
+                    for (int yy = std::max(0, y - r); yy <= std::min(ny_ - 1, y + r); ++yy)
+                        for (int xx = std::max(0, x - r); xx <= std::min(nx_ - 1, x + r); ++xx) {
+                            const double d = len2(xx - x, yy - y);
+                            if (d > vr + mc + vx + 1e-9) continue;
+                            const std::size_t cc = static_cast<std::size_t>(yy) * nx_ + static_cast<std::size_t>(xx);
+                            for (int ll = 0; ll < nl_; ++ll) touch(static_cast<std::size_t>(ll) * cells + cc, cc, xx, yy, d <= vr + 1e-9);
+                        }
+                    nn = n;
+                }
+                const bool narrow = c.narrow[k] || (k + 1 < c.nodes.size() && nn != n && c.narrow[k + 1]);
+                const double rs = (narrow ? p.stamp_r_neck : p.stamp_r) / g_;
+                const double tx = (narrow ? !p.neck_exact_edges : !p.exact_edges) ? 2 * m_ / g_ : 0.0;
+                stamp_segment_by_distance(l, x, y, node_x(nn), node_y(nn), rs, tx, touch);
+            }
+        for (std::size_t i : touched) mark[i] = 0;
+        touched.clear();
+    }
+    for (std::size_t i = 0; i < nodes; ++i) self_.occupancy += (exact[i] != count_[i]) + (margin[i] != count_m_[i]);
+    // 2. The 2D via maps and their 8x8 block counts, from the maps as they stand.
+    std::vector<uint16_t> blk(blk_nz_.size(), 0), blk_m(blk_nz_m_.size(), 0);
+    for (int y = 0; y < ny_; ++y)
+        for (int x = 0; x < nx_; ++x) {
+            const std::size_t c = static_cast<std::size_t>(y) * nx_ + static_cast<std::size_t>(x);
+            uint16_t mx = 0, nz = 0;
+            for (int l = 0; l < nl_; ++l) {
+                mx = std::max(mx, count_[static_cast<std::size_t>(l) * cells + c]);
+                nz = static_cast<uint16_t>(nz + (count_m_[static_cast<std::size_t>(l) * cells + c] != 0));
+            }
+            self_.site_maps += (site_occ_[c] != mx) + (site_m_nz_[c] != nz);
+            if (mx != 0) ++blk[blk_idx(x, y)];
+            if (nz != 0) ++blk_m[blk_idx(x, y)];
+        }
+    for (std::size_t b = 0; b < blk.size(); ++b) self_.site_maps += (blk[b] != blk_nz_[b]) + (blk_m[b] != blk_nz_m_[b]);
+    // 3. Every routed net's box holds its nodes (the scoped tests reject by box).
+    for (std::size_t net = 0; net < states_.size(); ++net) {
+        if (states_[net].conns.empty()) continue;
+        const std::array<int, 4> bx = box_of(static_cast<int>(net)), &kept = net_box_[net];
+        if (bx[0] < kept[0] || bx[1] < kept[1] || bx[2] > kept[2] || bx[3] > kept[3]) ++self_.net_boxes;
+    }
 }
 
 }  // namespace kr::grid_router

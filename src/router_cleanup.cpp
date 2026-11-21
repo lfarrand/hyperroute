@@ -34,6 +34,7 @@ void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
         stamp_net(n, -1);
         std::vector<std::pair<int, int>> saved_c;
         if (had_box) refresh_conflicts_near(n, obx, &saved_c);
+        check_conflicts_before(n);
         route_net(cx, n);
         stamp_net(n, +1);
         auto [v1, l1] = via_len(n);

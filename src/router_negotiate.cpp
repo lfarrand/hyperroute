@@ -80,6 +80,16 @@ void GridRouter::stamp_net(int net, int delta) {
             // a segment touching a neck-down zone is routed (and stamped) narrow
             const bool narrow = c.narrow[k] || (k + 1 < sz && nn != n && c.narrow[k + 1]);
             const TrackStampClass& tc = narrow ? tc_neck : tc_wide;
+            if (static_cast<unsigned>(x2 - x + 1) > 2u || static_cast<unsigned>(y2 - y + 1) > 2u) {
+                // The tables hold the nine steps of the search (a neighbour, or none). Every path
+                // is the search's today; a longer step is stamped by the rule the tables are
+                // built from instead of indexing outside them.
+                stamp_segment_by_distance(l, x, y, x2, y2, tc.rs, tc.tx, [&](std::size_t i, std::size_t cc, int xx, int yy, bool exact) {
+                    if (exact) stamp_exact(i, cc, xx, yy);
+                    else stamp_margin(i, cc, xx, yy);
+                });
+                continue;
+            }
             const int s = (y2 - y + 1) * 3 + (x2 - x + 1);
             const std::size_t loff = static_cast<std::size_t>(l) * layer_cells_;
             const bool interior = x >= tc.reach && x < nx_ - tc.reach && y >= tc.reach && y < ny_ - tc.reach;
@@ -342,6 +352,7 @@ void GridRouter::negotiate(RouteResult& res) {
     if (has_deadline_) deadline_ = final_deadline;
     phase("endgame");
     progress("endgame");
+    check_maps();
     // The penalised second chance and rip-up repair may spend at most this much search
     // work (A* expansions, a deterministic measure) in total, relative to negotiation.
     extra_budget_ = std::max(kExtraWorkFloor, static_cast<long long>(kExtraWorkShare * static_cast<double>(total_expansions())));
@@ -353,6 +364,7 @@ void GridRouter::negotiate(RouteResult& res) {
     settle_conflicts(cx, order, t);
     phase("second chance");
     second_chance(cx, order, 0, t);
+    check_maps();
 
     // Rip-up repair: an incomplete net takes its least-conflicting path through the nets in
     // its way, which are then rerouted around it. Kept only if the board routes more
@@ -380,17 +392,23 @@ void GridRouter::negotiate(RouteResult& res) {
     if (!extra_left() && opt_.repair_rounds > 0) note(res, "rip-up repair stopped at its work budget");
     if (repairs > 0) {
         note(res, std::to_string(repairs) + " incomplete nets were completed further by ripping up and rerouting the nets in their way");
+        // Only the nets that had conflicts are counted again. A net at 0 stays at 0 through
+        // repair: try_rip_up keeps a change only if no net is left in conflict, and restores
+        // every state it touched otherwise. RouterOptions::self_check compares all of them.
         for (std::size_t o = 0; o < states_.size(); ++o)
             if (net_conflicts_[o] > 0) net_conflicts_[o] = states_[o].conns.empty() ? 0 : conflicts(static_cast<int>(o));
     }
+    check_maps();
     if (opt_.cleanup) {
         phase("cleanup");
         progress("cleanup");
         cleanup(res, order);
+        check_maps();
         // Clean-up moves nets (shorter, fewer vias): room a long detour needed may now be
         // free, so incomplete nets get the whole-board detour once more.
         phase("cleanup second chance");
         second_chance(cx, order, 2, t);
+        check_maps();
     }
     // After clean-up's second chance, so its gains are counted too.
     if (t.penalised_wins > 0)

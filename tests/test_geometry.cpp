@@ -6,6 +6,7 @@
 #include "kr/geometry.hpp"
 
 #include <cmath>
+#include <cstdint>
 #include <limits>
 
 using namespace kr;
@@ -205,4 +206,51 @@ TEST_CASE("segment_closer_than agrees with dist_segment_shape across kinds and b
     // Extreme coordinates fall back to exact distance cleanly.
     CHECK(segment_closer_than({5000, 5000}, {6000, 5000}, huge, 1.0));
     CHECK_FALSE(segment_closer_than({5000, 5000}, {6000, 5000}, away, 1.0));
+}
+
+TEST_CASE("segment_closer_than is dist_segment_shape < limit on a walk of random shapes", "[geometry]") {
+    // 20,000 fixed pseudo-random segments against circles, capsules and rectangles at three
+    // scales, grid-aligned and not, some of no length. For each, limits at the true distance,
+    // one rounding step either side of it, inside and outside the 1e-12 band the squared test
+    // falls back in, and far from it: the two must agree every time.
+    uint64_t s = 0x2545f4914f6cdd1dull;
+    auto next = [&s]() {
+        s ^= s << 13; s ^= s >> 7; s ^= s << 17;
+        return s;
+    };
+    auto unit = [&]() { return static_cast<double>(next() >> 11) / 9007199254740992.0; };
+    int in_band = 0, closer = 0, not_closer = 0;
+    for (int k = 0; k < 20000; ++k) {
+        const double scale = (k % 3 == 0) ? 1.0 : (k % 3 == 1 ? 100.0 : 3e5);
+        auto pt = [&]() {
+            if (k & 1) return Vec2{std::floor(unit() * 81 - 40) * scale / 40, std::floor(unit() * 81 - 40) * scale / 40};
+            return Vec2{(unit() * 2 - 1) * scale, (unit() * 2 - 1) * scale};
+        };
+        const Vec2 a = pt(), b = (k % 7 == 0) ? a : pt();
+        Shape sh;
+        if (k % 3 == 0) {
+            sh = Shape::circle(pt(), unit() * scale / 10);
+        } else if (k % 3 == 1) {
+            const Vec2 p0 = pt(), p1 = pt();
+            sh = Shape::capsule(p0, p1, unit() * scale / 10);
+        } else {
+            const Vec2 c = pt();
+            sh = Shape::rect(c.x, c.y, c.x + (unit() + 0.1) * scale / 10, c.y + (unit() + 0.1) * scale / 10);
+        }
+        const double d = dist_segment_shape(a, b, sh);
+        const double limits[] = {d, std::nextafter(d, 0.0), std::nextafter(d, 1e300), d * (1 - 1e-13), d * (1 + 1e-13),
+                                 d * (1 - 1e-11), d * (1 + 1e-11), d * 0.5, d * 2 + 1e-9, unit() * scale};
+        for (double limit : limits) {
+            const bool want = d < limit;
+            if (segment_closer_than(a, b, sh, limit) != want) {
+                INFO("case " << k << " d " << d << " limit " << limit);
+                REQUIRE(segment_closer_than(a, b, sh, limit) == want);
+            }
+            in_band += (d > 0 && std::fabs(limit - d) <= 1e-12 * d) ? 1 : 0;
+            (want ? closer : not_closer) += 1;
+        }
+    }
+    CHECK(in_band > 20000);   // the walk spends time where the two could part
+    CHECK(closer > 20000);
+    CHECK(not_closer > 20000);
 }

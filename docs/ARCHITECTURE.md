@@ -117,6 +117,15 @@ and horizontal disk spans (`ViaClass::spans`). `stamp_net` uses precomputed per-
 tables (`TrackStampClass`, `ViaStampClass`) and a 1-byte `stamp_mark_` array cleared from a touched
 list, while also maintaining per-net cell bounding boxes (`net_box_`) for O(1) overlap rejection
 and incremental conflict tracking (`net_conflicts_`) in the endgame, second chance and clean-up.
+Those tables are second copies of what the occupancy maps and the nets' paths already say, so
+`RouterOptions::self_check` (tests only, no command-line option) checks them: wherever the
+endgame, the second chance and clean-up rely on the kept conflict counts it counts every net
+afresh; it answers "did this net introduce a conflict" over every net as well as over the nets
+whose box overlaps; and after each phase that follows negotiation it rebuilds the occupancy maps
+by distance, without the stamp tables, and the 2D via maps and every net's box from them
+(`check_conflicts_before`, `check_maps` in `src/router_endgame.cpp`; `WorkProfile::self_check`).
+A path step longer than one cell, which the search never makes, is stamped by that same distance
+rule instead of from the nine-step tables.
 Node indices are decoded to (layer, x, y) with a multiply instead of a division (Lemire's exact
 method). Measured single-threaded against the search before item 8: interf_u 1.31x, video 1.25x
 overall and 1.36x in negotiation, with identical sessions and expansions.

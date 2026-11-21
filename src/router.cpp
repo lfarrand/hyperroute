@@ -140,6 +140,7 @@ void GridRouter::finish_profile(RouteResult& res) {
     res.work.stamp_seconds = stamp_seconds_;
     res.work.conflict_checks = conflict_calls_;
     res.work.conflict_seconds = conflict_seconds_;
+    res.work.self_check = self_;
     std::vector<SearchRec> top;
     for (const auto& c : ctx_) {
         res.work.exact_edge_checks += c.exact_checks;
@@ -505,6 +506,8 @@ void GridRouter::explain_reverse(int net, const std::vector<int>& path, const st
     }
     stamp_net(net, -1);
     states_[net].conns.swap(kept);
+    // stamp_net(+1) left the trial path's box; the scoped conflict tests reject by this box.
+    net_box_[static_cast<std::size_t>(net)] = box_of(net);
     for (const auto& [o, k] : hit) {
         e.reverse_cells += k;
         auto it = std::find_if(e.blockers.begin(), e.blockers.end(), [&](const auto& b) { return b.net == b_.nets[o].name; });
