@@ -1,5 +1,11 @@
 # Where the time goes
 
+**Since 2026-11-21 speed is measured on Lee's PC, not on a cloud machine** (`AGENTS.md`, "Speed is
+measured on Lee's PC"; plan decision 24). The times on this page are from the 2-core VM, except in
+the section "On Lee's PC". The VM's times stay as the record of what was measured there; they
+are provisional as statements about speed until measured on the PC. Expansion counts are the
+same on every machine.
+
 The profile of the router, first measured for plan item 3 and measured again for plan item 22 so
 that the speed items after it have today's numbers to move. Measured 2026-11-19 at commit
 `f8c6c7b` (the two commits since, `d7fbd49` and `1be83dc`, changed no file under `src/` or
@@ -212,7 +218,9 @@ loops (`occupancy`, `static_ok`, `wire_ok`) 7%. **46% of all samples are inside 
 distances. So the exact checks are now timed apart, on this one synthetic board: they are most
 of its cost, and half of that is one library call. `src/router_internal.hpp` avoids
 `std::hypot` in the grid router because C libraries may round it differently; the exact checks
-still use it. Not measured on any other board.
+still used it when this profile was made. Not measured on any other board. (Since #42, on
+2026-11-21, `norm()` takes `sqrt` instead: see "`hypot` in the exact checks" at the end of this
+page for the change and what it gained.)
 
 **Compiler vectorisation, 2026-11-20 (read from GCC 13.3's report, `-O3`, `13a9977`).** The
 Release build already runs the vectoriser, for SSE2 only, since no instruction set is named. In
@@ -498,14 +506,61 @@ A sampled profile of StickHub-rules-sealed (synthetic) put 46% of its processor 
 library's `hypot`, which the exact clearance checks reached through `norm()`. `norm()` now takes
 `sqrt` of the sum of squares, as the grid router's `len2` does, and falls back to `std::hypot`
 only where that sum would overflow or vanish (a coordinate beyond about 1e140 or below 1e-140).
-`pull_tight` counts a same-net contact within 1e-6 um as contact, so that an exactly tangent pad
-is kept whichever way its gap rounds.
+A gap within 1e-6 um (`kZeroGap`) is touching for `pull_tight` and the verifier, so that copper
+exactly tangent to other copper is judged the same whichever way its gap rounds;
+`point_in_shape` stays exact, because a tolerance there changes which cells are a pad's
+terminals.
 
 Against `main` at `593144f`, on the 2-core VM
 ([bench/profiles/2026-11-20_hypot-ab](../bench/profiles/2026-11-20_hypot-ab/README.md) has every
 run): the session of `main` byte for byte on ten boards, with the same expansions. On
-StickHub-rules-sealed, three interleaved pairs: 270 to 276 s before, 197 to 209 s after, 1.34x by
+StickHub-rules-sealed, three interleaved pairs: 272 to 283 s before, 200 to 204 s after, 1.38x by
 the medians. interf_u-rules (synthetic), interf_u and coldfire moved by less than this VM can
 show. A first trial the evening before, of the bare `sqrt` and of an alternative that compares
 squared lengths in the exact checks only (1.44x and 1.52x on the `main` of that day), is on the
-same page. Nothing was measured on Lee's PC.
+same page. **Nothing was measured on Lee's PC: by plan decision 24 these cloud times stand until
+the PC's are made, and do not stand in for them.**
+
+## Micro-optimisation A/B, 2026-11-20
+
+Six ways of running the same routing faster were compared with `main` (`13a9977`) on the 2-core
+VM, one thread, interleaved, on the DSN files of the PC's first sweep. Every variant gave the
+same expansions and the same session as `main` on every board. Every run, the harness and how
+far to trust each figure are in
+[bench/sweeps/2026-11-20_micro-ab](../bench/sweeps/2026-11-20_micro-ab/README.md). No router
+source changed, and KiCad was not run: the sessions were compared.
+
+| variant | interf_u | coldfire, 2 passes | video, a third of the nets |
+|---|---|---|---|
+| huge pages (`GLIBC_TUNABLES=glibc.malloc.hugetlb=1`, no code change) | 1.00x, 1.05x | 1.18x, 1.20x | 1.03x |
+| jemalloc in place of glibc's allocator | 0.98x | 0.99x | 0.94x |
+| Clang 18 in place of GCC 13 | 0.94x | 0.99x | 0.93x |
+| `-march=x86-64-v3` | 1.00x | 1.00x | 0.99x |
+| the A* loop's unchanging reads copied into locals | 1.03x | 1.00x | 0.98x |
+| huge pages + hoisting (second screen) | 1.09x | 1.19x | not measured |
+
+Three rounds each (two screens for huge pages); a figure within 5% of 1 is not resolved, because
+`main` alone ranged over 11 to 13% between rounds.
+
+**Huge pages are the one clear gain: 1.14x on the whole of coldfire** (258 s and 274 s without,
+231 s and 233 s with, interleaved) **and 1.14x on the whole of video** (685 s against 600 s, one
+run each, so an indication). On coldfire every phase gained: negotiation 1.06x, second chance
+1.15x, clean-up 1.19x, the endgame 1.26x, repair 1.32x. The process holds about 0.6 GB on
+coldfire and 1.3 GB on video; that the gain comes from fewer address-translation misses is an
+inference, since this VM has no counters to read.
+
+What follows from it, none of it built:
+
+- On Linux the gain is there today with the environment variable, for glibc 2.35 or later where
+  transparent huge pages are `madvise` or `always`. The router asking for huge pages itself, for
+  its grid arrays, would make it the default.
+- **It does not reach the PC as it stands.** Windows has no transparent huge pages; a program
+  must ask for large pages and the account needs the "Lock pages in memory" right. Whether the
+  9950X3D gains as the VM's Xeon does is not known: its caches and its address-translation
+  buffers are not the VM's.
+- If translation misses are the cost, one packed record per cell, in place of the separate
+  static, occupancy and history arrays the loop reads for each neighbour, should help on every
+  platform. That is a hypothesis for plan item 10, which reworks those arrays.
+- The allocator, the compiler and the instruction set are not where the time is. Item 8 had
+  already found the same of prefetch, link-time and profile-guided optimisation.
+

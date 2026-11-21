@@ -1,6 +1,7 @@
 # Routing literature: what might be usable
 
-Surveyed 2026-11-19, in two rounds, against the items of [the plan](PLAN.md).
+Surveyed from 2026-11-19 to 2026-11-21 against the items of [the plan](PLAN.md): two ranked
+rounds on the first day, and the later rounds named below, which are not ranked.
 
 The first round covered published papers and theses:
 
@@ -18,12 +19,20 @@ physical process could find routes: see "Physical analogies" near the end. It is
 A third round (2026-11-20) set five notes supplied by Lee against the plan and the code: see
 "Third round" near the end. It is not ranked either.
 
+A fourth round (2026-11-21) asked for speed techniques the earlier rounds had not covered, in old
+literature and new: see "Fourth round" near the end. It adds evidence to items the ranked list
+already names and is not ranked itself.
+
+A fifth round (2026-11-21) read five papers supplied by Lee, two on FPGA routing, two on PCB
+routing and one a duplicate: see "Fifth round" near the end. It is not ranked either.
+
 **No technique on this page has been built, run or measured in HyperRoute, with two exceptions.**
 One is a measurement of a whole router, pcb-routing, on our eight demos (history record 0013).
 The other is the third round's three quick experiments on unmerged builds. Each is marked where
 it appears. Every other figure is the cited source's own claim on its own benchmarks, which are mostly FPGA routing and VLSI global routing,
 not PCB detailed routing. Each is a hypothesis for the item that takes it up, to be settled by
-that item's own measurements. No source was checked against a second, independent one.
+that item's own measurements. In the first three rounds no source was checked against a second, independent one; the fourth
+round checked a few, listed in its "What was checked twice, and what was not".
 
 Evidence marks: **[read]** the source's text was fetched and read; **[abstract]** only an abstract
 or a search excerpt was seen; **[report]** known only from the Parallel report, not opened;
@@ -613,6 +622,12 @@ not fit.
   at 22:56 UTC; Lee decides which lands. `src/router_internal.hpp` already explains why the grid router's
   own lengths avoid `hypot` (it need not be correctly rounded; `sqrt` must be), so the change
   moves the exact checks towards the gate's determinism rule, not away from it.
+  **Since then (2026-11-21): #42 was merged** (`ccb96d9`), with a fallback to `hypot` where the
+  sum of squares would overflow or vanish and a contact tolerance in the verifier and
+  `pull_tight`, both asked for by review; #41 was closed. As merged it measures 1.38x on
+  StickHub-rules-sealed (synthetic) against the `main` before it, with byte-identical sessions
+  on ten boards; see [PERFORMANCE.md](PERFORMANCE.md), "`hypot` in the exact checks". The
+  paragraph above is the measurement as it was made, before that.
 - **"`-march=native`" (note 1).** With `-march=x86-64-v3` the sessions are identical and nothing
   is faster on interf_u, coldfire or StickHub-rules-sealed. Pull request #40's notes on item 10
   report that GCC's vectoriser accepts almost no loop of the hot files, which fits. Not worth a
@@ -669,7 +684,7 @@ not fit.
   that fails floods from both ends. Item 9's backward pass gets the benefit on both kinds.
 - **Escape first, then area routing (note 2).** Item 15.
 
-### New: one candidate that is in no item
+### New: integer costs (item 30 of the plan since 2026-11-21)
 
 - **Integer (fixed-point) costs (note 1).** Costs are `float` today. Item 8's result names two
   exact savings that float rounding blocks: a heap without stale entries (the open list is
@@ -686,10 +701,10 @@ not fit.
   step needs a fixed ratio. Its ceiling is the cost per expansion, not the expansions: if half of
   the open list's quarter and all of the 10% went, about 1.3x on the plain boards, and less
   where exact checks dominate. That figure is a guess from item 8's shares.
-  Item 9 lowers expansions and is worth more. If it is wanted it is an item of its own in the
-  search lane, after item 9, because both move every baseline.
+  Item 9 lowers expansions and is worth more. Since 2026-11-21 it is item 30 of
+  [PLAN.md](PLAN.md), after item 9 and second to item 11, because each moves every baseline.
 
-### New: multilevel routing above a size threshold
+### New: multilevel routing above a size threshold (item 31 of the plan since 2026-11-21)
 
 **Corrected on 2026-11-21.** This section first put multilevel routing under "Does not fit",
 because the largest board measured has 1,458 connections. Lee's correction: larger boards are
@@ -721,8 +736,9 @@ chosen at run time by a decision of the form "if connections > N, try multilevel
   realisation one level down, and each extra level adds a place for that to happen. Item 11's
   fallback (search without the corridor) is the guard and would be needed at every level.
   Determinism at any thread count has to hold through the levels.
-- **Where it goes.** In no item. It is not before item 11 and not needed for the bar of
-  decision 18, which is on today's eight boards. For Lee to decide when larger boards arrive.
+- **Where it goes.** Item 31 of [PLAN.md](PLAN.md), added on Lee's word on 2026-11-21, after the
+  gap is closed. It is not before item 11 and not needed for the bar of decision 18, which is
+  on today's eight boards.
 
 ### Does not fit
 
@@ -754,17 +770,579 @@ chosen at run time by a decision of the form "if connections > N, try multilevel
 
 ### What this changes
 
-Nothing in the order of work. The way round `hypot` is the only gain found that is ready, and it
-is already in hand as pull requests #41 and #42: this round adds a second, separate measurement
+No existing item of the order of work is moved; two items are added to its step "after the
+gap is closed" (below). The way round `hypot` is the only gain found that is ready, and it is
+already in hand as pull requests #41 and #42: this round adds a second, separate measurement
 of #42's change and nothing more. It helps only boards with wide or high-clearance classes.
-Fixed-point costs and multilevel routing above a size threshold are candidates for later
-items; the second bears on how item 11 is built.
+Fixed-point costs and multilevel routing above a size threshold became items 30 and 31 of
+[PLAN.md](PLAN.md) on 2026-11-21, both after the gap is closed; the second adds one bullet to
+item 11.
+
+## Fourth round: speed techniques not covered before (2026-11-21)
+
+Lee asked for further research into areas not considered before, in old literature as well as
+new. Three generated reports are kept as received in
+[research/parallel-deep-research-2026-11-21/](research/parallel-deep-research-2026-11-21/REPORT.md)
+(one Parallel deep-research run and two chained follow-ups, processor `pro-fast`, with the
+prompts; the first prompt listed everything in the rounds above as already covered). This
+section is our reading of them against `main` at `6603df8`.
+
+**Nothing in this round was built, run or measured on HyperRoute for it.** A figure given for a
+paper or another program is the source's own, on its own benchmark, which is named. Where a
+figure is HyperRoute's, it is an earlier measurement of ours and is said to be ours where it
+stands (the costliest searches, the profile of StickHub-rules-sealed, the 1.14x of huge pages
+on Linux). Evidence marks as above, with one addition: **[excerpt]**
+means the paper or file was fetched and the passages that hold the quoted figures were read, not
+the whole text.
+
+**In one line:** no technique was found that is both new to the plan and backed by a
+measurement on PCB detailed routing. The useful finds are evidence and method for items the
+plan already has (13, 9, 11, 14), three cheap experiments for the PC, and several negative
+results that close questions.
+
+### The reports' suggestions that the router already has, or has already rejected
+
+The reports were given a short description of the router, not its code, so some of their
+ranked suggestions are not news:
+
+- **"Compact hot search state plus deterministic heap variants"** (the first report's rank 1).
+  Item 8 did this: the open list is a radix heap of 64-bit keys with a small 4-ary heap beside
+  it (`src/astar_heap.hpp`), and a node's search state is one 32-byte record (`NodeRec` in
+  `src/router_internal.hpp`). d-ary heaps,
+  insert-only updates and generation stamps add nothing to that.
+- **"Connection-local rip-up with whole-net escalation"** (rank 2). That is
+  `--partial-negotiation`, measured and rejected: the endgame did much worse after partial
+  passes, and "partial negotiation as the default" is on the ruled-out list of `AGENTS.md`.
+  The source behind the suggestion does give new figures, below; they do not reverse our
+  measurement.
+- **Local pull-tight inside a fixed corridor.** `src/smooth.cpp` does it after export.
+- **Searching a window first and the whole board on failure**, and the coarse corridor for
+  large windows, are in the router already; so "adaptive guides" is item 11 under another name.
+- **Bulk-synchronous batches of independent nets** (Dr. CU) is what a negotiation pass does
+  today, with the mean batch of 1.43 nets on video that item 12 exists to fix.
+
+### New evidence for items the plan already has
+
+| plan item | source | what it adds | mark |
+|---|---|---|---|
+| 13 (and 27) | Moctar and Brisk, *Deterministic Parallel Routing for FPGAs based on Galois Parallel Execution Model* <https://infoscience.epfl.ch/server/api/core/bitstreams/76527363-19d6-49de-bb45-5bf2ce7a6236/content> | PathFinder in VPR 5.0 parallelised two ways, on one machine: nets in parallel, and the maze expansion of one net in parallel. At 8 threads the deterministic versions reach **1.84x and 3.67x**; without determinism 2.67x and 5.46x (ten IWLS 2005 circuits, 8 Xeon E5540 cores, against sequential VPR). | [excerpt] |
+| 13 | fastroute, `docs/PERFORMANCE.md` <https://github.com/parisxmas/fastroute/blob/main/docs/PERFORMANCE.md> | Its parallel optimiser hands candidates to workers in order and **consumes results strictly in candidate order as soon as each is ready**, discarding everything after the stop point, so the result is the same at any thread count: interf_u 9.74 s to 7.93 s at 8 threads against fixed chunks with a barrier. The file says the output was checked identical at 1, 2, 3, 5 and 8 threads. | [excerpt] |
+| 9 | Sturtevant, Felner, Barrer, Schaeffer and Burch, *Memory-Based Heuristics for Explicit State Spaces*, IJCAI 2009 <https://ijcai.org/Proceedings/09/Papers/107.pdf> | **Canonical heuristics**, the counterpart of the differential (landmark) heuristic already ranked: exact distances among k chosen states, and for each state its nearest one. On a 512 x 512 room map: octile distance expands 21,686 nodes on average, 10 canonical states 3,440, 125 canonical states 760. Game maps, uniform costs, no time or hardware seen. | [excerpt] |
+| 11 | Qi et al., *High-Performance Detailed Routing With Route-Based ILP and Adaptive Global Guides*, TCAD 2026 <https://www.cse.cuhk.edu.hk/~byu/papers/J193-TCAD2026-DRoute.pdf> | Whether a search follows the global guide is decided **per region, not per design**: 19.5% shorter runtime and 9.2% fewer vias on ispd18_test10 against their own earlier version. Overall 3.6% faster than TritonRoute-WXL at 6 threads. VLSI detailed routing. | [excerpt] |
+| 28 | Vercruyce, Vansteenkiste and Stroobandt, *CRoute*, FCCM 2019 <https://backoffice.biblio.ugent.be/download/8640095/8640096> | Rerouting only congested connections: **8.5x fewer rerouted connections, 6.2x fewer PathFinder iterations, 3.4x less routing runtime** than VPR 7.0.7 on Titan23 (Stratix IV). Their schedule: present factor 0.5 for two iterations, then doubled each iteration; history factor 1 throughout. | [excerpt] |
+| 14 | Shin, *Two-Dimensional Routing and Compaction in Computer-Aided Design of Integrated Circuits*, PhD thesis, UCB/ERL M87/92 (the MIGHTY router is its chapter 2) <http://www2.eecs.berkeley.edu/Pubs/TechRpts/1987/Archive/ERL-87-92.pdf> | **Weak modification**: push part of an existing path aside while keeping its connection, tried before anything is ripped up, and tried when a path is merely bad (too many bends), not only when it is blocked. Strong modification rips up along a least-cost path. Details below. | [read: chapter 2 and section 4.1.1] |
+
+What each means for us (our reading, not the sources'):
+
+- **Item 13: the Moctar figures are the only measurement found of both kinds of parallelism in
+  one PathFinder router, with determinism required.** Parallelism inside a search scaled twice
+  as well as parallelism across nets, and determinism cost a third of the speed-up. That agrees
+  with our own finding that batches of disjoint nets are small, and with the first round's
+  MultiQueue paper. Their determinism is "the same parent for each vertex at any thread
+  count"; ours also needs the same expansion count against a budget, which they do not address.
+  Their queue is built on software transactional memory, which we would not copy.
+- **Item 13: fastroute's ordered consumption is a pattern for the endgame, repair and
+  clean-up**, where a list of candidates is tried in a fixed order and the first that passes
+  is kept: evaluate candidates on workers against the board as it stands, take results in list
+  order, and throw away everything computed after the first one that changes the board. It
+  reproduces the serial result exactly; the cost is discarded work. This is the one concrete,
+  measured mechanism in this round for work that is serial today.
+- **Item 9: canonical states are a second way to hold static-grid distances.** The first
+  round's caution holds and the second follow-up repeats it: such a table is a lower bound
+  during negotiation only if it is built on a fixed relaxed metric (pads and keepouts, no
+  congestion, no bend cost). A table built from negotiated costs is not.
+- **Item 11: decide per region whether a search is held to its corridor**, not once per board.
+- **Item 28: CRoute's figures are from an FPGA, where a legal routing has no endgame.** Our
+  partial negotiation lost in the endgame. They are a reason to look at *why* ours lost when
+  item 28 studies convergence, not a reason to turn it on. Their present-cost schedule is a
+  data point for that item; single knobs stay ruled out.
+- **Item 14: a bounded "push aside" operator before rip-up** is the one idea from the old
+  literature that the plan does not have. KiCad's interactive router shoves tracks in the same
+  spirit; that comparison is ours. Unmeasured anywhere we could read.
+
+### Cheap experiments for the PC (all 8 demos, interleaved, as `AGENTS.md` says)
+
+None has been run on this router, and none has a figure for it or for this processor. Each
+is required to leave the output byte-identical, and that is not known until it is checked: the
+session's hash against the base build's is the first check, and a variant that fails it is out
+(a profile-guided build in particular may change floating-point results).
+
+1. **mimalloc in place of the MSVC allocator.** fastroute reports bm05 15.22 s to 13.78 s and
+   interf_u 17.15 s to 15.91 s from restoring mimalloc, 7 to 9% [excerpt]. Against it:
+   jemalloc on the Linux VM showed nothing for us (#44), and our A* loop does not allocate.
+2. **Profile-guided optimisation with link-time code generation** (MSVC `/GL`, `/LTCG`,
+   `/GENPROFILE` then `/USEPROFILE`). fastroute has a PGO build script trained on several
+   boards; its measured effect was not in the passages read. Train on some demos, measure on
+   all, and compare the sessions: the build must not change floating-point results.
+3. **Large pages on Windows.** Microsoft's procedure [excerpt,
+   <https://learn.microsoft.com/en-us/windows/win32/memory/large-page-support>]: the account
+   holds `SeLockMemoryPrivilege`, enabled in the token with `AdjustTokenPrivileges`; the size
+   comes from `GetLargePageMinimum`; `VirtualAlloc` is called with `MEM_LARGE_PAGES` and a
+   size that is a multiple of it. This needs code (an allocator for the grid arrays with a
+   fallback when the request fails) and the right on Lee's account. The 1.14x on Linux (#44)
+   is the reason to try; it is not a figure for Windows.
+   "The gaps, searched again" below has two measurements from other programs on Windows.
+
+### From the old literature
+
+Three of these were read in full on 2026-11-21, after the first version of this section had
+quoted them from the generated report alone. The report's figures for them were right.
+
+- **Dion, *Fast Printed Circuit Board Routing*, DEC WRL 88/1**
+  <http://bitsavers.trailing-edge.com/pdf/dec/tech_reports/WRL-88-1.pdf> **[read]**. The `grr`
+  router: a rectilinear grid, one trace width, vias on a coarser grid, a preferred direction
+  per layer. It routed all thirteen board types of the Titan workstation with no manual wiring.
+  Its table: 1,184 to 5,937 connections on four or six signal layers in 2.2 to 28.5 minutes of
+  VAX 11/785 time (about 1.5 MIPS), and one failure: a board on two layers, given up after
+  about 30 minutes with about 80% of its connections made. What bears on us:
+  - **Cheap patterns first.** Each connection is tried with no via on one layer, then with one
+    via from a short list of candidates, best first; only then a maze search. "About 90%" of
+    connections must route this way or the board has too few layers; the table's maze share is
+    2 to 14%. **The remaining tenth takes "well over 90%" of the time.** That is the shape of
+    our own profile (a few searches cost most of the run).
+  - **The maze search is over vias, not cells:** a via's neighbours are the via sites one
+    single-layer trace away, found by a recursive walk of free channel segments whose cost
+    depends on the segments met, not the distance.
+  - **Blocked connections are found from the congested end.** Wavefronts spread from both ends
+    at once, and the search fails as soon as either is exhausted. His reason: usually one end
+    is boxed in and reaches one or two free vias, while the other reaches most of the board,
+    so a search from the free end marks a very large area before it fails.
+  - **Rip-up is local and undone where possible:** the connections around the point that got
+    nearest the target are removed, the new one is routed, and the removed ones are put back
+    exactly where they were; only those that no longer fit are routed again.
+  - **Order matters more than anything else he measured:** the same board with its pins chained
+    at random took 50 minutes against 2. Connections are sorted by straightness
+    (`min(dx, dy)`), then length.
+  - **"Halved the running time on most problems"** is confirmed, and its context matters: each
+    channel was a binary tree of segments, and became a doubly linked list with a moving head
+    pointer, because accesses while routing one connection are local to a small part of the
+    channel. He also says that of the many changes tried for speed, "only a few were
+    beneficial, and these could not be predicted ahead of time".
+- **Finch, Mackenzie, Balsdon and Symonds, *A Method for Gridless Routing of Printed Circuit
+  Boards*, DAC 1985**
+  <https://www.cs.york.ac.uk/rts/docs/DAC-1964-2006/PAPERS/1985/DAC85_509.PDF> **[read]**. A
+  flood router with no cell size: each "cell" is the largest free rectangle, entered across an
+  edge or through a via site, and the track is only placed on the way back. Obstacles are held
+  in a four-dimensional binary tree after Lauther (DAC 1980), whose size follows the number of
+  obstacles, not the grid. One board is reported: 285 connections, 96 nets, two layers,
+  17.25 square inches, on a VAX 11/750. Single pass 96.8% in 13 minutes; multi-pass 95.1%
+  valid after 15.0 minutes and 100% after a second pass of 13.6; two smoothing passes of 12.8
+  and 11.8 minutes took vias from 93 to 83 and segments from 1,151 to 908. No comparison with
+  a grid router on the same board. Two things worth knowing:
+  - **"Least invalid routing" is negotiation, in 1985.** Every connection gets a path on every
+    pass; where no legal one exists it takes the path that crosses others least, and a
+    crossing costs more against a net already laid this pass than against one left from the
+    last. Nets are ordered by their cost on the pass before, dearest first.
+  - A different architecture from ours. Of interest only for boards far larger than today's,
+    and the authors note that forcing a coarse grid on it makes it slower, not faster.
+- **Shin's thesis (MIGHTY), chapter 2 and section 4.1.1** **[read]**; the compaction chapter
+  was not read. A two-layer switchbox and channel router on a symbolic grid, for integrated
+  circuits, not boards.
+  - **The path search starts from every component of the net at once** and stops where two
+    wavefronts meet; he proves the path found is a cheapest one joining any two components.
+  - **A path is judged before it is kept.** One with too many "floating" segments (three to
+    five) is a bad path, and weak modification is tried to get a better one, so that poor
+    intermediate results are not built on.
+  - **Weak modification** has three moves in four directions (push one grid step, jump over
+    another net's segment, push with a change of layer at the blocked point), applied
+    recursively to a stack of nets. A table of which move was last tried between each pair of
+    nets stops it oscillating.
+  - **Strong modification** rips up along the cheapest of the straight, L and Z paths between
+    the blocked pins. A net's "difficulty" rises by a fixed amount each time it is ripped, so
+    the same net is not ripped again and again: a history cost by another name.
+  - **Figures**, on a VAX 11/785: Burstein's switchbox in 2.7 s plus 1.3 s of post-processing,
+    in 22 columns where every other router listed needed 23 (39 vias, length 541; WEAVER 41
+    and 531, and 1,390 s on a VAX 11/780, a different machine and a rule-based program);
+    Deutsch's channel in 178 s with 27 weak and 16 strong modifications. Both kinds were
+    needed: some examples were settled by weak modification alone, others hardly helped by it.
+    Measured run time grew as the grid size to the power 1 to 1.5. No figure for either
+    operator alone.
+  - He expects the multi-layer successor to need a gridless structure, because pitches and
+    widths differ by layer.
+  - **Checked against a second source:** a Berkeley survey of 1999 (Khatri et al., UCB/ERL
+    M99/15 <https://www2.eecs.berkeley.edu/Pubs/TechRpts/1999/Archive/ERL-99-15.pdf>
+    [excerpt]) describes the same moves, the same history and the same difficulty index, and
+    lists MIGHTY among several shove-aside routers; the journal paper's abstract (TCAD 1987)
+    gives the same switchbox result.
+- **Soukup 1978, Hightower 1969, Mikami and Tabuchi 1968, Hadlock 1977, Heyns et al. 1980,
+  Rubin 1974**: known from the generated report only **[report]**. Line probes and detour
+  ordering assume uniform costs. Under negotiated costs a long probe must still add up every
+  cell's cost, so they do not replace the search.
+
+What the three add for us (our reading):
+
+- **A failed search could be found from its other end.** Twelve of our 20 costliest searches
+  on video and coldfire fail, after flooding their window from the source. Dion's observation
+  is that the boxed-in end is usually the cheap one to exhaust. Whether that holds here is a
+  count, not a build: for each failed search, the number of cells reachable from its target
+  inside the same window. If that number is usually small, a probe from the target with a
+  small budget, before or beside the search, would end most failures early. It would change
+  expansion counts, and so output wherever a budget binds. A candidate for the search lane
+  beside item 9; third-round reading had set aside bidirectional search for *found* paths,
+  which is a different use.
+- **A cheap first try.** We wrote in the first version of this section that a pattern-first
+  step saves little here, since A* with a consistent heuristic expands little more than the
+  path on an open connection. That is still our inference and still unmeasured; Dion's 90% is
+  evidence that most connections of a board are of that easy kind, not that a pattern step
+  beats A* on them.
+- **Pin order** (Dion) and **"push aside before rip-up"** (MIGHTY, and Dion's "put back where
+  it was") are the two ideas the plan does not have. The first is cheap to count; the second
+  is item 14's to weigh.
+
+### The gaps, searched again (2026-11-21)
+
+The three reports recovered nothing for these. A second search by hand found the following;
+none of it is a measurement on a router like ours.
+
+- **SPECCTRA (Cooper and Chyan, 1989).** No paper by its authors was found. Its own tutorial
+  [excerpt, <https://www.eltm.ru/old/store/tutorial.pdf>] says only that it stores pins, pads,
+  wires and vias as shapes and not as the grid points they cover, so memory follows the number
+  of shapes, and each shape carries its own rules. Its method, from the tutorial and a
+  magazine series: every connection is routed on the first pass whatever it crosses, and later
+  passes cut the conflicts by rip-up and by pushing neighbours; after five passes only the
+  connections in conflict are routed again. One published log (437 connections) shows crossing
+  conflicts falling 400, 408, 214, 129, 85, 43, 30 over seven passes of one or two seconds.
+  That is negotiation with a shove step, which is what we already do without the shove. No
+  comparison with a grid router. A Cadence patent by Chyan on tessellation-based routing
+  (US 7,222,322) was filed in 2003; its status was not checked, and none was read.
+- **SURF, the rubber-band router (Dai, Dayan, Staepelaere, Santa Cruz).** Four phases: global
+  routing, local routing into a rubber-band sketch over a constrained Delaunay triangulation,
+  "spoke" creation that turns the sketch into one that meets the spacings, and geometric
+  wiring [excerpt, UCSC-CRL-92-39 and 93-04]. The routability test is on the triangulation's
+  cuts. No run time was found in what was read. A related measurement from package routing:
+  Liu et al. (DAC 2008, TCAD 2009) [excerpt] route 6,100 nets of nine package substrates with
+  a topological router and leave 212 unrouted where an industrial A* with rip-up left 936, at
+  run times "in the same order of magnitude" (and several times longer on most cases). It
+  buys completion, not speed.
+- **TopoR.** No algorithm paper with a measurement was found, only the vendor's articles and
+  claims. Still unknown.
+- **Burstein and Pelavin, *Hierarchical Wire Routing*, TCAD 1983** [abstract]: split the area
+  in two, solve a 2 x n problem exactly, recurse. The authors say it is "usually by an order
+  of magnitude faster than the routers based on wave propagation", and that the result does
+  not depend on net or pin order. Its conditions are a uniform gate array, one direction per
+  layer, a via at every turn and no wrong-way wire, none of which a board meets. Shin's thesis
+  gives the standing objection: each level decides without the information of the levels
+  below. A hybrid that searches a pyramid of coarser grids as a third dimension of the maze
+  (Lin, Hsu and Tsai, ICCAD 1989 [abstract]) claims a hierarchical router's speed with a maze
+  router's quality. Both belong with multilevel routing (third round), for whoever takes it.
+- **Large pages on Windows.** Two engines that live on random access to large tables report
+  it: Stockfish's documentation gives 5 to 10% more nodes per second as typical and up to 30%
+  measured, on Linux and Windows [excerpt,
+  <https://official-stockfish.github.io/docs/stockfish-wiki/Advanced-topics.html>]; a shogi
+  engine's author measured a little over 10% on Windows from putting its hash and evaluation
+  tables on large pages [excerpt, <https://yaneuraou.yaneu.com/2020/05/31/all-about-large-page>].
+  Both warn that after a long session Windows may not find the contiguous memory, and advise
+  a fresh boot. Windows has no automatic large pages: the program must ask. These are game
+  engines, not routers; with #44's 1.14x on Linux they make the experiment worth its cost.
+- **Morton or Hilbert order, and prefetching.** Nothing was found for A* on a grid. Nearby
+  results: for Floyd-Warshall, Morton and blocked layouts came within 15% of each other (Park,
+  Penner and Prasanna, TPDS 2004 [excerpt]); a better node order gave a route planner 1.3x
+  over its default and 1.7x over a random order (Jacob and Sachdeva, ETH TR 531, 2006
+  [excerpt]); a hardware prefetcher that knows the graph's layout gave breadth-first search
+  2.3x in simulation (Ainsworth and Jones, ICS 2016 [excerpt]), which is not software
+  prefetching. Our grid is already stored row by row with a 32-byte record per node, so the
+  gain of a reorder is bounded by what row order loses on vertical moves. Still a gap.
+
+### What was checked twice, and what was not
+
+Lee asked that claims be checked against a second source. Done for: MIGHTY (above); the
+shortest-path negative result (two versions of the implementation study's abstract agree);
+CRoute (the conference paper and the later journal abstract by the same group, which is not
+independent). Not done, each resting on one source: the Moctar figures, the canonical
+heuristics, fastroute's own measurements, Dion and Finch (single reports of their authors'
+own programs, on machines and boards that no longer exist).
+
+### Negative results
+
+- **The 2025 shortest-path result that beats Dijkstra's bound** (Duan et al.,
+  <https://arxiv.org/abs/2504.17033>) is no use here. An implementation study
+  (<https://arxiv.org/abs/2511.03007>) finds Dijkstra with a binary heap 3 to 4 times faster
+  on graphs of up to 10 million vertices, grids included [abstract]. It also computes all
+  distances from a source, where we stop at a target.
+- **Lifelong Planning A\* and D\* Lite** (reusing a search's labels when costs change): no
+  router was found that does it, and no figure. Our own item 23 counted how much there is to
+  reuse: exact repeats are 4.88% of video's expansions and nothing elsewhere. The labels would
+  also multiply the memory. Not recommended.
+- **Customizable route planning and contraction hierarchies** (metric-independent
+  preprocessing, quick re-customisation): turn costs alone grow the hierarchy four to more
+  than ten times on road networks, by the source's own account [report]; we have eight arrival
+  directions, vias and per-class clearances, and costs that change within a pass. A
+  larger-board idea at most; multilevel routing above a size threshold (third round) is the
+  simpler form of it.
+- **Hash-distributed A\*** (up to 6.6x on 8 cores, planning problems) [report] is
+  asynchronous: which parent wins depends on message timing. It breaks determinism as it
+  stands.
+- **Multi-agent path finding (PIBT, LaCAM)**: agents share a cell at different times; copper
+  occupies its whole route at once. No application to wiring was found. Scheduling ideas only.
+- **3D LineExplore** (Scientific Reports, January 2026,
+  <https://www.nature.com/articles/s41598-026-36925-0>) [excerpt]: a gridless one-shot router
+  claiming over 98% success on 11 public boards in seconds on a laptop, against Freerouting,
+  ELECTRA and DeepPCB. No rip-up, small boards, the authors' own comparison, no code seen. Not
+  a speed technique we can take.
+- **FLUTE in place of Prim**: obstacle-free rectilinear Steiner trees. Our searches already
+  join a pad to any point of the net's tree, so Steiner points arise without it. Unmeasured.
+
+### Leads not followed
+
+- FCRoute is now followed up: see "FCRoute, read further" below.
+- The Tao of PAO (pin-access precomputation) for item 15's escape candidates; RWRoute (4.9x
+  against Vivado at a 10% quality cost, the whole router, not one technique) [excerpt]; VTR 8's
+  lookahead maps; CUGR 2.0 (routing by dynamic programming over a DAG of patterns before any
+  maze search).
+- Still without a measured figure after the second search: software prefetching in A*,
+  clang-cl against MSVC, learned admissible heuristics, via minimisation, incremental pour
+  refill, and TopoR. These are gaps in the search, not negative results.
+
+### FCRoute, read further (2026-11-21, later the same day)
+
+Wang, Feng, Zhou, Hao and Zhang, *FCRoute: A Fast FPGA Connection Router Using Soft
+Routing-Space Pruning Algorithm*, IEEE TCAD 42(3), 887 to 899, March 2023
+<https://doi.org/10.1109/TCAD.2022.3188964>. **[abstract]: the full text is behind IEEE's
+paywall and no open copy was found.** What follows is from its abstract, and from an
+open-access paper that builds on it and criticises it: Liu and Xiong, *DeepRoute*, Electronics
+14(23), 2025 <https://www.mdpi.com/2079-9292/14/23/4572> [excerpt].
+
+- **What it does.** When a node is expanded its successors are sorted into high and low
+  priority, and only the high-priority ones are explored ("fast maze search"). If that search
+  runs dry before it reaches the sink, a backtracking step lets in the low-priority nodes that
+  look promising, and the fast search starts again. DeepRoute's authors say the priority is
+  geometric nearness to the target.
+- **Its figures.** Fewer than half the routing-resource nodes explored on average, 38% less
+  runtime, and 45% with a second change that simplifies the cost computation of a node, with
+  quality "not sacrificed", against VPR 8's connection router. Benchmarks and hardware not seen.
+- **What others say of it.** DeepRoute: the high-priority set is too narrow, so searches fail
+  and backtrack often, which caps the gain; their own filter is about 10% faster again (51.31%
+  against VTR 8, wire length up to 10% worse). A paper that cites FCRoute says the gain is
+  against VPR 8 with its classic lookahead, not the stronger map lookahead (seen as a citing
+  excerpt only).
+
+**For us it is a bounded-greedy search, not an exact one**, and three things count against
+taking it as it is. It gives up the shortest path, as a weight above 1 does, and our weighted
+A* raised total expansions under negotiation (third round). Its gain comes from an FPGA's
+routing graph, where a wire has many successors and the heuristic is loose; our grid has eight
+neighbours and a via, and a consistent octile heuristic. And 12 of the 20 costliest searches
+on video and coldfire fail, where a search that prunes and then backtracks does the pruned
+work anyway.
+
+**What it does point at, in our code (our reading of `src/router_search.cpp` at `6603df8`;
+not built, not counted):** the A* loop tests a neighbour's legality (`static_ok`, `wire_ok`,
+`exact_ok`, `edge_blocker`) *before* it tests whether the neighbour is already reached at no
+greater cost (`ng < cx.nodes[nb].g`). The second test is a few loads; the first is the disk
+loops and the exact geometry that are 86% of StickHub-rules-sealed's time. A neighbour that
+fails either test is left alone, so the order does not matter to the result. The cost needs
+the occupancy, which for a wide class is a disk loop of its own, but
+`node_cost(nb, 0)` is a lower bound of it (`node_cost` grows with occupancy, and float
+rounding is monotone), so "seen, and `gn + step * node_cost(nb, 0) + bend >= g[nb]`" rejects
+only neighbours the loop would reject later, before any legality test. It does not catch all
+of them: one rejected only because of the congestion on it passes the bound. That is FCRoute's saving (do not pay for
+successors that cannot matter) without its pruning: same pops, same paths, same session.
+Counters such as `edge_lookups` would fall, and the edge cache would hold fewer entries.
+
+- **How much it saves is not known.** In an expanding wavefront roughly half of a node's
+  neighbours were reached earlier at lower cost; that is a guess, not a count.
+- **How to find out without building it:** count, per board, the legality tests whose
+  neighbour then fails the cost test. That is a number of the same kind as expansions: the
+  same on any machine, so the VM can give it, on all 8 demos and the synthetic rule boards.
+- **Where it belongs:** item 10 (it is a saving on the exact checks of wide and
+  high-clearance classes). On default-class nets the legality test is two loads and there is
+  little to save.
+
+### What we would do with this
+
+Nothing here changes the order of work or any item's acceptance test.
+
+1. Whoever takes item 13 reads the Moctar paper and fastroute's `stream_parallel` first.
+2. The three PC experiments above, when a session next has the PC: each is an afternoon, and
+   two of them need no code.
+3. Count, in expansions, what a different deterministic pin order does on all 8 demos (Dion).
+   Count too, for each failed search, the cells reachable from its target (Dion, above).
+4. Count how many legality tests in the A* loop a cost test placed first would skip ("FCRoute,
+   read further"): a counter, no change of output, and the VM can give it.
+
+## Fifth round: five papers supplied by Lee (2026-11-21)
+
+Lee supplied five PDFs and asked whether any of it applies. Four are distinct papers (two of
+the files are the same PDF). This section is our reading of them against `main` at `d662942`.
+All four were read in full, the fourth's reference list apart.
+
+**Nothing in this round was built, run or measured on HyperRoute.** Every figure is the
+source's own, on its own benchmark, which is named. A line marked "ours" is our inference and
+no source's claim.
+
+**Its verdict: none of the four gives a technique that is both new to the plan and usable under
+the gates** (no new DRC violation; the same session on every machine and thread count). Two are
+learned guidance for a search, one is a parallel FPGA router that does not guarantee a legal
+result, and one is not usable as evidence.
+
+### A parallel FPGA router by the sub-gradient method
+
+Agrawal, Hoo, Ahuja and Kumar, *Parallel FPGA Router using Sub-Gradient method and Steiner
+tree*, arXiv 1803.03885v2, 2018 <https://arxiv.org/abs/1803.03885>. **[read]** A follow-up to
+ParaLaR (Hoo, Kumar and Ha, FPL 2015, **[not opened]**), from the group of ParaDRo (item 12,
+above).
+
+- **What it does.** Routing is written as a 0/1 linear program. The capacity of each edge is
+  relaxed with a Lagrange multiplier, so that an edge costs its weight plus its multiplier.
+  With the multipliers fixed every net is a Steiner-tree problem of its own, and all nets are
+  routed in parallel. The multipliers are then updated and the pass is repeated, 50 times.
+- **Its change to ParaLaR.** A multiplier grows only where the capacity is exceeded, by a step
+  times the excess, and is otherwise left as it is. The step is `(1/k)` divided by the norm of
+  the whole violation, `k` being the pass, in place of `0.01/(k+1)`.
+- **Its figures** (19 MCNC circuits, a 4-core Xeon E5-1620 v3): 2.95x at 4 threads over its own
+  single thread on average, 1.55x to 3.86x by circuit. At one thread 2.16x faster than VPR 7 on
+  average, and slower than VPR on 6 of the 19. Channel width 22% under ParaLaR's and near VPR's
+  (940 against 916 in total); wire length 20% under VPR's.
+- **It does not guarantee a legal result, and says so:** its conclusion names the violated
+  constraints as the open problem.
+
+**For us.** The multiplier is our history cost: `add_history()` adds `hist_increment` to each
+conflicting cell of each net in conflict after a pass, and a cell costs
+`(1 + hist) * (1 + pres * occ)` (`src/router_internal.hpp`, `src/router_search.cpp`). Growing
+only where there is overuse is therefore what we do. What differs is the step, which shrinks
+with the pass and is scaled by the conflict left. `hist_increment` as a single knob is ruled
+out in `AGENTS.md`; a schedule is not, and item 28 has one already (Zang et al., above). This
+is a second one for that item to try, alone and on all 8 demos. It may well fail: the paper's
+own runs still violate capacity after 50 passes, and item 28's finding is that our late passes
+cost too much, not that history grows too fast.
+
+A pass in which every net reads the same costs is item 12's snapshot batch at its limit, one
+batch per pass. It does not depend on the order of execution, so it would meet the determinism
+gate, and the 2.95x at 4 threads stands beside SPRoute's 4.3x at 8. Ours: a channel there holds
+30 to 80 tracks and a grid cell here holds one, so nets that read the same costs will choose
+the same cell far more often. That is SPRoute's livelock, and it is why item 12 keeps batches.
+
+### Unet-Astar: a network that proposes the region to search
+
+Yin, Jin, Chen, Gong, Mao and Lu, *Unet-Astar: A Deep Learning-Based Fast Routing Algorithm
+for Unified PCB Routing*, IEEE Access 11, 2023 <https://doi.org/10.1109/ACCESS.2023.3323589>.
+**[read]** Code: <https://github.com/Firesuiry/Unet-Astar-For-PCB-Routing> **[repository page
+only]**.
+
+- **What it does.** Before a connection is searched, a U-Net (nine levels and three dense
+  layers) takes the board as an image, a channel of obstacles per layer and one for the two
+  ends, and gives each cell a value `r` between 0 and 1: the "recommended region". A* then
+  orders by `f = g + h - 800 * r`. The shortest 30% of the connections do not use the network.
+- **What the network is trained on.** A generator makes random boards. Each is routed with A*,
+  one route is taken out, and a Lee search from both ends marks every cell for which the
+  distance from the start plus the distance to the end is within the shortest length plus 10%
+  of the straight-line distance. The network learns that set.
+- **Its figures** (200 generated two-layer boards, every pad through-hole; Python; an i7-7700K
+  with an RTX 2080 Ti): mean runtime 302 down to 78, wire length 0.2% less, vias 22% fewer,
+  every connection routed by both. The baseline is the authors' Python A* after Lin et al.,
+  DAC 2021 (items 11 and 15, above). With the bias at 0 the network costs 1.7%.
+- **Its own stated flaw:** where the region is predicted wrongly the route gains needless bends.
+
+**For us.**
+- **The set it learns is the one an exact cost-to-goal defines, and item 9 aims at the same
+  knowledge from below** (ours). With the true cost-to-goal as its heuristic an A* search stays
+  inside "distance from the start plus distance to the goal within a margin of the best"
+  unaided. Item 9 does not compute that set: its backward pass is on the coarse grid, with
+  layers projected, and gives a bound with slack that never overestimates. So it is related,
+  not equivalent, and how much of a perfect region's saving it captures is for item 9 to
+  measure (its **Done when** is 30% fewer expansions on coldfire and video). What it has that a
+  network has not is that it is exact where it speaks, runs on the processor, and is the same
+  on every machine.
+- `f = g + h - 800 * r` does not overestimate: with `r` between 0 and 1 it is never above `h`,
+  so where `h` is admissible it is too. It is therefore not a weight above 1, and what a weight
+  above 1 did to us (third round) is no evidence about it. Its faults are others (ours, by
+  reading). It is not consistent: the term can change by up to 800 between two neighbouring
+  cells at the region's edge. Our search takes a cheaper path to a cell it has already expanded
+  (`src/router_search.cpp`), so it would keep the cheapest path and pay in cells expanded more
+  than once; a search that closes a cell for good would lose the cheapest path. And the estimate
+  at the goal is below zero unless `r` is made 0 there. The paper's boards are sparse and are
+  routed once in a fixed order; nothing in it bears on a congested endgame.
+- A network in floating point on a graphics card does not give the same session on every
+  machine. That alone fails a gate.
+- A form without a network is in the router (`src/router_search.cpp`, `docs/ARCHITECTURE.md`):
+  a grid of 250,000 cells per layer or more also gets a coarse grid. On such a grid a
+  connection whose search window exceeds 250,000 cells tries a coarse corridor first and its
+  window only if that fails; a smaller window is searched first and a corridor is tried after
+  it fails. Last comes the wide fallback (`fallback_window()`), which is the whole grid
+  during negotiation and, once sharing is no longer allowed (the endgame, the second chance
+  and repair), a window bounded by the connection's span.
+- Its 4x is over a Python A* with a plain distance heuristic and no corridor. It is no
+  evidence about this router.
+- Leaving the short connections out agrees with Dion (fourth round): most connections are
+  simple, and guidance pays only on the long ones. The paper's own evidence for it is
+  confounded, since the network was never trained on the short ones.
+- **The generator is an idea for item 31**, which has no source of boards well above 1,458
+  connections: boards of any size from a width, a height, a layer count, a pin density and an
+  obstacle density. The repository's page shows no licence, so its code is not to be copied
+  into this one, and its boards have through-hole pads only. A generator of our own would sit
+  beside `tools/rule_corpus.py`, and its boards would be synthetic and a series of their own.
+
+### DeepRoute, now read in full
+
+Liu and Xiong, *DeepRoute: A Fast FPGA Routing Algorithm Using Graph Embedding for Node
+Filtering*, Electronics 14(23), 4572, 2025 <https://www.mdpi.com/2079-9292/14/23/4572>.
+**[read]** The fourth round had an excerpt of it, for what it says of FCRoute.
+
+- **What it does.** An FPGA's routing-resource graph is fixed by the architecture. Once per
+  architecture, random walks (15 nodes long, 10 from each node, altered to run from a source to
+  a sink) train a skip-gram model that gives each node a vector of 5 numbers. In the search,
+  before a node's children go on the heap, each gets a cheap score, its occupancy, present
+  factor and history divided by one plus the cosine of its vector with the sink's. The best 65%
+  are kept and only those are costed and checked in full. Nothing is filtered within distance 2
+  of the sink, nor on connections whose timing criticality is over 0.95.
+- **Its figures** (20 VTR benchmarks against VTR 8, an Intel Core i7): routing time 51.31% less,
+  54.25% on circuits over 10,000 primitives; wire length 9.17% more; critical-path delay 0.31%
+  more. On a second architecture 48.56% less time and 8.76% more wire. Keeping fewer than 65%
+  takes the wire length past 10%.
+- **Its figures for FCRoute**, which add to "FCRoute, read further" above: against VTR 8,
+  routing time 41.53% less, wire length 0.16% more and delay 0.17% less, and 41.09% less time on
+  the large circuits. These are FCRoute's results without its second change, as DeepRoute's table gives them
+  (FCRoute's abstract says 38%; the two were not reconciled). DeepRoute itself
+  says that change was aimed at the classic lookahead, which VTR 8's map lookahead has
+  replaced; the fourth round had that only from a citing excerpt.
+
+**For us it does not apply.** There is no fixed graph to embed: our grid is made for each board
+from its outline, layers and rules, so the walks and the training would run on every board, over
+millions of cells (ours). On a uniform grid there is also little for an embedding to learn that
+the octile distance does not hold (ours); an FPGA's wires are of unequal length and its switches
+sparse. And it is a lossy filter, like FCRoute's: it pays 9% in wire, and on a board extra
+track takes cells that other nets need.
+
+Its shape, a cheap test before the dear one, is that of the count in "FCRoute, read further"
+(a cost test before the legality tests), which loses nothing where DeepRoute's filter does.
+
+### Looked at and not usable
+
+Chaudhry and Khanna, *Optimization of PCB Layout using AI in High-Speed Circuits*, Famous
+Journal of Computer Science and Technology 2(7), 2025. **[read: the text; the reference list
+skimmed]** It describes, in general terms, a reinforcement-learning agent with a graph network
+that improves signal integrity on DDR4 and PCIe boards (eye height 23.5% better; a designer's
+layout cycle of 15.5 hours down to 9.2). It gives no network, no data set and no experiment
+that could be repeated; the five works its text cites are not in its reference list, whose
+roughly 290 entries are almost all on other subjects. It is about signal integrity, not routing speed, and
+no plan item has signal integrity as an objective. It is given no weight here.
+
+### What we would do with this
+
+Nothing here changes the order of work or any item's acceptance test.
+
+1. Item 28: a history step that shrinks with the pass and is scaled by the conflict left, as
+   one more candidate, run alone like the others.
+2. Item 31 (if it is taken up): a board generator of our own for sizes above the demos'.
+3. Item 9, optional and before it is built (ours): on a sample of searches, the share of the
+   expansions that fall outside the set "distance from the start plus distance to the goal
+   within 10% of the best". That share bounds one thing only: what confining the search to
+   that band could save. It is not a ceiling for guidance in general, since a better heuristic
+   also cuts expansions inside the band. It needs two whole Dijkstra passes for each sampled
+   search, so it is a study, not a counter to leave in. Item 9's **Done when** does not depend
+   on it.
 
 ## Not recommended now
 
 End-to-end learned routers (world-model reinforcement learning around Freerouting, diffusion
 global routers, language-model routing). By their own reports they trail rule-based routers on
 large boards, and none targets speed.
+
+Learned guidance for the search (Unet-Astar's predicted region, DeepRoute's embeddings; fifth
+round). Each speeds up a search that has a plain distance heuristic and no corridor, by telling
+it where the obstacles are. Items 9 and 11 aim to give the search that knowledge as bounds and
+capacities that are exact where they speak, on the processor, with the same session everywhere;
+whether that is enough is theirs to measure. If the search still floods once item 9 is measured, the question
+belongs to item 19, under the conditions set for a coarse field in "Physical analogies".
 
 Simulating a discharge (streamer physics, dielectric breakdown growth) and the Lightning Search
 Algorithm, a population metaheuristic that shares only the name. See "Physical analogies".
@@ -777,3 +1355,6 @@ Algorithm, a population metaheuristic that shares only the name. See "Physical a
   AutoRoute and fastroute are known from their READMEs.
 - Thesis repositories were reached only through general search.
 - Two conflict-based-search papers and one dissertation could not be opened.
+- The fourth round's generated reports could not recover measurements for most of the 1960s to
+  1990s routers they were asked about, nor for memory-layout and Windows-specific tuning; its
+  section lists them.
