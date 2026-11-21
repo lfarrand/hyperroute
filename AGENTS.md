@@ -124,7 +124,8 @@ in the same pull request.
   fix before it ships.
 - Make the reasonable choice and record it as an assumption. Stop and ask Lee only when one human
   action unblocks the work and guessing costs more than the round trip, or before anything that
-  deletes or cannot be undone. **Needing Lee's PC and not reaching it is such a case: tell him the
+  deletes or cannot be undone (on Lee's PC, deleting what the work needs gone is already
+  allowed: that section says how). **Needing Lee's PC and not reaching it is such a case: tell him the
   moment it happens** ("Speed is measured on Lee's PC", below).
 - Do not rule a technique out by the size of today's boards alone: larger boards will be routed
   (Lee, 2026-11-21). Say what size it is for, and what would have to be measured to judge it.
@@ -214,10 +215,13 @@ carry), Windows 11 Pro and KiCad 10.0.8.
   record in `bench/history/` beside the cloud records, where the test that ties the gate's
   baselines to the newest record would read it as the next of one sequence. Keep the PC run's
   JSON with the work (a dated folder under `bench/sweeps/`).
-- **Sessions may install on the PC whatever the work needs** (Lee, 2026-11-21): a compiler, the
-  other routers and what they need, a profiler. Say in the report what was installed and where.
-  Upgrading or deleting what is already there still needs his word. Build in a folder outside
-  the clone. **The other routers are a case of their own, open for Lee to decide:** they are not
+- **Sessions may install, upgrade and delete on the PC whatever the work needs** (Lee,
+  2026-11-21): a compiler, the other routers and what they need, a profiler; a newer version of
+  a tool already there; build folders, old sweep output and installs the work no longer needs.
+  No further word is needed. Say in the report what was installed, upgraded or deleted, where,
+  and for an upgrade the version before and after: a changed compiler or KiCad changes every
+  later timing and may change output, so a result names the versions it was made with. Build in
+  a folder outside the clone. **The other routers are a case of their own, open for Lee to decide:** they are not
   pinned, so `tools/other_routers.py update` fetches each upstream's latest code (and one
   downloaded JAR) and the benchmark builds and runs it, on the PC as his user on his main
   machine. A folder outside the clone isolates nothing. Until he says how he wants that handled
@@ -265,8 +269,7 @@ carry), Windows 11 Pro and KiCad 10.0.8.
   the PC may have two ways in: the device shell, which is a 2-core Linux machine beside the clone
   and measures nothing about the PC, and a command tool that runs on Windows itself (seen
   2026-11-20). Ask the machine for its core count before measuring anything. A session may
-  install what the work needs there; do not upgrade or delete anything there without Lee's
-  word. From a Linux shell a
+  install, upgrade and delete there what the work needs, and reports each. From a Linux shell a
   Windows checkout can show every file as modified: compare with
   `-c core.autocrlf=true -c core.fileMode=false`. Never ask for a key, token or password.
 - **A shallow clone holds `main` only.** To look at another branch, fetch it by name:
