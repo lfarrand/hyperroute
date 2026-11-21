@@ -22,6 +22,9 @@ A fourth round (2026-11-21) asked for speed techniques the earlier rounds had no
 literature and new: see "Fourth round" near the end. It adds evidence to items the ranked list
 already names and is not ranked itself.
 
+A fifth round (2026-11-21) read five papers supplied by Lee, two on FPGA routing, two on PCB
+routing and one a duplicate: see "Fifth round" near the end. It is not ranked either.
+
 **No technique on this page has been built, run or measured in HyperRoute, with two exceptions.**
 One is a measurement of a whole router, pcb-routing, on our eight demos (history record 0013).
 The other is the third round's three quick experiments on unmerged builds. Each is marked where
@@ -1146,11 +1149,172 @@ Nothing here changes the order of work or any item's acceptance test.
 4. Count how many legality tests in the A* loop a cost test placed first would skip ("FCRoute,
    read further"): a counter, no change of output, and the VM can give it.
 
+## Fifth round: five papers supplied by Lee (2026-11-21)
+
+Lee supplied five PDFs and asked whether any of it applies. Four are distinct papers (two of
+the files are the same PDF). This section is our reading of them against `main` at `d662942`.
+All four were read in full, the fourth's reference list apart.
+
+**Nothing in this round was built, run or measured on HyperRoute.** Every figure is the
+source's own, on its own benchmark, which is named. A line marked "ours" is our inference and
+no source's claim.
+
+**Its verdict: none of the four gives a technique that is both new to the plan and usable under
+the gates** (no new DRC violation; the same session on every machine and thread count). Two are
+learned guidance for a search, one is a parallel FPGA router that does not guarantee a legal
+result, and one is not usable as evidence.
+
+### A parallel FPGA router by the sub-gradient method
+
+Agrawal, Hoo, Ahuja and Kumar, *Parallel FPGA Router using Sub-Gradient method and Steiner
+tree*, arXiv 1803.03885v2, 2018 <https://arxiv.org/abs/1803.03885>. **[read]** A follow-up to
+ParaLaR (Hoo, Kumar and Ha, FPL 2015, **[not opened]**), from the group of ParaDRo (item 12,
+above).
+
+- **What it does.** Routing is written as a 0/1 linear program. The capacity of each edge is
+  relaxed with a Lagrange multiplier, so that an edge costs its weight plus its multiplier.
+  With the multipliers fixed every net is a Steiner-tree problem of its own, and all nets are
+  routed in parallel. The multipliers are then updated and the pass is repeated, 50 times.
+- **Its change to ParaLaR.** A multiplier grows only where the capacity is exceeded, by a step
+  times the excess, and is otherwise left as it is. The step is `(1/k)` divided by the norm of
+  the whole violation, `k` being the pass, in place of `0.01/(k+1)`.
+- **Its figures** (19 MCNC circuits, a 4-core Xeon E5-1620 v3): 2.95x at 4 threads over its own
+  single thread on average, 1.55x to 3.86x by circuit. At one thread 2.16x faster than VPR 7 on
+  average, and slower than VPR on 6 of the 19. Channel width 22% under ParaLaR's and near VPR's
+  (940 against 916 in total); wire length 20% under VPR's.
+- **It does not guarantee a legal result, and says so:** its conclusion names the violated
+  constraints as the open problem.
+
+**For us.** The multiplier is our history cost: `add_history()` adds `hist_increment` to each
+conflicting cell of each net in conflict after a pass, and a cell costs
+`(1 + hist) * (1 + pres * occ)` (`src/router_internal.hpp`, `src/router_search.cpp`). Growing
+only where there is overuse is therefore what we do. What differs is the step, which shrinks
+with the pass and is scaled by the conflict left. `hist_increment` as a single knob is ruled
+out in `AGENTS.md`; a schedule is not, and item 28 has one already (Zang et al., above). This
+is a second one for that item to try, alone and on all 8 demos. It may well fail: the paper's
+own runs still violate capacity after 50 passes, and item 28's finding is that our late passes
+cost too much, not that history grows too fast.
+
+A pass in which every net reads the same costs is item 12's snapshot batch at its limit, one
+batch per pass. It does not depend on the order of execution, so it would meet the determinism
+gate, and the 2.95x at 4 threads stands beside SPRoute's 4.3x at 8. Ours: a channel there holds
+30 to 80 tracks and a grid cell here holds one, so nets that read the same costs will choose
+the same cell far more often. That is SPRoute's livelock, and it is why item 12 keeps batches.
+
+### Unet-Astar: a network that proposes the region to search
+
+Yin, Jin, Chen, Gong, Mao and Lu, *Unet-Astar: A Deep Learning-Based Fast Routing Algorithm
+for Unified PCB Routing*, IEEE Access 11, 2023 <https://doi.org/10.1109/ACCESS.2023.3323589>.
+**[read]** Code: <https://github.com/Firesuiry/Unet-Astar-For-PCB-Routing> **[repository page
+only]**.
+
+- **What it does.** Before a connection is searched, a U-Net (nine levels and three dense
+  layers) takes the board as an image, a channel of obstacles per layer and one for the two
+  ends, and gives each cell a value `r` between 0 and 1: the "recommended region". A* then
+  orders by `f = g + h - 800 * r`. The shortest 30% of the connections do not use the network.
+- **What the network is trained on.** A generator makes random boards. Each is routed with A*,
+  one route is taken out, and a Lee search from both ends marks every cell for which the
+  distance from the start plus the distance to the end is within the shortest length plus 10%
+  of the straight-line distance. The network learns that set.
+- **Its figures** (200 generated two-layer boards, every pad through-hole; Python; an i7-7700K
+  with an RTX 2080 Ti): mean runtime 302 down to 78, wire length 0.2% less, vias 22% fewer,
+  every connection routed by both. The baseline is the authors' Python A* after Lin et al.,
+  DAC 2021 (items 11 and 15, above). With the bias at 0 the network costs 1.7%.
+- **Its own stated flaw:** where the region is predicted wrongly the route gains needless bends.
+
+**For us.**
+- **The set it learns is what item 9 computes exactly** (ours). "Distance from the start plus
+  distance to the goal within a margin of the best" is what a backward pass gives: with the
+  true cost-to-goal as its heuristic an A* search stays inside that set unaided. Item 9 does it
+  on the coarse grid, with a bound that never overestimates, on the processor, and the same on
+  every machine.
+- `f = g + h - 800 * r` is not admissible. It is a learned relative of a weight above 1, which
+  raised our total expansions and lost connections (third round). The paper's boards are sparse
+  and are routed once in a fixed order; nothing in it bears on a congested endgame.
+- A network in floating point on a graphics card does not give the same session on every
+  machine. That alone fails a gate.
+- The form without a network is in the router: grids over 250,000 cells per layer search a
+  coarse corridor first, then a window, then without restriction (`corridor_search()`).
+- Its 4x is over a Python A* with a plain distance heuristic and no corridor. It is no
+  evidence about this router.
+- Leaving the short connections out agrees with Dion (fourth round): most connections are
+  simple, and guidance pays only on the long ones. The paper's own evidence for it is
+  confounded, since the network was never trained on the short ones.
+- **The generator is an idea for item 31**, which has no source of boards well above 1,458
+  connections: boards of any size from a width, a height, a layer count, a pin density and an
+  obstacle density. The repository's page shows no licence, so its code is not to be copied
+  into this one, and its boards have through-hole pads only. A generator of our own would sit
+  beside `tools/rule_corpus.py`, and its boards would be synthetic and a series of their own.
+
+### DeepRoute, now read in full
+
+Liu and Xiong, *DeepRoute: A Fast FPGA Routing Algorithm Using Graph Embedding for Node
+Filtering*, Electronics 14(23), 4572, 2025 <https://www.mdpi.com/2079-9292/14/23/4572>.
+**[read]** The fourth round had an excerpt of it, for what it says of FCRoute.
+
+- **What it does.** An FPGA's routing-resource graph is fixed by the architecture. Once per
+  architecture, random walks (15 nodes long, 10 from each node, altered to run from a source to
+  a sink) train a skip-gram model that gives each node a vector of 5 numbers. In the search,
+  before a node's children go on the heap, each gets a cheap score, its occupancy, present
+  factor and history divided by one plus the cosine of its vector with the sink's. The best 65%
+  are kept and only those are costed and checked in full. Nothing is filtered within distance 2
+  of the sink, nor on connections whose timing criticality is over 0.95.
+- **Its figures** (20 VTR benchmarks against VTR 8, an Intel Core i7): routing time 51.31% less,
+  54.25% on circuits over 10,000 primitives; wire length 9.17% more; critical-path delay 0.31%
+  more. On a second architecture 48.56% less time and 8.76% more wire. Keeping fewer than 65%
+  takes the wire length past 10%.
+- **Its figures for FCRoute**, which add to "FCRoute, read further" above: against VTR 8,
+  routing time 41.53% less, wire length 0.16% more and delay 0.17% less, and 41.09% less time on
+  the large circuits. These are FCRoute's results without its second change, as DeepRoute's table gives them
+  (FCRoute's abstract says 38%; the two were not reconciled). DeepRoute itself
+  says that change was aimed at the classic lookahead, which VTR 8's map lookahead has
+  replaced; the fourth round had that only from a citing excerpt.
+
+**For us it does not apply.** There is no fixed graph to embed: our grid is made for each board
+from its outline, layers and rules, so the walks and the training would run on every board, over
+millions of cells (ours). On a uniform grid there is also little for an embedding to learn that
+the octile distance does not hold (ours); an FPGA's wires are of unequal length and its switches
+sparse. And it is a lossy filter, like FCRoute's: it pays 9% in wire, and on a board extra
+track takes cells that other nets need.
+
+Its shape, a cheap test before the dear one, is that of the count in "FCRoute, read further"
+(a cost test before the legality tests), which loses nothing where DeepRoute's filter does.
+
+### Looked at and not usable
+
+Chaudhry and Khanna, *Optimization of PCB Layout using AI in High-Speed Circuits*, Famous
+Journal of Computer Science and Technology 2(7), 2025. **[read: the text; the reference list
+skimmed]** It describes, in general terms, a reinforcement-learning agent with a graph network
+that improves signal integrity on DDR4 and PCIe boards (eye height 23.5% better; a designer's
+layout cycle of 15.5 hours down to 9.2). It gives no network, no data set and no experiment
+that could be repeated; the five works its text cites are not in its reference list, whose
+roughly 290 entries are almost all on other subjects. It is about signal integrity, not routing speed, and
+no plan item has signal integrity as an objective. It is given no weight here.
+
+### What we would do with this
+
+Nothing here changes the order of work or any item's acceptance test.
+
+1. Item 28: a history step that shrinks with the pass and is scaled by the conflict left, as
+   one more candidate, run alone like the others.
+2. Item 31 (if it is taken up): a board generator of our own for sizes above the demos'.
+3. Item 9, optional and before it is built (ours): on a sample of searches, the share of the
+   expansions that fall outside the set "distance from the start plus distance to the goal
+   within 10% of the best". That share is a ceiling for any guidance, learned or exact. It
+   needs two whole Dijkstra passes for each sampled search, so it is a study, not a counter to
+   leave in. Item 9's **Done when** does not depend on it.
+
 ## Not recommended now
 
 End-to-end learned routers (world-model reinforcement learning around Freerouting, diffusion
 global routers, language-model routing). By their own reports they trail rule-based routers on
 large boards, and none targets speed.
+
+Learned guidance for the search (Unet-Astar's predicted region, DeepRoute's embeddings; fifth
+round). Each speeds up a search that has a plain distance heuristic and no corridor, by telling
+it where the obstacles are. Items 9 and 11 give the search that exactly, on the processor, with
+the same session everywhere. If the search still floods once item 9 is measured, the question
+belongs to item 19, under the conditions set for a coarse field in "Physical analogies".
 
 Simulating a discharge (streamer physics, dielectric breakdown growth) and the Lightning Search
 Algorithm, a population metaheuristic that shares only the name. See "Physical analogies".
