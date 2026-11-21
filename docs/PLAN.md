@@ -325,6 +325,7 @@ kept for the record.
 | 20 | How many implementing sessions run at once? | As many as the current wave has items that share no file: up to five that change the router, and the measurement lane beside them. No fixed number. (Lee, 2026-11-20, asked for the cap of three first written here to be taken out.) | What stopped several sessions at once on 2026-11-19 was the shared usage limit with work unpushed (item 24). The rules in `AGENTS.md`, "Working side by side", answer that directly: claim the item with a draft pull request, push early, keep data in the branch. A cap only slowed the work. | Sessions stop at the usage limit again with a wave half done: Lee names a number, and the wave's order of priority (the cores first) says which items run. |
 | 21 | Small boards' convergence (item 28) before or after the cores (items 27 and 12)? | After. All three change the negotiation loop, so they cannot run side by side. | Decision 16 as reversed. The cost: pic_programmer stays 8x behind fastroute until item 28. | Lee wants the small boards first: item 28 moves ahead of item 12 and item 12 re-measures against its result. |
 | 22 | May item 13 start before item 12 has landed? | Yes: it now depends on the pool (item 27) and on item 23, not on item 12. | Item 13's batching uses disjoint boxes, not item 12's snapshots; waiting would leave half of each big board's time on one thread for longer. | Item 12's experiment shows a batching that item 13 should reuse: item 13 waits for it. |
+| 23 | A memo of failed searches keyed by content (item 23)? | No: not built. The content key sees a net ripped up and put back as no change, so it finds repeats the exact key cannot (interf_u 12.3% of its expansions, StickHub 3.0%, video 4.88%, coldfire 0.01%); but its "same" is a 128-bit hash of the board's values, not a comparison, so a collision would change a route silently, and the plan asks for an exact memo. | The plan's rule for item 23: compare the whole identity on a hit, or prove a collision cannot answer. Neither can be done for the board's state. | Lee accepts a hash for a hit (a 2^-128 chance per pair of searches), or a later item finds a cheap exact comparison of the cells in reach: then a content memo would save about 12% on interf_u. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
@@ -370,7 +371,7 @@ answer or an action from him).
 | 20 | v0.2 release | CI, PC, Lee | release, docs | 19, 21, 26 | open |
 | 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | done 2026-11-19 |
 | 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | done 2026-11-20 |
-| 23 | Exact savings: search memo by hash, Prim distance cache | VM | router search, grid, endgame, report | 22 | open |
+| 23 | Exact savings: search memo by hash, Prim distance cache | VM | router search, grid, endgame, report | 22 | done 2026-11-20 |
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | done 2026-11-19 |
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
@@ -386,7 +387,7 @@ merged. The graph and the lanes are in the two sections after this one, and the 
 side by side are in [AGENTS.md](../AGENTS.md). A pull request that completes an item removes it
 from this list.
 
-1. **Wave 1, start at once:** **23**, **27**, **24** and **29**.
+1. **Wave 1, start at once:** **27**, **24** and **29**.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** first (the cores), then **9**,
    **14** and **10**.
 3. **Wave 3:** **11**, **28** and **16**.
@@ -418,7 +419,6 @@ flowchart LR
     i29[29 planner measured again]
   end
   subgraph search [Lane: search]
-    i23[23 search memo by hash]
     i9[9 obstacle-aware heuristic]
     i11[11 global routing]
   end
@@ -446,13 +446,10 @@ flowchart LR
     i19[19 GPU spike]
     i20[20 v0.2 release]
   end
-  i23 --> i9
   i9 --> i11
   i27 --> i12
   i12 --> i28
-  i23 --> i13
   i27 --> i13
-  i23 --> i14
   i24 --> i14
   i11 --> i15
   i14 --> i15
@@ -463,13 +460,12 @@ flowchart LR
   i7 --> i18
   i13 --> i19
   i19 --> i20
-  i23 -.-> i10
 ```
 
 Items 13 and 14 both change `src/router_repair.cpp` and are still worked side by side: whichever
 lands second adapts to the first (item 14's section), so no arrow joins them.
 
-Item 22 was done on 2026-11-20 and is no longer drawn. Item 27's third step and the 8-thread
+Items 22 and 23 were done on 2026-11-20 and are no longer drawn. Item 27's third step and the 8-thread
 figures of items 12 and 13 are measured on the PC as item 22's sweep was, by the protocol in
 item 27.
 
@@ -478,10 +474,10 @@ item 27.
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/` | **24**, **29** | tells items 14, 15, 16 and 28 what to build |
-| search | `src/router_search.cpp`, the report | **23**, then **9**, then **11** | the time targets on the 2-core VM |
+| search | `src/router_search.cpp`, the report | **9**, then **11** | the time targets on the 2-core VM |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **27**, then **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
-| grid | `src/router_grid.cpp`, `src/obstacles.cpp` | **10**, after item 23's change stamp is in the grid | high-clearance boards |
+| grid | `src/router_grid.cpp`, `src/obstacles.cpp` | **10** (item 23's change stamp is in: `src/search_memo.hpp`) | high-clearance boards |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -494,12 +490,19 @@ step than one it depends on.
 JSON writer (`src/cli.cpp`) and one reader (`tools/bench_history.py`). They add different fields,
 so this is a merge to make and not a design to agree: whichever lands second merges `main` first
 and keeps both sets. Whether the two also meet in `src/router_internal.hpp` was not looked at.
+Item 23 landed first: its fields are one nested object (`PhaseProfile::repeats`, `"repeats"` in
+the JSON, kept as is by the reader), four `WorkProfile` fields, and in `src/router_internal.hpp`
+new `Ctx` members and helpers. In `src/router_negotiate.cpp` it changes call sites only:
+`stamp_net`'s two map writes call `add_count` (its `touch` takes the cell's x and y), the history
+update calls `add_history`, each is followed by `grid_stamp_.flush()`, and `route_pass` calls
+`commit_search_tables()` after `run_batch`. `run_batch` itself is untouched: a search in a batch
+is told apart by its clip.
 
 The longest chains, which set how soon each gap can close:
-- interf_u 200/200 and StickHub 226/226: 24 and 23, then 14.
-- coldfire 534/534 and video 1458/1458: 23, 9, 11, then 15; beside them 24, 14 and 29.
+- interf_u 200/200 and StickHub 226/226: 24, then 14.
+- coldfire 534/534 and video 1458/1458: 9, 11, then 15; beside them 24, 14 and 29.
 - The cores: 27, then 12 and 13 side by side.
-- video 300 s and coldfire 100 s on the 2-core VM: 23, 9, 11.
+- video 300 s and coldfire 100 s on the 2-core VM: 9, 11.
 - pic_programmer: 27, 12, then 28 (decision 21).
 
 Wave 1 is a session each on items 23, 27, 24 and 29 (decision 20). Where fewer sessions run than
@@ -1666,7 +1669,7 @@ paragraphs above that say the PC half is not yet run are kept as the record of 2
 
 ### 23. Exact savings: a search memo by hash, and a Prim distance cache
 
-**Status:** open
+**Status:** done 2026-11-20
 
 **Why.** Point 3 of the 2026-11-19 reassessment and finding G7. Both are exact: they remove work
 without changing which path a search returns.
@@ -1726,6 +1729,50 @@ off; `copper_connected()` on every router test.
 **Done when.** Total expansions on video and coldfire fall by at least the measured repeat share
 less one point, routed counts are not lower, 0 new DRC, determinism green. Or the
 memo is recorded as not worth building, with the measurement.
+
+**Result (2026-11-20).** Done, against `main` = `13a9977`. Measured first, with every fallback
+run (the full table is in [PERFORMANCE.md](PERFORMANCE.md), "Repeated and failed searches"):
+- Repeated failures, by the exact (event) stamp: **video 4.88%** of its fine expansions,
+  coldfire 0.00%, every other demo 0.00%. Video is over 3%, so a saving was built.
+- Every exact repeat is one case: a connection's fallback search over the same window as the
+  window search that just failed (the whole board, outside hard mode). No failure is asked again
+  later in the run, exactly, and no search that found a path is (0.00% on every board): a memo
+  over the whole run would save nothing more, so none is kept, and paths are not remembered.
+- The hypothesis of a failure that never met its window's edge held on every board: 545 such
+  failures, and not one of the fallbacks after them found a path. It is proven in the code's
+  comment (no expanded node has a neighbour outside the window, so a larger window makes the
+  same pushes) and by the on-and-off test.
+- By content (a hash of the values in reach, which sees a net unstamped and put back as no
+  change), interf_u repeats 12.3% of its expansions in failures and StickHub 3.0%. That key is
+  a 128-bit hash, not a comparison: decision 23.
+
+Built:
+- **The change stamp** (`src/search_memo.hpp`): per 16 x 16 coarse cell, an event count and a
+  linear content hash, in Fenwick trees, noted by `stamp_net` and the history update. Stamping
+  costs about the same as before (interf_u, interleaved: 1.24 to 1.37 s against 1.17 to 1.22 s,
+  in totals of 26 s).
+- **Search identities and counters**: two 128-bit keys per search from our own hash (`mix64`),
+  a bounded table of 2^16 sets of 4 that drops the oldest of a full set, and per phase in the
+  report (`repeats`): failed, repeated by either key, each link of the chain, interior
+  failures, skips, and the skips in the backward direction apart. A search confined to its batch
+  window keeps what it sees; the routing thread adds it after the batch in net order, so the
+  counts are the same at any thread count (tested at 1 and 4).
+- **Fallbacks known to fail are skipped** (`RouterOptions::skip_known_failures`, on): the same
+  window as the failed window search, or after an interior failure, from the same sources. No
+  hash is involved, so a collision cannot change a route.
+- **Prim's distances are cached** per pad as the tree grows.
+
+Measured on the 2-core VM, all 8 demos at default settings: every session byte-identical to
+`main`'s; routed counts and DRC unchanged (0 new violations); expansions **video 4.84% fewer**
+(1,178,726,653 to 1,121,643,719; the bar was 3.88%), coldfire 0.01% fewer (bar: none, its
+share being 0.00%), StickHub 3.31% and interf_u 0.09% fewer, the rest unchanged. Determinism and
+the gate are green on the CI gate's boards. Router time, not interleaved: video 631.2 s against
+624.9 s for `main` routing the same DSN earlier the same evening; the saving is under the VM's
+drift, so read it in expansions. Benchmark record 0014.
+
+Not built, and why: the failed-search memo across the run (nothing exact for it to find); a
+memo of found paths (under 3% by either key). Not looked at: whether item 13's parallel
+endgame should keep the counts per worker (it can: the batch rule above is the pattern).
 
 ### 24. Differential study against pcb-routing
 
