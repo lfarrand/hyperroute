@@ -786,6 +786,66 @@ Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8
 | video | 423/1458 | 29.0 |  | 604.4 |  | 172 | 8530.9 | 0 |
 | **total** | **1687/2875** | 58.7 | | 1095.3 | | | | 0 |
 
+## Series `pc`
+
+Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times here are never compared with the cloud records above; `FULL_BASELINES` follows the newest default-settings record in this series.
+
+### hyperroute by version (pc)
+
+| version | date | commit | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video | total | time (s) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| first PC record (plan item 35, post-#58) | 2026-11-21 | 0acc613 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 268.0 |
+
+### Router time per board (s) (pc)
+
+| version | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video |
+|---|---|---|---|---|---|---|---|---|
+| first PC record (plan item 35, post-#58) | 0.1 | 0.3 | 1.3 | 1.1 | 1.9 | 8.3 | 58.3 | 196.7 |
+
+### first PC record (plan item 35, post-#58): 2026-11-21, `0acc613`
+
+Windows AMD64, 32 logical CPUs, AMD Ryzen 9 9950X3D2 16-Core Processor; Clang 23.1.6 (-O3 -ffp-contract=off); KiCad 10.0.8. Settings: all threads (32), 1200 s cap, pours stripped. First benchmark record on Lee's PC (plan item 35). Matches cloud record 0015 on routed connections, vias, track length and expansions on all 8 demos with 0 new DRC violations. Other routers not run (plan decision 28). PC in use.
+
+**hyperroute**
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 |  | 0.1 |  | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 |  | 0.3 |  | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 |  | 1.3 |  | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 |  | 1.1 |  | 37 | 1612.0 | 0 |
+| StickHub | 224/226 | 99.1 |  | 1.9 |  | 65 | 472.2 | 0 |
+| interf_u | 194/200 | 97.0 |  | 8.3 |  | 67 | 4399.2 | 0 |
+| coldfire | 516/534 | 96.6 |  | 58.3 |  | 276 | 6900.3 | 0 |
+| video | 1347/1458 | 92.4 |  | 196.7 |  | 711 | 26855.3 | 0 |
+| **total** | **2698/2875** | 93.8 | | 268.0 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 0.3 | 0.1 (0%) | 0.2 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (11%) | 0.0 (0%) | 12% |
+| pic_programmer | 1.2 | 0.1 (0%) | 1.0 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.0 (7%) | 0.0 (0%) | 2% |
+| multichannel | 1.0 | 0.2 (0%) | 0.6 (74%) | 0.0 (0%) | 0.1 (14%) | 0.0 (0%) | 0.1 (12%) | 0.0 (0%) | 13% |
+| StickHub | 1.9 | 0.1 (0%) | 1.7 (90%) | 0.0 (0%) | 0.0 (0%) | 0.0 (4%) | 0.1 (6%) | 0.0 (0%) | 4% |
+| interf_u | 8.2 | 0.1 (0%) | 2.9 (29%) | 0.5 (8%) | 2.2 (27%) | 2.2 (32%) | 0.4 (5%) | 0.0 (0%) | 17% |
+| coldfire | 58.1 | 0.4 (0%) | 33.8 (52%) | 2.2 (5%) | 14.2 (28%) | 1.4 (2%) | 6.1 (13%) | 0.0 (0%) | 5% |
+| video | 196.5 | 0.6 (0%) | 116.1 (56%) | 30.4 (19%) | 32.9 (16%) | 0.0 (0%) | 16.4 (9%) | 0.0 (0%) | 24% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.19 | 0.06 | 0.01 | 1.54 | 97% |
+| complex_hierarchy | 0.28 | 0.35 | 0.03 | 1.38 | 83% |
+| pic_programmer | 0.28 | 1.27 | 0.04 | 1.67 | 61% |
+| multichannel | 0.28 | 1.12 | 0.07 | 1.62 | 64% |
+| StickHub | 0.31 | 1.94 | 0.05 | 1.69 | 51% |
+| interf_u | 0.28 | 8.28 | 0.05 | 1.65 | 19% |
+| coldfire | 0.46 | 58.27 | 0.10 | 1.92 | 4% |
+| video | 1.08 | 196.67 | 0.25 | 2.00 | 2% |
+
 ## Series `rule-corpus` (synthetic)
 
 **SYNTHETIC boards, generated from KiCad's demos: they are not evidence about any real board.** They stand in for boards with wide power classes and clearances in millimetres until real ones are recorded; nothing here says how a real board routes.

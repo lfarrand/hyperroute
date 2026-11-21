@@ -12,19 +12,20 @@ version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OT
 ## Tracking progress
 
 Benchmark each version that changes routing (a PR, a release) and record it. **Since 2026-11-21
-the benchmark is run on Lee's PC, and until the pull request that files the first PC record
-lands, its results are not recorded with the last two commands below:** keep the run's JSON in a
-dated folder under `bench/sweeps/`. `AGENTS.md`, "Speed is measured on Lee's PC", has the rule
-and the reason. The commands as they stood for the cloud machines' records (0001 to 0014):
+the benchmark is run on Lee's PC** (`AGENTS.md`, "Speed is measured on Lee's PC") and filed into the
+`pc` series (`bench/history/pc/`; cloud VM records stop at 0015):
 
 ```bash
-python3 tools/other_routers.py update ~/routers           # the other routers, at their latest versions
-python3 tools/bench.py --demos --route-timeout 1200 --json run.json \
-  --router build/hyperroute --others ~/routers/routers.json
-python3 tools/bench_history.py record run.json --label "PR #6" --commit $(git rev-parse --short HEAD) \
+python3 tools/bench.py --demos --route-timeout 1200 --json run.json --router build/hyperroute
+python3 tools/bench_history.py record run.json --series pc --label "PR #N" \
+  --commit $(git rev-parse --short HEAD) --compiler "Clang 23.1.6 (-O3 -ffp-contract=off)" \
   --settings "all threads, 1200 s cap, pours stripped"
-git add bench/history docs/BENCHMARK_HISTORY.md
+git add bench/history/pc docs/BENCHMARK_HISTORY.md
 ```
+
+For interleaved A/B speed comparisons on Windows or Linux, use `tools/ab_bench.py`. Other routers
+(`tools/other_routers.py update`) are not run on the PC until Lee decides how he wants upstream
+builds handled there (plan decision 28).
 
 `record` keeps a condensed copy of the run in `bench/history/` (every router in it, with the
 versions it ran at) and regenerates [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md). A unit test

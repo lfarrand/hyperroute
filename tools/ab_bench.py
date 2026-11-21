@@ -86,9 +86,12 @@ def _win_process_cpu_seconds(proc):
     class FILETIME(ctypes.Structure):
         _fields_ = [("dwLowDateTime", ctypes.c_uint32), ("dwHighDateTime", ctypes.c_uint32)]
 
+    handle = getattr(proc, "_handle", None)
+    if handle is None:
+        return None
     ct, et, kt, ut = FILETIME(), FILETIME(), FILETIME(), FILETIME()
     ok = ctypes.windll.kernel32.GetProcessTimes(
-        ctypes.c_void_p(int(proc._handle)),
+        ctypes.c_void_p(int(handle)),
         ctypes.byref(ct), ctypes.byref(et), ctypes.byref(kt), ctypes.byref(ut),
     )
     if not ok:
@@ -198,13 +201,13 @@ def summarize(runs, variant_names, board_names):
         for v in variant_names:
             vr = [r for r in b_runs if r["variant"] == v]
             errs = [r for r in vr if "error" in r]
-            ok = [r for r in vr if "error" not in r]
+            ok = [r for r in vr if "error" not in r and r.get("wall_s") is not None]
             for e in errs:
                 failures.append(f"{b} ({v}, r{e['round']}): {e['error']}")
             if not ok:
                 variants_out[v] = {"runs": len(vr), "failures": len(errs)}
                 continue
-            walls = [r["wall_s"] for r in ok if r.get("wall_s") is not None]
+            walls = [r["wall_s"] for r in ok]
             cpus = [r["cpu_s"] for r in ok if r.get("cpu_s") is not None]
             for r in ok:
                 if r.get("session_sha256"):
@@ -235,7 +238,10 @@ def summarize(runs, variant_names, board_names):
             vst = variants_out.get(v)
             verdict = compare_ranges(base_st, vst)
             ratio = None
-            if base_st and vst and base_st.get("wall_median") and vst.get("wall_median"):
+            if (base_st and vst
+                    and base_st.get("wall_median") is not None
+                    and vst.get("wall_median") is not None
+                    and vst["wall_median"] > 0):
                 ratio = round(base_st["wall_median"] / vst["wall_median"], 3)
             comparisons[v] = {"ratio": ratio, "verdict": verdict}
         boards_out[b] = {
@@ -377,6 +383,8 @@ def main(argv=None, runner=run_process, exporter=None):
             variants.append(parse_variant(spec))
         except ValueError as e:
             ap.error(str(e))
+    if bool(args.router) != bool(args.threads):
+        ap.error("--router and --threads must be given together")
     if args.router and args.threads:
         for tok in args.threads.split(","):
             tok = tok.strip()

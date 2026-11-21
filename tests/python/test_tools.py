@@ -2889,6 +2889,8 @@ class TestABBench(unittest.TestCase):
                 ["--variant", "a=x", pcb],
                 ["--variant", "a=x", "--variant", "a=y", pcb],
                 ["--router", "x", "--threads", "0", pcb],
+                ["--router", "x", "--variant", "a=y", "--variant", "b=z", pcb],
+                ["--threads", "1,2", pcb],
             ):
                 with self.assertRaises(SystemExit):
                     with contextlib.redirect_stderr(io.StringIO()):

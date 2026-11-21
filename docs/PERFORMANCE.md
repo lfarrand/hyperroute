@@ -611,4 +611,38 @@ all 3 rounds, with non-overlapping ranges across all 8 boards:
 | `video` | 286.51 `[283.00..306.90]` | 246.62 `[195.24..249.69]` | 1.16x | 18.011 → 4.891 | 5.471 → 1.028 |
 | **sum of medians** | **393.05** | **333.04** | **1.18x** | **25.31 → 6.73** | **6.26 → 1.28** |
 
+## First PC benchmark record and 1t vs 32t spread (plan item 35, 2026-11-21)
+
+Measured on Lee's PC (AMD Ryzen 9 9950X3D2, 16 cores / 32 threads, 125.6 GB RAM, Windows 11 Pro,
+PC in use) at `main` = `0acc613` (post-PR #58) with Clang 23.1.6 (`-O3 -ffp-contract=off`), CMake
+4.5.1, Ninja and KiCad 10.0.8.
+
+- **First PC record (`bench/history/pc/0001_...`):** all 8 KiCad 10.0.8 demos at default settings
+  (32 threads, pours stripped, full KiCad export/route/import/DRC) completed in **268.0 s** total
+  (**2698/2875 routed**, **0 new DRC violations**), matching cloud record `0015` on routed
+  connections, vias, track length and expansions on all 8 boards.
+- **3-round interleaved `1t` vs `32t` spread** (`tools/ab_bench.py`, raw data in
+  [bench/sweeps/2026-11-21_pc-spread-1t-vs-32t](../bench/sweeps/2026-11-21_pc-spread-1t-vs-32t/README.md)):
+  every board — including `video` (6 runs: 3 at `t1` and 3 at `t32`) — produced the exact same
+  session hash (ignoring filename headers) and expansion count:
+
+| board | `t1` wall (s) | `t1` CPU (s) | `t32` wall (s) | `t32` CPU (s) | `t32` vs `t1` | session | exp |
+|---|---:|---:|---:|---:|---|---|---|
+| `ecc83-pp` | 0.04 `[0.04..0.04]` | 0.03 | 0.04 `[0.04..0.04]` | 0.03 | 0.94x (slower) | same | same |
+| `complex_hierarchy` | 0.29 `[0.29..0.30]` | 0.28 | 0.35 `[0.35..0.38]` | 0.36 | 0.82x (slower) | same | same |
+| `multichannel_mixer-unrouted` | 0.90 `[0.88..0.91]` | 0.89 | 1.12 `[1.10..1.14]` | 1.14 | 0.81x (slower) | same | same |
+| `pic_programmer` | 1.14 `[1.11..1.15]` | 1.11 | 1.24 `[1.24..1.25]` | 1.23 | 0.92x (slower) | same | same |
+| `StickHub` | 1.87 `[1.87..1.94]` | 1.84 | 1.91 `[1.90..1.92]` | 1.91 | 0.98x (not resolved) | same | same |
+| `interf_u` | 8.14 `[8.06..8.30]` | 8.06 | 8.21 `[8.17..8.32]` | 8.17 | 0.99x (not resolved) | same | same |
+| `kit-dev-coldfire-xilinx_5213` | 57.92 `[57.64..58.73]` | 57.50 | 58.10 `[57.75..59.01]` | 58.30 | 1.00x (not resolved) | same | same |
+| `video` | 202.72 `[201.61..204.34]` | 200.34 | 196.73 `[193.74..205.44]` | 201.59 | 1.03x (not resolved) | same | same |
+| **sum of medians** | **273.00** | | **267.70** | | **1.02x** | **8/8 same** | **8/8 same** |
+
+Observed wall-time spread while the PC was in use was 1.3%–3.7% on `t1` and 1.1%–6.0% on `t32`
+across `interf_u`, `coldfire` and `video`. At 32 threads the four small demos are measurably slower
+than at 1 thread (per-thread scratch allocation and per-batch thread creation), and the four larger
+demos are unresolved within 3 rounds (current disjoint batches average 1.43 nets on `video` and all
+post-negotiation phases are single-threaded).
+
+
 

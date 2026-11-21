@@ -1,7 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `c3f0c0a` with pull request #58 on top of it (the pull request this page
-came in with), read on 2026-11-21 at 22:13 UTC.** Everything on this page is
+**Describes `main` at `0acc613` with plan item 35 on top of it, read on 2026-11-21 at 23:05 UTC.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -29,9 +28,10 @@ are not done.
 - **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
-- Done plan items: 1, 2, 3, 4, 6, 8, 21, 22, 23, 25, 26. Item 7 is `in progress` (below).
-- The newest benchmark record is 0015, the last made on a cloud machine. No record has been
-  made on Lee's PC yet, and none is to be made in the cloud (plan decision 24).
+- Done plan items: 1, 2, 3, 4, 6, 8, 21, 22, 23, 25, 26, 35. Item 7 is `in progress` (below).
+- The newest benchmark record is `pc/0001` (2026-11-21, `0acc613`, Lee's PC, Clang 23.1.6, KiCad
+  10.0.8: 2698/2875 routed, 0 new DRC, 268.0 s total, 8/8 matching cloud record 0015). Cloud VM
+  records stop at 0015 and are not compared with PC times (plan decision 29).
 
 ## Order of work
 
@@ -39,9 +39,7 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **35** first (the first benchmark record on the PC and the tools to
-   measure there; the others of this wave can be built beside it and cannot be finished before
-   it), then **33**, **27**, **32**, **34**, **9**; after them **24** and **29**.
+1. Wave 1, start at once: **33**, **27**, **32**, **34**, **9**; after them **24** and **29**.
 2. Wave 2: **12** and **13**, then **10** and **14**.
 3. Wave 3: **11**, **28**, **16**, **30**.
 4. Wave 4: **15**.
@@ -66,16 +64,11 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 - **Item 17**: not taken. Lee's requirement of 2026-11-21 (the current each connection needs
   decides width or pour before routing) is in its section (#49).
 - **Item 5**: blocked on Lee's boards. The tooling is ready (item 25).
-- **Item 35** (new on 2026-11-21, evening; not taken): the first benchmark record of the PC
-  series and how `tools/bench_history.py` files it; an interleaved A/B harness that runs on
-  Windows (`bench/sweeps/2026-11-20_micro-ab/ab.py` reads `/proc` and uses `resource`, so it is
-  Linux-only); video's determinism check (1 thread against all cores), which the first sweep
-  did not run; and a proposal to Lee for the bars on the PC.
 - **Item 32** now also holds four re-measurements on the PC, each on all 8 demos: the
   instruction-set test (`/arch:AVX2`, `/arch:AVX512`), clang-cl against MSVC, the hoisting patch
   of #44, and the gain of #42's `norm()` change.
-- **Blocked until item 35's first PC record is filed:** every pull request that moves the gate's
-  baselines (AGENTS.md, "How Lee wants work done").
+- **Output-changing pull requests are unblocked** now that item 35 filed `pc/0001` and moved
+  `FULL_BASELINES` tracking to `bench/history/pc/`.
 
 ## Still needs Lee
 
@@ -85,15 +78,16 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   right on his account.
 - How the other routers are run on the PC: as they are, as reviewed and pinned commits, or in a
   sandbox (plan decision 28). `AGENTS.md` says to ask him before the first build or run of one
-  there. Until he answers, the first PC record holds HyperRoute's rows only.
+  there. Until he answers, `pc/0001` holds HyperRoute's rows only.
 - Whether the order of work should lean towards speed as the revision of 2026-11-21, evening,
   has it (decision 27): it moves the completion items (24, 29, 14, 15, 16) behind the speed
   items, where he had asked for speed and completeness together. His to confirm by merging.
-- How a PC benchmark record is filed (decision 29: a series of its own; the gate's baselines
-  follow it).
-- The plan's bars on the PC: decisions 3 and 18 and the phase C targets are stated for the
-  2-core cloud machine, where speed is no longer measured. They need the first PC record, then
-  his figures.
+- How a PC benchmark record is filed (decision 29: implemented in item 35 as `pc` under
+  `bench/history/pc/`, with `FULL_BASELINES` following it via `ci_regression.baseline_record`;
+  Lee to confirm by merging).
+- The plan's bars on the PC: item 35 proposed PC figures in decisions 3, 18 and 19 against
+  `pc/0001` (268.0 s total; video 196.7 s, coldfire 58.3 s, interf_u 8.3 s) and the 1-thread
+  spread (video 202.7 s, coldfire 57.9 s); Lee to set his own figures.
 - Item 17: where a connection's current comes from (a file beside the board, a net-class
   convention, a user field), and whether the Tests and Done-when lines #49 added stay.
 - Decision 23: the content-keyed memo is not built, and stands unless he accepts a hash.
@@ -191,3 +185,16 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   difference on any of them (917 comparisons on video).
 - **Tests with #58** (cloud machine with KiCad 10.0.8, 2026-11-21, GCC, warnings as errors):
   `ctest` 198 of 198; the Python tests, 335 passed and 20 skipped.
+- **Record `pc/0001` (item 35, 2026-11-21, Lee's PC, `0acc613`, Clang 23.1.6, KiCad 10.0.8, default
+  settings, all 32 threads, HyperRoute only per decision 28):** 2698 of 2875 routed, 0 new DRC on
+  all 8 demos, 268.0 s total (`ecc83-pp` 0.06 s, `complex_hierarchy` 0.35 s, `multichannel_mixer`
+  1.12 s, `pic_programmer` 1.27 s, `StickHub` 1.94 s, `interf_u` 8.28 s, `coldfire` 58.27 s,
+  `video` 196.67 s). Every board matches cloud record `0015` identically on routed counts, vias,
+  track_mm, expansions and 0 new DRC. Filed in `bench/history/pc/`.
+- **1t vs 32t spread and `video` determinism on Lee's PC (item 35, 2026-11-21, `tools/ab_bench.py`,
+  3 interleaved rounds, all 8 demos, PC in use, `0acc613`, Clang 23.1.6):** sum of medians 273.00 s
+  at 1 thread vs 267.70 s at 32 threads (1.02x; `video` 202.72 `[201.61..204.34]` vs 196.73
+  `[193.74..205.44]`, `coldfire` 57.92 `[57.64..58.73]` vs 58.10 `[57.75..59.01]`, both not
+  resolved; the 4 smallest boards are 1.09x–1.24x slower at 32t due to thread/sync overhead). All
+  8 demos (including all 6 runs of `video`) produced identical session hashes and expansions.
+  `bench/sweeps/2026-11-21_pc-spread-1t-vs-32t/` and [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
