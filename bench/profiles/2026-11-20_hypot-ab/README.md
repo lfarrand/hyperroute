@@ -1,34 +1,51 @@
 # `hypot` in the exact checks: two changes tried, 2026-11-20
 
-**The change as it stands is B with two additions, measured again on 2026-11-21: the first section.
+**What was merged (#42) is B with the additions review asked for, measured again on 2026-11-21: the first section.
 The rest of this page is the first trial of 2026-11-20, kept as it was run: its B is the bare
 one-line `sqrt`, before the additions, against the `main` of that day.**
 
-## The change as it stands, measured 2026-11-21
+## The change as merged, measured 2026-11-21
 
-`norm()` (`include/kr/geometry.hpp`) returns `sqrt(x*x + y*y)` when that sum is between 1e-280
-and 1e280 and `std::hypot(x, y)` otherwise (a coordinate beyond about 1e140 or below 1e-140, the
-zero vector, infinity, NaN). `pull_tight` (`src/smooth.cpp`) counts its old run as touching
-same-net copper within 1e-6 um and its new run only outright, so that a tangent contact is kept
-whichever way its gap rounds. Both additions came from review: a circle at 1e155 was missed and a
-removed wire got an infinite length; and a pad exactly tangent to a track computed a gap of 0
-with `hypot` and 1.4e-14 um with `sqrt`.
+- `norm()` (`include/kr/geometry.hpp`) returns `sqrt(x*x + y*y)` when that sum is between 1e-280
+  and 1e280 and `std::hypot(x, y)` otherwise (a coordinate beyond about 1e140 or below 1e-140,
+  the zero vector, infinity, NaN).
+- A gap within `kZeroGap` (1e-6 um) is touching, in the tests where an exact tangency could
+  compute as 0 or as one rounding error: `pull_tight` keeps a same-net contact its old run had
+  within that gap; the verifier, and `pull_tight`'s own clearance test, treat another net's
+  copper within it as touching (this decides only where no clearance is required).
+- `point_in_shape` stays exact: with a tolerance, grid points on a pad's edge become terminals
+  and two router tests route differently. A pad whose grid point is exactly on its edge may
+  therefore gain or lose that terminal with this change, as it may between C libraries today.
+- `-ffp-contract=off` is a public compile option, so every target that compiles the headers
+  uses the same arithmetic.
 
-Base is `main` at `593144f` (item 23 merged), the change is the branch with that `main` merged.
-Same machine, method and boards as below; `runs-final.jsonl` has every run.
+All but the first came from review of the bare one-line `sqrt`: a circle at 1e155 was missed and
+a removed wire got an infinite length; and a pad exactly tangent to a track computed a gap of 0
+with glibc's `hypot` and 1.4e-14 um with `sqrt`.
+
+Base is `main` at `593144f` (no source change on `main` since, up to `d662942`); the change is
+the branch at `bc9eb27`, merged as #42 (`ccb96d9`) with that source. Same machine, method and boards as below; `runs-final.jsonl` has every
+run.
 
 - **Output:** the session of `main`, byte for byte after the line that holds the file's name,
   and the same expansions, on all ten boards.
-- **StickHub-rules-sealed (synthetic), three interleaved pairs:** `main` 275.7, 274.1, 270.5 s;
-  the change 204.3, 208.6, 197.2 s: **1.34x by the medians**.
-- interf_u-rules (synthetic): 85.5 against 78.7 s, one pair. coldfire: 240.1 against 235.8 s,
-  one pair. interf_u: 27.5 against 27.0 s. All three inside what this VM can show.
-- `ctest`: 182 of 182, golden hashes included (Linux).
-- The 1.34x is less than the first trial's 1.44x. The VM was slower that morning (the bare
-  `sqrt` build, run once more beside the guarded one, took 199.0 s against 208.3 s, where it
-  had taken 180 to 188 s the evening before), and the range check costs a few percent at most:
-  one pair is not enough to say how much.
-- The 8-demo benchmark is record 0015 in `docs/BENCHMARK_HISTORY.md`.
+- **StickHub-rules-sealed (synthetic), three interleaved pairs:** `main` 278.9, 283.2, 272.1 s;
+  the change 203.5, 199.5, 201.4 s: **1.38x by the medians**.
+- interf_u-rules (synthetic): 83.9 against 79.5 s, one pair. coldfire: 241.9 against 238.1 s,
+  one pair. interf_u: 26.4 against 25.8 s. All three inside what this VM can show.
+- `ctest`: 185 of 185, golden hashes included (Linux). CI: the three `build-test` jobs, both
+  sanitizers, coverage, kicad-roundtrip and fuzz green on `bc9eb27`; `planner-gate` and
+  `incremental-gate` run by hand on it, both green.
+- The first trial's 1.44x was the bare `sqrt` against the `main` of that day; the VM was slower
+  on the second morning (the bare `sqrt` build, run once beside the guarded one, took 199.0 s
+  against 208.3 s, where it had taken 180 to 188 s the evening before).
+- All 8 demos: record 0015 in `docs/BENCHMARK_HISTORY.md` is the change before the last round
+  of review (`3e9e13d`). The code as merged was run on all 8 again on the same VM
+  (`demos-as-merged.jsonl`): every routed count and expansion count equals records 0014 and
+  0015, with no new DRC violation. That run is not a record: since 2026-11-21 benchmark records
+  are made on Lee's PC (plan decision 24).
+- **Every time on this page is from the 2-core cloud VM. The speed-up on Lee's PC is still to
+  be measured** (decision 24: a cloud time does not stand in for one from the PC).
 
 # The first trial, 2026-11-20
 
