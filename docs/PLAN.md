@@ -13,6 +13,9 @@ merged): the first thread sweep on Lee's PC is in, item 22 is done, the bars for
 measured starting points, and the cap on sessions is gone (decisions 19 and 20).
 **Revised 2026-11-21 against `main` = `6603df8`** (#43 merged): two items are added on Lee's word
 (30 and 31), both after the gap is closed; nothing is reordered (section 1, "2026-11-21").
+**Revised again the same day**: three items are added
+on Lee's word (32, 33 and 34), from the fourth literature round; nothing is reordered (section 1,
+"2026-11-21: the fourth literature round").
 
 **Item numbers are kept and are not the order.** Other documents cite items by number
 ([LITERATURE.md](LITERATURE.md), [PERFORMANCE.md](PERFORMANCE.md), the benchmark records), so no
@@ -26,6 +29,32 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-11-21: the fourth literature round: two measurement items and one small one
+
+Lee asked for research into speed techniques not considered before; it is
+[LITERATURE.md](LITERATURE.md), "Fourth round" (pull request #47). It found no technique that is
+both new to the plan and measured on a router like ours. It did leave things that are cheap to
+measure and in no item, and on 2026-11-21 Lee asked for them to be made items: **item 32**,
+two experiments on the PC that change the build and not the routes; **item 33**, three counts
+that say whether an idea is worth building; and **item 34**, large pages for the grid's arrays,
+which needs source code and so is an item of its own (one pull request per item) in the grid
+lane.
+
+- Nothing is reordered and no dependency changes. Items 32 and 33 can start at once and neither
+  holds up another: they are measurements, each in a session of its own. Item 33's counters are
+  source code in the search's file, so it is in the search lane, beside item 9. Item 34 goes
+  second in the grid lane, after item 10.
+- One part is evidence already: count 1 of item 33 was built and counted the same day on all 8
+  demos, in pull request #50 (72.7 to 76.9% of the A* loop's legality tests skippable, none
+  wrongly). The rest is not evidence yet (counts 2 and 3 of item 33, items 32 and 34): every
+  figure behind it is another program's, named in the literature page.
+- The literature section they rest on came in with pull request #47, which merged before this
+  did.
+- Item 33's counts are in expansions and tests, the same on any machine, so the VM gives them.
+  Item 32's are times, so they are the PC's (AGENTS.md, "Speed is measured on Lee's PC";
+  decision 24).
+- Each item ends in a line for the plan: keep and build, or not kept, with the figures.
 
 ### 2026-11-21: two candidates from the third literature round become items
 
@@ -408,6 +437,9 @@ item's work can be done on a cloud machine.
 | 29 | The escape planner measured again on today's `main` | VM | bench records, docs | | open |
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
+| 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | | open |
+| 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM | router search (counters), report, docs | | open |
+| 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | | open |
 
 ### Order of work
 
@@ -417,10 +449,11 @@ merged. The graph and the lanes are in the two sections after this one, and the 
 side by side are in [AGENTS.md](../AGENTS.md). A pull request that completes an item removes it
 from this list.
 
-1. **Wave 1, start at once:** **27**, **24** and **29**.
+1. **Wave 1, start at once:** **27**, **24** and **29**; and the two measurement items **32**
+   and **33**, which wait for nothing and hold nothing up.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** first (the cores), then **9**,
    **14** and **10**.
-3. **Wave 3:** **11**, **28** and **16**.
+3. **Wave 3:** **11**, **28** and **16**; and **34**, in the grid lane after item 10.
 4. **Wave 4:** **15**.
 5. After the gap is closed: **17**, **30** and **31**, and **5** when Lee's boards arrive (it may
    reorder what is left). Items 30 and 31 each open with a measurement that can end them.
@@ -447,8 +480,10 @@ flowchart LR
   subgraph measure [Measure and study: no source file]
     i24[24 differential study]
     i29[29 planner measured again]
+    i32[32 PC experiments]
   end
   subgraph search [Lane: search]
+    i33[33 three counts]
     i9[9 obstacle-aware heuristic]
     i11[11 global routing]
   end
@@ -464,6 +499,7 @@ flowchart LR
   end
   subgraph grid [Lane: grid]
     i10[10 constant-time clearance]
+    i34[34 large pages]
   end
   subgraph escape [Lane: escape]
     i15[15 planner by default, video complete]
@@ -493,9 +529,19 @@ flowchart LR
   i13 --> i19
   i19 --> i20
   i9 --> i30
+  i10 -.-> i34
   i11 --> i31
   i11 -.-> i30
 ```
+
+Item 32 is drawn with the measurements: its two experiments change the build (`CMakeLists.txt`,
+which that lane names for it) and no source file. Item 33 is a measurement too, but its counters are code in `src/router_search.cpp` and a
+field of the report (count 1, in pull request #50, is exactly that), so it is drawn in the search
+lane. It changes no route and its counters are off by default, so it is worked beside item 9 and
+no arrow joins them: whichever lands second merges round the first. Item 34 (large pages) changes
+how the grid's arrays are allocated, adds an option to `src/cli.cpp` and a line to the report
+saying which allocation was obtained, so it is in the grid lane and goes second there, after
+item 10 (the dotted arrow).
 
 Items 13 and 14 both change `src/router_repair.cpp` and are still worked side by side: whichever
 lands second adapts to the first (item 14's section), so no arrow joins them.
@@ -512,11 +558,11 @@ item 27.
 
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
-| measure and study | `tools/`, `docs/`, `bench/` | **24**, **29** | tells items 14, 15, 16 and 28 what to build |
-| search | `src/router_search.cpp`, the report | **9**, then **11** | the time targets on the 2-core VM |
+| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **24**, **29**, **32** | tells items 14, 15, 16 and 28 what to build |
+| search | `src/router_search.cpp`, the report | **33** beside **9** (33 adds counters only, off by default), then **11** | the time targets on the 2-core VM |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **27**, then **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
-| grid | `src/router_grid.cpp`, `src/obstacles.cpp` | **10** (item 23's change stamp is in: `src/search_memo.hpp`) | high-clearance boards |
+| grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/router_internal.hpp` (where the grid's arrays are declared), `src/cli.cpp` and the report | **10** (item 23's change stamp is in: `src/search_memo.hpp`), then **34** | high-clearance boards |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -524,7 +570,7 @@ exactly the items the graph draws in its subgraphs other than "Later", grouped a
 them, unless every file a lane names is there, and if the order of work puts an item in an earlier
 step than one it depends on.
 
-**The report is the one thing two lanes share** (read 2026-11-20). Items 23 and 27, both of wave
+**The report is the one thing lanes share** (read 2026-11-20; items 33 and 34 below). Items 23 and 27, both of wave
 1, each add per-phase fields to it: one struct (`PhaseProfile` in `include/kr/router.hpp`), one
 JSON writer (`src/cli.cpp`) and one reader (`tools/bench_history.py`). They add different fields,
 so this is a merge to make and not a design to agree: whichever lands second merges `main` first
@@ -536,6 +582,14 @@ new `Ctx` members and helpers. In `src/router_negotiate.cpp` it changes call sit
 update calls `add_history`, each is followed by `grid_stamp_.flush()`, and `route_pass` calls
 `commit_search_tables()` after `run_batch`. `run_batch` itself is untouched: a search in a batch
 is told apart by its clip.
+
+**Items 33 and 34 write to the report too (added 2026-11-21), under the same rule:** each adds
+fields of its own, and whichever lands after another merges `main` first and keeps every field
+already there. Item 33's count 1 (pull request #50, not on `main` when this was written) adds
+one nested object, `WorkProfile::legality` (`"legality"` inside `"work"` in the JSON), and its
+counts 2 and 3 are to add theirs beside it, not into it. Item 34 is to add what says which
+allocation the grid's arrays obtained; its field is not designed yet. Neither changes a field of
+items 23 or 27.
 
 The longest chains, which set how soon each gap can close:
 - interf_u 200/200 and StickHub 226/226: 24, then 14.
@@ -2414,6 +2468,132 @@ the table, the 8 demos and every board under `N` are byte-identical, and on the 
 the corpus the route time is at least 25% lower than with two levels, with no fewer routed and
 no new DRC violation. Or: the table shows that two levels are enough at every size tried, or the
 third level did not help, and that is recorded with its figures and `N` left unset.
+### Phase I: added on 2026-11-21, from the fourth literature round
+
+Three items: two of measurement (32 and 33) and one small item of source work (34). Their
+place in the work is the order of work in section 4. All three come from
+[LITERATURE.md](LITERATURE.md), "Fourth round". One part was built and counted on this router
+the day they were written: count 1 of item 33, in pull request #50. Nothing else in the three
+was built or measured on this router when they were written (counts 2 and 3 of item 33, and all
+of items 32 and 34).
+
+### 32. Two build experiments on the PC that change no route: allocator, profile-guided build
+
+**Status:** open
+
+**Why.** The fourth literature round left two changes that touch the build and not the
+algorithm, each with a figure from another program and none from ours: fastroute's developer
+measured 7 to 9% from the mimalloc allocator and keeps a profile-guided build. Against them:
+jemalloc on Linux showed nothing here, and the A* loop does not allocate. Each is cheap to try
+and each is required to leave the session byte for byte, which is checked, not assumed; then
+the only question is the time, which is measured on Lee's PC. (Large pages, the third change
+of that round, needs source code and is item 34.)
+
+**Do.**
+- One experiment at a time, each against the same commit of `main`, on all 8 demos, by the
+  protocol of item 27 and of `AGENTS.md`: at least three runs per variant, interleaved, the
+  median and the range, the machine's use noted. Compare every variant's session with the
+  base build's, apart from the lines that hold file names: a variant whose session differs is
+  out, whatever its time.
+- **Allocator.** Link mimalloc in place of the default allocator (a build option, not a
+  dependency of the default build). Record what was installed on the PC and where.
+- **Profile-guided build with link-time code generation** (MSVC `/GL`, `/LTCG`, `/GENPROFILE`
+  then `/USEPROFILE`; the clang-cl counterpart if clang-cl is installed). Train on three demos
+  and measure on all eight, and say which were the training boards. The floating-point
+  settings stay as they are (`/fp:precise`, no contraction).
+- Write each result into [PERFORMANCE.md](PERFORMANCE.md) with the raw runs under
+  `bench/sweeps/`. A gain inside the range of the runs is "not resolved", not "no gain".
+
+**Tests.** The build options are covered by building with them in one CI job each, if they are
+kept.
+
+**Done when.** Each of the two has, on all 8 demos, a median and a range against the base
+build and an identical session; and for each the plan says kept (with the option's name and
+the default it was given) or not kept, with the figures. What could not be run is recorded
+with the reason.
+
+### 33. Three counts: legality tests a cost test would skip, failures from the target's end, pin order
+
+**Status:** open
+
+**Why.** Three ideas of the fourth literature round can each be judged by a count before
+anything is built, and a count is the same on any machine.
+- **A cost test before the legality tests.** The A* loop tests a neighbour's legality before it
+  asks whether the neighbour is already reached at no greater cost. Asking first, with a lower
+  bound that needs no occupancy, rejects only neighbours the loop would reject later (not all
+  of them: one that is rejected only because of the congestion on it is not seen by the
+  bound), so the routes cannot change. What it saves is the legality tests of the neighbours
+  it does reject, which on a wide or high-clearance class are the disk loops and exact checks
+  of item 10. The count is of exactly those.
+- **Failures found from the target's end.** Most of the costliest searches fail after flooding
+  their window. Dion's router of 1988 spread a wavefront from both ends because the boxed-in
+  end is usually the cheap one to exhaust.
+- **Pin order.** The same router's run time changed 25 times with the order in which a net's
+  pins were chained. We order by Prim.
+
+**Do.**
+- **Count 1.** A counter, off by default, of the legality tests the loop runs by kind (cell,
+  disk, exact, cached edge) and of those a cost test first would skip, with a check that no
+  neighbour it would skip is then accepted. Run it on all 8 demos and on the synthetic rule
+  boards, and report per board the share skippable of each kind, weighted by what each kind
+  costs if the profile of item 10 gives that.
+- **Count 2.** For each failed search, the number of cells reachable from its target inside
+  the same window under the same legality, beside the expansions the search spent. A reverse
+  flood with no cost, for counting only. Report, per board, how many failures would have
+  ended within 1,000, 10,000 and 100,000 cells from the target's end, and what share of all
+  expansions those failures hold.
+- **Count 3.** Total expansions and routed connections on all 8 demos with the net's pads
+  joined in two other deterministic orders than Prim's nearest-first (farthest-first, and the
+  order of the DSN), behind a test-only option. This one changes routes: it is a measurement
+  of sensitivity, not a candidate default, and its sessions are not compared.
+- For each count, one line in [PERFORMANCE.md](PERFORMANCE.md) with the table, and a verdict
+  here: build it (as a step of which item) or not, with the figure that decided.
+
+**Tests.** Each counter is equal at 1 and at 4 threads, leaves the session identical when
+switched on (counts 1 and 2), and is zero when off. Count 1's check that nothing skippable is
+accepted is asserted to be zero in a test.
+
+**Done when.** The three tables exist for all 8 demos; counts 1 and 2 are shown to change no
+session; and each idea has its verdict in this section. If a count cannot be made as described,
+what was counted in its place is said.
+
+### 34. Large pages for the grid's arrays
+
+**Status:** open
+
+**Why.** Huge pages gave this router 1.14x on coldfire on the Linux VM with no code change
+(pull request #44: a glibc setting, two interleaved runs each; video 1.14x on one run each),
+and the gain grew with the memory the board holds. Windows has no automatic large pages: the
+program must ask for them. Two game engines that live on random access to large tables report
+5 to 10%, and up to 30%, from large pages on Windows ([LITERATURE.md](LITERATURE.md), "Fourth
+round"). There is no figure for this router on Windows at all. This is source work on the grid
+lane's ground, so it is an item of its own and not part of item 32.
+
+**Do.**
+- Allocate the grid's large arrays through one allocator with an option for large pages, off
+  by default, falling back to the ordinary allocation when the request fails.
+- **Windows:** `VirtualAlloc` with `MEM_LARGE_PAGES`, the size a multiple of
+  `GetLargePageMinimum`, after enabling `SeLockMemoryPrivilege` in the token. That either gives
+  large pages or does not, and the report says which, per array.
+- **Linux:** `madvise` with `MADV_HUGEPAGE` is only advice to the kernel's transparent huge
+  pages and guarantees nothing, so it is not the same option under another name: report how
+  much of the arrays the kernel in fact backed with huge pages (`AnonHugePages` in
+  `/proc/self/smaps`), and record a run that got none as such, not as a result.
+- The "Lock pages in memory" right on Lee's account is his to grant: ask him before the first
+  run on the PC. A request can also fail on a machine that has been up for long; say in each
+  run's record whether the pages were obtained.
+- Measure on the PC on all 8 demos by the protocol of item 27 and of `AGENTS.md` (at least
+  three runs per variant, interleaved, the median and the range), with every session compared
+  with the base build's. Taken when item 10 is not in progress in the same files, or after it.
+
+**Tests.** The allocation falls back when large pages are refused (a unit test that forces the
+refusal); the session is identical with the option on and off; the report's field says what
+was obtained.
+
+**Done when.** On all 8 demos there is a median and a range with large pages obtained against
+the base build, and identical sessions; and the plan says kept (with the option's name and
+its default) or not kept, with the figures. If the right could not be had or the pages could
+not be obtained, that is recorded and the item waits.
 
 ## 5. Findings for later stages, and left out on purpose
 
@@ -2443,6 +2623,16 @@ third level did not help, and that is recorded with its figures and `N` left uns
   idea, and it belongs to items 9 and 11 if it is taken up.
 
 ## 6. What the plan rests on, and what was not checked
+
+**Written on 2026-11-21, later (items 32, 33 and 34, from the fourth literature round):** the
+three items were written by reading, and this pull request builds and times nothing.
+`tests/python/test_briefs.py` passed (37 cases) on this revision; the C++ build and `ctest`
+were not run for it, since no source or tool changed. Every figure in the items' **Why** is
+another program's, cited in [LITERATURE.md](LITERATURE.md), "Fourth round" (pull request #47),
+except the 1.14x of pull request #44. **One part of item 33 is already measured, in a pull
+request of its own (#50):** its count 1, built and counted the same day on all 8 demos (72.7 to
+76.9% of the A* loop's legality tests skippable, none wrongly). Unrun: counts 2 and 3 of item
+33, and all of items 32 and 34.
 
 **Written on 2026-11-21 (items 30 and 31, decisions 25 and 26, one bullet in item 11):** by
 reading, with one run: `pytest tests/python` (322 passed, 20 skipped), which holds the checks of
