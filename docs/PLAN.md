@@ -347,7 +347,8 @@ kept for the record.
 | 21 | Small boards' convergence (item 28) before or after the cores (items 27 and 12)? | After. All three change the negotiation loop, so they cannot run side by side. | Decision 16 as reversed. The cost: pic_programmer stays 8x behind fastroute until item 28. | Lee wants the small boards first: item 28 moves ahead of item 12 and item 12 re-measures against its result. |
 | 22 | May item 13 start before item 12 has landed? | Yes: it now depends on the pool (item 27) and on item 23, not on item 12. | Item 13's batching uses disjoint boxes, not item 12's snapshots; waiting would leave half of each big board's time on one thread for longer. | Item 12's experiment shows a batching that item 13 should reuse: item 13 waits for it. |
 | 23 | A memo of failed searches keyed by content (item 23)? | No: not built. The content key sees a net ripped up and put back as no change, so it finds repeats the exact key cannot (interf_u 12.3% of its expansions, StickHub 3.0%, video 4.88%, coldfire 0.01%); but its "same" is a 128-bit hash of the board's values, not a comparison, so a collision would change a route silently, and the plan asks for an exact memo. | The plan's rule for item 23: compare the whole identity on a hit, or prove a collision cannot answer. Neither can be done for the board's state. | Lee accepts a hash for a hit (a 2^-128 chance per pair of searches), or a later item finds a cheap exact comparison of the cells in reach: then a content memo would save about 12% on interf_u. |
-| 25 | Integer costs (item 30): what makes them worth moving every baseline once? | Keep them only if, with no demo routing fewer and no new DRC violation, the time per expansion falls by at least 15% on interf_u and on coldfire. Decision 24 is pull request #45's, open when this was written. | Our guess is about 1.3x per expansion, worked from item 8's shares and not from a run; item 9 lowers the number of expansions and is worth more. | A measured gain under the bar that Lee still wants for its side effects (ties and results that do not rest on any platform's floating point); or the first step showing the ceiling is too low, which ends the item. |
+| 24 | **Settled by Lee, 2026-11-21.** Where speed is measured, and where benchmark records are made. | On Lee's PC (decision 2 has the machine), not on the 2-core cloud machine: every timing, every comparison of speed and every benchmark record. Cloud machines and CI keep what does not depend on the machine: identical output, expansion counts, determinism, tests, and the gates' expansion and determinism checks. The gates' wall-time guard (`tools/ci_regression.py`, against baselines in seconds from a cloud machine) stays as CI's loose guard against a gross slowdown; it is not a measurement of speed. A possible speed improvement is tested on all 8 demos: a subset is a screen and rules nothing out. Sessions may measure while he is using the PC, and may install, upgrade and delete there what the work needs. A session that needs the PC and cannot reach it tells him at once. The rules are in `AGENTS.md`, "Speed is measured on Lee's PC". **Not restated by this:** the bars this plan sets on the 2-core VM (decisions 3 and 18, the phase C targets of section 1, the targets inside items). They need a baseline on the PC first, which is the first PC benchmark record; until Lee restates them they are read in expansions where an item gives one, and are otherwise open. | A 2-core machine can miss improvements that are real on the machine the router is used on. | Lee names another machine. |
+| 25 | Integer costs (item 30): what makes them worth moving every baseline once? | Keep them only if, with no demo routing fewer and no new DRC violation, the time per expansion falls by at least 15% on interf_u and on coldfire. | Our guess is about 1.3x per expansion, worked from item 8's shares and not from a run; item 9 lowers the number of expansions and is worth more. | A measured gain under the bar that Lee still wants for its side effects (ties and results that do not rest on any platform's floating point); or the first step showing the ceiling is too low, which ends the item. |
 | 26 | Multilevel routing (item 31): when is it tried? | By a decision at run time: above a threshold `N` of connections (Lee, 2026-11-21), with the number of nodes in item 11's coarse graph recorded beside it. The trigger is connections alone; a test on the coarse node count may only be added as a further condition that must also hold, so it can narrow the trigger and never widen it. `N` is unset until item 31 measures it. At or below `N`, with the option at its default (`auto`) or `off`, the output is byte-identical to the router without the option; `on` forces the third level at any size and is outside that guarantee. | No board in either corpus is large enough to show where two levels stop being enough, so any `N` written today would be invented. | Item 31's boards show no size, up to the largest tried, at which two levels fall short: `N` stays unset and the item ends there. Or Lee gives a board size that must route in a given time. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
@@ -370,7 +371,9 @@ Status is one of `open`, `in progress`, `blocked` or `done YYYY-MM-DD`.
 
 "Runs" says where the work can be done: **CI** (build, tests and the gate are enough), **VM** (a
 cloud machine with KiCad 10, for the full benchmark), **PC** (Lee's machine), **Lee** (needs an
-answer or an action from him).
+answer or an action from him). **Since 2026-11-21 (decision 24) every timing and every benchmark
+record is made on the PC, whatever this column says:** "VM" now means that the rest of the
+item's work can be done on a cloud machine.
 
 | # | item | runs | touches | depends on | status |
 |---|---|---|---|---|---|
@@ -1203,6 +1206,30 @@ whose branch was named `item-10-...`: that was not a claim on this item.)
      baseline change to show.
   Either is a small change in `src/geometry.cpp` and `include/kr/geometry.hpp`, which every
   lane reads: say so in the pull request.
+  **Done, 2026-11-21: the second way, as #42** (`ccb96d9`; the item itself stays open). `norm()`
+  takes `sqrt` of the sum of squares and falls back to `std::hypot` only where that sum would
+  overflow or vanish. Measured on the 2-core VM against `main` `593144f`
+  ([bench/profiles/2026-11-20_hypot-ab](../bench/profiles/2026-11-20_hypot-ab/README.md)):
+  byte-identical sessions on ten boards; StickHub-rules-sealed (synthetic) 1.38x by the medians
+  of three interleaved pairs, less than the 46% suggested because the squares, divisions and
+  intersection tests that feed each length are still paid; interf_u-rules (synthetic), interf_u
+  and coldfire within what the VM can show; all 8 demos unchanged in routed counts and
+  expansions (record 0015, and a run of the merged code kept beside the profile). **The timings
+  are a screen: cloud times, with interleaved pairs on four boards only. The gain is to be
+  measured on Lee's PC, on all 8 demos** (decision 24).
+  - The first way (#41, closed) measured 1.52x on the `main` of the day before, against 1.44x
+    for the bare `sqrt`, and is exact by construction. It was not merged: it is about 80 lines
+    for about 5% more on one synthetic board. It remains an option on top of #42.
+  - What review of #42 found, and what was done: a coordinate near 1e155 overflowed (the
+    fallback); an exactly tangent contact computes a gap of 0 or of one rounding error
+    depending on how a length rounds, so the verifier and `pull_tight` now treat a gap within
+    1e-6 um (`kZeroGap`) as touching.
+  - **Left open, a hypothesis for whoever takes this item:** `point_in_shape` is still an exact
+    test. A grid point exactly on a pad's edge is a terminal or not depending on the last bit
+    of a length (it was so with `hypot` too, differently on each C library). A tolerance there
+    changes which cells are terminals: two router tests then route differently, so it is a
+    routing change with baselines to move, to be tried and measured on its own.
+  - `dist_point_segment`'s own dot products still overflow for coordinates near 1e155.
 - **The exact checks after that.** The static field above is what removes most of them: record
   `exact_edge_checks` before and after, and how many shapes each remaining check walks. For the
   checks that remain: reject a shape by its bounding box before walking its edges
@@ -1228,9 +1255,17 @@ whose branch was named `item-10-...`: that was not a claim on this item.)
   point and the sessions would differ between machines. With AVX2 on GCC and Linux `ctest`
   passed 167 of 167, golden hashes included; MSVC and Clang were not tried, and the build sets
   no contraction flag for MSVC, so the golden test on Windows is the check there.
-- **Measure before keeping any of it:** on Lee's PC, when it is idle, the AVX2 build against
-  the ordinary one on interf_u and StickHub-rules-sealed, three runs each, interleaved, median
-  and range, expansions and sessions equal. Under about 5% it is not worth an option.
+- **Measure before keeping any of it:** on Lee's PC (it may be in use: `AGENTS.md`, "Speed is
+  measured on Lee's PC"), the AVX2 build against the ordinary one on all 8 demos, and on
+  StickHub-rules-sealed beside them, at least three runs each, interleaved, median and range,
+  expansions and sessions equal. Under about 5% it is not worth an option.
+  **A screen on the cloud VM, 2026-11-20, not a verdict:** `-march=x86-64-v3` showed no gain on
+  the three boards tried (interf_u, coldfire and the synthetic StickHub-rules-sealed), with
+  identical sessions
+  ([bench/sweeps/2026-11-20_vm-hypot-avx2-weight](../bench/sweeps/2026-11-20_vm-hypot-avx2-weight/README.md),
+  two or three interleaved rounds). Five demos were not run and nothing was run on the PC, so
+  whether the flag gains anything is still open: the comparison above, on all 8 demos on the PC,
+  decides.
 
 **Done when.** StickHub-rules under 30 s and interf_u-rules no more than 25% slower than interf_u,
 both with 0 new DRC; StickHub-rules joins the gate; item 25's stand-in boards are recorded before
@@ -1738,12 +1773,15 @@ built or run. For the session that takes it:
 - `git pull` in `D:\github\hyperroute` only with a clean tree (the clone was nine merges behind
   on 2026-11-20); build Release in a folder outside the clone. Only MinGW `g++` and a `clang` were
   on the path; CI's Windows job names its compiler in `.github/workflows/ci.yml`: say which was
-  used, and do not install or upgrade a toolchain without Lee's word.
+  used. (Since 2026-11-21 a session may install or upgrade a toolchain there: decision 24.)
 - KiCad on the PC was not looked for. The sweep needs only DSN files: export them on the VM, or
   on the PC if KiCad 10.0.8 is there, and say which.
 - Sweep 1, 2, 4, 8, 16 and 32 threads. The processor has two groups of eight cores with
   different cache sizes: record the figures as measured and do not pin threads.
-- Nothing else running on the PC during a row; ask Lee for a time if he is using it.
+- The PC may be in use while it is measured (decision 24; `AGENTS.md`, "Speed is measured on
+  Lee's PC"): no idle slot is needed. Then at least three runs of each thread count, interleaved
+  and not in a fixed order, with the median and the range reported, and a note that the machine
+  was in use. One router at a time all the same: two rows run together inflate each other.
 
 **Why `in progress` and not `done`.** The **Done when** is met as written: it allows the sweep to
 be "recorded as not yet run with the reason". But the third step of **Do** is not done, and it
@@ -2297,9 +2335,8 @@ less than item 9 and follows it (decision 25).
 - **Step 2, each alone, each with output identical to step 1.** The stale tolerance removed; the
   via-ancestor cache; a bucket queue in place of the radix heap if the range of keys allows.
   Keep each only if it is identical and measurably faster; record the others with their figures.
-- Speed is measured by the protocol in force when the item is taken (item 27's; pull request #45
-  proposes Lee's PC as the place speed is measured). Expansions and routed counts are compared on
-  any machine.
+- Speed is measured on Lee's PC (decision 24; `AGENTS.md`, "Speed is measured on Lee's PC").
+  Expansions and routed counts are compared on any machine.
 
 **Output.** Changes once, in step 1. Every baseline and golden hash moves once.
 
