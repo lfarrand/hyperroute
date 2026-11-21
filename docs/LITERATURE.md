@@ -739,9 +739,14 @@ chosen at run time by a decision of the form "if connections > N, try multilevel
   boards do not change it. And as dependencies:
   Mt-KaHyPar is MIT-licensed (<https://github.com/kahypar/mt-kahypar>, **[README]**) but brings
   TBB to three platforms and needs its deterministic preset for our gate; PaToH is distributed
-  as binaries, free for non-commercial research use only, with a commercial licence otherwise
-  (Zoltan's user guide, <https://sandialabs.github.io/Zoltan/ug_html/ug_alg_patoh.html>,
-  **[read]**), so it cannot ship in an AGPL release. The notes' speed and quality figures for
+  as binaries, not source. Its manual's licence section gives the binary free for
+  non-commercial research use and sends commercial use to the author for a separate licence;
+  it says nothing about redistribution (<https://faculty.cc.gatech.edu/~umit/PaToH/manual.pdf>,
+  section 6, **[that section only, through a summarising reader]**; Zoltan's user guide,
+  <https://sandialabs.github.io/Zoltan/ug_html/ug_alg_patoh.html>, **[read]**, says the same of
+  use). A closed binary under those terms looks unsuited to shipping inside an AGPL release,
+  but that is our reading and not a legal conclusion: it would need the author's terms and a
+  licence review before anyone relied on it either way. The notes' speed and quality figures for
   both are for partitioning benchmarks and say nothing about routing time.
 - **`restrict`, `inline`, templates for the cost function (note 1).** The profile is cache
   misses, the open list and the exact checks; none of these is a call the compiler fails to

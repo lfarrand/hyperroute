@@ -17,8 +17,13 @@ history, and `tools/bench_history.py` does not read it. **No source file on `mai
     `ctest` on this build: 167 of 167, the golden hashes included.
 - **Run with** `tools/kicad_roundtrip.py run BOARD OUTDIR ROUTER` (export, route, import, KiCad's
   DRC), the three builds one after another within a round, so that drift falls on all three.
-- **Boards:** interf_u and coldfire are KiCad's demos. **StickHub-rules-sealed is synthetic**
-  (`tools/rule_corpus.py --sealed` on KiCad's StickHub demo): it is not evidence about a real board.
+- **Boards of the build comparison (`builds.jsonl`):** interf_u and coldfire, which are KiCad's
+  demos unmodified, and **StickHub-rules-sealed (`sealed` in the file), which is synthetic**
+  (`tools/rule_corpus.py --sealed` on KiCad's StickHub demo): it is not evidence about a real
+  board.
+- **Boards of the weight sweep (`weights.jsonl`):** interf_u, StickHub and pic_programmer, all
+  three KiCad's demos unmodified. No synthetic board is in the weight sweep: its StickHub is
+  the plain demo, not StickHub-rules-sealed.
 
 ## `builds.jsonl`: the three builds
 
