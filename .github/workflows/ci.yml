@@ -29,7 +29,9 @@ jobs:
       - run: pip install gcovr
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DKR_COVERAGE=ON
       - run: cmake --build build --parallel 4
-      - run: ctest --test-dir build --output-on-failure
+      # The tests are separate processes that share nothing but the .gcda files, which gcov
+      # locks as each process exits. This job's test step was the longest in CI when run serially.
+      - run: ctest --test-dir build --output-on-failure --parallel 8
       # A hot inline helper is executed more than 2^32 times, which gcovr calls suspicious: warn.
       - run: gcovr -r . --filter src --filter include build --fail-under-line 90 --gcov-ignore-parse-errors=suspicious_hits.warn_once_per_file
   sanitizers:
