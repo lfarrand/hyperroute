@@ -27,7 +27,8 @@ One is a measurement of a whole router, pcb-routing, on our eight demos (history
 The other is the third round's three quick experiments on unmerged builds. Each is marked where
 it appears. Every other figure is the cited source's own claim on its own benchmarks, which are mostly FPGA routing and VLSI global routing,
 not PCB detailed routing. Each is a hypothesis for the item that takes it up, to be settled by
-that item's own measurements. No source was checked against a second, independent one.
+that item's own measurements. In the first three rounds no source was checked against a second, independent one; the fourth
+round checked a few, listed in its "What was checked twice, and what was not".
 
 Evidence marks: **[read]** the source's text was fetched and read; **[abstract]** only an abstract
 or a search excerpt was seen; **[report]** known only from the Parallel report, not opened;
@@ -773,8 +774,11 @@ new. Three generated reports are kept as received in
 prompts; the first prompt listed everything in the rounds above as already covered). This
 section is our reading of them against `main` at `6603df8`.
 
-**Nothing here has been built, run or measured on HyperRoute.** Every figure is the source's own,
-on its own benchmark, which is named. Evidence marks as above, with one addition: **[excerpt]**
+**Nothing in this round was built, run or measured on HyperRoute for it.** A figure given for a
+paper or another program is the source's own, on its own benchmark, which is named. Where a
+figure is HyperRoute's, it is an earlier measurement of ours and is said to be ours where it
+stands (the costliest searches, the profile of StickHub-rules-sealed, the 1.14x of huge pages
+on Linux). Evidence marks as above, with one addition: **[excerpt]**
 means the paper or file was fetched and the passages that hold the quoted figures were read, not
 the whole text.
 
