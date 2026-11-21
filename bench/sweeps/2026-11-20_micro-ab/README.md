@@ -122,5 +122,5 @@ coldfire by phase, from the last `base` and `thp` runs (257.7 s and 231.3 s):
 - `screen1.csv`, `screen2.csv`, `full.csv`: one row per run, as `ab.py` wrote them.
 - `ab.py`: the harness. Its paths are this session's (`/home/claude/build/...`): read it as the
   record of what ran. `summ.py` prints the medians and ranges from the CSV files.
-- `hoist.patch`: the hoisting change, against `13a9977`. Not applied to `main`.
+- `hoist.patch`: the hoisting change, against `13a9977`. Not applied to `main`. **It no longer applies to `main`:** item 23 (#39) added a line to the same loop that marks a search as having met its window's edge (`cx.met_edge`), which the patch, being older, does not have. Anyone who ports it keeps that line; without it a failed search that reached the edge would be read as interior and its fallback skipped.
 - `args.json`, `video_nets3.txt`: the options per board, and video-third's nets.

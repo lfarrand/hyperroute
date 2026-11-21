@@ -30,8 +30,6 @@ SLICES = {
     "interf_u": ("boards/interf_u.dsn", ARGS["interf_u"]),
     "coldfire-2pass": ("boards/coldfire.dsn", ARGS["coldfire"] + ["--max-iterations", "2", "--no-cleanup", "--repair-rounds", "0"]),
     "video-third": ("boards/video.dsn", ARGS["video"] + ["--only-nets", "@video_nets3.txt"]),
-    "video-fifth": ("boards/video.dsn", ARGS["video"] + ["--only-nets", "@video_nets5.txt"]),
-    "synthetic-small": ("s_small.dsn", []),
     "coldfire": ("boards/coldfire.dsn", ARGS["coldfire"]),
     "video": ("boards/video.dsn", ARGS["video"]),
 }
