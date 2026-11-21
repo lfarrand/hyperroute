@@ -1,0 +1,210 @@
+diff --git a/src/router_search.cpp b/src/router_search.cpp
+index d1be95e..61d933d 100644
+--- a/src/router_search.cpp
++++ b/src/router_search.cpp
+@@ -302,95 +302,139 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
+         push(h(x, y), s);
+     }
+     const int layer_stride = nx_ * ny_;
++    // What the loop reads and no search changes, copied into locals. The loop writes node
++    // records (an int, a float and a byte among them) and calls out of line, so the compiler
++    // must otherwise take each write as a possible change to a member or to a vector's buffer,
++    // and load it again for every neighbour.
++    NodeRec* const nodes = cx.nodes.data();
++    const uint32_t sgen = cx.search_gen, ggen = cx.goal_gen, tgen = cx.term_gen, kgen = cx.neck_gen;
++    const int nx = nx_, nl = nl_;
++    const int32_t* const stat = static_.data();
++    const uint8_t* const wblock = wire_block_.data();
++    const uint8_t* const near = near_.data();
++    const uint8_t* const near_wide = near_wide_.empty() ? nullptr : near_wide_.data();
++    const uint16_t* const cntp = cnt.data();
++    const float* const hist = hist_.data();
++    const float pres = pres_;
++    const float via_cost = static_cast<float>(via_cost_);
++    const bool hard = hard_;
++    const bool has_neck = p.has_neck;
++    const bool corr_on = cx.corr_on, forbid_on = cx.forbid_on;
++    const uint32_t* const corr = corr_on ? cx.corr.data() : nullptr;
++    const uint32_t corr_gen = cx.corr_gen;
++    const int cf = cf_, cnx = cnx_;
++    const uint32_t* const forbid = forbid_on ? cx.forbid.data() : nullptr;
++    const uint32_t forbid_gen = cx.forbid_gen;
++    const uint32_t no_track_layers = cx.no_track_layers;
++    const bool exact_edges = p.exact_edges, neck_exact_edges = p.neck_exact_edges;
++    const bool neck_one = p.neck_disk.size() == 1;
++    const double w_def = w_def_, pw = p.w, via_spacing = p.via_spacing;
++    const bool vias = p.via >= 0 && nl > 1;
++    int doff[8];
++    for (int d = 0; d < 8; ++d) doff[d] = kDy[d] * nx + kDx[d];
++    // node_cost() on the local copies: the same operations in the same order.
++    const auto cost_of = [hist, pres](int node, int occ) {
++        return (1.0f + hist[node]) * (1.0f + pres * static_cast<float>(occ));
++    };
++    // Counted here and added to the context on the way out: nothing reads it during a search.
++    long long expansions = 0;
+     while (!open.empty()) {
+         const uint64_t top = open.pop();
+         const int n = detail::heap_node(top);
+         int l, x, y;
+         decode(n, l, x, y);
+-        float gn = cx.nodes[n].g;
++        const NodeRec& rn = nodes[n];
++        const float gn = rn.g;
+         if (detail::heap_f(top) > gn + h(x, y) + 1e-4f) continue;  // stale entry
+-        ++cx.expansions;
+-        if (cx.nodes[n].goal == cx.goal_gen) {
++        ++expansions;
++        if (rn.goal == ggen) {
++            cx.expansions += expansions;
+             path.clear();
+-            for (int c = n; c >= 0; c = cx.nodes[c].parent) path.push_back(c);
++            for (int c = n; c >= 0; c = nodes[c].parent) path.push_back(c);
+             std::reverse(path.begin(), path.end());
+             return true;
+         }
+-        uint8_t pd = cx.nodes[n].dir;
+-        const bool term_n = is_term(cx, n);
+-        const bool tracks_here = !(cx.no_track_layers & (1u << l));
+-        const bool near_n = near_[n] != 0;
++        const uint8_t pd = rn.dir;
++        const bool term_n = rn.term == tgen;
++        const bool neck_n = has_neck && rn.neck == kgen;
++        const bool near_n = near[n] != 0;
+         const float* bend_row = bend_tab[pd < 8 ? pd : 8];
+-        for (int d = 0; d < 8 && tracks_here; ++d) {
+-            int xx = x + kDx[d], yy = y + kDy[d];
+-            if (xx < rx0 || xx > rx1 || yy < ry0 || yy > ry1) continue;
+-            if (cx.corr_on && cx.corr[static_cast<std::size_t>(yy / cf_) * cnx_ + xx / cf_] != cx.corr_gen) continue;
+-            int nb = n + kDy[d] * nx_ + kDx[d];
+-            if (cx.forbid_on && cx.forbid[nb] == cx.forbid_gen) continue;
+-            const bool term_nb = is_term(cx, nb);
+-            // Inside a neck-down zone the net uses the narrow width (and its own clearance).
+-            const bool narrow_nb = p.has_neck && in_neck(cx, nb);
+-            const bool narrow_seg = narrow_nb || (p.has_neck && in_neck(cx, n));
+-            const auto& disk = narrow_nb ? p.neck_disk : p.track_disk;
+-            const bool one = narrow_nb ? (p.neck_disk.size() == 1) : single;
+-            // Narrow segments next to obstacles are checked exactly (net width + clearance):
+-            // the conservative disk is too coarse at fine pitch, where neck-down is needed.
+-            // Tracks with a padded disk (wider class, or narrow with a higher clearance) are
+-            // checked exactly near obstacles: the padded disk is too coarse to pass between
+-            // pins it really fits between (e.g. a 0.5 mm power track through a 0.1" PGA).
+-            const bool exact_narrow = !one && (near_wide_.empty() ? (narrow_seg && (near_n || near_[nb]))
+-                                                                  : (near_wide_[n] || near_wide_[nb]));
+-            if (!term_nb && !exact_narrow) {
+-                if (one) {
+-                    int32_t s = static_[nb];
+-                    if ((s != kFree && s != net) || wire_block_[nb]) continue;
+-                } else if (!static_ok(net, l, xx, yy, disk) || !wire_ok(l, xx, yy, disk)) {
+-                    continue;
++        if (!(no_track_layers & (1u << l))) {
++            const float* const step_row = dir_step_[static_cast<std::size_t>(l)].data();
++            for (int d = 0; d < 8; ++d) {
++                const int xx = x + kDx[d], yy = y + kDy[d];
++                if (xx < rx0 || xx > rx1 || yy < ry0 || yy > ry1) continue;
++                if (corr_on && corr[static_cast<std::size_t>(yy / cf) * cnx + xx / cf] != corr_gen) continue;
++                const int nb = n + doff[d];
++                if (forbid_on && forbid[nb] == forbid_gen) continue;
++                NodeRec& rb = nodes[nb];
++                const bool term_nb = rb.term == tgen;
++                // Inside a neck-down zone the net uses the narrow width (and its own clearance).
++                const bool narrow_nb = has_neck && rb.neck == kgen;
++                const bool narrow_seg = narrow_nb || neck_n;
++                const auto& disk = narrow_nb ? p.neck_disk : p.track_disk;
++                const bool one = narrow_nb ? neck_one : single;
++                // Narrow segments next to obstacles are checked exactly (net width + clearance):
++                // the conservative disk is too coarse at fine pitch, where neck-down is needed.
++                // Tracks with a padded disk (wider class, or narrow with a higher clearance) are
++                // checked exactly near obstacles: the padded disk is too coarse to pass between
++                // pins it really fits between (e.g. a 0.5 mm power track through a 0.1" PGA).
++                const bool exact_narrow = !one && (near_wide == nullptr ? (narrow_seg && (near_n || near[nb]))
++                                                                        : (near_wide[n] || near_wide[nb]));
++                if (!term_nb && !exact_narrow) {
++                    if (one) {
++                        const int32_t s = stat[nb];
++                        if ((s != kFree && s != net) || wblock[nb]) continue;
++                    } else if (!static_ok(net, l, xx, yy, disk) || !wire_ok(l, xx, yy, disk)) {
++                        continue;
++                    }
++                }
++                if (term_n || term_nb || exact_narrow) {
++                    if (!exact_ok(cx, net, l, center(x, y), center(xx, yy), narrow_seg ? w_def : pw)) continue;
++                } else if ((narrow_seg ? neck_exact_edges : exact_edges) && (near_n || near[nb])) {
++                    const int32_t bl = edge_blocker(cx, n, d);
++                    if (bl != kFree && bl != net) continue;
++                }
++                const int occ = one ? static_cast<int>(cntp[nb]) : occupancy(l, xx, yy, disk);
++                if (hard && occ > 0) continue;
++                const float step = step_row[d];
++                float cost = step * cost_of(nb, occ);
++                cost += bend_row[d];
++                const float ng = gn + cost;
++                if (rb.seen != sgen || ng < rb.g) {
++                    rb.seen = sgen;
++                    rb.g = ng;
++                    rb.parent = n;
++                    rb.dir = static_cast<uint8_t>(d);
++                    push(ng + h(xx, yy), nb);
+                 }
+-            }
+-            if (term_n || term_nb || exact_narrow) {
+-                if (!exact_ok(cx, net, l, center(x, y), center(xx, yy), narrow_seg ? w_def_ : p.w)) continue;
+-            } else if ((narrow_seg ? p.neck_exact_edges : p.exact_edges) && (near_n || near_[nb])) {
+-                int32_t bl = edge_blocker(cx, n, d);
+-                if (bl != kFree && bl != net) continue;
+-            }
+-            int occ = one ? static_cast<int>(cnt[nb]) : occupancy(l, xx, yy, disk);
+-            if (hard_ && occ > 0) continue;
+-            float step = dir_step_[l][d];
+-            float cost = step * node_cost(nb, occ);
+-            cost += bend_row[d];
+-            float ng = gn + cost;
+-            if (cx.nodes[nb].seen != cx.search_gen || ng < cx.nodes[nb].g) {
+-                cx.nodes[nb].seen = cx.search_gen;
+-                cx.nodes[nb].g = ng;
+-                cx.nodes[nb].parent = n;
+-                cx.nodes[nb].dir = static_cast<uint8_t>(d);
+-                push(ng + h(xx, yy), nb);
+             }
+         }
+-        if (p.via >= 0 && nl_ > 1 && pd != kDirVia && cx.sites[static_cast<std::size_t>(y) * nx_ + x].own != cx.own_via_gen) {
++        if (vias && pd != kDirVia && cx.sites[static_cast<std::size_t>(y) * nx + x].own != cx.own_via_gen) {
+             // memoised legality first; the parent-chain walk only for legal sites
+-            int occ = via_check(cx, net, x, y);
+-            if (occ >= 0 && !(hard_ && occ > 0) && !recent_via_near(cx, n, x, y, p.via_spacing)) {
+-                for (int l2 = 0; l2 < nl_; ++l2) {
++            const int occ = via_check(cx, net, x, y);
++            if (occ >= 0 && !(hard && occ > 0) && !recent_via_near(cx, n, x, y, via_spacing)) {
++                for (int l2 = 0; l2 < nl; ++l2) {
+                     if (l2 == l) continue;
+-                    int nb = n + (l2 - l) * layer_stride;
+-                    if (cx.forbid_on && cx.forbid[nb] == cx.forbid_gen) continue;
++                    const int nb = n + (l2 - l) * layer_stride;
++                    if (forbid_on && forbid[nb] == forbid_gen) continue;
+                     if (!track_ok(cx, net, nb)) continue;
+-                    int tocc = occupancy(l2, x, y, (p.has_neck && in_neck(cx, nb)) ? p.neck_disk : p.track_disk);
+-                    if (hard_ && tocc > 0) continue;
+-                    float ng = gn + static_cast<float>(via_cost_) * node_cost(nb, std::max(occ, tocc));
+-                    if (cx.nodes[nb].seen != cx.search_gen || ng < cx.nodes[nb].g) {
+-                        cx.nodes[nb].seen = cx.search_gen;
+-                        cx.nodes[nb].g = ng;
+-                        cx.nodes[nb].parent = n;
+-                        cx.nodes[nb].dir = kDirVia;
++                    NodeRec& rb = nodes[nb];
++                    const int tocc = occupancy(l2, x, y, (has_neck && rb.neck == kgen) ? p.neck_disk : p.track_disk);
++                    if (hard && tocc > 0) continue;
++                    const float ng = gn + via_cost * cost_of(nb, std::max(occ, tocc));
++                    if (rb.seen != sgen || ng < rb.g) {
++                        rb.seen = sgen;
++                        rb.g = ng;
++                        rb.parent = n;
++                        rb.dir = kDirVia;
+                         push(ng + h(x, y), nb);
+                     }
+                 }
+             }
+         }
+     }
++    cx.expansions += expansions;
+     return false;
+ }
+ 
