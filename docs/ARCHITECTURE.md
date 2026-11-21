@@ -17,7 +17,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
-| `obstacles` | Static copper and keepouts as `StaticItem`s, plus a bucketed `SpatialIndex`. Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
+| `obstacles` | Static copper and keepouts as `StaticItem`s, plus a CSR-packed bucketed `SpatialIndex` (`cell_off_` / `cell_items_`). Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
 | `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_escape`, `router_cleanup` and `router_incremental` (existing copper as part of the tree). |
 | `existing` | Incremental routing's view of existing copper: which pads it joins, and what `--reroute-nets` and `--drop-dangling` remove. Pure functions of the board. |
 | `verify` | Independent exact clearance checker. |
@@ -104,8 +104,19 @@ marked lists, and a 1-byte `since_via` lower bound that skips parent-chain walks
 `recent_via_near` whenever no via can lie within via spacing) is one 16-byte record per node
 and thread (four per cache line), and a via site's memo and own-via mark one 8-byte record per
 cell. In the A* loop, a lower-bound cost test (`node_cost(nb, 0)`) runs before track legality
-checks (`static_ok`, `wire_ok`, `exact_ok`, `edge_blocker`) and before via checks (`via_check`,
+checks (`static_ok`, `exact_ok`, `edge_blocker`) and before via checks (`via_check`,
 `recent_via_near`), skipping ~73–77% of track legality tests with identical pops and sessions.
+Default-class nets (`single && !has_neck && !count_dom`) run a specialized 8-neighbour track loop
+and pre-filter destination via layers before `via_check`. Exact segment-vs-shape queries use
+`segment_closer_than` (squared-distance fast reject/accept with a `1e-12` boundary fallback and
+early exit on polygon edges). Per-node static maps (owner, wire keepout, near, near-wide) are
+packed into one 4-byte `uint32_t` (`static_cell_`) instead of four separate arrays. `via_check`
+reads 2D collapsed occupancy maps (`site_occ_` = max over layers of `count_`, `site_m_nz_` = count
+of layers with `count_m_ > 0`) fronted by 8×8 coarse non-zero block counts (`blk_nz_`, `blk_nz_m_`)
+and horizontal disk spans (`ViaClass::spans`). `stamp_net` uses precomputed per-class linear offset
+tables (`TrackStampClass`, `ViaStampClass`) and a 1-byte `stamp_mark_` array cleared from a touched
+list, while also maintaining per-net cell bounding boxes (`net_box_`) for O(1) overlap rejection
+and incremental conflict tracking (`net_conflicts_`) in the endgame, second chance and clean-up.
 Node indices are decoded to (layer, x, y) with a multiply instead of a division (Lemire's exact
 method). Measured single-threaded against the search before item 8: interf_u 1.31x, video 1.25x
 overall and 1.36x in negotiation, with identical sessions and expansions.

@@ -589,3 +589,26 @@ What follows from it, none of it built:
 - The allocator, the compiler and the instruction set are not where the time is. Item 8 had
   already found the same of prefetch, link-time and profile-guided optimisation.
 
+## Grid layout, 2D via occupancy, stamp tables and scoped conflicts on Lee's PC (2026-11-21)
+
+Three interleaved rounds on all 8 KiCad 10.0.8 demos on Lee's PC (AMD Ryzen 9 9950X3D2, 16 cores /
+32 threads, Windows 11 Pro, PC in use; Clang 23.1.6 `-O3 -ffp-contract=off`, CMake 4.5.1, Ninja),
+comparing `main` at `4710c3d` (post-PR #56) against branch `perf-grid-via-stamp-conflicts`
+(`9290c53`; raw data in
+[bench/sweeps/2026-11-21_grid-via-stamp-ab](../bench/sweeps/2026-11-21_grid-via-stamp-ab/README.md)).
+Every board matched `main` in expansions, routed connections and byte-identical `.ses` output on
+all 3 rounds, with non-overlapping ranges across all 8 boards:
+
+| board | `main` (`4710c3d`, s) | optimised (s) | speedup (median) | stamp (s) | conflicts (s) |
+|---|---:|---:|---:|---:|---:|
+| `ecc83-pp` | 0.02 `[0.02..0.02]` | 0.02 `[0.02..0.02]` | 1.41x | 0.005 → 0.001 | 0.000 → 0.000 |
+| `complex_hierarchy` | 0.53 `[0.52..0.55]` | 0.38 `[0.38..0.40]` | 1.40x | 0.123 → 0.023 | 0.002 → 0.002 |
+| `multichannel_mixer-unrouted` | 1.77 `[1.76..1.77]` | 1.29 `[1.29..1.31]` | 1.37x | 0.401 → 0.086 | 0.020 → 0.004 |
+| `pic_programmer` | 1.95 `[1.93..2.01]` | 1.51 `[1.51..1.52]` | 1.29x | 0.397 → 0.085 | 0.009 → 0.006 |
+| `StickHub` | 2.68 `[2.58..2.69]` | 2.27 `[2.15..2.27]` | 1.18x | 0.301 → 0.074 | 0.007 → 0.005 |
+| `interf_u` | 13.13 `[12.81..13.27]` | 10.18 `[10.10..10.34]` | 1.29x | 1.124 → 0.255 | 0.087 → 0.038 |
+| `kit-dev-coldfire-xilinx_5213` | 86.46 `[82.91..87.01]` | 70.77 `[69.13..73.82]` | 1.22x | 4.946 → 1.310 | 0.665 → 0.199 |
+| `video` | 286.51 `[283.00..306.90]` | 246.62 `[195.24..249.69]` | 1.16x | 18.011 → 4.891 | 5.471 → 1.028 |
+| **sum of medians** | **393.05** | **333.04** | **1.18x** | **25.31 → 6.73** | **6.26 → 1.28** |
+
+
