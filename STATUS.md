@@ -1,7 +1,7 @@
 # HyperRoute: status
 
 **Describes `main` at `c3f0c0a` with pull request #58 on top of it (the pull request this page
-came in with), read on 2026-11-21 at 22:20 UTC.** Everything on this page is
+came in with), read on 2026-11-21 at 22:13 UTC.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
