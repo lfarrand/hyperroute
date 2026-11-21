@@ -140,12 +140,24 @@ TEST_CASE("norm does not overflow or underflow where the sum of squares would", 
     CHECK(norm({inf, 1}) == inf);
     CHECK(norm({-inf, std::nan("")}) == inf);
     CHECK(std::isnan(norm({std::nan(""), 1})));
-    // Each side of the switch between the two ways agrees with the other to rounding.
+    // Each side of the switch between the two ways agrees with the other to rounding. On an axis
+    // the switch is at 1e140 and 1e-140; on a diagonal, where the sum of squares is twice as
+    // large, between 0.70 and 0.72 of those.
     for (double v : {0.9e140, 1.1e140, 0.9e-140, 1.1e-140}) {
         CAPTURE(v);
         CHECK(norm({v, 0}) == v);
-        CHECK(norm({v, v}) == Catch::Approx(std::hypot(v, v)).epsilon(1e-15));
+        CHECK(norm({v, 0}) == std::hypot(v, 0.0));
     }
+    for (double v : {0.70e140, 0.72e140, 0.70e-140, 0.72e-140}) {
+        CAPTURE(v);
+        CHECK(norm({v, v}) == Catch::Approx(std::hypot(v, v)).epsilon(1e-15));
+        CHECK(norm({v, -v}) == Catch::Approx(v * std::sqrt(2.0)).epsilon(1e-15));
+    }
+    // The pairs do straddle it.
+    CHECK(2 * 0.70e140 * 0.70e140 < 1e280);
+    CHECK(2 * 0.72e140 * 0.72e140 > 1e280);
+    CHECK(2 * 0.70e-140 * 0.70e-140 < 1e-280);
+    CHECK(2 * 0.72e-140 * 0.72e-140 > 1e-280);
 }
 
 TEST_CASE("a shape at an absurd coordinate is still found by the distance functions", "[geometry]") {

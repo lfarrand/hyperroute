@@ -118,6 +118,38 @@ TEST_CASE("pull-tight: keeps touching a same-net pad it passed over", "[smooth]"
     CHECK(verify_routes(f.b, f.r, opts()).empty());
 }
 
+TEST_CASE("pull-tight: a contact that is tangent to within rounding is kept (review)", "[smooth]") {
+    // The run's detour passes a same-net fixed track whose end is 1e-9 um from it: tangent, as
+    // far as arithmetic can say. Whether such a gap computes as 0 or as a rounding error depends
+    // on how a length is rounded (std::hypot and sqrt differ in the last bit), so the old run
+    // counts as touching it and the straightened one, 1 mm away, is refused.
+    const double end_y = 6000 + 125 + 125 + 1e-9;
+    Fixture f(spec());
+    f.b.fixed_wires.push_back({f.n, 0, 250, {{6000, end_y}, {6000, 8000}}});
+    f.r.nets[f.n].wires.push_back(wire({{2000, 5000}, {4000, 5000}, {5000, 6000}, {6000, 6000}, {7000, 5000}, {12000, 5000}}));
+    const Shape track = Shape::capsule({6000, end_y}, {6000, 8000}, 125);
+    const double gap_before = dist_shape_shape(Shape::capsule({5000, 6000}, {6000, 6000}, 125), track);
+    REQUIRE(gap_before > 0);  // not in contact outright
+    REQUIRE(gap_before < 1e-6);
+    detail::pull_tight(f.b, f.r, detail::with_margin(opts()));
+    CHECK(dist_to(f.r.nets[f.n].wires[0], {6000, end_y}) <= 250 + 1e-6);
+    CHECK(verify_routes(f.b, f.r, opts()).empty());
+}
+
+TEST_CASE("pull-tight: a tangent pad's gap is within the contact tolerance however it rounds (review)", "[smooth]") {
+    // A reviewer's case: a 101.023 um track with a corner at the origin and a round pad of the
+    // same diameter at (9.785, 100.548). The centres are exactly two radii apart, and the gap
+    // computes as 0 with std::hypot on glibc and as 1.4e-14 with sqrt.
+    const double w = 101.023;
+    const Shape pad = Shape::circle({9.785, 100.548}, w / 2);
+    for (const Shape& seg : {Shape::capsule({-100, 0}, {0, 0}, w / 2), Shape::capsule({0, 0}, {0, -100}, w / 2)}) {
+        const double gap = dist_shape_shape(seg, pad);
+        CHECK(gap >= 0);
+        CHECK(gap <= 1e-6);
+    }
+    CHECK(dist_shape_shape(Shape::capsule({-100, 0}, {0, -100}, w / 2), pad) > 40);  // the shortcut loses it
+}
+
 TEST_CASE("pull-tight: keeps touching same-net fixed copper it passed over", "[smooth]") {
     // The run detours over a via, or a track, of its own net that isn't a pad (say a reserved
     // escape): a path may have reached its pad through it, so straightening must keep contact.
