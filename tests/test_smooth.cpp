@@ -124,15 +124,36 @@ TEST_CASE("pull-tight: a contact that is tangent to within rounding is kept (rev
     // on how a length is rounded (std::hypot and sqrt differ in the last bit), so the old run
     // counts as touching it and the straightened one, 1 mm away, is refused.
     const double end_y = 6000 + 125 + 125 + 1e-9;
-    Fixture f(spec());
+    // Pad D hangs on the far end of that track, so that losing the contact cuts D off the net.
+    BoardSpec bs = spec({"D-1"});
+    bs.comps.push_back({"TP1", "D", 6000, 8000});
+    Fixture f(bs);
     f.b.fixed_wires.push_back({f.n, 0, 250, {{6000, end_y}, {6000, 8000}}});
     f.r.nets[f.n].wires.push_back(wire({{2000, 5000}, {4000, 5000}, {5000, 6000}, {6000, 6000}, {7000, 5000}, {12000, 5000}}));
     const Shape track = Shape::capsule({6000, end_y}, {6000, 8000}, 125);
     const double gap_before = dist_shape_shape(Shape::capsule({5000, 6000}, {6000, 6000}, 125), track);
     REQUIRE(gap_before > 0);  // not in contact outright
     REQUIRE(gap_before < 1e-6);
+    REQUIRE(krtest::copper_connected(f.b, f.r, f.n, true));
     detail::pull_tight(f.b, f.r, detail::with_margin(opts()));
     CHECK(dist_to(f.r.nets[f.n].wires[0], {6000, end_y}) <= 250 + 1e-6);
+    CHECK(verify_routes(f.b, f.r, opts()).empty());
+    CHECK(krtest::copper_connected(f.b, f.r, f.n, true));  // D included, through the fixed track
+}
+
+TEST_CASE("pull-tight: a pad reached only through tangent fixed copper stays connected (review)", "[smooth]") {
+    // Pad D hangs on a same-net fixed track whose end touches the run's detour exactly: on an
+    // axis the gap is 0 in any arithmetic. Straightening the detour would cut D off, and only the
+    // connectivity check would see it: the verifier checks clearance alone.
+    BoardSpec s = spec({"D-1"});
+    s.comps.push_back({"TP1", "D", 6000, 8000});
+    Fixture f(s);
+    f.b.fixed_wires.push_back({f.n, 0, 250, {{6000, 6250}, {6000, 8000}}});
+    f.r.nets[f.n].wires.push_back(wire({{2000, 5000}, {4000, 5000}, {5000, 6000}, {6000, 6000}, {7000, 5000}, {12000, 5000}}));
+    REQUIRE(dist_shape_shape(Shape::capsule({5000, 6000}, {6000, 6000}, 125), Shape::capsule({6000, 6250}, {6000, 8000}, 125)) == 0.0);
+    REQUIRE(krtest::copper_connected(f.b, f.r, f.n, true));
+    detail::pull_tight(f.b, f.r, detail::with_margin(opts()));
+    CHECK(krtest::copper_connected(f.b, f.r, f.n, true));
     CHECK(verify_routes(f.b, f.r, opts()).empty());
 }
 
