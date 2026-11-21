@@ -566,7 +566,7 @@ exactly the items the graph draws in its subgraphs other than "Later", grouped a
 them, unless every file a lane names is there, and if the order of work puts an item in an earlier
 step than one it depends on.
 
-**The report is the one thing two lanes share** (read 2026-11-20). Items 23 and 27, both of wave
+**The report is the one thing lanes share** (read 2026-11-20; items 33 and 34 below). Items 23 and 27, both of wave
 1, each add per-phase fields to it: one struct (`PhaseProfile` in `include/kr/router.hpp`), one
 JSON writer (`src/cli.cpp`) and one reader (`tools/bench_history.py`). They add different fields,
 so this is a merge to make and not a design to agree: whichever lands second merges `main` first
@@ -578,6 +578,14 @@ new `Ctx` members and helpers. In `src/router_negotiate.cpp` it changes call sit
 update calls `add_history`, each is followed by `grid_stamp_.flush()`, and `route_pass` calls
 `commit_search_tables()` after `run_batch`. `run_batch` itself is untouched: a search in a batch
 is told apart by its clip.
+
+**Items 33 and 34 write to the report too (added 2026-11-21), under the same rule:** each adds
+fields of its own, and whichever lands after another merges `main` first and keeps every field
+already there. Item 33's count 1 (pull request #50, not on `main` when this was written) adds
+one nested object, `WorkProfile::legality` (`"legality"` inside `"work"` in the JSON), and its
+counts 2 and 3 are to add theirs beside it, not into it. Item 34 is to add what says which
+allocation the grid's arrays obtained; its field is not designed yet. Neither changes a field of
+items 23 or 27.
 
 The longest chains, which set how soon each gap can close:
 - interf_u 200/200 and StickHub 226/226: 24, then 14.
