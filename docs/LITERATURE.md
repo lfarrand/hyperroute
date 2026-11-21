@@ -790,7 +790,8 @@ ranked suggestions are not news:
 
 - **"Compact hot search state plus deterministic heap variants"** (the first report's rank 1).
   Item 8 did this: the open list is a radix heap of 64-bit keys with a small 4-ary heap beside
-  it, and a node's search state is one 32-byte record (`src/astar_heap.hpp`). d-ary heaps,
+  it (`src/astar_heap.hpp`), and a node's search state is one 32-byte record (`NodeRec` in
+  `src/router_internal.hpp`). d-ary heaps,
   insert-only updates and generation stamps add nothing to that.
 - **"Connection-local rip-up with whole-net escalation"** (rank 2). That is
   `--partial-negotiation`, measured and rejected: the endgame did much worse after partial
