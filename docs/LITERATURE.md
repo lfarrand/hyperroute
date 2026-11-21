@@ -618,6 +618,12 @@ not fit.
   at 22:56 UTC; Lee decides which lands. `src/router_internal.hpp` already explains why the grid router's
   own lengths avoid `hypot` (it need not be correctly rounded; `sqrt` must be), so the change
   moves the exact checks towards the gate's determinism rule, not away from it.
+  **Since then (2026-11-21): #42 was merged** (`ccb96d9`), with a fallback to `hypot` where the
+  sum of squares would overflow or vanish and a contact tolerance in the verifier and
+  `pull_tight`, both asked for by review; #41 was closed. As merged it measures 1.38x on
+  StickHub-rules-sealed (synthetic) against the `main` before it, with byte-identical sessions
+  on ten boards; see [PERFORMANCE.md](PERFORMANCE.md), "`hypot` in the exact checks". The
+  paragraph above is the measurement as it was made, before that.
 - **"`-march=native`" (note 1).** With `-march=x86-64-v3` the sessions are identical and nothing
   is faster on interf_u, coldfire or StickHub-rules-sealed. Pull request #40's notes on item 10
   report that GCC's vectoriser accepts almost no loop of the hot files, which fits. Not worth a
@@ -674,7 +680,7 @@ not fit.
   that fails floods from both ends. Item 9's backward pass gets the benefit on both kinds.
 - **Escape first, then area routing (note 2).** Item 15.
 
-### New: one candidate that is in no item
+### New: integer costs (item 30 of the plan since 2026-11-21)
 
 - **Integer (fixed-point) costs (note 1).** Costs are `float` today. Item 8's result names two
   exact savings that float rounding blocks: a heap without stale entries (the open list is
@@ -691,10 +697,10 @@ not fit.
   step needs a fixed ratio. Its ceiling is the cost per expansion, not the expansions: if half of
   the open list's quarter and all of the 10% went, about 1.3x on the plain boards, and less
   where exact checks dominate. That figure is a guess from item 8's shares.
-  Item 9 lowers expansions and is worth more. If it is wanted it is an item of its own in the
-  search lane, after item 9, because both move every baseline.
+  Item 9 lowers expansions and is worth more. Since 2026-11-21 it is item 30 of
+  [PLAN.md](PLAN.md), after item 9 and second to item 11, because each moves every baseline.
 
-### New: multilevel routing above a size threshold
+### New: multilevel routing above a size threshold (item 31 of the plan since 2026-11-21)
 
 **Corrected on 2026-11-21.** This section first put multilevel routing under "Does not fit",
 because the largest board measured has 1,458 connections. Lee's correction: larger boards are
@@ -726,8 +732,9 @@ chosen at run time by a decision of the form "if connections > N, try multilevel
   realisation one level down, and each extra level adds a place for that to happen. Item 11's
   fallback (search without the corridor) is the guard and would be needed at every level.
   Determinism at any thread count has to hold through the levels.
-- **Where it goes.** In no item. It is not before item 11 and not needed for the bar of
-  decision 18, which is on today's eight boards. For Lee to decide when larger boards arrive.
+- **Where it goes.** Item 31 of [PLAN.md](PLAN.md), added on Lee's word on 2026-11-21, after the
+  gap is closed. It is not before item 11 and not needed for the bar of decision 18, which is
+  on today's eight boards.
 
 ### Does not fit
 
@@ -759,11 +766,13 @@ chosen at run time by a decision of the form "if connections > N, try multilevel
 
 ### What this changes
 
-Nothing in the order of work. The way round `hypot` is the only gain found that is ready, and it
-is already in hand as pull requests #41 and #42: this round adds a second, separate measurement
+No existing item of the order of work is moved; two items are added to its step "after the
+gap is closed" (below). The way round `hypot` is the only gain found that is ready, and it is
+already in hand as pull requests #41 and #42: this round adds a second, separate measurement
 of #42's change and nothing more. It helps only boards with wide or high-clearance classes.
-Fixed-point costs and multilevel routing above a size threshold are candidates for later
-items; the second bears on how item 11 is built.
+Fixed-point costs and multilevel routing above a size threshold became items 30 and 31 of
+[PLAN.md](PLAN.md) on 2026-11-21, both after the gap is closed; the second adds one bullet to
+item 11.
 
 ## Fourth round: speed techniques not covered before (2026-11-21)
 

@@ -11,7 +11,11 @@ version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OT
 
 ## Tracking progress
 
-Benchmark each version that changes routing (a PR, a release) and record it:
+Benchmark each version that changes routing (a PR, a release) and record it. **Since 2026-11-21
+the benchmark is run on Lee's PC, and until the pull request that files the first PC record
+lands, its results are not recorded with the last two commands below:** keep the run's JSON in a
+dated folder under `bench/sweeps/`. `AGENTS.md`, "Speed is measured on Lee's PC", has the rule
+and the reason. The commands as they stood for the cloud machines' records (0001 to 0014):
 
 ```bash
 python3 tools/other_routers.py update ~/routers           # the other routers, at their latest versions
@@ -307,6 +311,22 @@ reaches, and coldfire's expansions baseline set 10% under its real work. The gat
 FAIL: kit-dev-coldfire-xilinx_5213: 293643806 A* expansions, 11.1% over the baseline 264279425 (allowed 5%)
 FAIL: video: KiCad counts 1347 routed, floor is 1348
 ```
+
+## `norm()` by `sqrt` (#42, a part of plan item 10; 2026-11-21)
+
+Routing unchanged on the demos: record 0015 equals record 0014 in every routed count, via count
+and expansion count on all 8 boards, with no new DRC violation, and the sessions of the seven
+boards compared directly (not video) are byte-identical to `main`'s before the change. Record
+0015 is the change one round of review before it merged (`3e9e13d`). The code as merged
+(`ccb96d9`), which adds the contact tolerance in the verifier and `pull_tight`, was run on all 8
+demos again with the same counts and expansions
+([bench/profiles/2026-11-20_hypot-ab](../bench/profiles/2026-11-20_hypot-ab/README.md),
+`demos-as-merged.jsonl`); it has no record, because since 2026-11-21 records are made on Lee's
+PC (plan decision 24). Router time on the cloud VM: 882 s and 910 s against 913 s in record
+0014, none interleaved: the demos spend little time in the exact checks. The gain is on boards
+with wide or high-clearance classes: StickHub-rules-sealed (**synthetic**) 1.38x on that VM by
+the medians of three interleaved pairs ([PERFORMANCE.md](PERFORMANCE.md)); **on the PC it is
+still to be measured.** No other router had moved since record 0014, so only hyperroute was run.
 
 ## Plan item 23: fallbacks known to fail skipped, KRT re-run (2026-11-20)
 
