@@ -110,7 +110,11 @@ in the same pull request.
   measured on Lee's PC", below). **Until the pull request that files the first PC record lands,
   the recording half waits:** keep the PC run's JSON in a dated folder under `bench/sweeps/`, say
   so in the pull request, and do not run `bench_history.py record` on it (that section says why).
-  Recording resumes with that pull request. Run one router at a time: two benchmark rows run
+  Recording resumes with that pull request. **A change that moves the gate's baselines (routed
+  counts or expansions) cannot land in the pause:** the test that ties `FULL_BASELINES` to the
+  newest record in `bench/history/` reads that folder, not `bench/sweeps/`. So the pull request
+  that files the first PC record comes before the first change of output, or is the same pull
+  request. Run one router at a time: two benchmark rows run
   together inflate each other's times.
 - Other routers are never pinned. Run `tools/other_routers.py update` first. If none has a new
   version since the last record, say so in the record and reuse that comparison.
