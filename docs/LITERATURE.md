@@ -735,7 +735,8 @@ chosen at run time by a decision of the form "if connections > N, try multilevel
   by the netlist's connectivity, and two nets with no pin in common contend whenever their
   windows overlap. What items 12 and 27 need is independence in space (ParaDRo's cut lines,
   above) or a conflict graph, whose connected components and a greedy colouring are a few lines.
-  Scale says the same: these tools earn their keep at millions of pins. And as dependencies:
+  That holds at any board size: it is not an argument from today's small boards, and larger
+  boards do not change it. And as dependencies:
   Mt-KaHyPar is MIT-licensed (<https://github.com/kahypar/mt-kahypar>, **[README]**) but brings
   TBB to three platforms and needs its deterministic preset for our gate; PaToH is distributed
   as binaries, free for non-commercial research use only, with a commercial licence otherwise
