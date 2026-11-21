@@ -729,6 +729,68 @@ class ProcessTree(unittest.TestCase):
             self.assertFalse(os.path.exists(marker), "grandchild survived the timeout")
 
     @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
+    def test_a_group_that_cannot_be_signalled_is_treated_as_gone(self):
+        """macOS answers EPERM, not ESRCH, for a group whose members have all exited and are
+        not yet reaped. Seen on the macOS runner in test_timeout_kills_grandchildren: the
+        SIGKILL after the grace period raised PermissionError out of run_tree."""
+        for error, sent in ((None, True), (ProcessLookupError(), False), (PermissionError(1, "Operation not permitted"), False)):
+            with mock.patch.object(kr.os, "killpg", side_effect=error) as killpg:
+                self.assertIs(kr._signal_group(4321, kr.signal.SIGKILL), sent, repr(error))
+                killpg.assert_called_once_with(4321, kr.signal.SIGKILL)
+        # any other error is not swallowed
+        with mock.patch.object(kr.os, "killpg", side_effect=OSError(22, "Invalid argument")):
+            with self.assertRaises(OSError):
+                kr._signal_group(4321, kr.signal.SIGKILL)
+
+    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
+    def test_timeout_returns_when_the_kill_after_the_grace_period_is_refused(self):
+        """run_tree as a whole: SIGTERM is delivered, the child exits within the grace period,
+        and the SIGKILL that follows is refused as macOS refuses it. The timeout must still be
+        reported as a timeout, with the child's output."""
+        real = kr.os.killpg
+        calls = []
+
+        def killpg(pgid, sig):
+            calls.append(sig)
+            if sig == kr.signal.SIGKILL:
+                raise PermissionError(1, "Operation not permitted")
+            real(pgid, sig)
+
+        child = "import sys, time; print('started', flush=True); time.sleep(30)"
+        with mock.patch.object(kr.os, "killpg", side_effect=killpg):
+            t0 = time.time()
+            code, out, _ = kr.run_tree([sys.executable, "-c", child], timeout=1)
+        self.assertIsNone(code)
+        self.assertEqual(out.strip(), "started")
+        self.assertEqual(calls, [kr.signal.SIGTERM, kr.signal.SIGKILL])
+        self.assertLess(time.time() - t0, 10)
+        self.assertEqual(kr._CHILDREN, set())
+
+    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
+    def test_cleanup_handler_survives_a_refused_kill(self):
+        """The signal handler kills every group still registered; one refusal must not stop it
+        from reaching the others or from exiting."""
+        handlers = {}
+        killed = []
+
+        def killpg(pgid, sig):
+            killed.append(pgid)
+            if pgid == 111:
+                raise PermissionError(1, "Operation not permitted")
+            if pgid == 222:
+                raise ProcessLookupError()
+
+        with mock.patch.object(kr.signal, "signal", side_effect=lambda s, h: handlers.__setitem__(s, h)), \
+                mock.patch.object(kr.os, "killpg", side_effect=killpg), \
+                mock.patch.object(kr.os, "_exit") as leave, \
+                mock.patch.object(kr, "_CHILDREN", {111, 222, 333}):
+            kr.install_cleanup_handler()
+            self.assertEqual(set(handlers), {kr.signal.SIGTERM, kr.signal.SIGINT})
+            handlers[kr.signal.SIGTERM](kr.signal.SIGTERM, None)
+        self.assertEqual(sorted(killed), [111, 222, 333])
+        leave.assert_called_once_with(128 + kr.signal.SIGTERM)
+
+    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
     def test_outer_timeout_kills_a_nested_router_group(self):
         """bench.py's whole-board timeout must also stop the router that kicad_roundtrip started
         in a session of its own."""

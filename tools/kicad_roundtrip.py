@@ -58,14 +58,29 @@ def _remove(path):
 _CHILDREN = set()  # pids of process groups run_tree has started and not yet reaped
 
 
+def _signal_group(pgid, sig):
+    """Send `sig` to the process group `pgid`. True if it was sent; False if nothing is left
+    to signal.
+
+    A group that is gone raises ProcessLookupError. macOS (and other BSDs) raise PermissionError
+    in place of it for a group whose members have all exited and are not yet reaped: after
+    run_tree's SIGTERM the child is reaped by run_tree, and its orphaned grandchild stays a
+    zombie until the init process collects it. Both mean the tree is already dead. The cost of
+    treating them alike: a group that still holds a live process this user may not signal is
+    reported as gone too. run_tree starts every group itself, as this user, so such a process
+    would have had to change its owner after it started."""
+    try:
+        os.killpg(pgid, sig)
+        return True
+    except (ProcessLookupError, PermissionError):
+        return False
+
+
 def _kill_tree(proc, sig):
     if os.name == "nt":
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
         return
-    try:
-        os.killpg(proc.pid, sig)
-    except ProcessLookupError:
-        pass
+    _signal_group(proc.pid, sig)
 
 
 def run_tree(cmd, timeout, grace=5.0):
@@ -108,10 +123,7 @@ def install_cleanup_handler():
 
     def handler(signum, frame):
         for pid in list(_CHILDREN):
-            try:
-                os.killpg(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            _signal_group(pid, signal.SIGKILL)
         os._exit(128 + signum)
 
     signal.signal(signal.SIGTERM, handler)
