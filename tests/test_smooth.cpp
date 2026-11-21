@@ -118,6 +118,111 @@ TEST_CASE("pull-tight: keeps touching a same-net pad it passed over", "[smooth]"
     CHECK(verify_routes(f.b, f.r, opts()).empty());
 }
 
+TEST_CASE("pull-tight: a contact that is tangent to within rounding is kept (review)", "[smooth]") {
+    // The run's detour passes a same-net fixed track whose end is 1e-9 um from it: tangent, as
+    // far as arithmetic can say. Whether such a gap computes as 0 or as a rounding error depends
+    // on how a length is rounded (std::hypot and sqrt differ in the last bit), so the old run
+    // counts as touching it and the straightened one, 1 mm away, is refused.
+    const double end_y = 6000 + 125 + 125 + 1e-9;
+    // Pad D hangs on the far end of that track, so that losing the contact cuts D off the net.
+    BoardSpec bs = spec({"D-1"});
+    bs.comps.push_back({"TP1", "D", 6000, 8000});
+    Fixture f(bs);
+    f.b.fixed_wires.push_back({f.n, 0, 250, {{6000, end_y}, {6000, 8000}}});
+    f.r.nets[f.n].wires.push_back(wire({{2000, 5000}, {4000, 5000}, {5000, 6000}, {6000, 6000}, {7000, 5000}, {12000, 5000}}));
+    const Shape track = Shape::capsule({6000, end_y}, {6000, 8000}, 125);
+    const double gap_before = dist_shape_shape(Shape::capsule({5000, 6000}, {6000, 6000}, 125), track);
+    REQUIRE(gap_before > 0);  // not in contact outright
+    REQUIRE(gap_before < 1e-6);
+    REQUIRE(krtest::copper_connected(f.b, f.r, f.n, true));
+    detail::pull_tight(f.b, f.r, detail::with_margin(opts()));
+    CHECK(dist_to(f.r.nets[f.n].wires[0], {6000, end_y}) <= 250 + 1e-6);
+    CHECK(verify_routes(f.b, f.r, opts()).empty());
+    CHECK(krtest::copper_connected(f.b, f.r, f.n, true));  // D included, through the fixed track
+}
+
+TEST_CASE("pull-tight: a pad reached only through tangent fixed copper stays connected (review)", "[smooth]") {
+    // Pad D hangs on a same-net fixed track whose end touches the run's detour exactly: on an
+    // axis the gap is 0 in any arithmetic. Straightening the detour would cut D off, and only the
+    // connectivity check would see it: the verifier checks clearance alone.
+    BoardSpec s = spec({"D-1"});
+    s.comps.push_back({"TP1", "D", 6000, 8000});
+    Fixture f(s);
+    f.b.fixed_wires.push_back({f.n, 0, 250, {{6000, 6250}, {6000, 8000}}});
+    f.r.nets[f.n].wires.push_back(wire({{2000, 5000}, {4000, 5000}, {5000, 6000}, {6000, 6000}, {7000, 5000}, {12000, 5000}}));
+    REQUIRE(dist_shape_shape(Shape::capsule({5000, 6000}, {6000, 6000}, 125), Shape::capsule({6000, 6250}, {6000, 8000}, 125)) == 0.0);
+    REQUIRE(krtest::copper_connected(f.b, f.r, f.n, true));
+    detail::pull_tight(f.b, f.r, detail::with_margin(opts()));
+    CHECK(krtest::copper_connected(f.b, f.r, f.n, true));
+    CHECK(verify_routes(f.b, f.r, opts()).empty());
+}
+
+namespace {
+// No clearance and no margins at all: only touching is forbidden.
+RouterOptions bare() {
+    RouterOptions o = opts();
+    o.clearance_margin_um = 0;
+    o.routed_margin_um = 0;
+    return o;
+}
+// Net N's pads as in Fixture, and pad X of another net O out of the way.
+BoardSpec two_nets() {
+    BoardSpec s = spec();
+    s.clearance = 0;
+    s.comps.push_back({"TP1", "X", 16000, 8000});
+    s.nets.push_back({"O", {"X-1"}});
+    return s;
+}
+}  // namespace
+
+TEST_CASE("verify: copper of another net tangent to within rounding is touching (review)", "[smooth][verify]") {
+    // With no clearance required only touching is forbidden. O's track ends 1e-9 um from N's:
+    // tangent as far as arithmetic can say, and whether that computes as 0 depends on rounding.
+    for (double gap : {1e-9, 1.0}) {
+        CAPTURE(gap);
+        Fixture f(two_nets());
+        const int o = net_index(f.b, "O");
+        f.r.nets[f.n].wires.push_back(wire({{2000, 5000}, {12000, 5000}}));
+        f.r.nets[o].wires.push_back(wire({{16000, 8000}, {7000, 8000}, {7000, 5000 + 125 + 125 + gap}}));
+        const double d = dist_shape_shape(Shape::capsule({2000, 5000}, {12000, 5000}, 125),
+                                          Shape::capsule({7000, 8000}, {7000, 5000 + 125 + 125 + gap}, 125));
+        REQUIRE(d > 0);
+        const bool flagged = !verify_routes(f.b, f.r, bare()).empty();
+        CHECK(flagged == (gap < 1e-6));  // a micrometre apart is apart; 1e-9 is touching
+    }
+}
+
+TEST_CASE("pull-tight: will not straighten into copper of another net tangent to within rounding (review)", "[smooth]") {
+    // O's fixed track lies 1e-9 um from where N's run would be if its detour were pulled straight.
+    Fixture f(two_nets());
+    const int o = net_index(f.b, "O");
+    const double y = 5000 + 125 + 125 + 1e-9;
+    f.b.fixed_wires.push_back({o, 0, 250, {{5500, y}, {7000, y}}});
+    f.r.nets[f.n].wires.push_back(wire({{2000, 5000}, {4000, 5000}, {5000, 4000}, {7000, 4000}, {8000, 5000}, {12000, 5000}}));
+    const Shape other = Shape::capsule({5500, y}, {7000, y}, 125);
+    REQUIRE(dist_shape_shape(Shape::capsule({2000, 5000}, {12000, 5000}, 125), other) > 0);       // the straight run:
+    REQUIRE(dist_shape_shape(Shape::capsule({2000, 5000}, {12000, 5000}, 125), other) < 1e-6);    // tangent
+    detail::pull_tight(f.b, f.r, detail::with_margin(bare()));
+    const RoutedWire& w = f.r.nets[f.n].wires[0];
+    for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
+        CHECK(dist_shape_shape(Shape::capsule(w.pts[k], w.pts[k + 1], 125), other) > 1e-6);
+    CHECK(krtest::copper_connected(f.b, f.r, f.n));
+}
+
+TEST_CASE("pull-tight: a tangent pad's gap is within the contact tolerance however it rounds (review)", "[smooth]") {
+    // A reviewer's case: a 101.023 um track with a corner at the origin and a round pad of the
+    // same diameter at (9.785, 100.548). The centres are exactly two radii apart, and the gap
+    // computes as 0 with std::hypot on glibc and as 1.4e-14 with sqrt.
+    const double w = 101.023;
+    const Shape pad = Shape::circle({9.785, 100.548}, w / 2);
+    for (const Shape& seg : {Shape::capsule({-100, 0}, {0, 0}, w / 2), Shape::capsule({0, 0}, {0, -100}, w / 2)}) {
+        const double gap = dist_shape_shape(seg, pad);
+        CHECK(gap >= 0);
+        CHECK(gap <= 1e-6);
+    }
+    CHECK(dist_shape_shape(Shape::capsule({-100, 0}, {0, -100}, w / 2), pad) > 40);  // the shortcut loses it
+}
+
 TEST_CASE("pull-tight: keeps touching same-net fixed copper it passed over", "[smooth]") {
     // The run detours over a via, or a track, of its own net that isn't a pad (say a reserved
     // escape): a path may have reached its pad through it, so straightening must keep contact.
