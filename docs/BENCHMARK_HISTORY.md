@@ -25,6 +25,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | Plan item 8 (A* layout and open list) | 2026-11-19 | edb7fc9 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 886.6 |
 | pcb-routing added: all routers re-run | 2026-11-19 | cc3b951 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 991.2 |
 | plan item 23: fallbacks known to fail skipped; KRT re-run | 2026-11-20 | e4bbb45 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 913.0 |
+| norm() by sqrt, hypot only at the extremes | 2026-11-21 | 3e9e13d | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 882.2 |
 
 ### Router time per board (s)
 
@@ -44,6 +45,7 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | Plan item 8 (A* layout and open list) | 0.0 | 1.1 | 3.5 | 2.6 | 7.2 | 23.6 | 221.4 | 627.2 |
 | pcb-routing added: all routers re-run | 0.0 | 1.3 | 4.4 | 2.6 | 8.2 | 26.3 | 254.2 | 694.3 |
 | plan item 23: fallbacks known to fail skipped; KRT re-run | 0.1 | 1.2 | 4.2 | 2.6 | 7.7 | 25.7 | 240.2 | 631.2 |
+| norm() by sqrt, hypot only at the extremes | 0.1 | 1.5 | 4.7 | 2.8 | 7.7 | 27.3 | 241.2 | 596.9 |
 
 ## Latest comparison with other routers: plan item 23: fallbacks known to fail skipped; KRT re-run (2026-11-20)
 
@@ -62,6 +64,50 @@ Router time per board (s):
 | krt | 6.3 | 15.0 | 18.0 | 25.9 | 460.8 | 38.6 | 585.8 | 1043.3 |
 
 ## Results by version (newest first)
+
+### norm() by sqrt, hypot only at the extremes: 2026-11-21, `3e9e13d`
+
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: hyperroute with all threads and no time limit; 1200 s wall-clock cap; pours stripped. norm() takes sqrt of the sum of squares in place of std::hypot, falling back to hypot where the sum would overflow or vanish; pull_tight keeps a same-net contact within 1e-6 um. Every routed count, via count and expansion count equals record 0014 (main 593144f) on all 8 demos, with no new DRC violation, and the sessions of the seven boards compared directly (video was not) are byte-identical to main's routing the same DSNs. Router time 882 s for the 8 demos against 913 s in record 0014; not interleaved with main, and the demos spend little time in the exact checks, so read no speed-up into it: the change was made for boards with wide or high-clearance classes (StickHub-rules-sealed, synthetic: 1.34x, bench/profiles/2026-11-20_hypot-ab). Other routers: git ls-remote on 2026-11-21 found none moved since record 0014 (KiCad Routing Tools still at ac2d484a; Freerouting 2.5.0, fastroute 368a815, AutoRoute e4b3e4a, pcb-routing 21650e7 as in record 0013), so those comparisons stand and only hyperroute was run.
+
+**hyperroute** (change against plan item 23: fallbacks known to fail skipped; KRT re-run)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.1 | -0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 1.5 | +0.3 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 4.7 | +0.4 | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 | = | 2.8 | +0.2 | 37 | 1612.0 | 0 |
+| StickHub | 224/226 | 99.1 | = | 7.7 | -0.0 | 65 | 472.2 | 0 |
+| interf_u | 194/200 | 97.0 | = | 27.3 | +1.6 | 67 | 4399.2 | 0 |
+| coldfire | 516/534 | 96.6 | = | 241.2 | +1.0 | 276 | 6900.3 | 0 |
+| video | 1347/1458 | 92.4 | = | 596.9 | -34.3 | 711 | 26855.3 | 0 |
+| **total** | **2698/2875** | 93.8 | | 882.2 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 1.5 | 0.1 (0%) | 1.2 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (11%) | 0.0 (0%) | 12% |
+| pic_programmer | 4.7 | 0.2 (0%) | 4.3 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.2 (7%) | 0.0 (0%) | 2% |
+| multichannel | 2.8 | 0.3 (0%) | 1.8 (74%) | 0.0 (0%) | 0.4 (14%) | 0.0 (0%) | 0.3 (12%) | 0.0 (0%) | 13% |
+| StickHub | 7.6 | 0.1 (0%) | 6.7 (90%) | 0.0 (0%) | 0.0 (0%) | 0.4 (4%) | 0.4 (6%) | 0.0 (0%) | 4% |
+| interf_u | 27.3 | 0.1 (0%) | 9.6 (29%) | 1.8 (8%) | 7.1 (27%) | 7.0 (32%) | 1.7 (5%) | 0.0 (0%) | 17% |
+| coldfire | 241.2 | 0.9 (0%) | 119.3 (52%) | 9.0 (5%) | 74.5 (28%) | 9.4 (2%) | 28.0 (13%) | 0.0 (0%) | 5% |
+| video | 596.8 | 1.7 (0%) | 332.7 (56%) | 99.2 (19%) | 116.2 (16%) | 0.0 (0%) | 47.0 (9%) | 0.0 (0%) | 24% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.17 | 0.05 | 0.01 | 0.64 | 94% |
+| complex_hierarchy | 0.55 | 1.51 | 0.05 | 0.76 | 47% |
+| pic_programmer | 0.34 | 4.67 | 0.07 | 0.79 | 20% |
+| multichannel | 0.72 | 2.82 | 0.11 | 0.79 | 36% |
+| StickHub | 0.42 | 7.65 | 0.09 | 0.77 | 14% |
+| interf_u | 0.33 | 27.34 | 0.07 | 0.73 | 4% |
+| coldfire | 1.09 | 241.22 | 0.18 | 1.01 | 1% |
+| video | 2.15 | 596.90 | 0.37 | 1.18 | 1% |
 
 ### plan item 23: fallbacks known to fail skipped; KRT re-run: 2026-11-20, `e4bbb45`
 
