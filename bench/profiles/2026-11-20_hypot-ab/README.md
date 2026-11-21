@@ -45,7 +45,8 @@ round it to be tried. Base is `main` at `13a9977`.
   `std::sqrt(x*x + y*y)` prototype. It may differ from `hypot` in the last bit and overflow
   for coordinates beyond about 1e154 µm. The proposed `norm()` uses `sqrt` only for a sum of
   squares in [1e-280, 1e280], and `std::hypot` otherwise, including zero, infinities and NaN.
-  The recorded B timings do not measure that guarded implementation.
+  The B timings of this first trial do not measure that guarded implementation; the section
+  above does.
 - **A+B:** both.
 
 ## Result
