@@ -1,5 +1,11 @@
 # Where the time goes
 
+**Since 2026-11-21 speed is measured on Lee's PC, not on a cloud machine** (`AGENTS.md`, "Speed is
+measured on Lee's PC"; plan decision 24). The times on this page are from the 2-core VM, except in
+the section "On Lee's PC". The VM's times stay as the record of what was measured there; they
+are provisional as statements about speed until measured on the PC. Expansion counts are the
+same on every machine.
+
 The profile of the router, first measured for plan item 3 and measured again for plan item 22 so
 that the speed items after it have today's numbers to move. Measured 2026-11-19 at commit
 `f8c6c7b` (the two commits since, `d7fbd49` and `1be83dc`, changed no file under `src/` or
@@ -471,3 +477,47 @@ show. A first trial the evening before, of the bare `sqrt` and of an alternative
 squared lengths in the exact checks only (1.44x and 1.52x on the `main` of that day), is on the
 same page. **Nothing was measured on Lee's PC: by plan decision 24 these cloud times stand until
 the PC's are made, and do not stand in for them.**
+
+## Micro-optimisation A/B, 2026-11-20
+
+Six ways of running the same routing faster were compared with `main` (`13a9977`) on the 2-core
+VM, one thread, interleaved, on the DSN files of the PC's first sweep. Every variant gave the
+same expansions and the same session as `main` on every board. Every run, the harness and how
+far to trust each figure are in
+[bench/sweeps/2026-11-20_micro-ab](../bench/sweeps/2026-11-20_micro-ab/README.md). No router
+source changed, and KiCad was not run: the sessions were compared.
+
+| variant | interf_u | coldfire, 2 passes | video, a third of the nets |
+|---|---|---|---|
+| huge pages (`GLIBC_TUNABLES=glibc.malloc.hugetlb=1`, no code change) | 1.00x, 1.05x | 1.18x, 1.20x | 1.03x |
+| jemalloc in place of glibc's allocator | 0.98x | 0.99x | 0.94x |
+| Clang 18 in place of GCC 13 | 0.94x | 0.99x | 0.93x |
+| `-march=x86-64-v3` | 1.00x | 1.00x | 0.99x |
+| the A* loop's unchanging reads copied into locals | 1.03x | 1.00x | 0.98x |
+| huge pages + hoisting (second screen) | 1.09x | 1.19x | not measured |
+
+Three rounds each (two screens for huge pages); a figure within 5% of 1 is not resolved, because
+`main` alone ranged over 11 to 13% between rounds.
+
+**Huge pages are the one clear gain: 1.14x on the whole of coldfire** (258 s and 274 s without,
+231 s and 233 s with, interleaved) **and 1.14x on the whole of video** (685 s against 600 s, one
+run each, so an indication). On coldfire every phase gained: negotiation 1.06x, second chance
+1.15x, clean-up 1.19x, the endgame 1.26x, repair 1.32x. The process holds about 0.6 GB on
+coldfire and 1.3 GB on video; that the gain comes from fewer address-translation misses is an
+inference, since this VM has no counters to read.
+
+What follows from it, none of it built:
+
+- On Linux the gain is there today with the environment variable, for glibc 2.35 or later where
+  transparent huge pages are `madvise` or `always`. The router asking for huge pages itself, for
+  its grid arrays, would make it the default.
+- **It does not reach the PC as it stands.** Windows has no transparent huge pages; a program
+  must ask for large pages and the account needs the "Lock pages in memory" right. Whether the
+  9950X3D gains as the VM's Xeon does is not known: its caches and its address-translation
+  buffers are not the VM's.
+- If translation misses are the cost, one packed record per cell, in place of the separate
+  static, occupancy and history arrays the loop reads for each neighbour, should help on every
+  platform. That is a hypothesis for plan item 10, which reworks those arrays.
+- The allocator, the compiler and the instruction set are not where the time is. Item 8 had
+  already found the same of prefetch, link-time and profile-guided optimisation.
+

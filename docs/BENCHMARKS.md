@@ -11,7 +11,11 @@ version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OT
 
 ## Tracking progress
 
-Benchmark each version that changes routing (a PR, a release) and record it:
+Benchmark each version that changes routing (a PR, a release) and record it. **Since 2026-11-21
+the benchmark is run on Lee's PC, and until the pull request that files the first PC record
+lands, its results are not recorded with the last two commands below:** keep the run's JSON in a
+dated folder under `bench/sweeps/`. `AGENTS.md`, "Speed is measured on Lee's PC", has the rule
+and the reason. The commands as they stood for the cloud machines' records (0001 to 0014):
 
 ```bash
 python3 tools/other_routers.py update ~/routers           # the other routers, at their latest versions
