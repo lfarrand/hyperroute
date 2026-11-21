@@ -227,10 +227,11 @@ carry), Windows 11 Pro and KiCad 10.0.8.
   later timing and may change output, so a result names the versions it was made with. Build in
   a folder outside the clone. **The other routers are a case of their own, open for Lee to decide:** they are not
   pinned, so `tools/other_routers.py update` fetches each upstream's latest code (and one
-  downloaded JAR) and the benchmark builds and runs it, on the PC as his user on his main
-  machine. A folder outside the clone isolates nothing. Until he says how he wants that handled
-  (as it is, reviewed and pinned commits for PC runs, or a sandbox), ask him before the first
-  build or run of another router on the PC, and name the commit of each one run.
+  downloaded JAR) and builds the source routers, executing upstream build scripts on the PC
+  as his user; the benchmark then runs them. A folder outside the clone isolates nothing.
+  Until he says how he wants that handled (as it is, reviewed and pinned commits for PC runs,
+  or a sandbox), ask him before running `other_routers.py update` or otherwise building or
+  running another router on the PC, and name the commit of each one run.
 - **Results timed on a cloud machine before this rule are provisional** until measured on the
   PC. A page that quotes one says which machine it came from.
 
