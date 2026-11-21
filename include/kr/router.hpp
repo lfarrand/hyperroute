@@ -290,6 +290,13 @@ struct SelfCheck {
     long long failures() const { return conflict_counts + introduced + occupancy + site_maps + net_boxes; }
 };
 
+// Tests only. Sets `board` up as route_board does, routes nothing, and stamps one path twice on
+// the board's first routable net: once as the search gives a path (each step to a neighbour) and
+// once with its straight runs given by their ends only, which no path of the search has. Both
+// must leave the same occupancy maps, and the maps must be empty again once unstamped.
+// `runs` is 0 when the board has no routable net or its grid is under 24 cells a side.
+SelfCheck self_check_long_steps(const Board& board, const RouterOptions& opt);
+
 struct WorkProfile {
     long long stamps = 0;             // net stamp / unstamp operations on the shared maps
     double stamp_seconds = 0;

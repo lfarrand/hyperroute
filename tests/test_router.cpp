@@ -1997,3 +1997,35 @@ TEST_CASE("router: the self-check finds the kept conflict counts, via maps, boxe
     CHECK(repaired > 0);
     CHECK(settled > 0);
 }
+
+TEST_CASE("router: a path step longer than one cell is stamped as its unit steps are", "[router][selfcheck]") {
+    // The stamp tables hold the nine steps the search makes. A longer step falls back to the
+    // distance rule the tables are built from; no path of the search has one, so the library's
+    // probe stamps one by hand: runs of five, four and three cells along a row, a column and both
+    // diagonals, against the same path in unit steps. Default class, a wider class with a padded
+    // margin, one layer and two.
+    for (int variant = 0; variant < 4; ++variant) {
+        BoardSpec s;
+        s.w = 16000;
+        s.h = 12000;
+        s.layers = 1 + variant % 2;
+        s.comps.push_back({"SMD1", "A", 2000.0, 2000.0});
+        s.comps.push_back({"SMD1", "B", 14000.0, 10000.0});
+        s.nets.push_back({"N0", {"A-1", "B-1"}});
+        if (variant >= 2) s.classes = "    (class wide N0 (rule (width 400) (clearance 300)))\n";
+        const Board b = read_dsn(make_dsn(s));
+        INFO("variant " << variant);
+        const SelfCheck c = self_check_long_steps(b, opts());
+        CHECK(c.runs == 3);  // the maps with each form stamped, and the comparison of the two
+        CHECK(c.occupancy == 0);
+        CHECK(c.site_maps == 0);
+        CHECK(c.net_boxes == 0);
+        CHECK(c.failures() == 0);
+    }
+    // A board with nothing to route gives no grid and so no probe.
+    BoardSpec none;
+    none.w = 16000;
+    none.h = 12000;
+    none.comps.push_back({"SMD1", "A", 2000.0, 2000.0});
+    CHECK(self_check_long_steps(read_dsn(make_dsn(none)), opts()).runs == 0);
+}

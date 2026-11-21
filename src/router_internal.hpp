@@ -1027,6 +1027,13 @@ private:
     // Are the 2D via maps, their block counts, every net's box and the occupancy maps what a
     // from-scratch pass over the routed nets gives? Call with every routed net stamped.
     void check_maps() const;
+public:
+    // Tests only (kr::self_check_long_steps): set the board up as run() does, then stamp one
+    // path as unit steps and as runs given by their ends, and compare the occupancy maps.
+    SelfCheck probe_long_steps();
+private:
+    // run()'s setup, up to the point where routing starts. False when there is no grid.
+    bool prepare(RouteResult& res);
     // The cell box of a net's nodes ({nx_, ny_, -1, -1} when it has none).
     std::array<int, 4> box_of(int net) const;
     // Stamp one track segment of any length by distance (the general rule the stamp tables are
