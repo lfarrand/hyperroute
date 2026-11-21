@@ -1,6 +1,7 @@
 # HyperRoute: status
 
-**Describes `main` at `c3f0c0a`, read on 2026-11-21 at 20:45 UTC.** Everything on this page is
+**Describes `main` at `c3f0c0a` with pull request #58 on top of it (the pull request this page
+came in with), read on 2026-11-21 at 22:00 UTC.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -13,13 +14,14 @@ are not done.
 
 ## What is merged
 
-- Pull requests #1 to #57 are merged, except #41, which was closed. Since this page was first
+- Pull requests #1 to #58 are merged, except #41, which was closed. Since this page was first
   written: #54 (this page and its test), #55 (the plan revision: speed on the PC, item 35), #56
-  (the A* hot path, below) and #57 (a flaky test on macOS).
-- **Open: #58** (branch `perf-grid-via-stamp-conflicts`, head `9290c53`): the static maps packed
-  into one word per cell, a 2D occupancy map for the via check, stamp tables, conflict counts
-  kept per net, and a loop of its own for default-class nets. It claims no plan item and touches
-  the files of four lanes. Its eight checks were green on that head; it is behind `main`.
+  (the A* hot path), #57 (a flaky test on macOS) and #58 (the grid and serial hot path).
+- **#59's content came in with #58** (the `segments_intersect` tests and this page's refresh):
+  its branch was merged into #58's so that one merge lands both. #59 itself is to be closed.
+- **#56 and #58 are speed-ups from another agent, outside the plan's items.** The plan's section
+  1, "2026-11-21, night", says what each changed and in whose files, and items 9, 10, 13, 14, 27
+  and 34 open with a note on what changed under them.
 - `main`'s own CI on `c3f0c0a`: all eight required checks green (read from the API, 2026-11-21).
 - **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
@@ -172,6 +174,14 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 - **#56 checked again on a cloud machine** (2026-11-21, GCC, `97149ec` against `f50f141`, one run
   each): the sessions and the expansion counts are the same on all 8 demos and on the synthetic
   interf_u-rules and StickHub-rules. Its seconds there are a screen and are not quoted.
-- **Tests on `main` at `c3f0c0a`** (cloud machine with KiCad 10.0.8, 2026-11-21): the Python
-  tests, 335 passed and 20 skipped. The C++ build and `ctest` were not run on it by the session
-  that wrote this; CI ran them on three platforms.
+- **#58 on Lee's PC** (2026-11-21, measured by the agent that wrote it: three interleaved
+  rounds, all 8 demos, the PC in use, Clang 23.1.6, `4710c3d` against `9290c53`): 1.16x on video
+  to 1.41x on ecc83-pp, 1.18x on the sum of the medians, every session identical.
+  `bench/sweeps/2026-11-21_grid-via-stamp-ab/`. That is of the pull request before its review
+  fixes; the same folder says what was measured after them.
+- **#58 checked on a cloud machine** (2026-11-21, GCC, against `4710c3d`): the sessions and the
+  expansion counts are the same on all 8 demos and the two synthetic rule boards, with
+  `--escape-planner` on coldfire and at one thread; and `RouterOptions::self_check` finds no
+  difference on any of them (917 comparisons on video).
+- **Tests with #58** (cloud machine with KiCad 10.0.8, 2026-11-21, GCC, warnings as errors):
+  `ctest` 198 of 198; the Python tests, 335 passed and 20 skipped.
