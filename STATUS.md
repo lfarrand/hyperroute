@@ -24,14 +24,17 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 has the list with its reasons, the dependency graph and the lanes. In short,
-as on `main` at `170c3ee`:
+The plan's section 4 has the list with its reasons, the dependency graph and the lanes. Since
+the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
+In short:
 
-1. Wave 1, start at once: **27**, **24**, **29**, **32**, **33**.
-2. Wave 2: **12** and **13** first, then **9**, **14**, **10**.
-3. Wave 3: **11**, **28**, **16**, **34**.
+1. Wave 1, start at once: **35** first (the first benchmark record on the PC and the tools to
+   measure there; the others of this wave can be built beside it and cannot be finished before
+   it), then **33**, **27**, **32**, **34**, **9**; after them **24** and **29**.
+2. Wave 2: **12** and **13**, then **10** and **14**.
+3. Wave 3: **11**, **28**, **16**, **30**.
 4. Wave 4: **15**.
-5. After the gap is closed: **17**, **30**, **31**, and **5** when Lee's boards arrive.
+5. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
 6. Last: **18**, **19**, **20**.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
@@ -52,15 +55,15 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 - **Item 17**: not taken. Lee's requirement of 2026-11-21 (the current each connection needs
   decides width or pour before routing) is in its section (#49).
 - **Item 5**: blocked on Lee's boards. The tooling is ready (item 25).
-- **Waiting to be measured on Lee's PC, each on all 8 demos, and in no plan item on `main` at
-  `170c3ee`** (found by the handover of 2026-11-21; the plan revision that follows this page
-  gives each a home): the first benchmark record of the PC series, and how
-  `tools/bench_history.py` files it; an interleaved A/B harness that runs on Windows
-  (`bench/sweeps/2026-11-20_micro-ab/ab.py` reads `/proc` and uses `resource`, so it is
-  Linux-only); the instruction-set test (`/arch:AVX2`, `/arch:AVX512`); clang-cl against MSVC;
-  the hoisting patch of #44; the gain of #42's `norm()` change; video's determinism check
-  (1 thread against all cores), which the first sweep did not run.
-- **Blocked until the first PC record is filed:** every pull request that moves the gate's
+- **Item 35** (new on 2026-11-21, evening; not taken): the first benchmark record of the PC
+  series and how `tools/bench_history.py` files it; an interleaved A/B harness that runs on
+  Windows (`bench/sweeps/2026-11-20_micro-ab/ab.py` reads `/proc` and uses `resource`, so it is
+  Linux-only); video's determinism check (1 thread against all cores), which the first sweep
+  did not run; and a proposal to Lee for the bars on the PC.
+- **Item 32** now also holds four re-measurements on the PC, each on all 8 demos: the
+  instruction-set test (`/arch:AVX2`, `/arch:AVX512`), clang-cl against MSVC, the hoisting patch
+  of #44, and the gain of #42's `norm()` change.
+- **Blocked until item 35's first PC record is filed:** every pull request that moves the gate's
   baselines (AGENTS.md, "How Lee wants work done").
 
 ## Still needs Lee
@@ -70,7 +73,13 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
 - Access to the PC from the implementing session, and for item 34 the "Lock pages in memory"
   right on his account.
 - How the other routers are run on the PC: as they are, as reviewed and pinned commits, or in a
-  sandbox. `AGENTS.md` says to ask him before the first build or run of one there.
+  sandbox (plan decision 28). `AGENTS.md` says to ask him before the first build or run of one
+  there. Until he answers, the first PC record holds HyperRoute's rows only.
+- Whether the order of work should lean towards speed as the revision of 2026-11-21, evening,
+  has it (decision 27): it moves the completion items (24, 29, 14, 15, 16) behind the speed
+  items, where he had asked for speed and completeness together. His to confirm by merging.
+- How a PC benchmark record is filed (decision 29: a series of its own; the gate's baselines
+  follow it).
 - The plan's bars on the PC: decisions 3 and 18 and the phase C targets are stated for the
   2-core cloud machine, where speed is no longer measured. They need the first PC record, then
   his figures.
@@ -119,7 +128,7 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 - The report is one struct, one JSON writer and one reader; every item that adds a counter
   touches all three (plan section 4, under the lane table).
 - A far-off track is no longer fatal but is still slow: the tables it reaches are bounded at
-  96 MB each. Sizing them by item count is in no plan item on `main` at `170c3ee`.
+  96 MB each. Sizing them by item count is kept for later in the plan's section 5, not an item.
 - `tests/python/test_briefs.py` allows a dependency inside one step of the order of work, and
   does not check the order inside a lane (left as it is by #38).
 - The DSN export runs in the IPC plugin's one thread (recorded as known in #34).
