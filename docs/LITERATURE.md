@@ -848,7 +848,7 @@ None has a figure for this router or this processor. Each keeps the output byte-
 the session's hash is the first check.
 
 1. **mimalloc in place of the MSVC allocator.** fastroute reports bm05 15.22 s to 13.78 s and
-   interf_u 17.15 s to 15.91 s from restoring mimalloc, about 8 to 10% [excerpt]. Against it:
+   interf_u 17.15 s to 15.91 s from restoring mimalloc, 7 to 9% [excerpt]. Against it:
    jemalloc on the Linux VM showed nothing for us (#44), and our A* loop does not allocate.
 2. **Profile-guided optimisation with link-time code generation** (MSVC `/GL`, `/LTCG`,
    `/GENPROFILE` then `/USEPROFILE`). fastroute has a PGO build script trained on several
@@ -870,9 +870,10 @@ the session's hash is the first check.
   time each. Two things in it bear on us. **The order in which a net's pins are chained
   changed one board's run time 25 times** (2 minutes against 50, same board, both completed).
   We order by Prim; whether another deterministic order changes expansions is cheap to count.
-  And it rejects a bitmap for the grid because of poor locality, in favour of per-channel
-  lists; the generated report says a later change of that structure "halved the running time
-  on most problems", which the passages we read did not contain [report].
+  And it rejects a bitmap for the grid because of poor locality. The generated report says its
+  structure is a list per channel, and that changing it from a binary tree to a linked list
+  with a moving cursor "halved the running time on most problems"; the passages we read did
+  not contain either statement [report].
 - **Finch et al., *A Method for Gridless Routing of Printed Circuit Boards*, DAC 1985**
   [report]: a cost-driven, multi-pass, multilayer gridless router whose storage grows with
   obstacles, not with resolution; 285 connections on two layers, 100% after two passes, 13 to
