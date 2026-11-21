@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `170c3ee`, read on 2026-11-21 at 17:00 UTC.** Everything on this page is
+**Describes `main` at `c3f0c0a`, read on 2026-11-21 at 20:45 UTC.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -13,11 +13,17 @@ are not done.
 
 ## What is merged
 
-- Pull requests #1 to #53 are merged, except #41, which was closed. No pull request is open.
-- `main`'s own CI on `170c3ee`: all eight required checks green (read from the API, 2026-11-21).
-- The three weekly gates (planner, incremental, full) were run by hand on `main` at `ad5cfd7` on
-  2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882). `170c3ee` differs from
-  `ad5cfd7` only in `docs/PLAN.md`.
+- Pull requests #1 to #57 are merged, except #41, which was closed. Since this page was first
+  written: #54 (this page and its test), #55 (the plan revision: speed on the PC, item 35), #56
+  (the A* hot path, below) and #57 (a flaky test on macOS).
+- **Open: #58** (branch `perf-grid-via-stamp-conflicts`, head `9290c53`): the static maps packed
+  into one word per cell, a 2D occupancy map for the via check, stamp tables, conflict counts
+  kept per net, and a loop of its own for default-class nets. It claims no plan item and touches
+  the files of four lanes. Its eight checks were green on that head; it is behind `main`.
+- `main`'s own CI on `c3f0c0a`: all eight required checks green (read from the API, 2026-11-21).
+- **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
+  by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
+  #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
 - Done plan items: 1, 2, 3, 4, 6, 8, 21, 22, 23, 25, 26. Item 7 is `in progress` (below).
 - The newest benchmark record is 0015, the last made on a cloud machine. No record has been
   made on Lee's PC yet, and none is to be made in the cloud (plan decision 24).
@@ -127,6 +133,19 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   can show (H8, H9; `bench/sweeps/2026-11-20_pc-first-sweep/`).
 - The report is one struct, one JSON writer and one reader; every item that adds a counter
   touches all three (plan section 4, under the lane table).
+- `segments_intersect` changed with #56: it rejects two segments whose bounding boxes are more
+  than 1e-9 apart before it looks at orientations. Before that, two segments on one line could be
+  reported as intersecting while far apart (a pair 38 mm apart is in `tests/test_geometry.cpp`).
+  The new answer is the right one; no demo's session moved.
+- `segments_intersect` can give a different answer when the ends of a segment are named in the
+  other order, at the edge of `orient`'s tolerance (the tolerance is scaled from the first
+  point). Found on 2026-11-21 by a test's walk: 1 pair in 200,000. Not fixed, and older than #56.
+- Lee's PC reports its processor as "AMD Ryzen 9 9950X3D2 16-Core Processor" (read from the
+  machine on 2026-11-21). Pages written before then call it a 9950X3D, among them
+  `bench/sweeps/2026-11-20_pc-first-sweep/` and [docs/PERFORMANCE.md](docs/PERFORMANCE.md), "On Lee's PC"; those
+  dated records are left as they were written.
+- On macOS `os.killpg` raises `PermissionError` for a process group that is dead and not yet
+  reaped; that failed a test twice on 2026-11-21 and is fixed (#57; AGENTS.md, "Traps").
 - A far-off track is no longer fatal but is still slow: the tables it reaches are bounded at
   96 MB each. Sizing them by item count is kept for later in the plan's section 5, not an item.
 - `tests/python/test_briefs.py` allows a dependency inside one step of the order of work, and
@@ -146,6 +165,13 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 - **The first sweep on Lee's PC** (2026-11-20, one run per thread count, the PC in use):
   interf_u 14.2 s to 19.5 s, coldfire 126.7 s to 156.1 s, video 420.2 s at 1 thread and 338.1 s
   at 8. One run per count resolves nothing under about 20%. [docs/PERFORMANCE.md](docs/PERFORMANCE.md), "On Lee's PC".
-- **Tests on `main` at `170c3ee`** (cloud machine, 2026-11-21, no KiCad): the Python tests, 328
-  passed and 21 skipped. The C++ build and `ctest` were last run on #50's branch the same day:
-  191 of 191.
+- **#56 on Lee's PC** (2026-11-21, measured by the session that wrote it: three interleaved
+  rounds, all 8 demos, the PC in use, Clang 23.1.6 and not MSVC, `170c3ee` against `889d84c`):
+  1.26x on video to 3.34x on StickHub, 1.41x on the sum of the medians, every session identical.
+  `bench/sweeps/2026-11-21_astar-hot-path-ab/`. Not a benchmark record: item 35 is still to do.
+- **#56 checked again on a cloud machine** (2026-11-21, GCC, `97149ec` against `f50f141`, one run
+  each): the sessions and the expansion counts are the same on all 8 demos and on the synthetic
+  interf_u-rules and StickHub-rules. Its seconds there are a screen and are not quoted.
+- **Tests on `main` at `c3f0c0a`** (cloud machine with KiCad 10.0.8, 2026-11-21): the Python
+  tests, 335 passed and 20 skipped. The C++ build and `ctest` were not run on it by the session
+  that wrote this; CI ran them on three platforms.
