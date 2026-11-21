@@ -2857,7 +2857,8 @@ the PC (decision 27): this is its baseline and its ruler.
 - **Reach the PC first.** The work needs a session linked to it with the command tool that runs
   on Windows. If it cannot be reached, tell Lee at that moment (`AGENTS.md`) and meanwhile build
   the two tools below on a cloud machine, where their tests run. Look at the clone at
-  `D:\github\hyperroute` before using it: it was last seen at `ca58967`. Build outside the clone.
+  `D:\github\hyperroute` before using it: on 2026-11-21 at 17:45 UTC it was on `main` at
+  `170c3ee`, clean and level with the remote. Build outside the clone.
 - **A harness that runs on Windows and Linux,** as a tool under `tools/` with tests. Given two
   or more builds (or one build with different options or thread counts) and a set of boards: it
   runs one process at a time, at least three rounds, the order of the variants rotated each
@@ -2981,7 +2982,7 @@ built, routed or timed, and nothing was run on the PC: no session was linked to 
   installed there; whether `/arch:AVX512` builds with the installed MSVC; what
   `tools/bench_history.py` needs changed for a PC series (the item says what it must do, not
   how); the fourth archive page of the status notes (three sections on #47 to #51, read in the
-  repository instead); Lee's local clone; the stray branches.
+  repository instead); the stray branches. (Lee's local clone was looked at once he connected its folder, at 17:45 UTC: `main` at `170c3ee`, clean, no untracked or ignored Markdown file.)
 
 **Read on 2026-11-21, about 17:00 UTC, for the refresh of the briefs (cloud workspace, no
 KiCad; `main` = `170c3ee`):** every Markdown file of the repository was listed (66) and the 19
