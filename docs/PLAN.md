@@ -510,7 +510,7 @@ item's work can be done on a cloud machine.
 | 6 | Incremental routing in the engine | VM | router, reader, writer, CLI | 4 | done 2026-11-19 |
 | 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | in progress |
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
-| 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | open |
+| 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | in progress |
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | open |
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | open |
@@ -1248,7 +1248,7 @@ item 23).
 
 ### 9. Obstacle-aware heuristic
 
-**Status:** open
+**Status:** in progress
 
 **Read first (2026-11-21, pull requests #56 and #58).** The A* loop in `src/router_search.cpp` now has two copies of its track step: the general one, and one for default-class nets (`single && !p.has_neck && !count_dom`). A change to the step, the cost or the heuristic is made in both, and the golden hashes and `--count-cost-first` (which takes the general one) are what show a slip. The heuristic is computed in whole cells since #56.
 
