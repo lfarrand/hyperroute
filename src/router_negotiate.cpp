@@ -10,6 +10,7 @@ void GridRouter::stamp_net(int net, int delta) {
     const NetPlan& p = plans_[net];
     const NetState& st = states_[net];
     if (st.conns.empty()) return;
+    ++map_epoch_;
     Timed timed(stamps_, stamp_seconds_, stamp_depth_);
     auto stamp_exact = [&](std::size_t i, std::size_t c, int x, int y) {
         uint8_t& mk = stamp_mark_[i];

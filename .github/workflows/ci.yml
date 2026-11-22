@@ -133,7 +133,7 @@ jobs:
         run: |
           D=/usr/share/kicad/demos
           python3 tools/rule_corpus.py rules $D/pic_programmer/pic_programmer.kicad_pcb \
-            $D/complex_hierarchy/complex_hierarchy.kicad_pcb > rules.txt
+            $D/complex_hierarchy/complex_hierarchy.kicad_pcb $D/stickhub/StickHub.kicad_pcb > rules.txt
           python3 tools/bench.py --router build/hyperroute --out bench-out --json bench.json \
             --route-timeout 600 --timeout 1200 \
             $D/ecc83/ecc83-pp.kicad_pcb $D/complex_hierarchy/complex_hierarchy.kicad_pcb \

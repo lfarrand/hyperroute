@@ -795,3 +795,64 @@ details in the sweep README and [PLAN.md](PLAN.md) item 9):
   context for plan item 11).
 
 
+## Item 10: the class nets' static tests, remembered (2026-11-22)
+
+**Where it stands on the merged router** (item 9 merged while this was in review; PC, `main`
+`354b529` against the branch, five interleaved rounds, 32 threads, a busy PC, sessions and
+expansions identical): StickHub-rules-sealed 9.54 s to 5.41 s (1.76x), StickHub-rules 6.99 s to
+4.02 s (1.74x), interf_u-rules 12.24 s to 9.38 s (1.27x to 1.33x round by round). interf_u-rules
+is 0.86x interf_u, against the item's bar of 1.25x; it was already 1.07x on that `main`, because
+item 9 made interf_u slower and the rule board's search shorter. On the 8 demos against that
+`main` (three rounds, a busy PC) every session is identical and no board is resolved either
+way: the medians of coldfire and video point opposite ways (1.11x and 0.91x) inside ranges 10 to
+30 s wide, and neither board has a class net. The rest of this section was
+measured against `main` before item 9 and is the record of how the item got there.
+
+From pull request #66. The tables are in
+[bench/sweeps/2026-11-22_item10-class-tests](../bench/sweeps/2026-11-22_item10-class-tests/README.md)
+and the profile that chose what to build in
+[bench/profiles/2026-11-22_interf_u-rules](../bench/profiles/2026-11-22_interf_u-rules/README.md).
+**The rule boards are synthetic.**
+
+A net outside the default class asked three things afresh at every move: the exact check of
+the grid edge against the obstacles, the static test of a disk of cells, and the largest
+occupancy under that disk. A sampled profile of interf_u-rules on today's router had them at
+11%, 10% and 6% of the run (28% together, against 2% on interf_u). All three are now remembered
+([ARCHITECTURE.md](ARCHITECTURE.md), "Nets in wider or higher-clearance classes"); the routes
+do not change.
+
+**On Lee's PC** (32 threads, five interleaved rounds against a build of `main` `fb846e3`, the
+PC in use, every session and expansion count identical; the quietest of the runs, with the
+answers read in the search's loop, which is the second of three steps):
+
+| board | `main` (s) | with it (s) | |
+|---|---|---|---|
+| `StickHub-rules-sealed` | 8.60 [8.51..8.73] | 4.04 [3.87..4.09] | 2.13x |
+| `StickHub-rules` | 6.81 [6.77..6.97] | 3.45 [3.38..3.49] | 1.97x |
+| `interf_u-rules` | 13.72 [13.61..13.94] | 10.40 [10.35..10.48] | 1.32x |
+| `StickHub`, `interf_u` | | | not resolved |
+
+On the 8 demos (the first step against `main`, three rounds, a busy PC) no board is slower by
+the tool's rule and every session is identical.
+
+**Against the item's bars.** StickHub-rules under 30 s: met before this change (8.5 s on the PC
+after #42, #56 and #58; the bar was set at 248 s on the 2-core machine) and 4.0 s with it.
+interf_u-rules no more than 25% slower than interf_u: **on the line, not met.** Three runs of
+five rounds give 1.24x, 1.26x and 1.31x by the median of the rounds' ratios (the last on a
+busy PC), from 1.71x on `main`; the rule board also expands 1.11x the nodes, which this item
+does not touch. KiCad's DRC on the rule corpus, the sealed layout and item 25's 19 stand-in
+boards: the same routed counts, vias and track length as `main`, 0 new violations (the cloud
+machine).
+
+**A third step, at Lee's request: a near-obstacle zone per class, and no exact check where a
+net's padded disks are free at both ends.** The exact checks asked fall about 3x (interf_u-rules
+21.9M to 7.3M) and the routes do not change, **but no time is gained that the PC can show**
+(five rounds, the second step against the third: not resolved on any board). An exact check
+already remembered costs two loads from a table, and what replaces it costs one or two. The
+zone is sound by the argument the board-wide zone rests on. The free-disk skip rests on a
+geometric claim that is searched and tested, not proved
+([ARCHITECTURE.md](ARCHITECTURE.md); the bench page's section 1d).
+
+**What is left of the three tests** is about 16% of interf_u-rules by the cloud profile, most
+of it the loads from the tables themselves.
+

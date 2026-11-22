@@ -51,6 +51,9 @@ BASELINES = {
     # The rule-fidelity corpus (tools/rule_corpus.py): POWER width and HV clearance custom rules.
     "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5057603, "seconds": 5.2},   # (125)
     "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1443483, "seconds": 4.8}, # (112)
+    # Joined at plan item 10 (2026-11-22), once its high-clearance class no longer cost minutes:
+    # the 2-core VM, KiCad 10.0.8, the router of that item on top of item 9's heuristic.
+    "StickHub-rules": {"routed": 204, "kicad": 197, "expansions": 10401143, "seconds": 3.6},          # (233; KiCad 226)
 }
 # The boards gated with --escape-planner, weekly, by .github/workflows/planner-gate.yml (docs/PLAN.md
 # decision 7): coldfire, the dense 4-layer QFP board the planner was built for. Updated at plan
@@ -179,12 +182,22 @@ def record_problems(record, baselines, column="hyperroute"):
     return problems
 
 
+# Options a record's settings line may name and still be the router's default routing: they
+# change no route and no count of work. The PC's records are taken with --large-pages since
+# 2026-11-22 (docs/BENCHMARKS.md, "Tracking progress").
+SAME_ROUTES_OPTIONS = ("--large-pages",)
+
+
 def default_settings(record, column="hyperroute"):
-    """Whether a benchmark record measured the router at default settings: it has per-board
-    expansions for the column, and its settings line names no option (as "--escape-planner"
-    or "--time-limit-s" would)."""
+    """Whether a benchmark record measured the router's default routing: it has per-board
+    expansions for the column, and its settings line names no option that changes the routes
+    or the work (as "--escape-planner" or "--time-limit-s" would). Options in
+    SAME_ROUTES_OPTIONS do not count."""
     rows = record.get("routers", {}).get(column, [])
-    return bool(rows) and all("expansions" in r for r in rows) and "--" not in record.get("settings", "")
+    settings = record.get("settings", "")
+    for option in SAME_ROUTES_OPTIONS:
+        settings = settings.replace(option, "")
+    return bool(rows) and all("expansions" in r for r in rows) and "--" not in settings
 
 
 def baseline_record(history, baselines=None, pc_series="pc", column="hyperroute"):

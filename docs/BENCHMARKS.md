@@ -16,12 +16,18 @@ the benchmark is run on Lee's PC** (`AGENTS.md`, "Speed is measured on Lee's PC"
 `pc` series (`bench/history/pc/`; cloud VM records stop at 0015):
 
 ```bash
-python3 tools/bench.py --demos --route-timeout 1200 --json run.json --router build/hyperroute
+python3 tools/bench.py --demos --route-timeout 1200 --json run.json --router build/hyperroute -- --large-pages
 python3 tools/bench_history.py record run.json --series pc --label "PR #N" \
   --commit $(git rev-parse --short HEAD) --compiler "Clang 23.1.6 (-O3 -ffp-contract=off)" \
-  --settings "all threads, 1200 s cap, pours stripped"
+  --settings "all threads, 1200 s cap, pours stripped, --large-pages"
 git add bench/history/pc docs/BENCHMARK_HISTORY.md
 ```
+
+**The PC's records are taken with `--large-pages` since 2026-11-22** (Lee; plan item 34). The
+option changes no route, so counts, expansions and DRC compare with every earlier record; the
+seconds of `pc/0001`, taken without it, are about 6% higher on the sum for that reason alone
+(item 34's A/B). A record says in its settings which way it was taken, and its notes say
+whether the pages were obtained.
 
 For interleaved A/B speed comparisons on Windows or Linux, use `tools/ab_bench.py`: it calls a
 difference faster or slower only from three or more good runs of each variant whose ranges do not

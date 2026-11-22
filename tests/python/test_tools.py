@@ -1926,6 +1926,15 @@ class Regression(unittest.TestCase):
         self.assertTrue(ci_regression.default_settings(self.RECORD))
         self.assertFalse(ci_regression.default_settings(self.RECORD, column="other"))  # no expansions
         self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="hyperroute --escape-planner")))
+        # --large-pages changes no route and is how the PC's records are taken: such a record
+        # is still the default routing, alone or beside the words a record usually carries; any
+        # other option beside it still disqualifies the record.
+        self.assertTrue(ci_regression.default_settings(dict(self.RECORD, settings="--large-pages")))
+        self.assertTrue(ci_regression.default_settings(
+            dict(self.RECORD, settings="all threads (32), 1200 s cap, pours stripped, --large-pages")))
+        self.assertFalse(ci_regression.default_settings(
+            dict(self.RECORD, settings="pours stripped, --large-pages, --escape-planner")))
+        self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="--large-pages --time-limit-s 60")))
         self.assertFalse(ci_regression.default_settings({"settings": "", "routers": {}}))
         self.assertFalse(ci_regression.default_settings({}))
 

@@ -241,6 +241,7 @@ void GridRouter::mark(std::size_t i, int net) {
 }
 
 void GridRouter::stamp_static_shape(const Shape& s, int layer, double r, int net) {
+    min_static_r_ = std::min(min_static_r_, r);
     const double band = wide_band(r);
     Box bb = s.bbox().inflated(band);
     int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
@@ -252,6 +253,7 @@ void GridRouter::stamp_static_shape(const Shape& s, int layer, double r, int net
             for (int l = (layer < 0 ? 0 : layer); l < (layer < 0 ? nl_ : layer + 1); ++l) {
                 std::size_t i = idx(l, x, y);
                 if (has_wide_) static_cell_[i] |= kStaticNearWide;
+                if (!near_gap_.empty()) note_gap(i, d - r);
                 if (d >= r + m_) continue;
                 static_cell_[i] |= kStaticNear;
                 if (d < r) mark(i, net);
@@ -260,6 +262,7 @@ void GridRouter::stamp_static_shape(const Shape& s, int layer, double r, int net
 }
 
 void GridRouter::stamp_wire_block(const Shape& s, int layer, double r) {
+    min_static_r_ = std::min(min_static_r_, r);
     const double band = wide_band(r);
     Box bb = s.bbox().inflated(band);
     int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
@@ -271,6 +274,7 @@ void GridRouter::stamp_wire_block(const Shape& s, int layer, double r) {
             for (int l = (layer < 0 ? 0 : layer); l < (layer < 0 ? nl_ : layer + 1); ++l) {
                 std::size_t i = idx(l, x, y);
                 if (has_wide_) static_cell_[i] |= kStaticNearWide;
+                if (!near_gap_.empty()) note_gap(i, d - r);
                 if (d >= r + m_) continue;
                 static_cell_[i] |= kStaticNear;
                 if (d < r) static_cell_[i] |= kStaticWireBlock;
@@ -289,6 +293,31 @@ void GridRouter::build_static() {
             if (p.has_neck) e_max_ = std::max(e_max_, p.c - c_def_);
         }
     has_wide_ = e_max_ > 1e-9;
+    // A zone per class is worth its table only when some net's excess is under the largest.
+    // Which nets neck down is not known yet (build_terminals), so a neck excess that could be
+    // asked for counts.
+    min_static_r_ = std::numeric_limits<double>::infinity();
+    near_gap_ = detail::PageVec<float>(paged<float>("near_gap"));
+    if (has_wide_) {
+        bool narrower = false;
+        int reach = 0;
+        for (const auto& p : plans_) {
+            if (!p.routable) continue;
+            const double e = (p.w - w_def_) / 2 + (p.c - c_def_), e_neck = p.c - c_def_;
+            for (double x : {e, e_neck})
+                if (x > 1e-9 && x < e_max_ - 1e-9) narrower = true;
+            reach = std::max({reach, disk_reach(p.track_disk), disk_reach(p.neck_disk)});
+        }
+        if (narrower) {
+            near_gap_.assign(layer_cells * nl_, std::numeric_limits<float>::infinity());
+            // A disk that reaches past the grid fails its test whatever the obstacles: those
+            // cells stay with the board-wide zone.
+            for (int l = 0; l < nl_; ++l)
+                for (int y = 0; y < ny_; ++y)
+                    for (int x = 0; x < nx_; ++x)
+                        if (x < reach || y < reach || x >= nx_ - reach || y >= ny_ - reach) near_gap_[idx(l, x, y)] = 0.0f;
+        }
+    }
     edge_slot_.assign(layer_cells * nl_, -1);
     edge_val_ = detail::PageVec<std::atomic<int32_t>>(paged<std::atomic<int32_t>>("edge_val"));
     no_via_.assign(layer_cells, 0);
@@ -375,6 +404,68 @@ void GridRouter::allocate_edge_cache() {
         if (static_cell_[i] & kStaticNear) edge_slot_[i] = slots++;
     edge_val_ = detail::PageVec<std::atomic<int32_t>>(static_cast<std::size_t>(slots) * 8, paged<std::atomic<int32_t>>("edge_val"));
     for (std::size_t k = 0; k < static_cast<std::size_t>(slots) * 8; ++k) edge_val_[k].store(kUnknown, std::memory_order_relaxed);
+}
+
+void GridRouter::build_class_tests() {
+    // Plan item 10: the classes whose static tests are remembered. A net is in one when the
+    // search takes it through the general loop: a padded disk, or a neck-down zone. Called
+    // after build_terminals, which is what finds the nets that neck down.
+    exact_classes_.clear();
+    disk_classes_.clear();
+    class_slot_ = detail::PageVec<int32_t>(paged<int32_t>("class_slot"));
+    auto exact_class = [&](double w, double c) {
+        for (std::size_t k = 0; k < exact_classes_.size(); ++k)
+            if (exact_classes_[k].w == w && exact_classes_[k].c == c) return static_cast<int>(k);
+        exact_classes_.emplace_back();
+        exact_classes_.back().w = w;
+        exact_classes_.back().c = c;
+        return static_cast<int>(exact_classes_.size() - 1);
+    };
+    auto disk_class = [&](const std::vector<Offset>& disk) {
+        const auto same = [&](const std::vector<Offset>& o) {
+            if (o.size() != disk.size()) return false;
+            for (std::size_t i = 0; i < o.size(); ++i)
+                if (o[i].dx != disk[i].dx || o[i].dy != disk[i].dy) return false;
+            return true;
+        };
+        for (std::size_t k = 0; k < disk_classes_.size(); ++k)
+            if (same(disk_classes_[k].disk)) return static_cast<int>(k);
+        disk_classes_.emplace_back();
+        disk_classes_.back().disk = disk;
+        return static_cast<int>(disk_classes_.size() - 1);
+    };
+    for (auto& p : plans_) {
+        p.exact_class = p.neck_exact_class = p.disk_class = p.neck_disk_class = -1;
+        p.near_thr = std::numeric_limits<double>::infinity();
+        if (!p.routable) continue;
+        const bool padded = p.track_disk.size() > 1;
+        if (!padded && !p.has_neck) continue;
+        p.exact_class = exact_class(p.w, p.c);
+        if (padded) p.disk_class = disk_class(p.track_disk);
+        if (p.has_neck) {
+            p.neck_exact_class = exact_class(w_def_, p.c);
+            if (p.neck_disk.size() > 1) p.neck_disk_class = disk_class(p.neck_disk);
+        }
+        const double e = std::max({(p.w - w_def_) / 2 + (p.c - c_def_), p.has_neck ? p.c - c_def_ : 0.0, 0.0});
+        p.near_thr = e + 2 * m_ + 1e-6;
+    }
+    // Free disks at both ends stand for the exact check only if no obstacle can sit between
+    // cell centres without marking one.
+    free_skip_ = min_static_r_ >= m_ + 1e-3;
+    if (!exact_classes_.empty()) {
+        class_slot_.assign(static_cell_.size(), -1);
+        int32_t n = 0;
+        for (std::size_t i = 0; i < static_cell_.size(); ++i)
+            if (static_cell_[i] & (kStaticNear | kStaticNearWide)) class_slot_[i] = n++;
+        for (auto& ec : exact_classes_) {
+            ec.val = detail::PageVec<std::atomic<int32_t>>(static_cast<std::size_t>(n) * 8, paged<std::atomic<int32_t>>("class_edge"));
+            for (auto& v : ec.val) v.store(kUnknown, std::memory_order_relaxed);
+        }
+    }
+    for (auto& dc : disk_classes_) {
+        dc.val = detail::PageVec<std::atomic<int32_t>>(static_cell_.size(), paged<std::atomic<int32_t>>("class_disk"));
+        for (auto& v : dc.val) v.store(kUnknown, std::memory_order_relaxed);
+    }
 }
 
 void GridRouter::stamp_no_via(const Shape& s, double r) {
