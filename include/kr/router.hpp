@@ -134,6 +134,12 @@ struct RouterOptions {
     // routing thread's queue in an order made from this number, so the other workers route only
     // what they steal. Output must be the same for every value.
     unsigned long long pool_shuffle = 0;
+    // Ask the system for large pages for the grid's large arrays (plan item 34): on Windows
+    // VirtualAlloc with MEM_LARGE_PAGES, which needs the "Lock pages in memory" right on the
+    // account; on Linux transparent huge pages by madvise, which is advice only. An array the
+    // system refuses is allocated as without the option. Changes no route; what was obtained
+    // is in RouteResult::large_pages.
+    bool large_pages = false;
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
@@ -380,6 +386,29 @@ struct WorkProfile {
     long long search_table_drops = 0, search_table_content_drops = 0;
 };
 
+// What RouterOptions::large_pages obtained, per array of the grid (plan item 34). Arrays kept
+// per thread ("nodes", "sites") have one block for each thread that routed.
+struct PageArrayReport {
+    std::string name;
+    long long blocks = 0;        // blocks held at the end of the run
+    long long bytes = 0;         // their size
+    long long large_blocks = 0;  // blocks the system mapped for large pages
+    // Bytes of the array in large pages. Windows: exact (a block is in large pages whole or
+    // not at all). Linux: what the kernel reports at the end of the run (AnonHugePages); a
+    // mapped block can have none.
+    long long large_bytes = 0;
+    long long refused = 0;       // requests the system refused (the array then fell back)
+};
+struct LargePagesReport {
+    bool requested = false;
+    long long page_bytes = 0;    // the system's large page size; 0 = it has none
+    // "off"; "ok"; or why no request could succeed: "privilege not held" (Windows),
+    // "thp never" (Linux), "unsupported".
+    std::string status = "off";
+    long long bytes = 0, large_bytes = 0;  // sums over arrays
+    std::vector<PageArrayReport> arrays;   // by name; empty when not requested
+};
+
 struct RouteResult {
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
@@ -417,6 +446,7 @@ struct RouteResult {
     std::vector<PhaseProfile> phases;        // in run order; sums equal the totals above
     std::vector<SearchProfile> top_searches; // most expansions first (RouterOptions::profile_searches)
     WorkProfile work;
+    LargePagesReport large_pages;
     std::vector<std::string> notes;
 };
 

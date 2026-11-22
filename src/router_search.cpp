@@ -139,8 +139,10 @@ void GridRouter::allocate() {
 void GridRouter::init_ctx(Ctx& cx) const {
     cx.ready = true;
     std::size_t n = static_cast<std::size_t>(nl_) * nx_ * ny_;
+    cx.nodes = detail::PageVec<NodeRec>(paged<NodeRec>("nodes"));
     cx.nodes.assign(n, NodeRec{});
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
+    cx.sites = detail::PageVec<SiteRec>(paged<SiteRec>("sites"));
     cx.sites.assign(layer_cells, SiteRec{});
     if (cf_ > 0) {
         std::size_t cn = static_cast<std::size_t>(nl_) * cnx_ * cny_;
@@ -173,7 +175,7 @@ bool GridRouter::static_and_wire_ok(int net, int l, int x, int y, const std::vec
 }
 
 int GridRouter::occupancy(int l, int x, int y, const std::vector<Offset>& disk) const {
-    const std::vector<uint16_t>& cnt = hard_ ? count_m_ : count_;
+    const auto& cnt = hard_ ? count_m_ : count_;
     int best = 0;
     for (const auto& o : disk) {
         int xx = x + o.dx, yy = y + o.dy;
@@ -376,7 +378,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     // Single-cell checks (default-class nets) skip the disk loops; neighbours are
     // already inside the search window, which is inside the grid.
     const bool single = p.track_disk.size() == 1 && p.track_disk[0].dx == 0 && p.track_disk[0].dy == 0;
-    const std::vector<uint16_t>& cnt = hard_ ? count_m_ : count_;
+    const auto& cnt = hard_ ? count_m_ : count_;
     const bool count_dom = opt_.count_cost_first;
     const bool hist_nonneg = opt_.hist_increment >= 0.0;
     const float vc_f = static_cast<float>(via_cost_);
@@ -1240,6 +1242,7 @@ int GridRouter::search_read_reach() const {
 }
 
 void GridRouter::begin_forbid(Ctx& cx) const {
+    if (cx.forbid.empty()) cx.forbid = detail::PageVec<uint32_t>(paged<uint32_t>("forbid"));
     detail::next_generation(cx.forbid, cx.forbid_gen, static_cast<std::size_t>(nl_) * nx_ * ny_);
     cx.forbid_on = true;
     cx.forbid_any = false;

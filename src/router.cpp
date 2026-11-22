@@ -65,8 +65,8 @@ SelfCheck GridRouter::probe_long_steps() {
     auto stamped = [&](const Conn& c, std::vector<uint16_t>& exact, std::vector<uint16_t>& margin) {
         st.conns.assign(1, c);
         stamp_net(net, +1);
-        exact = count_;
-        margin = count_m_;
+        exact.assign(count_.begin(), count_.end());
+        margin.assign(count_m_.begin(), count_m_.end());
         check_maps();  // the 2D via maps, the block counts and the net's box, with it stamped
         stamp_net(net, -1);
         st.conns.clear();
@@ -209,6 +209,18 @@ void GridRouter::phase(const std::string& next) {
 void GridRouter::finish_profile(RouteResult& res) {
     phase("");
     res.phases = phases_;
+    {
+        const detail::PageStats ps = pages_.stats();
+        res.large_pages.requested = ps.requested;
+        res.large_pages.page_bytes = static_cast<long long>(ps.page_bytes);
+        res.large_pages.status = ps.status;
+        res.large_pages.bytes = static_cast<long long>(ps.bytes);
+        res.large_pages.large_bytes = static_cast<long long>(ps.large_bytes);
+        for (const auto& a : ps.arrays)
+            res.large_pages.arrays.push_back({a.name, static_cast<long long>(a.blocks), static_cast<long long>(a.bytes),
+                                              static_cast<long long>(a.large_blocks), static_cast<long long>(a.large_bytes),
+                                              static_cast<long long>(a.refused)});
+    }
     res.work.stamps = stamps_;
     res.work.stamp_seconds = stamp_seconds_;
     res.work.conflict_checks = conflict_calls_;

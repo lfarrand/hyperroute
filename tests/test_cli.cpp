@@ -453,6 +453,23 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-apart", "-2"}).code == kExitUsage);
     CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-apart"}).code == kExitUsage);
     CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--snapshot-apart"));
+    // Plan item 34: --large-pages changes no route, and both the report and a note say what
+    // the system gave (which is the machine's business: only the shape is checked here).
+    CHECK_THAT(report0, ContainsSubstring("\"large_pages\": {\"requested\": false, \"status\": \"off\", \"page_bytes\": 0, "
+                                          "\"bytes\": 0, \"large_bytes\": 0, \"arrays\": []}"));
+    Run lp = cli({"--input", dsn, "--output", d.at("large.ses"), "--report", d.at("lp.json"), "--edge-clearance-um", "300",
+                  "--large-pages"});
+    CHECK(lp.code == kExitOk);
+    CHECK_THAT(lp.err, ContainsSubstring("note: large pages: "));
+    CHECK_THAT(lp.err, ContainsSubstring(" MiB of the grid's arrays ("));
+    CHECK_THAT(read_file(d.at("lp.json")), ContainsSubstring("\"large_pages\": {\"requested\": true, \"status\": \""));
+    CHECK_THAT(read_file(d.at("lp.json")), ContainsSubstring("{\"name\": \"nodes\", \"blocks\": "));
+    {
+        std::string large = read_file(d.at("large.ses"));
+        for (std::string::size_type at; (at = large.find("large")) != std::string::npos;) large.replace(at, 5, "plain");
+        CHECK(large == a);
+    }
+    CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--large-pages"));
     for (const char* opt : {"--snapshot-batch", "--snapshot-halve-every"}) {
         CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), opt, "-1"}).code == kExitUsage);
         CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), opt}).code == kExitUsage);
