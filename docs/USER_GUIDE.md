@@ -347,7 +347,7 @@ such a rule to the nets that need it.
   `interf_u`).
 - **Experiments on how negotiation converges: `--converge LIST`** (plan item 28; off by
   default, and each one changes the routes). The list names one or more of `order`,
-  `handoff=N`, `tail-partial=N`, `two-phase`, `spread`, `decay` and `soft-margin`; README.md's
+  `handoff=N`, `tail-partial=N`, `big-partial=N`, `two-phase`, `spread`, `decay` and `soft-margin`; README.md's
   option table says what each does. They exist to be measured, not as a recommendation: what
   each did on the 8 KiCad demos is in [PERFORMANCE.md](PERFORMANCE.md).
 - **Large boards on Windows: `--large-pages`.** The router's big arrays are then asked for in

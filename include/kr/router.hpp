@@ -48,6 +48,9 @@ struct ConvergenceOptions {
     // A pass after the first that routes at most this many nets reroutes only their
     // conflicting connections (RouterOptions::partial_negotiation, for those passes). 0 = off.
     int tail_partial = 0;
+    // In every pass after the first, a net of at least this many connections reroutes only its
+    // conflicting connections; smaller nets are rerouted whole, as today. 0 = off.
+    int big_partial = 0;
     // A two-phase schedule: as today until a pass leaves no fewer nets in conflict than the one
     // before it; from then on the present cost grows by the square root of pres_growth per pass
     // and the history step is doubled.
@@ -63,7 +66,7 @@ struct ConvergenceOptions {
     // keep clear, wider than the exact one) instead of the exact map.
     bool soft_margin = false;
     bool any() const {
-        return conflict_order || endgame_handoff > 0 || tail_partial > 0 || two_phase || history_spread ||
+        return conflict_order || endgame_handoff > 0 || tail_partial > 0 || big_partial > 0 || two_phase || history_spread ||
                history_decay || soft_margin;
     }
 };

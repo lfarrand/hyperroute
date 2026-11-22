@@ -78,7 +78,9 @@ Options:
                          comma-separated, of: order (after pass 1, the nets in conflict longest
                          go first), handoff=N (stop negotiating once at most N nets are in
                          conflict; the endgame settles them), tail-partial=N (a pass of at most N
-                         nets reroutes only their conflicting connections), two-phase (once
+                         nets reroutes only their conflicting connections), big-partial=N (so does
+                         a net of at least N connections, in every pass after the first),
+                         two-phase (once
                          conflicts stop falling, the present cost grows slower and history
                          faster), spread (after a pass without progress, history also over the
                          footprint round each conflict), decay (a history step that shrinks with
@@ -274,14 +276,17 @@ std::string parse_converge(const std::string& list, ConvergenceOptions& cv) {
         at = comma + 1;
         const std::size_t eq = item.find('=');
         const std::string name = item.substr(0, eq);
-        const bool counted = name == "handoff" || name == "tail-partial";
+        const bool counted = name == "handoff" || name == "tail-partial" || name == "big-partial";
         if (counted) {
             const std::string digits = eq == std::string::npos ? std::string() : item.substr(eq + 1);
             if (digits.empty() || digits.size() > 6 || digits.find_first_not_of("0123456789") != std::string::npos)
                 return "'" + name + "' needs a count, as in " + name + "=4";
             const int count = std::stoi(digits);
             if (count < 1) return "'" + name + "' needs a count of at least 1";
-            (name == "handoff" ? cv.endgame_handoff : cv.tail_partial) = count;
+            (name == "handoff" ? cv.endgame_handoff : name == "tail-partial" ? cv.tail_partial : cv.big_partial) = count;
+        } else if (name != "order" && name != "two-phase" && name != "spread" && name != "decay" && name != "soft-margin") {
+            return "unknown experiment '" + item +
+                   "' (order, handoff=N, tail-partial=N, big-partial=N, two-phase, spread, decay, soft-margin)";
         } else if (eq != std::string::npos) {
             return "'" + name + "' takes no value";
         } else if (name == "order") {
@@ -292,11 +297,8 @@ std::string parse_converge(const std::string& list, ConvergenceOptions& cv) {
             cv.history_spread = true;
         } else if (name == "decay") {
             cv.history_decay = true;
-        } else if (name == "soft-margin") {
-            cv.soft_margin = true;
         } else {
-            return "unknown experiment '" + item +
-                   "' (order, handoff=N, tail-partial=N, two-phase, spread, decay, soft-margin)";
+            cv.soft_margin = true;
         }
     }
     return std::string();

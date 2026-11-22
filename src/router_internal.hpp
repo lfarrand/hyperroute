@@ -62,6 +62,7 @@
 #include "astar_heap.hpp"
 #include "global_router.hpp"
 #include "heuristic.hpp"
+#include "convergence.hpp"
 #include "reverse_bar.hpp"
 #include "search_memo.hpp"
 #include "page_alloc.hpp"

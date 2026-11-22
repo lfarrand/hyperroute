@@ -384,8 +384,11 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
         // Connection-level negotiation: after the first pass a conflicting net keeps its
         // clean connections (taken while it is still stamped) and reroutes the rest.
         batch_seeds_.assign(batch.size(), {});
-        if (partial)
+        // Plan item 28 (ConvergenceOptions::big_partial): the same for the large nets alone.
+        const int big = pass_index_ > 0 && !hard_ ? opt_.convergence.big_partial : 0;
+        if (partial || big > 0)
             for (std::size_t k = 0; k < batch.size(); ++k) {
+                if (!partial && states_[batch[k]].connections < big) continue;
                 Seed& sd = batch_seeds_[k];
                 sd.ok = clean_seed(batch[k], sd.conns, sd.pads);
             }
@@ -569,7 +572,6 @@ void GridRouter::negotiate(RouteResult& res) {
     std::vector<int> streak(cv.conflict_order ? plans_.size() : 0, 0);  // passes in a row in conflict
     std::size_t prev_conflicts = std::numeric_limits<std::size_t>::max();
     bool slow_phase = false;  // two_phase: conflicts have stopped falling
-    const float hist_step = static_cast<float>(opt_.hist_increment);
     std::vector<std::pair<int, std::vector<int>>> found;  // each net in conflict, with its conflicting vertices
     for (; iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
         pres_ = iter == 0 ? 0.0f : pres;
@@ -592,12 +594,8 @@ void GridRouter::negotiate(RouteResult& res) {
             }
         }
         // The history step of this pass: hist_increment, unless an experiment changes it.
-        float step = hist_step;
-        if (cv.two_phase && slow_phase) step *= 2.0f;
-        if (cv.history_decay && conflict_vertices > 0)
-            step = std::min(4.0f * hist_step,
-                            static_cast<float>(opt_.hist_increment * 8.0 /
-                                               (static_cast<double>(iter + 1) * std::sqrt(static_cast<double>(conflict_vertices)))));
+        const float step = detail::history_step(opt_.hist_increment, cv.two_phase && slow_phase, cv.history_decay, iter + 1,
+                                                conflict_vertices);
         for (const auto& f : found) {
             for (int cell : f.second) add_history(static_cast<std::size_t>(cell), step);
             if (opt_.profile_nets) phase_open_.conflicts.push_back(conflict_record(f.first, f.second));

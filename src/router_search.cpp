@@ -630,7 +630,12 @@ int GridRouter::via_check(Ctx& cx, int net, int x, int y) {
         }
         if (any_blk) {
             const bool interior = x >= vc.r && y >= vc.r && x < nx_ - vc.r && y < ny_ - vc.r;
-            if (margin_map()) {
+            if (!hard_ && soft_margin_on_) {
+                // Plan item 28 (soft_margin): the margin map with its multiplicity, so that a
+                // via through N nets' margins is priced N times, as a track is.
+                occ = detail::disk_max_count(count_m_.data(), site_m_nz_.data(), vc.spans.data(), vc.spans.size(), nl_, nx_,
+                                             ny_, layer_cells_, x, y);
+            } else if (hard_) {
                 if (site_m_nz_[c] != 0) {
                     occ = 1;
                 } else {
