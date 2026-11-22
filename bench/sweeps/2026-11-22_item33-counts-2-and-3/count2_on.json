@@ -3,18 +3,18 @@
     "board": "ecc83-pp",
     "router_kind": "hyperroute",
     "router_exit": 0,
-    "route_seconds": 0.048,
+    "route_seconds": 0.059,
     "timed_out": false,
     "router_stderr": "note: pull-tight straightened 3 wires\n",
-    "router_stdout": "routed 20/20 connections, 9/9 nets complete, grid 211.667 um, 2 iterations, 0.02 s\n",
+    "router_stdout": "routed 20/20 connections, 9/9 nets complete, grid 211.667 um, 2 iterations, 0.01 s\n",
     "stages": {
-      "export": 0.198,
-      "route": 0.048,
-      "baseline_drc": 1.565,
-      "import": 0.014,
-      "drc": 1.688,
-      "score": 0.03,
-      "original": 0.026
+      "export": 0.183,
+      "route": 0.059,
+      "baseline_drc": 1.516,
+      "import": 0.012,
+      "drc": 1.713,
+      "score": 0.035,
+      "original": 0.028
     },
     "unrouted_baseline": {
       "violations": 0,
@@ -70,11 +70,11 @@
       "expansions": 51968,
       "searches": 35,
       "stopped_early": false,
-      "seconds": 0.016062,
+      "seconds": 0.0133851,
       "phases": [
         {
           "phase": "setup",
-          "seconds": 4.35e-05,
+          "seconds": 3.3e-05,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -113,7 +113,7 @@
         },
         {
           "phase": "static build",
-          "seconds": 0.0059017,
+          "seconds": 0.0051581,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -152,7 +152,7 @@
         },
         {
           "phase": "negotiate 1",
-          "seconds": 0.0056227,
+          "seconds": 0.0044887,
           "expansions": 30284,
           "searches": 20,
           "coarse_expansions": 0,
@@ -188,12 +188,12 @@
           "pool_tasks": 9,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0050327
+            0.0040243
           ]
         },
         {
           "phase": "negotiate 2",
-          "seconds": 0.0042469,
+          "seconds": 0.0034806,
           "expansions": 21684,
           "searches": 15,
           "coarse_expansions": 0,
@@ -229,12 +229,12 @@
           "pool_tasks": 6,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0036129
+            0.0030124
           ]
         },
         {
           "phase": "endgame",
-          "seconds": 1.79e-05,
+          "seconds": 1.62e-05,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -273,7 +273,7 @@
         },
         {
           "phase": "second chance",
-          "seconds": 2.9e-06,
+          "seconds": 3.1e-06,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -312,45 +312,6 @@
         },
         {
           "phase": "repair",
-          "seconds": 8e-06,
-          "expansions": 0,
-          "searches": 0,
-          "coarse_expansions": 0,
-          "batches": 0,
-          "batched_nets": 0,
-          "solo_reroutes": 0,
-          "parallel_expansions": 0,
-          "repeats": {
-            "failed": 0,
-            "failed_expansions": 0,
-            "repeat_failed": 0,
-            "repeat_failed_expansions": 0,
-            "repeat_found": 0,
-            "repeat_found_expansions": 0,
-            "content_repeat_failed": 0,
-            "content_repeat_failed_expansions": 0,
-            "content_repeat_found": 0,
-            "content_repeat_found_expansions": 0,
-            "corridor_failed": 0,
-            "corridor_failed_expansions": 0,
-            "window_failed": 0,
-            "window_failed_expansions": 0,
-            "fallback_failed": 0,
-            "fallback_failed_expansions": 0,
-            "interior_failed": 0,
-            "interior_fallback_found": 0,
-            "interior_fallback_expansions": 0,
-            "skipped_same": 0,
-            "skipped_interior": 0,
-            "skipped_backward": 0
-          },
-          "conflict_nets": -1,
-          "pool_tasks": 0,
-          "pool_stolen": 0,
-          "worker_busy_seconds": []
-        },
-        {
-          "phase": "cleanup",
           "seconds": 6.9e-06,
           "expansions": 0,
           "searches": 0,
@@ -389,8 +350,47 @@
           "worker_busy_seconds": []
         },
         {
+          "phase": "cleanup",
+          "seconds": 6.7e-06,
+          "expansions": 0,
+          "searches": 0,
+          "coarse_expansions": 0,
+          "batches": 0,
+          "batched_nets": 0,
+          "solo_reroutes": 0,
+          "parallel_expansions": 0,
+          "repeats": {
+            "failed": 0,
+            "failed_expansions": 0,
+            "repeat_failed": 0,
+            "repeat_failed_expansions": 0,
+            "repeat_found": 0,
+            "repeat_found_expansions": 0,
+            "content_repeat_failed": 0,
+            "content_repeat_failed_expansions": 0,
+            "content_repeat_found": 0,
+            "content_repeat_found_expansions": 0,
+            "corridor_failed": 0,
+            "corridor_failed_expansions": 0,
+            "window_failed": 0,
+            "window_failed_expansions": 0,
+            "fallback_failed": 0,
+            "fallback_failed_expansions": 0,
+            "interior_failed": 0,
+            "interior_fallback_found": 0,
+            "interior_fallback_expansions": 0,
+            "skipped_same": 0,
+            "skipped_interior": 0,
+            "skipped_backward": 0
+          },
+          "conflict_nets": -1,
+          "pool_tasks": 0,
+          "pool_stolen": 0,
+          "worker_busy_seconds": []
+        },
+        {
           "phase": "cleanup second chance",
-          "seconds": 3.4e-06,
+          "seconds": 2.8e-06,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -429,7 +429,7 @@
         },
         {
           "phase": "export",
-          "seconds": 4.75e-05,
+          "seconds": 4.87e-05,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -468,7 +468,7 @@
         },
         {
           "phase": "smoothing",
-          "seconds": 0.0001109,
+          "seconds": 0.0001017,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -507,7 +507,7 @@
         },
         {
           "phase": "verify",
-          "seconds": 4.41e-05,
+          "seconds": 3.39e-05,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -547,9 +547,9 @@
       ],
       "work": {
         "stamps": 21,
-        "stamp_seconds": 0.0009973,
+        "stamp_seconds": 0.0007305,
         "conflict_checks": 27,
-        "conflict_seconds": 3.16e-05,
+        "conflict_seconds": 2.55e-05,
         "exact_edge_checks": 7783,
         "edge_cache_lookups": 13626,
         "edge_cache_misses": 7707,
@@ -603,18 +603,18 @@
     "board": "interf_u",
     "router_kind": "hyperroute",
     "router_exit": 2,
-    "route_seconds": 11.975,
+    "route_seconds": 11.75,
     "timed_out": false,
     "router_stderr": "note: negotiation stopped after 19 passes without progress\nnote: 5 incomplete nets were completed further by ripping up and rerouting the nets in their way\nnote: clean-up rerouted 17 nets, removing 19 vias\nnote: 5 incomplete nets gained connections from a whole-board detour after the endgame\nnote: whole-board detours: 6 re-searches after barring cells inside a wider net's clearance\nnote: coarse-grid corridors: 1427 of 1687 searches found a path inside their corridor\nnote: 25 conflicting nets were rerouted without sharing after negotiation (6 kept their clean connections)\nnote: pull-tight straightened 133 wires\nunrouted nets: /DONE /MA10\n",
-    "router_stdout": "routed 198/200 connections, 108/110 nets complete, grid 158.75 um, 19 iterations, 11.93 s\n",
+    "router_stdout": "routed 198/200 connections, 108/110 nets complete, grid 158.75 um, 19 iterations, 11.71 s\n",
     "stages": {
-      "export": 0.321,
-      "route": 11.975,
-      "baseline_drc": 1.48,
-      "import": 0.043,
-      "drc": 1.8,
-      "score": 0.107,
-      "original": 0.118
+      "export": 0.284,
+      "route": 11.75,
+      "baseline_drc": 1.575,
+      "import": 0.046,
+      "drc": 1.884,
+      "score": 0.103,
+      "original": 0.115
     },
     "unrouted_baseline": {
       "violations": 0,
@@ -670,11 +670,11 @@
       "expansions": 57178706,
       "searches": 5492,
       "stopped_early": false,
-      "seconds": 11.9324,
+      "seconds": 11.7086,
       "phases": [
         {
           "phase": "setup",
-          "seconds": 0.0002953,
+          "seconds": 0.0002699,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -713,7 +713,7 @@
         },
         {
           "phase": "static build",
-          "seconds": 0.0359667,
+          "seconds": 0.0382481,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -752,7 +752,7 @@
         },
         {
           "phase": "negotiate 1",
-          "seconds": 0.165732,
+          "seconds": 0.119727,
           "expansions": 884247,
           "searches": 260,
           "coarse_expansions": 24893,
@@ -788,17 +788,17 @@
           "pool_tasks": 110,
           "pool_stolen": 6,
           "worker_busy_seconds": [
-            0.138958,
-            0.0136282,
-            0.0087313,
-            0.0081701,
-            0.0055802,
-            0.0076877
+            0.100335,
+            0.0101751,
+            0.0071344,
+            0.0071655,
+            0.0061331,
+            0.0066121
           ]
         },
         {
           "phase": "negotiate 2",
-          "seconds": 0.216796,
+          "seconds": 0.183469,
           "expansions": 1013480,
           "searches": 244,
           "coarse_expansions": 25537,
@@ -832,20 +832,20 @@
           },
           "conflict_nets": 63,
           "pool_tasks": 94,
-          "pool_stolen": 0,
+          "pool_stolen": 1,
           "worker_busy_seconds": [
-            0.190102,
-            0.0087247,
-            0.0030285,
-            0.0005153,
-            0.0004661,
-            0.0002201,
-            0.0033838
+            0.159863,
+            0.0075704,
+            0.0037251,
+            0.0004327,
+            0.0003899,
+            0.000217,
+            0.0031213
           ]
         },
         {
           "phase": "negotiate 3",
-          "seconds": 0.225611,
+          "seconds": 0.18972,
           "expansions": 1134188,
           "searches": 208,
           "coarse_expansions": 24754,
@@ -881,15 +881,15 @@
           "pool_tasks": 63,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.203823,
-            0.0163824,
-            0.0006159,
-            0.0004646
+            0.17214,
+            0.0138343,
+            0.0007268,
+            0.0004827
           ]
         },
         {
           "phase": "negotiate 4",
-          "seconds": 0.205647,
+          "seconds": 0.177757,
           "expansions": 1033332,
           "searches": 201,
           "coarse_expansions": 25112,
@@ -925,14 +925,14 @@
           "pool_tasks": 57,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.17728,
-            0.0216973,
-            0.0018435
+            0.149763,
+            0.0237478,
+            0.001808
           ]
         },
         {
           "phase": "negotiate 5",
-          "seconds": 0.197296,
+          "seconds": 0.193542,
           "expansions": 1088958,
           "searches": 198,
           "coarse_expansions": 26000,
@@ -968,14 +968,14 @@
           "pool_tasks": 53,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.155264,
-            0.02625,
-            0.0138802
+            0.153288,
+            0.0253863,
+            0.0142012
           ]
         },
         {
           "phase": "negotiate 6",
-          "seconds": 0.209255,
+          "seconds": 0.232935,
           "expansions": 1281190,
           "searches": 192,
           "coarse_expansions": 24686,
@@ -1011,14 +1011,14 @@
           "pool_tasks": 49,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.152568,
-            0.0554591,
-            0.0021377
+            0.177409,
+            0.0519338,
+            0.0029176
           ]
         },
         {
           "phase": "negotiate 7",
-          "seconds": 0.233381,
+          "seconds": 0.257154,
           "expansions": 1358431,
           "searches": 187,
           "coarse_expansions": 25248,
@@ -1054,14 +1054,14 @@
           "pool_tasks": 47,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.169729,
-            0.0609855,
-            0.0007139
+            0.194083,
+            0.0582317,
+            0.0005607
           ]
         },
         {
           "phase": "negotiate 8",
-          "seconds": 0.202263,
+          "seconds": 0.201727,
           "expansions": 1100184,
           "searches": 187,
           "coarse_expansions": 27567,
@@ -1097,13 +1097,13 @@
           "pool_tasks": 46,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.152897,
-            0.0470686
+            0.148772,
+            0.0499119
           ]
         },
         {
           "phase": "negotiate 9",
-          "seconds": 0.211246,
+          "seconds": 0.201045,
           "expansions": 1154289,
           "searches": 181,
           "coarse_expansions": 27201,
@@ -1139,13 +1139,13 @@
           "pool_tasks": 43,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.143606,
-            0.0633796
+            0.141794,
+            0.0550953
           ]
         },
         {
           "phase": "negotiate 10",
-          "seconds": 0.209453,
+          "seconds": 0.19733,
           "expansions": 1116757,
           "searches": 180,
           "coarse_expansions": 27782,
@@ -1181,13 +1181,13 @@
           "pool_tasks": 41,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.156913,
-            0.0471762
+            0.135604,
+            0.0588813
           ]
         },
         {
           "phase": "negotiate 11",
-          "seconds": 0.249924,
+          "seconds": 0.228444,
           "expansions": 1245466,
           "searches": 186,
           "coarse_expansions": 24414,
@@ -1223,14 +1223,14 @@
           "pool_tasks": 47,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.208178,
-            0.0370255,
-            0.0007413
+            0.186849,
+            0.0385584,
+            0.0007641
           ]
         },
         {
           "phase": "negotiate 12",
-          "seconds": 0.253571,
+          "seconds": 0.21681,
           "expansions": 1234796,
           "searches": 183,
           "coarse_expansions": 26206,
@@ -1266,14 +1266,14 @@
           "pool_tasks": 44,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.23608,
-            0.0121057,
-            0.0007876
+            0.200459,
+            0.0146275,
+            0.0007388
           ]
         },
         {
           "phase": "negotiate 13",
-          "seconds": 0.185203,
+          "seconds": 0.187277,
           "expansions": 1013609,
           "searches": 184,
           "coarse_expansions": 26338,
@@ -1309,14 +1309,14 @@
           "pool_tasks": 44,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.153702,
-            0.0352118,
-            0.0007212
+            0.145326,
+            0.0445149,
+            0.0008727
           ]
         },
         {
           "phase": "negotiate 14",
-          "seconds": 0.183516,
+          "seconds": 0.150199,
           "expansions": 940820,
           "searches": 171,
           "coarse_expansions": 21101,
@@ -1352,14 +1352,14 @@
           "pool_tasks": 39,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.158192,
-            0.0255834,
-            0.0007173
+            0.127446,
+            0.0288915,
+            0.0008397
           ]
         },
         {
           "phase": "negotiate 15",
-          "seconds": 0.163341,
+          "seconds": 0.18225,
           "expansions": 936597,
           "searches": 177,
           "coarse_expansions": 23712,
@@ -1395,14 +1395,14 @@
           "pool_tasks": 42,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.151144,
-            0.0091862,
-            0.0008632
+            0.167525,
+            0.0097654,
+            0.0009471
           ]
         },
         {
           "phase": "negotiate 16",
-          "seconds": 0.207113,
+          "seconds": 0.222992,
           "expansions": 1177017,
           "searches": 177,
           "coarse_expansions": 24347,
@@ -1438,14 +1438,14 @@
           "pool_tasks": 41,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.190192,
-            0.0171889,
-            0.0008746
+            0.205525,
+            0.014273,
+            0.0008777
           ]
         },
         {
           "phase": "negotiate 17",
-          "seconds": 0.188688,
+          "seconds": 0.229454,
           "expansions": 1277644,
           "searches": 176,
           "coarse_expansions": 24740,
@@ -1481,14 +1481,14 @@
           "pool_tasks": 40,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.173018,
-            0.0145448,
-            0.000938
+            0.210249,
+            0.0157129,
+            0.0008233
           ]
         },
         {
           "phase": "negotiate 18",
-          "seconds": 0.212813,
+          "seconds": 0.231825,
           "expansions": 1428277,
           "searches": 185,
           "coarse_expansions": 23315,
@@ -1524,14 +1524,14 @@
           "pool_tasks": 46,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.196148,
-            0.0138253,
-            0.001781
+            0.214427,
+            0.0146958,
+            0.0018027
           ]
         },
         {
           "phase": "negotiate 19",
-          "seconds": 0.259373,
+          "seconds": 0.232532,
           "expansions": 1342471,
           "searches": 180,
           "coarse_expansions": 22705,
@@ -1567,14 +1567,14 @@
           "pool_tasks": 43,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.237522,
-            0.0142538,
-            0.0008748
+            0.211782,
+            0.0142653,
+            0.0008152
           ]
         },
         {
           "phase": "endgame",
-          "seconds": 0.507355,
+          "seconds": 0.494923,
           "expansions": 2268689,
           "searches": 105,
           "coarse_expansions": 194600,
@@ -1613,7 +1613,7 @@
         },
         {
           "phase": "second chance",
-          "seconds": 1.99513,
+          "seconds": 1.89071,
           "expansions": 10897051,
           "searches": 155,
           "coarse_expansions": 4073151,
@@ -1652,7 +1652,7 @@
         },
         {
           "phase": "repair",
-          "seconds": 4.42945,
+          "seconds": 4.43137,
           "expansions": 17325470,
           "searches": 1342,
           "coarse_expansions": 2164329,
@@ -1691,7 +1691,7 @@
         },
         {
           "phase": "cleanup",
-          "seconds": 0.82661,
+          "seconds": 0.842722,
           "expansions": 4019045,
           "searches": 213,
           "coarse_expansions": 243251,
@@ -1730,7 +1730,7 @@
         },
         {
           "phase": "cleanup second chance",
-          "seconds": 0.147278,
+          "seconds": 0.166514,
           "expansions": 906698,
           "searches": 20,
           "coarse_expansions": 307753,
@@ -1769,7 +1769,7 @@
         },
         {
           "phase": "export",
-          "seconds": 0.0007731,
+          "seconds": 0.0005447,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -1808,7 +1808,7 @@
         },
         {
           "phase": "smoothing",
-          "seconds": 0.0084761,
+          "seconds": 0.0063279,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -1847,7 +1847,7 @@
         },
         {
           "phase": "verify",
-          "seconds": 0.0008587,
+          "seconds": 0.0007938,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -1887,9 +1887,9 @@
       ],
       "work": {
         "stamps": 2804,
-        "stamp_seconds": 0.391775,
+        "stamp_seconds": 0.386805,
         "conflict_checks": 22112,
-        "conflict_seconds": 0.0814268,
+        "conflict_seconds": 0.0859882,
         "exact_edge_checks": 4929440,
         "edge_cache_lookups": 4170365,
         "edge_cache_misses": 192735,
@@ -1968,18 +1968,18 @@
     "board": "pic_programmer",
     "router_kind": "hyperroute",
     "router_exit": 0,
-    "route_seconds": 1.285,
+    "route_seconds": 1.276,
     "timed_out": false,
     "router_stderr": "note: negotiation stopped after 17 passes without progress\nnote: clean-up rerouted 5 nets, removing 4 vias\nnote: coarse-grid corridors: 660 of 664 searches found a path inside their corridor\nnote: 1 conflicting nets were rerouted without sharing after negotiation (1 kept their clean connections)\nnote: pull-tight straightened 48 wires\n",
     "router_stdout": "routed 125/125 connections, 34/34 nets complete, grid 158.75 um, 17 iterations, 1.24 s\n",
     "stages": {
-      "export": 0.331,
-      "route": 1.285,
-      "baseline_drc": 1.517,
-      "import": 0.038,
-      "drc": 1.821,
-      "score": 0.058,
-      "original": 0.119
+      "export": 0.267,
+      "route": 1.276,
+      "baseline_drc": 1.5,
+      "import": 0.033,
+      "drc": 1.805,
+      "score": 0.085,
+      "original": 0.12
     },
     "unrouted_baseline": {
       "violations": 0,
@@ -2035,11 +2035,11 @@
       "expansions": 5311093,
       "searches": 1838,
       "stopped_early": false,
-      "seconds": 1.23548,
+      "seconds": 1.23553,
       "phases": [
         {
           "phase": "setup",
-          "seconds": 0.0002596,
+          "seconds": 0.0001153,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -2078,7 +2078,7 @@
         },
         {
           "phase": "static build",
-          "seconds": 0.0716748,
+          "seconds": 0.051161,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -2117,7 +2117,7 @@
         },
         {
           "phase": "negotiate 1",
-          "seconds": 0.0800573,
+          "seconds": 0.102533,
           "expansions": 471811,
           "searches": 173,
           "coarse_expansions": 23169,
@@ -2153,18 +2153,18 @@
           "pool_tasks": 34,
           "pool_stolen": 5,
           "worker_busy_seconds": [
-            0.0657211,
-            0.007844,
-            0.0043111,
-            0.0057685,
-            0.0053191,
+            0.0860136,
+            0.0090578,
+            0.0049408,
+            0.0063358,
+            0.0046799,
             0,
-            0.004054
+            0.0043785
           ]
         },
         {
           "phase": "negotiate 2",
-          "seconds": 0.101617,
+          "seconds": 0.105016,
           "expansions": 486728,
           "searches": 157,
           "coarse_expansions": 22999,
@@ -2200,15 +2200,15 @@
           "pool_tasks": 23,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.094482,
-            0.0028807,
-            0.0008818,
-            0.0001304
+            0.0968528,
+            0.002404,
+            0.0006858,
+            0.0001477
           ]
         },
         {
           "phase": "negotiate 3",
-          "seconds": 0.105228,
+          "seconds": 0.0919771,
           "expansions": 480459,
           "searches": 141,
           "coarse_expansions": 23012,
@@ -2244,13 +2244,13 @@
           "pool_tasks": 15,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0979338,
-            0.0015215
+            0.0851475,
+            0.0017689
           ]
         },
         {
           "phase": "negotiate 4",
-          "seconds": 0.0783241,
+          "seconds": 0.0859163,
           "expansions": 480067,
           "searches": 135,
           "coarse_expansions": 23012,
@@ -2286,12 +2286,12 @@
           "pool_tasks": 12,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0740512
+            0.0800815
           ]
         },
         {
           "phase": "negotiate 5",
-          "seconds": 0.0724444,
+          "seconds": 0.094452,
           "expansions": 459850,
           "searches": 116,
           "coarse_expansions": 19405,
@@ -2327,12 +2327,12 @@
           "pool_tasks": 10,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0683044
+            0.0883868
           ]
         },
         {
           "phase": "negotiate 6",
-          "seconds": 0.0637629,
+          "seconds": 0.0862266,
           "expansions": 383272,
           "searches": 110,
           "coarse_expansions": 15580,
@@ -2368,12 +2368,12 @@
           "pool_tasks": 8,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.060168
+            0.079851
           ]
         },
         {
           "phase": "negotiate 7",
-          "seconds": 0.0786257,
+          "seconds": 0.0754286,
           "expansions": 342066,
           "searches": 121,
           "coarse_expansions": 19187,
@@ -2409,12 +2409,12 @@
           "pool_tasks": 6,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0739223
+            0.0707501
           ]
         },
         {
           "phase": "negotiate 8",
-          "seconds": 0.0734846,
+          "seconds": 0.0683786,
           "expansions": 309447,
           "searches": 106,
           "coarse_expansions": 15580,
@@ -2450,12 +2450,12 @@
           "pool_tasks": 6,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0687354
+            0.0639828
           ]
         },
         {
           "phase": "negotiate 9",
-          "seconds": 0.0599498,
+          "seconds": 0.0544395,
           "expansions": 225926,
           "searches": 87,
           "coarse_expansions": 10794,
@@ -2491,12 +2491,12 @@
           "pool_tasks": 4,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0564868
+            0.0509602
           ]
         },
         {
           "phase": "negotiate 10",
-          "seconds": 0.0520684,
+          "seconds": 0.0558687,
           "expansions": 177901,
           "searches": 100,
           "coarse_expansions": 16442,
@@ -2532,12 +2532,12 @@
           "pool_tasks": 3,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0488473
+            0.0522943
           ]
         },
         {
           "phase": "negotiate 11",
-          "seconds": 0.0616228,
+          "seconds": 0.0602456,
           "expansions": 194218,
           "searches": 103,
           "coarse_expansions": 16442,
@@ -2573,12 +2573,12 @@
           "pool_tasks": 4,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0579328
+            0.056521
           ]
         },
         {
           "phase": "negotiate 12",
-          "seconds": 0.0502229,
+          "seconds": 0.0478636,
           "expansions": 147160,
           "searches": 76,
           "coarse_expansions": 10226,
@@ -2614,12 +2614,12 @@
           "pool_tasks": 2,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0467972
+            0.044564
           ]
         },
         {
           "phase": "negotiate 13",
-          "seconds": 0.0516564,
+          "seconds": 0.0477587,
           "expansions": 152311,
           "searches": 82,
           "coarse_expansions": 12835,
@@ -2655,12 +2655,12 @@
           "pool_tasks": 2,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.048635
+            0.04447
           ]
         },
         {
           "phase": "negotiate 14",
-          "seconds": 0.0502632,
+          "seconds": 0.0413154,
           "expansions": 152316,
           "searches": 82,
           "coarse_expansions": 12835,
@@ -2696,12 +2696,12 @@
           "pool_tasks": 2,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0476434
+            0.0387098
           ]
         },
         {
           "phase": "negotiate 15",
-          "seconds": 0.0476744,
+          "seconds": 0.044888,
           "expansions": 145253,
           "searches": 76,
           "coarse_expansions": 10226,
@@ -2737,12 +2737,12 @@
           "pool_tasks": 2,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0447732
+            0.0423322
           ]
         },
         {
           "phase": "negotiate 16",
-          "seconds": 0.0200183,
+          "seconds": 0.0160353,
           "expansions": 127805,
           "searches": 26,
           "coarse_expansions": 6963,
@@ -2778,12 +2778,12 @@
           "pool_tasks": 2,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0185972
+            0.0148046
           ]
         },
         {
           "phase": "negotiate 17",
-          "seconds": 0.0567563,
+          "seconds": 0.0483098,
           "expansions": 211852,
           "searches": 92,
           "coarse_expansions": 15012,
@@ -2819,12 +2819,12 @@
           "pool_tasks": 3,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0535865
+            0.0455449
           ]
         },
         {
           "phase": "endgame",
-          "seconds": 0.0077224,
+          "seconds": 0.0057671,
           "expansions": 46707,
           "searches": 3,
           "coarse_expansions": 4637,
@@ -2863,7 +2863,7 @@
         },
         {
           "phase": "second chance",
-          "seconds": 2.5e-06,
+          "seconds": 2.6e-06,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -2941,7 +2941,7 @@
         },
         {
           "phase": "cleanup",
-          "seconds": 0.049798,
+          "seconds": 0.0496986,
           "expansions": 315944,
           "searches": 52,
           "coarse_expansions": 52012,
@@ -2980,7 +2980,7 @@
         },
         {
           "phase": "cleanup second chance",
-          "seconds": 9.4e-06,
+          "seconds": 1.19e-05,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -3019,7 +3019,7 @@
         },
         {
           "phase": "export",
-          "seconds": 0.0003123,
+          "seconds": 0.0003662,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -3058,7 +3058,7 @@
         },
         {
           "phase": "smoothing",
-          "seconds": 0.0016033,
+          "seconds": 0.0015207,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -3097,7 +3097,7 @@
         },
         {
           "phase": "verify",
-          "seconds": 0.0002882,
+          "seconds": 0.0002143,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -3137,9 +3137,9 @@
       ],
       "work": {
         "stamps": 266,
-        "stamp_seconds": 0.0619956,
+        "stamp_seconds": 0.06941,
         "conflict_checks": 627,
-        "conflict_seconds": 0.0040334,
+        "conflict_seconds": 0.0044172,
         "exact_edge_checks": 628549,
         "edge_cache_lookups": 336234,
         "edge_cache_misses": 52762,
@@ -3197,18 +3197,18 @@
     "board": "StickHub",
     "router_kind": "hyperroute",
     "router_exit": 2,
-    "route_seconds": 2.251,
+    "route_seconds": 2.255,
     "timed_out": false,
     "router_stderr": "note: clean-up rerouted 5 nets, removing 2 vias\nnote: 1 conflicting nets were rerouted without sharing after negotiation (1 kept their clean connections)\nnote: pull-tight straightened 71 wires\nunrouted nets: +1V8\n",
     "router_stdout": "routed 231/233 connections, 44/45 nets complete, grid 71.4286 um, 40 iterations, 2.22 s\n",
     "stages": {
-      "export": 0.332,
-      "route": 2.251,
-      "baseline_drc": 1.583,
-      "import": 0.06,
-      "drc": 1.839,
-      "score": 0.105,
-      "original": 0.099
+      "export": 0.345,
+      "route": 2.255,
+      "baseline_drc": 1.44,
+      "import": 0.047,
+      "drc": 1.84,
+      "score": 0.112,
+      "original": 0.117
     },
     "unrouted_baseline": {
       "violations": 0,
@@ -3264,11 +3264,11 @@
       "expansions": 6632984,
       "searches": 4682,
       "stopped_early": false,
-      "seconds": 2.21589,
+      "seconds": 2.22033,
       "phases": [
         {
           "phase": "setup",
-          "seconds": 0.0001414,
+          "seconds": 0.0001135,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -3307,7 +3307,7 @@
         },
         {
           "phase": "static build",
-          "seconds": 0.0379653,
+          "seconds": 0.0366421,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -3346,7 +3346,7 @@
         },
         {
           "phase": "negotiate 1",
-          "seconds": 0.0984354,
+          "seconds": 0.0949066,
           "expansions": 284358,
           "searches": 226,
           "coarse_expansions": 0,
@@ -3380,16 +3380,16 @@
           },
           "conflict_nets": 36,
           "pool_tasks": 45,
-          "pool_stolen": 1,
+          "pool_stolen": 2,
           "worker_busy_seconds": [
-            0.0909151,
-            0.0049207,
-            0.0008126
+            0.0868128,
+            0.0047964,
+            0.00094
           ]
         },
         {
           "phase": "negotiate 2",
-          "seconds": 0.106476,
+          "seconds": 0.0916176,
           "expansions": 354447,
           "searches": 212,
           "coarse_expansions": 0,
@@ -3425,14 +3425,14 @@
           "pool_tasks": 36,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0969456,
-            0.0070619,
-            0.0001567
+            0.0830799,
+            0.0063469,
+            0.0001974
           ]
         },
         {
           "phase": "negotiate 3",
-          "seconds": 0.070577,
+          "seconds": 0.0806044,
           "expansions": 265059,
           "searches": 200,
           "coarse_expansions": 0,
@@ -3468,13 +3468,13 @@
           "pool_tasks": 28,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0639461,
-            0.0050653
+            0.0732747,
+            0.0051747
           ]
         },
         {
           "phase": "negotiate 4",
-          "seconds": 0.0716886,
+          "seconds": 0.086626,
           "expansions": 288387,
           "searches": 198,
           "coarse_expansions": 0,
@@ -3510,13 +3510,13 @@
           "pool_tasks": 26,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0645773,
-            0.0050934
+            0.0797908,
+            0.0040669
           ]
         },
         {
           "phase": "negotiate 5",
-          "seconds": 0.0718904,
+          "seconds": 0.0872179,
           "expansions": 282018,
           "searches": 191,
           "coarse_expansions": 0,
@@ -3552,13 +3552,13 @@
           "pool_tasks": 23,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0683339,
-            0.0014112
+            0.0831359,
+            0.0010582
           ]
         },
         {
           "phase": "negotiate 6",
-          "seconds": 0.0742504,
+          "seconds": 0.0786146,
           "expansions": 272866,
           "searches": 183,
           "coarse_expansions": 0,
@@ -3594,13 +3594,13 @@
           "pool_tasks": 19,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.070102,
-            0.0019828
+            0.0740086,
+            0.002126
           ]
         },
         {
           "phase": "negotiate 7",
-          "seconds": 0.0830043,
+          "seconds": 0.0757103,
           "expansions": 261322,
           "searches": 158,
           "coarse_expansions": 0,
@@ -3636,13 +3636,13 @@
           "pool_tasks": 14,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0801865,
-            0.0002501
+            0.0726282,
+            0.0003568
           ]
         },
         {
           "phase": "negotiate 8",
-          "seconds": 0.0745492,
+          "seconds": 0.0719104,
           "expansions": 202098,
           "searches": 155,
           "coarse_expansions": 0,
@@ -3678,13 +3678,13 @@
           "pool_tasks": 13,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0715223,
-            0.0002727
+            0.0691726,
+            0.0003604
           ]
         },
         {
           "phase": "negotiate 9",
-          "seconds": 0.0770088,
+          "seconds": 0.0656407,
           "expansions": 210690,
           "searches": 150,
           "coarse_expansions": 0,
@@ -3720,13 +3720,13 @@
           "pool_tasks": 12,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0740543,
-            0.0004009
+            0.0632954,
+            0.0003486
           ]
         },
         {
           "phase": "negotiate 10",
-          "seconds": 0.0771571,
+          "seconds": 0.0706472,
           "expansions": 218449,
           "searches": 154,
           "coarse_expansions": 0,
@@ -3762,13 +3762,13 @@
           "pool_tasks": 13,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0740793,
-            0.0003524
+            0.0683013,
+            0.0003182
           ]
         },
         {
           "phase": "negotiate 11",
-          "seconds": 0.0774744,
+          "seconds": 0.0741488,
           "expansions": 211019,
           "searches": 160,
           "coarse_expansions": 0,
@@ -3804,13 +3804,13 @@
           "pool_tasks": 16,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0742431,
-            0.0002294
+            0.0710295,
+            0.0002145
           ]
         },
         {
           "phase": "negotiate 12",
-          "seconds": 0.0755293,
+          "seconds": 0.0678406,
           "expansions": 209438,
           "searches": 147,
           "coarse_expansions": 0,
@@ -3846,13 +3846,13 @@
           "pool_tasks": 11,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0709986,
-            0.0023384
+            0.0636568,
+            0.0022443
           ]
         },
         {
           "phase": "negotiate 13",
-          "seconds": 0.0672122,
+          "seconds": 0.0686332,
           "expansions": 191085,
           "searches": 146,
           "coarse_expansions": 0,
@@ -3888,12 +3888,12 @@
           "pool_tasks": 11,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0648096
+            0.0658601
           ]
         },
         {
           "phase": "negotiate 14",
-          "seconds": 0.0554469,
+          "seconds": 0.0597852,
           "expansions": 181121,
           "searches": 146,
           "coarse_expansions": 0,
@@ -3929,12 +3929,12 @@
           "pool_tasks": 11,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0536425
+            0.0575681
           ]
         },
         {
           "phase": "negotiate 15",
-          "seconds": 0.0611019,
+          "seconds": 0.0666363,
           "expansions": 215701,
           "searches": 144,
           "coarse_expansions": 0,
@@ -3970,12 +3970,12 @@
           "pool_tasks": 11,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0591678
+            0.0643968
           ]
         },
         {
           "phase": "negotiate 16",
-          "seconds": 0.0605834,
+          "seconds": 0.0698412,
           "expansions": 185986,
           "searches": 145,
           "coarse_expansions": 0,
@@ -4011,12 +4011,12 @@
           "pool_tasks": 11,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.058484
+            0.0669194
           ]
         },
         {
           "phase": "negotiate 17",
-          "seconds": 0.0254856,
+          "seconds": 0.0240347,
           "expansions": 100136,
           "searches": 68,
           "coarse_expansions": 0,
@@ -4052,12 +4052,12 @@
           "pool_tasks": 9,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0241145
+            0.0227609
           ]
         },
         {
           "phase": "negotiate 18",
-          "seconds": 0.0728339,
+          "seconds": 0.0658252,
           "expansions": 193609,
           "searches": 141,
           "coarse_expansions": 0,
@@ -4093,12 +4093,12 @@
           "pool_tasks": 8,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0704608
+            0.0638094
           ]
         },
         {
           "phase": "negotiate 19",
-          "seconds": 0.0250295,
+          "seconds": 0.0231511,
           "expansions": 101121,
           "searches": 68,
           "coarse_expansions": 0,
@@ -4134,12 +4134,12 @@
           "pool_tasks": 9,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0237201
+            0.0218964
           ]
         },
         {
           "phase": "negotiate 20",
-          "seconds": 0.0557895,
+          "seconds": 0.054924,
           "expansions": 148125,
           "searches": 105,
           "coarse_expansions": 0,
@@ -4175,12 +4175,12 @@
           "pool_tasks": 7,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0541948
+            0.0530769
           ]
         },
         {
           "phase": "negotiate 21",
-          "seconds": 0.0237207,
+          "seconds": 0.0232181,
           "expansions": 96660,
           "searches": 67,
           "coarse_expansions": 0,
@@ -4216,12 +4216,12 @@
           "pool_tasks": 8,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0224699
+            0.0219156
           ]
         },
         {
           "phase": "negotiate 22",
-          "seconds": 0.05374,
+          "seconds": 0.053007,
           "expansions": 132193,
           "searches": 110,
           "coarse_expansions": 0,
@@ -4257,12 +4257,12 @@
           "pool_tasks": 9,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0518243
+            0.0511127
           ]
         },
         {
           "phase": "negotiate 23",
-          "seconds": 0.0296999,
+          "seconds": 0.0271131,
           "expansions": 134850,
           "searches": 66,
           "coarse_expansions": 0,
@@ -4298,12 +4298,12 @@
           "pool_tasks": 8,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0282794
+            0.0258571
           ]
         },
         {
           "phase": "negotiate 24",
-          "seconds": 0.061316,
+          "seconds": 0.0589795,
           "expansions": 175776,
           "searches": 114,
           "coarse_expansions": 0,
@@ -4339,13 +4339,13 @@
           "pool_tasks": 11,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0591627,
-            0.0004658
+            0.0567686,
+            0.0004549
           ]
         },
         {
           "phase": "negotiate 25",
-          "seconds": 0.0106697,
+          "seconds": 0.0101462,
           "expansions": 51471,
           "searches": 35,
           "coarse_expansions": 0,
@@ -4381,13 +4381,13 @@
           "pool_tasks": 8,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0096824,
-            0.0002846
+            0.0092623,
+            0.0002851
           ]
         },
         {
           "phase": "negotiate 26",
-          "seconds": 0.0559986,
+          "seconds": 0.0495909,
           "expansions": 134780,
           "searches": 114,
           "coarse_expansions": 0,
@@ -4423,12 +4423,12 @@
           "pool_tasks": 5,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0543046
+            0.0480076
           ]
         },
         {
           "phase": "negotiate 27",
-          "seconds": 0.007528,
+          "seconds": 0.0057753,
           "expansions": 33104,
           "searches": 31,
           "coarse_expansions": 0,
@@ -4464,12 +4464,12 @@
           "pool_tasks": 6,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0068213
+            0.0052772
           ]
         },
         {
           "phase": "negotiate 28",
-          "seconds": 0.0496405,
+          "seconds": 0.0477794,
           "expansions": 137408,
           "searches": 104,
           "coarse_expansions": 0,
@@ -4505,12 +4505,12 @@
           "pool_tasks": 5,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0483264
+            0.0465965
           ]
         },
         {
           "phase": "negotiate 29",
-          "seconds": 0.0039676,
+          "seconds": 0.0049706,
           "expansions": 20042,
           "searches": 29,
           "coarse_expansions": 0,
@@ -4546,12 +4546,12 @@
           "pool_tasks": 5,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.003515
+            0.0043519
           ]
         },
         {
           "phase": "negotiate 30",
-          "seconds": 0.0428621,
+          "seconds": 0.049084,
           "expansions": 122003,
           "searches": 102,
           "coarse_expansions": 0,
@@ -4587,12 +4587,12 @@
           "pool_tasks": 4,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0418752
+            0.0479399
           ]
         },
         {
           "phase": "negotiate 31",
-          "seconds": 0.0031956,
+          "seconds": 0.0041293,
           "expansions": 15147,
           "searches": 27,
           "coarse_expansions": 0,
@@ -4628,12 +4628,12 @@
           "pool_tasks": 4,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0028024
+            0.003597
           ]
         },
         {
           "phase": "negotiate 32",
-          "seconds": 0.0044156,
+          "seconds": 0.005816,
           "expansions": 29554,
           "searches": 25,
           "coarse_expansions": 0,
@@ -4669,12 +4669,12 @@
           "pool_tasks": 3,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0040781
+            0.0053112
           ]
         },
         {
           "phase": "negotiate 33",
-          "seconds": 0.0424647,
+          "seconds": 0.0507621,
           "expansions": 118959,
           "searches": 102,
           "coarse_expansions": 0,
@@ -4710,12 +4710,12 @@
           "pool_tasks": 4,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0415043
+            0.0492668
           ]
         },
         {
           "phase": "negotiate 34",
-          "seconds": 0.0042493,
+          "seconds": 0.0058348,
           "expansions": 27968,
           "searches": 25,
           "coarse_expansions": 0,
@@ -4751,12 +4751,12 @@
           "pool_tasks": 3,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0038881
+            0.0052802
           ]
         },
         {
           "phase": "negotiate 35",
-          "seconds": 0.0467308,
+          "seconds": 0.0529567,
           "expansions": 140088,
           "searches": 100,
           "coarse_expansions": 0,
@@ -4792,12 +4792,12 @@
           "pool_tasks": 4,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0455562
+            0.0513716
           ]
         },
         {
           "phase": "negotiate 36",
-          "seconds": 0.0069398,
+          "seconds": 0.0071444,
           "expansions": 33089,
           "searches": 25,
           "coarse_expansions": 0,
@@ -4833,12 +4833,12 @@
           "pool_tasks": 3,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0063831
+            0.0065495
           ]
         },
         {
           "phase": "negotiate 37",
-          "seconds": 0.0517213,
+          "seconds": 0.0540417,
           "expansions": 127435,
           "searches": 100,
           "coarse_expansions": 0,
@@ -4874,12 +4874,12 @@
           "pool_tasks": 3,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0502726
+            0.0525541
           ]
         },
         {
           "phase": "negotiate 38",
-          "seconds": 0.0051936,
+          "seconds": 0.0055533,
           "expansions": 20022,
           "searches": 23,
           "coarse_expansions": 0,
@@ -4915,12 +4915,12 @@
           "pool_tasks": 2,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0046988
+            0.0049599
           ]
         },
         {
           "phase": "negotiate 39",
-          "seconds": 0.0049285,
+          "seconds": 0.0051828,
           "expansions": 19967,
           "searches": 23,
           "coarse_expansions": 0,
@@ -4956,12 +4956,12 @@
           "pool_tasks": 2,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0044777
+            0.0046979
           ]
         },
         {
           "phase": "negotiate 40",
-          "seconds": 0.0040356,
+          "seconds": 0.0042226,
           "expansions": 16862,
           "searches": 23,
           "coarse_expansions": 0,
@@ -4997,12 +4997,12 @@
           "pool_tasks": 2,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0035935
+            0.0037711
           ]
         },
         {
           "phase": "endgame",
-          "seconds": 0.001377,
+          "seconds": 0.0014527,
           "expansions": 510,
           "searches": 2,
           "coarse_expansions": 0,
@@ -5041,7 +5041,7 @@
         },
         {
           "phase": "second chance",
-          "seconds": 0.0045335,
+          "seconds": 0.004827,
           "expansions": 9433,
           "searches": 20,
           "coarse_expansions": 0,
@@ -5080,7 +5080,7 @@
         },
         {
           "phase": "repair",
-          "seconds": 0.11262,
+          "seconds": 0.112166,
           "expansions": 260432,
           "searches": 114,
           "coarse_expansions": 2076,
@@ -5119,7 +5119,7 @@
         },
         {
           "phase": "cleanup",
-          "seconds": 0.155284,
+          "seconds": 0.154591,
           "expansions": 391561,
           "searches": 193,
           "coarse_expansions": 17033,
@@ -5158,7 +5158,7 @@
         },
         {
           "phase": "cleanup second chance",
-          "seconds": 0.0020897,
+          "seconds": 0.0015259,
           "expansions": 6635,
           "searches": 11,
           "coarse_expansions": 0,
@@ -5197,7 +5197,7 @@
         },
         {
           "phase": "export",
-          "seconds": 0.0004242,
+          "seconds": 0.0003027,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -5236,7 +5236,7 @@
         },
         {
           "phase": "smoothing",
-          "seconds": 0.0055506,
+          "seconds": 0.0039962,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -5275,7 +5275,7 @@
         },
         {
           "phase": "verify",
-          "seconds": 0.0013518,
+          "seconds": 0.0010803,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -5315,9 +5315,9 @@
       ],
       "work": {
         "stamps": 1003,
-        "stamp_seconds": 0.0634583,
+        "stamp_seconds": 0.0657125,
         "conflict_checks": 2577,
-        "conflict_seconds": 0.00395,
+        "conflict_seconds": 0.0045147,
         "exact_edge_checks": 894773,
         "edge_cache_lookups": 1790958,
         "edge_cache_misses": 102101,
@@ -5383,18 +5383,18 @@
     "board": "multichannel_mixer-unrouted",
     "router_kind": "hyperroute",
     "router_exit": 2,
-    "route_seconds": 1.169,
+    "route_seconds": 1.138,
     "timed_out": false,
     "router_stderr": "net Net-(C17-Pad1)) is outside the board outline; not routed\nnote: pad C17-1 (net Net-(C17-Pad1)) is outside the board outline; not routed\nnote: pad C18-1 (net Net-(C18-Pad1)) is outside the board outline; not routed\nnote: pad R22-2 (net Net-(IC3B-IN-)) is outside the board outline; not routed\nnote: pad C19-2 (net Net-(IC3B-IN-)) is outside the board outline; not routed\nnote: pad C18-2 (net Net-(IC3B-IN-)) is outside the board outline; not routed\nnote: pad IC3-6 (net Net-(IC3B-IN-)) is outside the board outline; not routed\nnote: pad R24-2 (net Net-(IC3B-IN-)) is outside the board outline; not routed\nnote: pad C19-1 (net Net-(C19-Pad1)) is outside the board outline; not routed\nnote: pad C20-2 (net Net-(C20-Pad2)) is outside the board outline; not routed\nnote: pad R24-1 (net Net-(C20-Pad2)) is outside the board outline; not routed\nnote: pad R25-2 (net Net-(C22-Pad1)) is outside the board outline; not routed\nnote: pad R23-1 (net Net-(IC3B-OUT)) is outside the board outline; not routed\nnote: pad R21-2 (net Net-(IC3B-OUT)) is outside the board outline; not routed\nnote: pad R20-2 (net Net-(IC3B-OUT)) is outside the board outline; not routed\nnote: pad IC3-7 (net Net-(IC3B-OUT)) is outside the board outline; not routed\nnote: pad R19-1 (net Net-(R19-Pad1)) is outside the board outline; not routed\nnote: pad R22-1 (net Net-(R22-Pad1)) is outside the board outline; not routed\nnote: pad R23-2 (net Net-(R23-Pad2)) is outside the board outline; not routed\nnote: pad R25-1 (net Net-(R25-Pad1)) is outside the board outline; not routed\nnote: clean-up rerouted 13 nets, removing 9 vias\nnote: coarse-grid corridors: 477 of 478 searches found a path inside their corridor\nnote: pull-tight straightened 56 wires\nunrouted nets: GND vbias +12V Net-(C14-Pad1) Net-(IC3A-IN-) Net-(IC3A-OUT) Net-(C16-Pad1) Net-(C16-Pad2) Net-(C17-Pad2) Net-(C17-Pad1) Net-(C18-Pad1) Net-(IC3B-IN-) Net-(C19-Pad1) Net-(C20-Pad2) Net-(C22-Pad1) Net-(IC3B-OUT) Net-(R19-Pad1) Net-(R22-Pad1) Net-(R23-Pad2) Net-(R25-Pad1)\n",
-    "router_stdout": "routed 160/200 connections, 59/79 nets complete, grid 100 um, 10 iterations, 1.10 s\n",
+    "router_stdout": "routed 160/200 connections, 59/79 nets complete, grid 100 um, 10 iterations, 1.07 s\n",
     "stages": {
-      "export": 0.376,
-      "route": 1.169,
-      "baseline_drc": 1.571,
-      "import": 0.097,
-      "drc": 1.911,
-      "score": 0.195,
-      "original": 0.261
+      "export": 0.316,
+      "route": 1.138,
+      "baseline_drc": 1.587,
+      "import": 0.078,
+      "drc": 1.809,
+      "score": 0.176,
+      "original": 0.199
     },
     "unrouted_baseline": {
       "violations": 0,
@@ -5450,11 +5450,11 @@
       "expansions": 5026043,
       "searches": 1439,
       "stopped_early": false,
-      "seconds": 1.09886,
+      "seconds": 1.07043,
       "phases": [
         {
           "phase": "setup",
-          "seconds": 0.0001341,
+          "seconds": 0.000171,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -5493,7 +5493,7 @@
         },
         {
           "phase": "static build",
-          "seconds": 0.0943492,
+          "seconds": 0.0886726,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -5532,7 +5532,7 @@
         },
         {
           "phase": "negotiate 1",
-          "seconds": 0.127416,
+          "seconds": 0.132582,
           "expansions": 408249,
           "searches": 212,
           "coarse_expansions": 16915,
@@ -5566,32 +5566,36 @@
           },
           "conflict_nets": 36,
           "pool_tasks": 79,
-          "pool_stolen": 21,
+          "pool_stolen": 16,
           "worker_busy_seconds": [
-            0.0645452,
-            0.0438686,
-            0.0444908,
-            0.0393372,
-            0.0396616,
-            0.0397305,
-            0.0398636,
-            0.0403521,
-            0.0353456,
-            0.0397332,
-            0.0395948,
-            0.0391912,
-            0.039334,
-            0.0388702,
-            0.0383584,
-            0.0110806,
-            0.0100937,
-            0.0117881,
-            0.0115874
+            0.0638882,
+            0.0188138,
+            0.0200638,
+            0.0384224,
+            0.0393408,
+            0.0424772,
+            0.0431527,
+            0.0337903,
+            0.0422155,
+            0.0150161,
+            0.0137418,
+            0.0149105,
+            0.0391561,
+            0.0406765,
+            0.0415068,
+            0.0412981,
+            0.0354843,
+            0.0416353,
+            0.032756,
+            0.0402747,
+            0.0379217,
+            0.0411449,
+            0.0395162
           ]
         },
         {
           "phase": "negotiate 2",
-          "seconds": 0.0840194,
+          "seconds": 0.0918576,
           "expansions": 640603,
           "searches": 167,
           "coarse_expansions": 16972,
@@ -5627,19 +5631,19 @@
           "pool_tasks": 36,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0747569,
-            0.0104388,
-            0.0009544,
-            0.0005776,
-            0.0007034,
-            0.0007021,
-            0.0008766,
-            0.0009229
+            0.0816436,
+            0.0127393,
+            0.0011684,
+            0.0007097,
+            0.0007581,
+            0.0008358,
+            0.0009221,
+            0.0009304
           ]
         },
         {
           "phase": "negotiate 3",
-          "seconds": 0.10357,
+          "seconds": 0.0950691,
           "expansions": 598077,
           "searches": 148,
           "coarse_expansions": 15985,
@@ -5675,17 +5679,17 @@
           "pool_tasks": 23,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0878779,
-            0.0096847,
-            0.0005488,
-            0.0040973,
-            0.0009215,
-            0.0008114
+            0.0782883,
+            0.00877,
+            0.0005937,
+            0.0053291,
+            0.0006833,
+            0.0006735
           ]
         },
         {
           "phase": "negotiate 4",
-          "seconds": 0.0936346,
+          "seconds": 0.107466,
           "expansions": 648248,
           "searches": 146,
           "coarse_expansions": 16977,
@@ -5721,14 +5725,14 @@
           "pool_tasks": 19,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.081239,
-            0.0075387,
-            0.0029722
+            0.0958986,
+            0.006069,
+            0.003058
           ]
         },
         {
           "phase": "negotiate 5",
-          "seconds": 0.0938406,
+          "seconds": 0.09287,
           "expansions": 537929,
           "searches": 133,
           "coarse_expansions": 16014,
@@ -5764,13 +5768,13 @@
           "pool_tasks": 16,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.082067,
-            0.0092452
+            0.0821237,
+            0.007607
           ]
         },
         {
           "phase": "negotiate 6",
-          "seconds": 0.0515067,
+          "seconds": 0.0405987,
           "expansions": 331689,
           "searches": 81,
           "coarse_expansions": 2241,
@@ -5806,13 +5810,13 @@
           "pool_tasks": 12,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0400732,
-            0.0113181
+            0.0314534,
+            0.0094288
           ]
         },
         {
           "phase": "negotiate 7",
-          "seconds": 0.0698266,
+          "seconds": 0.0660348,
           "expansions": 371710,
           "searches": 102,
           "coarse_expansions": 14224,
@@ -5848,13 +5852,13 @@
           "pool_tasks": 10,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0627383,
-            0.0063192
+            0.0583707,
+            0.006227
           ]
         },
         {
           "phase": "negotiate 8",
-          "seconds": 0.0166852,
+          "seconds": 0.0171292,
           "expansions": 102399,
           "searches": 38,
           "coarse_expansions": 715,
@@ -5890,13 +5894,13 @@
           "pool_tasks": 5,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0143329,
-            0.0021873
+            0.0137069,
+            0.0027087
           ]
         },
         {
           "phase": "negotiate 9",
-          "seconds": 0.0325361,
+          "seconds": 0.0385811,
           "expansions": 178308,
           "searches": 55,
           "coarse_expansions": 13453,
@@ -5932,12 +5936,12 @@
           "pool_tasks": 4,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.030608
+            0.035709
           ]
         },
         {
           "phase": "negotiate 10",
-          "seconds": 0.0050932,
+          "seconds": 0.0051445,
           "expansions": 40881,
           "searches": 10,
           "coarse_expansions": 379,
@@ -5973,13 +5977,13 @@
           "pool_tasks": 3,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0032153,
-            0.0027723
+            0.0034643,
+            0.0021996
           ]
         },
         {
           "phase": "endgame",
-          "seconds": 0.0001015,
+          "seconds": 9.11e-05,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -6018,7 +6022,7 @@
         },
         {
           "phase": "second chance",
-          "seconds": 0.114935,
+          "seconds": 0.114238,
           "expansions": 409515,
           "searches": 138,
           "coarse_expansions": 65198,
@@ -6057,7 +6061,7 @@
         },
         {
           "phase": "repair",
-          "seconds": 0.0063459,
+          "seconds": 0.0067301,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -6096,7 +6100,7 @@
         },
         {
           "phase": "cleanup",
-          "seconds": 0.136432,
+          "seconds": 0.116118,
           "expansions": 556207,
           "searches": 140,
           "coarse_expansions": 72953,
@@ -6135,7 +6139,7 @@
         },
         {
           "phase": "cleanup second chance",
-          "seconds": 0.0632896,
+          "seconds": 0.0522107,
           "expansions": 202228,
           "searches": 69,
           "coarse_expansions": 31243,
@@ -6174,7 +6178,7 @@
         },
         {
           "phase": "export",
-          "seconds": 0.0027073,
+          "seconds": 0.0024989,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -6213,7 +6217,7 @@
         },
         {
           "phase": "smoothing",
-          "seconds": 0.0020152,
+          "seconds": 0.001977,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -6252,7 +6256,7 @@
         },
         {
           "phase": "verify",
-          "seconds": 0.0004054,
+          "seconds": 0.0003759,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -6292,9 +6296,9 @@
       ],
       "work": {
         "stamps": 489,
-        "stamp_seconds": 0.075446,
+        "stamp_seconds": 0.074586,
         "conflict_checks": 887,
-        "conflict_seconds": 0.0032401,
+        "conflict_seconds": 0.0037003,
         "exact_edge_checks": 155431,
         "edge_cache_lookups": 382520,
         "edge_cache_misses": 71482,
@@ -6556,18 +6560,18 @@
     "board": "complex_hierarchy",
     "router_kind": "hyperroute",
     "router_exit": 0,
-    "route_seconds": 0.389,
+    "route_seconds": 0.314,
     "timed_out": false,
     "router_stderr": "note: clean-up rerouted 1 nets, removing 2 vias\nnote: coarse-grid corridors: 158 of 160 searches found a path inside their corridor\nnote: pull-tight straightened 38 wires\n",
-    "router_stdout": "routed 112/112 connections, 50/50 nets complete, grid 158.75 um, 9 iterations, 0.35 s\n",
+    "router_stdout": "routed 112/112 connections, 50/50 nets complete, grid 158.75 um, 9 iterations, 0.28 s\n",
     "stages": {
-      "export": 0.339,
-      "route": 0.389,
-      "baseline_drc": 1.429,
-      "import": 0.038,
-      "drc": 1.798,
-      "score": 0.057,
-      "original": 0.108
+      "export": 0.325,
+      "route": 0.314,
+      "baseline_drc": 1.548,
+      "import": 0.032,
+      "drc": 1.838,
+      "score": 0.068,
+      "original": 0.125
     },
     "unrouted_baseline": {
       "violations": 1,
@@ -6631,11 +6635,11 @@
       "expansions": 1020459,
       "searches": 573,
       "stopped_early": false,
-      "seconds": 0.350749,
+      "seconds": 0.27766,
       "phases": [
         {
           "phase": "setup",
-          "seconds": 0.0001412,
+          "seconds": 0.0001345,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -6674,7 +6678,7 @@
         },
         {
           "phase": "static build",
-          "seconds": 0.0371433,
+          "seconds": 0.0323435,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -6713,7 +6717,7 @@
         },
         {
           "phase": "negotiate 1",
-          "seconds": 0.0568836,
+          "seconds": 0.0506004,
           "expansions": 222856,
           "searches": 137,
           "coarse_expansions": 8011,
@@ -6747,20 +6751,20 @@
           },
           "conflict_nets": 37,
           "pool_tasks": 50,
-          "pool_stolen": 6,
+          "pool_stolen": 5,
           "worker_busy_seconds": [
-            0.0445034,
-            0.0069647,
-            0.0045496,
-            0.0047816,
-            0.0043996,
-            0.0042606,
-            0.0044135
+            0.0391182,
+            0.0070561,
+            0.0063412,
+            0.0043356,
+            0.0036865,
+            0.0029745,
+            0.0023271
           ]
         },
         {
           "phase": "negotiate 2",
-          "seconds": 0.0565444,
+          "seconds": 0.0444394,
           "expansions": 211037,
           "searches": 120,
           "coarse_expansions": 8014,
@@ -6796,17 +6800,17 @@
           "pool_tasks": 37,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0492414,
-            0.0029017,
-            0.001971,
-            0.0004518,
-            0.0001663,
-            0.0001786
+            0.0379501,
+            0.0028774,
+            0.0019441,
+            0.0003881,
+            0.0001293,
+            0.0002108
           ]
         },
         {
           "phase": "negotiate 3",
-          "seconds": 0.050815,
+          "seconds": 0.0335183,
           "expansions": 164717,
           "searches": 89,
           "coarse_expansions": 8014,
@@ -6842,15 +6846,15 @@
           "pool_tasks": 17,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0445994,
-            0.0011405,
-            0.0015391,
-            0.0003723
+            0.02922,
+            0.0011534,
+            0.0015524,
+            0.0005536
           ]
         },
         {
           "phase": "negotiate 4",
-          "seconds": 0.0393565,
+          "seconds": 0.0248869,
           "expansions": 111002,
           "searches": 66,
           "coarse_expansions": 8014,
@@ -6886,12 +6890,12 @@
           "pool_tasks": 6,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0355829
+            0.0231883
           ]
         },
         {
           "phase": "negotiate 5",
-          "seconds": 0.0122064,
+          "seconds": 0.0108052,
           "expansions": 41676,
           "searches": 20,
           "coarse_expansions": 1416,
@@ -6927,13 +6931,13 @@
           "pool_tasks": 5,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0099281,
-            0.0011959
+            0.0088143,
+            0.0008398
           ]
         },
         {
           "phase": "negotiate 6",
-          "seconds": 0.0432143,
+          "seconds": 0.0301866,
           "expansions": 115927,
           "searches": 66,
           "coarse_expansions": 8014,
@@ -6969,12 +6973,12 @@
           "pool_tasks": 6,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0387442
+            0.0275682
           ]
         },
         {
           "phase": "negotiate 7",
-          "seconds": 0.0043165,
+          "seconds": 0.004089,
           "expansions": 21583,
           "searches": 6,
           "coarse_expansions": 68,
@@ -7010,12 +7014,12 @@
           "pool_tasks": 3,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0038299
+            0.0036372
           ]
         },
         {
           "phase": "negotiate 8",
-          "seconds": 0.0053512,
+          "seconds": 0.0050378,
           "expansions": 16287,
           "searches": 11,
           "coarse_expansions": 1348,
@@ -7051,12 +7055,12 @@
           "pool_tasks": 1,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0047225
+            0.0044757
           ]
         },
         {
           "phase": "negotiate 9",
-          "seconds": 0.0014923,
+          "seconds": 0.0015157,
           "expansions": 6788,
           "searches": 4,
           "coarse_expansions": 68,
@@ -7092,12 +7096,12 @@
           "pool_tasks": 1,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            0.0011663
+            0.0011199
           ]
         },
         {
           "phase": "endgame",
-          "seconds": 0.0001591,
+          "seconds": 0.0001266,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -7136,7 +7140,7 @@
         },
         {
           "phase": "second chance",
-          "seconds": 2.9e-06,
+          "seconds": 3.2e-06,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -7175,7 +7179,7 @@
         },
         {
           "phase": "repair",
-          "seconds": 8.8e-06,
+          "seconds": 5.7e-06,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -7214,7 +7218,7 @@
         },
         {
           "phase": "cleanup",
-          "seconds": 0.0412835,
+          "seconds": 0.038217,
           "expansions": 108586,
           "searches": 54,
           "coarse_expansions": 11708,
@@ -7253,7 +7257,7 @@
         },
         {
           "phase": "cleanup second chance",
-          "seconds": 9.1e-06,
+          "seconds": 1e-05,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -7292,7 +7296,7 @@
         },
         {
           "phase": "export",
-          "seconds": 0.0002745,
+          "seconds": 0.0002868,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -7331,7 +7335,7 @@
         },
         {
           "phase": "smoothing",
-          "seconds": 0.0012861,
+          "seconds": 0.0012142,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -7370,7 +7374,7 @@
         },
         {
           "phase": "verify",
-          "seconds": 0.000253,
+          "seconds": 0.0002283,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -7410,9 +7414,9 @@
       ],
       "work": {
         "stamps": 216,
-        "stamp_seconds": 0.0253526,
+        "stamp_seconds": 0.0184386,
         "conflict_checks": 505,
-        "conflict_seconds": 0.0017721,
+        "conflict_seconds": 0.0013594,
         "exact_edge_checks": 278966,
         "edge_cache_lookups": 70378,
         "edge_cache_misses": 30878,
@@ -7468,18 +7472,18 @@
     "board": "kit-dev-coldfire-xilinx_5213",
     "router_kind": "hyperroute",
     "router_exit": 2,
-    "route_seconds": 63.575,
+    "route_seconds": 61.121,
     "timed_out": false,
     "router_stderr": "note: negotiation stopped after 16 passes without progress\nnote: 3 incomplete nets were completed further by ripping up and rerouting the nets in their way\nnote: clean-up rerouted 42 nets, removing 22 vias\nnote: 6 incomplete nets gained connections from a whole-board detour after the endgame\nnote: whole-board detours: 45 re-searches after barring cells inside a wider net's clearance (2 still too close after 6)\nnote: coarse-grid corridors: 6908 of 7350 searches found a path inside their corridor\nnote: 58 conflicting nets were rerouted without sharing after negotiation (18 kept their clean connections)\nnote: pull-tight straightened 311 wires\nunrouted nets: GND /PST3 /DDAT3 /DDAT1 /IRQ-7 /AN1 /PWM1 /AN2 /AN3 /AN4 /QSPI_DIN /QSPI_CLK /DTIN0 /UTXD2 /GPT2 /GPT3\n",
-    "router_stdout": "routed 525/542 connections, 192/208 nets complete, grid 84.6667 um, 16 iterations, 63.47 s\n",
+    "router_stdout": "routed 525/542 connections, 192/208 nets complete, grid 84.6667 um, 16 iterations, 61.02 s\n",
     "stages": {
-      "export": 0.528,
-      "route": 63.575,
-      "baseline_drc": 1.989,
-      "import": 0.099,
-      "drc": 2.068,
-      "score": 0.247,
-      "original": 0.328
+      "export": 0.527,
+      "route": 61.121,
+      "baseline_drc": 1.622,
+      "import": 0.104,
+      "drc": 1.918,
+      "score": 0.223,
+      "original": 0.341
     },
     "unrouted_baseline": {
       "violations": 0,
@@ -7535,11 +7539,11 @@
       "expansions": 192474031,
       "searches": 17347,
       "stopped_early": false,
-      "seconds": 63.4703,
+      "seconds": 61.0204,
       "phases": [
         {
           "phase": "setup",
-          "seconds": 0.0003403,
+          "seconds": 0.0003983,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -7578,7 +7582,7 @@
         },
         {
           "phase": "static build",
-          "seconds": 0.252569,
+          "seconds": 0.264412,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -7617,7 +7621,7 @@
         },
         {
           "phase": "negotiate 1",
-          "seconds": 1.60531,
+          "seconds": 1.53909,
           "expansions": 5718082,
           "searches": 834,
           "coarse_expansions": 160534,
@@ -7653,24 +7657,24 @@
           "pool_tasks": 208,
           "pool_stolen": 6,
           "worker_busy_seconds": [
-            1.38044,
-            0.170911,
-            0.115912,
-            0.108239,
-            0.120644,
-            0.0971101,
-            0.0925835,
-            0.0845561,
-            0.0744207,
-            0.0858988,
-            0.0865415,
-            0.0866744,
-            0.0815783
+            1.31913,
+            0.170023,
+            0.108944,
+            0.105771,
+            0.117496,
+            0.0977845,
+            0.0951197,
+            0.0889407,
+            0.0832077,
+            0.0826629,
+            0.0890068,
+            0.0869758,
+            0.0850448
           ]
         },
         {
           "phase": "negotiate 2",
-          "seconds": 2.68848,
+          "seconds": 2.53624,
           "expansions": 12081330,
           "searches": 799,
           "coarse_expansions": 172782,
@@ -7706,24 +7710,24 @@
           "pool_tasks": 177,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            2.42135,
-            0.183777,
-            0.105775,
-            0.0572007,
-            0.0303311,
-            0.0227996,
-            0.0061401,
-            0.0083963,
-            0.0025264,
-            0.0082439,
-            0.01235,
-            0.0004952,
-            0.003491
+            2.25486,
+            0.194256,
+            0.0987376,
+            0.0571701,
+            0.0301247,
+            0.0242357,
+            0.0056947,
+            0.0084105,
+            0.0026116,
+            0.0085091,
+            0.0138427,
+            0.0004617,
+            0.0033544
           ]
         },
         {
           "phase": "negotiate 3",
-          "seconds": 2.33093,
+          "seconds": 2.26514,
           "expansions": 10052542,
           "searches": 742,
           "coarse_expansions": 167300,
@@ -7759,20 +7763,20 @@
           "pool_tasks": 126,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            2.172,
-            0.0757009,
-            0.0386348,
-            0.013215,
-            0.0192048,
-            0.0260144,
-            0.0052417,
-            0.0046441,
-            0.0035538
+            2.11411,
+            0.074711,
+            0.0430482,
+            0.0121597,
+            0.0190189,
+            0.0223347,
+            0.0047527,
+            0.0039032,
+            0.0041061
           ]
         },
         {
           "phase": "negotiate 4",
-          "seconds": 2.28543,
+          "seconds": 2.19565,
           "expansions": 8329061,
           "searches": 704,
           "coarse_expansions": 169594,
@@ -7808,20 +7812,20 @@
           "pool_tasks": 100,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            2.17077,
-            0.0469427,
-            0.0044976,
-            0.0111762,
-            0.0037438,
-            0.0035676,
-            0.0016268,
-            0.0040126,
-            0.0013048
+            2.07434,
+            0.0509143,
+            0.0039071,
+            0.0093716,
+            0.0034178,
+            0.0042002,
+            0.001567,
+            0.0046028,
+            0.0009119
           ]
         },
         {
           "phase": "negotiate 5",
-          "seconds": 1.83853,
+          "seconds": 1.97015,
           "expansions": 6797706,
           "searches": 666,
           "coarse_expansions": 172061,
@@ -7857,17 +7861,17 @@
           "pool_tasks": 82,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            1.74927,
-            0.0139892,
-            0.0108475,
-            0.0032409,
-            0.0026623,
-            0.0017693
+            1.87444,
+            0.0128504,
+            0.0108499,
+            0.0029287,
+            0.0018307,
+            0.0012607
           ]
         },
         {
           "phase": "negotiate 6",
-          "seconds": 1.94296,
+          "seconds": 1.91892,
           "expansions": 6631126,
           "searches": 651,
           "coarse_expansions": 152578,
@@ -7903,16 +7907,16 @@
           "pool_tasks": 76,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            1.86208,
-            0.0102382,
-            0.0072607,
-            0.0031706,
-            0.0020314
+            1.83295,
+            0.0109235,
+            0.00734,
+            0.0028375,
+            0.0018746
           ]
         },
         {
           "phase": "negotiate 7",
-          "seconds": 1.83952,
+          "seconds": 1.87553,
           "expansions": 6323773,
           "searches": 645,
           "coarse_expansions": 168696,
@@ -7948,14 +7952,14 @@
           "pool_tasks": 73,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            1.76324,
-            0.0166338,
-            0.0019738
+            1.79488,
+            0.0142595,
+            0.0028521
           ]
         },
         {
           "phase": "negotiate 8",
-          "seconds": 1.8146,
+          "seconds": 1.70126,
           "expansions": 6038918,
           "searches": 639,
           "coarse_expansions": 153209,
@@ -7991,16 +7995,16 @@
           "pool_tasks": 73,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            1.71431,
-            0.0346394,
-            0.0034907,
-            0.0048919,
-            0.0057963
+            1.61018,
+            0.0260911,
+            0.0029434,
+            0.0047891,
+            0.0076756
           ]
         },
         {
           "phase": "negotiate 9",
-          "seconds": 1.80052,
+          "seconds": 1.61858,
           "expansions": 5532964,
           "searches": 630,
           "coarse_expansions": 166590,
@@ -8036,15 +8040,15 @@
           "pool_tasks": 70,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            1.72618,
-            0.0094899,
-            0.0018205,
-            0.0029279
+            1.54814,
+            0.0116425,
+            0.0019089,
+            0.0028392
           ]
         },
         {
           "phase": "negotiate 10",
-          "seconds": 1.6738,
+          "seconds": 1.66689,
           "expansions": 5702186,
           "searches": 629,
           "coarse_expansions": 157846,
@@ -8080,13 +8084,13 @@
           "pool_tasks": 67,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            1.59736,
-            0.0127816
+            1.59132,
+            0.0130399
           ]
         },
         {
           "phase": "negotiate 11",
-          "seconds": 1.64281,
+          "seconds": 1.62146,
           "expansions": 5083820,
           "searches": 604,
           "coarse_expansions": 148075,
@@ -8122,15 +8126,15 @@
           "pool_tasks": 64,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            1.56194,
-            0.0118231,
-            0.007823,
-            0.0037218
+            1.54142,
+            0.010032,
+            0.0066178,
+            0.0027856
           ]
         },
         {
           "phase": "negotiate 12",
-          "seconds": 1.82451,
+          "seconds": 1.71977,
           "expansions": 5899992,
           "searches": 628,
           "coarse_expansions": 167934,
@@ -8166,15 +8170,15 @@
           "pool_tasks": 72,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            1.74873,
-            0.0089563,
-            0.0032501,
-            0.0034329
+            1.64556,
+            0.0088661,
+            0.0031498,
+            0.0035362
           ]
         },
         {
           "phase": "negotiate 13",
-          "seconds": 1.75245,
+          "seconds": 1.72474,
           "expansions": 5712374,
           "searches": 616,
           "coarse_expansions": 154581,
@@ -8210,13 +8214,13 @@
           "pool_tasks": 65,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            1.67435,
-            0.0112584
+            1.64349,
+            0.0111322
           ]
         },
         {
           "phase": "negotiate 14",
-          "seconds": 1.74488,
+          "seconds": 1.65973,
           "expansions": 5536110,
           "searches": 630,
           "coarse_expansions": 159141,
@@ -8252,13 +8256,13 @@
           "pool_tasks": 69,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            1.67108,
-            0.0017327
+            1.58348,
+            0.0015635
           ]
         },
         {
           "phase": "negotiate 15",
-          "seconds": 1.90508,
+          "seconds": 1.72166,
           "expansions": 5733137,
           "searches": 644,
           "coarse_expansions": 167717,
@@ -8294,15 +8298,15 @@
           "pool_tasks": 73,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            1.8162,
-            0.002457,
-            0.0029043,
-            0.0064217
+            1.64158,
+            0.0024297,
+            0.0031341,
+            0.0067671
           ]
         },
         {
           "phase": "negotiate 16",
-          "seconds": 1.8037,
+          "seconds": 1.6933,
           "expansions": 5636417,
           "searches": 631,
           "coarse_expansions": 170419,
@@ -8338,14 +8342,14 @@
           "pool_tasks": 67,
           "pool_stolen": 0,
           "worker_busy_seconds": [
-            1.72667,
-            0.002854,
-            0.0016597
+            1.62048,
+            0.0029521,
+            0.0014903
           ]
         },
         {
           "phase": "endgame",
-          "seconds": 2.16106,
+          "seconds": 1.79471,
           "expansions": 7604042,
           "searches": 224,
           "coarse_expansions": 1803729,
@@ -8384,7 +8388,7 @@
         },
         {
           "phase": "second chance",
-          "seconds": 8.67358,
+          "seconds": 8.65064,
           "expansions": 27660180,
           "searches": 764,
           "coarse_expansions": 12619135,
@@ -8423,7 +8427,7 @@
         },
         {
           "phase": "repair",
-          "seconds": 16.1957,
+          "seconds": 15.6831,
           "expansions": 33004227,
           "searches": 4845,
           "coarse_expansions": 6693735,
@@ -8462,7 +8466,7 @@
         },
         {
           "phase": "cleanup",
-          "seconds": 3.0283,
+          "seconds": 2.83705,
           "expansions": 9410344,
           "searches": 733,
           "coarse_expansions": 2533430,
@@ -8501,7 +8505,7 @@
         },
         {
           "phase": "cleanup second chance",
-          "seconds": 2.62385,
+          "seconds": 2.3206,
           "expansions": 7985700,
           "searches": 89,
           "coarse_expansions": 4136401,
@@ -8540,7 +8544,7 @@
         },
         {
           "phase": "export",
-          "seconds": 0.0112367,
+          "seconds": 0.0109228,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -8579,7 +8583,7 @@
         },
         {
           "phase": "smoothing",
-          "seconds": 0.0272468,
+          "seconds": 0.0273407,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -8618,7 +8622,7 @@
         },
         {
           "phase": "verify",
-          "seconds": 0.0028664,
+          "seconds": 0.0030729,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -8658,9 +8662,9 @@
       ],
       "work": {
         "stamps": 4635,
-        "stamp_seconds": 1.67636,
+        "stamp_seconds": 1.69355,
         "conflict_checks": 52289,
-        "conflict_seconds": 0.530767,
+        "conflict_seconds": 0.529788,
         "exact_edge_checks": 8836330,
         "edge_cache_lookups": 4557946,
         "edge_cache_misses": 456979,
@@ -8851,18 +8855,18 @@
     "board": "video",
     "router_kind": "hyperroute",
     "router_exit": 2,
-    "route_seconds": 182.68,
+    "route_seconds": 156.138,
     "timed_out": false,
     "router_stderr": "note: negotiation stopped after 15 passes without progress\nnote: rip-up repair stopped at its work budget\nnote: clean-up rerouted 120 nets, removing 73 vias\nnote: 8 incomplete nets gained connections from a whole-board detour after the endgame\nnote: whole-board detours: 55 re-searches after barring cells inside a wider net's clearance (3 still too close after 6)\nnote: coarse-grid corridors: 13865 of 14601 searches found a path inside their corridor\nnote: 192 conflicting nets were rerouted without sharing after negotiation (95 kept their clean connections)\nnote: pull-tight straightened 843 wires\nunrouted nets: +5V /buspci.sch/P_AD18 /buspci.sch/P_AD29 /buspci.sch/P_SERR# /buspci.sch/P_AD3 /buspci.sch/EQ2 /IRQ_SRL /buspci.sch/EA4 /buspci.sch/EA6 /buspci.sch/EA5 /X_IRQ /PTADR- /DQ21 /WRFIFDO- /buspci.sch/EA7 /PTRDY- /DQ1 /DQ2 /DQ4 /DQ6 /DQ12 /DQ10 /DQ8 /graphic/IA8 /TVRAM30 /TVRAM27 /TVRAM25 /ACCES_RAM- /graphic/HDOUT /graphic/HDREFOUT /graphic/14MHZOUT /TVB6 /TVB4 /TVB3 /TVB2 /TVB1 /TVG7 /TVG4 /TVG0 /TVR7 /TVR5 /TVR2 /TVR1 /BLANK- /CLKCDA /TVI1 /VD_PAL- /HD_PAL- /BT812_RD- /SYSRST- Net-(U10-CLEVEL) /BE-3 /BE-1 /ADR2 /WRFULL /RDEMPTY /PTWR /PTBURST /PTBE-1 /PTBE-2 /PTBE-3 /ADR6 /TVRAM0 /TVRAM16 /TVRAM1 /TVRAM2 /TVRAM18 /TVRAM3 /TVRAM20 /TVRAM5 /TVRAM22 /TVRAM23 /TVRAM8 /TVRAM10 /TVRAM11 /TVRAM13 /TVRAM14 /TVRAM15 /RAS0- /ACQ_ON /X_PROG- /X_DATA /X_CLK /graphic/RESERV1 /graphic/CSIO-\n",
-    "router_stdout": "routed 1360/1471 connections, 286/371 nets complete, grid 90.7143 um, 15 iterations, 182.56 s\n",
+    "router_stdout": "routed 1360/1471 connections, 286/371 nets complete, grid 90.7143 um, 15 iterations, 156.03 s\n",
     "stages": {
-      "export": 1.343,
-      "route": 182.68,
-      "baseline_drc": 1.853,
-      "import": 0.223,
-      "drc": 2.131,
-      "score": 0.453,
-      "original": 1.384
+      "export": 1.253,
+      "route": 156.138,
+      "baseline_drc": 1.833,
+      "import": 0.197,
+      "drc": 2.087,
+      "score": 0.372,
+      "original": 1.215
     },
     "unrouted_baseline": {
       "violations": 0,
@@ -8918,11 +8922,11 @@
       "expansions": 715031871,
       "searches": 37011,
       "stopped_early": false,
-      "seconds": 182.557,
+      "seconds": 156.028,
       "phases": [
         {
           "phase": "setup",
-          "seconds": 0.0009851,
+          "seconds": 0.0008407,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -8961,7 +8965,7 @@
         },
         {
           "phase": "static build",
-          "seconds": 0.537296,
+          "seconds": 0.462829,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -9000,7 +9004,7 @@
         },
         {
           "phase": "negotiate 1",
-          "seconds": 4.81862,
+          "seconds": 4.5117,
           "expansions": 20046706,
           "searches": 2346,
           "coarse_expansions": 847643,
@@ -9034,19 +9038,19 @@
           },
           "conflict_nets": 344,
           "pool_tasks": 371,
-          "pool_stolen": 23,
+          "pool_stolen": 21,
           "worker_busy_seconds": [
-            4.20136,
-            0.331283,
-            0.268042,
-            0.154657,
-            0.129225,
-            0.112876
+            3.86673,
+            0.343151,
+            0.27363,
+            0.161845,
+            0.134826,
+            0.0945689
           ]
         },
         {
           "phase": "negotiate 2",
-          "seconds": 9.11298,
+          "seconds": 8.6853,
           "expansions": 42140480,
           "searches": 2313,
           "coarse_expansions": 851735,
@@ -9082,17 +9086,17 @@
           "pool_tasks": 344,
           "pool_stolen": 9,
           "worker_busy_seconds": [
-            8.05778,
-            0.743058,
-            0.344518,
-            0.171527,
-            0.105003,
-            0.0464818
+            7.68208,
+            0.739677,
+            0.333477,
+            0.15996,
+            0.0936657,
+            0.0519539
           ]
         },
         {
           "phase": "negotiate 3",
-          "seconds": 8.72272,
+          "seconds": 8.39878,
           "expansions": 39479879,
           "searches": 2260,
           "coarse_expansions": 857288,
@@ -9126,19 +9130,19 @@
           },
           "conflict_nets": 282,
           "pool_tasks": 306,
-          "pool_stolen": 5,
+          "pool_stolen": 4,
           "worker_busy_seconds": [
-            7.54075,
-            0.892831,
-            0.377897,
-            0.125268,
-            0.0782014,
-            0.029238
+            7.30611,
+            0.769475,
+            0.402063,
+            0.143282,
+            0.0779661,
+            0.027706
           ]
         },
         {
           "phase": "negotiate 4",
-          "seconds": 8.1294,
+          "seconds": 8.09273,
           "expansions": 36508062,
           "searches": 2198,
           "coarse_expansions": 858173,
@@ -9174,17 +9178,17 @@
           "pool_tasks": 282,
           "pool_stolen": 5,
           "worker_busy_seconds": [
-            7.136,
-            0.777329,
-            0.173498,
-            0.129077,
-            0.0433311,
-            0.0220739
+            7.06268,
+            0.821107,
+            0.16583,
+            0.141408,
+            0.0487845,
+            0.0219098
           ]
         },
         {
           "phase": "negotiate 5",
-          "seconds": 8.27978,
+          "seconds": 7.47667,
           "expansions": 35563865,
           "searches": 2176,
           "coarse_expansions": 856467,
@@ -9220,17 +9224,17 @@
           "pool_tasks": 265,
           "pool_stolen": 2,
           "worker_busy_seconds": [
-            7.3282,
-            0.668109,
-            0.25579,
-            0.0845442,
-            0.0977802,
-            0.0337138
+            6.58519,
+            0.655109,
+            0.230832,
+            0.0809039,
+            0.106448,
+            0.0296289
           ]
         },
         {
           "phase": "negotiate 6",
-          "seconds": 7.91467,
+          "seconds": 6.80005,
           "expansions": 33766018,
           "searches": 2146,
           "coarse_expansions": 794282,
@@ -9266,17 +9270,17 @@
           "pool_tasks": 241,
           "pool_stolen": 2,
           "worker_busy_seconds": [
-            6.95502,
-            0.636527,
-            0.248377,
-            0.145391,
-            0.0218316,
-            0.0514291
+            5.88078,
+            0.696738,
+            0.205577,
+            0.127942,
+            0.0185668,
+            0.0457011
           ]
         },
         {
           "phase": "negotiate 7",
-          "seconds": 8.04072,
+          "seconds": 6.71102,
           "expansions": 33545236,
           "searches": 2094,
           "coarse_expansions": 791590,
@@ -9312,17 +9316,17 @@
           "pool_tasks": 231,
           "pool_stolen": 2,
           "worker_busy_seconds": [
-            6.95204,
-            0.981774,
-            0.235412,
-            0.0466915,
-            0.0218833,
-            0.0337187
+            5.82932,
+            0.897081,
+            0.214309,
+            0.0517777,
+            0.0199634,
+            0.0337883
           ]
         },
         {
           "phase": "negotiate 8",
-          "seconds": 7.51876,
+          "seconds": 6.58896,
           "expansions": 33093466,
           "searches": 2081,
           "coarse_expansions": 823446,
@@ -9358,17 +9362,17 @@
           "pool_tasks": 229,
           "pool_stolen": 1,
           "worker_busy_seconds": [
-            6.29192,
-            0.936172,
-            0.355256,
-            0.105009,
-            0.0089918,
-            0.0103332
+            5.5047,
+            0.894897,
+            0.306077,
+            0.105707,
+            0.0097579,
+            0.0095546
           ]
         },
         {
           "phase": "negotiate 9",
-          "seconds": 7.76927,
+          "seconds": 6.46836,
           "expansions": 32611433,
           "searches": 2094,
           "coarse_expansions": 819629,
@@ -9402,19 +9406,19 @@
           },
           "conflict_nets": 213,
           "pool_tasks": 227,
-          "pool_stolen": 3,
+          "pool_stolen": 2,
           "worker_busy_seconds": [
-            6.64458,
-            0.829262,
-            0.226966,
-            0.0626909,
-            0.100584,
-            0.0149677
+            5.51531,
+            0.751403,
+            0.21442,
+            0.069551,
+            0.0856635,
+            0.0134864
           ]
         },
         {
           "phase": "negotiate 10",
-          "seconds": 7.97836,
+          "seconds": 6.69718,
           "expansions": 34371433,
           "searches": 2043,
           "coarse_expansions": 816980,
@@ -9448,19 +9452,19 @@
           },
           "conflict_nets": 220,
           "pool_tasks": 213,
-          "pool_stolen": 1,
+          "pool_stolen": 2,
           "worker_busy_seconds": [
-            6.73275,
-            1.01837,
-            0.420912,
-            0.0257972,
-            0.0073392,
-            0.0074979
+            5.54617,
+            0.968351,
+            0.402478,
+            0.0333891,
+            0.0073287,
+            0.007184
           ]
         },
         {
           "phase": "negotiate 11",
-          "seconds": 7.69635,
+          "seconds": 6.59987,
           "expansions": 33287721,
           "searches": 2088,
           "coarse_expansions": 833290,
@@ -9496,17 +9500,17 @@
           "pool_tasks": 220,
           "pool_stolen": 2,
           "worker_busy_seconds": [
-            6.58081,
-            0.914232,
-            0.255733,
-            0.110477,
-            0.0202776,
-            0.0091646
+            5.63355,
+            0.816533,
+            0.204339,
+            0.114055,
+            0.0185548,
+            0.0080458
           ]
         },
         {
           "phase": "negotiate 12",
-          "seconds": 8.10881,
+          "seconds": 6.85395,
           "expansions": 33460734,
           "searches": 2053,
           "coarse_expansions": 807597,
@@ -9542,17 +9546,17 @@
           "pool_tasks": 218,
           "pool_stolen": 1,
           "worker_busy_seconds": [
-            6.97805,
-            0.92908,
-            0.219314,
-            0.0740949,
-            0.0255687,
-            0.0424269
+            5.88627,
+            0.822542,
+            0.218928,
+            0.0718381,
+            0.0227825,
+            0.0400981
           ]
         },
         {
           "phase": "negotiate 13",
-          "seconds": 7.73264,
+          "seconds": 6.71137,
           "expansions": 33288825,
           "searches": 2104,
           "coarse_expansions": 824785,
@@ -9586,19 +9590,19 @@
           },
           "conflict_nets": 230,
           "pool_tasks": 228,
-          "pool_stolen": 0,
+          "pool_stolen": 1,
           "worker_busy_seconds": [
-            6.73158,
-            0.807987,
-            0.204437,
-            0.150368,
-            0.0141925,
-            0.0421436
+            5.67156,
+            0.858313,
+            0.221634,
+            0.19123,
+            0.0159738,
+            0.0453864
           ]
         },
         {
           "phase": "negotiate 14",
-          "seconds": 8.37542,
+          "seconds": 6.76533,
           "expansions": 34923655,
           "searches": 2076,
           "coarse_expansions": 840836,
@@ -9634,17 +9638,17 @@
           "pool_tasks": 230,
           "pool_stolen": 1,
           "worker_busy_seconds": [
-            6.95199,
-            1.03617,
-            0.456291,
-            0.105855,
-            0.009694,
-            0.0475528
+            5.60569,
+            0.910181,
+            0.394782,
+            0.0942935,
+            0.009345,
+            0.0391592
           ]
         },
         {
           "phase": "negotiate 15",
-          "seconds": 8.1639,
+          "seconds": 6.64389,
           "expansions": 34618249,
           "searches": 2049,
           "coarse_expansions": 840345,
@@ -9680,17 +9684,17 @@
           "pool_tasks": 222,
           "pool_stolen": 1,
           "worker_busy_seconds": [
-            6.98386,
-            0.829551,
-            0.271603,
-            0.173453,
-            0.0238603,
-            0.028041
+            5.5452,
+            0.85517,
+            0.25006,
+            0.163509,
+            0.027176,
+            0.0272205
           ]
         },
         {
           "phase": "endgame",
-          "seconds": 15.1236,
+          "seconds": 11.9895,
           "expansions": 58963135,
           "searches": 1033,
           "coarse_expansions": 14093552,
@@ -9729,7 +9733,7 @@
         },
         {
           "phase": "second chance",
-          "seconds": 32.2371,
+          "seconds": 26.5073,
           "expansions": 93834759,
           "searches": 1721,
           "coarse_expansions": 30866000,
@@ -9768,7 +9772,7 @@
         },
         {
           "phase": "repair",
-          "seconds": 2e-05,
+          "seconds": 1.99e-05,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -9807,7 +9811,7 @@
         },
         {
           "phase": "cleanup",
-          "seconds": 16.1845,
+          "seconds": 12.9696,
           "expansions": 51528215,
           "searches": 2136,
           "coarse_expansions": 15126807,
@@ -9846,7 +9850,7 @@
         },
         {
           "phase": "cleanup second chance",
-          "seconds": 0.0111705,
+          "seconds": 0.0116593,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -9885,7 +9889,7 @@
         },
         {
           "phase": "export",
-          "seconds": 0.0142544,
+          "seconds": 0.0149913,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -9924,7 +9928,7 @@
         },
         {
           "phase": "smoothing",
-          "seconds": 0.0784769,
+          "seconds": 0.0603357,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -9963,7 +9967,7 @@
         },
         {
           "phase": "verify",
-          "seconds": 0.0070705,
+          "seconds": 0.0057196,
           "expansions": 0,
           "searches": 0,
           "coarse_expansions": 0,
@@ -10003,9 +10007,9 @@
       ],
       "work": {
         "stamps": 9120,
-        "stamp_seconds": 3.84546,
+        "stamp_seconds": 3.30539,
         "conflict_checks": 21772,
-        "conflict_seconds": 0.953695,
+        "conflict_seconds": 0.731497,
         "exact_edge_checks": 3027620,
         "edge_cache_lookups": 31841874,
         "edge_cache_misses": 1868071,

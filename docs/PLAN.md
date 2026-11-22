@@ -2945,17 +2945,20 @@ under 71%, and in 12.3 billion tests no such neighbour was then accepted. The ta
   [bench/sweeps/2026-11-21_astar-hot-path-ab/](../bench/sweeps/2026-11-21_astar-hot-path-ab/README.md)).
 - **Count 2 is counted (2026-11-22, pull request #68). Verdict: do not build a separate target-end
   failure probe.** `--count-target-failures` runs a cost-free reverse BFS from `marked_goals`
-  inside the same window under identical legality (capped at 100,001 cells) and reports cumulative
-  buckets (`work.target_failures`). On all 8 demos at `f3aa853` (`main` `354b529`, after item 9),
-  sessions are 8/8 byte-identical, expansions equal, off is all zero, and 1 vs 4 threads give
-  identical counts. Deciding figures: item 9's post-negotiation backward A* already cut failed
-  expansions on the two large boards from 27.15% to **0.98%** (`coldfire`: 0.40% at `<=1k`, 0.54%
-  at `<=10k`, 0.78% at `<=100k`) and from 27.19% to **2.91%** (`video`: 1.14% at `<=1k`, 1.69% at
-  `<=10k`, 2.00% at `<=100k`). Only `interf_u` still holds a substantial share (26.20% failed;
-  1.43% at `<=1k`, 13.83% at `<=10k`, 23.37% at `<=100k`), amounting to 13.36M expansions (~1.4% of
-  the 8-demo expansion sum, ~2.8 s on the PC) in repair/second-chance/cleanup searches below or
-  near item 9's fine backward trigger — too small overall for a separate reverse-BFS probe. Table
-  in [PERFORMANCE.md](PERFORMANCE.md); raw data in
+  inside the same window (capped at 100,001 cells; checks static obstacles, hard occupancy,
+  corridors, `forbid`, own vias, and BFS-tree same-path via spacing) and reports cumulative
+  buckets (`work.target_failures`). On all 8 demos (`main` `354b529`, after item 9), sessions are
+  8/8 byte-identical, expansions equal, off is all zero, and 1 vs 4 threads give identical counts.
+  Deciding figures: item 9's post-negotiation backward A* already cut total failed expansions on
+  the two large boards from 27.15% to **0.98%** (`coldfire`: 0.40% at `<=1k`, 0.54% at `<=10k`,
+  0.78% at `<=100k`) and from 27.19% to **2.91%** (`video`: 1.14% at `<=1k`, 1.69% at `<=10k`,
+  2.00% at `<=100k`); because even the total of all failed searches across all buckets is under 3%
+  on both big boards, the single-visit BFS approximation cannot overturn the verdict. On
+  `interf_u` alone, small-target failures still hold 13.83% (`<=10k`) to 23.37% (`<=100k`) of its
+  own 57.2M expansions (13.36M, ~1.4% of the 8-demo expansion sum, ~2.8 s on the PC) in
+  repair/second-chance/cleanup searches below or near item 9's fine backward trigger — worth
+  noting for `interf_u` if its repair time is ever targeted, but too small on the 8-demo sum for
+  a separate reverse-BFS probe. Table in [PERFORMANCE.md](PERFORMANCE.md); raw data in
   [bench/sweeps/2026-11-22_item33-counts-2-and-3/](../bench/sweeps/2026-11-22_item33-counts-2-and-3/README.md).
 - **Count 3 is counted (2026-11-22, pull request #68). Verdict: keep Prim; do not build another
   pin-chaining order.** `--pin-order prim|farthest|dsn` tested all 8 demos with KiCad 10.0.8 DRC

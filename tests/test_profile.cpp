@@ -507,7 +507,7 @@ TEST_CASE("profile: --count-target-failures counts boxed-in failures without cha
     CHECK(tf.failed_searches > 0);
     CHECK(tf.failed_expansions > 0);
     CHECK(tf.under_1k > 0);
-    CHECK(tf.under_1k <= tf.under_10k);
+    CHECK(tf.under_10k > tf.under_1k);  // A1 lands in <=1k; A2's larger room lands in (1k, 10k]
     CHECK(tf.under_10k <= tf.under_100k);
     CHECK(tf.under_100k + tf.over_100k == tf.failed_searches);
     CHECK(tf.under_1k_expansions <= tf.under_10k_expansions);
@@ -520,6 +520,26 @@ TEST_CASE("profile: --count-target-failures counts boxed-in failures without cha
     RouteResult on4 = route_board(b, o);
     CHECK(on4.work.target_failures == on1.work.target_failures);
     CHECK(session_of(b, on4) == session_of(b, on1));
+
+    // Cap branch (>100k reachable cells from the target): a fine grid split by a single full-height
+    // wall so the target half alone exceeds 100,000 cells.
+    BoardSpec big;
+    big.w = 24000;
+    big.h = 16000;
+    big.layers = 2;
+    big.comps = {{"TP1", "A", 4000, 8000}, {"TP1", "B", 22000, 8000}};
+    big.nets = {{"SPLIT", {"A-1", "B-1"}}};
+    big.extra_structure = "    (keepout \"\" (polygon signal 0  19000 -100 19800 -100 19800 16100 19000 16100))\n";
+    Board b_big = read_dsn(make_dsn(big));
+    RouterOptions ob = opts();
+    ob.grid_um = 50;  // 19000/50 * 16000/50 * 2 layers ~= 240k cells in A's half
+    ob.threads = 1;
+    ob.count_target_failures = true;
+    RouteResult r_big = route_board(b_big, ob);
+    CHECK(r_big.work.target_failures.over_100k > 0);
+    CHECK(r_big.work.target_failures.over_100k_expansions > 0);
+    CHECK(r_big.work.target_failures.under_100k + r_big.work.target_failures.over_100k ==
+          r_big.work.target_failures.failed_searches);
 }
 
 TEST_CASE("profile: --pin-order routes cleanly and deterministically for prim, farthest and dsn", "[profile][pin_order]") {
@@ -527,14 +547,16 @@ TEST_CASE("profile: --pin-order routes cleanly and deterministically for prim, f
     s.w = 24000;
     s.h = 16000;
     s.comps = {
-        {"TP1", "P1", 2000, 3000},  {"TP1", "P2", 20000, 12000}, {"TP1", "P3", 6000, 4000},
-        {"TP1", "P4", 16000, 10000}, {"TP1", "P5", 11000, 7000},
-        {"TP1", "Q1", 4000, 12000}, {"TP1", "Q2", 18000, 3000},
+        {"TP1", "P1", 2000, 3000},  {"TP1", "P2", 20000, 13000}, {"TP1", "P3", 12000, 3000},
+        {"TP1", "P4", 20000, 3000}, {"TP1", "P5", 2000, 13000},
+        {"TP1", "Q1", 4000, 10000}, {"TP1", "Q2", 18000, 6000},
     };
-    // Deliberately non-monotonic pad order so prim, farthest and dsn choose different chains.
+    // Non-monotonic pad list around a central keepout so prim, farthest and dsn produce distinct trees.
+    s.extra_structure = "    (keepout \"\" (polygon signal 0  9500 6500 14500 6500 14500 9500 9500 9500))\n";
     s.nets = {{"BUS", {"P1-1", "P2-1", "P3-1", "P4-1", "P5-1"}}, {"CROSS", {"Q1-1", "Q2-1"}}};
     Board b = read_dsn(make_dsn(s));
 
+    std::vector<std::string> sessions;
     for (const PinOrder ord : {PinOrder::Prim, PinOrder::Farthest, PinOrder::Dsn}) {
         CAPTURE(static_cast<int>(ord));
         RouterOptions o = opts();
@@ -547,7 +569,50 @@ TEST_CASE("profile: --pin-order routes cleanly and deterministically for prim, f
 
         o.threads = 4;
         RouteResult r4 = route_board(b, o);
-        CHECK(session_of(b, r4) == session_of(b, r1));
+        const std::string s1 = session_of(b, r1);
+        CHECK(session_of(b, r4) == s1);
         CHECK(r4.expansions == r1.expansions);
+        sessions.push_back(s1);
     }
+    REQUIRE(sessions.size() == 3);
+    CHECK(sessions[0] != sessions[1]);  // prim != farthest
+    CHECK(sessions[0] != sessions[2]);  // prim != dsn
+    CHECK(sessions[1] != sessions[2]);  // farthest != dsn
+}
+
+TEST_CASE("profile: --count-target-failures respects same-path via spacing (review)", "[profile][target_failures]") {
+    // Target pad A (SMD on F.Cu) sits inside a tight F.Cu keepout box; B.Cu is open only inside a
+    // slightly larger surrounding ring. Escaping to open F.Cu needs two vias closer than
+    // p.via_spacing (hole_to_hole_um = 6000 -> via_spacing = 6300 um). Without same-path via
+    // spacing in the reverse flood, the flood escapes onto the open 30 mm x 20 mm F.Cu plane
+    // (> 10,000 cells); with it, every failed search stays inside the small island (<= 1,000 cells).
+    BoardSpec s;
+    s.w = 30000;
+    s.h = 20000;
+    s.comps = {{"SMD1", "A", 4000, 6000}, {"SMD1", "B", 24000, 6000}};
+    s.nets = {{"N1", {"A-1", "B-1"}}};
+    s.extra_structure =
+        // F.Cu keepout ring around A (inner open box: 3200..4800 x 5200..6800).
+        "    (keepout \"\" (polygon F.Cu 0  2900 4900 5100 4900 5100 5200 2900 5200))\n"
+        "    (keepout \"\" (polygon F.Cu 0  2900 6800 5100 6800 5100 7100 2900 7100))\n"
+        "    (keepout \"\" (polygon F.Cu 0  2900 4900 3200 4900 3200 7100 2900 7100))\n"
+        "    (keepout \"\" (polygon F.Cu 0  4800 4900 5100 4900 5100 7100 4800 7100))\n"
+        // B.Cu keepout slabs sealing everything outside 1800..6400 x 3800..8200.
+        "    (keepout \"\" (polygon B.Cu 0  0 0 1800 0 1800 20000 0 20000))\n"
+        "    (keepout \"\" (polygon B.Cu 0  6400 0 30000 0 30000 20000 6400 20000))\n"
+        "    (keepout \"\" (polygon B.Cu 0  0 0 30000 0 30000 3800 0 3800))\n"
+        "    (keepout \"\" (polygon B.Cu 0  0 8200 30000 8200 30000 20000 0 20000))\n";
+    Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o = opts();
+    o.grid_um = 200;
+    o.hole_to_hole_um = 6000;
+    o.threads = 1;
+    o.count_target_failures = true;
+    RouteResult r = route_board(b, o);
+    CHECK(r.connections_routed == 0);
+    const TargetFailureCounts& tf = r.work.target_failures;
+    CHECK(tf.failed_searches > 0);
+    CHECK(tf.under_1k == tf.failed_searches);
+    CHECK(tf.over_100k == 0);
 }

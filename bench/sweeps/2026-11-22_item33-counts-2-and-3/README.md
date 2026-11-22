@@ -9,7 +9,13 @@ deterministic counts (independent of machine or thread count).
 ## Count 2: failed searches from the target's end (`--count-target-failures`)
 
 For each failed search, a cost-free reverse BFS floods from `marked_goals` inside the same search window
-under identical legality (capped at 100,001 cells). Buckets are cumulative (`<=1k`, `<=10k`, `<=100k`;
+(capped at 100,001 cells; checks static obstacles, hard occupancy, corridors, `forbid`, own vias, and
+BFS-tree same-path via spacing). Because the flood visits each node at most once (and checks
+non-default-class static disks per cell rather than predecessor `sc_or`/`narrow_seg`, and does not
+re-prune cells marked unreachable by item 9's backward heuristic), individual bucket boundaries are a
+close reachability estimate; re-running all 8 demos after adding BFS-tree same-path via spacing gave
+the exact same counts on every board, and on `coldfire` and `video` even the sum of **all** failed
+searches across all buckets is only 0.98% and 2.91%. Buckets are cumulative (`<=1k`, `<=10k`, `<=100k`;
 `<=100k` + `>100k` = `failed`). Shares are of each board's total `expansions` (forward + coarse/backward
 heuristic).
 

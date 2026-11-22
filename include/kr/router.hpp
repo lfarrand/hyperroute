@@ -145,8 +145,10 @@ struct RouterOptions {
     // itself costs a few loads per neighbour.
     bool count_cost_first = false;
     // Plan item 33, count 2: on each failed search, run a cost-free reverse flood from the target
-    // inside the same window under the same legality and bucket how many failures end within
+    // inside the same window (capped at 100,001 cells) and bucket how many failures end within
     // 1k, 10k and 100k cells (WorkProfile::target_failures). Changes no route; off by default.
+    // Lazily allocates 4 B/node (tflood_seen) plus up to 100,001 queue entries per worker that
+    // encounters a failure, outside max_scratch_mb and the large-page pool.
     bool count_target_failures = false;
     // Plan item 33, count 3: order in which a net's pads join its tree (default: Prim).
     PinOrder pin_order = PinOrder::Prim;
@@ -364,9 +366,11 @@ struct LegalityCounts {
 };
 
 // Plan item 33, count 2 (RouterOptions::count_target_failures): for each failed search, cells
-// reachable from its target inside the same window under the same legality (a cost-free reverse
-// BFS capped at 100,001 cells). Cumulative buckets (under_1k <= under_10k <= under_100k;
-// under_100k + over_100k == failed_searches). All zero when the option is off. Deterministic.
+// reachable from its target inside the same window under a cost-free reverse BFS (capped at
+// 100,001 cells). Enforces static, occupancy, corridor, forbid, own-via and BFS-tree same-path
+// via spacing (single-visit-per-node BFS, so path-dependent via spacing is tree-advisory).
+// Cumulative buckets (under_1k <= under_10k <= under_100k; under_100k + over_100k ==
+// failed_searches). All zero when the option is off. Deterministic.
 struct TargetFailureCounts {
     long long failed_searches = 0;
     long long failed_expansions = 0;

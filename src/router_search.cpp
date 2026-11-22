@@ -61,34 +61,7 @@ int32_t GridRouter::edge_blocker(Ctx& cx, int n, int d) {
 
 bool GridRouter::exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b, double width) const {
     ++cx.exact_checks;
-    const NetPlan& p = plans_[net];
-    const double w = width > 0 ? width : p.w;
-    // Query far enough for the largest clearance any obstacle may demand.
-    double reach = std::max({p.c + sx_, opt_.edge_clearance_um, c_def_ + sx_, max_item_clearance_}) + w / 2 + 2 * g_;
-    bool ok = true;
-    const double seg_x0 = std::min(a.x, b.x), seg_x1 = std::max(a.x, b.x);
-    const double seg_y0 = std::min(a.y, b.y), seg_y1 = std::max(a.y, b.y);
-    Box qq{seg_x0 - reach, seg_y0 - reach, seg_x1 + reach, seg_y1 + reach};
-    index_.query(qq, cx.qs, [&](int i) -> bool {
-        const StaticItem& it = items_[i];
-        if (it.layer >= 0 && it.layer != layer) return true;
-        if (it.kind == StaticItem::Kind::ViaKeepout) return true;
-        if ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper) && it.net == net) return true;
-        double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w / 2
-                      : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout) ? p.c + sx_ + w / 2
-                                                             : std::max(p.c + sx_, it.clearance) + w / 2;
-        // Reject items outside this item's own clearance reach (not board-wide max_item_clearance_).
-        const Box& ib = index_.box(i);
-        if (ib.x1 < seg_x0 - need || ib.x0 > seg_x1 + need || ib.y1 < seg_y0 - need || ib.y0 > seg_y1 + need) return true;
-        if (segment_closer_than(a, b, it.shape, need - 1e-6)) {
-            ok = false;
-            return false;
-        }
-        return true;
-    });
-    if (!ok) return false;
-    if (!b_.boundaries.empty() && (!b_.inside_outline(a) || !b_.inside_outline(b))) return false;
-    return true;
+    return exact_ok_ro(cx.qs, net, layer, a, b, width);
 }
 
 bool GridRouter::exact_ok_ro(detail::QueryScratch& qs, int net, int layer, Vec2 a, Vec2 b, double width) const {
@@ -248,13 +221,26 @@ void GridRouter::record_target_failure(Ctx& cx, int net, int rx0, int ry0, int r
         if (cx.tflood_seen[gn] == gen) continue;
         if (!cell_legal(gn, gl, gx, gy)) continue;
         cx.tflood_seen[gn] = gen;
-        cx.tflood_q.push_back(gn);
+        cx.tflood_q.push_back({gn, -1, 0});
         if (++reached > kTargetFloodCap) break;
     }
 
+    const int via_steps = p.via >= 0 ? static_cast<int>(std::ceil(p.via_spacing / g_)) + 2 : 0;
+    auto flood_via_near = [&](int start_idx, int x, int y) -> bool {
+        int steps = via_steps;
+        for (int idx = start_idx; idx >= 0 && steps-- > 0;) {
+            const Ctx::TFloodNode& fn = cx.tflood_q[static_cast<std::size_t>(idx)];
+            if (fn.via && len2(node_x(fn.node) - x, node_y(fn.node) - y) * g_ < p.via_spacing) return true;
+            idx = fn.parent_idx;
+        }
+        return false;
+    };
+
     std::size_t head = 0;
     while (head < cx.tflood_q.size() && reached <= kTargetFloodCap) {
-        const int v = cx.tflood_q[head++];
+        const std::size_t cur = head++;
+        const int v = cx.tflood_q[cur].node;
+        const uint8_t cur_via = cx.tflood_q[cur].via;
         int l, x, y;
         decode(v, l, x, y);
         if (l >= 32 || !(cx.no_track_layers & (1u << l))) {
@@ -265,11 +251,12 @@ void GridRouter::record_target_failure(Ctx& cx, int net, int rx0, int ry0, int r
                 if (cx.tflood_seen[u] == gen) continue;
                 if (!track_move_legal(u, (d + 4) & 7, v, l, ux, uy, x, y)) continue;
                 cx.tflood_seen[u] = gen;
-                cx.tflood_q.push_back(u);
+                cx.tflood_q.push_back({u, static_cast<int>(cur), 0});
                 if (++reached > kTargetFloodCap) break;
             }
         }
-        if (reached <= kTargetFloodCap && p.via >= 0 && nl_ > 1 && via_ok_ro(cx, net, x, y)) {
+        if (reached <= kTargetFloodCap && p.via >= 0 && nl_ > 1 && !cur_via && via_ok_ro(cx, net, x, y) &&
+            !flood_via_near(static_cast<int>(cur), x, y)) {
             const uint8_t vf = cx.nodes[v].flags;
             const bool term_v = (vf & kFlagTerm) != 0;
             const bool narrow_v = p.has_neck && ((vf & kFlagNeck) != 0);
@@ -284,7 +271,7 @@ void GridRouter::record_target_failure(Ctx& cx, int net, int rx0, int ry0, int r
                     if (cx.tflood_seen[u] == gen) continue;
                     if (!cell_legal(u, lu, x, y)) continue;
                     cx.tflood_seen[u] = gen;
-                    cx.tflood_q.push_back(u);
+                    cx.tflood_q.push_back({u, static_cast<int>(cur), 1});
                     if (++reached > kTargetFloodCap) break;
                 }
             }

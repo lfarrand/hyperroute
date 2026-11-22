@@ -404,9 +404,14 @@ private:
         LegalityCounts legality;  // RouterOptions::count_cost_first
         TargetFailureCounts target_failures;  // RouterOptions::count_target_failures (plan item 33)
         // Lazily allocated reverse-flood scratch used only when count_target_failures is on.
+        struct TFloodNode {
+            int node;
+            int parent_idx;
+            uint8_t via;
+        };
         std::vector<uint32_t> tflood_seen;
         uint32_t tflood_gen = 0;
-        std::vector<int> tflood_q;
+        std::vector<TFloodNode> tflood_q;
         detail::QueryScratch tflood_qs;
         // The most expensive searches so far (RouterOptions::profile_searches): a heap with
         // the cheapest of them at the front.

@@ -377,12 +377,18 @@ byte-identical `.ses` output on every board. Raw data:
 ## Failed searches from the target's end (plan item 33, count 2; 2026-11-22)
 
 `--count-target-failures` runs a cost-free reverse BFS from `marked_goals` inside the same search
-window under identical legality on each failed search (capped at 100,001 cells) and buckets how
-many failures end within 1k, 10k and 100k cells (`work.target_failures`). Measured on Lee's PC
-(AMD Ryzen 9 9950X3D2, Clang 23.1.6, KiCad 10.0.8) at `f3aa853` (based on `main` `354b529`,
-after item 9 merged). Every figure is a deterministic count, identical at 1 and 4 threads; all
-8 demos produce byte-identical `.ses` files and equal expansions with the option on or off, and
-all zeros when off. Shares are of each board's total `expansions` (forward + coarse/heuristic).
+window on each failed search (capped at 100,001 cells; checks static obstacles, hard occupancy,
+corridors, `forbid`, own vias, and BFS-tree same-path via spacing) and buckets how many failures
+end within 1k, 10k and 100k cells (`work.target_failures`). Because it is a single-visit BFS (and
+checks non-default-class disks per cell rather than predecessor `sc_or`/`narrow_seg`, and does not
+re-prune cells marked unreachable by item 9's backward heuristic), individual bucket boundaries are
+a close reachability estimate; note that on `coldfire` and `video`, even the total of **all**
+failed searches regardless of bucket is only 0.98% and 2.91% of expansions, so no bucket shift can
+change the verdict. Measured on Lee's PC (AMD Ryzen 9 9950X3D2, Clang 23.1.6, KiCad 10.0.8) on
+branch `item-33-counts-2-and-3` (based on `main` `354b529`, after item 9 merged). Every figure is
+a deterministic count, identical at 1 and 4 threads; all 8 demos produce byte-identical `.ses`
+files and equal expansions with the option on or off, and all zeros when off. Shares are of each
+board's total `expansions` (forward + coarse/heuristic).
 
 | board | total expansions | failed searches | failed exp (%) | <=1k (exp %) | <=10k (exp %) | <=100k (exp %) | >100k (exp %) |
 |---|---:|---:|---:|---:|---:|---:|---:|
