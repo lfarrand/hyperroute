@@ -653,7 +653,9 @@ void GridRouter::build_dir_steps() {
 
 void GridRouter::build_coarse() {
     cf_ = 0;
-    if (static_cast<std::size_t>(nx_) * ny_ < kCorridorMinCells) return;
+    const std::size_t min_cells =
+        (opt_.global_route && opt_.global_min_cells > 0) ? opt_.global_min_cells : kCorridorMinCells;
+    if (static_cast<std::size_t>(nx_) * ny_ < min_cells) return;
     cf_ = std::max(3, static_cast<int>(std::lround(1000.0 / g_)));
     div_cf_ = detail::FastDiv(static_cast<uint32_t>(cf_));
     cnx_ = (nx_ + cf_ - 1) / cf_;
@@ -666,6 +668,186 @@ void GridRouter::build_coarse() {
                 if (cell_owner(sc) == kCellFree && !(sc & kStaticWireBlock))
                     ++cfree_[(static_cast<std::size_t>(l) * cny_ + y / cf_) * cnx_ + x / cf_];
             }
+}
+
+void GridRouter::build_global_graph() {
+    global_nodes_ = 0;
+    global_expansions_ = 0;
+    global_seconds_ = 0.0;
+    global_on_ = false;
+    global_graph_ = {};
+    global_router_ = {};
+    if (!opt_.global_route || cf_ == 0 || cnx_ <= 0 || cny_ <= 0 || nl_ <= 0) return;
+
+    const auto t0 = std::chrono::steady_clock::now();
+    const double track_pitch = std::max(1.0, w_def_ + c_def_);
+    double via_pitch = track_pitch;
+    if (!b_.vias.empty()) {
+        double best = 1e300;
+        for (const auto& v : b_.vias) {
+            const double vp = std::max(v.diameter + c_def_, v.drill > 0 ? v.drill + opt_.hole_to_hole_um : 0.0);
+            if (vp > 0 && vp < best) best = vp;
+        }
+        if (best < 1e299) via_pitch = best;
+    }
+
+    detail::GlobalGraph gg;
+    gg.nl = nl_;
+    gg.nx = cnx_;
+    gg.ny = cny_;
+    gg.cell_step_x = cf_;
+    gg.cell_step_y = cf_;
+    gg.child_nx = nx_;
+    gg.child_ny = ny_;
+    gg.cell_um = static_cast<double>(cf_) * g_;
+    gg.via_cost = std::max(1.0f, static_cast<float>(via_cost_ / static_cast<double>(cf_)));
+    gg.layer_h_cost.assign(static_cast<std::size_t>(nl_), 1.0f);
+    gg.layer_v_cost.assign(static_cast<std::size_t>(nl_), 1.0f);
+    if (nl_ > 1) {
+        const float dir_pen = opt_.layer_direction_cost > 0.0 ? static_cast<float>(opt_.layer_direction_cost) : 0.05f;
+        for (int l = 0; l < nl_; ++l) {
+            if ((l & 1) == 0) gg.layer_v_cost[static_cast<std::size_t>(l)] = 1.0f + dir_pen;
+            else gg.layer_h_cost[static_cast<std::size_t>(l)] = 1.0f + dir_pen;
+        }
+    }
+
+    const std::size_t n = gg.node_count();
+    const std::size_t p = gg.plane_cells();
+    gg.cap_x.assign(n, -1.0f);
+    gg.cap_y.assign(n, -1.0f);
+    gg.cap_v.assign(p, 0.0f);
+
+    for (int l = 0; l < nl_; ++l) {
+        const std::size_t lbase = static_cast<std::size_t>(l) * layer_cells_;
+        for (int Y = 0; Y < cny_; ++Y) {
+            const int y0 = Y * cf_;
+            const int y1 = std::min(ny_ - 1, (Y + 1) * cf_ - 1);
+            for (int X = 0; X + 1 < cnx_; ++X) {
+                const int xl = (X + 1) * cf_ - 1;
+                const int xr = xl + 1;
+                if (xr >= nx_) continue;
+                auto is_free = [&](int y) {
+                    const std::size_t row = lbase + static_cast<std::size_t>(y) * nx_;
+                    const uint32_t scl = static_cell_[row + xl], scr = static_cell_[row + xr];
+                    return cell_owner(scl) == kCellFree && !(scl & kStaticWireBlock) &&
+                           cell_owner(scr) == kCellFree && !(scr & kStaticWireBlock);
+                };
+                auto is_solid = [&](int y) {
+                    const std::size_t row = lbase + static_cast<std::size_t>(y) * nx_;
+                    const uint32_t scl = static_cell_[row + xl], scr = static_cell_[row + xr];
+                    return cell_owner(scl) == kCellBlocked || (scl & kStaticWireBlock) ||
+                           cell_owner(scr) == kCellBlocked || (scr & kStaticWireBlock);
+                };
+                bool any_free = false, all_solid = true;
+                double cap = 0.0;
+                int y = y0;
+                while (y <= y1) {
+                    if (!is_free(y)) {
+                        if (!is_solid(y)) all_solid = false;
+                        ++y;
+                        continue;
+                    }
+                    any_free = true;
+                    all_solid = false;
+                    const int rs = y;
+                    while (y <= y1 && is_free(y)) ++y;
+                    const int re = y - 1;
+                    const int run_len = re - rs + 1;
+                    const bool lo_open = (rs == y0 && y0 > 0 && is_free(y0 - 1));
+                    const bool hi_open = (re == y1 && y1 + 1 < ny_ && is_free(y1 + 1));
+                    if (!lo_open && !hi_open)
+                        cap += 1.0 + std::floor(std::max(0.0, static_cast<double>(run_len - 1) * g_) / track_pitch);
+                    else
+                        cap += static_cast<double>(run_len) * g_ / track_pitch;
+                }
+                gg.cap_x[gg.nidx(l, X, Y)] = any_free ? static_cast<float>(cap) : (all_solid ? -1.0f : 0.0f);
+            }
+        }
+        for (int Y = 0; Y + 1 < cny_; ++Y) {
+            const int yb = (Y + 1) * cf_ - 1;
+            const int yt = yb + 1;
+            if (yt >= ny_) continue;
+            const std::size_t row_b = lbase + static_cast<std::size_t>(yb) * nx_;
+            const std::size_t row_t = lbase + static_cast<std::size_t>(yt) * nx_;
+            for (int X = 0; X < cnx_; ++X) {
+                const int x0 = X * cf_;
+                const int x1 = std::min(nx_ - 1, (X + 1) * cf_ - 1);
+                auto is_free = [&](int x) {
+                    const uint32_t scb = static_cell_[row_b + x], sct = static_cell_[row_t + x];
+                    return cell_owner(scb) == kCellFree && !(scb & kStaticWireBlock) &&
+                           cell_owner(sct) == kCellFree && !(sct & kStaticWireBlock);
+                };
+                auto is_solid = [&](int x) {
+                    const uint32_t scb = static_cell_[row_b + x], sct = static_cell_[row_t + x];
+                    return cell_owner(scb) == kCellBlocked || (scb & kStaticWireBlock) ||
+                           cell_owner(sct) == kCellBlocked || (sct & kStaticWireBlock);
+                };
+                bool any_free = false, all_solid = true;
+                double cap = 0.0;
+                int x = x0;
+                while (x <= x1) {
+                    if (!is_free(x)) {
+                        if (!is_solid(x)) all_solid = false;
+                        ++x;
+                        continue;
+                    }
+                    any_free = true;
+                    all_solid = false;
+                    const int rs = x;
+                    while (x <= x1 && is_free(x)) ++x;
+                    const int re = x - 1;
+                    const int run_len = re - rs + 1;
+                    const bool lo_open = (rs == x0 && x0 > 0 && is_free(x0 - 1));
+                    const bool hi_open = (re == x1 && x1 + 1 < nx_ && is_free(x1 + 1));
+                    if (!lo_open && !hi_open)
+                        cap += 1.0 + std::floor(std::max(0.0, static_cast<double>(run_len - 1) * g_) / track_pitch);
+                    else
+                        cap += static_cast<double>(run_len) * g_ / track_pitch;
+                }
+                gg.cap_y[gg.nidx(l, X, Y)] = any_free ? static_cast<float>(cap) : (all_solid ? -1.0f : 0.0f);
+            }
+        }
+    }
+
+    int vc_def = -1;
+    for (std::size_t k = 0; k < via_classes_.size(); ++k)
+        if (vc_def < 0 || via_classes_[k].r < via_classes_[static_cast<std::size_t>(vc_def)].r)
+            vc_def = static_cast<int>(k);
+    const double area_per_via = std::max(1.0, (via_pitch / g_) * (via_pitch / g_));
+    for (int Y = 0; Y < cny_; ++Y) {
+        const int y0 = Y * cf_;
+        const int y1 = std::min(ny_ - 1, (Y + 1) * cf_ - 1);
+        for (int X = 0; X < cnx_; ++X) {
+            const int x0 = X * cf_;
+            const int x1 = std::min(nx_ - 1, (X + 1) * cf_ - 1);
+            int free_via = 0;
+            for (int y = y0; y <= y1; ++y) {
+                const std::size_t row = static_cast<std::size_t>(y) * nx_;
+                for (int x = x0; x <= x1; ++x) {
+                    const std::size_t c = row + x;
+                    if (no_via_[c]) continue;
+                    if (vc_def >= 0) {
+                        if (via_classes_[static_cast<std::size_t>(vc_def)].free[c]) ++free_via;
+                    } else {
+                        bool ok = true;
+                        for (int l = 0; l < nl_; ++l)
+                            if (cell_owner(static_cell_[static_cast<std::size_t>(l) * layer_cells_ + c]) != kCellFree) {
+                                ok = false;
+                                break;
+                            }
+                        if (ok) ++free_via;
+                    }
+                }
+            }
+            gg.cap_v[gg.cidx(X, Y)] =
+                free_via > 0 ? std::max(1.0f, static_cast<float>(static_cast<double>(free_via) / area_per_via)) : 0.0f;
+        }
+    }
+
+    global_graph_ = std::move(gg);
+    global_nodes_ = static_cast<long long>(global_graph_.node_count());
+    global_router_.init(global_graph_);
+    global_seconds_ += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 }
 
 void GridRouter::build_heuristic() {
