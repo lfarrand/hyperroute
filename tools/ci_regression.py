@@ -63,7 +63,11 @@ PLANNER_BASELINES = {
 # is from a run of the same router on that VM. A pull request that changes output updates these
 # lines from its own benchmark run (`--baselines full` on the benchmark's JSON prints them);
 # tests/python/test_tools.py fails while they disagree with the newest benchmark record or with
-# BASELINES on the five boards both hold. interf_u, StickHub, coldfire and video are record 0014's
+# BASELINES on the five boards both hold. Since plan item 35 (decision 29) that record is the
+# newest one at default settings in the PC's series, bench/history/pc/ (baseline_record below):
+# KiCad's counts and the expansions are the same on every machine, and `pc/0001` reproduces record
+# 0015's. The seconds here stay the 2-core cloud runner's, because the gate that reads them
+# (full-gate.yml) runs there; a PC record's seconds are never copied into these lines. interf_u, StickHub, coldfire and video are record 0014's
 # (plan item 23: the same routes, fewer expansions).
 FULL_BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 52290, "seconds": 0.1},                         # (20)
@@ -178,6 +182,36 @@ def default_settings(record, column="hyperroute"):
     or "--time-limit-s" would)."""
     rows = record.get("routers", {}).get(column, [])
     return bool(rows) and all("expansions" in r for r in rows) and "--" not in record.get("settings", "")
+
+
+def baseline_record(history, baselines=None, pc_series="pc", column="hyperroute"):
+    """The newest benchmark record at default settings covering all boards in `baselines`
+    (plan decision 29). Once the PC series (`bench/history/pc/`) has such a record, baselines
+    follow it; otherwise they fall back to the root cloud records in `bench/history/`.
+    Returns (display_name, record) or (None, None) when none exists."""
+    import os
+    baselines = FULL_BASELINES if baselines is None else baselines
+    wanted = set(baselines)
+
+    def scan(directory, prefix=""):
+        found = []
+        if not os.path.isdir(directory):
+            return found
+        for name in sorted(os.listdir(directory)):
+            if not name.endswith(".json"):
+                continue
+            with open(os.path.join(directory, name), encoding="utf-8") as f:
+                rec = json.load(f)
+            boards = {r.get("board") for r in rec.get("routers", {}).get(column, [])}
+            if default_settings(rec, column=column) and wanted <= boards:
+                found.append((prefix + name, rec))
+        return found
+
+    pc_records = scan(os.path.join(history, pc_series), prefix=pc_series + "/")
+    if pc_records:
+        return pc_records[-1]
+    cloud_records = scan(history)
+    return cloud_records[-1] if cloud_records else (None, None)
 
 
 def own_rows(results, label="hyperroute"):

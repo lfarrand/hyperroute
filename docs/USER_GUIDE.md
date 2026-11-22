@@ -16,7 +16,7 @@ GitHub releases page.
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
-ctest --test-dir build        # optional: the test suite
+ctest --test-dir build --parallel 8   # optional: the test suite
 ```
 
 The binary is `build/hyperroute` (`build/Release/hyperroute.exe` with Visual Studio).

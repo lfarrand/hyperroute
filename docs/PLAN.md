@@ -440,7 +440,7 @@ kept for the record.
 |---|---|---|---|---|
 | 1 | Which of Lee's boards form the second corpus, and may they be committed? | Yes to committing, since the repository is private. Item 5 waits for the boards themselves. | The repository is private. | Lee says no: the corpus lives outside the repository and only result tables are committed. |
 | 2 | Where thread scaling is measured. | On Lee's PC, in a session linked to it. **Since 2026-11-20 a session can run commands on Windows itself there** (the desktop app's command tool; the device shell is still a 2-core Linux machine). Read that day: AMD Ryzen 9 9950X3D (the machine reports itself as 9950X3D2: read again 2026-11-21), 16 cores and 32 threads, 126 GB, Windows 11 Pro; KiCad 10.0.8 with its demos; Visual Studio 18 2026; the clone at `D:\github\hyperroute`. The first sweep was run there the same evening (item 22; finding H8). Later sweeps are item 27's third step. | CI and the VM have too few cores. | Lee names another machine, or the tool is not there in the implementing session: then the commands in [PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC", are for Lee. |
-| 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. Today: 627 s and 221 s (record 0012); item 22 measured the same routing again at 665 s and 251 s, so read either figure as within about 10%. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 22 measures it there. |
+| 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. Today: 627 s and 221 s (record 0012); item 22 measured the same routing again at 665 s and 251 s, so read either figure as within about 10%. **Proposal for the PC, not in force until Lee sets it (item 35, 2026-11-21).** Measured, one run, record `pc/0001` (`0acc613`, Clang 23.1.6, the PC in use): video 196.7 s, coldfire 58.3 s, interf_u 8.3 s. Proposed: video 60 s or less, coldfire 18 s or less, interf_u 4 s or less. The proposed figures are the implementing agent's (about 3.3x on video and coldfire and 2x on interf_u, hoped for from items 9, 27, 12 and 13); no measurement shows they can be reached. Until Lee sets figures for the PC, the bars above stand as written, for the machine they name. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 22 measures it there. |
 | 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
 | 5 | **Settled.** Incremental routing before raw speed. | Done as item 6. | | |
 | 6 | The implementing model. | Opus 5.5, named by Lee on 2026-11-20, in several sessions at once (decision 20). | Nothing in the plan depends on the model; the waves of section 4 depend on there being more than one session. | Lee names another. |
@@ -455,8 +455,8 @@ kept for the record.
 | 15 | The synthetic high-voltage stand-in (item 25): what widths and clearances? | Proposals in the item, taken from the rules corpus already here (a 1.5 mm clearance rule and a wide POWER class), plus one wider and one higher step. As built by item 25: POWER at 0.8 and 1.6 mm, HV clearance at 1.5 and 3.0 mm. Still Lee's to decide; since 2026-11-20 the figures are options (`--stand-in --power-widths MM,MM --hv-clearances MM,MM`), so real classes need no code change. | Lee's real figures are not in the repository. | Lee gives the classes of a real board: the stand-in uses those. |
 | 16 | **Reversed by Lee, 2026-11-20** ("we should be taking advantage of parallelisation"): the cores come first. Items 27, 12 and 13 are taken before items 9, 14 and 10 when sessions are short (section 4). The row as it stood: Speed that the VM can measure (items 9 and 11) before thread scaling (item 13)? | Yes: item 13 is the eleventh, after the ten. | The target is set on the 2-core VM, and the 8-thread figures of items 12 and 13 cannot be measured until a session can run the Windows build on the PC. | Lee gives the PC's core count and a way to run the build there: item 13 moves ahead of item 14, and item 12's build-out is judged on the PC. |
 | 17 | Is the plugin (item 7) outside the next ten? | Yes. It is not counted in the ten and can run beside them in a session of its own. | Lee asked for performance and completeness; the plugin is neither, though it is how the re-route in seconds reaches him. | Lee wants it first: it goes to the head of the order. |
-| 18 | What "match and exceed the other routers" means. | On every demo: no new DRC violation; at least as many routed as any other router routes there cleanly; and no slower than the fastest router that routes at least as many cleanly. Times of routers that leave violations are shown beside and are to be passed where the cores allow, without a promise. In total at least 2835/2875 (fastroute: 2818, with violations) and all 8 demos in under 622 s on the 2-core VM (AutoRoute's total; the phase C targets come to about 430 s). The bar per board is in section 1, "2026-11-20". | It is the comparison Lee asked for, held to this project's own rule that a new violation is a regression. | Lee sets another bar, or another router's new version moves it: the comparison is re-run and the table follows. |
-| 19 | How well must it use the cores? | On Lee's PC, at 8 threads, with the same output: **video in 120 s or less and coldfire in 39 s or less.** That is 3.5x of what one thread was measured at on 2026-11-20 (420.2 s and 136.9 s). Where it stands, measured the same day: video 338.1 s at 8 threads (1.24x), coldfire between 126.7 s and 156.1 s at any count (nothing). The 3.5x itself is still a target and not a measurement: it is what items 12 and 13 come to if both meet their own bars (about 3.7x, arithmetic). At 16 and 32 threads the first sweep is slower than at 8 on video (356.4 s and 361.2 s); the bar there is only "not slower than at 8" until a change gives those cores work. Each figure is the median of three interleaved runs with its range (H9). | Lee, 2026-11-20. Measured: more threads give at most 1.24x today (H8). | Item 27's measurement of the ready set, or item 12's experiment, shows 3.5x cannot be reached by scheduling: the bar is restated from what they measure, and parallel search inside one connection (item 13) carries the rest. |
+| 18 | What "match and exceed the other routers" means. | On every demo: no new DRC violation; at least as many routed as any other router routes there cleanly; and no slower than the fastest router that routes at least as many cleanly. Times of routers that leave violations are shown beside and are to be passed where the cores allow, without a promise. In total at least 2835/2875 (fastroute: 2818, with violations) and all 8 demos in under 622 s on the 2-core VM (AutoRoute's total; the phase C targets come to about 430 s). The bar per board is in section 1, "2026-11-20". **Proposal for the PC, not in force until Lee sets it (item 35, 2026-11-21).** Measured, one run, record `pc/0001`: all 8 demos in 268.0 s. Proposed: all 8 demos in under 90 s on the PC, with the 2835/2875 bar kept. The 90 s is the implementing agent's figure (about 3x), with no measurement behind it. Until Lee sets a total for the PC, the bar above stands as written. | It is the comparison Lee asked for, held to this project's own rule that a new violation is a regression. | Lee sets another bar, or another router's new version moves it: the comparison is re-run and the table follows. |
+| 19 | How well must it use the cores? | On Lee's PC, at 8 threads, with the same output: **video in 120 s or less and coldfire in 39 s or less.** That is 3.5x of what one thread was measured at on 2026-11-20 (420.2 s and 136.9 s). Where it stands, measured the same day: video 338.1 s at 8 threads (1.24x), coldfire between 126.7 s and 156.1 s at any count (nothing). The 3.5x itself is still a target and not a measurement: it is what items 12 and 13 come to if both meet their own bars (about 3.7x, arithmetic). At 16 and 32 threads the first sweep is slower than at 8 on video (356.4 s and 361.2 s); the bar there is only "not slower than at 8" until a change gives those cores work. Each figure is the median of three interleaved runs with its range (H9). **Measured again on the PC at `0acc613` (item 35, 2026-11-21, Clang 23.1.6, three interleaved runs, the PC in use; `bench/sweeps/2026-11-21_pc-spread-1t-vs-32t/`):** at 1 thread video 202.7 s `[201.6..204.3]` and coldfire 57.9 s `[57.6..58.7]`; at 32 threads video 196.7 s `[193.7..205.4]` (1.03x, not resolved) and coldfire 58.1 s `[57.8..59.0]` (1.00x, not resolved), with the same sessions on all 8 demos. 8 threads were not measured in that spread. **Lee's bar of 120 s and 39 s at 8 threads stands.** The 1-thread times have roughly halved since (pull requests #56 and #58, and Clang in place of MSVC), so against the new starting points that bar is 1.7x and 1.5x, no longer 3.5x. **Proposal, not in force until Lee sets it:** keep 3.5x of the new 1-thread figures, which is video in 58 s or less and coldfire in 17 s or less at 8 threads (arithmetic, not a measurement). | Lee, 2026-11-20. Measured: more threads give at most 1.24x today (H8). | Item 27's measurement of the ready set, or item 12's experiment, shows 3.5x cannot be reached by scheduling: the bar is restated from what they measure, and parallel search inside one connection (item 13) carries the rest. |
 | 20 | How many implementing sessions run at once? | As many as the current wave has items that share no file: up to five that change the router, and the measurement lane beside them. No fixed number. (Lee, 2026-11-20, asked for the cap of three first written here to be taken out.) | What stopped several sessions at once on 2026-11-19 was the shared usage limit with work unpushed (item 24). The rules in `AGENTS.md`, "Working side by side", answer that directly: claim the item with a draft pull request, push early, keep data in the branch. A cap only slowed the work. | Sessions stop at the usage limit again with a wave half done: Lee names a number, and the wave's order of priority (the cores first) says which items run. |
 | 21 | Small boards' convergence (item 28) before or after the cores (items 27 and 12)? | After. All three change the negotiation loop, so they cannot run side by side. | Decision 16 as reversed. The cost: pic_programmer stays 8x behind fastroute until item 28. | Lee wants the small boards first: item 28 moves ahead of item 12 and item 12 re-measures against its result. |
 | 22 | May item 13 start before item 12 has landed? | Yes: it now depends on the pool (item 27) and on item 23, not on item 12. | Item 13's batching uses disjoint boxes, not item 12's snapshots; waiting would leave half of each big board's time on one thread for longer. | Item 12's experiment shows a batching that item 13 should reuse: item 13 waits for it. |
@@ -466,7 +466,7 @@ kept for the record.
 | 26 | Multilevel routing (item 31): when is it tried? | By a decision at run time: above a threshold `N` of connections (Lee, 2026-11-21), with the number of nodes in item 11's coarse graph recorded beside it. The trigger is connections alone; a test on the coarse node count may only be added as a further condition that must also hold, so it can narrow the trigger and never widen it. `N` is unset until item 31 measures it. At or below `N`, with the option at its default (`auto`) or `off`, the output is byte-identical to the router without the option; `on` forces the third level at any size and is outside that guarantee. | No board in either corpus is large enough to show where two levels stop being enough, so any `N` written today would be invented. | Item 31's boards show no size, up to the largest tried, at which two levels fall short: `N` stays unset and the item ends there. Or Lee gives a board size that must route in a given time. |
 | 27 | **Lee, 2026-11-21, evening.** What is prioritised. | **"Speed on the PC"** (his words, answering the handover's question; he also asked for this revision to be written whatever the reassessment found). The order of work puts item 35 first, then the items whose result is time on the PC with the same output (33, 32, 34, 27, then 12 and 13) and item 9; the completion items (24, 29, 14, 15, 16) follow. The bar of decision 18 is unchanged. | His answer. Until the first PC record there is no figure on the PC to plan against. | Lee names another priority: the order of work is re-derived, and no item is dropped or renumbered for it. |
 | 28 | How are the other routers run on the PC? | They are not run there until Lee says how: as they are (unpinned, upstream build scripts run as his user), as reviewed and pinned commits for PC runs only, or in a sandbox. Item 35's first record therefore holds HyperRoute's rows only and says so; the comparison of decision 18 stays record 0013's, made on a cloud machine, until then. | `AGENTS.md`, "Speed is measured on Lee's PC": ask him before the first build or run of one there. "Other routers are never pinned" is a settled rule for the comparison; pinning for PC runs would be an exception he must make. | Lee answers: the next PC record carries their rows, made the way he chose. |
-| 29 | How is a PC benchmark record filed? | As a series of its own beside the cloud records, which stop at 0015 and stay as they are. The gate's `FULL_BASELINES` follow the newest record at default settings of the PC series once it has one: the baselines are routed counts and expansions, which are the same on both machines, so the first PC record must reproduce record 0015's or explain the difference. The series' name is the implementer's to propose in item 35's pull request. | `AGENTS.md` leaves the filing to "the pull request that makes the first PC record"; this is that pull request's working answer. | Lee prefers one sequence with the machine in each record, or another name: item 35's pull request follows. |
+| 29 | How is a PC benchmark record filed? | **Implemented in item 35 (2026-11-21) as series `pc` under `bench/history/pc/`**, beside the cloud records in `bench/history/` (which stop at 0015 and stay as they are). `tools/bench_history.py record --series pc --compiler ...` writes there, `report` renders a dedicated `(pc)` summary section without comparing cloud and PC seconds, and `tools/ci_regression.py`'s `baseline_record()` tracks the newest default-settings 8-demo record in `bench/history/pc/` once one exists. `pc/0001` reproduces record 0015's routed counts, vias, track lengths, expansions and 0 new DRC on all 8 demos. | `AGENTS.md` left the filing to item 35; this keeps cloud and PC seconds strictly separated while letting `FULL_BASELINES` track the live PC series. | Lee prefers one sequence with the machine in each record, or another series name: confirm or adjust before merging item 35. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
@@ -536,7 +536,7 @@ item's work can be done on a cloud machine.
 | 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | open |
 | 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | open |
 | 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | open |
-| 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | open |
+| 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | done 2026-11-21 |
 
 ### Order of work
 
@@ -549,11 +549,8 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **35** first: every other item of this wave can be built beside
-   it but cannot be finished before it merges. Then **33** (the reordering of the loop's tests
-   that count 1 asked for, then counts 2 and 3), **27**, **32**, **34** and **9**. After
-   them, when a session is free: **24** and **29**, which wait for nothing but item 35's series
-   (item 29) and are no longer first.
+1. **Wave 1, start at once:** **33** (counts 2 and 3; count 1's reordering landed in #56), **27**,
+   **32**, **34** and **9**. After them, when a session is free: **24** and **29**.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores), then **10** and
    **14**.
 3. **Wave 3:** **11**, **28**, **16** and **30**. Item 30 opens with a measurement that can end
@@ -583,7 +580,6 @@ table's dependencies among the items not done.
 ```mermaid
 flowchart LR
   subgraph measure [Measure and study: no source file]
-    i35[35 first PC record, tools]
     i24[24 differential study]
     i29[29 planner measured again]
     i32[32 PC experiments]
@@ -638,24 +634,11 @@ flowchart LR
   i34 -.-> i10
   i11 --> i31
   i11 -.-> i30
-  i35 --> i9
-  i35 --> i10
-  i35 --> i14
-  i35 --> i27
-  i35 --> i29
-  i35 --> i32
-  i35 --> i33
-  i35 --> i34
 ```
 
-Item 35's arrows (added 2026-11-21, evening) are of one kind: the item at the head needs the
-first PC record or the harness to be finished. Some need it for a time on the PC that their
-**Done when** asks for (27, 32, 33, 34), some because they change output, and a change of output
-cannot land before the pull request that files the first PC record (9, 10, 14; `AGENTS.md`, "How
-Lee wants work done"), and item 29 because it makes records. The same rule holds for every item
-that changes output, drawn or not: items 11, 12, 13, 15, 16, 28, 30 and 31 reach item 35 through
-an item they already depend on, and item 17 is bound by the rule itself. Each of them can be
-built beside item 35; none can be finished before it.
+Item 35 was done on 2026-11-21 (`pc/0001` filed in `bench/history/pc/`, `tools/ab_bench.py` added,
+`FULL_BASELINES` moved to the PC series, and the recording pause lifted) and is no longer drawn;
+items 9, 10, 14, 27, 29, 32, 33 and 34 are now unblocked on the PC baseline and harness.
 
 Item 32 is drawn with the measurements: its two experiments change the build (`CMakeLists.txt`,
 which that lane names for it) and no source file. Item 33 is a measurement too, but its counters are code in `src/router_search.cpp` and a
@@ -683,7 +666,7 @@ item 27.
 
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
-| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt`; for item 35 also `tests/python/` and `AGENTS.md` | **35**, then **32**; **24** and **29** | the baseline and the harness on the PC; tells items 14, 15, 16 and 28 what to build |
+| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **24** and **29** | PC build experiments; tells items 14, 15, 16 and 28 what to build |
 | search | `src/router_search.cpp`, the report | **33** first (count 1's reordering of the loop's tests, which changes no session, then its other counters, off by default), **9** beside it, then **11** | fewer expansions and a cheaper expansion on every board |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **27**, then **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
@@ -2888,7 +2871,46 @@ it was in no item. Nothing in it is built.
 
 ### 35. The first benchmark record on the PC, and the tools to measure there
 
-**Status:** open
+**Status:** done 2026-11-21
+
+**Result (2026-11-21).** Implemented on Lee's PC (`AMD Ryzen 9 9950X3D2 16-Core Processor`, 16
+cores / 32 threads, 126 GB RAM, Windows 11 Pro, Clang 23.1.6 `-O3 -ffp-contract=off`, KiCad
+10.0.8) against `main` at `0acc613`:
+
+- **Harness (`tools/ab_bench.py`):** cross-platform stdlib-only interleaved A/B and thread-sweep
+  harness for Windows, Linux and macOS. Runs one router process at a time, rotates variant order
+  each round, records wall time and the child process's CPU time (`GetProcessTimes` on Windows,
+  `RUSAGE_CHILDREN` delta on POSIX), preserves exit code 2 as a valid incomplete route while
+  flagging other failures/timeouts, hashes `.ses` output ignoring only `(session ...)` and
+  `(base_design ...)` filename lines, and reports median, `[min..max]`, speedup ratio and
+  `faster`/`slower`/`not resolved` verdicts per board. A verdict of faster or slower needs three
+  good runs of both variants; `--require-identical` makes differing sessions or expansions fail the
+  run, and a variant that differs between its own runs is named. Covered by unit tests in
+  `tests/python/test_tools.py`, the Windows half with the system's calls stood in for as well as on
+  the Windows job.
+- **PC series filing (decision 29):** `tools/bench_history.py` adds `--series pc` (writing to
+  `bench/history/pc/`), `--compiler`, Windows processor lookup via `winreg`, and dedicated `(pc)`
+  summary tables in `docs/BENCHMARK_HISTORY.md` that never mix PC and cloud VM seconds.
+  `tools/ci_regression.py` adds `baseline_record()`, which follows the newest default-settings
+  8-demo record in `bench/history/pc/` once present; `tests/python/test_tools.py` enforces it.
+- **First PC record (`bench/history/pc/0001_2026-11-21_first-pc-record-plan-item-35-post-58_0acc613.json`):**
+  all 8 KiCad 10.0.8 demos at default settings (all 32 threads, HyperRoute only per decision 28):
+  **2698/2875 routed (93.8%), 0 new DRC violations, 268.0 s total** (`ecc83-pp` 0.06 s,
+  `complex_hierarchy` 0.35 s, `multichannel_mixer-unrouted` 1.12 s, `pic_programmer` 1.27 s,
+  `StickHub` 1.94 s, `interf_u` 8.28 s, `kit-dev-coldfire-xilinx_5213` 58.27 s, `video`
+  196.67 s). Matches cloud record `0015` identically on all 8 demos for routed connections, vias,
+  track_mm, expansions and 0 new DRC; `tools/ci_regression.py --baselines full` and
+  `tools/bench_history.py check` both pass.
+- **3-round interleaved `1t` vs `32t` spread and `video` determinism**
+  (`bench/sweeps/2026-11-21_pc-spread-1t-vs-32t/`, table in [PERFORMANCE.md](PERFORMANCE.md)):
+  PC in use; sum of medians **273.00 s** at 1 thread vs **267.70 s** at 32 threads (`1.02x`).
+  `video` is `202.72 [201.61..204.34]` s vs `196.73 [193.74..205.44]` s (`1.03x`, not resolved)
+  and `coldfire` is `57.92 [57.64..58.73]` s vs `58.10 [57.75..59.01]` s (`1.00x`, not resolved);
+  the four smallest boards are 1.07x–1.24x slower at 32 threads. All 8 demos (including all 6
+  runs of `video`) produced identical session hashes and expansion counts.
+- **Proposed PC bars & pause lifted:** proposed PC figures for Lee in section 3, each beside the
+  bar he set, which stands until he sets another (decisions 3, 18 and 19; decision 29 for the series), and lifted the recording/output-changing pause across `AGENTS.md`, `README.md`,
+  [STATUS.md](../STATUS.md), [BENCHMARKS.md](BENCHMARKS.md) and [PERFORMANCE.md](PERFORMANCE.md).
 
 **Why.** Since 2026-11-21 every timing and every benchmark record is made on Lee's PC (decision
 24). Three things that rule needs do not exist. No benchmark record has been made there: the

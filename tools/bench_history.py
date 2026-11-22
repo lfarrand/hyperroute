@@ -47,6 +47,7 @@ ROOT = os.path.dirname(HERE)
 HISTORY = os.path.join(ROOT, "bench", "history")
 PAGE = os.path.join(ROOT, "docs", "BENCHMARK_HISTORY.md")
 OURS = "hyperroute"
+PC_SERIES = "pc"
 SCHEMA = 2
 # Phase groups of the profile table: (column, phase name test).
 PHASE_GROUPS = [
@@ -211,13 +212,24 @@ def condense_run(rows, rename=None):
 
 def machine_description():
     cpu = platform.processor() or platform.machine()
-    try:
-        with open("/proc/cpuinfo") as f:
-            m = re.search(r"model name\s*:\s*(.+)", f.read())
-            if m:
-                cpu = m.group(1).strip()
-    except OSError:
-        pass
+    if os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+                name, _ = winreg.QueryValueEx(key, "ProcessorNameString")
+                if name and name.strip():
+                    cpu = name.strip()
+        except OSError:
+            pass
+    else:
+        try:
+            with open("/proc/cpuinfo") as f:
+                m = re.search(r"model name\s*:\s*(.+)", f.read())
+                if m:
+                    cpu = m.group(1).strip()
+        except OSError:
+            pass
     return f"{platform.system()} {platform.machine()}, {os.cpu_count()} logical CPUs, {cpu}"
 
 
@@ -261,7 +273,7 @@ def corpus_of(rows):
 
 
 def record(results_path, label, commit, date=None, settings="", notes="", machine=None, kicad=None, history=HISTORY,
-           rename=None, versions=None, series=None):
+           rename=None, versions=None, series=None, compiler=None):
     with open(results_path, encoding="utf-8") as f:
         rows = json.load(f)
     about = corpus_of(rows)
@@ -284,6 +296,8 @@ def record(results_path, label, commit, date=None, settings="", notes="", machin
              "machine": machine or machine_description(), "kicad": kicad or kicad_version(),
              "settings": settings, "notes": notes, "versions": router_versions,
              "routers": condense_run(rows, rename)}
+    if compiler:
+        entry["compiler"] = compiler
     if series is not None:
         entry["series"] = series
         entry["synthetic"] = bool(about and about["synthetic"])
@@ -408,7 +422,8 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
     def shown(b):
         return corpus.board_label(SHORT.get(b, b), synthetic)
     block = [f"{level} {e['label']}{' (synthetic)' if synthetic else ''}: {e['date']}, `{e['commit'][:7]}`", ""]
-    block.append(f"{e.get('machine') or 'unknown machine'}; KiCad {e.get('kicad') or '?'}." +
+    comp = f"; {e['compiler']}" if e.get("compiler") else ""
+    block.append(f"{e.get('machine') or 'unknown machine'}{comp}; KiCad {e.get('kicad') or '?'}." +
                  (f" Settings: {e['settings']}." if e.get("settings") else "") +
                  (f" {e['notes']}" if e.get("notes") else ""))
     if e.get("corpus"):
@@ -458,18 +473,45 @@ def series_section(name, runs):
     The change columns compare a run with the series' run before it."""
     synthetic = any(e.get("synthetic") for e in runs)
     mixed = synthetic and not all(e.get("synthetic") for e in runs)  # recorded before that was refused
-    boards = []
-    for e in runs:
-        for rows in e["routers"].values():
-            boards += [r["board"] for r in rows if r["board"] not in boards]
+    if name == PC_SERIES:
+        boards = boards_of(runs)
+    else:
+        boards = []
+        for e in runs:
+            for rows in e["routers"].values():
+                boards += [r["board"] for r in rows if r["board"] not in boards]
     lines = [f"## Series `{name}`" + (" (some runs synthetic)" if mixed else " (synthetic)" if synthetic else ""), ""]
     if synthetic:
         lines += [f"**{corpus.SYNTHETIC_NOTE}** They stand in for boards with wide power classes and "
                   "clearances in millimetres until real ones are recorded; nothing here says how a real "
                   "board routes.", ""]
-    lines += ["Recorded apart from the demos above and never counted in their tables. Times marked (limit) "
-              "are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not "
-              "a failure to route. (cap) and (timeout) are runs the harness stopped.", ""]
+    if name == PC_SERIES:
+        lines += ["Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). "
+                  "Times here are never compared with the cloud records above; `FULL_BASELINES` follows "
+                  "the newest default-settings record in this series.", ""]
+        ours = [e for e in runs if OURS in e["routers"]]
+        if ours:
+            lines += ["### hyperroute by version (pc)", ""]
+            lines.append("| version | date | commit | " + " | ".join(SHORT.get(b, b) for b in boards) + " | total | time (s) |")
+            lines.append("|---" * (len(boards) + 5) + "|")
+            for e in ours:
+                rows = by_board(e["routers"][OURS])
+                routed, _, secs, viol = totals(rows, boards)
+                conns = sum(entry_board_conns(e).get(b, 0) for b in boards if b in rows)
+                tot = f"{routed}/{conns}" + (f" ⚠{viol}" if viol else "")
+                lines.append(f"| {e['label']} | {e['date']} | {e['commit'][:7]} | " +
+                             " | ".join(cell(rows.get(b)) for b in boards) + f" | {tot} | {secs:.1f} |")
+            lines += ["", "### Router time per board (s) (pc)", ""]
+            lines.append("| version | " + " | ".join(SHORT.get(b, b) for b in boards) + " |")
+            lines.append("|---" * (len(boards) + 1) + "|")
+            for e in ours:
+                rows = by_board(e["routers"][OURS])
+                lines.append(f"| {e['label']} | " + " | ".join(time_cell(rows.get(b)) for b in boards) + " |")
+            lines.append("")
+    else:
+        lines += ["Recorded apart from the demos above and never counted in their tables. Times marked (limit) "
+                  "are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not "
+                  "a failure to route. (cap) and (timeout) are runs the harness stopped.", ""]
     previous = {}
     sections = [version_block(e, boards, previous, synthetic=bool(e.get("synthetic"))) for e in runs]
     for block in reversed(sections):
@@ -556,6 +598,7 @@ def main(argv=None):
     rec.add_argument("--settings", default="")
     rec.add_argument("--notes", default="")
     rec.add_argument("--machine")
+    rec.add_argument("--compiler")
     rec.add_argument("--kicad")
     rec.add_argument("--rename", action="append", default=[], metavar="OLD=NEW",
                      help="file the results labelled OLD under NEW, e.g. kr-v9=hyperroute")
@@ -586,7 +629,7 @@ def main(argv=None):
         try:
             path = record(args.results, args.label, args.commit, args.date, args.settings, args.notes,
                           args.machine, args.kicad, history=args.history, rename=rename, versions=versions,
-                          series=args.series)
+                          series=args.series, compiler=args.compiler)
         except ValueError as e:
             ap.error(str(e))
         print(path)

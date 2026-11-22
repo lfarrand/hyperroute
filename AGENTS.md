@@ -111,18 +111,13 @@ is in [STATUS.md](STATUS.md), not here.
   disagree or a lane names a file that is not there, or if a brief links to a file that is not
   there.
 - Every routing change is benchmarked on all 8 KiCad demos and recorded:
-  `tools/bench_history.py record` writes a file in `bench/history/` and regenerates
-  `docs/BENCHMARK_HISTORY.md`. **Since 2026-11-21 the benchmark is run on Lee's PC** ("Speed is
-  measured on Lee's PC", below). **Until the pull request that files the first PC record lands
-  (plan item 35),
-  the recording half waits:** keep the PC run's JSON in a dated folder under `bench/sweeps/`, say
-  so in the pull request, and do not run `bench_history.py record` on it (that section says why).
-  Recording resumes with that pull request. **A change that moves the gate's baselines (routed
-  counts or expansions) cannot land in the pause:** the test that ties `FULL_BASELINES` to the
-  newest record in `bench/history/` reads that folder, not `bench/sweeps/`. So the pull request
-  that files the first PC record comes before the first change of output, or is the same pull
-  request. Run one router at a time: two benchmark rows run
-  together inflate each other's times.
+  `tools/bench_history.py record ... --series pc` writes a file in `bench/history/pc/` and
+  regenerates `docs/BENCHMARK_HISTORY.md`. **Since 2026-11-21 the benchmark is run on Lee's PC**
+  ("Speed is measured on Lee's PC", below). Plan item 35 filed the first PC record (`pc/0001`),
+  and `tests/python/test_tools.py` now ties `FULL_BASELINES` to the newest default-settings record
+  in `bench/history/pc/` (`ci_regression.baseline_record`). Use `tools/ab_bench.py` for interleaved
+  A/B timing runs on Windows and Linux. Run one router at a time: two benchmark rows run together
+  inflate each other's times.
 - Other routers are never pinned. Run `tools/other_routers.py update` first. If none has a new
   version since the last record, say so in the record and reuse that comparison.
 - Before opening the pull request: build, run the tests, and re-read the item's **Done when**. Then
@@ -219,15 +214,12 @@ carry), Windows 11 Pro and KiCad 10.0.8.
   compared too. Say that the machine was in use. A difference inside the range of the runs is
   "not resolved", not "no gain".
 - **Benchmark records are made on the PC.** The machine changes every time in a record, so the
-  PC's records are a series of their own, and their seconds are not compared with those of the
-  records made on cloud machines before 2026-11-21. How they are filed (the series' name, and
-  which records the gate's baselines follow) is not built into `tools/bench_history.py` yet: the
-  pull request that makes the first PC record (plan item 35; decision 29 has the working answer)
-  settles it and says how. **Until that pull request
-  lands, do not run `bench_history.py record` on a PC run:** without `--series` it files the
-  record in `bench/history/` beside the cloud records, where the test that ties the gate's
-  baselines to the newest record would read it as the next of one sequence. Keep the PC run's
-  JSON with the work (a dated folder under `bench/sweeps/`).
+  PC's records live in their own series (`bench/history/pc/`, recorded with
+  `tools/bench_history.py record ... --series pc --compiler "..."`), and their seconds are never
+  compared with those of the cloud records (`0001`–`0015`). `tests/python/test_tools.py` ties
+  `FULL_BASELINES` to the newest default-settings record in `bench/history/pc/` (plan item 35,
+  decision 29). Use `tools/ab_bench.py` for interleaved A/B timing on Windows and Linux; give it
+  `--require-identical` when the builds compared must route the same.
 - **Sessions may install, upgrade and delete on the PC whatever the work needs** (Lee,
   2026-11-21): a compiler, the other routers and what they need, a profiler; a newer version of
   a tool already there; build folders, old sweep output and installs the work no longer needs.
