@@ -584,7 +584,7 @@ kept for the record.
 | 25 | Integer costs (item 30): what makes them worth moving every baseline once? | Keep them only if, with no demo routing fewer and no new DRC violation, the time per expansion falls by at least 15% on interf_u and on coldfire, measured on Lee's PC with all 8 demos run and each board's figure given (decision 24). | Our guess is about 1.3x per expansion, worked from item 8's shares and not from a run; item 9 lowers the number of expansions and is worth more. | A measured gain under the bar that Lee still wants for its side effects (ties and results that do not rest on any platform's floating point); or the first step showing the ceiling is too low, which ends the item. |
 | 26 | Multilevel routing (item 31): when is it tried? | By a decision at run time: above a threshold `N` of connections (Lee, 2026-11-21), with the number of nodes in item 11's coarse graph recorded beside it. The trigger is connections alone; a test on the coarse node count may only be added as a further condition that must also hold, so it can narrow the trigger and never widen it. `N` is unset until item 31 measures it. At or below `N`, with the option at its default (`auto`) or `off`, the output is byte-identical to the router without the option; `on` forces the third level at any size and is outside that guarantee. | No board in either corpus is large enough to show where two levels stop being enough, so any `N` written today would be invented. | Item 31's boards show no size, up to the largest tried, at which two levels fall short: `N` stays unset and the item ends there. Or Lee gives a board size that must route in a given time. |
 | 27 | **Lee, 2026-11-21, evening.** What is prioritised. | **"Speed on the PC"** (his words, answering the handover's question; he also asked for this revision to be written whatever the reassessment found). The order of work puts item 35 first, then the items whose result is time on the PC with the same output (33, 32, 34, 27, then 12 and 13) and item 9; the completion items (24, 29, 14, 15, 16) follow. The bar of decision 18 is unchanged. | His answer. Until the first PC record there is no figure on the PC to plan against. | Lee names another priority: the order of work is re-derived, and no item is dropped or renumbered for it. |
-| 28 | How are the other routers run on the PC? | They are not run there until Lee says how: as they are (unpinned, upstream build scripts run as his user), as reviewed and pinned commits for PC runs only, or in a sandbox. Item 35's first record therefore holds HyperRoute's rows only and says so; the comparison of decision 18 stays record 0013's, made on a cloud machine, until then. | `AGENTS.md`, "Speed is measured on Lee's PC": ask him before the first build or run of one there. "Other routers are never pinned" is a settled rule for the comparison; pinning for PC runs would be an exception he must make. | Lee answers: the next PC record carries their rows, made the way he chose. |
+| 28 | How are the other routers run on the PC? | **Settled by Lee, 2026-11-22, 22:30 to 22:31 UTC.** In his words: "You have my approval to run pcb-routing on my PC"; "You may install the other routers (Freerouting, fastroute, AutoRoute, KRT, tscircuit) on my PC as well"; "If a router needs a toolchain I don't have please install it without asking my permission"; and, for HyperRoute's own tests, "You have my permission to run any tests on my PC if you want to test on a machine with more cores and memory than the runner / VM has". How the session will do it (its own choice, told to Lee, not his instruction): one folder for all of them, each fetched at a recorded commit or release, existing toolchains first, a manifest of everything installed, no run of another router during a HyperRoute timing run, and a stop for anything that needs a paid licence or an account. Nothing is installed yet. **Before this:** they were not run there until Lee said how: as they are (unpinned, upstream build scripts run as his user), as reviewed and pinned commits for PC runs only, or in a sandbox. Item 35's first record therefore holds HyperRoute's rows only and says so; the comparison of decision 18 stays record 0013's, made on a cloud machine, until then. | `AGENTS.md`, "Speed is measured on Lee's PC": ask him before the first build or run of one there. "Other routers are never pinned" is a settled rule for the comparison; pinning for PC runs would be an exception he must make. | Lee answers: the next PC record carries their rows, made the way he chose. |
 | 29 | How is a PC benchmark record filed? | **Implemented in item 35 (2026-11-21) as series `pc` under `bench/history/pc/`**, beside the cloud records in `bench/history/` (which stop at 0015 and stay as they are). `tools/bench_history.py record --series pc --compiler ...` writes there, `report` renders a dedicated `(pc)` summary section without comparing cloud and PC seconds, and `tools/ci_regression.py`'s `baseline_record()` tracks the newest default-settings 8-demo record in `bench/history/pc/` once one exists. `pc/0001` reproduces record 0015's routed counts, vias, track lengths, expansions and 0 new DRC on all 8 demos. | `AGENTS.md` left the filing to item 35; this keeps cloud and PC seconds strictly separated while letting `FULL_BASELINES` track the live PC series. | Lee prefers one sequence with the machine in each record, or another series name: confirm or adjust before merging item 35. |
 | 30 | **Settled by Lee, 2026-11-22.** What counts as complete when parts are placed off the board. | **Connections to pads off the board are not attempted and not counted.** His words, 18:28 UTC: "If parts are off the board then don't attempt to route them, and if all parts on the board have been routed then record that as 100% routed." 18:30 UTC: "'off the board' means anything not contained within the bounds of the board outline". 18:35 UTC: "A straddling pad should be counted as off board since it wouldn't be manufacturable". So a pad that is not wholly inside the outline is off the board, and a connection with such a pad is left out of the router's count and the benchmark's, for every router, with the number left out always shown beside the count. Item 36 builds it. On the demos it touches multichannel_mixer only (44 pads wholly outside, none straddling, 40 connections; 160/160), so the total of decision 18 reads 2835/2835 where it said 2835/2875. Records already filed keep 160/200. | His decision. A straddling pad cannot be manufactured. | Lee says otherwise. |
 | 31 | What "100% routed" is measured on for coldfire and video: the benchmark's boards with the pours stripped, as today, or with the designers' planes kept? | As today: pours stripped, every net routed as tracks, all four layers open. | Every record is made that way. The designers made 112 (coldfire) and 218 (video) of their connections with planes, but keeping the pours is not easier for us today (`--keep-pours`: coldfire 444/478, StickHub 97/128, interf_u 141/164 with 4 new violations, 2026-11-22), and pours are item 17. | Lee wants the boards measured as their designers laid them out: item 17 moves ahead of item 15, and the bars of items 15 and 41 are restated on the kept-pour counts. |
@@ -661,7 +661,7 @@ item's work can be done on a cloud machine.
 | 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | in progress |
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | done 2026-11-22 |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
-| 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | open |
+| 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | in progress |
 | 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | done 2026-11-22 |
 | 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | done 2026-11-22 |
 | 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | done 2026-11-21 |
@@ -3284,7 +3284,38 @@ of items 32 and 34).
 
 ### 32. Two build experiments on the PC that change no route: allocator, profile-guided build
 
-**Status:** open
+**Status:** in progress
+
+**Taken on 2026-11-22**, third of Lee's queue (34, 10, 32, 24, 14, 16), from `main` `ea758fa` (after item 10 merged as #66). The two experiments first; the four re-measurements follow.
+
+**Result of the two experiments (pull request #69, 2026-11-22). Neither is kept as a default; the
+item stays in progress for the four re-measurements.** Lee's PC, 32 threads, the 8 demos,
+interleaved rounds, the PC in use; every session and expansion count identical across every
+build below (222 runs), so no build changes a route.
+- **Allocator: not kept.** mimalloc 3.7.0 for the program's `operator new` and `delete`
+  (`-DKR_MIMALLOC=ON`): no board faster, video slower (153.6 to 156.3 s, 0.98x, resolved by the
+  tool's rule), the other seven not resolved. As expected: the search does not allocate, and the
+  grid's arrays go to the operating system directly (item 34). The option stays in the build
+  files, off, so the result can be repeated.
+- **Link-time optimisation alone (`-DKR_LTO=ON`): no gain.** Not resolved on any board (sum of
+  medians 216.5 s against 217.5 s).
+- **Profile-guided build with link-time optimisation (`-DKR_PGO=GENERATE`, then `USE`; trained on
+  pic_programmer, StickHub and interf_u): a small gain on the large boards, not kept as a
+  default.** Three rounds: video 153.6 to 151.3 s (1.01x, resolved), the rest not resolved. Five
+  rounds on the three largest: coldfire 51.1 to 48.6 s (1.05x, resolved), interf_u 9.43 to
+  8.77 s (1.07x, not resolved), video 149.2 to 147.4 s (1.01x, not resolved). Coldfire and video
+  were not training boards. Read as: about 1% to 5%, real on coldfire, at the cost of a
+  two-stage build whose profile must be kept fresh. It is a candidate for release binaries, a
+  decision for Lee; nothing in CI builds with it.
+- **MSVC (19.52) against Clang (23.1.6), and MSVC's own `/LTCG` and profile-guided build:
+  nothing resolved either way** except multichannel_mixer (MSVC 0.97x, slower), on a PC busier
+  than in the first run (sums of medians 242.2 s Clang, 241.0 s MSVC, 239.2 s `/LTCG`, 236.6 s
+  MSVC profile-guided). **Sessions are identical across the two compilers and all their
+  variants**, which the golden hashes say they should be; that is now measured on the 8 demos.
+  This is the "clang-cl against MSVC" re-measurement at the default instruction set, done early.
+- **Not run:** a quiet PC; more training boards or the large boards as training; the three
+  remaining re-measurements (instruction sets, the hoisting patch, the gain of #42's `norm()`).
+- Raw runs and the scripts: [bench/sweeps/2026-11-22_item32-build-experiments](../bench/sweeps/2026-11-22_item32-build-experiments/README.md).
 
 **Why.** The fourth literature round left two changes that touch the build and not the
 algorithm, each with a figure from another program and none from ours: fastroute's developer

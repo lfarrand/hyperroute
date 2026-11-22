@@ -1065,3 +1065,28 @@ Where the extra expansions are:
   (the planner alone 532), 401 vias, 216,131,523 expansions; video 1308/1458 (default 1347, the
   planner alone 1365), 999 vias, 766,839,746 expansions; 0 new DRC. The expansions fall and the
   planner's gain is lost: the two options do not add up as they stand.
+
+## Item 32: allocator and profile-guided build on Lee's PC (2026-11-22)
+
+Two changes to the build that must leave every route as it is, measured on the PC (pull request
+#69). 32 threads, the 8 demos, interleaved rounds, the PC in use. **Every session and expansion
+count is identical across all seven builds tried** (Clang 23.1.6: default, mimalloc, link-time
+optimisation, profile-guided; MSVC 19.52: default, `/LTCG`, profile-guided).
+
+| build (Clang) | sum of medians (s) | resolved |
+|---|---|---|
+| default | 217.5 | |
+| mimalloc 3.7.0 (`KR_MIMALLOC`) | 220.1 | video slower, 0.98x |
+| link-time optimisation (`KR_LTO`) | 216.5 | nothing |
+| profile-guided with it (`KR_PGO`) | 212.3 | video faster, 1.01x |
+
+Five rounds of the profile-guided build on the three largest boards: coldfire 51.1 to 48.6 s
+(1.05x, resolved), interf_u 1.07x and video 1.01x not resolved. Its training boards were
+pic_programmer, StickHub and interf_u. MSVC against Clang, three rounds on a busier PC: 241.0 s
+against 242.2 s, nothing resolved but multichannel_mixer (MSVC 0.97x).
+
+**Kept: none as a default.** The allocator buys nothing because the search does not allocate.
+The profile-guided build is worth 1% to 5% on the large boards and costs a two-stage build; it
+is a candidate for release binaries and nothing more until Lee says. The build options stay,
+off. Tables, raw runs and the scripts are in
+[bench/sweeps/2026-11-22_item32-build-experiments](../bench/sweeps/2026-11-22_item32-build-experiments/README.md).

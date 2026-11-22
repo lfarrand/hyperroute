@@ -101,7 +101,19 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   did part of it); the sealed layout is 5.4 s against 30 s. Two further ideas Lee asked for are
   in (a zone per class; no exact check where the padded disks are free at both ends, which is
   searched and tested but not proved): 3x fewer exact checks, no time gained on the PC.
-  Next in the queue is 32.
+  **32 is in progress (#69):** its two experiments are measured on the PC and neither is kept
+  as a default. mimalloc: no gain (video 0.98x). Link-time optimisation alone: nothing. The
+  profile-guided build: 1.05x on coldfire (five rounds, resolved), about 1% on video. Sessions
+  are identical across Clang, MSVC and every variant
+  ([bench/sweeps/2026-11-22_item32-build-experiments](bench/sweeps/2026-11-22_item32-build-experiments/README.md)).
+  Three re-measurements remain (instruction sets, the hoisting patch, #42's `norm()`).
+- **Lee, 2026-11-22, 18:15 to 18:35 UTC:** work on items 12, 13, 28, 29 and 15 next, in parallel
+  (drafts #75, #73, #72 so far; 28 follows 12, 15 follows 29); and write a plan to close the
+  completeness gaps on interf_u, StickHub, multichannel_mixer, coldfire and video, then work
+  through it once every performance item has a pull request. His rule for it: a pad not wholly
+  inside the board outline is off the board (a straddling pad is not manufacturable); its
+  connections are not attempted, and a board with every on-board connection routed is recorded
+  as 100% routed.
 
 - **Item 29** (the escape planner measured again) is `in progress` in #72 (Lee asked for it on
   2026-11-22, 18:15 UTC). **The counts and the PC seconds are in; the PC record waits.** On the PC (`main` `54edc04`,
