@@ -1209,7 +1209,8 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                     bool exact_narrow = in_zone;
                     if (in_zone && gap_arr && !(gap_n < near_thr || static_cast<double>(gap_arr[nb]) < near_thr)) {
                         exact_narrow = false;
-                        if (!term_n && !term_nb) {
+                        // (Not counted for a neighbour --count-cost-first tests only to count it.)
+                        if (!term_n && !term_nb && !dom) {
                             ++cx.zone_skips;
                             if (self_check) {
                                 ++cx.self_class_compared;
@@ -1232,7 +1233,9 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                     // Plan item 10: with the padded disks entirely free at both ends, no obstacle
                     // is close enough to the edge for the exact check to fail (free_skip_).
                     bool disks_free = false;
-                    if (free_skip && exact_narrow && !term_n && !term_nb) {
+                    // A neighbour that --count-cost-first tests only to count it takes the exact
+                    // check as before, so that the audit's counts and this run's own do not move.
+                    if (free_skip && exact_narrow && !term_n && !term_nb && !dom) {
                         const int kn = neck_n ? p.neck_disk_class : p.disk_class;
                         const int kb = narrow_nb ? p.neck_disk_class : p.disk_class;
                         if (kn >= 0 && kb >= 0) {

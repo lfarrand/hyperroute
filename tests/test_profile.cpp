@@ -380,9 +380,10 @@ TEST_CASE("profile: the legality counts of two small boards are pinned", "[profi
         g.exact = x, g.exact_skippable = xs, g.edge = e, g.edge_skippable = es;
         return g;
     };
-    // The wide board's exact count fell from 96697 (63047 skippable) at plan item 10: a move
-    // whose padded disks are entirely free at both ends no longer asks for the exact check.
-    for (const Pin& pin : {Pin{false, counts(56860, 37448, 0, 0, 6900, 6120, 20036, 14526)}, Pin{true, counts(7847, 5586, 29054, 21360, 89289, 57546, 7301, 5362)}}) {
+    // The wide board's exact count fell from 96697 at plan item 10: a move whose padded disks
+    // are entirely free at both ends no longer asks for the exact check. Its skippable count
+    // did not move: a neighbour tested only to be counted takes the exact check as before.
+    for (const Pin& pin : {Pin{false, counts(56860, 37448, 0, 0, 6900, 6120, 20036, 14526)}, Pin{true, counts(7847, 5586, 29054, 21360, 94790, 63047, 7301, 5362)}}) {
         CAPTURE(pin.wide);
         Board b = pin.wide ? wide_board() : grid_board();
         RouterOptions o = opts();

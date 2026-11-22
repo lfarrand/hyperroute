@@ -182,12 +182,22 @@ def record_problems(record, baselines, column="hyperroute"):
     return problems
 
 
+# Options a record's settings line may name and still be the router's default routing: they
+# change no route and no count of work. The PC's records are taken with --large-pages since
+# 2026-11-22 (docs/BENCHMARKS.md, "Tracking progress").
+SAME_ROUTES_OPTIONS = ("--large-pages",)
+
+
 def default_settings(record, column="hyperroute"):
-    """Whether a benchmark record measured the router at default settings: it has per-board
-    expansions for the column, and its settings line names no option (as "--escape-planner"
-    or "--time-limit-s" would)."""
+    """Whether a benchmark record measured the router's default routing: it has per-board
+    expansions for the column, and its settings line names no option that changes the routes
+    or the work (as "--escape-planner" or "--time-limit-s" would). Options in
+    SAME_ROUTES_OPTIONS do not count."""
     rows = record.get("routers", {}).get(column, [])
-    return bool(rows) and all("expansions" in r for r in rows) and "--" not in record.get("settings", "")
+    settings = record.get("settings", "")
+    for option in SAME_ROUTES_OPTIONS:
+        settings = settings.replace(option, "")
+    return bool(rows) and all("expansions" in r for r in rows) and "--" not in settings
 
 
 def baseline_record(history, baselines=None, pc_series="pc", column="hyperroute"):
