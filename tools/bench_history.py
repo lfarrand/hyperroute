@@ -52,7 +52,7 @@ SCHEMA = 2
 # Phase groups of the profile table: (column, phase name test).
 PHASE_GROUPS = [
     ("setup", lambda n: n in ("setup", "static build", "escape planning")),
-    ("negotiation", lambda n: n.startswith("negotiate ")),
+    ("negotiation", lambda n: n.startswith("negotiate ") or n in ("global route", "global replan")),
     ("endgame", lambda n: n == "endgame"),
     ("second chance", lambda n: n in ("second chance", "cleanup second chance")),
     ("repair", lambda n: n == "repair"),

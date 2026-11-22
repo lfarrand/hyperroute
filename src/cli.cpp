@@ -87,6 +87,8 @@ Options:
                          congestion there and the stage that lost it (stderr and --report)
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
                          routing (kept only where used); --no-escape-planner turns it off
+  --global-route         plan congestion-aware coarse corridors before detailed negotiation
+                         (plan item 11, opt-in); --no-global-route turns it off
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
   --incremental          existing copper (the DSN's wiring) joins the pads it touches: those
                          connections count as routed, and new ones may end on that copper; the
@@ -330,7 +332,9 @@ std::string work_json(const WorkProfile& w) {
       << ", \"under_1k\": " << tf.under_1k << ", \"under_1k_expansions\": " << tf.under_1k_expansions
       << ", \"under_10k\": " << tf.under_10k << ", \"under_10k_expansions\": " << tf.under_10k_expansions
       << ", \"under_100k\": " << tf.under_100k << ", \"under_100k_expansions\": " << tf.under_100k_expansions
-      << ", \"over_100k\": " << tf.over_100k << ", \"over_100k_expansions\": " << tf.over_100k_expansions << "}}";
+      << ", \"over_100k\": " << tf.over_100k << ", \"over_100k_expansions\": " << tf.over_100k_expansions << "}"
+      << ", \"global_nodes\": " << w.global_nodes << ", \"global_expansions\": " << w.global_expansions
+      << ", \"global_seconds\": " << w.global_seconds << "}";
     return o.str();
 }
 
@@ -405,6 +409,9 @@ std::string profile_text(const RouteResult& res, bool counted_cost_first, bool c
           << "%), >100k: " << tf.over_100k << " (" << tpct(tf.over_100k_expansions) << "%)\n"
           << std::setprecision(3);
     }
+    if (w.global_nodes > 0)
+        o << "  global route: " << w.global_nodes << " coarse nodes, " << w.global_expansions << " coarse exp ("
+          << w.global_seconds << " s)\n";
     return o.str();
 }
 
@@ -623,6 +630,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.escape_planner = true;
         } else if (a == "--no-escape-planner") {
             opt.escape_planner = false;
+        } else if (a == "--global-route") {
+            opt.global_route = true;
+        } else if (a == "--no-global-route") {
+            opt.global_route = false;
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
         } else if (a == "--incremental") {

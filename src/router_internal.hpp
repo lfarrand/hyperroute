@@ -70,6 +70,7 @@
 #include "obstacles.hpp"
 #include "existing.hpp"
 #include "astar_heap.hpp"
+#include "global_router.hpp"
 #include "heuristic.hpp"
 #include "reverse_bar.hpp"
 #include "search_memo.hpp"
@@ -456,13 +457,16 @@ private:
         std::vector<float> cgcost;
         std::vector<int> cparent;
         std::vector<uint32_t> cseen, cgoal, corr;
+        std::vector<uint64_t> layer_pref;  // per coarse 2D cell: bitmask of assigned coarse layers (item 11)
         uint32_t cseen_gen = 0, cgoal_gen = 0, corr_gen = 0;
         bool corr_on = false;
+        int route_pad = -1;  // pad index being connected in route_net_from (item 11)
         // Plane fan-out: tracks may not run on the pour layers (bit per layer), so a pour-layer
         // goal can only be reached through a via landing on it.
         uint32_t no_track_layers = 0;
         detail::RadixHeap cheap;
         long long corridor_searches = 0, corridor_hits = 0;
+        long long global_corridor_searches = 0, global_corridor_hits = 0;
         long long coarse_expansions = 0;  // coarse-grid A* (corridors + heuristic passes)
         long long heur_expansions = 0;    // heuristic backward pass expansions (counted in extra_budget_)
         // Work outside the A* loop proper (RouteResult::work).
@@ -1028,10 +1032,30 @@ private:
     void build_dir_steps();
 
     void build_coarse();
+    void build_global_graph();
+    void run_global_route(const std::vector<int>& order);
+    void replan_global(const std::vector<int>& order, const std::vector<int>& conflicting);
     void build_heuristic();
     Ctx::HCacheKey make_hcache_key(const Ctx& cx, int net, int rx0, int ry0, int rx1, int ry1, bool fine_stage) const;
     bool activate_coarse_heuristic(Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0, int rx1, int ry1,
                                    bool fine_stage = false);
+
+    // Plan item 11: congestion-aware coarse global router state (read-only during parallel batches).
+    static constexpr int kGlobalCorridorR = 1;
+    detail::GlobalGraph global_graph_;
+    detail::GlobalRouter global_router_;
+    std::vector<detail::GlobalNetInput> global_inputs_;
+    std::vector<int> net_to_global_;
+    std::vector<uint8_t> global_congested_;
+    bool global_on_ = false;
+    long long global_nodes_ = 0;
+    long long global_expansions_ = 0;
+    double global_seconds_ = 0.0;
+
+    // Fine search confined to the congestion-aware global route's widened corridor. Skipped when
+    // `max_win_cells > 0` and the expanded corridor covers at least as many cells as the local window.
+    bool global_corridor_search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox,
+                                const std::vector<int>& pad_terms, double max_win_cells, std::vector<int>& path);
 
     // Coarse path from the pad's cells to the tree's, widened into cx.corr. Fills the fine
     // window the corridor spans. False if the coarse grid has no path.

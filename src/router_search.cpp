@@ -551,6 +551,7 @@ void GridRouter::init_ctx(Ctx& cx) const {
         cx.cseen.assign(cn, 0);
         cx.cgoal.assign(cn, 0);
         cx.corr.assign(static_cast<std::size_t>(cnx_) * cny_, 0);
+        if (opt_.global_route) cx.layer_pref.assign(static_cast<std::size_t>(cnx_) * cny_, 0);
     }
     cx.hcache_valid = false;
 }
@@ -1808,7 +1809,9 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         std::vector<int> path;
         bool ok = touching;
         if (!ok && !st.unreachable[best]) {
+            cx.route_pad = static_cast<int>(best);
             ok = route_connection(cx, net, src, tree_nodes, path);
+            cx.route_pad = -1;
             if (!ok && cx.clipped) cx.clip_failed = true;
             else if (!ok && detail::may_mark_unreachable(hard_, cx.forbid_on, cx.forbid_any)) st.unreachable[best] = 1;
         }
@@ -2014,6 +2017,97 @@ bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_ter
     return true;
 }
 
+bool GridRouter::global_corridor_search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox,
+                                        const std::vector<int>& pad_terms, double max_win_cells, std::vector<int>& path) {
+    if (!global_on_ || cf_ == 0 || static_cast<std::size_t>(net) >= net_to_global_.size()) return false;
+    const int gi = net_to_global_[static_cast<std::size_t>(net)];
+    if (gi < 0) return false;
+    const detail::GlobalNetRoute* gr = global_router_.route_of(static_cast<std::size_t>(gi));
+    if (!gr) return false;
+    const std::vector<int>* cpath = nullptr;
+    if (cx.route_pad >= 0 && static_cast<std::size_t>(cx.route_pad) < gr->pad_paths.size() &&
+        !gr->pad_paths[static_cast<std::size_t>(cx.route_pad)].empty()) {
+        cpath = &gr->pad_paths[static_cast<std::size_t>(cx.route_pad)];
+    } else if (!gr->all_cells.empty()) {
+        cpath = &gr->all_cells;
+    } else {
+        return false;
+    }
+    // Skip local connections inside a single coarse cell: the small fine window is already fast.
+    const int cl = cnx_ * cny_;
+    int first_2d = -1;
+    bool multi_cell = false;
+    for (int c : *cpath) {
+        const int c2 = c % cl;
+        if (first_2d < 0) first_2d = c2;
+        else if (c2 != first_2d) {
+            multi_cell = true;
+            break;
+        }
+    }
+    if (!multi_cell) return false;
+
+    if (++cx.corr_gen == 0) {
+        std::fill(cx.corr.begin(), cx.corr.end(), 0);
+        cx.corr_gen = 1;
+    }
+    int win[4];
+    uint64_t lhash = 0;
+    const int marked = detail::GlobalRouter::expand_corridor(global_graph_, *cpath, kGlobalCorridorR, cx.corr, cx.corr_gen,
+                                                             cx.corr_hash, cx.layer_pref, lhash, win, &global_congested_);
+    if (marked <= 0) return false;
+    // Skip when the normal local window is already no larger than this corridor.
+    if (max_win_cells > 0.0 &&
+        static_cast<double>(marked) * static_cast<double>(cf_) * static_cast<double>(cf_) >= max_win_cells)
+        return false;
+
+    // Always include every coarse cell of pad_terms so multi-cell pads can enter the corridor.
+    for (int t : pad_terms) {
+        int l, x, y;
+        decode(t, l, x, y);
+        const int X = x / cf_, Y = y / cf_;
+        const std::size_t cc = static_cast<std::size_t>(Y) * cnx_ + X;
+        if (cx.corr[cc] != cx.corr_gen) {
+            cx.corr[cc] = cx.corr_gen;
+            cx.corr_hash += detail::set_term(0x636f7272, cc);
+            win[0] = std::min(win[0], X * cf_);
+            win[1] = std::min(win[1], Y * cf_);
+            win[2] = std::max(win[2], std::min(nx_ - 1, (X + 1) * cf_ - 1));
+            win[3] = std::max(win[3], std::min(ny_ - 1, (Y + 1) * cf_ - 1));
+        }
+    }
+
+    // Filter sources to those inside the marked corridor and verify at least one goal sits inside.
+    std::vector<int> corr_sources;
+    corr_sources.reserve(sources.size());
+    for (int s : sources) {
+        const std::size_t cc = static_cast<std::size_t>(div_cf_.div(static_cast<uint32_t>(node_y(s)))) * cnx_ +
+                               div_cf_.div(static_cast<uint32_t>(node_x(s)));
+        if (cx.corr[cc] == cx.corr_gen) corr_sources.push_back(s);
+    }
+    if (corr_sources.empty()) return false;
+    bool any_goal = false;
+    for (int g : cx.marked_goals) {
+        const std::size_t cc = static_cast<std::size_t>(div_cf_.div(static_cast<uint32_t>(node_y(g)))) * cnx_ +
+                               div_cf_.div(static_cast<uint32_t>(node_x(g)));
+        if (cx.corr[cc] == cx.corr_gen) {
+            any_goal = true;
+            break;
+        }
+    }
+    if (!any_goal) return false;
+
+    ++cx.global_corridor_searches;
+    cx.corr_on = true;
+    const int role = cx.role;
+    cx.role = kRoleCorridor;
+    const bool ok = search(cx, net, corr_sources, tbox, win[0], win[1], win[2], win[3], path);
+    cx.role = role;
+    cx.corr_on = false;
+    if (ok) ++cx.global_corridor_hits;
+    return ok;
+}
+
 bool GridRouter::corridor_search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, const std::vector<int>& pad_terms,
                                  const std::vector<int>& tree, std::vector<int>& path) {
     if (cf_ == 0) return false;
@@ -2087,9 +2181,11 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
         int ax0 = std::max(0, int(sb2.x0) - mg), ax1 = std::min(nx_ - 1, int(sb2.x1) + mg);
         int ay0 = std::max(0, int(sb2.y0) - mg), ay1 = std::min(ny_ - 1, int(sb2.y1) + mg);
         for (int attempt = 0; attempt < 32; ++attempt) {
-            // Large windows: try the corridor first, it is far cheaper when it works.
-            const bool big = static_cast<double>(ax1 - ax0 + 1) * (ay1 - ay0 + 1) > kCorridorFirstCells;
-            bool found = big && corridor_search(cx, net, pad_terms, tb, pad_terms, tree, path);
+            // Large windows (or active congestion-aware global routes): try the corridor first.
+            const double wcells = static_cast<double>(ax1 - ax0 + 1) * (ay1 - ay0 + 1);
+            const bool big = wcells > kCorridorFirstCells;
+            bool found = global_on_ && global_corridor_search(cx, net, pad_terms, tb, pad_terms, wcells, path);
+            if (!found && big) found = corridor_search(cx, net, pad_terms, tb, pad_terms, tree, path);
             bool interior = false, window_ran = false;
             if (!found) {
                 cx.role = kRoleWindow;
@@ -2125,8 +2221,10 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
         return false;
     }
     for (int attempt = 0; attempt < 32; ++attempt) {
-        const bool big = static_cast<double>(rx1 - rx0 + 1) * (ry1 - ry0 + 1) > kCorridorFirstCells;
-        bool found = big && corridor_search(cx, net, near_tree, pbox, pad_terms, near_tree, path);
+        const double wcells = static_cast<double>(rx1 - rx0 + 1) * (ry1 - ry0 + 1);
+        const bool big = wcells > kCorridorFirstCells;
+        bool found = global_on_ && global_corridor_search(cx, net, tree, pbox, pad_terms, wcells, path);
+        if (!found && big) found = corridor_search(cx, net, near_tree, pbox, pad_terms, near_tree, path);
         bool interior = false, window_ran = false;
         if (!found) {
             cx.role = kRoleWindow;
