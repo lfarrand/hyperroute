@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `9ecbdb9` with the plan revision for the completeness gaps on top of it, read on 2026-11-22.** Everything on this page is
+**Describes `main` at `54edc04` (#74, plan item 30, merged) with the plan revision for the completeness gaps on top of it, read on 2026-11-22.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -22,8 +22,10 @@ are not done.
   #64 (item 34's code and tests) as `0f5a64a`, #65 (item 34's PC measurement and plan result)
   as `fb846e3`, #67 (plan item 9: the obstacle-aware heuristic, with PC record `pc/0002`) as
   `354b529`, #66 (plan item 10: remember the class nets' static tests, with PC record
-  `pc/0003`) as `ea758fa`, and #68 (plan item 33: counts 2 and 3, both ruled out) as `a29d38c`.
-  Plan item 11 (`--global-route`, opt-in congestion-aware global routing) arrives in PR #70.
+  `pc/0003`) as `ea758fa`, #68 (plan item 33: counts 2 and 3, both ruled out) as `a29d38c`, and
+  #70 (plan item 11: opt-in `--global-route`, with PC record `pc/0004`) as `9ecbdb9`. Plan item 30
+  (integer/fixed-point search costs, measured on Lee's PC and recorded as not kept) arrives in PR
+  #74.
 - **#59's and #60's content came in with #58.** #59 is the `segments_intersect` tests and this
   page's refresh; #60 runs the coverage job's tests with `ctest --parallel 8` (its test step took
   3m39 on #60's own run against 15m01 serial on `main`'s run of the same commit, with the same 193
@@ -36,7 +38,7 @@ are not done.
 - **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
-- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 21, 22, 23, 25, 26, 27, 33, 34, 35. Item 7 is `in progress` (below); item 11's opt-in `--global-route` landed in PR #70 and remains `open` for Lee to close or redirect.
+- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 21, 22, 23, 25, 26, 27, 30, 33, 34, 35. Item 7 is `in progress` (below); item 11's opt-in `--global-route` landed in PR #70 and remains `open` for Lee to close or redirect.
 - The newest default-settings benchmark record is `pc/0003` (2026-11-22, `f2f00cc`, plan item 10 on top of item 9,
   the first taken with `--large-pages`: 2702/2875 routed, 0 new DRC, the routes and expansions
   of `pc/0002`; 244.2 s total on a busy PC, which is not a comparison with `pc/0002`'s 209.2 s).
@@ -56,7 +58,7 @@ In short:
 1. Wave 1, start at once: **32**, and of the completeness items **36** and **37**, then **38**;
    after them **24** and **29**.
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**.
-3. Wave 3: **11**, **28**, **16**, **30**.
+3. Wave 3: **11**, **28**, **16**.
 4. Wave 4: **15**.
 5. Wave 5: **41**.
 6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
@@ -218,6 +220,10 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   is not known.
 
 ## Latest measurements, and where each came from
+
+- **Item 30, integer (fixed-point) search costs and bucket queues (not kept), 2026-11-22** (`bench/profiles/2026-11-22_item30-search-costs/`, `bench/sweeps/2026-11-22_item30-integer-costs/`, [docs/PERFORMANCE.md](docs/PERFORMANCE.md)):
+  - Step 0 function profile across all 8 demos on Lee's PC (`main` `9ecbdb9`, Clang 23.1.6, `--large-pages`, PC in use): `open_list + via_walk` is `14.49%` on `coldfire` (`13.88% + 0.61%`), `19.79%` on `interf_u` (`18.47% + 1.32%`), `18.14%` on `video`, `15.99%` on `pic_programmer`, `15.70%` on `complex_hierarchy`, `15.33%` on `multichannel_mixer`, `11.16%` on `StickHub`, `11.36%` in-exe on `ecc83-pp` (`21.39%` on synthetic `interf_u-rules`). The `1e-4f` stale check in `search_window` was already replaced by `kFlagExpanded` in item 9, and `recent_via_near` was already cut to `0.00%–1.32%` by `#56`'s `since_via`.
+  - Step 1 (`128/181` fixed-point `uint32_t`, `uint16_t hist_` `1/16`, `pres_` `1/256`, `RadixHeap`) and Step 2 (`FRadixHeap` and `DialRadixHeap<4096>`, both byte-identical to Step 1 across all 8 demos) in a 3-round interleaved PC A/B (`tools/ab_bench.py`, `--large-pages`): lost 14 routed connections across 4 demos (`interf_u` 198->193, `StickHub` 231->228, `coldfire` 525->523, `video` 1360->1356), took more passes on `complex_hierarchy` (9->10) and `multichannel_mixer` (10->11), and failed the 15% ns/exp bar (`interf_u` -6.5% / `coldfire` -12.4% unresolved / `video` +2.3% median; quiet-round `coldfire` -2.3%). Neither Step 2 queue beat `RadixHeap` (`FRadixHeap` +2.0% `coldfire`, +2.4% `video`; `DialRadixHeap<4096>` slower on 8/8 demos). Recorded as not kept and added to `AGENTS.md`'s ruled-out list; router code on `main` is unchanged.
 
 - **Item 11, `--global-route` (opt-in), 2026-11-22** (`bench/sweeps/2026-11-22_item11-global-routing/`, [docs/PERFORMANCE.md](docs/PERFORMANCE.md)):
   - All 8 demos on Lee's PC (Clang 23.1.6, KiCad 10.0.8, 32 threads, `--large-pages`, PC in use, 0 new DRC on all 8, 32t/1t deterministic, default routing unchanged): total expansions down **31.6%** (`982.7M` to `671.8M`), sum of 3-round interleaved medians **1.23x** (`210.12 s` to `171.41 s`, `-38.71 s`).
