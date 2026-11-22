@@ -1,0 +1,45 @@
+Speed-up of negotiation over one worker (of the whole run in brackets), from expansions:
+
+| board | rule | nets | outside window | 2 workers | 4 workers | 8 workers | 16 workers | 32 workers | any workers |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | batches | 15 | 0 | 1.00x (1.00x) | 1.00x (1.00x) | 1.00x (1.00x) | 1.00x (1.00x) | 1.00x (1.00x) | 1.00x (1.00x) |
+| ecc83-pp | dependence | 15 | 0 | 1.00x (1.00x) | 1.00x (1.00x) | 1.00x (1.00x) | 1.00x (1.00x) | 1.00x (1.00x) | 1.00x (1.00x) |
+| ecc83-pp | snapshot-8 | 15 | 0 | 1.22x (1.22x) | 1.33x (1.33x) | 1.39x (1.39x) | 1.39x (1.39x) | 1.39x (1.39x) | 1.39x (1.39x) |
+| ecc83-pp | snapshot-32 | 15 | 0 | 1.40x (1.40x) | 1.55x (1.55x) | 1.65x (1.65x) | 1.65x (1.65x) | 1.65x (1.65x) | 1.65x (1.65x) |
+| complex_hierarchy | batches | 126 | 0 | 1.04x (1.03x) | 1.05x (1.04x) | 1.05x (1.04x) | 1.05x (1.04x) | 1.05x (1.04x) | 1.05x (1.04x) |
+| complex_hierarchy | dependence | 126 | 0 | 1.05x (1.04x) | 1.05x (1.05x) | 1.06x (1.05x) | 1.06x (1.05x) | 1.06x (1.05x) | 1.06x (1.05x) |
+| complex_hierarchy | snapshot-8 | 126 | 0 | 1.35x (1.30x) | 1.55x (1.46x) | 1.66x (1.54x) | 1.66x (1.54x) | 1.66x (1.54x) | 1.66x (1.54x) |
+| complex_hierarchy | snapshot-32 | 126 | 0 | 1.38x (1.32x) | 1.66x (1.54x) | 1.82x (1.67x) | 1.86x (1.70x) | 1.87x (1.71x) | 1.87x (1.71x) |
+| multichannel_mixer-unrouted | batches | 204 | 0 | 1.04x (1.03x) | 1.04x (1.03x) | 1.04x (1.03x) | 1.04x (1.03x) | 1.04x (1.03x) | 1.04x (1.03x) |
+| multichannel_mixer-unrouted | dependence | 204 | 0 | 1.06x (1.04x) | 1.06x (1.04x) | 1.06x (1.04x) | 1.06x (1.04x) | 1.06x (1.04x) | 1.06x (1.04x) |
+| multichannel_mixer-unrouted | snapshot-8 | 204 | 0 | 1.53x (1.35x) | 2.09x (1.63x) | 2.39x (1.76x) | 2.39x (1.76x) | 2.39x (1.76x) | 2.39x (1.76x) |
+| multichannel_mixer-unrouted | snapshot-32 | 204 | 0 | 1.57x (1.37x) | 2.23x (1.69x) | 2.68x (1.87x) | 2.95x (1.96x) | 3.00x (1.98x) | 3.00x (1.98x) |
+| pic_programmer | batches | 138 | 0 | 1.01x (1.01x) | 1.01x (1.01x) | 1.01x (1.01x) | 1.01x (1.01x) | 1.01x (1.01x) | 1.01x (1.01x) |
+| pic_programmer | dependence | 138 | 0 | 1.01x (1.01x) | 1.01x (1.01x) | 1.01x (1.01x) | 1.01x (1.01x) | 1.01x (1.01x) | 1.01x (1.01x) |
+| pic_programmer | snapshot-8 | 138 | 0 | 1.67x (1.58x) | 2.29x (2.08x) | 2.55x (2.27x) | 2.55x (2.27x) | 2.55x (2.27x) | 2.55x (2.27x) |
+| pic_programmer | snapshot-32 | 138 | 0 | 1.68x (1.59x) | 2.33x (2.11x) | 2.74x (2.41x) | 2.82x (2.46x) | 2.83x (2.47x) | 2.83x (2.47x) |
+| StickHub | batches | 432 | 0 | 1.01x (1.01x) | 1.01x (1.01x) | 1.01x (1.01x) | 1.01x (1.01x) | 1.01x (1.01x) | 1.01x (1.01x) |
+| StickHub | dependence | 432 | 0 | 1.00x (1.00x) | 1.00x (1.00x) | 1.00x (1.00x) | 1.00x (1.00x) | 1.00x (1.00x) | 1.00x (1.00x) |
+| StickHub | snapshot-8 | 432 | 0 | 1.42x (1.36x) | 1.66x (1.56x) | 1.75x (1.63x) | 1.75x (1.63x) | 1.75x (1.63x) | 1.75x (1.63x) |
+| StickHub | snapshot-32 | 432 | 0 | 1.46x (1.39x) | 1.75x (1.62x) | 1.88x (1.73x) | 1.94x (1.77x) | 1.95x (1.78x) | 1.95x (1.78x) |
+| interf_u | batches | 888 | 0 | 1.03x (1.01x) | 1.03x (1.01x) | 1.03x (1.01x) | 1.03x (1.01x) | 1.03x (1.01x) | 1.03x (1.01x) |
+| interf_u | dependence | 888 | 0 | 1.01x (1.00x) | 1.01x (1.00x) | 1.01x (1.00x) | 1.01x (1.00x) | 1.01x (1.00x) | 1.01x (1.00x) |
+| interf_u | snapshot-8 | 888 | 0 | 1.75x (1.14x) | 2.55x (1.21x) | 3.02x (1.24x) | 3.02x (1.24x) | 3.02x (1.24x) | 3.02x (1.24x) |
+| interf_u | snapshot-32 | 888 | 0 | 1.91x (1.16x) | 3.39x (1.26x) | 4.84x (1.30x) | 5.72x (1.31x) | 6.00x (1.32x) | 6.00x (1.32x) |
+| kit-dev-coldfire-xilinx_5213 | batches | 1683 | 0 | 1.02x (1.01x) | 1.02x (1.01x) | 1.02x (1.01x) | 1.02x (1.01x) | 1.02x (1.01x) | 1.02x (1.01x) |
+| kit-dev-coldfire-xilinx_5213 | dependence | 1683 | 0 | 1.03x (1.01x) | 1.03x (1.02x) | 1.03x (1.02x) | 1.03x (1.02x) | 1.03x (1.02x) | 1.03x (1.02x) |
+| kit-dev-coldfire-xilinx_5213 | snapshot-8 | 1683 | 0 | 1.83x (1.31x) | 2.74x (1.49x) | 3.64x (1.60x) | 3.64x (1.60x) | 3.64x (1.60x) | 3.64x (1.60x) |
+| kit-dev-coldfire-xilinx_5213 | snapshot-32 | 1683 | 0 | 1.89x (1.32x) | 3.03x (1.53x) | 4.33x (1.66x) | 5.38x (1.73x) | 6.13x (1.77x) | 6.13x (1.77x) |
+| video | batches | 4335 | 0 | 1.06x (1.03x) | 1.07x (1.04x) | 1.07x (1.04x) | 1.07x (1.04x) | 1.07x (1.04x) | 1.07x (1.04x) |
+| video | dependence | 4335 | 0 | 1.14x (1.07x) | 1.15x (1.08x) | 1.15x (1.08x) | 1.15x (1.08x) | 1.15x (1.08x) | 1.15x (1.08x) |
+| video | snapshot-8 | 4335 | 0 | 1.83x (1.34x) | 2.84x (1.56x) | 3.82x (1.70x) | 3.82x (1.70x) | 3.82x (1.70x) | 3.82x (1.70x) |
+| video | snapshot-32 | 4335 | 0 | 1.94x (1.37x) | 3.34x (1.64x) | 5.17x (1.82x) | 6.79x (1.91x) | 7.91x (1.95x) | 7.91x (1.95x) |
+
+ecc83-pp: 15 nets in 15 batches (1.00 a batch); width with workers to spare 1.00 by batches, 1.00 by dependence; 0% of the run's expansions are outside the nets' routing
+complex_hierarchy: 126 nets in 70 batches (1.80 a batch); width with workers to spare 1.05 by batches, 1.06 by dependence; 11% of the run's expansions are outside the nets' routing
+multichannel_mixer-unrouted: 204 nets in 114 batches (1.79 a batch); width with workers to spare 1.04 by batches, 1.06 by dependence; 26% of the run's expansions are outside the nets' routing
+pic_programmer: 138 nets in 111 batches (1.24 a batch); width with workers to spare 1.01 by batches, 1.01 by dependence; 8% of the run's expansions are outside the nets' routing
+StickHub: 432 nets in 393 batches (1.10 a batch); width with workers to spare 1.01 by batches, 1.00 by dependence; 10% of the run's expansions are outside the nets' routing
+interf_u: 888 nets in 717 batches (1.24 a batch); width with workers to spare 1.03 by batches, 1.01 by dependence; 71% of the run's expansions are outside the nets' routing
+kit-dev-coldfire-xilinx_5213: 1683 nets in 1336 batches (1.26 a batch); width with workers to spare 1.02 by batches, 1.03 by dependence; 48% of the run's expansions are outside the nets' routing
+video: 4335 nets in 3034 batches (1.43 a batch); width with workers to spare 1.07 by batches, 1.15 by dependence; 44% of the run's expansions are outside the nets' routing

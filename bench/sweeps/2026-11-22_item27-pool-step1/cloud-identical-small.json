@@ -1,0 +1,1040 @@
+{
+  "variants": [
+    "base-t1",
+    "pool-t1",
+    "pool-t2",
+    "pool-t8",
+    "pool-t2-nets"
+  ],
+  "boards": {
+    "StickHub": {
+      "variants": {
+        "base-t1": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.7082,
+          "wall_min": 1.7082,
+          "wall_max": 1.7082,
+          "expansions": 6672479,
+          "connections_routed": 231,
+          "session_sha256": "47ff79ee79642bf9f8b3490554a20a41ee06434fdb2272b3ecdd6e63a1d27320",
+          "self_consistent": true,
+          "cpu_median": 1.7065,
+          "cpu_min": 1.7065,
+          "cpu_max": 1.7065
+        },
+        "pool-t1": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.7063,
+          "wall_min": 1.7063,
+          "wall_max": 1.7063,
+          "expansions": 6672479,
+          "connections_routed": 231,
+          "session_sha256": "47ff79ee79642bf9f8b3490554a20a41ee06434fdb2272b3ecdd6e63a1d27320",
+          "self_consistent": true,
+          "cpu_median": 1.7059,
+          "cpu_min": 1.7059,
+          "cpu_max": 1.7059
+        },
+        "pool-t2": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.7042,
+          "wall_min": 1.7042,
+          "wall_max": 1.7042,
+          "expansions": 6672479,
+          "connections_routed": 231,
+          "session_sha256": "47ff79ee79642bf9f8b3490554a20a41ee06434fdb2272b3ecdd6e63a1d27320",
+          "self_consistent": true,
+          "cpu_median": 1.7151,
+          "cpu_min": 1.7151,
+          "cpu_max": 1.7151
+        },
+        "pool-t8": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.706,
+          "wall_min": 1.706,
+          "wall_max": 1.706,
+          "expansions": 6672479,
+          "connections_routed": 231,
+          "session_sha256": "47ff79ee79642bf9f8b3490554a20a41ee06434fdb2272b3ecdd6e63a1d27320",
+          "self_consistent": true,
+          "cpu_median": 1.7163,
+          "cpu_min": 1.7163,
+          "cpu_max": 1.7163
+        },
+        "pool-t2-nets": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.6966,
+          "wall_min": 1.6966,
+          "wall_max": 1.6966,
+          "expansions": 6672479,
+          "connections_routed": 231,
+          "session_sha256": "47ff79ee79642bf9f8b3490554a20a41ee06434fdb2272b3ecdd6e63a1d27320",
+          "self_consistent": true,
+          "cpu_median": 1.7077,
+          "cpu_min": 1.7077,
+          "cpu_max": 1.7077
+        }
+      },
+      "comparisons": {
+        "pool-t1": {
+          "ratio": 1.001,
+          "verdict": "not resolved"
+        },
+        "pool-t2": {
+          "ratio": 1.002,
+          "verdict": "not resolved"
+        },
+        "pool-t8": {
+          "ratio": 1.001,
+          "verdict": "not resolved"
+        },
+        "pool-t2-nets": {
+          "ratio": 1.007,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": true,
+      "unstable_variants": []
+    },
+    "complex_hierarchy": {
+      "variants": {
+        "base-t1": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 0.33,
+          "wall_min": 0.33,
+          "wall_max": 0.33,
+          "expansions": 1234017,
+          "connections_routed": 112,
+          "session_sha256": "3ae6afbec13e1719af5d88630e7dbf6513384578cd2f2b7c8313e9a732bd98e3",
+          "self_consistent": true,
+          "cpu_median": 0.3296,
+          "cpu_min": 0.3296,
+          "cpu_max": 0.3296
+        },
+        "pool-t1": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 0.3319,
+          "wall_min": 0.3319,
+          "wall_max": 0.3319,
+          "expansions": 1234017,
+          "connections_routed": 112,
+          "session_sha256": "3ae6afbec13e1719af5d88630e7dbf6513384578cd2f2b7c8313e9a732bd98e3",
+          "self_consistent": true,
+          "cpu_median": 0.3316,
+          "cpu_min": 0.3316,
+          "cpu_max": 0.3316
+        },
+        "pool-t2": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 0.3316,
+          "wall_min": 0.3316,
+          "wall_max": 0.3316,
+          "expansions": 1234017,
+          "connections_routed": 112,
+          "session_sha256": "3ae6afbec13e1719af5d88630e7dbf6513384578cd2f2b7c8313e9a732bd98e3",
+          "self_consistent": true,
+          "cpu_median": 0.3389,
+          "cpu_min": 0.3389,
+          "cpu_max": 0.3389
+        },
+        "pool-t8": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 0.3525,
+          "wall_min": 0.3525,
+          "wall_max": 0.3525,
+          "expansions": 1234017,
+          "connections_routed": 112,
+          "session_sha256": "3ae6afbec13e1719af5d88630e7dbf6513384578cd2f2b7c8313e9a732bd98e3",
+          "self_consistent": true,
+          "cpu_median": 0.3657,
+          "cpu_min": 0.3657,
+          "cpu_max": 0.3657
+        },
+        "pool-t2-nets": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 0.3351,
+          "wall_min": 0.3351,
+          "wall_max": 0.3351,
+          "expansions": 1234017,
+          "connections_routed": 112,
+          "session_sha256": "3ae6afbec13e1719af5d88630e7dbf6513384578cd2f2b7c8313e9a732bd98e3",
+          "self_consistent": true,
+          "cpu_median": 0.3424,
+          "cpu_min": 0.3424,
+          "cpu_max": 0.3424
+        }
+      },
+      "comparisons": {
+        "pool-t1": {
+          "ratio": 0.994,
+          "verdict": "not resolved"
+        },
+        "pool-t2": {
+          "ratio": 0.995,
+          "verdict": "not resolved"
+        },
+        "pool-t8": {
+          "ratio": 0.936,
+          "verdict": "not resolved"
+        },
+        "pool-t2-nets": {
+          "ratio": 0.985,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": true,
+      "unstable_variants": []
+    },
+    "ecc83-pp": {
+      "variants": {
+        "base-t1": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 0.0234,
+          "wall_min": 0.0234,
+          "wall_max": 0.0234,
+          "expansions": 52290,
+          "connections_routed": 20,
+          "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+          "self_consistent": true,
+          "cpu_median": 0.0233,
+          "cpu_min": 0.0233,
+          "cpu_max": 0.0233
+        },
+        "pool-t1": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 0.0218,
+          "wall_min": 0.0218,
+          "wall_max": 0.0218,
+          "expansions": 52290,
+          "connections_routed": 20,
+          "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+          "self_consistent": true,
+          "cpu_median": 0.0217,
+          "cpu_min": 0.0217,
+          "cpu_max": 0.0217
+        },
+        "pool-t2": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 0.0206,
+          "wall_min": 0.0206,
+          "wall_max": 0.0206,
+          "expansions": 52290,
+          "connections_routed": 20,
+          "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+          "self_consistent": true,
+          "cpu_median": 0.0205,
+          "cpu_min": 0.0205,
+          "cpu_max": 0.0205
+        },
+        "pool-t8": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 0.0202,
+          "wall_min": 0.0202,
+          "wall_max": 0.0202,
+          "expansions": 52290,
+          "connections_routed": 20,
+          "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+          "self_consistent": true,
+          "cpu_median": 0.0201,
+          "cpu_min": 0.0201,
+          "cpu_max": 0.0201
+        },
+        "pool-t2-nets": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 0.0201,
+          "wall_min": 0.0201,
+          "wall_max": 0.0201,
+          "expansions": 52290,
+          "connections_routed": 20,
+          "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+          "self_consistent": true,
+          "cpu_median": 0.0201,
+          "cpu_min": 0.0201,
+          "cpu_max": 0.0201
+        }
+      },
+      "comparisons": {
+        "pool-t1": {
+          "ratio": 1.073,
+          "verdict": "not resolved"
+        },
+        "pool-t2": {
+          "ratio": 1.136,
+          "verdict": "not resolved"
+        },
+        "pool-t8": {
+          "ratio": 1.158,
+          "verdict": "not resolved"
+        },
+        "pool-t2-nets": {
+          "ratio": 1.164,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": true,
+      "unstable_variants": []
+    },
+    "interf_u": {
+      "variants": {
+        "base-t1": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 10.2883,
+          "wall_min": 10.2883,
+          "wall_max": 10.2883,
+          "expansions": 64308313,
+          "connections_routed": 194,
+          "session_sha256": "a9987ec962b8d75dc4a732c5dae354f9263bcc3fe28ddc47de70b152a92bd2ee",
+          "self_consistent": true,
+          "cpu_median": 10.2744,
+          "cpu_min": 10.2744,
+          "cpu_max": 10.2744
+        },
+        "pool-t1": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 10.311,
+          "wall_min": 10.311,
+          "wall_max": 10.311,
+          "expansions": 64308313,
+          "connections_routed": 194,
+          "session_sha256": "a9987ec962b8d75dc4a732c5dae354f9263bcc3fe28ddc47de70b152a92bd2ee",
+          "self_consistent": true,
+          "cpu_median": 10.309,
+          "cpu_min": 10.309,
+          "cpu_max": 10.309
+        },
+        "pool-t2": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 10.2097,
+          "wall_min": 10.2097,
+          "wall_max": 10.2097,
+          "expansions": 64308313,
+          "connections_routed": 194,
+          "session_sha256": "a9987ec962b8d75dc4a732c5dae354f9263bcc3fe28ddc47de70b152a92bd2ee",
+          "self_consistent": true,
+          "cpu_median": 10.3113,
+          "cpu_min": 10.3113,
+          "cpu_max": 10.3113
+        },
+        "pool-t8": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 10.1174,
+          "wall_min": 10.1174,
+          "wall_max": 10.1174,
+          "expansions": 64308313,
+          "connections_routed": 194,
+          "session_sha256": "a9987ec962b8d75dc4a732c5dae354f9263bcc3fe28ddc47de70b152a92bd2ee",
+          "self_consistent": true,
+          "cpu_median": 10.2252,
+          "cpu_min": 10.2252,
+          "cpu_max": 10.2252
+        },
+        "pool-t2-nets": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 10.1918,
+          "wall_min": 10.1918,
+          "wall_max": 10.1918,
+          "expansions": 64308313,
+          "connections_routed": 194,
+          "session_sha256": "a9987ec962b8d75dc4a732c5dae354f9263bcc3fe28ddc47de70b152a92bd2ee",
+          "self_consistent": true,
+          "cpu_median": 10.2835,
+          "cpu_min": 10.2835,
+          "cpu_max": 10.2835
+        }
+      },
+      "comparisons": {
+        "pool-t1": {
+          "ratio": 0.998,
+          "verdict": "not resolved"
+        },
+        "pool-t2": {
+          "ratio": 1.008,
+          "verdict": "not resolved"
+        },
+        "pool-t8": {
+          "ratio": 1.017,
+          "verdict": "not resolved"
+        },
+        "pool-t2-nets": {
+          "ratio": 1.009,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": true,
+      "unstable_variants": []
+    },
+    "multichannel_mixer-unrouted": {
+      "variants": {
+        "base-t1": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.0749,
+          "wall_min": 1.0749,
+          "wall_max": 1.0749,
+          "expansions": 5776850,
+          "connections_routed": 160,
+          "session_sha256": "343e9704c228f1093cfcfef8fdfc4361aea7068e952f5a7563f9dba5dd1a8545",
+          "self_consistent": true,
+          "cpu_median": 1.0745,
+          "cpu_min": 1.0745,
+          "cpu_max": 1.0745
+        },
+        "pool-t1": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.1425,
+          "wall_min": 1.1425,
+          "wall_max": 1.1425,
+          "expansions": 5776850,
+          "connections_routed": 160,
+          "session_sha256": "343e9704c228f1093cfcfef8fdfc4361aea7068e952f5a7563f9dba5dd1a8545",
+          "self_consistent": true,
+          "cpu_median": 1.0605,
+          "cpu_min": 1.0605,
+          "cpu_max": 1.0605
+        },
+        "pool-t2": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.0567,
+          "wall_min": 1.0567,
+          "wall_max": 1.0567,
+          "expansions": 5776850,
+          "connections_routed": 160,
+          "session_sha256": "343e9704c228f1093cfcfef8fdfc4361aea7068e952f5a7563f9dba5dd1a8545",
+          "self_consistent": true,
+          "cpu_median": 1.0861,
+          "cpu_min": 1.0861,
+          "cpu_max": 1.0861
+        },
+        "pool-t8": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.1062,
+          "wall_min": 1.1062,
+          "wall_max": 1.1062,
+          "expansions": 5776850,
+          "connections_routed": 160,
+          "session_sha256": "343e9704c228f1093cfcfef8fdfc4361aea7068e952f5a7563f9dba5dd1a8545",
+          "self_consistent": true,
+          "cpu_median": 1.1731,
+          "cpu_min": 1.1731,
+          "cpu_max": 1.1731
+        },
+        "pool-t2-nets": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.0795,
+          "wall_min": 1.0795,
+          "wall_max": 1.0795,
+          "expansions": 5776850,
+          "connections_routed": 160,
+          "session_sha256": "343e9704c228f1093cfcfef8fdfc4361aea7068e952f5a7563f9dba5dd1a8545",
+          "self_consistent": true,
+          "cpu_median": 1.1084,
+          "cpu_min": 1.1084,
+          "cpu_max": 1.1084
+        }
+      },
+      "comparisons": {
+        "pool-t1": {
+          "ratio": 0.941,
+          "verdict": "not resolved"
+        },
+        "pool-t2": {
+          "ratio": 1.017,
+          "verdict": "not resolved"
+        },
+        "pool-t8": {
+          "ratio": 0.972,
+          "verdict": "not resolved"
+        },
+        "pool-t2-nets": {
+          "ratio": 0.996,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": true,
+      "unstable_variants": []
+    },
+    "pic_programmer": {
+      "variants": {
+        "base-t1": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.2322,
+          "wall_min": 1.2322,
+          "wall_max": 1.2322,
+          "expansions": 5975912,
+          "connections_routed": 125,
+          "session_sha256": "33da3e6517bdd735f8006fce9595e8017b2f024a1364b516431fcbffecffe77e",
+          "self_consistent": true,
+          "cpu_median": 1.2189,
+          "cpu_min": 1.2189,
+          "cpu_max": 1.2189
+        },
+        "pool-t1": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.2414,
+          "wall_min": 1.2414,
+          "wall_max": 1.2414,
+          "expansions": 5975912,
+          "connections_routed": 125,
+          "session_sha256": "33da3e6517bdd735f8006fce9595e8017b2f024a1364b516431fcbffecffe77e",
+          "self_consistent": true,
+          "cpu_median": 1.234,
+          "cpu_min": 1.234,
+          "cpu_max": 1.234
+        },
+        "pool-t2": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.2122,
+          "wall_min": 1.2122,
+          "wall_max": 1.2122,
+          "expansions": 5975912,
+          "connections_routed": 125,
+          "session_sha256": "33da3e6517bdd735f8006fce9595e8017b2f024a1364b516431fcbffecffe77e",
+          "self_consistent": true,
+          "cpu_median": 1.2182,
+          "cpu_min": 1.2182,
+          "cpu_max": 1.2182
+        },
+        "pool-t8": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.2826,
+          "wall_min": 1.2826,
+          "wall_max": 1.2826,
+          "expansions": 5975912,
+          "connections_routed": 125,
+          "session_sha256": "33da3e6517bdd735f8006fce9595e8017b2f024a1364b516431fcbffecffe77e",
+          "self_consistent": true,
+          "cpu_median": 1.2889,
+          "cpu_min": 1.2889,
+          "cpu_max": 1.2889
+        },
+        "pool-t2-nets": {
+          "runs": 1,
+          "failures": 0,
+          "wall_median": 1.2428,
+          "wall_min": 1.2428,
+          "wall_max": 1.2428,
+          "expansions": 5975912,
+          "connections_routed": 125,
+          "session_sha256": "33da3e6517bdd735f8006fce9595e8017b2f024a1364b516431fcbffecffe77e",
+          "self_consistent": true,
+          "cpu_median": 1.2483,
+          "cpu_min": 1.2483,
+          "cpu_max": 1.2483
+        }
+      },
+      "comparisons": {
+        "pool-t1": {
+          "ratio": 0.993,
+          "verdict": "not resolved"
+        },
+        "pool-t2": {
+          "ratio": 1.016,
+          "verdict": "not resolved"
+        },
+        "pool-t8": {
+          "ratio": 0.961,
+          "verdict": "not resolved"
+        },
+        "pool-t2-nets": {
+          "ratio": 0.991,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": true,
+      "unstable_variants": []
+    }
+  },
+  "failures": [],
+  "differences": [],
+  "date": "2026-11-22",
+  "machine": "Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "machine_state": "in use",
+  "rounds": 1,
+  "runs": [
+    {
+      "round": 1,
+      "board": "StickHub",
+      "variant": "base-t1",
+      "returncode": 2,
+      "wall_s": 1.7082,
+      "cpu_s": 1.7065,
+      "router_seconds": 1.69961,
+      "expansions": 6672479,
+      "searches": 4681,
+      "connections_routed": 231,
+      "connections": 233,
+      "stopped_early": false,
+      "session_sha256": "47ff79ee79642bf9f8b3490554a20a41ee06434fdb2272b3ecdd6e63a1d27320"
+    },
+    {
+      "round": 1,
+      "board": "StickHub",
+      "variant": "pool-t1",
+      "returncode": 2,
+      "wall_s": 1.7063,
+      "cpu_s": 1.7059,
+      "router_seconds": 1.69793,
+      "expansions": 6672479,
+      "searches": 4681,
+      "connections_routed": 231,
+      "connections": 233,
+      "stopped_early": false,
+      "session_sha256": "47ff79ee79642bf9f8b3490554a20a41ee06434fdb2272b3ecdd6e63a1d27320"
+    },
+    {
+      "round": 1,
+      "board": "StickHub",
+      "variant": "pool-t2",
+      "returncode": 2,
+      "wall_s": 1.7042,
+      "cpu_s": 1.7151,
+      "router_seconds": 1.69512,
+      "expansions": 6672479,
+      "searches": 4681,
+      "connections_routed": 231,
+      "connections": 233,
+      "stopped_early": false,
+      "session_sha256": "47ff79ee79642bf9f8b3490554a20a41ee06434fdb2272b3ecdd6e63a1d27320"
+    },
+    {
+      "round": 1,
+      "board": "StickHub",
+      "variant": "pool-t8",
+      "returncode": 2,
+      "wall_s": 1.706,
+      "cpu_s": 1.7163,
+      "router_seconds": 1.69681,
+      "expansions": 6672479,
+      "searches": 4681,
+      "connections_routed": 231,
+      "connections": 233,
+      "stopped_early": false,
+      "session_sha256": "47ff79ee79642bf9f8b3490554a20a41ee06434fdb2272b3ecdd6e63a1d27320"
+    },
+    {
+      "round": 1,
+      "board": "StickHub",
+      "variant": "pool-t2-nets",
+      "returncode": 2,
+      "wall_s": 1.6966,
+      "cpu_s": 1.7077,
+      "router_seconds": 1.6869,
+      "expansions": 6672479,
+      "searches": 4681,
+      "connections_routed": 231,
+      "connections": 233,
+      "stopped_early": false,
+      "session_sha256": "47ff79ee79642bf9f8b3490554a20a41ee06434fdb2272b3ecdd6e63a1d27320"
+    },
+    {
+      "round": 1,
+      "board": "complex_hierarchy",
+      "variant": "base-t1",
+      "returncode": 0,
+      "wall_s": 0.33,
+      "cpu_s": 0.3296,
+      "router_seconds": 0.321192,
+      "expansions": 1234017,
+      "searches": 573,
+      "connections_routed": 112,
+      "connections": 112,
+      "stopped_early": false,
+      "session_sha256": "3ae6afbec13e1719af5d88630e7dbf6513384578cd2f2b7c8313e9a732bd98e3"
+    },
+    {
+      "round": 1,
+      "board": "complex_hierarchy",
+      "variant": "pool-t1",
+      "returncode": 0,
+      "wall_s": 0.3319,
+      "cpu_s": 0.3316,
+      "router_seconds": 0.324045,
+      "expansions": 1234017,
+      "searches": 573,
+      "connections_routed": 112,
+      "connections": 112,
+      "stopped_early": false,
+      "session_sha256": "3ae6afbec13e1719af5d88630e7dbf6513384578cd2f2b7c8313e9a732bd98e3"
+    },
+    {
+      "round": 1,
+      "board": "complex_hierarchy",
+      "variant": "pool-t2",
+      "returncode": 0,
+      "wall_s": 0.3316,
+      "cpu_s": 0.3389,
+      "router_seconds": 0.322672,
+      "expansions": 1234017,
+      "searches": 573,
+      "connections_routed": 112,
+      "connections": 112,
+      "stopped_early": false,
+      "session_sha256": "3ae6afbec13e1719af5d88630e7dbf6513384578cd2f2b7c8313e9a732bd98e3"
+    },
+    {
+      "round": 1,
+      "board": "complex_hierarchy",
+      "variant": "pool-t8",
+      "returncode": 0,
+      "wall_s": 0.3525,
+      "cpu_s": 0.3657,
+      "router_seconds": 0.340672,
+      "expansions": 1234017,
+      "searches": 573,
+      "connections_routed": 112,
+      "connections": 112,
+      "stopped_early": false,
+      "session_sha256": "3ae6afbec13e1719af5d88630e7dbf6513384578cd2f2b7c8313e9a732bd98e3"
+    },
+    {
+      "round": 1,
+      "board": "complex_hierarchy",
+      "variant": "pool-t2-nets",
+      "returncode": 0,
+      "wall_s": 0.3351,
+      "cpu_s": 0.3424,
+      "router_seconds": 0.325645,
+      "expansions": 1234017,
+      "searches": 573,
+      "connections_routed": 112,
+      "connections": 112,
+      "stopped_early": false,
+      "session_sha256": "3ae6afbec13e1719af5d88630e7dbf6513384578cd2f2b7c8313e9a732bd98e3"
+    },
+    {
+      "round": 1,
+      "board": "ecc83-pp",
+      "variant": "base-t1",
+      "returncode": 0,
+      "wall_s": 0.0234,
+      "cpu_s": 0.0233,
+      "router_seconds": 0.0173447,
+      "expansions": 52290,
+      "searches": 35,
+      "connections_routed": 20,
+      "connections": 20,
+      "stopped_early": false,
+      "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab"
+    },
+    {
+      "round": 1,
+      "board": "ecc83-pp",
+      "variant": "pool-t1",
+      "returncode": 0,
+      "wall_s": 0.0218,
+      "cpu_s": 0.0217,
+      "router_seconds": 0.0163583,
+      "expansions": 52290,
+      "searches": 35,
+      "connections_routed": 20,
+      "connections": 20,
+      "stopped_early": false,
+      "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab"
+    },
+    {
+      "round": 1,
+      "board": "ecc83-pp",
+      "variant": "pool-t2",
+      "returncode": 0,
+      "wall_s": 0.0206,
+      "cpu_s": 0.0205,
+      "router_seconds": 0.01539,
+      "expansions": 52290,
+      "searches": 35,
+      "connections_routed": 20,
+      "connections": 20,
+      "stopped_early": false,
+      "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab"
+    },
+    {
+      "round": 1,
+      "board": "ecc83-pp",
+      "variant": "pool-t8",
+      "returncode": 0,
+      "wall_s": 0.0202,
+      "cpu_s": 0.0201,
+      "router_seconds": 0.0152368,
+      "expansions": 52290,
+      "searches": 35,
+      "connections_routed": 20,
+      "connections": 20,
+      "stopped_early": false,
+      "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab"
+    },
+    {
+      "round": 1,
+      "board": "ecc83-pp",
+      "variant": "pool-t2-nets",
+      "returncode": 0,
+      "wall_s": 0.0201,
+      "cpu_s": 0.0201,
+      "router_seconds": 0.0153102,
+      "expansions": 52290,
+      "searches": 35,
+      "connections_routed": 20,
+      "connections": 20,
+      "stopped_early": false,
+      "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab"
+    },
+    {
+      "round": 1,
+      "board": "interf_u",
+      "variant": "base-t1",
+      "returncode": 2,
+      "wall_s": 10.2883,
+      "cpu_s": 10.2744,
+      "router_seconds": 10.2782,
+      "expansions": 64308313,
+      "searches": 4136,
+      "connections_routed": 194,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "a9987ec962b8d75dc4a732c5dae354f9263bcc3fe28ddc47de70b152a92bd2ee"
+    },
+    {
+      "round": 1,
+      "board": "interf_u",
+      "variant": "pool-t1",
+      "returncode": 2,
+      "wall_s": 10.311,
+      "cpu_s": 10.309,
+      "router_seconds": 10.3001,
+      "expansions": 64308313,
+      "searches": 4136,
+      "connections_routed": 194,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "a9987ec962b8d75dc4a732c5dae354f9263bcc3fe28ddc47de70b152a92bd2ee"
+    },
+    {
+      "round": 1,
+      "board": "interf_u",
+      "variant": "pool-t2",
+      "returncode": 2,
+      "wall_s": 10.2097,
+      "cpu_s": 10.3113,
+      "router_seconds": 10.197,
+      "expansions": 64308313,
+      "searches": 4136,
+      "connections_routed": 194,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "a9987ec962b8d75dc4a732c5dae354f9263bcc3fe28ddc47de70b152a92bd2ee"
+    },
+    {
+      "round": 1,
+      "board": "interf_u",
+      "variant": "pool-t8",
+      "returncode": 2,
+      "wall_s": 10.1174,
+      "cpu_s": 10.2252,
+      "router_seconds": 10.0989,
+      "expansions": 64308313,
+      "searches": 4136,
+      "connections_routed": 194,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "a9987ec962b8d75dc4a732c5dae354f9263bcc3fe28ddc47de70b152a92bd2ee"
+    },
+    {
+      "round": 1,
+      "board": "interf_u",
+      "variant": "pool-t2-nets",
+      "returncode": 2,
+      "wall_s": 10.1918,
+      "cpu_s": 10.2835,
+      "router_seconds": 10.1779,
+      "expansions": 64308313,
+      "searches": 4136,
+      "connections_routed": 194,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "a9987ec962b8d75dc4a732c5dae354f9263bcc3fe28ddc47de70b152a92bd2ee"
+    },
+    {
+      "round": 1,
+      "board": "multichannel_mixer-unrouted",
+      "variant": "base-t1",
+      "returncode": 2,
+      "wall_s": 1.0749,
+      "cpu_s": 1.0745,
+      "router_seconds": 1.06262,
+      "expansions": 5776850,
+      "searches": 1386,
+      "connections_routed": 160,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "343e9704c228f1093cfcfef8fdfc4361aea7068e952f5a7563f9dba5dd1a8545"
+    },
+    {
+      "round": 1,
+      "board": "multichannel_mixer-unrouted",
+      "variant": "pool-t1",
+      "returncode": 2,
+      "wall_s": 1.1425,
+      "cpu_s": 1.0605,
+      "router_seconds": 1.12798,
+      "expansions": 5776850,
+      "searches": 1386,
+      "connections_routed": 160,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "343e9704c228f1093cfcfef8fdfc4361aea7068e952f5a7563f9dba5dd1a8545"
+    },
+    {
+      "round": 1,
+      "board": "multichannel_mixer-unrouted",
+      "variant": "pool-t2",
+      "returncode": 2,
+      "wall_s": 1.0567,
+      "cpu_s": 1.0861,
+      "router_seconds": 1.04097,
+      "expansions": 5776850,
+      "searches": 1386,
+      "connections_routed": 160,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "343e9704c228f1093cfcfef8fdfc4361aea7068e952f5a7563f9dba5dd1a8545"
+    },
+    {
+      "round": 1,
+      "board": "multichannel_mixer-unrouted",
+      "variant": "pool-t8",
+      "returncode": 2,
+      "wall_s": 1.1062,
+      "cpu_s": 1.1731,
+      "router_seconds": 1.07939,
+      "expansions": 5776850,
+      "searches": 1386,
+      "connections_routed": 160,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "343e9704c228f1093cfcfef8fdfc4361aea7068e952f5a7563f9dba5dd1a8545"
+    },
+    {
+      "round": 1,
+      "board": "multichannel_mixer-unrouted",
+      "variant": "pool-t2-nets",
+      "returncode": 2,
+      "wall_s": 1.0795,
+      "cpu_s": 1.1084,
+      "router_seconds": 1.06396,
+      "expansions": 5776850,
+      "searches": 1386,
+      "connections_routed": 160,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "343e9704c228f1093cfcfef8fdfc4361aea7068e952f5a7563f9dba5dd1a8545"
+    },
+    {
+      "round": 1,
+      "board": "pic_programmer",
+      "variant": "base-t1",
+      "returncode": 0,
+      "wall_s": 1.2322,
+      "cpu_s": 1.2189,
+      "router_seconds": 1.2221,
+      "expansions": 5975912,
+      "searches": 1838,
+      "connections_routed": 125,
+      "connections": 125,
+      "stopped_early": false,
+      "session_sha256": "33da3e6517bdd735f8006fce9595e8017b2f024a1364b516431fcbffecffe77e"
+    },
+    {
+      "round": 1,
+      "board": "pic_programmer",
+      "variant": "pool-t1",
+      "returncode": 0,
+      "wall_s": 1.2414,
+      "cpu_s": 1.234,
+      "router_seconds": 1.23135,
+      "expansions": 5975912,
+      "searches": 1838,
+      "connections_routed": 125,
+      "connections": 125,
+      "stopped_early": false,
+      "session_sha256": "33da3e6517bdd735f8006fce9595e8017b2f024a1364b516431fcbffecffe77e"
+    },
+    {
+      "round": 1,
+      "board": "pic_programmer",
+      "variant": "pool-t2",
+      "returncode": 0,
+      "wall_s": 1.2122,
+      "cpu_s": 1.2182,
+      "router_seconds": 1.20024,
+      "expansions": 5975912,
+      "searches": 1838,
+      "connections_routed": 125,
+      "connections": 125,
+      "stopped_early": false,
+      "session_sha256": "33da3e6517bdd735f8006fce9595e8017b2f024a1364b516431fcbffecffe77e"
+    },
+    {
+      "round": 1,
+      "board": "pic_programmer",
+      "variant": "pool-t8",
+      "returncode": 0,
+      "wall_s": 1.2826,
+      "cpu_s": 1.2889,
+      "router_seconds": 1.26594,
+      "expansions": 5975912,
+      "searches": 1838,
+      "connections_routed": 125,
+      "connections": 125,
+      "stopped_early": false,
+      "session_sha256": "33da3e6517bdd735f8006fce9595e8017b2f024a1364b516431fcbffecffe77e"
+    },
+    {
+      "round": 1,
+      "board": "pic_programmer",
+      "variant": "pool-t2-nets",
+      "returncode": 0,
+      "wall_s": 1.2428,
+      "cpu_s": 1.2483,
+      "router_seconds": 1.23053,
+      "expansions": 5975912,
+      "searches": 1838,
+      "connections_routed": 125,
+      "connections": 125,
+      "stopped_early": false,
+      "session_sha256": "33da3e6517bdd735f8006fce9595e8017b2f024a1364b516431fcbffecffe77e"
+    }
+  ],
+  "require_identical": true
+}
