@@ -227,6 +227,93 @@ def stage_table(rows):
     return "\n".join(out)
 
 
+def merge_rows(runs):
+    """One list of rows from several runs' lists, in the order the tables want: board by board
+    (first seen first), and within a board the routers in the order the runs were given. It is
+    how runs made one router at a time (the benchmark workflow's parallel jobs) become one table.
+    A board and router that occur twice keep the first."""
+    boards, seen, by_board = [], set(), {}
+    for rows in runs:
+        for r in rows:
+            key = (r.get("board"), r.get("label", ""))
+            if key in seen:
+                continue
+            seen.add(key)
+            if r.get("board") not in by_board:
+                boards.append(r.get("board"))
+            by_board.setdefault(r.get("board"), []).append(r)
+    # A run that was cut short has no row for the boards it never reached. Each is given one
+    # that says so, so every router's total is over the same boards (a board without a result
+    # counts as nothing routed), not over the boards it happened to finish.
+    labels, versions = [], {}
+    for rows in runs:
+        for r in rows:
+            if r.get("label", "") not in labels:
+                labels.append(r.get("label", ""))
+            if r.get("router_version"):
+                versions.setdefault(r.get("label", ""), r["router_version"])
+    out = []
+    for b in boards:
+        have = {r.get("label", ""): r for r in by_board[b]}
+        for label in labels:
+            if label in have:
+                out.append(have[label])
+                continue
+            row = {"board": b, "label": label, "error": "no result: its run did not reach this board", "route_seconds": 0}
+            if label in versions:
+                row["router_version"] = versions[label]
+            out.append(row)
+    return out
+
+
+def versions_table(rows):
+    """The version each other router ran at (rows carry it from the manifest), or None."""
+    versions = {}
+    for r in rows:
+        if r.get("router_version"):
+            versions.setdefault(r.get("label", ""), r["router_version"])
+    if not versions:
+        return None
+    return "\n".join(["| router | version |", "|---|---|"] + [f"| {k} | {v} |" for k, v in versions.items()])
+
+
+def merge_main(paths, md_path, json_path):
+    runs = []
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8") as f:
+                rows = json.load(f)
+        except (OSError, ValueError) as e:  # one run's file cut short must not cost the others their table
+            print(f"--merge: {path} left out: {e}", file=sys.stderr)
+            continue
+        if not isinstance(rows, list):
+            raise SystemExit(f"{path}: not a list of result rows")
+        runs.append(rows)
+    rows = merge_rows(runs)
+    if not rows:
+        raise SystemExit("--merge: no result rows in " + ", ".join(paths))
+    md = table(rows)
+    versions = versions_table(rows)
+    if versions:
+        md += "\n\n" + versions
+    md += "\n\n" + stage_table(rows)
+    print(md)
+    if md_path:
+        with open(md_path, "w", encoding="utf-8") as f:
+            f.write(md + "\n")
+    if json_path:
+        write_json(json_path, rows)
+    return 0
+
+
+def write_json(path, data):
+    """Write `data` whole or not at all: a run stopped mid-write keeps the last complete file."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    os.replace(tmp, path)
+
+
 def parse_threads(text):
     """'1,2,4' -> [1, 2, 4]: distinct positive counts, in the order given."""
     out = []
@@ -291,6 +378,9 @@ def main():
                          "add a table of the answers; other routers are run as they are")
     ap.add_argument("--threads", type=parse_threads, metavar="N,N,...",
                     help="thread sweep: route with each of these thread counts (hyperroute only), e.g. 1,2,4,8,16")
+    ap.add_argument("--merge", nargs="+", metavar="RESULTS.json",
+                    help="route nothing: join the --json files of earlier runs (one router each, say) into "
+                         "one table, written to --md and --json")
     ap.add_argument("boards", nargs="*")
     argv = sys.argv[1:]
     router_args = []
@@ -299,6 +389,8 @@ def main():
         argv, router_args = argv[:cut], argv[cut + 1:]
     args = ap.parse_args(argv)
     args.router_args = router_args
+    if args.merge:
+        return merge_main(args.merge, args.md, args.json)
     outer = args.timeout or ((args.route_timeout + 900) if args.route_timeout else 1800)
     boards = list(args.boards) + (demo_boards() if args.demos else [])
     manifest, entries = None, {}
@@ -378,8 +470,7 @@ def main():
             print(f"{name} / {label}: " + (row.get("error") or f"{row['score']['routed']}/{row['score']['connections']} "
                                           f"in {row.get('route_seconds', 0):.1f}s"), file=sys.stderr, flush=True)
             if args.json:  # write as we go, so a long run that is interrupted keeps its results
-                with open(args.json, "w", encoding="utf-8") as f:
-                    json.dump(rows, f, indent=2)
+                write_json(args.json, rows)
     md = table(rows) + "\n\n" + stage_table(rows)
     if manifest:
         md = "\n".join([f"Corpus `{os.path.basename(os.path.abspath(args.corpus))}`:", ""] +
@@ -394,8 +485,7 @@ def main():
         with open(args.md, "w", encoding="utf-8") as f:
             f.write(md + "\n")
     if args.json:
-        with open(args.json, "w", encoding="utf-8") as f:
-            json.dump(rows, f, indent=2)
+        write_json(args.json, rows)
     return 0
 
 

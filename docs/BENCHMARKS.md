@@ -556,6 +556,26 @@ versions are unchanged since record 0006, which stands as the comparison.
 
 ## Escape planner (`--escape-planner`, opt-in)
 
+**Today's figures (plan item 29, 2026-11-22, `main` `a29d38c`, after items 9 and 10).** KiCad's
+count and DRC (KiCad 10.0.8). Counted on a 2-core cloud machine, which changes none of these
+columns; the seconds are still to be measured on Lee's PC, so the table has no time column.
+Raw results and the phase split:
+[bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md).
+
+| board | off | `--escape-planner` | escapes used | vias | track (mm) | A* expansions |
+|---|---|---|---|---|---|---|
+| coldfire | 516/534, 0 new DRC | 532/534, 0 new DRC | 156 of 175 planned (183 fine-pitch pins) | 297 → 416 | 7101.7 → 8350.6 | 192,474,031 → 287,853,392 (1.50x) |
+| video | 1347/1458, 0 new DRC | 1365/1458, 0 new DRC | 456 of 572 planned (695 fine-pitch pins) | 707 → 1044 | 27336.7 → 30812.3 | 715,031,871 → 1,433,824,185 (2.01x) |
+| StickHub | 224/226 | 224/226 (0 of 46 fine-pitch pins given an escape) | 0 | unchanged | unchanged | unchanged |
+| the other five | unchanged | sessions identical | 0 | unchanged | unchanged | unchanged |
+| all 8 | 2702/2875, 0 new DRC | 2736/2875, 0 new DRC | | 1192 → 1648 (+38.3%) | 44432.9 → 49157.4 | 982,727,155 → 1,796,898,830 (1.83x) |
+
++16 on coldfire and +18 on video with no new violation on any board, for 38% more vias and 1.8x
+the search work. On coldfire the planner used to cut the work (0.81x the default's expansions
+before item 9); since item 9 it costs 1.50x. This is not a benchmark record: the record is made
+on the PC (item 29 stays in progress for it).
+
+**Record 0007's figures (2026-11-18, before items 1, 6, 8, 9 and 10), kept for comparison.**
 KiCad's count and DRC on the routed boards (KiCad 10.0.8, 2-core VM). Only coldfire and video
 have parts it plans; on the other demos the output is unchanged.
 

@@ -1,0 +1,26 @@
+{
+ "default/kit-dev-coldfire-xilinx_5213.routed.kicad_pcb": {
+  "vias": 297,
+  "touched_on_0_layers": 0,
+  "touched_on_1_layer": 36,
+  "touched_on_2_or_more": 261
+ },
+ "planner/kit-dev-coldfire-xilinx_5213.routed.kicad_pcb": {
+  "vias": 416,
+  "touched_on_0_layers": 0,
+  "touched_on_1_layer": 48,
+  "touched_on_2_or_more": 368
+ },
+ "default/video.routed.kicad_pcb": {
+  "vias": 707,
+  "touched_on_0_layers": 1,
+  "touched_on_1_layer": 35,
+  "touched_on_2_or_more": 671
+ },
+ "planner-video/video.routed.kicad_pcb": {
+  "vias": 1044,
+  "touched_on_0_layers": 1,
+  "touched_on_1_layer": 110,
+  "touched_on_2_or_more": 933
+ }
+}
