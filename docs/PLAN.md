@@ -1501,20 +1501,27 @@ pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
 
 **Taken on 2026-11-22 with item 27, on pull request #63, at Lee's word** ("work on 27 → 12 → 28 and 27 → 13 on this same PR"). Nothing of it is built yet. Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
 
-**The experiment so far (2026-11-22; `bench/sweeps/2026-11-22_item12-snapshot-experiment/`).**
-`--snapshot-batch N` and `--snapshot-halve-every P` (off by default) take a pass's nets N at a
-time in order, whatever their windows. In expansions and the router's own routed counts, with no
-KiCad check yet:
+**The experiment (2026-11-22; `bench/sweeps/2026-11-22_item12-snapshot-experiment/`): a no-go
+against this item's bar.** `--snapshot-batch`, `--snapshot-halve-every` and `--snapshot-apart`
+(off by default) take a pass's nets several at a time whatever their windows. In expansions and
+the router's own routed counts, with no KiCad check:
 
-- Groups that stay large lose connections (groups of 8: video 21 fewer, coldfire 11 fewer) or
-  cost 1.8x to 4.4x the expansions on the small boards.
-- Groups of 8 halved every 2 passes are inside the stop rule on video (1362 routed, 2 more, for
-  1.07x) and interf_u (the same 194 for 1.02x) and outside it on coldfire (521, 4 fewer).
-- A halving schedule is sequential after a few passes: replayed net by net it can give 1.25x to
-  1.43x on negotiation with workers to spare, against this item's 5x.
-- **A fixed or shrinking group size alone is a no-go.** Not yet tried, and both aimed at the
-  cause seen (nets of one group choosing the same cells): nets that contend put in different
-  groups, and the exact schedule that keeps a result only if nothing it read has changed.
+- **No schedule is inside the stop rule on video, coldfire and interf_u together**, and none
+  that keeps the routing could give more than about 1.4x on negotiation with workers to spare.
+  This item's bar is 5x.
+- A fixed group size loses connections (groups of 8: video 21 fewer, coldfire 11 fewer). A
+  size that halves keeps the routing on video and interf_u but is sequential after a few
+  passes (1.25x to 1.43x possible). Keeping contending nets apart converges like today's
+  batches and routes 1.7 to 2.6 nets a group (1.15x to 1.38x possible).
+- The exact schedule (keep a result only if nothing it read changed) was estimated, not built:
+  at its best 1.23x on interf_u, 1.08x on coldfire, 1.03x on pic_programmer.
+- **Found on the way:** today's batching costs expansions on coldfire (one net at a time routes
+  it with 0.66x the expansions for one connection fewer), and keeping contending nets apart
+  routes coldfire with 3 more connections for 0.80x the expansions and interf_u the same for
+  0.55x to 0.86x, while it is worse on StickHub and mixed on video. Neither is this item's aim;
+  both are candidates for Lee to place.
+- Not run: the bus-like synthetic board, and KiCad's DRC. **The status stays "in progress" for
+  Lee to close as a recorded negative or to redirect.**
 
 **Why.** A batch may hold only nets with disjoint windows, and a big net's window covers the board,
 so much of each pass is serial. During sharing passes overlap is harmless: two nets on one cell

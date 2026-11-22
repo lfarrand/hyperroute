@@ -55,7 +55,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 - **Items 27, 12, 13 and 28 are taken together on pull request #63** (Lee, 2026-11-22: "work on
   27 → 12 → 28 and 27 → 13 on this same PR"). Item 27's step 1 (the worker pool) is built and its
-  step 2 measured as a no-go; nothing of items 12, 13 or 28 is built yet. Another session should
+  step 2 measured as a no-go; item 12's experiment ended in a no-go against its bar and waits for
+  Lee to close or redirect; nothing of items 13 or 28 is built yet. Another session should
   not take them.
 - **Item 9** is taken on pull request #62 by another session.
 
@@ -177,8 +178,11 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   - On the PC (three interleaved runs, sessions identical): the pool is 1.15x to 1.24x faster at 32
     threads on three small boards, resolved; nothing else resolved. video at 1 thread: median 9%
     above `main`'s, ranges barely overlapping, unexplained; five more rounds started 07:55 UTC.
-  - Item 12's experiment (`bench/sweeps/2026-11-22_item12-snapshot-experiment/`): a fixed or
-    shrinking group size alone is a no-go; two schedules are still to try.
+  - Item 12's experiment (`bench/sweeps/2026-11-22_item12-snapshot-experiment/`): a no-go against
+    its 5x bar. No schedule that keeps the routing allows more than about 1.4x on negotiation.
+    Found on the way, in the router's own counts and unchecked by KiCad: one net at a time routes
+    coldfire with 0.66x the expansions; keeping contending nets apart routes it with 0.80x and 3
+    more connections.
 
 - **Record 0013** (2026-11-19, 2-core cloud machine, every router re-run): HyperRoute 2698 of
   2875 routed, no new DRC violation on all 8 demos, 991 s; fastroute 2818 with 4 boards clean,
