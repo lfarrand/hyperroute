@@ -79,6 +79,35 @@ private:
         }
     }
 
+    bool at_token_end(std::size_t p) const {
+        return p >= text_.size() || is_space(text_[p]) || text_[p] == '(' || text_[p] == ')';
+    }
+
+    // Position of the quote that closes a quoted pin id opened at `open` inside a bare token,
+    // or npos if this quote is an ordinary character: the id must close on the same line and
+    // end the token.
+    std::size_t closing_quote_of_pin(std::size_t open) const {
+        for (std::size_t p = open + 1; p < text_.size() && text_[p] != '\n'; ++p)
+            if (text_[p] == quote_) return at_token_end(p + 1) ? p : std::string_view::npos;
+        return std::string_view::npos;
+    }
+
+    // The rest of a pin reference after its hyphen at pos_ - 1: a quoted pin id or a bare one.
+    void read_pin_id(SNode& a) {
+        if (pos_ < text_.size() && text_[pos_] == quote_) {
+            std::size_t close = closing_quote_of_pin(pos_);
+            if (close != std::string_view::npos) {
+                a.atom += text_.substr(pos_ + 1, close - pos_ - 1);
+                a.quoted = true;
+                pos_ = close + 1;
+                return;
+            }
+        }
+        std::size_t start = pos_;
+        while (!at_token_end(pos_)) ++pos_;
+        a.atom += text_.substr(start, pos_ - start);
+    }
+
     SNode read_atom() {
         SNode a;
         a.line = line_;
@@ -92,10 +121,27 @@ private:
             a.atom = std::string(text_.substr(start, pos_ - start));
             a.quoted = true;
             ++pos_;
+            // `"REF"-PIN` and `"REF"-"PIN"`: a quoted component id with its pin.
+            if (pos_ < text_.size() && text_[pos_] == '-') {
+                a.pin_dash = static_cast<int>(a.atom.size());
+                a.atom += '-';
+                ++pos_;
+                read_pin_id(a);
+            }
             return a;
         }
         std::size_t start = pos_;
-        while (pos_ < text_.size() && !is_space(text_[pos_]) && text_[pos_] != '(' && text_[pos_] != ')') ++pos_;
+        while (!at_token_end(pos_)) {
+            // `REF-"PIN"`: a bare component id with a quoted pin id.
+            if (text_[pos_] == quote_ && pos_ > start && text_[pos_ - 1] == '-' &&
+                closing_quote_of_pin(pos_) != std::string_view::npos) {
+                a.atom = std::string(text_.substr(start, pos_ - start));
+                a.pin_dash = static_cast<int>(a.atom.size()) - 1;
+                read_pin_id(a);
+                return a;
+            }
+            ++pos_;
+        }
         a.atom = std::string(text_.substr(start, pos_ - start));
         return a;
     }
