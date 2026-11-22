@@ -352,7 +352,12 @@ struct SelfCheck {
     long long site_maps = 0;        // entries of the 2D via maps and their block counts that
                                     // the occupancy maps do not give
     long long net_boxes = 0;        // routed nets with a node outside their kept box
-    long long failures() const { return conflict_counts + introduced + occupancy + site_maps + net_boxes; }
+    // Plan item 10: answers of the three remembered tests of the nets outside the default class
+    // (the exact check of a grid edge, the static disk test, the occupancy under a disk) that
+    // were compared with the test done afresh, and how many differed.
+    long long class_compared = 0;
+    long long class_tests = 0;
+    long long failures() const { return conflict_counts + introduced + occupancy + site_maps + net_boxes + class_tests; }
 };
 
 // Tests only. Sets `board` up as route_board does, routes nothing, and stamps one path twice on
@@ -372,6 +377,18 @@ struct WorkProfile {
     // Lookups that missed and ran their own exact query. Not deterministic: the cache is shared
     // between threads, and two may both miss one edge (never more than once per thread).
     long long edge_cache_misses = 0;
+    // Plan item 10, the nets outside the default class. Their exact edge checks are counted in
+    // exact_edge_checks as before; class_edge_misses is how many of them ran a query (the rest
+    // were remembered). class_disk_lookups is their disk tests of the static obstacles and
+    // class_disk_misses how many walked the disk. The two miss counts are not deterministic, as
+    // edge_cache_misses is not.
+    long long class_edge_misses = 0;
+    long long class_disk_lookups = 0;
+    long long class_disk_misses = 0;
+    // Their occupancy tests under a padded disk, and how many walked the disk: an answer is
+    // remembered per thread until a net is stamped or unstamped. Both are deterministic.
+    long long class_occupancy_lookups = 0;
+    long long class_occupancy_misses = 0;
     long long via_checks = 0;         // via site legality checks (memo misses)
     // RouterOptions::count_cost_first: the legality tests the A* loop ran on a track
     // neighbour, by kind, and how many of each a cost test placed first would have skipped

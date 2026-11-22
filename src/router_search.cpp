@@ -91,6 +91,160 @@ bool GridRouter::exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b, double wi
     return true;
 }
 
+int32_t GridRouter::exact_blocker(Ctx& cx, int layer, Vec2 a, Vec2 b, double w, double c) const {
+    // exact_ok's own query and distances, kept in step with it: what differs is that every item
+    // in reach is looked at, so that the answer serves any net of the class.
+    const double reach = std::max({c + sx_, opt_.edge_clearance_um, c_def_ + sx_, max_item_clearance_}) + w / 2 + 2 * g_;
+    const double seg_x0 = std::min(a.x, b.x), seg_x1 = std::max(a.x, b.x);
+    const double seg_y0 = std::min(a.y, b.y), seg_y1 = std::max(a.y, b.y);
+    Box qq{seg_x0 - reach, seg_y0 - reach, seg_x1 + reach, seg_y1 + reach};
+    int32_t res = kFree;
+    index_.query(qq, cx.qs, [&](int i) -> bool {
+        const StaticItem& it = items_[i];
+        if (it.layer >= 0 && it.layer != layer) return true;
+        if (it.kind == StaticItem::Kind::ViaKeepout) return true;
+        const double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w / 2
+                            : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout) ? c + sx_ + w / 2
+                                                                   : std::max(c + sx_, it.clearance) + w / 2;
+        const Box& ib = index_.box(i);
+        if (ib.x1 < seg_x0 - need || ib.x0 > seg_x1 + need || ib.y1 < seg_y0 - need || ib.y0 > seg_y1 + need) return true;
+        if (!segment_closer_than(a, b, it.shape, need - 1e-6)) return true;
+        // exact_ok lets a net past its own pads and fixed copper, and nothing else.
+        const int owner = ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper) && it.net >= 0)
+                              ? it.net
+                              : -1;
+        if (owner < 0 || (res != kFree && res != owner)) {
+            res = kBlocked;
+            return false;
+        }
+        res = owner;
+        return true;
+    });
+    if (res == kBlocked) return res;
+    if (!b_.boundaries.empty() && (!b_.inside_outline(a) || !b_.inside_outline(b))) return kBlocked;
+    return res;
+}
+
+bool GridRouter::class_edge_ok(Ctx& cx, int net, int n, int d, bool narrow) const {
+    ++cx.exact_checks;
+    const NetPlan& p = plans_[net];
+    const int k = narrow ? p.neck_exact_class : p.exact_class;
+    const int nb = n + kDy[d] * nx_ + kDx[d];
+    std::atomic<int32_t>* v = nullptr;
+    if (k >= 0) {
+        ExactClass& ec = exact_classes_[static_cast<std::size_t>(k)];
+        const int32_t sn = class_slot_[n];
+        if (sn >= 0) {
+            v = &ec.val[static_cast<std::size_t>(sn) * 8 + d];
+        } else {
+            const int32_t sb = class_slot_[nb];
+            if (sb >= 0) v = &ec.val[static_cast<std::size_t>(sb) * 8 + ((d + 4) & 7)];
+        }
+        if (v && !opt_.self_check) {
+            const int32_t r = v->load(std::memory_order_relaxed);
+            if (r != kUnknown) return r == kFree || r == net;
+        }
+    }
+    if (opt_.self_check) {
+        // The answer kept (or made now, the ends in the kept order) against exact_ok as the
+        // search called it before there was anything kept: from n to its neighbour.
+        int32_t r = v ? v->load(std::memory_order_relaxed) : kUnknown;
+        if (r == kUnknown) {
+            ++cx.class_edge_misses;
+            const int lo = std::min(n, nb), hi = std::max(n, nb);
+            r = exact_blocker(cx, node_l(lo), center(node_x(lo), node_y(lo)), center(node_x(hi), node_y(hi)),
+                              narrow ? w_def_ : p.w, p.c);
+            if (v) v->store(r, std::memory_order_relaxed);
+        }
+        const bool kept = r == kFree || r == net;
+        const long long before = cx.exact_checks;
+        const bool fresh = exact_ok(cx, net, node_l(n), center(node_x(n), node_y(n)), center(node_x(nb), node_y(nb)),
+                                    narrow ? w_def_ : p.w);
+        cx.exact_checks = before;
+        ++cx.self_class_compared;
+        cx.self_class_bad += kept != fresh ? 1 : 0;
+        return kept;
+    }
+    ++cx.class_edge_misses;
+    // The ends in one order whoever asks, as edge_blocker: the answer kept must not depend on
+    // the direction of the move that first needed it.
+    const int lo = std::min(n, nb), hi = std::max(n, nb);
+    const Vec2 a = center(node_x(lo), node_y(lo)), b = center(node_x(hi), node_y(hi));
+    const int32_t r = exact_blocker(cx, node_l(lo), a, b, narrow ? w_def_ : p.w, p.c);
+    if (v) v->store(r, std::memory_order_relaxed);
+    return r == kFree || r == net;
+}
+
+int32_t GridRouter::disk_blocker(int l, int x, int y, const std::vector<Offset>& disk) const {
+    int32_t res = kFree;
+    for (const auto& o : disk) {
+        const int xx = x + o.dx, yy = y + o.dy;
+        if (xx < 0 || yy < 0 || xx >= nx_ || yy >= ny_) return kBlocked;
+        const uint32_t sc = static_cell_[idx(l, xx, yy)];
+        if (sc & kStaticWireBlock) return kBlocked;
+        const uint32_t own = cell_owner(sc);
+        if (own == kCellFree) continue;
+        if (own == kCellBlocked) return kBlocked;
+        if (res != kFree && res != static_cast<int32_t>(own)) return kBlocked;
+        res = static_cast<int32_t>(own);
+    }
+    return res;
+}
+
+bool GridRouter::class_disk_ok(Ctx& cx, int net, int l, int x, int y, bool narrow) const {
+    const NetPlan& p = plans_[net];
+    const int k = narrow ? p.neck_disk_class : p.disk_class;
+    if (k < 0) return static_and_wire_ok(net, l, x, y, narrow ? p.neck_disk : p.track_disk);
+    ++cx.disk_lookups;
+    DiskClass& dc = disk_classes_[static_cast<std::size_t>(k)];
+    std::atomic<int32_t>& v = dc.val[idx(l, x, y)];
+    int32_t r = v.load(std::memory_order_relaxed);
+    if (r == kUnknown) {
+        ++cx.disk_misses;
+        r = disk_blocker(l, x, y, dc.disk);
+        v.store(r, std::memory_order_relaxed);
+    }
+    if (opt_.self_check) {
+        ++cx.self_class_compared;
+        cx.self_class_bad += (r == kFree || r == net) != static_and_wire_ok(net, l, x, y, narrow ? p.neck_disk : p.track_disk) ? 1 : 0;
+    }
+    return r == kFree || r == net;
+}
+
+int GridRouter::class_occupancy(Ctx& cx, int l, int x, int y, int which, const std::vector<Offset>& disk) const {
+    ++cx.occ_lookups;
+    // A new generation whenever what the answers were read from may have changed: the maps
+    // (a stamp), which of the two maps is read (hard_), or the disk (another net's class).
+    // A disk not yet named in this generation needs no new one (a net's track and neck disks
+    // are asked for in turn within one search).
+    if (cx.occ_epoch != map_epoch_ || cx.occ_hard != hard_ || (cx.occ_disk[which] && cx.occ_disk[which] != &disk)) {
+        cx.occ_epoch = map_epoch_;
+        cx.occ_hard = hard_;
+        cx.occ_disk[0] = cx.occ_disk[1] = nullptr;
+        if (++cx.occ_gen == 0) {
+            for (auto& memo : cx.occ_memo) std::fill(memo.begin(), memo.end(), Ctx::OccMemo{});
+            cx.occ_gen = 1;
+        }
+    }
+    cx.occ_disk[which] = &disk;
+    auto& memo = cx.occ_memo[which];
+    if (memo.empty()) {
+        memo = detail::PageVec<Ctx::OccMemo>(paged<Ctx::OccMemo>("class_occ"));
+        memo.assign(static_cast<std::size_t>(nl_) * nx_ * ny_, Ctx::OccMemo{});
+    }
+    Ctx::OccMemo& m = memo[idx(l, x, y)];
+    if (opt_.self_check && m.gen == cx.occ_gen) {
+        ++cx.self_class_compared;
+        cx.self_class_bad += m.val != occupancy(l, x, y, disk) ? 1 : 0;
+    }
+    if (m.gen == cx.occ_gen) return m.val;
+    ++cx.occ_misses;
+    const int occ = occupancy(l, x, y, disk);
+    m.gen = cx.occ_gen;
+    m.val = static_cast<uint16_t>(occ);
+    return occ;
+}
+
 void GridRouter::allocate() {
     std::size_t n = static_cast<std::size_t>(nl_) * nx_ * ny_;
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
@@ -398,7 +552,9 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
         int x = node_x(s), y = node_y(s);
         if (x < rx0 || x > rx1 || y < ry0 || y > ry1) continue;
         // Start cells are subject to the same sharing rules as any other cell.
-        int occ = occupancy(node_l(s), x, y, (p.has_neck && in_neck(cx, s)) ? p.neck_disk : p.track_disk);
+        const bool neck_s = p.has_neck && in_neck(cx, s);
+        const auto& disk_s = neck_s ? p.neck_disk : p.track_disk;
+        int occ = disk_s.size() > 1 ? class_occupancy(cx, node_l(s), x, y, neck_s ? 1 : 0, disk_s) : occupancy(node_l(s), x, y, disk_s);
         if (hard_ && occ > 0) continue;
         NodeRec& sr = cx.nodes[s];
         sr.seen = cx.search_gen;
@@ -550,18 +706,18 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                             if (!cell_track_ok(sc_nb, u_net)) continue;
                         } else {
                             if (count_dom) { ++lc.disk; lc.disk_skippable += dom ? 1 : 0; }
-                            if (!static_and_wire_ok(net, l, xx, yy, disk)) continue;
+                            if (!class_disk_ok(cx, net, l, xx, yy, narrow_nb)) continue;
                         }
                     }
                     if (term_n || term_nb || exact_narrow) {
                         if (count_dom) { ++lc.exact; lc.exact_skippable += dom ? 1 : 0; }
-                        if (!exact_ok(cx, net, l, center(x, y), center(xx, yy), narrow_seg ? w_def_ : p.w)) continue;
+                        if (!class_edge_ok(cx, net, n, d, narrow_seg)) continue;
                     } else if ((narrow_seg ? p.neck_exact_edges : p.exact_edges) && (sc_or & kStaticNear)) {
                         if (count_dom) { ++lc.edge; lc.edge_skippable += dom ? 1 : 0; }
                         int32_t bl = edge_blocker(cx, n, d);
                         if (bl != kFree && bl != net) continue;
                     }
-                    int occ = one ? static_cast<int>(cnt[nb]) : occupancy(l, xx, yy, disk);
+                    int occ = one ? static_cast<int>(cnt[nb]) : class_occupancy(cx, l, xx, yy, narrow_nb ? 1 : 0, disk);
                     if (hard_ && occ > 0) continue;
                     float step = dir_row[static_cast<std::size_t>(d)];
                     float cost = step * node_cost(nb, occ);
@@ -632,12 +788,11 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                                     if (one) {
                                         if (!cell_track_ok(static_cell_[nb], u_net)) continue;
                                     } else {
-                                        const auto& disk = narrow_nb ? p.neck_disk : p.track_disk;
-                                        if (!static_and_wire_ok(net, l2, x, y, disk)) continue;
+                                        if (!class_disk_ok(cx, net, l2, x, y, narrow_nb)) continue;
                                     }
                                 }
                                 tocc = one ? static_cast<int>(cnt[nb])
-                                           : occupancy(l2, x, y, narrow_nb ? p.neck_disk : p.track_disk);
+                                           : class_occupancy(cx, l2, x, y, narrow_nb ? 1 : 0, narrow_nb ? p.neck_disk : p.track_disk);
                                 if (hard_ && tocc > 0) continue;
                             }
                             const float ng = gn + vc_f * node_cost(nb, std::max(occ, tocc));

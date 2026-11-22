@@ -138,6 +138,10 @@ struct NetPlan {
     double via_stamp_r = 0;   // occupancy stamp radius for this net's vias
     bool via_padded = false;  // via_disk is padded by 2m (so its margin stamp is too)
     bool exact_edges = false; // default-class net: static clearance checked exactly per edge
+    // Plan item 10: indices into GridRouter::exact_classes_ and disk_classes_ (-1 = none), for
+    // the net's own width and for its neck-down width.
+    int exact_class = -1, neck_exact_class = -1;
+    int disk_class = -1, neck_disk_class = -1;
     std::vector<Offset> track_disk;
     std::vector<Offset> via_disk;
     int via = -1;             // via padstack index, -1 = no vias
@@ -268,6 +272,26 @@ private:
     // per slot and direction: kFree / net / kBlocked, or kUnknown until first needed. Atomic
     // because threads fill it lazily; the computed value is the same whichever thread wins.
     detail::PageVec<std::atomic<int32_t>> edge_val_{paged<std::atomic<int32_t>>("edge_val")};
+    // Plan item 10: what the nets outside the default class ask of the static obstacles,
+    // remembered. Both tests depend on the board and the class alone, so each answer is kept the
+    // first time it is needed, in the form edge_val_ keeps: kFree, the one net whose copper is
+    // all that is in the way (that net may pass), or kBlocked; kUnknown until asked. Atomic and
+    // the same whichever thread fills it, as edge_val_.
+    // - An exact class is a (track width, clearance) pair: per near node and direction, the exact
+    //   check of that grid edge (exact_ok). Slots are class_slot_'s.
+    // - A disk class is a disk of cells: per node, the disk test of that cell
+    //   (static_and_wire_ok).
+    struct ExactClass {
+        double w = 0, c = 0;
+        detail::PageVec<std::atomic<int32_t>> val;
+    };
+    struct DiskClass {
+        std::vector<Offset> disk;
+        detail::PageVec<std::atomic<int32_t>> val;
+    };
+    detail::PageVec<int32_t> class_slot_{paged<int32_t>("class_slot")};  // per node, -1 = none
+    mutable std::vector<ExactClass> exact_classes_;
+    mutable std::vector<DiskClass> disk_classes_;
     detail::PageVec<uint8_t> no_via_{paged<uint8_t>("no_via")};    // per (x,y)
     detail::PageVec<uint16_t> count_{paged<uint16_t>("count")};    // per node: number of nets whose stamp covers it (exact radius)
     detail::PageVec<uint16_t> count_m_{paged<uint16_t>("count_m")};  // same with a grid margin: safe one-sided test for hard mode
@@ -386,6 +410,22 @@ private:
         long long coarse_expansions = 0;  // coarse-grid A* (corridors); not in the repair budget
         // Work outside the A* loop proper (RouteResult::work).
         long long exact_checks = 0, edge_lookups = 0, edge_misses = 0, via_checks = 0;
+        long long class_edge_misses = 0, disk_lookups = 0, disk_misses = 0;
+        // Plan item 10: the occupancy of a padded disk (the largest count under it), remembered
+        // per node for as long as the shared maps stay as they are (map_epoch_, hard_): [0] for
+        // the net's track disk, [1] for its neck disk. A cell holds the generation it was
+        // filled in; sized the first time this context routes such a net.
+        struct OccMemo {
+            uint32_t gen = 0;
+            uint16_t val = 0;
+        };
+        detail::PageVec<OccMemo> occ_memo[2];
+        uint32_t occ_gen = 0;
+        long long occ_epoch = -1;
+        bool occ_hard = false;
+        const void* occ_disk[2] = {nullptr, nullptr};
+        long long occ_lookups = 0, occ_misses = 0;
+        long long self_class_compared = 0, self_class_bad = 0;  // RouterOptions::self_check
         LegalityCounts legality;  // RouterOptions::count_cost_first
         // The most expensive searches so far (RouterOptions::profile_searches): a heap with
         // the cheapest of them at the front.
@@ -464,6 +504,9 @@ private:
         Timed& operator=(const Timed&) = delete;
     };
     long long stamps_ = 0;
+    // Counts every change to the occupancy maps (stamp_net). What a context remembers of them
+    // (Ctx::occ_memo) holds while this stands still. Routing thread only, as the maps are.
+    long long map_epoch_ = 0;
     double stamp_seconds_ = 0;
     int stamp_depth_ = 0;
     mutable long long conflict_calls_ = 0;
@@ -565,6 +608,18 @@ private:
     // Exact static clearance of the grid edge n -> n+dir for default-class nets:
     // kFree, the single net whose copper it may touch, or kBlocked.
     int32_t edge_blocker(Ctx& cx, int n, int d);
+
+    // Plan item 10. class_edge_ok is exact_ok for the grid edge n -> n+dir of a net outside the
+    // default class (narrow: at its neck-down width), remembered per exact class.
+    // class_disk_ok is static_and_wire_ok for the net's track disk (narrow: its neck disk) at a
+    // cell, remembered per disk class. exact_blocker is what both exact tests compute.
+    int32_t exact_blocker(Ctx& cx, int layer, Vec2 a, Vec2 b, double w, double c) const;
+    bool class_edge_ok(Ctx& cx, int net, int n, int d, bool narrow) const;
+    bool class_disk_ok(Ctx& cx, int net, int l, int x, int y, bool narrow) const;
+    int32_t disk_blocker(int l, int x, int y, const std::vector<Offset>& disk) const;
+    // occupancy() of a padded disk at a cell, remembered in the context (which: 0 the track
+    // disk, 1 the neck disk).
+    int class_occupancy(Ctx& cx, int l, int x, int y, int which, const std::vector<Offset>& disk) const;
 
     void build_static();
 

@@ -375,6 +375,59 @@ void GridRouter::allocate_edge_cache() {
         if (static_cell_[i] & kStaticNear) edge_slot_[i] = slots++;
     edge_val_ = detail::PageVec<std::atomic<int32_t>>(static_cast<std::size_t>(slots) * 8, paged<std::atomic<int32_t>>("edge_val"));
     for (std::size_t k = 0; k < static_cast<std::size_t>(slots) * 8; ++k) edge_val_[k].store(kUnknown, std::memory_order_relaxed);
+
+    // Plan item 10: the classes whose static tests are remembered. A net is in one when the
+    // search takes it through the general loop: a padded disk, or a neck-down zone.
+    exact_classes_.clear();
+    disk_classes_.clear();
+    class_slot_ = detail::PageVec<int32_t>(paged<int32_t>("class_slot"));
+    auto exact_class = [&](double w, double c) {
+        for (std::size_t k = 0; k < exact_classes_.size(); ++k)
+            if (exact_classes_[k].w == w && exact_classes_[k].c == c) return static_cast<int>(k);
+        exact_classes_.emplace_back();
+        exact_classes_.back().w = w;
+        exact_classes_.back().c = c;
+        return static_cast<int>(exact_classes_.size() - 1);
+    };
+    auto disk_class = [&](const std::vector<Offset>& disk) {
+        const auto same = [&](const std::vector<Offset>& o) {
+            if (o.size() != disk.size()) return false;
+            for (std::size_t i = 0; i < o.size(); ++i)
+                if (o[i].dx != disk[i].dx || o[i].dy != disk[i].dy) return false;
+            return true;
+        };
+        for (std::size_t k = 0; k < disk_classes_.size(); ++k)
+            if (same(disk_classes_[k].disk)) return static_cast<int>(k);
+        disk_classes_.emplace_back();
+        disk_classes_.back().disk = disk;
+        return static_cast<int>(disk_classes_.size() - 1);
+    };
+    for (auto& p : plans_) {
+        p.exact_class = p.neck_exact_class = p.disk_class = p.neck_disk_class = -1;
+        if (!p.routable) continue;
+        const bool padded = p.track_disk.size() > 1;
+        if (!padded && !p.has_neck) continue;
+        p.exact_class = exact_class(p.w, p.c);
+        if (padded) p.disk_class = disk_class(p.track_disk);
+        if (p.has_neck) {
+            p.neck_exact_class = exact_class(w_def_, p.c);
+            if (p.neck_disk.size() > 1) p.neck_disk_class = disk_class(p.neck_disk);
+        }
+    }
+    if (!exact_classes_.empty()) {
+        class_slot_.assign(static_cell_.size(), -1);
+        int32_t n = 0;
+        for (std::size_t i = 0; i < static_cell_.size(); ++i)
+            if (static_cell_[i] & (kStaticNear | kStaticNearWide)) class_slot_[i] = n++;
+        for (auto& ec : exact_classes_) {
+            ec.val = detail::PageVec<std::atomic<int32_t>>(static_cast<std::size_t>(n) * 8, paged<std::atomic<int32_t>>("class_edge"));
+            for (auto& v : ec.val) v.store(kUnknown, std::memory_order_relaxed);
+        }
+    }
+    for (auto& dc : disk_classes_) {
+        dc.val = detail::PageVec<std::atomic<int32_t>>(static_cell_.size(), paged<std::atomic<int32_t>>("class_disk"));
+        for (auto& v : dc.val) v.store(kUnknown, std::memory_order_relaxed);
+    }
 }
 
 void GridRouter::stamp_no_via(const Shape& s, double r) {
