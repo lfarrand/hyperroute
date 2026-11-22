@@ -71,7 +71,11 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   `--first-pass-at-once` (off by default) routes the first negotiation pass's nets in one run of
   the pool with `main`'s sessions and expansions on ten boards at 1 and 2 threads; in expansions
   it allows at most 1.04x on video's negotiation and 1.38x on `interf_u-rules`' (synthetic
-  rules), and it is not yet timed on the PC. The same pull request found that the scratch budget
+  rules). Timed on the PC at `96f711b` (three interleaved rounds, 32 threads): nothing
+  resolved on any of the 8 demos, with the scratch budget raised or with the pass at once on
+  top; video's processor time is about its wall time, so workers are not what limits it. Its review (three points: a partly routed batch
+  after a cancel, the repeats of a net routed again alone, the batch size capping the workers)
+  is answered in `8fdec3e`, each with a test. The same pull request found that the scratch budget
   caps video at 4 workers and coldfire at 9 whatever `--threads` says, and adds
   `--max-scratch-mb` and the report's `workers`
   ([bench/sweeps/2026-11-22_item12-first-pass-at-once](bench/sweeps/2026-11-22_item12-first-pass-at-once/README.md)).

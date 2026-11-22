@@ -40,7 +40,8 @@ on the routing thread, as before.
 - The whole report was compared too, without the clock's fields: with the option on, every
   phase's expansions, searches, batches, batched nets, solo reroutes, parallel expansions,
   repeats and nets left in conflict are `main`'s on all ten boards.
-- **One count differs, on one board:** `work.search_table_drops` on video is 4 with the option
+- **(Changed by the review, below: this count is now the same.)** One count differed, on one
+  board: `work.search_table_drops` on video is 4 with the option
   and 3 without (at 1 thread and at 2). The table's keys carry the change stamp of the maps,
   and with the option a first-pass search runs before the pass's earlier batches are stamped,
   so two keys collide that did not before. The table is plan item 23's count of repeated
@@ -61,6 +62,31 @@ on the routing thread, as before.
   not built here as a baseline: that its default routing is `a29d38c`'s is pull request #70's
   statement, and these runs agree with it. With `--global-route` the option does nothing
   (the two were not checked together).
+
+## After the review of `96f711b` (2026-11-22, commit `8fdec3e`)
+
+Three points of the review of pull request #75, each confirmed against the code and fixed
+(`review-8fdec3e.json`; the build is `8fdec3e`'s source, a comment apart):
+
+- **Repeats and the search table.** A search's identity carries the change stamp of the maps
+  in its window. In the ordinary pass a net of a later batch has the earlier batches' copper
+  under its searches; at once nothing was stamped yet. A net of a later batch that was given up
+  in its window and routed again alone then lost the repeats the ordinary pass counts
+  (`deferred_board` in `tests/test_scheduler.cpp`: 1 found and 2 failed with batches, 0 and 1 at
+  once, before the fix), and the table held other keys, which is the extra drop on video
+  above. None of the ten boards has a solo reroute in its first pass (the table further down),
+  which is why their repeats agreed. The identities are now finished by the routing thread,
+  batch by batch, with the earlier batches stamped. Run again: on the eight smaller boards the
+  whole report without the clock's fields is the same with the option (1 and 2 threads) as
+  without it, bar `workers`; **on video too, at 2 threads, with `search_table_drops` 3 and 3**.
+  coldfire was not run again.
+- **A run stopped inside the pass** counted every net of the pass in `at_once_nets`, and
+  counted, stamped and listed nets that were never started when their batch was partly
+  routed. Only started nets now.
+- **The batch size capped the workers** even with the option. It no longer does with it.
+- **The default is untouched:** without the option, `8fdec3e` gives `96f711b`'s session and
+  its whole report (clock apart) on the eight smaller boards at 2 threads; video's session and
+  expansions are those recorded above for `main`.
 
 ## What it can give: little, and nothing like 5x
 
@@ -137,4 +163,42 @@ with `--max-scratch-mb 16384`, on all 8 demos.
 ## Files
 
 - `results.json`: every run's session hash, expansions, routed count and passes.
+- `review-8fdec3e.json`: the runs after the review, with the search table's counts and the
+  repeats.
 - `run.py`, `cmp.py`, `share.py`, `ceiling.py`: the scripts as run (paths are this machine's).
+
+## On Lee's PC: the scratch budget and the pass at once, in seconds (2026-11-22, 20:00 to 20:36 UTC)
+
+Lee's PC (AMD Ryzen 9 9950X3D2, 16 cores / 32 threads, Windows 11 Pro), one build of this branch
+at `96f711b` (before the review's fixes above) with Clang 23.1.6, `--threads 32 --large-pages`,
+three interleaved rounds, `--require-identical`, the 8 demos (`run12.cmd`;
+`pc-ab-scratch-and-at-once.json`, `.md`). Another session's router was running on the PC when
+this started and none when it was read; what ran in between was not checked. Seconds are the
+median and the range.
+
+- **A**: the defaults. **B**: `--max-scratch-mb 16384`. **C**: B and `--first-pass-at-once`.
+
+| board | A (s) | B (s) | A's time over B's | C (s) | A's time over C's |
+|---|---|---|---|---|---|
+| video | 165.68 [163.87..167.00] | 163.60 [156.45..172.94] | 1.01x (not resolved) | 160.59 [160.09..166.19] | 1.03x (not resolved) |
+| kit-dev-coldfire-xilinx_5213 | 56.56 [56.41..59.22] | 54.86 [54.58..57.32] | 1.03x (not resolved) | 54.18 [53.59..61.81] | 1.04x (not resolved) |
+| interf_u | 9.99 [9.97..10.76] | 10.57 [9.96..10.95] | 0.94x (not resolved) | 10.98 [10.43..12.14] | 0.91x (not resolved) |
+| StickHub | 2.14 [2.10..2.23] | 2.11 [2.08..2.17] | 1.01x (not resolved) | 2.12 [2.07..2.31] | 1.01x (not resolved) |
+| pic_programmer | 1.17 [1.15..1.18] | 1.23 [1.16..1.33] | 0.95x (not resolved) | 1.18 [1.15..1.31] | 0.99x (not resolved) |
+| multichannel_mixer-unrouted | 1.06 [1.04..1.11] | 1.06 [1.06..1.16] | 1.00x (not resolved) | 1.04 [1.01..1.14] | 1.02x (not resolved) |
+| complex_hierarchy | 0.32 [0.27..0.33] | 0.32 [0.31..0.33] | 0.98x (not resolved) | 0.31 [0.30..1.15] | 1.02x (not resolved) |
+| ecc83-pp | 0.03 [0.03..0.05] | 0.03 [0.03..0.05] | 1.04x (not resolved) | 0.04 [0.03..0.05] | 0.88x (not resolved) |
+
+- **Nothing is resolved on any board, for either option.** Sessions and expansions are the same
+  in all three variants on all 8 boards, every round (the run exited 0).
+- **The workers are what this page said:** the reports give video 4 workers in A and 32 in B and
+  C, coldfire 9 and 32 and 32, interf_u 32 in all three; `at_once_nets` is 0 in A and B and 371
+  on video in C. So going from 4 workers to 32 on video, and from 9 to 32 on coldfire, bought
+  nothing that three rounds can show.
+- **Why, as far as this run shows:** video's processor time is about its wall time (round 3:
+  170.00 s of processor time for 163.87 s in A, 164.64 s for 156.45 s in B, 180.70 s for
+  160.59 s in C). The run is close to one thread's work whatever the number of workers, so the
+  worker count is not what limits it. Where the one thread's time goes is not measured here.
+- C was measured before the review's fixes, which change the pass at once (the identities are
+  finished by the routing thread afterwards; the batch size no longer caps its workers). A and
+  B do not run that code. C is not measured again on `8fdec3e`.

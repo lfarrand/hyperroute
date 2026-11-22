@@ -1708,6 +1708,16 @@ negative or to restate.** What was done instead of forcing it:
   count and routed count is `main`'s (`a29d38c`) at 1 and 2 threads, and so is every phase's
   count in the report but diagnostics no route reads (`search_table_drops` on video, 4 against
   3; counts of cache misses that can differ by one or two at more than one thread).
+  **After the review of the pull request (`8fdec3e`):** the search table's counts and the
+  repeats are the ordinary pass's as well (the identities are made after the run, batch by
+  batch; video's drops are 3 and 3; a board with a net of a later batch routed again alone is
+  now in the tests, where the repeats used to differ); a run stopped inside the pass counts
+  only the nets it started; and the batch size no longer caps the workers with the option.
+  **On Lee's PC (2026-11-22, build `96f711b`, three interleaved rounds, 32 threads):** neither
+  `--max-scratch-mb 16384` (video 4 workers to 32, coldfire 9 to 32) nor `--first-pass-at-once`
+  on top of it gives a resolved difference on any of the 8 demos (video 165.68, 163.60 and
+  160.59 s; coldfire 56.56, 54.86 and 54.18 s). video's processor time is about its wall time,
+  so the worker count is not what limits the run.
 - **What it can give, in expansions (a ceiling, not a time):** the first pass is 3.9% of
   video's negotiation and 5.4% of coldfire's, so at most 1.04x and 1.05x on negotiation there
   for any number of workers. It is 55% of negotiation on `interf_u-rules` (synthetic rules),
