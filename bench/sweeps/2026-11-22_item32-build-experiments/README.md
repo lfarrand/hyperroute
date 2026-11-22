@@ -77,3 +77,26 @@ Resolved: coldfire faster (1.05x). interf_u 1.07x and video 1.01x are not resolv
 ## Files
 
 `build32.cmd`, `run_ab1.cmd`, `msvc32.cmd`, `run_ab3.cmd`: what ran on the PC, as it ran.
+
+## `KR_PGO` under `clang-cl` (review of #69, 20:32 UTC)
+
+The review found that under `clang-cl` the build passed `/clang:-fprofile-generate=...` to the
+linker, which CMake runs itself there and which rejects that option. `build32.cmd` used
+`clang++.exe`, so that branch had never run. The build file now gives `clang-cl` no link option:
+the instrumented objects already name the profile runtime.
+
+Checked on the PC at 20:55 to 21:05 UTC with `clang-cl.exe` 23.1.6 and Ninja, on this branch with
+the corrected `CMakeLists.txt` (`clangcl_pgo.cmd` is the script as corrected afterwards: the copy
+that ran gave the router a bad command line, exit 64, so the two router runs and the comparison
+were repeated by hand with `--input`/`--output`):
+
+- `KR_PGO=GENERATE` configures, builds and links, exit 0; the link line carries no `/clang:`
+  option. Routing StickHub at 32 threads writes a `.profraw`, and `llvm-profdata merge` exits 0.
+- `KR_PGO=USE` with that profile builds and links, exit 0.
+- StickHub's session from the instrumented build, from the profile-guided build and from the
+  ordinary `clang++` build (`b-base`) is the same file (SHA-256 `9EE59000...755CE8CE`), written to
+  the same file name in three folders, since a session names its own file.
+
+Not checked: the build as it was before the fix (the failure is taken from the review and from
+reading the build file, not reproduced), any speed under `clang-cl`, and boards other than
+StickHub.

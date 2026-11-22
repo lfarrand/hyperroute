@@ -117,9 +117,12 @@ if(NOT KR_PGO STREQUAL "OFF")
       set(kr_pgo_flags "-fprofile-use=${KR_PGO_DATA}" -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date)
       set(kr_pgo_link "")
     endif()
-    if(MSVC)  # clang-cl spells the same options through /clang:
+    if(MSVC)
+      # clang-cl spells the compile options through /clang:. It gets no link option: CMake
+      # runs the linker itself here (lld-link or link.exe), which rejects a /clang: option,
+      # and the instrumented objects already name the profile runtime for the linker.
       list(TRANSFORM kr_pgo_flags PREPEND "/clang:")
-      list(TRANSFORM kr_pgo_link PREPEND "/clang:")
+      set(kr_pgo_link "")
     endif()
     target_compile_options(kr_core PRIVATE ${kr_pgo_flags})
     target_compile_options(hyperroute PRIVATE ${kr_pgo_flags})
