@@ -147,6 +147,22 @@ TEST_CASE("class tests: a net that necks down asks at both widths, and every ans
     CHECK(plain.work.class_disk_lookups > 0);
     CHECK(plain.work.class_occupancy_lookups > 0);
     CHECK(plain.work.class_edge_misses > 0);
+    // Both of the net's disks and both of its widths have a table: which nets neck down is
+    // found with the terminals, and the classes are made after that. (The report lists the
+    // arrays when large pages are asked for, whatever the system gives.)
+    o.self_check = false;
+    o.large_pages = true;
+    const RouteResult listed = route_board(b, o);
+    CHECK(session(b, listed) == session(b, plain));
+    long long disk_tables = 0, edge_tables = 0;
+    for (const auto& a : listed.large_pages.arrays) {
+        if (a.name == "class_disk") disk_tables = a.blocks;
+        if (a.name == "class_edge") edge_tables = a.blocks;
+    }
+    CHECK(disk_tables == 2);  // the track disk (600 um wide) and the neck disk (200 um clearance)
+    CHECK(edge_tables == 2);  // (600, 200) and (the default width, 200)
+    // And answers at the narrow width are used again, not only made.
+    CHECK(plain.work.class_disk_misses < plain.work.class_disk_lookups);
 }
 
 TEST_CASE("class tests: a board with the default class alone keeps nothing and counts nothing", "[router][classes]") {

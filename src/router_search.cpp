@@ -268,6 +268,18 @@ void GridRouter::allocate() {
     seen_content_.reset(kSearchTableBits);
     // Each worker needs full-grid search state; size the pool to the hardware and the budget.
     double per_ctx = static_cast<double>(n) * sizeof(NodeRec) + static_cast<double>(layer_cells) * sizeof(SiteRec);
+    // Plan item 10: a context that routes a net with a padded disk keeps the occupancy under it
+    // per node (Ctx::occ_memo), one table for the track disks and one for the neck disks. Which
+    // nets neck down is not known yet, so a neck disk that could be asked for counts.
+    {
+        bool track = false, neck = false;
+        for (const auto& p : plans_)
+            if (p.routable) {
+                track = track || p.track_disk.size() > 1;
+                neck = neck || p.neck_disk.size() > 1;
+            }
+        per_ctx += static_cast<double>(n) * sizeof(Ctx::OccMemo) * ((track ? 1 : 0) + (neck ? 1 : 0));
+    }
     int want = opt_.threads > 0 ? opt_.threads : static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
     // No more contexts than can ever be busy: a batch holds at most batch_size nets.
     int routable = 0;

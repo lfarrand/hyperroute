@@ -621,6 +621,7 @@ private:
     // disk, 1 the neck disk).
     int class_occupancy(Ctx& cx, int l, int x, int y, int which, const std::vector<Offset>& disk) const;
 
+    void build_class_tests();
     void build_static();
 
     // Farthest a change to one net's copper can move another net's conflict count: its stamp

@@ -27,6 +27,7 @@ bool GridRouter::prepare(RouteResult& res) {
     build_stamp_tables();
     allocate();
     build_terminals(res);
+    build_class_tests();
     compute_reach();
     return true;
 }

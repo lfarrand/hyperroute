@@ -375,9 +375,12 @@ void GridRouter::allocate_edge_cache() {
         if (static_cell_[i] & kStaticNear) edge_slot_[i] = slots++;
     edge_val_ = detail::PageVec<std::atomic<int32_t>>(static_cast<std::size_t>(slots) * 8, paged<std::atomic<int32_t>>("edge_val"));
     for (std::size_t k = 0; k < static_cast<std::size_t>(slots) * 8; ++k) edge_val_[k].store(kUnknown, std::memory_order_relaxed);
+}
 
+void GridRouter::build_class_tests() {
     // Plan item 10: the classes whose static tests are remembered. A net is in one when the
-    // search takes it through the general loop: a padded disk, or a neck-down zone.
+    // search takes it through the general loop: a padded disk, or a neck-down zone. Called
+    // after build_terminals, which is what finds the nets that neck down.
     exact_classes_.clear();
     disk_classes_.clear();
     class_slot_ = detail::PageVec<int32_t>(paged<int32_t>("class_slot"));
