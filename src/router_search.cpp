@@ -191,6 +191,18 @@ int32_t GridRouter::disk_blocker(int l, int x, int y, const std::vector<Offset>&
     return res;
 }
 
+int32_t GridRouter::disk_value(Ctx& cx, int k, int l, int x, int y) const {
+    DiskClass& dc = disk_classes_[static_cast<std::size_t>(k)];
+    std::atomic<int32_t>& v = dc.val[idx(l, x, y)];
+    int32_t r = v.load(std::memory_order_relaxed);
+    if (r == kUnknown) {
+        ++cx.disk_misses;
+        r = disk_blocker(l, x, y, dc.disk);
+        v.store(r, std::memory_order_relaxed);
+    }
+    return r;
+}
+
 bool GridRouter::class_disk_ok(Ctx& cx, int net, int l, int x, int y, bool narrow) const {
     const NetPlan& p = plans_[net];
     const int k = narrow ? p.neck_disk_class : p.disk_class;
@@ -594,6 +606,9 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
         p.exact_class >= 0 ? exact_classes_[static_cast<std::size_t>(p.exact_class)].val.data() : nullptr,
         p.neck_exact_class >= 0 ? exact_classes_[static_cast<std::size_t>(p.neck_exact_class)].val.data() : nullptr};
     const int32_t* const slot_arr = class_slot_.data();
+    const float* const gap_arr = near_gap_.empty() ? nullptr : near_gap_.data();
+    const double near_thr = p.near_thr;
+    const bool free_skip = free_skip_;
     auto edge_kept = [&](int n, int nb, int d, bool narrow) -> bool {
         const std::atomic<int32_t>* const tab = edge_tab[narrow ? 1 : 0];
         if (tab && !self_check) {
@@ -730,6 +745,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                 }
             } else {
                 const bool neck_n = p.has_neck && ((nrec.flags & kFlagNeck) != 0);
+                const double gap_n = gap_arr ? static_cast<double>(gap_arr[n]) : 0.0;
                 for (int d = 0; d < 8; ++d) {
                     int xx = x + kDx[d], yy = y + kDy[d];
                     if (xx < rx0 || xx > rx1 || yy < ry0 || yy > ry1) continue;
@@ -765,8 +781,25 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                     // Tracks with a padded disk (wider class, or narrow with a higher clearance) are
                     // checked exactly near obstacles: the padded disk is too coarse to pass between
                     // pins it really fits between (e.g. a 0.5 mm power track through a 0.1" PGA).
-                    const bool exact_narrow =
+                    const bool in_zone =
                         !one && (!has_wide_ ? (narrow_seg && ((sc_or & kStaticNear) != 0)) : ((sc_or & kStaticNearWide) != 0));
+                    // Plan item 10: within the board-wide zone, a net needs the exact check only
+                    // within its own class's reach of an obstacle (near_gap_); beyond it the
+                    // disk test below gives the same answer.
+                    bool exact_narrow = in_zone;
+                    if (in_zone && gap_arr && !(gap_n < near_thr || static_cast<double>(gap_arr[nb]) < near_thr)) {
+                        exact_narrow = false;
+                        if (!term_n && !term_nb) {
+                            ++cx.zone_skips;
+                            if (self_check) {
+                                ++cx.self_class_compared;
+                                const long long before = cx.exact_checks;
+                                const bool fresh = exact_ok(cx, net, l, center(x, y), center(xx, yy), narrow_seg ? w_def_ : p.w);
+                                cx.exact_checks = before;
+                                cx.self_class_bad += fresh != static_and_wire_ok(net, l, xx, yy, disk) ? 1 : 0;
+                            }
+                        }
+                    }
                     if (!term_nb && !exact_narrow) {
                         if (one) {
                             if (count_dom) { ++lc.cell; lc.cell_skippable += dom ? 1 : 0; }
@@ -776,7 +809,32 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                             if (!disk_kept(l, xx, yy, nb, narrow_nb)) continue;
                         }
                     }
-                    if (term_n || term_nb || exact_narrow) {
+                    // Plan item 10: with the padded disks entirely free at both ends, no obstacle
+                    // is close enough to the edge for the exact check to fail (free_skip_).
+                    bool disks_free = false;
+                    if (free_skip && exact_narrow && !term_n && !term_nb) {
+                        const int kn = neck_n ? p.neck_disk_class : p.disk_class;
+                        const int kb = narrow_nb ? p.neck_disk_class : p.disk_class;
+                        if (kn >= 0 && kb >= 0) {
+                            ++cx.disk_lookups;
+                            if (disk_value(cx, kn, l, x, y) == kFree) {
+                                ++cx.disk_lookups;
+                                disks_free = disk_value(cx, kb, l, xx, yy) == kFree;
+                            }
+                        }
+                        if (disks_free) {
+                            ++cx.free_skips;
+                            if (self_check) {
+                                ++cx.self_class_compared;
+                                const long long before = cx.exact_checks;
+                                cx.self_class_bad += exact_ok(cx, net, l, center(x, y), center(xx, yy), narrow_seg ? w_def_ : p.w) ? 0 : 1;
+                                cx.exact_checks = before;
+                            }
+                        }
+                    }
+                    if (disks_free) {
+                        // nothing to ask
+                    } else if (term_n || term_nb || exact_narrow) {
                         if (count_dom) { ++lc.exact; lc.exact_skippable += dom ? 1 : 0; }
                         if (!edge_kept(n, nb, d, narrow_seg)) continue;
                     } else if ((narrow_seg ? p.neck_exact_edges : p.exact_edges) && (sc_or & kStaticNear)) {

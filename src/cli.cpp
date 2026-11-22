@@ -298,7 +298,8 @@ std::string work_json(const WorkProfile& w) {
       << ", \"edge_cache_misses\": " << w.edge_cache_misses << ", \"class_edge_misses\": " << w.class_edge_misses
       << ", \"class_disk_lookups\": " << w.class_disk_lookups << ", \"class_disk_misses\": " << w.class_disk_misses
       << ", \"class_occupancy_lookups\": " << w.class_occupancy_lookups << ", \"class_occupancy_misses\": "
-      << w.class_occupancy_misses
+      << w.class_occupancy_misses << ", \"class_zone_skips\": " << w.class_zone_skips << ", \"class_free_skips\": "
+      << w.class_free_skips
       << ", \"via_checks\": " << w.via_checks
       << ", \"search_table_capacity\": " << w.search_table_capacity << ", \"search_table_inserts\": " << w.search_table_inserts
       << ", \"search_table_drops\": " << w.search_table_drops

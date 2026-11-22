@@ -82,7 +82,7 @@ void check_sound(const Board& b, const RouteResult& r) {
 
 TEST_CASE("class tests: every remembered answer is the fresh one, on boards with wide and high-clearance classes",
           "[router][classes][selfcheck]") {
-    long long compared = 0, edges = 0, disks = 0, occ = 0, occ_kept = 0;
+    long long compared = 0, edges = 0, disks = 0, occ = 0, occ_kept = 0, zone = 0, free_ends = 0;
     for (int seed = 0; seed < 6; ++seed) {
         const Board b = class_board(seed);
         RouterOptions o = opts();
@@ -112,6 +112,10 @@ TEST_CASE("class tests: every remembered answer is the fresh one, on boards with
         disks += w.class_disk_lookups - w.class_disk_misses;
         occ += w.class_occupancy_lookups;
         occ_kept += w.class_occupancy_lookups - w.class_occupancy_misses;
+        zone += w.class_zone_skips;
+        free_ends += w.class_free_skips;
+        CHECK(plain.work.class_zone_skips == checked.work.class_zone_skips);
+        CHECK(plain.work.class_free_skips == checked.work.class_free_skips);
 
         // Any thread count: the same routes, and the same deterministic counts.
         o.self_check = false;
@@ -130,6 +134,34 @@ TEST_CASE("class tests: every remembered answer is the fresh one, on boards with
     CHECK(disks > 0);
     CHECK(occ_kept > 0);
     CHECK(occ_kept < occ);
+    // Both ways a move inside the board-wide zone goes without the exact check were taken (and
+    // the self-check above compared each with the exact check it stood for).
+    CHECK(zone > 0);
+    CHECK(free_ends > 0);
+}
+
+// Not run by default (ctest does not list hidden tests): `kr_tests "[.stress]"`. The same
+// comparison on 300 boards, for the two skips that rest on geometry rather than on a table.
+TEST_CASE("class tests: the zone per class and the free-disk skip agree with the exact check on 300 boards",
+          "[.stress]") {
+    long long compared = 0, zone = 0, free_ends = 0, bad = 0;
+    for (int seed = 0; seed < 300; ++seed) {
+        const Board b = class_board(seed + 1000);
+        RouterOptions o = opts();
+        o.self_check = true;
+        o.threads = 1;
+        if (seed % 3 == 1) o.edge_clearance_um = 0;
+        if (seed % 5 == 2) o.grid_um = 80 + seed % 70;
+        const RouteResult r = route_board(b, o);
+        compared += r.work.self_check.class_compared;
+        bad += r.work.self_check.class_tests;
+        zone += r.work.class_zone_skips;
+        free_ends += r.work.class_free_skips;
+    }
+    INFO("compared " << compared << ", zone skips " << zone << ", free-disk skips " << free_ends);
+    CHECK(bad == 0);
+    CHECK(zone > 100000);
+    CHECK(free_ends > 100000);
 }
 
 TEST_CASE("class tests: a net that necks down asks at both widths, and every answer is the fresh one",

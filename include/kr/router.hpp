@@ -389,6 +389,13 @@ struct WorkProfile {
     // remembered per thread until a net is stamped or unstamped. Both are deterministic.
     long long class_occupancy_lookups = 0;
     long long class_occupancy_misses = 0;
+    // Moves of those nets inside the board-wide near-obstacle zone that needed no exact check:
+    // class_zone_skips because the cell is beyond the net's own class's reach of any obstacle
+    // (the disk test decides there, with the same answer), class_free_skips because the net's
+    // padded disks were entirely free at both ends of the edge. Deterministic. They are not in
+    // exact_edge_checks.
+    long long class_zone_skips = 0;
+    long long class_free_skips = 0;
     long long via_checks = 0;         // via site legality checks (memo misses)
     // RouterOptions::count_cost_first: the legality tests the A* loop ran on a track
     // neighbour, by kind, and how many of each a cost test placed first would have skipped

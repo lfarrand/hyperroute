@@ -241,6 +241,8 @@ void GridRouter::finish_profile(RouteResult& res) {
         res.work.class_disk_misses += c.disk_misses;
         res.work.class_occupancy_lookups += c.occ_lookups;
         res.work.class_occupancy_misses += c.occ_misses;
+        res.work.class_zone_skips += c.zone_skips;
+        res.work.class_free_skips += c.free_skips;
         res.work.via_checks += c.via_checks;
         res.work.legality += c.legality;
         top.insert(top.end(), c.top.begin(), c.top.end());

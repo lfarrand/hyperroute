@@ -142,6 +142,10 @@ struct NetPlan {
     // the net's own width and for its neck-down width.
     int exact_class = -1, neck_exact_class = -1;
     int disk_class = -1, neck_disk_class = -1;
+    // How far from an obstacle's rasterised edge this net's own exact checks are needed: its
+    // largest excess over the default class plus 2m (GridRouter::near_gap_). Infinite until
+    // the classes are made, so that the board-wide zone alone decides.
+    double near_thr = std::numeric_limits<double>::infinity();
     std::vector<Offset> track_disk;
     std::vector<Offset> via_disk;
     int via = -1;             // via padstack index, -1 = no vias
@@ -290,6 +294,28 @@ private:
         detail::PageVec<std::atomic<int32_t>> val;
     };
     detail::PageVec<int32_t> class_slot_{paged<int32_t>("class_slot")};  // per node, -1 = none
+    // A zone per class (plan item 10). kStaticNearWide marks the cells within the widest class's
+    // reach of an obstacle, where a padded disk is too coarse and the exact check decides. A
+    // net of a narrower class needs it only within its own reach: per node, the least of
+    // (distance to an obstacle - the radius it was rasterised at) over the obstacles in the
+    // board-wide zone, rounded down. A cell is near for a net when that is under the net's
+    // near_thr. Beyond it every cell of the net's padded disk is at least the rasterised radius
+    // from every obstacle, so the disk test passes exactly where the exact check would
+    // (wide_band's own argument, with the class's excess for the largest). Sized only when the
+    // board has classes of more than one excess; cells within a disk's reach of the grid's
+    // edge are kept near.
+    detail::PageVec<float> near_gap_{paged<float>("near_gap")};
+    void note_gap(std::size_t i, double gap) {
+        float f = static_cast<float>(gap);
+        if (static_cast<double>(f) > gap) f = std::nextafter(f, -std::numeric_limits<float>::infinity());
+        if (f < near_gap_[i]) near_gap_[i] = f;
+    }
+    // The smallest radius any obstacle was rasterised at. When it is at least m (half a cell's
+    // diagonal) every obstacle marks a cell wherever it is, and an edge whose two ends have
+    // their padded disks entirely free cannot fail the exact check (free_skip_; see
+    // docs/ARCHITECTURE.md for what that rests on).
+    double min_static_r_ = std::numeric_limits<double>::infinity();
+    bool free_skip_ = false;
     mutable std::vector<ExactClass> exact_classes_;
     mutable std::vector<DiskClass> disk_classes_;
     detail::PageVec<uint8_t> no_via_{paged<uint8_t>("no_via")};    // per (x,y)
@@ -427,6 +453,7 @@ private:
         int occ_net = -1;
         long long occ_lookups = 0, occ_misses = 0;
         long long self_class_compared = 0, self_class_bad = 0;  // RouterOptions::self_check
+        long long zone_skips = 0, free_skips = 0;  // exact checks a class's own zone / free disks made unnecessary
         LegalityCounts legality;  // RouterOptions::count_cost_first
         // The most expensive searches so far (RouterOptions::profile_searches): a heap with
         // the cheapest of them at the front.
@@ -618,6 +645,8 @@ private:
     bool class_edge_ok(Ctx& cx, int net, int n, int d, bool narrow) const;
     bool class_disk_ok(Ctx& cx, int net, int l, int x, int y, bool narrow) const;
     int32_t disk_blocker(int l, int x, int y, const std::vector<Offset>& disk) const;
+    // The kept answer of disk class k at a cell, made if not yet asked.
+    int32_t disk_value(Ctx& cx, int k, int l, int x, int y) const;
     // occupancy() of a padded disk at a cell, remembered in the context (which: 0 the track
     // disk, 1 the neck disk).
     int class_occupancy(Ctx& cx, int l, int x, int y, int which, const std::vector<Offset>& disk) const;
