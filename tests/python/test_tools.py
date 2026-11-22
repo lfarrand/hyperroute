@@ -22,6 +22,7 @@ import bench  # noqa: E402
 import bench_history as bh  # noqa: E402
 import corpus  # noqa: E402
 import other_routers as orr  # noqa: E402
+import ready_set  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 import ci_regression  # noqa: E402
 import determinism  # noqa: E402
@@ -617,14 +618,18 @@ class Table(unittest.TestCase):
         for r in rows:
             r["sweep_router"] = "hr"
         sw = bench.sweep_table(rows)
-        self.assertIn("| a | hr | 1 | 10.00 | 8.00 | 1.00x | 500 | 10/10 |", sw)
-        self.assertIn("| a | hr | 4 | 4.00 | 2.00 | 4.00x | 500 | 10/10 |", sw)
-        self.assertIn("| a | hr | 8 | 9.00 |  |  |  | / |", sw)
+        self.assertIn("| board | router | threads | route (s) | router (s) | speed-up | efficiency | expansions | routed |", sw)
+        # Efficiency: the speed-up over the growth in threads (plan item 27). 4x at 4 threads is all of it.
+        self.assertIn("| a | hr | 1 | 10.00 | 8.00 | 1.00x | 100% | 500 | 10/10 |", sw)
+        self.assertIn("| a | hr | 4 | 4.00 | 2.00 | 4.00x | 100% | 500 | 10/10 |", sw)
+        self.assertIn("| a | hr | 8 | 9.00 |  |  |  |  | / |", sw)
+        half = bench.sweep_table([rows[0], dict(rows[1], threads=8)])
+        self.assertIn("| a | hr | 8 | 4.00 | 2.00 | 4.00x | 50% |", half)  # 4x from 8 threads
         self.assertNotIn("| b |", bench.sweep_table([{"board": "b", "label": "x"}]))  # rows of no sweep are left out
         # A first count without a result: the base is the first count that has one.
         sw = bench.sweep_table([dict(rows[2], threads=1), dict(rows[1], threads=2), dict(rows[0], threads=4)])
-        self.assertIn("| a | hr | 2 | 4.00 | 2.00 | 1.00x |", sw)
-        self.assertIn("| a | hr | 4 | 10.00 | 8.00 | 0.25x |", sw)
+        self.assertIn("| a | hr | 2 | 4.00 | 2.00 | 1.00x | 100% |", sw)
+        self.assertIn("| a | hr | 4 | 10.00 | 8.00 | 0.25x | 12% |", sw)  # a quarter of the speed on twice the threads
         # Two routers swept on one board: each is measured against its own first count
         # (review: the second used the first's baseline, and the rows looked alike).
         other = [dict(rows[0], sweep_router="old", router={"seconds": 16.0, "expansions": 900}),
@@ -659,7 +664,7 @@ class Table(unittest.TestCase):
                                  [("hyperroute-t1", 1), ("hyperroute-t2", 2), ("hyperroute-t4", 4)])
                 with open(md, encoding="utf-8") as f:
                     text = f.read()
-                self.assertIn("| ok | hyperroute | 4 | 2.00 | 1.50 | 4.00x | 42 | 10/10 |", text)
+                self.assertIn("| ok | hyperroute | 4 | 2.00 | 1.50 | 4.00x | 100% | 42 | 10/10 |", text)
                 self.assertEqual(rows[0]["sweep_router"], "hyperroute")
                 self.assertIn("| ok | hyperroute-t1 | 1.00 | 8.00 | 0.50 | 2.00 | 30% |", text)
                 self.assertEqual(calls[0][4], os.path.join(d, "hyperroute-t1"))  # a folder per count
@@ -3457,6 +3462,217 @@ class TestABBench(unittest.TestCase):
             self.assertEqual(rec["variants"]["t1"]["connections_routed"], 20)
             self.assertEqual(rec["variants"]["t1"]["expansions"], ci_regression.FULL_BASELINES["ecc83-pp"]["expansions"])
             self.assertEqual(len(data["runs"]), 6)
+
+
+class ReadySet(unittest.TestCase):
+    """Plan item 27, step 2: tools/ready_set.py replays a pass's nets under each rule."""
+
+    @staticmethod
+    def net(order, cost, box, batch=0, solo_cost=0, solo=0, inside=1):
+        return [order, 100 + order, batch, box[0], box[1], box[2], box[3], cost, solo_cost, solo, inside, 1]
+
+    @staticmethod
+    def report(*passes, expansions=None):
+        phases = [{"phase": "setup", "expansions": 0}]
+        for i, nets in enumerate(passes):
+            phases.append({"phase": "negotiate %d" % (i + 1), "net_columns": ready_set.COLUMNS, "nets": nets})
+        work = sum(n[7] + n[8] for nets in passes for n in nets)
+        return {"expansions": work if expansions is None else expansions, "phases": phases}
+
+    def test_overlap_is_the_routers_test(self):
+        box = lambda x0, y0, x1, y1: {"x0": x0, "y0": y0, "x1": x1, "y1": y1}  # noqa: E731
+        self.assertTrue(ready_set.overlap(box(0, 0, 10, 10), box(5, 5, 20, 20)))
+        self.assertTrue(ready_set.overlap(box(0, 0, 10, 10), box(10, 10, 20, 20)))  # touching counts
+        self.assertFalse(ready_set.overlap(box(0, 0, 10, 10), box(10.5, 0, 20, 10)))
+        self.assertFalse(ready_set.overlap(box(0, 0, 10, 10), box(0, 11, 10, 20)))
+        self.assertTrue(ready_set.overlap(box(0, 0, 100, 100), box(40, 40, 50, 50)))  # one inside the other
+
+    def test_independent_nets(self):
+        apart = [self.net(0, 10, (0, 0, 9, 9)), self.net(1, 20, (20, 0, 29, 9)), self.net(2, 30, (40, 0, 49, 9))]
+        nets = ready_set.phase_nets({"net_columns": ready_set.COLUMNS, "nets": apart})
+        any_w = ready_set.UNLIMITED
+        # One batch of three: as long as its longest net with workers to spare.
+        self.assertEqual(ready_set.batches_span(nets, any_w), 30)
+        self.assertEqual(ready_set.batches_span(nets, 3), 30)
+        # Two workers: 10 and 20 start, and 30 follows the 10.
+        self.assertEqual(ready_set.batches_span(nets, 2), 40)
+        self.assertEqual(ready_set.batches_span(nets, 1), 60)
+        self.assertEqual(ready_set.dependence_span(nets, any_w), (30, 1))
+        self.assertEqual(ready_set.dependence_span(nets, 2), (40, 1))
+        self.assertEqual(ready_set.dependence_span(nets, 1), (60, 1))
+        # Groups of two in order: (10, 20) then (30).
+        self.assertEqual(ready_set.snapshot_span(nets, any_w, 2), 50)
+        self.assertEqual(ready_set.snapshot_span(nets, any_w, 3), 30)
+        self.assertEqual(ready_set.snapshot_span(nets, 1, 3), 60)
+        self.assertEqual(ready_set.snapshot_span(nets, any_w, 1), 60)
+        self.assertEqual(ready_set.greedy_span([], 4), 0)
+        self.assertEqual(ready_set.dependence_span([], 4), (0, 0))
+
+    def test_overlapping_nets_wait_and_the_order_is_the_passes(self):
+        # 0 and 2 overlap; 1 stands apart. Given out of order: the tool sorts by `order`.
+        rows = [self.net(2, 30, (5, 0, 14, 9), batch=1), self.net(0, 10, (0, 0, 9, 9)), self.net(1, 20, (50, 0, 59, 9))]
+        nets = ready_set.phase_nets({"net_columns": ready_set.COLUMNS, "nets": rows})
+        self.assertEqual([n["order"] for n in nets], [0, 1, 2])
+        any_w = ready_set.UNLIMITED
+        # 2 waits for 0 only: 10 + 30, beside the 20.
+        self.assertEqual(ready_set.dependence_span(nets, any_w), (40, 2))
+        self.assertEqual(ready_set.dependence_span(nets, 1), (60, 2))
+        # Today's batches: (0, 1) then (2).
+        self.assertEqual(ready_set.batches_span(nets, any_w), 20 + 30)
+        # A chain: every net overlaps the one before, so nothing runs beside anything.
+        chain = ready_set.phase_nets({"nets": [self.net(k, 10 * (k + 1), (5 * k, 0, 5 * k + 9, 9), batch=k)
+                                               for k in range(4)]})
+        self.assertEqual(ready_set.dependence_span(chain, any_w), (10 + 20 + 30 + 40, 4))
+        self.assertEqual(ready_set.snapshot_span(chain, any_w, 4), 40)  # the ceiling ignores the overlaps
+        # A free worker takes the ready net that comes first in the order, not the cheapest.
+        five = ready_set.phase_nets({"nets": [self.net(0, 50, (0, 0, 9, 9)), self.net(1, 40, (20, 0, 29, 9)),
+                                              self.net(2, 1, (40, 0, 49, 9)), self.net(3, 1, (60, 0, 69, 9))]})
+        self.assertEqual(ready_set.dependence_span(five, 2), (50, 1))  # 2 and 3 follow net 1 on its worker
+
+    def test_nets_that_finish_together_release_their_dependents_together(self):
+        # Review of #63. Two workers; nets 0 and 1 both end at 10; 2 and 3 wait for 1 and 4 for 0.
+        # At 10 all three are ready, and the first in the order go first: 2 and 3 (to 15), then
+        # 4 (to 25). Handling net 0's end alone would have started 4 ahead of 3 and ended at 20.
+        def net(order, cost, read, old):
+            return self.net(order, cost, (0, 0, 100, 100)) + [read, old, old]
+        rows = [net(0, 10, [0, 0, 1, 1], [50, 50, 51, 51]),
+                net(1, 10, [5, 5, 6, 6], [10, 10, 11, 11]),
+                net(2, 5, [10, 10, 11, 11], [20, 20, 21, 21]),
+                net(3, 5, [10, 10, 11, 11], [30, 30, 31, 31]),
+                net(4, 10, [50, 50, 51, 51], [40, 40, 41, 41])]
+        nets = ready_set.phase_nets({"net_columns": ready_set.COLUMNS, "nets": rows})
+        waits = ready_set.reads_what_changes
+        self.assertEqual([[j for j in range(k) if waits(nets[j], nets[k])] for k in range(5)], [[], [], [1], [1], [0]])
+        self.assertEqual(ready_set.dependence_span(nets, 2, waits), (25, 2))
+        self.assertEqual(ready_set.dependence_span(nets, ready_set.UNLIMITED, waits), (20, 2))
+        self.assertEqual(ready_set.dependence_span(nets, 1, waits), (40, 2))
+        # Nets that cost nothing finish the moment they start and hold nothing up.
+        free = ready_set.phase_nets({"nets": [self.net(k, 0, (10 * k, 0, 10 * k + 5, 5)) for k in range(4)]})
+        self.assertEqual(ready_set.dependence_span(free, 2), (0, 1))
+
+    def test_a_run_with_no_work_has_no_speed_up_and_still_reports(self):
+        # Review of #63: a board whose nets need no search (pads that already touch) has zero
+        # expansions; the table says n/a and the other boards are still written.
+        idle = self.report([self.net(0, 0, (0, 0, 9, 9))], expansions=0)
+        busy = self.report([self.net(0, 10, (0, 0, 9, 9)), self.net(1, 30, (50, 0, 59, 9))])
+        r = ready_set.analyse(idle, [2, ready_set.UNLIMITED], groups=[8])
+        self.assertEqual(r["rules"]["batches"]["2"], {"span": 0, "negotiation_speedup": None, "run_speedup": None})
+        self.assertEqual(ready_set.times(None), "n/a")
+        self.assertEqual(ready_set.times(1.5), "1.50x")
+        with tempfile.TemporaryDirectory() as d:
+            a, b, out = os.path.join(d, "idle.json"), os.path.join(d, "busy.json"), os.path.join(d, "o.json")
+            for path, rep in ((a, idle), (b, busy)):
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(rep, f)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(ready_set.main([a, b, "--workers", "2", "--json", out]), 0)
+            self.assertIn("| idle | batches | 1 | 0 | n/a (n/a) | n/a (n/a) |", buf.getvalue())
+            self.assertIn("| busy | batches | 2 | 0 | 1.33x (1.33x) |", buf.getvalue())
+            self.assertIn("idle: 1 nets in 1 batches (1.00 a batch); width with workers to spare n/a by batches", buf.getvalue())
+            with open(out, encoding="utf-8") as f:
+                self.assertEqual(sorted(json.load(f)), ["busy", "idle"])
+
+    def test_a_net_outside_its_window_is_a_barrier(self):
+        any_w = ready_set.UNLIMITED
+        for kind in ({"inside": 0}, {"solo": 1, "solo_cost": 5}):
+            rows = [self.net(0, 10, (0, 0, 9, 9)), self.net(1, 20, (50, 0, 59, 9), **kind),
+                    self.net(2, 30, (100, 0, 109, 9)), self.net(3, 7, (150, 0, 159, 9))]
+            nets = ready_set.phase_nets({"nets": rows})
+            extra = kind.get("solo_cost", 0)
+            # 1 waits for 0 although they are apart, and 2 and 3 wait for 1.
+            self.assertEqual(ready_set.dependence_span(nets, any_w), (10 + 20 + extra + 30, 3))
+            # The batch runs its nets side by side, then the net that failed alone.
+            self.assertEqual(ready_set.batches_span(nets, any_w), 30 + extra)
+        # Two barriers: the nets between them wait for the first and the second for all of them.
+        rows = [self.net(0, 10, (0, 0, 9, 9), inside=0), self.net(1, 3, (50, 0, 59, 9)), self.net(2, 4, (100, 0, 109, 9)),
+                self.net(3, 10, (150, 0, 159, 9), inside=0), self.net(4, 2, (200, 0, 209, 9))]
+        self.assertEqual(ready_set.dependence_span(ready_set.phase_nets({"nets": rows}), any_w), (10 + 4 + 10 + 2, 4))
+
+    def test_the_exact_schedule_waits_only_for_routes_in_what_a_net_read(self):
+        any_w = ready_set.UNLIMITED
+        self.assertTrue(ready_set.boxes_meet([0, 0, 5, 5], [5, 5, 9, 9]))    # a shared cell
+        self.assertFalse(ready_set.boxes_meet([0, 0, 5, 5], [6, 0, 9, 9]))
+        self.assertFalse(ready_set.boxes_meet([0, 0, 5, 5], [0, 0, -1, -1]))  # an empty box meets nothing
+        self.assertFalse(ready_set.boxes_meet(None, [0, 0, 5, 5]))
+
+        def net(order, cost, read, old, new):
+            return self.net(order, cost, (0, 0, 100, 100)) + [read, old, new]  # every window overlaps
+        # Net 1 reads where net 0's new route went; net 2 reads where net 0's old route was;
+        # net 3 reads cells no earlier route touched, though its window overlaps them all.
+        rows = [net(0, 10, [0, 0, 9, 9], [0, 0, 3, 3], [20, 20, 23, 23]),
+                net(1, 20, [18, 18, 30, 30], [25, 25, 26, 26], [25, 25, 26, 26]),
+                net(2, 30, [2, 2, 5, 5], [4, 4, 5, 5], [4, 4, 5, 5]),
+                net(3, 40, [60, 60, 70, 70], [0, 0, -1, -1], [61, 61, 62, 62])]
+        nets = ready_set.phase_nets({"net_columns": ready_set.COLUMNS, "nets": rows})
+        self.assertTrue(ready_set.has_read_boxes(nets))
+        self.assertTrue(ready_set.reads_what_changes(nets[0], nets[1]))   # the new route
+        self.assertTrue(ready_set.reads_what_changes(nets[0], nets[2]))   # the old one
+        self.assertFalse(ready_set.reads_what_changes(nets[0], nets[3]))
+        self.assertFalse(ready_set.reads_what_changes(nets[1], nets[2]))
+        # By windows everything waits for everything: 100. By what was read: 1 and 2 wait for 0
+        # only and 3 for nobody, so the span is the longest of 10 + 20, 10 + 30 and 40.
+        self.assertEqual(ready_set.dependence_span(nets, any_w), (100, 4))
+        self.assertEqual(ready_set.dependence_span(nets, any_w, ready_set.reads_what_changes), (40, 2))
+        self.assertEqual(ready_set.dependence_span(nets, 1, ready_set.reads_what_changes), (100, 2))
+        r = ready_set.analyse(self.report(rows), [ready_set.UNLIMITED], groups=[4])
+        self.assertEqual(r["rules"]["exact"]["0"], {"span": 40, "negotiation_speedup": 2.5, "run_speedup": 2.5})
+        self.assertEqual(sorted(r["rules"]), ["batches", "dependence", "exact", "snapshot-4"])
+        self.assertIn("| exact |", ready_set.table({"b": r}, [ready_set.UNLIMITED], [4]))
+        # A report made before the boxes were recorded has no exact rule, and says nothing of one.
+        old = [row[:12] for row in rows]
+        self.assertFalse(ready_set.has_read_boxes(ready_set.phase_nets({"net_columns": ready_set.COLUMNS[:12], "nets": old})))
+        phases = [{"phase": "negotiate 1", "net_columns": ready_set.COLUMNS[:12], "nets": old}]
+        r_old = ready_set.analyse({"expansions": 100, "phases": phases}, [ready_set.UNLIMITED])
+        self.assertNotIn("exact", r_old["rules"])
+        self.assertNotIn("| exact |", ready_set.table({"b": r_old}, [ready_set.UNLIMITED]))
+
+    def test_analyse_and_main(self):
+        p1 = [self.net(0, 10, (0, 0, 9, 9)), self.net(1, 30, (50, 0, 59, 9))]
+        p2 = [self.net(0, 20, (0, 0, 9, 9)), self.net(1, 20, (5, 0, 14, 9), batch=1)]
+        rep = self.report(p1, p2, expansions=100)  # 80 in the nets, 20 elsewhere
+        r = ready_set.analyse(rep, [2, ready_set.UNLIMITED], groups=[2])
+        self.assertEqual((r["work"], r["rest"], r["nets"], r["batches"], r["outside"]), (80, 20, 4, 3, 0))
+        self.assertEqual(r["mean_nets_per_batch"], round(4 / 3, 3))
+        self.assertEqual([p["phase"] for p in r["passes"]], ["negotiate 1", "negotiate 2"])
+        self.assertEqual(r["passes"][1]["levels"], 2)
+        # Pass 1 is 30 either way; pass 2 is 40 by batches and by dependence, 20 as a snapshot group.
+        self.assertEqual(r["rules"]["batches"]["2"], {"span": 70, "negotiation_speedup": round(80 / 70, 3),
+                                                      "run_speedup": round(100 / 90, 3)})
+        self.assertEqual(r["rules"]["dependence"]["0"]["span"], 70)
+        self.assertEqual(r["rules"]["snapshot-2"]["0"], {"span": 50, "negotiation_speedup": 1.6,
+                                                         "run_speedup": round(100 / 70, 3)})
+        with self.assertRaises(ValueError):
+            ready_set.analyse({"expansions": 5, "phases": [{"phase": "negotiate 1"}]}, [2])
+        with tempfile.TemporaryDirectory() as d:
+            a, b = os.path.join(d, "video.route.json"), os.path.join(d, "plain.json")
+            for path in (a, b):
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(rep, f)
+            out_json = os.path.join(d, "out.json")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(ready_set.main([a, b, "--workers", "2,2,4", "--snapshot", "2", "--json", out_json]), 0)
+            text = buf.getvalue()
+            self.assertIn("| board | rule | nets | outside window | 2 workers | 4 workers | any workers |", text)
+            self.assertIn("| video | batches | 4 | 0 | 1.14x (1.11x) | 1.14x (1.11x) | 1.14x (1.11x) |", text)
+            self.assertIn("| plain | snapshot-2 | 4 | 0 | 1.60x (1.43x) |", text)
+            self.assertIn("video: 4 nets in 3 batches (1.33 a batch)", text)
+            self.assertIn("20% of the run's expansions are outside the nets' routing", text)
+            with open(out_json, encoding="utf-8") as f:
+                self.assertEqual(sorted(json.load(f)), ["plain", "video"])
+            empty = os.path.join(d, "empty.json")
+            with open(empty, "w", encoding="utf-8") as f:
+                json.dump({"expansions": 1, "phases": []}, f)
+            twin = os.path.join(d, "sub")
+            os.makedirs(twin)
+            with open(os.path.join(twin, "plain.json"), "w", encoding="utf-8") as f:
+                json.dump(rep, f)
+            for bad in ([empty], [os.path.join(d, "missing.json")], [b, os.path.join(twin, "plain.json")],
+                        [a, "--workers", "0"], [a, "--workers", "two"], [a, "--snapshot", "x"]):
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    ready_set.main(bad)
 
 
 if __name__ == "__main__":

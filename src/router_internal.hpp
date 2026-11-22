@@ -33,6 +33,9 @@
 //   only; workers count into their Ctx.
 // - Output must not depend on which thread routed which net: batch membership and clipping
 //   depend only on the batch, never on the thread count (see run_batch).
+// - The workers are one pool for the whole run (scheduler.hpp, plan item 27): worker t uses
+//   ctx_[t], and a Ctx other than ctx_[0] gets its full-grid arrays the first time its worker
+//   routes a net (worker_ctx), on that worker's own thread.
 #pragma once
 
 #include <algorithm>
@@ -59,6 +62,7 @@
 #include "astar_heap.hpp"
 #include "reverse_bar.hpp"
 #include "search_memo.hpp"
+#include "scheduler.hpp"
 
 namespace kr::grid_router {
 
@@ -349,6 +353,12 @@ private:
         // can't interact); a connection that fails there sets clip_failed instead of being
         // marked unreachable, and the net is rerouted alone after the batch.
         bool clipped = false, clip_failed = false;
+        // The search runs beside other workers' (a batch of several nets, clipped or not):
+        // what it would add to the shared search tables is kept in seen_later instead.
+        bool concurrent = false;
+        // The union of the windows of the searches since it was last emptied (profile_nets).
+        int read_box[4] = {0, 0, -1, -1};
+        bool ready = false;  // the full-grid arrays are sized (init_ctx); see worker_ctx
         int clip[4] = {0, 0, 0, 0};
         // Corridor search: coarse A* scratch, and the corridor mask the fine search obeys.
         std::vector<float> cgcost;
@@ -403,6 +413,17 @@ private:
     bool penalised_ = false;
     int reach_cells_ = 0;  // farthest any net's stamp reaches from its copper, in cells (+ margin)
     int threads_ = 1;
+    std::unique_ptr<WorkerPool> pool_;  // threads_ workers; made with the contexts
+    // Worker t's context, its arrays sized on first use. Called by worker t only, so the
+    // first use and every later one are on one thread.
+    Ctx& worker_ctx(std::size_t t) {
+        Ctx& cx = ctx_[t];
+        if (!cx.ready) init_ctx(cx);
+        return cx;
+    }
+    // What the pool had done when the open phase began (worker_busy by worker).
+    long long phase_pool_tasks0_ = 0, phase_pool_stolen0_ = 0;
+    std::vector<double> phase_pool_busy0_;
     int skipped_ = 0;
     std::chrono::steady_clock::time_point deadline_;
     bool has_deadline_ = false;
@@ -905,6 +926,15 @@ private:
         std::vector<uint8_t> pads;
     };
     std::vector<Seed> batch_seeds_;  // per batch entry, filled by route_pass
+    // Per batch entry, written by the worker that routes it: the expansions it took.
+    std::vector<long long> batch_expansions_;
+    std::vector<std::array<int, 4>> batch_read_;  // and the union of its searches' windows
+    bool net_inside_clip(int net) const;  // RouterOptions::profile_nets
+    int pass_index_ = 0;                  // the negotiation pass under way, from 0
+    // Plan item 12's experiment: the size of this pass's snapshot groups, 0 when the pass
+    // forms batches of disjoint windows.
+    std::size_t snapshot_group() const;
+    Box route_box(int net) const;  // RouterOptions::snapshot_apart
 
     // Route a batch entry: from its clean seed when there is one, else from scratch.
     void route_batch_net(Ctx& cx, const std::vector<int>& batch, std::size_t k);
@@ -921,7 +951,8 @@ private:
     // In a batch of several nets each search is clipped to the net's window; the result
     // flags the nets that need rerouting alone. Clipping depends only on the batch, never on
     // the thread count, so the output is the same for any number of threads.
-    std::vector<char> run_batch(const std::vector<int>& batch);
+    // clip: confine each net of a batch of several to its own window (disjoint batches).
+    std::vector<char> run_batch(const std::vector<int>& batch, bool clip = true);
 
     void negotiate(RouteResult& res);
 

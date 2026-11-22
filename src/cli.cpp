@@ -59,6 +59,12 @@ Options:
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
   --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
+  --snapshot-batch N     experiment (plan item 12): in negotiation take the nets N at a time in
+                         order, whatever their windows, and route each group side by side against
+                         the maps as they stand (default 0 = off; changes the routes)
+  --snapshot-halve-every P  with --snapshot-batch: halve the group every P passes (default 0 = never)
+  --snapshot-apart M     with --snapshot-batch: keep nets whose present routes' boxes, grown by M
+                         cells, overlap in different groups (default -1 = off)
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
@@ -88,6 +94,8 @@ Options:
                          pad, back to the first junction (listed in --report)
   --profile-searches N   list the N searches that expanded the most nodes (stderr and --report;
                          default 0 = off); -v also prints the per-phase profile
+  --profile-nets         record every net routed in every negotiation pass in --report (its
+                         window, batch and expansions), for tools/ready_set.py; routes the same
   --count-cost-first     count the legality tests of the A* loop that a cost test placed before
                          them would skip (-v and --report, under work.legality); routes nothing
                          differently
@@ -231,7 +239,32 @@ std::string phases_json(const RouteResult& res) {
           << ", \"coarse_expansions\": " << p.coarse_expansions << ", \"batches\": " << p.batches
           << ", \"batched_nets\": " << p.batched_nets << ", \"solo_reroutes\": " << p.solo_reroutes
           << ", \"parallel_expansions\": " << p.parallel_expansions << ", \"repeats\": " << repeats_json(p.repeats)
-          << "}";
+          << ", \"conflict_nets\": " << p.conflict_nets
+          << ", \"pool_tasks\": " << p.pool_tasks << ", \"pool_stolen\": " << p.pool_stolen
+          << ", \"worker_busy_seconds\": [";
+        for (std::size_t t = 0; t < p.worker_busy_seconds.size(); ++t)
+            o << (t ? ", " : "") << p.worker_busy_seconds[t];
+        o << "]";
+        if (!p.nets.empty()) {
+            // One array per net, in the columns "net_columns" names (RouterOptions::profile_nets).
+            o << ", \"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
+                 "\"expansions\", \"solo_expansions\", \"solo\", \"inside\", \"complete\", \"read\", \"route_old\", "
+                 "\"route_new\"], \"nets\": [";
+            for (std::size_t n = 0; n < p.nets.size(); ++n) {
+                const NetTask& t = p.nets[n];
+                // The windows in full: tools/ready_set.py repeats the router's own overlap test on them.
+                o << (n ? ", " : "") << "[" << t.order << ", " << t.net << ", " << t.batch << ", " << std::setprecision(17)
+                  << t.window[0] << ", " << t.window[1] << ", " << t.window[2] << ", " << t.window[3]
+                  << std::setprecision(6) << ", " << t.expansions << ", "
+                  << t.solo_expansions << ", " << (t.solo ? 1 : 0) << ", " << (t.inside ? 1 : 0) << ", "
+                  << (t.complete ? 1 : 0);
+                for (const int* bx : {t.read, t.route_old, t.route_new})
+                    o << ", [" << bx[0] << ", " << bx[1] << ", " << bx[2] << ", " << bx[3] << "]";
+                o << "]";
+            }
+            o << "]";
+        }
+        o << "}";
     }
     o << (res.phases.empty() ? "]" : "\n  ]");
     return o.str();
@@ -552,6 +585,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.drop_dangling = true;
         } else if (a == "--count-cost-first") {
             opt.count_cost_first = true;
+        } else if (a == "--snapshot-batch") {
+            if (!need(v, 0, 100000)) return kExitUsage;
+            opt.snapshot_batch = static_cast<int>(v);
+        } else if (a == "--snapshot-apart") {
+            if (!need(v, -1, 100000)) return kExitUsage;
+            opt.snapshot_apart = static_cast<int>(v);
+        } else if (a == "--snapshot-halve-every") {
+            if (!need(v, 0, 100000)) return kExitUsage;
+            opt.snapshot_halve_every = static_cast<int>(v);
+        } else if (a == "--profile-nets") {
+            opt.profile_nets = true;
         } else if (a == "--profile-searches") {
             if (!need(v, 0, 10000)) return kExitUsage;
             opt.profile_searches = static_cast<int>(v);

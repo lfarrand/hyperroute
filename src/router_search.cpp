@@ -127,10 +127,17 @@ void GridRouter::allocate() {
     threads_ = std::max(1, std::min({want, fit, 256}));
     ctx_.clear();
     ctx_.resize(static_cast<std::size_t>(threads_));
-    for (auto& w : ctx_) init_ctx(w);
+    // Only the routing thread's context is filled here. Each other one is 20 bytes or more a
+    // node, and a worker that never routes a net (a board whose batches are small) never pays
+    // for it: worker_ctx fills it on first use.
+    init_ctx(ctx_[0]);
+    pool_ = std::make_unique<WorkerPool>(static_cast<std::size_t>(threads_));
+    phase_pool_tasks0_ = phase_pool_stolen0_ = 0;
+    phase_pool_busy0_.assign(static_cast<std::size_t>(threads_), 0.0);
 }
 
 void GridRouter::init_ctx(Ctx& cx) const {
+    cx.ready = true;
     std::size_t n = static_cast<std::size_t>(nl_) * nx_ * ny_;
     cx.nodes.assign(n, NodeRec{});
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
@@ -271,6 +278,12 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
         ry1 = std::min(ry1, cx.clip[3]);
         if (rx0 > rx1 || ry0 > ry1) return false;
     }
+    if (cx.read_box[2] < cx.read_box[0]) {
+        cx.read_box[0] = rx0, cx.read_box[1] = ry0, cx.read_box[2] = rx1, cx.read_box[3] = ry1;
+    } else {
+        cx.read_box[0] = std::min(cx.read_box[0], rx0), cx.read_box[1] = std::min(cx.read_box[1], ry0);
+        cx.read_box[2] = std::max(cx.read_box[2], rx1), cx.read_box[3] = std::max(cx.read_box[3], ry1);
+    }
     detail::SearchKey kx, kc;
     search_keys(cx, net, sources, tbox, rx0, ry0, rx1, ry1, kx, kc);
     // Seen before: in the shared tables, or earlier in this worker's part of the batch.
@@ -300,7 +313,7 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
             if (found) ++r.content_repeat_found, r.content_repeat_found_expansions += ex;
             else ++r.content_repeat_failed, r.content_repeat_failed_expansions += ex;
         }
-        if (cx.clipped) {
+        if (cx.concurrent) {
             cx.seen_later.push_back({net, kx, kc, found});
         } else {
             seen_exact_.insert(kx, found);
