@@ -514,7 +514,7 @@ item's work can be done on a cloud machine.
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | done 2026-11-22 |
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | open |
-| 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | open |
+| 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | in progress |
 | 14 | Region rip-up and re-negotiation | VM | router repair | 23, 24, 35 | open |
 | 15 | Escape planner by default; video to full completion | VM | router escape | 11, 14, 24, 29 | open |
 | 16 | Post-route optimisation | VM | router clean-up | 13, 24 | open |
@@ -1724,9 +1724,9 @@ green.
 
 ### 13. Endgame, second chance, repair and clean-up in parallel
 
-**Status:** open
+**Status:** in progress
 
-**Parked by Lee on 2026-11-22** (it was taken with item 27 for two hours; nothing of it is built). Item 27's measurement says what it is worth: 44% of video's expansions, 48% of coldfire's and 71% of interf_u's are in these phases, so item 12 at its ceiling gives under 2x on a whole run without this item.
+**Un-parked by Lee on 2026-11-22, 18:15 UTC** (with items 12, 28, 29 and 15, in parallel where possible). **Parked by Lee on 2026-11-22**, that morning (it was taken with item 27 for two hours; nothing of it is built). Item 27's measurement says what it is worth: 44% of video's expansions, 48% of coldfire's and 71% of interf_u's are in these phases, so item 12 at its ceiling gives under 2x on a whole run without this item.
 
 **Read first (2026-11-21, pull request #58).** The endgame, the second chance and clean-up no longer count every net's conflicts at each attempt: they keep `net_conflicts_` and each net's box (`net_box_`), and test only the nets whose boxes overlap. Batching these phases must keep both right for every net a batch touches. `RouterOptions::self_check` recounts everything and says what differed: run the item's tests with it on.
 
