@@ -512,7 +512,7 @@ item's work can be done on a cloud machine.
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
 | 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | done 2026-11-22 |
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | done 2026-11-22 |
-| 11 | Congestion-aware global routing | VM | router | 9 | open |
+| 11 | Congestion-aware global routing | VM | router | 9 | in progress |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | open |
 | 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | open |
 | 14 | Region rip-up and re-negotiation | VM | router repair | 23, 24, 35 | open |
@@ -1592,7 +1592,7 @@ allocator it leaves. The item changes output, so it lands after item 35's record
 
 ### 11. Congestion-aware global routing
 
-**Status:** open
+**Status:** in progress
 
 **Why.** Negotiation on video never converges: it ends with about 215 nets in conflict and the
 endgame does the rest. Corridors are chosen without regard to congestion.
