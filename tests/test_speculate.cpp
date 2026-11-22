@@ -40,7 +40,7 @@ std::string session(const Board& b, const RouteResult& r) {
 
 // Crowded boards: more nets than the layers hold, so nets are left incomplete and the second
 // chance and repair have units to run.
-Board crowded_board(int seed) {
+Board crowded_board(int seed, bool classes = false) {
     std::mt19937 rng(static_cast<unsigned>(seed + 1300));
     BoardSpec s;
     s.w = 16000;
@@ -59,6 +59,12 @@ Board crowded_board(int seed) {
         }
         s.nets.push_back(nd);
     }
+    // Every third net in a wide class with more clearance: the remembered class tests run.
+    if (classes) {
+        std::string c = "    (class wide";
+        for (int n = 0; n < nnets; n += 3) c += " N" + std::to_string(n);
+        s.classes = c + " (rule (width 300) (clearance 320)))\n";
+    }
     return read_dsn(make_dsn(s));
 }
 
@@ -76,6 +82,9 @@ Spec spec_totals(const RouteResult& r) {
         t.mismatches += p.spec_mismatches;
         // Only these phases have units, and what came from logs is part of the phase's work.
         if (p.spec_units > 0) CHECK((p.name == "second chance" || p.name == "repair" || p.name == "cleanup second chance"));
+        // What the crew wasted is counted in the phase that started the units, never in a later one.
+        if (p.spec_wasted_expansions > 0)
+            CHECK((p.name == "second chance" || p.name == "repair" || p.name == "cleanup second chance"));
         CHECK(p.spec_used <= p.spec_units);
         CHECK(p.spec_used_expansions <= p.expansions);
         CHECK(p.spec_wasted_expansions >= 0);
@@ -294,4 +303,40 @@ TEST_CASE("speculation: a cancel or a time limit stops the crew with the router"
     o.time_limit_s = 0.05;
     const RouteResult r = route_board(b, o);
     check_sound(b, r);
+}
+
+TEST_CASE("speculation: the self-check's class comparisons are reported once, with or without a crew",
+          "[router][speculate]") {
+    // Review of pull request #73: the routing thread's own counts must reach the report (no crew,
+    // and with one), and a unit taken from a log must not be counted on the replica as well.
+    int exact = 0, with_units = 0;
+    for (int seed = 0; seed < 6; ++seed) {
+        const Board b = crowded_board(seed, /*classes=*/true);
+        RouterOptions o = opts();
+        o.threads = 1;
+        o.speculate = 1;
+        const RouteResult want = route_board(b, o);
+        INFO("seed " << seed);
+        CHECK(want.work.self_check.class_compared > 0);  // no crew: the routing thread's counts
+        CHECK(want.work.self_check.class_tests == 0);
+        for (int width : {2, 3}) {
+            o.speculate = width;
+            const RouteResult r = route_board(b, o);
+            INFO("width " << width);
+            check_same(b, want, r);
+            const Spec t = spec_totals(r);
+            CHECK(r.work.self_check.class_tests == 0);
+            // Everything the sequential run compared is compared here (by the routing thread or
+            // in a unit it took); a unit not taken can only add to it.
+            CHECK(r.work.self_check.class_compared >= want.work.self_check.class_compared);
+            if (t.used > 0) ++with_units;
+            if (t.used > 0 && t.wasted == 0) {
+                // Nothing wasted: nothing but the sequential run's comparisons, each once.
+                CHECK(r.work.self_check.class_compared == want.work.self_check.class_compared);
+                ++exact;
+            }
+        }
+    }
+    CHECK(with_units > 0);
+    CHECK(exact > 0);
 }

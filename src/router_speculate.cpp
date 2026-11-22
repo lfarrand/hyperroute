@@ -25,7 +25,11 @@ struct GridRouter::SpecCrew {
     int idle = 0;     // threads waiting for a unit
     int syncing = 0;  // threads that have taken a unit and not yet finished copying the state
     bool quit = false;
+    int busy = 0;     // threads that have taken a unit and not yet marked it done
     long long wasted = 0;      // expansions of units cancelled, not yet given to a phase
+    // RouterOptions::self_check: the remembered-test comparisons and failures of the calls the
+    // routing thread did not take (those it took reach it with the log, once).
+    long long untaken_compared = 0, untaken_bad = 0;
     double build_seconds = 0;  // making the replicas
     int built = 0;
 
@@ -44,9 +48,15 @@ struct GridRouter::SpecCrew {
 
     // A unit that will not be taken: its work, as far as it got, is waste. Under mu.
     void count_waste(SpecTask& t) {
-        if (!t.done || t.log.work == 0) return;
+        if (!t.done) return;
         wasted += t.log.work;
         t.log.work = 0;
+        for (std::size_t k = t.log.next; k < t.log.calls.size(); ++k) count_untaken(t.log.calls[k]);
+        t.log.calls.clear();
+    }
+    void count_untaken(const SpecCall& c) {
+        untaken_compared += c.counts[kSpecSelfCompared];
+        untaken_bad += c.counts[kSpecSelfBad];
     }
 
     // This thread can do no more (its replica could not be built or brought to the router's
@@ -91,6 +101,7 @@ struct GridRouter::SpecCrew {
             if (quit) return;
             std::shared_ptr<SpecTask> task = queue.front();
             queue.pop_front();
+            ++busy;
             bool run_it = false;
             if (!task->cancel.load(std::memory_order_relaxed)) {
                 ++syncing;
@@ -111,6 +122,7 @@ struct GridRouter::SpecCrew {
                 --syncing;
                 master_cv.notify_all();
                 if (failed) {
+                    --busy;
                     give_up(lock, task);
                     return;
                 }
@@ -124,6 +136,7 @@ struct GridRouter::SpecCrew {
                 task->log = std::move(log);
             }
             task->done = true;
+            --busy;
             if (task->cancel.load(std::memory_order_relaxed)) count_waste(*task);
             master_cv.notify_all();
         }
@@ -218,6 +231,10 @@ void GridRouter::spec_unit(const SpecKey& key, const SpecPredict& predict, const
         else left += log.calls[k].work();
     }
     phase_open_.spec_wasted_expansions += left;
+    if (log.next < log.calls.size()) {
+        std::lock_guard<std::mutex> lock(spec_crew_->mu);
+        for (std::size_t k = log.next; k < log.calls.size(); ++k) spec_crew_->count_untaken(log.calls[k]);
+    }
     // Calls left in the log, or a call the log did not hold: the unit did not run here as it
     // ran on the replica. Only a stop (time limit, cancel) may do that.
     if (!whole && !stopped_early_.load(std::memory_order_relaxed)) ++phase_open_.spec_mismatches;
@@ -272,6 +289,13 @@ void GridRouter::spec_finish() {
         spec_state_mu_.unlock();
         spec_locked_ = false;
     }
+    if (!spec_crew_) return;
+    // Wait for the units under way to stop (a cancelled search stops within 1,024 expansions),
+    // so that what they wasted is counted in the phase that started them, whichever phase
+    // closes next. A thread still building its replica has taken no unit and is not waited for.
+    SpecCrew& c = *spec_crew_;
+    std::unique_lock<std::mutex> lock(c.mu);
+    c.master_cv.wait(lock, [&] { return c.busy == 0 && (c.queue.empty() || c.idle == 0); });
 }
 
 void GridRouter::spec_close_phase() {
@@ -290,9 +314,13 @@ void GridRouter::spec_report(RouteResult& res) const {
     c.master_cv.wait(lock, [&] { return c.idle == c.alive; });
     res.work.spec_replicas = c.built;
     res.work.spec_replica_seconds = c.build_seconds;
+    SelfCheck& sc = res.work.self_check;
+    // The remembered-test checks of the calls the routing thread took are in its own context
+    // (they came with the log); those of the calls it did not take are the crew's to report.
+    sc.class_compared += c.untaken_compared;
+    sc.class_tests += c.untaken_bad;
     for (const auto& r : c.replicas) {
         if (!r) continue;
-        SelfCheck& sc = res.work.self_check;
         const SelfCheck& rs = r->self_;
         sc.runs += rs.runs;
         sc.conflict_counts += rs.conflict_counts;
@@ -300,9 +328,6 @@ void GridRouter::spec_report(RouteResult& res) const {
         sc.occupancy += rs.occupancy;
         sc.site_maps += rs.site_maps;
         sc.net_boxes += rs.net_boxes;
-        // A unit's remembered-test checks reach the routing thread with its log; those of the
-        // units not taken are added here.
-        for (const auto& x : r->ctx_) sc.class_tests += x.self_class_bad;
     }
 }
 

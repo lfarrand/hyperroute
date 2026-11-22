@@ -301,7 +301,8 @@ the repeats of plan item 23 and the budget are those of a run that starts nothin
 What makes a log good: nothing has changed the board since the replica copied it. A unit that
 keeps a result (a pass that gains, a repair that pays) cancels every unit started ahead of it;
 their searches stop within 1,024 expansions and their work is counted as wasted
-(`spec_wasted_expansions`, not in `expansions`). A repair unit tests the budget as it goes, so its
+(`spec_wasted_expansions`, not in `expansions`), in the phase that started them: a phase's last
+unit waits for the cancelled ones to stop before the phase closes. A repair unit tests the budget as it goes, so its
 log is taken only if the replica never met the end of the budget and all it spent still fits
 where the budget stands at its turn (spending only grows inside a unit, so then every test
 answered as it would have); a pass of the second chance tests the budget only before it starts,
@@ -318,7 +319,10 @@ never pays for a replica. A replica is a whole router: it takes about as much me
 with one thread (measured on the cloud machine: interf_u 121 MB alone, 253 MB with one replica
 and 362 MB with two; coldfire 730 MB alone and 1,638 MB with one; video 1,416 MB alone), and it fills its own copies of
 the lazily filled static caches. Sharing the static maps between the router and its replicas
-would remove most of that and is not built. The report gives, per phase, the units handed to the
+would remove most of that and is not built. A replica keeps the option `--global-route` (the coarse grid's size follows it) and skips building
+the global graph, which these phases never consult. With `RouterOptions::self_check` a replica's
+checks are reported too: the remembered-test comparisons of a unit taken come with its log, once,
+and those of calls not taken are added by the crew. The report gives, per phase, the units handed to the
 crew, those taken, and the expansions that came from them (`speculation`); which units are
 started and taken does not depend on timing, how far a cancelled unit got does. The endgame
 (whose order of nets depends on every earlier result) and clean-up (where four attempts in ten
