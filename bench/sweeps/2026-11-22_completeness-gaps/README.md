@@ -189,9 +189,22 @@ pin 26, between them, is +3.3V; the capacitors C4 and C13 (+1V8) and C5 (+3.3V) 
   clean-up 51,528,215; second chance after clean-up 0 and 0; and the note "rip-up repair
   stopped at its work budget". The budget is `max(65M, 10% of negotiation's)`, and negotiation
   is 510,705,762. On coldfire the same two phases take 33,004,227 and 7,985,700 expansions.
-- **video with `--escape-planner` was not obtained.** The run was killed for memory on the
-  shared machine (this session's, and the run of the session working on plan item 29). Record
-  0007's figure, 19 more connections, is from before plan items 1, 6, 8 and 9.
+- **With `--escape-planner`: 1365/1458, 0 new DRC** (`runs/planner_video.*`; the third
+  attempt, after two were killed for memory on the shared machine): 18 more connections, 1044
+  vias against 707, 1,592,498,128 expansions against 805,686,202 (+97.7%). 572 of 695
+  fine-pitch pins get an escape and 456 are used. Rip-up repair and the second chance after
+  clean-up again run no search. Open then, 93 pads (`causes/video-planner.causes.json`):
+
+  | | copper on the path | reverse only | no blocker | all |
+  |---|---|---|---|---|
+  | fine-pitch pads | 26 | 50 | 3 | 79 |
+  | other pads | 2 | 9 | 3 | 14 |
+  | all | 28 | 59 | 6 | 93 |
+
+  By part: U11 37, U24 21, U23 10, U22 9, others 16. The classifier's cross-check names 4
+  connections there as "open on nets the router does not list"; they are nets whose names
+  KiCad and the DSN spell differently (`//PCRD`, `.../BE0#`), not a disagreement: both count
+  93 open.
 
 ## What the other routers reached (record 0013, 2026-11-19)
 
@@ -239,7 +252,6 @@ pours. On the benchmark's stripped boards the router has to make them with track
 
 ## What was not obtained, and what is not shown
 
-- video with `--escape-planner` (memory, above).
 - Whether StickHub's last connections, and video's, can be routed with no violation at the
   boards' rules. No router does it; that does not show it cannot be done.
 - Which of the two conflict tests is right for the 35 reverse-only pads.
@@ -253,7 +265,7 @@ pours. On the benchmark's stripped boards the router has to make them with track
 |---|---|
 | `runs/default_7boards.*`, `runs/default_video.*` | the benchmark at default settings with `--explain-unrouted` (video in the first is the killed run) |
 | `runs/default_*.route.json` | the router's reports for the five boards |
-| `runs/planner_*` | coldfire and StickHub with `--escape-planner` |
+| `runs/planner_*` | coldfire and StickHub, and video, with `--escape-planner` |
 | `runs/budget400M_*` | the budget experiment |
 | `runs/keep-pours_*` | the three boards with their pours kept |
 | `causes/*.causes.json` | one row per open pad with its class, part, pitch and blockers |

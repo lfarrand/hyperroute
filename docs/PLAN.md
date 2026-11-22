@@ -114,10 +114,13 @@ board but coldfire, where the reader's lost net is KiCad's 18th.
   reverse count (item 40). Only 1 is plain congestion. No router routes video
   completely and cleanly: fastroute's 1458/1458 has 199 or more violations, AutoRoute's 1348
   has 184, and the others do not finish. The designer's board is complete and clean, but 218 of
-  its connections are made by its GND and +5V planes, which the benchmark strips. **The planner
-  could not be measured on video today:** the run was killed for memory on the shared cloud
-  machine, twice (this session's and item 29's); record 0007's 19 more connections is the last
-  figure, from before items 1, 6, 8 and 9. Item 29 has it to do.
+  its connections are made by its GND and +5V planes, which the benchmark strips. **With
+  `--escape-planner` video routes 1365/1458, 0 new DRC** (shown today, at the third attempt:
+  two runs were killed for memory on the shared cloud machine): 18 more, for 1044 vias against
+  707 and 98% more expansions (1,592M against 806M). Of the 93 pads then open, 59 are stopped
+  only by the reverse count, 28 by copper, and 6 have a clear path; repair and the second
+  chance after clean-up still run no search. So the planner alone does not close video, and
+  with it on, item 40's class is the largest.
 
 **What the designers' own boards show** (the demos as they ship, KiCad's DRC): interf_u,
 StickHub, coldfire and video are complete, and all but interf_u have no violation (it has 3:
@@ -2079,9 +2082,13 @@ closes. It now waits for items 14, 29, 37 and 40, and no longer for items 11 and
   left are the reader's net (item 37) and /DDAT2 at U102-83, stopped only by the reverse
   conflict count (item 40). So coldfire's bar of 534/534 is the planner plus those two items,
   and what this item has to do there is the vias.
-- **video with the planner is not measured today** (the run did not fit the shared cloud
-  machine's memory; item 29 has it to do). Open by part, at default settings: U24 29 pads, U22
-  27, U11 17, U23 15, U10 13.
+- **video with the planner today: 1365/1458, 0 new DRC,** 18 more than without; 1044 vias
+  against 707 (48% more) and 1,592M expansions against 806M (98% more, both with
+  `--explain-unrouted`). 572 of 695 fine-pitch pins get an escape and 456 are used. Open then,
+  93 pads: 59 stopped only by the reverse conflict count (item 40), 28 by copper, 6 with a
+  clear path (item 39); by part U11 37, U24 21, U23 10, U22 9. Open by part at default
+  settings: U24 29 pads, U22 27, U11 17, U23 15, U10 13. Item 29 measures all 8 and files the
+  record; these two boards are a count, not that record.
 - Item 11's `--global-route` is merged as an option and routes fewer (video 5, coldfire 1,
   interf_u 9 fewer). "Tell the global router about escapes" below therefore waits until item
   11 routes no fewer than the default; it is not a condition of this item any more.
@@ -3732,8 +3739,9 @@ count as in conflict (`reverse_cells`), typically one vertex each of four to six
 its padded conflict disk (a wider class, or a via). Some of the nets named are a wider class
 (GND and +3.3V on coldfire are 0.4 mm wide against 0.2 mm), and many are nets of the same class
 as the path, where the two tests are asked the same geometric question from the two ends and
-answer differently. 28 of the 35 are fine-pitch pads (22 on video, 6 on coldfire) and 7 are pads of the PLCC
-sockets and an SOIC on video. **Which test is right is not known** (not measured): if the
+answer differently. 28 of the 35 are fine-pitch pads (22 on video, 6 on coldfire) and 7 are
+pads of the PLCC sockets and an SOIC on video. With `--escape-planner` the class grows: on
+video it is 59 of the 93 pads then open. **Which test is right is not known** (not measured): if the
 forward test is right, these are legal paths refused; if the reverse test is right, the search
 is offered cells it cannot use, and spends its tries on paths that are then thrown away.
 

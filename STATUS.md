@@ -79,8 +79,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   The evidence is in
   [bench/sweeps/2026-11-22_completeness-gaps](bench/sweeps/2026-11-22_completeness-gaps/README.md).
   Item 14 now waits for item 39 and not for item 24; item 15 for items 14, 29, 37 and 40.
-  **Not obtained:** video with `--escape-planner` (the run was killed for memory on the shared
-  cloud machine; item 29 has it to do).
+  With `--escape-planner`, coldfire is 532/534 and video 1365/1458, 0 new DRC on both; on
+  video 59 of the 93 pads then open are refused only by the reverse conflict count.
 
 - **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Left `open` for Lee to close as done or redirect because no tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
 - **Items 12, 13 and 28 are open and parked** (Lee, 2026-11-22, 08:40 UTC). Item 12's experiment
@@ -261,7 +261,8 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   (44 pads wholly outside the outline, none straddling; no other demo has one), so by decision 30
   it is 160/160 and the total 2702/2835.
 - **Three experiments of the same day, none a change to the router** (same folder): coldfire with
-  `--escape-planner` 532/534, 0 new DRC, 416 vias against 297; the work budget's floor raised
+  `--escape-planner` 532/534, 0 new DRC, 416 vias against 297, and video 1365/1458, 0 new DRC,
+  1044 vias against 707 and 98% more expansions; the work budget's floor raised
   from 65M to 400M in a local build routes 1 more on coldfire (517/534, 3.4% more expansions) and
   12 more on video (1359/1458, 38.6% more), 0 new DRC on both; with the pours kept, coldfire
   444/478, StickHub 97/128, interf_u 141/164 with 4 new violations.
