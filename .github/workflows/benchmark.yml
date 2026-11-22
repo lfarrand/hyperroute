@@ -1,20 +1,25 @@
 name: benchmark
 # HyperRoute against the other autorouters, on every build of main (Lee, 2026-11-22). It is the
 # comparison docs/OTHER_ROUTERS.md describes, made by the same two tools: tools/other_routers.py
-# fetches and builds the latest of each other router (the tip of its default branch; Freerouting
-# at its newest release, which has no build from source here), and tools/bench.py routes all 8
-# KiCad demos with every router under one time cap and scores each with KiCad's own DRC. The
-# table is printed in the job's log and on the run's summary page, with the version each router
-# ran at.
+# fetches and builds the latest of a router (the tip of its default branch; Freerouting at its
+# newest release, which has no build from source here), and tools/bench.py routes all 8 KiCad
+# demos with it under the time cap of every comparison on record and scores it with KiCad's own
+# DRC.
+#
+# One job per router, side by side (Lee, 2026-11-22, 17:31 UTC), then one job that joins their
+# results into a single table, printed in its log and on the run's summary page with the version
+# each router ran at. The run takes as long as its slowest router, not the sum of them.
 #
 # It gates nothing and is not a required check: another router's tip can break on any day, and
-# that must not turn main red. A router that fails to fetch or build is left out with the reason.
-# The times are a shared 2- or 4-core runner's, so they rank the routers against each other in
-# this run and say nothing about speed on the PC (AGENTS.md, "Speed is measured on Lee's PC").
-# Nothing here is filed in bench/history/.
+# that must not turn main red. A router that fails to fetch or build is named in the summary with
+# the reason and has no rows. Each router runs on its own shared 2- or 4-core runner, so the
+# times rank the routers roughly and say nothing about speed on the PC (AGENTS.md, "Speed is
+# measured on Lee's PC"); two runners are not the same machine. Nothing here is filed in
+# bench/history/.
 #
 # Cost: the last comparison (record 0013, 2026-11-19) took about 110 minutes of routing on the
-# 2-core machine, and a router stopped by the cap on the two large boards adds up to 40 more.
+# 2-core machine in all, fastroute 44 of them; a router stopped by the cap on the two large
+# boards runs to 40 minutes on those alone. Each job also installs KiCad.
 on:
   push:
     branches: [main]
@@ -29,9 +34,16 @@ concurrency:
   group: benchmark-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  all-routers:
+  route:
+    name: route (${{ matrix.router }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 330
+    # 8 boards at a 1200 s cap, with the round trip and DRC around each, is under 4 hours.
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        # The labels of tools/other_routers.py, and hyperroute itself.
+        router: [hyperroute, freerouting, fastroute, autoroute, krt, pcb-routing]
     steps:
       - uses: actions/checkout@v5
       - name: Install KiCad 10
@@ -44,53 +56,110 @@ jobs:
         run: /usr/bin/python3 -c "import pcbnew; print(pcbnew.Version())"
       - name: Java 25 for Freerouting
         # Freerouting 2.5's jar is class file version 69.
+        if: matrix.router == 'freerouting'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
       - name: Python modules for KiCad Routing Tools
         # Into the system Python: it is the one with pcbnew, which pcb-routing's bridge needs.
+        if: matrix.router == 'krt'
         run: /usr/bin/python3 -m pip install --break-system-packages numpy scipy shapely
       - name: Build HyperRoute
+        if: matrix.router == 'hyperroute'
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
           cmake --build build --parallel 4
-      - name: Fetch and build the other routers at their latest
+      - name: Fetch and build the router at its latest
+        if: matrix.router != 'hyperroute'
+        # update exits 1 when the router failed to fetch or build and still writes a manifest,
+        # with the reason: that is a line of the summary, not a failed job.
         run: |
-          export KR_JAVA="$JAVA_HOME/bin/java"
+          if [ -n "${JAVA_HOME:-}" ]; then export KR_JAVA="$JAVA_HOME/bin/java"; fi
           cargo --version
-          # update exits 1 when any router failed to fetch or build, and still writes the manifest
-          # of those that did not: the step fails only when there is no manifest to run from.
-          /usr/bin/python3 tools/other_routers.py update "$RUNNER_TEMP/routers" 2>&1 | tee other-routers.txt \
-            || echo "other_routers.py update exited ${PIPESTATUS[0]}: a router was left out" | tee -a other-routers.txt
+          /usr/bin/python3 tools/other_routers.py update "$RUNNER_TEMP/routers" --only "${{ matrix.router }}" 2>&1 \
+            | tee update.txt || echo "other_routers.py update exited ${PIPESTATUS[0]}" | tee -a update.txt
           cat "$RUNNER_TEMP/routers/routers.json"
         shell: bash
-      - name: Route all 8 demos with every router
-        # 1200 s per router and board, as in every comparison on record. bench.py's exit code is
-        # not the step's: a router that fails on a board is a row of the table, not a red build.
+      - name: Route all 8 demos
+        # 1200 s per board, as in every comparison on record. bench.py's exit code is not the
+        # step's: a router that fails on a board is a row of the table, not a red build. A router
+        # that did not build has an empty manifest, and bench.py then says there is no router.
         run: |
-          export KR_JAVA="$JAVA_HOME/bin/java"
-          /usr/bin/python3 tools/bench.py --demos --route-timeout 1200 \
-            --out bench-all --json benchmark.json --md benchmark.md \
-            --router hyperroute=build/hyperroute --others "$RUNNER_TEMP/routers/routers.json" \
-            || echo "bench.py exited $?" | tee bench-exit.txt
-      - name: Results
+          if [ -n "${JAVA_HOME:-}" ]; then export KR_JAVA="$JAVA_HOME/bin/java"; fi
+          if [ "${{ matrix.router }}" = hyperroute ]; then
+            which=(--router hyperroute=build/hyperroute)
+          else
+            which=(--others "$RUNNER_TEMP/routers/routers.json")
+          fi
+          echo "[]" > "rows-${{ matrix.router }}.json"
+          /usr/bin/python3 tools/bench.py --demos --route-timeout 1200 --out bench-out \
+            --json "rows-${{ matrix.router }}.json" --md table.md "${which[@]}" \
+            || echo "bench.py exited $? for ${{ matrix.router }}" | tee -a update.txt
+          echo "${{ matrix.router }}: $(nproc) cores, $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-)" > "runner-${{ matrix.router }}.txt"
+        shell: bash
+      - name: This router's table
         if: always()
         run: |
           {
+            echo "### ${{ matrix.router }}"; echo
+            cat table.md 2>/dev/null || echo "No table."
+            echo; echo '```'; tail -n 20 update.txt 2>/dev/null || true; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-${{ matrix.router }}
+          path: |
+            rows-${{ matrix.router }}.json
+            runner-${{ matrix.router }}.txt
+            update.txt
+            bench-out/**/*.drc.json
+            bench-out/**/*.route.json
+  table:
+    name: results table
+    needs: route
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: benchmark-*
+          path: parts
+      - name: One table of every router
+        # hyperroute first; a router with no rows (it did not build, or its job was cut) is named.
+        run: |
+          files=()
+          missing=()
+          for r in hyperroute freerouting fastroute autoroute krt pcb-routing; do
+            f="parts/benchmark-$r/rows-$r.json"
+            if [ -s "$f" ] && [ "$(tr -d '[:space:]' < "$f")" != "[]" ]; then files+=("$f"); else missing+=("$r"); fi
+          done
+          {
             echo "## HyperRoute against the other routers"
             echo
-            echo "Commit \`${GITHUB_SHA::7}\`, $(nproc) cores, $(date -u +%Y-%m-%dT%H:%MZ). Times are this runner's."
+            echo "Commit \`${GITHUB_SHA::7}\`, $(date -u +%Y-%m-%dT%H:%MZ). One runner per router: the times rank them roughly, and are not the PC's."
             echo
-            cat benchmark.md 2>/dev/null || echo "No table: the benchmark did not finish."
+            if [ ${#files[@]} -gt 0 ]; then
+              python3 tools/bench.py --merge "${files[@]}" --md benchmark.md --json benchmark.json > /dev/null
+              cat benchmark.md
+            else
+              echo "No router produced a result."
+            fi
             echo
-            cat bench-exit.txt 2>/dev/null || true
-            echo
-            echo "### Fetching and building the other routers"
-            echo '```'; tail -n 40 other-routers.txt 2>/dev/null || echo "not run"; echo '```'
+            if [ ${#missing[@]} -gt 0 ]; then
+              echo "**No result from:** ${missing[*]}."
+              for r in "${missing[@]}"; do
+                echo; echo "$r:"; echo '```'; tail -n 15 "parts/benchmark-$r/update.txt" 2>/dev/null || echo "its job kept nothing"; echo '```'
+              done
+            fi
+            echo; echo "### Runners"; echo '```'; cat parts/benchmark-*/runner-*.txt 2>/dev/null || true; echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
-      - name: Keep the results
+      - name: Keep the table
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -98,6 +167,3 @@ jobs:
           path: |
             benchmark.json
             benchmark.md
-            other-routers.txt
-            bench-all/**/*.drc.json
-            bench-all/**/*.route.json

@@ -523,6 +523,53 @@ class Table(unittest.TestCase):
         self.assertEqual(pads, ["J7-1", "U1-3", ""])
         self.assertEqual(kr.explain_rows({}), ([], []))
 
+    def test_merge_joins_runs_made_one_router_at_a_time(self):
+        def row(board, label, routed, **extra):
+            return dict({"board": board, "label": label, "route_seconds": 1.5,
+                         "score": {"routed": routed, "connections": 10, "percent": 10.0 * routed},
+                         "new_violations": []}, **extra)
+        ours = [row("a", "hyperroute", 9), row("b", "hyperroute", 10)]
+        theirs = [row("b", "fastroute", 7, router_version="tip v1-2-gabc"), row("a", "fastroute", 8, router_version="tip v1-2-gabc"),
+                  row("c", "fastroute", 1, router_version="tip v1-2-gabc")]
+        failed = [{"board": "a", "label": "krt", "error": "timeout", "route_seconds": 5}]
+        rows = bench.merge_rows([ours, theirs, failed, ours])  # a run given twice adds nothing
+        self.assertEqual([(r["board"], r["label"]) for r in rows],
+                         [("a", "hyperroute"), ("a", "fastroute"), ("a", "krt"), ("b", "hyperroute"), ("b", "fastroute"),
+                          ("c", "fastroute")])
+        self.assertEqual(bench.merge_rows([[], []]), [])
+        self.assertEqual(bench.versions_table(rows), "| router | version |\n|---|---|\n| fastroute | tip v1-2-gabc |")
+        self.assertIsNone(bench.versions_table(ours))
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for i, run in enumerate((ours, theirs, failed)):
+                paths.append(os.path.join(d, "r%d.json" % i))
+                with open(paths[-1], "w") as f:
+                    json.dump(run, f)
+            md, js = os.path.join(d, "all.md"), os.path.join(d, "all.json")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(bench.merge_main(paths, md, js), 0)
+            text = open(md).read()
+            self.assertEqual(out.getvalue(), text)
+            self.assertIn("| a | fastroute | 8/10 |", text)
+            self.assertIn("| hyperroute | 2/2 | 19/20 (95.0%) |", text)
+            self.assertIn("| krt | 0/1 | 0/10 (0.0%) |", text)
+            self.assertIn("| fastroute | tip v1-2-gabc |", text)
+            self.assertEqual(json.load(open(js)), bench.merge_rows([ours, theirs, failed]))
+            # through the command line, with nothing routed
+            p = subprocess.run([sys.executable, os.path.join(HERE, "..", "..", "tools", "bench.py"), "--merge"] + paths + ["--md", md],
+                               capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn("| a | krt | timeout |", p.stdout)
+            empty = os.path.join(d, "empty.json")
+            with open(empty, "w") as f:
+                f.write("[]")
+            with self.assertRaisesRegex(SystemExit, "no result rows"):
+                bench.merge_main([empty], None, None)
+            with open(empty, "w") as f:
+                f.write("{}")
+            with self.assertRaisesRegex(SystemExit, "not a list"):
+                bench.merge_main([empty], None, None)
+
     def test_unrouted_table(self):
         rows = [{"board": "a", "label": "hr", "synthetic": True, "router": self.EXPLAINED},
                 {"board": "b", "label": "hr", "router": {"unrouted_details": [{"net": "/Y", "missing": 1, "reasons": ["r"]}]}},

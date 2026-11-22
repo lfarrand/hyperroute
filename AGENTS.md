@@ -48,8 +48,8 @@ is in [STATUS.md](STATUS.md), not here.
   A change that reaches either through another file still needs the run by hand. When a change moves a board on purpose, update that board's
   `BASELINES` (or `PLANNER_BASELINES`) line in the same pull request and say why in its description.
 - **The benchmark against the other routers**: `.github/workflows/benchmark.yml` runs on every
-  push to `main` (Lee, 2026-11-22): the other routers at their latest, all 8 demos, the table
-  on the run's summary page. It is not a required check and gates nothing; its times are a
+  push to `main` (Lee, 2026-11-22): the other routers at their latest, all 8 demos, one job per
+  router side by side, one table on the run's summary page. It is not a required check and gates nothing; its times are a
   shared runner's. See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md).
 - **The full gate**: `.github/workflows/full-gate.yml` routes all 8 KiCad demos at default
   settings and checks them against `FULL_BASELINES` in `tools/ci_regression.py` (no new DRC

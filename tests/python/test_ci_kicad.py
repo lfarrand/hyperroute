@@ -10,6 +10,7 @@ regression baselines were set with. It also holds the full gate (plan item 26) t
 by hand, on pull requests that edit it or the baselines, all 8 demos against the "full" set.
 """
 import os
+import sys
 import re
 import unittest
 
@@ -116,21 +117,30 @@ class ThisRepository(unittest.TestCase):
         self.assertRegex(code(text), r"push:\n\s+branches: \[main\]")
         self.assertEqual(pr_paths(text), [".github/workflows/benchmark.yml"])
         body = code(text)
-        self.assertIn("tools/other_routers.py update ", body)   # the latest of each, never pinned
-        self.assertNotIn("--only", body)
-        # One router failing to build leaves the rest to run: update's exit code is not the step's.
-        self.assertRegex(body, r"other_routers\.py update [^\n]*\\\n\s+\|\| echo")
+        # One job per router, side by side (Lee, 2026-11-22): every router other_routers.py knows,
+        # and hyperroute, in the matrix and in the order the table is joined in.
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import other_routers
+        every = ["hyperroute"] + list(other_routers.ROUTERS)
+        self.assertIn("router: [%s]" % ", ".join(every), body)
+        self.assertIn("for r in %s; do" % " ".join(every), body)
+        self.assertIn("fail-fast: false", body)
+        self.assertIn('--only "${{ matrix.router }}"', body)   # the latest of each, never pinned
         self.assertNotIn("--releases", body)
+        # One router failing to build is a line of the summary: update's exit code is not the step's.
+        self.assertRegex(body, r"other_routers\.py update [^\n]*\\\n\s+\| tee update\.txt \|\| echo")
         self.assertIn(" --demos", body)
         self.assertIn("--others ", body)
         self.assertIn("--route-timeout 1200", body)             # the cap of every comparison on record
-        self.assertIn("GITHUB_STEP_SUMMARY", body)              # the table is shown on the run's page
+        self.assertIn("bench.py --merge ", body)                # one table of all of them
+        self.assertIn("needs: route", body)
+        self.assertIn("GITHUB_STEP_SUMMARY", body)              # shown on the run's page
         self.assertNotIn("ci_regression.py", body)              # it gates nothing
         self.assertNotIn("bench_history.py", body)              # and files nothing
         self.assertRegex(body, r"timeout-minutes: \d+")
         # With more than one router bench.py writes each one's reports to OUT/<label>/.
-        self.assertIn("bench-all/**/*.drc.json", body)
-        self.assertIn("bench-all/**/*.route.json", body)
+        self.assertIn("bench-out/**/*.drc.json", body)
+        self.assertIn("bench-out/**/*.route.json", body)
         # A run on main is never cut; a superseded pull-request run is.
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", body)
 

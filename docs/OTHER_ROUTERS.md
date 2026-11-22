@@ -45,10 +45,11 @@ Not benchmarked here:
 ## Running the comparison
 
 **On every build of `main`** (since 2026-11-22) the `benchmark` workflow
-(`.github/workflows/benchmark.yml`) runs the two commands below on a GitHub runner and prints
-the table in the job's log and on the run's summary page (Actions, benchmark, the run). It
-gates nothing, files nothing in `bench/history/`, and its times are the runner's: they rank the
-routers within one run and are not the PC's. It can also be started by hand (Run workflow).
+(`.github/workflows/benchmark.yml`) runs the two commands below on GitHub runners, one job per
+router side by side, and a last job joins their results (`tools/bench.py --merge`) into one
+table in its log and on the run's summary page (Actions, benchmark, the run). It gates nothing
+and files nothing in `bench/history/`. Each router has a runner of its own, so the times rank
+the routers roughly; they are not the PC's. It can also be started by hand (Run workflow).
 
 What you need: KiCad 10 with its Python module (`pcbnew`) and `kicad-cli`, a build of this
 router, git, a Rust toolchain (`cargo`), `pip install numpy scipy shapely` for KiCad Routing
@@ -62,6 +63,10 @@ python3 tools/other_routers.py update ~/routers
 python3 tools/bench.py --demos --route-timeout 1200 --json compare.json --md compare.md \
   --router hyperroute=build/hyperroute --others ~/routers/routers.json
 ```
+
+Runs made one router at a time (`update DIR --only fastroute`, then `bench.py --json fastroute.json
+--others DIR/routers.json`) are joined into one table with
+`python3 tools/bench.py --merge hyperroute.json fastroute.json --md compare.md`.
 
 `update` never pins a version: every run fetches and builds the latest of each router.
 
