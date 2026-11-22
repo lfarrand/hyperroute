@@ -201,4 +201,31 @@ median and the range.
   worker count is not what limits it. Where the one thread's time goes is not measured here.
 - C was measured before the review's fixes, which change the pass at once (the identities are
   finished by the routing thread afterwards; the batch size no longer caps its workers). A and
-  B do not run that code. C is not measured again on `8fdec3e`.
+  B do not run that code. C was measured again after them, below.
+
+## The same run after the review's fixes (2026-11-22, 22:02 to 22:36 UTC)
+
+Lee asked for the measurement to be done again. Same PC, same three variants, same options and
+boards, the branch at `93b0080` (the router is `8fdec3e`'s: the fixes are in), a new folder
+(`pc-ab-after-review.json`, `.md`). No other router was running at the start or when it was
+read; nothing was checked in between.
+
+| board | A (s) | B (s) | A's time over B's | C (s) | A's time over C's |
+|---|---|---|---|---|---|
+| video | 148.17 [140.22..159.54] | 151.60 [150.66..155.19] | 0.98x (not resolved) | 154.32 [154.27..157.95] | 0.96x (not resolved) |
+| kit-dev-coldfire-xilinx_5213 | 49.45 [48.27..53.95] | 47.86 [47.75..50.86] | 1.03x (not resolved) | 48.56 [47.99..52.60] | 1.02x (not resolved) |
+| interf_u | 9.06 [8.72..9.07] | 9.01 [8.94..9.02] | 1.01x (not resolved) | 8.95 [8.83..9.19] | 1.01x (not resolved) |
+| StickHub | 2.00 [1.87..2.06] | 1.97 [1.96..2.04] | 1.01x (not resolved) | 1.92 [1.86..2.02] | 1.04x (not resolved) |
+| pic_programmer | 1.07 [1.00..1.33] | 1.20 [1.09..1.26] | 0.89x (not resolved) | 1.11 [0.99..1.25] | 0.96x (not resolved) |
+| multichannel_mixer-unrouted | 0.98 [0.94..1.05] | 0.99 [0.91..1.01] | 0.99x (not resolved) | 0.91 [0.91..1.08] | 1.07x (not resolved) |
+| complex_hierarchy | 0.27 [0.26..0.27] | 0.26 [0.26..0.27] | 1.01x (not resolved) | 0.28 [0.27..0.42] | 0.94x (slower) |
+| ecc83-pp | 0.03 [0.03..0.03] | 0.03 [0.03..0.03] | 0.92x (not resolved) | 0.03 [0.03..0.03] | 0.94x (not resolved) |
+
+- **The answer is the first run's: no gain from either option.** The one resolved ratio is
+  complex_hierarchy with the pass at once, 0.28 s against 0.27 s, slower by a hundredth of a
+  second. Sessions and expansions are the same in all three variants on all 8 boards.
+- video again has 4 workers in A and 32 in B and C, and 371 nets routed at once in C. Its
+  processor time against wall time in round 3: 151.70 s for 148.17 s in A, 159.31 s for
+  151.60 s in B, 190.45 s for 154.27 s in C. The pass at once now uses more processor time
+  (about 36 s beyond the wall time) and the run is no shorter: the first pass is a small part
+  of the run, and the rest is one thread's work.
