@@ -25,6 +25,7 @@ and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 | [AutoRoute](https://github.com/pingpongshow/AutoRoute) | MIT | Rust negotiated-congestion router, CLI | DSN → SES | yes |
 | [KiCad Routing Tools](https://github.com/drandyhaas/KiCadRoutingTools) (KRT) | MIT | Python with a Rust A* core | `.kicad_pcb` → `.kicad_pcb` | yes |
 | [pcb-routing](https://github.com/9thAxis/pcb-routing) | MIT or Apache-2.0 | Rust negotiated-congestion grid router, driven by its Python KiCad bridge | `.kicad_pcb` → `.kicad_pcb` | yes |
+| [tscircuit autorouter](https://github.com/tscircuit/tscircuit-autorouter) (`@tscircuit/capacity-autorouter`) | MIT | JavaScript library, a pipeline of solvers over hypergraphs; reads its own SimpleRouteJson | DSN → SES through this repository's bridge (`tools/tscircuit_bridge.py`) | yes, from npm |
 | [route-rnd](http://www.repo.hu/projects/route-rnd/) | GPL | pcb-rnd's external router, tEDAx | via pcb-rnd | no: see below |
 | [OrthoRoute](https://github.com/bbenchoff/OrthoRoute) | MIT | GPU PathFinder (CUDA or Metal; `--cpu-only` exists) | `.ORP` → `.ORS` via a KiCad IPC plugin | no: see below |
 | [DeepPCB](https://deeppcb.ai) | commercial | cloud service, KiCad plugin | uploads the board | no: needs an account |
@@ -51,7 +52,7 @@ table in its log and on the run's summary page (Actions, benchmark, the run). It
 and files nothing in `bench/history/`. Each router has a runner of its own, so the times rank
 the routers roughly; they are not the PC's. It can also be started by hand (Run workflow).
 
-What you need: KiCad 10 with its Python module (`pcbnew`) and `kicad-cli`, a build of this
+What you need (Node and npm as well, for tscircuit): KiCad 10 with its Python module (`pcbnew`) and `kicad-cli`, a build of this
 router, git, a Rust toolchain (`cargo`), `pip install numpy scipy shapely` for KiCad Routing
 Tools, and for Freerouting 2.5 a Java 25 runtime (`sudo apt install openjdk-25-jre-headless`;
 the jar is class file version 69). pcb-routing's KiCad bridge is a Python script that imports
@@ -105,6 +106,19 @@ How routers are given:
 - `--keep-pours` keeps copper pours; hyperroute is then told `--skip-net` for their nets.
 
 ## Reading the results fairly
+
+- **tscircuit's row is the router and this repository's bridge together** (added 2026-11-22).
+  Its router does not read Specctra files, so `tools/tscircuit_bridge.py` hands it the board as
+  SimpleRouteJson and writes its traces back as a session. What that format has no place for
+  is lost on the way in: net-class clearances (one clearance for the board), pad shapes (every
+  pad and keepout is its bounding rectangle, so an oval or a turned pad is larger than it is),
+  and copper already on the board. KiCad's DRC still charges the router with every rule it was
+  not told. Its pipeline also returns traces only when it solves the whole board: a board it
+  gives up on scores nothing routed, where the other routers keep what they managed. It is
+  taken from npm at its newest release, not built from source (a source build fetches a dozen
+  further git repositories). First trial on the cloud machine, 2026-11-22, version 0.0.1154:
+  ecc83-pp 20 of 20 in 1.6 s with 2 new DRC violations; StickHub not solved ("No path for
+  /LED4"), so 0 of 226. Whether the bridge's rectangles cost it StickHub is not known.
 
 - Each router runs with its own defaults apart from the time cap and thread count. In
   particular, **KRT applies its own fab-floor rules** (0.1 mm track and clearance on the demo

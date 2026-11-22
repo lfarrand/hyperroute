@@ -30,6 +30,8 @@ import subprocess
 import sys
 import urllib.request
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kicad_roundtrip import quote_arg  # noqa: E402
 
@@ -70,6 +72,16 @@ ROUTERS = {
         "python_deps": ["pcbnew"],
         "template": "{python} {dir}/tools/kicad_route.py {pcb} -o {pcb_out} --engine {dir}/target/release/pcb-routing",
         "licence": "MIT OR Apache-2.0",
+    },
+    # tscircuit's autorouter is a JavaScript library that reads its own SimpleRouteJson, not
+    # Specctra: tools/tscircuit_bridge.py converts both ways and runs it under Node. It is taken
+    # from npm at its newest release (the project publishes one for every change merged), not
+    # built from source: a source build fetches a dozen further git repositories.
+    "tscircuit": {
+        "repo": "https://github.com/tscircuit/tscircuit-autorouter.git",
+        "npm": "@tscircuit/capacity-autorouter",
+        "template": "{python} {tools}/tscircuit_bridge.py route {dsn} {ses} --autorouter {dir} --time-limit {time_limit}",
+        "licence": "MIT",
     },
 }
 
@@ -167,6 +179,19 @@ def update_one(label, spec, root, runner=run, fetch=download, releases=False):
             fetch(spec["jar"].format(tag=tag, version=version), jar)
         entry.update(version=version, commit=None, jar=jar, java=find_java())
         entry["template"] = spec["template"].replace("{java}", quote_arg(entry["java"])).replace("{jar}", quote_arg(jar))
+        return entry
+    if "npm" in spec:  # the newest release on npm, installed in a folder of its own
+        path = os.path.join(root, label)
+        os.makedirs(path, exist_ok=True)
+        if not os.path.exists(os.path.join(path, "package.json")):
+            with open(os.path.join(path, "package.json"), "w", encoding="utf-8") as f:
+                json.dump({"name": "kr-other-router-" + label, "private": True}, f)
+        runner(["npm", "install", "--no-audit", "--no-fund", spec["npm"] + "@latest"], cwd=path)
+        with open(os.path.join(path, "node_modules", *spec["npm"].split("/"), "package.json"), encoding="utf-8") as f:
+            version = json.load(f)["version"]
+        template = re.sub(r"\{dir\}(\S*)", lambda m: quote_arg(path + m.group(1)), spec["template"])
+        template = re.sub(r"\{tools\}(\S*)", lambda m: quote_arg(HERE + m.group(1)), template)
+        entry.update(version=version, commit=None, template=template.replace("{python}", quote_arg(sys.executable)))
         return entry
     path = os.path.join(root, label)
     if not releases:

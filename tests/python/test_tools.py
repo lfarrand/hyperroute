@@ -523,6 +523,36 @@ class Table(unittest.TestCase):
         self.assertEqual(pads, ["J7-1", "U1-3", ""])
         self.assertEqual(kr.explain_rows({}), ([], []))
 
+    def test_a_router_released_on_npm_is_installed_at_its_latest(self):
+        calls = []
+
+        def runner(cmd, cwd=None):
+            calls.append((cmd, cwd))
+            if cmd[0] == "npm":
+                pkg = os.path.join(cwd, "node_modules", "@tscircuit", "capacity-autorouter")
+                os.makedirs(pkg)
+                with open(os.path.join(pkg, "package.json"), "w") as f:
+                    json.dump({"version": "0.0.77"}, f)
+            return ""
+
+        with tempfile.TemporaryDirectory() as d:
+            entry = orr.update_one("tscircuit", orr.ROUTERS["tscircuit"], d, runner=runner)
+            self.assertEqual((entry["version"], entry["commit"], entry["licence"]), ("0.0.77", None, "MIT"))
+            npm = [c for c in calls if c[0][0] == "npm"]
+            self.assertEqual(npm, [(["npm", "install", "--no-audit", "--no-fund", "@tscircuit/capacity-autorouter@latest"],
+                                    os.path.join(d, "tscircuit"))])
+            self.assertTrue(os.path.exists(os.path.join(d, "tscircuit", "package.json")))
+            t = entry["template"]
+            self.assertIn("tscircuit_bridge.py", t)
+            self.assertIn(os.path.join(d, "tscircuit"), t)
+            self.assertIn("{dsn}", t)
+            self.assertIn("{ses}", t)
+            self.assertIn("--time-limit {time_limit}", t)
+            self.assertNotIn("{dir}", t)
+            self.assertNotIn("{tools}", t)
+            self.assertNotIn("{python}", t)
+            orr.update_one("tscircuit", orr.ROUTERS["tscircuit"], d, runner=lambda c, cwd=None: "")  # a second time: no new package.json
+
     def test_merge_joins_runs_made_one_router_at_a_time(self):
         def row(board, label, routed, **extra):
             return dict({"board": board, "label": label, "route_seconds": 1.5,

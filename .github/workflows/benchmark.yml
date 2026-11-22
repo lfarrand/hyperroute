@@ -43,7 +43,7 @@ jobs:
       fail-fast: false
       matrix:
         # The labels of tools/other_routers.py, and hyperroute itself.
-        router: [hyperroute, freerouting, fastroute, autoroute, krt, pcb-routing]
+        router: [hyperroute, freerouting, fastroute, autoroute, krt, pcb-routing, tscircuit]
     steps:
       - uses: actions/checkout@v5
       - name: Install KiCad 10
@@ -134,7 +134,7 @@ jobs:
         run: |
           files=()
           missing=()
-          for r in hyperroute freerouting fastroute autoroute krt pcb-routing; do
+          for r in hyperroute freerouting fastroute autoroute krt pcb-routing tscircuit; do
             f="parts/benchmark-$r/rows-$r.json"
             if [ -s "$f" ] && [ "$(tr -d '[:space:]' < "$f")" != "[]" ]; then files+=("$f"); else missing+=("$r"); fi
           done
