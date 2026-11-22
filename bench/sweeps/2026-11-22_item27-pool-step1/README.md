@@ -152,22 +152,30 @@ expansion count and routed count is the same in all 96 runs.
 - **At 32 threads three of the small boards are faster and resolved** (1.15x to 1.24x): that is
   the search state no longer sized for threads that route nothing. Nothing else is resolved.
 - **At 1 thread nothing is resolved either way.**
-- **Two medians to watch, neither resolved.** video at 1 thread: the pool's median is 9% above
-  `main`'s and the two ranges overlap by only 1.2 s. coldfire at 32 threads: 8% above, inside
-  `main`'s range. Nothing in the pool's code at one thread explains 20 s on video (a batch costs
-  it two clock reads a net and a small vector), and the 32-thread run of the same build shows
-  4%. It may be the machine, or where the compiler put the search loop in a binary that gained a
-  file. **It is being measured again**: five rounds on video and coldfire at 1 thread, `main`
-  against this build and against the branch's current head, started on 2026-11-22 at 07:55 UTC.
-  Until that is in, step 1's "not worse on any of the 8 demos" is met by the letter (no board is
-  outside the range) and not yet by the evidence.
+- **Two medians stood out in those three rounds and were measured again.** video at 1 thread:
+  the pool's median was 9% above `main`'s, the ranges overlapping by 1.2 s. coldfire at 32
+  threads: 8% above, inside `main`'s range.
+
+**Measured again: five rounds at 1 thread on video and coldfire** (`pc-ab-1-thread-five-rounds.json`;
+2026-11-22, 07:55 to 09:06 UTC, the PC in use). `main` against the branch at `267b531` ("the
+pool") and against the first measurement's own binary, `cc8f909`. Every session identical.
+
+| board | `main` (s) | the pool, `267b531` (s) | the pool, `cc8f909` (s) | verdicts |
+|---|---:|---:|---:|---|
+| `kit-dev-coldfire-xilinx_5213` | 61.12 `[56.99..65.10]` | 61.11 `[59.74..62.91]` | 62.76 `[60.69..62.88]` | not resolved (1.00x, 0.97x) |
+| `video` | 217.87 `[197.12..227.32]` | 213.82 `[197.39..216.08]` | 213.88 `[194.92..217.92]` | not resolved (1.02x, 1.02x) |
+
+**The 9% was the machine.** Over five rounds the same binary that had measured 9% slower on
+video measures 2% faster by the median, and the three builds' ranges lie on top of each other.
+Step 1 is not worse at 1 thread or at 32 on any of the 8 demos beyond the range of the runs.
 
 `cc8f909` is the pool without `--profile-nets` and the snapshot experiment, which came after;
 both are off by default and add a branch a batch.
 
 ## Files
 
-- `pc-ab-1-thread.json`, `pc-ab-32-threads.json`: `tools/ab_bench.py`'s summaries of section 4.
+- `pc-ab-1-thread.json`, `pc-ab-32-threads.json`, `pc-ab-1-thread-five-rounds.json`:
+  `tools/ab_bench.py`'s summaries of section 4.
 
 - `thread_cost.cpp`: the thread-cost measurement of section 1.
 - `cloud-identical-small.json`, `cloud-identical-big.json`: `tools/ab_bench.py`'s summaries of

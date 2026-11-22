@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `a5507d8` with pull request #63 (plan item 27, step 1) on top of it, read on 2026-11-22 at 07:56 UTC.** Everything on this page is
+**Describes `main` at `a5507d8` with pull request #63 (plan item 27) on top of it, read on 2026-11-22 at 09:06 UTC.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -175,8 +175,8 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
     their windows (item 12's ceiling) 5.17x at 8 workers, if it costs no extra pass.
   - 44% of video's expansions, 48% of coldfire's and 71% of interf_u's are outside negotiation.
   - On the PC (three interleaved runs, sessions identical): the pool is 1.15x to 1.24x faster at 32
-    threads on three small boards, resolved; nothing else resolved. video at 1 thread: median 9%
-    above `main`'s, ranges barely overlapping, unexplained; five more rounds started 07:55 UTC.
+    threads on three small boards, resolved; nothing else resolved. video at 1 thread measured 9%
+    slower in three rounds and 2% faster in five more with the same binary: the machine.
   - Item 12's experiment (`bench/sweeps/2026-11-22_item12-snapshot-experiment/`): a no-go against
     its 5x bar. No schedule that keeps the routing allows more than about 1.4x on negotiation.
     Found on the way, in the router's own counts and unchecked by KiCad: one net at a time routes

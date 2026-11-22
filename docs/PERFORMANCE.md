@@ -678,8 +678,8 @@ state is now sized the first time that worker routes a net.
 **On the PC** (three interleaved runs, `main` against the pool, the PC in use, every session
 identical): at 32 threads complex_hierarchy, multichannel and pic_programmer are 1.24x, 1.18x and
 1.15x faster, resolved; no other difference is resolved at 1 thread or at 32. video's median at 1
-thread was 9% above `main`'s with the ranges overlapping by 1.2 s, unexplained and being measured
-again with five rounds.
+thread was 9% above `main`'s in those rounds; five more rounds with the same binary put it 2%
+below, the ranges on top of each other. It was the machine.
 
 **How many nets could run at once** (`--profile-nets`, `tools/ready_set.py`; in expansions, so
 the same on every machine). Speed-up of negotiation over one worker, with workers to spare, and
