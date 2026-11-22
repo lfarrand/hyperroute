@@ -33,6 +33,9 @@
 //   only; workers count into their Ctx.
 // - Output must not depend on which thread routed which net: batch membership and clipping
 //   depend only on the batch, never on the thread count (see run_batch).
+// - The workers are one pool for the whole run (scheduler.hpp, plan item 27): worker t uses
+//   ctx_[t], and a Ctx other than ctx_[0] gets its full-grid arrays the first time its worker
+//   routes a net (worker_ctx), on that worker's own thread.
 #pragma once
 
 #include <algorithm>
@@ -59,6 +62,7 @@
 #include "astar_heap.hpp"
 #include "reverse_bar.hpp"
 #include "search_memo.hpp"
+#include "scheduler.hpp"
 
 namespace kr::grid_router {
 
@@ -349,6 +353,7 @@ private:
         // can't interact); a connection that fails there sets clip_failed instead of being
         // marked unreachable, and the net is rerouted alone after the batch.
         bool clipped = false, clip_failed = false;
+        bool ready = false;  // the full-grid arrays are sized (init_ctx); see worker_ctx
         int clip[4] = {0, 0, 0, 0};
         // Corridor search: coarse A* scratch, and the corridor mask the fine search obeys.
         std::vector<float> cgcost;
@@ -403,6 +408,17 @@ private:
     bool penalised_ = false;
     int reach_cells_ = 0;  // farthest any net's stamp reaches from its copper, in cells (+ margin)
     int threads_ = 1;
+    std::unique_ptr<WorkerPool> pool_;  // threads_ workers; made with the contexts
+    // Worker t's context, its arrays sized on first use. Called by worker t only, so the
+    // first use and every later one are on one thread.
+    Ctx& worker_ctx(std::size_t t) {
+        Ctx& cx = ctx_[t];
+        if (!cx.ready) init_ctx(cx);
+        return cx;
+    }
+    // What the pool had done when the open phase began (worker_busy by worker).
+    long long phase_pool_tasks0_ = 0, phase_pool_stolen0_ = 0;
+    std::vector<double> phase_pool_busy0_;
     int skipped_ = 0;
     std::chrono::steady_clock::time_point deadline_;
     bool has_deadline_ = false;

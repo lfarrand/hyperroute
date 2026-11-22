@@ -182,7 +182,21 @@ void GridRouter::phase(const std::string& next) {
         phase_open_.coarse_expansions = w.coarse - phase_w0_.coarse;
         phase_open_.repeats = w.rep;
         phase_open_.repeats -= phase_w0_.rep;
+        if (pool_) {
+            phase_open_.pool_tasks = pool_->tasks_run() - phase_pool_tasks0_;
+            phase_open_.pool_stolen = pool_->tasks_stolen() - phase_pool_stolen0_;
+            std::size_t used = 0;
+            for (std::size_t t = 0; t < pool_->workers(); ++t)
+                if (pool_->busy_seconds(t) > phase_pool_busy0_[t]) used = t + 1;
+            for (std::size_t t = 0; t < used; ++t)
+                phase_open_.worker_busy_seconds.push_back(pool_->busy_seconds(t) - phase_pool_busy0_[t]);
+        }
         phases_.push_back(std::move(phase_open_));
+    }
+    if (pool_) {
+        phase_pool_tasks0_ = pool_->tasks_run();
+        phase_pool_stolen0_ = pool_->tasks_stolen();
+        for (std::size_t t = 0; t < pool_->workers(); ++t) phase_pool_busy0_[t] = pool_->busy_seconds(t);
     }
     phase_open_ = PhaseProfile{};
     phase_is_open_ = !next.empty();

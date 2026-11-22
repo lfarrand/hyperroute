@@ -231,7 +231,11 @@ std::string phases_json(const RouteResult& res) {
           << ", \"coarse_expansions\": " << p.coarse_expansions << ", \"batches\": " << p.batches
           << ", \"batched_nets\": " << p.batched_nets << ", \"solo_reroutes\": " << p.solo_reroutes
           << ", \"parallel_expansions\": " << p.parallel_expansions << ", \"repeats\": " << repeats_json(p.repeats)
-          << "}";
+          << ", \"pool_tasks\": " << p.pool_tasks << ", \"pool_stolen\": " << p.pool_stolen
+          << ", \"worker_busy_seconds\": [";
+        for (std::size_t t = 0; t < p.worker_busy_seconds.size(); ++t)
+            o << (t ? ", " : "") << p.worker_busy_seconds[t];
+        o << "]}";
     }
     o << (res.phases.empty() ? "]" : "\n  ]");
     return o.str();

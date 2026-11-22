@@ -127,10 +127,17 @@ void GridRouter::allocate() {
     threads_ = std::max(1, std::min({want, fit, 256}));
     ctx_.clear();
     ctx_.resize(static_cast<std::size_t>(threads_));
-    for (auto& w : ctx_) init_ctx(w);
+    // Only the routing thread's context is filled here. Each other one is 20 bytes or more a
+    // node, and a worker that never routes a net (a board whose batches are small) never pays
+    // for it: worker_ctx fills it on first use.
+    init_ctx(ctx_[0]);
+    pool_ = std::make_unique<WorkerPool>(static_cast<std::size_t>(threads_));
+    phase_pool_tasks0_ = phase_pool_stolen0_ = 0;
+    phase_pool_busy0_.assign(static_cast<std::size_t>(threads_), 0.0);
 }
 
 void GridRouter::init_ctx(Ctx& cx) const {
+    cx.ready = true;
     std::size_t n = static_cast<std::size_t>(nl_) * nx_ * ny_;
     cx.nodes.assign(n, NodeRec{});
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;

@@ -111,6 +111,10 @@ struct RouterOptions {
     // against a fresh count, at every place the endgame, the second chance and clean-up rely on
     // them (WorkProfile::self_check). Changes no route; costs a full recount each time.
     bool self_check = false;
+    // Tests of the worker pool (plan item 27): when not 0, a batch's nets are all dealt to the
+    // routing thread's queue in an order made from this number, so the other workers route only
+    // what they steal. Output must be the same for every value.
+    unsigned long long pool_shuffle = 0;
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
@@ -237,6 +241,14 @@ struct PhaseProfile {
     int solo_reroutes = 0;            // nets that failed inside their batch window and were rerouted alone
     long long parallel_expansions = 0;  // expansions inside batches of 2+ nets
     SearchRepeats repeats;              // plan item 23
+    // The worker pool (plan item 27). Unlike the counts above these depend on the thread count
+    // and on timing: they say how the work *was* shared, and are informative like `seconds`.
+    long long pool_tasks = 0;           // nets the pool's workers routed in this phase
+    long long pool_stolen = 0;          // of those, taken from another worker's queue
+    // Seconds each worker spent routing nets in this phase, worker 0 (the routing thread)
+    // first; workers after the last one that did anything are left out. Against `seconds`
+    // it is each worker's share of the phase.
+    std::vector<double> worker_busy_seconds;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).

@@ -238,41 +238,14 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch) {
         deferred[k] = cx.clip_failed ? 1 : 0;
         cx.clipped = cx.clip_failed = false;
     };
-    std::size_t workers = std::min<std::size_t>(ctx_.size(), batch.size());
-    if (workers <= 1) {
-        for (std::size_t k = 0; k < batch.size(); ++k) {
-            if (out_of_time()) break;
-            one(ctx_[0], k);
-        }
-        return deferred;
-    }
-    std::atomic<std::size_t> next{0};
-    std::vector<std::exception_ptr> errors(workers);
-    auto work = [&](std::size_t t) {
-        try {
-            for (std::size_t k = next.fetch_add(1); k < batch.size(); k = next.fetch_add(1)) {
-                if (out_of_time()) break;
-                one(ctx_[t], k);
-            }
-        } catch (...) {
-            errors[t] = std::current_exception();
-            next.store(batch.size());
-        }
-    };
-    std::vector<std::thread> pool;
-    pool.reserve(workers - 1);
-    struct Joiner {
-        std::vector<std::thread>& threads;
-        ~Joiner() {
-            for (auto& th : threads)
-                if (th.joinable()) th.join();
-        }
-    } joiner{pool};
-    for (std::size_t t = 1; t < workers; ++t) pool.emplace_back(work, t);
-    work(0);
-    for (auto& th : pool) th.join();
-    for (auto& e : errors)
-        if (e) std::rethrow_exception(e);
+    // The run's one pool (scheduler.hpp): up to min(threads, nets) workers, none created here.
+    // A net that is not started because time ran out keeps deferred 0, as before the pool.
+    const bool shuffled = opt_.pool_shuffle != 0;
+    pool_->run(
+        batch.size(), [&](std::size_t t, std::size_t k) { one(worker_ctx(t), k); }, [&] { return out_of_time(); },
+        shuffled ? WorkerPool::Deal::FirstWorker : WorkerPool::Deal::Spread,
+        // A different order for every batch, and the same ones on every run.
+        shuffled ? opt_.pool_shuffle + 0x9E3779B97F4A7C15ull * static_cast<std::uint64_t>(pool_->tasks_run() + 1) : 0);
     return deferred;
 }
 
