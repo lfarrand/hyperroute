@@ -535,7 +535,7 @@ item's work can be done on a cloud machine.
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
 | 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | open |
 | 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | open |
-| 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | in progress |
+| 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | done 2026-11-22 |
 | 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | done 2026-11-21 |
 
 ### Order of work
@@ -549,8 +549,8 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **33** (counts 2 and 3; count 1's reordering landed in #56), **32**,
-   **34** and **9**. After them, when a session is free: **24** and **29**.
+1. **Wave 1, start at once:** **33** (counts 2 and 3; count 1's reordering landed in #56), **32**
+   and **9**. After them, when a session is free: **24** and **29**.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores), then **10** and
    **14**.
 3. **Wave 3:** **11**, **28**, **16** and **30**. Item 30 opens with a measurement that can end
@@ -600,7 +600,6 @@ flowchart LR
   end
   subgraph grid [Lane: grid]
     i10[10 constant-time clearance]
-    i34[34 large pages]
   end
   subgraph escape [Lane: escape]
     i15[15 planner by default, video complete]
@@ -628,7 +627,6 @@ flowchart LR
   i13 --> i19
   i19 --> i20
   i9 --> i30
-  i34 -.-> i10
   i11 --> i31
   i11 -.-> i30
 ```
@@ -658,7 +656,7 @@ Items 11 and 30 both change `src/router_search.cpp`. Item 30 also changes the co
 moves every baseline, so it goes second (the dotted arrow), after item 11 has landed or been
 set aside.
 
-Items 22 and 23 were done on 2026-11-20 and are no longer drawn. Item 27's third step and the 8-thread
+Items 22 and 23 were done on 2026-11-20 and are no longer drawn; item 34 on 2026-11-22, and its dotted arrow to item 10 with it. Item 27's third step and the 8-thread
 figures of items 12 and 13 are measured on the PC as item 22's sweep was, by the protocol in
 item 27.
 
@@ -670,7 +668,7 @@ item 27.
 | search | `src/router_search.cpp`, the report | **33** first (count 1's reordering of the loop's tests, which changes no session, then its other counters, off by default), **9** beside it, then **11** | fewer expansions and a cheaper expansion on every board |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
-| grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/router_internal.hpp` (where the grid's arrays are declared), `src/cli.cpp` and the report | **34**, then **10** (item 23's change stamp is in: `src/search_memo.hpp`) | large pages on the PC; high-clearance boards |
+| grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/router_internal.hpp` (where the grid's arrays are declared), `src/cli.cpp` and the report | **10** (item 34's allocator is in: `src/page_alloc.hpp`; item 23's change stamp is in: `src/search_memo.hpp`) | large pages on the PC; high-clearance boards |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -2888,9 +2886,39 @@ what was counted in its place is said.
 
 ### 34. Large pages for the grid's arrays
 
-**Status:** in progress
+**Status:** done 2026-11-22
 
-**Taken on 2026-11-22**, first of Lee's queue (34, 10, 32, 24, 14, 16).
+**Taken on 2026-11-22**, first of Lee's queue (34, 10, 32, 24, 14, 16). **Result (pull request
+#64 for the code, merged as `0f5a64a`; the measurement in the pull request after it): kept. The option is `--large-pages` (`RouterOptions::large_pages`), and its default is
+off.** On Lee's PC, all 8 demos at 32 threads, three interleaved rounds against a build of
+`main` `2e0fb79`, the PC in use, the pages obtained in all 24 runs with the option and every
+session identical: video 205.76 s [200.84..206.59] to 192.04 s [191.21..193.49], 1.07x;
+coldfire 60.79 [60.27..62.64] to 57.87 [57.20..58.19], 1.05x; multichannel_mixer 1.02
+[0.97..1.02] to 0.93 [0.89..0.96], 1.10x; the other five not resolved; the sum of the medians
+279.4 s to 262.6 s, 1.06x. The figures are in
+[bench/sweeps/2026-11-22_item34-large-pages](../bench/sweeps/2026-11-22_item34-large-pages/README.md).
+- **What is built.** One allocator for the arrays the search reads at random
+  (`src/page_alloc.hpp`): per thread the node and site records, and the static word, edge cache,
+  occupancy counts and their 2D maps, history, stamp marks and barred-cell marks. Windows:
+  `VirtualAlloc` with `MEM_LARGE_PAGES` after enabling the privilege. Linux: `madvise` with
+  `MADV_HUGEPAGE`, and `AnonHugePages` read back per array. A refused block falls back. The
+  report's `large_pages` says per array what was obtained, and a note on standard error says it
+  for the run.
+- **The right on Lee's account** was already held (`whoami /priv`), so nothing was changed on
+  the PC; Lee also gave leave to enable it (2026-11-22).
+- **Why the default stays off.** The brief says so, and nothing measured argues the other way
+  yet: every request on the PC was granted at once, so what a refusal or a slow grant costs on
+  a machine short of contiguous memory was not seen; and large pages on Windows cannot be paged
+  out (2.5 GB on video). **For Lee to decide:** whether the PC's benchmark records
+  (`pc/NNNN`) are taken with the option from now on.
+- **Open after this item.** In the 8-demo run the build with the option off was 1.6% slower
+  than `main` on video, resolved by the tool's rule; a second run of those two builds alone,
+  five rounds, did not find it again (video 207.54 s against 209.17 s, not resolved; the bench
+  page's section 2). A cost of at most about 1% with the option off is neither shown nor ruled
+  out. One thread count was measured (32).
+- **For item 10:** new per-node or per-class maps go through the same allocator
+  (`paged<T>("name")` in `src/router_internal.hpp`), so that they are in the report and get
+  large pages with the rest.
 
 **Read first (2026-11-21, pull request #58).** The grid's arrays changed: `static_cell_` (4 bytes a node) replaces four maps, `stamp_mark_` (1 byte a node) replaces two 4-byte stamp generations, and `site_occ_`, `site_m_nz_` and the block counts are new (per site). The node record is 16 bytes since #56. The allocator this item adds covers the arrays as they are now.
 
