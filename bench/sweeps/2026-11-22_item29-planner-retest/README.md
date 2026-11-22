@@ -39,9 +39,9 @@ Routed is KiCad's count after import. New DRC is against the unrouted board.
 - **video: +18 connections (1347 to 1365 of 1458), 0 new DRC, 337 more vias (+47.7%), 3476 mm
   more track (+12.7%), 2.005x the expansions.**
 - **No board routes fewer connections with the planner and none gains a DRC violation.**
-- 2736 is the highest total with no new DRC violation on any board that this repository has
-  measured (record 0007 had 2725). It is counted on a cloud machine; the routed counts do not
-  depend on the machine, but it is not a benchmark record.
+- 2736 is above every total in `bench/history/` (the highest there with no new violation is
+  record 0007's 2725, also with the planner). It is counted on a cloud machine; the routed
+  counts do not depend on the machine, but it is not a benchmark record.
 
 **The default run reproduces benchmark record `pc/0003` exactly** on all 8 boards (KiCad's routed
 count, vias, track length, expansions, 0 new DRC; checked by script against
