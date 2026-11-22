@@ -143,6 +143,12 @@ class ThisRepository(unittest.TestCase):
         self.assertIn("bench-out/**/*.route.json", body)
         # A run on main is never cut; a superseded pull-request run is.
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", body)
+        # Other people's unpinned code runs here: a read-only token, and none left on disk.
+        self.assertRegex(body, r"(?m)^permissions:\n  contents: read\n")
+        self.assertNotIn("write", re.sub(r"(?m)^\s*#.*$", "", body.split("jobs:")[0]))
+        self.assertEqual(body.count("actions/checkout@"), body.count("persist-credentials: false"))
+        self.assertNotIn("secrets.", body)
+        self.assertNotIn("GITHUB_TOKEN", body)
 
     def test_no_workflow_uses_an_action_on_the_retired_node_20(self):
         # GitHub's warning of 2026-11: these majors and later run on Node 24.

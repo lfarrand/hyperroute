@@ -27,6 +27,11 @@ on:
   pull_request:
     paths:
       - .github/workflows/benchmark.yml
+# The route jobs fetch, build and run other people's code at its newest version. They get a
+# token that can only read this repository, and the checkout does not leave that token on disk
+# for them to find. The source itself is still in the job's folder: a router run here can read it.
+permissions:
+  contents: read
 concurrency:
   # One run at a time on a branch. On main a newer push waits for the run in progress and
   # replaces any older one still waiting, so a burst of merges costs two runs, not one each. On
@@ -46,6 +51,8 @@ jobs:
         router: [hyperroute, freerouting, fastroute, autoroute, krt, pcb-routing, tscircuit]
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Install KiCad 10
         # From the package store, as in ci.yml and full-gate.yml (see there).
         uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
@@ -125,6 +132,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           pattern: benchmark-*
