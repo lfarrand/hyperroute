@@ -534,7 +534,7 @@ item's work can be done on a cloud machine.
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
 | 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | open |
-| 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | open |
+| 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | in progress |
 | 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | done 2026-11-22 |
 | 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | done 2026-11-21 |
 
@@ -2884,7 +2884,7 @@ in more than one pull request, the two experiments first.
 
 ### 33. Three counts: legality tests a cost test would skip, failures from the target's end, pin order
 
-**Status:** open
+**Status:** in progress
 
 **Why.** Three ideas of the fourth literature round can each be judged by a count before
 anything is built, and a count is the same on any machine.
