@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `a29d38c` with the pull request for plan item 11 (#70) on top of it, read on 2026-11-22.** Everything on this page is
+**Describes `main` at `9ecbdb9` with the plan revision for the completeness gaps on top of it, read on 2026-11-22.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -53,16 +53,34 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32**; after it **24** and **29**.
-2. Wave 2: **12** and **13**, then **14**.
+1. Wave 1, start at once: **32**, and of the completeness items **36** and **37**, then **38**;
+   after them **24** and **29**.
+2. Wave 2: **12** and **13**; **39** and **40**; then **14**.
 3. Wave 3: **11**, **28**, **16**, **30**.
 4. Wave 4: **15**.
-5. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
-6. Last: **18**, **19**, **20**.
+5. Wave 5: **41**.
+6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
+7. Last: **18**, **19**, **20**.
+
+The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
+flight have their pull requests raised: 36 and 37 side by side, 38, 39, 40, 14, 29 then 15, 41.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
 ## What is open, and what each waits for
+
+- **The plan to close the completeness gaps (2026-11-22)** is the plan's section 1,
+  "2026-11-22: the completeness gaps, cause by cause", with items 36 to 41. Nothing of them is
+  built. Each of the 173 open connections has a cause: 40 are pads off the board
+  (multichannel_mixer: complete by Lee's rule, decision 30; item 36), 1 is lost by the DSN
+  reader (coldfire; item 37), 11 have a clear path that the last passes had no budget for
+  (item 39), 35 are refused only by the reverse conflict count (item 40), 81 are fine-pitch
+  pads blocked by copper (items 29 and 15) and 5 are congestion beside a dense part (item 14).
+  The evidence is in
+  [bench/sweeps/2026-11-22_completeness-gaps](bench/sweeps/2026-11-22_completeness-gaps/README.md).
+  Item 14 now waits for item 39 and not for item 24; item 15 for items 14, 29, 37 and 40.
+  **Not obtained:** video with `--escape-planner` (the run was killed for memory on the shared
+  cloud machine; item 29 has it to do).
 
 - **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Left `open` for Lee to close as done or redirect because no tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
 - **Items 12, 13 and 28 are open and parked** (Lee, 2026-11-22, 08:40 UTC). Item 12's experiment
@@ -104,6 +122,11 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 Each has a working assumption in the plan's section 3 unless it says otherwise here.
 
+- Completeness (plan decisions 31 to 33; decision 30, parts off the board, is settled): whether
+  coldfire and video stay measured with their pours stripped (31); what completion may cost in
+  expansions (32: 25% in total is assumed; the one measured price is 12 connections on video
+  for 38.6% more); and the bar for a board that cannot be shown completable, which today means
+  video and the last connection of StickHub (33).
 - Access to the PC from the implementing session. (The "Lock pages in memory" right item 34
   needed was already held by his account; nothing was changed.)
 - How the other routers are run on the PC: as they are, as reviewed and pinned commits, or in a
@@ -146,6 +169,16 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
 Each is on a page of its own; this list says where to look. A figure timed on a cloud machine is
 a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 
+- On video, rip-up repair and the second chance after clean-up run no search at all: the
+  second chance before them spends the whole work budget (93.8M expansions against 65M). Plan
+  item 39.
+- The DSN reader splits `"TA-101"-1` (a quoted part reference followed by the pin) into two
+  pins and finds neither; the net is then dropped without being reported as unrouted, so the
+  router's count of open connections is one short of KiCad's on coldfire. Plan item 37.
+- The router can leave solder-mask bridges: with +1V8 routed first on StickHub (an experiment),
+  KiCad reports 13 `solder_mask_bridge` violations where tracks pass under the logo on the
+  mask layer. The default routing of the 8 demos has none. No item holds this; it is a rule the
+  router does not know.
 - About three quarters of the A* loop's legality tests are on neighbours the search then
   discards, on all 8 demos and two synthetic rule boards (#50; [docs/PERFORMANCE.md](docs/PERFORMANCE.md),
   "Legality tests a cost test placed first would skip"). A count, not a timing.
@@ -223,6 +256,15 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   2875 routed, no new DRC violation on all 8 demos, 991 s; fastroute 2818 with 4 boards clean,
   2630 s; AutoRoute 2459 with 1 board clean, 622 s. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the table.
 - **Unrouted, 173 (since `pc/0002`, item 9):** video 111, multichannel 40, coldfire 18, interf_u 2, StickHub 2.
+  Confirmed by KiCad's count on a cloud machine on 2026-11-22 (`a29d38c`), and classified by cause
+  (`bench/sweeps/2026-11-22_completeness-gaps/`): multichannel's 40 all have a pad off the board
+  (44 pads wholly outside the outline, none straddling; no other demo has one), so by decision 30
+  it is 160/160 and the total 2702/2835.
+- **Three experiments of the same day, none a change to the router** (same folder): coldfire with
+  `--escape-planner` 532/534, 0 new DRC, 416 vias against 297; the work budget's floor raised
+  from 65M to 400M in a local build routes 1 more on coldfire (517/534, 3.4% more expansions) and
+  12 more on video (1359/1458, 38.6% more), 0 new DRC on both; with the pours kept, coldfire
+  444/478, StickHub 97/128, interf_u 141/164 with 4 new violations.
 - **Record `pc/0002` and 3-round PC A/B (item 9, 2026-11-22, Lee's PC, `624332c` merged with `main`
   `fb846e3`, Clang 23.1.6 `-O3 -ffp-contract=off`, KiCad 10.0.8, PC in use, HyperRoute only per
   decision 28):** 2702 of 2875 routed (`+4` on `interf_u`, `198/200`), 0 new DRC on all 8 demos,
