@@ -407,7 +407,11 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net) {
     if (reasons.empty()) return out;
     Ctx& cx = ctx_[0];
     const bool saved_hard = hard_;
+#ifdef KR_INT_COSTS
+    const uint64_t saved_pres = pres_;
+#else
     const float saved_pres = pres_;
+#endif
     const bool saved_clipped = cx.clipped;
     hard_ = false;
     pres_ = kPenalisedPres;
@@ -500,7 +504,11 @@ void GridRouter::explain_path(int net, const std::vector<int>& path, const std::
             if (node_l(a) != node_l(n)) ++e.path_vias;
             else e.path_mm += len2(node_x(n) - node_x(a), node_y(n) - node_y(a)) * g_ / 1000.0;
         }
+#ifdef KR_INT_COSTS
+        e.max_history = std::max(e.max_history, static_cast<double>(hist_[n]) / static_cast<double>(detail::kHistUnit));
+#else
         e.max_history = std::max(e.max_history, static_cast<double>(hist_[n]));
+#endif
         if (occ_at(k) > 0) bad.push_back(static_cast<int>(k));
     }
     e.conflict_cells = static_cast<int>(bad.size());

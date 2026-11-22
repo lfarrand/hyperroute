@@ -9,6 +9,8 @@ option(KR_BUILD_TESTS "Build unit tests (fetches Catch2 if not installed)" ON)
 option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
 option(KR_WERROR "Treat warnings as errors" OFF)
 option(KR_FUZZ "Build the libFuzzer harness (Clang only)" OFF)
+option(KR_INT_COSTS "Use fixed-point integer search costs (plan item 30 development option)" OFF)
+option(KR_DIAL_HEAP "Use DialRadixHeap bucket queue for integer search costs (plan item 30 step 2)" OFF)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -40,6 +42,12 @@ add_library(kr_core STATIC
 # The version, written once (project() above), reaches the code through a generated header.
 configure_file(include/kr/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/kr/version.hpp @ONLY)
 target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)
+if(KR_INT_COSTS)
+  target_compile_definitions(kr_core PUBLIC KR_INT_COSTS=1)
+endif()
+if(KR_DIAL_HEAP)
+  target_compile_definitions(kr_core PUBLIC KR_DIAL_HEAP=1)
+endif()
 find_package(Threads REQUIRED)
 target_link_libraries(kr_core PUBLIC Threads::Threads)
 

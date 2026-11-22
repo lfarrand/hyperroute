@@ -639,6 +639,19 @@ void GridRouter::build_terminals(RouteResult& res) {
 }
 
 void GridRouter::build_dir_steps() {
+#ifdef KR_INT_COSTS
+    const double k = nl_ > 1 ? std::max(0.0, opt_.layer_direction_cost) : 0.0;
+    dir_step_.assign(static_cast<std::size_t>(nl_), {});
+    for (int l = 0; l < nl_; ++l)
+        for (int d = 0; d < 8; ++d) {
+            const detail::Cost base = (d & 1) ? detail::kCostDiag : detail::kCostUnit;
+            const bool horizontal = kDy[d] == 0, vertical = kDx[d] == 0;
+            const bool against = (l % 2 == 0) ? vertical : horizontal;
+            const double pen = (d & 1) ? k * 0.5 : (against ? k : 0.0);
+            const detail::Cost scaled = static_cast<detail::Cost>(std::llround(static_cast<double>(base) * (1.0 + pen)));
+            dir_step_[static_cast<std::size_t>(l)][static_cast<std::size_t>(d)] = std::max(base, scaled);
+        }
+#else
     const float k = static_cast<float>(nl_ > 1 ? opt_.layer_direction_cost : 0.0);
     dir_step_.assign(static_cast<std::size_t>(nl_), {});
     for (int l = 0; l < nl_; ++l)
@@ -649,6 +662,7 @@ void GridRouter::build_dir_steps() {
             float pen = (d & 1) ? k / 2 : (against ? k : 0.0f);
             dir_step_[static_cast<std::size_t>(l)][static_cast<std::size_t>(d)] = len * (1.0f + pen);
         }
+#endif
 }
 
 void GridRouter::build_coarse() {

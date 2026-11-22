@@ -60,6 +60,9 @@
 #include "obstacles.hpp"
 #include "existing.hpp"
 #include "astar_heap.hpp"
+#ifdef KR_INT_COSTS
+#include "cost.hpp"
+#endif
 #include "global_router.hpp"
 #include "heuristic.hpp"
 #include "reverse_bar.hpp"
@@ -272,7 +275,11 @@ private:
     detail::FastDiv div_cf_;
     // Step length per layer and direction, times the preferred-direction penalty: even layers
     // prefer horizontal, odd layers vertical (--layer-direction-cost; 0 = plain lengths).
+#ifdef KR_INT_COSTS
+    std::vector<std::array<detail::Cost, 8>> dir_step_;
+#else
     std::vector<std::array<float, 8>> dir_step_;
+#endif
     std::vector<uint32_t> cfree_;
     detail::PageVec<int32_t> edge_slot_{paged<int32_t>("edge_slot")}; // per node: slot in edge_val_ (near nodes only), -1 = none
     // per slot and direction: kFree / net / kBlocked, or kUnknown until first needed. Atomic
@@ -339,7 +346,11 @@ private:
     static constexpr long long kHeurFineHardTrigger = 524288;
     static constexpr long long kHeurFineMaxExp = 250000;
     static constexpr float kHeurCapMult = 1.0f;
+#ifdef KR_INT_COSTS
+    static constexpr detail::Cost kHeurCapAdd = 16u * detail::kCostUnit;
+#else
     static constexpr float kHeurCapAdd = 16.0f;
+#endif
     int hsx_ = 0, hsy_ = 0;
     std::vector<uint8_t> h_stat_kind_;  // per (l, X, Y): 0=all blocked, 1=has free, 2=net-owned only
     std::vector<uint8_t> h_stat_via_;   // per (X, Y): 1 if any cell in square has !no_via_
@@ -347,7 +358,12 @@ private:
     // cleared from stamp_touched_ at the end of stamp_net().
     detail::PageVec<uint8_t> stamp_mark_{paged<uint8_t>("stamp_mark")};
     std::vector<std::size_t> stamp_touched_;
+#ifdef KR_INT_COSTS
+    detail::PageVec<uint16_t> hist_{paged<uint16_t>("hist")};
+    uint16_t hist_inc_q_ = 8;
+#else
     detail::PageVec<float> hist_{paged<float>("hist")};
+#endif
 
     std::vector<ViaClass> via_classes_;
     std::vector<TrackStampClass> track_stamp_classes_;
@@ -357,7 +373,11 @@ private:
     std::vector<std::array<int, 4>> net_box_;
     std::vector<int> net_conflicts_;
     double via_cost_ = 10;
+#ifdef KR_INT_COSTS
+    uint64_t pres_ = 0;
+#else
     float pres_ = 0;
+#endif
     // The open lists pop the smallest f first, ties broken by the smaller node, so the pop
     // order is a total order and doesn't depend on any library's heap (libc++ and libstdc++
     // differ): detail::heap_key packs both into one integer. (Preferring the larger g on ties cut
@@ -385,7 +405,11 @@ private:
 
     // A node's search state, one 16-byte record per node and per thread.
     struct alignas(16) NodeRec {
+#ifdef KR_INT_COSTS
+        detail::Cost g = 0;       // path cost (fixed-point), valid when seen == search_gen
+#else
         float g = 0.0f;           // path cost, valid when seen == search_gen
+#endif
         int32_t parent = -1;
         uint32_t seen = 0;
         uint8_t dir = kDirNone;   // direction the node was reached in (kDirVia, kDirNone)
@@ -423,7 +447,15 @@ private:
         uint32_t forbid_gen = 0;
         bool forbid_on = false;
         bool forbid_any = false;  // something is barred in this series (see may_mark_unreachable)
-        detail::RadixHeap heap;  // open list (detail::heap_key)
+#if defined(KR_INT_COSTS) && defined(KR_HEAP_KIND) && KR_HEAP_KIND == 1
+        detail::FRadixHeap heap;
+#elif defined(KR_INT_COSTS) && defined(KR_HEAP_KIND) && KR_HEAP_KIND == 2
+        detail::DialRadixHeap<512> heap;
+#elif defined(KR_INT_COSTS) && (defined(KR_DIAL_HEAP) || (defined(KR_HEAP_KIND) && KR_HEAP_KIND == 3))
+        detail::DialRadixHeap<4096> heap;  // open list (Step 2 bucket queue)
+#else
+        detail::RadixHeap heap;  // open list (detail::heap_key / heap_key_u32)
+#endif
         detail::QueryScratch qs;
         long long expansions = 0, searches = 0;
         // Batched routing confines every search to the net's own window (so nets in a batch
@@ -438,7 +470,11 @@ private:
         bool ready = false;  // the full-grid arrays are sized (init_ctx); see worker_ctx
         int clip[4] = {0, 0, 0, 0};
         // Corridor search: coarse A* scratch, and the corridor mask the fine search obeys.
+#ifdef KR_INT_COSTS
+        std::vector<detail::Cost> cgcost;
+#else
         std::vector<float> cgcost;
+#endif
         std::vector<int> cparent;
         std::vector<uint32_t> cseen, cgoal, corr;
         std::vector<uint64_t> layer_pref;  // per coarse 2D cell: bitmask of assigned coarse layers (item 11)
@@ -448,7 +484,15 @@ private:
         // Plane fan-out: tracks may not run on the pour layers (bit per layer), so a pour-layer
         // goal can only be reached through a via landing on it.
         uint32_t no_track_layers = 0;
+#if defined(KR_INT_COSTS) && defined(KR_HEAP_KIND) && KR_HEAP_KIND == 1
+        detail::FRadixHeap cheap;
+#elif defined(KR_INT_COSTS) && defined(KR_HEAP_KIND) && KR_HEAP_KIND == 2
+        detail::DialRadixHeap<512> cheap;
+#elif defined(KR_INT_COSTS) && (defined(KR_DIAL_HEAP) || (defined(KR_HEAP_KIND) && KR_HEAP_KIND == 3))
+        detail::DialRadixHeap<4096> cheap;
+#else
         detail::RadixHeap cheap;
+#endif
         long long corridor_searches = 0, corridor_hits = 0;
         long long global_corridor_searches = 0, global_corridor_hits = 0;
         long long coarse_expansions = 0;  // coarse-grid A* (corridors + heuristic passes)
@@ -516,7 +560,8 @@ private:
         struct HCacheKey {
             int net = -1, rx0 = 0, ry0 = 0, rx1 = 0, ry1 = 0;
             uint64_t goal_hash = 0, own_hash = 0, corr_hash = 0, forbid_key = 0, stamp_events = 0;
-            uint32_t no_track_layers = 0, mode_flags = 0, pres_bits = 0;
+            uint64_t pres_bits = 0;
+            uint32_t no_track_layers = 0, mode_flags = 0;
             bool operator==(const HCacheKey& o) const = default;
         };
         HCacheKey hcache_key;
@@ -824,7 +869,13 @@ private:
     // Returns occupancy (>=0) if a via of `net` may be placed at (x,y), else -1.
     int via_check(Ctx& cx, int net, int x, int y);
 
+#ifdef KR_INT_COSTS
+    uint64_t node_mult(int n, int occ) const {
+        return detail::node_mult_q(hist_[static_cast<std::size_t>(n)], pres_, static_cast<uint32_t>(occ));
+    }
+#else
     float node_cost(int n, int occ) const;
+#endif
 
     // ----------------------------------------------------------------- A*
 
@@ -890,6 +941,17 @@ private:
         }
     }
     void add_history(std::size_t i) {
+#ifdef KR_INT_COSTS
+        const uint16_t was = hist_[i];
+        const uint32_t sum = static_cast<uint32_t>(was) + static_cast<uint32_t>(hist_inc_q_);
+        const uint16_t now = sum >= detail::kHistMax ? detail::kHistMax : static_cast<uint16_t>(sum);
+        hist_[i] = now;
+        const std::size_t c = i % layer_cells_;
+        const int x = static_cast<int>(c % nx_), y = static_cast<int>(c / nx_);
+        if (was == 0u && now != 0u) ++blk_nz_h_[blk_idx(x, y)];
+        else if (was != 0u && now == 0u) --blk_nz_h_[blk_idx(x, y)];
+        grid_stamp_.note(x, y, i, 2, was, now);
+#else
         const float was = hist_[i];
         const float now = was + static_cast<float>(opt_.hist_increment);
         hist_[i] = now;
@@ -898,6 +960,7 @@ private:
         if (was == 0.0f && now != 0.0f) ++blk_nz_h_[blk_idx(x, y)];
         else if (was != 0.0f && now == 0.0f) --blk_nz_h_[blk_idx(x, y)];
         grid_stamp_.note(x, y, i, 2, detail::float_bits(was), detail::float_bits(now));
+#endif
     }
     static bool contains(const int outer[4], const int inner[4]) { return detail::contains_window(outer, inner); }
     // Plan item 23: whether a connection's fallback search can be skipped (detail::known_failure:
@@ -950,7 +1013,11 @@ private:
     static constexpr int kExplainReach = 2;
     // Present-congestion factor of the penalised searches (diagnostics, second chance):
     // crossing another net's copper costs more than any detour on the board.
+#ifdef KR_INT_COSTS
+    static constexpr uint64_t kPenalisedPres = detail::kPenalisedPresQ;
+#else
     static constexpr float kPenalisedPres = 1000.0f;
+#endif
     // Rip-up repair: the most nets one repair may move.
     static constexpr int kRepairMaxBlockers = 4;
     static constexpr int kRepairDepth = 1;  // how many times a moved net may move others in turn

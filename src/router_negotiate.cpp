@@ -513,12 +513,21 @@ void GridRouter::negotiate(RouteResult& res) {
         run_global_route(order);
         global_on_ = !out_of_time();
     }
+#ifdef KR_INT_COSTS
+    double pres = 0.5;
+    int iter = 0;
+    std::size_t best_conflicts = std::numeric_limits<std::size_t>::max();
+    int since_best = 0;
+    for (; iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
+        pres_ = iter == 0 ? 0u : detail::pres_from_real(pres);
+#else
     float pres = 0.5f;
     int iter = 0;
     std::size_t best_conflicts = std::numeric_limits<std::size_t>::max();
     int since_best = 0;
     for (; iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
         pres_ = iter == 0 ? 0.0f : pres;
+#endif
         hard_ = false;
         phase("negotiate " + std::to_string(iter + 1));
         pass_index_ = iter;
@@ -565,8 +574,12 @@ void GridRouter::negotiate(RouteResult& res) {
             todo = order;
         else
             todo.swap(next);
+#ifdef KR_INT_COSTS
+        pres = std::min(pres * opt_.pres_growth, static_cast<double>(detail::kMaxPresReal));
+#else
         // Cap stops unbounded growth over long runs (lower caps measurably hurt completion).
         pres = std::min(pres * static_cast<float>(opt_.pres_growth), 1e9f);
+#endif
         if (out_of_time()) {
             if (!cancelled()) note(res, "time limit reached during negotiation");
             ++iter;
