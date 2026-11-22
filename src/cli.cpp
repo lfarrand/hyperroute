@@ -59,6 +59,16 @@ Options:
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
   --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
+  --snapshot-batch N     experiment (plan item 12): in negotiation take the nets N at a time in
+                         order, whatever their windows, and route each group side by side against
+                         the maps as they stand (default 0 = off; changes the routes)
+  --snapshot-halve-every P  with --snapshot-batch: halve the group every P passes (default 0 = never)
+  --snapshot-apart M     with --snapshot-batch: keep nets whose present routes' boxes, grown by M
+                         cells, overlap in different groups (default -1 = off)
+  --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
+                         the account needs the "Lock pages in memory" right. Linux: transparent huge
+                         pages, as advice. The same routes either way; the report's "large_pages"
+                         says what was obtained
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
@@ -73,6 +83,8 @@ Options:
                          congestion there and the stage that lost it (stderr and --report)
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
                          routing (kept only where used); --no-escape-planner turns it off
+  --global-route         plan congestion-aware coarse corridors before detailed negotiation
+                         (plan item 11, opt-in); --no-global-route turns it off
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
   --incremental          existing copper (the DSN's wiring) joins the pads it touches: those
                          connections count as routed, and new ones may end on that copper; the
@@ -88,6 +100,16 @@ Options:
                          pad, back to the first junction (listed in --report)
   --profile-searches N   list the N searches that expanded the most nodes (stderr and --report;
                          default 0 = off); -v also prints the per-phase profile
+  --profile-nets         record every net routed in every negotiation pass in --report (its
+                         window, batch and expansions), for tools/ready_set.py; routes the same
+  --count-cost-first     count the legality tests of the A* loop that a cost test placed before
+                         them would skip (-v and --report, under work.legality); routes nothing
+                         differently
+  --count-target-failures on each failed search, flood from the target inside the same window to
+                         count how many failures end within 1k, 10k and 100k cells (-v and
+                         --report, under work.target_failures); routes nothing differently
+  --pin-order ORDER      measurement option (plan item 33): pad chaining order within each net:
+                         prim (nearest first, default), farthest, or dsn (order in the DSN)
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -95,8 +117,8 @@ Options:
 
 In KiCad: File > Export > Specctra DSN, run this tool, then File > Import > Specctra Session.
 
-Exit codes: 0 all routed, 2 session written but some connections unrouted,
-            1 error (nothing written), 64 bad command line.
+Exit codes: 0 all routed, 2 session written but some connections unrouted, or a pin
+            the DSN names was not found, 1 error (nothing written), 64 bad command line.
 The input file is never modified; --output must be a .ses file and differ from the input.
 )";
 
@@ -197,6 +219,42 @@ std::string mm(double um) {
     return o.str();
 }
 
+// Plan item 23's counts of one phase, as a JSON object.
+std::string repeats_json(const SearchRepeats& r) {
+    std::ostringstream o;
+    o << "{\"failed\": " << r.failed << ", \"failed_expansions\": " << r.failed_expansions
+      << ", \"repeat_failed\": " << r.repeat_failed << ", \"repeat_failed_expansions\": " << r.repeat_failed_expansions
+      << ", \"repeat_found\": " << r.repeat_found << ", \"repeat_found_expansions\": " << r.repeat_found_expansions
+      << ", \"content_repeat_failed\": " << r.content_repeat_failed
+      << ", \"content_repeat_failed_expansions\": " << r.content_repeat_failed_expansions
+      << ", \"content_repeat_found\": " << r.content_repeat_found
+      << ", \"content_repeat_found_expansions\": " << r.content_repeat_found_expansions
+      << ", \"corridor_failed\": " << r.corridor_failed << ", \"corridor_failed_expansions\": " << r.corridor_failed_expansions
+      << ", \"window_failed\": " << r.window_failed << ", \"window_failed_expansions\": " << r.window_failed_expansions
+      << ", \"fallback_failed\": " << r.fallback_failed << ", \"fallback_failed_expansions\": " << r.fallback_failed_expansions
+      << ", \"interior_failed\": " << r.interior_failed << ", \"interior_fallback_found\": " << r.interior_fallback_found
+      << ", \"interior_fallback_expansions\": " << r.interior_fallback_expansions
+      << ", \"skipped_same\": " << r.skipped_same << ", \"skipped_interior\": " << r.skipped_interior
+      << ", \"skipped_backward\": " << r.skipped_backward << "}";
+    return o.str();
+}
+
+// What --large-pages obtained (RouteResult::large_pages; plan item 34).
+std::string large_pages_json(const LargePagesReport& lp) {
+    std::ostringstream o;
+    o << "{\"requested\": " << (lp.requested ? "true" : "false") << ", \"status\": \"" << lp.status
+      << "\", \"page_bytes\": " << lp.page_bytes << ", \"bytes\": " << lp.bytes
+      << ", \"large_bytes\": " << lp.large_bytes << ", \"arrays\": [";
+    for (std::size_t i = 0; i < lp.arrays.size(); ++i) {
+        const PageArrayReport& a = lp.arrays[i];
+        o << (i ? ", " : "") << "{\"name\": \"" << a.name << "\", \"blocks\": " << a.blocks
+          << ", \"bytes\": " << a.bytes << ", \"large_blocks\": " << a.large_blocks
+          << ", \"large_bytes\": " << a.large_bytes << ", \"refused\": " << a.refused << "}";
+    }
+    o << "]}";
+    return o.str();
+}
+
 // Per-phase profile (RouteResult::phases), one object per phase.
 std::string phases_json(const RouteResult& res) {
     std::ostringstream o;
@@ -207,7 +265,33 @@ std::string phases_json(const RouteResult& res) {
           << ", \"expansions\": " << p.expansions << ", \"searches\": " << p.searches
           << ", \"coarse_expansions\": " << p.coarse_expansions << ", \"batches\": " << p.batches
           << ", \"batched_nets\": " << p.batched_nets << ", \"solo_reroutes\": " << p.solo_reroutes
-          << ", \"parallel_expansions\": " << p.parallel_expansions << "}";
+          << ", \"parallel_expansions\": " << p.parallel_expansions << ", \"repeats\": " << repeats_json(p.repeats)
+          << ", \"conflict_nets\": " << p.conflict_nets
+          << ", \"pool_tasks\": " << p.pool_tasks << ", \"pool_stolen\": " << p.pool_stolen
+          << ", \"worker_busy_seconds\": [";
+        for (std::size_t t = 0; t < p.worker_busy_seconds.size(); ++t)
+            o << (t ? ", " : "") << p.worker_busy_seconds[t];
+        o << "]";
+        if (!p.nets.empty()) {
+            // One array per net, in the columns "net_columns" names (RouterOptions::profile_nets).
+            o << ", \"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
+                 "\"expansions\", \"solo_expansions\", \"solo\", \"inside\", \"complete\", \"read\", \"route_old\", "
+                 "\"route_new\"], \"nets\": [";
+            for (std::size_t n = 0; n < p.nets.size(); ++n) {
+                const NetTask& t = p.nets[n];
+                // The windows in full: tools/ready_set.py repeats the router's own overlap test on them.
+                o << (n ? ", " : "") << "[" << t.order << ", " << t.net << ", " << t.batch << ", " << std::setprecision(17)
+                  << t.window[0] << ", " << t.window[1] << ", " << t.window[2] << ", " << t.window[3]
+                  << std::setprecision(6) << ", " << t.expansions << ", "
+                  << t.solo_expansions << ", " << (t.solo ? 1 : 0) << ", " << (t.inside ? 1 : 0) << ", "
+                  << (t.complete ? 1 : 0);
+                for (const int* bx : {t.read, t.route_old, t.route_new})
+                    o << ", [" << bx[0] << ", " << bx[1] << ", " << bx[2] << ", " << bx[3] << "]";
+                o << "]";
+            }
+            o << "]";
+        }
+        o << "}";
     }
     o << (res.phases.empty() ? "]" : "\n  ]");
     return o.str();
@@ -218,7 +302,30 @@ std::string work_json(const WorkProfile& w) {
     o << "{\"stamps\": " << w.stamps << ", \"stamp_seconds\": " << w.stamp_seconds
       << ", \"conflict_checks\": " << w.conflict_checks << ", \"conflict_seconds\": " << w.conflict_seconds
       << ", \"exact_edge_checks\": " << w.exact_edge_checks << ", \"edge_cache_lookups\": " << w.edge_cache_lookups
-      << ", \"edge_cache_misses\": " << w.edge_cache_misses << ", \"via_checks\": " << w.via_checks << "}";
+      << ", \"edge_cache_misses\": " << w.edge_cache_misses << ", \"class_edge_misses\": " << w.class_edge_misses
+      << ", \"class_disk_lookups\": " << w.class_disk_lookups << ", \"class_disk_misses\": " << w.class_disk_misses
+      << ", \"class_occupancy_lookups\": " << w.class_occupancy_lookups << ", \"class_occupancy_misses\": "
+      << w.class_occupancy_misses << ", \"class_zone_skips\": " << w.class_zone_skips << ", \"class_free_skips\": "
+      << w.class_free_skips
+      << ", \"via_checks\": " << w.via_checks
+      << ", \"search_table_capacity\": " << w.search_table_capacity << ", \"search_table_inserts\": " << w.search_table_inserts
+      << ", \"search_table_drops\": " << w.search_table_drops
+      << ", \"search_table_content_drops\": " << w.search_table_content_drops;
+    const LegalityCounts& g = w.legality;
+    o << ", \"legality\": {\"cell\": " << g.cell << ", \"cell_skippable\": " << g.cell_skippable
+      << ", \"disk\": " << g.disk << ", \"disk_skippable\": " << g.disk_skippable
+      << ", \"exact\": " << g.exact << ", \"exact_skippable\": " << g.exact_skippable
+      << ", \"edge\": " << g.edge << ", \"edge_skippable\": " << g.edge_skippable
+      << ", \"skippable_relaxed\": " << g.skippable_relaxed << "}";
+    const TargetFailureCounts& tf = w.target_failures;
+    o << ", \"target_failures\": {\"failed_searches\": " << tf.failed_searches
+      << ", \"failed_expansions\": " << tf.failed_expansions
+      << ", \"under_1k\": " << tf.under_1k << ", \"under_1k_expansions\": " << tf.under_1k_expansions
+      << ", \"under_10k\": " << tf.under_10k << ", \"under_10k_expansions\": " << tf.under_10k_expansions
+      << ", \"under_100k\": " << tf.under_100k << ", \"under_100k_expansions\": " << tf.under_100k_expansions
+      << ", \"over_100k\": " << tf.over_100k << ", \"over_100k_expansions\": " << tf.over_100k_expansions << "}"
+      << ", \"global_nodes\": " << w.global_nodes << ", \"global_expansions\": " << w.global_expansions
+      << ", \"global_seconds\": " << w.global_seconds << "}";
     return o.str();
 }
 
@@ -236,8 +343,10 @@ std::string searches_json(const RouteResult& res) {
     return o.str();
 }
 
-// The per-phase profile as a table (-v).
-std::string profile_text(const RouteResult& res) {
+// The per-phase profile as a table (-v). `counted_cost_first` is RouterOptions::count_cost_first:
+// when it was asked for, its line is printed even if every count is zero, so that a run that
+// tested nothing cannot be mistaken for one that did not count.
+std::string profile_text(const RouteResult& res, bool counted_cost_first, bool counted_target_failures) {
     std::ostringstream o;
     o << "profile:\n";
     o << std::fixed << std::setprecision(3);
@@ -253,10 +362,47 @@ std::string profile_text(const RouteResult& res) {
               << std::setprecision(3) << "% in parallel batches";
         o << "\n";
     }
+    SearchRepeats rep;
+    long long exp = 0;
+    for (const auto& p : res.phases) {
+        rep += p.repeats;
+        exp += p.expansions - p.coarse_expansions;
+    }
+    auto pct = [exp](long long e) { return exp > 0 ? 100.0 * static_cast<double>(e) / static_cast<double>(exp) : 0.0; };
+    o << std::setprecision(1) << "  searches: " << rep.failed << " failed (" << pct(rep.failed_expansions)
+      << "% of fine expansions); seen before, exactly: " << rep.repeat_failed << " failed (" << pct(rep.repeat_failed_expansions)
+      << "%), " << rep.repeat_found << " found (" << pct(rep.repeat_found_expansions) << "%); by content: "
+      << rep.content_repeat_failed << " failed (" << pct(rep.content_repeat_failed_expansions) << "%), "
+      << rep.content_repeat_found << " found (" << pct(rep.content_repeat_found_expansions) << "%); fallbacks after an interior failure: "
+      << rep.interior_failed << " (" << rep.interior_fallback_found << " found a path, " << pct(rep.interior_fallback_expansions)
+      << "%); skipped as known to fail: " << rep.skipped_same << " repeated, " << rep.skipped_interior << " after an interior failure ("
+      << rep.skipped_backward << " searching from the tree)\n"
+      << std::setprecision(3);
     const WorkProfile& w = res.work;
     o << "  outside A*: " << w.stamps << " stamps (" << w.stamp_seconds << " s), " << w.conflict_checks
       << " conflict checks (" << w.conflict_seconds << " s); " << w.exact_edge_checks << " exact edge checks, "
       << w.edge_cache_lookups << " cached edge lookups (" << w.edge_cache_misses << " missed), " << w.via_checks << " via checks\n";
+    const LegalityCounts& g = w.legality;
+    if (counted_cost_first)
+        o << "  legality tests a cost test first would skip (--count-cost-first): cell " << g.cell_skippable << " of "
+          << g.cell << ", disk " << g.disk_skippable << " of " << g.disk << ", exact " << g.exact_skippable << " of "
+          << g.exact << ", edge " << g.edge_skippable << " of " << g.edge << "; wrongly skippable "
+          << g.skippable_relaxed << "\n";
+    if (counted_target_failures) {
+        const TargetFailureCounts& tf = w.target_failures;
+        auto tpct = [tot = res.expansions](long long e) {
+            return tot > 0 ? 100.0 * static_cast<double>(e) / static_cast<double>(tot) : 0.0;
+        };
+        o << std::setprecision(1) << "  failed searches from the target's end (--count-target-failures): "
+          << tf.failed_searches << " failed (" << tpct(tf.failed_expansions) << "% of all expansions); <=1k: "
+          << tf.under_1k << " (" << tpct(tf.under_1k_expansions) << "%), <=10k: " << tf.under_10k << " ("
+          << tpct(tf.under_10k_expansions) << "%), <=100k: " << tf.under_100k << " (" << tpct(tf.under_100k_expansions)
+          << "%), >100k: " << tf.over_100k << " (" << tpct(tf.over_100k_expansions) << "%)\n"
+          << std::setprecision(3);
+    }
+    if (w.global_nodes > 0)
+        o << "  global route: " << w.global_nodes << " coarse nodes, " << w.global_expansions << " coarse exp ("
+          << w.global_seconds << " s)\n";
     return o.str();
 }
 
@@ -475,6 +621,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.escape_planner = true;
         } else if (a == "--no-escape-planner") {
             opt.escape_planner = false;
+        } else if (a == "--global-route") {
+            opt.global_route = true;
+        } else if (a == "--no-global-route") {
+            opt.global_route = false;
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
         } else if (a == "--incremental") {
@@ -493,6 +643,36 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             dst.insert(dst.end(), names.begin(), names.end());
         } else if (a == "--drop-dangling") {
             opt.drop_dangling = true;
+        } else if (a == "--count-cost-first") {
+            opt.count_cost_first = true;
+        } else if (a == "--count-target-failures") {
+            opt.count_target_failures = true;
+        } else if (a == "--pin-order") {
+            if (i + 1 >= args.size()) {
+                err << "error: --pin-order needs prim, farthest, or dsn\n";
+                return kExitUsage;
+            }
+            const std::string& v_ord = args[++i];
+            if (v_ord == "prim") opt.pin_order = PinOrder::Prim;
+            else if (v_ord == "farthest") opt.pin_order = PinOrder::Farthest;
+            else if (v_ord == "dsn") opt.pin_order = PinOrder::Dsn;
+            else {
+                err << "error: --pin-order must be prim, farthest, or dsn (got '" << v_ord << "')\n";
+                return kExitUsage;
+            }
+        } else if (a == "--snapshot-batch") {
+            if (!need(v, 0, 100000)) return kExitUsage;
+            opt.snapshot_batch = static_cast<int>(v);
+        } else if (a == "--snapshot-apart") {
+            if (!need(v, -1, 100000)) return kExitUsage;
+            opt.snapshot_apart = static_cast<int>(v);
+        } else if (a == "--snapshot-halve-every") {
+            if (!need(v, 0, 100000)) return kExitUsage;
+            opt.snapshot_halve_every = static_cast<int>(v);
+        } else if (a == "--large-pages") {
+            opt.large_pages = true;
+        } else if (a == "--profile-nets") {
+            opt.profile_nets = true;
         } else if (a == "--profile-searches") {
             if (!need(v, 0, 10000)) return kExitUsage;
             opt.profile_searches = static_cast<int>(v);
@@ -608,7 +788,23 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         << std::fixed << std::setprecision(2) << res.seconds << " s";
     if (res.connections_existing > 0) out << " (" << res.connections_existing << " connections were already made by existing copper)";
     out << "\n";
+    // Pins the DSN names and no component has: said on every run, verbose or not, and counted
+    // beside the router's own figures, which cannot include a connection to a pad it never saw.
+    const int not_attempted = board.connections_not_attempted;
+    if (!board.pins_not_found.empty()) {
+        out << not_attempted << " more connection" << (not_attempted == 1 ? "" : "s") << " not attempted: "
+            << board.pins_not_found.size() << " pin" << (board.pins_not_found.size() == 1 ? "" : "s")
+            << " in the DSN not found\n";
+        for (const auto& p : board.pins_not_found)
+            err << "pin not found: net " << board.nets[static_cast<std::size_t>(p.net)].name << ": pin " << p.pin << "\n";
+    }
     for (const auto& n : res.notes) err << "note: " << n << "\n";
+    if (res.large_pages.requested) {
+        // Said on every run that asked: a run that got none must not pass for one that did.
+        const LargePagesReport& lp = res.large_pages;
+        err << "note: large pages: " << lp.large_bytes / 1048576 << " of " << lp.bytes / 1048576
+            << " MiB of the grid's arrays (" << lp.status << ")\n";
+    }
     if (unrouted > 0) {
         err << "unrouted nets:";
         for (std::size_t i = 0; i < board.nets.size(); ++i)
@@ -619,7 +815,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 for (const auto& why : res.nets[i].issues) err << "  " << board.nets[i].name << ": " << why << "\n";
         if (opt.explain_unrouted) err << explain_text(board, res);
     }
-    if (opt.verbose) err << profile_text(res);
+    if (opt.verbose) err << profile_text(res, opt.count_cost_first, opt.count_target_failures);
     if (opt.profile_searches > 0) err << searches_text(res);
 
     if (!report.empty()) {
@@ -643,6 +839,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"searches\": " << res.searches
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
           << ",\n  \"phases\": " << phases_json(res) << ",\n  \"work\": " << work_json(res.work)
+          << ",\n  \"large_pages\": " << large_pages_json(res.large_pages)
           << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)
@@ -663,11 +860,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << "}";
             first = false;
         }
-        r << (first ? "" : "\n  ") << "],\n  \"notes\": [";
+        r << (first ? "" : "\n  ") << "],\n  \"connections_not_attempted\": " << not_attempted
+          << ",\n  \"pins_not_found\": [";
+        for (std::size_t i = 0; i < board.pins_not_found.size(); ++i)
+            r << (i ? ", " : "") << "{\"net\": " << json_str(board.nets[static_cast<std::size_t>(board.pins_not_found[i].net)].name)
+              << ", \"pin\": " << json_str(board.pins_not_found[i].pin) << "}";
+        r << "],\n  \"notes\": [";
         for (std::size_t i = 0; i < res.notes.size(); ++i) r << (i ? ", " : "") << json_str(res.notes[i]);
         r << "]\n}\n";
     }
-    return unrouted > 0 ? kExitPartial : kExitOk;
+    // A pin that was not found leaves the board short of a connection however the routing went.
+    return unrouted > 0 || !board.pins_not_found.empty() ? kExitPartial : kExitOk;
 }
 
 }  // namespace kr

@@ -13,12 +13,13 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 
 | Module | Role |
 |---|---|
-| `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes. Errors carry line numbers. |
-| `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. |
+| `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes, and a pin reference with a quoted id (`"TA-101"-1`, `P1-"A-1"`) read as one atom that records which hyphen separates the part from the pin (`SNode::pin_dash`). Errors carry line numbers. |
+| `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
-| `obstacles` | Static copper and keepouts as `StaticItem`s, plus a bucketed `SpatialIndex`. Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
-| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_escape`, `router_cleanup` and `router_incremental` (existing copper as part of the tree). |
+| `obstacles` | Static copper and keepouts as `StaticItem`s, plus a CSR-packed bucketed `SpatialIndex` (`cell_off_` / `cell_items_`). Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
+| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_escape`, `router_cleanup` and `router_incremental` (existing copper as part of the tree). |
+| `global_router` | Standalone, deterministic PathFinder-style negotiated global router (`src/global_router.hpp`, `src/global_router.cpp`; plan item 11, opt-in via `--global-route`) over a 3D coarse capacity graph (`GlobalGraph`, composable via `GlobalGraph::coarsen()` for plan item 31). |
 | `existing` | Incremental routing's view of existing copper: which pads it joins, and what `--reroute-nets` and `--drop-dangling` remove. Pure functions of the board. |
 | `verify` | Independent exact clearance checker. |
 | `ses_writer` | Session output: via padstacks in `library_out`, wires and vias in `network_out`, existing wiring re-emitted. |
@@ -33,6 +34,31 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 - `REF-PIN` references are split at the first `-` that yields a known reference with that pin,
   because both parts may contain dashes. Duplicate pad numbers appear as `N@1`, `N@2` and share
   the net.
+- **KiCad quotes each half of a pin reference on its own** (seen in 10.0.8's exports, plan item
+  37): a part reference or a pad number that holds a space, a parenthesis, or a hyphen after
+  its first character is written in quotes, and the rest of the reference stays outside them.
+  So the part TA-101 gives `"TA-101"-1`, the pad A-1 gives `P1-"A-1"`, and both give
+  `"R 7"-"A-1"`; a reference that starts with a hyphen or holds a quote is written bare
+  (`-X--2`, `Q"1-2`). The tokenizer reads each of the quoted forms as one atom (`TA-101-1`) and
+  records the hyphen that separates the two ids, which the reader then uses without trying any
+  other: `"A-B"-1` is part A-B, pin 1, and `A-"B-1"` is part A, pin B-1. It joins only that
+  shape: a closing quote followed by a hyphen, and an opening quote that follows a hyphen and
+  closes on the same line at the end of the token. Every other quote inside a bare token is an
+  ordinary character. A bare reference, and one quoted as a whole (`"U1-2"`), say nothing of
+  where the split is and are tried hyphen by hyphen as above. Before item 37 the atom ended at
+  the closing quote, `"TA-101"-1` was read as the two pins `TA-101` and `-1`, and one net of
+  coldfire lost a pad.
+- **A pin that is not found is counted.** The net keeps the pads that were found, and
+  `Board::pins_not_found` lists each (net, reference) with `connections_not_attempted`: one
+  connection for each such pin of a net, one fewer for a net none of whose pins was found. The
+  router's counts (`connections`, `connections_routed`) are of what it was given and leave
+  these out, so the command line prints them after its summary on every run, writes
+  `connections_not_attempted` and `pins_not_found` to the report, and exits 2: the session is
+  written and legal, and the board is not routed in full. It is not an error, which would
+  write nothing for the sake of one stray pin.
+- A session names nets, layers and via padstacks, never a part or a pin, so none of the above
+  reaches the writer. A name with a double quote in it cannot be written (Specctra strings have
+  no escapes) and is an error there.
 - A via's span is the min/max layer of its circle shapes. Only full-span (through) vias are
   used in v0.1. The drill is parsed from KiCad's name `Via[a-b]_<dia>:<drill>_um`.
 - Typed clearances (`(clearance 50 (type smd_smd))`) apply between pads only and are ignored.
@@ -72,6 +98,41 @@ neighbours plus a through via to any other layer.
   the obstacles instead; further out the padded disk can't reject anything the exact check
   would accept. interf_u went from 167 to 191 of 200, and its PGA's inner GND and VCC pins are
   now reached.
+- Those nets' three tests are remembered (plan item 10), so a move costs a few loads where it
+  cost a walk of the disk or a query of the obstacles. The exact check of a grid edge and the
+  disk test of a cell against the static obstacles depend on the board and the class alone:
+  each answer is kept the first time it is asked, per exact class (a track width and a
+  clearance) and edge, and per disk class and cell, as the default class's edge cache keeps
+  its own (free, the one net whose copper is all that is in the way, or blocked; filled
+  lazily, atomic, the same whichever thread fills it). The occupancy under the disk (the
+  largest count in it) changes whenever a net is stamped, so it is kept per thread, per cell,
+  until the next stamp. `RouterOptions::self_check` compares every kept answer with the test
+  done afresh. The report's `class_edge_misses`, `class_disk_lookups`, `class_disk_misses`,
+  `class_occupancy_lookups` and `class_occupancy_misses` count them; the tables are in the
+  report's `large_pages` arrays as `class_slot`, `class_edge`, `class_disk` and `class_occ`,
+  and a board with the default class alone sizes none of them.
+- Two more of those nets' exact checks are not asked at all (plan item 10, at Lee's request):
+  - *A zone per class.* The cells where the exact check replaces the disk are marked for the
+    widest class on the board (`kStaticNearWide`): one high-voltage class of 1.5 mm puts
+    most of a board there for every class. A table (`near_gap`, a float per node, sized only
+    when the board has classes of more than one excess) holds how far each cell is from the
+    nearest obstacle's rasterised edge, and a net asks for the exact check only within its own
+    excess plus 2m of one. Beyond that every cell of its padded disk is clear of every
+    obstacle, so the disk test passes exactly where the exact check would: the argument the
+    board-wide zone already rests on, applied per class.
+  - *Free disks at both ends.* Inside its zone, a move whose padded disks are entirely free of
+    static copper at both ends is not checked exactly. This rests on a claim about the grid: if
+    every cell centre within r of an obstacle is marked, and none of the centres within
+    e + 2m of either end of a grid edge is marked, then no obstacle is within r + e of the
+    edge. **It is not proved.** It is false when r is under m (an obstacle can sit between
+    cell centres and mark nothing), so the router takes the skip only when every obstacle was
+    rasterised at r of at least m (`free_skip_`); for r of at least m a numerical search over
+    point obstacles, the worst case, finds no counterexample
+    (`bench/sweeps/2026-11-22_item10-class-tests/free_disk_scan.py`), and
+    `RouterOptions::self_check` checks every skip against the exact check it stands for. If
+    the claim were wrong somewhere, a track would be laid too close to an obstacle and the
+    verifier, which is exact, would drop that net.
+  The report's `class_zone_skips` and `class_free_skips` count the two.
 - Vias also respect hole clearance, hole-to-hole spacing between the same net's vias, and a
   ban on drilling through multi-layer pads. Existing vias from the DSN keep their drill (parsed
   from the padstack name), so hole rules apply against them too.
@@ -86,23 +147,105 @@ the output (wires split where the width changes) use the right width.
 pad joins the net's growing tree in Prim order. The search runs pad→tree when the tree's box
 is a useful heuristic, otherwise tree→pad from the nearby part of the tree, so big nets such
 as GND don't degrade to Dijkstra. Searches start in a window around the endpoints and widen
-to the whole board on failure. A pad that fails while sharing is allowed is boxed in by static
-obstacles and is not retried every pass.
+to the whole board on failure. Before searching, the octile target bounding box is clipped to
+legal goals inside the active window/corridor (excluding barred cells and hard-occupied goals).
+A pad that fails while sharing is allowed is boxed in by static obstacles and is not retried every
+pass.
 
-**Search data** (plan item 8, `src/astar_heap.hpp`). The open list pops the smallest f, ties
+**Obstacle- and congestion-aware heuristic** (plan item 9, `src/heuristic.hpp`). In post-negotiation
+phases (endgame, second chance, repair, clean-up, `--explain-unrouted`), when `--astar-weight` is
+at most 1.0 (above 1.0 the search keeps the plain octile heuristic) and a search reaches 8,192
+expansions without reaching a goal, a goal-directed 3D backward A* (`CoarseHeuristic`) runs from
+the target set toward the source box on a 4×4 coarse corner lattice (`B = 4`, per layer, with
+clipped corner coordinates so partial boundary squares stay consistent). Each coarse square is
+evaluated lazily at current static, occupancy and history costs (accelerated by static coarse
+summaries built in `build_heuristic()` and 8×8 non-zero history block counts `blk_nz_h_`) and
+stops once the frontier passes `cap_f = f_source + 16` (preserving a provably admissible lower
+bound `stop_f - L_inf` for unsettled corners). If the search still expands heavily (131,072
+expansions in penalised mode; 524,288 in hard mode), Stage 2 (`FineBackwardHeuristic`) runs a
+direction-free fine-grid backward A* capped at 250,000 expansions; forward A* queries
+`max(octile, coarse, fine)` with Pathmax (`max(f_pop, g + h)`) and `kFlagExpanded` pop filtering
+so global coarse guidance is never lost on capped searches. Whenever either backward pass exhausts
+the window without reaching any source, no fine path exists and the search returns failure
+immediately (exact failure test; `RouterOptions::heuristic_fail_test`, tests only). Distance maps
+are cached per net tree and window (reused immediately on subsequent searches while the tree and
+grid stamp are unchanged, and an exhausted map answers reachability for any sibling pad of the
+same net in O(|sources|)). Backward expansions are counted in `coarse_expansions`, the gated
+total `expansions`, and `extra_budget_`. Only `ctx_[0]` allocates heuristic scratch (`forbid` 4 B +
+coarse ~2 B + lazy fine 8 B = 14 B/node reserved once in `allocate()`).
+
+**Search data** (plan item 8 and item 33, `src/astar_heap.hpp`). The open list pops the smallest f, ties
 to the smaller node index: a total order, so any exact priority queue pops the same sequence
 and the routes don't depend on it. Each entry is one 64-bit key: f's bits mapped to an
 unsigned order above the node index. The queue is a radix heap: A* with a consistent
 heuristic pops keys in non-decreasing order, so a push is an append to a bucket chosen by the
-highest bit in which the key differs from the last pop. A key pushed below the last pop (float
-rounding, or `--astar-weight` above 1) goes to a small exact 4-ary heap that is popped first.
-Stale entries stay, as before (a decrease-key heap would change which nodes are expanded twice
-under the 1e-4 stale tolerance). A node's search state (cost, parent, direction, and the
-`seen`, terminal, goal, neck and tree marks) is one 32-byte record per node and thread, and a
-via site's memo and own-via mark one record per cell, so a neighbour is one cache line, not
-several arrays. Node indices are decoded to (layer, x, y) with a multiply instead of a
-division (Lemire's exact method). Measured single-threaded against the search before item 8: interf_u
-1.31x, video 1.25x overall and 1.36x in negotiation, with identical sessions and expansions.
+highest bit in which the key differs from the last pop; a 64-bit non-empty mask finds the next
+bucket with `std::countr_zero` in O(1) without scanning empty buckets. A key pushed below the
+last pop (float rounding, or `--astar-weight` above 1) goes to a small exact 4-ary heap that is
+popped first. Stale entries stay, as before (a decrease-key heap would change which nodes are
+expanded twice under the 1e-4 stale tolerance). A node's search state (cost, parent, `seen`
+generation, direction, 1-bit `term`/`goal`/`neck`/`target`/`expanded` flags cleared from small
+marked lists, and a 1-byte `since_via` lower bound that skips parent-chain walks in
+`recent_via_near` whenever no via can lie within via spacing) is one 16-byte record per node
+and thread (four per cache line), and a via site's memo and own-via mark one 8-byte record per
+cell. In the A* loop, a lower-bound cost test (`node_cost(nb, 0)`) runs before track legality
+checks (`static_ok`, `exact_ok`, `edge_blocker`) and before via checks (`via_check`,
+`recent_via_near`), skipping ~73–77% of track legality tests with identical pops and sessions.
+Default-class nets (`single && !has_neck && !count_dom`) run a specialized 8-neighbour track loop
+and pre-filter destination via layers before `via_check`. Exact segment-vs-shape queries use
+`segment_closer_than` (squared-distance fast reject/accept with a `1e-12` boundary fallback and
+early exit on polygon edges). Per-node static maps (owner, wire keepout, near, near-wide) are
+packed into one 4-byte `uint32_t` (`static_cell_`) instead of four separate arrays. `via_check`
+reads 2D collapsed occupancy maps (`site_occ_` = max over layers of `count_`, `site_m_nz_` = count
+of layers with `count_m_ > 0`) fronted by 8×8 coarse non-zero block counts (`blk_nz_`, `blk_nz_m_`)
+and horizontal disk spans (`ViaClass::spans`). `stamp_net` uses precomputed per-class linear offset
+tables (`TrackStampClass`, `ViaStampClass`) and a 1-byte `stamp_mark_` array cleared from a touched
+list, while also maintaining per-net cell bounding boxes (`net_box_`) for O(1) overlap rejection
+and incremental conflict tracking (`net_conflicts_`) in the endgame, second chance and clean-up.
+Those tables are second copies of what the occupancy maps and the nets' paths already say, so
+`RouterOptions::self_check` (tests only, no command-line option) checks them: wherever the
+endgame, the second chance and clean-up rely on the kept conflict counts it counts every net
+afresh; it answers "did this net introduce a conflict" over every net as well as over the nets
+whose box overlaps; and after each phase that follows negotiation it rebuilds the occupancy maps
+by distance, without the stamp tables, and the 2D via maps and every net's box from them
+(`check_conflicts_before`, `check_maps` in `src/router_endgame.cpp`; `WorkProfile::self_check`).
+A path step longer than one cell, which the search never makes, is stamped by that same distance
+rule instead of from the nine-step tables.
+Node indices are decoded to (layer, x, y) with a multiply instead of a division (Lemire's exact
+method). Measured single-threaded against the search before item 8: interf_u 1.31x, video 1.25x
+overall and 1.36x in negotiation, with identical sessions and expansions.
+
+**Search identities** (plan item 23, `src/search_memo.hpp`). Every search is given an identity:
+its net, sources, goals, window and heuristic box, its mode (hard or soft, the congestion
+factor, layers closed to tracks), the per-thread marks it obeys (the net's own via sites, a
+corridor, barred cells) and a stamp of the occupancy and history maps within reach of its
+window. The stamp is kept per coarse cell of 16 x 16 grid cells in two Fenwick trees, updated
+when a net is stamped or unstamped and when history is added: an event count, which only grows
+(the same count means nothing changed, but a net unstamped and stamped back counts as a
+change), and a sum of hashes of the cells' values (the same values give the same sum). The
+identity is two 128-bit keys, one per stamp, from our own hash (`mix64`), never `std::hash`. A
+bounded table (2^16 sets of 4, the oldest of a full set dropped) remembers each key and whether
+the search found a path; the report's `repeats` counts, per phase, the failed searches, those
+whose identity was seen before by either key, and the failures of each link of a connection's
+search chain (corridor, window, fallback). The table is read by the workers of a batch and
+written only by the routing thread: a search confined to its batch window (the only kind that
+runs beside other workers) keeps what it sees, and the routing thread adds it after the batch in
+net order, so the counts do not depend on the thread count. The table only counts; nothing is
+skipped by it.
+
+**Fallbacks known to fail** (plan item 23, `detail::known_failure`). A connection whose window
+search fails runs a fallback search over a larger window. It is skipped, as exact, when it is the
+same search again (the same window and sources) or when the window search failed without
+expanding a node on its window's edge: then no node it expanded has a neighbour outside the
+window, so the larger window makes the same pushes in the same order and fails the same way. In
+the backward direction (from the tree to the pad) the sources are the same only when the whole
+tree is near the pad. `RouterOptions::skip_known_failures` turns it off, for the test that shows
+the sessions are the same either way. The report counts the skips per phase, and those in the
+backward direction apart (`skipped_backward`).
+
+**Prim's order.** Each pad's distance to the nearest point of the net's tree is kept as points
+join, instead of recomputed over every tree point for every pad at every step (plan item 23).
+The values and the tie-break are the same, so the order is.
 
 **Corridors.** Grids over 250k cells per layer also get a coarse grid of about 1 mm cells. A
 coarse cell is passable on a layer when at least a row's worth of its fine cells is
@@ -115,13 +258,42 @@ path ignores congestion, so a lower threshold (40k) slowed pic_programmer and co
 completion. Equal-cost heap entries go to the lower node index, so the order is total and the
 same with every standard library.
 
+**Congestion-aware global routing** (plan item 11, opt-in via `--global-route`, `src/global_router.hpp`
+and `src/global_router.cpp`). When `--global-route` is passed on a board large enough to have a
+coarse grid (`>= 250k` cells per layer, or `RouterOptions::global_min_cells` in tests),
+`build_global_graph()` builds a 3D coarse capacity graph (`GlobalGraph`) over the coarse cells:
+each horizontal or vertical coarse boundary gets a track capacity from the contiguous statically
+free runs along the boundary at the default pitch (`-1` for solid walls, `0` for tight pad
+boundaries), and each 2D coarse cell gets a via capacity from statically free via sites.
+`GlobalGraph` is parameterized by cell size, lower-level dimensions and boundary capacities, and
+provides `GlobalGraph::coarsen()` and `GlobalRouter::lower_cells()` so the same stage can be
+stacked onto its own output without referencing the fine grid (plan item 31). Before negotiation
+pass 1, `GlobalRouter::route_all()` runs deterministic PathFinder-style negotiated routing over
+the capacity graph (up to 10 passes, weighted 1.5x Manhattan A* with bounded windows and full-grid
+fallback, ties broken by node index); once after detailed pass 3, `GlobalRouter::replan()`
+re-plans nets still in conflict against exact coarse-boundary crossings of clean nets as fixed
+base demand (up to 4 passes). Detailed negotiation searches then try `global_corridor_search()`
+first whenever the connection spans multiple coarse cells and its corridor is smaller than the
+normal search window: uncongested interior trunk cells use radius 0 (with inner 90° turn cells
+added for 45° fine routing), while endpoints, vias and overflow/high-history hotspots widen by
+radius 1, falling back automatically to the normal corridor and full window on failure. Coarse
+node count, coarse expansions and coarse wall time are recorded in `WorkProfile` (`global_nodes`,
+`global_expansions`, `global_seconds`), and coarse expansions are folded into `coarse_expansions`
+and the gated total `expansions`.
+
 **Parallelism.** Each pass groups nets, in order, into batches of up to 32 (`--batch-size`)
 whose search windows (pads plus margin plus stamp reach) don't overlap. A batch is ripped up,
 routed concurrently against the shared maps as they stand, then stamped back in order. In a
 batch of several nets every search is clipped to its own net's window, less the stamp reach, so
 nets in a batch really can't interact. A net that can't route inside its window is rerouted
-alone, unclipped, once the rest of the batch is stamped. Each worker has its own search state
-(`Ctx`). Shared caches are either read-only during a batch or atomic and filled with
+alone, unclipped, once the rest of the batch is stamped. The workers are one pool for the whole
+run (`src/scheduler.hpp`, plan item 27): worker 0 is the routing thread, the others are threads
+started the first time a batch is big enough to need them and parked between batches, so no
+thread is created or joined per batch. A batch's nets are dealt to the queues of the first
+min(threads, nets) workers; a worker takes its own newest and, when it has none, steals another's
+oldest. Each worker has its own search state (`Ctx`), and a worker other than the routing thread
+gets its full-grid arrays the first time it routes a net, on its own thread: a board whose
+batches are small never pays for the contexts of threads it cannot use. Shared caches are either read-only during a batch or atomic and filled with
 direction-independent values. Batch membership and clipping don't depend on the thread count,
 so the output is identical for any `--threads` (tested), and so is the work: the report's
 `expansions` and `searches` sum every worker's A* counts, which the CI gate holds as its speed
@@ -131,6 +303,25 @@ across runs and thread counts. A run cut short by the time limit or a cancel is 
 sequential. Negotiation is order-sensitive, so a batched run can finish differently from a
 sequential one (`--batch-size 1`); on StickHub the sequential run currently routes more.
 
+**Memory for the grid's arrays** (plan item 34, `src/page_alloc.hpp`, `src/page_alloc.cpp`). The
+arrays the search reads at random, one entry per node or per cell, are vectors over one
+allocator owned by the router (`PagePool`): the static word per node (`static_cell`), the edge
+cache and its index (`edge_val`, `edge_slot`), the occupancy counts (`count`, `count_m`) and
+their 2D maps (`site_occ`, `site_m_nz`), `no_via`, `stamp_mark`, the history cost (`hist`), and
+per thread the node records (`nodes`, 16 bytes a node), the site records (`sites`) and, on the
+routing thread, the barred-cell marks (`forbid`). Without `--large-pages` (the default) every
+block comes from `operator new`, as before the allocator. With it, a block of one large page or
+more is asked for in large pages: on Windows `VirtualAlloc` with `MEM_LARGE_PAGES` after
+enabling `SeLockMemoryPrivilege` (the account must hold "Lock pages in memory"), which gives
+the whole block or fails; on Linux an anonymous mapping aligned to the huge page size with
+`madvise(MADV_HUGEPAGE)`, which is advice to the kernel and no more. A refused block falls back
+to `operator new`. The report's `large_pages` says, per array, how many blocks and bytes it
+holds, how many were mapped for large pages, how many bytes are in them (exact on Windows; on
+Linux what the kernel reports in `/proc/self/smaps` at the end of the run, which can be none),
+and how many requests were refused; `status` says why none could be had (`privilege not held`,
+`thp never`, `unsupported`). The option changes no route (tested). The small tables (stamp
+offsets, per-net boxes, the coarse grid) stay ordinary vectors.
+
 **Profile.** The router splits its run into phases (setup, escape planning, static build, each
 negotiation pass, endgame, second chance, repair, clean-up, the second chance after clean-up,
 export, smoothing, finishing escapes, verify) and closes one at each boundary, on the routing
@@ -138,13 +329,41 @@ thread between batches. A phase's work is the difference of the summed worker co
 two boundaries, so the phases add up to the run's `expansions` and `searches` by construction
 (tested). Each negotiation pass also counts its batches, the nets in them, the nets rerouted
 alone after failing in their window, and the expansions spent in batches of two or more nets:
-the share of the pass that can run in parallel, the same for any thread count. Outside A*,
+the share of the pass that can run in parallel, the same for any thread count. Beside them are
+the pool's figures, which do depend on the thread count and on timing and are informative like
+the seconds: the nets its workers routed in the phase (`pool_tasks`), how many of them a worker
+took from another's queue (`pool_stolen`), and the seconds each worker spent routing
+(`worker_busy_seconds`, the routing thread first), to set against the phase's wall time.
+`--profile-nets` adds every net of every pass (`nets`: its place in the pass's order, its
+batch, its window, its expansions, and whether what it routed stayed inside its window), from
+which `tools/ready_set.py` replays a pass under another rule of scheduling. Outside A*,
 stamping and conflict counting are counted and timed (outermost call only), and exact edge
 checks, cached edge lookups (with their misses, which may vary with the thread count) and via
 checks are counted per worker. `--profile-searches N` keeps
 each worker's N costliest searches in a small heap, ordered by a strict total order so the N
 listed don't depend on which thread ran what. All of it lands in the `--report` JSON
 (`phases`, `work`, `top_searches`); [PERFORMANCE.md](PERFORMANCE.md) has the baseline.
+
+`--count-cost-first` (off by default) audits the cost-first rule in the A* loop: instead of
+skipping track legality tests when the lower-bound cost test rejects a neighbour, it runs them
+and counts each kind (the two loads of a default-class net, the disk loops of a wider class, an
+exact segment check, a cached edge lookup) alongside how many the cost test rejects, using
+`node_cost(nb, 0)` as the cell's least cost (a lower bound of the cost computed afterwards in
+the same float operations). It changes no route, and `skippable_relaxed` counts any neighbour the
+cost test would have rejected that the loop then accepted: zero, or the bound is wrong. The
+counts are per worker, deterministic, and in `work.legality` of the report.
+
+`--count-target-failures` (off by default; plan item 33, count 2) runs a read-only, cost-free
+reverse BFS from `marked_goals` inside the same search window whenever a search fails (capped at
+100,001 cells), bucketing how many failed searches and their expansions end within 1k, 10k and
+100k cells (`work.target_failures` in `-v` and the report). It enforces static obstacles, hard
+occupancy, corridors, `forbid`, own-via spacing and same-path BFS-tree via spacing (`!cur_via` and
+parent-chain `via_spacing`); as a single-visit-per-node BFS it is a fast reachability estimate
+(for non-default classes a cell's static disk is checked per cell rather than from predecessor
+`sc_or`/`narrow_seg`, and cells pruned only by item 9's backward heuristic are not re-pruned). It
+never writes to search caches or counters and changes no route. `--pin-order prim|farthest|dsn`
+(default `prim`; plan item 33, count 3) changes the deterministic pad chaining order in
+`route_net_from` for sensitivity measurement.
 
 **Negotiation (PathFinder).** Pass 1 routes every net with sharing allowed. Later passes rip up
 and reroute only the nets in conflict, with present-congestion cost growing ×1.7 per pass and
@@ -227,12 +446,16 @@ the area its attempt touched; on interf_u that cut the second round from 4 s to 
 Depth 2 or 3 and up to 6 blockers per repair were tried on interf_u: no gain, only time.
 
 **Work budget.** The penalised second chance and repair together may spend at most
-max(40M, 10% of negotiation's) A* expansions. Spending is counted live, so a repair chain
-stops placing nets as soon as the budget is gone (and is then undone if it didn't pay). A* is about 85% of the time (perf), and counting
-expansions rather than seconds keeps the output the same on any machine and thread count.
-Unbounded, repair tripled coldfire's time (159 → 515 s) for 7 connections; a share of
-negotiation alone starved interf_u, whose repair needs about as much work as its whole
-negotiation (18M expansions), hence the floor. When it runs out, a note says so.
+max(65M, 10% of negotiation's) A* expansions (backward heuristic expansions included). Spending is
+counted live, so a repair chain stops placing nets as soon as the budget is gone (and is then
+undone if it didn't pay). A* is about 85% of the time (perf), and counting expansions rather than
+seconds keeps the output the same on any machine and thread count. Unbounded, repair tripled
+coldfire's time (159 → 515 s) for 7 connections; a share of negotiation alone starved interf_u,
+whose repair needs about as much work as its whole negotiation (18M expansions), hence the floor.
+Plan item 9 raised the floor from 40M to 65M when its clipped target box shrank negotiation by
+18–30% on coldfire and video, keeping post-negotiation decoupled from negotiation speed-ups on
+today's boards while retaining the 10% share for larger future boards. When it runs out, a note
+says so.
 
 **Margins.** Every clearance rule against pads, keepouts, pours, existing copper, the edge and
 holes carries `--clearance-margin-um` (10 µm): KiCad exports arcs as chords inside the true

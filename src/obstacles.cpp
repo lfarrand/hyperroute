@@ -133,23 +133,40 @@ void SpatialIndex::build(const std::vector<Box>& boxes, double bucket) {
     for (const auto& b : boxes_) area_.add(b);
     if (area_.empty()) area_ = Box{0, 0, 1, 1};
     bucket_ = bucket_grid(area_, bucket, nx_, ny_);  // bounded for huge sparse layouts
-    cells_.assign(static_cast<std::size_t>(nx_) * ny_, {});
+    const std::size_t ncells = static_cast<std::size_t>(nx_) * ny_;
+    cell_off_.assign(ncells + 1, 0u);
     own_ = QueryScratch{};
     for (std::size_t i = 0; i < boxes_.size(); ++i) {
         const Box& b = boxes_[i];
         if (b.empty()) continue;
-        for (int y = cy(b.y0); y <= cy(b.y1); ++y)
-            for (int x = cx(b.x0); x <= cx(b.x1); ++x) cells_[static_cast<std::size_t>(y) * nx_ + x].push_back(static_cast<int>(i));
+        const int x0 = cx(b.x0), x1 = cx(b.x1), y0 = cy(b.y0), y1 = cy(b.y1);
+        for (int y = y0; y <= y1; ++y) {
+            const std::size_t row = static_cast<std::size_t>(y) * nx_;
+            for (int x = x0; x <= x1; ++x) ++cell_off_[row + static_cast<std::size_t>(x) + 1];
+        }
+    }
+    for (std::size_t c = 0; c < ncells; ++c) cell_off_[c + 1] += cell_off_[c];
+    cell_items_.resize(cell_off_[ncells]);
+    std::vector<uint32_t> cur = cell_off_;
+    for (std::size_t i = 0; i < boxes_.size(); ++i) {
+        const Box& b = boxes_[i];
+        if (b.empty()) continue;
+        const int x0 = cx(b.x0), x1 = cx(b.x1), y0 = cy(b.y0), y1 = cy(b.y1);
+        for (int y = y0; y <= y1; ++y) {
+            const std::size_t row = static_cast<std::size_t>(y) * nx_;
+            for (int x = x0; x <= x1; ++x)
+                cell_items_[cur[row + static_cast<std::size_t>(x)]++] = static_cast<int>(i);
+        }
     }
 }
 
 int SpatialIndex::cx(double x) const {
-    int v = static_cast<int>(std::floor((x - area_.x0) / bucket_));
+    int v = floor_to_cell((x - area_.x0) / bucket_);
     return std::clamp(v, 0, nx_ - 1);
 }
 
 int SpatialIndex::cy(double y) const {
-    int v = static_cast<int>(std::floor((y - area_.y0) / bucket_));
+    int v = floor_to_cell((y - area_.y0) / bucket_);
     return std::clamp(v, 0, ny_ - 1);
 }
 

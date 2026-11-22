@@ -16,7 +16,8 @@ and complete enough to measure them against ([docs/ROADMAP.md](docs/ROADMAP.md))
 New here? Start with the [user guide](docs/USER_GUIDE.md).
 
 Working on the code, or an agent picking the work up? Read `AGENTS.md` at the root of the
-repository first (the standing rules), then `docs/PLAN.md` (the numbered plan and its status).
+repository first (the standing rules), then `STATUS.md` (what is merged and what is open, dated) and
+`docs/PLAN.md` (the numbered plan and its status).
 
 ## Build
 
@@ -26,15 +27,32 @@ fetched automatically if it isn't installed.
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel
-ctest --test-dir build -C Release --output-on-failure
+ctest --test-dir build -C Release --output-on-failure --parallel 8
 ```
 
 The binary is `build/hyperroute` (`build\Release\hyperroute.exe` with Visual Studio).
 
 ## Use with KiCad
 
-### One click: the action plugin
+### From the PCB editor: two plugins
 
+**The IPC plugin** (`kicad_plugin/hyperroute_ipc`, for KiCad 9 and 10) uses KiCad's new API.
+It has four actions: **Route unrouted**, **Route selected nets**, **Re-route selected parts**
+(after moving parts: drops the tracks left dangling and routes their nets again) and **Explain
+unrouted** (a table of what would stay unrouted and which nets are in the way; choosing a row
+selects the pad). The result arrives as one undo step, Cancel keeps what is routed, and your
+file is not saved. As of 2026-11-19 it has been run against a real KiCad 10.0.8 PCB editor
+through the API with no screen, in CI, and not yet in KiCad's window, nor on Windows or
+macOS. To install it, copy the folder into KiCad's IPC plugin folder (`plugins` under KiCad's
+documents folder for your version, not the scripting plugins folder), put
+`tools/kicad_roundtrip.py`, `tools/session_copper.py` and the `hyperroute` binary (in `bin/`)
+into the copy, and switch on **Enable KiCad API** in KiCad's preferences. The user guide
+(docs/USER_GUIDE.md, "The IPC plugin") has the steps, what to expect and how the board reaches
+the router on KiCad 10, whose API cannot export it.
+
+**The older action plugin** (`kicad_plugin/hyperroute`) uses KiCad's SWIG bindings, which KiCad
+plans to remove in version 11. It routes the whole board in one click and stays until KiCad 10
+support ends.
 Copy (or symlink) `kicad_plugin/hyperroute` into KiCad's scripting plugins folder, along
 with `tools/kicad_roundtrip.py` next to `action.py`, and put the `hyperroute` binary in the
 plugin's `bin/` folder (or on the PATH, or set `HYPERROUTE` to its path). In the PCB
@@ -91,6 +109,10 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--time-limit-s N` | none | Stop negotiating after N seconds. |
 | `--threads N` | all cores | Worker threads. The output is identical for any N; the pool is also capped by a memory budget for per-thread search state, the batch size and the number of routable nets. |
 | `--batch-size N` | 32 | Nets routed together per batch. 1 = strictly sequential (slower, and on some boards routes a little more). |
+| `--snapshot-batch N` | 0 | **Experiment (plan item 12), changes the routes.** In negotiation take the nets N at a time in their fixed order, whatever their windows, rip the group up, route its nets side by side and unclipped against the maps as they then stand, and stamp them back in order. The result depends on N and never on `--threads`. 0 = off. |
+| `--snapshot-halve-every P` | 0 | With `--snapshot-batch`: halve the group size every P passes, down to 1. 0 = the same size in every pass. |
+| `--snapshot-apart M` | -1 | With `--snapshot-batch`: two nets share a group only if the boxes of the routes they hold (their pads' box before they have one), each grown by its stamp reach and M cells, do not overlap; the group is filled from the next nets in order that fit. -1 = off. |
+| `--large-pages` | off | Ask the system for large pages for the grid's large arrays (the search's node records and the per-cell maps). Windows: `VirtualAlloc` with `MEM_LARGE_PAGES`, which needs the "Lock pages in memory" right on the account. Linux: transparent huge pages by `madvise`, which is advice only. An array the system refuses is allocated as without the option; the routes are the same either way. The report's `large_pages` and a note on standard error say how much was obtained, per array. |
 | `--layer-direction-cost N` | 0 | Extra cost, as a multiple of a step, for moving against a layer's preferred direction (even layers horizontal, odd layers vertical; diagonals pay half). |
 | `--pres-growth N` | 1.7 | Tuning flag: how fast the cost of sharing a cell grows with each negotiation pass. The tuning sweep found no setting better than the default on the demos. |
 | `--hist-increment N` | 0.5 | Tuning flag: history cost added to a cell per conflict per negotiation pass. The sweep found no better setting. |
@@ -101,20 +123,32 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--repair-rounds N` | 3 | Rip-up repair after the endgame: each incomplete net takes its least-conflicting path and the nets in its way are rerouted around it; kept only if the board then routes more, conflict-free. 0 turns it off. |
 | `--explain-unrouted` | | For each pad left unrouted, list the nets blocking its cheapest path, the congestion there and the stage that lost it, on stderr and in the `--report` JSON. Each blocker also has the number of its own vertices the path would put in conflict (`reverse_cells`), so a net whose wider class or via reaches a path that is clear of its copper is named too. |
 | `--escape-planner`, `--no-escape-planner` | off | Before routing, give each pin of a fine-pitch part (pins too close for a track to pass between them) a reserved stub and via, alternately outward and inward, kept only where a connection uses it. It helps dense 4-layer QFP boards (coldfire: 15 more connections, and faster), but costs vias, and time on video, so it is off by default; see [docs/BENCHMARKS.md](docs/BENCHMARKS.md). `--no-escape-planner` turns it off again. |
+| `--global-route`, `--no-global-route` | off | Run a capacity-constrained coarse global router before detailed negotiation (plan item 11), guiding detailed searches along adaptively widened corridors and re-planning conflicting nets on real occupancy once after pass 3. Opt-in: cuts expansions by ~41% on `video` with 5 fewer routed connections, while costing 3–9 connections on 2-layer `interf_u`. `--no-global-route` turns it off again. |
 | `--no-cleanup` | | Skip the clean-up passes: rerouting each net that has vias, keeping the result only if it has fewer vias (or as many and less track) with no new conflicts, and pull-tight, which straightens wires into octilinear segments and 45° doglegs with exact clearance checks. |
 | `--incremental`, `--no-incremental` | on when the DSN has wiring | Incremental routing. Existing copper (the DSN's `wiring`: the tracks and vias already on the board) joins the pads it touches, by exact geometry: those connections count as routed (`connections_existing` in the report), only the missing ones are routed, and a new connection may end anywhere on existing copper of its net. Existing copper is never moved. `--no-incremental` routes every connection again, with existing copper only as an obstacle (the behaviour of 0.1). Existing copper that breaks a clearance rule is kept and listed in the report (`existing_violations`). |
 | `--only-nets LIST` | all nets | Route only these nets: comma-separated, repeatable, or `@FILE` with one name per line. The other nets keep their copper and are not touched (`nets_not_selected` in the report). |
 | `--only-parts REFS` | | Route only the nets with a pad on these parts (comma-separated, repeatable, or `@FILE`), e.g. the part just moved. Combines with `--only-nets`. |
 | `--reroute-nets LIST` | | Remove these nets' existing copper and route them afresh (comma-separated, repeatable, or `@FILE`). They are routed even when `--only-nets` or `--only-parts` leave them out. |
 | `--drop-dangling` | | Remove existing copper of the nets being routed that no longer reaches a pad, such as the tracks a moved part leaves behind: back from each loose end to the first junction (a pad, a pour of the net, or copper joining two or more others), and copper islands. The session leaves it out; the report lists it per net (`removed_copper`). |
-| `--profile-searches N` | 0 | List the N A* searches that expanded the most nodes (net, phase, window, path length, corridor or not) on stderr and in the `--report` JSON. The report always has the per-phase profile (`phases`: wall time, expansions, searches, coarse expansions and, for negotiation passes, batch accounting) and the work outside A* (`work`); `-v` prints both as a table. See `docs/PERFORMANCE.md` in the repository. |
-| `--report FILE` | | JSON summary: counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. The grid is `grid_um`, `grid_nx` and `grid_ny` (cells per layer). It also gives the work done, `expansions` and `searches` (A* node expansions and searches over the whole run: the same on any machine and for any `--threads`), and `stopped_early` (true when the time limit or a cancel cut work short, so the run depends on timing). |
+| `--profile-searches N` | 0 | List the N A* searches that expanded the most nodes (net, phase, window, path length, corridor or not) on stderr and in the `--report` JSON. The report always has the per-phase profile (`phases`: wall time, expansions, searches, coarse expansions, for negotiation passes batch accounting, and `repeats`: failed searches, searches asked before, and fallback searches skipped as known to fail) and the work outside A* (`work`); `-v` prints both as a table. See `docs/PERFORMANCE.md` in the repository. |
+| `--profile-nets` | | Record every net routed in every negotiation pass in the `--report` JSON (`phases[].nets`: its place in the pass's order, its batch, its search window in grid cells, its A* expansions, whether what it routed stayed inside its window). `tools/ready_set.py` reads them to say how many nets could be routed at once under another rule of scheduling (plan item 27). Routes the same. |
+| `--count-cost-first` | | Count the legality tests of the A* loop (cell, disk, exact, cached edge) that a cost test placed before them would skip, in `-v` and in the `--report` JSON (`work.legality`). A measurement for a possible optimisation: it routes nothing differently, and costs a few loads per neighbour while on. |
+| `--count-target-failures` | | On each failed search, flood backwards from the target inside the same window (capped at 100,001 cells; checks static/hard-occupancy, corridor, forbid, own-via and BFS-tree via spacing) and count how many failures end within 1k, 10k and 100k cells (`work.target_failures` in `-v` and `--report`). Measurement option (plan item 33): routes nothing differently. |
+| `--pin-order ORDER` | `prim` | Measurement option (plan item 33): order in which a net's pads join its growing tree: `prim` (nearest first, default), `farthest` (farthest first), or `dsn` (the order in the DSN). |
+| `--report FILE` | | JSON summary: counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. The grid is `grid_um`, `grid_nx` and `grid_ny` (cells per layer). `connections_not_attempted` and `pins_not_found` (each a net and the pin reference) are the connections of the DSN that the counts above leave out because a pin was not found. It also gives the work done, `expansions` and `searches` (A* node expansions and searches over the whole run: the same on any machine and for any `--threads`), and `stopped_early` (true when the time limit or a cancel cut work short, so the run depends on timing). |
 | `-v`, `--verbose` | | Progress and warnings on stderr. |
 | `-h`, `--help` | | Print the options and exit. |
 | `--version` | | Print the version and exit. |
 
-Exit codes: `0` everything routed, `2` session written but some connections unrouted,
-`1` error (nothing written), `64` bad command line.
+Exit codes: `0` everything routed, `2` session written but some connections unrouted or a pin
+the DSN names was not found (see below), `1` error (nothing written), `64` bad command line.
+
+If a net in the DSN names a pin that no placed part has, the rest of the board is still routed
+and the session written, and the run says so every time: a line after the summary
+(`1 more connection not attempted: 1 pin in the DSN not found`), a `pin not found: net ...: pin
+...` line for each on stderr, `connections_not_attempted` and `pins_not_found` in the report,
+and exit code `2`, whichever nets the run was asked to route. The counts of routed connections
+are of the pads the router was given, so they do not include such a connection.
 
 ### Things KiCad leaves out of the DSN
 
@@ -157,9 +191,23 @@ Routes KiCad's bundled demo boards and scores each with KiCad itself (connectivi
 same boards and scoring, fetch and build their latest versions and pass the manifest:
 
 ```bash
-python3 tools/other_routers.py update ~/routers     # Freerouting, fastroute, AutoRoute, KiCad Routing Tools, pcb-routing
+python3 tools/other_routers.py update ~/routers     # Freerouting, fastroute, AutoRoute, KiCad Routing Tools, pcb-routing, tscircuit
 python3 tools/bench.py --demos --route-timeout 1200 --router build/hyperroute --others ~/routers/routers.json
 ```
+
+Your own boards, as a corpus: put the KiCad projects in a folder and route them all, each with
+its own project's rules, scored the same way:
+
+```bash
+python3 tools/corpus.py manifest ~/boards            # what is in the folder: layers, classes, largest clearance, pours
+python3 tools/bench.py --router build/hyperroute --boards ~/boards --route-timeout 1200 --json run.json
+python3 tools/bench_history.py record run.json --series my-boards --label "first run" --commit $(git rev-parse --short HEAD)
+```
+
+A corpus is recorded in a series of its own, apart from the demos; see
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md#a-corpus-of-your-own-boards). The two series recorded so
+far, `synthetic-hv` and `rule-corpus`, are synthetic boards generated from KiCad's demos: they
+are not evidence about any real board.
 
 Every push and PR runs the **regression gate** in CI: a real KiCad 10 round trip of five demo
 boards and two copies carrying POWER-width and high-voltage custom rules, which fails on any new
@@ -179,11 +227,12 @@ See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how 
 | `include/kr/`, `src/` | Router library and CLI ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
 | `src/router*.cpp` | The grid router: one class, `GridRouter`, declared in `src/router_internal.hpp` with its threading rules and split by stage (grid, search, negotiate, endgame, repair, escape, clean-up, incremental) |
 | `AGENTS.md`, `CLAUDE.md` | The brief for agents working on the repository: gates, how work is done, environment, traps. `CLAUDE.md` points to it |
+| `STATUS.md` | What is merged, what is open and who it waits for, and the latest measurements, each dated. The repository's state wins where they disagree |
 | `tests/` | Catch2 unit tests (synthetic boards, mutation fuzzing; about 95% line coverage) and Python tool, plugin and brief tests (`tests/python/test_briefs.py` keeps `AGENTS.md` and `docs/PLAN.md` consistent; `tests/python/test_ci_kicad.py` keeps the workflows installing one pinned KiCad from the package store) |
 | `fuzz/` | libFuzzer harness for the DSN reader and router (`-DKR_FUZZ=ON`, Clang). `fuzz/corpus` holds the seeds it mutates, `fuzz/regressions` the inputs that once broke something; CI replays both and runs a fixed number of mutations |
-| `tools/` | KiCad round-trip harness, benchmark runner, benchmark history, other routers' fetcher, a comparison of two routed copies of one board (`compare_routes.py`), regression gate (`ci_regression.py`, `determinism.py`), custom-rules corpus (`rule_corpus.py`), and the checks on options, the version and the release zips (`check_options.py`, `check_version.py`, `check_release_zip.py`) |
-| `bench/history/` | One condensed JSON record per benchmarked version, rendered into docs/BENCHMARK_HISTORY.md |
-| `kicad_plugin/` | KiCad action plugin (one-click route from the PCB editor) |
+| `tools/` | KiCad round-trip harness, benchmark runner, cross-platform interleaved A/B harness (`ab_bench.py`), benchmark history, other routers' fetcher and the bridge that runs tscircuit's router on a DSN (`tscircuit_bridge.py`, `tscircuit_run.mjs`), a comparison of two routed copies of one board (`compare_routes.py`), regression gate (`ci_regression.py`, `determinism.py`), custom-rules corpus and the synthetic high-voltage stand-in (`rule_corpus.py`), corpus manifests (`corpus.py`), the session reader the IPC plugin applies results with (`session_copper.py`), the IPC plugin's check against a headless PCB editor (`ipc_headless_check.py`), and the checks on options, the version and the release zips (`check_options.py`, `check_version.py`, `check_release_zip.py`) |
+| `bench/history/` | One condensed JSON record per benchmarked version, rendered into docs/BENCHMARK_HISTORY.md. Cloud VM records stop at 0015; since 2026-11-21 PC benchmark records live in their own series `pc/` (`--series pc`). Other subfolders hold separate corpora numbered on their own (`synthetic-hv/`, `rule-corpus/`: synthetic boards) |
+| `kicad_plugin/` | The two KiCad plugins: `hyperroute_ipc` on KiCad's IPC API (route, route selected nets, re-route selected parts, explain unrouted) and `hyperroute`, the older SWIG action plugin (one-click route) |
 | `docs/` | User guide, architecture, roadmap, the plan (`docs/PLAN.md`), the literature survey (`docs/LITERATURE.md`), benchmark results and history, comparison with other routers |
 | `docs/research/` | Archived Grok handover, Specctra notes and a generated literature report (reference only, not built) |
 

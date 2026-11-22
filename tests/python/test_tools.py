@@ -2,20 +2,27 @@
 # Copyright (C) 2026 Lee Farrand
 """Unit tests for tools/kicad_roundtrip.py and tools/bench.py (no KiCad needed)."""
 import contextlib
+import hashlib
 import io
 import json
+import math
 import os
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
 
+import ab_bench  # noqa: E402
 import bench  # noqa: E402
 import bench_history as bh  # noqa: E402
+import corpus  # noqa: E402
 import other_routers as orr  # noqa: E402
+import ready_set  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 import ci_regression  # noqa: E402
 import determinism  # noqa: E402
@@ -170,6 +177,40 @@ class Scoring(unittest.TestCase):
     def test_score_of_nothing_to_route(self):
         self.assertEqual(kr.score(0, 0)["percent"], 100.0)
 
+    def test_plain_net_name(self):
+        self.assertEqual(kr.plain_net_name("/CLKIN{slash}EXTAL"), "/CLKIN/EXTAL")
+        self.assertEqual(kr.plain_net_name("a{space}b{colon}{backslash}{dblquote}{quote}{lt}{gt}{brace}x"), "a b:\\\"'<>{x")
+        self.assertEqual(kr.plain_net_name("{tab}{return}"), "\t\n")
+        self.assertEqual(kr.plain_net_name("Net-(U1-{Pad1})"), "Net-(U1-{Pad1})")  # braces that are no code stay
+        self.assertEqual(kr.plain_net_name("{unknown}{slash"), "{unknown}{slash")
+        self.assertEqual(kr.plain_net_name(""), "")
+
+    def test_open_nets_are_read_from_the_drc_reports_items(self):
+        # The shape of KiCad 10.0.8's report, from coldfire routed by `main` on 2026-11-22.
+        items = [{"description": "Missing connection between items", "type": "unconnected_items",
+                  "items": [{"description": "Pad 2 [GND] of C115 on Top_layer"},
+                            {"description": "Pad 56 [GND] of U102 on Top_layer"}]},
+                 {"items": [{"description": "Pad 26 [Net-(BDM_PORT101-P22-Pad26)] of BDM_PORT101 on all copper layers"},
+                            {"description": "Pad 1 [Net-(BDM_PORT101-P22-Pad26)] of TA-101 on all copper layers"}]},
+                 {"items": [{"description": "Track [/CLKIN{slash}EXTAL] on F.Cu, length 1.2 mm"}]},
+                 {"items": [{"description": "Via [/BUS[3]] on F.Cu - B.Cu"}, {"description": "Pad 1 [GND] of R1"}]},
+                 {"items": [{"description": "no net named"}, {"description": "Pad 7 [GND] of U1 on F.Cu"}]},
+                 {"items": [{"description": "something else"}, {}]},
+                 {}]
+        self.assertEqual(kr.open_nets(items), {"GND": 2, "Net-(BDM_PORT101-P22-Pad26)": 1, "/CLKIN/EXTAL": 1,
+                                               "/BUS[3]": 1, "": 2})
+        self.assertEqual(kr.open_nets([]), {})
+
+    def test_open_not_reported_is_what_kicad_counts_open_and_the_report_does_not_name(self):
+        open_by_kicad = {"GND": 1, "Net-(BDM_PORT101-P22-Pad26)": 1, "/CLKIN/EXTAL": 2, "+5V": 3, "/lost": 1}
+        report = {"unrouted_nets": ["GND", "/CLKIN{slash}EXTAL"], "pins_not_found": [{"net": "/lost", "pin": "U9-1"}]}
+        # coldfire before plan item 37: the net of the quoted part is open and nowhere in the report
+        self.assertEqual(kr.open_not_reported(open_by_kicad, report), ["+5V", "Net-(BDM_PORT101-P22-Pad26)"])
+        self.assertEqual(kr.open_not_reported(open_by_kicad, report, left_alone=["+5V"]), ["Net-(BDM_PORT101-P22-Pad26)"])
+        self.assertEqual(kr.open_not_reported(open_by_kicad, {}), sorted(open_by_kicad))  # a report from before item 37
+        self.assertEqual(kr.open_not_reported({}, report), [])
+        self.assertEqual(kr.open_not_reported({"GND": 1}, {"pins_not_found": [{}]}), ["GND"])
+
     def test_run_options(self):
         self.assertEqual(kr.split_run_options(["--keep-pours", "--route-timeout", "60", "-v"]), (True, 60.0, ["-v"]))
         self.assertEqual(kr.split_run_options(["--route-timeout=7.5"]), (False, 7.5, []))
@@ -248,10 +289,39 @@ class RunPipeline(unittest.TestCase):
         self.assertFalse(r["timed_out"])
         self.assertNotIn("router", r)  # only hyperroute writes a report
 
+    @unittest.skipUnless(os.name == "posix", "the stand-in for the router is an executable script")
+    def test_hyperroutes_row_names_the_nets_kicad_counts_open_and_its_report_does_not(self):
+        # Plan item 37: a connection the router never knew of (a pin its reader lost) is in no
+        # figure of its report. The row carries the nets KiCad counts open that the report omits.
+        fake = os.path.join(self.tmp.name, "hyperroute")
+        with open(fake, "w") as f:
+            f.write("#!%s\nimport json, sys\na = sys.argv\n"
+                    "open(a[a.index('--output') + 1], 'w').write('(session x)')\n"
+                    "json.dump({'unrouted_nets': ['/told'], 'pins_not_found': [{'net': '/pin', 'pin': 'U9-1'}]},"
+                    " open(a[a.index('--report') + 1], 'w'))\nsys.exit(2)\n" % sys.executable)
+        os.chmod(fake, 0o755)
+        plain_drc = kr.drc
+
+        def drc(path, report=None, refill=False):
+            return dict(plain_drc(path, report, refill), unconnected_nets={"/told": 1, "/pin": 1, "GND": 2, "/lost": 1})
+
+        kr.drc = drc
+        r = kr.run("/boards/b.kicad_pcb", self.out, fake, [], keep_pours=True)
+        self.assertNotIn("error", r)
+        self.assertEqual(r["router_kind"], "hyperroute")
+        self.assertEqual(r["router"]["unrouted_nets"], ["/told"])
+        self.assertEqual(r["open_not_reported"], ["/lost"])  # GND is a pour net this run left to its pour
+        # A DRC result without the nets (an older harness's) gives an empty list, not an error.
+        kr.drc = plain_drc
+        self.assertEqual(kr.run("/boards/b.kicad_pcb", self.out, fake, [])["open_not_reported"], [])
+
     def test_round_trip_stages_are_timed_apart(self):
         r = self.run_mode("ok")
         st = r["stages"]
-        self.assertEqual(sorted(st), sorted(["export", "route", "baseline_drc", "import", "drc", "score"]))
+        self.assertEqual(sorted(st), sorted(["export", "route", "baseline_drc", "import", "drc", "score", "original"]))
+        # the routing the board came with is read from the board as given, its pours as the file has them
+        self.assertEqual(r["original"], {"tracks": 1, "track_mm": 2.0, "vias": 3, "unconnected": 10})
+        self.assertIn(("b.kicad_pcb", False), self.refills)
         self.assertTrue(all(v >= 0 for v in st.values()))
         self.assertEqual(st["route"], r["route_seconds"])
         share = kr.round_trip_share(st)
@@ -261,6 +331,16 @@ class RunPipeline(unittest.TestCase):
         self.assertIn("error", bad)
         self.assertEqual(sorted(bad["stages"]), ["baseline_drc", "export", "route"])
         self.assertIsNone(kr.round_trip_share(bad["stages"]))
+
+    def test_a_board_that_came_unrouted_has_no_original_routing(self):
+        kr.copper_stats = lambda p: {"tracks": 0, "track_mm": 0.0, "vias": 0}
+        asked = []
+        kr.unconnected_count = lambda path, refill=False: asked.append(path) or 5
+        self.assertIsNone(kr.original_routing("/boards/b.kicad_pcb"))
+        self.assertEqual(asked, [])
+        kr.copper_stats = lambda p: {"tracks": 0, "track_mm": 0.0, "vias": 2}  # vias alone are routing
+        self.assertEqual(kr.original_routing("/boards/b.kicad_pcb"), {"tracks": 0, "track_mm": 0.0, "vias": 2, "unconnected": 5})
+        self.assertEqual(asked, ["/boards/b.kicad_pcb"])
 
     def test_round_trip_share(self):
         self.assertAlmostEqual(kr.round_trip_share({"export": 1, "route": 6, "import": 1, "drc": 2}), 0.4)
@@ -389,6 +469,312 @@ class Table(unittest.TestCase):
         self.assertEqual(calls[1][0][4], os.path.join(d, "fr"))  # one output folder per router
         self.assertEqual(calls[2][0][5], "ar {dsn} -o {ses}")
 
+    def test_boards_folder_runs_each_board_with_its_manifest_entry(self):
+        calls = []
+
+        def fake_run_tree(cmd, timeout):
+            calls.append(cmd)
+            board = os.path.splitext(os.path.basename(cmd[3]))[0]
+            row = {"board": board, "route_seconds": 1.5, "score": kr.score(10, 2), "new_violations": [],
+                   "copper": {"vias": 1, "track_mm": 3.0}, "timed_out": False,
+                   "router": {"stopped_early": board == "ruled"}}
+            return 0, json.dumps(row) + "\n", ""
+
+        def run(argv):
+            sys.argv = ["bench.py"] + argv
+            out = io.StringIO()
+            errs.truncate(0)
+            errs.seek(0)
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(errs):
+                code = bench.main()
+            return code, out.getvalue()
+
+        errs = io.StringIO()
+
+        saved_rt, saved_argv = bench.run_tree, sys.argv
+        bench.run_tree = fake_run_tree
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                folder, js = os.path.join(d, "my-boards"), os.path.join(d, "r.json")
+                write_board(folder, "plain")
+                write_board(os.path.join(folder, "sub"), "ruled", PRO, DRU)
+                # no manifest: the folder as it stands, no pours kept, nothing synthetic
+                code, text = run(["--router", "build/hyperroute", "--out", d, "--json", js, "--boards", folder])
+                self.assertEqual(code, 0)
+                self.assertEqual([os.path.relpath(c[3], folder) for c in calls],
+                                 ["plain.kicad_pcb", os.path.join("sub", "ruled.kicad_pcb")])
+                self.assertFalse(any("--keep-pours" in c for c in calls))
+                rows = json.load(open(js))
+                self.assertEqual([(r["corpus"], r["manifest"]["board"], r.get("synthetic")) for r in rows],
+                                 [("my-boards", "plain", None), ("my-boards", "ruled", None)])
+                self.assertEqual(rows[1]["manifest"]["largest_clearance_mm"], 2.5)
+                self.assertIn("Corpus `my-boards`:", text)
+                self.assertNotIn("ynthetic", text)
+                self.assertIn("| ruled | hyperroute | 8/10 | 80.0 | 1.50 (limit) |", text)   # the router's own limit
+                self.assertIn("(limit): the router reached its `--time-limit-s`", text)
+                self.assertIn("| plain | hyperroute | 8/10 | 80.0 | 1.50 |", text)
+                # a synthetic manifest that keeps one board's pours
+                corpus.write(folder, corpus.build(folder, synthetic=True, source="made up", keep_pours=["ruled"]))
+                del calls[:]
+                code, text = run(["--router", "build/hyperroute", "--out", d, "--json", js, "--boards", folder + os.sep])
+                self.assertEqual(code, 0)
+                self.assertEqual(["--keep-pours" in c for c in calls], [False, True])
+                rows = json.load(open(js))
+                self.assertEqual([(r["corpus"], r["synthetic"], r["corpus_source"]) for r in rows],
+                                 [("my-boards", True, "made up")] * 2)
+                self.assertIn("SYNTHETIC", text)
+                self.assertEqual(text.count("| ruled (synthetic) |"), 3)   # manifest, results and stage tables
+                # --keep-pours on the command keeps every board's pours: the rows and the table say so
+                # (the manifest on disk has plain's pours stripped)
+                del calls[:]
+                code, text = run(["--router", "build/hyperroute", "--out", d, "--json", js, "--keep-pours",
+                                  "--boards", folder])
+                self.assertEqual(["--keep-pours" in c for c in calls], [True, True])
+                self.assertEqual([r["manifest"]["keep_pours"] for r in json.load(open(js))], [True, True])
+                self.assertEqual(text.count(", kept |"), 2)
+                self.assertNotIn("stripped", text)
+                self.assertEqual([b["keep_pours"] for b in corpus.load(folder)["boards"]], [False, True])  # disk untouched
+                with open(js) as f:
+                    self.assertEqual([b["keep_pours"] for b in bh.corpus_of(json.load(f))["boards"]], [True, True])
+                # Review of #30: an --out inside the corpus would be read as corpus boards next time
+                del calls[:]
+                for out in (os.path.join(folder, "bench-out"), folder, os.path.join(folder, "sub", "..")):
+                    with self.assertRaises(SystemExit):
+                        run(["--router", "build/hyperroute", "--out", out, "--boards", folder])
+                    self.assertIn("is inside the corpus", errs.getvalue())
+                self.assertEqual(calls, [])  # refused before anything is routed
+                self.assertFalse(bench.inside(d, folder))
+                self.assertTrue(bench.inside(os.path.join(folder, "x", "y"), folder + os.sep))
+                with mock.patch("os.path.commonpath", side_effect=ValueError("different drives")):
+                    self.assertFalse(bench.inside("D:\\out", "C:\\boards"))
+                # a board given by path beside the folder carries no manifest entry
+                other = write_board(os.path.join(d, "elsewhere"), "other")
+                code, _ = run(["--router", "build/hyperroute", "--out", d, "--json", js, "--boards", folder, other])
+                self.assertEqual([("corpus" in r, "synthetic" in r) for r in json.load(open(js))],
+                                 [(False, False), (True, True), (True, True)])
+                # the same board name twice: results are filed by name, so refuse
+                with self.assertRaises(SystemExit):
+                    run(["--router", "build/hyperroute", "--boards", folder, write_board(os.path.join(d, "x"), "plain")])
+                self.assertIn("two boards share a name: plain", errs.getvalue())
+                # a manifest that no longer matches the folder, and a folder with no board
+                write_board(folder, "late")
+                for bad, message in ((folder, "does not list the boards"), (os.path.join(d, "x", "none"), "no .kicad_pcb")):
+                    with self.assertRaises(SystemExit):
+                        run(["--router", "build/hyperroute", "--boards", bad])
+                    self.assertIn(message, errs.getvalue())
+                with self.assertRaises(SystemExit):
+                    run(["--router", "build/hyperroute"])
+                self.assertIn("--boards DIR", errs.getvalue())
+        finally:
+            bench.run_tree, sys.argv = saved_rt, saved_argv
+
+    EXPLAINED = {"unrouted_details": [
+        {"net": "+5V", "missing": 2, "reasons": ["no way out"], "explain": [
+            {"pad": "J7-1", "kind": "plane fan-out", "stage": "no legal via site", "x_mm": 148.15, "y_mm": -96.25,
+             "blockers": []},
+            {"pad": "U1-3", "kind": "signal", "stage": "negotiation", "x_mm": 1.0, "y_mm": 2.0,
+             "blockers": [{"net": "/A|B", "cells": 7, "reverse_cells": 2}, {"net": "GND"}]}]},
+        {"net": "/X", "missing": 1, "reasons": ["dropped by the verifier", "again"]}]}
+
+    def test_explain_rows(self):
+        rows, pads = kr.explain_rows(self.EXPLAINED)
+        self.assertEqual(rows, [("+5V", "J7-1", "plane fan-out", "", "148.150, 96.250", "no legal via site"),
+                                ("+5V", "U1-3", "signal", "/A|B (7; 2 of its own), GND (0)", "1.000, -2.000", "negotiation"),
+                                ("/X", "", "", "", "", "dropped by the verifier; again")])
+        self.assertEqual(pads, ["J7-1", "U1-3", ""])
+        self.assertEqual(kr.explain_rows({}), ([], []))
+
+    def test_a_router_released_on_npm_is_installed_at_its_latest(self):
+        calls = []
+
+        def runner(cmd, cwd=None):
+            calls.append((cmd, cwd))
+            if cmd[0] == "npm":
+                pkg = os.path.join(cwd, "node_modules", "@tscircuit", "capacity-autorouter")
+                os.makedirs(pkg)
+                with open(os.path.join(pkg, "package.json"), "w") as f:
+                    json.dump({"version": "0.0.77"}, f)
+            return ""
+
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(orr.shutil, "which", return_value=None):   # no npm found: the bare name
+                entry = orr.update_one("tscircuit", orr.ROUTERS["tscircuit"], d, runner=runner)
+            self.assertEqual((entry["version"], entry["commit"], entry["licence"]), ("0.0.77", None, "MIT"))
+            npm = [c for c in calls if c[0][0] == "npm"]
+            self.assertEqual(npm, [(["npm", "install", "--no-audit", "--no-fund", "@tscircuit/capacity-autorouter@latest"],
+                                    os.path.join(d, "tscircuit"))])
+            with mock.patch.object(orr.shutil, "which", return_value=r"C:\\node\\npm.cmd"):   # Windows: npm is npm.cmd
+                seen = []
+                orr.update_one("tscircuit", orr.ROUTERS["tscircuit"], d, runner=lambda c, cwd=None: seen.append(c) or "")
+                self.assertEqual([c[0] for c in seen if "install" in c], [r"C:\\node\\npm.cmd"])
+            self.assertTrue(os.path.exists(os.path.join(d, "tscircuit", "package.json")))
+            t = entry["template"]
+            self.assertIn("tscircuit_bridge.py", t)
+            self.assertIn(os.path.join(d, "tscircuit"), t)
+            self.assertIn("{dsn}", t)
+            self.assertIn("{ses}", t)
+            self.assertIn("--time-limit {time_limit}", t)
+            self.assertNotIn("{dir}", t)
+            self.assertNotIn("{tools}", t)
+            self.assertNotIn("{python}", t)
+            orr.update_one("tscircuit", orr.ROUTERS["tscircuit"], d, runner=lambda c, cwd=None: "")  # a second time: no new package.json
+
+    def test_merge_joins_runs_made_one_router_at_a_time(self):
+        def row(board, label, routed, **extra):
+            return dict({"board": board, "label": label, "route_seconds": 1.5,
+                         "score": {"routed": routed, "connections": 10, "percent": 10.0 * routed},
+                         "new_violations": []}, **extra)
+        ours = [row("a", "hyperroute", 9), row("b", "hyperroute", 10)]
+        theirs = [row("b", "fastroute", 7, router_version="tip v1-2-gabc"), row("a", "fastroute", 8, router_version="tip v1-2-gabc"),
+                  row("c", "fastroute", 1, router_version="tip v1-2-gabc")]
+        failed = [{"board": "a", "label": "krt", "error": "timeout", "route_seconds": 5}]
+        rows = bench.merge_rows([ours, theirs, failed, ours])  # a run given twice adds nothing
+        # Every router has a row on every board: a board its run never reached is "no result".
+        self.assertEqual([(r["board"], r["label"]) for r in rows],
+                         [(b, l) for b in "abc" for l in ("hyperroute", "fastroute", "krt")])
+        gaps = [(r["board"], r["label"]) for r in rows if str(r.get("error", "")).startswith("no result")]
+        self.assertEqual(gaps, [("b", "krt"), ("c", "hyperroute"), ("c", "krt")])
+        self.assertEqual([r["router_version"] for r in bench.merge_rows([theirs[:1], ours]) if r["label"] == "fastroute"],
+                         ["tip v1-2-gabc", "tip v1-2-gabc"])   # a filled row keeps the router's version
+        self.assertEqual(bench.merge_rows([[], []]), [])
+        self.assertEqual(bench.versions_table(rows), "| router | version |\n|---|---|\n| fastroute | tip v1-2-gabc |")
+        self.assertIsNone(bench.versions_table(ours))
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for i, run in enumerate((ours, theirs, failed)):
+                paths.append(os.path.join(d, "r%d.json" % i))
+                with open(paths[-1], "w") as f:
+                    json.dump(run, f)
+            md, js = os.path.join(d, "all.md"), os.path.join(d, "all.json")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(bench.merge_main(paths, md, js), 0)
+            text = open(md).read()
+            self.assertEqual(out.getvalue(), text)
+            self.assertIn("| a | fastroute | 8/10 |", text)
+            # totals are over all three boards for every router, whatever its run reached
+            self.assertIn("| hyperroute | 2/3 | 19/30 (63.3%) |", text)
+            self.assertIn("| fastroute | 3/3 | 16/30 (53.3%) |", text)
+            self.assertIn("| krt | 0/3 | 0/30 (0.0%) |", text)
+            self.assertFalse(os.path.exists(js + ".tmp"))
+            self.assertIn("| fastroute | tip v1-2-gabc |", text)
+            self.assertEqual(json.load(open(js)), bench.merge_rows([ours, theirs, failed]))
+            # through the command line, with nothing routed
+            p = subprocess.run([sys.executable, os.path.join(HERE, "..", "..", "tools", "bench.py"), "--merge"] + paths + ["--md", md],
+                               capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn("| a | krt | timeout |", p.stdout)
+            empty = os.path.join(d, "empty.json")
+            with open(empty, "w") as f:
+                f.write("[]")
+            with self.assertRaisesRegex(SystemExit, "no result rows"):
+                bench.merge_main([empty], None, None)
+            # a file cut off mid-write is left out with a note; the other runs still make their table
+            cut = os.path.join(d, "cut.json")
+            with open(cut, "w") as f:
+                f.write('[{"board": "a", "lab')
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(bench.merge_main([cut, paths[0], os.path.join(d, "absent.json")], None, None), 0)
+            self.assertIn("cut.json left out", err.getvalue())
+            self.assertIn("absent.json left out", err.getvalue())
+            with open(empty, "w") as f:
+                f.write("{}")
+            with self.assertRaisesRegex(SystemExit, "not a list"):
+                bench.merge_main([empty], None, None)
+
+    def test_unrouted_table(self):
+        rows = [{"board": "a", "label": "hr", "synthetic": True, "router": self.EXPLAINED},
+                {"board": "b", "label": "hr", "router": {"unrouted_details": [{"net": "/Y", "missing": 1, "reasons": ["r"]}]}},
+                {"board": "c", "label": "fr"}, {"board": "d", "label": "hr", "error": "timeout"}]
+        lines = bench.unrouted_table(rows).splitlines()
+        self.assertEqual(lines[0], "| board | router | net | pad | kind | nets in the way (cells) | at (mm) | lost at |")
+        self.assertEqual(len(lines), 5)  # the heading, its rule, and a's three rows: b was not asked to explain
+        self.assertEqual(lines[2], "| a (synthetic) | hr | +5V | J7-1 | plane fan-out |  | 148.150, 96.250 | no legal via site |")
+        self.assertIn("| /A\\|B (7; 2 of its own), GND (0) |", lines[3])  # a bar in a net name does not split the cell
+        self.assertTrue(lines[4].startswith("| a (synthetic) | hr | /X |  |  |  |  | dropped by the verifier; again |"))
+        self.assertEqual(bench.unrouted_table(rows[1:]), "")
+
+    def test_unreported_table(self):
+        rows = [{"board": "a", "label": "hr", "synthetic": True, "open_not_reported": ["/x|y", "Net-(TA-101-Pad1)"],
+                 "router": {"connections_not_attempted": 0, "pins_not_found": []}},
+                {"board": "b", "label": "hr", "open_not_reported": [],
+                 "router": {"connections_not_attempted": 2,
+                            "pins_not_found": [{"net": "/n", "pin": "TA-999-1"}, {"net": "/n", "pin": "U9-A 1"}]}},
+                {"board": "c", "label": "hr", "open_not_reported": [], "router": {"pins_not_found": []}},
+                {"board": "d", "label": "fr"}, {"board": "e", "label": "hr", "error": "timeout"},
+                {"board": "f", "label": "old", "open_not_reported": ["/z"], "router": {}}]
+        lines = bench.unreported_table(rows).splitlines()
+        self.assertEqual(lines[0], "| board | router | open by KiCad's count, not in the router's report | "
+                                   "connections not attempted | pins not found (net) |")
+        self.assertEqual(lines[1], "|---|---|---|---|---|")
+        self.assertEqual(lines[2], "| a (synthetic) | hr | /x\\|y, Net-(TA-101-Pad1) | 0 |  |")
+        self.assertEqual(lines[3], "| b | hr |  | 2 | TA-999-1 (/n), U9-A 1 (/n) |")
+        self.assertEqual(lines[4], "| f | old | /z | 0 |  |")  # a report from before the field: 0, not an error
+        self.assertEqual(len(lines), 5)  # c, d and e have nothing to show
+        self.assertEqual(bench.unreported_table(rows[2:5]), "")
+        self.assertEqual(bench.unreported_table([]), "")
+
+    def test_original_table(self):
+        rows = [{"board": "a", "label": "hr", "score": kr.score(10, 0), "copper": {"vias": 30, "track_mm": 150.0},
+                 "original": {"tracks": 90, "vias": 20, "track_mm": 100.0, "unconnected": 0}},
+                {"board": "b", "label": "hr", "synthetic": True, "score": kr.score(10, 4), "copper": {"vias": 5, "track_mm": 9.0},
+                 "original": {"tracks": 3, "vias": 0, "track_mm": 0.0, "unconnected": 2}},
+                {"board": "c", "label": "hr", "score": kr.score(10, 0), "copper": {"vias": 1, "track_mm": 1.0}, "original": None},
+                {"board": "d", "label": "hr", "error": "timeout", "original": {"tracks": 1, "vias": 1, "track_mm": 1.0}},
+                {"board": "e", "label": "hr", "score": kr.score(10, 0),
+                 "original": {"tracks": 1, "vias": 2, "track_mm": 4.0, "unconnected": 0}},
+                {"board": "f", "label": "hr", "score": kr.score(10, 0), "copper": {"vias": 5, "track_mm": 9.0},
+                 "original": {"tracks": 3, "vias": 0, "track_mm": 3.0, "unconnected": 0}},
+                {"board": "g", "label": "hr", "score": kr.score(10, 0), "copper": {"vias": 5, "track_mm": 9.0},
+                 "original": {"tracks": 3, "vias": 1, "track_mm": 3.0}}]
+        text = bench.original_table(rows)
+        self.assertIn("| a | hr | 0 | 0 | 30 | 20 | 1.50x | 150.0 | 100.0 | 1.50x |", text)
+        self.assertIn("| b (synthetic) | hr | 4 | 2 | 5 | 0 |  | 9.0 | 0.0 |  |", text)  # not the same connections: no ratio
+        self.assertIn("| f | hr | 0 | 0 | 5 | 0 |  | 9.0 | 3.0 | 3.00x |", text)       # no via to take a ratio of
+        self.assertIn("| e | hr | 0 | 0 |  | 2 |  |  | 4.0 |  |", text)  # a row without copper figures
+        self.assertIn("| g | hr | 0 |  | 5 | 1 |  | 9.0 | 3.0 |  |", text)   # the original's open connections unknown: no ratio
+        self.assertNotIn("| c |", text)   # came unrouted
+        self.assertNotIn("| d |", text)   # no result to compare
+        self.assertIn("A ratio is given only where", text)
+        self.assertEqual(bench.original_table(rows[2:4]), "")
+
+    def test_explain_unrouted_is_passed_to_hyperroute_only_and_the_tables_are_added(self):
+        calls = []
+
+        def fake_run_tree(cmd, timeout):
+            calls.append(cmd)
+            row = {"board": "ok", "route_seconds": 1.0, "score": kr.score(10, 2), "new_violations": [],
+                   "copper": {"vias": 4, "track_mm": 3.0}, "timed_out": False,
+                   "original": {"tracks": 5, "vias": 2, "track_mm": 6.0, "unconnected": 0}}
+            if "--explain-unrouted" in cmd:
+                row["router"] = self.EXPLAINED
+            return 0, json.dumps(row) + "\n", ""
+
+        saved_rt, saved_argv = bench.run_tree, sys.argv
+        bench.run_tree = fake_run_tree
+        try:
+            with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                md = os.path.join(d, "r.md")
+                sys.argv = ["bench.py", "--out", os.path.join(d, "o"), "--md", md, "--explain-unrouted", "--router",
+                            "build/hyperroute", "--router", "fr=/x/fr.jar", "/b/ok.kicad_pcb"]
+                self.assertEqual(bench.main(), 0)
+                text = open(md, encoding="utf-8").read()
+                self.assertEqual(text.count("| +5V | J7-1 |"), 1)                 # hyperroute's row only
+                self.assertIn("| ok | fr | 2 | 0 | 4 | 2 |  | 3.0 | 6.0 |  |", text)
+                self.assertEqual(["--explain-unrouted" in c for c in calls], [True, False])
+                del calls[:]
+                sys.argv = ["bench.py", "--out", os.path.join(d, "o"), "--md", md, "--explain-unrouted", "--router",
+                            "build/hyperroute", "/b/ok.kicad_pcb", "--", "--explain-unrouted"]
+                self.assertEqual(bench.main(), 0)
+                self.assertEqual(calls[0].count("--explain-unrouted"), 1)         # not given twice
+                del calls[:]
+                sys.argv = ["bench.py", "--out", os.path.join(d, "o"), "--md", md, "--router", "build/hyperroute", "/b/ok.kicad_pcb"]
+                self.assertEqual(bench.main(), 0)
+                self.assertNotIn("--explain-unrouted", calls[0])
+                self.assertNotIn("nets in the way", open(md, encoding="utf-8").read())
+        finally:
+            bench.run_tree, sys.argv = saved_rt, saved_argv
+
     def test_parse_threads(self):
         self.assertEqual(bench.parse_threads("1,2,4"), [1, 2, 4])
         self.assertEqual(bench.parse_threads(" 8, 1 ,8"), [8, 1])  # distinct, in the order given
@@ -410,14 +796,18 @@ class Table(unittest.TestCase):
         for r in rows:
             r["sweep_router"] = "hr"
         sw = bench.sweep_table(rows)
-        self.assertIn("| a | hr | 1 | 10.00 | 8.00 | 1.00x | 500 | 10/10 |", sw)
-        self.assertIn("| a | hr | 4 | 4.00 | 2.00 | 4.00x | 500 | 10/10 |", sw)
-        self.assertIn("| a | hr | 8 | 9.00 |  |  |  | / |", sw)
+        self.assertIn("| board | router | threads | route (s) | router (s) | speed-up | efficiency | expansions | routed |", sw)
+        # Efficiency: the speed-up over the growth in threads (plan item 27). 4x at 4 threads is all of it.
+        self.assertIn("| a | hr | 1 | 10.00 | 8.00 | 1.00x | 100% | 500 | 10/10 |", sw)
+        self.assertIn("| a | hr | 4 | 4.00 | 2.00 | 4.00x | 100% | 500 | 10/10 |", sw)
+        self.assertIn("| a | hr | 8 | 9.00 |  |  |  |  | / |", sw)
+        half = bench.sweep_table([rows[0], dict(rows[1], threads=8)])
+        self.assertIn("| a | hr | 8 | 4.00 | 2.00 | 4.00x | 50% |", half)  # 4x from 8 threads
         self.assertNotIn("| b |", bench.sweep_table([{"board": "b", "label": "x"}]))  # rows of no sweep are left out
         # A first count without a result: the base is the first count that has one.
         sw = bench.sweep_table([dict(rows[2], threads=1), dict(rows[1], threads=2), dict(rows[0], threads=4)])
-        self.assertIn("| a | hr | 2 | 4.00 | 2.00 | 1.00x |", sw)
-        self.assertIn("| a | hr | 4 | 10.00 | 8.00 | 0.25x |", sw)
+        self.assertIn("| a | hr | 2 | 4.00 | 2.00 | 1.00x | 100% |", sw)
+        self.assertIn("| a | hr | 4 | 10.00 | 8.00 | 0.25x | 12% |", sw)  # a quarter of the speed on twice the threads
         # Two routers swept on one board: each is measured against its own first count
         # (review: the second used the first's baseline, and the rows looked alike).
         other = [dict(rows[0], sweep_router="old", router={"seconds": 16.0, "expansions": 900}),
@@ -452,7 +842,7 @@ class Table(unittest.TestCase):
                                  [("hyperroute-t1", 1), ("hyperroute-t2", 2), ("hyperroute-t4", 4)])
                 with open(md, encoding="utf-8") as f:
                     text = f.read()
-                self.assertIn("| ok | hyperroute | 4 | 2.00 | 1.50 | 4.00x | 42 | 10/10 |", text)
+                self.assertIn("| ok | hyperroute | 4 | 2.00 | 1.50 | 4.00x | 100% | 42 | 10/10 |", text)
                 self.assertEqual(rows[0]["sweep_router"], "hyperroute")
                 self.assertIn("| ok | hyperroute-t1 | 1.00 | 8.00 | 0.50 | 2.00 | 30% |", text)
                 self.assertEqual(calls[0][4], os.path.join(d, "hyperroute-t1"))  # a folder per count
@@ -522,6 +912,68 @@ class ProcessTree(unittest.TestCase):
             self.assertLess(time.time() - t0, 10)
             time.sleep(4)
             self.assertFalse(os.path.exists(marker), "grandchild survived the timeout")
+
+    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
+    def test_a_group_that_cannot_be_signalled_is_treated_as_gone(self):
+        """macOS answers EPERM, not ESRCH, for a group whose members have all exited and are
+        not yet reaped. Seen on the macOS runner in test_timeout_kills_grandchildren: the
+        SIGKILL after the grace period raised PermissionError out of run_tree."""
+        for error, sent in ((None, True), (ProcessLookupError(), False), (PermissionError(1, "Operation not permitted"), False)):
+            with mock.patch.object(kr.os, "killpg", side_effect=error) as killpg:
+                self.assertIs(kr._signal_group(4321, kr.signal.SIGKILL), sent, repr(error))
+                killpg.assert_called_once_with(4321, kr.signal.SIGKILL)
+        # any other error is not swallowed
+        with mock.patch.object(kr.os, "killpg", side_effect=OSError(22, "Invalid argument")):
+            with self.assertRaises(OSError):
+                kr._signal_group(4321, kr.signal.SIGKILL)
+
+    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
+    def test_timeout_returns_when_the_kill_after_the_grace_period_is_refused(self):
+        """run_tree as a whole: SIGTERM is delivered, the child exits within the grace period,
+        and the SIGKILL that follows is refused as macOS refuses it. The timeout must still be
+        reported as a timeout, with the child's output."""
+        real = kr.os.killpg
+        calls = []
+
+        def killpg(pgid, sig):
+            calls.append(sig)
+            if sig == kr.signal.SIGKILL:
+                raise PermissionError(1, "Operation not permitted")
+            real(pgid, sig)
+
+        child = "import sys, time; print('started', flush=True); time.sleep(30)"
+        with mock.patch.object(kr.os, "killpg", side_effect=killpg):
+            t0 = time.time()
+            code, out, _ = kr.run_tree([sys.executable, "-c", child], timeout=1)
+        self.assertIsNone(code)
+        self.assertEqual(out.strip(), "started")
+        self.assertEqual(calls, [kr.signal.SIGTERM, kr.signal.SIGKILL])
+        self.assertLess(time.time() - t0, 10)
+        self.assertEqual(kr._CHILDREN, set())
+
+    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
+    def test_cleanup_handler_survives_a_refused_kill(self):
+        """The signal handler kills every group still registered; one refusal must not stop it
+        from reaching the others or from exiting."""
+        handlers = {}
+        killed = []
+
+        def killpg(pgid, sig):
+            killed.append(pgid)
+            if pgid == 111:
+                raise PermissionError(1, "Operation not permitted")
+            if pgid == 222:
+                raise ProcessLookupError()
+
+        with mock.patch.object(kr.signal, "signal", side_effect=lambda s, h: handlers.__setitem__(s, h)), \
+                mock.patch.object(kr.os, "killpg", side_effect=killpg), \
+                mock.patch.object(kr.os, "_exit") as leave, \
+                mock.patch.object(kr, "_CHILDREN", {111, 222, 333}):
+            kr.install_cleanup_handler()
+            self.assertEqual(set(handlers), {kr.signal.SIGTERM, kr.signal.SIGINT})
+            handlers[kr.signal.SIGTERM](kr.signal.SIGTERM, None)
+        self.assertEqual(sorted(killed), [111, 222, 333])
+        leave.assert_called_once_with(128 + kr.signal.SIGTERM)
 
     @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
     def test_outer_timeout_kills_a_nested_router_group(self):
@@ -723,35 +1175,135 @@ class ClassWidths(unittest.TestCase):
             self.assertEqual(kr.class_track_widths(board), {"Default": 250000, "P": 800000})
 
 
+class FakePos:
+    def __init__(self, x_mm, y_mm):
+        self.x, self.y = int(x_mm * 1e6), int(y_mm * 1e6)
+
+
+class FakeBox:
+    def __init__(self, x_mm, y_mm, w_mm, h_mm):
+        self.box = tuple(int(round(v * 1e6)) for v in (x_mm - w_mm / 2, y_mm - h_mm / 2, x_mm + w_mm / 2, y_mm + h_mm / 2))
+
+    def GetLeft(self):
+        return self.box[0]
+
+    def GetTop(self):
+        return self.box[1]
+
+    def GetRight(self):
+        return self.box[2]
+
+    def GetBottom(self):
+        return self.box[3]
+
+
+class FakeShape:
+    """A pad's copper: a circle of diameter w when round, else its box. Collide answers as
+    pcbnew's SHAPE does: whether the two come within the clearance (nm) of each other."""
+    asked = 0
+
+    def __init__(self, box, centre_nm=None, radius_nm=None):
+        self.box, self.centre, self.radius = box, centre_nm, radius_nm
+
+    def distance(self, other):
+        if self.radius is not None and other.radius is not None:
+            return max(0.0, math.hypot(self.centre[0] - other.centre[0], self.centre[1] - other.centre[1])
+                       - self.radius - other.radius)
+        a, b = self.box, other.box
+        return math.hypot(max(a[0] - b[2], b[0] - a[2], 0), max(a[1] - b[3], b[1] - a[3], 0))
+
+    def Collide(self, other, clearance=0):
+        FakeShape.asked += 1
+        return self.distance(other) <= 0 if clearance == 0 else self.distance(other) < clearance
+
+
+class FakeLayers:
+    def __init__(self, layers):
+        self.layers = layers
+
+    def CuStack(self):
+        return list(self.layers)
+
+
 class FakePad:
-    def __init__(self, net):
-        self.net = net
+    """A pad at pos with a w x h mm box of copper on `layers` (a point on F.Cu by default);
+    round: a circle of diameter w; per_layer: {layer: (w, h)} where a layer's copper differs."""
+    def __init__(self, net, pos, w=0.0, h=0.0, layers=(0,), round=False, per_layer=None):
+        self.net, self.pos, self.size, self.layers, self.round = net, pos, (w, h), layers, round
+        self.per_layer = per_layer or {}
 
     def GetNetname(self):
         return self.net
 
+    def GetPosition(self):
+        return self.pos
+
+    def GetBoundingBox(self):
+        w = max([self.size[0]] + [s[0] for s in self.per_layer.values()])
+        h = max([self.size[1]] + [s[1] for s in self.per_layer.values()])
+        return FakeBox(self.pos.x / 1e6, self.pos.y / 1e6, w, h)
+
+    def GetLayerSet(self):
+        return FakeLayers(self.layers)
+
+    def GetEffectiveShape(self, layer):
+        w, h = self.per_layer.get(layer, self.size)
+        box = FakeBox(self.pos.x / 1e6, self.pos.y / 1e6, w, h).box
+        if self.round:
+            return FakeShape(box, (self.pos.x, self.pos.y), w * 1e6 / 2)
+        return FakeShape(box)
+
 
 class FakeFootprint:
-    def __init__(self, nets):
-        self.nets = nets
+    """Pads are net names, (net, x mm, y mm), or (net, x mm, y mm, {FakePad options}); a bare
+    name sits 100 mm from everything."""
+    def __init__(self, nets, index):
+        self.pads = []
+        for i, n in enumerate(nets):
+            n = n if isinstance(n, tuple) else (n, 1000.0 * (index + 1), 100.0 * i)
+            self.pads.append(FakePad(n[0], FakePos(n[1], n[2]), **(n[3] if len(n) > 3 else {})))
 
     def Pads(self):
-        return [FakePad(n) for n in self.nets]
+        return self.pads
+
+
+class FakeZone:
+    def __init__(self, net, rule_area=False):
+        self.net, self.rule_area = net, rule_area
+
+    def GetNetname(self):
+        return self.net
+
+    def GetIsRuleArea(self):
+        return self.rule_area
 
 
 class FakeBoardPcbnew:
-    """Just enough pcbnew for rule_corpus: LoadBoard -> footprints -> pads -> net names."""
+    """Just enough pcbnew for rule_corpus: LoadBoard -> footprints -> pads -> nets and places,
+    and the board's zones."""
 
-    def __init__(self, footprints):
+    def __init__(self, footprints, zones=()):
         self.footprints = footprints
+        self.zones = zones
 
     def LoadBoard(self, path):
-        fps = self.footprints
+        fps, zones = self.footprints, self.zones
 
         class B:
             def GetFootprints(self):
-                return [FakeFootprint(n) for n in fps]
+                return [FakeFootprint(n, i) for i, n in enumerate(fps)]
+
+            def Zones(self):
+                return list(zones)
         return B()
+
+
+# A fine-pitch part U (pads 0.5 mm apart) whose pins carry /A and /B, and three nets with room.
+FINE = [[("/A", 0.0, 0.0), ("/B", 0.5, 0.0), ("VCC", 1.0, 0.0), ("GND", 1.5, 0.0)],
+        [("/A", 20.0, 0.0), ("VCC", 30.0, 0.0)], [("/B", 20.0, 10.0), ("VCC", 30.0, 10.0)],
+        [("/C", 40.0, 0.0), ("/C", 44.0, 0.0), ("VCC", 50.0, 0.0)],
+        [("/D", 40.0, 10.0), ("/D", 42.0, 10.0), ("", 40.0, 12.0)],
+        [("/E", 60.0, 0.0), ("/E", 61.2, 0.0), ("GND", 62.4, 0.0)]]
 
 
 class RuleCorpus(unittest.TestCase):
@@ -763,6 +1315,32 @@ class RuleCorpus(unittest.TestCase):
         self.assertEqual(rule_corpus.choose_nets({"GND": 2, "AGND": 5}, []), (None, []))
         self.assertTrue(rule_corpus.is_ground("/sub/GND"))
         self.assertFalse(rule_corpus.is_ground("VCC"))
+
+    def test_net_rooms(self):
+        pads = [("/A", 0.0, 0.0), ("/B", 0.5, 0.0), ("", 0.0, 0.3), ("/A", 10.0, 0.0), ("/B", 10.0, 4.0)]
+        rooms = rule_corpus.net_rooms(pads, ["/A", "/B", "/none"])
+        self.assertAlmostEqual(rooms["/A"], 0.3)   # a pad with no net is another net's pad
+        self.assertAlmostEqual(rooms["/B"], 0.5)   # the nearest pad of any of its pads counts
+        self.assertEqual(rule_corpus.net_rooms([("/A", 0, 0), ("/A", 1, 0)], ["/A"]), {"/A": float("inf")})
+        self.assertEqual(rooms["/none"], float("inf"))  # no pad to measure from (make_variant asks for nets with pads)
+
+    def test_hv_is_placed_where_there_is_room(self):
+        counts = {"VCC": 6, "/A": 2, "/B": 2, "/C": 2, "/D": 2, "/E": 2}
+        rooms = {"/A": 0.5, "/B": 0.5, "/C": 4.0, "/D": 2.0, "/E": 1.2}
+        # the first two by name with at least 1 mm of room: not the fine-pitch /A and /B
+        self.assertEqual(rule_corpus.choose_nets(counts, [], rooms), ("VCC", ["/C", "/D"]))
+        # the room asked for is the caller's: exactly at the floor counts as room
+        self.assertEqual(rule_corpus.choose_nets(counts, [], rooms, min_room_mm=2.0), ("VCC", ["/C", "/D"]))
+        self.assertEqual(rule_corpus.choose_nets(counts, [], rooms, min_room_mm=3.0), ("VCC", ["/C"]))
+        # none has it: the single roomiest, so the rule is still exercised
+        self.assertEqual(rule_corpus.choose_nets(counts, [], rooms, min_room_mm=9.0), ("VCC", ["/C"]))
+        self.assertEqual(rule_corpus.choose_nets({"/A": 2, "/B": 2}, [], {"/A": 0.5, "/B": 0.5}), (None, ["/A"]))
+        self.assertEqual(rule_corpus.choose_nets({"GND": 4}, [], {}), (None, []))
+        # the sealed case is the old choice, whatever the room
+        self.assertEqual(rule_corpus.choose_nets(counts, [], None), ("VCC", ["/A", "/B"]))
+        # nets of kept pours take neither class
+        self.assertEqual(rule_corpus.choose_nets(dict(counts, P5V=9), [], rooms, exclude=["P5V", "/C"]),
+                         ("VCC", ["/D", "/E"]))
 
     def test_project_and_rules(self):
         pro = rule_corpus.make_project({}, "VCC", ["/A", "/B"])
@@ -786,6 +1364,24 @@ class RuleCorpus(unittest.TestCase):
         self.assertEqual(notes, [])  # everything the corpus asks for reaches the router
         self.assertEqual(args, ["--class-clearance-um", "HV=1500.0", "--class-width-um", "POWER=800.0"])
 
+    def test_one_factor_projects_and_rules(self):
+        # a wider POWER class alone: no HV class, no HV rule
+        pro = rule_corpus.make_project({}, "VCC", [], power_width_mm=1.6, hv=False)
+        self.assertEqual([c["name"] for c in pro["net_settings"]["classes"]], ["POWER"])
+        self.assertEqual(pro["net_settings"]["classes"][0]["track_width"], 1.6)
+        self.assertEqual(rule_corpus.dru_text(None, 1.6).count("(rule"), 1)
+        self.assertIn("(min 1.6mm)", rule_corpus.dru_text(None, 1.6))
+        # an HV class alone: the board's POWER class is left as it is
+        existing = {"net_settings": {"classes": [{"name": "POWER", "track_width": 0.5}]}}
+        pro = rule_corpus.make_project(existing, "VCC", ["/A"], power_width_mm=None)
+        self.assertEqual({c["name"]: c["track_width"] for c in pro["net_settings"]["classes"]},
+                         {"POWER": 0.5, "HV": 0.25})
+        self.assertEqual(pro["net_settings"]["netclass_patterns"], [{"netclass": "HV", "pattern": "/A"}])
+        text = rule_corpus.dru_text(3.0, None)
+        self.assertIn("(min 3mm)", text)
+        self.assertNotIn("POWER", text)
+        self.assertEqual(rule_corpus.dru_text(None, None), "(version 1)\n")
+
     def test_make_variant_and_main(self):
         fake = FakeBoardPcbnew([["GND", "VCC", "/A"], ["VCC", "/A", "/B", "/B", "VCC", "VCC", "VCC"]])
         with tempfile.TemporaryDirectory() as d:
@@ -796,7 +1392,8 @@ class RuleCorpus(unittest.TestCase):
             out = os.path.join(d, "out")
             path, chosen = rule_corpus.make_variant(src, out, pcbnew=fake)
             self.assertEqual(path, os.path.join(out, "b-rules.kicad_pcb"))
-            self.assertEqual(chosen, {"power": "VCC", "hv": ["/A", "/B"]})
+            self.assertEqual(chosen, {"power": "VCC", "hv": ["/A", "/B"], "hv_room_mm": [100.0, 100.0],
+                                      "hv_gap_mm": [100.0, 100.0]})
             self.assertTrue(os.path.exists(os.path.join(out, "b-rules.kicad_dru")))
             with open(os.path.join(out, "b-rules.kicad_pro")) as f:
                 self.assertEqual(len(json.load(f)["net_settings"]["netclass_patterns"]), 3)
@@ -806,12 +1403,544 @@ class RuleCorpus(unittest.TestCase):
             self.assertEqual(chosen, {"power": [], "hv": []})
         self.assertEqual(rule_corpus.main(["x"]), 64)
         self.assertEqual(rule_corpus.main(["x", "--help"]), 0)
-        saved = rule_corpus.demo_paths
+        saved = rule_corpus.demo_root
         try:
-            rule_corpus.demo_paths = lambda: []
+            rule_corpus.demo_root = lambda: None
             self.assertEqual(rule_corpus.main(["x", "out", "--demos"]), 1)
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(rule_corpus.main(["x", "out", "--stand-in"]), 1)
+                self.assertEqual(rule_corpus.main(["x", "out", "--stand-in", "--bogus"]), 64)
+                self.assertEqual(rule_corpus.main(["x", "out", "--stand-in", "--power-widths"]), 64)
+                self.assertEqual(rule_corpus.main(["x", "out", "--stand-in", "--hv-clearances", "3,1.5"]), 64)
+            self.assertIn("were not found", err.getvalue())
+            self.assertIn("unknown option --bogus", err.getvalue())
+            self.assertIn("an option needs a value", err.getvalue())
+            self.assertIn("increasing figures", err.getvalue())
         finally:
-            rule_corpus.demo_paths = saved
+            rule_corpus.demo_root = saved
+
+    def test_variant_keeps_hv_off_the_fine_pitch_part_and_sealed_keeps_the_old_case(self):
+        fake = FakeBoardPcbnew(FINE, zones=[FakeZone("VCC"), FakeZone("/C", rule_area=True), FakeZone("")])
+        with tempfile.TemporaryDirectory() as d:
+            src = write_board(d, "b")
+            out = os.path.join(d, "out")
+            path, chosen = rule_corpus.make_variant(src, out, pcbnew=fake)
+            self.assertEqual(chosen["hv"], ["/C", "/D"])           # /A and /B sit on U's 0.5 mm pins
+            self.assertEqual(chosen["hv_room_mm"], [6.0, 2.0])
+            self.assertEqual(chosen["hv_gap_mm"], [6.0, 2.0])      # the stand-ins' pads are points
+            self.assertEqual(chosen["power"], "VCC")
+            path, chosen = rule_corpus.make_variant(src, out, pcbnew=fake, sealed=True, suffix="-rules-sealed")
+            self.assertEqual(os.path.basename(path), "b-rules-sealed.kicad_pcb")
+            self.assertEqual((chosen["hv"], chosen["hv_room_mm"], chosen["hv_gap_mm"]), (["/A", "/B"], [0.5, 0.5], [0.5, 0.5]))
+            # pours kept: the pour's net (VCC) takes no class; a rule area's net is no pour
+            _, chosen = rule_corpus.make_variant(src, out, pcbnew=fake, keep_pours=True, name="kept")
+            self.assertEqual((chosen["power"], chosen["hv"]), ([], ["/C", "/D"]))
+            self.assertTrue(os.path.exists(os.path.join(out, "kept.kicad_dru")))
+            # the command: --sealed writes the hard case beside the default
+            saved = rule_corpus.make_variant
+            calls = []
+            try:
+                rule_corpus.make_variant = lambda b, o, **kw: (calls.append((b, kw)), ("p", {}))[1]
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(rule_corpus.main(["x", out, "--sealed", src]), 0)
+                    self.assertEqual(rule_corpus.main(["x", out, src]), 0)
+                    self.assertEqual(rule_corpus.main(["x", out, "--sealed"]), 1)
+            finally:
+                rule_corpus.make_variant = saved
+            self.assertEqual(calls, [(src, {"sealed": True, "suffix": "-rules-sealed"}),
+                                     (src, {"sealed": False, "suffix": "-rules"})])
+            # the folder is a synthetic corpus: bench.py --boards labels it so (review of #30)
+            m = corpus.load(out)
+            self.assertEqual((m["synthetic"], m["source"]), (True, rule_corpus.RULES_SOURCE))
+            self.assertEqual(sorted(b["board"] for b in m["boards"]), ["b-rules", "b-rules-sealed", "kept"])
+            self.assertTrue(corpus.for_bench(out)["synthetic"])
+
+    def test_variant_note_and_manifest_notes(self):
+        self.assertEqual(rule_corpus.variant_note({"power": "VCC", "hv": ["/C", "/D"]}), "POWER on VCC; HV on /C, /D")
+        self.assertEqual(rule_corpus.variant_note({"power": [], "hv": []}), "POWER on no net; HV on no net")
+        self.assertEqual(rule_corpus.variant_note({}), "POWER on no net; HV on no net")
+        self.assertEqual(rule_corpus.variant_note({"power": "VCC", "hv": ["/C"], "hv_room_mm": [5.0], "hv_gap_mm": [3.4]}),
+                         "POWER on VCC; HV on /C (pitch room 5 mm, copper gap 3.4 mm)")
+        with tempfile.TemporaryDirectory() as d:
+            write_board(d, "x-rules")
+            rule_corpus.write_manifest(d, "src", {"x-rules": "POWER on A; HV on no net", "absent": "ignored"})
+            m = corpus.load(d)
+            self.assertEqual([(b["board"], b["note"]) for b in m["boards"]], [("x-rules", "POWER on A; HV on no net")])
+            rule_corpus.write_manifest(d, "src", {})  # a later run keeps what an earlier one noted
+            self.assertEqual(corpus.load(d)["boards"][0]["note"], "POWER on A; HV on no net")
+
+    def test_a_control_carries_only_todays_rules(self):
+        # Review of #30: a source rule file removed since an earlier run must not survive in the control.
+        with tempfile.TemporaryDirectory() as d:
+            src = write_board(os.path.join(d, "src"), "b", PRO, DRU)
+            out = os.path.join(d, "out")
+            dst = rule_corpus.copy_control(src, out, "ctl")
+            self.assertTrue(os.path.exists(os.path.join(out, "ctl.kicad_dru")))
+            os.remove(os.path.join(d, "src", "b.kicad_dru"))
+            os.remove(os.path.join(d, "src", "b.kicad_pro"))
+            self.assertEqual(rule_corpus.copy_control(src, out, "ctl"), dst)
+            self.assertEqual(sorted(os.listdir(out)), ["ctl.kicad_pcb"])
+
+    def test_stand_in_set(self):
+        self.assertEqual(rule_corpus.stand_in_name("StickHub", "hv", 3.0), "synthetic-StickHub-hv30")
+        self.assertEqual(rule_corpus.stand_in_name("b", "pw", 0.8), "synthetic-b-pw08")
+        self.assertEqual(rule_corpus.stand_in_name("b", "pw", 1.6, keep_pours=True), "synthetic-b-pours-pw16")
+        self.assertEqual(rule_corpus.stand_in_name("b", "base"), "synthetic-b-base")
+        fake = FakeBoardPcbnew(FINE, zones=[FakeZone("VCC")])
+        with tempfile.TemporaryDirectory() as d:
+            write_board(d, "one", PRO, DRU)
+            write_board(d, "two")
+            out = os.path.join(d, "standin")
+            made = rule_corpus.stand_in(out, [(os.path.join(d, "one.kicad_pcb"), False),
+                                              (os.path.join(d, "two.kicad_pcb"), True)], pcbnew=fake)
+            names = [os.path.splitext(os.path.basename(p))[0] for p, _ in made]
+            self.assertEqual(names, ["synthetic-one-base", "synthetic-one-pw08", "synthetic-one-pw16",
+                                     "synthetic-one-hv15", "synthetic-one-hv30", "synthetic-two-pours-base",
+                                     "synthetic-two-pours-pw08", "synthetic-two-pours-pw16",
+                                     "synthetic-two-pours-hv15", "synthetic-two-pours-hv30"])
+            # the control is the board and its rules untouched; a board without a project gets none
+            for ext in (".kicad_pcb", ".kicad_pro", ".kicad_dru"):
+                with open(os.path.join(d, "one" + ext)) as f, open(os.path.join(out, "synthetic-one-base" + ext)) as g:
+                    self.assertEqual(f.read(), g.read())
+            self.assertFalse(os.path.exists(os.path.join(out, "synthetic-two-pours-base.kicad_pro")))
+            chosen = dict(zip(names, (c for _, c in made)))
+            # one factor per board; both clearance steps on the same nets, with room for the larger
+            self.assertEqual(chosen["synthetic-one-pw16"], {"power": ["VCC", "+5V"], "hv": []})   # PRO's POWER nets
+            self.assertEqual(chosen["synthetic-one-hv15"], chosen["synthetic-one-hv30"])
+            self.assertEqual(chosen["synthetic-one-hv30"]["hv"], ["/C"])   # /D has 2 mm: not enough for 3 mm
+            self.assertEqual(chosen["synthetic-two-pours-pw08"]["power"], [])    # VCC is the kept pour's net
+            manifest = corpus.load(out)
+            self.assertTrue(manifest["synthetic"])
+            self.assertIn("SYNTHETIC", manifest["source"])
+            by = {b["board"]: b for b in manifest["boards"]}
+            self.assertEqual(sorted(by), sorted(names))
+            self.assertEqual([b["keep_pours"] for b in manifest["boards"]], [False] * 5 + [True] * 5)
+            self.assertEqual(by["synthetic-one-base"]["note"], "control: the demo board and its rules unchanged (sha256 %s)"
+                             % rule_corpus.file_sha256(os.path.join(d, "one.kicad_pcb")))  # of the file as it is on disk
+            self.assertEqual(manifest["source"], rule_corpus.STAND_IN_SOURCE + "; POWER 0.8, 1.6 mm, HV 1.5, 3 mm")
+            self.assertEqual(by["synthetic-two-pours-hv30"]["largest_clearance_mm"], 3.0)
+            self.assertEqual(by["synthetic-two-pours-hv30"]["rule_floors"], ["--class-clearance-um", "HV=3000.0"])
+            self.assertEqual(by["synthetic-one-pw16"]["widest_track_mm"], 1.6)
+            self.assertEqual(by["synthetic-one-hv15"]["note"], "HV (1.5 mm) on /C (pitch room 6 mm, copper gap 6 mm)")
+            self.assertEqual(by["synthetic-one-pw08"]["note"], "POWER (0.8 mm) on VCC, +5V")
+            self.assertEqual(by["synthetic-two-pours-pw08"]["note"], "POWER (0.8 mm) on no net")
+            text = "\n".join(corpus.table(manifest))
+            self.assertTrue(text.startswith("**SYNTHETIC boards"))
+            for line in text.splitlines():
+                if line.startswith("| synthetic") or line.startswith("- "):
+                    self.assertIn("synthetic", line)
+
+    def test_copper_gap_is_copper_to_copper_not_centre_to_centre(self):
+        # The defect: a large pad close to a small one was given its pitch as room.
+        def copper(*pads):
+            return rule_corpus.board_copper(FakeBoardPcbnew([list(pads)]).LoadBoard("x"))
+
+        big_and_small = copper(("/A", 0.0, 0.0, {"w": 4.0, "h": 4.0}), ("/A", 50.0, 0.0), ("/B", 3.0, 0.0, {"w": 0.5, "h": 0.5}))
+        self.assertEqual(rule_corpus.net_rooms([(c["net"], (c["box"][0] + c["box"][2]) / 2, 0.0) for c in big_and_small],
+                                               ["/A"]), {"/A": 3.0})
+        self.assertEqual(rule_corpus.net_gaps(big_and_small, ["/A", "/none"]), {"/A": 0.75, "/none": float("inf")})
+        # exact on the pads' own shapes, not their boxes: two round pads on a diagonal
+        a, b = copper(("/A", 0.0, 0.0, {"w": 1.6, "h": 1.6, "round": True}), ("/B", 2.0, 2.0, {"w": 1.6, "h": 1.6, "round": True}))
+        self.assertAlmostEqual(rule_corpus.box_gap_mm(a["box"], b["box"]), math.hypot(0.4, 0.4))
+        self.assertAlmostEqual(rule_corpus.copper_gap_mm(a, b), math.hypot(2, 2) - 1.6, delta=0.0011)
+        self.assertGreater(rule_corpus.copper_gap_mm(a, b), rule_corpus.box_gap_mm(a["box"], b["box"]))
+        # boxes that overlap around copper that does not touch: two round pads corner to corner
+        a, b = copper(("/A", 0.0, 0.0, {"w": 1.6, "h": 1.6, "round": True}), ("/B", 1.4, 1.4, {"w": 1.6, "h": 1.6, "round": True}))
+        self.assertEqual(rule_corpus.box_gap_mm(a["box"], b["box"]), 0.0)
+        self.assertAlmostEqual(rule_corpus.copper_gap_mm(a, b), math.hypot(1.4, 1.4) - 1.6, delta=0.0011)
+        # touching and overlapping copper has no gap
+        a, b = copper(("/A", 0.0, 0.0, {"w": 1.0, "h": 1.0}), ("/B", 0.9, 0.0, {"w": 1.0, "h": 1.0}))
+        self.assertEqual(rule_corpus.copper_gap_mm(a, b), 0.0)
+        a, b = copper(("/A", 0.0, 0.0, {"w": 1.0, "h": 1.0}), ("/B", 1.0, 0.0, {"w": 1.0, "h": 1.0}))
+        self.assertEqual(rule_corpus.copper_gap_mm(a, b), 0.0)
+        # copper on different layers is not a neighbour; a pad with no copper is not counted
+        top, bottom, hole = copper(("/A", 0.0, 0.0, {"w": 1.0, "h": 1.0}), ("/B", 0.2, 0.0, {"w": 1.0, "h": 1.0, "layers": (2,)}),
+                                   ("/C", 0.1, 0.0, {"layers": ()})) + [None]
+        self.assertIsNone(hole)
+        self.assertEqual(rule_corpus.copper_gap_mm(top, bottom), float("inf"))
+        self.assertEqual(rule_corpus.net_gaps([top, bottom], ["/A"]), {"/A": float("inf")})
+        # a through-hole pad is measured on every shared layer: the closest counts
+        a, b = copper(("/A", 0.0, 0.0, {"w": 1.0, "h": 1.0, "layers": (0, 2)}),
+                      ("/B", 3.0, 0.0, {"w": 1.0, "h": 1.0, "layers": (0, 2), "per_layer": {2: (3.0, 1.0)}}))
+        self.assertAlmostEqual(rule_corpus.copper_gap_mm(a, b), 1.0, delta=0.0011)
+        # beyond the limit a lower bound is enough, and KiCad's shapes are not asked
+        a, b = copper(("/A", 0.0, 0.0), ("/B", 30.0, 0.0))
+        FakeShape.asked = 0
+        self.assertEqual(rule_corpus.copper_gap_mm(a, b), 30.0)
+        self.assertEqual(rule_corpus.copper_gap_mm(a, b, limit_mm=40.0), 30.0 - 0.001 * 0)  # found to the step
+        self.assertGreater(FakeShape.asked, 0)
+        a, b = copper(("/A", 0.0, 0.0, {"w": 1.6, "h": 1.6, "round": True}), ("/B", 8.0, 8.0, {"w": 1.6, "h": 1.6, "round": True}))
+        self.assertEqual(rule_corpus.copper_gap_mm(a, b, limit_mm=9.5), 9.5)  # boxes 9.05 apart, copper 9.71: at least the limit
+        # the closest pad of any other net decides, a pad with no net included
+        board = copper(("/A", 0.0, 0.0), ("/A", 10.0, 0.0), ("/B", 0.0, 4.0), ("", 12.0, 0.0), ("/B", 99.0, 0.0))
+        self.assertEqual(rule_corpus.net_gaps(board, ["/A", "/B"]), {"/A": 2.0, "/B": 4.0})
+
+    def test_stand_in_makes_an_hv_step_only_where_there_is_copper_room_for_it(self):
+        counts = {"/A": 2, "/B": 2, "/C": 2, "VCC": 5, "GND": 2}
+        nets = rule_corpus.stand_in_hv_nets
+        self.assertEqual(nets(counts, [], {"/A": 3.4, "/B": 2.0, "/C": 0.2}, (1.5, 3.0)), (["/A"], [1.5, 3.0]))
+        self.assertEqual(nets(counts, [], {"/A": 3.4, "/B": 3.0, "/C": 9.0}, (1.5, 3.0)), (["/A", "/B"], [1.5, 3.0]))
+        self.assertEqual(nets(counts, [], {"/A": 2.9, "/B": 2.0, "/C": 0.2}, (1.5, 3.0)), (["/A", "/B"], [1.5]))
+        self.assertEqual(nets(counts, [], {"/A": 1.14, "/B": 1.0, "/C": 0.2}, (1.5, 3.0)), ([], []))
+        self.assertEqual(nets(counts, [], {"/A": 9.0}, (1.5, 3.0), exclude=["/A"]), ([], []))
+        self.assertEqual(nets({"GND": 2}, [], {}, (1.5, 3.0)), ([], []))
+        self.assertEqual(nets(counts, ["/A"], {"/A": 9.0, "/B": 1.6}, (1.5, 3.0)), (["/B"], [1.5]))  # /A is POWER
+        # a dense board: /A and /B sit 1 mm copper to copper from their neighbours
+        dense = [[("/A", 0.0, 0.0, {"w": 1.5, "h": 1.5}), ("/B", 2.5, 0.0, {"w": 1.5, "h": 1.5}), ("VCC", 5.0, 0.0, {"w": 1.5, "h": 1.5})],
+                 [("/A", 0.0, 2.5, {"w": 1.5, "h": 1.5}), ("/B", 2.5, 2.5, {"w": 1.5, "h": 1.5}), ("VCC", 5.0, 2.5, {"w": 1.5, "h": 1.5})],
+                 ["VCC"]]
+        with tempfile.TemporaryDirectory() as d:
+            src, out = write_board(d, "dense"), os.path.join(d, "standin")
+            for stale in ("synthetic-dense-hv15", "synthetic-dense-hv30"):  # left by an earlier, laxer run
+                write_board(out, stale, PRO, DRU)
+            made = rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew(dense))
+            self.assertEqual([os.path.basename(p) for p, _ in made],
+                             ["synthetic-dense-base.kicad_pcb", "synthetic-dense-pw08.kicad_pcb", "synthetic-dense-pw16.kicad_pcb"])
+            self.assertEqual(sorted(os.listdir(out)), sorted(
+                ["corpus.json"] + ["synthetic-dense-%s.%s" % (k, e) for k in ("pw08", "pw16") for e in ("kicad_pcb", "kicad_pro", "kicad_dru")]
+                + ["synthetic-dense-base.kicad_pcb"]))
+            by = {b["board"]: b for b in corpus.load(out)["boards"]}
+            self.assertEqual(sorted(by), ["synthetic-dense-base", "synthetic-dense-pw08", "synthetic-dense-pw16"])
+            self.assertTrue(by["synthetic-dense-base"]["note"].endswith(
+                "; no HV variant at 1.5, 3 mm: the most copper gap a two-pad net has is 1 mm"))
+            # the figures are options (decision 15): a clearance the board has room for is made
+            made = rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew(dense), widths=(0.5,), clearances=(0.6, 1.0, 2.0))
+            self.assertEqual([os.path.basename(p)[len("synthetic-dense-"):-len(".kicad_pcb")] for p, _ in made],
+                             ["base", "pw05", "hv06", "hv10"])
+            m = corpus.load(out)
+            self.assertTrue(m["source"].endswith("; POWER 0.5 mm, HV 0.6, 1, 2 mm"))
+            by = {b["board"]: b for b in m["boards"]}
+            self.assertEqual(by["synthetic-dense-hv10"]["note"],
+                             "HV (1 mm) on /A (pitch room 2.5 mm, copper gap 1 mm), /B (pitch room 2.5 mm, copper gap 1 mm)")
+            self.assertIn("; no HV variant at 2 mm: the most copper gap a two-pad net has is 1 mm", by["synthetic-dense-base"]["note"])
+            # Review of #35: a run with other figures leaves none of the last run's variants behind
+            # (the manifest lists every board in the folder), and touches nothing it did not name
+            write_board(out, "synthetic-other-pw08")       # another board's variant
+            write_board(out, "synthetic-dense-notes")      # not a name the generator gives
+            write_board(out, "mine")
+            made = rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew(dense), widths=(0.5,), clearances=(0.6,))
+            self.assertEqual(sorted(f[:-len(".kicad_pcb")] for f in os.listdir(out) if f.endswith(".kicad_pcb")),
+                             ["mine", "synthetic-dense-base", "synthetic-dense-hv06", "synthetic-dense-notes",
+                              "synthetic-dense-pw05", "synthetic-other-pw08"])
+            self.assertFalse([f for f in os.listdir(out) if "hv10" in f or "pw16" in f])   # projects and rules too
+            for extra in ("synthetic-other-pw08", "synthetic-dense-notes", "mine"):
+                os.remove(os.path.join(out, extra + ".kicad_pcb"))
+            # two figures that would name two boards alike are refused before anything is written
+            before = sorted(os.listdir(out))
+            with self.assertRaisesRegex(ValueError, "two figures of 0.21, 0.24 give boards the same name"):
+                rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew(dense), clearances=(0.21, 0.24))
+            with self.assertRaisesRegex(ValueError, "two figures of 1, 1.04"):
+                rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew(dense), widths=(1.0, 1.04))
+            self.assertEqual(sorted(os.listdir(out)), before)
+            # a board with no two-pad net at all
+            rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew([["VCC", "VCC", "VCC"]]))
+            self.assertTrue(corpus.load(out)["boards"][0]["note"].endswith("the board has no two-pad net to give the class to"))
+
+    def test_a_clearance_past_the_usual_limit_is_still_measured_exactly(self):
+        # Review of #35: past 10 mm a gap was only the boxes' lower bound, so a step with room was left out.
+        far = [[("/A", 0.0, 0.0, {"w": 1.6, "h": 1.6, "round": True}), ("/B", 10.0, 10.0, {"w": 1.6, "h": 1.6, "round": True}),
+                ("VCC", 80.0, 0.0)], [("/A", 0.0, 0.0, {"w": 1.6, "h": 1.6, "round": True}), ("VCC", 80.0, 40.0), ("VCC", 90.0, 0.0)],
+               [("/B", 10.0, 10.0, {"w": 1.6, "h": 1.6, "round": True})]]
+        copper = rule_corpus.board_copper(FakeBoardPcbnew(far).LoadBoard("x"))
+        self.assertAlmostEqual(rule_corpus.net_gaps(copper, ["/A"])["/A"], 11.879, places=3)        # the boxes, at the default limit
+        self.assertAlmostEqual(rule_corpus.net_gaps(copper, ["/A"], 12.0)["/A"], 12.0, places=3)    # at least the limit
+        self.assertAlmostEqual(rule_corpus.net_gaps(copper, ["/A"], 13.0)["/A"], 12.542, places=2)  # the copper
+        with tempfile.TemporaryDirectory() as d:
+            src, out = write_board(d, "far"), os.path.join(d, "standin")
+            made = rule_corpus.stand_in(out, [(src, False)], pcbnew=FakeBoardPcbnew(far), widths=(0.8,), clearances=(12.0, 12.5, 13.0))
+            self.assertEqual([os.path.basename(p)[len("synthetic-far-"):-len(".kicad_pcb")] for p, _ in made],
+                             ["base", "pw08", "hv120", "hv125"])
+            by = {b["board"]: b for b in corpus.load(out)["boards"]}
+            self.assertIn("copper gap 12.54", by["synthetic-far-hv125"]["note"])
+            self.assertIn("no HV variant at 13 mm: the most copper gap a two-pad net has is 12.54", by["synthetic-far-base"]["note"])
+
+    def test_mm_lists(self):
+        self.assertEqual(rule_corpus.parse_mm_list("0.8,1.6"), (0.8, 1.6))
+        self.assertEqual(rule_corpus.parse_mm_list("3"), (3.0,))
+        for bad in ("", "a", "1.6,0.8", "1,1", "0,1", "-1", "nan", "inf", "1,,2"):
+            with self.assertRaises(ValueError, msg=bad):
+                rule_corpus.parse_mm_list(bad)
+
+    def test_stand_in_sources_are_pinned(self):
+        with tempfile.TemporaryDirectory() as d:
+            def put(rel, text):
+                os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+                with open(os.path.join(d, rel), "w") as f:
+                    f.write(text)
+                return hashlib.sha256(text.encode()).hexdigest()
+            pins = {"a/a.kicad_pcb": put("a/a.kicad_pcb", "A"), "a/a.kicad_pro": put("a/a.kicad_pro", "{}"),
+                    "b/b.kicad_pcb": put("b/b.kicad_pcb", "B")}
+            self.assertEqual(rule_corpus.file_sha256(os.path.join(d, "a/a.kicad_pcb")), pins["a/a.kicad_pcb"])
+            self.assertEqual(rule_corpus.pin_differences(d, pins), [])
+            put("a/a.kicad_pcb", "A2")               # changed
+            os.remove(os.path.join(d, "a/a.kicad_pro"))  # gone
+            put("b/b.kicad_dru", "(version 1)")      # a rule file the pinned board did not have
+            put("b/b.kicad_pro", "{}")
+            put("c/c.kicad_pcb", "not a source")     # other demos are not the stand-in's business
+            self.assertEqual(rule_corpus.pin_differences(d, pins),
+                             ["a/a.kicad_pcb has changed", "a/a.kicad_pro is missing", "b/b.kicad_pro is new", "b/b.kicad_dru is new"])
+        # the real pins: every stand-in board's .kicad_pcb and .kicad_pro, by sha256
+        files = rule_corpus.STAND_IN_PINS["files"]
+        self.assertEqual(sorted(files), sorted(b + e for b in {b for b, _ in rule_corpus.STAND_IN_BOARDS} for e in (".kicad_pcb", ".kicad_pro")))
+        self.assertTrue(all(len(h) == 64 and set(h) <= set("0123456789abcdef") for h in files.values()))
+        self.assertEqual(rule_corpus.stand_in_source((0.8, 1.6), (1.5, 3.0)), rule_corpus.STAND_IN_SOURCE + "; POWER 0.8, 1.6 mm, HV 1.5, 3 mm")
+        self.assertEqual(rule_corpus.stand_in_source((1.0,), (2.0,), ["x has changed", "y is new"]),
+                         rule_corpus.STAND_IN_SOURCE + "; POWER 1 mm, HV 2 mm; UNPINNED: 2 source file(s) differ from "
+                         "kicad-demos 10.0.8, which the records before it were made from (x has changed; y is new)")
+
+    def test_stand_in_command_refuses_sources_that_are_not_the_pinned_ones(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, out = os.path.join(d, "demos"), os.path.join(d, "out")
+            for board, _ in rule_corpus.STAND_IN_BOARDS:
+                write_board(os.path.join(root, os.path.dirname(board)), os.path.basename(board), PRO)
+            saved = rule_corpus.demo_root, rule_corpus.stand_in, rule_corpus.STAND_IN_PINS
+            calls = []
+            try:
+                rule_corpus.demo_root = lambda: root
+                rule_corpus.stand_in = lambda o, boards, **kw: (calls.append((len(boards), kw)), [("p", {"hv": []})])[1]
+                with contextlib.redirect_stdout(io.StringIO()) as shown, contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(rule_corpus.main(["x", out, "--stand-in"]), 1)   # these are not KiCad's demos
+                    self.assertEqual(calls, [])
+                    self.assertIn("pic_programmer/pic_programmer.kicad_pcb has changed", err.getvalue())
+                    self.assertIn("--unpinned", err.getvalue())
+                    self.assertEqual(rule_corpus.main(["x", out, "--stand-in", "--unpinned", "--hv-clearances", "2",
+                                                       "--power-widths", "1,2"]), 0)
+                    self.assertEqual(shown.getvalue(), "p\n")
+                    rule_corpus.stand_in = saved[1]   # the real one refuses figures that name two boards alike
+                    self.assertEqual(rule_corpus.main(["x", out, "--stand-in", "--unpinned", "--hv-clearances", "0.21,0.24"]), 64)
+                    self.assertIn("give boards the same name", err.getvalue())
+                    self.assertFalse(os.path.exists(out))
+                    rule_corpus.stand_in = lambda o, boards, **kw: (calls.append((len(boards), kw)), [("p", {"hv": []})])[1]
+                    (n, kw), = calls
+                    self.assertEqual((n, kw["widths"], kw["clearances"]), (5, (1.0, 2.0), (2.0,)))
+                    self.assertIn("; UNPINNED: 8 source file(s) differ from kicad-demos 10.0.8", kw["source"])
+                    # sources that are the pinned ones need no flag, and the source line says nothing more
+                    rule_corpus.STAND_IN_PINS = dict(saved[2], files={
+                        os.path.relpath(os.path.join(dp, f), root).replace(os.sep, "/"): rule_corpus.file_sha256(os.path.join(dp, f))
+                        for dp, _, fs in os.walk(root) for f in fs})
+                    self.assertEqual(rule_corpus.main(["x", out, "--stand-in"]), 0)
+                    self.assertEqual(calls[-1][1], {"widths": rule_corpus.STAND_IN_WIDTHS_MM,
+                                                    "clearances": rule_corpus.STAND_IN_CLEARANCES_MM,
+                                                    "source": rule_corpus.stand_in_source(rule_corpus.STAND_IN_WIDTHS_MM,
+                                                                                          rule_corpus.STAND_IN_CLEARANCES_MM)})
+            finally:
+                rule_corpus.demo_root, rule_corpus.stand_in, rule_corpus.STAND_IN_PINS = saved
+
+
+PCB_TEXT = """(kicad_pcb (version 20250907) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (4 "In1.Cu" power) (2 "B.Cu" signal) (5 "F.SilkS" user "F.Silkscreen") (25 "Edge.Cuts" user))
+  (net 0 "") (net 1 "GND")
+  (footprint "R" (layer "F.Cu") (zone_connect 1))
+  (zone (net 1) (net_name "GND") (layer "F.Cu") (fill yes))
+  (zone (net 1) (net_name "GND") (layer "B.Cu"))
+  (zone (net "+5V") (layer "B.Cu"))
+  (zone (net 0) (net_name "") (layers "F.Cu" "B.Cu") (keepout (tracks not_allowed) (vias allowed)))
+  (zone (net 1) (net_name "GND") (layer "F.Cu") (keepout (tracks allowed)))
+  (zone (net 0) (net_name "") (layer "F.Cu"))
+)
+"""
+
+
+def write_board(folder, stem, pro=None, dru=None, text=PCB_TEXT):
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, stem + ".kicad_pcb")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    if pro is not None:
+        with open(os.path.join(folder, stem + ".kicad_pro"), "w", encoding="utf-8") as f:
+            json.dump(pro, f)
+    if dru is not None:
+        with open(os.path.join(folder, stem + ".kicad_dru"), "w", encoding="utf-8") as f:
+            f.write(dru)
+    return path
+
+
+PRO = {"board": {"design_settings": {"rules": {"min_clearance": 0.3}}},
+       "net_settings": {"classes": [{"name": "Default", "clearance": 0.2, "track_width": 0.25},
+                                    {"name": "POWER", "clearance": 0.25, "track_width": 1.0}, {"name": "bare"}],
+                        "netclass_patterns": [{"netclass": "POWER", "pattern": "VCC"},
+                                              {"netclass": "POWER", "pattern": "+5V"}]}}
+DRU = ('(version 1)\n(rule "HV" (condition "A.NetClass == \'HV\'") (constraint clearance (min 2.5mm)))\n'
+       '(rule "W" (condition "A.NetName == \'/VIN\'") (constraint track_width (min 2mm)))\n'
+       '(rule "all" (constraint clearance (min 0.4mm)))\n'
+       '(rule "len" (condition "A.NetClass == \'HV\'") (constraint length (max 10mm)))\n')
+
+
+class Corpus(unittest.TestCase):
+    def test_find_boards_skips_kicads_own_copies(self):
+        with tempfile.TemporaryDirectory() as d:
+            for folder, stem in (("", "b"), ("a/deep", "c"), ("a-backups", "old"), (".git", "x"), ("", "_autosave-b")):
+                write_board(os.path.join(d, folder), stem)
+            open(os.path.join(d, "notes.txt"), "w").close()
+            self.assertEqual(corpus.find_boards(d), ["a/deep/c.kicad_pcb", "b.kicad_pcb"])
+            self.assertEqual(corpus.find_boards(os.path.join(d, "nowhere")), [])
+
+    def test_board_facts(self):
+        self.assertEqual(corpus.board_facts(PCB_TEXT), (3, 3, ["+5V", "GND"]))
+        self.assertEqual(corpus.board_facts("(kicad_pcb (version 1))"), (0, 0, []))
+        # Review of #30: a KiCad 10 pour on a net named with digits only is a pour; a legacy zone
+        # with no net (net 0, net_name "") and a KiCad 10 zone with an empty name are not.
+        text = ('(kicad_pcb (zone (net "123") (layer "F.Cu")) (zone (net "") (layer "F.Cu"))\n'
+                '  (zone (net 0) (net_name "") (layer "B.Cu")) (zone (net 7) (net_name "-5V") (layer "B.Cu")))')
+        self.assertEqual(corpus.board_facts(text), (0, 2, ["-5V", "123"]))
+        for bad in ("", "(module x)", "words"):
+            with self.assertRaises(ValueError):
+                corpus.board_facts(bad)
+        with self.assertRaises(ValueError):
+            corpus.board_facts("(kicad_pcb (layers")
+
+    def test_project_facts(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "p.kicad_pro")
+            self.assertEqual(corpus.project_facts(path), ([], None))
+            with open(path, "w") as f:
+                json.dump(PRO, f)
+            classes, min_clearance = corpus.project_facts(path)
+            self.assertEqual(min_clearance, 0.3)
+            self.assertEqual(classes[1], {"name": "POWER", "track_width_mm": 1.0, "clearance_mm": 0.25, "patterns": 2})
+            self.assertEqual(classes[2], {"name": "bare", "track_width_mm": None, "clearance_mm": None, "patterns": 0})
+            for text in ("not json", "[1]", '{"net_settings": null, "board": null}'):
+                with open(path, "w") as f:
+                    f.write(text)
+                self.assertEqual(corpus.project_facts(path), ([], None))
+
+    def test_floor_values(self):
+        self.assertEqual(corpus.floor_values([]), (None, None))
+        self.assertEqual(corpus.floor_values(["--min-clearance-um", "400.0", "--class-clearance-um", "HV=2500.0",
+                                              "--net-clearance-um", "/A=B=100.0", "--edge-clearance-um", "9000.0",
+                                              "--class-width-um", "P=800.0", "--net-width-um", "/VIN=2000.0"]),
+                         (2.5, 2.0))
+
+    def test_manifest_of_a_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_board(d, "plain")
+            write_board(os.path.join(d, "sub"), "ruled", PRO, DRU)
+            m = corpus.build(d, keep_pours=["ruled"], notes={"ruled": "a note"})
+            self.assertEqual((m["schema"], m["synthetic"], m["source"]), (1, False, ""))
+            plain, ruled = m["boards"]
+            self.assertEqual(plain, {"board": "plain", "file": "plain.kicad_pcb", "layers": 3, "classes": [],
+                                     "rule_floors": [], "rule_notes": [], "largest_clearance_mm": None,
+                                     "widest_track_mm": None, "pours": {"zones": 3, "nets": ["+5V", "GND"]},
+                                     "keep_pours": False})
+            self.assertEqual(ruled["file"], "sub/ruled.kicad_pcb")
+            self.assertEqual(ruled["largest_clearance_mm"], 2.5)   # the custom rule, above every class
+            self.assertEqual(ruled["widest_track_mm"], 2.0)
+            self.assertEqual(len(ruled["rule_notes"]), 1)          # the length rule the router can't take
+            self.assertTrue(ruled["keep_pours"])
+            self.assertEqual(corpus.load(d), None)
+            corpus.write(d, m)
+            self.assertEqual(corpus.load(d), m)
+            self.assertEqual(corpus.for_bench(d), m)
+            # a second reading keeps what was set, unless it is given again
+            again = corpus.build(d, old=dict(m, synthetic=True, source="made up"))
+            self.assertEqual((again["synthetic"], again["source"]), (True, "made up"))
+            self.assertEqual([(b["keep_pours"], b.get("note")) for b in again["boards"]], [(False, None), (True, "a note")])
+            self.assertEqual([b["keep_pours"] for b in corpus.build(d, keep_pours=[], old=m)["boards"]], [False, False])
+            self.assertFalse(corpus.build(d, synthetic=False, old=dict(m, synthetic=True))["synthetic"])
+            with self.assertRaisesRegex(ValueError, "names no board"):
+                corpus.build(d, keep_pours=["nope"])
+            # a board added after the manifest was written: bench must not route a stale list
+            write_board(d, "late")
+            with self.assertRaisesRegex(ValueError, "late.kicad_pcb"):
+                corpus.for_bench(d)
+            write_board(os.path.join(d, "other"), "plain")
+            with self.assertRaisesRegex(ValueError, "share a name.*plain"):
+                corpus.build(d)
+
+    def test_bench_reads_board_facts_afresh_and_keeps_the_manifests_settings(self):
+        # Review of #30: a project edited after corpus.json was written must not leave the old
+        # widths in the record of a run routed with the new ones.
+        with tempfile.TemporaryDirectory() as d:
+            write_board(d, "b", PRO, DRU)
+            corpus.write(d, corpus.build(d, synthetic=True, source="gen", keep_pours=["b"], notes={"b": "n"}))
+            pro = json.loads(json.dumps(PRO))
+            pro["net_settings"]["classes"][1]["track_width"] = 3.0
+            write_board(d, "b", pro, DRU.replace("2.5mm", "3.5mm"))
+            m = corpus.for_bench(d)
+            b = m["boards"][0]
+            self.assertEqual([c["track_width_mm"] for c in b["classes"] if c["name"] == "POWER"], [3.0])
+            self.assertEqual((b["widest_track_mm"], b["largest_clearance_mm"]), (3.0, 3.5))
+            self.assertEqual((m["synthetic"], m["source"], b["keep_pours"], b["note"]), (True, "gen", True, "n"))
+            with open(os.path.join(d, corpus.MANIFEST), encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["boards"][0]["widest_track_mm"], 2.0)  # the file is not rewritten
+
+    def test_a_folder_without_a_manifest_is_read_as_it_stands(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(ValueError, "no .kicad_pcb"):
+                corpus.for_bench(d)
+            write_board(d, "b", PRO)
+            m = corpus.for_bench(d)
+            self.assertEqual([(b["board"], b["keep_pours"]) for b in m["boards"]], [("b", False)])
+            self.assertFalse(os.path.exists(os.path.join(d, corpus.MANIFEST)))  # reading writes nothing
+
+    def test_manifest_parsing_rejects_what_build_would_not_write(self):
+        good = {"schema": 1, "synthetic": False, "source": "", "boards": [{"board": "b", "file": "x/b.kicad_pcb"}]}
+        self.assertIs(corpus.check(good), good)
+        for change, message in (({"boards": {}}, "list of boards"), ({"schema": 2}, "schema"),
+                                ({"synthetic": "no"}, "synthetic"), ({"synthetic": None}, "synthetic"),
+                                ({"boards": [{"board": "b"}]}, "name"), ({"boards": ["b"]}, "name"),
+                                ({"boards": [{"board": "b", "file": "/abs/b.kicad_pcb"}]}, "inside"),
+                                ({"boards": [{"board": "b", "file": "a/../../b.kicad_pcb"}]}, "inside"),
+                                ({"boards": good["boards"] * 2}, "twice")):
+            with self.assertRaisesRegex(ValueError, message):
+                corpus.check(dict(good, **change))
+        with self.assertRaisesRegex(ValueError, "list of boards"):
+            corpus.check([])
+
+    def test_a_boards_file_stays_inside_the_folder_on_every_platform(self):
+        # Seen red on Windows: os.path.isabs("/abs/b.kicad_pcb") is False there, so the manifest
+        # was accepted on one platform and refused on the others. The rule is now the tool's own.
+        for good in ("b.kicad_pcb", "sub/b.kicad_pcb", "sub\\b.kicad_pcb", "a..b/c.kicad_pcb", "..a/b.kicad_pcb"):
+            self.assertTrue(corpus.inside_folder(good), good)
+        for bad in ("", "/abs/b.kicad_pcb", "\\abs\\b.kicad_pcb", "\\\\server\\share\\b.kicad_pcb", "C:/x/b.kicad_pcb",
+                    "C:\\x\\b.kicad_pcb", "c:b.kicad_pcb", "../b.kicad_pcb", "a/../../b.kicad_pcb", "a\\..\\b.kicad_pcb", ".."):
+            self.assertFalse(corpus.inside_folder(bad), bad)
+            with self.assertRaisesRegex(ValueError, "inside"):
+                corpus.check({"schema": 1, "synthetic": False, "boards": [{"board": "b", "file": bad}]})
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, corpus.MANIFEST), "w") as f:
+                f.write("{not json")
+            with self.assertRaisesRegex(ValueError, "not JSON"):
+                corpus.load(d)
+
+    def test_table_and_labels(self):
+        self.assertEqual(corpus.board_label("b", True), "b (synthetic)")
+        self.assertEqual(corpus.board_label("Synthetic-b", True), "Synthetic-b")
+        self.assertEqual(corpus.board_label("b", False), "b")
+        with tempfile.TemporaryDirectory() as d:
+            write_board(d, "ruled", PRO, DRU)
+            write_board(d, "bare", text="(kicad_pcb (layers (0 \"F.Cu\" signal)))")
+            m = corpus.build(d, keep_pours=["ruled"], notes={"ruled": "why"})
+            lines = corpus.table(m)
+            self.assertNotIn("SYNTHETIC", "\n".join(lines))
+            self.assertIn("| ruled | 3 | Default 0.25/0.2, POWER 1/0.25, bare / | min clearance 0.4, HV clearance 2.5, "
+                          "/VIN width 2 | 2.5 | 2 | 3 (+5V, GND), kept | 1 |", lines)
+            self.assertIn("| bare | 1 |  |  |  |  | none | none |", lines)
+            self.assertEqual(lines[-1], "- ruled: why")
+            syn = corpus.table(dict(m, synthetic=True, source="made up."))
+            self.assertEqual(syn[:4], ["**%s**" % corpus.SYNTHETIC_NOTE, "", "Source: made up.", ""])
+            self.assertIn("| ruled (synthetic) | 3 |", "\n".join(syn))
+            self.assertEqual(syn[-1], "- ruled (synthetic): why")
+            self.assertIn("stripped", corpus.pours_text(dict(m["boards"][1], keep_pours=False)))
+            many = {"pours": {"zones": 9, "nets": ["a", "b", "c", "d", "e", "f"]}, "keep_pours": True}
+            self.assertEqual(corpus.pours_text(many), "9 (a, b, c, d, and 2 more), kept")
+
+    def test_commands(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_board(d, "b", PRO)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(corpus.main(["manifest", d, "--synthetic", "--source", "made up", "--keep-pours", "b"]), 0)
+                self.assertEqual(corpus.main(["manifest", d]), 0)      # run again: nothing set is lost
+                self.assertEqual(corpus.main(["show", d]), 0)
+            m = corpus.load(d)
+            self.assertEqual((m["synthetic"], m["source"], m["boards"][0]["keep_pours"]), (True, "made up", True))
+            self.assertEqual(out.getvalue().count("| b (synthetic) |"), 3)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(corpus.main(["manifest", d, "--keep-pours", "nope"]), 1)
+                self.assertEqual(corpus.main(["show", os.path.join(d, "empty")]), 1)
+            self.assertIn("names no board", err.getvalue())
 
 
 class Regression(unittest.TestCase):
@@ -975,6 +2104,15 @@ class Regression(unittest.TestCase):
         self.assertTrue(ci_regression.default_settings(self.RECORD))
         self.assertFalse(ci_regression.default_settings(self.RECORD, column="other"))  # no expansions
         self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="hyperroute --escape-planner")))
+        # --large-pages changes no route and is how the PC's records are taken: such a record
+        # is still the default routing, alone or beside the words a record usually carries; any
+        # other option beside it still disqualifies the record.
+        self.assertTrue(ci_regression.default_settings(dict(self.RECORD, settings="--large-pages")))
+        self.assertTrue(ci_regression.default_settings(
+            dict(self.RECORD, settings="all threads (32), 1200 s cap, pours stripped, --large-pages")))
+        self.assertFalse(ci_regression.default_settings(
+            dict(self.RECORD, settings="pours stripped, --large-pages, --escape-planner")))
+        self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="--large-pages --time-limit-s 60")))
         self.assertFalse(ci_regression.default_settings({"settings": "", "routers": {}}))
         self.assertFalse(ci_regression.default_settings({}))
 
@@ -1000,17 +2138,10 @@ class Regression(unittest.TestCase):
 
     def test_the_full_set_agrees_with_the_newest_benchmark_record(self):
         history = os.path.join(HERE, "..", "..", "bench", "history")
-        records = []
-        for name in sorted(os.listdir(history)):
-            with open(os.path.join(history, name), encoding="utf-8") as f:
-                record = json.load(f)
-            # A record of other boards (a corpus, a single board) says nothing about the 8 demos.
-            boards = {r.get("board") for r in record.get("routers", {}).get("hyperroute", [])}
-            if ci_regression.default_settings(record) and set(ci_regression.FULL_BASELINES) <= boards:
-                records.append((name, record))
-        self.assertTrue(records, "no benchmark record of the 8 demos at default settings")
-        self.assertGreaterEqual(records[-1][0][:4], "0013")  # the scan reached the newest records
-        name, newest = records[-1]
+        name, newest = ci_regression.baseline_record(history, ci_regression.FULL_BASELINES)
+        self.assertIsNotNone(newest, "no benchmark record of the 8 demos at default settings")
+        # Plan decision 29: once the PC series holds such a record, it is the one followed.
+        self.assertTrue(name.startswith("pc/"), name)
         self.assertEqual(ci_regression.record_problems(newest, ci_regression.FULL_BASELINES), [],
                          "FULL_BASELINES in tools/ci_regression.py and %s disagree: a change of output "
                          "updates the baselines from its own benchmark run" % name)
@@ -1364,6 +2495,28 @@ class History(unittest.TestCase):
         self.assertNotIn("drc_truncated", c)
         self.assertFalse(bh.capped(dict(c, drc_truncated=[], violation_types={"x": 300})))
 
+    def test_condense_keeps_the_original_routing(self):
+        row = dict(bench_row("b", 5, 5, 1.0), original={"tracks": 9, "vias": 2, "track_mm": 30.5, "unconnected": 1, "x": 0})
+        self.assertEqual(bh.condense(row)["original"], {"vias": 2, "tracks": 9, "track_mm": 30.5, "unconnected": 1})
+        self.assertNotIn("original", bh.condense(dict(bench_row("b", 5, 5, 1.0), original=None)))
+        self.assertNotIn("original", bh.condense(bench_row("b", 5, 5, 1.0)))
+
+    def test_condense_keeps_the_repeat_counts(self):
+        # Plan item 23: the nested repeats object is kept, without its zero counts, and left out
+        # when every count is zero or the report predates it.
+        phases = [{"phase": "negotiate 1", "seconds": 1.23456, "expansions": 10, "batches": 0,
+                   "repeats": {"failed": 2, "failed_expansions": 7, "repeat_failed": 0}},
+                  {"phase": "endgame", "seconds": 0.5, "expansions": 3, "repeats": {"failed": 0}},
+                  {"phase": "repair", "seconds": 0.25, "expansions": 1}]
+        row = dict(bench_row("b", 5, 5, 1.0))
+        row["router"] = dict(row.get("router", {}), phases=phases)
+        got = bh.condense(row)["phases"]
+        self.assertEqual(got[0], {"phase": "negotiate 1", "seconds": 1.235, "expansions": 10,
+                                  "repeats": {"failed": 2, "failed_expansions": 7}})
+        self.assertEqual(got[1], {"phase": "endgame", "seconds": 0.5, "expansions": 3})
+        self.assertEqual(got[2], {"phase": "repair", "seconds": 0.25, "expansions": 1})
+        self.assertEqual(bh.condense_phase({"repeats": None}), {"phase": "?", "seconds": 0.0})
+
     def test_condense_old_router_report(self):
         c = bh.condense({"board": "b", "route_seconds": 9.0, "new_violations": [],
                          "router": {"connections_routed": 7, "connections": 8, "seconds": 1.234}})
@@ -1390,6 +2543,11 @@ class History(unittest.TestCase):
         c = bh.condense(row)
         self.assertEqual(c["expansions"], 800)
         self.assertEqual(c["router_seconds"], 2.6)
+        # a synthetic run's boards say so in the phase and round-trip tables too (review of #30)
+        for synthetic, label in ((False, "| video |"), (True, "| video (synthetic) |")):
+            self.assertTrue(bh.phase_table([c], ["video"], synthetic)[-1].startswith(label))
+            self.assertTrue(bh.stage_table([c], ["video"], synthetic)[-1].startswith(label))
+        self.assertTrue(bh.phase_table([c], ["video"])[-1].startswith("| video |"))
         self.assertEqual(c["phases"], [{"phase": "setup", "seconds": 0.012},
                                        {"phase": "negotiate 1", "seconds": 2.5, "expansions": 800, "searches": 40,
                                         "coarse_expansions": 10, "batches": 5, "batched_nets": 20,
@@ -1419,6 +2577,9 @@ class History(unittest.TestCase):
         self.assertEqual(g["other"], {"seconds": 1.0, "expansions": 0})
         self.assertAlmostEqual(g["parallel"], 0.25)
         self.assertIsNone(bh.phase_groups([{"phase": "setup", "seconds": 1.0}])["parallel"])
+        gg = bh.phase_groups([{"phase": "global route", "seconds": 0.4, "expansions": 40},
+                              {"phase": "global replan", "seconds": 0.1, "expansions": 10}])
+        self.assertEqual(gg["negotiation"], {"seconds": 0.5, "expansions": 50})
 
     def test_schema_1_and_2_records_render_together(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1529,6 +2690,155 @@ class History(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 bh.main(["record", r1, "--label", "x", "--commit", "c", "--rename", "nope"] + common)
 
+    def corpus_rows(self, seconds=3.0, synthetic=True, **router):
+        entry = {"board": "synthetic-b-hv30", "file": "synthetic-b-hv30.kicad_pcb", "layers": 2,
+                 "classes": [{"name": "HV", "track_width_mm": 0.25, "clearance_mm": 0.2, "patterns": 1}],
+                 "rule_floors": ["--class-clearance-um", "HV=3000.0"], "rule_notes": [], "largest_clearance_mm": 3.0,
+                 "widest_track_mm": 0.25, "pours": {"zones": 1, "nets": ["GND"]}, "keep_pours": True, "note": "HV on /A"}
+        rows = [bench_row("synthetic-b-hv30", 9, 10, seconds, label="hyperroute", corpus="standin", manifest=entry,
+                          corpus_source="made up", router=dict({"seconds": seconds, "expansions": 5}, **router)),
+                bench_row("plainname", 4, 4, 1.0, label="hyperroute", corpus="standin",
+                          manifest=dict(entry, board="plainname", file="plainname.kicad_pcb", note=""))]
+        if synthetic:
+            for r in rows:
+                r["synthetic"] = True
+        return rows
+
+    def test_series_are_recorded_and_shown_apart_from_the_demos(self):
+        with tempfile.TemporaryDirectory() as d:
+            hist, page = os.path.join(d, "history"), os.path.join(d, "page.md")
+            demo, run1, run2 = (os.path.join(d, n) for n in ("demo.json", "run1.json", "run2.json"))
+            with open(demo, "w") as f:
+                json.dump([bench_row("ecc83-pp", 20, 20, 0.1)], f)
+            with open(run1, "w") as f:
+                json.dump(self.corpus_rows(), f)
+            with open(run2, "w") as f:
+                json.dump(self.corpus_rows(seconds=180.5, stopped_early=True), f)
+            common = ["--history", hist, "--page", page, "--machine", "test box", "--kicad", "10.0.8"]
+            self.assertEqual(bh.main(["record", demo, "--label", "v0.1", "--commit", "51b8ab0", "--date", "2026-11-16"] + common), 0)
+            with open(page, encoding="utf-8") as f:
+                before = f.read()
+            self.assertNotIn("Series", before)
+            self.assertEqual(before, bh.render(bh.load(hist)))   # no series: the page is what it always was
+            # corpus results are refused among the demos, and a series name is a plain folder name
+            for bad in ([], ["--series", "../up"], ["--series", "Bad Name"], ["--series", ""]):
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as err:
+                    bh.main(["record", run1, "--label", "x", "--commit", "c"] + bad + common)
+                self.assertIn("--series NAME" if not bad else "series name", err.getvalue())
+            self.assertEqual(sorted(os.listdir(hist)), ["0001_2026-11-16_v0-1_51b8ab0.json"])
+            for path, label in ((run1, "stand-in"), (run2, "stand-in again")):
+                self.assertEqual(bh.main(["record", path, "--series", "synthetic-hv", "--label", label, "--commit",
+                                          "abcdef1", "--date", "2026-11-19"] + common), 0)
+            # numbered on its own, in its own folder: the demo records are untouched
+            self.assertEqual(sorted(os.listdir(hist)), ["0001_2026-11-16_v0-1_51b8ab0.json", "synthetic-hv"])
+            self.assertEqual(sorted(os.listdir(os.path.join(hist, "synthetic-hv"))),
+                             ["0001_2026-11-19_stand-in_abcdef1.json", "0002_2026-11-19_stand-in-again_abcdef1.json"])
+            self.assertEqual(len(bh.load(hist)), 1)
+            entry = bh.load_series(hist)["synthetic-hv"][1]
+            self.assertEqual((entry["series"], entry["synthetic"], entry["corpus"]["name"], entry["corpus"]["source"]),
+                             ("synthetic-hv", True, "standin", "made up"))
+            self.assertEqual([b["board"] for b in entry["corpus"]["boards"]], ["synthetic-b-hv30", "plainname"])
+            self.assertTrue(entry["routers"]["hyperroute"][0]["stopped_early"])
+            with open(page, encoding="utf-8") as f:
+                text = f.read()
+            self.assertTrue(text.startswith(before.rstrip("\n")))    # the demos' part is byte for byte the same
+            tail = text[len(before.rstrip("\n")):]
+            self.assertIn("## Series `synthetic-hv` (synthetic)", tail)
+            self.assertIn("### stand-in again (synthetic): 2026-11-19, `abcdef1`", tail)
+            self.assertLess(tail.index("### stand-in again (synthetic)"), tail.index("### stand-in (synthetic)"))
+            self.assertIn("**hyperroute** (change against stand-in)", tail)
+            # the router's own limit is a marked result, not an error
+            self.assertIn("| synthetic-b-hv30 | 9/10 | 90.0 | = | 180.5 (limit) | +177.5 | 2 | 10.0 | 0 |", tail)
+            self.assertIn("| plainname (synthetic) | 4/4 | 100.0 | = | 1.0 | +0.0 | 2 | 10.0 | 0 |", tail)
+            self.assertIn("| plainname (synthetic) | 2 | HV 0.25/0.2 | HV clearance 3 | 3 | 0.25 | 1 (GND), kept | none |", tail)
+            self.assertIn("- synthetic-b-hv30: HV on /A", tail)
+            self.assertIn("not evidence about any real board", tail)
+            # every line of the section that names a board says synthetic
+            for line in tail.splitlines():
+                if "plainname" in line or "hv30" in line:
+                    self.assertIn("synthetic", line)
+            self.assertNotIn("plainname", before)
+            self.assertNotIn("plainname", text[:text.index("## Series")])   # never in the demo tables
+            self.assertEqual(bh.main(["check", "--history", hist, "--page", page]), 0)
+
+    def test_a_series_of_real_boards_is_not_called_synthetic(self):
+        with tempfile.TemporaryDirectory() as d:
+            hist, page, run = os.path.join(d, "history"), os.path.join(d, "page.md"), os.path.join(d, "run.json")
+            with open(run, "w") as f:
+                json.dump(self.corpus_rows(synthetic=False), f)
+            self.assertEqual(bh.main(["record", run, "--series", "lee-boards", "--label", "first", "--commit", "abcdef1",
+                                      "--history", hist, "--page", page, "--machine", "m", "--kicad", "k"]), 0)
+            with open(page, encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn("## Series `lee-boards`\n", text)
+            self.assertIn("### first: ", text)
+            self.assertIn("| plainname | 4/4 |", text)
+            self.assertNotIn("(synthetic)", text)
+            self.assertNotIn("SYNTHETIC", text)
+            self.assertFalse(bh.load_series(hist)["lee-boards"][0]["synthetic"])
+            # plain boards may be filed in a series too (no manifest to show)
+            with open(run, "w") as f:
+                json.dump([bench_row("ecc83-pp", 20, 20, 0.1)], f)
+            self.assertEqual(bh.main(["record", run, "--series", "lee-boards", "--label", "second", "--commit", "abcdef1",
+                                      "--history", hist, "--page", page, "--machine", "m", "--kicad", "k"]), 0)
+            self.assertNotIn("corpus", bh.load_series(hist)["lee-boards"][1])
+            # rows of a corpus mixed with rows of none can't be told apart later: refused
+            with open(run, "w") as f:
+                json.dump(self.corpus_rows() + [bench_row("ecc83-pp", 20, 20, 0.1)], f)
+            with self.assertRaisesRegex(ValueError, "record them apart"):
+                bh.record(run, "x", "c", history=hist, series="lee-boards")
+            self.assertEqual(bh.load_series(os.path.join(d, "missing")), {})
+            os.makedirs(os.path.join(hist, "empty"))
+            self.assertEqual(sorted(bh.load_series(hist)), ["lee-boards"])
+
+    def test_a_series_is_all_synthetic_or_all_real(self):
+        # Review of #30 (Codex): one synthetic run made the whole series render as synthetic.
+        with tempfile.TemporaryDirectory() as d:
+            hist, page, run = os.path.join(d, "history"), os.path.join(d, "page.md"), os.path.join(d, "run.json")
+            common = ["--history", hist, "--page", page, "--machine", "m", "--kicad", "k", "--commit", "abcdef1"]
+            with open(run, "w") as f:
+                json.dump(self.corpus_rows(synthetic=False), f)
+            self.assertEqual(bh.main(["record", run, "--series", "s", "--label", "real"] + common), 0)
+            with open(run, "w") as f:
+                json.dump(self.corpus_rows(), f)
+            with self.assertRaisesRegex(ValueError, "holds real-board runs \\(real\\); these results are synthetic"):
+                bh.record(run, "syn", "c", history=hist, series="s")
+            self.assertEqual(len(bh.load_series(hist)["s"]), 1)
+            # a series mixed before this was refused renders each run as what it is
+            real = bh.load_series(hist)["s"][0]
+            syn = dict(real, label="syn", synthetic=True, corpus=dict(real["corpus"], synthetic=True))
+            text = "\n".join(bh.series_section("s", [real, syn]))
+            self.assertIn("## Series `s` (some runs synthetic)", text)
+            self.assertIn("### syn (synthetic):", text)
+            self.assertIn("### real: ", text)
+            real_part = text[text.index("### real: "):]
+            self.assertNotIn("(synthetic)", real_part)
+
+    def test_limit_mark(self):
+        self.assertEqual(bh.time_cell({"seconds": 180.04, "stopped_early": True}), "180.0 (limit)")
+        self.assertEqual(bh.time_cell({"seconds": 600.0, "stopped_early": True, "timed_out": True}), "600.0 (cap)")
+        self.assertNotIn("stopped_early", bh.condense(bench_row("a", 1, 1, 0.1, router={"stopped_early": False})))
+        self.assertIsNone(bh.corpus_of([bench_row("a", 1, 1, 0.1)]))
+
+    def test_a_record_is_of_one_corpus(self):
+        # Review of #30: rows of a real and a synthetic corpus in one file were all marked synthetic
+        # and filed under the first corpus's name.
+        rows = self.corpus_rows()
+        self.assertEqual(bh.corpus_of(rows)["name"], "standin")
+        with self.assertRaisesRegex(ValueError, r"more than one corpus \(lee-boards, standin\)"):
+            bh.corpus_of([rows[0], dict(rows[1], corpus="lee-boards")])
+        with self.assertRaisesRegex(ValueError, r"more than one corpus \(made up, other source\)"):
+            bh.corpus_of([rows[0], dict(rows[1], corpus_source="other source")])
+        with self.assertRaisesRegex(ValueError, "some rows of the corpus standin are synthetic and some are not"):
+            bh.corpus_of([rows[0], dict(rows[1], synthetic=False)])
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "r.json")
+            with open(path, "w") as f:
+                json.dump([rows[0], dict(rows[1], corpus="lee-boards", synthetic=False)], f)
+            with self.assertRaisesRegex(ValueError, "more than one corpus"):
+                bh.record(path, "x", "abcdef0", series="mixed", history=os.path.join(d, "h"))
+            self.assertFalse(os.path.exists(os.path.join(d, "h")))  # nothing was filed
+
     def test_empty_history_renders(self):
         with tempfile.TemporaryDirectory() as d:
             text = bh.render(bh.load(os.path.join(d, "missing")))
@@ -1543,8 +2853,1016 @@ class History(unittest.TestCase):
     def test_committed_page_is_up_to_date(self):
         """docs/BENCHMARK_HISTORY.md must be regenerated whenever bench/history changes."""
         with open(bh.PAGE, encoding="utf-8", newline="") as f:
-            self.assertEqual(f.read(), bh.render(bh.load()),
+            self.assertEqual(f.read(), bh.render(bh.load(), bh.load_series()),
                              "run: python3 tools/bench_history.py report")
+
+    def test_machine_description_reads_the_processor_name_on_windows(self):
+        """Plan item 35: the PC's record names its processor from the registry, as /proc/cpuinfo
+        names it on Linux (run here with the registry stood in for)."""
+        class Key:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        class Winreg:
+            HKEY_LOCAL_MACHINE = "HKLM"
+            name = "  AMD Ryzen 9 9950X3D2 16-Core Processor  "
+            opened = []
+
+            @classmethod
+            def OpenKey(cls, root, path):
+                cls.opened.append((root, path))
+                if cls.name is None:
+                    raise OSError("no such key")
+                return Key()
+
+            @classmethod
+            def QueryValueEx(cls, key, value):
+                return cls.name, 1
+        with mock.patch.object(bh.os, "name", "nt"), mock.patch.dict(sys.modules, {"winreg": Winreg}), \
+                mock.patch.object(bh.platform, "processor", return_value="AMD64 Family 26"):
+            self.assertTrue(bh.machine_description().endswith(", AMD Ryzen 9 9950X3D2 16-Core Processor"))
+            self.assertEqual(Winreg.opened[0], ("HKLM", r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"))
+            for unusable in ("   ", None):  # an empty name, or no key: what the platform says stands
+                Winreg.name = unusable
+                self.assertTrue(bh.machine_description().endswith(", AMD64 Family 26"))
+
+    def test_pc_series_filing_rendering_and_baseline_selection(self):
+        """Plan item 35 / decision 29: PC records file in bench/history/pc/, render apart from
+        cloud records without comparing their seconds, and FULL_BASELINES follows the PC series
+        once it holds a default-settings 8-demo record."""
+        with tempfile.TemporaryDirectory() as d:
+            hist, page = os.path.join(d, "history"), os.path.join(d, "page.md")
+            cloud_run = os.path.join(d, "cloud.json")
+            pc_run = os.path.join(d, "pc.json")
+            pc_opt_run = os.path.join(d, "pc_opt.json")
+            pc_bad_run = os.path.join(d, "pc_bad.json")
+            base_rows = [
+                bench_row(b, v["kicad"], v["kicad"], v["seconds"],
+                          router={"seconds": v["seconds"], "expansions": v["expansions"]})
+                for b, v in ci_regression.FULL_BASELINES.items()
+            ]
+            pc_rows = [
+                bench_row(b, v["kicad"], v["kicad"], max(0.05, round(v["seconds"] / 2.0, 2)),
+                          router={"seconds": max(0.05, round(v["seconds"] / 2.0, 2)), "expansions": v["expansions"]})
+                for b, v in ci_regression.FULL_BASELINES.items()
+            ]
+            bad_rows = [dict(r) for r in pc_rows]
+            bad_rows[0] = bench_row(
+                bad_rows[0]["board"], bad_rows[0]["score"]["routed"], bad_rows[0]["score"]["connections"], 0.1,
+                router={"seconds": 0.1, "expansions": bad_rows[0]["router"]["expansions"] + 99},
+            )
+            for path, rows in ((cloud_run, base_rows), (pc_run, pc_rows), (pc_opt_run, pc_rows), (pc_bad_run, bad_rows)):
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(rows, f)
+            common = ["--history", hist, "--page", page, "--kicad", "10.0.8"]
+            # Before any PC record exists, baseline_record follows the root cloud records.
+            self.assertEqual(bh.main(["record", cloud_run, "--label", "cloud-1", "--commit", "1111111",
+                                      "--date", "2026-11-20", "--machine", "2-core VM",
+                                      "--settings", "all threads"] + common), 0)
+            name, rec = ci_regression.baseline_record(hist, ci_regression.FULL_BASELINES)
+            self.assertTrue(name.startswith("0001_"), name)
+            self.assertEqual(ci_regression.record_problems(rec, ci_regression.FULL_BASELINES), [])
+            # A non-default PC record (--escape-planner) is filed in pc/ but does not become the default baseline.
+            self.assertEqual(bh.main(["record", pc_opt_run, "--series", "pc", "--label", "pc-planner",
+                                      "--commit", "2222222", "--date", "2026-11-21",
+                                      "--machine", "9950X3D2", "--compiler", "Clang 23.1.6",
+                                      "--settings", "all threads, --escape-planner"] + common), 0)
+            name, _ = ci_regression.baseline_record(hist, ci_regression.FULL_BASELINES)
+            self.assertTrue(name.startswith("0001_"), name)
+            # Once a default-settings PC record exists, baseline_record switches to pc/.
+            self.assertEqual(bh.main(["record", pc_run, "--series", "pc", "--label", "pc-1",
+                                      "--commit", "3333333", "--date", "2026-11-21",
+                                      "--machine", "9950X3D2", "--compiler", "Clang 23.1.6",
+                                      "--settings", "all threads (32), pours stripped"] + common), 0)
+            self.assertEqual(len([n for n in os.listdir(hist) if n.endswith(".json")]), 1)
+            self.assertEqual(len([n for n in os.listdir(os.path.join(hist, "pc")) if n.endswith(".json")]), 2)
+            name, rec = ci_regression.baseline_record(hist, ci_regression.FULL_BASELINES)
+            self.assertTrue(name.startswith("pc/0002_"), name)
+            self.assertEqual(rec["compiler"], "Clang 23.1.6")
+            self.assertEqual(ci_regression.record_problems(rec, ci_regression.FULL_BASELINES), [])
+            # Rendered page holds both cloud and PC sections, shows compiler, and passes check.
+            with open(page, encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn("## Series `pc`", text)
+            self.assertIn("### hyperroute by version (pc)", text)
+            self.assertIn("### Router time per board (s) (pc)", text)
+            self.assertIn("Clang 23.1.6", text)
+            self.assertIn("never compared with the cloud records above", text)
+            self.assertEqual(bh.main(["check", "--history", hist, "--page", page]), 0)
+            # A newer PC record with changed expansions fails record_problems against FULL_BASELINES.
+            self.assertEqual(bh.main(["record", pc_bad_run, "--series", "pc", "--label", "pc-2",
+                                      "--commit", "4444444", "--date", "2026-11-22",
+                                      "--machine", "9950X3D2", "--compiler", "Clang 23.1.6",
+                                      "--settings", "all threads (32)"] + common), 0)
+            name, rec = ci_regression.baseline_record(hist, ci_regression.FULL_BASELINES)
+            self.assertTrue(name.startswith("pc/0003_"), name)
+            self.assertTrue(ci_regression.record_problems(rec, ci_regression.FULL_BASELINES))
+
+
+class TestABBench(unittest.TestCase):
+    """Plan item 35: cross-platform interleaved A/B harness (tools/ab_bench.py)."""
+
+    def test_rotation_gives_every_variant_every_position(self):
+        vs = ["a", "b", "c"]
+        seen_pos = {v: set() for v in vs}
+        for r in range(len(vs)):
+            order = ab_bench.rotate_variants(vs, r)
+            self.assertEqual(sorted(order), vs)
+            for pos, v in enumerate(order):
+                seen_pos[v].add(pos)
+        for v in vs:
+            self.assertEqual(seen_pos[v], {0, 1, 2})
+        self.assertEqual(ab_bench.rotate_variants([], 0), [])
+
+    def test_parse_variant(self):
+        self.assertEqual(ab_bench.parse_variant("base=C:\\build\\hyperroute.exe"),
+                         ("base", "C:\\build\\hyperroute.exe", []))
+        self.assertEqual(ab_bench.parse_variant("esc=/opt/hr::--escape-planner --threads 4"),
+                         ("esc", "/opt/hr", ["--escape-planner", "--threads", "4"]))
+        # Windows path separators in variant arguments must be preserved (not stripped as POSIX escapes).
+        self.assertEqual(
+            ab_bench.parse_variant(
+                r'opt=C:\build\hyperroute.exe::--cancel-file C:\bench\stop --log "C:\my dir\out.txt"',
+                windows=True,
+            ),
+            ("opt", r"C:\build\hyperroute.exe", ["--cancel-file", r"C:\bench\stop", "--log", r"C:\my dir\out.txt"]),
+        )
+        for bad in ("noequals", "=path", "name=", "name=::--flag"):
+            with self.assertRaises(ValueError):
+                ab_bench.parse_variant(bad)
+
+    def test_session_hash_ignores_only_filename_lines(self):
+        with tempfile.TemporaryDirectory() as d:
+            s1 = os.path.join(d, "a.ses")
+            s2 = os.path.join(d, "b.ses")
+            s3 = os.path.join(d, "c.ses")
+            body = "  (routes\n    (resolution um 10)\n    (network_out (net N1 (wire (path F.Cu 250 0 0 100 0))))\n  )\n)\n"
+            with open(s1, "wb") as f:
+                f.write(b'(session "dir1/a.ses"\n  (base_design "dir1/a.dsn")\n' + body.encode())
+            with open(s2, "wb") as f:
+                f.write(b'(session "dir2/sub/b.ses"\n  (base_design "other/b.dsn")\n' + body.encode())
+            with open(s3, "wb") as f:
+                f.write(b'(session "dir1/a.ses"\n  (base_design "dir1/a.dsn")\n' +
+                        body.replace("100 0", "101 0").encode())
+            self.assertEqual(ab_bench.session_hash(s1), ab_bench.session_hash(s2))
+            self.assertNotEqual(ab_bench.session_hash(s1), ab_bench.session_hash(s3))
+            # Only a line that starts with one of the two headers is left out: the same words
+            # further along a line, or a line that merely begins like them, still count.
+            s4, s5 = os.path.join(d, "d.ses"), os.path.join(d, "e.ses")
+            with open(s4, "wb") as f:
+                f.write(b'(session "x")\n  (routes (comment "(session a)"))\n(sessions 1)\n')
+            with open(s5, "wb") as f:
+                f.write(b'(session "y")\n  (routes (comment "(session b)"))\n(sessions 1)\n')
+            self.assertNotEqual(ab_bench.session_hash(s4), ab_bench.session_hash(s5))
+            with open(s5, "wb") as f:
+                f.write(b'(session "y")\n  (routes (comment "(session a)"))\n(sessions 2)\n')
+            self.assertNotEqual(ab_bench.session_hash(s4), ab_bench.session_hash(s5))
+
+    def test_compare_ranges(self):
+        def st(lo, hi, runs=3, failures=0):
+            return {"wall_min": lo, "wall_max": hi, "wall_median": (lo + hi) / 2, "runs": runs, "failures": failures}
+        base = st(10.0, 12.0)
+        # Disjoint faster and slower.
+        self.assertEqual(ab_bench.compare_ranges(base, st(8.0, 9.5)), "faster")
+        self.assertEqual(ab_bench.compare_ranges(base, st(12.5, 14.0)), "slower")
+        # Touching boundary and overlapping inside the range are both "not resolved".
+        self.assertEqual(ab_bench.compare_ranges(base, st(8.0, 10.0)), "not resolved")
+        self.assertEqual(ab_bench.compare_ranges(base, st(12.0, 14.0)), "not resolved")
+        self.assertEqual(ab_bench.compare_ranges(base, st(10.5, 11.5)), "not resolved")
+        self.assertEqual(ab_bench.compare_ranges(base, st(8.0, 9.0, failures=1)), "error")
+        self.assertEqual(ab_bench.compare_ranges(None, base), "error")
+        self.assertEqual(ab_bench.compare_ranges(base, {"runs": 3, "failures": 0}), "error")  # no good run
+        # Fewer than three good runs on either side resolve nothing, however far apart they are.
+        self.assertEqual(ab_bench.MIN_RUNS_FOR_VERDICT, 3)
+        for runs in (0, 1, 2):
+            self.assertEqual(ab_bench.compare_ranges(base, st(1.0, 1.0, runs=runs)), "not resolved")
+            self.assertEqual(ab_bench.compare_ranges(st(10.0, 12.0, runs=runs), st(1.0, 2.0)), "not resolved")
+        self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 1.0, "wall_max": 2.0, "failures": 0}),
+                         "not resolved")  # a count that is not there is not three
+
+    def test_summarize_medians_ranges_and_differences(self):
+        def row(board, variant, rnd, wall, sha="h", exp=100, routed=5, cpu=None, error=None):
+            r = {"round": rnd, "board": board, "variant": variant, "returncode": 0, "wall_s": wall, "cpu_s": cpu}
+            if error:
+                r["error"] = error
+            else:
+                r.update(session_sha256=sha, expansions=exp, connections_routed=routed)
+            return r
+        runs = [row("same", "a", i + 1, w, cpu=w / 2) for i, w in enumerate((3.0, 1.0, 2.0))]
+        runs += [row("same", "b", i + 1, w) for i, w in enumerate((0.5, 0.7, 0.6))]
+        # Two variants that each agree with themselves and not with each other.
+        runs += [row("apart", "a", i + 1, 1.0) for i in range(3)]
+        runs += [row("apart", "b", i + 1, 1.0, sha="other", exp=101) for i in range(3)]
+        # One variant that differs between its own runs.
+        runs += [row("shaky", "a", i + 1, 1.0) for i in range(3)]
+        runs += [row("shaky", "b", i + 1, 1.0, sha="h" if i else "h2") for i in range(3)]
+        # The same session and expansions, another routed count.
+        runs += [row("count", "a", i + 1, 1.0) for i in range(3)]
+        runs += [row("count", "b", i + 1, 1.0, routed=4) for i in range(3)]
+        # A failed run, and a variant with no good run at all.
+        runs += [row("broke", "a", i + 1, 1.0) for i in range(3)]
+        runs += [row("broke", "b", i + 1, 1.0, error="exit 1: boom") for i in range(3)]
+        s = ab_bench.summarize(runs, ["a", "b"], ["same", "apart", "shaky", "count", "broke"])
+        a, b = s["boards"]["same"]["variants"]["a"], s["boards"]["same"]["variants"]["b"]
+        self.assertEqual((a["wall_median"], a["wall_min"], a["wall_max"], a["runs"], a["failures"]), (2.0, 1.0, 3.0, 3, 0))
+        self.assertEqual((a["cpu_median"], a["cpu_min"], a["cpu_max"]), (1.0, 0.5, 1.5))
+        self.assertNotIn("cpu_median", b)  # no processor time was measured for it
+        self.assertEqual(s["boards"]["same"]["comparisons"]["b"], {"ratio": round(2.0 / 0.6, 3), "verdict": "faster"})
+        self.assertTrue(s["boards"]["same"]["sessions_match"] and s["boards"]["same"]["expansions_match"])
+        self.assertTrue(a["self_consistent"] and b["self_consistent"])
+        self.assertEqual(s["boards"]["same"]["unstable_variants"], [])
+        apart = s["boards"]["apart"]
+        self.assertFalse(apart["sessions_match"] or apart["expansions_match"])
+        self.assertEqual(apart["unstable_variants"], [])  # each variant agrees with itself
+        shaky = s["boards"]["shaky"]
+        self.assertFalse(shaky["sessions_match"])
+        self.assertTrue(shaky["expansions_match"])
+        self.assertEqual(shaky["unstable_variants"], ["b"])
+        self.assertFalse(shaky["variants"]["b"]["self_consistent"])
+        self.assertTrue(shaky["variants"]["a"]["self_consistent"])
+        self.assertTrue(s["boards"]["count"]["sessions_match"])
+        self.assertFalse(s["boards"]["count"]["expansions_match"])
+        broke = s["boards"]["broke"]
+        self.assertEqual(broke["variants"]["b"], {"runs": 3, "failures": 3})
+        self.assertEqual(broke["comparisons"]["b"], {"ratio": None, "verdict": "error"})
+        self.assertFalse(broke["sessions_match"] or broke["expansions_match"])
+        self.assertEqual(s["failures"], ["broke (b, r%d): exit 1: boom" % i for i in (1, 2, 3)])
+        # A failure is a failure and not also a difference; the rest are named once each.
+        self.assertEqual(s["differences"], ["apart: the variants' sessions differ",
+                                            "apart: the variants' expansions or routed counts differ",
+                                            "shaky (b): its own runs differ from one another",
+                                            "count: the variants' expansions or routed counts differ"])
+        table = ab_bench.format_table(s)
+        self.assertIn("| same | 2.00 [1.00..3.00] | 0.60 [0.50..0.70] | 3.33x (faster) | same | same |", table)
+        self.assertIn("| apart | 1.00 [1.00..1.00] | 1.00 [1.00..1.00] | 1.00x (not resolved) | DIFF | DIFF |", table)
+        self.assertIn("| DIFF (within b) | same |", table)
+        self.assertIn("| broke | 1.00 [1.00..1.00] | error | - (error) | DIFF | DIFF |", table)
+        table.encode("ascii")  # nothing a console's code page could refuse
+        # Three variants: each is judged against the first.
+        three = [row("x", v, i + 1, w) for v, w in (("a", 5.0), ("b", 2.0), ("c", 9.0)) for i in range(3)]
+        s3 = ab_bench.summarize(three, ["a", "b", "c"], ["x"])
+        self.assertEqual(s3["boards"]["x"]["comparisons"], {"b": {"ratio": 2.5, "verdict": "faster"},
+                                                           "c": {"ratio": round(5 / 9, 3), "verdict": "slower"}})
+        self.assertIn("| board | a (s) | b (s) | b vs a | c (s) | c vs a | session | exp |", ab_bench.format_table(s3))
+
+    def test_run_once_rows(self):
+        with tempfile.TemporaryDirectory() as d:
+            seen = []
+
+            def writes(report, session=b"(session s)\n(routes)\n"):
+                def runner(cmd, timeout):
+                    seen.append((cmd, timeout))
+                    if session is not None:
+                        with open(cmd[cmd.index("--output") + 1], "wb") as f:
+                            f.write(session)
+                    if report is not None:
+                        with open(cmd[cmd.index("--report") + 1], "w", encoding="utf-8") as f:
+                            f.write(report)
+                    return 0, 1.23456, 0.98765, ""
+                return runner
+            good = json.dumps({"seconds": 1.2, "expansions": 7, "searches": 2, "connections_routed": 3,
+                               "connections": 4, "stopped_early": False, "work": {"w": 1}, "phases": [{"p": 1}]})
+            row = ab_bench.run_once("v", "exe", ["--x"], "brd", "in.dsn", ["--rule", "1"], d, 1, timeout=9,
+                                    runner=writes(good))
+            cmd, timeout = seen[-1]
+            self.assertEqual(timeout, 9)
+            run_dir = os.path.join(d, "r2_v")  # the round is counted from 1 in names and rows
+            self.assertEqual(cmd, ["exe", "--input", "in.dsn", "--output", os.path.join(run_dir, "brd.ses"),
+                                   "--report", os.path.join(run_dir, "brd.json"), "--rule", "1", "--x"])
+            self.assertEqual({k: row[k] for k in ("round", "board", "variant", "returncode", "wall_s", "cpu_s",
+                                                  "router_seconds", "expansions", "searches", "connections_routed",
+                                                  "connections", "stopped_early", "work", "phases")},
+                             {"round": 2, "board": "brd", "variant": "v", "returncode": 0, "wall_s": 1.2346,
+                              "cpu_s": 0.9877, "router_seconds": 1.2, "expansions": 7, "searches": 2,
+                              "connections_routed": 3, "connections": 4, "stopped_early": False,
+                              "work": {"w": 1}, "phases": [{"p": 1}]})
+            self.assertEqual(row["session_sha256"], ab_bench.session_hash(os.path.join(run_dir, "brd.ses")))
+            self.assertNotIn("error", row)
+            # A router that says it succeeded and left no report, a broken one, or no session.
+            for runner in (writes(None), writes("{not json"), writes(good, session=None)):
+                with tempfile.TemporaryDirectory() as d2:
+                    bad = ab_bench.run_once("v", "exe", [], "brd", "in.dsn", [], d2, 0, runner=runner)
+                    self.assertTrue(bad["error"].startswith("missing or invalid output: "), bad)
+                    self.assertNotIn("session_sha256", bad)
+            # A folder used before: a run that exits 0 and writes nothing (a variant given
+            # --version, say) is not credited with the earlier run's session and report.
+            row = ab_bench.run_once("v", "exe", [], "brd", "in.dsn", [], d, 1, runner=writes(good))
+            self.assertNotIn("error", row)
+            again = ab_bench.run_once("v", "exe", [], "brd", "in.dsn", [], d, 1,
+                                      runner=lambda cmd, timeout: (0, 0.001, 0.001, ""))
+            self.assertTrue(again["error"].startswith("missing or invalid output: "), again)
+            self.assertNotIn("expansions", again)
+            self.assertFalse(os.path.exists(os.path.join(run_dir, "brd.ses")))
+            self.assertFalse(os.path.exists(os.path.join(run_dir, "brd.json")))
+            # A timeout and a crash, with the end of what the router said.
+            timed = ab_bench.run_once("v", "exe", [], "brd", "in.dsn", [], d, 0,
+                                      runner=lambda cmd, timeout: (None, 5.0, None, "timeout"))
+            self.assertEqual((timed["error"], timed["returncode"], timed["cpu_s"]), ("timeout", None, None))
+            crashed = ab_bench.run_once("v", "exe", [], "brd", "in.dsn", [], d, 0,
+                                        runner=lambda cmd, timeout: (-11, 0.1, 0.1, " segfault \n"))
+            self.assertEqual(crashed["error"], "exit -11: segfault")
+
+    def test_run_process_real_child_and_timeout(self):
+        rc, wall, cpu, err = ab_bench.run_process([sys.executable, "-c", "import sys; sys.exit(2)"], timeout=10)
+        self.assertEqual(rc, 2)
+        self.assertGreaterEqual(wall, 0.0)
+        self.assertIsNotNone(cpu)
+        self.assertGreaterEqual(cpu, 0.0)
+        self.assertEqual(err, "")
+        rc_to, wall_to, cpu_to, err_to = ab_bench.run_process(
+            [sys.executable, "-c", "import time; time.sleep(5)"], timeout=0.2)
+        self.assertIsNone(rc_to)
+        self.assertIsNone(cpu_to)
+        self.assertEqual(err_to, "timeout")
+        self.assertGreaterEqual(wall_to, 0.1)
+        self.assertLess(wall_to, 4.5, "the child was killed at the timeout, not waited for")
+        # What the child writes to its error stream comes back, its end only; its output is dropped.
+        rc, _, _, err = ab_bench.run_process(
+            [sys.executable, "-c", "import sys; print('out'); sys.stderr.write('x' * 500 + 'END'); sys.exit(3)"],
+            timeout=10)
+        self.assertEqual((rc, len(err), err[-3:]), (3, 400, "END"))
+        # Processor time is the child's own: a child that spins for a while shows it, one that sleeps does not.
+        _, wall, cpu, _ = ab_bench.run_process(
+            [sys.executable, "-c", "import time\nwhile time.process_time() < 0.3: pass"], timeout=60)
+        self.assertGreaterEqual(cpu, 0.25)
+        self.assertLess(cpu, wall + 0.2)
+        _, wall, cpu, _ = ab_bench.run_process([sys.executable, "-c", "import time; time.sleep(0.5)"], timeout=60)
+        self.assertLess(cpu, wall, "a sleeping child's wall time is not its processor time")
+        # A program that cannot be started is a failed run with a reason, not a traceback.
+        rc, wall, cpu, err = ab_bench.run_process([os.path.join(tempfile.gettempdir(), "hr-no-such-router")], timeout=5)
+        self.assertEqual(rc, ab_bench.NOT_STARTED)
+        self.assertNotIn(rc, (0, 2))
+        self.assertIsNone(cpu)
+        self.assertTrue(err.startswith("could not start: "), err)
+
+    def test_terminate_child_fallbacks(self):
+        class Proc:
+            pid = 4242
+
+            def __init__(self, communicate_error=None):
+                self.calls, self.communicate_error = [], communicate_error
+
+            def kill(self):
+                self.calls.append("kill")
+                raise OSError("already gone")
+
+            def communicate(self):
+                self.calls.append("communicate")
+                if self.communicate_error:
+                    raise self.communicate_error
+
+            def wait(self):
+                self.calls.append("wait")
+        # POSIX: the group cannot be signalled (gone, or not ours), so the process itself is
+        # killed; that failing too is not an error. A communicate() that is interrupted still reaps.
+        with mock.patch.object(ab_bench.os, "name", "posix"), \
+                mock.patch.object(ab_bench.signal, "SIGKILL", 9, create=True), \
+                mock.patch.object(ab_bench.os, "killpg", side_effect=ProcessLookupError(), create=True) as killpg:
+            p = Proc()
+            ab_bench._terminate_child(p)
+            self.assertEqual(p.calls, ["kill", "communicate"])
+            killpg.assert_called_once_with(4242, ab_bench.signal.SIGKILL)
+            p = Proc(communicate_error=KeyboardInterrupt())
+            ab_bench._terminate_child(p)
+            self.assertEqual(p.calls, ["kill", "communicate", "wait"])
+        with mock.patch.object(ab_bench.os, "name", "posix"), \
+                mock.patch.object(ab_bench.signal, "SIGKILL", 9, create=True), \
+                mock.patch.object(ab_bench.os, "killpg", create=True) as killpg:
+            p = Proc()
+            ab_bench._terminate_child(p)
+            self.assertEqual(p.calls, ["communicate"])  # the group was killed: nothing else to kill
+            killpg.assert_called_once_with(4242, 9)
+        # The signalling goes through the round trip's helper (AGENTS.md: every caller of killpg does).
+        with mock.patch.object(ab_bench.os, "name", "posix"), \
+                mock.patch.object(ab_bench.signal, "SIGKILL", 9, create=True), \
+                mock.patch.object(ab_bench, "_signal_group", return_value=False) as helper:
+            p = Proc()
+            ab_bench._terminate_child(p)
+            helper.assert_called_once_with(4242, 9)
+            self.assertEqual(p.calls, ["kill", "communicate"])
+        # Windows: the whole tree by taskkill, then reaped.
+        with mock.patch.object(ab_bench.os, "name", "nt"), \
+                mock.patch.object(ab_bench.subprocess, "run") as run:
+            p = Proc()
+            ab_bench._terminate_child(p)
+            run.assert_called_once_with(["taskkill", "/T", "/F", "/PID", "4242"], capture_output=True)
+            self.assertEqual(p.calls, ["communicate"])
+
+    def test_windows_branch_with_the_system_stood_in_for(self):
+        """The Windows half of run_process and its processor-time call, run on any system with
+        the Windows calls stood in for; the Windows CI job runs the real ones in the tests above."""
+        class Kernel32:
+            def __init__(self, ok=1, kernel=3 * 10**7, user=(1 << 32) + 5 * 10**6):
+                self.ok, self.kernel, self.user, self.handles = ok, kernel, user, []
+
+            def GetProcessTimes(self, handle, created, exited, kernel, user):
+                self.handles.append(handle.value)
+                for ref, value in ((kernel, self.kernel), (user, self.user)):
+                    ft = ref._obj
+                    ft.dwLowDateTime, ft.dwHighDateTime = value & 0xFFFFFFFF, value >> 32
+                return self.ok
+
+        class Windll:
+            def __init__(self, kernel32):
+                self.kernel32 = kernel32
+
+        class Handle:
+            def __int__(self):
+                return 77
+
+        class Proc:
+            _handle = Handle()
+        k = Kernel32()
+        with mock.patch.object(ab_bench.ctypes, "windll", Windll(k), create=True):
+            # 100 ns units, kernel plus user, the high word counted.
+            self.assertAlmostEqual(ab_bench._win_process_cpu_seconds(Proc()), (3 * 10**7 + (1 << 32) + 5 * 10**6) * 1e-7)
+            self.assertEqual(k.handles, [77])
+        with mock.patch.object(ab_bench.ctypes, "windll", Windll(Kernel32(ok=0)), create=True):
+            self.assertIsNone(ab_bench._win_process_cpu_seconds(Proc()))  # the call failed
+
+        class NoHandle:
+            pass
+        self.assertIsNone(ab_bench._win_process_cpu_seconds(NoHandle()))  # needs no Windows call
+
+        class FakePopen:
+            made = []
+
+            def __init__(self, cmd, **kw):
+                self.cmd, self.kw, self.pid, self.returncode, self.communicated = cmd, kw, 99, 2, 0
+                FakePopen.made.append(self)
+
+            def communicate(self, timeout=None):
+                self.communicated += 1
+                if self.cmd[0] == "slow" and self.communicated == 1:
+                    raise subprocess.TimeoutExpired(self.cmd, timeout)
+                if self.cmd[0] == "interrupted" and self.communicated == 1:
+                    raise KeyboardInterrupt()
+                return b"", b"said"
+
+            def wait(self):
+                pass
+
+        def popen(cmd, **kw):
+            if cmd[0] == "absent":
+                raise FileNotFoundError(2, "no such file", cmd[0])
+            return FakePopen(cmd, **kw)
+        with mock.patch.object(ab_bench.os, "name", "nt"), \
+                mock.patch.object(ab_bench.subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200, create=True), \
+                mock.patch.object(ab_bench.subprocess, "Popen", side_effect=popen), \
+                mock.patch.object(ab_bench.subprocess, "run") as taskkill, \
+                mock.patch.object(ab_bench, "_win_process_cpu_seconds", return_value=1.5):
+            rc, wall, cpu, err = ab_bench.run_process(["router"], timeout=5)
+            self.assertEqual((rc, cpu, err), (2, 1.5, "said"))
+            self.assertGreaterEqual(wall, 0.0)
+            self.assertEqual(FakePopen.made[-1].kw["creationflags"], 0x200)  # its own group: Ctrl-C is ours
+            taskkill.assert_not_called()
+            rc, _, cpu, err = ab_bench.run_process(["slow"], timeout=5)
+            self.assertEqual((rc, cpu, err), (None, None, "timeout"))
+            taskkill.assert_called_once_with(["taskkill", "/T", "/F", "/PID", "99"], capture_output=True)
+            with self.assertRaises(KeyboardInterrupt):
+                ab_bench.run_process(["interrupted"], timeout=5)
+            self.assertEqual(taskkill.call_count, 2)
+            rc, _, cpu, err = ab_bench.run_process(["absent"], timeout=5)
+            self.assertEqual((rc, cpu), (ab_bench.NOT_STARTED, None))
+            self.assertTrue(err.startswith("could not start: "))
+
+    def test_run_process_terminates_and_reaps_child_on_interrupt(self):
+        real_popen = ab_bench.subprocess.Popen
+        started = []
+
+        def interrupting_popen(*a, **kw):
+            p = real_popen(*a, **kw)
+            if not started:
+                started.append(p)
+                orig_comm = p.communicate
+                calls = [0]
+
+                def comm(*ca, **ckw):
+                    calls[0] += 1
+                    if calls[0] == 1:
+                        raise KeyboardInterrupt()
+                    return orig_comm(*ca, **ckw)
+
+                p.communicate = comm
+            return p
+
+        with mock.patch.object(ab_bench.subprocess, "Popen", side_effect=interrupting_popen):
+            with self.assertRaises(KeyboardInterrupt):
+                ab_bench.run_process([sys.executable, "-c", "import time; time.sleep(30)"], timeout=10)
+        self.assertEqual(len(started), 1)
+        self.assertIsNotNone(started[0].poll(), "child process must be killed and reaped on interrupt")
+        if os.name != "nt":
+            with self.assertRaises(ProcessLookupError):
+                os.kill(started[0].pid, 0)
+
+    def test_main_interleaved_exit2_kept_and_failure_reported(self):
+        with tempfile.TemporaryDirectory() as d:
+            dsn_dir = os.path.join(d, "dsns")
+            os.makedirs(dsn_dir)
+            dsn = os.path.join(dsn_dir, "demo.dsn")
+            with open(dsn, "w", encoding="utf-8") as f:
+                f.write("(pcb demo)\n")
+            rules_file = os.path.join(d, "rules.json")
+            with open(rules_file, "w", encoding="utf-8") as f:
+                json.dump({"demo": ["--min-clearance-um", "150"]}, f)
+            out_dir = os.path.join(d, "out")
+            summary_json = os.path.join(d, "summary.json")
+
+            call_order = []
+            timings = {"t1": [10.0, 11.0, 12.0], "t4": [5.0, 6.0, 7.0]}
+            idx = {"t1": 0, "t4": 0}
+
+            def fake_runner(cmd, timeout):
+                ses = cmd[cmd.index("--output") + 1]
+                rep = cmd[cmd.index("--report") + 1]
+                th = cmd[cmd.index("--threads") + 1]
+                tag = f"t{th}"
+                call_order.append(tag)
+                self.assertIn("--min-clearance-um", cmd)
+                with open(ses, "wb") as f:
+                    f.write(f'(session "{ses}"\n  (base_design "{dsn}")\n  (routes (ok 1))\n)\n'.encode())
+                with open(rep, "w", encoding="utf-8") as f:
+                    json.dump({"seconds": timings[tag][idx[tag]], "expansions": 1000, "searches": 5,
+                               "connections_routed": 3, "connections": 4, "stopped_early": False}, f)
+                w = timings[tag][idx[tag]]
+                idx[tag] += 1
+                # Exit code 2 (incomplete routing) must be accepted as a valid result.
+                return 2, w, w * 0.9, ""
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = ab_bench.main(["--router", "fake-hr", "--threads", "1,4", "--dsn-dir", dsn_dir,
+                                    "--rules-json", rules_file, "--rounds", "3", "--out", out_dir,
+                                    "--json", summary_json, "--idle"], runner=fake_runner)
+            self.assertEqual(rc, 0)
+            # Round 1: t1, t4; Round 2: t4, t1; Round 3: t1, t4.
+            self.assertEqual(call_order, ["t1", "t4", "t4", "t1", "t1", "t4"])
+            with open(summary_json, encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertEqual(data["machine_state"], "idle")
+            rec = data["boards"]["demo"]
+            self.assertTrue(rec["sessions_match"])
+            self.assertTrue(rec["expansions_match"])
+            self.assertEqual(rec["variants"]["t1"]["wall_median"], 11.0)
+            self.assertEqual(rec["variants"]["t4"]["wall_median"], 6.0)
+            self.assertEqual(rec["comparisons"]["t4"]["verdict"], "faster")
+            self.assertIn("faster", buf.getvalue())
+            self.assertEqual(data["differences"], [])
+            self.assertEqual((data["rounds"], data["variants"], data["failures"]), (3, ["t1", "t4"], []))
+            # The summary's rows are the six runs without their bulky parts; runs.jsonl has them whole.
+            self.assertEqual([(r["round"], r["variant"]) for r in data["runs"]],
+                             [(1, "t1"), (1, "t4"), (2, "t4"), (2, "t1"), (3, "t1"), (3, "t4")])
+            self.assertTrue(all("phases" not in r and "work" not in r for r in data["runs"]))
+            with open(os.path.join(out_dir, "runs.jsonl"), encoding="utf-8") as f:
+                lines = [json.loads(line) for line in f]
+            self.assertEqual(len(lines), 6)
+            self.assertTrue(all("phases" in r and "work" in r for r in lines))
+            with open(os.path.join(out_dir, "summary.json"), encoding="utf-8") as f:
+                self.assertEqual(json.load(f), data)
+
+            # Non-zero exit code other than 2 is reported as a failure and returns exit status 1.
+            def failing_runner(cmd, timeout):
+                return 1, 0.2, 0.1, "boom"
+
+            buf2 = io.StringIO()
+            with contextlib.redirect_stdout(buf2):
+                rc2 = ab_bench.main(["--variant", "a=hr1", "--variant", "b=hr2", "--rounds", "1", dsn],
+                                    runner=failing_runner)
+            self.assertEqual(rc2, 1)
+            self.assertIn("error", buf2.getvalue())
+
+    def test_main_needs_three_rounds_for_a_verdict_and_can_require_identical_output(self):
+        with tempfile.TemporaryDirectory() as d:
+            dsn = os.path.join(d, "demo.dsn")
+            with open(dsn, "w", encoding="utf-8") as f:
+                f.write("(pcb demo)\n")
+            seen = []
+
+            def runner(cmd, timeout):
+                seen.append(cmd)
+                other = "--other" in cmd
+                with open(cmd[cmd.index("--output") + 1], "wb") as f:
+                    f.write(b"(session s)\n(routes %d)\n" % other)
+                with open(cmd[cmd.index("--report") + 1], "w", encoding="utf-8") as f:
+                    json.dump({"seconds": 1.0, "expansions": 10 + other, "connections_routed": 1, "connections": 1}, f)
+                return 0, (9.0 if other else 1.0), 0.5, ""
+
+            def run(argv):
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = ab_bench.main(argv, runner=runner)
+                return rc, out.getvalue(), err.getvalue()
+            same = ["--variant", "a=hr", "--variant", "b=hr", dsn]
+            apart = ["--variant", "a=hr", "--variant", "b=hr::--other", dsn]
+            # Nine times slower in one or two rounds is still not a verdict; in three it is.
+            for rounds, verdict in (("1", "not resolved"), ("2", "not resolved"), ("3", "slower")):
+                rc, out, err = run(apart + ["--rounds", rounds])
+                self.assertIn("0.11x (%s)" % verdict, out)
+                self.assertIn("| DIFF | DIFF |", out)
+                self.assertEqual(rc, 0, "differing output fails the run only when asked to")
+                self.assertIn("differs: demo: the variants' sessions differ", err)
+            js = os.path.join(d, "nested", "s.json")
+            rc, out, err = run(apart + ["--rounds", "3", "--require-identical", "--json", js])
+            self.assertEqual(rc, 1)
+            with open(js, encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertTrue(data["require_identical"])
+            self.assertEqual(len(data["differences"]), 2)
+            self.assertEqual(data["machine_state"], "in use")
+            rc, out, err = run(same + ["--rounds", "3", "--require-identical"])
+            self.assertEqual(rc, 0)
+            self.assertIn("| same | same |", out)
+            self.assertNotIn("differs:", err)
+            # Arguments after -- go to every variant, before the variant's own.
+            seen.clear()
+            rc, _, _ = run(apart + ["--rounds", "1", "--timeout", "7", "--", "--threads", "2"])
+            self.assertEqual([c[-2:] for c in seen if "--other" not in c], [["--threads", "2"]])
+            self.assertEqual([c[-3:] for c in seen if "--other" in c], [["--threads", "2", "--other"]])
+            # The summary is on disk before the table is printed, so a console that cannot print it loses nothing.
+            js2 = os.path.join(d, "s2.json")
+            with mock.patch.object(ab_bench, "format_table", side_effect=UnicodeEncodeError("cp437", "x", 0, 1, "no")):
+                with self.assertRaises(UnicodeEncodeError):
+                    run(same + ["--rounds", "1", "--json", js2])
+            self.assertTrue(os.path.exists(js2))
+
+    def test_main_refuses_bad_variants_boards_and_missing_programs(self):
+        with tempfile.TemporaryDirectory() as d:
+            dsn = os.path.join(d, "demo.dsn")
+            with open(dsn, "w", encoding="utf-8") as f:
+                f.write("(pcb demo)\n")
+            here = sys.executable
+
+            def refused(argv, **kw):
+                err = io.StringIO()
+                with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(err), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    ab_bench.main(argv, **kw)
+                self.assertEqual(cm.exception.code, 2)
+                return err.getvalue()
+            # A name is a folder under --out: nothing in it may be a path.
+            for name in ("../../up", "a/b", "a\\b", ".hidden", "c:d", "a b", "-x"):
+                with self.assertRaises(ValueError, msg=name):
+                    ab_bench.parse_variant(name + "=/opt/hr")
+                if not name.startswith("-"):  # the argument parser takes that one for an option
+                    self.assertIn("variant name", refused(["--variant", name + "=" + here, "--variant", "ok=" + here, dsn]))
+            for name in ("base", "opt-2", "v1.2_x+y", "T32"):
+                self.assertEqual(ab_bench.parse_variant(name + "=/opt/hr")[0], name)
+            self.assertIn("NAME=PATH", refused(["--variant", "nopath", "--variant", "ok=" + here, dsn]))
+            # Names that differ only in case would share a folder on Windows.
+            self.assertIn("distinct", refused(["--variant", "A=" + here, "--variant", "a=" + here, dsn]))
+            # A program that is not there is found before the first round, with its variant named.
+            gone = os.path.join(d, "no-such-router")
+            self.assertIn("variant b: no executable at", refused(["--variant", "a=" + here, "--variant", "b=" + gone, dsn]))
+            self.assertIn("variant t1: no executable at", refused(["--router", gone, "--threads", "1,2", dsn]))
+            # Boards: a folder that is not there, a rules file that is not JSON, a failed export.
+            ok = ["--variant", "a=" + here, "--variant", "b=" + here]
+            self.assertIn("no-such-dir", refused(ok + ["--dsn-dir", os.path.join(d, "no-such-dir")]))
+            self.assertIn("no boards given", refused(ok))
+            self.assertIn("unsupported board file", refused(ok + [os.path.join(d, "x.txt")]))
+            pcb = os.path.join(d, "b.kicad_pcb")
+            with open(pcb, "w", encoding="utf-8") as f:
+                f.write("(kicad_pcb)\n")
+
+            def failing_exporter(p, ed):
+                raise RuntimeError("prepare failed on %s: no pcbnew" % p)
+            self.assertIn("prepare failed", refused(ok + [pcb], exporter=failing_exporter))
+
+    def test_collect_boards_pcb_and_cli_errors(self):
+        with tempfile.TemporaryDirectory() as d:
+            pcb = os.path.join(d, "b.kicad_pcb")
+            with open(pcb, "w", encoding="utf-8") as f:
+                f.write("(kicad_pcb)\n")
+            exported = []
+
+            def fake_exporter(p, ed):
+                out = os.path.join(ed, "b.dsn")
+                with open(out, "w", encoding="utf-8") as f:
+                    f.write("(pcb b)\n")
+                exported.append(p)
+                return out
+
+            boards = ab_bench.collect_boards(board_paths=[pcb], export_dir=os.path.join(d, "e"),
+                                             exporter=fake_exporter)
+            self.assertEqual(len(boards), 1)
+            self.assertEqual(boards[0][0], "b")
+            self.assertEqual(boards[0][1], os.path.join(d, "e", "b.dsn"))
+            self.assertEqual(exported, [pcb])
+            # A board to export needs somewhere to export to.
+            with self.assertRaises(ValueError):
+                ab_bench.collect_boards(board_paths=[pcb], exporter=fake_exporter)
+            # With no exporter given, KiCad's export is run as the benchmark runs it: this
+            # interpreter, tools/kicad_roundtrip.py prepare, the board, the folder.
+            ran = []
+
+            def fake_run(cmd, **kw):
+                ran.append((cmd, kw))
+                return subprocess.CompletedProcess(cmd, fake_run.rc, stdout="", stderr="x" * 400 + "no pcbnew")
+            fake_run.rc = 0
+            with mock.patch.object(ab_bench.subprocess, "run", side_effect=fake_run):
+                got = ab_bench.collect_boards(board_paths=[pcb], export_dir=os.path.join(d, "e3"))
+                self.assertEqual(got, [("b", os.path.join(d, "e3", "b.dsn"), [])])
+                self.assertEqual(ran[0][0], [sys.executable, os.path.join(ab_bench.HERE, "kicad_roundtrip.py"),
+                                             "prepare", pcb, os.path.join(d, "e3")])
+                self.assertTrue(os.path.isdir(os.path.join(d, "e3")))
+                fake_run.rc = 1
+                with self.assertRaises(RuntimeError) as cm:
+                    ab_bench.collect_boards(board_paths=[pcb], export_dir=os.path.join(d, "e3"))
+                self.assertIn("prepare failed on " + pcb, str(cm.exception))
+                self.assertTrue(str(cm.exception).endswith("no pcbnew"))  # the end of what it said
+            # --demos takes KiCad's demo boards as tools/bench.py finds them; a .dsn's options are the
+            # rules file's for its name when it has them, else the project's beside it.
+            d1, d2 = os.path.join(d, "one.dsn"), os.path.join(d, "two.dsn")
+            for path in (d1, d2):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("(pcb)\n")
+            with open(os.path.join(d, "two.kicad_pro"), "w", encoding="utf-8") as f:
+                json.dump({"board": {"design_settings": {"rules": {"min_clearance": 0.2}}}}, f)
+            rules = os.path.join(d, "rules.json")
+            with open(rules, "w", encoding="utf-8") as f:
+                json.dump({"one": ["--min-clearance-um", "150"]}, f)
+            with mock.patch.object(ab_bench.bench, "demo_boards", return_value=[d2]):
+                got = ab_bench.collect_boards(demos=True, board_paths=[d1], rules_json=rules)
+            self.assertEqual(got, [("two", d2, ["--min-clearance-um", "200.0"]),
+                                   ("one", d1, ["--min-clearance-um", "150"])])
+            # A folder of DSN files is taken in name order, and only its .dsn files.
+            self.assertEqual([b[0] for b in ab_bench.collect_boards(dsn_dir=d)], ["one", "two"])
+            # Duplicate board stems must be rejected before any exporter runs.
+            dir_a, dir_b = os.path.join(d, "a"), os.path.join(d, "b")
+            os.makedirs(dir_a)
+            os.makedirs(dir_b)
+            pcb_a = os.path.join(dir_a, "main.kicad_pcb")
+            pcb_b = os.path.join(dir_b, "main.kicad_pcb")
+            dsn_a = os.path.join(dir_a, "Main.dsn")
+            for path in (pcb_a, pcb_b, dsn_a):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("(board)\n")
+            exported.clear()
+            with self.assertRaises(ValueError):
+                ab_bench.collect_boards(board_paths=[pcb_a, pcb_b], export_dir=os.path.join(d, "e2"),
+                                         exporter=fake_exporter)
+            self.assertEqual(exported, [], "duplicate stems must be rejected before exporting")
+            with self.assertRaises(ValueError):
+                ab_bench.collect_boards(board_paths=[pcb_a, dsn_a], export_dir=os.path.join(d, "e2"),
+                                         exporter=fake_exporter)
+            self.assertEqual(exported, [], "case-colliding duplicate stems must be rejected before exporting")
+            with self.assertRaises(ValueError):
+                ab_bench.collect_boards(board_paths=[os.path.join(d, "bad.txt")])
+            with self.assertRaises(ValueError):
+                ab_bench.collect_boards()
+            for bad_argv in (
+                ["--rounds", "0", "--variant", "a=x", "--variant", "b=y", pcb],
+                ["--variant", "a=x", pcb],
+                ["--variant", "a=x", "--variant", "a=y", pcb],
+                ["--router", "x", "--threads", "0", pcb],
+                ["--router", "x", "--threads", "1,two", pcb],
+                ["--router", "x", "--variant", "a=y", "--variant", "b=z", pcb],
+                ["--threads", "1,2", pcb],
+            ):
+                with self.assertRaises(SystemExit):
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        ab_bench.main(bad_argv)
+
+    def test_demo_board_through_kicads_export_and_two_real_runs(self):
+        """The path --demos and .kicad_pcb boards take, with KiCad's own export and the built
+        router: skipped where KiCad's Python module, its demos or the router are not there
+        (CI's kicad-roundtrip job has all three)."""
+        router = os.environ.get("KR_ROUTER") or os.path.join(HERE, "..", "..", "build", "hyperroute")
+        demos = [b for b in bench.demo_boards() if os.path.basename(b) == "ecc83-pp.kicad_pcb"]
+        try:
+            import pcbnew  # noqa: F401
+        except ImportError:
+            pcbnew = None
+        if pcbnew is None or not demos or not os.path.isfile(router):
+            self.skipTest("needs KiCad's Python module, KiCad's demos and a built router")
+        with tempfile.TemporaryDirectory() as d:
+            js = os.path.join(d, "s.json")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = ab_bench.main(["--router", router, "--threads", "1,2", "--rounds", "3", "--out",
+                                    os.path.join(d, "o"), "--json", js, "--require-identical", demos[0]])
+            self.assertEqual(rc, 0, err.getvalue())
+            self.assertTrue(os.path.isfile(os.path.join(d, "o", "dsns", "ecc83-pp.dsn")))
+            with open(js, encoding="utf-8") as f:
+                data = json.load(f)
+            rec = data["boards"]["ecc83-pp"]
+            self.assertTrue(rec["sessions_match"] and rec["expansions_match"])
+            self.assertEqual(rec["variants"]["t1"]["connections_routed"], 20)
+            self.assertEqual(rec["variants"]["t1"]["expansions"], ci_regression.FULL_BASELINES["ecc83-pp"]["expansions"])
+            self.assertEqual(len(data["runs"]), 6)
+
+
+class ReadySet(unittest.TestCase):
+    """Plan item 27, step 2: tools/ready_set.py replays a pass's nets under each rule."""
+
+    @staticmethod
+    def net(order, cost, box, batch=0, solo_cost=0, solo=0, inside=1):
+        return [order, 100 + order, batch, box[0], box[1], box[2], box[3], cost, solo_cost, solo, inside, 1]
+
+    @staticmethod
+    def report(*passes, expansions=None):
+        phases = [{"phase": "setup", "expansions": 0}]
+        for i, nets in enumerate(passes):
+            phases.append({"phase": "negotiate %d" % (i + 1), "net_columns": ready_set.COLUMNS, "nets": nets})
+        work = sum(n[7] + n[8] for nets in passes for n in nets)
+        return {"expansions": work if expansions is None else expansions, "phases": phases}
+
+    def test_overlap_is_the_routers_test(self):
+        box = lambda x0, y0, x1, y1: {"x0": x0, "y0": y0, "x1": x1, "y1": y1}  # noqa: E731
+        self.assertTrue(ready_set.overlap(box(0, 0, 10, 10), box(5, 5, 20, 20)))
+        self.assertTrue(ready_set.overlap(box(0, 0, 10, 10), box(10, 10, 20, 20)))  # touching counts
+        self.assertFalse(ready_set.overlap(box(0, 0, 10, 10), box(10.5, 0, 20, 10)))
+        self.assertFalse(ready_set.overlap(box(0, 0, 10, 10), box(0, 11, 10, 20)))
+        self.assertTrue(ready_set.overlap(box(0, 0, 100, 100), box(40, 40, 50, 50)))  # one inside the other
+
+    def test_independent_nets(self):
+        apart = [self.net(0, 10, (0, 0, 9, 9)), self.net(1, 20, (20, 0, 29, 9)), self.net(2, 30, (40, 0, 49, 9))]
+        nets = ready_set.phase_nets({"net_columns": ready_set.COLUMNS, "nets": apart})
+        any_w = ready_set.UNLIMITED
+        # One batch of three: as long as its longest net with workers to spare.
+        self.assertEqual(ready_set.batches_span(nets, any_w), 30)
+        self.assertEqual(ready_set.batches_span(nets, 3), 30)
+        # Two workers: 10 and 20 start, and 30 follows the 10.
+        self.assertEqual(ready_set.batches_span(nets, 2), 40)
+        self.assertEqual(ready_set.batches_span(nets, 1), 60)
+        self.assertEqual(ready_set.dependence_span(nets, any_w), (30, 1))
+        self.assertEqual(ready_set.dependence_span(nets, 2), (40, 1))
+        self.assertEqual(ready_set.dependence_span(nets, 1), (60, 1))
+        # Groups of two in order: (10, 20) then (30).
+        self.assertEqual(ready_set.snapshot_span(nets, any_w, 2), 50)
+        self.assertEqual(ready_set.snapshot_span(nets, any_w, 3), 30)
+        self.assertEqual(ready_set.snapshot_span(nets, 1, 3), 60)
+        self.assertEqual(ready_set.snapshot_span(nets, any_w, 1), 60)
+        self.assertEqual(ready_set.greedy_span([], 4), 0)
+        self.assertEqual(ready_set.dependence_span([], 4), (0, 0))
+
+    def test_overlapping_nets_wait_and_the_order_is_the_passes(self):
+        # 0 and 2 overlap; 1 stands apart. Given out of order: the tool sorts by `order`.
+        rows = [self.net(2, 30, (5, 0, 14, 9), batch=1), self.net(0, 10, (0, 0, 9, 9)), self.net(1, 20, (50, 0, 59, 9))]
+        nets = ready_set.phase_nets({"net_columns": ready_set.COLUMNS, "nets": rows})
+        self.assertEqual([n["order"] for n in nets], [0, 1, 2])
+        any_w = ready_set.UNLIMITED
+        # 2 waits for 0 only: 10 + 30, beside the 20.
+        self.assertEqual(ready_set.dependence_span(nets, any_w), (40, 2))
+        self.assertEqual(ready_set.dependence_span(nets, 1), (60, 2))
+        # Today's batches: (0, 1) then (2).
+        self.assertEqual(ready_set.batches_span(nets, any_w), 20 + 30)
+        # A chain: every net overlaps the one before, so nothing runs beside anything.
+        chain = ready_set.phase_nets({"nets": [self.net(k, 10 * (k + 1), (5 * k, 0, 5 * k + 9, 9), batch=k)
+                                               for k in range(4)]})
+        self.assertEqual(ready_set.dependence_span(chain, any_w), (10 + 20 + 30 + 40, 4))
+        self.assertEqual(ready_set.snapshot_span(chain, any_w, 4), 40)  # the ceiling ignores the overlaps
+        # A free worker takes the ready net that comes first in the order, not the cheapest.
+        five = ready_set.phase_nets({"nets": [self.net(0, 50, (0, 0, 9, 9)), self.net(1, 40, (20, 0, 29, 9)),
+                                              self.net(2, 1, (40, 0, 49, 9)), self.net(3, 1, (60, 0, 69, 9))]})
+        self.assertEqual(ready_set.dependence_span(five, 2), (50, 1))  # 2 and 3 follow net 1 on its worker
+
+    def test_nets_that_finish_together_release_their_dependents_together(self):
+        # Review of #63. Two workers; nets 0 and 1 both end at 10; 2 and 3 wait for 1 and 4 for 0.
+        # At 10 all three are ready, and the first in the order go first: 2 and 3 (to 15), then
+        # 4 (to 25). Handling net 0's end alone would have started 4 ahead of 3 and ended at 20.
+        def net(order, cost, read, old):
+            return self.net(order, cost, (0, 0, 100, 100)) + [read, old, old]
+        rows = [net(0, 10, [0, 0, 1, 1], [50, 50, 51, 51]),
+                net(1, 10, [5, 5, 6, 6], [10, 10, 11, 11]),
+                net(2, 5, [10, 10, 11, 11], [20, 20, 21, 21]),
+                net(3, 5, [10, 10, 11, 11], [30, 30, 31, 31]),
+                net(4, 10, [50, 50, 51, 51], [40, 40, 41, 41])]
+        nets = ready_set.phase_nets({"net_columns": ready_set.COLUMNS, "nets": rows})
+        waits = ready_set.reads_what_changes
+        self.assertEqual([[j for j in range(k) if waits(nets[j], nets[k])] for k in range(5)], [[], [], [1], [1], [0]])
+        self.assertEqual(ready_set.dependence_span(nets, 2, waits), (25, 2))
+        self.assertEqual(ready_set.dependence_span(nets, ready_set.UNLIMITED, waits), (20, 2))
+        self.assertEqual(ready_set.dependence_span(nets, 1, waits), (40, 2))
+        # Nets that cost nothing finish the moment they start and hold nothing up.
+        free = ready_set.phase_nets({"nets": [self.net(k, 0, (10 * k, 0, 10 * k + 5, 5)) for k in range(4)]})
+        self.assertEqual(ready_set.dependence_span(free, 2), (0, 1))
+
+    def test_a_run_with_no_work_has_no_speed_up_and_still_reports(self):
+        # Review of #63: a board whose nets need no search (pads that already touch) has zero
+        # expansions; the table says n/a and the other boards are still written.
+        idle = self.report([self.net(0, 0, (0, 0, 9, 9))], expansions=0)
+        busy = self.report([self.net(0, 10, (0, 0, 9, 9)), self.net(1, 30, (50, 0, 59, 9))])
+        r = ready_set.analyse(idle, [2, ready_set.UNLIMITED], groups=[8])
+        self.assertEqual(r["rules"]["batches"]["2"], {"span": 0, "negotiation_speedup": None, "run_speedup": None})
+        self.assertEqual(ready_set.times(None), "n/a")
+        self.assertEqual(ready_set.times(1.5), "1.50x")
+        with tempfile.TemporaryDirectory() as d:
+            a, b, out = os.path.join(d, "idle.json"), os.path.join(d, "busy.json"), os.path.join(d, "o.json")
+            for path, rep in ((a, idle), (b, busy)):
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(rep, f)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(ready_set.main([a, b, "--workers", "2", "--json", out]), 0)
+            self.assertIn("| idle | batches | 1 | 0 | n/a (n/a) | n/a (n/a) |", buf.getvalue())
+            self.assertIn("| busy | batches | 2 | 0 | 1.33x (1.33x) |", buf.getvalue())
+            self.assertIn("idle: 1 nets in 1 batches (1.00 a batch); width with workers to spare n/a by batches", buf.getvalue())
+            with open(out, encoding="utf-8") as f:
+                self.assertEqual(sorted(json.load(f)), ["busy", "idle"])
+
+    def test_a_net_outside_its_window_is_a_barrier(self):
+        any_w = ready_set.UNLIMITED
+        for kind in ({"inside": 0}, {"solo": 1, "solo_cost": 5}):
+            rows = [self.net(0, 10, (0, 0, 9, 9)), self.net(1, 20, (50, 0, 59, 9), **kind),
+                    self.net(2, 30, (100, 0, 109, 9)), self.net(3, 7, (150, 0, 159, 9))]
+            nets = ready_set.phase_nets({"nets": rows})
+            extra = kind.get("solo_cost", 0)
+            # 1 waits for 0 although they are apart, and 2 and 3 wait for 1.
+            self.assertEqual(ready_set.dependence_span(nets, any_w), (10 + 20 + extra + 30, 3))
+            # The batch runs its nets side by side, then the net that failed alone.
+            self.assertEqual(ready_set.batches_span(nets, any_w), 30 + extra)
+        # Two barriers: the nets between them wait for the first and the second for all of them.
+        rows = [self.net(0, 10, (0, 0, 9, 9), inside=0), self.net(1, 3, (50, 0, 59, 9)), self.net(2, 4, (100, 0, 109, 9)),
+                self.net(3, 10, (150, 0, 159, 9), inside=0), self.net(4, 2, (200, 0, 209, 9))]
+        self.assertEqual(ready_set.dependence_span(ready_set.phase_nets({"nets": rows}), any_w), (10 + 4 + 10 + 2, 4))
+
+    def test_the_exact_schedule_waits_only_for_routes_in_what_a_net_read(self):
+        any_w = ready_set.UNLIMITED
+        self.assertTrue(ready_set.boxes_meet([0, 0, 5, 5], [5, 5, 9, 9]))    # a shared cell
+        self.assertFalse(ready_set.boxes_meet([0, 0, 5, 5], [6, 0, 9, 9]))
+        self.assertFalse(ready_set.boxes_meet([0, 0, 5, 5], [0, 0, -1, -1]))  # an empty box meets nothing
+        self.assertFalse(ready_set.boxes_meet(None, [0, 0, 5, 5]))
+
+        def net(order, cost, read, old, new):
+            return self.net(order, cost, (0, 0, 100, 100)) + [read, old, new]  # every window overlaps
+        # Net 1 reads where net 0's new route went; net 2 reads where net 0's old route was;
+        # net 3 reads cells no earlier route touched, though its window overlaps them all.
+        rows = [net(0, 10, [0, 0, 9, 9], [0, 0, 3, 3], [20, 20, 23, 23]),
+                net(1, 20, [18, 18, 30, 30], [25, 25, 26, 26], [25, 25, 26, 26]),
+                net(2, 30, [2, 2, 5, 5], [4, 4, 5, 5], [4, 4, 5, 5]),
+                net(3, 40, [60, 60, 70, 70], [0, 0, -1, -1], [61, 61, 62, 62])]
+        nets = ready_set.phase_nets({"net_columns": ready_set.COLUMNS, "nets": rows})
+        self.assertTrue(ready_set.has_read_boxes(nets))
+        self.assertTrue(ready_set.reads_what_changes(nets[0], nets[1]))   # the new route
+        self.assertTrue(ready_set.reads_what_changes(nets[0], nets[2]))   # the old one
+        self.assertFalse(ready_set.reads_what_changes(nets[0], nets[3]))
+        self.assertFalse(ready_set.reads_what_changes(nets[1], nets[2]))
+        # By windows everything waits for everything: 100. By what was read: 1 and 2 wait for 0
+        # only and 3 for nobody, so the span is the longest of 10 + 20, 10 + 30 and 40.
+        self.assertEqual(ready_set.dependence_span(nets, any_w), (100, 4))
+        self.assertEqual(ready_set.dependence_span(nets, any_w, ready_set.reads_what_changes), (40, 2))
+        self.assertEqual(ready_set.dependence_span(nets, 1, ready_set.reads_what_changes), (100, 2))
+        r = ready_set.analyse(self.report(rows), [ready_set.UNLIMITED], groups=[4])
+        self.assertEqual(r["rules"]["exact"]["0"], {"span": 40, "negotiation_speedup": 2.5, "run_speedup": 2.5})
+        self.assertEqual(sorted(r["rules"]), ["batches", "dependence", "exact", "snapshot-4"])
+        self.assertIn("| exact |", ready_set.table({"b": r}, [ready_set.UNLIMITED], [4]))
+        # A report made before the boxes were recorded has no exact rule, and says nothing of one.
+        old = [row[:12] for row in rows]
+        self.assertFalse(ready_set.has_read_boxes(ready_set.phase_nets({"net_columns": ready_set.COLUMNS[:12], "nets": old})))
+        phases = [{"phase": "negotiate 1", "net_columns": ready_set.COLUMNS[:12], "nets": old}]
+        r_old = ready_set.analyse({"expansions": 100, "phases": phases}, [ready_set.UNLIMITED])
+        self.assertNotIn("exact", r_old["rules"])
+        self.assertNotIn("| exact |", ready_set.table({"b": r_old}, [ready_set.UNLIMITED]))
+
+    def test_analyse_and_main(self):
+        p1 = [self.net(0, 10, (0, 0, 9, 9)), self.net(1, 30, (50, 0, 59, 9))]
+        p2 = [self.net(0, 20, (0, 0, 9, 9)), self.net(1, 20, (5, 0, 14, 9), batch=1)]
+        rep = self.report(p1, p2, expansions=100)  # 80 in the nets, 20 elsewhere
+        r = ready_set.analyse(rep, [2, ready_set.UNLIMITED], groups=[2])
+        self.assertEqual((r["work"], r["rest"], r["nets"], r["batches"], r["outside"]), (80, 20, 4, 3, 0))
+        self.assertEqual(r["mean_nets_per_batch"], round(4 / 3, 3))
+        self.assertEqual([p["phase"] for p in r["passes"]], ["negotiate 1", "negotiate 2"])
+        self.assertEqual(r["passes"][1]["levels"], 2)
+        # Pass 1 is 30 either way; pass 2 is 40 by batches and by dependence, 20 as a snapshot group.
+        self.assertEqual(r["rules"]["batches"]["2"], {"span": 70, "negotiation_speedup": round(80 / 70, 3),
+                                                      "run_speedup": round(100 / 90, 3)})
+        self.assertEqual(r["rules"]["dependence"]["0"]["span"], 70)
+        self.assertEqual(r["rules"]["snapshot-2"]["0"], {"span": 50, "negotiation_speedup": 1.6,
+                                                         "run_speedup": round(100 / 70, 3)})
+        with self.assertRaises(ValueError):
+            ready_set.analyse({"expansions": 5, "phases": [{"phase": "negotiate 1"}]}, [2])
+        with tempfile.TemporaryDirectory() as d:
+            a, b = os.path.join(d, "video.route.json"), os.path.join(d, "plain.json")
+            for path in (a, b):
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(rep, f)
+            out_json = os.path.join(d, "out.json")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(ready_set.main([a, b, "--workers", "2,2,4", "--snapshot", "2", "--json", out_json]), 0)
+            text = buf.getvalue()
+            self.assertIn("| board | rule | nets | outside window | 2 workers | 4 workers | any workers |", text)
+            self.assertIn("| video | batches | 4 | 0 | 1.14x (1.11x) | 1.14x (1.11x) | 1.14x (1.11x) |", text)
+            self.assertIn("| plain | snapshot-2 | 4 | 0 | 1.60x (1.43x) |", text)
+            self.assertIn("video: 4 nets in 3 batches (1.33 a batch)", text)
+            self.assertIn("20% of the run's expansions are outside the nets' routing", text)
+            with open(out_json, encoding="utf-8") as f:
+                self.assertEqual(sorted(json.load(f)), ["plain", "video"])
+            empty = os.path.join(d, "empty.json")
+            with open(empty, "w", encoding="utf-8") as f:
+                json.dump({"expansions": 1, "phases": []}, f)
+            twin = os.path.join(d, "sub")
+            os.makedirs(twin)
+            with open(os.path.join(twin, "plain.json"), "w", encoding="utf-8") as f:
+                json.dump(rep, f)
+            for bad in ([empty], [os.path.join(d, "missing.json")], [b, os.path.join(twin, "plain.json")],
+                        [a, "--workers", "0"], [a, "--workers", "two"], [a, "--snapshot", "x"]):
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    ready_set.main(bad)
 
 
 # ---- tools/compare_routes.py: every board below is synthetic, built by hand ----
@@ -1749,13 +4067,16 @@ class CompareRoutes(unittest.TestCase):
                 {"pad": "U2-2", "kind": "static", "stage": "", "conflict_cells": 0, "blockers": []},
                 {"pad": "U2-3", "kind": "blocked by other nets", "stage": "", "conflict_cells": 0, "blockers": []},
                 {"pad": "U2-4", "kind": "blocked by other nets", "stage": "", "conflict_cells": 4,
-                 "blockers": [{"net": "A"}, {"net": "C"}]}]}]}
+                 "blockers": [{"net": "A"}, {"net": "C"}]},
+                {"pad": "U2-5", "kind": "blocked by other nets", "stage": "", "conflict_cells": 0,
+                 "reverse_cells": 3, "blockers": [{"net": "A"}]}]}]}
         rows, pads = cr.explain_groups(report)
-        self.assertEqual(pads, 6)
+        self.assertEqual(pads, 7)
         self.assertEqual(rows[0], {"cause": "blocked by other nets: 1 net (lost: endgame)", "pads": 2, "nets": 2,
                                    "median_conflicts": 15.0, "median_blockers": 1.0})
         self.assertEqual(sorted(r["cause"] for r in rows[1:]),
-                         ["blocked by other nets: 2 to 3 nets", "blocked by other nets: 4 or more nets (lost: endgame)",
+                         ["blocked by other nets (reverse only): 1 net", "blocked by other nets: 2 to 3 nets",
+                          "blocked by other nets: 4 or more nets (lost: endgame)",
                           "blocked by other nets: no net named", "static"])
         self.assertIn("| static | 1 | 1 | 0 | 0 |", cr.render_explain(rows, pads, "r.json"))
 

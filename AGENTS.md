@@ -1,24 +1,28 @@
 # HyperRoute: brief for agents
 
 **Status:** v0.1, the CPU backend. Work follows the numbered plan in [docs/PLAN.md](docs/PLAN.md):
-continue with the next open item in its "Order of work" list (section 4). Item numbers are names,
-not the order.
+take an item of the current wave in its "Order of work" list (section 4) that no other session
+has taken ("Working side by side", below). Item numbers are names, not the order.
 
 This file holds the standing rules. They do not change with the plan. The plan holds the order of
 work, the open decisions and what is done. If the two disagree, this file wins and the plan is fixed
-in the same pull request.
+in the same pull request. Anything dated (what merged, what is open today, the latest figures)
+is in [STATUS.md](STATUS.md), not here.
 
 ## Read in this order
 
 1. This file.
-2. [docs/PLAN.md](docs/PLAN.md): the items, their status, and the decisions waiting for Lee.
-3. [README.md](README.md): build, command-line options, repository layout.
-4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the router works. Read it before touching the router (`src/router*.cpp`).
-5. [docs/BENCHMARKS.md](docs/BENCHMARKS.md): the latest results and the regression gate.
-6. [docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md): every benchmarked version (generated; do not edit by hand).
+2. [STATUS.md](STATUS.md): what is merged, what is open and who it waits for, and the latest
+   measurements, each with its date. It goes stale: where it disagrees with the repository, the
+   repository is right.
+3. [docs/PLAN.md](docs/PLAN.md): the items, their status, and the decisions waiting for Lee.
+4. [README.md](README.md): build, command-line options, repository layout.
+5. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the router works. Read it before touching the router (`src/router*.cpp`).
+6. [docs/BENCHMARKS.md](docs/BENCHMARKS.md): the latest results and the regression gate.
+7. [docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md): every benchmarked version (generated; do not edit by hand).
    [docs/PERFORMANCE.md](docs/PERFORMANCE.md): where the router's time goes, per phase. Read it before a speed item.
-7. [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) and [docs/USER_GUIDE.md](docs/USER_GUIDE.md) when the item touches them.
-8. [docs/LITERATURE.md](docs/LITERATURE.md) before starting items 9 to 16, 19, 23 or 24: published techniques
+8. [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) and [docs/USER_GUIDE.md](docs/USER_GUIDE.md) when the item touches them.
+9. [docs/LITERATURE.md](docs/LITERATURE.md) before starting items 9 to 16, 19, 23 or 24: published techniques
    ranked against the plan's items. Nothing in it is measured on this router; treat each as a
    hypothesis for the item to test.
 
@@ -43,6 +47,10 @@ in the same pull request.
   `src/existing.cpp`, `src/existing.hpp` and `src/router_incremental.cpp` for incremental routing.
   A change that reaches either through another file still needs the run by hand. When a change moves a board on purpose, update that board's
   `BASELINES` (or `PLANNER_BASELINES`) line in the same pull request and say why in its description.
+- **The benchmark against the other routers**: `.github/workflows/benchmark.yml` runs on every
+  push to `main` (Lee, 2026-11-22): the other routers at their latest, all 8 demos, one job per
+  router side by side, one table on the run's summary page. It is not a required check and gates nothing; its times are a
+  shared runner's. See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md).
 - **The full gate**: `.github/workflows/full-gate.yml` routes all 8 KiCad demos at default
   settings and checks them against `FULL_BASELINES` in `tools/ci_regression.py` (no new DRC
   violation, both routed floors, expansions within 5%). It runs weekly, by hand, and, without
@@ -98,13 +106,23 @@ in the same pull request.
 
 - One pull request per plan item, squash-merged. Commit author: `Lee Farrand <lee@leefarrand.com>`.
 - The pull request that completes an item updates `docs/PLAN.md` (the status in the table and in the
-  item's section, with the date, and the "Order of work" list) and every other Markdown file the change makes stale: `README.md`,
+  item's section, with the date, the "Order of work" list and the dependency graph) and every other Markdown file the change makes stale: `STATUS.md`
+  (its header, its order of work and the lists the change touches), `README.md`,
   and in `docs/` the architecture, benchmarks, roadmap, user guide and other-routers pages.
-  `tests/python/test_briefs.py` fails if the plan's table, sections and order of work disagree or
-  a brief links to a file that is not there.
+  `tests/python/test_briefs.py` fails if the plan's table, sections and order of work disagree, if
+  `STATUS.md`'s order of work is not the plan's, if
+  the order puts an item before one it depends on, if the lane table and the graph's subgraphs
+  disagree or a lane names a file that is not there, or if a brief links to a file that is not
+  there.
 - Every routing change is benchmarked on all 8 KiCad demos and recorded:
-  `tools/bench_history.py record` writes a file in `bench/history/` and regenerates
-  `docs/BENCHMARK_HISTORY.md`. Run benchmark rows alone on the machine; shared runs inflate times.
+  `tools/bench_history.py record ... --series pc` writes a file in `bench/history/pc/` and
+  regenerates `docs/BENCHMARK_HISTORY.md`. **Since 2026-11-21 the benchmark is run on Lee's PC**
+  ("Speed is measured on Lee's PC", below), **with `--large-pages` since 2026-11-22** (Lee; it
+  changes no route: `docs/BENCHMARKS.md`, "Tracking progress"). Plan item 35 filed the first PC record (`pc/0001`),
+  and `tests/python/test_tools.py` now ties `FULL_BASELINES` to the newest default-settings record
+  in `bench/history/pc/` (`ci_regression.baseline_record`). Use `tools/ab_bench.py` for interleaved
+  A/B timing runs on Windows and Linux. Run one router at a time: two benchmark rows run together
+  inflate each other's times.
 - Other routers are never pinned. Run `tools/other_routers.py update` first. If none has a new
   version since the last record, say so in the record and reuse that comparison.
 - Before opening the pull request: build, run the tests, and re-read the item's **Done when**. Then
@@ -117,7 +135,11 @@ in the same pull request.
   fix before it ships.
 - Make the reasonable choice and record it as an assumption. Stop and ask Lee only when one human
   action unblocks the work and guessing costs more than the round trip, or before anything that
-  deletes or cannot be undone.
+  deletes or cannot be undone (on Lee's PC, deleting what the work needs gone is already
+  allowed: that section says how). **Needing Lee's PC and not reaching it is such a case: tell him the
+  moment it happens** ("Speed is measured on Lee's PC", below).
+- Do not rule a technique out by the size of today's boards alone: larger boards will be routed
+  (Lee, 2026-11-21). Say what size it is for, and what would have to be measured to judge it.
 - If a **Done when** cannot be met after a real attempt, merge what is proven, record in the plan
   what was not reached and why, and move on.
 - End each task with a report: what now exists and where, what was checked, what you would fix
@@ -125,6 +147,99 @@ in the same pull request.
   `needs input:` in place of it when one action from Lee unblocks you, and `failed:` when the task
   is impossible as framed.
 - Write plainly, in the style of the documents already here.
+
+## Working side by side
+
+Since 2026-11-20 the plan's order of work is in waves, and several sessions work at once, one item
+each. The graph and the lanes are in the plan's section 4.
+
+- **Take one item, and say so before writing code.** Read the open pull requests and the remote
+  branches first. Push the branch (`item-N-short-name`) and open a draft pull request at once, so
+  that no other session takes the item. If a pull request or a fresh branch for the item is
+  already there, stand down and take another item of the wave.
+- **Stay in your lane.** The plan's lane table names each item's source files. If the work needs
+  a file of another lane, say so in the pull request and keep the change there as small as it can
+  be. The report (`PhaseProfile`, its JSON in `src/cli.cpp`, its reader in
+  `tools/bench_history.py`) is shared by every item that adds a counter: add fields, do not
+  reorder or rename the ones there, and merge `main` before the pull request is opened.
+- **Push early and often.** Sessions share one usage limit and can all stop at once: work that is
+  not pushed is lost. There is no fixed number of sessions (plan decision 20); this rule is what
+  makes that safe. Raw data that matters goes into the branch, not `/tmp`.
+- **Pull requests that change output land one at a time.** Make the benchmark record and the
+  gate baselines as the last step, after merging `main` into the branch. If another pull request
+  that changes output merges first, merge `main` again, re-run the benchmark, and take the next
+  record number then: two branches made the same day will both want the same number.
+- **A target "against today" is against `main` as merged into the branch.** Say which commit.
+  Compare in expansions wherever the claim allows it: an expansion count is the same on every
+  machine. Seconds are measured on Lee's PC, between runs interleaved there ("Speed is measured
+  on Lee's PC", below).
+- **In the plan, change only your own item:** its row, its section, its place in the order of
+  work, and its node and arrows in the dependency graph. Section 1 and the decisions change only
+  where the item's result says so.
+- **A speed-up from threads is measured on Lee's PC** (plan decisions 2 and 24), with the
+  thread count, the processor and the commit recorded. The 2-core cloud machine cannot show it.
+- Lee merges, unless he asks a session to.
+
+## Speed is measured on Lee's PC
+
+Lee, 2026-11-21: a comparison on a 2-core cloud machine can miss improvements that are real on
+the machine the router is used on. His PC is an AMD Ryzen 9 9950X3D2 (16 cores, 32 threads; the name the machine reports, read
+2026-11-21: pages written before then say 9950X3D) with
+128 GB installed (Windows reports 126 GB, the figure plan decision 2 and `docs/PERFORMANCE.md`
+carry), Windows 11 Pro and KiCad 10.0.8.
+
+- **Every check of speed is run on the PC.** That is every timing and every comparison of
+  speed: an A/B test of a change, a thread sweep, a speed-up claimed for a pull request or a plan
+  item, the seconds of a benchmark record, and a finding that something "showed no gain".
+- **What does not depend on the machine may still run in the cloud or in CI:** whether the
+  output is the same (sessions, routed counts, DRC), expansion counts, determinism, the tests
+  and coverage. The gates' expansion and determinism checks are of this kind. Their wall-time
+  guard (`tools/ci_regression.py`: a multiple of a baseline in seconds taken on a cloud machine,
+  plus slack) is not: it stays enforced as CI's loose guard against a gross slowdown, and it is
+  neither a measurement of speed nor a substitute for one on the PC.
+- **A session that needs the PC and cannot reach it tells Lee at that moment, so that he can
+  grant access.** Not in its final report, and not after carrying on without the PC. It says in
+  the chat exactly what is missing and what he should do: open the Claude desktop app on the PC,
+  link the chat to it, connect a folder, or approve a request that was refused. This holds for
+  any need of the PC, not only for timing. While it waits, the session does the work that does
+  not need the PC.
+- **A possible speed improvement is tested on all 8 KiCad demos** (Lee, 2026-11-21). A change
+  that does nothing on three boards may pay on the other five, so a subset can rule nothing out.
+  A verdict of any kind (a gain, "no gain", "not resolved") names all 8 boards, each with its
+  own figures. A run on fewer boards, or on a cut-down slice of one, is a screen: label it so,
+  and let it decide only what to run in full next. This holds for build flags, allocators and
+  compilers as much as for changes to the source.
+- **A time from a cloud machine never stands in for a time from the PC.** Until the PC is
+  reached, report expansions and identical output, and mark the timing "to be measured on the
+  PC".
+- **Sessions may measure while Lee is using the PC.** No idle machine and no further word is
+  needed. The cost is noise (a phase with no threads in it moved by 30% between two runs while
+  he worked), so: at least three runs of each variant, interleaved and not in a fixed order; the
+  same DSN and options for every variant; the median and the range reported; the sessions
+  compared too. Say that the machine was in use. A difference inside the range of the runs is
+  "not resolved", not "no gain".
+- **Benchmark records are made on the PC.** The machine changes every time in a record, so the
+  PC's records live in their own series (`bench/history/pc/`, recorded with
+  `tools/bench_history.py record ... --series pc --compiler "..."`), and their seconds are never
+  compared with those of the cloud records (`0001`–`0015`). `tests/python/test_tools.py` ties
+  `FULL_BASELINES` to the newest default-settings record in `bench/history/pc/` (plan item 35,
+  decision 29). Use `tools/ab_bench.py` for interleaved A/B timing on Windows and Linux; give it
+  `--require-identical` when the builds compared must route the same.
+- **Sessions may install, upgrade and delete on the PC whatever the work needs** (Lee,
+  2026-11-21): a compiler, the other routers and what they need, a profiler; a newer version of
+  a tool already there; build folders, old sweep output and installs the work no longer needs.
+  No further word is needed. Say in the report what was installed, upgraded or deleted, where,
+  and for an upgrade the version before and after: a changed compiler or KiCad changes every
+  later timing and may change output, so a result names the versions it was made with. Build in
+  a folder outside the clone. **The other routers are a case of their own, open for Lee to decide:** they are not
+  pinned, so `tools/other_routers.py update` fetches each upstream's latest code (and one
+  downloaded JAR) and builds the source routers, executing upstream build scripts on the PC
+  as his user; the benchmark then runs them. A folder outside the clone isolates nothing.
+  Until he says how he wants that handled (as it is, reviewed and pinned commits for PC runs,
+  or a sandbox), ask him before running `other_routers.py update` or otherwise building or
+  running another router on the PC, and name the commit of each one run.
+- **Results timed on a cloud machine before this rule are provisional** until measured on the
+  PC. A page that quotes one says which machine it came from.
 
 ## Design decisions already made
 
@@ -140,7 +255,16 @@ in the same pull request.
 - Ruled out; do not retry without new evidence: single tuning knobs (`pres_growth`,
   `hist_increment`, `astar_weight`, `layer_direction_cost`, more iterations), finer grids, the
   corridor threshold at 40k cells, preferring larger g on heap ties, partial negotiation as the
-  default, repair depth 2 to 3 or 6 blockers, re-running the full second chance after clean-up.
+  default, repair depth 2 to 3 or 6 blockers, re-running the full second chance after clean-up,
+  and integer (fixed-point) search costs with bucket queues (item 30, 2026-11-22: on all 8 demos on
+  Lee's PC, `open_list + via_walk` was 11.16%–19.79% (`coldfire` 14.49%, `interf_u` 19.79%, `video`
+  18.14%, `pic_programmer` 15.99%, `complex_hierarchy` 15.70%, `multichannel_mixer` 15.33%,
+  `StickHub` 11.16%, `ecc83-pp` 11.36% in-exe), `128/181` fixed-point lost 14 router-reported
+  connections across 4 demos (`interf_u` -5, `StickHub` -3, `coldfire` -2, `video` -4) and failed
+  the 15% ns/exp bar (`interf_u` -6.5% / `coldfire` -12.4% unresolved / `video` +2.3% median), and
+  byte-identical `FRadixHeap` and `DialRadixHeap<4096>` were unresolved or slower than `RadixHeap`;
+  see `bench/profiles/2026-11-22_item30-search-costs/` and
+  `bench/sweeps/2026-11-22_item30-integer-costs/`).
 
 ## Environment
 
@@ -159,8 +283,13 @@ in the same pull request.
   `tools/other_routers.py update` again (Freerouting needs a JDK; pcb-routing needs the Python
   that has KiCad's `pcbnew`, so run it with `/usr/bin/python3`). Earlier workspaces do not
   survive.
-- **Lee's PC** is Windows. The clone there is `D:\github\hyperroute`, with an SSH remote. Do not
-  describe it from memory: look at it, and check how far behind `main` it is. From a Linux shell a
+- **Lee's PC** is Windows, and is where speed is measured ("Speed is measured on Lee's PC",
+  above). The clone there is `D:\github\hyperroute`, with an SSH remote. Do not
+  describe it from memory: look at it, and check how far behind `main` it is. A session linked to
+  the PC may have two ways in: the device shell, which is a 2-core Linux machine beside the clone
+  and measures nothing about the PC, and a command tool that runs on Windows itself (seen
+  2026-11-20). Ask the machine for its core count before measuring anything. A session may
+  install, upgrade and delete there what the work needs, and reports each. From a Linux shell a
   Windows checkout can show every file as modified: compare with
   `-c core.autocrlf=true -c core.fileMode=false`. Never ask for a key, token or password.
 - **A shallow clone holds `main` only.** To look at another branch, fetch it by name:
@@ -182,15 +311,30 @@ in the same pull request.
   legal path.
 - The repair budget is `max(40M, 10% of negotiation's expansions)`: a change that makes negotiation
   cheaper also shrinks repair.
-- StickHub with the high-voltage rule takes minutes, because the corpus puts the rule on two
-  fine-pitch pins. It is kept out of CI.
+- StickHub with the corpus rules takes minutes wherever the high-voltage class sits: 248 s with it
+  on two fine-pitch pins (`tools/rule_corpus.py --sealed`, StickHub-rules-sealed) and 193 s with
+  it on a net with room (StickHub-rules, the default since item 25). Both are kept out of CI.
+- A board made by `tools/rule_corpus.py` is synthetic. Say so wherever one is shown, and do not
+  read its results as evidence about Lee's boards.
+- The stand-in's boards are made from KiCad's installed demos and pinned by sha256 in
+  `tools/rule_corpus.py`: `--stand-in` refuses other demos. A set made with `--unpinned`, or with
+  other widths or clearances, is a different set: record it as a series of its own.
+- In `tools/rule_corpus.py`, *room* is a pitch (centre to centre) and *copper gap* is copper to
+  copper. Only the gap says whether a clearance fits.
 - A router that writes its result only when it finishes scores nothing if the 1200 s cap stops it:
   Freerouting, pcb-routing, and KiCad Routing Tools on video (record 0013). Do not read such a zero
   as a routing failure.
+- One run per thread count shows nothing under about 20% on Lee's PC while he is using it: a
+  phase with no threads in it moved by 30% between two runs (2026-11-20). Repeat each count three
+  times, interleave the counts, give the median and the range, and compare the phases that have
+  no threads as the control.
 - `sudo apt-get install` of the KiCad packages fails on a fresh cloud machine until
   `sudo apt-get update` has run.
 - The weekly gates (planner, incremental and full) run on a schedule and by hand, not on `main`'s pushes. "Run it by hand before
   merging" is easy to skip: say in the pull request that it was run, with the run's link.
+- On macOS `os.killpg` raises `PermissionError`, not `ProcessLookupError`, for a process group
+  whose members have all exited and are not yet reaped. `tools/kicad_roundtrip.py` treats both
+  as "nothing left to signal" (`_signal_group`); a new caller of `killpg` goes through it.
 - A test must not wait for the clock. Cancelling is polled every `cancel_poll_ms` (100 by
   default): a test that needs the cancel seen at once sets it to 0.
 - A test that passes because its KiCad cases were skipped proves nothing about them: the plugin's

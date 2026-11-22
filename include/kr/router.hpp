@@ -27,6 +27,14 @@ struct Progress {
     double seconds = 0;    // since routing started
 };
 
+// Plan item 33, count 3: order in which a net's pads join its growing tree (measurement option;
+// Prim is the default).
+enum class PinOrder {
+    Prim = 0,      // nearest pad to the current tree first (default)
+    Farthest = 1,  // farthest pad from the current tree first
+    Dsn = 2,       // order the pads appear in the DSN
+};
+
 struct RouterOptions {
     double grid_um = 0;               // 0 = automatic
     double edge_clearance_um = 500;   // copper to board edge
@@ -56,6 +64,22 @@ struct RouterOptions {
     double bend_cost = 0.25;
     double layer_direction_cost = 0;  // extra cost (x step) against a layer's preferred direction: even layers horizontal, odd vertical          // extra cost per direction change (grid steps)
     double astar_weight = 1.0;        // heuristic weight (>1 = faster, slightly less optimal)
+    // Plan item 23: skip a connection's fallback search when it can only fail as the window
+    // search before it did (the same search, or a failure that never met its window's edge).
+    // Exact: the routes are the same either way unless a budget in expansions is reached. Off
+    // only for tests that show that.
+    bool skip_known_failures = true;
+    // Plan item 9 (tests only, no command-line option): return failure immediately when the
+    // admissible backward heuristic exhausts the window without reaching any source. Off only
+    // for tests that compare outcomes with the exact failure test on and off.
+    bool heuristic_fail_test = true;
+    // Plan item 9 (tests only, no command-line option): override the expansion trigger for the
+    // post-negotiation backward heuristic (-1 = default 8192; 0 = activate before expansion 0,
+    // used by tests on small synthetic boards).
+    long long heuristic_trigger = -1;
+    // Plan item 9 (tests only, no command-line option): override the Stage-2 fine-grid backward
+    // escalation trigger (-1 = defaults 131072 penalised / 524288 hard).
+    long long heuristic_stage2_trigger = -1;
     double pres_growth = 1.7;         // negotiation: present-congestion factor growth per pass
     double hist_increment = 0.5;      // negotiation: history cost added per conflict per pass
     bool reroute_all = false;         // negotiation: reroute every net each pass (classic PathFinder)
@@ -73,6 +97,14 @@ struct RouterOptions {
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it.
     bool escape_planner = false;
+    // Congestion-aware global routing (plan item 11, opt-in): before detailed negotiation, run a
+    // capacity-constrained coarse global router, guide detailed searches along adaptively widened
+    // corridors, and re-plan conflicting nets on real occupancy once after pass 3.
+    bool global_route = false;
+    // Tests only (no command-line option): minimum grid cells per layer for the coarse global
+    // graph (0 = default kCorridorMinCells). Lets synthetic unit tests exercise global routing
+    // on small grids without slowing down coverage builds.
+    std::size_t global_min_cells = 0;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
     // Incremental routing. Existing copper (the DSN's wiring) joins the pads it touches: those
     // connections count as routed (NetRoute::connections_existing), and a new connection may
@@ -97,6 +129,52 @@ struct RouterOptions {
     // Profiling: record the N searches that expanded the most nodes (RouteResult::top_searches).
     // 0 = off. The per-phase profile (RouteResult::phases) is always kept.
     int profile_searches = 0;
+    // Record every net routed in every negotiation pass (PhaseProfile::nets): its window, its
+    // batch and its expansions. tools/ready_set.py reads them to say how many nets could run at
+    // once under another rule of scheduling. Changes no route.
+    bool profile_nets = false;
+    // Experiment of plan item 12 (snapshot batches). When above 0, a negotiation pass takes
+    // its nets this many at a time in their fixed order, whatever their windows, rips the
+    // group up, routes its nets side by side and unclipped against the maps as they then
+    // stand, and stamps them back in order. The result depends on this number and never on
+    // the thread count. 0 = off: batches of nets with disjoint windows (batch_size).
+    int snapshot_batch = 0;
+    // With snapshot_batch: halve the group size every this many passes, down to 1 (staleness
+    // matters more as the passes settle). 0 = the same size in every pass.
+    int snapshot_halve_every = 0;
+    // With snapshot_batch: when 0 or more, two nets share a group only if the boxes of the
+    // routes they hold (their pads' box before they have one), each grown by its stamp reach
+    // and this many cells, do not overlap; the group is filled from the next nets in order
+    // that fit, as the default's batches are. Nets that contend for the same cells are then
+    // routed one after another and the rest side by side. -1 = off: the next nets as they come.
+    int snapshot_apart = -1;
+    // Profiling: count the legality tests of the A* loop that a cost test placed before them
+    // would skip (WorkProfile::legality). Changes no route; off by default because the count
+    // itself costs a few loads per neighbour.
+    bool count_cost_first = false;
+    // Plan item 33, count 2: on each failed search, run a cost-free reverse flood from the target
+    // inside the same window (capped at 100,001 cells) and bucket how many failures end within
+    // 1k, 10k and 100k cells (WorkProfile::target_failures). Changes no route; off by default.
+    // Lazily allocates 4 B/node (tflood_seen) plus up to 100,001 queue entries per worker that
+    // encounters a failure, outside max_scratch_mb and the large-page pool.
+    bool count_target_failures = false;
+    // Plan item 33, count 3: order in which a net's pads join its tree (default: Prim).
+    PinOrder pin_order = PinOrder::Prim;
+    // Tests only (no command-line option): check the tables the router keeps beside the
+    // occupancy maps against the maps themselves, and the conflict counts it keeps per net
+    // against a fresh count, at every place the endgame, the second chance and clean-up rely on
+    // them (WorkProfile::self_check). Changes no route; costs a full recount each time.
+    bool self_check = false;
+    // Tests of the worker pool (plan item 27): when not 0, a batch's nets are all dealt to the
+    // routing thread's queue in an order made from this number, so the other workers route only
+    // what they steal. Output must be the same for every value.
+    unsigned long long pool_shuffle = 0;
+    // Ask the system for large pages for the grid's large arrays (plan item 34): on Windows
+    // VirtualAlloc with MEM_LARGE_PAGES, which needs the "Lock pages in memory" right on the
+    // account; on Linux transparent huge pages by madvise, which is advice only. An array the
+    // system refuses is allocated as without the option. Changes no route; what was obtained
+    // is in RouteResult::large_pages.
+    bool large_pages = false;
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
@@ -175,6 +253,61 @@ struct RemovedCopper {
 
 // Work and wall time of one routing phase (RouteResult::phases). The phases partition the run:
 // their expansions, searches and coarse expansions add up to the run's totals.
+// Repeated and failed searches in one phase (plan item 23). Counts and expansions are of fine
+// searches (corridor searches included, their coarse part not); they do not depend on the
+// thread count. "Seen" means a search with the same identity ran earlier in the run (see
+// src/search_memo.hpp): exactly, by the event stamp, which no change in reach of the window has
+// moved since; or by content, by a hash of the values in reach of the window.
+struct SearchRepeats {
+    long long failed = 0, failed_expansions = 0;                    // searches that found no path
+    long long repeat_failed = 0, repeat_failed_expansions = 0;      // failed, identity seen exactly
+    long long repeat_found = 0, repeat_found_expansions = 0;        // found a path, identity seen exactly
+    long long content_repeat_failed = 0, content_repeat_failed_expansions = 0;  // the same, by content
+    long long content_repeat_found = 0, content_repeat_found_expansions = 0;
+    // The search chain of a connection (route_connection): failures of each link.
+    long long corridor_failed = 0, corridor_failed_expansions = 0;
+    long long window_failed = 0, window_failed_expansions = 0;
+    long long fallback_failed = 0, fallback_failed_expansions = 0;
+    // Window searches that failed without expanding a node on the window's edge, followed by a
+    // fallback search from the same sources over a window that contains it; and how many of
+    // those fallbacks found a path (none should: a larger window reaches the same nodes), with
+    // the fallbacks' expansions.
+    long long interior_failed = 0;
+    long long interior_fallback_found = 0, interior_fallback_expansions = 0;
+    // Fallback searches not run because they could only fail (RouterOptions::skip_known_failures):
+    // the same window as the failed window search, or after an interior failure.
+    long long skipped_same = 0, skipped_interior = 0;
+    long long skipped_backward = 0;  // of those, skipped in a search from the tree to the pad
+
+    SearchRepeats& operator+=(const SearchRepeats& o);
+    SearchRepeats& operator-=(const SearchRepeats& o);
+    bool operator==(const SearchRepeats& o) const;
+};
+
+// One net routed in a negotiation pass (RouterOptions::profile_nets; plan item 27, step 2).
+// Every field but none depends on the thread count: the batches, the windows and the
+// expansions are the same on any machine.
+struct NetTask {
+    int order = 0;              // its place in the pass's fixed order of nets
+    int net = 0;                // index into Board::nets
+    int batch = 0;              // the batch of the pass it was routed in, counted from 0
+    double window[4] = {0, 0, 0, 0};  // its search window in grid cells: x0, y0, x1, y1
+    long long expansions = 0;   // A* expansions spent on it inside its batch
+    long long solo_expansions = 0;  // and alone afterwards, when it failed in its window
+    bool solo = false;          // it failed in its batch window and was rerouted alone
+    // Everything it routed lies inside its clip (the window less the stamp reach), so a search
+    // clipped to the window would have had room for it. Always true for a net of a batch of
+    // several that was not rerouted alone; for a net routed alone it is a measurement.
+    bool inside = true;
+    bool complete = true;       // every connection of it was routed
+    // For the exact schedule of plan item 12 (a net routed ahead of its turn keeps its result
+    // only if nothing it read has changed). All in grid cells, x0, y0, x1, y1; empty when
+    // x1 < x0.
+    int read[4] = {0, 0, -1, -1};      // every cell its searches could read: their windows, grown by the read reach
+    int route_old[4] = {0, 0, -1, -1}; // the cells its route held before the pass, grown by its stamp reach
+    int route_new[4] = {0, 0, -1, -1}; // and after
+};
+
 struct PhaseProfile {
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
     // "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing",
@@ -191,6 +324,19 @@ struct PhaseProfile {
     int batched_nets = 0;             // nets routed in batches (sum of the batch sizes)
     int solo_reroutes = 0;            // nets that failed inside their batch window and were rerouted alone
     long long parallel_expansions = 0;  // expansions inside batches of 2+ nets
+    SearchRepeats repeats;              // plan item 23
+    // The worker pool (plan item 27). Unlike the counts above these depend on the thread count
+    // and on timing: they say how the work *was* shared, and are informative like `seconds`.
+    long long pool_tasks = 0;           // nets the pool's workers routed in this phase
+    long long pool_stolen = 0;          // of those, taken from another worker's queue
+    // Seconds each worker spent routing nets in this phase, worker 0 (the routing thread)
+    // first; workers after the last one that did anything are left out. Against `seconds`
+    // it is each worker's share of the phase.
+    std::vector<double> worker_busy_seconds;
+    std::vector<NetTask> nets;          // RouterOptions::profile_nets: negotiation passes only
+    // Nets still in conflict when a negotiation pass ended (plan items 12 and 28); -1 for
+    // every other phase. The same for any thread count.
+    int conflict_nets = -1;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).
@@ -204,8 +350,87 @@ struct SearchProfile {
     bool corridor = false;            // confined to a coarse-grid corridor
 };
 
+// Legality tests of track neighbours in the A* loop (RouterOptions::count_cost_first).
+// "cell": the two loads of a default-class net. "disk": the static and wire disk loops of a
+// wider or higher-clearance class. "exact": an exact segment check (a terminal, or a padded
+// class near an obstacle). "edge": a cached exact edge lookup near an obstacle.
+// *_skippable counts those of each kind whose neighbour the cost test would have rejected.
+struct LegalityCounts {
+    long long cell = 0, cell_skippable = 0;
+    long long disk = 0, disk_skippable = 0;
+    long long exact = 0, exact_skippable = 0;
+    long long edge = 0, edge_skippable = 0;
+    // A check of the rule itself: neighbours the cost test would have rejected that the loop
+    // then accepted. Always 0, or the lower bound is wrong.
+    long long skippable_relaxed = 0;
+    LegalityCounts& operator+=(const LegalityCounts& o) {
+        cell += o.cell; cell_skippable += o.cell_skippable;
+        disk += o.disk; disk_skippable += o.disk_skippable;
+        exact += o.exact; exact_skippable += o.exact_skippable;
+        edge += o.edge; edge_skippable += o.edge_skippable;
+        skippable_relaxed += o.skippable_relaxed;
+        return *this;
+    }
+};
+
+// Plan item 33, count 2 (RouterOptions::count_target_failures): for each failed search, cells
+// reachable from its target inside the same window under a cost-free reverse BFS (capped at
+// 100,001 cells). Enforces static, occupancy, corridor, forbid, own-via and BFS-tree same-path
+// via spacing (single-visit-per-node BFS, so path-dependent via spacing is tree-advisory).
+// Cumulative buckets (under_1k <= under_10k <= under_100k; under_100k + over_100k ==
+// failed_searches). All zero when the option is off. Deterministic.
+struct TargetFailureCounts {
+    long long failed_searches = 0;
+    long long failed_expansions = 0;
+    long long under_1k = 0, under_1k_expansions = 0;
+    long long under_10k = 0, under_10k_expansions = 0;
+    long long under_100k = 0, under_100k_expansions = 0;
+    long long over_100k = 0, over_100k_expansions = 0;
+    TargetFailureCounts& operator+=(const TargetFailureCounts& o) {
+        failed_searches += o.failed_searches;
+        failed_expansions += o.failed_expansions;
+        under_1k += o.under_1k;
+        under_1k_expansions += o.under_1k_expansions;
+        under_10k += o.under_10k;
+        under_10k_expansions += o.under_10k_expansions;
+        under_100k += o.under_100k;
+        under_100k_expansions += o.under_100k_expansions;
+        over_100k += o.over_100k;
+        over_100k_expansions += o.over_100k_expansions;
+        return *this;
+    }
+    bool operator==(const TargetFailureCounts& o) const = default;
+};
+
 // Work outside the A* inner loop, over the whole run. Counts are deterministic (except
 // edge_cache_misses); seconds are wall time on the routing thread.
+// RouterOptions::self_check: what was compared and how often it differed. Every field but
+// `runs` is 0 in a correct router.
+struct SelfCheck {
+    long long runs = 0;             // comparisons made (of any kind)
+    long long conflict_counts = 0;  // nets whose kept conflict count was not the fresh count
+    long long introduced = 0;       // "did this net introduce a conflict" answered differently
+                                    // by the scoped test and by a count of every net
+    long long occupancy = 0;        // cells of count_ / count_m_ that a from-scratch stamp of
+                                    // every net (by distance, without the tables) disagrees with
+    long long site_maps = 0;        // entries of the 2D via maps and their block counts that
+                                    // the occupancy maps do not give
+    long long net_boxes = 0;        // routed nets with a node outside their kept box
+    // Plan item 10: answers of the three remembered tests of the nets outside the default class
+    // (the exact check of a grid edge, the static disk test, the occupancy under a disk) that
+    // were compared with the test done afresh, and how many differed.
+    long long class_compared = 0;
+    long long class_tests = 0;
+    long long failures() const { return conflict_counts + introduced + occupancy + site_maps + net_boxes + class_tests; }
+};
+
+// Tests only. Sets `board` up as route_board does, routes nothing, and stamps one path twice on
+// the board's first routable net: once as the search gives a path (each step to a neighbour) and
+// once with its straight runs given by their ends only, which no path of the search has. Both
+// must leave the same occupancy maps, and the maps must be empty again once unstamped.
+// `runs` is 0 when the board has no routable net or its grid is under 24 cells a side.
+SelfCheck self_check_long_steps(const Board& board, const RouterOptions& opt);
+
 struct WorkProfile {
     long long stamps = 0;             // net stamp / unstamp operations on the shared maps
     double stamp_seconds = 0;
@@ -216,7 +441,65 @@ struct WorkProfile {
     // Lookups that missed and ran their own exact query. Not deterministic: the cache is shared
     // between threads, and two may both miss one edge (never more than once per thread).
     long long edge_cache_misses = 0;
+    // Plan item 10, the nets outside the default class. Their exact edge checks are counted in
+    // exact_edge_checks as before; class_edge_misses is how many of them ran a query (the rest
+    // were remembered). class_disk_lookups is their disk tests of the static obstacles and
+    // class_disk_misses how many walked the disk. The two miss counts are not deterministic, as
+    // edge_cache_misses is not.
+    long long class_edge_misses = 0;
+    long long class_disk_lookups = 0;
+    long long class_disk_misses = 0;
+    // Their occupancy tests under a padded disk, and how many walked the disk: an answer is
+    // remembered per thread until a net is stamped or unstamped. Both are deterministic.
+    long long class_occupancy_lookups = 0;
+    long long class_occupancy_misses = 0;
+    // Moves of those nets inside the board-wide near-obstacle zone that needed no exact check:
+    // class_zone_skips because the cell is beyond the net's own class's reach of any obstacle
+    // (the disk test decides there, with the same answer), class_free_skips because the net's
+    // padded disks were entirely free at both ends of the edge. Deterministic. They are not in
+    // exact_edge_checks.
+    long long class_zone_skips = 0;
+    long long class_free_skips = 0;
     long long via_checks = 0;         // via site legality checks (memo misses)
+    // RouterOptions::count_cost_first: the legality tests the A* loop ran on a track
+    // neighbour, by kind, and how many of each a cost test placed first would have skipped
+    // (the neighbour was already reached at no greater cost than this move can give it, even
+    // with no congestion on it). All zero when the option is off. Deterministic.
+    LegalityCounts legality;
+    TargetFailureCounts target_failures;  // RouterOptions::count_target_failures (plan item 33, count 2)
+    SelfCheck self_check;  // RouterOptions::self_check; not in the JSON report
+    // The table of search identities (SearchRepeats): its size in entries, and how many
+    // inserts and drops (oldest entry of a full set) each of its two keys made.
+    long long search_table_capacity = 0;
+    long long search_table_inserts = 0;
+    long long search_table_drops = 0, search_table_content_drops = 0;
+    // Plan items 11 and 31: coarse global router graph size, expansions and wall time.
+    long long global_nodes = 0;
+    long long global_expansions = 0;
+    double global_seconds = 0.0;
+};
+
+// What RouterOptions::large_pages obtained, per array of the grid (plan item 34). Arrays kept
+// per thread ("nodes", "sites") have one block for each thread that routed.
+struct PageArrayReport {
+    std::string name;
+    long long blocks = 0;        // blocks held at the end of the run
+    long long bytes = 0;         // their size
+    long long large_blocks = 0;  // blocks the system mapped for large pages
+    // Bytes of the array in large pages. Windows: exact (a block is in large pages whole or
+    // not at all). Linux: what the kernel reports at the end of the run (AnonHugePages); a
+    // mapped block can have none.
+    long long large_bytes = 0;
+    long long refused = 0;       // requests the system refused (the array then fell back)
+};
+struct LargePagesReport {
+    bool requested = false;
+    long long page_bytes = 0;    // the system's large page size; 0 = it has none
+    // "off"; "ok"; or why no request could succeed: "privilege not held" (Windows),
+    // "thp never" (Linux), "unsupported".
+    std::string status = "off";
+    long long bytes = 0, large_bytes = 0;  // sums over arrays
+    std::vector<PageArrayReport> arrays;   // by name; empty when not requested
 };
 
 struct RouteResult {
@@ -256,6 +539,7 @@ struct RouteResult {
     std::vector<PhaseProfile> phases;        // in run order; sums equal the totals above
     std::vector<SearchProfile> top_searches; // most expansions first (RouterOptions::profile_searches)
     WorkProfile work;
+    LargePagesReport large_pages;
     std::vector<std::string> notes;
 };
 

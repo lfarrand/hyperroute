@@ -11,16 +11,30 @@ version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OT
 
 ## Tracking progress
 
-Benchmark each version that changes routing (a PR, a release) and record it:
+Benchmark each version that changes routing (a PR, a release) and record it. **Since 2026-11-21
+the benchmark is run on Lee's PC** (`AGENTS.md`, "Speed is measured on Lee's PC") and filed into the
+`pc` series (`bench/history/pc/`; cloud VM records stop at 0015):
 
 ```bash
-python3 tools/other_routers.py update ~/routers           # the other routers, at their latest versions
-python3 tools/bench.py --demos --route-timeout 1200 --json run.json \
-  --router build/hyperroute --others ~/routers/routers.json
-python3 tools/bench_history.py record run.json --label "PR #6" --commit $(git rev-parse --short HEAD) \
-  --settings "all threads, 1200 s cap, pours stripped"
-git add bench/history docs/BENCHMARK_HISTORY.md
+python3 tools/bench.py --demos --route-timeout 1200 --json run.json --router build/hyperroute -- --large-pages
+python3 tools/bench_history.py record run.json --series pc --label "PR #N" \
+  --commit $(git rev-parse --short HEAD) --compiler "Clang 23.1.6 (-O3 -ffp-contract=off)" \
+  --settings "all threads, 1200 s cap, pours stripped, --large-pages"
+git add bench/history/pc docs/BENCHMARK_HISTORY.md
 ```
+
+**The PC's records are taken with `--large-pages` since 2026-11-22** (Lee; plan item 34). The
+option changes no route, so counts, expansions and DRC compare with every earlier record; the
+seconds of `pc/0001`, taken without it, are about 6% higher on the sum for that reason alone
+(item 34's A/B). A record says in its settings which way it was taken, and its notes say
+whether the pages were obtained.
+
+For interleaved A/B speed comparisons on Windows or Linux, use `tools/ab_bench.py`: it calls a
+difference faster or slower only from three or more good runs of each variant whose ranges do not
+overlap, and with `--require-identical` it fails when sessions or expansion counts differ (the
+check for two builds that must route the same). Other routers
+(`tools/other_routers.py update`) are not run on the PC until Lee decides how he wants upstream
+builds handled there (plan decision 28).
 
 `record` keeps a condensed copy of the run in `bench/history/` (every router in it, with the
 versions it ran at) and regenerates [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md). A unit test
@@ -36,6 +50,180 @@ under each run. Schema 1 records render as before. `bench.py` prints a stage tab
 results, and `--threads 1,2,4,8,16` sweeps one board over thread counts (hyperroute only; a
 column per count, then a sweep table of time, speed-up and expansions, which must not change).
 Where the time goes is in [PERFORMANCE.md](PERFORMANCE.md).
+
+## A corpus of your own boards
+
+Plan item 25. A corpus is a folder of KiCad projects; `tools/bench.py --boards DIR` routes every
+`.kicad_pcb` under it (KiCad's backup folders and autosave files aside), each with the rules of
+the project beside it (`.kicad_pro` design rules and net classes, `.kicad_dru` custom rules), and
+scores it as the demos are scored.
+
+```bash
+python3 tools/corpus.py manifest ~/boards --keep-pours mainboard psu   # writes ~/boards/corpus.json and prints it
+python3 tools/bench.py --router build/hyperroute --boards ~/boards --route-timeout 1200 --json run.json -- --time-limit-s 900
+python3 tools/bench_history.py record run.json --series lee-boards --label "first run" \
+  --commit $(git rev-parse --short HEAD) --settings "all threads, --time-limit-s 900, 1200 s cap"
+```
+
+- **The manifest** (`corpus.json`, written by `tools/corpus.py manifest DIR`, no KiCad needed)
+  lists per board: copper layers, net classes with track width and clearance, the floors the
+  custom rules give the router, how many custom rules the router can't take (KiCad's DRC still
+  checks those), the largest clearance and widest track, and the pours with their nets.
+  `--keep-pours BOARD...` names the boards routed with their pours kept (their nets are left to
+  the pour and the zones refilled before DRC); the others are stripped of pours, as the demos
+  are. Without a manifest, `--boards` reads the folder as it stands and keeps no pours. A
+  manifest that no longer lists exactly the boards in the folder stops the run: write it again
+  (what was set before is kept). Each run reads the boards' facts afresh and takes only the
+  settings (synthetic, source, kept pours, notes) from the manifest, so a project or rule file
+  edited since the manifest was written is recorded as it was routed.
+  `--out` must be outside the corpus folder (the run refuses it otherwise): the board copies it
+  writes would be read as corpus boards on the next run.
+- **The series.** `record --series NAME` files the run in `bench/history/NAME/`, numbered on its
+  own, and [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md) shows each series in its own section
+  with the manifest of each run. The demo tables never include a corpus, and `record` refuses
+  corpus results without `--series`. The change columns compare a run with the series' run
+  before it. A series is all synthetic or all real boards: `record` refuses a run that would
+  mix them.
+- **Time limits.** A run the router's own `--time-limit-s` cut short is marked `(limit)` beside
+  its time: the result is what the router had by then, not a failure to route. `(cap)` and
+  `timeout` are runs the harness stopped at `--route-timeout`.
+- Two boards may not share a file name: results are filed by board name.
+- **Why a pad was left.** `--explain-unrouted` (before the `--`) passes hyperroute's option of
+  that name and adds a table to the output and to `--md`: per board, each pad left unrouted,
+  the nets in the way with their cells, the pad's place and the stage that lost it. The router
+  searches each such connection once more after routing, so the run takes longer; the result is
+  the same (checked on one board: synthetic-StickHub-pours-base, 97 of 128 and 1,063,360
+  expansions with and without). The full answers are in the `--json` rows under `router`.
+- **Against the board's own routing.** For a board that comes routed, each row carries
+  `original`: the tracks, vias and track length the file came with, and the connections KiCad
+  counts open on it (pours as the file has them filled). The output gets a table of ours beside
+  it. A ratio is given only where both leave the same number of connections open: copper is
+  only comparable between routings that connect the same things. The record keeps `original`
+  per board; the history page does not show it.
+
+### The synthetic high-voltage stand-in
+
+**Synthetic.** These boards are KiCad's demos with classes and rules added by
+`tools/rule_corpus.py --stand-in`. They exist so that the items on wide classes, clearances in
+millimetres and pours (plan items 10 and 17) have something to measure before real
+high-voltage, high-current boards are in a corpus. They are not evidence about any real board,
+and nothing below says how one routes.
+
+For each of pic_programmer, complex_hierarchy, interf_u and StickHub (StickHub twice: stripped
+of its pours like the others, and with its GND, +5V and +1V8 pours kept): a control that is the
+demo unchanged (`-base`), a wide POWER class at 0.8 and 1.6 mm (`-pw08`, `-pw16`) and, where the
+board has room for it, an HV class with a custom clearance of 1.5 and 3.0 mm to every other
+class (`-hv15`, `-hv30`). One factor per board. The figures are decision 15's working
+assumption, still Lee's to replace: the corpus's own 0.8 mm and 1.5 mm, then one wider and one
+higher. `--power-widths MM,MM` and `--hv-clearances MM,MM` make the set with other figures; the
+manifest's source line names the figures used, and a set with other figures is recorded as a
+series of its own.
+
+**An HV step is made only where there is copper room for it** (since 2026-11-20). A net's
+*copper gap* is the smallest distance between the copper of one of its pads and the copper of
+any other net's pad on a layer they share, measured on KiCad's own pad shapes to 1 µm (exactly up to 10 mm, or the largest clearance
+asked for if that is more; past that a gap is given as a lower bound). A step
+is made on a board only if a two-pad net has at least that gap, and both steps of a board use
+the same nets. With the demos as they are that gives 19 boards, not 25: one HV net each on
+pic_programmer (3.4 mm of gap) and complex_hierarchy (4.713 mm), and no HV board on interf_u
+or StickHub, whose largest gaps are 1.14 mm and 0.225 mm; each control's note in the manifest
+says so. What the gap does not measure: tracks, vias and pours (the boards are routed stripped
+of them), holes with no copper, and the room a track needs to leave the pad. It is a check on
+where the class is put, not a clearance check of a layout.
+
+**The boards are not committed; their sources are pinned.** They are made from the demos KiCad
+installs. `tools/rule_corpus.py` holds the sha256 of each source `.kicad_pcb` and `.kicad_pro`
+as they were when the records were made (kicad-demos 10.0.8), and `--stand-in` refuses to run
+on sources that differ, naming the files. `--unpinned` runs anyway and writes that into the
+manifest's source line, which every row and record of the run carries. Each control's note
+gives its source board's sha256.
+
+```bash
+/usr/bin/python3 tools/rule_corpus.py /tmp/standin --stand-in    # the 19 boards and their manifest
+python3 tools/bench.py --router build/hyperroute --boards /tmp/standin --out /tmp/standin-out --route-timeout 420 --json standin.json -- --time-limit-s 180
+python3 tools/bench_history.py record standin.json --series synthetic-hv-gap --label ... --commit ...
+```
+
+Record of 2026-11-20, series `synthetic-hv-gap`, router of `a8184d0`, 2-core VM, under a machine
+lock that excluded other builds and routing (one session was editing text on the same machine),
+10.7 minutes for the 19 boards. All synthetic; the full tables are that series in
+[BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
+
+| synthetic board | control | POWER 0.8 mm | POWER 1.6 mm | HV 1.5 mm | HV 3.0 mm |
+|---|---|---|---|---|---|
+| synthetic-pic_programmer | 125/125, 5.4 s | 125/125, 4.2 s | 125/125, 7.5 s | 125/125, 6.3 s | 125/125, 7.7 s |
+| synthetic-complex_hierarchy | 112/112, 1.5 s | 112/112, 2.3 s | 112/112, 4.8 s | 112/112, 2.4 s | 112/112, 5.3 s |
+| synthetic-interf_u | 194/200, 27.8 s | 179/200, 84.1 s | 171/200, 172.4 s | not made | not made |
+| synthetic-StickHub | 224/226, 9.1 s | 203/226, 71.0 s | 200/226, 180.4 s (limit) | not made | not made |
+| synthetic-StickHub-pours (pours kept) | 97/128, 1.5 s | 85/128, 6.7 s | 83/128, 1.2 s | not made | not made |
+
+Every one of the 19 has 0 new KiCad DRC violations and no net routed under its class width.
+(limit): the router reached `--time-limit-s 180` and wrote what it had; no run reached the 420 s
+cap. The controls and POWER boards are byte for byte those of the first set below (compared
+file by file against the old generator's output; only the four HV projects differ), and route
+the same connections as they did there. A run of the same 19 an hour earlier gave the same routed
+counts on all, and the same expansions on 17; the other two ran to or near the limit
+(synthetic-interf_u-pw16 reached it then, at 180.2 s, and finished in 172.4 s here).
+
+What this set can and cannot say about a clearance in millimetres: with room for it, on one net,
+a 3.0 mm clearance leaves both boards complete, with about the control's expansions
+(pic_programmer: control 5,975,912, 3.0 mm 5,998,683; complex_hierarchy: 1,234,017 and
+1,227,794) and more time (5.4 s and 7.7 s; 1.5 s and 5.3 s). It no longer has a dense board under an HV rule at
+all, so it says nothing about that case; the first set's StickHub and interf_u HV boards did,
+on nets no high-voltage layout would use.
+
+Against the demos' own routing (the table `bench.py` now prints; ratios only where both leave
+the same connections open): synthetic-pic_programmer-base uses 9 vias against the demo's 6 and
+1698.6 mm of track against 1745.7 mm (0.97x); synthetic-complex_hierarchy-base 3 vias against
+none and 1142.8 mm against 1264.7 mm (0.90x). The interf_u and StickHub results leave
+connections open that the demos' routing does not, so their copper is not compared.
+
+#### The first set (series `synthetic-hv`, 2026-11-19): chosen by pitch
+
+The first set chose the HV nets by *room*, a centre-to-centre pitch, and asked for 3 mm of it.
+That gave 25 boards, with the 3.0 mm step on nets with less copper gap than the clearance (on
+interf_u and StickHub no two-pad net had 3 mm even of pitch, so the step sat on nets with
+2.54 mm and 1.7 mm of it). Its HV boards are therefore other boards than today's of the same
+names, and are kept as a record, not as a baseline. They can be made again only with the tool
+as it was at `e6d8969`.
+
+First record, 2026-11-19, router of `f8c6c7b`, 2-core VM, under a machine lock that excluded other builds and routing (other sessions were editing on the same machine), 13.4 minutes
+for the 25 boards. All synthetic; the full tables are the `synthetic-hv` series of
+[BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
+
+| synthetic board | control | POWER 0.8 mm | POWER 1.6 mm | HV 1.5 mm | HV 3.0 mm |
+|---|---|---|---|---|---|
+| synthetic-pic_programmer | 125/125, 4.0 s | 125/125, 3.6 s | 125/125, 7.6 s | 125/125, 4.7 s | 125/125, 7.0 s |
+| synthetic-complex_hierarchy | 112/112, 1.3 s | 112/112, 2.1 s | 112/112, 3.6 s | 112/112, 2.2 s | 112/112, 4.6 s |
+| synthetic-interf_u | 194/200, 25.3 s | 179/200, 69.3 s | 171/200, 152.7 s | 191/200, 31.4 s | 191/200, 32.9 s |
+| synthetic-StickHub | 224/226, 7.7 s | 203/226, 62.6 s | 200/226, 180.3 s (limit) | 223/226, 34.6 s | 211/226, 97.0 s |
+| synthetic-StickHub-pours (pours kept) | 97/128, 1.5 s | 85/128, 5.6 s | 83/128, 1.1 s | 96/128, 4.6 s | 89/129, 9.5 s |
+
+Every one of the 25 has 0 new KiCad DRC violations and no net routed under its class width.
+(limit): the router reached `--time-limit-s 180` and wrote what it had; no run reached the
+420 s cap. The 12 boards an earlier run of the same day also routed took the same number of
+expansions both times.
+
+What the synthetic boards show about the router (and only about the router):
+
+- **A clearance in millimetres makes each expansion dearer, not more numerous.** On
+  synthetic-StickHub the control spends 1.1 µs per expansion, the 1.5 mm board 5.1 µs and the
+  3.0 mm board 11.4 µs, on 6.9 M, 6.7 M and 8.5 M expansions. That is the cost plan item 10
+  sets out to remove, from one HV net.
+- **A wide class costs more than a high clearance on these boards, and it costs work.**
+  synthetic-StickHub at 0.8 mm takes 2.5x the control's expansions (17.2 M) and routes 21
+  connections fewer; at 1.6 mm it reached the limit at 43.2 M. synthetic-interf_u at 1.6 mm takes
+  6x the control's time and routes 23 fewer. Item 10's constant-time check would not, by itself,
+  bring back the expansions or the connections.
+- **Where a board has room, neither costs much.** pic_programmer and complex_hierarchy stay
+  complete at every step, within 8 s. synthetic-pic_programmer-pw08 is the control again: the
+  demo's POWER class is already 0.8 mm (5,975,912 expansions both).
+- **Keeping StickHub's pours is what costs it connections, before any rule is added.** The
+  control with pours kept routes 97 of 128 against 224 of 226 stripped. That is the starting
+  point for plan item 17, and it is one board.
+- The rule corpus's StickHub-rules carries both classes at once, with +5V as its POWER net,
+  and takes 193 s; the stand-in's StickHub boards carry one each, with +3.3V as the POWER net
+  where pours are kept.
 
 Since this version, "routed" is counted by KiCad's connectivity on the routed board, the same
 way for every router. The earlier tables below show the router's own count; KiCad's DRC report
@@ -100,7 +288,11 @@ be started by hand on `main` only once it is merged):
 Both runs gave the same counts and the same expansions on every board; the second runner was
 simply slower (1.3x on video). The same boards took 244 s and 669 s on the 2-core VM that
 afternoon (221 s and 627 s in record 0012), again with the same counts and expansions. The run
-of the pull request's final commit is linked in its description. The job's timeout is 60
+at pull request #28's final commit `16cbdbe`
+([44609774375](https://github.com/lfarrand/hyperroute/actions/runs/44609774375)) and the run
+started by hand on `main` after it merged
+([44612338661](https://github.com/lfarrand/hyperroute/actions/runs/44612338661)) were both
+green; their figures are in item 26 of [PLAN.md](PLAN.md). The job's timeout is 60
 minutes: each router run is capped at 1500 s, above video's wall-time guard of 946 s, so a slow
 board is failed by the gate with its figures before the job's timeout can cut the run off.
 
@@ -129,6 +321,95 @@ reaches, and coldfire's expansions baseline set 10% under its real work. The gat
 FAIL: kit-dev-coldfire-xilinx_5213: 293643806 A* expansions, 11.1% over the baseline 264279425 (allowed 5%)
 FAIL: video: KiCad counts 1347 routed, floor is 1348
 ```
+
+## Plan item 37: a pin reference with a quoted id (2026-11-22)
+
+Not a benchmark record: one net of one board changes, and the record is made on the PC (plan
+item 37's result says what is left). Run on the 2-core cloud VM with KiCad 10.0.8, `main`
+`9ecbdb9` against PR #78, through `tools/kicad_roundtrip.py run` and `tools/bench.py`; the
+files are in
+[bench/sweeps/2026-11-22_item37-quoted-pin](../bench/sweeps/2026-11-22_item37-quoted-pin/README.md).
+No time here measures speed.
+
+| coldfire | router's count | KiCad's count | new DRC | expansions |
+|---|---|---|---|---|
+| default, `main` | 525/542 | 516/534 | 0 | 192,474,031 |
+| default, PR #78 | 526/543 | 517/534 | 0 | 192,475,837 (+1,806) |
+| `--escape-planner`, `main` (the gate's baseline) | 541/542 | 532/534 | 0 | 287,853,392 |
+| `--escape-planner`, PR #78 | 542/543 | 533/534 | 0 | 287,855,248 (+1,856) |
+
+- KiCad writes the net `Net-(BDM_PORT101-P22-Pad26)` as `(pins BDM_PORT101-26 "TA-101"-1)`.
+  The reader took the quoted reference and the pin after it for two pins and found neither,
+  so the router never saw the connection: its 542 was one short, and its report did not list
+  the net. It now reads the reference whole. The default session is `main`'s plus three
+  lines, that net and its one wire.
+- ecc83, complex_hierarchy, pic_programmer, StickHub, multichannel_mixer and interf_u: the
+  same session byte for byte and the same expansions. video was not routed in the cloud; no
+  token of its DSN is read differently.
+- **The benchmark now says when the router's figures miss a connection.** For each hyperroute
+  row `tools/kicad_roundtrip.py` records `open_not_reported`: the nets KiCad counts a
+  connection open on that the router's report names neither as unrouted nor as the net of a
+  pin it could not find (pour nets a run leaves to their pours aside). `tools/bench.py` prints
+  them, with the report's `connections_not_attempted` and `pins_not_found`, as a table under
+  the results when a row has any. On `main`'s coldfire result the table has one net, the one
+  above; on PR #78's results for 7 demos it is empty, and the router's open connections equal
+  KiCad's on each. The nets come from the DRC report's list, which KiCad cuts short at about
+  500 (not reached on any routed demo).
+
+## Plan item 9: obstacle-aware heuristic (2026-11-22)
+
+Record `pc/0002` (Lee's PC, AMD Ryzen 9 9950X3D2, 16 cores / 32 threads, Clang 23.1.6
+`-O3 -ffp-contract=off`, KiCad 10.0.8, default settings, all 32 threads, pours stripped, PC in use;
+commit `624332c`, merged with `main` `fb846e3`, which carries item 27's worker pool and item 34's
+allocator with `--large-pages` off). Other routers were not run (plan decision 28).
+
+- **Total expansions across all 8 demos fell 34.45%** (1,499.3 M to 982.7 M), with every board
+  lower: **coldfire -34.45%** (293,620,764 to 192,474,031) and **video -36.25%** (1,121,643,719 to
+  715,031,871), both beating item 9's 30% bar. Backward heuristic expansions are included in the
+  gated total.
+- **Completion rose to 2702/2875 (+4 on `interf_u`, 194 to 198/200)** with **0 new KiCad DRC
+  violations** on all 8 demos, on both rule-corpus gate boards (`pic_programmer-rules` 125/125,
+  -8.6% exp; `complex_hierarchy-rules` 112/112, -19.4% exp), and on `coldfire --escape-planner`
+  (532/534 by KiCad, +2 over the 530 floor, 287,853,392 exp, 0 new DRC).
+- **3-round interleaved PC A/B against `main` `fb846e3`** (`tools/ab_bench.py`, same compiler,
+  PC in use; [bench/sweeps/2026-11-22_item-9-heuristic-ab](../bench/sweeps/2026-11-22_item-9-heuristic-ab/README.md)):
+  sum of medians **253.68 s to 202.79 s (1.25x, -50.89 s)**; `video` **1.31x** (186.49 s to
+  141.98 s), `coldfire` **1.15x** (55.44 s to 48.18 s), `complex_hierarchy` **1.10x** (0.28 s to
+  0.26 s); `interf_u` 0.90x (7.60 s to 8.49 s while routing 4 more connections); the other four
+  boards unresolved.
+
+## `norm()` by `sqrt` (#42, a part of plan item 10; 2026-11-21)
+
+Routing unchanged on the demos: record 0015 equals record 0014 in every routed count, via count
+and expansion count on all 8 boards, with no new DRC violation, and the sessions of the seven
+boards compared directly (not video) are byte-identical to `main`'s before the change. Record
+0015 is the change one round of review before it merged (`3e9e13d`). The code as merged
+(`ccb96d9`), which adds the contact tolerance in the verifier and `pull_tight`, was run on all 8
+demos again with the same counts and expansions
+([bench/profiles/2026-11-20_hypot-ab](../bench/profiles/2026-11-20_hypot-ab/README.md),
+`demos-as-merged.jsonl`); it has no record, because since 2026-11-21 records are made on Lee's
+PC (plan decision 24). Router time on the cloud VM: 882 s and 910 s against 913 s in record
+0014, none interleaved: the demos spend little time in the exact checks. The gain is on boards
+with wide or high-clearance classes: StickHub-rules-sealed (**synthetic**) 1.38x on that VM by
+the medians of three interleaved pairs ([PERFORMANCE.md](PERFORMANCE.md)); **on the PC it is
+still to be measured.** No other router had moved since record 0014, so only hyperroute was run.
+
+## Plan item 23: fallbacks known to fail skipped, KRT re-run (2026-11-20)
+
+Record 0014. Routing unchanged: every session is byte-identical to `main` (`13a9977`) routing
+the same DSNs, so every routed count, via and violation is record 0013's (2698/2875, 0 new
+DRC). Expansions fall where a connection's fallback search could only fail as the search
+before it did: video 4.84% (1,178,726,653 to 1,121,643,719), StickHub 3.31%, interf_u 0.09%,
+coldfire 0.01%; the other four are unchanged. Router time 913 s for the 8 demos, not
+interleaved with `main`, so read the change in expansions. What is repeated and what fails, per
+board, is in [PERFORMANCE.md](PERFORMANCE.md), "Repeated and failed searches".
+
+Other routers: only KiCad Routing Tools had moved since record 0013 (v0.24.1-68 to v0.24.1-83,
+found with `git ls-remote`), so only it was rebuilt and run again; record 0013 stands for the
+other four. KRT routed coldfire 534/534 in 586 s with 842 new violations and the six smaller
+boards as before. On video its route step was killed by signal 9 after 1022 s and it shipped
+its board from before routing (114/1458); memory was not watched, so the cause is not
+established.
 
 ## pcb-routing added, all routers re-run (2026-11-19)
 
@@ -230,6 +511,15 @@ The coldfire rows other than C105 started from main's routed board (the same rou
 0010 equals 0011). Before item 6 the C105 re-route took 380 s, every connection routed again
 around the existing copper, and left more unrouted than the full route.
 
+## Plan item 22: the profile measured again (2026-11-19)
+
+No routing change and no record. At `f8c6c7b` the 8 demos expand exactly what record 0012 holds
+(1,556,678,112, equal phase by phase) and route the same 2,698 of 2,875; router time was 956 s
+against 0012's 887 s for the same routing, which is the VM's drift. With the custom rules passed,
+StickHub-rules routes 206/226 in 247 s and interf_u-rules 178/200 in 76 s, both with 0 new DRC
+and with item 3's expansions (the table under "Rule fidelity: the custom-rules corpus" below is from before plan item 1).
+Seconds per phase and the cost per expansion are in [PERFORMANCE.md](PERFORMANCE.md).
+
 ## Plan item 8: A* layout and open list (2026-11-19)
 
 Routing unchanged: record 0012 is byte-identical to 0010 in every session, with equal expansions.
@@ -266,6 +556,26 @@ versions are unchanged since record 0006, which stands as the comparison.
 
 ## Escape planner (`--escape-planner`, opt-in)
 
+**Today's figures (plan item 29, 2026-11-22, `main` `a29d38c`, after items 9 and 10).** KiCad's
+count and DRC (KiCad 10.0.8). Counted on a 2-core cloud machine, which changes none of these
+columns; the seconds are still to be measured on Lee's PC, so the table has no time column.
+Raw results and the phase split:
+[bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md).
+
+| board | off | `--escape-planner` | escapes used | vias | track (mm) | A* expansions |
+|---|---|---|---|---|---|---|
+| coldfire | 516/534, 0 new DRC | 532/534, 0 new DRC | 156 of 175 planned (183 fine-pitch pins) | 297 → 416 | 7101.7 → 8350.6 | 192,474,031 → 287,853,392 (1.50x) |
+| video | 1347/1458, 0 new DRC | 1365/1458, 0 new DRC | 456 of 572 planned (695 fine-pitch pins) | 707 → 1044 | 27336.7 → 30812.3 | 715,031,871 → 1,433,824,185 (2.01x) |
+| StickHub | 224/226 | 224/226 (0 of 46 fine-pitch pins given an escape) | 0 | unchanged | unchanged | unchanged |
+| the other five | unchanged | sessions identical | 0 | unchanged | unchanged | unchanged |
+| all 8 | 2702/2875, 0 new DRC | 2736/2875, 0 new DRC | | 1192 → 1648 (+38.3%) | 44432.9 → 49157.4 | 982,727,155 → 1,796,898,830 (1.83x) |
+
++16 on coldfire and +18 on video with no new violation on any board, for 38% more vias and 1.8x
+the search work. On coldfire the planner used to cut the work (0.81x the default's expansions
+before item 9); since item 9 it costs 1.50x. This is not a benchmark record: the record is made
+on the PC (item 29 stays in progress for it).
+
+**Record 0007's figures (2026-11-18, before items 1, 6, 8, 9 and 10), kept for comparison.**
 KiCad's count and DRC on the routed boards (KiCad 10.0.8, 2-core VM). Only coldfire and video
 have parts it plans; on the other demos the output is unchanged.
 
@@ -296,8 +606,13 @@ choosing the most constrained pins first and allowing dog-legs, 530 with 7 left.
 ## Rule fidelity: the custom-rules corpus
 
 `tools/rule_corpus.py` makes copies of demo boards whose projects add what the DSN can't carry:
-a POWER class (0.8 mm) with a custom `track_width` minimum at that width, and an HV class (two
-two-pad nets) with a custom 1.5 mm clearance to every other class. KiCad's DRC then fails any
+a POWER class (0.8 mm) with a custom `track_width` minimum at that width, and an HV class (up to
+two two-pad nets) with a custom 1.5 mm clearance to every other class. The boards are synthetic.
+The HV nets are chosen by *room*, which is a pitch (the centre-to-centre distance from the net's
+pads to any other net's pad, at least 1 mm): it keeps the class off a fine-pitch row and is not a
+clearance check. Each variant's manifest note also gives the net's *copper gap*, the distance
+between its pads' copper and any other net's pad copper on a shared layer, measured on KiCad's
+pad shapes; that is the figure a clearance is held against. KiCad's DRC then fails any
 copper that breaks either rule, and `kicad_roundtrip.py` also fails a net routed without a track
 at its class width (KiCad's DRC doesn't check class widths). pic_programmer and
 complex_hierarchy variants run in the regression gate.
@@ -306,8 +621,28 @@ complex_hierarchy variants run in the regression gate.
 |---|---|---|
 | pic_programmer-rules | 125/125, 0 new DRC | 15 HV clearance violations |
 | complex_hierarchy-rules | 112/112, 0 new DRC | 80 track width, 4 HV clearance violations |
-| interf_u-rules | 179/200, 0 new DRC | not run |
-| StickHub-rules | 205/226, 0 new DRC (311 s: the generator put HV on two pins of the fine-pitch U1, so the floor seals them in; kept out of CI) | not run |
+| interf_u-rules | 178/200, 0 new DRC (75 s) | not run |
+| StickHub-rules | 197/226, 0 new DRC (193 s; kept out of CI) | not run |
+| StickHub-rules-sealed | 206/226, 0 new DRC (248 s; kept out of CI) | not run |
+
+The last three rows are the `rule-corpus` series of [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md),
+run on 2026-11-19 with the router of `f8c6c7b`.
+
+**Where the HV class lands (plan item 25).** The generator used to take the first two two-pad
+nets by name. On StickHub those are /LED1 and /LED2, on two 0.5 mm pins of the QFN U1, and a
+1.5 mm clearance seals such a pin in. It now measures each two-pad net's *room*, the smallest
+centre-to-centre distance from one of its pads to a pad of any other net, and takes the first
+two by name with at least 1 mm of it (one net if only one has it, the single roomiest if none
+has). pic_programmer-rules, complex_hierarchy-rules and interf_u-rules come out as before, byte
+for byte for the two in the gate, so no baseline moved. On StickHub one net has the room
+(Net-(J1-Pin_1), 1.7 mm). `--sealed` writes the old choice as StickHub-rules-sealed: a
+deliberately hard case, which reproduces the earlier StickHub-rules run exactly (16,362,627
+expansions).
+
+**What that showed.** Moving the class off the fine-pitch pins did not make the board fast or
+complete: 193 s against 248 s, and 197 connections against 206. So the sealed pins were not
+the main cost. This table's earlier figures (interf_u-rules 179, StickHub-rules 205 in
+311 s) were measured with an earlier router and are replaced by this run.
 
 The corpus found two real fidelity bugs, both fixed before the numbers above: KiCad writes a net
 in two classes under a composite class (`POWER,power`), and its rule conditions compare names

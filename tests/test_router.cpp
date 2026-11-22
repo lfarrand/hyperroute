@@ -7,11 +7,14 @@
 #include <atomic>
 #include <functional>
 #include <random>
+#include <sstream>
 
 #include "fixtures.hpp"
+#include "obstacles.hpp"
 #include "route_checks.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
+#include "kr/ses_writer.hpp"
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -1881,4 +1884,291 @@ TEST_CASE("copper_connected: a through-hole pad is one conductor on every layer"
     // No copper at all.
     r.nets[static_cast<std::size_t>(n)].wires.clear();
     CHECK_FALSE(copper_connected(b, r, n));
+}
+
+TEST_CASE("SpatialIndex: returning false stops query early", "[router][spatial]") {
+    kr::detail::SpatialIndex idx;
+    std::vector<Box> boxes;
+    for (int i = 0; i < 20; ++i) boxes.push_back({0.0 + i * 10.0, 0.0, 50.0 + i * 10.0, 50.0});
+    idx.build(boxes, 100.0);
+    int visited = 0;
+    idx.query({0.0, 0.0, 500.0, 100.0}, [&](int i) -> bool {
+        ++visited;
+        CHECK(idx.box(i).x0 == Catch::Approx(i * 10.0));
+        return visited < 3;
+    });
+    CHECK(visited == 3);
+}
+
+TEST_CASE("router: weighted A* with vias stays DRC-clean and connected under re-parenting", "[router]") {
+    // Weighted A* (astar_weight > 1) can re-relax already-expanded nodes, exercising the
+    // via_cache_valid invalidation path of the since_via guard alongside cost-first pruning.
+    BoardSpec s;
+    for (int k = 0; k < 4; ++k) {
+        s.comps.push_back({"SMD1", "L" + std::to_string(k), 2500.0, 2000.0 + k * 2000.0});
+        s.comps.push_back({"SMD1", "R" + std::to_string(k), 17500.0, 8000.0 - k * 2000.0});
+        s.nets.push_back({"N" + std::to_string(k), {"L" + std::to_string(k) + "-1", "R" + std::to_string(k) + "-1"}});
+    }
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.astar_weight = 1.5;
+    RouteResult r = route_board(b, o);
+    CHECK(r.connections_routed == 4);
+    CHECK(verify_routes(b, r, o).empty());
+    for (int i = 0; i < 4; ++i) CHECK(copper_connected(b, r, i));
+}
+
+TEST_CASE("SpatialIndex: CSR buckets deduplicate multi-bucket items and skip empty boxes", "[router][spatial]") {
+    kr::detail::SpatialIndex idx;
+    std::vector<Box> boxes{
+        Box{},                           // empty box skipped
+        {0.0, 0.0, 250.0, 250.0},        // spans multiple buckets
+        {200.0, 200.0, 300.0, 300.0},    // overlaps bucket edge
+        {500.0, 500.0, 520.0, 520.0},    // far bucket
+    };
+    idx.build(boxes, 100.0);
+    std::vector<int> hits;
+    idx.query({50.0, 50.0, 220.0, 220.0}, [&](int i) { hits.push_back(i); });
+    std::sort(hits.begin(), hits.end());
+    CHECK(hits == std::vector<int>{1, 2});
+}
+
+TEST_CASE("router: the self-check finds the kept conflict counts, via maps, boxes and stamps right", "[router][selfcheck]") {
+    // Dense random boards with little negotiation, half of them with a wider, higher-clearance
+    // class and half on two layers: the endgame settles conflicts, the second chance and repair
+    // rip nets up and put them back, and clean-up moves them. With RouterOptions::self_check the
+    // router counts every net's conflicts afresh wherever it relies on the counts it keeps,
+    // answers "did this net introduce a conflict" over every net as well as over the nets near
+    // it, and rebuilds the occupancy maps by distance, without the stamp tables. Nothing may
+    // differ, and the routing may not depend on the option.
+    long long runs = 0;
+    int repaired = 0, settled = 0;
+    for (int seed = 0; seed < 20; ++seed) {
+        std::mt19937 rng(static_cast<unsigned>(seed + 100));
+        BoardSpec s;
+        s.w = 14000;
+        s.h = 10000;
+        s.layers = 1 + seed % 2;
+        const int nnets = 6 + static_cast<int>(rng() % 5);
+        int k = 0;
+        for (int n = 0; n < nnets; ++n) {
+            const int np = 2 + static_cast<int>(rng() % 3);
+            krtest::NetDef nd{"N" + std::to_string(n), {}};
+            for (int p = 0; p < np; ++p) {
+                const std::string ref = "P" + std::to_string(k++);
+                const double x = 1500 + static_cast<double>(rng() % 22) * 500, y = 1500 + static_cast<double>(rng() % 14) * 500;
+                s.comps.push_back({"SMD1", ref, x, y});
+                nd.pins.push_back(ref + "-1");
+            }
+            s.nets.push_back(nd);
+        }
+        if (seed % 3 != 0) s.classes = "    (class wide N0 N2 (rule (width 400) (clearance 300)))\n";
+        const Board b = read_dsn(make_dsn(s));
+        for (int iters : {1, 3}) {
+            RouterOptions o = opts();
+            o.max_iterations = iters;
+            const RouteResult plain = route_board(b, o);
+            o.self_check = true;
+            const RouteResult checked = route_board(b, o);
+            INFO("seed " << seed << " iters " << iters);
+            const SelfCheck& c = checked.work.self_check;
+            CHECK(c.conflict_counts == 0);
+            CHECK(c.introduced == 0);
+            CHECK(c.occupancy == 0);
+            CHECK(c.site_maps == 0);
+            CHECK(c.net_boxes == 0);
+            CHECK(c.failures() == 0);
+            CHECK(c.runs >= 4);  // the maps, at least, at the end of each phase after negotiation
+            runs += c.runs;
+            // Off, it counts nothing; on, it changes no route.
+            CHECK(plain.work.self_check.runs == 0);
+            std::ostringstream a, d;
+            write_ses(a, b, plain, "s", "s.dsn");
+            write_ses(d, b, checked, "s", "s.dsn");
+            CHECK(a.str() == d.str());
+            CHECK(plain.expansions == checked.expansions);
+            repaired += has_note(checked, "ripping up and rerouting the nets in their way") ? 1 : 0;
+            settled += has_note(checked, "rerouted without sharing") ? 1 : 0;
+        }
+    }
+    // The boards reach what the check is for: nets ripped up and compared many times over, and
+    // both the endgame's reroutes and repair's.
+    CHECK(runs > 400);
+    CHECK(repaired > 0);
+    CHECK(settled > 0);
+}
+
+TEST_CASE("router: a path step longer than one cell is stamped as its unit steps are", "[router][selfcheck]") {
+    // The stamp tables hold the nine steps the search makes. A longer step falls back to the
+    // distance rule the tables are built from; no path of the search has one, so the library's
+    // probe stamps one by hand: runs of five, four and three cells along a row, a column and both
+    // diagonals, against the same path in unit steps. Default class, a wider class with a padded
+    // margin, one layer and two.
+    for (int variant = 0; variant < 4; ++variant) {
+        BoardSpec s;
+        s.w = 16000;
+        s.h = 12000;
+        s.layers = 1 + variant % 2;
+        s.comps.push_back({"SMD1", "A", 2000.0, 2000.0});
+        s.comps.push_back({"SMD1", "B", 14000.0, 10000.0});
+        s.nets.push_back({"N0", {"A-1", "B-1"}});
+        if (variant >= 2) s.classes = "    (class wide N0 (rule (width 400) (clearance 300)))\n";
+        const Board b = read_dsn(make_dsn(s));
+        INFO("variant " << variant);
+        const SelfCheck c = self_check_long_steps(b, opts());
+        CHECK(c.runs == 3);  // the maps with each form stamped, and the comparison of the two
+        CHECK(c.occupancy == 0);
+        CHECK(c.site_maps == 0);
+        CHECK(c.net_boxes == 0);
+        CHECK(c.failures() == 0);
+    }
+    // A board with nothing to route gives no grid and so no probe.
+    BoardSpec none;
+    none.w = 16000;
+    none.h = 12000;
+    none.comps.push_back({"SMD1", "A", 2000.0, 2000.0});
+    CHECK(self_check_long_steps(read_dsn(make_dsn(none)), opts()).runs == 0);
+}
+
+TEST_CASE("router: obstacle-aware heuristic exact failure test preserves outcomes and cuts work", "[router][heuristic]") {
+    // One layer, no vias: two keepouts divide the board into left and right halves except for a
+    // central gap. Wide net A (1 connection) runs vertically across the gap and seals it; net B
+    // (2 connections) connects two left-side pads cleanly, while its third pad sits on the right
+    // side and is sealed off in the endgame. With the heuristic forced on (heuristic_trigger = 0),
+    // exact failure test on and off must produce identical routed counts and clean copper, with
+    // substantially fewer expansions when the exact failure test is on.
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 14000;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"TP1", "A1", 12000, 2000}, {"TP1", "A2", 12000, 12000},
+               {"TP1", "B1", 2000, 7000}, {"TP1", "B2", 4500, 7000}, {"TP1", "B3", 22000, 7000}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1", "B3-1"}}};
+    s.classes = "    (class wide A (rule (width 800) (clearance 300)))\n";
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 24010 -10 24010 1500 -10 1500))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 12500 24010 12500 24010 14010 -10 14010))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 1500 -10 1500 14010 -10 14010))\n"
+        "    (keepout \"\" (polygon F.Cu 0  22500 -10 24010 -10 24010 14010 22500 14010))\n";
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions on = opts();
+    on.max_iterations = 2;
+    on.repair_rounds = 0;
+    on.heuristic_trigger = 0;
+    on.heuristic_fail_test = true;
+    const RouteResult r_on = route_board(b, on);
+
+    RouterOptions off = on;
+    off.heuristic_fail_test = false;
+    const RouteResult r_off = route_board(b, off);
+
+    CHECK(r_on.connections_routed == 2);  // A (1) + B1-B2 (1); B3 is sealed behind A
+    CHECK(r_on.connections_routed == r_off.connections_routed);
+    CHECK(verify_routes(b, r_on, on).empty());
+    CHECK(verify_routes(b, r_off, off).empty());
+    for (std::size_t ni = 0; ni < r_on.nets.size(); ++ni)
+        if (r_on.nets[ni].complete()) CHECK(copper_connected(b, r_on, static_cast<int>(ni)));
+    CHECK(r_on.expansions < r_off.expansions);
+}
+
+TEST_CASE("router: heuristic cache invalidates as a net tree grows and Stage-2 escalation stays clean",
+          "[router][heuristic]") {
+    // Multi-pin net + wide crossing net on 2 layers with walls: forces negotiation conflicts,
+    // endgame partial reroutes, tree growth across 4 pads (invalidating the per-tree heuristic
+    // cache on each added connection), and Stage-2 fine backward escalation on both hard and
+    // penalised searches.
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 16000;
+    s.layers = 2;
+    s.comps = {{"SMD1", "T1", 3000, 3000}, {"SMD1", "T2", 21000, 3000},
+               {"SMD1", "T3", 21000, 13000}, {"SMD1", "T4", 3000, 13000},
+               {"SMD1", "W1", 12000, 2000}, {"SMD1", "W2", 12000, 14000}};
+    s.nets = {{"TREE", {"T1-1", "T2-1", "T3-1", "T4-1"}}, {"PWR", {"W1-1", "W2-1"}}};
+    s.classes = "    (class pwr PWR (rule (width 500) (clearance 250)))\n";
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  9000 5000 15000 5000 15000 11000 9000 11000))\n";
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o = opts();
+    o.max_iterations = 2;
+    o.heuristic_trigger = 0;
+    o.heuristic_stage2_trigger = 1;
+    const RouteResult r = route_board(b, o);
+    CHECK(r.connections_routed == r.connections);
+    CHECK(verify_routes(b, r, o).empty());
+    for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+        if (r.nets[ni].complete()) CHECK(copper_connected(b, r, static_cast<int>(ni)));
+
+    // Repeat with 2 threads to verify determinism with post-negotiation heuristic active.
+    o.threads = 2;
+    const RouteResult r2 = route_board(b, o);
+    CHECK(r2.expansions == r.expansions);
+    std::ostringstream s1, s2;
+    write_ses(s1, b, r, "t", "t.dsn");
+    write_ses(s2, b, r2, "t", "t.dsn");
+    CHECK(s1.str() == s2.str());
+}
+
+TEST_CASE("router: astar_weight above 1 keeps the plain octile heuristic", "[router][heuristic]") {
+    BoardSpec s;
+    s.w = 20000;
+    s.h = 12000;
+    s.layers = 2;
+    s.comps = {{"SMD1", "U1", 3000, 6000}, {"SMD1", "U2", 17000, 6000}};
+    s.nets = {{"A", {"U1-1", "U2-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  9500 2000 10500 2000 10500 10000 9500 10000))\n";
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o = opts();
+    o.astar_weight = 1.5;
+    o.heuristic_trigger = 0;
+    const RouteResult r = route_board(b, o);
+    CHECK(r.connections_routed == 1);
+    CHECK(verify_routes(b, r, o).empty());
+    CHECK(copper_connected(b, r, 0));
+    long long coarse_exp = 0;
+    for (const auto& ph : r.phases) coarse_exp += ph.coarse_expansions;
+    CHECK(coarse_exp == 0);
+}
+
+TEST_CASE("router: cached exhausted heuristic does not block a reachable sibling pad on the same net",
+          "[router][heuristic]") {
+    // Regression: net B has B1 on the left, B2 closer (8 mm) on the right sealed behind wide
+    // net A (3 connections so endgame keeps A and reroutes B), and B3 farther (12 mm) on the left
+    // in the open. In Prim order, B2 runs first, exhausts the coarse backward heuristic from B1's
+    // tree without reaching B2, and caches the exhausted distance map. When B3 then queries the
+    // same tree and window, the cache must check B3's own reachability rather than reusing B2's
+    // failure.
+    BoardSpec s;
+    s.w = 14000;
+    s.h = 20000;
+    s.layers = 1;
+    s.with_via = false;
+    s.comps = {{"TP1", "A1", 7500, 2000}, {"TP1", "A2", 7500, 7500},
+               {"TP1", "A3", 7500, 12500}, {"TP1", "A4", 7500, 18000},
+               {"TP1", "B1", 3500, 4000}, {"TP1", "B2", 11500, 4000}, {"TP1", "B3", 3500, 16000}};
+    s.nets = {{"A", {"A1-1", "A2-1", "A3-1", "A4-1"}}, {"B", {"B1-1", "B2-1", "B3-1"}}};
+    s.classes = "    (class wide A (rule (width 800) (clearance 300)))\n";
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 14010 -10 14010 1500 -10 1500))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 18500 14010 18500 14010 20010 -10 20010))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 1500 -10 1500 20010 -10 20010))\n"
+        "    (keepout \"\" (polygon F.Cu 0  12500 -10 14010 -10 14010 20010 12500 20010))\n";
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o = opts();
+    o.max_iterations = 2;
+    o.repair_rounds = 0;
+    o.heuristic_trigger = 0;
+    o.heuristic_fail_test = true;
+    const RouteResult r = route_board(b, o);
+    const int na = b.net_index("A"), nb = b.net_index("B");
+    REQUIRE(r.nets[na].complete());
+    CHECK(copper_connected(b, r, na));
+    CHECK(r.connections_routed == 4);  // A (3) + B1-B3 (1); B2 stays sealed behind A
+    CHECK_FALSE(r.nets[nb].wires.empty());
+    CHECK(verify_routes(b, r, o).empty());
 }

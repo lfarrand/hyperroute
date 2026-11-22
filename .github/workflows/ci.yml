@@ -21,7 +21,7 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel 4
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: ctest --test-dir build -C Release --output-on-failure --parallel 8
   coverage:
     runs-on: ubuntu-latest
     steps:
@@ -29,7 +29,9 @@ jobs:
       - run: pip install gcovr
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DKR_COVERAGE=ON
       - run: cmake --build build --parallel 4
-      - run: ctest --test-dir build --output-on-failure
+      # The tests are separate processes that share nothing but the .gcda files, which gcov
+      # locks as each process exits. This job's test step was the longest in CI when run serially.
+      - run: ctest --test-dir build --output-on-failure --parallel 8
       # A hot inline helper is executed more than 2^32 times, which gcovr calls suspicious: warn.
       - run: gcovr -r . --filter src --filter include build --fail-under-line 90 --gcov-ignore-parse-errors=suspicious_hits.warn_once_per_file
   sanitizers:
@@ -61,7 +63,7 @@ jobs:
           TSAN_OPTIONS: halt_on_error=1
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: print_stacktrace=1
-        run: ctest --test-dir build --output-on-failure ${{ matrix.tests }} -E python
+        run: ctest --test-dir build --output-on-failure --parallel 8 ${{ matrix.tests }} -E python
   fuzz:
     # The libFuzzer harness (fuzz/fuzz_dsn.cpp), which nothing built before plan item 21: it
     # builds, replays every input that once broke something (fuzz/regressions), and then runs a
@@ -91,7 +93,7 @@ jobs:
             -artifact_prefix=fuzz-failures/ fuzz-work fuzz/corpus
       - name: Keep the failing input
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-failures
           path: fuzz-failures/
@@ -101,8 +103,9 @@ jobs:
     # import, DRC. Fails on any new DRC violation, fewer connections routed, more A* expansions
     # or (loosely) more wall time than the baselines in tools/ci_regression.py, or any
     # difference between repeated runs and thread counts (tools/determinism.py). It also runs
-    # the plugin's live flow and the Python coverage floor. coldfire with the escape planner is
-    # gated weekly instead, by planner-gate.yml: here it took the job past 25 minutes.
+    # the plugins' live flows (the IPC one against a headless PCB editor) and the Python coverage
+    # floor. coldfire with the escape planner is gated weekly instead, by planner-gate.yml: here
+    # it took the job past 25 minutes.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -130,7 +133,7 @@ jobs:
         run: |
           D=/usr/share/kicad/demos
           python3 tools/rule_corpus.py rules $D/pic_programmer/pic_programmer.kicad_pcb \
-            $D/complex_hierarchy/complex_hierarchy.kicad_pcb > rules.txt
+            $D/complex_hierarchy/complex_hierarchy.kicad_pcb $D/stickhub/StickHub.kicad_pcb > rules.txt
           python3 tools/bench.py --router build/hyperroute --out bench-out --json bench.json \
             --route-timeout 600 --timeout 1200 \
             $D/ecc83/ecc83-pp.kicad_pcb $D/complex_hierarchy/complex_hierarchy.kicad_pcb \
@@ -159,27 +162,39 @@ jobs:
         # The plugin's live flow needs pcbnew and a router: here both exist, so KR_REQUIRE_LIVE
         # makes a live-flow case that can't run fail instead of skipping. The floor is over
         # tools/ and kicad_plugin/ (docs/PLAN.md, decision 9).
+        # The IPC plugin (plan item 7) is checked twice: its unit tests, which here must use
+        # kicad-python's real messages (KR_REQUIRE_LIVE), and tools/ipc_headless_check.py, which
+        # starts KiCad's PCB editor under Xvfb with its API server on and runs the plugin's
+        # actions through it: route, one undo, re-route a moved part, explain. A KiCad whose
+        # API cannot be reached fails the step (exit 3); it does not skip.
         env:
           KR_ROUTER: ${{ github.workspace }}/build/hyperroute
           KR_REQUIRE_LIVE: "1"
         # Every command runs even after one fails, so the coverage figure is always reported.
         run: |
-          python3 -m pip install --break-system-packages coverage
+          sudo apt-get install -y xvfb
+          python3 -m pip install --break-system-packages coverage kicad-python
           rc=0
           python3 -m coverage run --source=tools,kicad_plugin tests/python/test_plugin.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tools.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_checks.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_incremental.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_ipc_plugin.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tools/ipc_headless_check.py \
+            --router build/hyperroute --out ipc-headless-out --json ipc-headless.json --max-seconds 10 \
+            /usr/share/kicad/demos/pic_programmer/pic_programmer.kicad_pcb || rc=1
           python3 -m coverage report --fail-under=80 || rc=1
           exit $rc
       - name: Keep the results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kicad-roundtrip
           path: |
             bench.json
             determinism.json
             incremental.json
+            ipc-headless.json
+            ipc-headless-out/*.log
             bench-out/*.drc.json
             bench-out/*.route.json

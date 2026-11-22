@@ -205,6 +205,71 @@ TEST_CASE("cli: partial results exit with code 2 and list unrouted nets", "[cli]
     CHECK(fs::exists(d.at("p.ses")));
 }
 
+TEST_CASE("cli: a pin the DSN names and no part has is reported and exits with code 2", "[cli][pinref]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"THT2", "R1", 5000, 5000}, {"THT2", "R2", 15000, 5000}};
+    s.nets = {{"A", {"R1-2", "R2-1"}}, {"Lost (1)", {"R1-1", "\"TA-999\"-1", "U9-\"A 1\""}}};
+    std::string dsn = d.file("m.dsn", krtest::make_dsn(s));
+    std::string rep = d.at("m.json");
+    // Without -v: the condition is not a warning that only a verbose run shows.
+    Run r = cli({"--input", dsn, "--output", d.at("m.ses"), "--report", rep});
+    INFO(r.err);
+    CHECK(r.code == kExitPartial);  // everything the router saw is routed; the board is not
+    CHECK_THAT(r.out, ContainsSubstring("routed 1/1 connections"));
+    CHECK_THAT(r.out, ContainsSubstring("2 more connections not attempted: 2 pins in the DSN not found"));
+    CHECK_THAT(r.err, ContainsSubstring("pin not found: net Lost (1): pin TA-999-1"));
+    CHECK_THAT(r.err, ContainsSubstring("pin not found: net Lost (1): pin U9-A 1"));
+    CHECK_THAT(r.err, !ContainsSubstring("unrouted nets:"));
+    CHECK(fs::exists(d.at("m.ses")));
+    std::string report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"connections\": 1,"));
+    CHECK_THAT(report, ContainsSubstring("\"connections_not_attempted\": 2,"));
+    CHECK_THAT(report, ContainsSubstring("\"pins_not_found\": [{\"net\": \"Lost (1)\", \"pin\": \"TA-999-1\"}, "
+                                         "{\"net\": \"Lost (1)\", \"pin\": \"U9-A 1\"}],"));
+    CHECK_THAT(report, ContainsSubstring("\"unrouted_nets\": []"));
+
+    // One pin missing from a net with nothing else: no connection is lost, and it is still said.
+    s.nets = {{"A", {"R1-2", "R2-1"}}, {"Solo", {"NOPE-1"}}};
+    std::string solo = d.file("s.dsn", krtest::make_dsn(s));
+    Run one = cli({"--input", solo, "--output", d.at("s.ses"), "--report", rep, "-v"});
+    CHECK(one.code == kExitPartial);
+    CHECK_THAT(one.out, ContainsSubstring("0 more connections not attempted: 1 pin in the DSN not found"));
+    CHECK_THAT(one.err, ContainsSubstring("warning: net Solo: pin NOPE-1 not found"));  // -v: the reader's warning too
+    CHECK_THAT(one.err, ContainsSubstring("pin not found: net Solo: pin NOPE-1"));
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"connections_not_attempted\": 0,"));
+
+    // One connection lost: the singular.
+    s.nets = {{"A", {"R1-2", "R2-1", "NOPE-1"}}};
+    Run sing = cli({"--input", d.file("g.dsn", krtest::make_dsn(s)), "--output", d.at("g.ses")});
+    CHECK(sing.code == kExitPartial);
+    CHECK_THAT(sing.out, ContainsSubstring("1 more connection not attempted: 1 pin in the DSN not found"));
+}
+
+TEST_CASE("cli: a board whose pins are all found says nothing of missing pins", "[cli][pinref]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    // The quoted forms of plan item 37, all present: routed in full, exit 0.
+    s.extra_library = "    (image ODD2 (pin Round[A]Pad_1600_um \"A-1\" -2540 0) (pin Round[A]Pad_1600_um \"B 2\" 2540 0))\n";
+    s.comps = {{"THT2", "\"TA-101\"", 5000, 5000}, {"ODD2", "\"R 7\"", 15000, 5000}};
+    s.nets = {{"Net-(P1)", {"\"TA-101\"-2", "\"R 7\"-\"A-1\""}}};
+    std::string rep = d.at("q.json");
+    Run r = cli({"--input", d.file("q.dsn", krtest::make_dsn(s)), "--output", d.at("q.ses"), "--report", rep});
+    INFO(r.err);
+    CHECK(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("routed 1/1 connections"));
+    CHECK_THAT(r.out, !ContainsSubstring("not attempted"));
+    CHECK_THAT(r.err, !ContainsSubstring("not found"));
+    std::string report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"connections_not_attempted\": 0,"));
+    CHECK_THAT(report, ContainsSubstring("\"pins_not_found\": [],"));
+    // The session names the net, quoted as KiCad wrote it, and no part or pin: a session has none.
+    std::string ses = read_file(d.at("q.ses"));
+    CHECK_THAT(ses, ContainsSubstring("(net \"Net-(P1)\""));
+    CHECK_THAT(ses, !ContainsSubstring("TA-101"));
+    CHECK_THAT(ses, !ContainsSubstring("R 7"));
+}
+
 TEST_CASE("cli: unwritable destinations are errors", "[cli]") {
     TempDir d;
     std::string dsn = d.file("board.dsn", good_dsn());
@@ -380,7 +445,9 @@ TEST_CASE("cli: the report carries the profile; --profile-searches lists searche
     CHECK_THAT(report, !ContainsSubstring("\"grid_nx\": 0,"));
     for (const char* key : {"\"stamp_seconds\": ", "\"conflict_checks\": ", "\"conflict_seconds\": ",
                             "\"exact_edge_checks\": ", "\"edge_cache_lookups\": ",
-                            "\"edge_cache_misses\": ", "\"via_checks\": "})
+                            "\"edge_cache_misses\": ", "\"via_checks\": ", "\"class_edge_misses\": 0, ",
+                            "\"class_disk_lookups\": 0, ", "\"class_disk_misses\": 0, ",
+                            "\"class_occupancy_lookups\": 0, ", "\"class_occupancy_misses\": 0, "})
         CHECK_THAT(report, ContainsSubstring(key));
     // The searches: the only net, with every field.
     CHECK_THAT(report, ContainsSubstring("\"top_searches\": ["));
@@ -412,6 +479,115 @@ TEST_CASE("cli: the report carries the profile; --profile-searches lists searche
     CHECK_THAT(cli({"--help"}).out, ContainsSubstring("--profile-searches N"));
 }
 
+TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every net of every pass", "[cli][profile][pool]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    std::string plain = d.at("plain.json"), nets = d.at("nets.json");
+    Run r0 = cli({"--input", dsn, "--output", d.at("plain.ses"), "--report", plain, "--edge-clearance-um", "300"});
+    REQUIRE(r0.code == kExitOk);
+    const std::string report0 = read_file(plain);
+    // Plan item 27: tasks, steals and each worker's busy time, per phase, always.
+    for (const char* key : {"\"pool_tasks\": 1", "\"pool_stolen\": 0", "\"worker_busy_seconds\": [", "\"pool_tasks\": 0"})
+        CHECK_THAT(report0, ContainsSubstring(key));
+    CHECK_THAT(report0, ContainsSubstring("\"worker_busy_seconds\": []"));  // a phase that routed no batch
+    CHECK_THAT(report0, !ContainsSubstring("\"nets\": ["));
+    CHECK_THAT(report0, !ContainsSubstring("net_columns"));
+    Run r = cli({"--input", dsn, "--output", d.at("nets.ses"), "--report", nets, "--edge-clearance-um", "300",
+                 "--profile-nets"});
+    REQUIRE(r.code == kExitOk);
+    const std::string report = read_file(nets);
+    CHECK_THAT(report, ContainsSubstring("\"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
+                                         "\"expansions\", \"solo_expansions\", \"solo\", \"inside\", \"complete\", \"read\", \"route_old\", "
+                                         "\"route_new\"]"));
+    CHECK_THAT(report, ContainsSubstring("\"nets\": [[0, "));
+    // The option changes no route: the two sessions are the same but for their own names.
+    std::string a = read_file(d.at("plain.ses")), b = read_file(d.at("nets.ses"));
+    const auto strip = [](std::string s) {
+        for (std::string::size_type at; (at = s.find("plain")) != std::string::npos;) s.replace(at, 5, "nets");
+        return s;
+    };
+    CHECK(strip(a) == b);
+    CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--profile-nets"));
+    // Plan item 12's experiment: the options are taken, checked and in the help, and every
+    // negotiation pass says how many nets it left in conflict.
+    CHECK_THAT(report0, ContainsSubstring("\"conflict_nets\": -1"));  // a phase that is not a pass
+    CHECK_THAT(report0, ContainsSubstring("{\"phase\": \"negotiate 1\""));
+    Run s = cli({"--input", dsn, "--output", d.at("snap.ses"), "--report", d.at("snap.json"), "--edge-clearance-um", "300",
+                 "--snapshot-batch", "4", "--snapshot-halve-every", "2"});
+    CHECK(s.code == kExitOk);
+    CHECK_THAT(read_file(d.at("snap.json")), ContainsSubstring("\"conflict_nets\": 0"));
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-batch", "4", "--snapshot-apart", "2"}).code == kExitOk);
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-apart", "-2"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-apart"}).code == kExitUsage);
+    CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--snapshot-apart"));
+    // Plan item 34: --large-pages changes no route, and both the report and a note say what
+    // the system gave (which is the machine's business: only the shape is checked here).
+    CHECK_THAT(report0, ContainsSubstring("\"large_pages\": {\"requested\": false, \"status\": \"off\", \"page_bytes\": 0, "
+                                          "\"bytes\": 0, \"large_bytes\": 0, \"arrays\": []}"));
+    Run lp = cli({"--input", dsn, "--output", d.at("large.ses"), "--report", d.at("lp.json"), "--edge-clearance-um", "300",
+                  "--large-pages"});
+    CHECK(lp.code == kExitOk);
+    CHECK_THAT(lp.err, ContainsSubstring("note: large pages: "));
+    CHECK_THAT(lp.err, ContainsSubstring(" MiB of the grid's arrays ("));
+    CHECK_THAT(read_file(d.at("lp.json")), ContainsSubstring("\"large_pages\": {\"requested\": true, \"status\": \""));
+    CHECK_THAT(read_file(d.at("lp.json")), ContainsSubstring("{\"name\": \"nodes\", \"blocks\": "));
+    {
+        std::string large = read_file(d.at("large.ses"));
+        for (std::string::size_type at; (at = large.find("large")) != std::string::npos;) large.replace(at, 5, "plain");
+        CHECK(large == a);
+    }
+    CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--large-pages"));
+    for (const char* opt : {"--snapshot-batch", "--snapshot-halve-every"}) {
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), opt, "-1"}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), opt}).code == kExitUsage);
+        CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring(opt));
+    }
+}
+
+TEST_CASE("cli: --count-cost-first puts the legality counts in -v and the report", "[cli][profile][legality]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    // Without the option the report has the object, all zero, and -v has no such line.
+    std::string rep0 = d.at("c0.json");
+    Run r0 = cli({"--input", dsn, "--output", d.at("c0.ses"), "--report", rep0, "--edge-clearance-um", "300", "-v"});
+    INFO(r0.err);
+    REQUIRE(r0.code == kExitOk);
+    CHECK_THAT(read_file(rep0), ContainsSubstring("\"legality\": {\"cell\": 0, \"cell_skippable\": 0, \"disk\": 0, "
+                                                  "\"disk_skippable\": 0, \"exact\": 0, \"exact_skippable\": 0, "
+                                                  "\"edge\": 0, \"edge_skippable\": 0, \"skippable_relaxed\": 0}, "
+                                                  "\"target_failures\": {\"failed_searches\": 0, \"failed_expansions\": 0, "
+                                                  "\"under_1k\": 0, \"under_1k_expansions\": 0, \"under_10k\": 0, "
+                                                  "\"under_10k_expansions\": 0, \"under_100k\": 0, \"under_100k_expansions\": 0, "
+                                                  "\"over_100k\": 0, \"over_100k_expansions\": 0}, "
+                                                  "\"global_nodes\": 0, \"global_expansions\": 0, \"global_seconds\": 0}"));
+    CHECK_THAT(r0.err, !ContainsSubstring("--count-cost-first"));
+    // With it: counts in both places, and the same session.
+    std::string rep = d.at("c1.json");
+    Run r = cli({"--input", dsn, "--output", d.at("c1.ses"), "--report", rep, "--edge-clearance-um", "300", "-v",
+                 "--count-cost-first"});
+    INFO(r.err);
+    REQUIRE(r.code == kExitOk);
+    const std::string report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"legality\": {\"cell\": "));
+    CHECK_THAT(report, !ContainsSubstring("\"legality\": {\"cell\": 0,"));
+    CHECK_THAT(report, ContainsSubstring("\"skippable_relaxed\": 0}, \"target_failures\": "));
+    CHECK_THAT(r.err, ContainsSubstring("legality tests a cost test first would skip (--count-cost-first): cell "));
+    CHECK_THAT(r.err, ContainsSubstring("wrongly skippable 0\n"));
+    // Asked for on a run that tests nothing (no net of the board is selected): the line is still
+    // printed, all zero, so that it cannot be mistaken for a run that did not count.
+    Run z = cli({"--input", dsn, "--output", d.at("c2.ses"), "--edge-clearance-um", "300", "-v", "--count-cost-first",
+                 "--only-nets", "NO_SUCH_NET"});
+    INFO(z.err);
+    CHECK(z.code == kExitOk);
+    CHECK_THAT(z.err, ContainsSubstring("(--count-cost-first): cell 0 of 0, disk 0 of 0, exact 0 of 0, edge 0 of 0; "
+                                        "wrongly skippable 0\n"));
+    // The same session, after its first line, which holds the file's own name.
+    const std::string s0 = read_file(d.at("c0.ses")), s1 = read_file(d.at("c1.ses"));
+    REQUIRE(s0.find('\n') != std::string::npos);
+    REQUIRE(s1.find('\n') != std::string::npos);
+    CHECK(s1.substr(s1.find('\n')) == s0.substr(s0.find('\n')));
+}
+
 TEST_CASE("cli: the search list says when a search found no path", "[cli][profile]") {
     // A pad with no route: its searches fail, and the list says so.
     TempDir d;
@@ -428,6 +604,65 @@ TEST_CASE("cli: the search list says when a search found no path", "[cli][profil
     CHECK(r.code == kExitPartial);
     CHECK_THAT(r.err, ContainsSubstring("no path"));
     CHECK_THAT(read_file(d.at("w.json")), ContainsSubstring("\"path_cells\": 0, \"found\": false"));
+}
+
+TEST_CASE("cli: --count-target-failures and --pin-order", "[cli][profile]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}};
+    s.nets = {{"AB", {"A-1", "B-1"}}};
+    s.layers = 1;
+    s.with_via = false;
+    s.extra_structure = "    (keepout \"\" (polygon signal 0  9500 -100 10500 -100 10500 10100 9500 10100))\n";
+    std::string dsn = d.file("wall.dsn", krtest::make_dsn(s));
+
+    Run r0 = cli({"--input", dsn, "--output", d.at("w0.ses"), "--report", d.at("w0.json"), "--edge-clearance-um", "300", "-v"});
+    INFO(r0.err);
+    CHECK(r0.code == kExitPartial);
+    CHECK_THAT(r0.err, !ContainsSubstring("--count-target-failures"));
+    CHECK_THAT(read_file(d.at("w0.json")), ContainsSubstring("\"target_failures\": {\"failed_searches\": 0,"));
+
+    Run r1 = cli({"--input", dsn, "--output", d.at("w1.ses"), "--report", d.at("w1.json"), "--edge-clearance-um", "300", "-v",
+                  "--count-target-failures"});
+    INFO(r1.err);
+    CHECK(r1.code == kExitPartial);
+    CHECK_THAT(r1.err, ContainsSubstring("failed searches from the target's end (--count-target-failures): "));
+    const std::string rep1 = read_file(d.at("w1.json"));
+    CHECK_THAT(rep1, ContainsSubstring("\"target_failures\": {\"failed_searches\": "));
+    CHECK_THAT(rep1, !ContainsSubstring("\"target_failures\": {\"failed_searches\": 0,"));
+    const std::string s0 = read_file(d.at("w0.ses")), s1 = read_file(d.at("w1.ses"));
+    REQUIRE(s0.find('\n') != std::string::npos);
+    REQUIRE(s1.find('\n') != std::string::npos);
+    CHECK(s1.substr(s1.find('\n')) == s0.substr(s0.find('\n')));
+
+    // Even when no net is routed, -v still prints the --count-target-failures line (all zero).
+    Run rz = cli({"--input", dsn, "--output", d.at("wz.ses"), "--edge-clearance-um", "300", "-v", "--count-target-failures",
+                  "--only-nets", "NO_SUCH_NET"});
+    INFO(rz.err);
+    CHECK(rz.code == kExitOk);
+    CHECK_THAT(rz.err, ContainsSubstring("(--count-target-failures): 0 failed (0.0% of all expansions)"));
+
+    // --pin-order accepts prim, farthest and dsn, and rejects missing or unknown values.
+    std::string good = d.file("good.dsn", good_dsn());
+    for (const char* ord : {"prim", "farthest", "dsn"}) {
+        Run ro = cli({"--input", good, "--output", d.at(std::string("p_") + ord + ".ses"), "--edge-clearance-um", "300",
+                      "--pin-order", ord});
+        INFO(ord);
+        INFO(ro.err);
+        CHECK(ro.code == kExitOk);
+    }
+    CHECK(cli({"--input", good, "--output", d.at("bad.ses"), "--pin-order"}).code == kExitUsage);
+    CHECK(cli({"--input", good, "--output", d.at("bad.ses"), "--pin-order", "random"}).code == kExitUsage);
+    Run gr = cli({"--input", good, "--output", d.at("gr.ses"), "--report", d.at("gr.json"), "--edge-clearance-um", "300",
+                  "--global-route"});
+    CHECK(gr.code == kExitOk);
+    const std::string gr_rep = read_file(d.at("gr.json"));
+    CHECK_THAT(gr_rep, ContainsSubstring("\"global_nodes\": "));
+    CHECK_THAT(gr_rep, ContainsSubstring("\"global_expansions\": "));
+    CHECK_THAT(gr_rep, ContainsSubstring("\"global_seconds\": "));
+    CHECK(cli({"--input", good, "--output", d.at("ngr.ses"), "--edge-clearance-um", "300", "--global-route",
+               "--no-global-route"})
+              .code == kExitOk);
 }
 
 TEST_CASE("cli: incremental options, name lists and the report's existing copper", "[cli][incremental]") {

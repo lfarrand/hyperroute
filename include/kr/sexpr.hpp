@@ -8,7 +8,15 @@
 //    (e.g. `Rect[T]Pad_600x1550_um`, `Via[0-1]_600:300_um`);
 //  * `(string_quote X)` changes the quote character for the rest of the file
 //    and is itself written with an unbalanced quote, e.g. `(string_quote ")`;
-//  * quoted strings have no escape sequences.
+//  * quoted strings have no escape sequences;
+//  * a pin reference, `<component_id>-<pin_id>`, is one token even when either id is quoted:
+//    KiCad quotes an id that holds a space, a parenthesis or a hyphen after its first
+//    character, and writes `"TA-101"-1`, `U1-"A-1"` and `"R 7"-"A-1"`. Such a token is read as
+//    one atom, the ids joined by their hyphen with the quotes dropped, and `pin_dash` says
+//    which hyphen separates them. Only that shape is joined: a closing quote followed by a
+//    hyphen, and an opening quote that follows a hyphen and closes on the same line before a
+//    space, a parenthesis or the end. Any other quote inside a bare token is an ordinary
+//    character (KiCad writes the reference `Q"1` bare).
 
 #include <cstddef>
 #include <stdexcept>
@@ -30,8 +38,12 @@ private:
 
 struct SNode {
     bool is_list = false;
-    bool quoted = false;          // atom came from a quoted string
+    bool quoted = false;          // atom came from a quoted string, in whole or in part
     int line = 0;
+    // For a pin reference written with a quoted id: the index in `atom` of the hyphen between
+    // the component id and the pin id. -1 for every other atom, a bare `U1-2` and a wholly
+    // quoted `"U1-2"` included: nothing in those says which hyphen separates the ids.
+    int pin_dash = -1;
     std::string atom;             // valid when !is_list
     std::vector<SNode> items;     // valid when is_list
 

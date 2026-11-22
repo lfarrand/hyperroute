@@ -1,7 +1,7 @@
 name: release
 # Push a tag like v0.2.0 to build every platform and publish a GitHub release with:
 #   hyperroute-<tag>-<os>.zip               the command-line router
-#   hyperroute-kicad-plugin-<tag>-<os>.zip  the KiCad action plugin with the router inside
+#   hyperroute-kicad-plugin-<tag>-<os>.zip  both KiCad plugins (SWIG and IPC) with the router inside
 #
 # A dry run builds and checks the same six zips and publishes nothing: start it by hand
 # (Actions > release > Run workflow), and a pull request that edits this file or the tools it
@@ -38,7 +38,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Check the tag names the version
@@ -56,14 +56,14 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --config Release --parallel 4
-          ctest --test-dir build -C Release --output-on-failure -E python
+          ctest --test-dir build -C Release --output-on-failure --parallel 8 -E python
       - name: Package
         shell: bash
         run: |
           TAG="${{ steps.tag.outputs.tag }}"
           BIN=build/${{ matrix.exe }}
           [ -f "$BIN" ] || BIN=build/Release/${{ matrix.exe }}
-          mkdir -p dist/cli dist/plugin/hyperroute/bin
+          mkdir -p dist/cli dist/plugin/hyperroute/bin dist/plugin/hyperroute_ipc/bin
           # Both archives carry the licence text and the project notice (copyright and the
           # "or any later version" grant), which cover the router executable inside them.
           cp "$BIN" README.md LICENSE NOTICE dist/cli/
@@ -71,6 +71,12 @@ jobs:
           cp kicad_plugin/hyperroute/*.py dist/plugin/hyperroute/
           cp tools/kicad_roundtrip.py dist/plugin/hyperroute/
           cp "$BIN" dist/plugin/hyperroute/bin/
+          # The IPC plugin (KiCad 9 and later) goes to another KiCad folder than the SWIG one,
+          # so it carries its own copy of the router and of the shared tools.
+          cp kicad_plugin/hyperroute_ipc/*.py kicad_plugin/hyperroute_ipc/*.png kicad_plugin/hyperroute_ipc/plugin.json \
+            kicad_plugin/hyperroute_ipc/requirements.txt dist/plugin/hyperroute_ipc/
+          cp tools/kicad_roundtrip.py tools/session_copper.py dist/plugin/hyperroute_ipc/
+          cp "$BIN" dist/plugin/hyperroute_ipc/bin/
           cd dist
           python -c "import shutil; shutil.make_archive('hyperroute-$TAG-${{ matrix.name }}', 'zip', 'cli'); shutil.make_archive('hyperroute-kicad-plugin-$TAG-${{ matrix.name }}', 'zip', 'plugin')"
       - name: Check both zips, and run the binary inside each
@@ -78,7 +84,7 @@ jobs:
         # from the zip and must print the version, on the platform it was built for.
         shell: bash
         run: python tools/check_release_zip.py --run dist/*.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: dist/*.zip
@@ -89,7 +95,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -107,7 +113,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

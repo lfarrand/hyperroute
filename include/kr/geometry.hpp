@@ -15,9 +15,27 @@ struct Vec2 {
 inline Vec2 operator+(Vec2 a, Vec2 b) { return {a.x + b.x, a.y + b.y}; }
 inline Vec2 operator-(Vec2 a, Vec2 b) { return {a.x - b.x, a.y - b.y}; }
 inline Vec2 operator*(Vec2 a, double s) { return {a.x * s, a.y * s}; }
+// A gap or a depth this small (micrometres) is zero. Whether two shapes that exactly touch compute
+// a gap of 0 or of one rounding error (about 1e-13 at a board's size) depends on how a length
+// happens to round, which differs between std::hypot and sqrt and between C libraries; a
+// picometre is far above that and far below anything a board can mean. The tests of "touching"
+// in the verifier and in pull_tight compare with this, on the side that is safe for each: copper
+// that must stay joined counts as joined, copper that must stay apart counts as touching.
+// point_in_shape does not (see src/geometry.cpp).
+constexpr double kZeroGap = 1e-6;
+
 inline double dot(Vec2 a, Vec2 b) { return a.x * b.x + a.y * b.y; }
 inline double cross(Vec2 a, Vec2 b) { return a.x * b.y - a.y * b.x; }
-inline double norm(Vec2 a) { return std::hypot(a.x, a.y); }
+// The length of a vector. For any length a board can hold this is sqrt of the sum of squares,
+// which is rounded the same way everywhere; std::hypot may differ between C libraries in the last
+// bit (see len2 in src/router_internal.hpp) and costs far more. Where the sum of squares would
+// overflow or lose its precision (a coordinate beyond about 1e140 or below 1e-140, which a DSN
+// may still hold), and for the zero vector, an infinity or a NaN, std::hypot gives the answer.
+inline double norm(Vec2 a) {
+    const double q = a.x * a.x + a.y * a.y;
+    if (q >= 1e-280 && q <= 1e280) return std::sqrt(q);
+    return std::hypot(a.x, a.y);
+}
 
 struct Box {
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
@@ -73,6 +91,8 @@ double dist_point_polyline_closed(Vec2 p, const std::vector<Vec2>& poly);
 // Distance from a point / segment to the copper of a shape (0 if touching or inside).
 double dist_point_shape(Vec2 p, const Shape& s);
 double dist_segment_shape(Vec2 a, Vec2 b, const Shape& s);
+// Exact equivalent of dist_segment_shape(a, b, s) < limit, avoiding sqrt and stopping early.
+bool segment_closer_than(Vec2 a, Vec2 b, const Shape& s, double limit);
 double dist_shape_shape(const Shape& s, const Shape& t);
 bool point_in_shape(Vec2 p, const Shape& s);
 

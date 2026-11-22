@@ -1,0 +1,8 @@
+StickHub                             11663 tokens, 0 pin references joined across a quote [], 0 bare tokens holding a quote
+complex_hierarchy                    10071 tokens, 0 pin references joined across a quote [], 0 bare tokens holding a quote
+ecc83-pp                              5499 tokens, 0 pin references joined across a quote [], 0 bare tokens holding a quote
+interf_u                              9889 tokens, 0 pin references joined across a quote [], 0 bare tokens holding a quote
+kit-dev-coldfire-xilinx_5213         21747 tokens, 1 pin references joined across a quote ['"TA-101"-1'], 0 bare tokens holding a quote
+multichannel_mixer-unrouted           7072 tokens, 0 pin references joined across a quote [], 0 bare tokens holding a quote
+pic_programmer                       14288 tokens, 0 pin references joined across a quote [], 0 bare tokens holding a quote
+video                                26878 tokens, 0 pin references joined across a quote [], 0 bare tokens holding a quote

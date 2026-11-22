@@ -4,12 +4,15 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "fixtures.hpp"
+#include "route_checks.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
+#include "kr/ses_writer.hpp"
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -293,4 +296,326 @@ TEST_CASE("profile: a run cut short still adds up", "[profile]") {
     CHECK(r.stopped_early);
     check_sums(r);
     CHECK(names(r).back() == "verify");
+}
+
+namespace {
+// grid_board() with a wide, high-clearance class on four nets: its tracks take the disk
+// loops and, near pads, the exact checks, which a default-class net never does.
+Board wide_board() {
+    BoardSpec s;
+    int k = 0;
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 4; ++col) {
+            std::string a = "A" + std::to_string(k), b = "B" + std::to_string(k);
+            s.comps.push_back({"TP1", a, 1500.0 + col * 4500, 1500.0 + row * 3000});
+            s.comps.push_back({"TP1", b, 3500.0 + col * 4500, 2500.0 + row * 3000});
+            s.nets.push_back({"N" + std::to_string(k), {a + "-1", b + "-1"}});
+            ++k;
+        }
+    s.nets.push_back({"LONG", {"A0-1", "B11-1"}});
+    s.classes = "    (class wide N1 N6 N10 LONG (rule (width 500) (clearance 300)))\n";
+    return read_dsn(make_dsn(s));
+}
+
+std::string session_of(const Board& b, const RouteResult& r) {
+    std::ostringstream os;
+    write_ses(os, b, r, "profile", "profile.dsn");
+    return os.str();
+}
+
+long long tests_of(const LegalityCounts& g) { return g.cell + g.disk + g.exact + g.edge; }
+}  // namespace
+
+TEST_CASE("profile: --count-cost-first counts tests a cost test would skip, and routes the same", "[profile][legality]") {
+    for (const bool wide : {false, true}) {
+        CAPTURE(wide);
+        Board b = wide ? wide_board() : grid_board();
+        RouterOptions o = opts();
+        RouteResult off = route_board(b, o);
+        // Off by default: nothing is counted.
+        CHECK(tests_of(off.work.legality) == 0);
+        CHECK(off.work.legality.skippable_relaxed == 0);
+
+        o.count_cost_first = true;
+        RouteResult on = route_board(b, o);
+        const LegalityCounts& g = on.work.legality;
+        // Counting audits all legality checks (without skipping); normal routing skips every
+        // skippable track legality check while keeping the session and expansions identical.
+        CHECK(session_of(b, on) == session_of(b, off));
+        CHECK(on.expansions == off.expansions);
+        CHECK(off.work.exact_edge_checks == on.work.exact_edge_checks - g.exact_skippable);
+        CHECK(off.work.edge_cache_lookups == on.work.edge_cache_lookups - g.edge_skippable);
+        // Every kind is a subset of what ran, and some neighbours really are skippable.
+        CHECK(g.cell_skippable <= g.cell);
+        CHECK(g.disk_skippable <= g.disk);
+        CHECK(g.exact_skippable <= g.exact);
+        CHECK(g.edge_skippable <= g.edge);
+        CHECK(g.cell > 0);
+        CHECK(g.cell_skippable > 0);
+        CHECK(g.exact > 0);  // pad terminals are always checked exactly
+        // Each cached edge lookup of the loop is one counted edge test.
+        CHECK(g.edge == on.work.edge_cache_lookups);
+        // Each kind's skippable count moves: one that was never incremented stays at zero.
+        CHECK(g.exact_skippable > 0);
+        CHECK(g.edge_skippable > 0);
+        if (wide) {
+            CHECK(g.disk > 0);
+            CHECK(g.disk_skippable > 0);
+        } else {
+            CHECK(g.disk == 0);  // default-class nets never take the disk loops
+        }
+        // The rule is exact: no neighbour the cost test would reject was then accepted.
+        CHECK(g.skippable_relaxed == 0);
+    }
+}
+
+// Pinned counts for two small boards. They are recorded from a run, not derived by hand: what
+// they catch is a counting site that moves, is dropped or counts twice, which the inequalities
+// above would let through. A change that alters routes or the search's order moves them, and
+// then they are recorded again; a change that should not alter either must leave them alone.
+TEST_CASE("profile: the legality counts of two small boards are pinned", "[profile][legality]") {
+    struct Pin { bool wide; LegalityCounts want; };
+    auto counts = [](long long c, long long cs, long long d, long long ds, long long x, long long xs, long long e, long long es) {
+        LegalityCounts g;
+        g.cell = c, g.cell_skippable = cs, g.disk = d, g.disk_skippable = ds;
+        g.exact = x, g.exact_skippable = xs, g.edge = e, g.edge_skippable = es;
+        return g;
+    };
+    // The wide board's exact count fell from 96697 at plan item 10: a move whose padded disks
+    // are entirely free at both ends no longer asks for the exact check. Its skippable count
+    // did not move: a neighbour tested only to be counted takes the exact check as before.
+    for (const Pin& pin : {Pin{false, counts(56860, 37448, 0, 0, 6900, 6120, 20036, 14526)}, Pin{true, counts(7847, 5586, 29054, 21360, 94790, 63047, 7301, 5362)}}) {
+        CAPTURE(pin.wide);
+        Board b = pin.wide ? wide_board() : grid_board();
+        RouterOptions o = opts();
+        o.count_cost_first = true;
+        o.threads = 1;
+        const LegalityCounts g = route_board(b, o).work.legality;
+        CHECK(g.cell == pin.want.cell);
+        CHECK(g.cell_skippable == pin.want.cell_skippable);
+        CHECK(g.disk == pin.want.disk);
+        CHECK(g.disk_skippable == pin.want.disk_skippable);
+        CHECK(g.exact == pin.want.exact);
+        CHECK(g.exact_skippable == pin.want.exact_skippable);
+        CHECK(g.edge == pin.want.edge);
+        CHECK(g.edge_skippable == pin.want.edge_skippable);
+        CHECK(g.skippable_relaxed == 0);
+    }
+}
+
+TEST_CASE("profile: the legality counts are the same for 1 and N threads", "[profile][legality]") {
+    Board b = wide_board();
+    RouterOptions o = opts();
+    o.count_cost_first = true;
+    o.threads = 1;
+    RouteResult one = route_board(b, o);
+    o.threads = 4;
+    RouteResult four = route_board(b, o);
+    const LegalityCounts &x = one.work.legality, &y = four.work.legality;
+    CHECK(x.cell == y.cell);
+    CHECK(x.cell_skippable == y.cell_skippable);
+    CHECK(x.disk == y.disk);
+    CHECK(x.disk_skippable == y.disk_skippable);
+    CHECK(x.exact == y.exact);
+    CHECK(x.exact_skippable == y.exact_skippable);
+    CHECK(x.edge == y.edge);
+    CHECK(x.edge_skippable == y.edge_skippable);
+    CHECK(x.skippable_relaxed == 0);
+    CHECK(y.skippable_relaxed == 0);
+    CHECK(session_of(b, one) == session_of(b, four));
+}
+
+TEST_CASE("profile: LegalityCounts adds field by field", "[profile][legality]") {
+    LegalityCounts a, b;
+    a.cell = 1, a.cell_skippable = 2, a.disk = 3, a.disk_skippable = 4;
+    a.exact = 5, a.exact_skippable = 6, a.edge = 7, a.edge_skippable = 8, a.skippable_relaxed = 9;
+    b = a;
+    b += a;
+    CHECK(b.cell == 2);
+    CHECK(b.cell_skippable == 4);
+    CHECK(b.disk == 6);
+    CHECK(b.disk_skippable == 8);
+    CHECK(b.exact == 10);
+    CHECK(b.exact_skippable == 12);
+    CHECK(b.edge == 14);
+    CHECK(b.edge_skippable == 16);
+    CHECK(b.skippable_relaxed == 18);
+}
+
+TEST_CASE("profile: TargetFailureCounts adds field by field", "[profile][target_failures]") {
+    TargetFailureCounts a, b;
+    a.failed_searches = 1, a.failed_expansions = 2;
+    a.under_1k = 3, a.under_1k_expansions = 4;
+    a.under_10k = 5, a.under_10k_expansions = 6;
+    a.under_100k = 7, a.under_100k_expansions = 8;
+    a.over_100k = 9, a.over_100k_expansions = 10;
+    b = a;
+    b += a;
+    CHECK(b.failed_searches == 2);
+    CHECK(b.failed_expansions == 4);
+    CHECK(b.under_1k == 6);
+    CHECK(b.under_1k_expansions == 8);
+    CHECK(b.under_10k == 10);
+    CHECK(b.under_10k_expansions == 12);
+    CHECK(b.under_100k == 14);
+    CHECK(b.under_100k_expansions == 16);
+    CHECK(b.over_100k == 18);
+    CHECK(b.over_100k_expansions == 20);
+    CHECK(b == b);
+    CHECK_FALSE(a == b);
+}
+
+TEST_CASE("profile: --count-target-failures counts boxed-in failures without changing routes", "[profile][target_failures]") {
+    // Two independent nets separated by full-height walls on both layers (one default class, one
+    // wide class with vias), plus a third routable net. The target pads sit inside small sealed
+    // rooms, so the reverse flood from the target terminates well within 1,000 cells.
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 16000;
+    s.comps = {
+        {"TP1", "A1", 3000, 3500},  {"TP1", "B1", 19500, 3500},
+        {"TP1", "A2", 3000, 8000},  {"TP1", "B2", 19500, 8000},
+        {"TP1", "A3", 3000, 12500}, {"TP1", "B3", 9000, 12500},
+    };
+    s.nets = {{"N1", {"A1-1", "B1-1"}}, {"N2", {"A2-1", "B2-1"}}, {"N3", {"A3-1", "B3-1"}}};
+    s.classes = "    (class wide N2 (rule (width 500) (clearance 300)))\n";
+    // Sealed keepout rings on all layers around the target pads A1 (tight box: <= 1,000 reachable
+    // cells) and A2 (larger room: > 1,000 and <= 10,000 reachable cells). On a 2-pad net, forward
+    // search runs from B -> A, so A is the target in marked_goals.
+    s.extra_structure =
+        "    (keepout \"\" (polygon signal 0  1700 2200 4300 2200 4300 2700 1700 2700))\n"
+        "    (keepout \"\" (polygon signal 0  1700 4300 4300 4300 4300 4800 1700 4800))\n"
+        "    (keepout \"\" (polygon signal 0  1700 2200 2200 2200 2200 4800 1700 4800))\n"
+        "    (keepout \"\" (polygon signal 0  3800 2200 4300 2200 4300 4800 3800 4800))\n"
+        "    (keepout \"\" (polygon signal 0  1200 5800 11000 5800 11000 6300 1200 6300))\n"
+        "    (keepout \"\" (polygon signal 0  1200 9700 11000 9700 11000 10200 1200 10200))\n"
+        "    (keepout \"\" (polygon signal 0  1200 5800 1700 5800 1700 10200 1200 10200))\n"
+        "    (keepout \"\" (polygon signal 0  10500 5800 11000 5800 11000 10200 10500 10200))\n";
+    Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o = opts();
+    o.threads = 1;
+    RouteResult off = route_board(b, o);
+    CHECK(off.work.target_failures == TargetFailureCounts{});
+
+    o.count_target_failures = true;
+    RouteResult on1 = route_board(b, o);
+    CHECK(session_of(b, on1) == session_of(b, off));
+    CHECK(on1.expansions == off.expansions);
+    CHECK(on1.work.exact_edge_checks == off.work.exact_edge_checks);
+    CHECK(on1.work.edge_cache_lookups == off.work.edge_cache_lookups);
+    CHECK(on1.work.via_checks == off.work.via_checks);
+
+    const TargetFailureCounts& tf = on1.work.target_failures;
+    CHECK(tf.failed_searches > 0);
+    CHECK(tf.failed_expansions > 0);
+    CHECK(tf.under_1k > 0);
+    CHECK(tf.under_10k > tf.under_1k);  // A1 lands in <=1k; A2's larger room lands in (1k, 10k]
+    CHECK(tf.under_10k <= tf.under_100k);
+    CHECK(tf.under_100k + tf.over_100k == tf.failed_searches);
+    CHECK(tf.under_1k_expansions <= tf.under_10k_expansions);
+    CHECK(tf.under_10k_expansions <= tf.under_100k_expansions);
+    CHECK(tf.under_100k_expansions + tf.over_100k_expansions == tf.failed_expansions);
+    CHECK(tf.failed_expansions <= on1.expansions);
+
+    // Equal at 1 and 4 threads, with identical sessions.
+    o.threads = 4;
+    RouteResult on4 = route_board(b, o);
+    CHECK(on4.work.target_failures == on1.work.target_failures);
+    CHECK(session_of(b, on4) == session_of(b, on1));
+
+    // Cap branch (>100k reachable cells from the target): a fine grid split by a single full-height
+    // wall so the target half alone exceeds 100,000 cells.
+    BoardSpec big;
+    big.w = 24000;
+    big.h = 16000;
+    big.layers = 2;
+    big.comps = {{"TP1", "A", 4000, 8000}, {"TP1", "B", 22000, 8000}};
+    big.nets = {{"SPLIT", {"A-1", "B-1"}}};
+    big.extra_structure = "    (keepout \"\" (polygon signal 0  19000 -100 19800 -100 19800 16100 19000 16100))\n";
+    Board b_big = read_dsn(make_dsn(big));
+    RouterOptions ob = opts();
+    ob.grid_um = 50;  // 19000/50 * 16000/50 * 2 layers ~= 240k cells in A's half
+    ob.threads = 1;
+    ob.count_target_failures = true;
+    RouteResult r_big = route_board(b_big, ob);
+    CHECK(r_big.work.target_failures.over_100k > 0);
+    CHECK(r_big.work.target_failures.over_100k_expansions > 0);
+    CHECK(r_big.work.target_failures.under_100k + r_big.work.target_failures.over_100k ==
+          r_big.work.target_failures.failed_searches);
+}
+
+TEST_CASE("profile: --pin-order routes cleanly and deterministically for prim, farthest and dsn", "[profile][pin_order]") {
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 16000;
+    s.comps = {
+        {"TP1", "P1", 2000, 3000},  {"TP1", "P2", 20000, 13000}, {"TP1", "P3", 12000, 3000},
+        {"TP1", "P4", 20000, 3000}, {"TP1", "P5", 2000, 13000},
+        {"TP1", "Q1", 4000, 10000}, {"TP1", "Q2", 18000, 6000},
+    };
+    // Non-monotonic pad list around a central keepout so prim, farthest and dsn produce distinct trees.
+    s.extra_structure = "    (keepout \"\" (polygon signal 0  9500 6500 14500 6500 14500 9500 9500 9500))\n";
+    s.nets = {{"BUS", {"P1-1", "P2-1", "P3-1", "P4-1", "P5-1"}}, {"CROSS", {"Q1-1", "Q2-1"}}};
+    Board b = read_dsn(make_dsn(s));
+
+    std::vector<std::string> sessions;
+    for (const PinOrder ord : {PinOrder::Prim, PinOrder::Farthest, PinOrder::Dsn}) {
+        CAPTURE(static_cast<int>(ord));
+        RouterOptions o = opts();
+        o.pin_order = ord;
+        o.threads = 1;
+        RouteResult r1 = route_board(b, o);
+        CHECK(r1.nets_complete == r1.nets_to_route);
+        CHECK(verify_routes(b, r1, o).empty());
+        for (int ni = 0; ni < static_cast<int>(b.nets.size()); ++ni) CHECK(krtest::copper_connected(b, r1, ni));
+
+        o.threads = 4;
+        RouteResult r4 = route_board(b, o);
+        const std::string s1 = session_of(b, r1);
+        CHECK(session_of(b, r4) == s1);
+        CHECK(r4.expansions == r1.expansions);
+        sessions.push_back(s1);
+    }
+    REQUIRE(sessions.size() == 3);
+    CHECK(sessions[0] != sessions[1]);  // prim != farthest
+    CHECK(sessions[0] != sessions[2]);  // prim != dsn
+    CHECK(sessions[1] != sessions[2]);  // farthest != dsn
+}
+
+TEST_CASE("profile: --count-target-failures respects same-path via spacing (review)", "[profile][target_failures]") {
+    // Target pad A (SMD on F.Cu) sits inside a tight F.Cu keepout box; B.Cu is open only inside a
+    // slightly larger surrounding ring. Escaping to open F.Cu needs two vias closer than
+    // p.via_spacing (hole_to_hole_um = 6000 -> via_spacing = 6300 um). Without same-path via
+    // spacing in the reverse flood, the flood escapes onto the open 30 mm x 20 mm F.Cu plane
+    // (> 10,000 cells); with it, every failed search stays inside the small island (<= 1,000 cells).
+    BoardSpec s;
+    s.w = 30000;
+    s.h = 20000;
+    s.comps = {{"SMD1", "A", 4000, 6000}, {"SMD1", "B", 24000, 6000}};
+    s.nets = {{"N1", {"A-1", "B-1"}}};
+    s.extra_structure =
+        // F.Cu keepout ring around A (inner open box: 3200..4800 x 5200..6800).
+        "    (keepout \"\" (polygon F.Cu 0  2900 4900 5100 4900 5100 5200 2900 5200))\n"
+        "    (keepout \"\" (polygon F.Cu 0  2900 6800 5100 6800 5100 7100 2900 7100))\n"
+        "    (keepout \"\" (polygon F.Cu 0  2900 4900 3200 4900 3200 7100 2900 7100))\n"
+        "    (keepout \"\" (polygon F.Cu 0  4800 4900 5100 4900 5100 7100 4800 7100))\n"
+        // B.Cu keepout slabs sealing everything outside 1800..6400 x 3800..8200.
+        "    (keepout \"\" (polygon B.Cu 0  0 0 1800 0 1800 20000 0 20000))\n"
+        "    (keepout \"\" (polygon B.Cu 0  6400 0 30000 0 30000 20000 6400 20000))\n"
+        "    (keepout \"\" (polygon B.Cu 0  0 0 30000 0 30000 3800 0 3800))\n"
+        "    (keepout \"\" (polygon B.Cu 0  0 8200 30000 8200 30000 20000 0 20000))\n";
+    Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o = opts();
+    o.grid_um = 200;
+    o.hole_to_hole_um = 6000;
+    o.threads = 1;
+    o.count_target_failures = true;
+    RouteResult r = route_board(b, o);
+    CHECK(r.connections_routed == 0);
+    const TargetFailureCounts& tf = r.work.target_failures;
+    CHECK(tf.failed_searches > 0);
+    CHECK(tf.under_1k == tf.failed_searches);
+    CHECK(tf.over_100k == 0);
 }

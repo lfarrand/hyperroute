@@ -6,9 +6,7 @@
 
 namespace kr::grid_router {
 
-RouteResult GridRouter::run() {
-    auto t0 = std::chrono::steady_clock::now();
-    RouteResult res;
+bool GridRouter::prepare(RouteResult& res) {
     res.nets.resize(b_.nets.size());
     phase("setup");
     plan_nets();
@@ -17,22 +15,87 @@ RouteResult GridRouter::run() {
     res.nets_skipped = skipped_;
     if (skipped_ > 0) note(res, std::to_string(skipped_) + " nets skipped as requested (left to copper pours)");
     choose_grid(res);
-    if (nl_ == 0 || nx_ == 0) {
-        finish_profile(res);
-        res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        return res;
-    }
+    if (nl_ == 0 || nx_ == 0) return false;
     if (opt_.escape_planner) phase("escape planning");
     plan_escapes(res);
     phase("static build");
     build_static();
     build_coarse();
+    build_heuristic();
     build_dir_steps();
     allocate_edge_cache();
     build_via_classes();
+    build_global_graph();
+    build_stamp_tables();
     allocate();
     build_terminals(res);
+    build_class_tests();
     compute_reach();
+    return true;
+}
+
+SelfCheck GridRouter::probe_long_steps() {
+    RouteResult res;
+    SelfCheck out;
+    if (!prepare(res)) return out;
+    int net = -1;
+    for (std::size_t n = 0; n < plans_.size() && net < 0; ++n)
+        if (plans_[n].routable) net = static_cast<int>(n);
+    if (net < 0 || nx_ < 24 || ny_ < 24) return out;
+    // One path twice: as the search would give it (a neighbour at each step), and with its
+    // straight runs given by their ends only (steps of five, four and three cells, along a row,
+    // a column and both diagonals). The cells in reach of a run are those in reach of its unit
+    // steps, so the two must leave the same occupancy maps.
+    const int x0 = nx_ / 2 - 8, y0 = ny_ / 2 - 6;
+    const int corner[5][2] = {{x0, y0}, {x0 + 5, y0}, {x0 + 9, y0 + 4}, {x0 + 9, y0 + 7}, {x0 + 6, y0 + 10}};
+    Conn unit, sparse;
+    for (int k = 0; k < 5; ++k) {
+        sparse.nodes.push_back(static_cast<int>(idx(0, corner[k][0], corner[k][1])));
+        if (k == 0) {
+            unit.nodes.push_back(sparse.nodes.back());
+            continue;
+        }
+        int x = corner[k - 1][0], y = corner[k - 1][1];
+        while (x != corner[k][0] || y != corner[k][1]) {
+            x += (corner[k][0] > x) - (corner[k][0] < x);
+            y += (corner[k][1] > y) - (corner[k][1] < y);
+            unit.nodes.push_back(static_cast<int>(idx(0, x, y)));
+        }
+    }
+    unit.narrow.assign(unit.nodes.size(), 0);
+    sparse.narrow.assign(sparse.nodes.size(), 0);
+    NetState& st = states_[static_cast<std::size_t>(net)];
+    auto stamped = [&](const Conn& c, std::vector<uint16_t>& exact, std::vector<uint16_t>& margin) {
+        st.conns.assign(1, c);
+        stamp_net(net, +1);
+        exact.assign(count_.begin(), count_.end());
+        margin.assign(count_m_.begin(), count_m_.end());
+        check_maps();  // the 2D via maps, the block counts and the net's box, with it stamped
+        stamp_net(net, -1);
+        st.conns.clear();
+        for (std::size_t i = 0; i < count_.size(); ++i) self_.occupancy += (count_[i] != 0) + (count_m_[i] != 0);
+    };
+    std::vector<uint16_t> ue, um, se, sm;
+    stamped(unit, ue, um);
+    stamped(sparse, se, sm);
+    ++self_.runs;
+    long long cells = 0;
+    for (std::size_t i = 0; i < ue.size(); ++i) {
+        self_.occupancy += (ue[i] != se[i]) + (um[i] != sm[i]);
+        cells += ue[i] != 0;
+    }
+    if (cells == 0) ++self_.occupancy;  // the path stamped nothing: the probe proved nothing
+    return self_;
+}
+
+RouteResult GridRouter::run() {
+    auto t0 = std::chrono::steady_clock::now();
+    RouteResult res;
+    if (!prepare(res)) {
+        finish_profile(res);
+        res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        return res;
+    }
     negotiate(res);
     phase("export");
     export_result(res);
@@ -120,7 +183,23 @@ void GridRouter::phase(const std::string& next) {
         phase_open_.expansions = w.expansions - phase_w0_.expansions;
         phase_open_.searches = w.searches - phase_w0_.searches;
         phase_open_.coarse_expansions = w.coarse - phase_w0_.coarse;
+        phase_open_.repeats = w.rep;
+        phase_open_.repeats -= phase_w0_.rep;
+        if (pool_) {
+            phase_open_.pool_tasks = pool_->tasks_run() - phase_pool_tasks0_;
+            phase_open_.pool_stolen = pool_->tasks_stolen() - phase_pool_stolen0_;
+            std::size_t used = 0;
+            for (std::size_t t = 0; t < pool_->workers(); ++t)
+                if (pool_->busy_seconds(t) > phase_pool_busy0_[t]) used = t + 1;
+            for (std::size_t t = 0; t < used; ++t)
+                phase_open_.worker_busy_seconds.push_back(pool_->busy_seconds(t) - phase_pool_busy0_[t]);
+        }
         phases_.push_back(std::move(phase_open_));
+    }
+    if (pool_) {
+        phase_pool_tasks0_ = pool_->tasks_run();
+        phase_pool_stolen0_ = pool_->tasks_stolen();
+        for (std::size_t t = 0; t < pool_->workers(); ++t) phase_pool_busy0_[t] = pool_->busy_seconds(t);
     }
     phase_open_ = PhaseProfile{};
     phase_is_open_ = !next.empty();
@@ -133,18 +212,51 @@ void GridRouter::phase(const std::string& next) {
 void GridRouter::finish_profile(RouteResult& res) {
     phase("");
     res.phases = phases_;
+    {
+        const detail::PageStats ps = pages_.stats();
+        res.large_pages.requested = ps.requested;
+        res.large_pages.page_bytes = static_cast<long long>(ps.page_bytes);
+        res.large_pages.status = ps.status;
+        res.large_pages.bytes = static_cast<long long>(ps.bytes);
+        res.large_pages.large_bytes = static_cast<long long>(ps.large_bytes);
+        for (const auto& a : ps.arrays)
+            res.large_pages.arrays.push_back({a.name, static_cast<long long>(a.blocks), static_cast<long long>(a.bytes),
+                                              static_cast<long long>(a.large_blocks), static_cast<long long>(a.large_bytes),
+                                              static_cast<long long>(a.refused)});
+    }
     res.work.stamps = stamps_;
     res.work.stamp_seconds = stamp_seconds_;
     res.work.conflict_checks = conflict_calls_;
     res.work.conflict_seconds = conflict_seconds_;
+    res.work.self_check = self_;
+    for (const auto& c : ctx_) {
+        res.work.self_check.class_compared += c.self_class_compared;
+        res.work.self_check.class_tests += c.self_class_bad;
+    }
     std::vector<SearchRec> top;
     for (const auto& c : ctx_) {
         res.work.exact_edge_checks += c.exact_checks;
         res.work.edge_cache_lookups += c.edge_lookups;
         res.work.edge_cache_misses += c.edge_misses;
+        res.work.class_edge_misses += c.class_edge_misses;
+        res.work.class_disk_lookups += c.disk_lookups;
+        res.work.class_disk_misses += c.disk_misses;
+        res.work.class_occupancy_lookups += c.occ_lookups;
+        res.work.class_occupancy_misses += c.occ_misses;
+        res.work.class_zone_skips += c.zone_skips;
+        res.work.class_free_skips += c.free_skips;
         res.work.via_checks += c.via_checks;
+        res.work.legality += c.legality;
+        res.work.target_failures += c.target_failures;
         top.insert(top.end(), c.top.begin(), c.top.end());
     }
+    res.work.search_table_capacity = static_cast<long long>(seen_exact_.capacity());
+    res.work.search_table_inserts = seen_exact_.inserts();
+    res.work.search_table_drops = seen_exact_.drops();
+    res.work.search_table_content_drops = seen_content_.drops();
+    res.work.global_nodes = global_nodes_;
+    res.work.global_expansions = global_expansions_;
+    res.work.global_seconds = global_seconds_;
     std::sort(top.begin(), top.end(), costlier);
     if (top.size() > static_cast<std::size_t>(std::max(0, opt_.profile_searches)))
         top.resize(static_cast<std::size_t>(std::max(0, opt_.profile_searches)));
@@ -308,26 +420,18 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net) {
     std::vector<Conn> seed;
     std::vector<uint8_t> seed_pads;
     if (!p.fanout && clean_seed(net, seed, seed_pads, /*need_conflict=*/false)) joined = seed_pads;
-    ++cx.term_gen;
-    ++cx.target_gen;
-    ++cx.own_via_gen;
-    if (cx.term_gen == 0 || cx.target_gen == 0 || cx.own_via_gen == 0) {
-        clear_marks(cx, &NodeRec::term);
-        clear_marks(cx, &NodeRec::target);
-        clear_sites(cx, &SiteRec::own);
-        cx.term_gen = cx.target_gen = cx.own_via_gen = 1;
-    }
+    clear_flag(cx, cx.marked_terms, kFlagTerm);
+    clear_flag(cx, cx.marked_targets, kFlagTarget);
+    clear_own_sites(cx);
+    clear_flag(cx, cx.marked_necks, kFlagNeck);
     for (const auto& t : p.terms)
-        for (int n : t) cx.nodes[n].term = cx.term_gen;
-    if (++cx.neck_gen == 0) {
-        clear_marks(cx, &NodeRec::neck);
-        cx.neck_gen = 1;
-    }
+        for (int n : t) set_flag(cx, cx.marked_terms, n, kFlagTerm);
     if (p.has_neck) mark_neck_zone(cx, net);
     std::vector<int> tree;
     auto add = [&](int n) {
-        if (cx.nodes[n].target == cx.target_gen) return;
-        cx.nodes[n].target = cx.target_gen;
+        if (cx.nodes[n].flags & kFlagTarget) return;
+        cx.nodes[n].flags |= kFlagTarget;
+        cx.marked_targets.push_back(n);
         tree.push_back(n);
     };
     for (std::size_t k = 0; k < p.terms.size(); ++k)
@@ -505,6 +609,8 @@ void GridRouter::explain_reverse(int net, const std::vector<int>& path, const st
     }
     stamp_net(net, -1);
     states_[net].conns.swap(kept);
+    // stamp_net(+1) left the trial path's box; the scoped conflict tests reject by this box.
+    net_box_[static_cast<std::size_t>(net)] = box_of(net);
     for (const auto& [o, k] : hit) {
         e.reverse_cells += k;
         auto it = std::find_if(e.blockers.begin(), e.blockers.end(), [&](const auto& b) { return b.net == b_.nets[o].name; });
@@ -554,5 +660,48 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
     grid_router::GridRouter r(board, detail::with_margin(opt), opt);
     return r.run();
 }
+
+SelfCheck self_check_long_steps(const Board& board, const RouterOptions& opt) {
+    RouterOptions checked = opt;
+    checked.self_check = true;
+    grid_router::GridRouter r(board, detail::with_margin(checked), checked);
+    return r.probe_long_steps();
+}
+
+}  // namespace kr
+
+namespace kr {
+
+#define KR_REPEATS_FIELDS(X)                                                                                  \
+    X(failed) X(failed_expansions) X(repeat_failed) X(repeat_failed_expansions) X(repeat_found)                 \
+    X(repeat_found_expansions) X(content_repeat_failed) X(content_repeat_failed_expansions)                     \
+    X(content_repeat_found) X(content_repeat_found_expansions) X(corridor_failed) X(corridor_failed_expansions) \
+    X(window_failed) X(window_failed_expansions) X(fallback_failed) X(fallback_failed_expansions)               \
+    X(interior_failed) X(interior_fallback_found) X(interior_fallback_expansions) X(skipped_same) X(skipped_interior) \
+    X(skipped_backward)
+
+SearchRepeats& SearchRepeats::operator+=(const SearchRepeats& o) {
+#define KR_ADD(f) f += o.f;
+    KR_REPEATS_FIELDS(KR_ADD)
+#undef KR_ADD
+    return *this;
+}
+
+SearchRepeats& SearchRepeats::operator-=(const SearchRepeats& o) {
+#define KR_SUB(f) f -= o.f;
+    KR_REPEATS_FIELDS(KR_SUB)
+#undef KR_SUB
+    return *this;
+}
+
+bool SearchRepeats::operator==(const SearchRepeats& o) const {
+    bool same = true;
+#define KR_EQ(f) same = same && f == o.f;
+    KR_REPEATS_FIELDS(KR_EQ)
+#undef KR_EQ
+    return same;
+}
+
+#undef KR_REPEATS_FIELDS
 
 }  // namespace kr

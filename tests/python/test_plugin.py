@@ -67,6 +67,27 @@ class Summary(unittest.TestCase):
         self.assertNotIn("pull-tight", s)
         self.assertNotIn("Custom rules", s)
 
+    def test_pins_not_found(self):
+        # Plan item 37: connections the router could not attempt are not in "Routed N of N".
+        r = {"connections": 10, "connections_routed": 10, "nets_complete": 4, "nets_to_route": 4, "seconds": 1,
+             "connections_not_attempted": 1, "pins_not_found": [{"net": "/RESET", "pin": "TA-101-1"}]}
+        self.assertEqual(action.summary(r).splitlines(),
+                         ["Routed 10 of 10 connections (4 of 4 nets complete) in 1.0 s.", "",
+                          "Not attempted, 1 more connection: the board file names a pin no part has:",
+                          "  /RESET: pin TA-101-1"])
+        r["pins_not_found"] = [{"net": "N", "pin": "U9-%d" % i} for i in range(17)] + [{}]
+        r["connections_not_attempted"] = 17
+        s = action.summary(r)
+        self.assertIn("Not attempted, 17 more connections: the board file names pins no part has:", s)
+        self.assertIn("  N: pin U9-14", s)
+        self.assertNotIn("U9-15", s)
+        self.assertIn("... and 3 more pins", s)
+        r["connections_not_attempted"] = 0  # a net whose only pin is missing loses no connection
+        self.assertIn("Not attempted, 0 more connections:", action.summary(r))
+        del r["connections_not_attempted"]  # a report without the count
+        self.assertIn("Not attempted, 0 more connections:", action.summary(r))
+        self.assertNotIn("Not attempted", action.summary(dict(r, pins_not_found=[])))
+
     def test_rule_notes(self):
         r = {"connections": 1, "connections_routed": 1, "nets_complete": 1, "nets_to_route": 1, "seconds": 1,
              "rule_notes": ["rule 'r%d': x" % i for i in range(12)]}
@@ -83,6 +104,126 @@ class Progress(unittest.TestCase):
         self.assertEqual(p["pass"], 3)
         self.assertIsNone(rt.parse_progress("note: something"))
         self.assertIsNone(rt.parse_progress('{"progress": broken'))
+
+
+class FakeWxForAction:
+    """Stands in for wx in the SWIG plugin's dialog: records the boxes, answers the question."""
+    ICON_ERROR, ICON_INFORMATION, ICON_QUESTION, YES_NO, YES, NO = 1, 2, 4, 8, 16, 32
+    PD_APP_MODAL, PD_CAN_ABORT, PD_ELAPSED_TIME = 1, 2, 4
+
+    def __init__(self, answer=None, keep_going=True):
+        self.boxes, self.pulses, self.destroyed = [], [], 0
+        self.answer = self.YES if answer is None else answer
+        wx = self
+
+        class ProgressDialog:
+            def __init__(self, *a, **kw):
+                pass
+
+            def Pulse(self, text):
+                wx.pulses.append(text)
+                return keep_going, False
+
+            def Destroy(self):
+                wx.destroyed += 1
+        self.ProgressDialog = ProgressDialog
+
+    def GetActiveWindow(self):
+        return None
+
+    def MessageBox(self, text, title, style, parent):
+        self.boxes.append((text, style))
+        return self.answer
+
+
+class SwigAction(unittest.TestCase):
+    """The SWIG plugin's Run, with stand-ins for pcbnew, wx and the round trip (synthetic):
+    the part of the plugin no headless KiCad reaches, since it opens windows."""
+
+    def load(self, wx, path="/p/b.kicad_pcb", saves=True):
+        import importlib
+        import types
+        from unittest import mock
+        calls = []
+        pcbnew = types.ModuleType("pcbnew")
+        pcbnew.ActionPlugin = type("ActionPlugin", (), {"register": lambda self: calls.append("register")})
+        pcbnew.GetBoard = lambda: types.SimpleNamespace(GetFileName=lambda: path)
+        pcbnew.SaveBoard = lambda p, b: calls.append(("save", p)) or saves
+        pcbnew.Refresh = lambda: calls.append("refresh")
+        patch = mock.patch.dict(sys.modules, {"pcbnew": pcbnew, "wx": wx})
+        before = dict(vars(action))
+
+        def restore():  # the module as it was loaded, without importing the real wx again
+            vars(action).clear()
+            vars(action).update(before)
+        patch.start()
+        self.addCleanup(restore)
+        self.addCleanup(patch.stop)
+        importlib.reload(action)
+        return action.HyperRouteAction(), calls
+
+    REPORT = {"connections": 2, "connections_routed": 2, "nets_complete": 1, "nets_to_route": 1, "seconds": 1}
+
+    def test_defaults(self):
+        plugin, _ = self.load(FakeWxForAction())
+        plugin.defaults()
+        self.assertEqual((plugin.name, plugin.category, plugin.show_toolbar_button), ("HyperRoute", "Routing", True))
+
+    def test_routes_and_reports(self):
+        from unittest import mock
+        wx = FakeWxForAction(keep_going=False)
+        plugin, calls = self.load(wx)
+        seen = {}
+
+        def route_live(board, path, router, workdir, router_args, on_progress, cancel_file):
+            on_progress({"progress": "static"})
+            self.assertTrue(os.path.exists(cancel_file))  # the dialog said stop
+            on_progress({"progress": "negotiate", "pass": 2, "nets_in_conflict": 3})
+            seen.update(path=path, router=router, args=router_args, workdir=workdir)
+            return 0, dict(self.REPORT), ""
+        with mock.patch.object(action, "find_router", return_value="/r/hyperroute"), \
+                mock.patch.object(action.rt, "route_live", route_live):
+            plugin.Run()
+        self.assertEqual(calls, [("save", "/p/b.kicad_pcb"), "refresh"])
+        self.assertEqual((seen["path"], seen["router"], seen["args"]), ("/p/b.kicad_pcb", "/r/hyperroute", ["--time-limit-s", "300"]))
+        self.assertEqual(wx.pulses, ["static", "Negotiation pass 2: 3 nets in conflict"])
+        self.assertIn("Route now?", wx.boxes[0][0])
+        self.assertIn("Routed 2 of 2 connections", wx.boxes[-1][0])
+        self.assertEqual(wx.destroyed, 1)
+        self.assertFalse(os.path.exists(seen["workdir"]))
+
+    def test_every_way_out(self):
+        from unittest import mock
+
+        def run(wx, router="/r/hyperroute", route=None, **kw):
+            plugin, calls = self.load(wx, **kw)
+            with mock.patch.object(action, "find_router", return_value=router), \
+                    mock.patch.object(action.rt, "route_live", route or (lambda *a, **k: self.fail("not routed"))):
+                plugin.Run()
+            return calls
+
+        wx = FakeWxForAction()
+        self.assertEqual(run(wx, router=None), [])
+        self.assertIn("hyperroute was not found", wx.boxes[0][0])
+        wx = FakeWxForAction()
+        self.assertEqual(run(wx, path=""), [])
+        self.assertEqual(wx.boxes, [("Save the board first.", wx.ICON_INFORMATION)])
+        wx = FakeWxForAction(answer=FakeWxForAction.NO)
+        self.assertEqual(run(wx), [])  # the user said no: nothing is saved
+        wx = FakeWxForAction()
+        self.assertEqual(run(wx, saves=False), [("save", "/p/b.kicad_pcb")])
+        self.assertEqual(wx.boxes[-1][0], "Saving the board failed.")
+
+        def raises(*a, **k):
+            raise RuntimeError("ImportSpecctraSES failed")
+        wx = FakeWxForAction()
+        run(wx, route=raises)
+        self.assertEqual((wx.boxes[-1][0], wx.destroyed), ("Routing failed: ImportSpecctraSES failed", 1))
+        wx = FakeWxForAction()
+        calls = run(wx, route=lambda *a, **k: (1, None, "x" * 2000 + "the end"))
+        self.assertIn("refresh", calls)
+        self.assertTrue(wx.boxes[-1][0].startswith("hyperroute exited with code 1."))
+        self.assertTrue(wx.boxes[-1][0].endswith("the end"))
 
 
 ROUTER = os.environ.get("KR_ROUTER", "")
@@ -141,6 +282,46 @@ class LiveFlow(unittest.TestCase):
             base = rt.drc(stripped)
             self.assertEqual(routed["unconnected"], 0)
             self.assertEqual(rt.new_violations(routed, base), [])
+
+    def test_parts_and_pins_kicad_writes_in_quotes_are_routed_and_imported(self):
+        # Plan item 37. KiCad quotes a part reference or a pad number that holds a space or a
+        # hyphen after its first character, and writes the rest of the pin reference outside
+        # the quotes: "TA-101"-1, P1-"A-1", "R 7"-"A-1". The reader took each for two pins and
+        # found neither, so the nets lost those pads and the router called the board complete
+        # (14/14, exit 0) with 6 of KiCad's 20 connections open. The names below give every
+        # form, with -X (a leading hyphen) and Q"1 (a quote, which KiCad writes bare).
+        demos = glob.glob("/usr/share/kicad/demos/**/ecc83-pp.kicad_pcb", recursive=True)
+        if not demos:
+            self.fail("the ecc83 demo is not installed") if REQUIRE_LIVE else self.skipTest("no ecc83 demo")
+        with tempfile.TemporaryDirectory() as d:
+            board = pcbnew.LoadBoard(demos[0])
+            parts = sorted(board.GetFootprints(), key=lambda f: f.GetReference())
+            for part, name in zip(parts, ["TA-101", "R 7", 'Q"1', "-X", "P1"]):
+                part.SetReference(name)
+                pads = list(part.Pads())
+                if name in ("R 7", "P1"):
+                    pads[0].SetNumber("A-1")
+                if name == "P1":
+                    pads[1].SetNumber("B 2")
+                if name == "-X":
+                    pads[1].SetNumber("-2")
+            renamed = os.path.join(d, "quoted.kicad_pcb")
+            pcbnew.SaveBoard(renamed, board)
+            r = rt.run(renamed, os.path.join(d, "out"), ROUTER, [])
+            self.assertNotIn("error", r)
+            with open(os.path.join(d, "out", "quoted.dsn")) as f:
+                dsn = f.read()
+            for written in ('"TA-101"-1', 'P1-"A-1"', 'P1-"B 2"', '"R 7"-"A-1"', "-X--2", 'Q"1-2'):
+                self.assertIn(written, dsn)  # KiCad still writes them so: the test is of these forms
+            self.assertEqual(r["router_exit"], 0)
+            self.assertEqual(r["router"]["pins_not_found"], [])
+            self.assertEqual(r["router"]["connections_not_attempted"], 0)
+            self.assertEqual(r["router"]["connections_routed"], r["router"]["connections"])
+            # KiCad took the session back: every connection it counts is made, with no new violation.
+            self.assertEqual(r["score"]["connections"], 20)
+            self.assertEqual(r["score"]["unconnected"], 0)
+            self.assertEqual(r["open_not_reported"], [])
+            self.assertEqual(r["new_violations"], [])
 
     def test_cancel_keeps_a_partial_result(self):
         demos = self.demos

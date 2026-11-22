@@ -2,10 +2,12 @@
 # Copyright (C) 2026 Lee Farrand
 """The agent briefs and the plan stay consistent (no KiCad needed).
 
-AGENTS.md, CLAUDE.md and docs/PLAN.md are maintained by hand. This fails when a brief is missing,
+AGENTS.md, CLAUDE.md, STATUS.md and docs/PLAN.md are maintained by hand. This fails when a brief is missing,
 when one links to or names a file that is not there, when the plan's item numbers have a gap, when
-the plan's table and its item sections disagree about an item's status, or when its "Order of work"
-list is not exactly the items that are not done.
+the plan's table and its item sections disagree about an item's status, when its "Order of work"
+list is not exactly the items that are not done, or when its dependency graph does not draw
+exactly those items with exactly the table's dependencies between them. STATUS.md repeats the
+order of work in short: this fails when its steps are not the plan's.
 
 It also checks three things written by hand in one place and true in another (plan item 21): the
 required checks AGENTS.md counts are jobs of ci.yml, every source file is named in the
@@ -18,7 +20,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 
-BRIEFS = ["AGENTS.md", "CLAUDE.md", os.path.join("docs", "PLAN.md")]
+BRIEFS = ["AGENTS.md", "CLAUDE.md", "STATUS.md", os.path.join("docs", "PLAN.md")]
 # A backticked word in a brief is taken as a repository path when it starts with one of these.
 PATH_ROOTS = ("docs/", "tools/", "tests/", "src/", "include/", "kicad_plugin/", "bench/", "fuzz/", ".github/")
 ROOT_FILES = re.compile(r"^[A-Za-z_]+\.(md|txt)$|^(LICENSE|NOTICE)$")
@@ -187,6 +189,229 @@ def order_problems(text):
     return problems
 
 
+def status_order_problems(status, plan):
+    """Everything wrong with the order of work STATUS.md repeats (under a `## Order of work`
+    heading, the items in bold as in the plan): it must have the plan's steps, each with the
+    plan's items, and the same items outside the numbered list. The order inside a step is free."""
+    page = re.sub(r"(?m)^##\s+Order of work\s*$", "### Order of work", status)
+    mine, theirs = order_steps(page), order_steps(plan)
+    if mine is None:
+        return ["STATUS.md has no 'Order of work' section"]
+    if theirs is None:
+        return ["the plan has no 'Order of work' section"]
+    problems = []
+    if len(mine) != len(theirs):
+        problems.append("STATUS.md's order of work has %d steps and the plan's has %d" % (len(mine), len(theirs)))
+    for k, (a, b) in enumerate(zip(mine, theirs)):
+        if sorted(a) != sorted(b):
+            problems.append("step %d of STATUS.md's order of work holds items %s and the plan's holds %s"
+                            % (k + 1, sorted(a), sorted(b)))
+    a, b = sorted(order_items(page)), sorted(order_items(plan))
+    if a != b:
+        problems.append("STATUS.md's order of work names items %s and the plan's names %s" % (a, b))
+    return problems
+
+
+def table_depends(text):
+    """{number: set of item numbers} from the "depends on" column of the plan's item table (the
+    table whose header row ends in a `status` column). Words in the cell, such as "Lee", are not
+    items and are left out. An item table with no such column gives an empty dict."""
+    deps = {}
+    in_table, column = False, None
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().split("|")]
+        if len(cells) < 4 or cells[0] != "" or cells[-1] != "":
+            in_table, column = False, None
+            continue
+        if not in_table:
+            in_table = True
+            heads = [c.lower() for c in cells]
+            column = heads.index("depends on") if heads[-2] == "status" and "depends on" in heads else None
+            continue
+        if column is None or not cells[1].isdigit() or column >= len(cells):
+            continue
+        deps[int(cells[1])] = {int(n) for n in re.findall(r"\b\d+\b", cells[column])}
+    return deps
+
+
+def graph(text):
+    """(nodes, arrows) of the plan's `### Dependency graph` section: the items drawn as `iN[...]`
+    and the solid arrows `iA --> iB` as (A, B) pairs. Dotted arrows (`-.->`) are not
+    dependencies and are left out. None when there is no such section."""
+    nodes, arrows, inside, found = set(), set(), False, False
+    for line in text.splitlines():
+        if line.startswith("#"):
+            inside = re.match(r"^###\s+Dependency graph\s*$", line) is not None
+            found = found or inside
+            continue
+        if not inside:
+            continue
+        node = re.match(r"^\s*i(\d+)\[", line)
+        if node:
+            nodes.add(int(node.group(1)))
+        arrow = re.match(r"^\s*i(\d+)\s*-->\s*i(\d+)\s*$", line)
+        if arrow:
+            arrows.add((int(arrow.group(1)), int(arrow.group(2))))
+    return (nodes, arrows) if found else None
+
+
+def graph_problems(text):
+    """Everything wrong with the dependency graph: it must draw exactly the items not done, and
+    its solid arrows must be exactly the table's dependencies between those items."""
+    drawn = graph(text)
+    if drawn is None:
+        return ["the plan has no 'Dependency graph' section"]
+    nodes, arrows = drawn
+    try:
+        table = table_items(text)
+    except ValueError as e:
+        return [str(e)]
+    todo = {n for n, status in table.items() if not status.startswith("done")}
+    want = {(d, n) for n, deps in table_depends(text).items() if n in todo for d in deps if d in todo}
+    problems = []
+    if sorted(todo - nodes):
+        problems.append("the graph lacks items %s, which are not done" % sorted(todo - nodes))
+    if sorted(nodes - todo):
+        problems.append("the graph draws items %s, which are done or not in the table" % sorted(nodes - todo))
+    if sorted(want - arrows):
+        problems.append("the graph lacks the arrows %s, which the table's dependencies ask for" % sorted(want - arrows))
+    if sorted(arrows - want):
+        problems.append("the graph has the arrows %s, which are not dependencies in the table" % sorted(arrows - want))
+    return problems
+
+
+def order_steps(text):
+    """The plan's `### Order of work` as steps: one list of item numbers (set in bold) for each
+    entry of its numbered list, in the order written. An entry runs over its indented lines.
+    Bold numbers outside the numbered list (the items worked beside it) belong to no step. None
+    when there is no such section."""
+    steps, inside, current = None, False, None
+    for line in text.splitlines():
+        if line.startswith("#"):
+            inside = re.match(r"^###\s+Order of work\s*$", line) is not None
+            current = None
+            if inside and steps is None:
+                steps = []
+            continue
+        if not inside:
+            continue
+        if re.match(r"^\d+\.\s", line):
+            current = []
+            steps.append(current)
+        elif not line.startswith(" ") or not line.strip():
+            current = None
+        if current is not None:
+            current.extend(int(n) for n in re.findall(r"\*\*(\d+)\*\*", line))
+    return steps
+
+
+def wave_problems(text):
+    """Items the order of work places in an earlier step than an item they depend on. Two items
+    of one step may depend on each other's merge ("as each one's dependencies merge"); an item
+    outside the numbered list, or done, holds nothing back."""
+    steps = order_steps(text)
+    if steps is None:
+        return ["the plan has no 'Order of work' section"]
+    step_of = {}
+    for k, items in enumerate(steps):
+        for n in items:
+            step_of.setdefault(n, k)
+    problems = []
+    for n, deps in sorted(table_depends(text).items()):
+        for d in sorted(deps):
+            if n in step_of and d in step_of and step_of[d] > step_of[n]:
+                problems.append("item %d is in step %d of the order of work, before item %d (step %d), which it depends on"
+                                % (n, step_of[n] + 1, d, step_of[d] + 1))
+    return problems
+
+
+def graph_groups(text):
+    """{subgraph id: set of items} for the nodes the `### Dependency graph` section draws inside
+    `subgraph ID [...]` ... `end`. Nodes drawn outside any subgraph are left out. None when
+    there is no such section."""
+    groups, inside, found, current = {}, False, False, None
+    for line in text.splitlines():
+        if line.startswith("#"):
+            inside = re.match(r"^###\s+Dependency graph\s*$", line) is not None
+            found = found or inside
+            current = None
+            continue
+        if not inside:
+            continue
+        opened = re.match(r"^\s*subgraph\s+([A-Za-z0-9_]+)", line)
+        if opened:
+            current = opened.group(1)
+            groups.setdefault(current, set())
+        elif re.match(r"^\s*end\s*$", line):
+            current = None
+        else:
+            node = re.match(r"^\s*i(\d+)\[", line)
+            if node and current is not None:
+                groups[current].add(int(node.group(1)))
+    return groups if found else None
+
+
+def lane_rows(text):
+    """[(lane, files, [items])] from the table under the plan's `### Lanes...` heading: the
+    lane's name, the backticked paths of its files cell, and the item numbers set in bold in its
+    third cell (a plain number there is a remark about another item). None when there is no
+    such section."""
+    rows, inside, found, header = [], False, False, 0
+    for line in text.splitlines():
+        if line.startswith("#"):
+            inside = re.match(r"^###\s+Lanes\b", line) is not None
+            found = found or inside
+            header = 0
+            continue
+        if not inside:
+            continue
+        cells = [c.strip() for c in line.strip().split("|")]
+        if len(cells) < 5 or cells[0] != "" or cells[-1] != "":
+            header = 0  # not a table row: the next one starts a new table
+            continue
+        header += 1
+        if header <= 2:  # the header row and the rule under it
+            continue
+        rows.append((cells[1], re.findall(r"`([^`\s]+)`", cells[2]),
+                     [int(n) for n in re.findall(r"\*\*(\d+)\*\*", cells[3])]))
+    return rows if found else None
+
+
+LATER = "later"  # the graph's subgraph for items that are in no lane
+
+
+def lane_problems(text, exists=None):
+    """Everything wrong with the lane table: every lane names an item; no item is in two lanes;
+    the lanes hold exactly the items the graph draws in its subgraphs other than `later`,
+    grouped as the graph groups them; and every file a lane names is there. `exists(path)`
+    says whether a file or folder is in the repository; without it the files are not checked."""
+    rows = lane_rows(text)
+    if rows is None:
+        return ["the plan has no 'Lanes' section"]
+    groups = graph_groups(text)
+    if groups is None:
+        return ["the plan has no 'Dependency graph' section"]
+    problems = ["the lane '%s' names no item in bold" % lane for lane, _, items in rows if not items]
+    listed = [n for _, _, items in rows for n in items]
+    twice = sorted({n for n in listed if listed.count(n) > 1})
+    if twice:
+        problems.append("the lanes name items %s more than once" % twice)
+    drawn = {n for name, items in groups.items() if name != LATER for n in items}
+    if sorted(drawn - set(listed)):
+        problems.append("the lanes lack items %s, which the graph draws in a lane" % sorted(drawn - set(listed)))
+    if sorted(set(listed) - drawn):
+        problems.append("the lanes name items %s, which the graph draws in no lane" % sorted(set(listed) - drawn))
+    if not problems:
+        want = {frozenset(items) for name, items in groups.items() if name != LATER and items}
+        for lane, _, items in rows:
+            if frozenset(items) not in want:
+                problems.append("the lane '%s' holds items %s, which are not one subgraph of the graph" % (lane, sorted(items)))
+    if exists is not None:
+        problems += ["the lane '%s' names `%s`, which is not there" % (lane, f)
+                     for lane, files, _ in rows for f in files if not exists(f.rstrip("/"))]
+    return problems
+
+
 NUMBER_WORDS = {w: n for n, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve".split())}
 
@@ -308,12 +533,35 @@ class Briefs(unittest.TestCase):
         self.assertIn("AGENTS.md", links(read("CLAUDE.md")))
         self.assertIn("docs/PLAN.md", links(read("AGENTS.md")))
         self.assertIn("../AGENTS.md", links(read(os.path.join("docs", "PLAN.md"))))
+        self.assertIn("STATUS.md", links(read("AGENTS.md")))
+        self.assertIn("AGENTS.md", links(read("STATUS.md")))
+        self.assertIn("docs/PLAN.md", links(read("STATUS.md")))
+
+    def test_status_says_what_it_describes(self):
+        # The page is dated: its head names a commit of main and the day it was read.
+        head = read("STATUS.md").split("\n## ", 1)[0]
+        self.assertRegex(head, r"`[0-9a-f]{7,40}`")
+        self.assertRegex(head, r"\b\d{4}-\d{2}-\d{2}\b")
+
+    def test_status_repeats_the_plans_order_of_work(self):
+        self.assertEqual(status_order_problems(read("STATUS.md"), read(os.path.join("docs", "PLAN.md"))), [])
 
     def test_plan_is_consistent(self):
         self.assertEqual(plan_problems(read(os.path.join("docs", "PLAN.md"))), [])
 
     def test_order_of_work_is_the_items_not_done(self):
         self.assertEqual(order_problems(read(os.path.join("docs", "PLAN.md"))), [])
+
+    def test_dependency_graph_is_the_table(self):
+        self.assertEqual(graph_problems(read(os.path.join("docs", "PLAN.md"))), [])
+
+    def test_no_item_is_ordered_before_one_it_depends_on(self):
+        self.assertEqual(wave_problems(read(os.path.join("docs", "PLAN.md"))), [])
+
+    def test_lanes_are_the_graphs_subgraphs_and_their_files_exist(self):
+        text = read(os.path.join("docs", "PLAN.md"))
+        self.assertGreater(len(lane_rows(text)), 2)
+        self.assertEqual(lane_problems(text, exists=lambda rel: os.path.exists(os.path.join(ROOT, rel))), [])
 
     def test_required_checks_are_jobs_of_the_workflow(self):
         workflow = read(os.path.join(".github", "workflows", "ci.yml"))
@@ -333,7 +581,7 @@ class Briefs(unittest.TestCase):
     def test_readme_names_the_briefs_without_links(self):
         # README.md ships in the release zips, where these files are absent: plain text only.
         text = read("README.md")
-        for name in ("AGENTS.md", "docs/PLAN.md"):
+        for name in ("AGENTS.md", "STATUS.md", "docs/PLAN.md"):
             self.assertIn("`%s`" % name, text)
             self.assertNotIn(name, links(text))
 
@@ -466,6 +714,42 @@ class Parsers(unittest.TestCase):
 
     ORDER = PLAN + "\n### Order of work\n\nNumbers are names.\n\n1. First **2**, a note with a plain 1 and **bold words**.\n"
 
+    GRAPH = ("| # | item | depends on | status |\n|---|---|---|---|\n"
+             "| 1 | first | | done 2026-01-01 |\n| 2 | second | 1, Lee | open |\n"
+             "| 3 | third | 1, 2 | in progress |\n| 4 | fourth | 2, 3 | blocked |\n\n"
+             "### Dependency graph\n\ntext with i9 --> i8 in a sentence\n```mermaid\nflowchart LR\n"
+             "  subgraph one [A lane]\n    i2[2 second]\n    i3[3 third]\n  end\n  i4[4 fourth]\n"
+             "  i2 --> i3\n  i2 --> i4\n  i3 --> i4\n  i3 -.-> i2\n```\n\n### Next\n  i7[7 other]\n  i7 --> i2\n")
+
+    def test_table_depends(self):
+        self.assertEqual(table_depends(self.GRAPH), {1: set(), 2: {1}, 3: {1, 2}, 4: {2, 3}})
+        # A table with no "depends on" column, a table that is not the item table, and a short row.
+        self.assertEqual(table_depends("| # | item | status |\n|---|---|---|\n| 1 | a | open |\n"), {})
+        self.assertEqual(table_depends("| # | depends on | why |\n|---|---|---|\n| 1 | 2 | x |\n"), {})
+        self.assertEqual(table_depends("| # | item | depends on | status |\n|---|---|---|---|\n| x | a | 1 | open |\n"), {})
+
+    def test_graph(self):
+        self.assertEqual(graph(self.GRAPH), ({2, 3, 4}, {(2, 3), (2, 4), (3, 4)}))
+        self.assertIsNone(graph("### Dependency graph, old\n  i1 --> i2\n"))
+        self.assertEqual(graph("### Dependency graph\n"), (set(), set()))
+
+    def test_graph_problems(self):
+        self.assertEqual(graph_problems(self.GRAPH), [])
+        self.assertEqual(graph_problems("| # | item | status |\n|---|---|---|\n| 1 | a | open |\n"),
+                         ["the plan has no 'Dependency graph' section"])
+        self.assertEqual(graph_problems(self.GRAPH.replace("    i3[3 third]\n", "")),
+                         ["the graph lacks items [3], which are not done"])
+        self.assertEqual(graph_problems(self.GRAPH.replace("  i4[4 fourth]", "  i4[4 fourth]\n  i1[1 first]")),
+                         ["the graph draws items [1], which are done or not in the table"])
+        self.assertEqual(graph_problems(self.GRAPH.replace("  i2 --> i4\n", "")),
+                         ["the graph lacks the arrows [(2, 4)], which the table's dependencies ask for"])
+        self.assertEqual(graph_problems(self.GRAPH.replace("  i3 -.-> i2", "  i4 --> i2")),
+                         ["the graph has the arrows [(4, 2)], which are not dependencies in the table"])
+        # An arrow from a done item is not drawn, and a done item's own dependencies are not asked for.
+        self.assertEqual(graph_problems(self.GRAPH.replace("| 4 | fourth | 2, 3 | blocked |", "| 4 | fourth | 2, 3 | done 2026-01-02 |")
+                                        .replace("  i4[4 fourth]\n", "").replace("  i2 --> i4\n", "").replace("  i3 --> i4\n", "")), [])
+        self.assertEqual(graph_problems(self.GRAPH.replace("| 2 | second", "| 1 | second")), ["item 1 is in the table twice"])
+
     def test_order_items(self):
         self.assertIsNone(order_items(self.PLAN))
         self.assertEqual(order_items(self.ORDER), [2])
@@ -484,6 +768,96 @@ class Parsers(unittest.TestCase):
         for status in ("in progress", "blocked"):
             self.assertEqual(order_problems(self.ORDER.replace("| 2 | second | open |", "| 2 | second | %s |" % status)), [])
         self.assertEqual(order_problems(self.ORDER.replace("| 2 | second", "| 1 | second")), ["item 1 is in the table twice"])
+
+    WAVES = ("| # | item | depends on | status |\n|---|---|---|---|\n"
+             "| 1 | first | | done 2026-01-01 |\n| 2 | second | 1 | open |\n| 3 | third | 2 | open |\n"
+             "| 4 | fourth | 3, 5 | open |\n| 5 | fifth | | in progress |\n\n"
+             "### Order of work\n\nNumbers such as **9** in the opening words are in no step.\n\n"
+             "1. **Wave 1:** **2**.\n2. **Wave 2:** **3**,\n   and on its second line **4**.\n\n"
+             "Beside it: **5**.\n\n### Next\n1. **7**\n")
+
+    def test_status_order_problems(self):
+        status = "# Status\n\n## Order of work\n\nIn short; **9** is in no step.\n\n1. **2**.\n2. **4**, **3**.\n\nBeside it: **5**.\n\n## Next\n**9**\n"
+        self.assertEqual(status_order_problems(status, self.WAVES), [])
+        self.assertEqual(status_order_problems("# Status\n", self.WAVES), ["STATUS.md has no 'Order of work' section"])
+        self.assertEqual(status_order_problems(status, self.PLAN), ["the plan has no 'Order of work' section"])
+        # a third-level heading is the plan's, not the status page's
+        self.assertEqual(status_order_problems(status.replace("## Order", "#### Order"), self.WAVES),
+                         ["STATUS.md has no 'Order of work' section"])
+        # an item in the wrong step
+        self.assertEqual(status_order_problems(status.replace("1. **2**.\n2. **4**, **3**.", "1. **2**, **3**.\n2. **4**."), self.WAVES),
+                         ["step 1 of STATUS.md's order of work holds items [2, 3] and the plan's holds [2]",
+                          "step 2 of STATUS.md's order of work holds items [4] and the plan's holds [3, 4]"])
+        # a step missing, and with it an item
+        self.assertEqual(status_order_problems(status.replace("2. **4**, **3**.\n", ""), self.WAVES),
+                         ["STATUS.md's order of work has 1 steps and the plan's has 2",
+                          "STATUS.md's order of work names items [2, 5, 9] and the plan's names [2, 3, 4, 5, 9]"])
+        # the item worked beside the list is compared too
+        self.assertEqual(status_order_problems(status.replace("Beside it: **5**.", "Beside it: nothing."), self.WAVES),
+                         ["STATUS.md's order of work names items [2, 3, 4, 9] and the plan's names [2, 3, 4, 5, 9]"])
+
+    def test_order_steps(self):
+        self.assertEqual(order_steps(self.WAVES), [[2], [3, 4]])
+        self.assertIsNone(order_steps(self.PLAN))
+        self.assertEqual(order_steps("### Order of work\nnothing yet"), [])
+        # a line that is not indented ends the entry; a blank line does too
+        self.assertEqual(order_steps("### Order of work\n1. **1**\nloose **2**\n2. **3**\n\n   **4**\n"), [[1], [3]])
+        self.assertIsNone(order_steps("### Order of work, old\n1. **4**"))
+
+    def test_wave_problems(self):
+        self.assertEqual(wave_problems(self.WAVES), [])
+        self.assertEqual(wave_problems(self.PLAN), ["the plan has no 'Order of work' section"])
+        # item 3 moved ahead of item 2, which it depends on
+        self.assertEqual(wave_problems(self.WAVES.replace("**2**.", "**3**.").replace("2:** **3**,", "2:** **2**,")),
+                         ["item 3 is in step 1 of the order of work, before item 2 (step 2), which it depends on"])
+        # the same step is allowed, and so is a dependency outside the list (5) or done (1)
+        self.assertEqual(wave_problems(self.WAVES.replace("**2**.", "**2**, **3**, **4**.").replace("**3**,\n", "\n").replace("line **4**", "line")), [])
+        # an item named twice counts where it first stands
+        self.assertEqual(wave_problems(self.WAVES.replace("line **4**", "line **4** **2**")), [])
+
+    LANES = ("### Dependency graph\n```mermaid\nflowchart LR\n"
+             "  subgraph study [Study]\n    i2[2 second]\n  end\n"
+             "  subgraph search [Lane: search]\n    i3[3 third]\n    i4[4 fourth]\n  end\n"
+             "  subgraph later [Later]\n    i5[5 fifth]\n  end\n  i6[6 loose]\n  i2 --> i3\n```\n\n"
+             "### Lanes, and what each gap waits for\n\n"
+             "| lane | files | items | closes |\n|---|---|---|---|\n"
+             "| study | `tools/`, `docs/` | **2** | tells item 3 what to build |\n"
+             "| search | `src/a.cpp`, the report | **3**, then **4**, after item 2 | time |\n\n"
+             "prose | that | is | not | a row\n\n### Next\n| x | `gone/` | **9** | y |\n")
+
+    def test_graph_groups(self):
+        self.assertEqual(graph_groups(self.LANES), {"study": {2}, "search": {3, 4}, "later": {5}})
+        self.assertIsNone(graph_groups("### Lanes\n"))
+        self.assertEqual(graph_groups("### Dependency graph\n  i1[1 loose]\n"), {})
+        self.assertEqual(graph_groups(self.GRAPH), {"one": {2, 3}})
+
+    def test_lane_rows(self):
+        self.assertEqual(lane_rows(self.LANES), [("study", ["tools/", "docs/"], [2]), ("search", ["src/a.cpp"], [3, 4])])
+        self.assertIsNone(lane_rows(self.GRAPH))
+        self.assertEqual(lane_rows("### Lanes\nno table"), [])
+        # a second table under the heading has a header of its own
+        self.assertEqual(lane_rows("### Lanes\n| a | b | c | d |\n|---|---|---|---|\n| l | `f` | **1** | x |\n\n"
+                                   "| a | b | c | d |\n|---|---|---|---|\n| m | | **2** | y |\n"), [("l", ["f"], [1]), ("m", [], [2])])
+
+    def test_lane_problems(self):
+        self.assertEqual(lane_problems(self.LANES), [])
+        self.assertEqual(lane_problems(self.LANES, exists=lambda rel: rel in ("tools", "docs", "src/a.cpp")), [])
+        self.assertEqual(lane_problems(self.LANES, exists=lambda rel: rel != "src/a.cpp"),
+                         ["the lane 'search' names `src/a.cpp`, which is not there"])
+        self.assertEqual(lane_problems(self.GRAPH), ["the plan has no 'Lanes' section"])
+        self.assertEqual(lane_problems(self.LANES.split("### Dependency graph")[1].split("```\n\n")[1]),
+                         ["the plan has no 'Dependency graph' section"])
+        self.assertEqual(lane_problems(self.LANES.replace("**3**, then **4**", "3, then 4")),
+                         ["the lane 'search' names no item in bold", "the lanes lack items [3, 4], which the graph draws in a lane"])
+        self.assertEqual(lane_problems(self.LANES.replace("| **2** |", "| **2** **3** |")), ["the lanes name items [3] more than once"])
+        # an item the graph keeps for later, one it draws outside every subgraph, and one that is done
+        for n in (5, 6, 1):
+            self.assertEqual(lane_problems(self.LANES.replace("| **2** |", "| **2** **%d** |" % n)),
+                             ["the lanes name items [%d], which the graph draws in no lane" % n])
+        # the same items, grouped otherwise than the graph groups them
+        self.assertEqual(lane_problems(self.LANES.replace("| **2** |", "| **2** **3** |").replace("**3**, then **4**", "**4**")),
+                         ["the lane 'study' holds items [2, 3], which are not one subgraph of the graph",
+                          "the lane 'search' holds items [4], which are not one subgraph of the graph"])
 
 
 if __name__ == "__main__":

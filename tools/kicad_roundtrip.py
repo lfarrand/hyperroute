@@ -27,12 +27,14 @@ Never modifies BOARD: every output goes to OUTDIR / OUT.
 """
 import json
 import os
+import queue
 import re
 import shlex
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 
@@ -56,14 +58,29 @@ def _remove(path):
 _CHILDREN = set()  # pids of process groups run_tree has started and not yet reaped
 
 
+def _signal_group(pgid, sig):
+    """Send `sig` to the process group `pgid`. True if it was sent; False if nothing is left
+    to signal.
+
+    A group that is gone raises ProcessLookupError. macOS (and other BSDs) raise PermissionError
+    in place of it for a group whose members have all exited and are not yet reaped: after
+    run_tree's SIGTERM the child is reaped by run_tree, and its orphaned grandchild stays a
+    zombie until the init process collects it. Both mean the tree is already dead. The cost of
+    treating them alike: a group that still holds a live process this user may not signal is
+    reported as gone too. run_tree starts every group itself, as this user, so such a process
+    would have had to change its owner after it started."""
+    try:
+        os.killpg(pgid, sig)
+        return True
+    except (ProcessLookupError, PermissionError):
+        return False
+
+
 def _kill_tree(proc, sig):
     if os.name == "nt":
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
         return
-    try:
-        os.killpg(proc.pid, sig)
-    except ProcessLookupError:
-        pass
+    _signal_group(proc.pid, sig)
 
 
 def run_tree(cmd, timeout, grace=5.0):
@@ -106,10 +123,7 @@ def install_cleanup_handler():
 
     def handler(signum, frame):
         for pid in list(_CHILDREN):
-            try:
-                os.killpg(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            _signal_group(pid, signal.SIGKILL)
         os._exit(128 + signum)
 
     signal.signal(signal.SIGTERM, handler)
@@ -230,6 +244,66 @@ def parse_progress(line):
         return None
 
 
+def run_router(cmd, on_progress=None, tick=None, poll_s=0.1):
+    """Run a router command line. Each `--progress` line of its stderr goes to on_progress(dict);
+    the other lines are returned. Returns (exit code, stderr text).
+
+    Without `tick` the call just reads until the router ends. With it, stderr is read on a
+    thread and tick() is called about every poll_s seconds while the router runs, so a caller
+    with a window can keep it alive and see a Cancel between two progress lines."""
+    # UTF-8 whatever the locale (net names are UTF-8); a bad byte is replaced, never raised.
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8",
+                            errors="replace")
+    lines = []
+
+    def take(line):
+        p = parse_progress(line)
+        if p is None:
+            lines.append(line)
+        elif on_progress:
+            on_progress(p)
+
+    if tick is None:
+        with proc.stderr:
+            for line in proc.stderr:
+                take(line)
+        return proc.wait(), "".join(lines)
+    pending = queue.Queue()
+
+    def read():
+        try:
+            for line in proc.stderr:
+                pending.put(line)
+        finally:  # the end marker even if reading fails, or the loop below would wait for ever
+            pending.put(None)
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    ended = False
+    try:
+        while not ended:
+            try:
+                line = pending.get(timeout=poll_s) if poll_s > 0 else pending.get()
+                while True:
+                    if line is None:
+                        ended = True
+                        break
+                    take(line)
+                    line = pending.get_nowait()
+            except queue.Empty:
+                pass
+            tick()
+    except BaseException:  # a listener failed: do not leave the router running behind it
+        proc.kill()
+        reader.join()
+        proc.stderr.close()
+        proc.wait()
+        raise
+    reader.join()
+    proc.stderr.close()
+    return proc.wait(), "".join(lines)
+
+
 def route_live(board, board_path, router, workdir, router_args=(), keep_pours=True, on_progress=None,
                cancel_file=None):
     """Route the board open in the editor: export from its saved file, run the router, and
@@ -252,22 +326,90 @@ def route_live(board, board_path, router, workdir, router_args=(), keep_pours=Tr
                             list(router_args) + ["--progress"])
     if cancel_file:
         cmd += ["--cancel-file", cancel_file]
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-    lines = []
-    for line in proc.stderr:
-        p = parse_progress(line)
-        if p is None:
-            lines.append(line)
-        elif on_progress:
-            on_progress(p)
-    code = proc.wait()
+    code, err = run_router(cmd, on_progress)
     if code not in (0, 2) or not os.path.exists(ses):
-        return code, None, "".join(lines)
+        return code, None, err
     apply_session(pcbnew, board, ses, refill=True)
     with open(report) as f:
         rep = json.load(f)
     rep["rule_notes"] = rule_notes  # custom rules the router could not take on
-    return code, rep, "".join(lines)
+    return code, rep, err
+
+
+EXE = "hyperroute.exe" if os.name == "nt" else "hyperroute"
+
+
+def find_router(here, env=None, which=shutil.which):
+    """The hyperroute binary for a plugin whose folder is `here`: $HYPERROUTE, then bin/ in
+    that folder, then a build/ folder in a source checkout, then the PATH. None if it can't be
+    found."""
+    env = os.environ if env is None else env
+    cands = [env.get("HYPERROUTE", ""),
+             os.path.join(here, "bin", EXE),
+             os.path.join(here, "..", "..", "build", EXE),
+             os.path.join(here, "..", "..", "build", "Release", EXE)]
+    for c in cands:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            return os.path.abspath(c)
+    return which("hyperroute")
+
+
+def summary(report):
+    """Short human summary of a hyperroute JSON report, with the reasons for anything missing."""
+    lines = ["Routed %d of %d connections (%d of %d nets complete) in %.1f s." % (
+        report["connections_routed"], report["connections"], report["nets_complete"], report["nets_to_route"],
+        report["seconds"])]
+    details = report.get("unrouted_details", [])
+    if details:
+        lines.append("")
+        lines.append("Not routed:")
+        for d in details[:15]:
+            reasons = "; ".join(d.get("reasons", [])) or "see the report"
+            lines.append("  %s (%d missing): %s" % (d["net"], d["missing"], reasons))
+        if len(details) > 15:
+            lines.append("  ... and %d more nets" % (len(details) - 15))
+    lost = report.get("pins_not_found", [])
+    if lost:
+        # The counts above are of the pads the router was given: these connections are not in them.
+        lines.append("")
+        lines.append("Not attempted, %d more connection%s: the board file names %s no part has:" % (
+            report.get("connections_not_attempted", 0), "" if report.get("connections_not_attempted", 0) == 1 else "s",
+            "a pin" if len(lost) == 1 else "pins"))
+        lines.extend("  %s: pin %s" % (p.get("net", ""), p.get("pin", "")) for p in lost[:15])
+        if len(lost) > 15:
+            lines.append("  ... and %d more pins" % (len(lost) - 15))
+    notes = [n for n in report.get("notes", []) if n.startswith(("cancelled", "time limit", "verifier"))]
+    if notes:
+        lines.append("")
+        lines.extend(notes)
+    rule_notes = report.get("rule_notes", [])
+    if rule_notes:
+        lines.append("")
+        lines.append("Custom rules the router could not apply (run DRC to check them):")
+        lines.extend("  " + n for n in rule_notes[:10])
+        if len(rule_notes) > 10:
+            lines.append("  ... and %d more" % (len(rule_notes) - 10))
+    return "\n".join(lines)
+
+
+def explain_rows(report):
+    """(rows, the pad name of each row) from a router report made with --explain-unrouted. A
+    row is (net, pad, kind, blockers, where, stage): the nets in the way with their cells,
+    the pad's place in mm as KiCad shows it (y down), and the stage that lost it. A net left
+    unrouted without a pad-level entry still gets a row."""
+    rows, pads = [], []
+    for d in report.get("unrouted_details", []):
+        entries = d.get("explain") or [{}]
+        for e in entries:
+            blockers = ", ".join(
+                "%s (%d%s)" % (b["net"], b.get("cells", 0),
+                               "; %d of its own" % b["reverse_cells"] if b.get("reverse_cells") else "")
+                for b in e.get("blockers", []))
+            where = "%.3f, %.3f" % (e["x_mm"], -e["y_mm"]) if "x_mm" in e and "y_mm" in e else ""
+            rows.append((d["net"], e.get("pad", ""), e.get("kind", ""), blockers, where,
+                         e.get("stage", "") or "; ".join(d.get("reasons", []))))
+            pads.append(e.get("pad", ""))
+    return rows, pads
 
 
 def sexpr_parse(text):
@@ -648,6 +790,47 @@ def new_violations(routed, baseline):
     return new
 
 
+_ITEM_NET = re.compile(r"\[(.*)\]")  # "Pad 2 [GND] of C115 on F.Cu": the net, brackets in it included
+# KiCad writes a net name's awkward characters as {codes} in a session and a DSN, and plainly in
+# a DRC report. Both sides of a comparison go through plain_net_name().
+_NET_ESCAPES = {"{slash}": "/", "{space}": " ", "{colon}": ":", "{backslash}": "\\", "{dblquote}": '"',
+                "{quote}": "'", "{lt}": "<", "{gt}": ">", "{tab}": "\t", "{return}": "\n", "{brace}": "{"}
+
+
+def plain_net_name(name):
+    """A net name with KiCad's {slash}-style codes written out."""
+    return re.sub(r"\{[a-z]+\}", lambda m: _NET_ESCAPES.get(m.group(0), m.group(0)), name)
+
+
+def open_nets(unconnected_items):
+    """{net: connections} from a DRC report's "unconnected_items": the nets KiCad counts a
+    connection open on, by the net its first item names. An item whose description names no net
+    is filed under "". KiCad cuts the list short on a board with hundreds open (video unrouted:
+    499 of 1458), so on such a board this is some of the nets, never a count to score with."""
+    nets = {}
+    for u in unconnected_items:
+        m = None
+        for item in u.get("items", []):
+            m = _ITEM_NET.search(item.get("description", ""))
+            if m:
+                break
+        name = plain_net_name(m.group(1)) if m else ""
+        nets[name] = nets.get(name, 0) + 1
+    return nets
+
+
+def open_not_reported(open_by_kicad, report, left_alone=()):
+    """Nets KiCad counts a connection open on that the router's report does not account for,
+    sorted: not in its "unrouted_nets", not the net of a pin it could not find
+    ("pins_not_found"), and not in `left_alone` (the pour nets a run skips on purpose). A
+    connection the router never knew of shows here and nowhere else in its figures: coldfire's
+    net with the quoted part TA-101 did, before plan item 37."""
+    told = {plain_net_name(n) for n in report.get("unrouted_nets", [])}
+    told |= {plain_net_name(p.get("net", "")) for p in report.get("pins_not_found", [])}
+    told |= {plain_net_name(n) for n in left_alone}
+    return sorted(n for n in open_by_kicad if n not in told)
+
+
 def drc(board_path, report=None, refill=False):
     report = report or os.path.splitext(board_path)[0] + ".drc.json"
     _remove(report)  # never read a previous run's report
@@ -669,6 +852,7 @@ def drc(board_path, report=None, refill=False):
         "violation_types": by_type,
         "signatures": [violation_signature(v) for v in data.get("violations", [])],
         "unconnected": len(data.get("unconnected_items", [])),
+        "unconnected_nets": open_nets(data.get("unconnected_items", [])),
         "report": report,
     }
 
@@ -800,6 +984,16 @@ def copper_stats(board_path):
     return {"tracks": tracks, "track_mm": round(length, 1), "vias": vias}
 
 
+def original_routing(board_path):
+    """The routing the board came with: copper_stats() of the board as given, plus
+    "unconnected", the connections KiCad still counts open on it (its pours as the file has
+    them filled). None if the board has no track and no via."""
+    copper = copper_stats(board_path)
+    if not copper["tracks"] and not copper["vias"]:
+        return None
+    return dict(copper, unconnected=unconnected_count(board_path))
+
+
 # A net whose tracks total less than this may be all neck-down (a short hop between fine-pitch
 # pads), so it can't be held to having some track at full class width.
 CLASS_WIDTH_MIN_MM = 2.5
@@ -928,9 +1122,17 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     result["copper"] = copper_stats(routed)
     result["class_width_issues"] = class_width_issues(routed)
     stages["score"] = round(time.perf_counter() - t_stage, 3)
+    # The board's own routing, where it has one: what the result is read against (plan item 5).
+    # Bench-only work, timed apart like the baseline DRC.
+    t_stage = time.perf_counter()
+    result["original"] = original_routing(board_path)
+    stages["original"] = round(time.perf_counter() - t_stage, 3)
     if kind == "hyperroute" and os.path.exists(report):
         with open(report) as f:
             result["router"] = json.load(f)
+        # What KiCad counts open and the router's report does not name (plan item 37).
+        result["open_not_reported"] = open_not_reported(result["drc"].get("unconnected_nets", {}), result["router"],
+                                                        pour_nets)
     return result
 
 

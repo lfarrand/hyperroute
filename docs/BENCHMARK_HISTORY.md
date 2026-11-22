@@ -24,6 +24,8 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | Plan item 6 (incremental routing) | 2026-11-19 | 93266f7 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 1371.1 |
 | Plan item 8 (A* layout and open list) | 2026-11-19 | edb7fc9 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 886.6 |
 | pcb-routing added: all routers re-run | 2026-11-19 | cc3b951 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 991.2 |
+| plan item 23: fallbacks known to fail skipped; KRT re-run | 2026-11-20 | e4bbb45 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 913.0 |
+| norm() by sqrt, hypot only at the extremes | 2026-11-21 | 3e9e13d | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 882.2 |
 
 ### Router time per board (s)
 
@@ -42,17 +44,15 @@ DRC violations. Times are the router's wall-clock time in seconds.
 | Plan item 6 (incremental routing) | 0.1 | 1.9 | 5.7 | 4.3 | 11.1 | 44.1 | 330.0 | 973.9 |
 | Plan item 8 (A* layout and open list) | 0.0 | 1.1 | 3.5 | 2.6 | 7.2 | 23.6 | 221.4 | 627.2 |
 | pcb-routing added: all routers re-run | 0.0 | 1.3 | 4.4 | 2.6 | 8.2 | 26.3 | 254.2 | 694.3 |
+| plan item 23: fallbacks known to fail skipped; KRT re-run | 0.1 | 1.2 | 4.2 | 2.6 | 7.7 | 25.7 | 240.2 | 631.2 |
+| norm() by sqrt, hypot only at the extremes | 0.1 | 1.5 | 4.7 | 2.8 | 7.7 | 27.3 | 241.2 | 596.9 |
 
-## Latest comparison with other routers: pcb-routing added: all routers re-run (2026-11-19)
+## Latest comparison with other routers: plan item 23: fallbacks known to fail skipped; KRT re-run (2026-11-20)
 
 | router | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video | total | time (s) | new DRC violations |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| hyperroute | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 (93.8%) | 991.2 | 0 |
-| freerouting 2.5.0 | 20/20 | 112/112 | 125/125 | 200/200 ⚠73 | 221/226 ⚠130 | 200/200 | timeout | timeout | 878/2875 (30.5%), 2 without a result | 306.2 | 203 |
-| fastroute tip v0.1.14-1-g368a815 | 20/20 | 101/112 | 125/125 | 165/200 ⚠64 | 225/226 ⚠108 | 200/200 | 524/534 ⚠199+ | 1458/1458 ⚠199+ | 2818/2875 (98.0%) | 2629.8 | 570+ |
-| autoroute tip (e4b3e4a) | 20/20 | 105/112 ⚠26 | 123/125 ⚠9 | 86/200 ⚠195 | 103/226 ⚠452+ | 198/200 ⚠25 | 476/534 ⚠56 | 1348/1458 ⚠184 | 2459/2875 (85.5%) | 622.0 | 947+ |
-| krt tip v0.24.1-68-g0813f3ac | 20/20 ⚠30 | 112/112 ⚠289+ | 125/125 ⚠375+ | 160/200 ⚠421+ | 225/226 ⚠568+ | 200/200 ⚠632+ | 534/534 ⚠842+ | timeout | 1376/2875 (47.9%), 1 without a result | 1283.5 | 3157+ |
-| pcb-routing tip v0.1.0-74-g21650e7 | 20/20 | 112/112 | 125/125 | 160/200 | 225/226 | 200/200 | timeout | error | 842/2875 (29.3%), 2 without a result | 697.4 | 0 |
+| hyperroute | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 (93.8%) | 913.0 | 0 |
+| krt tip v0.24.1-83-gac2d484a | 20/20 ⚠30 | 112/112 ⚠291+ | 125/125 ⚠382+ | 160/200 ⚠419+ | 225/226 ⚠557+ | 200/200 ⚠627+ | 534/534 ⚠842+ | 114/1458 ⚠208+ | 1490/2875 (51.8%) | 2193.7 | 3356+ |
 
 A board without a result (timeout or error) counts as nothing routed in the totals; times count only the boards with a result. Violation counts marked + reached kicad-cli's limit of 199 listed per type and are lower bounds.
 
@@ -60,14 +60,125 @@ Router time per board (s):
 
 | router | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video |
 |---|---|---|---|---|---|---|---|---|
-| hyperroute | 0.0 | 1.3 | 4.4 | 2.6 | 8.2 | 26.3 | 254.2 | 694.3 |
-| freerouting | 3.8 | 5.8 | 7.4 | 52.1 | 147.0 | 90.1 | 1200.5 (timeout) | 1200.5 (timeout) |
-| fastroute | 0.0 | 13.2 | 0.5 | 119.1 | 173.9 | 22.8 | 1190.2 | 1110.1 |
-| autoroute | 0.0 | 1.3 | 0.6 | 20.1 | 4.8 | 12.3 | 304.5 | 278.5 |
-| krt | 7.1 | 15.3 | 18.2 | 25.4 | 464.6 | 37.7 | 715.2 | 1200.1 (timeout) |
-| pcb-routing | 0.7 | 5.5 | 12.2 | 123.2 | 493.3 | 62.5 | 1200.1 (timeout) | 2.4 |
+| hyperroute | 0.1 | 1.2 | 4.2 | 2.6 | 7.7 | 25.7 | 240.2 | 631.2 |
+| krt | 6.3 | 15.0 | 18.0 | 25.9 | 460.8 | 38.6 | 585.8 | 1043.3 |
 
 ## Results by version (newest first)
+
+### norm() by sqrt, hypot only at the extremes: 2026-11-21, `3e9e13d`
+
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: hyperroute with all threads and no time limit; 1200 s wall-clock cap; pours stripped. norm() takes sqrt of the sum of squares in place of std::hypot, falling back to hypot where the sum would overflow or vanish; pull_tight keeps a same-net contact within 1e-6 um. Every routed count, via count and expansion count equals record 0014 (main 593144f) on all 8 demos, with no new DRC violation, and the sessions of the seven boards compared directly (video was not) are byte-identical to main's routing the same DSNs. Router time 882 s for the 8 demos against 913 s in record 0014; not interleaved with main, and the demos spend little time in the exact checks, so read no speed-up into it: the change was made for boards with wide or high-clearance classes (StickHub-rules-sealed, synthetic: 1.34x, bench/profiles/2026-11-20_hypot-ab). Other routers: git ls-remote on 2026-11-21 found none moved since record 0014 (KiCad Routing Tools still at ac2d484a; Freerouting 2.5.0, fastroute 368a815, AutoRoute e4b3e4a, pcb-routing 21650e7 as in record 0013), so those comparisons stand and only hyperroute was run.
+
+**hyperroute** (change against plan item 23: fallbacks known to fail skipped; KRT re-run)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.1 | -0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 1.5 | +0.3 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 4.7 | +0.4 | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 | = | 2.8 | +0.2 | 37 | 1612.0 | 0 |
+| StickHub | 224/226 | 99.1 | = | 7.7 | -0.0 | 65 | 472.2 | 0 |
+| interf_u | 194/200 | 97.0 | = | 27.3 | +1.6 | 67 | 4399.2 | 0 |
+| coldfire | 516/534 | 96.6 | = | 241.2 | +1.0 | 276 | 6900.3 | 0 |
+| video | 1347/1458 | 92.4 | = | 596.9 | -34.3 | 711 | 26855.3 | 0 |
+| **total** | **2698/2875** | 93.8 | | 882.2 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 1.5 | 0.1 (0%) | 1.2 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (11%) | 0.0 (0%) | 12% |
+| pic_programmer | 4.7 | 0.2 (0%) | 4.3 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.2 (7%) | 0.0 (0%) | 2% |
+| multichannel | 2.8 | 0.3 (0%) | 1.8 (74%) | 0.0 (0%) | 0.4 (14%) | 0.0 (0%) | 0.3 (12%) | 0.0 (0%) | 13% |
+| StickHub | 7.6 | 0.1 (0%) | 6.7 (90%) | 0.0 (0%) | 0.0 (0%) | 0.4 (4%) | 0.4 (6%) | 0.0 (0%) | 4% |
+| interf_u | 27.3 | 0.1 (0%) | 9.6 (29%) | 1.8 (8%) | 7.1 (27%) | 7.0 (32%) | 1.7 (5%) | 0.0 (0%) | 17% |
+| coldfire | 241.2 | 0.9 (0%) | 119.3 (52%) | 9.0 (5%) | 74.5 (28%) | 9.4 (2%) | 28.0 (13%) | 0.0 (0%) | 5% |
+| video | 596.8 | 1.7 (0%) | 332.7 (56%) | 99.2 (19%) | 116.2 (16%) | 0.0 (0%) | 47.0 (9%) | 0.0 (0%) | 24% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.17 | 0.05 | 0.01 | 0.64 | 94% |
+| complex_hierarchy | 0.55 | 1.51 | 0.05 | 0.76 | 47% |
+| pic_programmer | 0.34 | 4.67 | 0.07 | 0.79 | 20% |
+| multichannel | 0.72 | 2.82 | 0.11 | 0.79 | 36% |
+| StickHub | 0.42 | 7.65 | 0.09 | 0.77 | 14% |
+| interf_u | 0.33 | 27.34 | 0.07 | 0.73 | 4% |
+| coldfire | 1.09 | 241.22 | 0.18 | 1.01 | 1% |
+| video | 2.15 | 596.90 | 0.37 | 1.18 | 1% |
+
+### plan item 23: fallbacks known to fail skipped; KRT re-run: 2026-11-20, `e4bbb45`
+
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: all threads, no time limit for hyperroute; 1200 s cap for KRT; pours stripped; KRT at its defaults. Plan item 23: the change stamp and repeat counters, fallback searches known to fail skipped (the same window as the failed window search, or after a failure that never met its window's edge), and Prim's distances cached. Every hyperroute session is byte-identical to main 13a9977 routing the same DSNs, so every routed count, via and violation matches record 0013; expansions 4.84% fewer on video (1,178,726,653 to 1,121,643,719), 3.31% on StickHub, 0.09% on interf_u, 0.01% on coldfire, the rest equal. Router time 913 s for the 8 demos; not interleaved with main, so read the change in expansions. Other routers: git ls-remote the same evening found only KiCad Routing Tools moved since record 0013 (v0.24.1-68 to v0.24.1-83), so only KRT was fetched, built and re-run here; Freerouting 2.5.0, fastroute, AutoRoute and pcb-routing are where 0013 measured them and 0013 stands as their comparison. KRT routed coldfire 534/534 in 586 s (842 new violations) and the six smaller boards as before; on video its route step was killed by signal 9 after 1022 s and it shipped its board from before routing (114/1458 from its earlier steps; memory was not watched, so the cause is not established). Routers ran one at a time with nothing else routing or building.
+
+**hyperroute** (change against pcb-routing added: all routers re-run)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.1 | +0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 1.2 | -0.1 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 4.2 | -0.1 | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 | = | 2.6 | -0.0 | 37 | 1612.0 | 0 |
+| StickHub | 224/226 | 99.1 | = | 7.7 | -0.5 | 65 | 472.2 | 0 |
+| interf_u | 194/200 | 97.0 | = | 25.7 | -0.6 | 67 | 4399.2 | 0 |
+| coldfire | 516/534 | 96.6 | = | 240.2 | -13.9 | 276 | 6900.3 | 0 |
+| video | 1347/1458 | 92.4 | = | 631.2 | -63.1 | 711 | 26855.3 | 0 |
+| **total** | **2698/2875** | 93.8 | | 913.0 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.1 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 1.2 | 0.1 (0%) | 1.0 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (11%) | 0.0 (0%) | 12% |
+| pic_programmer | 4.2 | 0.1 (0%) | 3.9 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.1 (7%) | 0.0 (0%) | 2% |
+| multichannel | 2.6 | 0.2 (0%) | 1.6 (74%) | 0.0 (0%) | 0.4 (14%) | 0.0 (0%) | 0.3 (12%) | 0.0 (0%) | 13% |
+| StickHub | 7.7 | 0.1 (0%) | 6.8 (90%) | 0.0 (0%) | 0.0 (0%) | 0.3 (4%) | 0.4 (6%) | 0.0 (0%) | 4% |
+| interf_u | 25.7 | 0.1 (0%) | 8.9 (29%) | 1.7 (8%) | 6.9 (27%) | 6.7 (32%) | 1.4 (5%) | 0.0 (0%) | 17% |
+| coldfire | 240.2 | 0.8 (0%) | 106.2 (52%) | 9.7 (5%) | 84.5 (28%) | 9.4 (2%) | 29.4 (13%) | 0.0 (0%) | 5% |
+| video | 631.2 | 1.7 (0%) | 316.7 (56%) | 113.1 (19%) | 145.9 (16%) | 0.0 (0%) | 53.7 (9%) | 0.0 (0%) | 24% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.14 | 0.06 | 0.02 | 0.67 | 93% |
+| complex_hierarchy | 0.31 | 1.25 | 0.04 | 0.69 | 45% |
+| pic_programmer | 0.28 | 4.23 | 0.04 | 0.71 | 20% |
+| multichannel | 0.29 | 2.58 | 0.09 | 0.74 | 30% |
+| StickHub | 0.36 | 7.68 | 0.08 | 0.68 | 13% |
+| interf_u | 0.28 | 25.70 | 0.09 | 0.68 | 4% |
+| coldfire | 0.80 | 240.24 | 0.15 | 0.94 | 1% |
+| video | 1.94 | 631.24 | 0.35 | 1.20 | 1% |
+
+**krt** tip v0.24.1-83-gac2d484a (change against pcb-routing added: all routers re-run)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 6.3 | -0.8 | 0 | 160.3 | 30 (track_width 26, clearance 4) |
+| complex_hierarchy | 112/112 | 100.0 | = | 15.0 | -0.4 | 13 | 1067.4 | 291+ (track_width 199, clearance 92) |
+| pic_programmer | 125/125 | 100.0 | = | 18.0 | -0.2 | 23 | 1476.3 | 382+ (silk_overlap 6, track_width 199, clearance 177) |
+| multichannel | 160/200 | 80.0 | = | 25.9 | +0.6 | 86 | 1534.2 | 419+ (via_diameter 86, track_width 199, drill_out_of_range 86, clearance 48) |
+| StickHub | 225/226 | 99.6 | = | 460.8 | -3.8 | 123 | 807.3 | 557+ (diff_pair_gap_out_of_range 27, via_diameter 19, track_width 199, drill_out_of_range 19, clearance 275, annular_width 18) |
+| interf_u | 200/200 | 100.0 | = | 38.6 | +0.9 | 116 | 4303.8 | 627+ (silk_overlap 1, track_width 199, clearance 427) |
+| coldfire | 534/534 | 100.0 | = | 585.8 | -129.4 | 508 | 8541.6 | 842+ (via_diameter 72, track_width 199, drill_out_of_range 72, clearance 499) |
+| video | 114/1458 | 7.8 |  | 1043.3 |  | 0 | 1908.0 | 208+ (track_width 199, clearance 9) |
+| **total** | **1490/2875** | 51.8 | | 2193.7 | | | | 3356+ |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.16 | 6.30 | 0.02 | 0.73 | 13% |
+| complex_hierarchy | 0.40 | 14.98 | 0.05 | 1.01 | 9% |
+| pic_programmer | 0.34 | 18.00 | 0.05 | 1.06 | 7% |
+| multichannel | 0.42 | 25.95 | 0.10 | 1.39 | 7% |
+| StickHub | 0.45 | 460.82 | 0.11 | 1.00 | 0% |
+| interf_u | 0.33 | 38.58 | 0.06 | 1.32 | 4% |
+| coldfire | 0.74 | 585.80 | 0.21 | 2.64 | 1% |
+| video | 1.73 | 1043.30 | 0.12 | 1.87 | 0% |
 
 ### pcb-routing added: all routers re-run: 2026-11-19, `cc3b951`
 
@@ -674,3 +785,534 @@ Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8
 | coldfire | 460/534 | 86.1 |  | 436.8 |  | 215 | 6337.3 | 0 |
 | video | 423/1458 | 29.0 |  | 604.4 |  | 172 | 8530.9 | 0 |
 | **total** | **1687/2875** | 58.7 | | 1095.3 | | | | 0 |
+
+## Series `pc`
+
+Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times here are never compared with the cloud records above; `FULL_BASELINES` follows the newest default-settings record in this series.
+
+### hyperroute by version (pc)
+
+| version | date | commit | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video | total | time (s) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| first PC record (plan item 35, post-#58) | 2026-11-21 | 0acc613 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 268.0 |
+| plan item 9 (obstacle-aware heuristic) | 2026-11-22 | 624332c | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 198/200 | 516/534 | 1347/1458 | 2702/2875 | 209.2 |
+| PR #66 (plan item 10) | 2026-11-22 | f2f00cc | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 198/200 | 516/534 | 1347/1458 | 2702/2875 | 244.2 |
+| PR #70 (plan item 11, --global-route) | 2026-11-22 | e469a9f | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 189/200 | 515/534 | 1342/1458 | 2687/2875 | 179.7 |
+
+### Router time per board (s) (pc)
+
+| version | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video |
+|---|---|---|---|---|---|---|---|---|
+| first PC record (plan item 35, post-#58) | 0.1 | 0.3 | 1.3 | 1.1 | 1.9 | 8.3 | 58.3 | 196.7 |
+| plan item 9 (obstacle-aware heuristic) | 0.1 | 0.3 | 1.1 | 0.9 | 1.9 | 9.1 | 49.9 | 145.9 |
+| PR #66 (plan item 10) | 0.0 | 0.3 | 1.2 | 1.1 | 2.2 | 10.3 | 57.0 | 171.9 |
+| PR #70 (plan item 11, --global-route) | 0.1 | 0.5 | 1.0 | 1.0 | 2.3 | 11.6 | 46.9 | 116.4 |
+
+### PR #70 (plan item 11, --global-route): 2026-11-22, `e469a9f`
+
+Windows AMD64, 32 logical CPUs, AMD Ryzen 9 9950X3D2 16-Core Processor; Clang 23.1.6 (-O3 -ffp-contract=off); KiCad 10.0.8. Settings: all threads (32), 1200 s cap, pours stripped, --global-route, --large-pages. Plan item 11 opt-in congestion-aware global routing (--global-route) on top of main a29d38c (same default routing as pc/0003). 0 new KiCad DRC violations on all 8 demos, 32t/1t deterministic. Total expansions down 31.6% (982.7M -> 671.8M; video -40.9%, pic_programmer -39.6%, multichannel_mixer -23.5%, coldfire -10.8%), 2687/2875 routed (-15 vs pc/0003: video -5, interf_u -9, coldfire -1). Non-default opt-in record: default routing and FULL_BASELINES remain unchanged at pc/0003. Interleaved 3-round PC A/B in bench/sweeps/2026-11-22_item11-global-routing/. Other routers not run (plan decision 28).
+
+**hyperroute** (change against PR #66 (plan item 10))
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.1 | +0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.5 | +0.2 | 4 | 1231.2 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 1.0 | -0.3 | 9 | 1771.7 | 0 |
+| multichannel | 160/200 | 80.0 | = | 1.0 | -0.1 | 41 | 1627.4 | 0 |
+| StickHub | 224/226 | 99.1 | = | 2.3 | +0.1 | 65 | 472.2 | 0 |
+| interf_u | 189/200 | 94.5 | -9 | 11.6 | +1.3 | 103 | 4746.8 | 0 |
+| coldfire | 515/534 | 96.4 | -1 | 46.9 | -10.1 | 337 | 7192.0 | 0 |
+| video | 1342/1458 | 92.0 | -5 | 116.4 | -55.5 | 746 | 27797.8 | 0 |
+| **total** | **2687/2875** | 93.5 | | 179.7 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 0.5 | 0.0 (0%) | 0.3 (64%) | 0.1 (17%) | 0.0 (0%) | 0.0 (0%) | 0.1 (18%) | 0.0 (0%) | 15% |
+| pic_programmer | 0.9 | 0.1 (0%) | 0.7 (74%) | 0.1 (12%) | 0.0 (0%) | 0.0 (0%) | 0.1 (15%) | 0.0 (0%) | 5% |
+| multichannel | 0.9 | 0.1 (0%) | 0.5 (64%) | 0.0 (0%) | 0.2 (19%) | 0.0 (0%) | 0.1 (16%) | 0.0 (0%) | 28% |
+| StickHub | 2.2 | 0.0 (0%) | 2.0 (90%) | 0.0 (0%) | 0.0 (0%) | 0.1 (4%) | 0.1 (6%) | 0.0 (0%) | 4% |
+| interf_u | 11.6 | 0.1 (0%) | 2.0 (13%) | 0.7 (6%) | 2.8 (26%) | 5.6 (50%) | 0.5 (4%) | 0.0 (0%) | 11% |
+| coldfire | 46.9 | 0.3 (0%) | 25.1 (45%) | 2.1 (7%) | 8.1 (19%) | 7.8 (21%) | 3.5 (8%) | 0.0 (0%) | 12% |
+| video | 116.3 | 0.4 (0%) | 60.0 (52%) | 13.2 (14%) | 31.2 (24%) | 0.0 (0%) | 11.5 (10%) | 0.0 (0%) | 19% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.18 | 0.07 | 0.01 | 1.83 | 97% |
+| complex_hierarchy | 0.34 | 0.50 | 0.04 | 1.83 | 82% |
+| pic_programmer | 0.35 | 0.97 | 0.03 | 1.69 | 68% |
+| multichannel | 0.35 | 0.99 | 0.09 | 1.99 | 71% |
+| StickHub | 0.36 | 2.27 | 0.05 | 1.84 | 50% |
+| interf_u | 0.32 | 11.63 | 0.06 | 1.94 | 17% |
+| coldfire | 0.61 | 46.90 | 0.12 | 1.94 | 5% |
+| video | 1.22 | 116.37 | 0.24 | 2.19 | 3% |
+
+### PR #66 (plan item 10): 2026-11-22, `f2f00cc`
+
+Windows AMD64, 32 logical CPUs, AMD Ryzen 9 9950X3D2 16-Core Processor; Clang 23.1.6 (-O3 -ffp-contract=off); KiCad 10.0.8. Settings: all threads (32), 1200 s cap, pours stripped, --large-pages. Plan item 10 (the class nets' static tests remembered) merged with main 354b529 (item 9). The first PC record taken with --large-pages (Lee, 2026-11-22): large pages were obtained on every board that asked for them, no request refused. Routed connections and expansions are those of pc/0002 on all 8 demos, 0 new DRC violations. One run on a busy PC: every board took longer than in pc/0002 (taken without --large-pages earlier the same day), and an interleaved A/B in the same hour had main's own interf_u at 11.6 s against the 9.1 s of pc/0002, so the seconds here say what the PC was doing and not what the change did; the interleaved A/Bs in bench/sweeps/2026-11-22_item10-class-tests are the comparison. Other routers not run (plan decision 28).
+
+**hyperroute** (change against plan item 9 (obstacle-aware heuristic))
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.0 | -0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.3 | +0.0 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 1.2 | +0.2 | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 | = | 1.1 | +0.2 | 34 | 1612.1 | 0 |
+| StickHub | 224/226 | 99.1 | = | 2.2 | +0.3 | 65 | 472.2 | 0 |
+| interf_u | 198/200 | 99.0 | = | 10.3 | +1.2 | 77 | 4862.8 | 0 |
+| coldfire | 516/534 | 96.6 | = | 57.0 | +7.1 | 297 | 7101.7 | 0 |
+| video | 1347/1458 | 92.4 | = | 171.9 | +26.0 | 707 | 27336.7 | 0 |
+| **total** | **2702/2875** | 94.0 | | 244.2 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 0.3 | 0.0 (0%) | 0.2 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (11%) | 0.0 (0%) | 14% |
+| pic_programmer | 1.2 | 0.1 (0%) | 1.1 (93%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.1 (6%) | 0.0 (0%) | 3% |
+| multichannel | 1.1 | 0.1 (0%) | 0.7 (77%) | 0.0 (0%) | 0.2 (12%) | 0.0 (0%) | 0.1 (11%) | 0.0 (0%) | 20% |
+| StickHub | 2.2 | 0.0 (0%) | 2.0 (90%) | 0.0 (0%) | 0.0 (0%) | 0.1 (4%) | 0.1 (6%) | 0.0 (0%) | 4% |
+| interf_u | 10.3 | 0.0 (0%) | 3.7 (38%) | 0.4 (4%) | 2.1 (21%) | 3.4 (30%) | 0.7 (7%) | 0.0 (0%) | 22% |
+| coldfire | 57.0 | 0.4 (0%) | 28.4 (55%) | 1.5 (4%) | 10.3 (19%) | 13.7 (17%) | 2.8 (5%) | 0.0 (0%) | 8% |
+| video | 171.9 | 0.6 (0%) | 113.7 (71%) | 12.9 (8%) | 29.8 (13%) | 0.0 (0%) | 14.9 (7%) | 0.0 (0%) | 23% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.18 | 0.03 | 0.01 | 1.78 | 98% |
+| complex_hierarchy | 0.32 | 0.29 | 0.03 | 1.79 | 88% |
+| pic_programmer | 0.40 | 1.25 | 0.03 | 1.80 | 64% |
+| multichannel | 0.35 | 1.14 | 0.10 | 1.88 | 67% |
+| StickHub | 0.38 | 2.21 | 0.06 | 1.90 | 51% |
+| interf_u | 0.31 | 10.33 | 0.05 | 2.25 | 20% |
+| coldfire | 0.58 | 57.03 | 0.12 | 1.92 | 4% |
+| video | 1.29 | 171.91 | 0.23 | 2.24 | 2% |
+
+### plan item 9 (obstacle-aware heuristic): 2026-11-22, `624332c`
+
+Windows AMD64, 32 logical CPUs, AMD Ryzen 9 9950X3D2 16-Core Processor; Clang 23.1.6 (-O3 -ffp-contract=off); KiCad 10.0.8. Settings: all threads (32), 1200 s cap, pours stripped. Plan item 9 merged with main fb846e3 (includes item 27 worker pool and item 34 allocator; --large-pages off by default). Corridor/window-clipped target box, post-negotiation 3D B=4 coarse backward A* with Stage-2 capped fine backward A*, exact failure test, Pathmax, and kExtraWorkFloor raised from 40M to 65M. Expansions down 34.45% on coldfire and 36.25% on video (-34.45% across all 8 demos); 2702/2875 routed by KiCad (+4 on interf_u, 198/200), 0 new DRC on all 8 demos. Other routers not run (plan decision 28). PC in use.
+
+**hyperroute** (change against first PC record (plan item 35, post-#58))
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.1 | +0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.3 | -0.1 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 1.1 | -0.2 | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 | = | 0.9 | -0.2 | 34 | 1612.1 | 0 |
+| StickHub | 224/226 | 99.1 | = | 1.9 | +0.0 | 65 | 472.2 | 0 |
+| interf_u | 198/200 | 99.0 | +4 | 9.1 | +0.9 | 77 | 4862.8 | 0 |
+| coldfire | 516/534 | 96.6 | = | 49.9 | -8.4 | 297 | 7101.7 | 0 |
+| video | 1347/1458 | 92.4 | = | 145.9 | -50.8 | 707 | 27336.7 | 0 |
+| **total** | **2702/2875** | 94.0 | | 209.2 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 0.2 | 0.0 (0%) | 0.2 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (11%) | 0.0 (0%) | 14% |
+| pic_programmer | 1.1 | 0.0 (0%) | 1.0 (93%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.0 (6%) | 0.0 (0%) | 3% |
+| multichannel | 0.9 | 0.1 (0%) | 0.6 (77%) | 0.0 (0%) | 0.1 (12%) | 0.0 (0%) | 0.1 (11%) | 0.0 (0%) | 20% |
+| StickHub | 1.9 | 0.0 (0%) | 1.7 (90%) | 0.0 (0%) | 0.0 (0%) | 0.1 (4%) | 0.1 (6%) | 0.0 (0%) | 4% |
+| interf_u | 9.1 | 0.0 (0%) | 3.4 (38%) | 0.4 (4%) | 1.7 (21%) | 3.1 (30%) | 0.6 (7%) | 0.0 (0%) | 22% |
+| coldfire | 49.8 | 0.2 (0%) | 25.2 (55%) | 1.3 (4%) | 8.6 (19%) | 12.2 (17%) | 2.3 (5%) | 0.0 (0%) | 8% |
+| video | 145.8 | 0.4 (0%) | 97.3 (71%) | 10.9 (8%) | 25.0 (13%) | 0.0 (0%) | 12.2 (7%) | 0.0 (0%) | 23% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.16 | 0.07 | 0.01 | 1.65 | 96% |
+| complex_hierarchy | 0.25 | 0.28 | 0.03 | 1.58 | 87% |
+| pic_programmer | 0.27 | 1.09 | 0.03 | 1.36 | 60% |
+| multichannel | 0.28 | 0.95 | 0.07 | 1.59 | 67% |
+| StickHub | 0.29 | 1.94 | 0.07 | 1.55 | 50% |
+| interf_u | 0.26 | 9.13 | 0.06 | 1.64 | 18% |
+| coldfire | 0.45 | 49.91 | 0.10 | 1.75 | 4% |
+| video | 1.06 | 145.86 | 0.21 | 1.95 | 2% |
+
+### first PC record (plan item 35, post-#58): 2026-11-21, `0acc613`
+
+Windows AMD64, 32 logical CPUs, AMD Ryzen 9 9950X3D2 16-Core Processor; Clang 23.1.6 (-O3 -ffp-contract=off); KiCad 10.0.8. Settings: all threads (32), 1200 s cap, pours stripped. First benchmark record on Lee's PC (plan item 35). Matches cloud record 0015 on routed connections, vias, track length and expansions on all 8 demos with 0 new DRC violations. Other routers not run (plan decision 28). PC in use.
+
+**hyperroute**
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 |  | 0.1 |  | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 |  | 0.3 |  | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 |  | 1.3 |  | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 |  | 1.1 |  | 37 | 1612.0 | 0 |
+| StickHub | 224/226 | 99.1 |  | 1.9 |  | 65 | 472.2 | 0 |
+| interf_u | 194/200 | 97.0 |  | 8.3 |  | 67 | 4399.2 | 0 |
+| coldfire | 516/534 | 96.6 |  | 58.3 |  | 276 | 6900.3 | 0 |
+| video | 1347/1458 | 92.4 |  | 196.7 |  | 711 | 26855.3 | 0 |
+| **total** | **2698/2875** | 93.8 | | 268.0 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 0.3 | 0.1 (0%) | 0.2 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (11%) | 0.0 (0%) | 12% |
+| pic_programmer | 1.2 | 0.1 (0%) | 1.0 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.0 (7%) | 0.0 (0%) | 2% |
+| multichannel | 1.0 | 0.2 (0%) | 0.6 (74%) | 0.0 (0%) | 0.1 (14%) | 0.0 (0%) | 0.1 (12%) | 0.0 (0%) | 13% |
+| StickHub | 1.9 | 0.1 (0%) | 1.7 (90%) | 0.0 (0%) | 0.0 (0%) | 0.0 (4%) | 0.1 (6%) | 0.0 (0%) | 4% |
+| interf_u | 8.2 | 0.1 (0%) | 2.9 (29%) | 0.5 (8%) | 2.2 (27%) | 2.2 (32%) | 0.4 (5%) | 0.0 (0%) | 17% |
+| coldfire | 58.1 | 0.4 (0%) | 33.8 (52%) | 2.2 (5%) | 14.2 (28%) | 1.4 (2%) | 6.1 (13%) | 0.0 (0%) | 5% |
+| video | 196.5 | 0.6 (0%) | 116.1 (56%) | 30.4 (19%) | 32.9 (16%) | 0.0 (0%) | 16.4 (9%) | 0.0 (0%) | 24% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.19 | 0.06 | 0.01 | 1.54 | 97% |
+| complex_hierarchy | 0.28 | 0.35 | 0.03 | 1.38 | 83% |
+| pic_programmer | 0.28 | 1.27 | 0.04 | 1.67 | 61% |
+| multichannel | 0.28 | 1.12 | 0.07 | 1.62 | 64% |
+| StickHub | 0.31 | 1.94 | 0.05 | 1.69 | 51% |
+| interf_u | 0.28 | 8.28 | 0.05 | 1.65 | 19% |
+| coldfire | 0.46 | 58.27 | 0.10 | 1.92 | 4% |
+| video | 1.08 | 196.67 | 0.25 | 2.00 | 2% |
+
+## Series `rule-corpus` (synthetic)
+
+**SYNTHETIC boards, generated from KiCad's demos: they are not evidence about any real board.** They stand in for boards with wide power classes and clearances in millimetres until real ones are recorded; nothing here says how a real board routes.
+
+Recorded apart from the demos above and never counted in their tables. Times marked (limit) are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not a failure to route. (cap) and (timeout) are runs the harness stopped.
+
+### plan item 25: HV placement, spaced and sealed (synthetic): 2026-11-19, `f8c6c7b`
+
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: all threads, no time limit, 900 s cap, pours stripped; under a machine lock that excluded other builds and routing, with other sessions editing on the same machine. Router of main f8c6c7b (no router change in item 25). StickHub-rules is the new placement (HV on one net with 1.7 mm of room); StickHub-rules-sealed is the old one (HV on /LED1 and /LED2, two 0.5 mm pins of U1) and reproduces docs/PERFORMANCE.md's StickHub-rules run: 16,362,627 expansions. interf_u-rules is unchanged by the new placement: 72,284,936 expansions, as in docs/PERFORMANCE.md.
+
+**SYNTHETIC boards, generated from KiCad's demos: they are not evidence about any real board.**
+
+Source: SYNTHETIC: generated by tools/rule_corpus.py from KiCad's demo boards (StickHub-rules-sealed with --sealed); not evidence about any real board.
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| StickHub-rules-sealed (synthetic) | 2 | Default 0.15/0.15, POWER 0.8/0.15, HV 0.15/0.15 | HV clearance 1.5, POWER width 0.8 | 1.5 | 0.8 | 5 (+1V8, +5V, GND), stripped | none |
+| StickHub-rules (synthetic) | 2 | Default 0.15/0.15, POWER 0.8/0.15, HV 0.15/0.15 | HV clearance 1.5, POWER width 0.8 | 1.5 | 0.8 | 5 (+1V8, +5V, GND), stripped | none |
+| interf_u-rules (synthetic) | 2 | Default 0.4/0.254, Power 0.5/0.254, POWER 0.8/0.254, HV 0.4/0.254 | HV clearance 1.5, POWER width 0.8 | 1.5 | 0.8 | 1 (GND), stripped | none |
+
+**hyperroute**
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| StickHub-rules-sealed (synthetic) | 206/226 | 91.2 |  | 248.4 |  | 50 | 383.4 | 0 |
+| StickHub-rules (synthetic) | 197/226 | 87.2 |  | 193.5 |  | 52 | 449.3 | 0 |
+| interf_u-rules (synthetic) | 178/200 | 89.0 |  | 75.2 |  | 85 | 4911.5 | 0 |
+| **total** | **581/652** | 89.1 | | 517.1 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| StickHub-rules-sealed (synthetic) | 248.4 | 0.5 (0%) | 57.0 (27%) | 0.2 (0%) | 12.2 (8%) | 172.0 (63%) | 6.5 (3%) | 0.0 (0%) | 7% |
+| StickHub-rules (synthetic) | 193.5 | 0.5 (0%) | 54.1 (33%) | 7.0 (2%) | 31.9 (12%) | 89.5 (44%) | 10.5 (9%) | 0.0 (0%) | 7% |
+| interf_u-rules (synthetic) | 75.2 | 0.2 (0%) | 47.7 (57%) | 2.3 (5%) | 7.4 (16%) | 15.5 (18%) | 2.0 (4%) | 0.0 (0%) | 9% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| StickHub-rules-sealed (synthetic) | 0.36 | 248.38 | 0.09 | 0.76 | 0% |
+| StickHub-rules (synthetic) | 0.34 | 193.47 | 0.09 | 0.69 | 1% |
+| interf_u-rules (synthetic) | 0.35 | 75.20 | 0.07 | 0.68 | 1% |
+
+## Series `synthetic-hv` (synthetic)
+
+**SYNTHETIC boards, generated from KiCad's demos: they are not evidence about any real board.** They stand in for boards with wide power classes and clearances in millimetres until real ones are recorded; nothing here says how a real board routes.
+
+Recorded apart from the demos above and never counted in their tables. Times marked (limit) are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not a failure to route. (cap) and (timeout) are runs the harness stopped.
+
+### plan item 25: the stand-in, first record (synthetic): 2026-11-19, `f8c6c7b`
+
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: all threads, --time-limit-s 180, 420 s cap, pours stripped except on the -pours- boards; under a machine lock that excluded other builds and routing, with other sessions editing on the same machine. Router of main f8c6c7b (no router change in item 25). Decision 15's working figures: POWER 0.8 and 1.6 mm, HV clearance 1.5 and 3.0 mm, one factor per board, beside a control (-base) that is the demo unchanged. The whole run took 13.4 minutes. One board reached the time limit (synthetic-StickHub-pw16). The 12 boards that an earlier run of the same day also routed took the same expansions both times.
+
+**SYNTHETIC boards, generated from KiCad's demos: they are not evidence about any real board.**
+
+Source: SYNTHETIC: generated by tools/rule_corpus.py --stand-in from KiCad's demo boards; not evidence about any real board.
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| synthetic-StickHub-base | 2 | Default 0.15/0.15 |  | 0.15 | 0.15 | 5 (+1V8, +5V, GND), stripped | none |
+| synthetic-StickHub-hv15 | 2 | Default 0.15/0.15, HV 0.15/0.15 | HV clearance 1.5 | 1.5 | 0.15 | 5 (+1V8, +5V, GND), stripped | none |
+| synthetic-StickHub-hv30 | 2 | Default 0.15/0.15, HV 0.15/0.15 | HV clearance 3 | 3 | 0.15 | 5 (+1V8, +5V, GND), stripped | none |
+| synthetic-StickHub-pours-base | 2 | Default 0.15/0.15 |  | 0.15 | 0.15 | 5 (+1V8, +5V, GND), kept | none |
+| synthetic-StickHub-pours-hv15 | 2 | Default 0.15/0.15, HV 0.15/0.15 | HV clearance 1.5 | 1.5 | 0.15 | 5 (+1V8, +5V, GND), kept | none |
+| synthetic-StickHub-pours-hv30 | 2 | Default 0.15/0.15, HV 0.15/0.15 | HV clearance 3 | 3 | 0.15 | 5 (+1V8, +5V, GND), kept | none |
+| synthetic-StickHub-pours-pw08 | 2 | Default 0.15/0.15, POWER 0.8/0.15 | POWER width 0.8 | 0.15 | 0.8 | 5 (+1V8, +5V, GND), kept | none |
+| synthetic-StickHub-pours-pw16 | 2 | Default 0.15/0.15, POWER 1.6/0.15 | POWER width 1.6 | 0.15 | 1.6 | 5 (+1V8, +5V, GND), kept | none |
+| synthetic-StickHub-pw08 | 2 | Default 0.15/0.15, POWER 0.8/0.15 | POWER width 0.8 | 0.15 | 0.8 | 5 (+1V8, +5V, GND), stripped | none |
+| synthetic-StickHub-pw16 | 2 | Default 0.15/0.15, POWER 1.6/0.15 | POWER width 1.6 | 0.15 | 1.6 | 5 (+1V8, +5V, GND), stripped | none |
+| synthetic-complex_hierarchy-base | 2 | Default 0.4/0.3, power 0.6/0.3 |  | 0.3 | 0.6 | 168 (+12V, -VAA, /12Vext, /ampli_ht_horizontal/PIEZO_IN, and 46 more), stripped | none |
+| synthetic-complex_hierarchy-hv15 | 2 | Default 0.4/0.3, power 0.6/0.3, HV 0.4/0.3 | HV clearance 1.5 | 1.5 | 0.6 | 168 (+12V, -VAA, /12Vext, /ampli_ht_horizontal/PIEZO_IN, and 46 more), stripped | none |
+| synthetic-complex_hierarchy-hv30 | 2 | Default 0.4/0.3, power 0.6/0.3, HV 0.4/0.3 | HV clearance 3 | 3 | 0.6 | 168 (+12V, -VAA, /12Vext, /ampli_ht_horizontal/PIEZO_IN, and 46 more), stripped | none |
+| synthetic-complex_hierarchy-pw08 | 2 | Default 0.4/0.3, power 0.6/0.3, POWER 0.8/0.3 | POWER width 0.8 | 0.3 | 0.8 | 168 (+12V, -VAA, /12Vext, /ampli_ht_horizontal/PIEZO_IN, and 46 more), stripped | none |
+| synthetic-complex_hierarchy-pw16 | 2 | Default 0.4/0.3, power 0.6/0.3, POWER 1.6/0.3 | POWER width 1.6 | 0.3 | 1.6 | 168 (+12V, -VAA, /12Vext, /ampli_ht_horizontal/PIEZO_IN, and 46 more), stripped | none |
+| synthetic-interf_u-base | 2 | Default 0.4/0.254, Power 0.5/0.254 |  | 0.254 | 0.5 | 1 (GND), stripped | none |
+| synthetic-interf_u-hv15 | 2 | Default 0.4/0.254, Power 0.5/0.254, HV 0.4/0.254 | HV clearance 1.5 | 1.5 | 0.5 | 1 (GND), stripped | none |
+| synthetic-interf_u-hv30 | 2 | Default 0.4/0.254, Power 0.5/0.254, HV 0.4/0.254 | HV clearance 3 | 3 | 0.5 | 1 (GND), stripped | none |
+| synthetic-interf_u-pw08 | 2 | Default 0.4/0.254, Power 0.5/0.254, POWER 0.8/0.254 | POWER width 0.8 | 0.254 | 0.8 | 1 (GND), stripped | none |
+| synthetic-interf_u-pw16 | 2 | Default 0.4/0.254, Power 0.5/0.254, POWER 1.6/0.254 | POWER width 1.6 | 0.254 | 1.6 | 1 (GND), stripped | none |
+| synthetic-pic_programmer-base | 2 | Default 0.5/0.25, POWER 0.8/0.28 |  | 0.28 | 0.8 | 1 (GND), stripped | none |
+| synthetic-pic_programmer-hv15 | 2 | Default 0.5/0.25, POWER 0.8/0.28, HV 0.5/0.25 | HV clearance 1.5 | 1.5 | 0.8 | 1 (GND), stripped | none |
+| synthetic-pic_programmer-hv30 | 2 | Default 0.5/0.25, POWER 0.8/0.28, HV 0.5/0.25 | HV clearance 3 | 3 | 0.8 | 1 (GND), stripped | none |
+| synthetic-pic_programmer-pw08 | 2 | Default 0.5/0.25, POWER 0.8/0.28 | POWER width 0.8 | 0.28 | 0.8 | 1 (GND), stripped | none |
+| synthetic-pic_programmer-pw16 | 2 | Default 0.5/0.25, POWER 1.6/0.28 | POWER width 1.6 | 0.28 | 1.6 | 1 (GND), stripped | none |
+
+- synthetic-StickHub-base: control: the demo board and its rules unchanged
+- synthetic-StickHub-hv15: HV (1.5 mm) on Net-(J1-Pin_1) (room 1.714 mm)
+- synthetic-StickHub-hv30: HV (3 mm) on Net-(J1-Pin_1) (room 1.714 mm)
+- synthetic-StickHub-pours-base: control: the demo board and its rules unchanged
+- synthetic-StickHub-pours-hv15: HV (1.5 mm) on Net-(J1-Pin_1) (room 1.714 mm)
+- synthetic-StickHub-pours-hv30: HV (3 mm) on Net-(J1-Pin_1) (room 1.714 mm)
+- synthetic-StickHub-pours-pw08: POWER (0.8 mm) on +3.3V
+- synthetic-StickHub-pours-pw16: POWER (1.6 mm) on +3.3V
+- synthetic-StickHub-pw08: POWER (0.8 mm) on +5V
+- synthetic-StickHub-pw16: POWER (1.6 mm) on +5V
+- synthetic-complex_hierarchy-base: control: the demo board and its rules unchanged
+- synthetic-complex_hierarchy-hv15: HV (1.5 mm) on /12Vext (room 5 mm), /ampli_ht_horizontal/PIEZO_IN (room 3.565 mm)
+- synthetic-complex_hierarchy-hv30: HV (3 mm) on /12Vext (room 5 mm), /ampli_ht_horizontal/PIEZO_IN (room 3.565 mm)
+- synthetic-complex_hierarchy-pw08: POWER (0.8 mm) on HT
+- synthetic-complex_hierarchy-pw16: POWER (1.6 mm) on HT
+- synthetic-interf_u-base: control: the demo board and its rules unchanged
+- synthetic-interf_u-hv15: HV (1.5 mm) on /8MH-OUT (room 2.54 mm)
+- synthetic-interf_u-hv30: HV (3 mm) on /8MH-OUT (room 2.54 mm)
+- synthetic-interf_u-pw08: POWER (0.8 mm) on VCC
+- synthetic-interf_u-pw16: POWER (1.6 mm) on VCC
+- synthetic-pic_programmer-base: control: the demo board and its rules unchanged
+- synthetic-pic_programmer-hv15: HV (1.5 mm) on Net-(C5-Pad1) (room 5 mm), Net-(D1-A) (room 5 mm)
+- synthetic-pic_programmer-hv30: HV (3 mm) on Net-(C5-Pad1) (room 5 mm), Net-(D1-A) (room 5 mm)
+- synthetic-pic_programmer-pw08: POWER (0.8 mm) on GND, VCC
+- synthetic-pic_programmer-pw16: POWER (1.6 mm) on GND, VCC
+
+**hyperroute**
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| synthetic-StickHub-base | 224/226 | 99.1 |  | 7.8 |  | 65 | 472.2 | 0 |
+| synthetic-StickHub-hv15 | 223/226 | 98.7 |  | 34.6 |  | 65 | 472.1 | 0 |
+| synthetic-StickHub-hv30 | 211/226 | 93.4 |  | 97.0 |  | 58 | 430.5 | 0 |
+| synthetic-StickHub-pours-base | 97/128 | 75.8 |  | 1.5 |  | 34 | 302.0 | 0 |
+| synthetic-StickHub-pours-hv15 | 96/128 | 75.0 |  | 4.6 |  | 34 | 301.9 | 0 |
+| synthetic-StickHub-pours-hv30 | 89/129 | 69.0 |  | 9.5 |  | 32 | 286.7 | 0 |
+| synthetic-StickHub-pours-pw08 | 85/128 | 66.4 |  | 5.6 |  | 40 | 328.8 | 0 |
+| synthetic-StickHub-pours-pw16 | 83/128 | 64.8 |  | 1.1 |  | 34 | 263.0 | 0 |
+| synthetic-StickHub-pw08 | 203/226 | 89.8 |  | 62.6 |  | 57 | 418.2 | 0 |
+| synthetic-StickHub-pw16 | 200/226 | 88.5 |  | 180.3 (limit) |  | 44 | 411.3 | 0 |
+| synthetic-complex_hierarchy-base | 112/112 | 100.0 |  | 1.3 |  | 3 | 1142.8 | 0 |
+| synthetic-complex_hierarchy-hv15 | 112/112 | 100.0 |  | 2.2 |  | 3 | 1144.8 | 0 |
+| synthetic-complex_hierarchy-hv30 | 112/112 | 100.0 |  | 4.6 |  | 3 | 1151.9 | 0 |
+| synthetic-complex_hierarchy-pw08 | 112/112 | 100.0 |  | 2.1 |  | 4 | 1131.3 | 0 |
+| synthetic-complex_hierarchy-pw16 | 112/112 | 100.0 |  | 3.6 |  | 5 | 1151.8 | 0 |
+| synthetic-interf_u-base | 194/200 | 97.0 |  | 25.3 |  | 67 | 4399.2 | 0 |
+| synthetic-interf_u-hv15 | 191/200 | 95.5 |  | 31.4 |  | 66 | 4414.9 | 0 |
+| synthetic-interf_u-hv30 | 191/200 | 95.5 |  | 32.9 |  | 76 | 4910.9 | 0 |
+| synthetic-interf_u-pw08 | 179/200 | 89.5 |  | 69.3 |  | 75 | 4790.0 | 0 |
+| synthetic-interf_u-pw16 | 171/200 | 85.5 |  | 152.7 |  | 66 | 3838.0 | 0 |
+| synthetic-pic_programmer-base | 125/125 | 100.0 |  | 4.0 |  | 9 | 1698.6 | 0 |
+| synthetic-pic_programmer-hv15 | 125/125 | 100.0 |  | 4.7 |  | 9 | 1698.9 | 0 |
+| synthetic-pic_programmer-hv30 | 125/125 | 100.0 |  | 7.0 |  | 9 | 1702.9 | 0 |
+| synthetic-pic_programmer-pw08 | 125/125 | 100.0 |  | 3.6 |  | 9 | 1698.6 | 0 |
+| synthetic-pic_programmer-pw16 | 125/125 | 100.0 |  | 7.6 |  | 7 | 1750.4 | 0 |
+| **total** | **3622/3956** | 91.6 | | 756.8 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| synthetic-StickHub-base | 7.7 | 0.1 (0%) | 6.5 (87%) | 0.0 (0%) | 0.1 (0%) | 0.7 (6%) | 0.4 (6%) | 0.0 (0%) | 4% |
+| synthetic-StickHub-hv15 | 34.5 | 0.5 (0%) | 29.9 (87%) | 0.0 (0%) | 0.2 (0%) | 2.2 (6%) | 1.7 (6%) | 0.0 (0%) | 4% |
+| synthetic-StickHub-hv30 | 97.0 | 1.4 (0%) | 52.8 (55%) | 0.5 (1%) | 7.5 (13%) | 31.6 (27%) | 3.3 (4%) | 0.0 (0%) | 7% |
+| synthetic-StickHub-pours-base | 1.5 | 0.1 (0%) | 1.0 (83%) | 0.0 (0%) | 0.2 (3%) | 0.0 (0%) | 0.2 (14%) | 0.0 (0%) | 17% |
+| synthetic-StickHub-pours-hv15 | 4.6 | 0.5 (0%) | 3.1 (83%) | 0.0 (0%) | 0.4 (3%) | 0.0 (0%) | 0.6 (14%) | 0.0 (0%) | 17% |
+| synthetic-StickHub-pours-hv30 | 9.5 | 1.1 (0%) | 6.2 (81%) | 0.0 (0%) | 1.0 (3%) | 0.0 (0%) | 1.2 (16%) | 0.0 (0%) | 14% |
+| synthetic-StickHub-pours-pw08 | 5.6 | 0.1 (0%) | 3.0 (61%) | 0.4 (3%) | 1.3 (23%) | 0.3 (4%) | 0.5 (9%) | 0.0 (0%) | 17% |
+| synthetic-StickHub-pours-pw16 | 1.1 | 0.2 (0%) | 0.6 (78%) | 0.0 (0%) | 0.1 (4%) | 0.0 (0%) | 0.2 (18%) | 0.0 (0%) | 7% |
+| synthetic-StickHub-pw08 | 62.6 | 0.1 (0%) | 10.6 (25%) | 2.2 (3%) | 7.3 (12%) | 39.2 (54%) | 3.2 (6%) | 0.0 (0%) | 7% |
+| synthetic-StickHub-pw16 | 180.3 | 0.2 (0%) | 18.7 (15%) | 0.9 (0%) | 3.4 (9%) | 157.1 (75%) | 0.0 (0%) | 0.0 (0%) | 20% |
+| synthetic-complex_hierarchy-base | 1.2 | 0.1 (0%) | 1.0 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (11%) | 0.0 (0%) | 12% |
+| synthetic-complex_hierarchy-hv15 | 2.1 | 0.1 (0%) | 1.8 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.2 (11%) | 0.0 (0%) | 12% |
+| synthetic-complex_hierarchy-hv30 | 4.6 | 0.2 (0%) | 3.8 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.6 (11%) | 0.0 (0%) | 12% |
+| synthetic-complex_hierarchy-pw08 | 2.1 | 0.1 (0%) | 1.9 (94%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (6%) | 0.0 (0%) | 8% |
+| synthetic-complex_hierarchy-pw16 | 3.5 | 0.1 (0%) | 3.0 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.5 (11%) | 0.0 (0%) | 12% |
+| synthetic-interf_u-base | 25.3 | 0.1 (0%) | 8.6 (29%) | 1.5 (8%) | 6.7 (27%) | 6.7 (32%) | 1.6 (5%) | 0.0 (0%) | 17% |
+| synthetic-interf_u-hv15 | 31.4 | 0.2 (0%) | 12.1 (41%) | 2.1 (6%) | 9.2 (21%) | 6.1 (26%) | 1.7 (5%) | 0.0 (0%) | 22% |
+| synthetic-interf_u-hv30 | 32.9 | 0.2 (0%) | 24.2 (66%) | 0.9 (5%) | 3.9 (17%) | 1.8 (8%) | 1.8 (5%) | 0.0 (0%) | 15% |
+| synthetic-interf_u-pw08 | 69.3 | 0.1 (0%) | 40.4 (52%) | 0.7 (2%) | 5.0 (11%) | 20.5 (31%) | 2.6 (4%) | 0.0 (0%) | 12% |
+| synthetic-interf_u-pw16 | 152.7 | 0.1 (0%) | 75.5 (42%) | 2.5 (3%) | 10.0 (12%) | 62.4 (40%) | 2.3 (4%) | 0.0 (0%) | 7% |
+| synthetic-pic_programmer-base | 4.0 | 0.1 (0%) | 3.7 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.1 (7%) | 0.0 (0%) | 2% |
+| synthetic-pic_programmer-hv15 | 4.7 | 0.2 (0%) | 4.4 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.1 (7%) | 0.0 (0%) | 2% |
+| synthetic-pic_programmer-hv30 | 7.0 | 0.3 (0%) | 6.5 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.1 (7%) | 0.0 (0%) | 2% |
+| synthetic-pic_programmer-pw08 | 3.6 | 0.1 (0%) | 3.3 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.1 (7%) | 0.0 (0%) | 2% |
+| synthetic-pic_programmer-pw16 | 7.5 | 0.1 (0%) | 7.0 (92%) | 0.3 (3%) | 0.0 (0%) | 0.0 (0%) | 0.1 (5%) | 0.0 (0%) | 3% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| synthetic-StickHub-base | 0.43 | 7.75 | 0.08 | 0.69 | 13% |
+| synthetic-StickHub-hv15 | 0.43 | 34.56 | 0.07 | 0.72 | 3% |
+| synthetic-StickHub-hv30 | 0.36 | 97.01 | 0.08 | 0.74 | 1% |
+| synthetic-StickHub-pours-base | 0.43 | 1.49 | 0.09 | 1.03 | 51% |
+| synthetic-StickHub-pours-hv15 | 0.42 | 4.57 | 0.11 | 0.92 | 24% |
+| synthetic-StickHub-pours-hv30 | 0.38 | 9.49 | 0.10 | 0.97 | 13% |
+| synthetic-StickHub-pours-pw08 | 0.36 | 5.60 | 0.09 | 0.92 | 20% |
+| synthetic-StickHub-pours-pw16 | 0.38 | 1.14 | 0.09 | 0.98 | 56% |
+| synthetic-StickHub-pw08 | 0.34 | 62.57 | 0.06 | 0.68 | 2% |
+| synthetic-StickHub-pw16 | 0.34 | 180.34 | 0.08 | 0.74 | 1% |
+| synthetic-complex_hierarchy-base | 0.33 | 1.26 | 0.04 | 0.70 | 46% |
+| synthetic-complex_hierarchy-hv15 | 0.30 | 2.16 | 0.05 | 0.74 | 34% |
+| synthetic-complex_hierarchy-hv30 | 0.32 | 4.59 | 0.05 | 0.74 | 19% |
+| synthetic-complex_hierarchy-pw08 | 0.31 | 2.15 | 0.04 | 0.69 | 33% |
+| synthetic-complex_hierarchy-pw16 | 0.36 | 3.56 | 0.05 | 0.67 | 23% |
+| synthetic-interf_u-base | 0.29 | 25.30 | 0.06 | 0.69 | 4% |
+| synthetic-interf_u-hv15 | 0.31 | 31.44 | 0.06 | 0.73 | 3% |
+| synthetic-interf_u-hv30 | 0.32 | 32.87 | 0.06 | 0.72 | 3% |
+| synthetic-interf_u-pw08 | 0.33 | 69.34 | 0.06 | 0.76 | 2% |
+| synthetic-interf_u-pw16 | 0.27 | 152.72 | 0.06 | 0.65 | 1% |
+| synthetic-pic_programmer-base | 0.28 | 3.98 | 0.05 | 0.70 | 21% |
+| synthetic-pic_programmer-hv15 | 0.30 | 4.74 | 0.04 | 0.71 | 18% |
+| synthetic-pic_programmer-hv30 | 0.30 | 6.98 | 0.04 | 0.69 | 13% |
+| synthetic-pic_programmer-pw08 | 0.33 | 3.62 | 0.04 | 0.68 | 22% |
+| synthetic-pic_programmer-pw16 | 0.29 | 7.57 | 0.04 | 0.74 | 12% |
+
+## Series `synthetic-hv-gap` (synthetic)
+
+**SYNTHETIC boards, generated from KiCad's demos: they are not evidence about any real board.** They stand in for boards with wide power classes and clearances in millimetres until real ones are recorded; nothing here says how a real board routes.
+
+Recorded apart from the demos above and never counted in their tables. Times marked (limit) are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not a failure to route. (cap) and (timeout) are runs the harness stopped.
+
+### the stand-in by copper gap, first record (synthetic): 2026-11-20, `a8184d0`
+
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8. Settings: all threads, --time-limit-s 180, 420 s cap, pours stripped except on the -pours- boards; under a machine lock that excluded other builds and routing, with one session editing text on the same machine. Router of main a8184d0 (#33's overflow fix since the synthetic-hv record; no router change in this work). A new series because the set is not the one synthetic-hv recorded: 19 boards, not 25. An HV clearance step is made only where a two-pad net has that much copper gap (pad copper to pad copper on a shared layer, on KiCad's pad shapes), on the same nets for both steps: one net each on pic_programmer and complex_hierarchy, none on interf_u or StickHub, whose largest copper gaps are 1.14 mm and 0.225 mm. synthetic-hv chose by pitch (centre to centre) and put the 3.0 mm step on nets with less copper gap than that; its hv boards are other boards under the same names and are not comparable with these. The 5 controls and 10 POWER boards are byte for byte the boards of synthetic-hv. Sources pinned: kicad-demos 10.0.8, sha256 in tools/rule_corpus.py. The run took 10.7 minutes. One board reached the time limit (synthetic-StickHub-pw16). A first run of the same set an hour earlier gave the same routed counts on all 19 and the same expansions on 17; the two that differ ran to or near the limit (StickHub-pw16 at it both times; interf_u-pw16 180.2 s at the limit then, 172.4 s here).
+
+**SYNTHETIC boards, generated from KiCad's demos: they are not evidence about any real board.**
+
+Source: SYNTHETIC: generated by tools/rule_corpus.py --stand-in from KiCad's demo boards; not evidence about any real board; POWER 0.8, 1.6 mm, HV 1.5, 3 mm.
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| synthetic-StickHub-base | 2 | Default 0.15/0.15 |  | 0.15 | 0.15 | 5 (+1V8, +5V, GND), stripped | none |
+| synthetic-StickHub-pours-base | 2 | Default 0.15/0.15 |  | 0.15 | 0.15 | 5 (+1V8, +5V, GND), kept | none |
+| synthetic-StickHub-pours-pw08 | 2 | Default 0.15/0.15, POWER 0.8/0.15 | POWER width 0.8 | 0.15 | 0.8 | 5 (+1V8, +5V, GND), kept | none |
+| synthetic-StickHub-pours-pw16 | 2 | Default 0.15/0.15, POWER 1.6/0.15 | POWER width 1.6 | 0.15 | 1.6 | 5 (+1V8, +5V, GND), kept | none |
+| synthetic-StickHub-pw08 | 2 | Default 0.15/0.15, POWER 0.8/0.15 | POWER width 0.8 | 0.15 | 0.8 | 5 (+1V8, +5V, GND), stripped | none |
+| synthetic-StickHub-pw16 | 2 | Default 0.15/0.15, POWER 1.6/0.15 | POWER width 1.6 | 0.15 | 1.6 | 5 (+1V8, +5V, GND), stripped | none |
+| synthetic-complex_hierarchy-base | 2 | Default 0.4/0.3, power 0.6/0.3 |  | 0.3 | 0.6 | 168 (+12V, -VAA, /12Vext, /ampli_ht_horizontal/PIEZO_IN, and 46 more), stripped | none |
+| synthetic-complex_hierarchy-hv15 | 2 | Default 0.4/0.3, power 0.6/0.3, HV 0.4/0.3 | HV clearance 1.5 | 1.5 | 0.6 | 168 (+12V, -VAA, /12Vext, /ampli_ht_horizontal/PIEZO_IN, and 46 more), stripped | none |
+| synthetic-complex_hierarchy-hv30 | 2 | Default 0.4/0.3, power 0.6/0.3, HV 0.4/0.3 | HV clearance 3 | 3 | 0.6 | 168 (+12V, -VAA, /12Vext, /ampli_ht_horizontal/PIEZO_IN, and 46 more), stripped | none |
+| synthetic-complex_hierarchy-pw08 | 2 | Default 0.4/0.3, power 0.6/0.3, POWER 0.8/0.3 | POWER width 0.8 | 0.3 | 0.8 | 168 (+12V, -VAA, /12Vext, /ampli_ht_horizontal/PIEZO_IN, and 46 more), stripped | none |
+| synthetic-complex_hierarchy-pw16 | 2 | Default 0.4/0.3, power 0.6/0.3, POWER 1.6/0.3 | POWER width 1.6 | 0.3 | 1.6 | 168 (+12V, -VAA, /12Vext, /ampli_ht_horizontal/PIEZO_IN, and 46 more), stripped | none |
+| synthetic-interf_u-base | 2 | Default 0.4/0.254, Power 0.5/0.254 |  | 0.254 | 0.5 | 1 (GND), stripped | none |
+| synthetic-interf_u-pw08 | 2 | Default 0.4/0.254, Power 0.5/0.254, POWER 0.8/0.254 | POWER width 0.8 | 0.254 | 0.8 | 1 (GND), stripped | none |
+| synthetic-interf_u-pw16 | 2 | Default 0.4/0.254, Power 0.5/0.254, POWER 1.6/0.254 | POWER width 1.6 | 0.254 | 1.6 | 1 (GND), stripped | none |
+| synthetic-pic_programmer-base | 2 | Default 0.5/0.25, POWER 0.8/0.28 |  | 0.28 | 0.8 | 1 (GND), stripped | none |
+| synthetic-pic_programmer-hv15 | 2 | Default 0.5/0.25, POWER 0.8/0.28, HV 0.5/0.25 | HV clearance 1.5 | 1.5 | 0.8 | 1 (GND), stripped | none |
+| synthetic-pic_programmer-hv30 | 2 | Default 0.5/0.25, POWER 0.8/0.28, HV 0.5/0.25 | HV clearance 3 | 3 | 0.8 | 1 (GND), stripped | none |
+| synthetic-pic_programmer-pw08 | 2 | Default 0.5/0.25, POWER 0.8/0.28 | POWER width 0.8 | 0.28 | 0.8 | 1 (GND), stripped | none |
+| synthetic-pic_programmer-pw16 | 2 | Default 0.5/0.25, POWER 1.6/0.28 | POWER width 1.6 | 0.28 | 1.6 | 1 (GND), stripped | none |
+
+- synthetic-StickHub-base: control: the demo board and its rules unchanged (sha256 cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051); no HV variant at 1.5, 3 mm: the most copper gap a two-pad net has is 0.225 mm
+- synthetic-StickHub-pours-base: control: the demo board and its rules unchanged (sha256 cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051); no HV variant at 1.5, 3 mm: the most copper gap a two-pad net has is 0.225 mm
+- synthetic-StickHub-pours-pw08: POWER (0.8 mm) on +3.3V
+- synthetic-StickHub-pours-pw16: POWER (1.6 mm) on +3.3V
+- synthetic-StickHub-pw08: POWER (0.8 mm) on +5V
+- synthetic-StickHub-pw16: POWER (1.6 mm) on +5V
+- synthetic-complex_hierarchy-base: control: the demo board and its rules unchanged (sha256 49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c)
+- synthetic-complex_hierarchy-hv15: HV (1.5 mm) on Net-(D301-K) (pitch room 6.365 mm, copper gap 4.713 mm)
+- synthetic-complex_hierarchy-hv30: HV (3 mm) on Net-(D301-K) (pitch room 6.365 mm, copper gap 4.713 mm)
+- synthetic-complex_hierarchy-pw08: POWER (0.8 mm) on HT
+- synthetic-complex_hierarchy-pw16: POWER (1.6 mm) on HT
+- synthetic-interf_u-base: control: the demo board and its rules unchanged (sha256 a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e); no HV variant at 1.5, 3 mm: the most copper gap a two-pad net has is 1.14 mm
+- synthetic-interf_u-pw08: POWER (0.8 mm) on VCC
+- synthetic-interf_u-pw16: POWER (1.6 mm) on VCC
+- synthetic-pic_programmer-base: control: the demo board and its rules unchanged (sha256 1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb)
+- synthetic-pic_programmer-hv15: HV (1.5 mm) on Net-(C5-Pad1) (pitch room 5 mm, copper gap 3.4 mm)
+- synthetic-pic_programmer-hv30: HV (3 mm) on Net-(C5-Pad1) (pitch room 5 mm, copper gap 3.4 mm)
+- synthetic-pic_programmer-pw08: POWER (0.8 mm) on GND, VCC
+- synthetic-pic_programmer-pw16: POWER (1.6 mm) on GND, VCC
+
+**hyperroute**
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| synthetic-StickHub-base | 224/226 | 99.1 |  | 9.1 |  | 65 | 472.2 | 0 |
+| synthetic-StickHub-pours-base | 97/128 | 75.8 |  | 1.5 |  | 34 | 302.0 | 0 |
+| synthetic-StickHub-pours-pw08 | 85/128 | 66.4 |  | 6.7 |  | 40 | 328.8 | 0 |
+| synthetic-StickHub-pours-pw16 | 83/128 | 64.8 |  | 1.2 |  | 34 | 263.0 | 0 |
+| synthetic-StickHub-pw08 | 203/226 | 89.8 |  | 71.0 |  | 57 | 418.2 | 0 |
+| synthetic-StickHub-pw16 | 200/226 | 88.5 |  | 180.4 (limit) |  | 44 | 411.3 | 0 |
+| synthetic-complex_hierarchy-base | 112/112 | 100.0 |  | 1.5 |  | 3 | 1142.8 | 0 |
+| synthetic-complex_hierarchy-hv15 | 112/112 | 100.0 |  | 2.4 |  | 3 | 1142.8 | 0 |
+| synthetic-complex_hierarchy-hv30 | 112/112 | 100.0 |  | 5.3 |  | 3 | 1143.1 | 0 |
+| synthetic-complex_hierarchy-pw08 | 112/112 | 100.0 |  | 2.3 |  | 4 | 1131.3 | 0 |
+| synthetic-complex_hierarchy-pw16 | 112/112 | 100.0 |  | 4.8 |  | 5 | 1151.8 | 0 |
+| synthetic-interf_u-base | 194/200 | 97.0 |  | 27.8 |  | 67 | 4399.2 | 0 |
+| synthetic-interf_u-pw08 | 179/200 | 89.5 |  | 84.1 |  | 75 | 4790.0 | 0 |
+| synthetic-interf_u-pw16 | 171/200 | 85.5 |  | 172.4 |  | 66 | 3838.0 | 0 |
+| synthetic-pic_programmer-base | 125/125 | 100.0 |  | 5.4 |  | 9 | 1698.6 | 0 |
+| synthetic-pic_programmer-hv15 | 125/125 | 100.0 |  | 6.3 |  | 9 | 1698.8 | 0 |
+| synthetic-pic_programmer-hv30 | 125/125 | 100.0 |  | 7.7 |  | 9 | 1700.7 | 0 |
+| synthetic-pic_programmer-pw08 | 125/125 | 100.0 |  | 4.2 |  | 9 | 1698.6 | 0 |
+| synthetic-pic_programmer-pw16 | 125/125 | 100.0 |  | 7.5 |  | 7 | 1750.4 | 0 |
+| **total** | **2621/2847** | 92.1 | | 601.8 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| synthetic-StickHub-base | 9.1 | 0.1 (0%) | 7.8 (87%) | 0.0 (0%) | 0.1 (0%) | 0.6 (6%) | 0.5 (6%) | 0.0 (0%) | 4% |
+| synthetic-StickHub-pours-base | 1.5 | 0.1 (0%) | 1.0 (83%) | 0.0 (0%) | 0.1 (3%) | 0.0 (0%) | 0.2 (14%) | 0.0 (0%) | 17% |
+| synthetic-StickHub-pours-pw08 | 6.7 | 0.2 (0%) | 3.8 (61%) | 0.3 (3%) | 1.5 (23%) | 0.3 (4%) | 0.6 (9%) | 0.0 (0%) | 17% |
+| synthetic-StickHub-pours-pw16 | 1.2 | 0.2 (0%) | 0.6 (78%) | 0.0 (0%) | 0.1 (4%) | 0.0 (0%) | 0.2 (18%) | 0.0 (0%) | 7% |
+| synthetic-StickHub-pw08 | 71.0 | 0.1 (0%) | 11.9 (25%) | 2.0 (3%) | 8.4 (12%) | 44.8 (54%) | 3.8 (6%) | 0.0 (0%) | 7% |
+| synthetic-StickHub-pw16 | 180.4 | 0.2 (0%) | 24.3 (17%) | 1.1 (0%) | 4.3 (10%) | 150.5 (73%) | 0.0 (0%) | 0.0 (0%) | 20% |
+| synthetic-complex_hierarchy-base | 1.5 | 0.1 (0%) | 1.2 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.2 (11%) | 0.0 (0%) | 12% |
+| synthetic-complex_hierarchy-hv15 | 2.4 | 0.2 (0%) | 2.0 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.3 (11%) | 0.0 (0%) | 12% |
+| synthetic-complex_hierarchy-hv30 | 5.3 | 0.2 (0%) | 4.6 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.5 (11%) | 0.0 (0%) | 12% |
+| synthetic-complex_hierarchy-pw08 | 2.3 | 0.1 (0%) | 2.0 (94%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.2 (6%) | 0.0 (0%) | 8% |
+| synthetic-complex_hierarchy-pw16 | 4.8 | 0.1 (0%) | 4.0 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.7 (11%) | 0.0 (0%) | 12% |
+| synthetic-interf_u-base | 27.8 | 0.1 (0%) | 9.0 (29%) | 1.8 (8%) | 7.5 (27%) | 7.4 (32%) | 1.9 (5%) | 0.0 (0%) | 17% |
+| synthetic-interf_u-pw08 | 84.1 | 0.1 (0%) | 51.6 (52%) | 0.9 (2%) | 5.6 (11%) | 23.1 (31%) | 2.8 (4%) | 0.0 (0%) | 12% |
+| synthetic-interf_u-pw16 | 172.4 | 0.1 (0%) | 87.3 (42%) | 2.1 (3%) | 10.0 (12%) | 70.4 (40%) | 2.6 (4%) | 0.0 (0%) | 7% |
+| synthetic-pic_programmer-base | 5.4 | 0.1 (0%) | 5.1 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.1 (7%) | 0.0 (0%) | 2% |
+| synthetic-pic_programmer-hv15 | 6.3 | 0.2 (0%) | 5.9 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.2 (7%) | 0.0 (0%) | 2% |
+| synthetic-pic_programmer-hv30 | 7.6 | 0.3 (0%) | 7.1 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.2 (7%) | 0.0 (0%) | 2% |
+| synthetic-pic_programmer-pw08 | 4.2 | 0.1 (0%) | 3.9 (92%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.1 (7%) | 0.0 (0%) | 2% |
+| synthetic-pic_programmer-pw16 | 7.5 | 0.2 (0%) | 7.0 (92%) | 0.2 (3%) | 0.0 (0%) | 0.0 (0%) | 0.1 (5%) | 0.0 (0%) | 3% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| synthetic-StickHub-base | 0.39 | 9.12 | 0.09 | 0.70 | 11% |
+| synthetic-StickHub-pours-base | 0.37 | 1.49 | 0.13 | 0.95 | 49% |
+| synthetic-StickHub-pours-pw08 | 0.41 | 6.73 | 0.13 | 1.10 | 20% |
+| synthetic-StickHub-pours-pw16 | 0.46 | 1.19 | 0.12 | 0.93 | 56% |
+| synthetic-StickHub-pw08 | 0.38 | 71.01 | 0.08 | 0.71 | 2% |
+| synthetic-StickHub-pw16 | 0.38 | 180.40 | 0.07 | 0.74 | 1% |
+| synthetic-complex_hierarchy-base | 0.40 | 1.52 | 0.04 | 0.85 | 46% |
+| synthetic-complex_hierarchy-hv15 | 0.36 | 2.43 | 0.04 | 0.72 | 32% |
+| synthetic-complex_hierarchy-hv30 | 0.31 | 5.32 | 0.05 | 0.71 | 17% |
+| synthetic-complex_hierarchy-pw08 | 0.37 | 2.32 | 0.05 | 0.79 | 34% |
+| synthetic-complex_hierarchy-pw16 | 0.38 | 4.84 | 0.04 | 0.79 | 20% |
+| synthetic-interf_u-base | 0.33 | 27.78 | 0.07 | 0.73 | 4% |
+| synthetic-interf_u-pw08 | 0.39 | 84.09 | 0.08 | 0.76 | 1% |
+| synthetic-interf_u-pw16 | 0.33 | 172.41 | 0.07 | 0.88 | 1% |
+| synthetic-pic_programmer-base | 0.39 | 5.41 | 0.04 | 0.79 | 18% |
+| synthetic-pic_programmer-hv15 | 0.40 | 6.34 | 0.05 | 0.73 | 16% |
+| synthetic-pic_programmer-hv30 | 0.52 | 7.65 | 0.06 | 0.70 | 14% |
+| synthetic-pic_programmer-pw08 | 0.30 | 4.20 | 0.04 | 0.67 | 19% |
+| synthetic-pic_programmer-pw16 | 0.30 | 7.50 | 0.06 | 0.74 | 13% |

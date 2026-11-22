@@ -1,0 +1,49 @@
+{
+ "board": "StickHub",
+ "rules": [
+  "--edge-clearance-um",
+  "0.0",
+  "--min-clearance-um",
+  "150.0",
+  "--hole-clearance-um",
+  "0.0",
+  "--hole-to-hole-um",
+  "250.0"
+ ],
+ "stage1_unrouted": [],
+ "seed_nets": "+1V8",
+ "stage1_routed": [
+  7,
+  7
+ ],
+ "kicad_connections": 226,
+ "kicad_routed": 222,
+ "kicad_unconnected": 4,
+ "violations_stripped": 0,
+ "violations_routed": 13,
+ "stage2_expansions": 8836166,
+ "stage1_expansions": 1986,
+ "stage2_unrouted": [
+  [
+   "/U7D+",
+   1,
+   [
+    "no room left by other nets' routing: U1-38"
+   ]
+  ],
+  [
+   "/U5D+",
+   1,
+   [
+    "no room left by other nets' routing: U1-33"
+   ]
+  ],
+  [
+   "+3.3V",
+   2,
+   [
+    "boxed in: no path even ignoring other nets' routing: C5-1 U1-26"
+   ]
+  ]
+ ]
+}

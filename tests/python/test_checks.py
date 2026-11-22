@@ -235,6 +235,44 @@ class ReleaseZips(unittest.TestCase):
             self._tree(d)
             self.assertEqual(cz.plugin_sources(d), self.SOURCES)
 
+    def test_ipc_plugin_files_are_part_of_the_plugin_zip(self):
+        ipc = ["hr_core.py", "plugin.json", "requirements.txt", "route_24.png"]
+        plugin = cz.expected("plugin", "windows-x86_64", self.SOURCES, ipc)
+        self.assertEqual([n for n in plugin if n.startswith("hyperroute_ipc/")],
+                         ["hyperroute_ipc/bin/hyperroute.exe", "hyperroute_ipc/hr_core.py", "hyperroute_ipc/kicad_roundtrip.py",
+                          "hyperroute_ipc/plugin.json", "hyperroute_ipc/requirements.txt", "hyperroute_ipc/route_24.png",
+                          "hyperroute_ipc/session_copper.py"])
+        self.assertEqual(cz.expected("cli", "linux-x86_64", self.SOURCES, ipc), cz.expected("cli", "linux-x86_64", self.SOURCES))
+        old = cz.expected("plugin", "linux-x86_64", self.SOURCES)
+        self.assertEqual(cz.content_problems(old, "plugin", "linux-x86_64", self.SOURCES, ipc),
+                         ["lacks hyperroute_ipc/bin/hyperroute, hyperroute_ipc/hr_core.py, hyperroute_ipc/kicad_roundtrip.py, "
+                          "hyperroute_ipc/plugin.json, hyperroute_ipc/requirements.txt, hyperroute_ipc/route_24.png, "
+                          "hyperroute_ipc/session_copper.py"])
+        with tempfile.TemporaryDirectory() as d:
+            self._tree(d)
+            self.assertEqual(cz.ipc_sources(d), [])
+            folder = os.path.join(d, "kicad_plugin", "hyperroute_ipc")
+            os.makedirs(os.path.join(folder, "__pycache__"))
+            for name in ipc + ["notes.md"]:
+                open(os.path.join(folder, name), "w").close()
+            self.assertEqual(cz.ipc_sources(d), ipc)
+            # main() reads the folder: a zip without the IPC plugin now fails, one with it passes
+            zips = self._good(d)
+            code, out = run_main(cz, zips, root=d)
+            self.assertEqual(code, 1)
+            self.assertIn("lacks hyperroute_ipc/bin/hyperroute", out)
+            full = [zips[0], self._zip(d, "hyperroute-kicad-plugin-v1.2.3-linux-x86_64.zip",
+                                       cz.expected("plugin", "linux-x86_64", self.SOURCES, ipc))]
+            self.assertEqual(run_main(cz, full, root=d)[0], 0)
+
+    def test_the_repository_ships_the_ipc_plugin(self):
+        names = cz.ipc_sources()
+        for want in ("plugin.json", "requirements.txt", "hr_core.py", "hr_bridge.py", "hr_kicad.py", "hr_ui.py",
+                     "route_unrouted.py", "route_selected_nets.py", "reroute_selected_parts.py", "explain_unrouted.py"):
+            self.assertIn(want, names)
+        for shared in cz.IPC_SHARED:
+            self.assertTrue(os.path.exists(os.path.join(cz.ROOT, "tools", shared)), shared)
+
     def test_content_problems(self):
         want = cz.expected("plugin", "linux-x86_64", self.SOURCES)
         self.assertEqual(cz.content_problems(want + ["hyperroute/", "hyperroute/bin/"], "plugin", "linux-x86_64", self.SOURCES), [])

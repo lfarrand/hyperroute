@@ -369,6 +369,8 @@ def explain_groups(report):
             n = len(e.get("blockers", []))
             cause = e.get("kind", "unknown")
             if cause == "blocked by other nets":
+                if e.get("conflict_cells", 0) == 0 and e.get("reverse_cells", 0) > 0:
+                    cause += " (reverse only)"
                 cause += ": " + ("no net named" if n == 0 else "1 net" if n == 1 else "2 to 3 nets" if n <= 3 else "4 or more nets")
             if e.get("stage"):
                 cause += f" (lost: {e['stage']})"
@@ -412,8 +414,8 @@ def load_board(path):  # pragma: no cover - needs KiCad; exercised by the runs i
         name = it.GetNetname()
         return nets.setdefault(name, {"pads": [], "tracks": [], "vias": [], "links": []}) if name else None
 
-    for fp in sorted(board.GetFootprints(), key=lambda f: f.GetReference()):
-        for pad in fp.Pads():
+    for fp in sorted(board.GetFootprints(), key=lambda f: (f.GetReference(), f.GetPosition().x, f.GetPosition().y)):
+        for pad in sorted(fp.Pads(), key=lambda p: (p.GetNumber(), p.GetPosition().x, p.GetPosition().y)):
             net = net_of(pad)
             if net is None:
                 continue
@@ -429,9 +431,10 @@ def load_board(path):  # pragma: no cover - needs KiCad; exercised by the runs i
             continue
         if t.GetClass() == "PCB_VIA":
             p = t.GetPosition()
+            v_copper = [l for l in copper if t.IsOnLayer(l)]
             ids[t.m_Uuid.AsString()] = (t.GetNetname(), f"v{len(net['vias'])}")
             net["vias"].append({"x": p.x * mm, "y": p.y * mm, "layers": [n for l, n in zip(copper, names) if t.IsOnLayer(l)],
-                                "diameter": t.GetWidth(copper[0]) * mm, "drill": t.GetDrillValue() * mm})
+                                "diameter": t.GetWidth(v_copper[0] if v_copper else copper[0]) * mm, "drill": t.GetDrillValue() * mm})
         else:
             s, e = t.GetStart(), t.GetEnd()
             ids[t.m_Uuid.AsString()] = (t.GetNetname(), f"t{len(net['tracks'])}")

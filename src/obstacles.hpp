@@ -5,7 +5,9 @@
 // bucketed spatial index over them. Shared by the router and the verifier.
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -87,6 +89,18 @@ private:
 // nx and ny, each at least 1, and returns the size used. An area that is empty or not finite
 // gets one bucket.
 inline constexpr double kMaxBuckets = 4e6;
+
+// floor(v) as an int, saturated to +-2^30 (NaN gives the low end). Casting a double outside int's
+// range is undefined, and a cell or bucket index can be that far out when a coordinate in the DSN
+// is metres off the board (fuzz/regressions/far-wire-cell-index.dsn). Every in-range value is
+// unchanged, so no route moves; callers clamp to their grid as before, and the margin of 2^30
+// leaves room for their +-1.
+inline constexpr int kCellLimit = 1 << 30;
+inline int floor_to_cell(double v) {
+    if (!(v > -static_cast<double>(kCellLimit))) return -kCellLimit;
+    if (!(v < static_cast<double>(kCellLimit))) return kCellLimit;
+    return static_cast<int>(std::floor(v));
+}
 double bucket_grid(const Box& area, double bucket, int& nx, int& ny);
 
 // Per-caller de-duplication state for SpatialIndex::query, so several threads can query
@@ -100,9 +114,11 @@ class SpatialIndex {
 public:
     void build(const std::vector<Box>& boxes, double bucket);
     std::size_t size() const { return boxes_.size(); }
+    const Box& box(int i) const { return boxes_[static_cast<std::size_t>(i)]; }
 
     // Calls f(i) once for every item whose box may intersect `q`. Thread-safe as long as
-    // each concurrent caller passes its own scratch.
+    // each concurrent caller passes its own scratch. If `f(i)` returns bool, returning false
+    // stops the query immediately.
     template <class F>
     void query(const Box& q, QueryScratch& s, F&& f) const {
         if (boxes_.empty() || q.empty()) return;
@@ -115,17 +131,25 @@ public:
             std::fill(s.seen.begin(), s.seen.end(), 0u);
             s.stamp = 1;
         }
-        for (int y = y0; y <= y1; ++y)
+        for (int y = y0; y <= y1; ++y) {
+            const std::size_t row = static_cast<std::size_t>(y) * nx_;
             for (int x = x0; x <= x1; ++x) {
-                const auto& cell = cells_[static_cast<std::size_t>(y) * nx_ + x];
-                for (int i : cell) {
+                const std::size_t c = row + static_cast<std::size_t>(x);
+                const uint32_t end = cell_off_[c + 1];
+                for (uint32_t k = cell_off_[c]; k < end; ++k) {
+                    const int i = cell_items_[k];
                     if (s.seen[i] == s.stamp) continue;
                     s.seen[i] = s.stamp;
                     const Box& b = boxes_[i];
                     if (b.x1 < q.x0 || b.x0 > q.x1 || b.y1 < q.y0 || b.y0 > q.y1) continue;
-                    f(i);
+                    if constexpr (std::is_same_v<decltype(f(i)), bool>) {
+                        if (!f(i)) return;
+                    } else {
+                        f(i);
+                    }
                 }
             }
+        }
     }
 
     // Single-threaded convenience overload using the index's own scratch.
@@ -136,7 +160,9 @@ public:
 
 private:
     std::vector<Box> boxes_;
-    std::vector<std::vector<int>> cells_;
+    // Compressed sparse row (CSR) bucket table: bucket c holds cell_items_[cell_off_[c]..cell_off_[c+1]).
+    std::vector<uint32_t> cell_off_;
+    std::vector<int> cell_items_;
     mutable QueryScratch own_;
     Box area_;
     double bucket_ = 1;

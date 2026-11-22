@@ -19,6 +19,14 @@ column, and a sweep table follows:
 Every row records the round-trip stages separately (`stages`: export, route, import, drc, plus
 the bench-only baseline_drc and score), and the stage table shows them.
 
+A corpus: `--boards DIR` routes every .kicad_pcb under DIR, each with the rules of its own
+project (.kicad_pro, .kicad_dru), scored as the demos are. DIR/corpus.json, written by
+`tools/corpus.py manifest DIR`, says which boards keep their pours and whether the corpus is
+synthetic; without it the folder is read as it stands and no pours are kept. The manifest is
+printed above the results, and each row carries its board's entry, so that
+`tools/bench_history.py record --series NAME` can file the run in a series of its own:
+  python3 tools/bench.py --router build/hyperroute --boards ~/boards --route-timeout 600 --json run.json
+
 Other routers at their latest versions: `python3 tools/other_routers.py update DIR`, then pass
 `--others DIR/routers.json` (see docs/OTHER_ROUTERS.md).
 
@@ -38,7 +46,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from kicad_roundtrip import round_trip_share, router_kind, run_tree, split_label  # noqa: E402
+from kicad_roundtrip import explain_rows, round_trip_share, router_kind, run_tree, split_label  # noqa: E402
+import corpus  # noqa: E402
 import other_routers  # noqa: E402
 DEMOS = ["ecc83/ecc83-pp", "interf_u/interf_u", "pic_programmer/pic_programmer", "stickhub/StickHub",
          "multichannel/multichannel_mixer-unrouted", "complex_hierarchy/complex_hierarchy",
@@ -79,7 +88,7 @@ def table(rows):
         t["boards"].add(r.get("board"))
         if "error" in r or "score" not in r:
             t["failed"] += 1
-            out.append(f"| {r.get('board', '')} | {label} | {r.get('error', 'no result')[:60]} | | "
+            out.append(f"| {board_name(r)} | {label} | {r.get('error', 'no result')[:60]} | | "
                        f"{r.get('route_seconds', 0):.1f} | | | |")
             continue
         sc, cu = r["score"], r.get("copper", {})
@@ -88,8 +97,8 @@ def table(rows):
         t["routed"] += sc["routed"]
         t["seconds"] += r.get("route_seconds", 0)
         t["violations"] += len(new)
-        cap = " (cap)" if r.get("timed_out") else ""
-        out.append(f"| {r['board']} | {label} | {sc['routed']}/{sc['connections']} | {sc['percent']:.1f} | "
+        cap = " (cap)" if r.get("timed_out") else " (limit)" if (r.get("router") or {}).get("stopped_early") else ""
+        out.append(f"| {board_name(r)} | {label} | {sc['routed']}/{sc['connections']} | {sc['percent']:.1f} | "
                    f"{r.get('route_seconds', 0):.2f}{cap} | {cu.get('vias', '')} | {cu.get('track_mm', '')} | "
                    f"{len(new)}{' ' + json.dumps(types) if types else ''} |")
     out.append("")
@@ -103,7 +112,102 @@ def table(rows):
                    f"({pct:.1f}%) | {t['seconds']:.1f} | {t['violations']} |")
     out.append("")
     out.append("A board without a result counts as nothing routed; times count the boards with a result.")
+    if any((r.get("router") or {}).get("stopped_early") for r in rows):
+        out.append("(limit): the router reached its `--time-limit-s` and wrote what it had; the board is not "
+                   "one the router failed on.")
     return "\n".join(out)
+
+
+def _ratio(ours, theirs):
+    return "" if ours is None or not theirs else f"{ours / theirs:.2f}x"
+
+
+def original_table(rows):
+    """Markdown table reading each result against the routing the board came with (vias, track
+    length), for the boards that came routed; "" if none did. A ratio is given only where both
+    routings leave the same number of connections open: copper is only comparable between
+    routings that connect the same things, and a result that routed less has less copper for
+    that reason."""
+    shown = [r for r in rows if r.get("original") and "score" in r and "error" not in r]
+    if not shown:
+        return ""
+    out = ["| board | router | unconnected: ours | original | vias: ours | original | ratio | "
+           "track (mm): ours | original | ratio |", "|---|---|---|---|---|---|---|---|---|---|"]
+    for r in shown:
+        cu, og = r.get("copper", {}), r["original"]
+        same = og.get("unconnected") == r["score"]["unconnected"]
+        vias = _ratio(cu.get("vias"), og["vias"]) if same else ""
+        length = _ratio(cu.get("track_mm"), og["track_mm"]) if same else ""
+        out.append(f"| {board_name(r)} | {r.get('label', '')} | {r['score']['unconnected']} | {og.get('unconnected', '')} | "
+                   f"{cu.get('vias', '')} | {og['vias']} | {vias} | {cu.get('track_mm', '')} | {og['track_mm']} | {length} |")
+    out.append("")
+    out.append("Original: the tracks and vias the board file came with, before it was stripped for routing; "
+               "its pours are not counted as track. A ratio is given only where both leave the same number "
+               "of connections open; elsewhere the copper is not comparable.")
+    return "\n".join(out)
+
+
+def unrouted_table(rows):
+    """Markdown table of what each board left unrouted and why, from the router's
+    --explain-unrouted report (hyperroute only); "" if no row has one."""
+    out = []
+    for r in rows:
+        report = r.get("router") or {}
+        if not any(d.get("explain") for d in report.get("unrouted_details", [])):
+            continue
+        for net, pad, kind, blockers, where, stage in explain_rows(report)[0]:
+            cells = [board_name(r), r.get("label", ""), net, pad, kind, blockers, where, stage]
+            out.append("| " + " | ".join(str(c).replace("|", "\\|") for c in cells) + " |")
+    if not out:
+        return ""
+    return "\n".join(["| board | router | net | pad | kind | nets in the way (cells) | at (mm) | lost at |",
+                      "|---|---|---|---|---|---|---|---|"] + out)
+
+
+def unreported_table(rows):
+    """Markdown table of the nets KiCad counts a connection open on that hyperroute's own
+    report does not account for (`open_not_reported` of a row, tools/kicad_roundtrip.py), and
+    of the connections its report says it could not attempt because a pin of the DSN was not
+    found; "" when no row has either. A row here is a connection missing from the router's own
+    count of what is open: its figures alone would show the board more complete than it is."""
+    out = []
+    for r in rows:
+        report = r.get("router") or {}
+        nets, pins = r.get("open_not_reported") or [], report.get("pins_not_found") or []
+        if not nets and not pins:
+            continue
+        cells = [board_name(r), r.get("label", ""), ", ".join(nets), report.get("connections_not_attempted", 0),
+                 ", ".join("%s (%s)" % (p.get("pin", ""), p.get("net", "")) for p in pins)]
+        out.append("| " + " | ".join(str(c).replace("|", "\\|") for c in cells) + " |")
+    if not out:
+        return ""
+    return "\n".join(["| board | router | open by KiCad's count, not in the router's report | connections not attempted "
+                      "| pins not found (net) |", "|---|---|---|---|---|"] + out)
+
+
+def board_name(row):
+    """The board as a table shows it: a row of a synthetic corpus says so."""
+    return corpus.board_label(row.get("board", ""), row.get("synthetic"))
+
+
+def inside(path, folder):
+    """True if path is folder or under it (links and relative parts resolved)."""
+    path, folder = os.path.realpath(path), os.path.realpath(folder)
+    try:
+        return os.path.commonpath([path, folder]) == folder
+    except ValueError:  # different drives on Windows
+        return False
+
+
+def corpus_boards(folder, keep_pours=False):
+    """(manifest, [(board path, manifest entry)]) for --boards: the folder's manifest, or the
+    folder as read when it has none. keep_pours is the command's --keep-pours: it keeps every
+    board's pours, so every entry says so, and the table and the record describe the run as it
+    was routed rather than as the manifest on disk has it."""
+    manifest = corpus.for_bench(folder)
+    if keep_pours:
+        manifest = dict(manifest, boards=[dict(b, keep_pours=True) for b in manifest["boards"]])
+    return manifest, [(os.path.join(folder, b["file"]), b) for b in manifest["boards"]]
 
 
 STAGES = ("export", "route", "import", "drc")
@@ -118,9 +222,96 @@ def stage_table(rows):
         st = r.get("stages") or {}
         share = round_trip_share(st)
         cells = [f"{st[k]:.2f}" if k in st else "" for k in STAGES]
-        out.append(f"| {r.get('board', '')} | {r.get('label', '')} | " + " | ".join(cells) +
+        out.append(f"| {board_name(r)} | {r.get('label', '')} | " + " | ".join(cells) +
                    f" | {'' if share is None else f'{100 * share:.0f}%'} |")
     return "\n".join(out)
+
+
+def merge_rows(runs):
+    """One list of rows from several runs' lists, in the order the tables want: board by board
+    (first seen first), and within a board the routers in the order the runs were given. It is
+    how runs made one router at a time (the benchmark workflow's parallel jobs) become one table.
+    A board and router that occur twice keep the first."""
+    boards, seen, by_board = [], set(), {}
+    for rows in runs:
+        for r in rows:
+            key = (r.get("board"), r.get("label", ""))
+            if key in seen:
+                continue
+            seen.add(key)
+            if r.get("board") not in by_board:
+                boards.append(r.get("board"))
+            by_board.setdefault(r.get("board"), []).append(r)
+    # A run that was cut short has no row for the boards it never reached. Each is given one
+    # that says so, so every router's total is over the same boards (a board without a result
+    # counts as nothing routed), not over the boards it happened to finish.
+    labels, versions = [], {}
+    for rows in runs:
+        for r in rows:
+            if r.get("label", "") not in labels:
+                labels.append(r.get("label", ""))
+            if r.get("router_version"):
+                versions.setdefault(r.get("label", ""), r["router_version"])
+    out = []
+    for b in boards:
+        have = {r.get("label", ""): r for r in by_board[b]}
+        for label in labels:
+            if label in have:
+                out.append(have[label])
+                continue
+            row = {"board": b, "label": label, "error": "no result: its run did not reach this board", "route_seconds": 0}
+            if label in versions:
+                row["router_version"] = versions[label]
+            out.append(row)
+    return out
+
+
+def versions_table(rows):
+    """The version each other router ran at (rows carry it from the manifest), or None."""
+    versions = {}
+    for r in rows:
+        if r.get("router_version"):
+            versions.setdefault(r.get("label", ""), r["router_version"])
+    if not versions:
+        return None
+    return "\n".join(["| router | version |", "|---|---|"] + [f"| {k} | {v} |" for k, v in versions.items()])
+
+
+def merge_main(paths, md_path, json_path):
+    runs = []
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8") as f:
+                rows = json.load(f)
+        except (OSError, ValueError) as e:  # one run's file cut short must not cost the others their table
+            print(f"--merge: {path} left out: {e}", file=sys.stderr)
+            continue
+        if not isinstance(rows, list):
+            raise SystemExit(f"{path}: not a list of result rows")
+        runs.append(rows)
+    rows = merge_rows(runs)
+    if not rows:
+        raise SystemExit("--merge: no result rows in " + ", ".join(paths))
+    md = table(rows)
+    versions = versions_table(rows)
+    if versions:
+        md += "\n\n" + versions
+    md += "\n\n" + stage_table(rows)
+    print(md)
+    if md_path:
+        with open(md_path, "w", encoding="utf-8") as f:
+            f.write(md + "\n")
+    if json_path:
+        write_json(json_path, rows)
+    return 0
+
+
+def write_json(path, data):
+    """Write `data` whole or not at all: a run stopped mid-write keeps the last complete file."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    os.replace(tmp, path)
 
 
 def parse_threads(text):
@@ -137,10 +328,12 @@ def parse_threads(text):
 
 def sweep_table(rows):
     """Markdown table of a thread sweep: per board and router, each thread count's route time
-    (whole process, and the router's own), its speed-up over that router's first count, and
-    the work, which must not change with the thread count."""
-    out = ["| board | router | threads | route (s) | router (s) | speed-up | expansions | routed |",
-           "|---|---|---|---|---|---|---|---|"]
+    (whole process, and the router's own), its speed-up over that router's first count, the
+    efficiency (the speed-up over the growth in threads: the first count's time over N times
+    the N-thread time when the first count is 1; plan item 27), and the work, which must not
+    change with the thread count."""
+    out = ["| board | router | threads | route (s) | router (s) | speed-up | efficiency | expansions | routed |",
+           "|---|---|---|---|---|---|---|---|---|"]
     first = {}
     for r in rows:
         if "threads" not in r:
@@ -148,14 +341,15 @@ def sweep_table(rows):
         rep_ = r.get("router") or {}
         secs = rep_.get("seconds")
         key = (r.get("board"), r.get("sweep_router", ""))  # each router is its own baseline
-        if first.get(key) is None:  # the first count with a result is the base
-            first[key] = secs
-        base = first[key]
+        if first.get(key) is None and secs:  # the first count with a result is the base
+            first[key] = (secs, r["threads"])
+        base, base_threads = first.get(key) or (None, None)
         speed = f"{base / secs:.2f}x" if secs and base else ""
+        eff = f"{100.0 * (base / secs) * base_threads / r['threads']:.0f}%" if secs and base else ""
         sc = r.get("score") or {}
-        out.append(f"| {r.get('board', '')} | {r.get('sweep_router', '')} | {r['threads']} | "
+        out.append(f"| {board_name(r)} | {r.get('sweep_router', '')} | {r['threads']} | "
                    f"{r.get('route_seconds', 0):.2f} | "
-                   f"{'' if secs is None else f'{secs:.2f}'} | {speed} | {rep_.get('expansions', '')} | "
+                   f"{'' if secs is None else f'{secs:.2f}'} | {speed} | {eff} | {rep_.get('expansions', '')} | "
                    f"{sc.get('routed', '')}/{sc.get('connections', '')} |")
     return "\n".join(out)
 
@@ -170,14 +364,23 @@ def main():
     ap.add_argument("--json")
     ap.add_argument("--md", help="also write the results table to this file")
     ap.add_argument("--demos", action="store_true")
+    ap.add_argument("--boards", dest="corpus", metavar="DIR",
+                    help="route every .kicad_pcb under DIR with its own project's rules (a corpus; see "
+                         "tools/corpus.py for its manifest)")
     ap.add_argument("--route-timeout", type=float, default=None,
                     help="wall-clock cap per router run, seconds (a session already on disk is still scored)")
     ap.add_argument("--timeout", type=int, default=None,
                     help="cap for the whole prepare/route/DRC step per board (default: route timeout + 900 s, or 1800 s)")
     ap.add_argument("--keep-pours", action="store_true",
                     help="keep copper pours and leave their nets to them (zones refilled before DRC)")
+    ap.add_argument("--explain-unrouted", action="store_true",
+                    help="ask hyperroute why each pad it left unrouted was left (its --explain-unrouted) and "
+                         "add a table of the answers; other routers are run as they are")
     ap.add_argument("--threads", type=parse_threads, metavar="N,N,...",
                     help="thread sweep: route with each of these thread counts (hyperroute only), e.g. 1,2,4,8,16")
+    ap.add_argument("--merge", nargs="+", metavar="RESULTS.json",
+                    help="route nothing: join the --json files of earlier runs (one router each, say) into "
+                         "one table, written to --md and --json")
     ap.add_argument("boards", nargs="*")
     argv = sys.argv[1:]
     router_args = []
@@ -186,10 +389,27 @@ def main():
         argv, router_args = argv[:cut], argv[cut + 1:]
     args = ap.parse_args(argv)
     args.router_args = router_args
+    if args.merge:
+        return merge_main(args.merge, args.md, args.json)
     outer = args.timeout or ((args.route_timeout + 900) if args.route_timeout else 1800)
     boards = list(args.boards) + (demo_boards() if args.demos else [])
+    manifest, entries = None, {}
+    if args.corpus:
+        if inside(args.out, args.corpus):
+            ap.error("--out %s is inside the corpus %s: its board copies would be read as corpus boards "
+                     "on the next run; give an --out outside it" % (args.out, args.corpus))
+        try:
+            manifest, found = corpus_boards(args.corpus, args.keep_pours)
+        except (OSError, ValueError) as e:
+            ap.error(f"--boards: {e}")
+        boards += [path for path, _ in found]
+        entries = dict(found)
     if not boards:
-        ap.error("no boards given (pass paths or --demos)")
+        ap.error("no boards given (pass paths, --demos or --boards DIR)")
+    stems = [os.path.splitext(os.path.basename(b))[0] for b in boards]
+    twice = sorted({n for n in stems if stems.count(n) > 1})
+    if twice:  # results and output files are named by board
+        ap.error("two boards share a name: " + ", ".join(twice))
     routers = [split_label(spec) for spec in args.router]
     versions = {}
     if args.others:
@@ -219,7 +439,10 @@ def main():
             extra = args.router_args if router_kind(router) == "hyperroute" else []
             if threads:
                 extra = extra + ["--threads", str(threads)]
-            if args.keep_pours:
+            if args.explain_unrouted and router_kind(router) == "hyperroute" and "--explain-unrouted" not in extra:
+                extra = extra + ["--explain-unrouted"]
+            entry = entries.get(board)
+            if args.keep_pours or (entry and entry.get("keep_pours")):
                 extra = ["--keep-pours"] + extra
             if args.route_timeout:
                 extra = ["--route-timeout", str(args.route_timeout)] + extra
@@ -232,6 +455,13 @@ def main():
                 line = [l for l in out.splitlines() if l.startswith("{")]
                 row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
             row["label"] = label
+            if entry:  # the board's manifest entry travels with its result
+                row["corpus"] = os.path.basename(os.path.abspath(args.corpus))
+                row["manifest"] = entry
+                if manifest.get("synthetic"):
+                    row["synthetic"] = True
+                if manifest.get("source"):
+                    row["corpus_source"] = manifest["source"]
             if sweep:
                 row["sweep_router"], row["threads"] = sweep
             if label in versions:
@@ -240,18 +470,22 @@ def main():
             print(f"{name} / {label}: " + (row.get("error") or f"{row['score']['routed']}/{row['score']['connections']} "
                                           f"in {row.get('route_seconds', 0):.1f}s"), file=sys.stderr, flush=True)
             if args.json:  # write as we go, so a long run that is interrupted keeps its results
-                with open(args.json, "w", encoding="utf-8") as f:
-                    json.dump(rows, f, indent=2)
+                write_json(args.json, rows)
     md = table(rows) + "\n\n" + stage_table(rows)
+    if manifest:
+        md = "\n".join([f"Corpus `{os.path.basename(os.path.abspath(args.corpus))}`:", ""] +
+                       corpus.table(manifest)) + "\n\n" + md
     if args.threads:
         md += "\n\n" + sweep_table(rows)
+    for extra_table in (original_table(rows), unrouted_table(rows), unreported_table(rows)):
+        if extra_table:
+            md += "\n\n" + extra_table
     print(md)
     if args.md:
         with open(args.md, "w", encoding="utf-8") as f:
             f.write(md + "\n")
     if args.json:
-        with open(args.json, "w", encoding="utf-8") as f:
-            json.dump(rows, f, indent=2)
+        write_json(args.json, rows)
     return 0
 
 

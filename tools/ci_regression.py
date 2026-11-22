@@ -37,22 +37,34 @@ import sys
 #           comment), kicad: minimum KiCad counts routed on the imported board, expansions: A*
 #           expansions at the last update, seconds: router process wall time then}
 # Set at PR #8 (routing unchanged from PR #7) on a 2-core VM with KiCad 10.0.8, the CI job's
-# boards and options. Expansions include the coarse corridor searches.
+# boards and options. Expansions include the coarse corridor and post-negotiation backward
+# heuristic searches. Updated at plan item 9 (pc/0002, 2026-11-22: corridor/window-clipped target
+# box, 3D B=4 coarse backward A* with Stage-2 capped fine backward A*, exact failure test, and
+# kExtraWorkFloor raised from 40M to 65M; interf_u 194 -> 198/200, expansions down on all boards).
+# The seconds stay the 2-core cloud VM's, because kicad-roundtrip runs on GitHub's runners.
 BASELINES = {
-    "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 52290, "seconds": 0.1},                 # (20)
-    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1234017, "seconds": 1.9},    # (112)
-    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5975912, "seconds": 5.9},       # (125)
-    "StickHub": {"routed": 231, "kicad": 224, "expansions": 6901002, "seconds": 9.7},             # (233; KiCad 226)
-    "interf_u": {"routed": 194, "kicad": 194, "expansions": 64367582, "seconds": 40.7},           # (200)
+    "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51968, "seconds": 0.1},                   # (20)
+    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1020459, "seconds": 1.9},      # (112)
+    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5311093, "seconds": 5.9},         # (125)
+    "StickHub": {"routed": 231, "kicad": 224, "expansions": 6632984, "seconds": 8.2},               # (233; KiCad 226)
+    "interf_u": {"routed": 198, "kicad": 198, "expansions": 57178706, "seconds": 25.9},             # (200)
     # The rule-fidelity corpus (tools/rule_corpus.py): POWER width and HV clearance custom rules.
-    "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5532712, "seconds": 5.2},     # (125)
-    "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1790981, "seconds": 4.8},   # (112)
+    "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5057603, "seconds": 5.2},   # (125)
+    "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1443483, "seconds": 4.8}, # (112)
+    # Joined at plan item 10 (2026-11-22), once its high-clearance class no longer cost minutes:
+    # the 2-core VM, KiCad 10.0.8, the router of that item on top of item 9's heuristic.
+    "StickHub-rules": {"routed": 204, "kicad": 197, "expansions": 10401143, "seconds": 3.6},          # (233; KiCad 226)
 }
 # The boards gated with --escape-planner, weekly, by .github/workflows/planner-gate.yml (docs/PLAN.md
-# decision 7): coldfire, the dense 4-layer QFP board the planner was built for. Set at plan item 2 on the 2-core VM with KiCad
-# 10.0.8 (routing as at PR #12).
+# decision 7): coldfire, the dense 4-layer QFP board the planner was built for. Updated at plan
+# item 9 (2026-11-22: routed 539 -> 541, KiCad 530 -> 532, 0 new DRC; expansions 287,853,392 with
+# the clipped target box and 65M extra-work floor). Cloud seconds kept from the 2-core VM.
 PLANNER_BASELINES = {
-    "kit-dev-coldfire-xilinx_5213": {"routed": 539, "kicad": 530, "expansions": 236854861, "seconds": 210.6},  # (542; KiCad 534)
+    # Plan item 37 (2026-11-22): one more connection, of the net whose pin `"TA-101"-1` the reader
+    # used to lose: 541 -> 542 by the router's count, of 543 connections where it saw 542, and
+    # 532 -> 533 of KiCad's 534. Its search adds 1,856 expansions (287,853,392 before). The
+    # seconds are left as they were: the work is the same to five digits.
+    "kit-dev-coldfire-xilinx_5213": {"routed": 542, "kicad": 533, "expansions": 287855248, "seconds": 210.6},  # (543; KiCad 534)
 }
 # All 8 KiCad demos at default settings, gated weekly, by hand, and before a release by
 # .github/workflows/full-gate.yml (docs/PLAN.md item 26, decision 13). Set at plan item 26 with
@@ -61,16 +73,21 @@ PLANNER_BASELINES = {
 # is from a run of the same router on that VM. A pull request that changes output updates these
 # lines from its own benchmark run (`--baselines full` on the benchmark's JSON prints them);
 # tests/python/test_tools.py fails while they disagree with the newest benchmark record or with
-# BASELINES on the five boards both hold.
+# BASELINES on the five boards both hold. Since plan item 35 (decision 29) that record is the
+# newest one at default settings in the PC's series, bench/history/pc/ (baseline_record below):
+# KiCad's counts and the expansions are the same on every machine. The seconds here stay the
+# 2-core cloud runner's, because the gate that reads them (full-gate.yml) runs there; a PC
+# record's seconds are never copied into these lines. All 8 boards updated from `pc/0002` (plan
+# item 9, 2026-11-22: interf_u 194 -> 198/200, coldfire -34.45% and video -36.25% expansions).
 FULL_BASELINES = {
-    "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 52290, "seconds": 0.1},                         # (20)
-    "interf_u": {"routed": 194, "kicad": 194, "expansions": 64367582, "seconds": 23.6},                   # (200)
-    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5975912, "seconds": 3.5},               # (125)
-    "StickHub": {"routed": 231, "kicad": 224, "expansions": 6901002, "seconds": 7.2},                     # (233; KiCad 226)
-    "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 5776850, "seconds": 2.6},  # (200)
-    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1234017, "seconds": 1.1},            # (112)
-    "kit-dev-coldfire-xilinx_5213": {"routed": 525, "kicad": 516, "expansions": 293643806, "seconds": 221.4},  # (542; KiCad 534)
-    "video": {"routed": 1360, "kicad": 1347, "expansions": 1178726653, "seconds": 627.2},                 # (1471; KiCad 1458)
+    "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 51968, "seconds": 0.1},                         # (20)
+    "interf_u": {"routed": 198, "kicad": 198, "expansions": 57178706, "seconds": 25.7},                   # (200)
+    "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5311093, "seconds": 3.5},               # (125)
+    "StickHub": {"routed": 231, "kicad": 224, "expansions": 6632984, "seconds": 7.7},                     # (233; KiCad 226)
+    "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 5026043, "seconds": 2.6},  # (200)
+    "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1020459, "seconds": 1.1},            # (112)
+    "kit-dev-coldfire-xilinx_5213": {"routed": 525, "kicad": 516, "expansions": 192474031, "seconds": 240.2},  # (542; KiCad 534)
+    "video": {"routed": 1360, "kicad": 1347, "expansions": 715031871, "seconds": 631.2},                 # (1471; KiCad 1458)
 }
 BASELINE_SETS = {"default": BASELINES, "escape-planner": PLANNER_BASELINES, "full": FULL_BASELINES}
 EXPANSIONS_ALLOWANCE = 0.05  # fail above baseline * (1 + this)
@@ -169,12 +186,52 @@ def record_problems(record, baselines, column="hyperroute"):
     return problems
 
 
+# Options a record's settings line may name and still be the router's default routing: they
+# change no route and no count of work. The PC's records are taken with --large-pages since
+# 2026-11-22 (docs/BENCHMARKS.md, "Tracking progress").
+SAME_ROUTES_OPTIONS = ("--large-pages",)
+
+
 def default_settings(record, column="hyperroute"):
-    """Whether a benchmark record measured the router at default settings: it has per-board
-    expansions for the column, and its settings line names no option (as "--escape-planner"
-    or "--time-limit-s" would)."""
+    """Whether a benchmark record measured the router's default routing: it has per-board
+    expansions for the column, and its settings line names no option that changes the routes
+    or the work (as "--escape-planner" or "--time-limit-s" would). Options in
+    SAME_ROUTES_OPTIONS do not count."""
     rows = record.get("routers", {}).get(column, [])
-    return bool(rows) and all("expansions" in r for r in rows) and "--" not in record.get("settings", "")
+    settings = record.get("settings", "")
+    for option in SAME_ROUTES_OPTIONS:
+        settings = settings.replace(option, "")
+    return bool(rows) and all("expansions" in r for r in rows) and "--" not in settings
+
+
+def baseline_record(history, baselines=None, pc_series="pc", column="hyperroute"):
+    """The newest benchmark record at default settings covering all boards in `baselines`
+    (plan decision 29). Once the PC series (`bench/history/pc/`) has such a record, baselines
+    follow it; otherwise they fall back to the root cloud records in `bench/history/`.
+    Returns (display_name, record) or (None, None) when none exists."""
+    import os
+    baselines = FULL_BASELINES if baselines is None else baselines
+    wanted = set(baselines)
+
+    def scan(directory, prefix=""):
+        found = []
+        if not os.path.isdir(directory):
+            return found
+        for name in sorted(os.listdir(directory)):
+            if not name.endswith(".json"):
+                continue
+            with open(os.path.join(directory, name), encoding="utf-8") as f:
+                rec = json.load(f)
+            boards = {r.get("board") for r in rec.get("routers", {}).get(column, [])}
+            if default_settings(rec, column=column) and wanted <= boards:
+                found.append((prefix + name, rec))
+        return found
+
+    pc_records = scan(os.path.join(history, pc_series), prefix=pc_series + "/")
+    if pc_records:
+        return pc_records[-1]
+    cloud_records = scan(history)
+    return cloud_records[-1] if cloud_records else (None, None)
 
 
 def own_rows(results, label="hyperroute"):

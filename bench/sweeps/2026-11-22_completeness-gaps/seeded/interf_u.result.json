@@ -1,0 +1,77 @@
+{
+ "board": "interf_u",
+ "rules": [
+  "--edge-clearance-um",
+  "0.0",
+  "--min-clearance-um",
+  "0.0",
+  "--hole-clearance-um",
+  "0.0",
+  "--hole-to-hole-um",
+  "250.0"
+ ],
+ "stage1_unrouted": [],
+ "seed_nets": "/DONE,/MA10",
+ "stage1_routed": [
+  2,
+  2
+ ],
+ "kicad_connections": 200,
+ "kicad_routed": 192,
+ "kicad_unconnected": 8,
+ "violations_stripped": 0,
+ "violations_routed": 0,
+ "stage2_expansions": 59418343,
+ "stage1_expansions": 15987,
+ "stage2_unrouted": [
+  [
+   "/PC-A8",
+   1,
+   [
+    "no room left by other nets' routing: BUS1-54"
+   ]
+  ],
+  [
+   "/PC-A10",
+   1,
+   [
+    "no room left by other nets' routing: BUS1-52"
+   ]
+  ],
+  [
+   "/PC-A4",
+   2,
+   [
+    "no room left by other nets' routing: U9-H3 BUS1-58"
+   ]
+  ],
+  [
+   "/MA16",
+   1,
+   [
+    "no room left by other nets' routing: U9-C8"
+   ]
+  ],
+  [
+   "/MA15",
+   1,
+   [
+    "no room left by other nets' routing: U9-F1"
+   ]
+  ],
+  [
+   "/PROG-",
+   1,
+   [
+    "no room left by other nets' routing: U9-M12"
+   ]
+  ],
+  [
+   "/BIT0",
+   1,
+   [
+    "no room left by other nets' routing: U9-D12"
+   ]
+  ]
+ ]
+}

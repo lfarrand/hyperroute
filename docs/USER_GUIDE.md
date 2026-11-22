@@ -9,23 +9,143 @@ design rules with exact geometry before it is written.
 **From a release** (when one is published): download the zip for your platform from the
 GitHub releases page.
 - `hyperroute-<version>-<os>.zip` holds the command-line router.
-- `hyperroute-kicad-plugin-<version>-<os>.zip` holds the KiCad plugin with the router inside.
+- `hyperroute-kicad-plugin-<version>-<os>.zip` holds both KiCad plugins, each with the router inside.
 
 **From source** (CMake 3.20+ and a C++20 compiler):
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
-ctest --test-dir build        # optional: the test suite
+ctest --test-dir build --parallel 8   # optional: the test suite
 ```
 
 The binary is `build/hyperroute` (`build/Release/hyperroute.exe` with Visual Studio).
 
-## Route from inside KiCad (plugin)
+## Route from inside KiCad (plugins)
 
-1. Unzip the plugin zip, or copy `kicad_plugin/hyperroute` plus `tools/kicad_roundtrip.py`,
-   into KiCad's plugins folder. **Tools > External Plugins > Open Plugin Directory** in the
-   PCB editor shows where that is.
+There are two plugins, because KiCad is changing how plugins talk to it. Use the first on
+KiCad 9 and 10; the second is the older one and stays until KiCad 10 support ends.
+
+### The IPC plugin: route, route a selection, re-route moved parts, explain
+
+**Status (2026-11-19): not yet used in KiCad's window by a person.** Its whole flow has been
+run against a real KiCad 10.0.8 PCB editor on Linux with no screen, through KiCad's API
+(`tools/ipc_headless_check.py`, also run by CI): routing, one undo step, re-routing a moved
+part, the explanation. KiCad 10.0.8 was also seen, on a virtual screen, to find the plugin,
+build its environment, list its actions and show its buttons. Its own windows (progress,
+messages, the table) and everything on Windows and macOS have not been run. Please report
+what you see.
+
+Install:
+1. Unzip the plugin zip and copy its `hyperroute_ipc` folder into KiCad's IPC plugin folder,
+   `<KiCad documents folder>/<version>/plugins`: on Windows usually
+   `Documents\KiCad\10.0\plugins`, on macOS `~/Documents/KiCad/10.0/plugins`, on Linux
+   `~/.local/share/kicad/10.0/plugins` (lower case). (This is not the "scripting/plugins" folder the older
+   plugin uses.) From a source checkout: copy `kicad_plugin/hyperroute_ipc`, and put
+   `tools/kicad_roundtrip.py` and `tools/session_copper.py` into the copy.
+2. With a source build, put `hyperroute` in the plugin's `bin/` folder, put it on the PATH, or
+   set the environment variable `HYPERROUTE` to its full path.
+3. In KiCad: **Preferences > Preferences...**, the **Plugins** page: tick **Enable KiCad API**.
+   Under the interpreter path it should say "Found Python ..." and, once on, "Listening at
+   ...". Restart KiCad.
+4. Open the PCB editor. The first time, KiCad builds a Python environment for the plugin and
+   installs `kicad-python` (and, on Windows and macOS, wxPython) into it from the internet.
+   Two buttons then appear at the right end of the top toolbar: green for **Route unrouted**,
+   orange for **Re-route selected parts**. **Preferences > PCB Editor > Plugins** lists all
+   four actions with a **Show Button** box each (tick it for the other two), and offers
+   **Recreate Plugin Environment** on a right click if the environment went wrong. KiCad 10
+   starts these actions from their buttons only: they are not in **Tools > External Plugins**.
+
+The actions:
+
+| Action | What it does | Router options |
+|---|---|---|
+| **Route unrouted** | Routes every connection the board lacks. Existing tracks are kept. | |
+| **Route selected nets** | Routes only the nets of the selected pads, tracks, vias and zones, and of every pad of a selected part. | `--only-nets` |
+| **Re-route selected parts** | After you move parts: select them, and it removes the tracks left pointing at where their pads were and routes their nets again. | `--only-parts`, `--drop-dangling` |
+| **Explain unrouted** | Changes nothing. Tries the route and lists, pad by pad, what would stay unrouted, which nets are in the way, and where. Choosing a row selects that pad in the editor. | `--explain-unrouted` |
+
+What to expect:
+- **Your file is not saved.** The plugin asks KiCad for a copy of the board as it stands in the
+  editor, unsaved changes included, and routes the copy.
+- **One undo step.** The new tracks and vias, and the removal of dangling ones, arrive as one
+  commit: one **Undo** takes all of it back.
+- **Do not edit the board while it routes.** The progress window does not stop you, but the
+  plugin compares the board before routing and before adding the result (footprints, tracks,
+  vias, zone outlines, graphics; a pour's fill is not compared). If anything changed, the
+  result is not added and the board stays as you left it: run the action again.
+- **Cancel keeps what is routed.** The progress window shows the phase and, during negotiation,
+  the pass and the number of nets still in conflict.
+- **Pours are not refilled.** Nets with a copper pour are left to the pour, as with the older
+  plugin, but a refill through KiCad's API is an undo step of its own, so it is left to you:
+  press **B**.
+- Only what the router names is ever removed. If a track or via it removed cannot be found on
+  the board again, or several different ones match, nothing is added or removed: the router
+  planned its new copper with that one gone. Copper with no net is never removed.
+- All of the result or none of it. If a track or via the router added cannot be made on the
+  board (its net or layer is not there, or the session does not give a via's size), nothing is
+  added or removed, and the message names what could not be made.
+- The progress window does not repaint, and Cancel is not read, while the board is being
+  exported (the first step).
+- The project's design rules and custom rules go with the board, as described under
+  [Custom design rules](#custom-design-rules).
+
+Settings are environment variables, read when an action starts: `HYPERROUTE` (the router),
+`HYPERROUTE_ARGS` (extra router options, e.g. `--escape-planner --time-limit-s 600`; the
+default limit is 300 s), `HYPERROUTE_KICAD_PYTHON` (see below), `HYPERROUTE_UI=none` (no
+windows: messages go to `hyperroute-ipc.log` in the temporary folder), `HYPERROUTE_KEEP=1`
+(keep the working folder), `HYPERROUTE_WORKDIR` (use this folder for the working files).
+
+If no window appears at all, wxPython could not be loaded in the plugin's environment: the
+action still runs, and what it would have said is in `hyperroute-ipc.log` in your temporary
+folder.
+
+#### How the board reaches the router on KiCad 10
+
+KiCad's IPC API cannot export files in KiCad 9 and 10. KiCad's developer documentation ("For
+Add-on Developers", read 2026-11-19) says plotting and exporting arrive with KiCad 11, as does
+running without the editor, and that until then a plugin can call `kicad-cli`; `kicad-cli` in
+KiCad 10 has no Specctra export. The plan named three ways round this, in order. What was
+found:
+
+1. **KiCad's `pcbnew` Python module exports the board: chosen.** Whether the plugin's own
+   interpreter can import it depends on how its virtual environment was made. In the
+   environment KiCad 10.0.8 builds on Linux it can: KiCad makes it with
+   `--system-site-packages`, so it sees what the interpreter it was made from sees (tried:
+   `import pcbnew` works there). In a plain virtual environment it cannot (tried: `No module
+   named 'pcbnew'`), and the interpreter the environment was made from can. The plugin
+   depends on neither case: the export is one small script, `hr_bridge.py`, run as a process
+   of its own with the first interpreter that has the module, looked for in this order:
+   `HYPERROUTE_KICAD_PYTHON`; the interpreter the environment was made from; the plugin's
+   own; the Python beside KiCad's programs; the usual install places. Everything else, reading
+   the session included, needs no `pcbnew`.
+   **On Windows and macOS this is untested.** KiCad's documentation says KiCad uses its own
+   bundled Python there, which is the one that has `pcbnew`, so the second or third candidate
+   should be right. If none works, the plugin says which interpreters it tried: set
+   `HYPERROUTE_KICAD_PYTHON` to KiCad's `python.exe` (in KiCad's `bin` folder).
+2. **Building the DSN from the objects the API returns: not built.** It would mean writing
+   KiCad's Specctra exporter again from pads, outlines, zones and rules, and proving it equal
+   to KiCad's on every board. Not needed while 1 works. One thing learned for whoever does it:
+   `kicad-python` 0.8.0 cannot read footprints from KiCad 10.0.8 through its own classes (it
+   fails on an item type it does not know, `ReferencePoint`); the plugin reads them as raw
+   messages.
+3. **A `.kicad_pcb` reader of our own: not built**, for the same reason.
+
+This lasts as long as KiCad ships `pcbnew`. The documentation's page on the old bindings
+(read 2026-11-19) says they are deprecated since KiCad 9 and that the plan is to remove them
+in KiCad 11, and a KiCad forum thread of September 2026 reports that the 10.99 nightly builds
+for Windows no longer carry them or a bundled Python. On KiCad 11 the export has to come from
+the API itself (plan item 18).
+
+The result does not come back through `pcbnew` at all. `tools/session_copper.py` reads the
+session and the DSN as text: the router repeats the DSN's wiring number for number, so the
+difference between the two is exactly what to add and what to remove.
+
+### The older plugin (SWIG): route the whole board
+
+1. Unzip the plugin zip and copy its `hyperroute` folder, or copy `kicad_plugin/hyperroute`
+   plus `tools/kicad_roundtrip.py`, into KiCad's scripting plugins folder. **Tools > External
+   Plugins > Open Plugin Directory** in the PCB editor shows where that is.
 2. With a source build, put `hyperroute` in the plugin's `bin/` folder, put it on the PATH,
    or set the environment variable `HYPERROUTE` to its full path.
 3. Restart KiCad or use **Tools > External Plugins > Refresh Plugins**.
@@ -36,7 +156,9 @@ so far), adds the result to the open board, refills the copper pours, and shows 
 unrouted and why. Existing tracks are kept, and the connections they already make are not routed
 again (see [Re-route after a change](#re-route-after-a-change)). Nets with a copper pour are left to the pour, and
 pads that aren't on the pour layer get a short stub and a via into it. The saved file keeps the
-unrouted version until you save again, so you can always go back to it.
+unrouted version until you save again, so you can always go back to it. It has no incremental
+actions, its result is not one undo step, and it stops working when KiCad removes the old
+bindings.
 
 ## Route by hand (command line)
 
@@ -57,7 +179,11 @@ Run `hyperroute --help` for every option. The README has the full table.
 
 Exit codes:
 - `0`: everything was routed.
-- `2`: a session was written, but some connections are unrouted.
+- `2`: a session was written, but some connections are unrouted, or the DSN names a pin that
+  no placed part has. The second is printed after the summary on every run (`1 more connection
+  not attempted: 1 pin in the DSN not found`, then the net and the pin on stderr) and is in the
+  report as `connections_not_attempted` and `pins_not_found`: the router never saw that pad, so
+  its own counts of routed connections do not include the connection.
 - `1`: error; nothing was written.
 - `64`: bad command line.
 
@@ -67,6 +193,8 @@ When the board already has tracks (the DSN's wiring), the router keeps them and 
 what is missing: pads that existing copper already joins count as connected
 (`connections_existing` in the report), and a new connection may end anywhere on an existing
 track of its net. Existing copper is never moved. So after moving a part:
+
+In KiCad, the IPC plugin's **Re-route selected parts** does all of this. By hand:
 
 1. Export the DSN as usual: its tracks go with it.
 2. `hyperroute --input board.dsn --output board.ses --only-parts R7 --drop-dangling`
@@ -148,9 +276,23 @@ of that net's copper but inside its conflict zone.
 
 `-v` ends with a table of the run's phases: wall time, A* expansions and searches each, and for
 every negotiation pass how many batches it ran and what share of its work ran in batches of
-several nets (the part extra threads can speed up). `--profile-searches N` lists the N searches
+several nets (the part extra threads can speed up). A line under the table counts the searches
+that found no path, those that repeated a search already made, and the fallback searches the
+router skipped because they could only fail (each phase's `repeats` in the report).
+`--profile-searches N` lists the N searches
 that expanded the most nodes, with their net and phase. Both are in the `--report` JSON too
 (`phases`, `work`, `top_searches`). A long run is usually a few nets: the list names them.
+
+`--count-cost-first` is a measurement for the router's developers. It counts the legality tests
+the search runs on each neighbouring cell, by kind, and how many of them would be skipped if the
+search first asked whether the neighbour was already reached at no greater cost. It changes no
+route. The counts are in `-v` and under `work.legality` in the report.
+
+`--count-target-failures` and `--pin-order` are developer measurements from plan item 33.
+`--count-target-failures` floods backwards from each failed search's target inside the same window
+to count how many failures end within 1k, 10k and 100k cells (`work.target_failures` in `-v` and
+the report), without changing any route. `--pin-order` selects the pad chaining order within a net
+(`prim`, `farthest`, or `dsn`; default `prim`).
 
 ## Custom design rules
 
@@ -200,7 +342,21 @@ such a rule to the nets that need it.
   routes more connections and stays conflict-free. It has a work budget, so on big boards
   it stops early (a note says so) rather than doubling the routing time.
 - **Speed:** results are the same for any `--threads`. Very large grids (over 250k cells per
-  layer) use coarse corridors automatically.
+  layer) use coarse corridors automatically, and long post-negotiation searches automatically
+  activate an admissible obstacle- and congestion-aware backward heuristic (passing
+  `--astar-weight` above 1 keeps the plain octile heuristic). On large multi-layer boards,
+  `--global-route` (opt-in, plan item 11) plans congestion-aware coarse corridors before
+  negotiation, trading a few connections for much fewer expansions (`video`: -41% expansions,
+  5 fewer routed; off by default because it drops connections on dense 2-layer boards such as
+  `interf_u`).
+- **Large boards on Windows: `--large-pages`.** The router's big arrays are then asked for in
+  large pages, which measured 5 to 10% faster on the three demos where a difference could be
+  seen (the two largest among them) and changes no route. Windows grants them only to an
+  account with the "Lock pages in memory" right (Local Security Policy, Local Policies, User
+  Rights Assignment; sign out and in again after granting it). Without the right, or when
+  Windows refuses, the run goes on as without the option, and a note on standard error and the
+  report's `large_pages` say how much was obtained. Memory in large pages cannot be paged out
+  while the router runs. On Linux the option asks for transparent huge pages.
 - **Results differ from Freerouting?** [OTHER_ROUTERS.md](OTHER_ROUTERS.md) shows how to compare
   both on your own boards, scored by KiCad's DRC.
 
