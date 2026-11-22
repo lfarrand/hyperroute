@@ -1149,10 +1149,13 @@ TEST_CASE("router: the scratch budget caps the workers and the result says how m
     {
         const RouteResult one_at_once = route_board(b, o);
         CHECK(one_at_once.workers == 8);
-        std::size_t busy = 0;
+        // The pass's nets went to the pool as tasks. (How many workers took one is a matter of
+        // timing: on a small board one worker can finish them all before another wakes, and
+        // the per-worker busy list then has one entry, as it did on Windows in CI.)
+        long long tasks = 0;
         for (const auto& p : one_at_once.phases)
-            if (p.name == "negotiate 1") busy = p.worker_busy_seconds.size();
-        CHECK(busy > 1);  // more than the routing thread routed a net of it
+            if (p.name == "negotiate 1") tasks = static_cast<long long>(p.pool_tasks);
+        CHECK(tasks > 1);
         RouterOptions seq = o;
         seq.first_pass_at_once = false;
         const RouteResult one = route_board(b, seq);
