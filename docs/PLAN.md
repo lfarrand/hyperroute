@@ -511,7 +511,7 @@ item's work can be done on a cloud machine.
 | 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | in progress |
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
 | 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | in progress |
-| 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | open |
+| 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | in progress |
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | open |
 | 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | open |
@@ -1304,7 +1304,9 @@ Dijkstra passes per sampled search. **Done when** does not depend on it.
 
 ### 10. Constant-time clearance for wide and high-clearance classes
 
-**Status:** open
+**Status:** in progress
+
+**Taken on 2026-11-22**, second of Lee's queue (34, 10, 32, 24, 14, 16), after item 34's code merged (#64).
 
 **Read first (2026-11-21, pull request #58).** Part of this item's ground is built: the four static maps are one 4-byte word per cell (`static_cell_`: owner in 28 bits, wire keepout, near, near-wide), and the exact checks use `segment_closer_than` (squared distances, falling back inside a 1e-12 band). #58 measured that on the 8 demos, not on the rule boards this item is about. Not built: anything that makes a wide or high-clearance class's disk test cheaper, which is still this item.
 
