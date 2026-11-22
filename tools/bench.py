@@ -220,10 +220,12 @@ def parse_threads(text):
 
 def sweep_table(rows):
     """Markdown table of a thread sweep: per board and router, each thread count's route time
-    (whole process, and the router's own), its speed-up over that router's first count, and
-    the work, which must not change with the thread count."""
-    out = ["| board | router | threads | route (s) | router (s) | speed-up | expansions | routed |",
-           "|---|---|---|---|---|---|---|---|"]
+    (whole process, and the router's own), its speed-up over that router's first count, the
+    efficiency (the speed-up over the growth in threads: the first count's time over N times
+    the N-thread time when the first count is 1; plan item 27), and the work, which must not
+    change with the thread count."""
+    out = ["| board | router | threads | route (s) | router (s) | speed-up | efficiency | expansions | routed |",
+           "|---|---|---|---|---|---|---|---|---|"]
     first = {}
     for r in rows:
         if "threads" not in r:
@@ -231,14 +233,15 @@ def sweep_table(rows):
         rep_ = r.get("router") or {}
         secs = rep_.get("seconds")
         key = (r.get("board"), r.get("sweep_router", ""))  # each router is its own baseline
-        if first.get(key) is None:  # the first count with a result is the base
-            first[key] = secs
-        base = first[key]
+        if first.get(key) is None and secs:  # the first count with a result is the base
+            first[key] = (secs, r["threads"])
+        base, base_threads = first.get(key) or (None, None)
         speed = f"{base / secs:.2f}x" if secs and base else ""
+        eff = f"{100.0 * (base / secs) * base_threads / r['threads']:.0f}%" if secs and base else ""
         sc = r.get("score") or {}
         out.append(f"| {board_name(r)} | {r.get('sweep_router', '')} | {r['threads']} | "
                    f"{r.get('route_seconds', 0):.2f} | "
-                   f"{'' if secs is None else f'{secs:.2f}'} | {speed} | {rep_.get('expansions', '')} | "
+                   f"{'' if secs is None else f'{secs:.2f}'} | {speed} | {eff} | {rep_.get('expansions', '')} | "
                    f"{sc.get('routed', '')}/{sc.get('connections', '')} |")
     return "\n".join(out)
 

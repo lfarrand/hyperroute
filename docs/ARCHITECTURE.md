@@ -178,8 +178,14 @@ whose search windows (pads plus margin plus stamp reach) don't overlap. A batch 
 routed concurrently against the shared maps as they stand, then stamped back in order. In a
 batch of several nets every search is clipped to its own net's window, less the stamp reach, so
 nets in a batch really can't interact. A net that can't route inside its window is rerouted
-alone, unclipped, once the rest of the batch is stamped. Each worker has its own search state
-(`Ctx`). Shared caches are either read-only during a batch or atomic and filled with
+alone, unclipped, once the rest of the batch is stamped. The workers are one pool for the whole
+run (`src/scheduler.hpp`, plan item 27): worker 0 is the routing thread, the others are threads
+started the first time a batch is big enough to need them and parked between batches, so no
+thread is created or joined per batch. A batch's nets are dealt to the queues of the first
+min(threads, nets) workers; a worker takes its own newest and, when it has none, steals another's
+oldest. Each worker has its own search state (`Ctx`), and a worker other than the routing thread
+gets its full-grid arrays the first time it routes a net, on its own thread: a board whose
+batches are small never pays for the contexts of threads it cannot use. Shared caches are either read-only during a batch or atomic and filled with
 direction-independent values. Batch membership and clipping don't depend on the thread count,
 so the output is identical for any `--threads` (tested), and so is the work: the report's
 `expansions` and `searches` sum every worker's A* counts, which the CI gate holds as its speed
@@ -196,7 +202,14 @@ thread between batches. A phase's work is the difference of the summed worker co
 two boundaries, so the phases add up to the run's `expansions` and `searches` by construction
 (tested). Each negotiation pass also counts its batches, the nets in them, the nets rerouted
 alone after failing in their window, and the expansions spent in batches of two or more nets:
-the share of the pass that can run in parallel, the same for any thread count. Outside A*,
+the share of the pass that can run in parallel, the same for any thread count. Beside them are
+the pool's figures, which do depend on the thread count and on timing and are informative like
+the seconds: the nets its workers routed in the phase (`pool_tasks`), how many of them a worker
+took from another's queue (`pool_stolen`), and the seconds each worker spent routing
+(`worker_busy_seconds`, the routing thread first), to set against the phase's wall time.
+`--profile-nets` adds every net of every pass (`nets`: its place in the pass's order, its
+batch, its window, its expansions, and whether what it routed stayed inside its window), from
+which `tools/ready_set.py` replays a pass under another rule of scheduling. Outside A*,
 stamping and conflict counting are counted and timed (outermost call only), and exact edge
 checks, cached edge lookups (with their misses, which may vary with the thread count) and via
 checks are counted per worker. `--profile-searches N` keeps

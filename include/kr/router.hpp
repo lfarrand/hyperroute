@@ -102,6 +102,25 @@ struct RouterOptions {
     // Profiling: record the N searches that expanded the most nodes (RouteResult::top_searches).
     // 0 = off. The per-phase profile (RouteResult::phases) is always kept.
     int profile_searches = 0;
+    // Record every net routed in every negotiation pass (PhaseProfile::nets): its window, its
+    // batch and its expansions. tools/ready_set.py reads them to say how many nets could run at
+    // once under another rule of scheduling. Changes no route.
+    bool profile_nets = false;
+    // Experiment of plan item 12 (snapshot batches). When above 0, a negotiation pass takes
+    // its nets this many at a time in their fixed order, whatever their windows, rips the
+    // group up, routes its nets side by side and unclipped against the maps as they then
+    // stand, and stamps them back in order. The result depends on this number and never on
+    // the thread count. 0 = off: batches of nets with disjoint windows (batch_size).
+    int snapshot_batch = 0;
+    // With snapshot_batch: halve the group size every this many passes, down to 1 (staleness
+    // matters more as the passes settle). 0 = the same size in every pass.
+    int snapshot_halve_every = 0;
+    // With snapshot_batch: when 0 or more, two nets share a group only if the boxes of the
+    // routes they hold (their pads' box before they have one), each grown by its stamp reach
+    // and this many cells, do not overlap; the group is filled from the next nets in order
+    // that fit, as the default's batches are. Nets that contend for the same cells are then
+    // routed one after another and the rest side by side. -1 = off: the next nets as they come.
+    int snapshot_apart = -1;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.
@@ -111,6 +130,10 @@ struct RouterOptions {
     // against a fresh count, at every place the endgame, the second chance and clean-up rely on
     // them (WorkProfile::self_check). Changes no route; costs a full recount each time.
     bool self_check = false;
+    // Tests of the worker pool (plan item 27): when not 0, a batch's nets are all dealt to the
+    // routing thread's queue in an order made from this number, so the other workers route only
+    // what they steal. Output must be the same for every value.
+    unsigned long long pool_shuffle = 0;
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
@@ -220,6 +243,30 @@ struct SearchRepeats {
     bool operator==(const SearchRepeats& o) const;
 };
 
+// One net routed in a negotiation pass (RouterOptions::profile_nets; plan item 27, step 2).
+// Every field but none depends on the thread count: the batches, the windows and the
+// expansions are the same on any machine.
+struct NetTask {
+    int order = 0;              // its place in the pass's fixed order of nets
+    int net = 0;                // index into Board::nets
+    int batch = 0;              // the batch of the pass it was routed in, counted from 0
+    double window[4] = {0, 0, 0, 0};  // its search window in grid cells: x0, y0, x1, y1
+    long long expansions = 0;   // A* expansions spent on it inside its batch
+    long long solo_expansions = 0;  // and alone afterwards, when it failed in its window
+    bool solo = false;          // it failed in its batch window and was rerouted alone
+    // Everything it routed lies inside its clip (the window less the stamp reach), so a search
+    // clipped to the window would have had room for it. Always true for a net of a batch of
+    // several that was not rerouted alone; for a net routed alone it is a measurement.
+    bool inside = true;
+    bool complete = true;       // every connection of it was routed
+    // For the exact schedule of plan item 12 (a net routed ahead of its turn keeps its result
+    // only if nothing it read has changed). All in grid cells, x0, y0, x1, y1; empty when
+    // x1 < x0.
+    int read[4] = {0, 0, -1, -1};      // every cell its searches could read: their windows, grown by the read reach
+    int route_old[4] = {0, 0, -1, -1}; // the cells its route held before the pass, grown by its stamp reach
+    int route_new[4] = {0, 0, -1, -1}; // and after
+};
+
 struct PhaseProfile {
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
     // "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing",
@@ -237,6 +284,18 @@ struct PhaseProfile {
     int solo_reroutes = 0;            // nets that failed inside their batch window and were rerouted alone
     long long parallel_expansions = 0;  // expansions inside batches of 2+ nets
     SearchRepeats repeats;              // plan item 23
+    // The worker pool (plan item 27). Unlike the counts above these depend on the thread count
+    // and on timing: they say how the work *was* shared, and are informative like `seconds`.
+    long long pool_tasks = 0;           // nets the pool's workers routed in this phase
+    long long pool_stolen = 0;          // of those, taken from another worker's queue
+    // Seconds each worker spent routing nets in this phase, worker 0 (the routing thread)
+    // first; workers after the last one that did anything are left out. Against `seconds`
+    // it is each worker's share of the phase.
+    std::vector<double> worker_busy_seconds;
+    std::vector<NetTask> nets;          // RouterOptions::profile_nets: negotiation passes only
+    // Nets still in conflict when a negotiation pass ended (plan items 12 and 28); -1 for
+    // every other phase. The same for any thread count.
+    int conflict_nets = -1;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).
