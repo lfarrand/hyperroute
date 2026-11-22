@@ -106,6 +106,15 @@ struct RouterOptions {
     // batch and its expansions. tools/ready_set.py reads them to say how many nets could run at
     // once under another rule of scheduling. Changes no route.
     bool profile_nets = false;
+    // Experiment of plan item 12 (snapshot batches). When above 0, a negotiation pass takes
+    // its nets this many at a time in their fixed order, whatever their windows, rips the
+    // group up, routes its nets side by side and unclipped against the maps as they then
+    // stand, and stamps them back in order. The result depends on this number and never on
+    // the thread count. 0 = off: batches of nets with disjoint windows (batch_size).
+    int snapshot_batch = 0;
+    // With snapshot_batch: halve the group size every this many passes, down to 1 (staleness
+    // matters more as the passes settle). 0 = the same size in every pass.
+    int snapshot_halve_every = 0;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.
@@ -272,6 +281,9 @@ struct PhaseProfile {
     // it is each worker's share of the phase.
     std::vector<double> worker_busy_seconds;
     std::vector<NetTask> nets;          // RouterOptions::profile_nets: negotiation passes only
+    // Nets still in conflict when a negotiation pass ended (plan items 12 and 28); -1 for
+    // every other phase. The same for any thread count.
+    int conflict_nets = -1;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).

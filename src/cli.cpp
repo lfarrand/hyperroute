@@ -59,6 +59,10 @@ Options:
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
   --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
+  --snapshot-batch N     experiment (plan item 12): in negotiation take the nets N at a time in
+                         order, whatever their windows, and route each group side by side against
+                         the maps as they stand (default 0 = off; changes the routes)
+  --snapshot-halve-every P  with --snapshot-batch: halve the group every P passes (default 0 = never)
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
@@ -233,6 +237,7 @@ std::string phases_json(const RouteResult& res) {
           << ", \"coarse_expansions\": " << p.coarse_expansions << ", \"batches\": " << p.batches
           << ", \"batched_nets\": " << p.batched_nets << ", \"solo_reroutes\": " << p.solo_reroutes
           << ", \"parallel_expansions\": " << p.parallel_expansions << ", \"repeats\": " << repeats_json(p.repeats)
+          << ", \"conflict_nets\": " << p.conflict_nets
           << ", \"pool_tasks\": " << p.pool_tasks << ", \"pool_stolen\": " << p.pool_stolen
           << ", \"worker_busy_seconds\": [";
         for (std::size_t t = 0; t < p.worker_busy_seconds.size(); ++t)
@@ -574,6 +579,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.drop_dangling = true;
         } else if (a == "--count-cost-first") {
             opt.count_cost_first = true;
+        } else if (a == "--snapshot-batch") {
+            if (!need(v, 0, 100000)) return kExitUsage;
+            opt.snapshot_batch = static_cast<int>(v);
+        } else if (a == "--snapshot-halve-every") {
+            if (!need(v, 0, 100000)) return kExitUsage;
+            opt.snapshot_halve_every = static_cast<int>(v);
         } else if (a == "--profile-nets") {
             opt.profile_nets = true;
         } else if (a == "--profile-searches") {

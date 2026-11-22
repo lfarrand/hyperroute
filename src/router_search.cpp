@@ -307,7 +307,7 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
             if (found) ++r.content_repeat_found, r.content_repeat_found_expansions += ex;
             else ++r.content_repeat_failed, r.content_repeat_failed_expansions += ex;
         }
-        if (cx.clipped) {
+        if (cx.concurrent) {
             cx.seen_later.push_back({net, kx, kc, found});
         } else {
             seen_exact_.insert(kx, found);

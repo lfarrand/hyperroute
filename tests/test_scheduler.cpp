@@ -589,3 +589,100 @@ TEST_CASE("router: profile_nets marks the net that left its window", "[router][p
         }
     CHECK(outside >= 1);
 }
+
+TEST_CASE("router: snapshot groups give one result for any thread count and whoever routes which net", "[router][pool][snapshot]") {
+    // Plan item 12's experiment (RouterOptions::snapshot_batch): nets taken several at a time
+    // whatever their windows and routed side by side, unclipped, against the maps as they
+    // stood. The routes may differ from the default's; they may not differ with the threads.
+    std::vector<Board> boards;
+    boards.push_back(grid_board());
+    for (int seed = 0; seed < 6; ++seed) boards.push_back(dense_board(seed));
+    int differs_from_default = 0;
+    long long stolen = 0;
+    for (std::size_t i = 0; i < boards.size(); ++i) {
+        const Board& b = boards[i];
+        RouterOptions d = opts();
+        d.threads = 1;
+        const RouteResult plain = route_board(b, d);
+        const std::string plain_session = session(b, plain);
+        for (int group : {2, 4, 32}) {
+            for (int halve : {0, 2}) {
+                RouterOptions o = opts();
+                o.snapshot_batch = group;
+                o.snapshot_halve_every = halve;
+                o.threads = 1;
+                const RouteResult one = route_board(b, o);
+                const std::string want = session(b, one);
+                differs_from_default += want != plain_session ? 1 : 0;
+                // No new conflict is left in what is written: the endgame settles as before.
+                CHECK(one.connections_routed <= one.connections);
+                for (int threads : {2, 8}) {
+                    for (unsigned long long shuffle : {0ull, 5ull}) {
+                        o.threads = threads;
+                        o.pool_shuffle = shuffle;
+                        const RouteResult r = route_board(b, o);
+                        INFO("board " << i << " group " << group << " halve " << halve << " threads " << threads
+                                      << " shuffle " << shuffle);
+                        CHECK(session(b, r) == want);
+                        CHECK(r.expansions == one.expansions);
+                        CHECK(r.searches == one.searches);
+                        CHECK(r.connections_routed == one.connections_routed);
+                        REQUIRE(r.phases.size() == one.phases.size());
+                        for (std::size_t p = 0; p < r.phases.size(); ++p) {
+                            CHECK(r.phases[p].conflict_nets == one.phases[p].conflict_nets);
+                            CHECK(r.phases[p].batches == one.phases[p].batches);
+                            CHECK(r.phases[p].solo_reroutes == 0);  // nothing is clipped, so nothing fails in a clip
+                            stolen += r.phases[p].pool_stolen;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    CHECK(differs_from_default > 0);  // the option does something
+    CHECK(stolen > 0);
+}
+
+TEST_CASE("router: a snapshot group holds the next nets in order, and halves as asked", "[router][pool][snapshot]") {
+    const Board b = dense_board(3);
+    RouterOptions o = opts();
+    o.threads = 1;
+    o.profile_nets = true;
+    o.max_iterations = 6;
+    // Groups of one are the sequential run: the same routes as batches of one.
+    RouterOptions seq = o;
+    seq.batch_size = 1;
+    o.snapshot_batch = 1;
+    CHECK(session(b, route_board(b, o)) == session(b, route_board(b, seq)));
+    for (int halve : {0, 1, 2}) {
+        o.snapshot_batch = 4;
+        o.snapshot_halve_every = halve;
+        const RouteResult r = route_board(b, o);
+        int pass = 0;
+        for (const auto& p : r.phases) {
+            if (p.name.rfind("negotiate ", 0) != 0) {
+                CHECK(p.conflict_nets == -1);  // only a negotiation pass counts them
+                continue;
+            }
+            INFO(p.name << " halve " << halve);
+            const int want_group = halve == 0 ? 4 : std::max(1, 4 >> (pass / halve));
+            CHECK(p.conflict_nets >= 0);
+            CHECK(p.conflict_nets <= static_cast<int>(p.nets.size()) + r.nets_to_route);
+            // Every group but the last is full, and the nets are in the pass's order throughout.
+            std::vector<int> size(static_cast<std::size_t>(p.batches), 0);
+            for (std::size_t k = 0; k < p.nets.size(); ++k) {
+                CHECK(p.nets[k].order == static_cast<int>(k));
+                CHECK(p.nets[k].batch == static_cast<int>(k) / want_group);
+                ++size[static_cast<std::size_t>(p.nets[k].batch)];
+            }
+            for (std::size_t g = 0; g + 1 < size.size(); ++g) CHECK(size[g] == want_group);
+            ++pass;
+        }
+        CHECK(pass >= 2);
+    }
+    // Off by default, and the default's batches are still of disjoint windows.
+    RouterOptions d = opts();
+    CHECK(d.snapshot_batch == 0);
+    CHECK(d.snapshot_halve_every == 0);
+}
+

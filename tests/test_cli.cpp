@@ -440,6 +440,19 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     };
     CHECK(strip(a) == b);
     CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--profile-nets"));
+    // Plan item 12's experiment: the options are taken, checked and in the help, and every
+    // negotiation pass says how many nets it left in conflict.
+    CHECK_THAT(report0, ContainsSubstring("\"conflict_nets\": -1"));  // a phase that is not a pass
+    CHECK_THAT(report0, ContainsSubstring("{\"phase\": \"negotiate 1\""));
+    Run s = cli({"--input", dsn, "--output", d.at("snap.ses"), "--report", d.at("snap.json"), "--edge-clearance-um", "300",
+                 "--snapshot-batch", "4", "--snapshot-halve-every", "2"});
+    CHECK(s.code == kExitOk);
+    CHECK_THAT(read_file(d.at("snap.json")), ContainsSubstring("\"conflict_nets\": 0"));
+    for (const char* opt : {"--snapshot-batch", "--snapshot-halve-every"}) {
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), opt, "-1"}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), opt}).code == kExitUsage);
+        CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring(opt));
+    }
 }
 
 TEST_CASE("cli: --count-cost-first puts the legality counts in -v and the report", "[cli][profile][legality]") {

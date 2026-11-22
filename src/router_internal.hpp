@@ -353,6 +353,9 @@ private:
         // can't interact); a connection that fails there sets clip_failed instead of being
         // marked unreachable, and the net is rerouted alone after the batch.
         bool clipped = false, clip_failed = false;
+        // The search runs beside other workers' (a batch of several nets, clipped or not):
+        // what it would add to the shared search tables is kept in seen_later instead.
+        bool concurrent = false;
         bool ready = false;  // the full-grid arrays are sized (init_ctx); see worker_ctx
         int clip[4] = {0, 0, 0, 0};
         // Corridor search: coarse A* scratch, and the corridor mask the fine search obeys.
@@ -924,6 +927,10 @@ private:
     // Per batch entry, written by the worker that routes it: the expansions it took.
     std::vector<long long> batch_expansions_;
     bool net_inside_clip(int net) const;  // RouterOptions::profile_nets
+    int pass_index_ = 0;                  // the negotiation pass under way, from 0
+    // Plan item 12's experiment: the size of this pass's snapshot groups, 0 when the pass
+    // forms batches of disjoint windows.
+    std::size_t snapshot_group() const;
 
     // Route a batch entry: from its clean seed when there is one, else from scratch.
     void route_batch_net(Ctx& cx, const std::vector<int>& batch, std::size_t k);
@@ -940,7 +947,8 @@ private:
     // In a batch of several nets each search is clipped to the net's window; the result
     // flags the nets that need rerouting alone. Clipping depends only on the batch, never on
     // the thread count, so the output is the same for any number of threads.
-    std::vector<char> run_batch(const std::vector<int>& batch);
+    // clip: confine each net of a batch of several to its own window (disjoint batches).
+    std::vector<char> run_batch(const std::vector<int>& batch, bool clip = true);
 
     void negotiate(RouteResult& res);
 

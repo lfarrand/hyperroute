@@ -170,8 +170,16 @@ bool GridRouter::net_inside_clip(int net) const {
     return true;
 }
 
+std::size_t GridRouter::snapshot_group() const {
+    if (opt_.snapshot_batch <= 0 || hard_) return 0;  // sharing passes only
+    std::size_t g = static_cast<std::size_t>(opt_.snapshot_batch);
+    if (opt_.snapshot_halve_every > 0) g >>= std::min(30, pass_index_ / opt_.snapshot_halve_every);
+    return std::max<std::size_t>(1, g);
+}
+
 void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
-    const std::size_t kBatch = static_cast<std::size_t>(std::max(1, opt_.batch_size));
+    const std::size_t snapshot = snapshot_group();
+    const std::size_t kBatch = snapshot ? snapshot : static_cast<std::size_t>(std::max(1, opt_.batch_size));
     constexpr std::size_t kLookahead = 256;
     std::vector<char> taken(todo.size(), 0);
     std::size_t first = 0;
@@ -187,11 +195,14 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
             ++scanned;
             Box w = net_window(todo[k]);
             bool clear = true;
-            for (const auto& o : boxes)
-                if (!(w.x1 < o.x0 || w.x0 > o.x1 || w.y1 < o.y0 || w.y0 > o.y1)) {
-                    clear = false;
-                    break;
-                }
+            // A snapshot group takes the next nets as they come, whatever their windows.
+            if (!snapshot) {
+                for (const auto& o : boxes)
+                    if (!(w.x1 < o.x0 || w.x0 > o.x1 || w.y1 < o.y0 || w.y0 > o.y1)) {
+                        clear = false;
+                        break;
+                    }
+            }
             if (!clear) continue;
             taken[k] = 1;
             batch.push_back(todo[k]);
@@ -209,7 +220,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
             }
         for (int n : batch) stamp_net(n, -1);
         const long long e0 = batch.size() > 1 ? work_now().expansions : 0;
-        std::vector<char> deferred = run_batch(batch);
+        std::vector<char> deferred = run_batch(batch, !snapshot);
         commit_search_tables();
         ++phase_open_.batches;
         phase_open_.batched_nets += static_cast<int>(batch.size());
@@ -259,19 +270,21 @@ void GridRouter::batch_clip(int net, int clip[4]) const {
     clip[3] = std::min(ny_ - 1, static_cast<int>(std::floor(w.y1 - reach)));
 }
 
-std::vector<char> GridRouter::run_batch(const std::vector<int>& batch) {
+std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip_nets) {
     std::vector<char> deferred(batch.size(), 0);
     batch_expansions_.assign(batch.size(), 0);
-    const bool clip = batch.size() > 1;
+    const bool several = batch.size() > 1;
+    const bool clip = several && clip_nets;
     auto one = [&](Ctx& cx, std::size_t k) {
         cx.clipped = clip;
+        cx.concurrent = several;
         cx.clip_failed = false;
         if (clip) batch_clip(batch[k], cx.clip);
         const long long e0 = cx.expansions + cx.coarse_expansions;
         route_batch_net(cx, batch, k);
         batch_expansions_[k] = cx.expansions + cx.coarse_expansions - e0;
         deferred[k] = cx.clip_failed ? 1 : 0;
-        cx.clipped = cx.clip_failed = false;
+        cx.clipped = cx.clip_failed = cx.concurrent = false;
     };
     // The run's one pool (scheduler.hpp): up to min(threads, nets) workers, none created here.
     // A net that is not started because time ran out keeps deferred 0, as before the pool.
@@ -310,6 +323,7 @@ void GridRouter::negotiate(RouteResult& res) {
         pres_ = iter == 0 ? 0.0f : pres;
         hard_ = false;
         phase("negotiate " + std::to_string(iter + 1));
+        pass_index_ = iter;
         route_pass(todo, opt_.partial_negotiation && iter > 0);
         std::vector<int> cells;
         std::vector<int> next;
@@ -321,6 +335,7 @@ void GridRouter::negotiate(RouteResult& res) {
             }
         }
         grid_stamp_.flush();
+        phase_open_.conflict_nets = static_cast<int>(next.size());
         long long searches = 0, expansions = 0, corridors = 0, corridor_hits = 0;
         for (const auto& w : ctx_) {
             searches += w.searches;
