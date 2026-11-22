@@ -1307,7 +1307,8 @@ Dijkstra passes per sampled search. **Done when** does not depend on it.
 **Taken on 2026-11-22**, second of Lee's queue (34, 10, 32, 24, 14, 16), after item 34's code merged (#64).
 
 **Result so far (pull request #66, 2026-11-22). One bar met before the item began, the other not
-met: the item stays in progress until Lee closes it at these figures or asks for more.**
+met. Lee, 2026-11-22, 13:01 UTC, asked whether to close it at 1.34x or continue: "please
+continue". The item stays in progress.**
 - **Read first, as asked:** the 2025 paper (Chang and Chang, IEEE TCAD 45(5), from Lee). Its
   frontier checking tests only the cells newly covered when a search steps from a valid cell
   (O(k(w+d)) a move against O((w+d)^2)), not at the start of a wire or at a via; 77% fewer cells
@@ -2956,8 +2957,8 @@ coldfire 60.79 [60.27..62.64] to 57.87 [57.20..58.19], 1.05x; multichannel_mixer
 - **Why the default stays off.** The brief says so, and nothing measured argues the other way
   yet: every request on the PC was granted at once, so what a refusal or a slow grant costs on
   a machine short of contiguous memory was not seen; and large pages on Windows cannot be paged
-  out (2.5 GB on video). **For Lee to decide:** whether the PC's benchmark records
-  (`pc/NNNN`) are taken with the option from now on.
+  out (2.5 GB on video). **Decided by Lee, 2026-11-22:** the PC's benchmark records (`pc/NNNN`) are taken with
+  the option from now on (`docs/BENCHMARKS.md`).
 - **Open after this item.** In the 8-demo run the build with the option off was 1.6% slower
   than `main` on video, resolved by the tool's rule; a second run of those two builds alone,
   five rounds, did not find it again (video 207.54 s against 209.17 s, not resolved; the bench

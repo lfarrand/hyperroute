@@ -63,14 +63,14 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   **34 is done (#64, and its measurement in the pull request after it):** `--large-pages`, off by default; on the PC video 1.07x, coldfire 1.05x,
   multichannel_mixer 1.10x, the other five demos not resolved, every session identical
   ([bench/sweeps/2026-11-22_item34-large-pages](bench/sweeps/2026-11-22_item34-large-pages/README.md)).
-  **For Lee:** whether the PC's benchmark records are taken with the option.
+  The PC's benchmark records are taken with the option from 2026-11-22 (Lee).
   **10 is built and stays in progress (#66):** the class nets' three static tests are
   remembered, with the same routes: on the PC StickHub-rules-sealed 2.29x, StickHub-rules
   1.96x, interf_u-rules 1.29x (synthetic boards;
   [bench/sweeps/2026-11-22_item10-class-tests](bench/sweeps/2026-11-22_item10-class-tests/README.md)).
   Its 30 s bar was met before it began; its other bar is not met (interf_u-rules is 1.34x
-  interf_u, the bar 1.25x, from 1.71x). **For Lee:** close item 10 at these figures, or ask
-  for more; and the bar proposed in place of the 30 s. Next in the queue is 32.
+  interf_u, the bar 1.25x, from 1.71x). Lee, 13:01 UTC: continue with it. **For Lee:**
+  the bar proposed in place of the 30 s. Next in the queue is 32.
 - **Item 9** is taken by another session: its claim merged as #62; no code of it is on `main` yet.
 
 - **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on

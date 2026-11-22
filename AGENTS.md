@@ -113,7 +113,8 @@ is in [STATUS.md](STATUS.md), not here.
 - Every routing change is benchmarked on all 8 KiCad demos and recorded:
   `tools/bench_history.py record ... --series pc` writes a file in `bench/history/pc/` and
   regenerates `docs/BENCHMARK_HISTORY.md`. **Since 2026-11-21 the benchmark is run on Lee's PC**
-  ("Speed is measured on Lee's PC", below). Plan item 35 filed the first PC record (`pc/0001`),
+  ("Speed is measured on Lee's PC", below), **with `--large-pages` since 2026-11-22** (Lee; it
+  changes no route: `docs/BENCHMARKS.md`, "Tracking progress"). Plan item 35 filed the first PC record (`pc/0001`),
   and `tests/python/test_tools.py` now ties `FULL_BASELINES` to the newest default-settings record
   in `bench/history/pc/` (`ci_regression.baseline_record`). Use `tools/ab_bench.py` for interleaved
   A/B timing runs on Windows and Linux. Run one router at a time: two benchmark rows run together
