@@ -3529,6 +3529,50 @@ class ReadySet(unittest.TestCase):
                                               self.net(2, 1, (40, 0, 49, 9)), self.net(3, 1, (60, 0, 69, 9))]})
         self.assertEqual(ready_set.dependence_span(five, 2), (50, 1))  # 2 and 3 follow net 1 on its worker
 
+    def test_nets_that_finish_together_release_their_dependents_together(self):
+        # Review of #63. Two workers; nets 0 and 1 both end at 10; 2 and 3 wait for 1 and 4 for 0.
+        # At 10 all three are ready, and the first in the order go first: 2 and 3 (to 15), then
+        # 4 (to 25). Handling net 0's end alone would have started 4 ahead of 3 and ended at 20.
+        def net(order, cost, read, old):
+            return self.net(order, cost, (0, 0, 100, 100)) + [read, old, old]
+        rows = [net(0, 10, [0, 0, 1, 1], [50, 50, 51, 51]),
+                net(1, 10, [5, 5, 6, 6], [10, 10, 11, 11]),
+                net(2, 5, [10, 10, 11, 11], [20, 20, 21, 21]),
+                net(3, 5, [10, 10, 11, 11], [30, 30, 31, 31]),
+                net(4, 10, [50, 50, 51, 51], [40, 40, 41, 41])]
+        nets = ready_set.phase_nets({"net_columns": ready_set.COLUMNS, "nets": rows})
+        waits = ready_set.reads_what_changes
+        self.assertEqual([[j for j in range(k) if waits(nets[j], nets[k])] for k in range(5)], [[], [], [1], [1], [0]])
+        self.assertEqual(ready_set.dependence_span(nets, 2, waits), (25, 2))
+        self.assertEqual(ready_set.dependence_span(nets, ready_set.UNLIMITED, waits), (20, 2))
+        self.assertEqual(ready_set.dependence_span(nets, 1, waits), (40, 2))
+        # Nets that cost nothing finish the moment they start and hold nothing up.
+        free = ready_set.phase_nets({"nets": [self.net(k, 0, (10 * k, 0, 10 * k + 5, 5)) for k in range(4)]})
+        self.assertEqual(ready_set.dependence_span(free, 2), (0, 1))
+
+    def test_a_run_with_no_work_has_no_speed_up_and_still_reports(self):
+        # Review of #63: a board whose nets need no search (pads that already touch) has zero
+        # expansions; the table says n/a and the other boards are still written.
+        idle = self.report([self.net(0, 0, (0, 0, 9, 9))], expansions=0)
+        busy = self.report([self.net(0, 10, (0, 0, 9, 9)), self.net(1, 30, (50, 0, 59, 9))])
+        r = ready_set.analyse(idle, [2, ready_set.UNLIMITED], groups=[8])
+        self.assertEqual(r["rules"]["batches"]["2"], {"span": 0, "negotiation_speedup": None, "run_speedup": None})
+        self.assertEqual(ready_set.times(None), "n/a")
+        self.assertEqual(ready_set.times(1.5), "1.50x")
+        with tempfile.TemporaryDirectory() as d:
+            a, b, out = os.path.join(d, "idle.json"), os.path.join(d, "busy.json"), os.path.join(d, "o.json")
+            for path, rep in ((a, idle), (b, busy)):
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(rep, f)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(ready_set.main([a, b, "--workers", "2", "--json", out]), 0)
+            self.assertIn("| idle | batches | 1 | 0 | n/a (n/a) | n/a (n/a) |", buf.getvalue())
+            self.assertIn("| busy | batches | 2 | 0 | 1.33x (1.33x) |", buf.getvalue())
+            self.assertIn("idle: 1 nets in 1 batches (1.00 a batch); width with workers to spare n/a by batches", buf.getvalue())
+            with open(out, encoding="utf-8") as f:
+                self.assertEqual(sorted(json.load(f)), ["busy", "idle"])
+
     def test_a_net_outside_its_window_is_a_barrier(self):
         any_w = ready_set.UNLIMITED
         for kind in ({"inside": 0}, {"solo": 1, "solo_cost": 5}):

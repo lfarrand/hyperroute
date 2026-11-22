@@ -155,12 +155,17 @@ def dependence_span(nets, workers, waits_for=None):
         while ready and len(running) < limit:
             k = heapq.heappop(ready)
             heapq.heappush(running, (now + cost[k], k))
-        now, k = heapq.heappop(running)
-        done += 1
-        for u in users[k]:
-            waiting[u] -= 1
-            if waiting[u] == 0:
-                heapq.heappush(ready, u)
+        # Every net that finishes at this instant releases its dependents before any worker
+        # takes more work: otherwise a net later in the order could be started ahead of one
+        # that became ready at the same moment.
+        now = running[0][0]
+        while running and running[0][0] == now:
+            _, k = heapq.heappop(running)
+            done += 1
+            for u in users[k]:
+                waiting[u] -= 1
+                if waiting[u] == 0:
+                    heapq.heappush(ready, u)
     return now, max(level)
 
 
@@ -215,6 +220,11 @@ def worker_label(w):
     return "any" if w == UNLIMITED else str(w)
 
 
+def times(x):
+    """A speed-up as text; a run with no work to divide has none."""
+    return "n/a" if x is None else f"{x:.2f}x"
+
+
 def table(results, workers, groups=()):
     """Markdown: one row per board and rule."""
     head = ["board", "rule", "nets", "outside window"] + [f"{worker_label(w)} workers" for w in workers]
@@ -224,7 +234,7 @@ def table(results, workers, groups=()):
             cells = [name, rule, str(r["nets"]), str(r["outside"])]
             for w in workers:
                 f = r["rules"][rule][str(w)]
-                cells.append(f"{f['negotiation_speedup']:.2f}x ({f['run_speedup']:.2f}x)")
+                cells.append(f"{times(f['negotiation_speedup'])} ({times(f['run_speedup'])})")
             lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
@@ -270,8 +280,8 @@ def main(argv=None):
     for name, r in results.items():
         any_w = str(UNLIMITED)
         print(f"{name}: {r['nets']} nets in {r['batches']} batches ({r['mean_nets_per_batch']:.2f} a batch); "
-              f"width with workers to spare {r['rules']['batches'][any_w]['negotiation_speedup']:.2f} by batches, "
-              f"{r['rules']['dependence'][any_w]['negotiation_speedup']:.2f} by dependence; "
+              f"width with workers to spare {times(r['rules']['batches'][any_w]['negotiation_speedup'])} by batches, "
+              f"{times(r['rules']['dependence'][any_w]['negotiation_speedup'])} by dependence; "
               f"{100.0 * r['rest'] / r['expansions'] if r['expansions'] else 0:.0f}% of the run's expansions are outside the nets' routing")
     if args.json:
         with open(args.json, "w", encoding="utf-8", newline="\n") as f:
