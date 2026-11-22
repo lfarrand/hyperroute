@@ -796,6 +796,7 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | first PC record (plan item 35, post-#58) | 2026-11-21 | 0acc613 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 268.0 |
 | plan item 9 (obstacle-aware heuristic) | 2026-11-22 | 624332c | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 198/200 | 516/534 | 1347/1458 | 2702/2875 | 209.2 |
+| PR #66 (plan item 10) | 2026-11-22 | f2f00cc | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 198/200 | 516/534 | 1347/1458 | 2702/2875 | 244.2 |
 
 ### Router time per board (s) (pc)
 
@@ -803,6 +804,51 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 |---|---|---|---|---|---|---|---|---|
 | first PC record (plan item 35, post-#58) | 0.1 | 0.3 | 1.3 | 1.1 | 1.9 | 8.3 | 58.3 | 196.7 |
 | plan item 9 (obstacle-aware heuristic) | 0.1 | 0.3 | 1.1 | 0.9 | 1.9 | 9.1 | 49.9 | 145.9 |
+| PR #66 (plan item 10) | 0.0 | 0.3 | 1.2 | 1.1 | 2.2 | 10.3 | 57.0 | 171.9 |
+
+### PR #66 (plan item 10): 2026-11-22, `f2f00cc`
+
+Windows AMD64, 32 logical CPUs, AMD Ryzen 9 9950X3D2 16-Core Processor; Clang 23.1.6 (-O3 -ffp-contract=off); KiCad 10.0.8. Settings: all threads (32), 1200 s cap, pours stripped, --large-pages. Plan item 10 (the class nets' static tests remembered) merged with main 354b529 (item 9). The first PC record taken with --large-pages (Lee, 2026-11-22): large pages were obtained on every board that asked for them, no request refused. Routed connections and expansions are those of pc/0002 on all 8 demos, 0 new DRC violations. One run on a busy PC: every board took longer than in pc/0002 (taken without --large-pages earlier the same day), and an interleaved A/B in the same hour had main's own interf_u at 11.6 s against the 9.1 s of pc/0002, so the seconds here say what the PC was doing and not what the change did; the interleaved A/Bs in bench/sweeps/2026-11-22_item10-class-tests are the comparison. Other routers not run (plan decision 28).
+
+**hyperroute** (change against plan item 9 (obstacle-aware heuristic))
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.0 | -0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.3 | +0.0 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 1.2 | +0.2 | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 | = | 1.1 | +0.2 | 34 | 1612.1 | 0 |
+| StickHub | 224/226 | 99.1 | = | 2.2 | +0.3 | 65 | 472.2 | 0 |
+| interf_u | 198/200 | 99.0 | = | 10.3 | +1.2 | 77 | 4862.8 | 0 |
+| coldfire | 516/534 | 96.6 | = | 57.0 | +7.1 | 297 | 7101.7 | 0 |
+| video | 1347/1458 | 92.4 | = | 171.9 | +26.0 | 707 | 27336.7 | 0 |
+| **total** | **2702/2875** | 94.0 | | 244.2 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 0.3 | 0.0 (0%) | 0.2 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (11%) | 0.0 (0%) | 14% |
+| pic_programmer | 1.2 | 0.1 (0%) | 1.1 (93%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.1 (6%) | 0.0 (0%) | 3% |
+| multichannel | 1.1 | 0.1 (0%) | 0.7 (77%) | 0.0 (0%) | 0.2 (12%) | 0.0 (0%) | 0.1 (11%) | 0.0 (0%) | 20% |
+| StickHub | 2.2 | 0.0 (0%) | 2.0 (90%) | 0.0 (0%) | 0.0 (0%) | 0.1 (4%) | 0.1 (6%) | 0.0 (0%) | 4% |
+| interf_u | 10.3 | 0.0 (0%) | 3.7 (38%) | 0.4 (4%) | 2.1 (21%) | 3.4 (30%) | 0.7 (7%) | 0.0 (0%) | 22% |
+| coldfire | 57.0 | 0.4 (0%) | 28.4 (55%) | 1.5 (4%) | 10.3 (19%) | 13.7 (17%) | 2.8 (5%) | 0.0 (0%) | 8% |
+| video | 171.9 | 0.6 (0%) | 113.7 (71%) | 12.9 (8%) | 29.8 (13%) | 0.0 (0%) | 14.9 (7%) | 0.0 (0%) | 23% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.18 | 0.03 | 0.01 | 1.78 | 98% |
+| complex_hierarchy | 0.32 | 0.29 | 0.03 | 1.79 | 88% |
+| pic_programmer | 0.40 | 1.25 | 0.03 | 1.80 | 64% |
+| multichannel | 0.35 | 1.14 | 0.10 | 1.88 | 67% |
+| StickHub | 0.38 | 2.21 | 0.06 | 1.90 | 51% |
+| interf_u | 0.31 | 10.33 | 0.05 | 2.25 | 20% |
+| coldfire | 0.58 | 57.03 | 0.12 | 1.92 | 4% |
+| video | 1.29 | 171.91 | 0.23 | 2.24 | 2% |
 
 ### plan item 9 (obstacle-aware heuristic): 2026-11-22, `624332c`
 

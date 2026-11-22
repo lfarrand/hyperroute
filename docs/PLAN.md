@@ -511,7 +511,7 @@ item's work can be done on a cloud machine.
 | 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | in progress |
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
 | 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | done 2026-11-22 |
-| 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | in progress |
+| 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | done 2026-11-22 |
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | open |
 | 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | open |
@@ -551,8 +551,7 @@ run than a wave has items, take them in the order the wave lists them.
 
 1. **Wave 1, start at once:** **33** (counts 2 and 3; count 1's reordering landed in #56) and **32**.
    After them, when a session is free: **24** and **29**.
-2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores), then **10** and
-   **14**.
+2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores), then **14**.
 3. **Wave 3:** **11**, **28**, **16** and **30**. Item 30 opens with a measurement that can end
    it, and goes second in the search's file, after item 11 or beside it only if item 11 is not
    in progress there.
@@ -596,9 +595,6 @@ flowchart LR
     i13[13 endgame to clean-up in parallel]
     i14[14 region rip-up]
     i16[16 post-route optimisation]
-  end
-  subgraph grid [Lane: grid]
-    i10[10 constant-time clearance]
   end
   subgraph escape [Lane: escape]
     i15[15 planner by default, video complete]
@@ -668,7 +664,6 @@ item 27.
 | search | `src/router_search.cpp`, the report | **33** first (count 1's reordering of the loop's tests, which changes no session, then its other counters, off by default), then **11** (item 9's backward heuristic is in `src/heuristic.hpp`) | fewer expansions and a cheaper expansion on every board |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
-| grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/router_internal.hpp` (where the grid's arrays are declared), `src/cli.cpp` and the report | **10** (item 34's allocator is in: `src/page_alloc.hpp`; item 23's change stamp is in: `src/search_memo.hpp`) | large pages on the PC; high-clearance boards |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -1372,7 +1367,20 @@ record `pc/0002`, KiCad 10.0.8, Clang 23.1.6 `-O3 -ffp-contract=off`, Lee's PC i
 
 ### 10. Constant-time clearance for wide and high-clearance classes
 
-**Status:** in progress
+**Status:** done 2026-11-22
+
+**Closed on the merged router (2026-11-22, pull request #66, after item 9 merged as #67). Both
+bars are met there, and item 9 did part of it.** On Lee's PC, five interleaved rounds against
+`main` `354b529`, 32 threads, the PC in use, every session and expansion count identical:
+StickHub-rules-sealed 9.54 s to 5.41 s (1.76x), StickHub-rules 6.99 s to 4.02 s (1.74x),
+interf_u-rules 12.24 s to 9.38 s (1.27x to 1.33x round by round; the tool's verdict is "not
+resolved" because one round ran fast for both builds). **interf_u-rules against interf_u:
+1.07x on that `main`, 0.86x with this item** (medians of the rounds' ratios), against a bar of
+1.25x. Item 9's heuristic had already put it under the bar: it made interf_u slower on the PC
+(it routes 4 more there) and cut the rule board's expansions to fewer than interf_u's (50.5M
+against 57.2M). So the bar is met with room, and what this item added is the 1.3x on the rule
+board itself. The sealed layout is 5.4 s against the 30 s bar. What follows is the record of
+how the item got there, measured against `main` before item 9.
 
 **Taken on 2026-11-22**, second of Lee's queue (34, 10, 32, 24, 14, 16), after item 34's code merged (#64).
 

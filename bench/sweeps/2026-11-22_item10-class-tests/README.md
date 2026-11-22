@@ -4,7 +4,42 @@ From `item-10-constant-time-clearance` (pull request #66) against `main` at `fb8
 router source is that of `7f17d3c`. **The rule boards are synthetic** (`tools/rule_corpus.py`:
 KiCad's demos with a POWER and an HV class added); they are not evidence about any real board.
 
-## 1. On Lee's PC (`pc-ab-rule-boards.json`, `pc-baseline-1-and-32-threads.json`)
+## 0. The result on the merged router (`pc-ab-after-item-9.json`)
+
+Item 9 (the obstacle-aware heuristic, pull request #67) merged into `main` while this item was
+in review. It changes routes and expansions, so everything in sections 1 to 1d, measured against
+`main` before it (`fb846e3`), is the record of how this item got here, and this section is
+where it stands. `main` at `354b529` against this branch with `main` merged in (`f2f00cc`), five
+interleaved rounds, 32 threads, **the PC in use and busy** (round 1 ran about 20% faster than
+the other four for both builds, which is what widens the ranges):
+
+| board | `main` (item 9) | this branch | round by round |
+|---|---|---|---|
+| `StickHub-rules-sealed` | 9.54 [7.56..9.80] | 5.41 [4.86..5.79] | 1.55, 1.86, 1.71, 1.69, 1.74 |
+| `StickHub-rules` | 6.99 [5.61..7.14] | 4.02 [3.44..4.10] | 1.63, 1.74, 1.77, 1.82, 1.72 |
+| `interf_u-rules` | 12.24 [9.54..12.59] | 9.38 [7.48..9.68] | 1.27, 1.33, 1.28, 1.28, 1.30 |
+| `interf_u` | 11.58 [11.14..11.64] | 10.94 [10.45..11.69] | 1.00, 1.01, 1.02, 1.06, 1.11 |
+| `StickHub` | 2.32 [2.06..2.33] | 2.21 [2.01..2.30] | 1.02, 1.01, 1.03, 1.06, 1.05 |
+
+The tool resolves the two StickHub rule boards (1.76x and 1.74x) and calls interf_u-rules "not
+resolved", because round 1's fast runs overlap the other build's range; round by round it is
+1.27x to 1.33x. Every session, expansion count and routed count is the same in all 50 runs.
+
+**The 25% bar on the merged router.** interf_u-rules over interf_u, round by round: on `main`
+0.82, 1.10, 1.07, 1.05, 1.09 (median 1.07x); on this branch 0.64, 0.83, 0.86, 0.87, 0.93
+(median 0.86x). **Met, and item 9 had already met it:** its heuristic made interf_u slower on
+the PC (11.6 s here against 8.3 s before it; it routes 198 of 200 where it routed 194) and left
+the rule board expanding fewer nodes than interf_u (50,548,611 against 57,178,706). This item's
+own part is the 1.3x on the rule board.
+
+**The 30 s bar:** the sealed layout is 5.4 s.
+
+On the merged router the exact checks asked fall from 8,528,191 to 3,663,316 on
+`StickHub-rules`, 12,015,866 to 6,115,370 on the sealed layout and 15,594,503 to 5,682,169 on
+`interf_u-rules` (the cloud machine's reports; sessions the same as `main`'s on all five boards
+there too).
+
+## 1. On Lee's PC, before item 9 (`pc-ab-rule-boards.json`, `pc-baseline-1-and-32-threads.json`)
 
 AMD Ryzen 9 9950X3D2, Windows 11, Clang 23.1.6, Release. `tools/ab_bench.py --rounds 5
 --require-identical -- --threads 32`, the DSNs exported once on the cloud machine with KiCad

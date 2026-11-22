@@ -797,6 +797,14 @@ details in the sweep README and [PLAN.md](PLAN.md) item 9):
 
 ## Item 10: the class nets' static tests, remembered (2026-11-22)
 
+**Where it stands on the merged router** (item 9 merged while this was in review; PC, `main`
+`354b529` against the branch, five interleaved rounds, 32 threads, a busy PC, sessions and
+expansions identical): StickHub-rules-sealed 9.54 s to 5.41 s (1.76x), StickHub-rules 6.99 s to
+4.02 s (1.74x), interf_u-rules 12.24 s to 9.38 s (1.27x to 1.33x round by round). interf_u-rules
+is 0.86x interf_u, against the item's bar of 1.25x; it was already 1.07x on that `main`, because
+item 9 made interf_u slower and the rule board's search shorter. The rest of this section was
+measured against `main` before item 9 and is the record of how the item got there.
+
 From pull request #66. The tables are in
 [bench/sweeps/2026-11-22_item10-class-tests](../bench/sweeps/2026-11-22_item10-class-tests/README.md)
 and the profile that chose what to build in
