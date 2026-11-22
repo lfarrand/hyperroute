@@ -18,6 +18,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
+#include "route_checks.hpp"
 #include "scheduler.hpp"
 
 using namespace kr;
@@ -76,6 +77,20 @@ Board dense_board(int seed) {
         s.nets.push_back(nd);
     }
     return read_dsn(make_dsn(s));
+}
+
+// What every router test owes (AGENTS.md): no clearance violation by the verifier, no net
+// dropped by it, and the copper of every net reported complete really joins its pads.
+void check_sound(const Board& b, const RouteResult& r) {
+    CHECK(verify_routes(b, r, opts()).empty());
+    CHECK(r.nets_dropped_by_verifier == 0);
+    int complete = 0;
+    for (std::size_t n = 0; n < r.nets.size(); ++n)
+        if (r.nets[n].complete() && r.nets[n].connections > 0) {
+            CHECK(krtest::copper_connected(b, r, static_cast<int>(n)));
+            ++complete;
+        }
+    CHECK(complete > 0);
 }
 
 struct PoolTotals {
@@ -350,6 +365,7 @@ TEST_CASE("router: the same session at 1 and N threads, and whoever routes which
         o.threads = 1;
         const RouteResult one = route_board(b, o);
         const std::string want = session(b, one);
+        check_sound(b, one);  // and so is every run below, whose session is this one's
         const PoolTotals t1 = pool_totals(one);
         CHECK(t1.stolen == 0);
         CHECK(t1.workers_used <= 1);
@@ -394,6 +410,7 @@ TEST_CASE("router: a net that fails in its clip is rerouted alone, whichever wor
     const RouteResult one = route_board(b, o);
     const std::string want = session(b, one);
     CHECK(one.connections_routed == 2);
+    check_sound(b, one);
     for (unsigned long long shuffle : {0ull, 1ull, 2ull, 3ull, 4ull, 5ull}) {
         o.threads = 2;
         o.pool_shuffle = shuffle;
@@ -427,6 +444,8 @@ TEST_CASE("router: a cancel during a batch is seen by the pool's workers", "[rou
     const RouteResult full = route_board(b, plain);
     CHECK_FALSE(full.stopped_early);
     CHECK(full.connections_routed > r.connections_routed);
+    check_sound(b, full);
+    CHECK(verify_routes(b, r, opts()).empty());  // what a cancelled run keeps is clean too
     plain.threads = 1;
     CHECK(route_board(b, plain).connections_routed == full.connections_routed);
 }
@@ -638,8 +657,10 @@ TEST_CASE("router: snapshot groups give one result for any thread count and whoe
                 const RouteResult one = route_board(b, o);
                 const std::string want = session(b, one);
                 differs_from_default += want != plain_session ? 1 : 0;
-                // No new conflict is left in what is written: the endgame settles as before.
-                CHECK(one.connections_routed <= one.connections);
+                // Whatever the groups did, what is written is sound: no clearance violation,
+                // and every net called complete is joined copper. The runs below write the
+                // same session, so this holds for them.
+                check_sound(b, one);
                 for (int threads : {2, 8}) {
                     for (unsigned long long shuffle : {0ull, 5ull}) {
                         o.threads = threads;
@@ -682,6 +703,7 @@ TEST_CASE("router: a snapshot group holds the next nets in order, and halves as 
         o.snapshot_batch = 4;
         o.snapshot_halve_every = halve;
         const RouteResult r = route_board(b, o);
+        check_sound(b, r);
         int pass = 0;
         for (const auto& p : r.phases) {
             if (p.name.rfind("negotiate ", 0) != 0) {
@@ -731,6 +753,7 @@ TEST_CASE("router: snapshot groups that keep contending nets apart", "[router][p
             const RouteResult one = route_board(b, o);
             const std::string want = session(b, one);
             INFO("seed " << seed << " apart " << apart);
+            check_sound(b, one);
             for (int threads : {2, 8}) {
                 for (unsigned long long shuffle : {0ull, 3ull}) {
                     o.threads = threads;
