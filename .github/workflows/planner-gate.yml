@@ -50,7 +50,7 @@ jobs:
         run: python3 tools/determinism.py --router build/hyperroute --project-rules --timeout 600 --json determinism-planner.json bench-planner/*.dsn -- --escape-planner
       - name: Keep the results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: planner-gate
           path: |
