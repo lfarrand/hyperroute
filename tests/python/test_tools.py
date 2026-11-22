@@ -2399,6 +2399,9 @@ class History(unittest.TestCase):
         self.assertEqual(g["other"], {"seconds": 1.0, "expansions": 0})
         self.assertAlmostEqual(g["parallel"], 0.25)
         self.assertIsNone(bh.phase_groups([{"phase": "setup", "seconds": 1.0}])["parallel"])
+        gg = bh.phase_groups([{"phase": "global route", "seconds": 0.4, "expansions": 40},
+                              {"phase": "global replan", "seconds": 0.1, "expansions": 10}])
+        self.assertEqual(gg["negotiation"], {"seconds": 0.5, "expansions": 50})
 
     def test_schema_1_and_2_records_render_together(self):
         with tempfile.TemporaryDirectory() as d:

@@ -14,6 +14,7 @@ add_executable(kr_tests
   test_astar_heap.cpp
   test_search_memo.cpp
   test_heuristic.cpp
+  test_global_router.cpp
   test_scheduler.cpp
   test_page_alloc.cpp
   test_class_tests.cpp
