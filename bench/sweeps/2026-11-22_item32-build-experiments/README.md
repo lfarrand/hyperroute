@@ -85,7 +85,7 @@ linker, which CMake runs itself there and which rejects that option. `build32.cm
 `clang++.exe`, so that branch had never run. The build file now gives `clang-cl` no link option:
 the instrumented objects already name the profile runtime.
 
-Checked on the PC at 20:55 to 21:05 UTC with `clang-cl.exe` 23.1.6 and Ninja, on this branch with
+Checked on the PC between 20:52 and 20:56 UTC with `clang-cl.exe` 23.1.6 and Ninja, on this branch with
 the corrected `CMakeLists.txt` (`clangcl_pgo.cmd` is the script as corrected afterwards: the copy
 that ran gave the router a bad command line, exit 64, so the two router runs and the comparison
 were repeated by hand with `--input`/`--output`):
