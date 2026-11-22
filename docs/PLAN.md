@@ -528,7 +528,7 @@ item's work can be done on a cloud machine.
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | done 2026-11-19 |
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
-| 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 | open |
+| 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 |in progress |
 | 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | open |
 | 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | open |
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
@@ -2403,7 +2403,7 @@ work in section 4.
 
 ### 27. A worker pool with work stealing, and scheduling by dependence
 
-**Status:** open
+**Status:** in progress (taken 2026-11-22; step 1, the pool, first)
 
 **Read first (2026-11-21, pull request #58).** `stamp_net` in `src/router_negotiate.cpp` is rewritten: it stamps from per-class offset tables (`build_stamp_tables`), marks cells in one shared `stamp_mark_` array cleared from a list, keeps the 2D via maps and their block counts in step inside `add_count` and `add_count_m`, and writes the net's box. All of it assumes one stamping thread, as before. The pool merges with this; a stamp from more than one thread would need its own marks.
 
