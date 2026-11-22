@@ -333,6 +333,14 @@ such a rule to the nets that need it.
   it stops early (a note says so) rather than doubling the routing time.
 - **Speed:** results are the same for any `--threads`. Very large grids (over 250k cells per
   layer) use coarse corridors automatically.
+- **Large boards on Windows: `--large-pages`.** The router's big arrays are then asked for in
+  large pages, which measured 5 to 10% faster on the three demos where a difference could be
+  seen (the two largest among them) and changes no route. Windows grants them only to an
+  account with the "Lock pages in memory" right (Local Security Policy, Local Policies, User
+  Rights Assignment; sign out and in again after granting it). Without the right, or when
+  Windows refuses, the run goes on as without the option, and a note on standard error and the
+  report's `large_pages` say how much was obtained. Memory in large pages cannot be paged out
+  while the router runs. On Linux the option asks for transparent huge pages.
 - **Results differ from Freerouting?** [OTHER_ROUTERS.md](OTHER_ROUTERS.md) shows how to compare
   both on your own boards, scored by KiCad's DRC.
 

@@ -528,14 +528,14 @@ item's work can be done on a cloud machine.
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | done 2026-11-19 |
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
-| 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 | open |
+| 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 | done 2026-11-22 |
 | 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | open |
 | 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | open |
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
 | 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | open |
 | 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | open |
-| 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | open |
+| 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | done 2026-11-22 |
 | 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | done 2026-11-21 |
 
 ### Order of work
@@ -549,8 +549,8 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **33** (counts 2 and 3; count 1's reordering landed in #56), **27**,
-   **32**, **34** and **9**. After them, when a session is free: **24** and **29**.
+1. **Wave 1, start at once:** **33** (counts 2 and 3; count 1's reordering landed in #56), **32**
+   and **9**. After them, when a session is free: **24** and **29**.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores), then **10** and
    **14**.
 3. **Wave 3:** **11**, **28**, **16** and **30**. Item 30 opens with a measurement that can end
@@ -590,7 +590,6 @@ flowchart LR
     i11[11 global routing]
   end
   subgraph cores [Lane: cores and negotiation]
-    i27[27 pool, stealing, scheduling]
     i12[12 snapshot batches]
     i28[28 convergence]
   end
@@ -601,7 +600,6 @@ flowchart LR
   end
   subgraph grid [Lane: grid]
     i10[10 constant-time clearance]
-    i34[34 large pages]
   end
   subgraph escape [Lane: escape]
     i15[15 planner by default, video complete]
@@ -617,9 +615,7 @@ flowchart LR
     i31[31 multilevel above a size]
   end
   i9 --> i11
-  i27 --> i12
   i12 --> i28
-  i27 --> i13
   i24 --> i14
   i11 --> i15
   i14 --> i15
@@ -631,10 +627,12 @@ flowchart LR
   i13 --> i19
   i19 --> i20
   i9 --> i30
-  i34 -.-> i10
   i11 --> i31
   i11 -.-> i30
 ```
+
+Item 27 was done on 2026-11-22 (the pool; its step 2 a measured no-go) and is no longer drawn:
+items 12 and 13 are free of it.
 
 Item 35 was done on 2026-11-21 (`pc/0001` filed in `bench/history/pc/`, `tools/ab_bench.py` added,
 `FULL_BASELINES` moved to the PC series, and the recording pause lifted) and is no longer drawn;
@@ -658,7 +656,7 @@ Items 11 and 30 both change `src/router_search.cpp`. Item 30 also changes the co
 moves every baseline, so it goes second (the dotted arrow), after item 11 has landed or been
 set aside.
 
-Items 22 and 23 were done on 2026-11-20 and are no longer drawn. Item 27's third step and the 8-thread
+Items 22 and 23 were done on 2026-11-20 and are no longer drawn; item 34 on 2026-11-22, and its dotted arrow to item 10 with it. Item 27's third step and the 8-thread
 figures of items 12 and 13 are measured on the PC as item 22's sweep was, by the protocol in
 item 27.
 
@@ -668,9 +666,9 @@ item 27.
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **24** and **29** | PC build experiments; tells items 14, 15, 16 and 28 what to build |
 | search | `src/router_search.cpp`, the report | **33** first (count 1's reordering of the loop's tests, which changes no session, then its other counters, off by default), **9** beside it, then **11** | fewer expansions and a cheaper expansion on every board |
-| cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **27**, then **12**, then **28** | use of the cores; pic_programmer |
+| cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
-| grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/router_internal.hpp` (where the grid's arrays are declared), `src/cli.cpp` and the report | **34**, then **10** (item 23's change stamp is in: `src/search_memo.hpp`) | large pages on the PC; high-clearance boards |
+| grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/router_internal.hpp` (where the grid's arrays are declared), `src/cli.cpp` and the report | **10** (item 34's allocator is in: `src/page_alloc.hpp`; item 23's change stamp is in: `src/search_memo.hpp`) | large pages on the PC; high-clearance boards |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -1499,6 +1497,30 @@ pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
 
 **Status:** open
 
+**Its experiment was run on 2026-11-22 with item 27 (pull request #63); Lee then parked the item** (08:40 UTC: "start the queue first"). It is open for him to close as a recorded negative or to redirect. Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
+
+**The experiment (2026-11-22; `bench/sweeps/2026-11-22_item12-snapshot-experiment/`): a no-go
+against this item's bar.** `--snapshot-batch`, `--snapshot-halve-every` and `--snapshot-apart`
+(off by default) take a pass's nets several at a time whatever their windows. In expansions and
+the router's own routed counts, with no KiCad check:
+
+- **No schedule is inside the stop rule on video, coldfire and interf_u together**, and none
+  that keeps the routing could give more than about 1.4x on negotiation with workers to spare.
+  This item's bar is 5x.
+- A fixed group size loses connections (groups of 8: video 21 fewer, coldfire 11 fewer). A
+  size that halves keeps the routing on video and interf_u but is sequential after a few
+  passes (1.25x to 1.43x possible). Keeping contending nets apart converges like today's
+  batches and routes 1.7 to 2.6 nets a group (1.15x to 1.38x possible).
+- The exact schedule (keep a result only if nothing it read changed) was estimated, not built:
+  at its best 1.23x on interf_u, 1.08x on coldfire, 1.03x on pic_programmer.
+- **Found on the way:** today's batching costs expansions on coldfire (one net at a time routes
+  it with 0.66x the expansions for one connection fewer), and keeping contending nets apart
+  routes coldfire with 3 more connections for 0.80x the expansions and interf_u the same for
+  0.55x to 0.86x, while it is worse on StickHub and mixed on video. Neither is this item's aim;
+  both are candidates for Lee to place.
+- Not run: the bus-like synthetic board, and KiCad's DRC. **The item is parked, open, for Lee to close as a
+  recorded negative or to redirect.**
+
 **Why.** A batch may hold only nets with disjoint windows, and a big net's window covers the board,
 so much of each pass is serial. During sharing passes overlap is harmless: two nets on one cell
 conflict, and negotiation exists to resolve that.
@@ -1565,6 +1587,8 @@ green.
 ### 13. Endgame, second chance, repair and clean-up in parallel
 
 **Status:** open
+
+**Parked by Lee on 2026-11-22** (it was taken with item 27 for two hours; nothing of it is built). Item 27's measurement says what it is worth: 44% of video's expansions, 48% of coldfire's and 71% of interf_u's are in these phases, so item 12 at its ceiling gives under 2x on a whole run without this item.
 
 **Read first (2026-11-21, pull request #58).** The endgame, the second chance and clean-up no longer count every net's conflicts at each attempt: they keep `net_conflicts_` and each net's box (`net_box_`), and test only the nets whose boxes overlap. Batching these phases must keep both right for every net a batch touches. `RouterOptions::self_check` recounts everything and says what differed: run the item's tests with it on.
 
@@ -2403,7 +2427,42 @@ work in section 4.
 
 ### 27. A worker pool with work stealing, and scheduling by dependence
 
-**Status:** open
+**Status:** done 2026-11-22
+
+**Taken on 2026-11-22** (pull request #63): step 1, the pool, first.
+
+**Result so far (2026-11-22; `bench/sweeps/2026-11-22_item27-pool-step1/`, and
+[PERFORMANCE.md](PERFORMANCE.md), "Item 27").**
+
+- **Measured first, as asked.** video creates at most 1301 threads in a run and coldfire 347; on
+  Lee's PC a thread costs about 80 microseconds to create and join (0.7 to wake a parked one). The
+  product is 0.10 s of video's 196.6 s: **creating threads was never the cost.** What 32 threads
+  did cost was their search state, sized for every thread at the start: 0.05 s to 0.23 s a
+  board, which is the whole of the 7% to 24% the four small boards lost at 32 threads.
+- **Step 1 is built: one pool for the run** (`src/scheduler.hpp`). `run_batch` hands its batches
+  to it; no thread is created or joined per batch; a worker's search state is sized the first
+  time that worker routes a net. The report has, per phase, `pool_tasks`, `pool_stolen` and
+  `worker_busy_seconds`, and `tools/bench.py --threads` prints the efficiency. Every session,
+  expansion count and routed count is `main`'s on the 8 demos at 1 and 2 threads (cloud machine).
+- **Step 2 is measured and is a no-go, by this item's own rule.** `--profile-nets` and
+  `tools/ready_set.py` replay each pass from one sequential run. The mean number of nets that
+  could run at once under the dependence rule is 1.15 on video, 1.03 on coldfire and 1.01 on
+  interf_u, with workers to spare: under 2, so step 2 is not built and the cores are left to
+  items 12 and 13. The windows overlap in long chains (video's first pass: 371 nets, a chain of
+  230). Today's batches are worth 1.07x on video, not the 1.3x that was estimated from the share
+  of expansions in batches of two or more.
+- **Step 1 on the PC** (three interleaved runs, `main` against `cc8f909`, the PC in use): every
+  session identical; at 32 threads complex_hierarchy, multichannel and pic_programmer are 1.15x
+  to 1.24x faster and resolved; nothing else is resolved at 1 thread or at 32. video's median at
+  1 thread was 9% above `main`'s in those three rounds; five more rounds on video and coldfire,
+  with that same binary and the later head, put all three builds' ranges on top of each other
+  (video 217.9 s for `main`, 213.8 s and 213.9 s for the pool). It was the machine.
+- **Step 3, the scaling sweep at 1, 2, 4, 8, 16 and 32 threads, was not run, for this reason:**
+  step 2 is not built, so the only change to sweep is step 1, and step 1 was measured at the two
+  ends, 1 thread and 32, against `main` in the same sitting, on all 8 demos. Nothing but the
+  three small boards' gain at 32 threads is resolved, and the replay says why: today's batches
+  allow 1.07x at most, for any number of threads. A sweep of the counts between would draw the
+  same flat line. It is worth running after a change that gives the cores work.
 
 **Read first (2026-11-21, pull request #58).** `stamp_net` in `src/router_negotiate.cpp` is rewritten: it stamps from per-class offset tables (`build_stamp_tables`), marks cells in one shared `stamp_mark_` array cleared from a list, keeps the 2D via maps and their block counts in step inside `add_count` and `add_count_m`, and writes the net's box. All of it assumes one stamping thread, as before. The pool merges with this; a stamp from more than one thread would need its own marks.
 
@@ -2484,6 +2543,8 @@ set is wide, and one where a net fails in its clip. The thread sanitizer job.
 ### 28. Convergence of negotiation on the boards that route completely
 
 **Status:** open
+
+**Parked by Lee on 2026-11-22** with item 12, which it follows; nothing of it is built. Each negotiation pass now reports `conflict_nets`, the field this item reads.
 
 **Why.** Finding H1 and the gap table: fastroute routes pic_programmer in 0.54 s with no
 violation; we take 4.4 s, 92% of it in 17 negotiation passes on a board where every connection
@@ -2825,7 +2886,39 @@ what was counted in its place is said.
 
 ### 34. Large pages for the grid's arrays
 
-**Status:** open
+**Status:** done 2026-11-22
+
+**Taken on 2026-11-22**, first of Lee's queue (34, 10, 32, 24, 14, 16). **Result (pull request
+#64 for the code, merged as `0f5a64a`; the measurement in the pull request after it): kept. The option is `--large-pages` (`RouterOptions::large_pages`), and its default is
+off.** On Lee's PC, all 8 demos at 32 threads, three interleaved rounds against a build of
+`main` `2e0fb79`, the PC in use, the pages obtained in all 24 runs with the option and every
+session identical: video 205.76 s [200.84..206.59] to 192.04 s [191.21..193.49], 1.07x;
+coldfire 60.79 [60.27..62.64] to 57.87 [57.20..58.19], 1.05x; multichannel_mixer 1.02
+[0.97..1.02] to 0.93 [0.89..0.96], 1.10x; the other five not resolved; the sum of the medians
+279.4 s to 262.6 s, 1.06x. The figures are in
+[bench/sweeps/2026-11-22_item34-large-pages](../bench/sweeps/2026-11-22_item34-large-pages/README.md).
+- **What is built.** One allocator for the arrays the search reads at random
+  (`src/page_alloc.hpp`): per thread the node and site records, and the static word, edge cache,
+  occupancy counts and their 2D maps, history, stamp marks and barred-cell marks. Windows:
+  `VirtualAlloc` with `MEM_LARGE_PAGES` after enabling the privilege. Linux: `madvise` with
+  `MADV_HUGEPAGE`, and `AnonHugePages` read back per array. A refused block falls back. The
+  report's `large_pages` says per array what was obtained, and a note on standard error says it
+  for the run.
+- **The right on Lee's account** was already held (`whoami /priv`), so nothing was changed on
+  the PC; Lee also gave leave to enable it (2026-11-22).
+- **Why the default stays off.** The brief says so, and nothing measured argues the other way
+  yet: every request on the PC was granted at once, so what a refusal or a slow grant costs on
+  a machine short of contiguous memory was not seen; and large pages on Windows cannot be paged
+  out (2.5 GB on video). **For Lee to decide:** whether the PC's benchmark records
+  (`pc/NNNN`) are taken with the option from now on.
+- **Open after this item.** In the 8-demo run the build with the option off was 1.6% slower
+  than `main` on video, resolved by the tool's rule; a second run of those two builds alone,
+  five rounds, did not find it again (video 207.54 s against 209.17 s, not resolved; the bench
+  page's section 2). A cost of at most about 1% with the option off is neither shown nor ruled
+  out. One thread count was measured (32).
+- **For item 10:** new per-node or per-class maps go through the same allocator
+  (`paged<T>("name")` in `src/router_internal.hpp`), so that they are in the report and get
+  large pages with the rest.
 
 **Read first (2026-11-21, pull request #58).** The grid's arrays changed: `static_cell_` (4 bytes a node) replaces four maps, `stamp_mark_` (1 byte a node) replaces two 4-byte stamp generations, and `site_occ_`, `site_m_nz_` and the block counts are new (per site). The node record is 16 bytes since #56. The allocator this item adds covers the arrays as they are now.
 

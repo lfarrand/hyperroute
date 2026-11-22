@@ -129,18 +129,27 @@ void GridRouter::allocate() {
     threads_ = std::max(1, std::min({want, fit, 256}));
     ctx_.clear();
     ctx_.resize(static_cast<std::size_t>(threads_));
-    for (auto& w : ctx_) init_ctx(w);
+    // Only the routing thread's context is filled here. Each other one is 20 bytes or more a
+    // node, and a worker that never routes a net (a board whose batches are small) never pays
+    // for it: worker_ctx fills it on first use.
+    init_ctx(ctx_[0]);
     if (nx_ > 0 && ny_ > 0 && nl_ > 0) {
         ctx_[0].heur.init(nl_, nx_, ny_, kHeurShift);
         ctx_[0].hterm_sq.assign(static_cast<std::size_t>(nl_) * hsx_ * hsy_, 0);
         ctx_[0].hterm_gen = 0;
     }
+    pool_ = std::make_unique<WorkerPool>(static_cast<std::size_t>(threads_));
+    phase_pool_tasks0_ = phase_pool_stolen0_ = 0;
+    phase_pool_busy0_.assign(static_cast<std::size_t>(threads_), 0.0);
 }
 
 void GridRouter::init_ctx(Ctx& cx) const {
+    cx.ready = true;
     std::size_t n = static_cast<std::size_t>(nl_) * nx_ * ny_;
+    cx.nodes = detail::PageVec<NodeRec>(paged<NodeRec>("nodes"));
     cx.nodes.assign(n, NodeRec{});
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
+    cx.sites = detail::PageVec<SiteRec>(paged<SiteRec>("sites"));
     cx.sites.assign(layer_cells, SiteRec{});
     if (cf_ > 0) {
         std::size_t cn = static_cast<std::size_t>(nl_) * cnx_ * cny_;
@@ -174,7 +183,7 @@ bool GridRouter::static_and_wire_ok(int net, int l, int x, int y, const std::vec
 }
 
 int GridRouter::occupancy(int l, int x, int y, const std::vector<Offset>& disk) const {
-    const std::vector<uint16_t>& cnt = hard_ ? count_m_ : count_;
+    const auto& cnt = hard_ ? count_m_ : count_;
     int best = 0;
     for (const auto& o : disk) {
         int xx = x + o.dx, yy = y + o.dy;
@@ -279,6 +288,12 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
         ry1 = std::min(ry1, cx.clip[3]);
         if (rx0 > rx1 || ry0 > ry1) return false;
     }
+    if (cx.read_box[2] < cx.read_box[0]) {
+        cx.read_box[0] = rx0, cx.read_box[1] = ry0, cx.read_box[2] = rx1, cx.read_box[3] = ry1;
+    } else {
+        cx.read_box[0] = std::min(cx.read_box[0], rx0), cx.read_box[1] = std::min(cx.read_box[1], ry0);
+        cx.read_box[2] = std::max(cx.read_box[2], rx1), cx.read_box[3] = std::max(cx.read_box[3], ry1);
+    }
     detail::SearchKey kx, kc;
     search_keys(cx, net, sources, tbox, rx0, ry0, rx1, ry1, kx, kc);
     // Seen before: in the shared tables, or earlier in this worker's part of the batch.
@@ -308,7 +323,7 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
             if (found) ++r.content_repeat_found, r.content_repeat_found_expansions += ex;
             else ++r.content_repeat_failed, r.content_repeat_failed_expansions += ex;
         }
-        if (cx.clipped) {
+        if (cx.concurrent) {
             cx.seen_later.push_back({net, kx, kc, found});
         } else {
             seen_exact_.insert(kx, found);
@@ -694,7 +709,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     // Single-cell checks (default-class nets) skip the disk loops; neighbours are
     // already inside the search window, which is inside the grid.
     const bool single = p.track_disk.size() == 1 && p.track_disk[0].dx == 0 && p.track_disk[0].dy == 0;
-    const std::vector<uint16_t>& cnt = hard_ ? count_m_ : count_;
+    const auto& cnt = hard_ ? count_m_ : count_;
     const bool count_dom = opt_.count_cost_first;
     const bool hist_nonneg = opt_.hist_increment >= 0.0;
     const float vc_f = static_cast<float>(via_cost_);
@@ -1673,6 +1688,7 @@ int GridRouter::search_read_reach() const {
 }
 
 void GridRouter::begin_forbid(Ctx& cx) const {
+    if (cx.forbid.empty()) cx.forbid = detail::PageVec<uint32_t>(paged<uint32_t>("forbid"));
     detail::next_generation(cx.forbid, cx.forbid_gen, static_cast<std::size_t>(nl_) * nx_ * ny_);
     cx.forbid_on = true;
     cx.forbid_any = false;

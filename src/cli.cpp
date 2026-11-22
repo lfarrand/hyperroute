@@ -59,6 +59,16 @@ Options:
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
   --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
+  --snapshot-batch N     experiment (plan item 12): in negotiation take the nets N at a time in
+                         order, whatever their windows, and route each group side by side against
+                         the maps as they stand (default 0 = off; changes the routes)
+  --snapshot-halve-every P  with --snapshot-batch: halve the group every P passes (default 0 = never)
+  --snapshot-apart M     with --snapshot-batch: keep nets whose present routes' boxes, grown by M
+                         cells, overlap in different groups (default -1 = off)
+  --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
+                         the account needs the "Lock pages in memory" right. Linux: transparent huge
+                         pages, as advice. The same routes either way; the report's "large_pages"
+                         says what was obtained
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
@@ -88,6 +98,8 @@ Options:
                          pad, back to the first junction (listed in --report)
   --profile-searches N   list the N searches that expanded the most nodes (stderr and --report;
                          default 0 = off); -v also prints the per-phase profile
+  --profile-nets         record every net routed in every negotiation pass in --report (its
+                         window, batch and expansions), for tools/ready_set.py; routes the same
   --count-cost-first     count the legality tests of the A* loop that a cost test placed before
                          them would skip (-v and --report, under work.legality); routes nothing
                          differently
@@ -220,6 +232,22 @@ std::string repeats_json(const SearchRepeats& r) {
     return o.str();
 }
 
+// What --large-pages obtained (RouteResult::large_pages; plan item 34).
+std::string large_pages_json(const LargePagesReport& lp) {
+    std::ostringstream o;
+    o << "{\"requested\": " << (lp.requested ? "true" : "false") << ", \"status\": \"" << lp.status
+      << "\", \"page_bytes\": " << lp.page_bytes << ", \"bytes\": " << lp.bytes
+      << ", \"large_bytes\": " << lp.large_bytes << ", \"arrays\": [";
+    for (std::size_t i = 0; i < lp.arrays.size(); ++i) {
+        const PageArrayReport& a = lp.arrays[i];
+        o << (i ? ", " : "") << "{\"name\": \"" << a.name << "\", \"blocks\": " << a.blocks
+          << ", \"bytes\": " << a.bytes << ", \"large_blocks\": " << a.large_blocks
+          << ", \"large_bytes\": " << a.large_bytes << ", \"refused\": " << a.refused << "}";
+    }
+    o << "]}";
+    return o.str();
+}
+
 // Per-phase profile (RouteResult::phases), one object per phase.
 std::string phases_json(const RouteResult& res) {
     std::ostringstream o;
@@ -231,7 +259,32 @@ std::string phases_json(const RouteResult& res) {
           << ", \"coarse_expansions\": " << p.coarse_expansions << ", \"batches\": " << p.batches
           << ", \"batched_nets\": " << p.batched_nets << ", \"solo_reroutes\": " << p.solo_reroutes
           << ", \"parallel_expansions\": " << p.parallel_expansions << ", \"repeats\": " << repeats_json(p.repeats)
-          << "}";
+          << ", \"conflict_nets\": " << p.conflict_nets
+          << ", \"pool_tasks\": " << p.pool_tasks << ", \"pool_stolen\": " << p.pool_stolen
+          << ", \"worker_busy_seconds\": [";
+        for (std::size_t t = 0; t < p.worker_busy_seconds.size(); ++t)
+            o << (t ? ", " : "") << p.worker_busy_seconds[t];
+        o << "]";
+        if (!p.nets.empty()) {
+            // One array per net, in the columns "net_columns" names (RouterOptions::profile_nets).
+            o << ", \"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
+                 "\"expansions\", \"solo_expansions\", \"solo\", \"inside\", \"complete\", \"read\", \"route_old\", "
+                 "\"route_new\"], \"nets\": [";
+            for (std::size_t n = 0; n < p.nets.size(); ++n) {
+                const NetTask& t = p.nets[n];
+                // The windows in full: tools/ready_set.py repeats the router's own overlap test on them.
+                o << (n ? ", " : "") << "[" << t.order << ", " << t.net << ", " << t.batch << ", " << std::setprecision(17)
+                  << t.window[0] << ", " << t.window[1] << ", " << t.window[2] << ", " << t.window[3]
+                  << std::setprecision(6) << ", " << t.expansions << ", "
+                  << t.solo_expansions << ", " << (t.solo ? 1 : 0) << ", " << (t.inside ? 1 : 0) << ", "
+                  << (t.complete ? 1 : 0);
+                for (const int* bx : {t.read, t.route_old, t.route_new})
+                    o << ", [" << bx[0] << ", " << bx[1] << ", " << bx[2] << ", " << bx[3] << "]";
+                o << "]";
+            }
+            o << "]";
+        }
+        o << "}";
     }
     o << (res.phases.empty() ? "]" : "\n  ]");
     return o.str();
@@ -552,6 +605,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.drop_dangling = true;
         } else if (a == "--count-cost-first") {
             opt.count_cost_first = true;
+        } else if (a == "--snapshot-batch") {
+            if (!need(v, 0, 100000)) return kExitUsage;
+            opt.snapshot_batch = static_cast<int>(v);
+        } else if (a == "--snapshot-apart") {
+            if (!need(v, -1, 100000)) return kExitUsage;
+            opt.snapshot_apart = static_cast<int>(v);
+        } else if (a == "--snapshot-halve-every") {
+            if (!need(v, 0, 100000)) return kExitUsage;
+            opt.snapshot_halve_every = static_cast<int>(v);
+        } else if (a == "--large-pages") {
+            opt.large_pages = true;
+        } else if (a == "--profile-nets") {
+            opt.profile_nets = true;
         } else if (a == "--profile-searches") {
             if (!need(v, 0, 10000)) return kExitUsage;
             opt.profile_searches = static_cast<int>(v);
@@ -668,6 +734,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     if (res.connections_existing > 0) out << " (" << res.connections_existing << " connections were already made by existing copper)";
     out << "\n";
     for (const auto& n : res.notes) err << "note: " << n << "\n";
+    if (res.large_pages.requested) {
+        // Said on every run that asked: a run that got none must not pass for one that did.
+        const LargePagesReport& lp = res.large_pages;
+        err << "note: large pages: " << lp.large_bytes / 1048576 << " of " << lp.bytes / 1048576
+            << " MiB of the grid's arrays (" << lp.status << ")\n";
+    }
     if (unrouted > 0) {
         err << "unrouted nets:";
         for (std::size_t i = 0; i < board.nets.size(); ++i)
@@ -702,6 +774,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"searches\": " << res.searches
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
           << ",\n  \"phases\": " << phases_json(res) << ",\n  \"work\": " << work_json(res.work)
+          << ",\n  \"large_pages\": " << large_pages_json(res.large_pages)
           << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)

@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `0acc613` with pull request #61 (plan item 35) on top of it, read on 2026-11-22 at 06:00 UTC.** Everything on this page is
+**Describes `main` at `0f5a64a` with the pull request that records plan item 34's measurement on top of it, read on 2026-11-22 at 12:14 UTC.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -15,9 +15,12 @@ are not done.
 
 - Pull requests #1 to #58 are merged, except #41, which was closed. Since this page was first
   written: #54 (this page and its test), #55 (the plan revision: speed on the PC, item 35), #56
-  (the A* hot path), #57 (a flaky test on macOS) and #58 (the grid and serial hot path). #61 is
-  the pull request this page came in with: plan item 35, the #58 A/B below, and `ctest --parallel
-  8` in every CI job and in the build instructions.
+  (the A* hot path), #57 (a flaky test on macOS) and #58 (the grid and serial hot path). #61
+  (plan item 35, the #58 A/B below, and `ctest --parallel 8` in every CI job and in the build
+  instructions) merged on 2026-11-22 as `a5507d8`. #59 and #60 were closed, their content in #58.
+  #63 (item 27) merged on 2026-11-22 as `2e0fb79`, #62 (the claim on item 9) as `cf4e3f9` and
+  #64 (item 34's code and tests) as `0f5a64a`, which Lee merged before its measurement was
+  written up: the measurement, the plan's result and this page came in the pull request after it.
 - **#59's and #60's content came in with #58.** #59 is the `segments_intersect` tests and this
   page's refresh; #60 runs the coverage job's tests with `ctest --parallel 8` (its test step took
   3m39 on #60's own run against 15m01 serial on `main`'s run of the same commit, with the same 193
@@ -30,7 +33,7 @@ are not done.
 - **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
-- Done plan items: 1, 2, 3, 4, 6, 8, 21, 22, 23, 25, 26, 35. Item 7 is `in progress` (below).
+- Done plan items: 1, 2, 3, 4, 6, 8, 21, 22, 23, 25, 26, 27, 34, 35. Item 7 is `in progress` (below).
 - The newest benchmark record is `pc/0001` (2026-11-21, `0acc613`, Lee's PC, Clang 23.1.6, KiCad
   10.0.8: 2698/2875 routed, 0 new DRC, 268.0 s total, 8/8 matching cloud record 0015). Cloud VM
   records stop at 0015 and are not compared with PC times (plan decision 29).
@@ -41,7 +44,7 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **33**, **27**, **32**, **34**, **9**; after them **24** and **29**.
+1. Wave 1, start at once: **33**, **32**, **9**; after them **24** and **29**.
 2. Wave 2: **12** and **13**, then **10** and **14**.
 3. Wave 3: **11**, **28**, **16**, **30**.
 4. Wave 4: **15**.
@@ -51,6 +54,18 @@ In short:
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
 ## What is open, and what each waits for
+
+- **Items 12, 13 and 28 are open and parked** (Lee, 2026-11-22, 08:40 UTC). Item 12's experiment
+  was run with item 27 and ended in a no-go against its bar: it waits for Lee to close it as a
+  recorded negative or to redirect it. Nothing of items 13 or 28 is built.
+- **Lee's queue from 2026-11-22**, one pull request each, in this order: 34, 10, 32, 24, 14, 16.
+  **34 is done (#64, and its measurement in the pull request after it):** `--large-pages`, off by default; on the PC video 1.07x, coldfire 1.05x,
+  multichannel_mixer 1.10x, the other five demos not resolved, every session identical
+  ([bench/sweeps/2026-11-22_item34-large-pages](bench/sweeps/2026-11-22_item34-large-pages/README.md)).
+  Next is 10. **For Lee:** whether the PC's benchmark records are taken with the option; and
+  item 10's brief asks for a paper to be read first (IEEE 11115112), of which only the abstract
+  could be reached: the PDF, if he has access.
+- **Item 9** is taken by another session: its claim merged as #62; no code of it is on `main` yet.
 
 - **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on
   the PC; the steps are in the item's section of the plan.
@@ -76,8 +91,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 Each has a working assumption in the plan's section 3 unless it says otherwise here.
 
-- Access to the PC from the implementing session, and for item 34 the "Lock pages in memory"
-  right on his account.
+- Access to the PC from the implementing session. (The "Lock pages in memory" right item 34
+  needed was already held by his account; nothing was changed.)
 - How the other routers are run on the PC: as they are, as reviewed and pinned commits, or in a
   sandbox (plan decision 28). `AGENTS.md` says to ask him before the first build or run of one
   there. Until he answers, `pc/0001` holds HyperRoute's rows only.
@@ -122,7 +137,7 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   discards, on all 8 demos and two synthetic rule boards (#50; [docs/PERFORMANCE.md](docs/PERFORMANCE.md),
   "Legality tests a cost test placed first would skip"). A count, not a timing.
 - Huge pages gave 1.14x on coldfire on the Linux cloud machine with identical output (#44,
-  `bench/sweeps/2026-11-20_micro-ab/`). Windows gets none of it without code (item 34).
+  `bench/sweeps/2026-11-20_micro-ab/`). On Windows it takes code: item 34's `--large-pages`, measured on the PC at 1.05x to 1.10x on three demos (above).
 - On the synthetic StickHub-rules-sealed, 46% of the time was the C library's `hypot`; #42 took
   it out of `norm()` for 1.38x to 1.52x on that board on the cloud machine
   (`bench/profiles/2026-11-20_stickhub-rules-sealed/`, `bench/profiles/2026-11-20_hypot-ab/`).
@@ -157,6 +172,24 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   is not known.
 
 ## Latest measurements, and where each came from
+
+- **Item 27, 2026-11-22** (`bench/sweeps/2026-11-22_item27-pool-step1/`, [docs/PERFORMANCE.md](docs/PERFORMANCE.md)):
+  - Creating threads was never the cost: at most 1301 threads in a run of video at about 80
+    microseconds each on the PC, 0.10 s of 196.6 s. What 32 threads cost was their search state,
+    sized at the start for all of them: 0.05 s to 0.23 s a board, all that the small boards lost.
+  - From one sequential run replayed in expansions (the same on every machine): today's batches
+    give at most 1.07x on video's negotiation with any number of workers; item 27's step 2
+    (scheduling by dependence) at most 1.15x, a no-go; routing 32 nets side by side whatever
+    their windows (item 12's ceiling) 5.17x at 8 workers, if it costs no extra pass.
+  - 44% of video's expansions, 48% of coldfire's and 71% of interf_u's are outside negotiation.
+  - On the PC (three interleaved runs, sessions identical): the pool is 1.15x to 1.24x faster at 32
+    threads on three small boards, resolved; nothing else resolved. video at 1 thread measured 9%
+    slower in three rounds and 2% faster in five more with the same binary: the machine.
+  - Item 12's experiment (`bench/sweeps/2026-11-22_item12-snapshot-experiment/`): a no-go against
+    its 5x bar. No schedule that keeps the routing allows more than about 1.4x on negotiation.
+    Found on the way, in the router's own counts and unchecked by KiCad: one net at a time routes
+    coldfire with 0.66x the expansions; keeping contending nets apart routes it with 0.80x and 3
+    more connections.
 
 - **Record 0013** (2026-11-19, 2-core cloud machine, every router re-run): HyperRoute 2698 of
   2875 routed, no new DRC violation on all 8 demos, 991 s; fastroute 2818 with 4 boards clean,

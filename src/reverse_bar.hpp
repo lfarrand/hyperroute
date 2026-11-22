@@ -30,10 +30,12 @@ struct ReverseHit {
 // Start a new generation of a mark array (a cell is marked when its value equals `gen`).
 // `size` zeroed marks are allocated on first use; when the counter wraps to zero every mark
 // is cleared and the count restarts at 1, so no stale mark survives the wrap.
-inline void next_generation(std::vector<uint32_t>& marks, uint32_t& gen, std::size_t size) {
-    if (marks.empty()) marks = std::vector<uint32_t>(size, 0);
+// `Marks` is a vector of uint32_t with any allocator: the array keeps the one it has.
+template <class Marks>
+void next_generation(Marks& marks, uint32_t& gen, std::size_t size) {
+    if (marks.empty()) marks.assign(size, 0);
     if (++gen == 0) {
-        marks = std::vector<uint32_t>(marks.size(), 0);
+        marks.assign(marks.size(), 0);
         gen = 1;
     }
 }
@@ -42,9 +44,9 @@ inline void next_generation(std::vector<uint32_t>& marks, uint32_t& gen, std::si
 // a hit's reach: on the hit's layer, or on any layer when the path vertex or the hit is a via.
 // The net's own pad terminals (`terms`) stay open, and a vertex already barred in this
 // generation is not counted again. Returns the number of vertices newly barred.
-template <class Conns>
+template <class Conns, class Marks>
 int bar_near_hits(int nx, int ny, const Conns& conns, const std::set<int>& terms, const std::vector<ReverseHit>& hits,
-                  std::vector<uint32_t>& marks, uint32_t gen) {
+                  Marks& marks, uint32_t gen) {
     if (hits.empty()) return 0;
     const int plane = nx * ny;
     auto lay = [&](int n) { return n / plane; };

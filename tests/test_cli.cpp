@@ -412,6 +412,71 @@ TEST_CASE("cli: the report carries the profile; --profile-searches lists searche
     CHECK_THAT(cli({"--help"}).out, ContainsSubstring("--profile-searches N"));
 }
 
+TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every net of every pass", "[cli][profile][pool]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    std::string plain = d.at("plain.json"), nets = d.at("nets.json");
+    Run r0 = cli({"--input", dsn, "--output", d.at("plain.ses"), "--report", plain, "--edge-clearance-um", "300"});
+    REQUIRE(r0.code == kExitOk);
+    const std::string report0 = read_file(plain);
+    // Plan item 27: tasks, steals and each worker's busy time, per phase, always.
+    for (const char* key : {"\"pool_tasks\": 1", "\"pool_stolen\": 0", "\"worker_busy_seconds\": [", "\"pool_tasks\": 0"})
+        CHECK_THAT(report0, ContainsSubstring(key));
+    CHECK_THAT(report0, ContainsSubstring("\"worker_busy_seconds\": []"));  // a phase that routed no batch
+    CHECK_THAT(report0, !ContainsSubstring("\"nets\": ["));
+    CHECK_THAT(report0, !ContainsSubstring("net_columns"));
+    Run r = cli({"--input", dsn, "--output", d.at("nets.ses"), "--report", nets, "--edge-clearance-um", "300",
+                 "--profile-nets"});
+    REQUIRE(r.code == kExitOk);
+    const std::string report = read_file(nets);
+    CHECK_THAT(report, ContainsSubstring("\"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
+                                         "\"expansions\", \"solo_expansions\", \"solo\", \"inside\", \"complete\", \"read\", \"route_old\", "
+                                         "\"route_new\"]"));
+    CHECK_THAT(report, ContainsSubstring("\"nets\": [[0, "));
+    // The option changes no route: the two sessions are the same but for their own names.
+    std::string a = read_file(d.at("plain.ses")), b = read_file(d.at("nets.ses"));
+    const auto strip = [](std::string s) {
+        for (std::string::size_type at; (at = s.find("plain")) != std::string::npos;) s.replace(at, 5, "nets");
+        return s;
+    };
+    CHECK(strip(a) == b);
+    CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--profile-nets"));
+    // Plan item 12's experiment: the options are taken, checked and in the help, and every
+    // negotiation pass says how many nets it left in conflict.
+    CHECK_THAT(report0, ContainsSubstring("\"conflict_nets\": -1"));  // a phase that is not a pass
+    CHECK_THAT(report0, ContainsSubstring("{\"phase\": \"negotiate 1\""));
+    Run s = cli({"--input", dsn, "--output", d.at("snap.ses"), "--report", d.at("snap.json"), "--edge-clearance-um", "300",
+                 "--snapshot-batch", "4", "--snapshot-halve-every", "2"});
+    CHECK(s.code == kExitOk);
+    CHECK_THAT(read_file(d.at("snap.json")), ContainsSubstring("\"conflict_nets\": 0"));
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-batch", "4", "--snapshot-apart", "2"}).code == kExitOk);
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-apart", "-2"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-apart"}).code == kExitUsage);
+    CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--snapshot-apart"));
+    // Plan item 34: --large-pages changes no route, and both the report and a note say what
+    // the system gave (which is the machine's business: only the shape is checked here).
+    CHECK_THAT(report0, ContainsSubstring("\"large_pages\": {\"requested\": false, \"status\": \"off\", \"page_bytes\": 0, "
+                                          "\"bytes\": 0, \"large_bytes\": 0, \"arrays\": []}"));
+    Run lp = cli({"--input", dsn, "--output", d.at("large.ses"), "--report", d.at("lp.json"), "--edge-clearance-um", "300",
+                  "--large-pages"});
+    CHECK(lp.code == kExitOk);
+    CHECK_THAT(lp.err, ContainsSubstring("note: large pages: "));
+    CHECK_THAT(lp.err, ContainsSubstring(" MiB of the grid's arrays ("));
+    CHECK_THAT(read_file(d.at("lp.json")), ContainsSubstring("\"large_pages\": {\"requested\": true, \"status\": \""));
+    CHECK_THAT(read_file(d.at("lp.json")), ContainsSubstring("{\"name\": \"nodes\", \"blocks\": "));
+    {
+        std::string large = read_file(d.at("large.ses"));
+        for (std::string::size_type at; (at = large.find("large")) != std::string::npos;) large.replace(at, 5, "plain");
+        CHECK(large == a);
+    }
+    CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--large-pages"));
+    for (const char* opt : {"--snapshot-batch", "--snapshot-halve-every"}) {
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), opt, "-1"}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), opt}).code == kExitUsage);
+        CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring(opt));
+    }
+}
+
 TEST_CASE("cli: --count-cost-first puts the legality counts in -v and the report", "[cli][profile][legality]") {
     TempDir d;
     std::string dsn = d.file("board.dsn", good_dsn());

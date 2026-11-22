@@ -33,6 +33,9 @@
 //   only; workers count into their Ctx.
 // - Output must not depend on which thread routed which net: batch membership and clipping
 //   depend only on the batch, never on the thread count (see run_batch).
+// - The workers are one pool for the whole run (scheduler.hpp, plan item 27): worker t uses
+//   ctx_[t], and a Ctx other than ctx_[0] gets its full-grid arrays the first time its worker
+//   routes a net (worker_ctx), on that worker's own thread.
 #pragma once
 
 #include <algorithm>
@@ -60,6 +63,8 @@
 #include "heuristic.hpp"
 #include "reverse_bar.hpp"
 #include "search_memo.hpp"
+#include "page_alloc.hpp"
+#include "scheduler.hpp"
 
 namespace kr::grid_router {
 
@@ -194,7 +199,9 @@ public:
     // o: the options with the safety margin folded in (detail::with_margin); raw: as given,
     // for judging existing copper by the board's own rules.
     GridRouter(const Board& b, const RouterOptions& o, const RouterOptions& raw)
-        : work_(b), b_(work_), opt_(o), raw_opt_(raw) {}
+        : work_(b), b_(work_), opt_(o), raw_opt_(raw) {
+        pages_.configure(opt_.large_pages);
+    }
 
     RouteResult run();
 
@@ -213,6 +220,13 @@ private:
     double w_def_ = 0, c_def_ = 0;
     // Extra margin static obstacles get over routed copper (detail::static_extra_margin).
     const double sx_ = detail::static_extra_margin(b_, opt_);
+
+    // The allocator of the grid's large arrays (plan item 34, RouterOptions::large_pages).
+    // Declared before every array over it, so that it outlives them. Mutable because worker
+    // threads allocate their own search state on first use, through const functions.
+    mutable detail::PagePool pages_;
+    template <class T>
+    detail::PageAllocator<T> paged(const char* name) const { return {&pages_, name}; }
 
     std::vector<StaticItem> items_;
     double max_item_clearance_ = 0;
@@ -240,7 +254,7 @@ private:
         const uint32_t own = sc & kStaticOwnerMask;
         return (own == kCellFree || own == u_net) && !(sc & kStaticWireBlock);
     }
-    std::vector<uint32_t> static_cell_;
+    detail::PageVec<uint32_t> static_cell_{paged<uint32_t>("static_cell")};
     bool has_wide_ = false;
     double e_max_ = 0;               // largest class excess (width/2 + clearance over default)
     // Coarse grid for corridor searches: cf_ x cf_ fine cells per coarse cell (0 = off), and
@@ -251,17 +265,17 @@ private:
     // prefer horizontal, odd layers vertical (--layer-direction-cost; 0 = plain lengths).
     std::vector<std::array<float, 8>> dir_step_;
     std::vector<uint32_t> cfree_;
-    std::vector<int32_t> edge_slot_; // per node: slot in edge_val_ (near nodes only), -1 = none
+    detail::PageVec<int32_t> edge_slot_{paged<int32_t>("edge_slot")}; // per node: slot in edge_val_ (near nodes only), -1 = none
     // per slot and direction: kFree / net / kBlocked, or kUnknown until first needed. Atomic
     // because threads fill it lazily; the computed value is the same whichever thread wins.
-    std::unique_ptr<std::atomic<int32_t>[]> edge_val_;
-    std::vector<uint8_t> no_via_;    // per (x,y)
-    std::vector<uint16_t> count_;    // per node: number of nets whose stamp covers it (exact radius)
-    std::vector<uint16_t> count_m_;  // same with a grid margin: safe one-sided test for hard mode
+    detail::PageVec<std::atomic<int32_t>> edge_val_{paged<std::atomic<int32_t>>("edge_val")};
+    detail::PageVec<uint8_t> no_via_{paged<uint8_t>("no_via")};    // per (x,y)
+    detail::PageVec<uint16_t> count_{paged<uint16_t>("count")};    // per node: number of nets whose stamp covers it (exact radius)
+    detail::PageVec<uint16_t> count_m_{paged<uint16_t>("count_m")};  // same with a grid margin: safe one-sided test for hard mode
     // 2D collapsed occupancy maps for via_check(): per (x,y), max_l count_ and number of layers
     // with count_m_ > 0, plus 8x8 coarse non-zero block counts for fast empty-space rejection.
-    std::vector<uint16_t> site_occ_;
-    std::vector<uint16_t> site_m_nz_;
+    detail::PageVec<uint16_t> site_occ_{paged<uint16_t>("site_occ")};
+    detail::PageVec<uint16_t> site_m_nz_{paged<uint16_t>("site_m_nz")};
     int blk_nx_ = 0, blk_ny_ = 0;
     std::vector<uint16_t> blk_nz_;
     std::vector<uint16_t> blk_nz_m_;
@@ -280,9 +294,9 @@ private:
     std::vector<uint8_t> h_stat_via_;   // per (X, Y): 1 if any cell in square has !no_via_
     // Per-node deduplication flags during a single stamp_net() call (bit 0 = exact, bit 1 = margin),
     // cleared from stamp_touched_ at the end of stamp_net().
-    std::vector<uint8_t> stamp_mark_;
+    detail::PageVec<uint8_t> stamp_mark_{paged<uint8_t>("stamp_mark")};
     std::vector<std::size_t> stamp_touched_;
-    std::vector<float> hist_;
+    detail::PageVec<float> hist_{paged<float>("hist")};
 
     std::vector<ViaClass> via_classes_;
     std::vector<TrackStampClass> track_stamp_classes_;
@@ -341,18 +355,20 @@ private:
     // Per-thread search state. Everything a net's routing writes lives here or in that
     // net's own NetState, so nets can be routed concurrently against frozen shared maps.
     struct Ctx {
-        std::vector<NodeRec> nodes;
+        // nodes, sites and forbid are over the router's page pool: init_ctx and begin_forbid
+        // give them its allocator.
+        detail::PageVec<NodeRec> nodes;
         uint32_t search_gen = 0;
         std::vector<int> marked_terms;
         std::vector<int> marked_goals;
         std::vector<int> marked_necks;
         std::vector<int> marked_targets;
-        std::vector<SiteRec> sites;     // per (x,y)
+        detail::PageVec<SiteRec> sites;     // per (x,y)
         std::vector<std::size_t> marked_own_sites;
         // Cells the current search may not enter (sized on first use): a clean-wanted search
         // that ran too close to a wider net bars the cells that net's clearance needs, and
         // searches again (see bar_reverse_conflicts).
-        std::vector<uint32_t> forbid;
+        detail::PageVec<uint32_t> forbid;
         uint32_t forbid_gen = 0;
         bool forbid_on = false;
         bool forbid_any = false;  // something is barred in this series (see may_mark_unreachable)
@@ -363,6 +379,12 @@ private:
         // can't interact); a connection that fails there sets clip_failed instead of being
         // marked unreachable, and the net is rerouted alone after the batch.
         bool clipped = false, clip_failed = false;
+        // The search runs beside other workers' (a batch of several nets, clipped or not):
+        // what it would add to the shared search tables is kept in seen_later instead.
+        bool concurrent = false;
+        // The union of the windows of the searches since it was last emptied (profile_nets).
+        int read_box[4] = {0, 0, -1, -1};
+        bool ready = false;  // the full-grid arrays are sized (init_ctx); see worker_ctx
         int clip[4] = {0, 0, 0, 0};
         // Corridor search: coarse A* scratch, and the corridor mask the fine search obeys.
         std::vector<float> cgcost;
@@ -434,6 +456,17 @@ private:
     bool penalised_ = false;
     int reach_cells_ = 0;  // farthest any net's stamp reaches from its copper, in cells (+ margin)
     int threads_ = 1;
+    std::unique_ptr<WorkerPool> pool_;  // threads_ workers; made with the contexts
+    // Worker t's context, its arrays sized on first use. Called by worker t only, so the
+    // first use and every later one are on one thread.
+    Ctx& worker_ctx(std::size_t t) {
+        Ctx& cx = ctx_[t];
+        if (!cx.ready) init_ctx(cx);
+        return cx;
+    }
+    // What the pool had done when the open phase began (worker_busy by worker).
+    long long phase_pool_tasks0_ = 0, phase_pool_stolen0_ = 0;
+    std::vector<double> phase_pool_busy0_;
     int skipped_ = 0;
     std::chrono::steady_clock::time_point deadline_;
     bool has_deadline_ = false;
@@ -943,6 +976,15 @@ private:
         std::vector<uint8_t> pads;
     };
     std::vector<Seed> batch_seeds_;  // per batch entry, filled by route_pass
+    // Per batch entry, written by the worker that routes it: the expansions it took.
+    std::vector<long long> batch_expansions_;
+    std::vector<std::array<int, 4>> batch_read_;  // and the union of its searches' windows
+    bool net_inside_clip(int net) const;  // RouterOptions::profile_nets
+    int pass_index_ = 0;                  // the negotiation pass under way, from 0
+    // Plan item 12's experiment: the size of this pass's snapshot groups, 0 when the pass
+    // forms batches of disjoint windows.
+    std::size_t snapshot_group() const;
+    Box route_box(int net) const;  // RouterOptions::snapshot_apart
 
     // Route a batch entry: from its clean seed when there is one, else from scratch.
     void route_batch_net(Ctx& cx, const std::vector<int>& batch, std::size_t k);
@@ -959,7 +1001,8 @@ private:
     // In a batch of several nets each search is clipped to the net's window; the result
     // flags the nets that need rerouting alone. Clipping depends only on the batch, never on
     // the thread count, so the output is the same for any number of threads.
-    std::vector<char> run_batch(const std::vector<int>& batch);
+    // clip: confine each net of a batch of several to its own window (disjoint batches).
+    std::vector<char> run_batch(const std::vector<int>& batch, bool clip = true);
 
     void negotiate(RouteResult& res);
 

@@ -22,6 +22,7 @@ add_library(kr_core STATIC
   src/obstacles.cpp
   src/router.cpp
   src/router_grid.cpp
+  src/page_alloc.cpp
   src/router_search.cpp
   src/router_negotiate.cpp
   src/router_endgame.cpp

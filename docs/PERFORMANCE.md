@@ -659,5 +659,100 @@ against 300.8 s). With the self-check off, the review fixes cost nothing that th
 The table, the caveats (the third round ran about 20% to 30% slower for both builds) and the raw rows
 are in [bench/sweeps/2026-11-21_grid-via-stamp-ab](../bench/sweeps/2026-11-21_grid-via-stamp-ab/README.md).
 
+## Item 27: the worker pool, and how many nets could run at once (2026-11-22)
 
+From pull request #63. The tables, the method and the raw figures are in
+[bench/sweeps/2026-11-22_item27-pool-step1](../bench/sweeps/2026-11-22_item27-pool-step1/README.md).
+
+**Creating threads was never the cost.** A run of video creates at most 1301 threads (coldfire
+347): a batch of s nets creates s - 1, and batches average 1.43 nets. On Lee's PC a thread costs
+78 to 82 microseconds to create and join, and 0.7 microseconds to wake when it is parked. That is
+0.10 s of video's 196.6 s. The pool of plan item 27 (`src/scheduler.hpp`) removes it, and it
+cannot be seen.
+
+**What many threads cost was their search state.** Every thread's full-grid arrays were sized at
+the start, used or not: 0.05 s to 0.23 s a board at 32 threads, all of it in "static build", and
+the whole of what the four small demos lost at 32 threads against 1 (7% to 24%). A worker's
+state is now sized the first time that worker routes a net.
+
+**On the PC** (three interleaved runs, `main` against the pool, the PC in use, every session
+identical): at 32 threads complex_hierarchy, multichannel and pic_programmer are 1.24x, 1.18x and
+1.15x faster, resolved; no other difference is resolved at 1 thread or at 32. video's median at 1
+thread was 9% above `main`'s in those rounds; five more rounds with the same binary put it 2%
+below, the ranges on top of each other. It was the machine.
+
+**How many nets could run at once** (`--profile-nets`, `tools/ready_set.py`; in expansions, so
+the same on every machine). Speed-up of negotiation over one worker, with workers to spare, and
+of the whole run in brackets with everything else on one thread:
+
+| board | today's batches | by dependence (item 27, step 2) | groups of 32 against a snapshot (item 12's ceiling) | groups of 32, 8 workers |
+|---|---|---|---|---|
+| interf_u | 1.03x (1.01x) | 1.01x (1.00x) | 6.00x (1.32x) | 4.84x (1.30x) |
+| coldfire | 1.02x (1.01x) | 1.03x (1.02x) | 6.13x (1.77x) | 4.33x (1.66x) |
+| video | 1.07x (1.04x) | 1.15x (1.08x) | 7.91x (1.95x) | 5.17x (1.82x) |
+
+- **Today's batches give at most 1.07x on video's negotiation**, not the 1.3x estimated above
+  from the share of expansions in batches of two or more: a batch waits for its slowest net, and
+  the nets that share a batch are the cheap ones. This is why 32 threads measured the same as 1.
+- **Scheduling by dependence is a no-go** (item 27, step 2): the windows overlap in long chains,
+  so even with workers to spare 1.15 nets run at once on video.
+- **Routing nets side by side whatever their windows has room** (item 12): the work is spread
+  over many nets (the costliest 1% of net routings hold 12% of video's negotiation work). The
+  figures are a ceiling: they count no net twice, and nets routed without sight of each other
+  may need more passes.
+- **Negotiation is about half of a run** (44% of video's expansions are outside it, 48% of
+  coldfire's, 71% of interf_u's), so the whole run gains under 2x from item 12 alone. The rest
+  is item 13.
+
+### Item 12's experiment (2026-11-22): a no-go for the cores, and two findings
+
+`--snapshot-batch N` routes a pass's nets N at a time whatever their windows
+([bench/sweeps/2026-11-22_item12-snapshot-experiment](../bench/sweeps/2026-11-22_item12-snapshot-experiment/README.md);
+expansions and the router's own routed counts, no KiCad check).
+
+- **Schedules that route many nets side by side lose the routing; those that keep the routing
+  route few side by side.** Groups of 8 throughout lose 21 connections on video. Halving the
+  group every 2 passes, or keeping apart the nets whose routes overlap (`--snapshot-apart`),
+  keeps the routing on most boards but allows 1.15x to 1.43x on negotiation with workers to
+  spare. The exact keep-if-unchanged schedule, estimated from sequential runs, allows 1.03x to
+  1.23x. Item 12's bar is 5x.
+- **The order nets see each other in matters more than the threads.** One net at a time
+  (`--batch-size 1`) routes coldfire with 0.66x the expansions (one connection fewer), video
+  with 1.07x (16 fewer), interf_u with 1.12x. Keeping contending nets apart routes coldfire with
+  0.80x and 3 more connections, interf_u with 0.55x to 0.86x and the same, StickHub worse.
+
+## Item 34: large pages for the grid's arrays (2026-11-22)
+
+From pull request #64. The tables and the raw figures are in
+[bench/sweeps/2026-11-22_item34-large-pages](../bench/sweeps/2026-11-22_item34-large-pages/README.md).
+
+`--large-pages` (off by default) asks the system for large pages for the arrays the search
+reads at random: the node records of each thread and the per-node and per-cell maps
+([ARCHITECTURE.md](ARCHITECTURE.md), "Memory for the grid's arrays"). The routes do not change.
+
+**On Lee's PC** (all 8 demos, 32 threads, three interleaved rounds against a build of `main`
+`2e0fb79`, the PC in use, every session and expansion count identical, the pages obtained in
+every run with the option):
+
+| board | `main` (s) | `--large-pages` (s) | |
+|---|---|---|---|
+| `video` | 205.76 [200.84..206.59] | 192.04 [191.21..193.49] | 1.07x |
+| `kit-dev-coldfire-xilinx_5213` | 60.79 [60.27..62.64] | 57.87 [57.20..58.19] | 1.05x |
+| `multichannel_mixer-unrouted` | 1.02 [0.97..1.02] | 0.93 [0.89..0.96] | 1.10x |
+| the other five | | | not resolved |
+
+All 8 by the sum of the medians: 279.4 s to 262.6 s, 1.06x. The gain is after negotiation
+(1.11x on coldfire, 1.14x on video) far more than in it (1.02x, 1.03x). The two game engines
+the plan cites reported 5 to 10% and up to 30%; this router is at the low end of the first.
+
+**With the option off** the build was 1.6% slower than `main` on video in that run, resolved by
+the tool's rule, and not on the other seven.
+A second run of those two builds alone, five interleaved rounds on video and coldfire, did not
+find it again: video 207.54 [201.78..238.90] against 209.17 [206.41..236.90], coldfire 60.63
+against 61.01, neither resolved, the option-off build the faster in two of video's five rounds.
+A cost of at most about 1% with the option off is neither shown nor ruled out.
+
+**On Linux** the same option is advice to the kernel's transparent huge pages. A screen on the
+2-core cloud machine (not a result: decision 24): coldfire 1.14x with 508.5 of 510.5 MB in
+huge pages, interf_u not resolved; the figure #44 found with a glibc setting and no code.
 
