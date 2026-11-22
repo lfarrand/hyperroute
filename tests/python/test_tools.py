@@ -2751,6 +2751,14 @@ class TestABBench(unittest.TestCase):
                          ("base", "C:\\build\\hyperroute.exe", []))
         self.assertEqual(ab_bench.parse_variant("esc=/opt/hr::--escape-planner --threads 4"),
                          ("esc", "/opt/hr", ["--escape-planner", "--threads", "4"]))
+        # Windows path separators in variant arguments must be preserved (not stripped as POSIX escapes).
+        self.assertEqual(
+            ab_bench.parse_variant(
+                r'opt=C:\build\hyperroute.exe::--cancel-file C:\bench\stop --log "C:\my dir\out.txt"',
+                windows=True,
+            ),
+            ("opt", r"C:\build\hyperroute.exe", ["--cancel-file", r"C:\bench\stop", "--log", r"C:\my dir\out.txt"]),
+        )
         for bad in ("noequals", "=path", "name=", "name=::--flag"):
             with self.assertRaises(ValueError):
                 ab_bench.parse_variant(bad)
@@ -2796,6 +2804,35 @@ class TestABBench(unittest.TestCase):
         self.assertIsNone(cpu_to)
         self.assertEqual(err_to, "timeout")
         self.assertGreaterEqual(wall_to, 0.1)
+
+    def test_run_process_terminates_and_reaps_child_on_interrupt(self):
+        real_popen = ab_bench.subprocess.Popen
+        started = []
+
+        def interrupting_popen(*a, **kw):
+            p = real_popen(*a, **kw)
+            if not started:
+                started.append(p)
+                orig_comm = p.communicate
+                calls = [0]
+
+                def comm(*ca, **ckw):
+                    calls[0] += 1
+                    if calls[0] == 1:
+                        raise KeyboardInterrupt()
+                    return orig_comm(*ca, **ckw)
+
+                p.communicate = comm
+            return p
+
+        with mock.patch.object(ab_bench.subprocess, "Popen", side_effect=interrupting_popen):
+            with self.assertRaises(KeyboardInterrupt):
+                ab_bench.run_process([sys.executable, "-c", "import time; time.sleep(30)"], timeout=10)
+        self.assertEqual(len(started), 1)
+        self.assertIsNotNone(started[0].poll(), "child process must be killed and reaped on interrupt")
+        if os.name != "nt":
+            with self.assertRaises(ProcessLookupError):
+                os.kill(started[0].pid, 0)
 
     def test_main_interleaved_exit2_kept_and_failure_reported(self):
         with tempfile.TemporaryDirectory() as d:
@@ -2880,6 +2917,25 @@ class TestABBench(unittest.TestCase):
             self.assertEqual(len(boards), 1)
             self.assertEqual(boards[0][0], "b")
             self.assertEqual(exported, [pcb])
+            # Duplicate board stems must be rejected before any exporter runs.
+            dir_a, dir_b = os.path.join(d, "a"), os.path.join(d, "b")
+            os.makedirs(dir_a)
+            os.makedirs(dir_b)
+            pcb_a = os.path.join(dir_a, "main.kicad_pcb")
+            pcb_b = os.path.join(dir_b, "main.kicad_pcb")
+            dsn_a = os.path.join(dir_a, "Main.dsn")
+            for path in (pcb_a, pcb_b, dsn_a):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("(board)\n")
+            exported.clear()
+            with self.assertRaises(ValueError):
+                ab_bench.collect_boards(board_paths=[pcb_a, pcb_b], export_dir=os.path.join(d, "e2"),
+                                         exporter=fake_exporter)
+            self.assertEqual(exported, [], "duplicate stems must be rejected before exporting")
+            with self.assertRaises(ValueError):
+                ab_bench.collect_boards(board_paths=[pcb_a, dsn_a], export_dir=os.path.join(d, "e2"),
+                                         exporter=fake_exporter)
+            self.assertEqual(exported, [], "case-colliding duplicate stems must be rejected before exporting")
             with self.assertRaises(ValueError):
                 ab_bench.collect_boards(board_paths=[os.path.join(d, "bad.txt")])
             with self.assertRaises(ValueError):

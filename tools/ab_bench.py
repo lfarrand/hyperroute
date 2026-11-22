@@ -30,8 +30,8 @@ import datetime
 import hashlib
 import json
 import os
-import shlex
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -42,7 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bench  # noqa: E402
 import bench_history as bh  # noqa: E402
-from kicad_roundtrip import project_rules  # noqa: E402
+from kicad_roundtrip import project_rules, split_command  # noqa: E402
 
 
 def session_hash(path):
@@ -58,7 +58,7 @@ def session_hash(path):
     return h.hexdigest()
 
 
-def parse_variant(spec):
+def parse_variant(spec, windows=None):
     """Parse `NAME=PATH` or `NAME=PATH::ARG1 ARG2` into (name, exe, extra_args)."""
     name, sep, rest = spec.partition("=")
     name = name.strip()
@@ -68,7 +68,7 @@ def parse_variant(spec):
     exe = exe.strip()
     if not exe:
         raise ValueError("variant %r has an empty executable path" % name)
-    extra = shlex.split(arg_str) if sep2 and arg_str.strip() else []
+    extra = split_command(arg_str, windows=windows) if sep2 and arg_str.strip() else []
     return name, exe, extra
 
 
@@ -101,6 +101,24 @@ def _win_process_cpu_seconds(proc):
     return (kernel + user) * 1e-7
 
 
+def _terminate_child(proc):
+    """Kill `proc` and its isolated process group/tree, then reap it."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+    try:
+        proc.communicate()
+    except BaseException:
+        proc.wait()
+
+
 def run_process(cmd, timeout=None):
     """Run one child process, returning (returncode, wall_s, cpu_s, stderr_tail).
     returncode is None on timeout. Runs one process at a time, so child CPU accounting is exact."""
@@ -114,9 +132,11 @@ def run_process(cmd, timeout=None):
             cpu_s = _win_process_cpu_seconds(proc)
             return proc.returncode, wall_s, cpu_s, (err or b"").decode("utf-8", errors="replace")[-400:]
         except subprocess.TimeoutExpired:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
-            proc.communicate()
+            _terminate_child(proc)
             return None, time.perf_counter() - t0, None, "timeout"
+        except BaseException:
+            _terminate_child(proc)
+            raise
     import resource
     r0 = resource.getrusage(resource.RUSAGE_CHILDREN)
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
@@ -127,12 +147,11 @@ def run_process(cmd, timeout=None):
         cpu_s = max(0.0, (r1.ru_utime + r1.ru_stime) - (r0.ru_utime + r0.ru_stime))
         return proc.returncode, wall_s, cpu_s, (err or b"").decode("utf-8", errors="replace")[-400:]
     except subprocess.TimeoutExpired:
-        try:
-            os.killpg(proc.pid, 9)
-        except OSError:
-            proc.kill()
-        proc.communicate()
+        _terminate_child(proc)
         return None, time.perf_counter() - t0, None, "timeout"
+    except BaseException:
+        _terminate_child(proc)
+        raise
 
 
 def run_once(variant_name, exe, extra_args, board_name, dsn_path, board_rules, out_dir, round_idx,
@@ -301,13 +320,24 @@ def collect_boards(dsn_dir=None, board_paths=(), demos=False, rules_json=None, e
     paths += list(board_paths)
     if not paths:
         raise ValueError("no boards given: pass --dsn-dir, --demos, or BOARD paths")
+    # Validate extensions and reject duplicate board stems before exporting any board,
+    # since exports and per-run outputs are keyed by board stem.
+    seen_stems = {}
+    for p in paths:
+        if not p.lower().endswith((".dsn", ".kicad_pcb")):
+            raise ValueError(f"unsupported board file (expected .dsn or .kicad_pcb): {p}")
+        stem = os.path.splitext(os.path.basename(p))[0]
+        key = stem.lower()
+        if key in seen_stems:
+            raise ValueError(f"duplicate board name {stem!r}: {seen_stems[key]} and {p}")
+        seen_stems[key] = p
     out = []
     for p in paths:
         stem = os.path.splitext(os.path.basename(p))[0]
         if p.lower().endswith(".dsn"):
             rules = list(rules_map[stem]) if stem in rules_map else project_rules(p)
             out.append((stem, p, rules))
-        elif p.lower().endswith(".kicad_pcb"):
+        else:
             if export_dir is None:
                 raise ValueError("export_dir is required to export .kicad_pcb boards")
             os.makedirs(export_dir, exist_ok=True)
@@ -321,8 +351,6 @@ def collect_boards(dsn_dir=None, board_paths=(), demos=False, rules_json=None, e
                 dsn = os.path.join(export_dir, stem + ".dsn")
             rules = list(rules_map[stem]) if stem in rules_map else project_rules(p)
             out.append((stem, dsn, rules))
-        else:
-            raise ValueError(f"unsupported board file (expected .dsn or .kicad_pcb): {p}")
     return out
 
 
