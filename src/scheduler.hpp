@@ -31,6 +31,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -92,8 +93,8 @@ class WorkerPool {
         if (count == 0) return;
         const std::size_t active = std::min(slots_.size(), count);
         struct Call {
-            Task* task;
-            Stop* stop;
+            std::remove_reference_t<Task>* task;
+            std::remove_reference_t<Stop>* stop;
         } call{&task, &stop};
         run_ctx_ = &call;
         run_task_ = [](void* c, std::size_t w, std::size_t k) { (*static_cast<Call*>(c)->task)(w, k); };
