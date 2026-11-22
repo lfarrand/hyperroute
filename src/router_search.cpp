@@ -211,33 +211,36 @@ bool GridRouter::class_disk_ok(Ctx& cx, int net, int l, int x, int y, bool narro
     return r == kFree || r == net;
 }
 
-int GridRouter::class_occupancy(Ctx& cx, int l, int x, int y, int which, const std::vector<Offset>& disk) const {
-    ++cx.occ_lookups;
-    // A new generation whenever what the answers were read from may have changed: the maps
-    // (a stamp), which of the two maps is read (hard_), or the disk (another net's class).
-    // A disk not yet named in this generation needs no new one (a net's track and neck disks
-    // are asked for in turn within one search).
-    if (cx.occ_epoch != map_epoch_ || cx.occ_hard != hard_ || (cx.occ_disk[which] && cx.occ_disk[which] != &disk)) {
-        cx.occ_epoch = map_epoch_;
-        cx.occ_hard = hard_;
-        cx.occ_disk[0] = cx.occ_disk[1] = nullptr;
-        if (++cx.occ_gen == 0) {
-            for (auto& memo : cx.occ_memo) std::fill(memo.begin(), memo.end(), Ctx::OccMemo{});
-            cx.occ_gen = 1;
+void GridRouter::begin_class_memo(Ctx& cx, int net) const {
+    const NetPlan& p = plans_[net];
+    const std::size_t n = static_cast<std::size_t>(nl_) * nx_ * ny_;
+    const bool want[2] = {p.track_disk.size() > 1, p.has_neck && p.neck_disk.size() > 1};
+    for (int which = 0; which < 2; ++which)
+        if (want[which] && cx.occ_memo[which].empty()) {
+            cx.occ_memo[which] = detail::PageVec<Ctx::OccMemo>(paged<Ctx::OccMemo>("class_occ"));
+            cx.occ_memo[which].assign(n, Ctx::OccMemo{});
         }
+    // A new generation whenever what the answers were read from may have changed: the maps (a
+    // stamp), which of the two maps is read (hard_), or the net (its disks).
+    if (cx.occ_epoch == map_epoch_ && cx.occ_hard == hard_ && cx.occ_net == net) return;
+    cx.occ_epoch = map_epoch_;
+    cx.occ_hard = hard_;
+    cx.occ_net = net;
+    if (++cx.occ_gen == 0) {
+        for (auto& memo : cx.occ_memo) std::fill(memo.begin(), memo.end(), Ctx::OccMemo{});
+        cx.occ_gen = 1;
     }
-    cx.occ_disk[which] = &disk;
-    auto& memo = cx.occ_memo[which];
-    if (memo.empty()) {
-        memo = detail::PageVec<Ctx::OccMemo>(paged<Ctx::OccMemo>("class_occ"));
-        memo.assign(static_cast<std::size_t>(nl_) * nx_ * ny_, Ctx::OccMemo{});
-    }
-    Ctx::OccMemo& m = memo[idx(l, x, y)];
-    if (opt_.self_check && m.gen == cx.occ_gen) {
+}
+
+int GridRouter::class_occupancy(Ctx& cx, int l, int x, int y, int which, const std::vector<Offset>& disk) const {
+    // Reached for a cell not yet asked about in this generation (and for every cell under the
+    // self-check, which compares what is kept with the walk).
+    Ctx::OccMemo& m = cx.occ_memo[which][idx(l, x, y)];
+    if (m.gen == cx.occ_gen) {
         ++cx.self_class_compared;
         cx.self_class_bad += m.val != occupancy(l, x, y, disk) ? 1 : 0;
+        return m.val;
     }
-    if (m.gen == cx.occ_gen) return m.val;
     ++cx.occ_misses;
     const int occ = occupancy(l, x, y, disk);
     m.gen = cx.occ_gen;
@@ -560,13 +563,65 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
             diff = std::min(diff, 8 - diff);
             bend_tab[a][d] = (a >= 8 || a == d) ? 0.0f : diff == 1 ? bc : diff == 2 ? 2 * bc : 8 * bc;
         }
+    // Plan item 10: what a class net's tests already keep, read here; a first asking and the
+    // self-check go to the functions. Each gives exactly what its function gives.
+    const bool general = !single || p.has_neck;
+    if (general) begin_class_memo(cx, net);
+    const bool self_check = opt_.self_check;
+    const uint32_t occ_gen = cx.occ_gen;
+    Ctx::OccMemo* const occ_tab[2] = {cx.occ_memo[0].data(), cx.occ_memo[1].data()};
+    auto occ_kept = [&](int l, int x, int y, int node, int which, const std::vector<Offset>& disk) -> int {
+        ++cx.occ_lookups;
+        const Ctx::OccMemo& m = occ_tab[which][node];
+        if (m.gen == occ_gen && !self_check) return m.val;
+        return class_occupancy(cx, l, x, y, which, disk);
+    };
+    const std::atomic<int32_t>* const disk_tab[2] = {
+        p.disk_class >= 0 ? disk_classes_[static_cast<std::size_t>(p.disk_class)].val.data() : nullptr,
+        p.neck_disk_class >= 0 ? disk_classes_[static_cast<std::size_t>(p.neck_disk_class)].val.data() : nullptr};
+    auto disk_kept = [&](int l, int x, int y, int node, bool narrow) -> bool {
+        const std::atomic<int32_t>* const tab = disk_tab[narrow ? 1 : 0];
+        if (tab && !self_check) {
+            const int32_t r = tab[node].load(std::memory_order_relaxed);
+            if (r != kUnknown) {
+                ++cx.disk_lookups;
+                return r == kFree || r == net;
+            }
+        }
+        return class_disk_ok(cx, net, l, x, y, narrow);
+    };
+    const std::atomic<int32_t>* const edge_tab[2] = {
+        p.exact_class >= 0 ? exact_classes_[static_cast<std::size_t>(p.exact_class)].val.data() : nullptr,
+        p.neck_exact_class >= 0 ? exact_classes_[static_cast<std::size_t>(p.neck_exact_class)].val.data() : nullptr};
+    const int32_t* const slot_arr = class_slot_.data();
+    auto edge_kept = [&](int n, int nb, int d, bool narrow) -> bool {
+        const std::atomic<int32_t>* const tab = edge_tab[narrow ? 1 : 0];
+        if (tab && !self_check) {
+            const int32_t sn = slot_arr[n];
+            const std::atomic<int32_t>* v = nullptr;
+            if (sn >= 0) {
+                v = &tab[static_cast<std::size_t>(sn) * 8 + d];
+            } else {
+                const int32_t sb = slot_arr[nb];
+                if (sb >= 0) v = &tab[static_cast<std::size_t>(sb) * 8 + ((d + 4) & 7)];
+            }
+            if (v) {
+                const int32_t r = v->load(std::memory_order_relaxed);
+                if (r != kUnknown) {
+                    ++cx.exact_checks;
+                    return r == kFree || r == net;
+                }
+            }
+        }
+        return class_edge_ok(cx, net, n, d, narrow);
+    };
     for (int s : sources) {
         int x = node_x(s), y = node_y(s);
         if (x < rx0 || x > rx1 || y < ry0 || y > ry1) continue;
         // Start cells are subject to the same sharing rules as any other cell.
         const bool neck_s = p.has_neck && in_neck(cx, s);
         const auto& disk_s = neck_s ? p.neck_disk : p.track_disk;
-        int occ = disk_s.size() > 1 ? class_occupancy(cx, node_l(s), x, y, neck_s ? 1 : 0, disk_s) : occupancy(node_l(s), x, y, disk_s);
+        int occ = disk_s.size() > 1 ? occ_kept(node_l(s), x, y, s, neck_s ? 1 : 0, disk_s) : occupancy(node_l(s), x, y, disk_s);
         if (hard_ && occ > 0) continue;
         NodeRec& sr = cx.nodes[s];
         sr.seen = cx.search_gen;
@@ -718,18 +773,18 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                             if (!cell_track_ok(sc_nb, u_net)) continue;
                         } else {
                             if (count_dom) { ++lc.disk; lc.disk_skippable += dom ? 1 : 0; }
-                            if (!class_disk_ok(cx, net, l, xx, yy, narrow_nb)) continue;
+                            if (!disk_kept(l, xx, yy, nb, narrow_nb)) continue;
                         }
                     }
                     if (term_n || term_nb || exact_narrow) {
                         if (count_dom) { ++lc.exact; lc.exact_skippable += dom ? 1 : 0; }
-                        if (!class_edge_ok(cx, net, n, d, narrow_seg)) continue;
+                        if (!edge_kept(n, nb, d, narrow_seg)) continue;
                     } else if ((narrow_seg ? p.neck_exact_edges : p.exact_edges) && (sc_or & kStaticNear)) {
                         if (count_dom) { ++lc.edge; lc.edge_skippable += dom ? 1 : 0; }
                         int32_t bl = edge_blocker(cx, n, d);
                         if (bl != kFree && bl != net) continue;
                     }
-                    int occ = one ? static_cast<int>(cnt[nb]) : class_occupancy(cx, l, xx, yy, narrow_nb ? 1 : 0, disk);
+                    int occ = one ? static_cast<int>(cnt[nb]) : occ_kept(l, xx, yy, nb, narrow_nb ? 1 : 0, disk);
                     if (hard_ && occ > 0) continue;
                     float step = dir_row[static_cast<std::size_t>(d)];
                     float cost = step * node_cost(nb, occ);
@@ -800,11 +855,11 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                                     if (one) {
                                         if (!cell_track_ok(static_cell_[nb], u_net)) continue;
                                     } else {
-                                        if (!class_disk_ok(cx, net, l2, x, y, narrow_nb)) continue;
+                                        if (!disk_kept(l2, x, y, nb, narrow_nb)) continue;
                                     }
                                 }
                                 tocc = one ? static_cast<int>(cnt[nb])
-                                           : class_occupancy(cx, l2, x, y, narrow_nb ? 1 : 0, narrow_nb ? p.neck_disk : p.track_disk);
+                                           : occ_kept(l2, x, y, nb, narrow_nb ? 1 : 0, narrow_nb ? p.neck_disk : p.track_disk);
                                 if (hard_ && tocc > 0) continue;
                             }
                             const float ng = gn + vc_f * node_cost(nb, std::max(occ, tocc));

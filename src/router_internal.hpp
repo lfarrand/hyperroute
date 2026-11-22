@@ -412,9 +412,10 @@ private:
         long long exact_checks = 0, edge_lookups = 0, edge_misses = 0, via_checks = 0;
         long long class_edge_misses = 0, disk_lookups = 0, disk_misses = 0;
         // Plan item 10: the occupancy of a padded disk (the largest count under it), remembered
-        // per node for as long as the shared maps stay as they are (map_epoch_, hard_): [0] for
-        // the net's track disk, [1] for its neck disk. A cell holds the generation it was
-        // filled in; sized the first time this context routes such a net.
+        // per node for as long as the shared maps stay as they are (map_epoch_, hard_) and the
+        // net is the same: [0] for the net's track disk, [1] for its neck disk. A cell holds the
+        // generation it was filled in; a search starts a new one when anything the answers rest
+        // on has changed (begin_class_memo). Sized the first time this context routes such a net.
         struct OccMemo {
             uint32_t gen = 0;
             uint16_t val = 0;
@@ -423,7 +424,7 @@ private:
         uint32_t occ_gen = 0;
         long long occ_epoch = -1;
         bool occ_hard = false;
-        const void* occ_disk[2] = {nullptr, nullptr};
+        int occ_net = -1;
         long long occ_lookups = 0, occ_misses = 0;
         long long self_class_compared = 0, self_class_bad = 0;  // RouterOptions::self_check
         LegalityCounts legality;  // RouterOptions::count_cost_first
@@ -620,6 +621,12 @@ private:
     // occupancy() of a padded disk at a cell, remembered in the context (which: 0 the track
     // disk, 1 the neck disk).
     int class_occupancy(Ctx& cx, int l, int x, int y, int which, const std::vector<Offset>& disk) const;
+    // The three tests are asked at every move of a class net, so the answer already kept is
+    // read in the search's loop itself (the *_kept functions, in router_search.cpp) and only a
+    // first asking, or the self-check, comes to the functions above.
+    // begin_class_memo: called at the start of every search of a net that takes the general
+    // loop; sizes the context's occupancy tables and starts a new generation when needed.
+    void begin_class_memo(Ctx& cx, int net) const;
 
     void build_class_tests();
     void build_static();
