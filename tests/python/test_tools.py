@@ -563,9 +563,13 @@ class Table(unittest.TestCase):
                   row("c", "fastroute", 1, router_version="tip v1-2-gabc")]
         failed = [{"board": "a", "label": "krt", "error": "timeout", "route_seconds": 5}]
         rows = bench.merge_rows([ours, theirs, failed, ours])  # a run given twice adds nothing
+        # Every router has a row on every board: a board its run never reached is "no result".
         self.assertEqual([(r["board"], r["label"]) for r in rows],
-                         [("a", "hyperroute"), ("a", "fastroute"), ("a", "krt"), ("b", "hyperroute"), ("b", "fastroute"),
-                          ("c", "fastroute")])
+                         [(b, l) for b in "abc" for l in ("hyperroute", "fastroute", "krt")])
+        gaps = [(r["board"], r["label"]) for r in rows if str(r.get("error", "")).startswith("no result")]
+        self.assertEqual(gaps, [("b", "krt"), ("c", "hyperroute"), ("c", "krt")])
+        self.assertEqual([r["router_version"] for r in bench.merge_rows([theirs[:1], ours]) if r["label"] == "fastroute"],
+                         ["tip v1-2-gabc", "tip v1-2-gabc"])   # a filled row keeps the router's version
         self.assertEqual(bench.merge_rows([[], []]), [])
         self.assertEqual(bench.versions_table(rows), "| router | version |\n|---|---|\n| fastroute | tip v1-2-gabc |")
         self.assertIsNone(bench.versions_table(ours))
@@ -581,8 +585,11 @@ class Table(unittest.TestCase):
             text = open(md).read()
             self.assertEqual(out.getvalue(), text)
             self.assertIn("| a | fastroute | 8/10 |", text)
-            self.assertIn("| hyperroute | 2/2 | 19/20 (95.0%) |", text)
-            self.assertIn("| krt | 0/1 | 0/10 (0.0%) |", text)
+            # totals are over all three boards for every router, whatever its run reached
+            self.assertIn("| hyperroute | 2/3 | 19/30 (63.3%) |", text)
+            self.assertIn("| fastroute | 3/3 | 16/30 (53.3%) |", text)
+            self.assertIn("| krt | 0/3 | 0/30 (0.0%) |", text)
+            self.assertFalse(os.path.exists(js + ".tmp"))
             self.assertIn("| fastroute | tip v1-2-gabc |", text)
             self.assertEqual(json.load(open(js)), bench.merge_rows([ours, theirs, failed]))
             # through the command line, with nothing routed
@@ -595,6 +602,14 @@ class Table(unittest.TestCase):
                 f.write("[]")
             with self.assertRaisesRegex(SystemExit, "no result rows"):
                 bench.merge_main([empty], None, None)
+            # a file cut off mid-write is left out with a note; the other runs still make their table
+            cut = os.path.join(d, "cut.json")
+            with open(cut, "w") as f:
+                f.write('[{"board": "a", "lab')
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(bench.merge_main([cut, paths[0], os.path.join(d, "absent.json")], None, None), 0)
+            self.assertIn("cut.json left out", err.getvalue())
+            self.assertIn("absent.json left out", err.getvalue())
             with open(empty, "w") as f:
                 f.write("{}")
             with self.assertRaisesRegex(SystemExit, "not a list"):
