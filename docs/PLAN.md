@@ -530,7 +530,7 @@ item's work can be done on a cloud machine.
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
 | 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 | done 2026-11-22 |
 | 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | open |
-| 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | open |
+| 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 |in progress |
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
 | 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | open |
@@ -2731,7 +2731,7 @@ video's expansions not higher; or each candidate is recorded as not kept, with i
 
 ### 29. The escape planner measured again on today's `main`
 
-**Status:** open
+**Status:** in progress
 
 **Why.** Finding H5. With `--escape-planner` the total was 2725/2875 in record 0007, the best
 clean total recorded, but that was before items 1, 6 and 8, and item 15's via and time figures
