@@ -48,7 +48,8 @@ section is the evidence; the items are phase K of section 4 (36 to 41) and the t
 already there (14 and 15).
 
 **How it was obtained.** `main` at `a29d38c` (the default routing of `9ecbdb9`, with item 11
-merged, is byte-identical on the four boards compared), a 2-core cloud machine shared with other
+merged, is byte-identical on interf_u and StickHub, which were compared, and on all 8 by item
+11's own record), a 2-core cloud machine shared with other
 sessions, KiCad 10.0.8, `tools/bench.py --demos --explain-unrouted`, each open connection then
 classified from the router's report, KiCad's DRC report and the board file. The raw files, the
 scripts and a README with the tables per board are in
@@ -67,7 +68,7 @@ in those files; "inferred" means it rests on a rule of thumb that an item has st
 | a clear path exists, the last passes had no budget | | | | 1 | 10 | 11 | shown: the router's search after the run finds a path with no conflict; the budgeted phases ran short or not at all | item 39 |
 | the path itself is clear, the reverse conflict count refuses it | | | | 6 | 29 | 35 | shown as a state; which test is right is not known | item 40 |
 | fine-pitch pad, blocked by other nets' copper | | | | 10 | 71 | 81 | the block is shown; "it needs an escape" is inferred, and shown on coldfire by the planner | items 29 and 15 |
-| congestion beside a dense part, one or two nets in the way | 2 | 2 | | | 1 | 5 | the block is shown; that a joint solution exists is shown for interf_u (three clean routers) and inferred for StickHub | item 14 |
+| congestion beside a dense part, one to three nets in the way | 2 | 2 | | | 1 | 5 | the block is shown; that a joint solution exists is shown for interf_u (three clean routers) and inferred for StickHub | item 14 |
 | boxed in by fixed obstacles; no legal grid terminal; a time or iteration limit | | | | | | 0 | shown: no pad is reported so on any of the five | |
 | **open** | **2** | **2** | **40** | **18** | **111** | **173** | | |
 
@@ -102,8 +103,9 @@ board but coldfire, where the reader's lost net is KiCad's 18th.
   U301), 6 of them stopped only by the reverse count (item 40). With `--escape-planner` the
   board routes 532/534 with 0 new DRC (shown today): what is left is the reader's net and
   /DDAT2 at U102-83, a "reverse only" pad. The planner costs 119 vias (297 to 416) and 44% more
-  expansions (288.4M against 199.9M); that is item 15's and decision 4's to settle. pcb-routing's 527 with options
-  outside its defaults and KRT's 534 with 842 violations show nothing about the last one.
+  expansions (288.4M against 199.9M); that is item 15's and decision 4's to settle.
+  pcb-routing's 527 with options outside its defaults and KRT's 534 with 842 violations show
+  nothing about the last one.
 - **video: the largest gap, and 100% is not shown to be reachable.** 101 of the 111 are pins
   of five fine-pitch QFPs (U24 29, U22 27, U11 17, U23 15, U10 13 pads open, 0.5 and 0.65 mm
   pitch): 71 blocked by other nets' copper, 22 stopped only by the reverse count, 8 with a
@@ -126,7 +128,7 @@ interf_u 141/164 with 4 new starved-thermal violations. That is item 17's ground
 there (decision 31).
 
 **What changes in the plan.**
-- Six items are added, 36 to 41. Items 36, 37 and 38 start at once and share no file.
+- Six items are added, 36 to 41. Items 36 and 37 start at once; item 38 follows them.
 - **Item 14 no longer waits for item 24, and waits for item 39.** What it needed from the
   study, the causes on its two boards, is in the table above; a region rip-up on video needs a
   repair that runs.
@@ -674,7 +676,7 @@ Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where 
 run than a wave has items, take them in the order the wave lists them.
 
 1. **Wave 1, start at once:** **32**; and, of the completeness items, **36** and **37**, which
-   share no source file, then **38**.
+   meet only in the report, then **38**.
    After them, when a session is free: **24** and **29**.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
    **40**; then **14**.
