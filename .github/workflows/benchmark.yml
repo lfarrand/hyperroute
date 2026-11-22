@@ -98,5 +98,5 @@ jobs:
             benchmark.json
             benchmark.md
             other-routers.txt
-            bench-all/*.drc.json
-            bench-all/*.route.json
+            bench-all/**/*.drc.json
+            bench-all/**/*.route.json
