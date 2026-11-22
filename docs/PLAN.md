@@ -2881,10 +2881,11 @@ split, the via screen and the commands for the PC: [bench/sweeps/2026-11-22_item
   are within noise. Item 15's bar "video not slower than with the planner off" is not met.
   This no longer keeps the item open; the two points below do.
 - **The benchmark record**, which is made on the PC (`--series pc`), with the planner on.
-- **The planner gate's run on `main`, with its link.** The session's request to start the
-  workflow was refused by its permission system. The last run on `main` is
+- **The planner gate's run on `main`: done.** Lee had it started on 2026-11-22 at 22:02 UTC:
+  run [45075426554](https://github.com/lfarrand/hyperroute/actions/runs/45075426554) at `main`
+  `54edc04`, job `coldfire-escape-planner`, success. (The run before it on `main` was
   [44917389070](https://github.com/lfarrand/hyperroute/actions/runs/44917389070) at `ad5cfd7`,
-  before items 9 and 10.
+  before items 9 and 10.)
 - **`tools/other_routers.py update` was not run**: no other router is compared here, and
   decision 28 holds them off the PC.
 - "Seconds per phase" and "which phase holds video's extra time" are answered in expansions

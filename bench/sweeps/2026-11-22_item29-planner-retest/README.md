@@ -314,7 +314,7 @@ What the PC result decides:
 - **`tools/other_routers.py update`** (the item's first step): not run. No other router is
   compared here, and decision 28 holds the other routers off the PC until Lee says how.
 - **A benchmark record**: not filed. Records are made on the PC.
-- **The planner gate's workflow on `main`**: not started (above).
+- **The planner gate's workflow on `main`**: run since, at Lee's word: [45075426554](https://github.com/lfarrand/hyperroute/actions/runs/45075426554) at `54edc04`, 2026-11-22 22:02 UTC, success.
 - **video with the planner was killed three times before it finished once.** All sessions'
   shells on this machine share one 6 GB memory group; a video run holds 1.6 to 2.0 GB, and with
   three of them running the kernel kills the largest, which is the planner's. `bench.py` shows
