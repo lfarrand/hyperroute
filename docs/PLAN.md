@@ -1501,6 +1501,21 @@ pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
 
 **Taken on 2026-11-22 with item 27, on pull request #63, at Lee's word** ("work on 27 → 12 → 28 and 27 → 13 on this same PR"). Nothing of it is built yet. Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
 
+**The experiment so far (2026-11-22; `bench/sweeps/2026-11-22_item12-snapshot-experiment/`).**
+`--snapshot-batch N` and `--snapshot-halve-every P` (off by default) take a pass's nets N at a
+time in order, whatever their windows. In expansions and the router's own routed counts, with no
+KiCad check yet:
+
+- Groups that stay large lose connections (groups of 8: video 21 fewer, coldfire 11 fewer) or
+  cost 1.8x to 4.4x the expansions on the small boards.
+- Groups of 8 halved every 2 passes are inside the stop rule on video (1362 routed, 2 more, for
+  1.07x) and interf_u (the same 194 for 1.02x) and outside it on coldfire (521, 4 fewer).
+- A halving schedule is sequential after a few passes: replayed net by net it can give 1.25x to
+  1.43x on negotiation with workers to spare, against this item's 5x.
+- **A fixed or shrinking group size alone is a no-go.** Not yet tried, and both aimed at the
+  cause seen (nets of one group choosing the same cells): nets that contend put in different
+  groups, and the exact schedule that keeps a result only if nothing it read has changed.
+
 **Why.** A batch may hold only nets with disjoint windows, and a big net's window covers the board,
 so much of each pass is serial. During sharing passes overlap is harmless: two nets on one cell
 conflict, and negotiation exists to resolve that.

@@ -698,3 +698,15 @@ of the whole run in brackets with everything else on one thread:
   coldfire's, 71% of interf_u's), so the whole run gains under 2x from item 12 alone. The rest
   is item 13.
 
+### Item 12's experiment, first schedules (2026-11-22)
+
+`--snapshot-batch N` routes a pass's nets N at a time whatever their windows
+([bench/sweeps/2026-11-22_item12-snapshot-experiment](../bench/sweeps/2026-11-22_item12-snapshot-experiment/README.md);
+expansions and the router's own routed counts, no KiCad check yet). Groups that stay large lose
+connections or cost far more: 8 throughout loses 21 connections on video and 11 on coldfire.
+Groups of 8 halved every 2 passes keep the routing on video (2 more routed, 1.07x the expansions)
+and interf_u (the same, 1.02x) but not coldfire (4 fewer), and such a schedule is sequential after
+a few passes: it could give 1.25x to 1.43x on negotiation, where the ceiling above is 5x. A fixed
+or shrinking group size alone does not get there; the schedules that keep contending nets apart,
+and the exact one that discards a result whose inputs changed, are still to try.
+
