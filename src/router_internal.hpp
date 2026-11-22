@@ -1100,6 +1100,28 @@ private:
 
     void route_pass(const std::vector<int>& todo, bool partial = false);
 
+    // One batch of a pass: its nets, their windows, and each one's place in the pass's order.
+    struct PassBatch {
+        std::vector<int> nets;
+        std::vector<Box> boxes;
+        std::vector<int> orders;
+    };
+    // The next batch of `todo` from `first`, by the rule of the pass under way (disjoint
+    // windows, or the experiment's groups); marks its nets taken and moves `first` on.
+    // False when no net is left.
+    bool form_batch(const std::vector<int>& todo, std::vector<char>& taken, std::size_t& first, PassBatch& b) const;
+    // RouterOptions::profile_nets: record entry k of batch b.
+    void profile_batch_net(const PassBatch& b, std::size_t k, int batch_index, long long expansions, long long solo_expansions,
+                           bool solo, const std::array<int, 4>& read, const std::array<int, 4>& old_box);
+
+    // Plan item 12, RouterOptions::first_pass_at_once. A pass is free when no net of it can
+    // see another's route: sharing costs nothing (pres_ == 0) and none of its nets holds
+    // copper yet. route_pass_at_once routes such a pass's nets in one run of the pool, each
+    // exactly as its batch would have routed it, then stamps them in batch order: the routes,
+    // the expansions and the report's counts are the ordinary pass's, for any thread count.
+    bool pass_is_free(const std::vector<int>& todo, bool partial) const;
+    void route_pass_at_once(const std::vector<int>& todo);
+
     // Search box (in cells) a batched net is confined to: its window less the stamp reach,
     // so everything it stamps or reads stays inside its (disjoint) window.
     void batch_clip(int net, int clip[4]) const;

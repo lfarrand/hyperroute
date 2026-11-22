@@ -65,6 +65,10 @@ Options:
   --snapshot-halve-every P  with --snapshot-batch: halve the group every P passes (default 0 = never)
   --snapshot-apart M     with --snapshot-batch: keep nets whose present routes' boxes, grown by M
                          cells, overlap in different groups (default -1 = off)
+  --first-pass-at-once   route all the nets of the first negotiation pass in one run of the worker
+                         threads instead of batch after batch (plan item 12; default off). The same
+                         routes and the same work either way: sharing is free in that pass, so no
+                         net's search can see another's route
   --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
@@ -264,7 +268,7 @@ std::string phases_json(const RouteResult& res) {
           << ", \"coarse_expansions\": " << p.coarse_expansions << ", \"batches\": " << p.batches
           << ", \"batched_nets\": " << p.batched_nets << ", \"solo_reroutes\": " << p.solo_reroutes
           << ", \"parallel_expansions\": " << p.parallel_expansions << ", \"repeats\": " << repeats_json(p.repeats)
-          << ", \"conflict_nets\": " << p.conflict_nets
+          << ", \"conflict_nets\": " << p.conflict_nets << ", \"at_once_nets\": " << p.at_once_nets
           << ", \"pool_tasks\": " << p.pool_tasks << ", \"pool_stolen\": " << p.pool_stolen
           << ", \"worker_busy_seconds\": [";
         for (std::size_t t = 0; t < p.worker_busy_seconds.size(); ++t)
@@ -658,6 +662,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--snapshot-halve-every") {
             if (!need(v, 0, 100000)) return kExitUsage;
             opt.snapshot_halve_every = static_cast<int>(v);
+        } else if (a == "--first-pass-at-once") {
+            opt.first_pass_at_once = true;
         } else if (a == "--large-pages") {
             opt.large_pages = true;
         } else if (a == "--profile-nets") {

@@ -513,7 +513,7 @@ item's work can be done on a cloud machine.
 | 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | done 2026-11-22 |
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | done 2026-11-22 |
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
-| 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | open |
+| 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | in progress |
 | 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | open |
 | 14 | Region rip-up and re-negotiation | VM | router repair | 23, 24, 35 | open |
 | 15 | Escape planner by default; video to full completion | VM | router escape | 11, 14, 24, 29 | open |
@@ -1633,7 +1633,7 @@ pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
 
 ### 12. Snapshot batches: negotiation that scales with cores
 
-**Status:** open
+**Status:** in progress
 
 **Its experiment was run on 2026-11-22 with item 27 (pull request #63); Lee then parked the item** (08:40 UTC: "start the queue first"). It is open for him to close as a recorded negative or to redirect. Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
 
