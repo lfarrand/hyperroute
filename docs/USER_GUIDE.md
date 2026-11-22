@@ -340,7 +340,11 @@ such a rule to the nets that need it.
 - **Speed:** results are the same for any `--threads`. Very large grids (over 250k cells per
   layer) use coarse corridors automatically, and long post-negotiation searches automatically
   activate an admissible obstacle- and congestion-aware backward heuristic (passing
-  `--astar-weight` above 1 keeps the plain octile heuristic).
+  `--astar-weight` above 1 keeps the plain octile heuristic). On large multi-layer boards,
+  `--global-route` (opt-in, plan item 11) plans congestion-aware coarse corridors before
+  negotiation, trading a few connections for much fewer expansions (`video`: -41% expansions,
+  5 fewer routed; off by default because it drops connections on dense 2-layer boards such as
+  `interf_u`).
 - **Many cores on a large board: `--max-scratch-mb`.** Every worker thread keeps its own search
   state over the whole grid, and the router starts only as many workers as fit in 2048 MiB: on
   KiCad's video demo that is 4, whatever `--threads` says. On a machine with memory to spare

@@ -963,6 +963,19 @@ TEST_CASE("router: the first pass at once without the per-net profile, and with 
         check_same_work(plain, r);
         CHECK(at_once_nets(r) == 0);
     }
+    // Nor with the global router's corridors (plan item 11): the two have not been checked
+    // together, so the pass is left to its batches.
+    {
+        RouterOptions g = base;
+        g.global_route = true;
+        g.global_min_cells = 1;
+        const RouteResult plain = route_board(b, g);
+        g.first_pass_at_once = true;
+        const RouteResult r = route_board(b, g);
+        CHECK(session(b, r) == session(b, plain));
+        check_same_work(plain, r);
+        CHECK(at_once_nets(r) == 0);
+    }
     CHECK_FALSE(opts().first_pass_at_once);  // off by default
 }
 

@@ -519,7 +519,8 @@ TEST_CASE("cli: --count-cost-first puts the legality counts in -v and the report
                                                   "\"target_failures\": {\"failed_searches\": 0, \"failed_expansions\": 0, "
                                                   "\"under_1k\": 0, \"under_1k_expansions\": 0, \"under_10k\": 0, "
                                                   "\"under_10k_expansions\": 0, \"under_100k\": 0, \"under_100k_expansions\": 0, "
-                                                  "\"over_100k\": 0, \"over_100k_expansions\": 0}}"));
+                                                  "\"over_100k\": 0, \"over_100k_expansions\": 0}, "
+                                                  "\"global_nodes\": 0, \"global_expansions\": 0, \"global_seconds\": 0}"));
     CHECK_THAT(r0.err, !ContainsSubstring("--count-cost-first"));
     // With it: counts in both places, and the same session.
     std::string rep = d.at("c1.json");
@@ -613,6 +614,16 @@ TEST_CASE("cli: --count-target-failures and --pin-order", "[cli][profile]") {
     }
     CHECK(cli({"--input", good, "--output", d.at("bad.ses"), "--pin-order"}).code == kExitUsage);
     CHECK(cli({"--input", good, "--output", d.at("bad.ses"), "--pin-order", "random"}).code == kExitUsage);
+    Run gr = cli({"--input", good, "--output", d.at("gr.ses"), "--report", d.at("gr.json"), "--edge-clearance-um", "300",
+                  "--global-route"});
+    CHECK(gr.code == kExitOk);
+    const std::string gr_rep = read_file(d.at("gr.json"));
+    CHECK_THAT(gr_rep, ContainsSubstring("\"global_nodes\": "));
+    CHECK_THAT(gr_rep, ContainsSubstring("\"global_expansions\": "));
+    CHECK_THAT(gr_rep, ContainsSubstring("\"global_seconds\": "));
+    CHECK(cli({"--input", good, "--output", d.at("ngr.ses"), "--edge-clearance-um", "300", "--global-route",
+               "--no-global-route"})
+              .code == kExitOk);
 }
 
 TEST_CASE("cli: incremental options, name lists and the report's existing copper", "[cli][incremental]") {

@@ -944,3 +944,34 @@ geometric claim that is searched and tested, not proved
 **What is left of the three tests** is about 16% of interf_u-rules by the cloud profile, most
 of it the loads from the tables themselves.
 
+## Item 11: congestion-aware global routing (`--global-route`, opt-in; 2026-11-22)
+
+Measured on Lee's PC (AMD Ryzen 9 9950X3D2, 16 cores / 32 threads, 125.6 GB RAM, Windows 11 Pro,
+PC in use) with Clang 23.1.6 (`-O3 -ffp-contract=off`), Ninja and KiCad 10.0.8, comparing default
+(`--large-pages`) against `--global-route --large-pages` on top of `main` `a29d38c` (same default
+routes and expansions as `pc/0003`). Full KiCad DRC round trip, 3-round interleaved A/B, 32t/1t
+determinism and the `v1`–`v8` design-space sweep are in
+[bench/sweeps/2026-11-22_item11-global-routing](../bench/sweeps/2026-11-22_item11-global-routing/README.md).
+
+3-round interleaved A/B (`tools/ab_bench.py --demos --rounds 3`) with KiCad 10.0.8 routed counts
+and coarse stage counts (`run_final.json`; 0 new DRC violations on all 8 boards):
+
+| board | `default` (s) | `--global-route` (s) | vs default | exp Δ | coarse nodes / time | KiCad routed |
+|---|---:|---:|---|---:|---:|---:|
+| `ecc83-pp` | 0.04 `[0.04..0.05]` | 0.04 `[0.04..0.04]` | 0.93x (not resolved; skipped) | 0.0% | 0 / 0.00 s | 20/20 |
+| `interf_u` | 8.71 `[8.60..10.29]` | 9.56 `[9.13..10.71]` | 0.91x (not resolved) | +8.9% | 28,290 / 0.03 s | 198 -> 189/200 |
+| `pic_programmer` | 1.09 `[1.06..1.11]` | 0.78 `[0.74..0.90]` | **1.39x (faster)** | -39.6% | 35,490 / 0.03 s | 125/125 |
+| `StickHub` | 1.98 `[1.98..2.09]` | 2.05 `[1.89..2.08]` | 0.96x (not resolved; skipped) | 0.0% | 0 / 0.00 s | 224/226 |
+| `multichannel_mixer-unrouted` | 0.99 `[0.96..1.07]` | 0.87 `[0.84..0.92]` | **1.14x (faster)** | -23.5% | 24,864 / 0.01 s | 160/200 |
+| `complex_hierarchy` | 0.27 `[0.26..0.34]` | 0.39 `[0.39..0.48]` | 0.70x (slower) | +33.6% | 18,190 / 0.01 s | 112/112 |
+| `kit-dev-coldfire-xilinx_5213` | 47.95 `[47.82..58.06]` | 48.38 `[42.43..49.60]` | 0.99x (not resolved) | -10.8% | 56,784 / 0.09 s | 516 -> 515/534 |
+| `video` | 149.09 `[142.61..155.97]` | 109.35 `[108.14..111.59]` | **1.36x (faster)** | **-40.9%** | 135,648 / 0.51 s | 1347 -> 1342/1458 |
+| **sum / total** | **210.12** | **171.41** | **1.23x (-38.71 s)** | **-31.6%** | | **2702 -> 2687/2875** |
+
+Negotiation expansions fell on every board that ran the global stage (`-3.9%` `complex_hierarchy`,
+`-27.3%` `coldfire`, `-35.9%` `multichannel_mixer`, `-52.2%` `pic_programmer`, `-57.1%` `video`,
+`-62.6%` `interf_u`), while the coarse stage itself cost `0.01 s` to `0.51 s` (`0.4%` of `video`).
+The option stays opt-in because no tested variant kept `interf_u`'s 2-layer completion (`189–195/200`
+across all 8 variants) or hit `>= 1347/1458` on `video` simultaneously with `-40%` expansions.
+Default routing (`--no-global-route`) is unchanged on all 8 demos.
+

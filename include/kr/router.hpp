@@ -97,6 +97,14 @@ struct RouterOptions {
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it.
     bool escape_planner = false;
+    // Congestion-aware global routing (plan item 11, opt-in): before detailed negotiation, run a
+    // capacity-constrained coarse global router, guide detailed searches along adaptively widened
+    // corridors, and re-plan conflicting nets on real occupancy once after pass 3.
+    bool global_route = false;
+    // Tests only (no command-line option): minimum grid cells per layer for the coarse global
+    // graph (0 = default kCorridorMinCells). Lets synthetic unit tests exercise global routing
+    // on small grids without slowing down coverage builds.
+    std::size_t global_min_cells = 0;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
     // Incremental routing. Existing copper (the DSN's wiring) joins the pads it touches: those
     // connections count as routed (NetRoute::connections_existing), and a new connection may
@@ -145,7 +153,8 @@ struct RouterOptions {
     // the worker pool, instead of batch after batch of nets with disjoint windows. Each net is
     // routed exactly as its batch would have routed it, so the routes, the expansions and the
     // report's work counts are the same with it on or off and for any thread count; only how
-    // many workers have something to do changes. Off by default until it is timed on the PC.
+    // many workers have something to do changes. Does nothing with global_route or snapshot_batch.
+    // Off by default until it is timed on the PC.
     bool first_pass_at_once = false;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
@@ -476,6 +485,10 @@ struct WorkProfile {
     long long search_table_capacity = 0;
     long long search_table_inserts = 0;
     long long search_table_drops = 0, search_table_content_drops = 0;
+    // Plan items 11 and 31: coarse global router graph size, expansions and wall time.
+    long long global_nodes = 0;
+    long long global_expansions = 0;
+    double global_seconds = 0.0;
 };
 
 // What RouterOptions::large_pages obtained, per array of the grid (plan item 34). Arrays kept
