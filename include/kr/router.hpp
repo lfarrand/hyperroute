@@ -534,6 +534,10 @@ struct RouteResult {
     // The time limit or a cancel cut some work short. Such a run depends on timing: it is
     // not reproducible, and its work counts are not comparable with another run's.
     bool stopped_early = false;
+    // How many workers the run's pool had: the threads asked for, capped by the batch size, by
+    // the number of nets to route and by RouterOptions::max_scratch_mb (plan item 12: on a
+    // large grid that budget, not the thread count, is what limits them). No route depends on it.
+    int workers = 0;
     double seconds = 0;
     std::vector<PhaseProfile> phases;        // in run order; sums equal the totals above
     std::vector<SearchProfile> top_searches; // most expansions first (RouterOptions::profile_searches)

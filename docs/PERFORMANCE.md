@@ -787,6 +787,28 @@ expansions and the router's own routed counts, no KiCad check).
   with 1.07x (16 fewer), interf_u with 1.12x. Keeping contending nets apart routes coldfire with
   0.80x and 3 more connections, interf_u with 0.55x to 0.86x and the same, StickHub worse.
 
+### Item 12, taken up again (2026-11-22): the first pass at once, and the worker cap
+
+From pull request #75
+([bench/sweeps/2026-11-22_item12-first-pass-at-once](../bench/sweeps/2026-11-22_item12-first-pass-at-once/README.md)).
+Cloud machine: expansions and identical output only. **Nothing here is a time, and nothing was
+measured on the PC.**
+
+- **`--first-pass-at-once`** (off by default) routes the first pass's nets in one run of the
+  pool. Sharing is free in that pass, so the routes are the batches' own: every session and
+  expansion count is `main`'s on ten boards at 1 and 2 threads.
+- **Its ceiling in expansions is small on the large boards**: the first pass is 3.9% of
+  video's negotiation and 5.4% of coldfire's (1.04x and 1.05x on negotiation with any number of
+  workers). It is 55% on `interf_u-rules` (synthetic rules), where one net is half the pass:
+  1.38x on negotiation, 1.22x on the run. On the small demos 1.03x to 1.32x of the run. Item
+  12's bar of 5x is not approached.
+- **The worker count on a large board is set by the scratch budget, not by `--threads`.** At the
+  default 2048 MiB, video has 4 workers and coldfire 9 at `--threads 32` (interf_u all 32). So
+  the thread sweeps recorded above cannot have given video more than a few workers at any count
+  (4 on today's `main`; what the cap was on the commits they ran was not measured). `--max-scratch-mb`
+  lifts it (video: about 0.42 GiB a worker), and the report's `workers` says what a run had.
+  A sweep that means to give video 8, 16 or 32 workers must pass it.
+
 ## Item 34: large pages for the grid's arrays (2026-11-22)
 
 From pull request #64. The tables and the raw figures are in

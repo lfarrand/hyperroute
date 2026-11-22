@@ -995,3 +995,38 @@ TEST_CASE("router: a cancel during the first pass at once", "[router][pool][at-o
             }
     }
 }
+
+TEST_CASE("router: the scratch budget caps the workers and the result says how many there were", "[router][pool][at-once]") {
+    // Plan item 12: RouterOptions::max_scratch_mb, not the thread count, limits the workers on
+    // a large grid. RouteResult::workers reports the pool's size; no route depends on it.
+    const Board b = grid_board();
+    RouterOptions o = opts();
+    o.threads = 8;
+    o.first_pass_at_once = true;
+    const RouteResult wide = route_board(b, o);
+    CHECK(wide.workers == 8);  // 13 nets, batch size 32, room for all
+    o.batch_size = 3;
+    CHECK(route_board(b, o).workers == 3);  // no more workers than a batch holds nets
+    o.batch_size = 32;
+    o.threads = 1;
+    CHECK(route_board(b, o).workers == 1);
+    o.threads = 8;
+    o.max_scratch_mb = 0.001;  // room for one context only
+    const RouteResult tight = route_board(b, o);
+    CHECK(tight.workers == 1);
+    CHECK(session(b, tight) == session(b, wide));
+    CHECK(tight.expansions == wide.expansions);
+    // Between the two: the budget less the routing thread's reserve, over one context's size.
+    int last = 1;
+    bool grew = false;
+    for (double mb : {2.0, 4.0, 8.0, 16.0, 64.0}) {
+        o.max_scratch_mb = mb;
+        const int w = route_board(b, o).workers;
+        CHECK(w >= last);
+        CHECK(w <= 8);
+        grew = grew || (w > 1 && w < 8);
+        last = w;
+    }
+    CHECK(last == 8);
+    CHECK(grew);
+}

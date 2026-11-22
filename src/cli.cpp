@@ -59,6 +59,10 @@ Options:
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
   --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
+  --max-scratch-mb N     memory the worker threads' search state may take, in MiB (default 2048).
+                         Each worker needs 16 bytes per grid cell of every layer and more, so on a
+                         large board this, not --threads, is what limits the workers (the
+                         report's "workers"). The same routes for any value
   --snapshot-batch N     experiment (plan item 12): in negotiation take the nets N at a time in
                          order, whatever their windows, and route each group side by side against
                          the maps as they stand (default 0 = off; changes the routes)
@@ -596,6 +600,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--batch-size") {
             if (!need(v, 1, 4096)) return kExitUsage;
             opt.batch_size = static_cast<int>(v);
+        } else if (a == "--max-scratch-mb") {
+            if (!need(v, 1, 1e7)) return kExitUsage;
+            opt.max_scratch_mb = v;
         } else if (a == "--partial-negotiation") {
             opt.partial_negotiation = true;
         } else if (a == "--progress") {
@@ -823,6 +830,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"expansions\": " << res.expansions
           << ",\n  \"searches\": " << res.searches
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
+          << ",\n  \"workers\": " << res.workers
           << ",\n  \"phases\": " << phases_json(res) << ",\n  \"work\": " << work_json(res.work)
           << ",\n  \"large_pages\": " << large_pages_json(res.large_pages)
           << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";

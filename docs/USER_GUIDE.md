@@ -341,6 +341,14 @@ such a rule to the nets that need it.
   layer) use coarse corridors automatically, and long post-negotiation searches automatically
   activate an admissible obstacle- and congestion-aware backward heuristic (passing
   `--astar-weight` above 1 keeps the plain octile heuristic).
+- **Many cores on a large board: `--max-scratch-mb`.** Every worker thread keeps its own search
+  state over the whole grid, and the router starts only as many workers as fit in 2048 MiB: on
+  KiCad's video demo that is 4, whatever `--threads` says. On a machine with memory to spare
+  give it more (`--max-scratch-mb 16384` lets video have 32 workers). The report's `workers`
+  says how many a run had. The routes are the same for any value.
+- **`--first-pass-at-once`** (off by default) routes all the nets of the first negotiation pass
+  across the workers at once. The routes are the same; whether it is faster has not yet been
+  measured on a many-core machine.
 - **Large boards on Windows: `--large-pages`.** The router's big arrays are then asked for in
   large pages, which measured 5 to 10% faster on the three demos where a difference could be
   seen (the two largest among them) and changes no route. Windows grants them only to an

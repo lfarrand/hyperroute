@@ -61,9 +61,17 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 ## What is open, and what each waits for
 
-- **Items 12, 13 and 28 are open and parked** (Lee, 2026-11-22, 08:40 UTC). Item 12's experiment
-  was run with item 27 and ended in a no-go against its bar: it waits for Lee to close it as a
-  recorded negative or to redirect it. Nothing of items 13 or 28 is built.
+- **Items 12, 13 and 28 were parked** (Lee, 2026-11-22, 08:40 UTC) **and asked for again at
+  18:15 UTC**, each in a session of its own. Item 12's experiment was run with item 27 and ended
+  in a no-go against its bar of 5x. **Item 12 is `in progress` (pull request #75):**
+  `--first-pass-at-once` (off by default) routes the first negotiation pass's nets in one run of
+  the pool with `main`'s sessions and expansions on ten boards at 1 and 2 threads; in expansions
+  it allows at most 1.04x on video's negotiation and 1.38x on `interf_u-rules`' (synthetic
+  rules), and it is not yet timed on the PC. The same pull request found that the scratch budget
+  caps video at 4 workers and coldfire at 9 whatever `--threads` says, and adds
+  `--max-scratch-mb` and the report's `workers`
+  ([bench/sweeps/2026-11-22_item12-first-pass-at-once](bench/sweeps/2026-11-22_item12-first-pass-at-once/README.md)).
+  The 5x bar is not met: the item waits for Lee to close it as a recorded negative or restate it.
 - **Lee's queue from 2026-11-22**, one pull request each, in this order: 34, 10, 32, 24, 14, 16.
   **34 is done (#64, and its measurement in the pull request after it):** `--large-pages`, off by default; on the PC video 1.07x, coldfire 1.05x,
   multichannel_mixer 1.10x, the other five demos not resolved, every session identical

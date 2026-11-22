@@ -254,6 +254,27 @@ across runs and thread counts. A run cut short by the time limit or a cancel is 
 sequential. Negotiation is order-sensitive, so a batched run can finish differently from a
 sequential one (`--batch-size 1`); on StickHub the sequential run currently routes more.
 
+**The first pass at once** (plan item 12, `--first-pass-at-once`, off by default;
+`route_pass_at_once` in `src/router_negotiate.cpp`). A pass is free when no net of it can see
+another's route: the cost of sharing is 0, which holds in the first pass only, the history is
+written between passes, and none of its nets holds copper yet (`pass_is_free`). The batches of
+such a pass depend on the pads alone, so they are all formed first; then every net of the pass
+is one task of a single run of the pool, routed as its batch would have routed it (clipped to
+its window when the batch holds several nets, unclipped when it is alone); then the routing
+thread does batch by batch what the ordinary pass does there: the search tables, the counts,
+the stamps, and a net that left its window routed again alone. The session, the expansions and
+the report's counts are the ordinary pass's for any thread count (tested). One diagnostic may
+differ: the search table's keys carry the maps' change stamp, which the pass's earlier batches
+have not yet moved when a net is searched, so `search_table_drops` can differ by a collision.
+The later passes cannot be done this way: there a net's cost reads the others' routes.
+
+**How many workers a run has.** The threads asked for, capped by the batch size, by the number
+of nets to route and by a memory budget for the workers' search state (`--max-scratch-mb`, 2048
+by default): each worker's state covers the whole grid (16 bytes a node and 8 a cell, more with
+padded classes). On a large grid the budget is the limit: at the default, video has 4 workers
+and coldfire 9 whatever `--threads` says (measured 2026-11-22). The report's `workers` says how
+many a run had. No route depends on it.
+
 **Memory for the grid's arrays** (plan item 34, `src/page_alloc.hpp`, `src/page_alloc.cpp`). The
 arrays the search reads at random, one entry per node or per cell, are vectors over one
 allocator owned by the router (`PagePool`): the static word per node (`static_cell`), the edge

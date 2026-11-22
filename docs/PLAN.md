@@ -1635,7 +1635,35 @@ pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
 
 **Status:** in progress
 
-**Its experiment was run on 2026-11-22 with item 27 (pull request #63); Lee then parked the item** (08:40 UTC: "start the queue first"). It is open for him to close as a recorded negative or to redirect. Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
+**Its experiment was run on 2026-11-22 with item 27 (pull request #63); Lee then parked the item** (08:40 UTC: "start the queue first"), and asked for it to be worked on again at 18:15 UTC the same day (below). Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
+
+**Taken up again on 2026-11-22 (Lee, 18:15 UTC; pull request #75,
+`bench/sweeps/2026-11-22_item12-first-pass-at-once/`). The 5x bar is still out of reach, and
+nothing built here changes that: the item stays `in progress` for Lee to close as a recorded
+negative or to restate.** What was done instead of forcing it:
+
+- **Built, the one part of "route a pass against a frozen snapshot" that is exact:**
+  `--first-pass-at-once` (off by default). In the first pass sharing costs nothing, so no net's
+  search reads another's route. The pass's nets are routed in one run of item 27's pool, each as
+  its batch would have routed it, and stamped in batch order. On the ten boards of
+  `/tmp/cmp/dsn` (the 8 demos' exports and two with synthetic rules) every session, expansion
+  count and routed count is `main`'s (`a29d38c`) at 1 and 2 threads, and so is every phase's
+  count in the report but one diagnostic on video (`search_table_drops`, 4 against 3).
+- **What it can give, in expansions (a ceiling, not a time):** the first pass is 3.9% of
+  video's negotiation and 5.4% of coldfire's, so at most 1.04x and 1.05x on negotiation there
+  for any number of workers. It is 55% of negotiation on `interf_u-rules` (synthetic rules),
+  where one net is half the pass: 1.38x on negotiation at two workers or more. Small demos:
+  1.03x to 1.32x of the whole run. **Not measured on the PC.**
+- **Found: on a large board `--threads` has not been setting the worker count.** Each worker's
+  search state covers the whole grid and `max_scratch_mb` (2048, with no option) caps the
+  workers: video gets 4 and coldfire 9 at `--threads 32` (measured). The thread sweeps of video so far
+  cannot have had more than a few workers (4 on today's `main`). The branch adds `--max-scratch-mb` and the report's `workers`.
+  This bears on item 13 and on decision 19's "8 threads" as much as on this item.
+- **Not built, and why:** the exact keep-if-unchanged schedule for the later passes (its
+  ceiling, replayed in the experiment below, is 1.03x to 1.23x); the bus-like synthetic board
+  (every schedule already fails the stop rule on the boards the item names).
+- **To decide (Lee):** close the item as a recorded negative with the option kept or dropped
+  after its PC measurement, or restate the bar. The cores' share then rests on item 13.
 
 **The experiment (2026-11-22; `bench/sweeps/2026-11-22_item12-snapshot-experiment/`): a no-go
 against this item's bar.** `--snapshot-batch`, `--snapshot-halve-every` and `--snapshot-apart`

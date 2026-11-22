@@ -469,6 +469,18 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
         CHECK(ses == a);
         CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--first-pass-at-once"));
     }
+    // Plan item 12: the report says how many workers the run had, and --max-scratch-mb sets
+    // the memory budget that caps them (one worker always fits).
+    CHECK_THAT(report0, ContainsSubstring("\"workers\": 1,"));  // one net: one worker
+    {
+        Run m = cli({"--input", dsn, "--output", d.at("mem.ses"), "--report", d.at("mem.json"), "--edge-clearance-um", "300",
+                     "--max-scratch-mb", "1", "--threads", "8"});
+        CHECK(m.code == kExitOk);
+        CHECK_THAT(read_file(d.at("mem.json")), ContainsSubstring("\"workers\": 1,"));
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--max-scratch-mb", "0"}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--max-scratch-mb"}).code == kExitUsage);
+        CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--max-scratch-mb"));
+    }
     // Plan item 34: --large-pages changes no route, and both the report and a note say what
     // the system gave (which is the machine's business: only the shape is checked here).
     CHECK_THAT(report0, ContainsSubstring("\"large_pages\": {\"requested\": false, \"status\": \"off\", \"page_bytes\": 0, "
