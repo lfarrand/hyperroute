@@ -31,7 +31,7 @@ are not done.
 - **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
-- Done plan items: 1, 2, 3, 4, 6, 8, 21, 22, 23, 25, 26, 35. Item 7 is `in progress` (below).
+- Done plan items: 1, 2, 3, 4, 6, 8, 21, 22, 23, 25, 26, 27, 35. Item 7 is `in progress` (below).
 - The newest benchmark record is `pc/0001` (2026-11-21, `0acc613`, Lee's PC, Clang 23.1.6, KiCad
   10.0.8: 2698/2875 routed, 0 new DRC, 268.0 s total, 8/8 matching cloud record 0015). Cloud VM
   records stop at 0015 and are not compared with PC times (plan decision 29).
@@ -42,7 +42,7 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **33**, **27**, **32**, **34**, **9**; after them **24** and **29**.
+1. Wave 1, start at once: **33**, **32**, **34**, **9**; after them **24** and **29**.
 2. Wave 2: **12** and **13**, then **10** and **14**.
 3. Wave 3: **11**, **28**, **16**, **30**.
 4. Wave 4: **15**.
@@ -53,11 +53,10 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 ## What is open, and what each waits for
 
-- **Items 27, 12, 13 and 28 are taken together on pull request #63** (Lee, 2026-11-22: "work on
-  27 → 12 → 28 and 27 → 13 on this same PR"). Item 27's step 1 (the worker pool) is built and its
-  step 2 measured as a no-go; item 12's experiment ended in a no-go against its bar and waits for
-  Lee to close or redirect; nothing of items 13 or 28 is built yet. Another session should
-  not take them.
+- **Items 12, 13 and 28 are open and parked** (Lee, 2026-11-22, 08:40 UTC). Item 12's experiment
+  was run with item 27 and ended in a no-go against its bar: it waits for Lee to close it as a
+  recorded negative or to redirect it. Nothing of items 13 or 28 is built.
+- **Lee's queue from 2026-11-22**, one pull request each, in this order: 34, 10, 32, 24, 14, 16.
 - **Item 9** is taken on pull request #62 by another session.
 
 - **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on

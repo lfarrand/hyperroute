@@ -513,8 +513,8 @@ item's work can be done on a cloud machine.
 | 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | open |
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | open |
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
-| 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | in progress |
-| 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | in progress |
+| 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | open |
+| 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | open |
 | 14 | Region rip-up and re-negotiation | VM | router repair | 23, 24, 35 | open |
 | 15 | Escape planner by default; video to full completion | VM | router escape | 11, 14, 24, 29 | open |
 | 16 | Post-route optimisation | VM | router clean-up | 13, 24 | open |
@@ -528,8 +528,8 @@ item's work can be done on a cloud machine.
 | 24 | Differential study against pcb-routing | VM | tools, docs | | open |
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | done 2026-11-19 |
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
-| 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 |in progress |
-| 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | in progress |
+| 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 | done 2026-11-22 |
+| 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | open |
 | 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | open |
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
@@ -549,8 +549,8 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **33** (counts 2 and 3; count 1's reordering landed in #56), **27**,
-   **32**, **34** and **9**. After them, when a session is free: **24** and **29**.
+1. **Wave 1, start at once:** **33** (counts 2 and 3; count 1's reordering landed in #56), **32**,
+   **34** and **9**. After them, when a session is free: **24** and **29**.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores), then **10** and
    **14**.
 3. **Wave 3:** **11**, **28**, **16** and **30**. Item 30 opens with a measurement that can end
@@ -590,7 +590,6 @@ flowchart LR
     i11[11 global routing]
   end
   subgraph cores [Lane: cores and negotiation]
-    i27[27 pool, stealing, scheduling]
     i12[12 snapshot batches]
     i28[28 convergence]
   end
@@ -617,9 +616,7 @@ flowchart LR
     i31[31 multilevel above a size]
   end
   i9 --> i11
-  i27 --> i12
   i12 --> i28
-  i27 --> i13
   i24 --> i14
   i11 --> i15
   i14 --> i15
@@ -635,6 +632,9 @@ flowchart LR
   i11 --> i31
   i11 -.-> i30
 ```
+
+Item 27 was done on 2026-11-22 (the pool; its step 2 a measured no-go) and is no longer drawn:
+items 12 and 13 are free of it.
 
 Item 35 was done on 2026-11-21 (`pc/0001` filed in `bench/history/pc/`, `tools/ab_bench.py` added,
 `FULL_BASELINES` moved to the PC series, and the recording pause lifted) and is no longer drawn;
@@ -668,7 +668,7 @@ item 27.
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **24** and **29** | PC build experiments; tells items 14, 15, 16 and 28 what to build |
 | search | `src/router_search.cpp`, the report | **33** first (count 1's reordering of the loop's tests, which changes no session, then its other counters, off by default), **9** beside it, then **11** | fewer expansions and a cheaper expansion on every board |
-| cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **27**, then **12**, then **28** | use of the cores; pic_programmer |
+| cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
 | grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/router_internal.hpp` (where the grid's arrays are declared), `src/cli.cpp` and the report | **34**, then **10** (item 23's change stamp is in: `src/search_memo.hpp`) | large pages on the PC; high-clearance boards |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
@@ -1497,9 +1497,9 @@ pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
 
 ### 12. Snapshot batches: negotiation that scales with cores
 
-**Status:** in progress
+**Status:** open
 
-**Taken on 2026-11-22 with item 27, on pull request #63, at Lee's word** ("work on 27 → 12 → 28 and 27 → 13 on this same PR"). Nothing of it is built yet. Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
+**Its experiment was run on 2026-11-22 with item 27 (pull request #63); Lee then parked the item** (08:40 UTC: "start the queue first"). It is open for him to close as a recorded negative or to redirect. Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
 
 **The experiment (2026-11-22; `bench/sweeps/2026-11-22_item12-snapshot-experiment/`): a no-go
 against this item's bar.** `--snapshot-batch`, `--snapshot-halve-every` and `--snapshot-apart`
@@ -1520,8 +1520,8 @@ the router's own routed counts, with no KiCad check:
   routes coldfire with 3 more connections for 0.80x the expansions and interf_u the same for
   0.55x to 0.86x, while it is worse on StickHub and mixed on video. Neither is this item's aim;
   both are candidates for Lee to place.
-- Not run: the bus-like synthetic board, and KiCad's DRC. **The status stays "in progress" for
-  Lee to close as a recorded negative or to redirect.**
+- Not run: the bus-like synthetic board, and KiCad's DRC. **The item is parked, open, for Lee to close as a
+  recorded negative or to redirect.**
 
 **Why.** A batch may hold only nets with disjoint windows, and a big net's window covers the board,
 so much of each pass is serial. During sharing passes overlap is harmless: two nets on one cell
@@ -1588,9 +1588,9 @@ green.
 
 ### 13. Endgame, second chance, repair and clean-up in parallel
 
-**Status:** in progress
+**Status:** open
 
-**Taken on 2026-11-22 with item 27, on pull request #63, at Lee's word.** Nothing of it is built yet. Item 27's measurement says what it is worth: 44% of video's expansions, 48% of coldfire's and 71% of interf_u's are in these phases, so item 12 at its ceiling gives under 2x on a whole run without this item.
+**Parked by Lee on 2026-11-22** (it was taken with item 27 for two hours; nothing of it is built). Item 27's measurement says what it is worth: 44% of video's expansions, 48% of coldfire's and 71% of interf_u's are in these phases, so item 12 at its ceiling gives under 2x on a whole run without this item.
 
 **Read first (2026-11-21, pull request #58).** The endgame, the second chance and clean-up no longer count every net's conflicts at each attempt: they keep `net_conflicts_` and each net's box (`net_box_`), and test only the nets whose boxes overlap. Batching these phases must keep both right for every net a batch touches. `RouterOptions::self_check` recounts everything and says what differed: run the item's tests with it on.
 
@@ -2429,7 +2429,7 @@ work in section 4.
 
 ### 27. A worker pool with work stealing, and scheduling by dependence
 
-**Status:** in progress
+**Status:** done 2026-11-22
 
 **Taken on 2026-11-22** (pull request #63): step 1, the pool, first.
 
@@ -2459,8 +2459,12 @@ work in section 4.
   1 thread is 9% above `main`'s with the ranges barely overlapping, which nothing in the code
   explains: five more rounds were started on 2026-11-22 at 07:55 UTC, and the step is not called
   done until they are read.
-- **Step 3**, the scaling record on the PC, is to come: with step 2 not built it is the sweep
-  after step 1 only.
+- **Step 3, the scaling sweep at 1, 2, 4, 8, 16 and 32 threads, was not run, for this reason:**
+  step 2 is not built, so the only change to sweep is step 1, and step 1 was measured at the two
+  ends, 1 thread and 32, against `main` in the same sitting, on all 8 demos. Nothing but the
+  three small boards' gain at 32 threads is resolved, and the replay says why: today's batches
+  allow 1.07x at most, for any number of threads. A sweep of the counts between would draw the
+  same flat line. It is worth running after a change that gives the cores work.
 
 **Read first (2026-11-21, pull request #58).** `stamp_net` in `src/router_negotiate.cpp` is rewritten: it stamps from per-class offset tables (`build_stamp_tables`), marks cells in one shared `stamp_mark_` array cleared from a list, keeps the 2D via maps and their block counts in step inside `add_count` and `add_count_m`, and writes the net's box. All of it assumes one stamping thread, as before. The pool merges with this; a stamp from more than one thread would need its own marks.
 
@@ -2540,9 +2544,9 @@ set is wide, and one where a net fails in its clip. The thread sanitizer job.
 
 ### 28. Convergence of negotiation on the boards that route completely
 
-**Status:** in progress
+**Status:** open
 
-**Taken on 2026-11-22 with item 27, on pull request #63, at Lee's word.** Nothing of it is built yet; it follows item 12.
+**Parked by Lee on 2026-11-22** with item 12, which it follows; nothing of it is built. Each negotiation pass now reports `conflict_nets`, the field this item reads.
 
 **Why.** Finding H1 and the gap table: fastroute routes pic_programmer in 0.54 s with no
 violation; we take 4.4 s, 92% of it in 17 negotiation passes on a board where every connection
