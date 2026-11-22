@@ -316,6 +316,28 @@ FAIL: kit-dev-coldfire-xilinx_5213: 293643806 A* expansions, 11.1% over the base
 FAIL: video: KiCad counts 1347 routed, floor is 1348
 ```
 
+## Plan item 9: obstacle-aware heuristic (2026-11-22)
+
+Record `pc/0002` (Lee's PC, AMD Ryzen 9 9950X3D2, 16 cores / 32 threads, Clang 23.1.6
+`-O3 -ffp-contract=off`, KiCad 10.0.8, default settings, all 32 threads, pours stripped, PC in use;
+commit `624332c`, merged with `main` `fb846e3`, which carries item 27's worker pool and item 34's
+allocator with `--large-pages` off). Other routers were not run (plan decision 28).
+
+- **Total expansions across all 8 demos fell 34.45%** (1,499.3 M to 982.7 M), with every board
+  lower: **coldfire -34.45%** (293,620,764 to 192,474,031) and **video -36.25%** (1,121,643,719 to
+  715,031,871), both beating item 9's 30% bar. Backward heuristic expansions are included in the
+  gated total.
+- **Completion rose to 2702/2875 (+4 on `interf_u`, 194 to 198/200)** with **0 new KiCad DRC
+  violations** on all 8 demos, on both rule-corpus gate boards (`pic_programmer-rules` 125/125,
+  -8.6% exp; `complex_hierarchy-rules` 112/112, -19.4% exp), and on `coldfire --escape-planner`
+  (532/534 by KiCad, +2 over the 530 floor, 287,853,392 exp, 0 new DRC).
+- **3-round interleaved PC A/B against `main` `fb846e3`** (`tools/ab_bench.py`, same compiler,
+  PC in use; [bench/sweeps/2026-11-22_item-9-heuristic-ab](../bench/sweeps/2026-11-22_item-9-heuristic-ab/README.md)):
+  sum of medians **253.68 s to 202.79 s (1.25x, -50.89 s)**; `video` **1.31x** (186.49 s to
+  141.98 s), `coldfire` **1.15x** (55.44 s to 48.18 s), `complex_hierarchy` **1.10x** (0.28 s to
+  0.26 s); `interf_u` 0.90x (7.60 s to 8.49 s while routing 4 more connections); the other four
+  boards unresolved.
+
 ## `norm()` by `sqrt` (#42, a part of plan item 10; 2026-11-21)
 
 Routing unchanged on the demos: record 0015 equals record 0014 in every routed count, via count

@@ -795,12 +795,58 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | version | date | commit | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video | total | time (s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | first PC record (plan item 35, post-#58) | 2026-11-21 | 0acc613 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 268.0 |
+| plan item 9 (obstacle-aware heuristic) | 2026-11-22 | 624332c | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 198/200 | 516/534 | 1347/1458 | 2702/2875 | 209.2 |
 
 ### Router time per board (s) (pc)
 
 | version | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video |
 |---|---|---|---|---|---|---|---|---|
 | first PC record (plan item 35, post-#58) | 0.1 | 0.3 | 1.3 | 1.1 | 1.9 | 8.3 | 58.3 | 196.7 |
+| plan item 9 (obstacle-aware heuristic) | 0.1 | 0.3 | 1.1 | 0.9 | 1.9 | 9.1 | 49.9 | 145.9 |
+
+### plan item 9 (obstacle-aware heuristic): 2026-11-22, `624332c`
+
+Windows AMD64, 32 logical CPUs, AMD Ryzen 9 9950X3D2 16-Core Processor; Clang 23.1.6 (-O3 -ffp-contract=off); KiCad 10.0.8. Settings: all threads (32), 1200 s cap, pours stripped. Plan item 9 merged with main fb846e3 (includes item 27 worker pool and item 34 allocator; --large-pages off by default). Corridor/window-clipped target box, post-negotiation 3D B=4 coarse backward A* with Stage-2 capped fine backward A*, exact failure test, Pathmax, and kExtraWorkFloor raised from 40M to 65M. Expansions down 34.45% on coldfire and 36.25% on video (-34.45% across all 8 demos); 2702/2875 routed by KiCad (+4 on interf_u, 198/200), 0 new DRC on all 8 demos. Other routers not run (plan decision 28). PC in use.
+
+**hyperroute** (change against first PC record (plan item 35, post-#58))
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.1 | +0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.3 | -0.1 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 1.1 | -0.2 | 9 | 1698.6 | 0 |
+| multichannel | 160/200 | 80.0 | = | 0.9 | -0.2 | 34 | 1612.1 | 0 |
+| StickHub | 224/226 | 99.1 | = | 1.9 | +0.0 | 65 | 472.2 | 0 |
+| interf_u | 198/200 | 99.0 | +4 | 9.1 | +0.9 | 77 | 4862.8 | 0 |
+| coldfire | 516/534 | 96.6 | = | 49.9 | -8.4 | 297 | 7101.7 | 0 |
+| video | 1347/1458 | 92.4 | = | 145.9 | -50.8 | 707 | 27336.7 | 0 |
+| **total** | **2702/2875** | 94.0 | | 209.2 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 0.2 | 0.0 (0%) | 0.2 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (11%) | 0.0 (0%) | 14% |
+| pic_programmer | 1.1 | 0.0 (0%) | 1.0 (93%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.0 (6%) | 0.0 (0%) | 3% |
+| multichannel | 0.9 | 0.1 (0%) | 0.6 (77%) | 0.0 (0%) | 0.1 (12%) | 0.0 (0%) | 0.1 (11%) | 0.0 (0%) | 20% |
+| StickHub | 1.9 | 0.0 (0%) | 1.7 (90%) | 0.0 (0%) | 0.0 (0%) | 0.1 (4%) | 0.1 (6%) | 0.0 (0%) | 4% |
+| interf_u | 9.1 | 0.0 (0%) | 3.4 (38%) | 0.4 (4%) | 1.7 (21%) | 3.1 (30%) | 0.6 (7%) | 0.0 (0%) | 22% |
+| coldfire | 49.8 | 0.2 (0%) | 25.2 (55%) | 1.3 (4%) | 8.6 (19%) | 12.2 (17%) | 2.3 (5%) | 0.0 (0%) | 8% |
+| video | 145.8 | 0.4 (0%) | 97.3 (71%) | 10.9 (8%) | 25.0 (13%) | 0.0 (0%) | 12.2 (7%) | 0.0 (0%) | 23% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.16 | 0.07 | 0.01 | 1.65 | 96% |
+| complex_hierarchy | 0.25 | 0.28 | 0.03 | 1.58 | 87% |
+| pic_programmer | 0.27 | 1.09 | 0.03 | 1.36 | 60% |
+| multichannel | 0.28 | 0.95 | 0.07 | 1.59 | 67% |
+| StickHub | 0.29 | 1.94 | 0.07 | 1.55 | 50% |
+| interf_u | 0.26 | 9.13 | 0.06 | 1.64 | 18% |
+| coldfire | 0.45 | 49.91 | 0.10 | 1.75 | 4% |
+| video | 1.06 | 145.86 | 0.21 | 1.95 | 2% |
 
 ### first PC record (plan item 35, post-#58): 2026-11-21, `0acc613`
 
