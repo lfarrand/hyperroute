@@ -151,6 +151,9 @@ Box GridRouter::net_window(int net) const {
     double span = std::max(b.x1 - b.x0, b.y1 - b.y0);
     double reach = std::max(plans_[net].stamp_r, plans_[net].via_stamp_r) / g_;
     Box w = b.inflated(std::max(30.0, 0.5 * span) + reach + 2);
+    // Widen net_window only for parallel batch overlap checks and batch_clip (its only two callers;
+    // route_connection computes its own per-connection window and detailed fallback from pad/tree
+    // boxes, so a detouring global corridor never enlarges the detailed fallback window).
     if (global_on_ && cf_ > 0 && static_cast<std::size_t>(net) < net_to_global_.size()) {
         const int gi = net_to_global_[static_cast<std::size_t>(net)];
         if (gi >= 0) {
@@ -278,6 +281,8 @@ void GridRouter::replan_global(const std::vector<int>& order, const std::vector<
                     continue;
                 }
                 const int Xv = xv / cf_, Yv = yv / cf_;
+                // A 45-degree fine step across a coarse corner updates both crossed boundaries,
+                // conservatively over-counting corner crossings slightly in the safe direction.
                 if (Xu != Xv) base_x[global_graph_.nidx(lu, std::min(Xu, Xv), Yu)] += td;
                 if (Yu != Yv) base_y[global_graph_.nidx(lu, Xv, std::min(Yu, Yv))] += td;
             }

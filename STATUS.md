@@ -36,7 +36,7 @@ are not done.
 - **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
-- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 11, 21, 22, 23, 25, 26, 27, 33, 34, 35. Item 7 is `in progress` (below).
+- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 21, 22, 23, 25, 26, 27, 33, 34, 35. Item 7 is `in progress` (below); item 11's opt-in `--global-route` landed in PR #70 and remains `open` for Lee to close or redirect.
 - The newest default-settings benchmark record is `pc/0003` (2026-11-22, `f2f00cc`, plan item 10 on top of item 9,
   the first taken with `--large-pages`: 2702/2875 routed, 0 new DRC, the routes and expansions
   of `pc/0002`; 244.2 s total on a busy PC, which is not a comparison with `pc/0002`'s 209.2 s).
@@ -55,7 +55,7 @@ In short:
 
 1. Wave 1, start at once: **32**; after it **24** and **29**.
 2. Wave 2: **12** and **13**, then **14**.
-3. Wave 3: **28**, **16**, **30**.
+3. Wave 3: **11**, **28**, **16**, **30**.
 4. Wave 4: **15**.
 5. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
 6. Last: **18**, **19**, **20**.
@@ -64,6 +64,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 ## What is open, and what each waits for
 
+- **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Left `open` for Lee to close as done or redirect because no tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
 - **Items 12, 13 and 28 are open and parked** (Lee, 2026-11-22, 08:40 UTC). Item 12's experiment
   was run with item 27 and ended in a no-go against its bar: it waits for Lee to close it as a
   recorded negative or to redirect it. Nothing of items 13 or 28 is built.
