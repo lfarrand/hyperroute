@@ -102,8 +102,10 @@ board but coldfire, where the reader's lost net is KiCad's 18th.
   shown in a local build). The other 16 are pins of the two 0.5 mm QFPs (15 on U102, 1 on
   U301), 6 of them stopped only by the reverse count (item 40). With `--escape-planner` the
   board routes 532/534 with 0 new DRC (shown today): what is left is the reader's net and
-  /DDAT2 at U102-83, a "reverse only" pad. The planner costs 119 vias (297 to 416) and 44% more
-  expansions (288.4M against 199.9M); that is item 15's and decision 4's to settle.
+  /DDAT2 at U102-83, a "reverse only" pad. The planner costs 119 vias (297 to 416) and 49.6% more
+  routing expansions (287.9M against 192.5M, the totals `pc/0003` and item 29 use; these runs
+  had `--explain-unrouted`, whose searches after routing bring the totals to 288.4M against
+  199.9M); that is item 15's and decision 4's to settle.
   pcb-routing's 527 with options outside its defaults and KRT's 534 with 842 violations show
   nothing about the last one.
 - **video: the largest gap, and 100% is not shown to be reachable.** 101 of the 111 are pins
@@ -117,7 +119,9 @@ board but coldfire, where the reader's lost net is KiCad's 18th.
   its connections are made by its GND and +5V planes, which the benchmark strips. **With
   `--escape-planner` video routes 1365/1458, 0 new DRC** (shown today, at the third attempt:
   two runs were killed for memory on the shared cloud machine): 18 more, for 1044 vias against
-  707 and 98% more expansions (1,592M against 806M). Of the 93 pads then open, 59 are stopped
+  707 and 100.5% more routing expansions (1,433.8M against 715.0M, the totals `pc/0003` and
+  item 29 use; with `--explain-unrouted`'s searches after routing, 1,592M against 806M). Of
+  the 93 pads then open, 59 are stopped
   only by the reverse count, 28 by copper, and 6 have a clear path; repair and the second
   chance after clean-up still run no search. So the planner alone does not close video, and
   with it on, item 40's class is the largest.
@@ -2077,14 +2081,15 @@ byte-identical when the attempt fails.
 129 connections open on coldfire and video (16 and 93), so this item is where most of the gap
 closes. It now waits for items 14, 29, 37 and 40, and no longer for items 11 and 24.
 - **coldfire with the planner today (`a29d38c`): 532/534, 0 new DRC,** 416 vias against 297
-  (40% more; decision 4 allows 15%) and 288.4M expansions against 199.9M (both with
-  `--explain-unrouted`). 175 of 183 fine-pitch pins get an escape and 156 are used. The two
+  (40% more; decision 4 allows 15%) and 287.9M routing expansions against 192.5M (49.6% more;
+  288.4M against 199.9M counting `--explain-unrouted`'s searches after routing, which these
+  runs had). 175 of 183 fine-pitch pins get an escape and 156 are used. The two
   left are the reader's net (item 37) and /DDAT2 at U102-83, stopped only by the reverse
   conflict count (item 40). So coldfire's bar of 534/534 is the planner plus those two items,
   and what this item has to do there is the vias.
 - **video with the planner today: 1365/1458, 0 new DRC,** 18 more than without; 1044 vias
-  against 707 (48% more) and 1,592M expansions against 806M (98% more, both with
-  `--explain-unrouted`). 572 of 695 fine-pitch pins get an escape and 456 are used. Open then,
+  against 707 (48% more) and 1,433.8M routing expansions against 715.0M (100.5% more; 1,592M
+  against 806M counting `--explain-unrouted`'s searches after routing). 572 of 695 fine-pitch pins get an escape and 456 are used. Open then,
   93 pads: 59 stopped only by the reverse conflict count (item 40), 28 by copper, 6 with a
   clear path (item 39); by part U11 37, U24 21, U23 10, U22 9. Open by part at default
   settings: U24 29 pads, U22 27, U11 17, U23 15, U10 13. Item 29 measures all 8 and files the

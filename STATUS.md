@@ -262,7 +262,8 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   it is 160/160 and the total 2702/2835.
 - **Three experiments of the same day, none a change to the router** (same folder): coldfire with
   `--escape-planner` 532/534, 0 new DRC, 416 vias against 297, and video 1365/1458, 0 new DRC,
-  1044 vias against 707 and 98% more expansions; the work budget's floor raised
+  1044 vias against 707 and 100.5% more routing expansions (1,433.8M against 715.0M; 97.7%
+  more counting `--explain-unrouted`'s searches after routing); the work budget's floor raised
   from 65M to 400M in a local build routes 1 more on coldfire (517/534, 3.4% more expansions) and
   12 more on video (1359/1458, 38.6% more), 0 new DRC on both; with the pours kept, coldfire
   444/478, StickHub 97/128, interf_u 141/164 with 4 new violations.

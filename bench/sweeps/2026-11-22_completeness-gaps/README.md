@@ -166,7 +166,8 @@ pin 26, between them, is +3.3V; the capacitors C4 and C13 (+1V8) and C5 (+3.3V) 
 - U102 is a 100-pin LQFP and U301 a 144-pin TQFP, both 0.5 mm pitch with 0.2 mm between pads.
   The default class is 0.2 mm wide with 0.15 mm clearance, so no track passes between pads.
 - **With `--escape-planner`: 532/534, 0 new DRC** (`runs/planner_*`), 416 vias against 297,
-  288,426,034 expansions against 199,886,997; 175 of 183 fine-pitch pins get an escape, 156 are
+  288,426,034 expansions against 199,886,997 (with `--explain-unrouted`'s searches; the routing
+  totals `pc/0003` and item 29 use are 287,853,392 against 192,474,031, +49.6%); 175 of 183 fine-pitch pins get an escape, 156 are
   used. Open then: the reader's net, and /DDAT2 at U102-83 (reverse only: 0 cells, 4 in reverse).
 
 ### video: 111
@@ -191,7 +192,9 @@ pin 26, between them, is +3.3V; the capacitors C4 and C13 (+1V8) and C5 (+3.3V) 
   is 510,705,762. On coldfire the same two phases take 33,004,227 and 7,985,700 expansions.
 - **With `--escape-planner`: 1365/1458, 0 new DRC** (`runs/planner_video.*`; the third
   attempt, after two were killed for memory on the shared machine): 18 more connections, 1044
-  vias against 707, 1,592,498,128 expansions against 805,686,202 (+97.7%). 572 of 695
+  vias against 707, 1,592,498,128 expansions against 805,686,202 (+97.7%); both totals include
+  `--explain-unrouted`'s searches after routing, and the routing totals `pc/0003` and item 29
+  use are 1,433,824,185 against 715,031,871 (+100.5%). 572 of 695
   fine-pitch pins get an escape and 456 are used. Rip-up repair and the second chance after
   clean-up again run no search. Open then, 93 pads (`causes/video-planner.causes.json`):
 
