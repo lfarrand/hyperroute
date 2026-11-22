@@ -533,7 +533,7 @@ item's work can be done on a cloud machine.
 | 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | open |
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
-| 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | open |
+| 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | in progress |
 | 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | open |
 | 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | done 2026-11-22 |
 | 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | done 2026-11-21 |
@@ -2896,7 +2896,9 @@ of items 32 and 34).
 
 ### 32. Two build experiments on the PC that change no route: allocator, profile-guided build
 
-**Status:** open
+**Status:** in progress
+
+**Taken on 2026-11-22**, third of Lee's queue (34, 10, 32, 24, 14, 16), from `main` `ea758fa` (after item 10 merged as #66). The two experiments first; the four re-measurements follow.
 
 **Why.** The fourth literature round left two changes that touch the build and not the
 algorithm, each with a figure from another program and none from ours: fastroute's developer

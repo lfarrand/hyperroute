@@ -76,7 +76,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   did part of it); the sealed layout is 5.4 s against 30 s. Two further ideas Lee asked for are
   in (a zone per class; no exact check where the padded disks are free at both ends, which is
   searched and tested but not proved): 3x fewer exact checks, no time gained on the PC.
-  Next in the queue is 32.
+  **32 is in progress** (taken 2026-11-22: the allocator and the profile-guided build first).
 
 - **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on
   the PC; the steps are in the item's section of the plan.
