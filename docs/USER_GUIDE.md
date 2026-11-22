@@ -340,7 +340,11 @@ such a rule to the nets that need it.
 - **Speed:** results are the same for any `--threads`. Very large grids (over 250k cells per
   layer) use coarse corridors automatically, and long post-negotiation searches automatically
   activate an admissible obstacle- and congestion-aware backward heuristic (passing
-  `--astar-weight` above 1 keeps the plain octile heuristic).
+  `--astar-weight` above 1 keeps the plain octile heuristic). On large multi-layer boards,
+  `--global-route` (opt-in, plan item 11) plans congestion-aware coarse corridors before
+  negotiation, trading a few connections for much fewer expansions (`video`: -41% expansions,
+  5 fewer routed; off by default because it drops connections on dense 2-layer boards such as
+  `interf_u`).
 - **Large boards on Windows: `--large-pages`.** The router's big arrays are then asked for in
   large pages, which measured 5 to 10% faster on the three demos where a difference could be
   seen (the two largest among them) and changes no route. Windows grants them only to an

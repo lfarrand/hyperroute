@@ -797,6 +797,7 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | first PC record (plan item 35, post-#58) | 2026-11-21 | 0acc613 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 194/200 | 516/534 | 1347/1458 | 2698/2875 | 268.0 |
 | plan item 9 (obstacle-aware heuristic) | 2026-11-22 | 624332c | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 198/200 | 516/534 | 1347/1458 | 2702/2875 | 209.2 |
 | PR #66 (plan item 10) | 2026-11-22 | f2f00cc | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 198/200 | 516/534 | 1347/1458 | 2702/2875 | 244.2 |
+| PR #70 (plan item 11, --global-route) | 2026-11-22 | e469a9f | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 189/200 | 515/534 | 1342/1458 | 2687/2875 | 179.7 |
 
 ### Router time per board (s) (pc)
 
@@ -805,6 +806,51 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | first PC record (plan item 35, post-#58) | 0.1 | 0.3 | 1.3 | 1.1 | 1.9 | 8.3 | 58.3 | 196.7 |
 | plan item 9 (obstacle-aware heuristic) | 0.1 | 0.3 | 1.1 | 0.9 | 1.9 | 9.1 | 49.9 | 145.9 |
 | PR #66 (plan item 10) | 0.0 | 0.3 | 1.2 | 1.1 | 2.2 | 10.3 | 57.0 | 171.9 |
+| PR #70 (plan item 11, --global-route) | 0.1 | 0.5 | 1.0 | 1.0 | 2.3 | 11.6 | 46.9 | 116.4 |
+
+### PR #70 (plan item 11, --global-route): 2026-11-22, `e469a9f`
+
+Windows AMD64, 32 logical CPUs, AMD Ryzen 9 9950X3D2 16-Core Processor; Clang 23.1.6 (-O3 -ffp-contract=off); KiCad 10.0.8. Settings: all threads (32), 1200 s cap, pours stripped, --global-route, --large-pages. Plan item 11 opt-in congestion-aware global routing (--global-route) on top of main a29d38c (same default routing as pc/0003). 0 new KiCad DRC violations on all 8 demos, 32t/1t deterministic. Total expansions down 31.6% (982.7M -> 671.8M; video -40.9%, pic_programmer -39.6%, multichannel_mixer -23.5%, coldfire -10.8%), 2687/2875 routed (-15 vs pc/0003: video -5, interf_u -9, coldfire -1). Non-default opt-in record: default routing and FULL_BASELINES remain unchanged at pc/0003. Interleaved 3-round PC A/B in bench/sweeps/2026-11-22_item11-global-routing/. Other routers not run (plan decision 28).
+
+**hyperroute** (change against PR #66 (plan item 10))
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.1 | +0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.5 | +0.2 | 4 | 1231.2 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 1.0 | -0.3 | 9 | 1771.7 | 0 |
+| multichannel | 160/200 | 80.0 | = | 1.0 | -0.1 | 41 | 1627.4 | 0 |
+| StickHub | 224/226 | 99.1 | = | 2.3 | +0.1 | 65 | 472.2 | 0 |
+| interf_u | 189/200 | 94.5 | -9 | 11.6 | +1.3 | 103 | 4746.8 | 0 |
+| coldfire | 515/534 | 96.4 | -1 | 46.9 | -10.1 | 337 | 7192.0 | 0 |
+| video | 1342/1458 | 92.0 | -5 | 116.4 | -55.5 | 746 | 27797.8 | 0 |
+| **total** | **2687/2875** | 93.5 | | 179.7 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 0.5 | 0.0 (0%) | 0.3 (64%) | 0.1 (17%) | 0.0 (0%) | 0.0 (0%) | 0.1 (18%) | 0.0 (0%) | 15% |
+| pic_programmer | 0.9 | 0.1 (0%) | 0.7 (74%) | 0.1 (12%) | 0.0 (0%) | 0.0 (0%) | 0.1 (15%) | 0.0 (0%) | 5% |
+| multichannel | 0.9 | 0.1 (0%) | 0.5 (64%) | 0.0 (0%) | 0.2 (19%) | 0.0 (0%) | 0.1 (16%) | 0.0 (0%) | 28% |
+| StickHub | 2.2 | 0.0 (0%) | 2.0 (90%) | 0.0 (0%) | 0.0 (0%) | 0.1 (4%) | 0.1 (6%) | 0.0 (0%) | 4% |
+| interf_u | 11.6 | 0.1 (0%) | 2.0 (13%) | 0.7 (6%) | 2.8 (26%) | 5.6 (50%) | 0.5 (4%) | 0.0 (0%) | 11% |
+| coldfire | 46.9 | 0.3 (0%) | 25.1 (45%) | 2.1 (7%) | 8.1 (19%) | 7.8 (21%) | 3.5 (8%) | 0.0 (0%) | 12% |
+| video | 116.3 | 0.4 (0%) | 60.0 (52%) | 13.2 (14%) | 31.2 (24%) | 0.0 (0%) | 11.5 (10%) | 0.0 (0%) | 19% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.18 | 0.07 | 0.01 | 1.83 | 97% |
+| complex_hierarchy | 0.34 | 0.50 | 0.04 | 1.83 | 82% |
+| pic_programmer | 0.35 | 0.97 | 0.03 | 1.69 | 68% |
+| multichannel | 0.35 | 0.99 | 0.09 | 1.99 | 71% |
+| StickHub | 0.36 | 2.27 | 0.05 | 1.84 | 50% |
+| interf_u | 0.32 | 11.63 | 0.06 | 1.94 | 17% |
+| coldfire | 0.61 | 46.90 | 0.12 | 1.94 | 5% |
+| video | 1.22 | 116.37 | 0.24 | 2.19 | 3% |
 
 ### PR #66 (plan item 10): 2026-11-22, `f2f00cc`
 
