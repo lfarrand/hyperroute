@@ -922,3 +922,45 @@ geometric claim that is searched and tested, not proved
 **What is left of the three tests** is about 16% of interf_u-rules by the cloud profile, most
 of it the loads from the tables themselves.
 
+
+## Item 29: what the escape planner costs on today's `main` (2026-11-22; counts, not times)
+
+`main` `a29d38c` (after items 9 and 10), all 8 demos at default settings and with
+`--escape-planner`, KiCad 10.0.8. **Counted on a 2-core cloud machine: expansions, routed
+connections, vias and sessions do not depend on the machine, and no time was taken.** The
+seconds are still to be measured on Lee's PC; the commands are in
+[bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md),
+with the raw results. The default run reproduces record `pc/0003` exactly on all 8 boards.
+
+| board | KiCad routed, off | planner | new DRC, planner | vias, off | planner | expansions, off | planner | planner / off |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| the six smaller boards | 839/883 | 839/883 | 0 | 188 | 188 | 75,221,253 | 75,221,253 | 1.000x (sessions identical) |
+| `kit-dev-coldfire-xilinx_5213` | 516/534 | 532/534 | 0 | 297 | 416 | 192,474,031 | 287,853,392 | 1.496x |
+| `video` | 1347/1458 | 1365/1458 | 0 | 707 | 1044 | 715,031,871 | 1,433,824,185 | 2.005x |
+| all 8 | 2702/2875 | 2736/2875 | 0 | 1192 | 1648 | 982,727,155 | 1,796,898,830 | 1.828x |
+
+Where the extra expansions are:
+
+| phase | coldfire, off | coldfire, planner | video, off | video, planner |
+|---|---:|---:|---:|---:|
+| negotiation | 106,809,538 (16 passes) | 210,566,908 (23 passes) | 510,705,762 (15 passes) | 1,099,807,692 (12 passes) |
+| endgame | 7,604,042 | 12,594,886 | 58,963,135 | 106,548,523 |
+| second chance | 27,660,180 | 21,001,858 | 93,834,759 | 171,476,443 |
+| repair | 33,004,227 | 14,938,809 | 0 | 0 |
+| clean-up and its second chance | 17,396,044 | 28,750,931 | 51,528,215 | 55,991,527 |
+
+- **Negotiation holds it**: all of coldfire's net increase and 82% of video's. On coldfire the
+  planner run takes seven more passes and each costs more; on video it takes three fewer, and a
+  pass costs 2.7x as much for about the same number of searches (40,800 expansions per search
+  against 15,900).
+- **Item 9 changed the planner's place on coldfire.** Before it the planner run took 0.81x the
+  default's expansions (236,854,861 against 293,620,764: the gate's baselines before `354b529`).
+  Item 9 cut the default by 34.45% and the planner run rose by 21.5%: it is 1.50x now. The
+  planner saved work on coldfire; it now costs work. On video it doubled the work before and
+  doubles it now.
+- **Observed on video, not explained**: searches that find a path inside their coarse-grid
+  corridor fall from 95.0% (13,865 of 14,601) to 82.2% (9,500 of 11,557) with the planner. On
+  coldfire the share stays at 94.0%. It fits item 15's hypothesis about the escapes' fixed
+  copper, and nothing here tests it.
+- **Determinism with the planner on** (`tools/determinism.py`, 2 threads twice and 1 thread
+  once): the six smaller boards and coldfire pass. video's state is in the sweep's README.

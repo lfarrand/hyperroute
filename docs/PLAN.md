@@ -181,6 +181,7 @@ their defaults; one run each). "Clean" means no new DRC violation.
 | coldfire | 516/534, 254 s | KRT 534/534, 842 violations; pcb-routing 527 clean with options outside its defaults | pcb-routing 497 s (those options) | items 24, 29, 14, 15; 23, 9, 13 |
 | video | 1347/1458, 694 s | fastroute 1458/1458, 199+ violations | AutoRoute 278 s, 1348 routed, 184 violations | items 24, 11, 15; 23, 9, 27, 12, 13 |
 | all 8 | 2698/2875, 991 s, 8 boards clean | fastroute 2818, 4 boards clean | AutoRoute 622 s, 2459 routed, 1 board clean | |
+| all 8, with `--escape-planner` (item 29, 2026-11-22, `main` `a29d38c`, not record 0013's router: after items 23, 9 and 10) | 2736/2875 against 2702 without it, 8 boards clean; coldfire 532/534, video 1365/1458; seconds not yet measured on the PC | as above | as above | item 15 |
 
 What it comes to:
 - **We are the only router clean on all 8 boards**, and second in total time.
@@ -441,7 +442,7 @@ kept for the record.
 | 1 | Which of Lee's boards form the second corpus, and may they be committed? | Yes to committing, since the repository is private. Item 5 waits for the boards themselves. | The repository is private. | Lee says no: the corpus lives outside the repository and only result tables are committed. |
 | 2 | Where thread scaling is measured. | On Lee's PC, in a session linked to it. **Since 2026-11-20 a session can run commands on Windows itself there** (the desktop app's command tool; the device shell is still a 2-core Linux machine). Read that day: AMD Ryzen 9 9950X3D (the machine reports itself as 9950X3D2: read again 2026-11-21), 16 cores and 32 threads, 126 GB, Windows 11 Pro; KiCad 10.0.8 with its demos; Visual Studio 18 2026; the clone at `D:\github\hyperroute`. The first sweep was run there the same evening (item 22; finding H8). Later sweeps are item 27's third step. | CI and the VM have too few cores. | Lee names another machine, or the tool is not there in the implementing session: then the commands in [PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC", are for Lee. |
 | 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. Today: 627 s and 221 s (record 0012); item 22 measured the same routing again at 665 s and 251 s, so read either figure as within about 10%. **Proposal for the PC, not in force until Lee sets it (item 35, 2026-11-21).** Measured, one run, record `pc/0001` (`0acc613`, Clang 23.1.6, the PC in use): video 196.7 s, coldfire 58.3 s, interf_u 8.3 s. Proposed: video 60 s or less, coldfire 18 s or less, interf_u 4 s or less. The proposed figures are the implementing agent's (about 3.3x on video and coldfire and 2x on interf_u, hoped for from items 9, 27, 12 and 13); no measurement shows they can be reached. Until Lee sets figures for the PC, the bars above stand as written, for the machine they name. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 22 measures it there. |
-| 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
+| 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). **Today (item 29, 2026-11-22, `main` `a29d38c`):** coldfire 297 to 416 (40% more), video 707 to 1044 (48% more), the 8 demos 1192 to 1648 (38.3% more), so the limit is 1370 and the planner is 278 vias over it; for that it routes 34 more connections (2702 to 2736) with no new violation. | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
 | 5 | **Settled.** Incremental routing before raw speed. | Done as item 6. | | |
 | 6 | The implementing model. | Opus 5.5, named by Lee on 2026-11-20, in several sessions at once (decision 20). | Nothing in the plan depends on the model; the waves of section 4 depend on there being more than one session. | Lee names another. |
 | 7 | **Settled.** coldfire with `--escape-planner` is gated weekly, not on every pull request (item 2). | | | |
@@ -1836,6 +1837,20 @@ byte-identical when the attempt fails.
 **Why.** The planner routes 15 more on coldfire and 19 more on video, but adds vias (coldfire 273 to
 406) and doubles video's time. Video is the largest gap left: 96 to 115 connections.
 
+**Today's figures (item 29, 2026-11-22, `main` `a29d38c`; counts from a cloud machine, seconds
+not yet measured on the PC).** The planner routes 16 more on coldfire (516 to 532 of 534) and 18
+more on video (1347 to 1365 of 1458), with 0 new DRC on all 8 and 2736/2875 in total. It adds
+vias (coldfire 297 to 416, video 707 to 1044; 1192 to 1648 on the 8 demos, +38.3% against
+decision 4's +15%) and expansions (coldfire 1.50x, video 2.01x). Since item 9 the planner no
+longer saves work on coldfire. Against this item's bar: 0 new DRC is met; coldfire is 2 short
+of 534; the vias are 278 over the limit; video's time is not measured and its expansions
+double. So the planner is not ready to be the default, and the work below stands. Video is 93
+short with the planner and 111 without. Two leads from the measurement: on video the share of
+searches that find a path inside their corridor falls from 95.0% to 82.2% with the planner
+(coldfire: unchanged), and vias touched on one layer only are at most about 12 of coldfire's
+extra 119 and 75 of video's extra 337, so removing unneeded escape vias cannot reach the via
+limit by itself. [bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md)
+
 **Do, in two pull requests.** Start from item 29's figures for today's `main` (added 2026-11-20):
 the via and time figures in **Why** are record 0007's, from before items 1, 6 and 8.
 - **Planner:** tell the global router about escapes (reserve coarse capacity outward from each
@@ -2760,6 +2775,53 @@ date from then too. Item 15 waits for items 11 and 14; this measurement need not
 
 **Done when.** The record and the table exist, item 15 and decision 4 carry today's figures, and
 the planner gate's run is linked; or what could not be run is recorded with the reason.
+
+**Result so far (2026-11-22, `main` `a29d38c`, after items 9 and 10): the counts are in, the
+seconds and the record are not. The item stays `in progress`.** Counted on a 2-core cloud
+machine, which changes none of these figures; no time was taken there. Raw results, the phase
+split, the via screen and the commands for the PC: [bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md).
+
+| board | KiCad routed, off | planner | new DRC, planner | vias, off | planner | expansions, off | planner |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| the six smaller boards | 839/883 | 839/883, sessions identical | 0 | 188 | 188 | 75,221,253 | the same |
+| coldfire | 516/534 | 532/534 | 0 | 297 | 416 | 192,474,031 | 287,853,392 (1.50x) |
+| video | 1347/1458 | 1365/1458 | 0 | 707 | 1044 | 715,031,871 | 1,433,824,185 (2.01x) |
+| all 8 | 2702/2875 | 2736/2875 | 0 | 1192 | 1648 (+38.3%) | 982,727,155 | 1,796,898,830 (1.83x) |
+
+- The default run reproduces record `pc/0003` exactly on all 8 boards.
+- **No board routes fewer with the planner and none gains a violation.** +16 on coldfire, +18 on
+  video: the gain record 0007 showed (+15 and +19), and about its via cost (coldfire +40%, video
+  +48%; then +49% and +43%).
+- **On coldfire the planner used to save work and now costs it**: 0.81x the default's expansions
+  before item 9 (236,854,861 against 293,620,764), 1.50x after. Item 9 cut the default run by a
+  third and the planner run rose by 21.5%. Negotiation holds the whole increase (23 passes
+  against 16). On video the planner doubles the expansions, as it doubled the time in record
+  0007; negotiation holds 82% of the increase, at 2.7x the cost per pass.
+- **Vias**: every unused escape is dropped, so the output holds 156 escape vias on coldfire and
+  456 on video, more than the increase (the router's own vias fall by 37 and 119). A screen
+  counts about 12 more vias on coldfire and 75 more on video that their net's tracks touch on
+  one layer only: an upper bound on escape vias that carry nothing.
+- **Determinism with the planner on** (2 threads twice, 1 thread once): the six smaller boards
+  and coldfire pass. For video see the sweep's README.
+- **The gate's own checks pass here on `main` `a29d38c`** (`--baselines escape-planner`:
+  541/542, 532 by KiCad, 287,853,392 expansions, exactly the baseline; and determinism on
+  coldfire). `tests/python/test_tools.py` already tests that a record with the planner on is not
+  read as one at default settings (`default_settings`, and a planner record filed in `pc/`): no
+  tool change was needed.
+
+**What is missing, and why it is not `done`:**
+- **The seconds, on Lee's PC**: one interleaved A/B of the two option sets on all 8 demos, three
+  rounds. The command lines are in the sweep's README. Until then "video not slower" in item 15
+  is not measured (the expansions say about 2x slower).
+- **The benchmark record**, which is made on the PC (`--series pc`), with the planner on.
+- **The planner gate's run on `main`, with its link.** The session's request to start the
+  workflow was refused by its permission system. The last run on `main` is
+  [44917389070](https://github.com/lfarrand/hyperroute/actions/runs/44917389070) at `ad5cfd7`,
+  before items 9 and 10.
+- **`tools/other_routers.py update` was not run**: no other router is compared here, and
+  decision 28 holds them off the PC.
+- "Seconds per phase" and "which phase holds video's extra time" are answered in expansions
+  only.
 
 ### Phase H: added on 2026-11-21
 

@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `ea758fa` with the pull request for plan item 33 (#68) on top of it, read on 2026-11-22.** Everything on this page is
+**Describes `main` at `a29d38c` (#68 merged) with the pull request for plan item 29 (#72) on top of it, read on 2026-11-22.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -79,6 +79,18 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   searched and tested but not proved): 3x fewer exact checks, no time gained on the PC.
   Next in the queue is 32.
 
+- **Item 29** (the escape planner measured again) is `in progress` in #72 (Lee asked for it on
+  2026-11-22, 18:15 UTC). **The counts are in; the seconds and the record wait for the PC.** On
+  `main` `a29d38c`, all 8 demos, counted on a cloud machine (which changes none of these):
+  2736/2875 with `--escape-planner` against 2702 without, 0 new DRC on all 8; coldfire 516 to
+  532 of 534, 297 to 416 vias, 1.50x the expansions; video 1347 to 1365 of 1458, 707 to 1044
+  vias, 2.01x the expansions; the six smaller boards' sessions identical. Since item 9 the
+  planner no longer saves work on coldfire (it took 0.81x the default's expansions before).
+  Outstanding: the interleaved A/B in seconds on the PC, the PC benchmark record with the
+  planner on, and a run of the planner gate's workflow on `main` (the session could not start
+  it). For item 15: not ready to be the default (coldfire 2 short, vias +38.3% against decision
+  4's +15%, video's expansions doubled).
+  [bench/sweeps/2026-11-22_item29-planner-retest](bench/sweeps/2026-11-22_item29-planner-retest/README.md).
 - **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on
   the PC; the steps are in the item's section of the plan.
 - **Item 24** (differential study): started on 2026-11-19 and stopped at a usage limit. Branch
@@ -122,7 +134,8 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
 - Item 5: which of his boards form the second corpus, and whether they may be committed.
 - Decision 15: real widths and clearances for the stand-in. Whether the ordinary rule corpus's
   high-voltage nets move to nets with the copper gap (it moves the gate's baselines).
-- Decision 4: how many more vias the escape planner may cost to be on by default.
+- Decision 4: how many more vias the escape planner may cost to be on by default. Today's figure
+  (item 29): +38.3% on the 8 demos (1192 to 1648) for 34 more connections; the working limit is +15%.
 - The stray remote branches (decision 8): `item-7-ipc-plugin`, docs/physical-analogies-sources
   (a branch, not a folder) and `feature/quality` are deletable once compared with their squash commits;
   `item-24-differential-study` and `wip/item-24-study-data` are kept for item 24;
