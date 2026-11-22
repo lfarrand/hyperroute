@@ -529,7 +529,7 @@ item's work can be done on a cloud machine.
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | done 2026-11-19 |
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
 | 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 | done 2026-11-22 |
-| 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | open |
+| 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 || in progress |
 | 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | open |
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
@@ -2738,9 +2738,9 @@ set is wide, and one where a net fails in its clip. The thread sanitizer job.
 
 ### 28. Convergence of negotiation on the boards that route completely
 
-**Status:** open
+**Status:** in progress
 
-**Parked by Lee on 2026-11-22** with item 12, which it follows; nothing of it is built. Each negotiation pass now reports `conflict_nets`, the field this item reads.
+**Un-parked by Lee on 2026-11-22, 18:15 UTC** (parked that morning with item 12, which it follows, with nothing built). Branch `item-28-convergence`, from `main` at `9ecbdb9`: it needs nothing of item 12's code. Each negotiation pass now reports `conflict_nets`, the field this item reads.
 
 **Why.** Finding H1 and the gap table: fastroute routes pic_programmer in 0.54 s with no
 violation; we take 4.4 s, 92% of it in 17 negotiation passes on a board where every connection
