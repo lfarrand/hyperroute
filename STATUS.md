@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `0acc613` with plan item 35 on top of it, read on 2026-11-21 at 23:05 UTC.** Everything on this page is
+**Describes `main` at `0acc613` with pull request #61 (plan item 35) on top of it, read on 2026-11-22 at 06:00 UTC.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -15,7 +15,9 @@ are not done.
 
 - Pull requests #1 to #58 are merged, except #41, which was closed. Since this page was first
   written: #54 (this page and its test), #55 (the plan revision: speed on the PC, item 35), #56
-  (the A* hot path), #57 (a flaky test on macOS) and #58 (the grid and serial hot path).
+  (the A* hot path), #57 (a flaky test on macOS) and #58 (the grid and serial hot path). #61 is
+  the pull request this page came in with: plan item 35, the #58 A/B below, and `ctest --parallel
+  8` in every CI job and in the build instructions.
 - **#59's and #60's content came in with #58.** #59 is the `segments_intersect` tests and this
   page's refresh; #60 runs the coverage job's tests with `ctest --parallel 8` (its test step took
   3m39 on #60's own run against 15m01 serial on `main`'s run of the same commit, with the same 193
@@ -87,7 +89,8 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   Lee to confirm by merging).
 - The plan's bars on the PC: item 35 proposed PC figures in decisions 3, 18 and 19 against
   `pc/0001` (268.0 s total; video 196.7 s, coldfire 58.3 s, interf_u 8.3 s) and the 1-thread
-  spread (video 202.7 s, coldfire 57.9 s); Lee to set his own figures.
+  spread (video 202.7 s, coldfire 57.9 s); Lee to set his own figures. Each
+  proposal stands beside the bar he set, which is in force until he sets another.
 - Item 17: where a connection's current comes from (a file beside the board, a net-class
   convention, a user field), and whether the Tests and Done-when lines #49 added stay.
 - Decision 23: the content-keyed memo is not built, and stands unless he accepts a hash.
@@ -175,10 +178,11 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   rounds, all 8 demos, the PC in use, Clang 23.1.6, `4710c3d` against `9290c53`): 1.16x on video
   to 1.41x on ecc83-pp, 1.18x on the sum of the medians, every session identical.
   `bench/sweeps/2026-11-21_grid-via-stamp-ab/`. That is of the pull request before its review
-  fixes. A second A/B on the PC, of the final commit against the build before the review fixes,
-  was still running when #58 merged: its first round and the start of its second showed every
-  session and expansion count identical and times within run-to-run spread. Its results are not
-  in the repository yet; they are to follow in a pull request of their own.
+  fixes. **A second A/B on the PC measured them after the fixes** (2026-11-21, 21:53 to 22:24 UTC,
+  three interleaved rounds, all 8 demos, the PC in use, the build of `9290c53` against `8dab11c`):
+  every session and expansion count identical, and no speed difference resolved on any board
+  (ratios of medians 0.94x to 1.13x, all ranges overlapping). The same folder holds it
+  (`review-fixes_runs.jsonl`, `review-fixes_summary.json`, and a section of its README).
 - **#58 checked on a cloud machine** (2026-11-21, GCC, against `4710c3d`): the sessions and the
   expansion counts are the same on all 8 demos and the two synthetic rule boards, with
   `--escape-planner` on coldfire and at one thread; and `RouterOptions::self_check` finds no
@@ -195,6 +199,7 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   3 interleaved rounds, all 8 demos, PC in use, `0acc613`, Clang 23.1.6):** sum of medians 273.00 s
   at 1 thread vs 267.70 s at 32 threads (1.02x; `video` 202.72 `[201.61..204.34]` vs 196.73
   `[193.74..205.44]`, `coldfire` 57.92 `[57.64..58.73]` vs 58.10 `[57.75..59.01]`, both not
-  resolved; the 4 smallest boards are 1.09x–1.24x slower at 32t due to thread/sync overhead). All
+  resolved; the 4 smallest boards are 1.07x–1.24x slower at 32t; at 32 threads the router's processor time
+  equals its wall time, so the extra threads get almost no work; 8 threads were not measured). All
   8 demos (including all 6 runs of `video`) produced identical session hashes and expansions.
   `bench/sweeps/2026-11-21_pc-spread-1t-vs-32t/` and [docs/PERFORMANCE.md](docs/PERFORMANCE.md).

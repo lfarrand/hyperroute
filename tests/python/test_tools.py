@@ -7,6 +7,7 @@ import io
 import json
 import math
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -1947,6 +1948,8 @@ class Regression(unittest.TestCase):
         history = os.path.join(HERE, "..", "..", "bench", "history")
         name, newest = ci_regression.baseline_record(history, ci_regression.FULL_BASELINES)
         self.assertIsNotNone(newest, "no benchmark record of the 8 demos at default settings")
+        # Plan decision 29: once the PC series holds such a record, it is the one followed.
+        self.assertTrue(name.startswith("pc/"), name)
         self.assertEqual(ci_regression.record_problems(newest, ci_regression.FULL_BASELINES), [],
                          "FULL_BASELINES in tools/ci_regression.py and %s disagree: a change of output "
                          "updates the baselines from its own benchmark run" % name)
@@ -2658,6 +2661,39 @@ class History(unittest.TestCase):
             self.assertEqual(f.read(), bh.render(bh.load(), bh.load_series()),
                              "run: python3 tools/bench_history.py report")
 
+    def test_machine_description_reads_the_processor_name_on_windows(self):
+        """Plan item 35: the PC's record names its processor from the registry, as /proc/cpuinfo
+        names it on Linux (run here with the registry stood in for)."""
+        class Key:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        class Winreg:
+            HKEY_LOCAL_MACHINE = "HKLM"
+            name = "  AMD Ryzen 9 9950X3D2 16-Core Processor  "
+            opened = []
+
+            @classmethod
+            def OpenKey(cls, root, path):
+                cls.opened.append((root, path))
+                if cls.name is None:
+                    raise OSError("no such key")
+                return Key()
+
+            @classmethod
+            def QueryValueEx(cls, key, value):
+                return cls.name, 1
+        with mock.patch.object(bh.os, "name", "nt"), mock.patch.dict(sys.modules, {"winreg": Winreg}), \
+                mock.patch.object(bh.platform, "processor", return_value="AMD64 Family 26"):
+            self.assertTrue(bh.machine_description().endswith(", AMD Ryzen 9 9950X3D2 16-Core Processor"))
+            self.assertEqual(Winreg.opened[0], ("HKLM", r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"))
+            for unusable in ("   ", None):  # an empty name, or no key: what the platform says stands
+                Winreg.name = unusable
+                self.assertTrue(bh.machine_description().endswith(", AMD64 Family 26"))
+
     def test_pc_series_filing_rendering_and_baseline_selection(self):
         """Plan item 35 / decision 29: PC records file in bench/history/pc/, render apart from
         cloud records without comparing their seconds, and FULL_BASELINES follows the PC series
@@ -2778,18 +2814,151 @@ class TestABBench(unittest.TestCase):
                         body.replace("100 0", "101 0").encode())
             self.assertEqual(ab_bench.session_hash(s1), ab_bench.session_hash(s2))
             self.assertNotEqual(ab_bench.session_hash(s1), ab_bench.session_hash(s3))
+            # Only a line that starts with one of the two headers is left out: the same words
+            # further along a line, or a line that merely begins like them, still count.
+            s4, s5 = os.path.join(d, "d.ses"), os.path.join(d, "e.ses")
+            with open(s4, "wb") as f:
+                f.write(b'(session "x")\n  (routes (comment "(session a)"))\n(sessions 1)\n')
+            with open(s5, "wb") as f:
+                f.write(b'(session "y")\n  (routes (comment "(session b)"))\n(sessions 1)\n')
+            self.assertNotEqual(ab_bench.session_hash(s4), ab_bench.session_hash(s5))
+            with open(s5, "wb") as f:
+                f.write(b'(session "y")\n  (routes (comment "(session a)"))\n(sessions 2)\n')
+            self.assertNotEqual(ab_bench.session_hash(s4), ab_bench.session_hash(s5))
 
-    def test_compare_ranges_and_summarize(self):
-        base = {"wall_min": 10.0, "wall_max": 12.0, "wall_median": 11.0, "failures": 0}
+    def test_compare_ranges(self):
+        def st(lo, hi, runs=3, failures=0):
+            return {"wall_min": lo, "wall_max": hi, "wall_median": (lo + hi) / 2, "runs": runs, "failures": failures}
+        base = st(10.0, 12.0)
         # Disjoint faster and slower.
-        self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 8.0, "wall_max": 9.5, "failures": 0}), "faster")
-        self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 12.5, "wall_max": 14.0, "failures": 0}), "slower")
+        self.assertEqual(ab_bench.compare_ranges(base, st(8.0, 9.5)), "faster")
+        self.assertEqual(ab_bench.compare_ranges(base, st(12.5, 14.0)), "slower")
         # Touching boundary and overlapping inside the range are both "not resolved".
-        self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 8.0, "wall_max": 10.0, "failures": 0}), "not resolved")
-        self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 12.0, "wall_max": 14.0, "failures": 0}), "not resolved")
-        self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 10.5, "wall_max": 11.5, "failures": 0}), "not resolved")
-        self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 8.0, "wall_max": 9.0, "failures": 1}), "error")
+        self.assertEqual(ab_bench.compare_ranges(base, st(8.0, 10.0)), "not resolved")
+        self.assertEqual(ab_bench.compare_ranges(base, st(12.0, 14.0)), "not resolved")
+        self.assertEqual(ab_bench.compare_ranges(base, st(10.5, 11.5)), "not resolved")
+        self.assertEqual(ab_bench.compare_ranges(base, st(8.0, 9.0, failures=1)), "error")
         self.assertEqual(ab_bench.compare_ranges(None, base), "error")
+        self.assertEqual(ab_bench.compare_ranges(base, {"runs": 3, "failures": 0}), "error")  # no good run
+        # Fewer than three good runs on either side resolve nothing, however far apart they are.
+        self.assertEqual(ab_bench.MIN_RUNS_FOR_VERDICT, 3)
+        for runs in (0, 1, 2):
+            self.assertEqual(ab_bench.compare_ranges(base, st(1.0, 1.0, runs=runs)), "not resolved")
+            self.assertEqual(ab_bench.compare_ranges(st(10.0, 12.0, runs=runs), st(1.0, 2.0)), "not resolved")
+        self.assertEqual(ab_bench.compare_ranges(base, {"wall_min": 1.0, "wall_max": 2.0, "failures": 0}),
+                         "not resolved")  # a count that is not there is not three
+
+    def test_summarize_medians_ranges_and_differences(self):
+        def row(board, variant, rnd, wall, sha="h", exp=100, routed=5, cpu=None, error=None):
+            r = {"round": rnd, "board": board, "variant": variant, "returncode": 0, "wall_s": wall, "cpu_s": cpu}
+            if error:
+                r["error"] = error
+            else:
+                r.update(session_sha256=sha, expansions=exp, connections_routed=routed)
+            return r
+        runs = [row("same", "a", i + 1, w, cpu=w / 2) for i, w in enumerate((3.0, 1.0, 2.0))]
+        runs += [row("same", "b", i + 1, w) for i, w in enumerate((0.5, 0.7, 0.6))]
+        # Two variants that each agree with themselves and not with each other.
+        runs += [row("apart", "a", i + 1, 1.0) for i in range(3)]
+        runs += [row("apart", "b", i + 1, 1.0, sha="other", exp=101) for i in range(3)]
+        # One variant that differs between its own runs.
+        runs += [row("shaky", "a", i + 1, 1.0) for i in range(3)]
+        runs += [row("shaky", "b", i + 1, 1.0, sha="h" if i else "h2") for i in range(3)]
+        # The same session and expansions, another routed count.
+        runs += [row("count", "a", i + 1, 1.0) for i in range(3)]
+        runs += [row("count", "b", i + 1, 1.0, routed=4) for i in range(3)]
+        # A failed run, and a variant with no good run at all.
+        runs += [row("broke", "a", i + 1, 1.0) for i in range(3)]
+        runs += [row("broke", "b", i + 1, 1.0, error="exit 1: boom") for i in range(3)]
+        s = ab_bench.summarize(runs, ["a", "b"], ["same", "apart", "shaky", "count", "broke"])
+        a, b = s["boards"]["same"]["variants"]["a"], s["boards"]["same"]["variants"]["b"]
+        self.assertEqual((a["wall_median"], a["wall_min"], a["wall_max"], a["runs"], a["failures"]), (2.0, 1.0, 3.0, 3, 0))
+        self.assertEqual((a["cpu_median"], a["cpu_min"], a["cpu_max"]), (1.0, 0.5, 1.5))
+        self.assertNotIn("cpu_median", b)  # no processor time was measured for it
+        self.assertEqual(s["boards"]["same"]["comparisons"]["b"], {"ratio": round(2.0 / 0.6, 3), "verdict": "faster"})
+        self.assertTrue(s["boards"]["same"]["sessions_match"] and s["boards"]["same"]["expansions_match"])
+        self.assertTrue(a["self_consistent"] and b["self_consistent"])
+        self.assertEqual(s["boards"]["same"]["unstable_variants"], [])
+        apart = s["boards"]["apart"]
+        self.assertFalse(apart["sessions_match"] or apart["expansions_match"])
+        self.assertEqual(apart["unstable_variants"], [])  # each variant agrees with itself
+        shaky = s["boards"]["shaky"]
+        self.assertFalse(shaky["sessions_match"])
+        self.assertTrue(shaky["expansions_match"])
+        self.assertEqual(shaky["unstable_variants"], ["b"])
+        self.assertFalse(shaky["variants"]["b"]["self_consistent"])
+        self.assertTrue(shaky["variants"]["a"]["self_consistent"])
+        self.assertTrue(s["boards"]["count"]["sessions_match"])
+        self.assertFalse(s["boards"]["count"]["expansions_match"])
+        broke = s["boards"]["broke"]
+        self.assertEqual(broke["variants"]["b"], {"runs": 3, "failures": 3})
+        self.assertEqual(broke["comparisons"]["b"], {"ratio": None, "verdict": "error"})
+        self.assertFalse(broke["sessions_match"] or broke["expansions_match"])
+        self.assertEqual(s["failures"], ["broke (b, r%d): exit 1: boom" % i for i in (1, 2, 3)])
+        # A failure is a failure and not also a difference; the rest are named once each.
+        self.assertEqual(s["differences"], ["apart: the variants' sessions differ",
+                                            "apart: the variants' expansions or routed counts differ",
+                                            "shaky (b): its own runs differ from one another",
+                                            "count: the variants' expansions or routed counts differ"])
+        table = ab_bench.format_table(s)
+        self.assertIn("| same | 2.00 [1.00..3.00] | 0.60 [0.50..0.70] | 3.33x (faster) | same | same |", table)
+        self.assertIn("| apart | 1.00 [1.00..1.00] | 1.00 [1.00..1.00] | 1.00x (not resolved) | DIFF | DIFF |", table)
+        self.assertIn("| DIFF (within b) | same |", table)
+        self.assertIn("| broke | 1.00 [1.00..1.00] | error | - (error) | DIFF | DIFF |", table)
+        table.encode("ascii")  # nothing a console's code page could refuse
+        # Three variants: each is judged against the first.
+        three = [row("x", v, i + 1, w) for v, w in (("a", 5.0), ("b", 2.0), ("c", 9.0)) for i in range(3)]
+        s3 = ab_bench.summarize(three, ["a", "b", "c"], ["x"])
+        self.assertEqual(s3["boards"]["x"]["comparisons"], {"b": {"ratio": 2.5, "verdict": "faster"},
+                                                           "c": {"ratio": round(5 / 9, 3), "verdict": "slower"}})
+        self.assertIn("| board | a (s) | b (s) | b vs a | c (s) | c vs a | session | exp |", ab_bench.format_table(s3))
+
+    def test_run_once_rows(self):
+        with tempfile.TemporaryDirectory() as d:
+            seen = []
+
+            def writes(report, session=b"(session s)\n(routes)\n"):
+                def runner(cmd, timeout):
+                    seen.append((cmd, timeout))
+                    if session is not None:
+                        with open(cmd[cmd.index("--output") + 1], "wb") as f:
+                            f.write(session)
+                    if report is not None:
+                        with open(cmd[cmd.index("--report") + 1], "w", encoding="utf-8") as f:
+                            f.write(report)
+                    return 0, 1.23456, 0.98765, ""
+                return runner
+            good = json.dumps({"seconds": 1.2, "expansions": 7, "searches": 2, "connections_routed": 3,
+                               "connections": 4, "stopped_early": False, "work": {"w": 1}, "phases": [{"p": 1}]})
+            row = ab_bench.run_once("v", "exe", ["--x"], "brd", "in.dsn", ["--rule", "1"], d, 1, timeout=9,
+                                    runner=writes(good))
+            cmd, timeout = seen[-1]
+            self.assertEqual(timeout, 9)
+            run_dir = os.path.join(d, "r2_v")  # the round is counted from 1 in names and rows
+            self.assertEqual(cmd, ["exe", "--input", "in.dsn", "--output", os.path.join(run_dir, "brd.ses"),
+                                   "--report", os.path.join(run_dir, "brd.json"), "--rule", "1", "--x"])
+            self.assertEqual({k: row[k] for k in ("round", "board", "variant", "returncode", "wall_s", "cpu_s",
+                                                  "router_seconds", "expansions", "searches", "connections_routed",
+                                                  "connections", "stopped_early", "work", "phases")},
+                             {"round": 2, "board": "brd", "variant": "v", "returncode": 0, "wall_s": 1.2346,
+                              "cpu_s": 0.9877, "router_seconds": 1.2, "expansions": 7, "searches": 2,
+                              "connections_routed": 3, "connections": 4, "stopped_early": False,
+                              "work": {"w": 1}, "phases": [{"p": 1}]})
+            self.assertEqual(row["session_sha256"], ab_bench.session_hash(os.path.join(run_dir, "brd.ses")))
+            self.assertNotIn("error", row)
+            # A router that says it succeeded and left no report, a broken one, or no session.
+            for runner in (writes(None), writes("{not json"), writes(good, session=None)):
+                with tempfile.TemporaryDirectory() as d2:
+                    bad = ab_bench.run_once("v", "exe", [], "brd", "in.dsn", [], d2, 0, runner=runner)
+                    self.assertTrue(bad["error"].startswith("missing or invalid output: "), bad)
+                    self.assertNotIn("session_sha256", bad)
+            # A timeout and a crash, with the end of what the router said.
+            timed = ab_bench.run_once("v", "exe", [], "brd", "in.dsn", [], d, 0,
+                                      runner=lambda cmd, timeout: (None, 5.0, None, "timeout"))
+            self.assertEqual((timed["error"], timed["returncode"], timed["cpu_s"]), ("timeout", None, None))
+            crashed = ab_bench.run_once("v", "exe", [], "brd", "in.dsn", [], d, 0,
+                                        runner=lambda cmd, timeout: (-11, 0.1, 0.1, " segfault \n"))
+            self.assertEqual(crashed["error"], "exit -11: segfault")
 
     def test_run_process_real_child_and_timeout(self):
         rc, wall, cpu, err = ab_bench.run_process([sys.executable, "-c", "import sys; sys.exit(2)"], timeout=10)
@@ -2804,6 +2973,147 @@ class TestABBench(unittest.TestCase):
         self.assertIsNone(cpu_to)
         self.assertEqual(err_to, "timeout")
         self.assertGreaterEqual(wall_to, 0.1)
+        self.assertLess(wall_to, 4.5, "the child was killed at the timeout, not waited for")
+        # What the child writes to its error stream comes back, its end only; its output is dropped.
+        rc, _, _, err = ab_bench.run_process(
+            [sys.executable, "-c", "import sys; print('out'); sys.stderr.write('x' * 500 + 'END'); sys.exit(3)"],
+            timeout=10)
+        self.assertEqual((rc, len(err), err[-3:]), (3, 400, "END"))
+        # Processor time is the child's own: a child that spins for a while shows it, one that sleeps does not.
+        _, wall, cpu, _ = ab_bench.run_process(
+            [sys.executable, "-c", "import time\nwhile time.process_time() < 0.3: pass"], timeout=60)
+        self.assertGreaterEqual(cpu, 0.25)
+        self.assertLess(cpu, wall + 0.2)
+        _, wall, cpu, _ = ab_bench.run_process([sys.executable, "-c", "import time; time.sleep(0.5)"], timeout=60)
+        self.assertLess(cpu, wall, "a sleeping child's wall time is not its processor time")
+        # A program that cannot be started is a failed run with a reason, not a traceback.
+        rc, wall, cpu, err = ab_bench.run_process([os.path.join(tempfile.gettempdir(), "hr-no-such-router")], timeout=5)
+        self.assertEqual(rc, ab_bench.NOT_STARTED)
+        self.assertNotIn(rc, (0, 2))
+        self.assertIsNone(cpu)
+        self.assertTrue(err.startswith("could not start: "), err)
+
+    def test_terminate_child_fallbacks(self):
+        class Proc:
+            pid = 4242
+
+            def __init__(self, communicate_error=None):
+                self.calls, self.communicate_error = [], communicate_error
+
+            def kill(self):
+                self.calls.append("kill")
+                raise OSError("already gone")
+
+            def communicate(self):
+                self.calls.append("communicate")
+                if self.communicate_error:
+                    raise self.communicate_error
+
+            def wait(self):
+                self.calls.append("wait")
+        # POSIX: the group cannot be signalled (gone, or not ours), so the process itself is
+        # killed; that failing too is not an error. A communicate() that is interrupted still reaps.
+        with mock.patch.object(ab_bench.os, "name", "posix"), \
+                mock.patch.object(ab_bench.signal, "SIGKILL", 9, create=True), \
+                mock.patch.object(ab_bench.os, "killpg", side_effect=ProcessLookupError(), create=True) as killpg:
+            p = Proc()
+            ab_bench._terminate_child(p)
+            self.assertEqual(p.calls, ["kill", "communicate"])
+            killpg.assert_called_once_with(4242, ab_bench.signal.SIGKILL)
+            p = Proc(communicate_error=KeyboardInterrupt())
+            ab_bench._terminate_child(p)
+            self.assertEqual(p.calls, ["kill", "communicate", "wait"])
+        with mock.patch.object(ab_bench.os, "name", "posix"), \
+                mock.patch.object(ab_bench.signal, "SIGKILL", 9, create=True), \
+                mock.patch.object(ab_bench.os, "killpg", create=True) as killpg:
+            p = Proc()
+            ab_bench._terminate_child(p)
+            self.assertEqual(p.calls, ["communicate"])  # the group was killed: nothing else to kill
+        # Windows: the whole tree by taskkill, then reaped.
+        with mock.patch.object(ab_bench.os, "name", "nt"), \
+                mock.patch.object(ab_bench.subprocess, "run") as run:
+            p = Proc()
+            ab_bench._terminate_child(p)
+            run.assert_called_once_with(["taskkill", "/T", "/F", "/PID", "4242"], capture_output=True)
+            self.assertEqual(p.calls, ["communicate"])
+
+    def test_windows_branch_with_the_system_stood_in_for(self):
+        """The Windows half of run_process and its processor-time call, run on any system with
+        the Windows calls stood in for; the Windows CI job runs the real ones in the tests above."""
+        class Kernel32:
+            def __init__(self, ok=1, kernel=3 * 10**7, user=(1 << 32) + 5 * 10**6):
+                self.ok, self.kernel, self.user, self.handles = ok, kernel, user, []
+
+            def GetProcessTimes(self, handle, created, exited, kernel, user):
+                self.handles.append(handle.value)
+                for ref, value in ((kernel, self.kernel), (user, self.user)):
+                    ft = ref._obj
+                    ft.dwLowDateTime, ft.dwHighDateTime = value & 0xFFFFFFFF, value >> 32
+                return self.ok
+
+        class Windll:
+            def __init__(self, kernel32):
+                self.kernel32 = kernel32
+
+        class Handle:
+            def __int__(self):
+                return 77
+
+        class Proc:
+            _handle = Handle()
+        k = Kernel32()
+        with mock.patch.object(ab_bench.ctypes, "windll", Windll(k), create=True):
+            # 100 ns units, kernel plus user, the high word counted.
+            self.assertAlmostEqual(ab_bench._win_process_cpu_seconds(Proc()), (3 * 10**7 + (1 << 32) + 5 * 10**6) * 1e-7)
+            self.assertEqual(k.handles, [77])
+        with mock.patch.object(ab_bench.ctypes, "windll", Windll(Kernel32(ok=0)), create=True):
+            self.assertIsNone(ab_bench._win_process_cpu_seconds(Proc()))  # the call failed
+
+        class NoHandle:
+            pass
+        self.assertIsNone(ab_bench._win_process_cpu_seconds(NoHandle()))  # needs no Windows call
+
+        class FakePopen:
+            made = []
+
+            def __init__(self, cmd, **kw):
+                self.cmd, self.kw, self.pid, self.returncode, self.communicated = cmd, kw, 99, 2, 0
+                FakePopen.made.append(self)
+
+            def communicate(self, timeout=None):
+                self.communicated += 1
+                if self.cmd[0] == "slow" and self.communicated == 1:
+                    raise subprocess.TimeoutExpired(self.cmd, timeout)
+                if self.cmd[0] == "interrupted" and self.communicated == 1:
+                    raise KeyboardInterrupt()
+                return b"", b"said"
+
+            def wait(self):
+                pass
+
+        def popen(cmd, **kw):
+            if cmd[0] == "absent":
+                raise FileNotFoundError(2, "no such file", cmd[0])
+            return FakePopen(cmd, **kw)
+        with mock.patch.object(ab_bench.os, "name", "nt"), \
+                mock.patch.object(ab_bench.subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200, create=True), \
+                mock.patch.object(ab_bench.subprocess, "Popen", side_effect=popen), \
+                mock.patch.object(ab_bench.subprocess, "run") as taskkill, \
+                mock.patch.object(ab_bench, "_win_process_cpu_seconds", return_value=1.5):
+            rc, wall, cpu, err = ab_bench.run_process(["router"], timeout=5)
+            self.assertEqual((rc, cpu, err), (2, 1.5, "said"))
+            self.assertGreaterEqual(wall, 0.0)
+            self.assertEqual(FakePopen.made[-1].kw["creationflags"], 0x200)  # its own group: Ctrl-C is ours
+            taskkill.assert_not_called()
+            rc, _, cpu, err = ab_bench.run_process(["slow"], timeout=5)
+            self.assertEqual((rc, cpu, err), (None, None, "timeout"))
+            taskkill.assert_called_once_with(["taskkill", "/T", "/F", "/PID", "99"], capture_output=True)
+            with self.assertRaises(KeyboardInterrupt):
+                ab_bench.run_process(["interrupted"], timeout=5)
+            self.assertEqual(taskkill.call_count, 2)
+            rc, _, cpu, err = ab_bench.run_process(["absent"], timeout=5)
+            self.assertEqual((rc, cpu), (ab_bench.NOT_STARTED, None))
+            self.assertTrue(err.startswith("could not start: "))
 
     def test_run_process_terminates_and_reaps_child_on_interrupt(self):
         real_popen = ab_bench.subprocess.Popen
@@ -2886,6 +3196,18 @@ class TestABBench(unittest.TestCase):
             self.assertEqual(rec["variants"]["t4"]["wall_median"], 6.0)
             self.assertEqual(rec["comparisons"]["t4"]["verdict"], "faster")
             self.assertIn("faster", buf.getvalue())
+            self.assertEqual(data["differences"], [])
+            self.assertEqual((data["rounds"], data["variants"], data["failures"]), (3, ["t1", "t4"], []))
+            # The summary's rows are the six runs without their bulky parts; runs.jsonl has them whole.
+            self.assertEqual([(r["round"], r["variant"]) for r in data["runs"]],
+                             [(1, "t1"), (1, "t4"), (2, "t4"), (2, "t1"), (3, "t1"), (3, "t4")])
+            self.assertTrue(all("phases" not in r and "work" not in r for r in data["runs"]))
+            with open(os.path.join(out_dir, "runs.jsonl"), encoding="utf-8") as f:
+                lines = [json.loads(line) for line in f]
+            self.assertEqual(len(lines), 6)
+            self.assertTrue(all("phases" in r and "work" in r for r in lines))
+            with open(os.path.join(out_dir, "summary.json"), encoding="utf-8") as f:
+                self.assertEqual(json.load(f), data)
 
             # Non-zero exit code other than 2 is reported as a failure and returns exit status 1.
             def failing_runner(cmd, timeout):
@@ -2897,6 +3219,102 @@ class TestABBench(unittest.TestCase):
                                     runner=failing_runner)
             self.assertEqual(rc2, 1)
             self.assertIn("error", buf2.getvalue())
+
+    def test_main_needs_three_rounds_for_a_verdict_and_can_require_identical_output(self):
+        with tempfile.TemporaryDirectory() as d:
+            dsn = os.path.join(d, "demo.dsn")
+            with open(dsn, "w", encoding="utf-8") as f:
+                f.write("(pcb demo)\n")
+            seen = []
+
+            def runner(cmd, timeout):
+                seen.append(cmd)
+                other = "--other" in cmd
+                with open(cmd[cmd.index("--output") + 1], "wb") as f:
+                    f.write(b"(session s)\n(routes %d)\n" % other)
+                with open(cmd[cmd.index("--report") + 1], "w", encoding="utf-8") as f:
+                    json.dump({"seconds": 1.0, "expansions": 10 + other, "connections_routed": 1, "connections": 1}, f)
+                return 0, (9.0 if other else 1.0), 0.5, ""
+
+            def run(argv):
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = ab_bench.main(argv, runner=runner)
+                return rc, out.getvalue(), err.getvalue()
+            same = ["--variant", "a=hr", "--variant", "b=hr", dsn]
+            apart = ["--variant", "a=hr", "--variant", "b=hr::--other", dsn]
+            # Nine times slower in one or two rounds is still not a verdict; in three it is.
+            for rounds, verdict in (("1", "not resolved"), ("2", "not resolved"), ("3", "slower")):
+                rc, out, err = run(apart + ["--rounds", rounds])
+                self.assertIn("0.11x (%s)" % verdict, out)
+                self.assertIn("| DIFF | DIFF |", out)
+                self.assertEqual(rc, 0, "differing output fails the run only when asked to")
+                self.assertIn("differs: demo: the variants' sessions differ", err)
+            js = os.path.join(d, "nested", "s.json")
+            rc, out, err = run(apart + ["--rounds", "3", "--require-identical", "--json", js])
+            self.assertEqual(rc, 1)
+            with open(js, encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertTrue(data["require_identical"])
+            self.assertEqual(len(data["differences"]), 2)
+            self.assertEqual(data["machine_state"], "in use")
+            rc, out, err = run(same + ["--rounds", "3", "--require-identical"])
+            self.assertEqual(rc, 0)
+            self.assertIn("| same | same |", out)
+            self.assertNotIn("differs:", err)
+            # Arguments after -- go to every variant, before the variant's own.
+            seen.clear()
+            rc, _, _ = run(apart + ["--rounds", "1", "--timeout", "7", "--", "--threads", "2"])
+            self.assertEqual([c[-2:] for c in seen if "--other" not in c], [["--threads", "2"]])
+            self.assertEqual([c[-3:] for c in seen if "--other" in c], [["--threads", "2", "--other"]])
+            # The summary is on disk before the table is printed, so a console that cannot print it loses nothing.
+            js2 = os.path.join(d, "s2.json")
+            with mock.patch.object(ab_bench, "format_table", side_effect=UnicodeEncodeError("cp437", "x", 0, 1, "no")):
+                with self.assertRaises(UnicodeEncodeError):
+                    run(same + ["--rounds", "1", "--json", js2])
+            self.assertTrue(os.path.exists(js2))
+
+    def test_main_refuses_bad_variants_boards_and_missing_programs(self):
+        with tempfile.TemporaryDirectory() as d:
+            dsn = os.path.join(d, "demo.dsn")
+            with open(dsn, "w", encoding="utf-8") as f:
+                f.write("(pcb demo)\n")
+            here = sys.executable
+
+            def refused(argv, **kw):
+                err = io.StringIO()
+                with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(err), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    ab_bench.main(argv, **kw)
+                self.assertEqual(cm.exception.code, 2)
+                return err.getvalue()
+            # A name is a folder under --out: nothing in it may be a path.
+            for name in ("../../up", "a/b", "a\\b", ".hidden", "c:d", "a b", "-x"):
+                with self.assertRaises(ValueError, msg=name):
+                    ab_bench.parse_variant(name + "=/opt/hr")
+                if not name.startswith("-"):  # the argument parser takes that one for an option
+                    self.assertIn("variant name", refused(["--variant", name + "=" + here, "--variant", "ok=" + here, dsn]))
+            for name in ("base", "opt-2", "v1.2_x+y", "T32"):
+                self.assertEqual(ab_bench.parse_variant(name + "=/opt/hr")[0], name)
+            self.assertIn("NAME=PATH", refused(["--variant", "nopath", "--variant", "ok=" + here, dsn]))
+            # Names that differ only in case would share a folder on Windows.
+            self.assertIn("distinct", refused(["--variant", "A=" + here, "--variant", "a=" + here, dsn]))
+            # A program that is not there is found before the first round, with its variant named.
+            gone = os.path.join(d, "no-such-router")
+            self.assertIn("variant b: no executable at", refused(["--variant", "a=" + here, "--variant", "b=" + gone, dsn]))
+            self.assertIn("variant t1: no executable at", refused(["--router", gone, "--threads", "1,2", dsn]))
+            # Boards: a folder that is not there, a rules file that is not JSON, a failed export.
+            ok = ["--variant", "a=" + here, "--variant", "b=" + here]
+            self.assertIn("no-such-dir", refused(ok + ["--dsn-dir", os.path.join(d, "no-such-dir")]))
+            self.assertIn("no boards given", refused(ok))
+            self.assertIn("unsupported board file", refused(ok + [os.path.join(d, "x.txt")]))
+            pcb = os.path.join(d, "b.kicad_pcb")
+            with open(pcb, "w", encoding="utf-8") as f:
+                f.write("(kicad_pcb)\n")
+
+            def failing_exporter(p, ed):
+                raise RuntimeError("prepare failed on %s: no pcbnew" % p)
+            self.assertIn("prepare failed", refused(ok + [pcb], exporter=failing_exporter))
 
     def test_collect_boards_pcb_and_cli_errors(self):
         with tempfile.TemporaryDirectory() as d:
@@ -2916,7 +3334,47 @@ class TestABBench(unittest.TestCase):
                                              exporter=fake_exporter)
             self.assertEqual(len(boards), 1)
             self.assertEqual(boards[0][0], "b")
+            self.assertEqual(boards[0][1], os.path.join(d, "e", "b.dsn"))
             self.assertEqual(exported, [pcb])
+            # A board to export needs somewhere to export to.
+            with self.assertRaises(ValueError):
+                ab_bench.collect_boards(board_paths=[pcb], exporter=fake_exporter)
+            # With no exporter given, KiCad's export is run as the benchmark runs it: this
+            # interpreter, tools/kicad_roundtrip.py prepare, the board, the folder.
+            ran = []
+
+            def fake_run(cmd, **kw):
+                ran.append((cmd, kw))
+                return subprocess.CompletedProcess(cmd, fake_run.rc, stdout="", stderr="x" * 400 + "no pcbnew")
+            fake_run.rc = 0
+            with mock.patch.object(ab_bench.subprocess, "run", side_effect=fake_run):
+                got = ab_bench.collect_boards(board_paths=[pcb], export_dir=os.path.join(d, "e3"))
+                self.assertEqual(got, [("b", os.path.join(d, "e3", "b.dsn"), [])])
+                self.assertEqual(ran[0][0], [sys.executable, os.path.join(ab_bench.HERE, "kicad_roundtrip.py"),
+                                             "prepare", pcb, os.path.join(d, "e3")])
+                self.assertTrue(os.path.isdir(os.path.join(d, "e3")))
+                fake_run.rc = 1
+                with self.assertRaises(RuntimeError) as cm:
+                    ab_bench.collect_boards(board_paths=[pcb], export_dir=os.path.join(d, "e3"))
+                self.assertIn("prepare failed on " + pcb, str(cm.exception))
+                self.assertTrue(str(cm.exception).endswith("no pcbnew"))  # the end of what it said
+            # --demos takes KiCad's demo boards as tools/bench.py finds them; a .dsn's options are the
+            # rules file's for its name when it has them, else the project's beside it.
+            d1, d2 = os.path.join(d, "one.dsn"), os.path.join(d, "two.dsn")
+            for path in (d1, d2):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("(pcb)\n")
+            with open(os.path.join(d, "two.kicad_pro"), "w", encoding="utf-8") as f:
+                json.dump({"board": {"design_settings": {"rules": {"min_clearance": 0.2}}}}, f)
+            rules = os.path.join(d, "rules.json")
+            with open(rules, "w", encoding="utf-8") as f:
+                json.dump({"one": ["--min-clearance-um", "150"]}, f)
+            with mock.patch.object(ab_bench.bench, "demo_boards", return_value=[d2]):
+                got = ab_bench.collect_boards(demos=True, board_paths=[d1], rules_json=rules)
+            self.assertEqual(got, [("two", d2, ["--min-clearance-um", "200.0"]),
+                                   ("one", d1, ["--min-clearance-um", "150"])])
+            # A folder of DSN files is taken in name order, and only its .dsn files.
+            self.assertEqual([b[0] for b in ab_bench.collect_boards(dsn_dir=d)], ["one", "two"])
             # Duplicate board stems must be rejected before any exporter runs.
             dir_a, dir_b = os.path.join(d, "a"), os.path.join(d, "b")
             os.makedirs(dir_a)
@@ -2945,12 +3403,41 @@ class TestABBench(unittest.TestCase):
                 ["--variant", "a=x", pcb],
                 ["--variant", "a=x", "--variant", "a=y", pcb],
                 ["--router", "x", "--threads", "0", pcb],
+                ["--router", "x", "--threads", "1,two", pcb],
                 ["--router", "x", "--variant", "a=y", "--variant", "b=z", pcb],
                 ["--threads", "1,2", pcb],
             ):
                 with self.assertRaises(SystemExit):
                     with contextlib.redirect_stderr(io.StringIO()):
                         ab_bench.main(bad_argv)
+
+    def test_demo_board_through_kicads_export_and_two_real_runs(self):
+        """The path --demos and .kicad_pcb boards take, with KiCad's own export and the built
+        router: skipped where KiCad's Python module, its demos or the router are not there
+        (CI's kicad-roundtrip job has all three)."""
+        router = os.environ.get("KR_ROUTER") or os.path.join(HERE, "..", "..", "build", "hyperroute")
+        demos = [b for b in bench.demo_boards() if os.path.basename(b) == "ecc83-pp.kicad_pcb"]
+        try:
+            import pcbnew  # noqa: F401
+        except ImportError:
+            pcbnew = None
+        if pcbnew is None or not demos or not os.path.isfile(router):
+            self.skipTest("needs KiCad's Python module, KiCad's demos and a built router")
+        with tempfile.TemporaryDirectory() as d:
+            js = os.path.join(d, "s.json")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = ab_bench.main(["--router", router, "--threads", "1,2", "--rounds", "3", "--out",
+                                    os.path.join(d, "o"), "--json", js, "--require-identical", demos[0]])
+            self.assertEqual(rc, 0, err.getvalue())
+            self.assertTrue(os.path.isfile(os.path.join(d, "o", "dsns", "ecc83-pp.dsn")))
+            with open(js, encoding="utf-8") as f:
+                data = json.load(f)
+            rec = data["boards"]["ecc83-pp"]
+            self.assertTrue(rec["sessions_match"] and rec["expansions_match"])
+            self.assertEqual(rec["variants"]["t1"]["connections_routed"], 20)
+            self.assertEqual(rec["variants"]["t1"]["expansions"], ci_regression.FULL_BASELINES["ecc83-pp"]["expansions"])
+            self.assertEqual(len(data["runs"]), 6)
 
 
 if __name__ == "__main__":

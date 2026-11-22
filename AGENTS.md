@@ -218,7 +218,8 @@ carry), Windows 11 Pro and KiCad 10.0.8.
   `tools/bench_history.py record ... --series pc --compiler "..."`), and their seconds are never
   compared with those of the cloud records (`0001`–`0015`). `tests/python/test_tools.py` ties
   `FULL_BASELINES` to the newest default-settings record in `bench/history/pc/` (plan item 35,
-  decision 29). Use `tools/ab_bench.py` for interleaved A/B timing on Windows and Linux.
+  decision 29). Use `tools/ab_bench.py` for interleaved A/B timing on Windows and Linux; give it
+  `--require-identical` when the builds compared must route the same.
 - **Sessions may install, upgrade and delete on the PC whatever the work needs** (Lee,
   2026-11-21): a compiler, the other routers and what they need, a profiler; a newer version of
   a tool already there; build folders, old sweep output and installs the work no longer needs.

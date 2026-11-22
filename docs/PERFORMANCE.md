@@ -638,11 +638,26 @@ PC in use) at `main` = `0acc613` (post-PR #58) with Clang 23.1.6 (`-O3 -ffp-cont
 | `video` | 202.72 `[201.61..204.34]` | 200.34 | 196.73 `[193.74..205.44]` | 201.59 | 1.03x (not resolved) | same | same |
 | **sum of medians** | **273.00** | | **267.70** | | **1.02x** | **8/8 same** | **8/8 same** |
 
-Observed wall-time spread while the PC was in use was 1.3%–3.7% on `t1` and 1.1%–6.0% on `t32`
-across `interf_u`, `coldfire` and `video`. At 32 threads the four small demos are measurably slower
+Observed wall-time spread while the PC was in use, as (max − min) / median of the three runs, was
+1.3% to 2.9% on `t1` and 1.8% to 5.9% on `t32` across `interf_u`, `coldfire` and `video`. At 32 threads the four small demos are measurably slower
 than at 1 thread (per-thread scratch allocation and per-batch thread creation), and the four larger
 demos are unresolved within 3 rounds (current disjoint batches average 1.43 nets on `video` and all
 post-negotiation phases are single-threaded).
+
+At 32 threads the router's processor time equals its wall time on every board (video: 201.6 s in
+196.7 s), so the extra threads are given almost no work at this commit; the four small demos are
+1.07x to 1.24x slower with them. 8 threads, where plan decision 19 states its bar, were not
+measured in this spread.
+
+### Pull request #58's review fixes, measured after them (2026-11-21)
+
+A second three-round interleaved A/B on the PC (in use), all 8 demos, of the build of `9290c53`
+against `8dab11c` (the commit whose router source `main` took as `0acc613`): every session,
+expansion count and routed count identical, and **no speed difference resolved on any board**
+(ratios of medians 0.94x to 1.13x, every pair of ranges overlapping; sum of medians 319.4 s
+against 300.8 s). With the self-check off, the review fixes cost nothing that three runs can see.
+The table, the caveats (the third round ran about 20% to 30% slower for both builds) and the raw rows
+are in [bench/sweeps/2026-11-21_grid-via-stamp-ab](../bench/sweeps/2026-11-21_grid-via-stamp-ab/README.md).
 
 
 

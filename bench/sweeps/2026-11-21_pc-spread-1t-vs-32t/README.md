@@ -29,10 +29,21 @@ with `tools/ab_bench.py`.
 | `video` | 202.72 `[201.61..204.34]` | 200.34 | 196.73 `[193.74..205.44]` | 201.59 | 1.03x (not resolved) | same | same |
 | **sum of medians** | **273.00** | | **267.70** | | **1.02x** | **8/8 same** | **8/8 same** |
 
-Observed spread on the PC while in use was 1.3%–3.7% on `t1` and 1.1%–6.0% on `t32` across the
-three larger boards (`interf_u`, `coldfire`, `video`). On the four small demos, allocating per-thread
-search state and spawning per-batch threads at 32 threads is measurably slower than 1 thread; on the
+Observed spread on the PC while in use, as (max − min) / median of the three runs, was 1.3% to
+2.9% on `t1` and 1.8% to 5.9% on `t32` across the three larger boards (`interf_u`, `coldfire`,
+`video`). On the four small demos, allocating per-thread
+search state and spawning per-batch threads at 32 threads is measurably slower than 1 thread (1.07x to 1.24x); on the
 four larger demos, `t32` vs `t1` is not resolved within 3 rounds because current disjoint batches
 average 1.43 nets on `video` and everything after negotiation is single-threaded.
 
 Raw per-run rows are in `runs.jsonl` and aggregated JSON in `summary.json`.
+
+**Processor time says the same as the wall clock.** At 32 threads the router's own processor time
+is its wall time on every board (video: 201.6 s of processor time in 196.7 s), so at this commit
+the extra threads are given almost no work. 8 threads, where plan decision 19 states its bar, were
+not measured here.
+
+The verdicts are `tools/ab_bench.py`'s: ranges that do not overlap, from three runs each. `ecc83-pp`
+shows the same rounded range twice and "slower" because the tool compares the unrounded times
+(0.036 s against 0.038 s to 0.040 s): a 2 ms difference on a 40 ms process, resolved by the rule
+and of no consequence.

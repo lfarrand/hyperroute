@@ -63,7 +63,11 @@ PLANNER_BASELINES = {
 # is from a run of the same router on that VM. A pull request that changes output updates these
 # lines from its own benchmark run (`--baselines full` on the benchmark's JSON prints them);
 # tests/python/test_tools.py fails while they disagree with the newest benchmark record or with
-# BASELINES on the five boards both hold. interf_u, StickHub, coldfire and video are record 0014's
+# BASELINES on the five boards both hold. Since plan item 35 (decision 29) that record is the
+# newest one at default settings in the PC's series, bench/history/pc/ (baseline_record below):
+# KiCad's counts and the expansions are the same on every machine, and `pc/0001` reproduces record
+# 0015's. The seconds here stay the 2-core cloud runner's, because the gate that reads them
+# (full-gate.yml) runs there; a PC record's seconds are never copied into these lines. interf_u, StickHub, coldfire and video are record 0014's
 # (plan item 23: the same routes, fewer expansions).
 FULL_BASELINES = {
     "ecc83-pp": {"routed": 20, "kicad": 20, "expansions": 52290, "seconds": 0.1},                         # (20)

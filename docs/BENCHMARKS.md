@@ -23,7 +23,10 @@ python3 tools/bench_history.py record run.json --series pc --label "PR #N" \
 git add bench/history/pc docs/BENCHMARK_HISTORY.md
 ```
 
-For interleaved A/B speed comparisons on Windows or Linux, use `tools/ab_bench.py`. Other routers
+For interleaved A/B speed comparisons on Windows or Linux, use `tools/ab_bench.py`: it calls a
+difference faster or slower only from three or more good runs of each variant whose ranges do not
+overlap, and with `--require-identical` it fails when sessions or expansion counts differ (the
+check for two builds that must route the same). Other routers
 (`tools/other_routers.py update`) are not run on the PC until Lee decides how he wants upstream
 builds handled there (plan decision 28).
 

@@ -23,6 +23,12 @@ Usage:
 
 Exit code 2 from the router ("routed, some connections left") is kept as a valid result; any other
 non-zero exit code or timeout is recorded as a failure and makes this tool exit 1.
+
+A verdict of faster or slower needs at least three good runs of both variants (MIN_RUNS_FOR_VERDICT):
+with fewer, a difference is "not resolved" whatever the ranges say. Sessions and expansion counts
+that differ are shown as DIFF and listed in the summary's "differences"; with --require-identical
+they also make this tool exit 1, which is what an A/B of two builds that must route the same wants.
+A variant that differs between its own runs is named ("DIFF (within NAME)").
 """
 import argparse
 import ctypes
@@ -30,6 +36,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import statistics
@@ -43,6 +50,15 @@ sys.path.insert(0, HERE)
 import bench  # noqa: E402
 import bench_history as bh  # noqa: E402
 from kicad_roundtrip import project_rules, split_command  # noqa: E402
+
+# Fewer good runs of a variant than this and no difference is called faster or slower: one or two
+# runs have no range to speak of (AGENTS.md, "Speed is measured on Lee's PC": three interleaved runs).
+MIN_RUNS_FOR_VERDICT = 3
+# The return code run_process reports for a process that could not be started at all (the shell's
+# "command not found"); never 0 or 2, so the run is recorded as a failure.
+NOT_STARTED = 127
+# A variant's name is part of a folder name under --out, so it holds nothing a path could use.
+VARIANT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*\Z")
 
 
 def session_hash(path):
@@ -64,6 +80,9 @@ def parse_variant(spec, windows=None):
     name = name.strip()
     if not sep or not name or not rest.strip():
         raise ValueError("variant must be NAME=PATH[::ARGS], not %r" % spec)
+    if not VARIANT_NAME.match(name):
+        raise ValueError("variant name %r: use letters, digits and . _ + - only, starting with a "
+                         "letter or digit (it names a folder under --out)" % name)
     exe, sep2, arg_str = rest.partition("::")
     exe = exe.strip()
     if not exe:
@@ -124,8 +143,11 @@ def run_process(cmd, timeout=None):
     returncode is None on timeout. Runs one process at a time, so child CPU accounting is exact."""
     t0 = time.perf_counter()
     if os.name == "nt":
-        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+        except OSError as e:  # the executable went away or cannot be started: a failed run
+            return NOT_STARTED, time.perf_counter() - t0, None, "could not start: %s" % e
         try:
             _, err = proc.communicate(timeout=timeout)
             wall_s = time.perf_counter() - t0
@@ -139,7 +161,10 @@ def run_process(cmd, timeout=None):
             raise
     import resource
     r0 = resource.getrusage(resource.RUSAGE_CHILDREN)
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+    except OSError as e:
+        return NOT_STARTED, time.perf_counter() - t0, None, "could not start: %s" % e
     try:
         _, err = proc.communicate(timeout=timeout)
         wall_s = time.perf_counter() - t0
@@ -195,11 +220,17 @@ def run_once(variant_name, exe, extra_args, board_name, dsn_path, board_rules, o
 
 def compare_ranges(base_stats, var_stats):
     """Judge `var_stats` against `base_stats` from their [min, max] wall-time ranges.
-    Touching or overlapping ranges are always 'not resolved'."""
+    Touching or overlapping ranges are always 'not resolved', and so is any difference while
+    either side has fewer than MIN_RUNS_FOR_VERDICT good runs: one run's range is a point, and
+    two points apart say nothing about the next run."""
     if not base_stats or not var_stats:
         return "error"
     if base_stats.get("failures") or var_stats.get("failures"):
         return "error"
+    if base_stats.get("wall_min") is None or var_stats.get("wall_min") is None:
+        return "error"
+    if min(base_stats.get("runs", 0), var_stats.get("runs", 0)) < MIN_RUNS_FOR_VERDICT:
+        return "not resolved"
     if var_stats["wall_min"] <= base_stats["wall_max"] and base_stats["wall_min"] <= var_stats["wall_max"]:
         return "not resolved"
     if var_stats["wall_max"] < base_stats["wall_min"]:
@@ -211,9 +242,11 @@ def summarize(runs, variant_names, board_names):
     """Aggregate raw run rows into per-board, per-variant medians, ranges, verdicts and checks."""
     boards_out = {}
     failures = []
+    differences = []
     for b in board_names:
         b_runs = [r for r in runs if r["board"] == b]
         variants_out = {}
+        unstable = []
         hashes = set()
         exps = set()
         routed = set()
@@ -228,13 +261,21 @@ def summarize(runs, variant_names, board_names):
                 continue
             walls = [r["wall_s"] for r in ok]
             cpus = [r["cpu_s"] for r in ok if r.get("cpu_s") is not None]
+            own_hashes, own_exps, own_routed = set(), set(), set()
             for r in ok:
                 if r.get("session_sha256"):
-                    hashes.add(r["session_sha256"])
+                    own_hashes.add(r["session_sha256"])
                 if r.get("expansions") is not None:
-                    exps.add(r["expansions"])
+                    own_exps.add(r["expansions"])
                 if r.get("connections_routed") is not None:
-                    routed.add(r["connections_routed"])
+                    own_routed.add(r["connections_routed"])
+            hashes |= own_hashes
+            exps |= own_exps
+            routed |= own_routed
+            # The same build, options and board routed differently from one run to the next.
+            self_consistent = len(own_hashes) <= 1 and len(own_exps) <= 1 and len(own_routed) <= 1
+            if not self_consistent:
+                unstable.append(v)
             st = {
                 "runs": len(vr),
                 "failures": len(errs),
@@ -244,6 +285,7 @@ def summarize(runs, variant_names, board_names):
                 "expansions": ok[0].get("expansions"),
                 "connections_routed": ok[0].get("connections_routed"),
                 "session_sha256": ok[0].get("session_sha256"),
+                "self_consistent": self_consistent,
             }
             if cpus:
                 st["cpu_median"] = round(statistics.median(cpus), 4)
@@ -263,16 +305,28 @@ def summarize(runs, variant_names, board_names):
                     and vst["wall_median"] > 0):
                 ratio = round(base_st["wall_median"] / vst["wall_median"], 3)
             comparisons[v] = {"ratio": ratio, "verdict": verdict}
+        failed = any(v.get("failures") for v in variants_out.values())
+        sessions_match = len(hashes) <= 1 and not failed
+        expansions_match = len(exps) <= 1 and len(routed) <= 1 and not failed
+        for v in unstable:
+            differences.append(f"{b} ({v}): its own runs differ from one another")
+        if not unstable and not failed:
+            if not sessions_match:
+                differences.append(f"{b}: the variants' sessions differ")
+            if not expansions_match:
+                differences.append(f"{b}: the variants' expansions or routed counts differ")
         boards_out[b] = {
             "variants": variants_out,
             "comparisons": comparisons,
-            "sessions_match": len(hashes) <= 1 and not any(v.get("failures") for v in variants_out.values()),
-            "expansions_match": len(exps) <= 1 and len(routed) <= 1 and not any(v.get("failures") for v in variants_out.values()),
+            "sessions_match": sessions_match,
+            "expansions_match": expansions_match,
+            "unstable_variants": unstable,
         }
     return {
         "variants": list(variant_names),
         "boards": boards_out,
         "failures": failures,
+        "differences": differences,
     }
 
 
@@ -294,10 +348,11 @@ def format_table(summary):
         cells = [b, fmt_v(rec["variants"].get(base))]
         for v in others:
             comp = rec["comparisons"].get(v, {})
-            ratio = f"{comp['ratio']:.2f}x" if comp.get("ratio") is not None else "–"
+            ratio = f"{comp['ratio']:.2f}x" if comp.get("ratio") is not None else "-"
             cells += [fmt_v(rec["variants"].get(v)), f"{ratio} ({comp.get('verdict', '?')})"]
-        cells += ["same" if rec["sessions_match"] else "DIFF",
-                  "same" if rec["expansions_match"] else "DIFF"]
+        within = " (within %s)" % ", ".join(rec["unstable_variants"]) if rec.get("unstable_variants") else ""
+        cells += ["same" if rec["sessions_match"] else "DIFF" + within,
+                  "same" if rec["expansions_match"] else "DIFF" + within]
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
@@ -401,6 +456,9 @@ def main(argv=None, runner=run_process, exporter=None):
     ap.add_argument("--timeout", type=float, default=None, help="per-run timeout in seconds")
     ap.add_argument("--machine", help="machine description to store in JSON")
     ap.add_argument("--idle", action="store_true", help="record that the machine was idle (default: in use)")
+    ap.add_argument("--require-identical", action="store_true",
+                    help="exit 1 when any board's sessions, expansions or routed counts differ between "
+                         "variants or between one variant's own runs (for builds that must route the same)")
     ap.add_argument("boards", nargs="*", help=".dsn or .kicad_pcb board paths")
     args = ap.parse_args(argv)
     if args.rounds < 1:
@@ -421,8 +479,12 @@ def main(argv=None, runner=run_process, exporter=None):
             variants.append((f"t{tok}", args.router, ["--threads", tok]))
     if len(variants) < 2:
         ap.error("need at least two variants (--variant ... or --router + --threads)")
-    if len({v[0] for v in variants}) != len(variants):
+    if len({v[0].lower() for v in variants}) != len(variants):  # folder names: Windows folds case
         ap.error("variant names must be distinct")
+    if runner is run_process:  # an injected runner starts nothing, so there is nothing to find
+        for v_name, exe, _ in variants:
+            if shutil.which(exe) is None:
+                ap.error("variant %s: no executable at %r" % (v_name, exe))
 
     own_dir = args.out is None
     work_dir = args.out or tempfile.mkdtemp(prefix="hr-ab-")
@@ -431,7 +493,7 @@ def main(argv=None, runner=run_process, exporter=None):
             boards = collect_boards(dsn_dir=args.dsn_dir, board_paths=args.boards, demos=args.demos,
                                     rules_json=args.rules_json, export_dir=os.path.join(work_dir, "dsns"),
                                     exporter=exporter)
-        except ValueError as e:
+        except (ValueError, RuntimeError, OSError) as e:
             ap.error(str(e))
         runs = run_benchmark(variants, boards, args.rounds, work_dir, common_args=common_args,
                              timeout=args.timeout, runner=runner, log=lambda m: print(m, file=sys.stderr, flush=True))
@@ -441,7 +503,8 @@ def main(argv=None, runner=run_process, exporter=None):
         summary["machine_state"] = "idle" if args.idle else "in use"
         summary["rounds"] = args.rounds
         summary["runs"] = [{k: v for k, v in r.items() if k not in ("phases", "work")} for r in runs]
-        print(format_table(summary))
+        summary["require_identical"] = bool(args.require_identical)
+        # The files first: a run can take an hour, and nothing printed after it may lose it.
         if args.json:
             os.makedirs(os.path.dirname(os.path.abspath(args.json)), exist_ok=True)
             with open(args.json, "w", encoding="utf-8", newline="\n") as f:
@@ -451,7 +514,12 @@ def main(argv=None, runner=run_process, exporter=None):
             with open(os.path.join(work_dir, "summary.json"), "w", encoding="utf-8", newline="\n") as f:
                 json.dump(summary, f, indent=2)
                 f.write("\n")
-        return 1 if summary["failures"] else 0
+        print(format_table(summary))
+        for line in summary["differences"]:
+            print("differs: " + line, file=sys.stderr)
+        if summary["failures"] or (args.require_identical and summary["differences"]):
+            return 1
+        return 0
     finally:
         if own_dir:
             shutil.rmtree(work_dir, ignore_errors=True)
