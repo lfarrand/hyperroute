@@ -510,7 +510,7 @@ item's work can be done on a cloud machine.
 | 6 | Incremental routing in the engine | VM | router, reader, writer, CLI | 4 | done 2026-11-19 |
 | 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | in progress |
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
-| 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | in progress |
+| 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | done 2026-11-22 |
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | open |
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | open |
@@ -549,8 +549,8 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **33** (counts 2 and 3; count 1's reordering landed in #56), **32**
-   and **9**. After them, when a session is free: **24** and **29**.
+1. **Wave 1, start at once:** **33** (counts 2 and 3; count 1's reordering landed in #56) and **32**.
+   After them, when a session is free: **24** and **29**.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores), then **10** and
    **14**.
 3. **Wave 3:** **11**, **28**, **16** and **30**. Item 30 opens with a measurement that can end
@@ -586,7 +586,6 @@ flowchart LR
   end
   subgraph search [Lane: search]
     i33[33 three counts]
-    i9[9 obstacle-aware heuristic]
     i11[11 global routing]
   end
   subgraph cores [Lane: cores and negotiation]
@@ -614,7 +613,6 @@ flowchart LR
     i30[30 integer costs]
     i31[31 multilevel above a size]
   end
-  i9 --> i11
   i12 --> i28
   i24 --> i14
   i11 --> i15
@@ -626,10 +624,12 @@ flowchart LR
   i7 --> i18
   i13 --> i19
   i19 --> i20
-  i9 --> i30
   i11 --> i31
   i11 -.-> i30
 ```
+
+Item 9 was done on 2026-11-22 (`pc/0002`, `src/heuristic.hpp`) and is no longer drawn: items 11
+and 30 are free of it.
 
 Item 27 was done on 2026-11-22 (the pool; its step 2 a measured no-go) and is no longer drawn:
 items 12 and 13 are free of it.
@@ -665,7 +665,7 @@ item 27.
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **24** and **29** | PC build experiments; tells items 14, 15, 16 and 28 what to build |
-| search | `src/router_search.cpp`, the report | **33** first (count 1's reordering of the loop's tests, which changes no session, then its other counters, off by default), **9** beside it, then **11** | fewer expansions and a cheaper expansion on every board |
+| search | `src/router_search.cpp`, the report | **33** first (count 1's reordering of the loop's tests, which changes no session, then its other counters, off by default), then **11** (item 9's backward heuristic is in `src/heuristic.hpp`) | fewer expansions and a cheaper expansion on every board |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
 | grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/router_internal.hpp` (where the grid's arrays are declared), `src/cli.cpp` and the report | **10** (item 34's allocator is in: `src/page_alloc.hpp`; item 23's change stamp is in: `src/search_memo.hpp`) | large pages on the PC; high-clearance boards |
@@ -1246,7 +1246,7 @@ item 23).
 
 ### 9. Obstacle-aware heuristic
 
-**Status:** in progress
+**Status:** done 2026-11-22
 
 **Read first (2026-11-21, pull requests #56 and #58).** The A* loop in `src/router_search.cpp` now has two copies of its track step: the general one, and one for default-class nets (`single && !p.has_neck && !count_dom`). A change to the step, the cost or the heuristic is made in both, and the golden hashes and `--count-cost-first` (which takes the general one) are what show a slip. The heuristic is computed in whole cells since #56.
 
@@ -1299,6 +1299,76 @@ round"; ours, unmeasured): on a sample of searches, the share of expansions that
 the band "distance from the start plus distance to the goal within 10% of the best". It bounds
 what confining the search to that band could save and nothing else, and it needs two whole
 Dijkstra passes per sampled search. **Done when** does not depend on it.
+
+**Result (2026-11-22).** Met on every criterion (commit `624332c`, merged with `main` `fb846e3`,
+record `pc/0002`, KiCad 10.0.8, Clang 23.1.6 `-O3 -ffp-contract=off`, Lee's PC in use):
+- **Total expansions (including all backward heuristic expansions)** fell **34.45% on coldfire**
+  (`293,620,764 -> 192,474,031`, target `<= 205,534,534`) and **36.25% on video**
+  (`1,121,643,719 -> 715,031,871`, target `<= 785,150,603`). Across all 8 demos expansions fell
+  **34.45%** (`1,499,283,944 -> 982,727,155`), with every board lower.
+- **No board routes fewer by KiCad's count, and 0 new DRC on all 8 demos:** total KiCad routed
+  rose from `2698/2875` to **`2702/2875`** (`+4` on `interf_u`, `194 -> 198/200`; all other 7
+  demos unchanged). Both rule-corpus gate boards stay complete with 0 DRC and 0 class-width issues
+  (`pic_programmer-rules` `5,057,603` exp, `-8.6%`; `complex_hierarchy-rules` `1,443,483` exp,
+  `-19.4%`). `coldfire --escape-planner` gains `+2` by KiCad (`530 -> 532/534`, router
+  `539 -> 541/542`, `0` new DRC, `287,853,392` exp).
+- **PC wall time** (3-round interleaved A/B via `tools/ab_bench.py`, `main` `fb846e3` vs
+  `624332c`, Clang 23.1.6, PC in use; `bench/sweeps/2026-11-22_item-9-heuristic-ab/`): sum of
+  medians **253.68 s -> 202.79 s (1.25x, -50.89 s)**; `video` **1.31x** (`186.49 -> 141.98 s`),
+  `coldfire` **1.15x** (`55.44 -> 48.18 s`), `complex_hierarchy` **1.10x** (`0.28 -> 0.26 s`);
+  `interf_u` 0.90x (`7.60 -> 8.49 s`, routing +4 more connections); `ecc83-pp`, `pic_programmer`,
+  `StickHub` and `multichannel_mixer-unrouted` not resolved.
+- **What was built (`src/heuristic.hpp`, `src/router_search.cpp`, `src/router_grid.cpp`):**
+  1. Corridor/window-clipped octile target box (`eff_tbox`) in `search_window`: tightens the octile
+     box to legal goals inside the window/corridor (excluding barred and hard-occupied goals).
+  2. Post-negotiation (`hard_ || penalised()`) 2-stage admissible backward A\* on `ctx_[0]` only:
+     Stage 1 (`CoarseHeuristic`, 3D per-layer `B=4` corner lattice with clipped corner coordinates
+     and `L_inf` guidance, lazy square evaluation at current static/occupancy/history costs
+     accelerated by `h_stat_kind_`/`h_stat_via_` and 8×8 `blk_nz_h_`, early stop at `f_src + 16`)
+     activates at 8,192 expansions (or immediately on a per-tree/window cache hit); Stage 2
+     (`FineBackwardHeuristic`, direction-free fine-grid backward A\* capped at 250,000 expansions)
+     escalates at 131,072 (penalised) / 524,288 (hard) while keeping `max(octile, coarse, fine)`
+     active with Pathmax and `kFlagExpanded` pop filtering.
+  3. Exact failure test: when either backward pass exhausts the window without reaching any source,
+     no fine path exists and `search_window` returns failure immediately (preserving `met_edge`).
+     Exhausted maps remain cached per tree/window and answer reachability for sibling pads in
+     `O(|sources|)`; non-exhausted maps require matching `source_set_hash`.
+  4. `--astar-weight` above 1.0 keeps the plain octile heuristic (documented in
+     `docs/USER_GUIDE.md` and `docs/ARCHITECTURE.md`).
+  5. Backward expansions are counted in `coarse_expansions`, the gated total `expansions`, and
+     `extra_budget_`. `allocate()` reserves 14 B/node once for `ctx_[0]` (`forbid` + coarse +
+     lazy fine).
+- **Decisions measured (1-run screen on `interf_u`, `coldfire`, `video` against `a5507d8`, full
+  table in `bench/sweeps/2026-11-22_item-9-heuristic-ab/README.md`):**
+  - *Current vs static costs:* current costs win decisively (`video` `-36.3%` vs `-5.8%`, saving
+    341 M expansions).
+  - *3D per-layer vs 2D projected:* 3D wins decisively (`video` `-36.3%` vs `-3.5%`, saving 367 M
+    expansions; 2D projection hides single-layer copper walls on 4-layer boards).
+  - *Static ALT landmark table (16 landmarks, `B=8`, cached):* `-3.1%` on `video` (201 s) because
+    static landmarks cannot see dynamic routed copper or congestion; not kept.
+  - *Exact failure test on vs off:* saves 297.5 M expansions on `video` (`-36.3%` vs `-9.7%`),
+    31.2 M on `coldfire` (`-34.4%` vs `-23.8%`), and 10.6 M on `interf_u`, with equal or higher
+    completion.
+  - *Backward A\* vs backward Dijkstra:* backward A\* saves 16 s on `video` and 3.5 s on `coldfire`
+    with slightly fewer total expansions.
+  - *Corridors kept:* turning corridors off with the new heuristic increased expansions by +65.3%
+    on `coldfire` and +72.6% on `video` (though routing +9 and +46 more connections, a useful data
+    point for item 11).
+  - *Repair budget (`extra_budget_`):* raised `kExtraWorkFloor` from `40,000,000` to `65,000,000`
+    while keeping `kExtraWorkShare = 0.1` so boards larger than `video` still scale with board
+    size. Because `eff_tbox` shrank negotiation by 18–30%, `0.1 * negotiation` dropped `video`'s
+    budget from 62.5 M to 51.1 M and starved second chance/repair; the 65 M floor decouples
+    post-negotiation from negotiation speed-ups on today's boards.
+- **Verification:** 233/233 `ctest` pass on Clang 23.1.6 (`-Werror`) and MSVC 19.52 (`/W4 /WX`)
+  with identical golden hashes; `tests/test_heuristic.cpp` verifies admissibility on random
+  multi-layer walled grids (including unaligned windows, early stop, expansion cap, and
+  via-from-source) and `tests/test_router.cpp` covers exact failure test on/off, cache
+  invalidation on tree growth, sibling-pad reachability on exhausted cache, Stage-2 escalation,
+  and `--astar-weight > 1`; `tools/determinism.py --threads 32 --project-rules` passed 8/8;
+  `--count-cost-first` verified `skippable_relaxed == 0` on `interf_u` and `coldfire`;
+  `tools/incremental_check.py` passed on `pic_programmer` (`0.065 s`, `0` new DRC). `BASELINES`,
+  `FULL_BASELINES` and `PLANNER_BASELINES` updated in `tools/ci_regression.py` (cloud `seconds`
+  preserved). Optional fifth-round band measurement was not run.
 
 ### 10. Constant-time clearance for wide and high-clearance classes
 
