@@ -954,7 +954,14 @@ across all 8 variants) or hit `>= 1347/1458` on `video` simultaneously with `-40
 Default routing (`--no-global-route`) is unchanged on all 8 demos.
 
 
-## Item 29: what the escape planner costs on today's `main` (2026-11-22; counts, not times)
+## Item 29: what the escape planner costs on today's `main` (2026-11-22; counts, then the PC's times)
+
+**Times, on Lee's PC** (`main` `54edc04`, Clang 23.1.6, `--threads 32 --large-pages`, three
+interleaved rounds, median and range; the PC not known to be idle): video 286.16 s
+[284.14..292.05] with the planner against 153.89 s [153.88..156.38] without, 1.86x the time for
+2.005x the expansions; coldfire 62.60 s [62.24..62.73] against 51.48 s [51.39..54.08], 1.22x for
+1.50x. The six smaller boards route identically and differ by 0.95x to 1.05x, not resolved. Raw
+files: `bench/sweeps/2026-11-22_item29-planner-retest/pc-ab-planner-vs-default.*`.
 
 `main` `a29d38c` (after items 9 and 10), all 8 demos at default settings and with
 `--escape-planner`, KiCad 10.0.8. **Counted on a 2-core cloud machine: expansions, routed

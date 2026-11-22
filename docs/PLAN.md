@@ -2875,9 +2875,11 @@ split, the via screen and the commands for the PC: [bench/sweeps/2026-11-22_item
   tool change was needed.
 
 **What is missing, and why it is not `done`:**
-- **The seconds, on Lee's PC**: one interleaved A/B of the two option sets on all 8 demos, three
-  rounds. The command lines are in the sweep's README. Until then "video not slower" in item 15
-  is not measured (the expansions say about 2x slower).
+- **The seconds, on Lee's PC: now measured (2026-11-22, `main` `54edc04`, three interleaved
+  rounds, `--threads 32 --large-pages`).** video 286.16 s with the planner against 153.89 s
+  without (1.86x the time), coldfire 62.60 s against 51.48 s (1.22x); the six smaller boards
+  are within noise. Item 15's bar "video not slower than with the planner off" is not met.
+  This no longer keeps the item open; the two points below do.
 - **The benchmark record**, which is made on the PC (`--series pc`), with the planner on.
 - **The planner gate's run on `main`, with its link.** The session's request to start the
   workflow was refused by its permission system. The last run on `main` is

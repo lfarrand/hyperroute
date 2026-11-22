@@ -232,7 +232,42 @@ What is new for item 15's plan of work:
 - StickHub is unchanged (224/226, no escape planned): item 15's "plan parts with fewer pins" is
   still untested.
 
+## The PC result: seconds, planner against default (2026-11-22, 20:56 to 21:26 UTC)
+
+Lee's PC (AMD Ryzen 9 9950X3D2, 16 cores / 32 threads, Windows 11 Pro), one build of `main`
+`54edc04` with Clang 23.1.6, `--threads 32 --large-pages`, three interleaved rounds, the 8 demos'
+DSN files (`run29.cmd`; `pc-ab-planner-vs-default.json`, `.md`). The PC was not known to be
+idle: no other router was running when the result was read, and nothing was checked in between.
+Seconds are the median and the range of the three rounds.
+
+| board | default (s) | planner (s) | default's time over the planner's |
+|---|---|---|---|
+| kit-dev-coldfire-xilinx_5213 | 51.48 [51.39..54.08] | 62.60 [62.24..62.73] | 0.82x (slower) |
+| video | 153.89 [153.88..156.38] | 286.16 [284.14..292.05] | 0.54x (slower) |
+| interf_u | 9.77 [9.35..10.55] | 9.49 [9.49..10.69] | 1.03x (not resolved) |
+| StickHub | 2.08 [2.00..2.22] | 2.16 [2.05..2.28] | 0.96x (not resolved) |
+| pic_programmer | 1.14 [1.08..1.16] | 1.14 [1.13..1.14] | 1.00x (not resolved) |
+| multichannel_mixer-unrouted | 1.01 [1.00..1.04] | 0.98 [0.96..1.01] | 1.03x (not resolved) |
+| complex_hierarchy | 0.30 [0.27..0.31] | 0.29 [0.28..0.31] | 1.05x (not resolved) |
+| ecc83-pp | 0.04 [0.04..0.05] | 0.05 [0.04..0.05] | 0.95x (not resolved) |
+
+- **video takes 1.86x the time with the planner** (286.16 s against 153.89 s), for 2.005x the
+  expansions. Item 15's bar "video not slower than with the planner off" is not met.
+- **coldfire takes 1.22x the time** (62.60 s against 51.48 s) for 1.50x the expansions.
+- The expansions are this page's on every round: coldfire 192,474,031 and 287,853,392, video
+  715,031,871 and 1,433,824,185. The six smaller boards' sessions and expansions are the same
+  with and without the planner, and their ratios are the noise: 0.95x to 1.05x, none resolved.
+- Each variant gave the same session on all three of its rounds (the tool reports a difference
+  only between the variants, on coldfire and video, which is the planner).
+
+Still not run on the PC: 32 threads against 1 with the planner on, the `pc` record with the
+planner on, and KiCad's count and DRC of these sessions (the counts above are the cloud run's;
+the sessions' expansions match it).
+
 ## What is still to measure, on Lee's PC
+
+(The first command below has now been run, as `run29.cmd` with `--dsn-dir`; its result is the
+section above. The other two are still to run.)
 
 Seconds. One interleaved A/B, all 8 demos, the two option sets on one build of `main`
 (`9ecbdb9` or later; name the commit), three rounds at least:

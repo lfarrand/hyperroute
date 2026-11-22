@@ -84,7 +84,10 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   Next in the queue is 32.
 
 - **Item 29** (the escape planner measured again) is `in progress` in #72 (Lee asked for it on
-  2026-11-22, 18:15 UTC). **The counts are in; the seconds and the record wait for the PC.** On
+  2026-11-22, 18:15 UTC). **The counts and the PC seconds are in; the PC record waits.** On the PC (`main` `54edc04`,
+  three interleaved rounds, 32 threads, large pages) the planner takes 1.86x the time on video
+  (286.16 s against 153.89 s) and 1.22x on coldfire (62.60 s against 51.48 s); the six smaller
+  boards are within noise. Item 15's bar "video not slower" is not met. On
   `main` `a29d38c`, all 8 demos, counted on a cloud machine (which changes none of these):
   2736/2875 with `--escape-planner` against 2702 without, 0 new DRC on all 8; coldfire 516 to
   532 of 534, 297 to 416 vias, 1.50x the expansions; video 1347 to 1365 of 1458, 707 to 1044
