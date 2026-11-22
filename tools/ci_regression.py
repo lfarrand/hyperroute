@@ -36,6 +36,9 @@ import sys
 # board -> {routed: minimum connections the router reports routed (of the total in the
 #           comment), kicad: minimum KiCad counts routed on the imported board, expansions: A*
 #           expansions at the last update, seconds: router process wall time then}
+# Since plan item 36 both counts are of connections between pads on the board: one to a pad that
+# is not wholly inside the outline is in neither, and a run where the router and KiCad name
+# different pads off the board fails. The floors are routed counts, which the rule does not move.
 # Set at PR #8 (routing unchanged from PR #7) on a 2-core VM with KiCad 10.0.8, the CI job's
 # boards and options. Expansions include the coarse corridor and post-negotiation backward
 # heuristic searches. Updated at plan item 9 (pc/0002, 2026-11-22: corridor/window-clipped target
@@ -80,7 +83,7 @@ FULL_BASELINES = {
     "interf_u": {"routed": 198, "kicad": 198, "expansions": 57178706, "seconds": 25.7},                   # (200)
     "pic_programmer": {"routed": 125, "kicad": 125, "expansions": 5311093, "seconds": 3.5},               # (125)
     "StickHub": {"routed": 231, "kicad": 224, "expansions": 6632984, "seconds": 7.7},                     # (233; KiCad 226)
-    "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 5026043, "seconds": 2.6},  # (200)
+    "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 5026043, "seconds": 2.6},  # (160; 40 off the board are not counted: plan item 36. pc/0004 counted 200)
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1020459, "seconds": 1.1},            # (112)
     "kit-dev-coldfire-xilinx_5213": {"routed": 525, "kicad": 516, "expansions": 192474031, "seconds": 240.2},  # (542; KiCad 534)
     "video": {"routed": 1360, "kicad": 1347, "expansions": 715031871, "seconds": 631.2},                 # (1471; KiCad 1458)
@@ -110,6 +113,12 @@ def check(results, baselines=None):
             failures.append("%s: net class widths ignored: %s" % (board, r["class_width_issues"][:3]))
         rr = r.get("router", {})
         base = baselines.get(board)
+        # Plan item 36: the router (from the DSN) and the benchmark (from the board file, with
+        # KiCad's polygons) must leave the same pads out, or their counts are of different things.
+        off = r.get("off_board") or {}
+        if off.get("router_agrees") is False:
+            failures.append("%s: the router and KiCad disagree on the pads off the board (only KiCad: %s; only the "
+                            "router: %s)" % (board, off.get("only_kicad", [])[:5], off.get("only_router", [])[:5]))
         if rr.get("stopped_early"):
             failures.append("%s: stopped early (time limit or cancel), so its work can't be compared" % board)
         if base is None:
@@ -257,8 +266,10 @@ def main(argv):
     failures = check(results, baselines)
     for r in results:
         rr = r.get("router", {})
-        print("%-20s routed %s/%s, new violations %d, %s expansions, %s s"
+        left_out = rr.get("connections_off_board")
+        print("%-20s routed %s/%s%s, new violations %d, %s expansions, %s s"
               % (r.get("board"), rr.get("connections_routed"), rr.get("connections"),
+                 " (%d off the board, not counted)" % left_out if left_out else "",
                  len(r.get("new_violations", [])), rr.get("expansions"), rr.get("seconds")))
     lines = suggestions(results, baselines)
     if lines:

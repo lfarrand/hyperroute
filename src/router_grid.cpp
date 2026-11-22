@@ -70,9 +70,12 @@ void GridRouter::plan_nets() {
         // Routed-to-routed clearance; static obstacles add sx_ back (see routed_margin_um).
         p.c = detail::routed_clearance(b_, static_cast<int>(i), opt_);
         p.via = n.via;
+        // The order nets are routed in (shortest first) is by the box of every pad, those off
+        // the board included, as before plan item 36: by the pads on the board alone
+        // multichannel_mixer's routes change (6 more vias, measured 2026-11-22), and with this
+        // its session is the one main writes.
         Box bb;
-        for (std::size_t k = 0; k < n.pads.size(); ++k)
-            if (!p.off(k)) bb.add(b_.pads[static_cast<std::size_t>(n.pads[k])].pos);
+        for (int pi : n.pads) bb.add(b_.pads[pi].pos);
         p.hpwl = bb.empty() ? 0 : (bb.x1 - bb.x0) + (bb.y1 - bb.y0);
         // What the off-board pads take out of the count: the tree's connections to them, or
         // (plan_fanout, above) their fan-out stubs. Only for a net that is routed at all.

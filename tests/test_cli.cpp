@@ -235,7 +235,9 @@ TEST_CASE("cli: pads off the board are not counted, and the summary and the repo
     CHECK(r.code == kExitOk);
     CHECK_THAT(r.out, ContainsSubstring("routed 1/1 connections, 1/1 nets complete"));
     CHECK_THAT(r.out, !ContainsSubstring("off the board"));
-    CHECK_THAT(read_file(rep), ContainsSubstring("\"connections_off_board\": 0,\n  \"off_board_pads\": [],"));
+    // (no newline in the expected text: the report is a text file, CRLF on Windows)
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"connections_off_board\": 0,"));
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"off_board_pads\": [],"));
     CHECK_THAT(cli({"--help"}).out, ContainsSubstring("not wholly inside the board outline is off the board"));
 }
 

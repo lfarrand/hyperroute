@@ -949,7 +949,10 @@ def _edges(ring):
 
 
 def _touches(poly, ring, tol):
-    """True if the outline of `poly` comes within tol of the outline of `ring`."""
+    """True if the copper of `poly` comes within tol of the outline of `ring`: an edge of one
+    within tol of an edge of the other, or the whole ring inside the polygon."""
+    if len(poly) >= 3 and _in_ring(ring[0], poly):
+        return True
     xs, ys = [p[0] for p in poly], [p[1] for p in poly]
     x0, x1, y0, y1 = min(xs) - tol, max(xs) + tol, min(ys) - tol, max(ys) + tol
     mine = _edges(poly) or [(poly[0], poly[0])]
@@ -980,7 +983,7 @@ def pad_place(outers, holes, polys, tol=OFF_BOARD_TOUCH):
         else:
             any_out = True
         for hole in (h for h in holes if len(h) >= 3):
-            if _touches(poly, hole, tol) or _in_ring(poly[0], hole) or (len(poly) >= 3 and _in_ring(hole[0], poly)):
+            if _touches(poly, hole, tol) or _in_ring(poly[0], hole):
                 cut = True
     if any_in and any_out:
         return OFF_BOARD_WHY[1]

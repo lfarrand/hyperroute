@@ -7,6 +7,18 @@ Each cell is connections routed / connections to route on one KiCad demo board, 
 by KiCad on the routed board (older runs: as counted by the router). ⚠n marks n new KiCad
 DRC violations. Times are the router's wall-clock time in seconds.
 
+**Pads off the board (plan item 36, Lee 2026-11-22).** A pad that is not wholly inside the
+board outline is off the board: nothing is routed to it and its connections are not counted,
+for any router. A count that left connections out says so beside it, as in
+`160/160 (40 off-board)`; a count with nothing beside it left nothing out, or was recorded
+before the rule. **Records filed before the rule counted every pad and were not rewritten:**
+multichannel_mixer reads 160/200 in them (its 40 open connections all end on parts placed
+outside the outline) and 160/160 (40 off-board) in a record made since, for the same pads
+joined. Routed counts compare across that change; percentages and the totals' denominators
+do not. No other demo has such a pad. The other routers' rows of those records cannot be
+re-scored, because their routed boards were not kept: where one reads above 160 on
+multichannel_mixer, the rest is copper run to pads off the board.
+
 ## hyperroute by version
 
 | version | date | commit | ecc83-pp | complex_hierarchy | pic_programmer | multichannel | StickHub | interf_u | coldfire | video | total | time (s) |
