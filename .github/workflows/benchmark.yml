@@ -58,7 +58,10 @@ jobs:
         run: |
           export KR_JAVA="$JAVA_HOME/bin/java"
           cargo --version
-          /usr/bin/python3 tools/other_routers.py update "$RUNNER_TEMP/routers" 2>&1 | tee other-routers.txt
+          # update exits 1 when any router failed to fetch or build, and still writes the manifest
+          # of those that did not: the step fails only when there is no manifest to run from.
+          /usr/bin/python3 tools/other_routers.py update "$RUNNER_TEMP/routers" 2>&1 | tee other-routers.txt \
+            || echo "other_routers.py update exited ${PIPESTATUS[0]}: a router was left out" | tee -a other-routers.txt
           cat "$RUNNER_TEMP/routers/routers.json"
         shell: bash
       - name: Route all 8 demos with every router

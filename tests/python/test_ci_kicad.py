@@ -118,6 +118,8 @@ class ThisRepository(unittest.TestCase):
         body = code(text)
         self.assertIn("tools/other_routers.py update ", body)   # the latest of each, never pinned
         self.assertNotIn("--only", body)
+        # One router failing to build leaves the rest to run: update's exit code is not the step's.
+        self.assertRegex(body, r"other_routers\.py update [^\n]*\\\n\s+\|\| echo")
         self.assertNotIn("--releases", body)
         self.assertIn(" --demos", body)
         self.assertIn("--others ", body)
