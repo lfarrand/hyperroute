@@ -27,7 +27,7 @@ fetched automatically if it isn't installed.
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel
-ctest --test-dir build -C Release --output-on-failure
+ctest --test-dir build -C Release --output-on-failure --parallel 8
 ```
 
 The binary is `build/hyperroute` (`build\Release\hyperroute.exe` with Visual Studio).

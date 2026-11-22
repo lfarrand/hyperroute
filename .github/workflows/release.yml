@@ -56,7 +56,7 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --config Release --parallel 4
-          ctest --test-dir build -C Release --output-on-failure -E python
+          ctest --test-dir build -C Release --output-on-failure --parallel 8 -E python
       - name: Package
         shell: bash
         run: |
