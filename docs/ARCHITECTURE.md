@@ -288,9 +288,13 @@ is one task of a single run of the pool, routed as its batch would have routed i
 its window when the batch holds several nets, unclipped when it is alone); then the routing
 thread does batch by batch what the ordinary pass does there: the search tables, the counts,
 the stamps, and a net that left its window routed again alone. The session, the expansions and
-the report's counts are the ordinary pass's for any thread count (tested). One diagnostic may
-differ: the search table's keys carry the maps' change stamp, which the pass's earlier batches
-have not yet moved when a net is searched, so `search_table_drops` can differ by a collision.
+the report's counts are the ordinary pass's for any thread count (tested). Two kinds of
+diagnostic may differ. The search table's keys carry the maps' change stamp, which the pass's
+earlier batches have not yet moved when a net is searched, so `search_table_drops` can differ
+by a collision. And nets whose windows overlap now search at the same time, so two workers can
+both fill the same slot of a lazily filled cache (the value is the same; both count a miss):
+`edge_cache_misses` and the `class_*_misses` can then differ by a few between runs at more than
+one thread.
 The later passes cannot be done this way: there a net's cost reads the others' routes.
 
 **How many workers a run has.** The threads asked for, capped by the batch size, by the number

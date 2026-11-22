@@ -45,7 +45,22 @@ on the routing thread, as before.
   and with the option a first-pass search runs before the pass's earlier batches are stamped,
   so two keys collide that did not before. The table is plan item 23's count of repeated
   searches; no route reads it.
+- **Counts of cache misses can differ by one or two at more than one thread** with the option
+  (seen after merging `main` `9ecbdb9`: `work.edge_cache_misses` 102,103 against 102,101 on
+  StickHub, 89,998 against 89,997 on StickHub-rules, `work.class_disk_misses` 135,855 against
+  135,854 on complex_hierarchy; the other boards equal). Nets whose windows overlap now search
+  at the same time, and two workers can both fill one slot of a lazily filled cache: the value
+  is the same and both count a miss. Without the option, batches have disjoint windows and the
+  counts do not move. No route and no expansion count depends on them.
 - The 8-thread runs are on 2 cores: they exercise more workers, not more cores.
+- After `main` `9ecbdb9` (plan item 11, opt-in) was merged into the branch, the eight smaller
+  boards were run again with the merged build, with the option at 1 and 2 threads and without
+  it at 2, and coldfire and video with the option at 2 threads: every session and expansion
+  count is still that of `a29d38c`. `tools/determinism.py --threads 8 ... -- --first-pass-at-once`
+  passes on the five smallest boards (two runs at 8 threads and one at 1). `9ecbdb9` itself was
+  not built here as a baseline: that its default routing is `a29d38c`'s is pull request #70's
+  statement, and these runs agree with it. With `--global-route` the option does nothing
+  (the two were not checked together).
 
 ## What it can give: little, and nothing like 5x
 

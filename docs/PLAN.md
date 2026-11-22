@@ -1706,7 +1706,8 @@ negative or to restate.** What was done instead of forcing it:
   its batch would have routed it, and stamped in batch order. On the ten boards of
   `/tmp/cmp/dsn` (the 8 demos' exports and two with synthetic rules) every session, expansion
   count and routed count is `main`'s (`a29d38c`) at 1 and 2 threads, and so is every phase's
-  count in the report but one diagnostic on video (`search_table_drops`, 4 against 3).
+  count in the report but diagnostics no route reads (`search_table_drops` on video, 4 against
+  3; counts of cache misses that can differ by one or two at more than one thread).
 - **What it can give, in expansions (a ceiling, not a time):** the first pass is 3.9% of
   video's negotiation and 5.4% of coldfire's, so at most 1.04x and 1.05x on negotiation there
   for any number of workers. It is 55% of negotiation on `interf_u-rules` (synthetic rules),
