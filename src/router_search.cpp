@@ -91,6 +91,226 @@ bool GridRouter::exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b, double wi
     return true;
 }
 
+bool GridRouter::exact_ok_ro(detail::QueryScratch& qs, int net, int layer, Vec2 a, Vec2 b, double width) const {
+    const NetPlan& p = plans_[net];
+    const double w = width > 0 ? width : p.w;
+    const double reach = std::max({p.c + sx_, opt_.edge_clearance_um, c_def_ + sx_, max_item_clearance_}) + w / 2 + 2 * g_;
+    bool ok = true;
+    const double seg_x0 = std::min(a.x, b.x), seg_x1 = std::max(a.x, b.x);
+    const double seg_y0 = std::min(a.y, b.y), seg_y1 = std::max(a.y, b.y);
+    Box qq{seg_x0 - reach, seg_y0 - reach, seg_x1 + reach, seg_y1 + reach};
+    index_.query(qq, qs, [&](int i) -> bool {
+        const StaticItem& it = items_[i];
+        if (it.layer >= 0 && it.layer != layer) return true;
+        if (it.kind == StaticItem::Kind::ViaKeepout) return true;
+        if ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper) && it.net == net) return true;
+        const double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w / 2
+                            : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout)
+                                ? p.c + sx_ + w / 2
+                                : std::max(p.c + sx_, it.clearance) + w / 2;
+        const Box& ib = index_.box(i);
+        if (ib.x1 < seg_x0 - need || ib.x0 > seg_x1 + need || ib.y1 < seg_y0 - need || ib.y0 > seg_y1 + need) return true;
+        if (segment_closer_than(a, b, it.shape, need - 1e-6)) {
+            ok = false;
+            return false;
+        }
+        return true;
+    });
+    if (!ok) return false;
+    if (!b_.boundaries.empty() && (!b_.inside_outline(a) || !b_.inside_outline(b))) return false;
+    return true;
+}
+
+bool GridRouter::edge_ok_ro(detail::QueryScratch& qs, int net, int n, int d) const {
+    const int nb = n + kDy[d] * nx_ + kDx[d];
+    if (edge_slot_[n] >= 0) {
+        const int32_t cached = edge_val_[static_cast<std::size_t>(edge_slot_[n]) * 8 + d].load(std::memory_order_relaxed);
+        if (cached != kUnknown) return cached == kFree || cached == net;
+    } else if (edge_slot_[nb] >= 0) {
+        const int32_t cached =
+            edge_val_[static_cast<std::size_t>(edge_slot_[nb]) * 8 + ((d + 4) & 7)].load(std::memory_order_relaxed);
+        if (cached != kUnknown) return cached == kFree || cached == net;
+    }
+    const int lo = std::min(n, nb), hi = std::max(n, nb);
+    return exact_ok_ro(qs, net, node_l(lo), center(node_x(lo), node_y(lo)), center(node_x(hi), node_y(hi)), w_def_);
+}
+
+bool GridRouter::via_ok_ro(const Ctx& cx, int net, int x, int y) const {
+    const std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
+    if (no_via_[c] || cx.sites[c].own) return false;
+    const NetPlan& p = plans_[net];
+    const ViaClass& vc = via_classes_[p.via_class];
+    bool ok = vc.free[c] != 0;
+    if (!ok) {
+        ok = true;
+        for (int l = 0; ok && l < nl_; ++l) ok = static_ok(net, l, x, y, p.via_disk);
+    }
+    if (!ok || !hard_) return ok;
+    const int bx0 = std::max(0, x - vc.r) >> 3;
+    const int bx1 = std::min(nx_ - 1, x + vc.r) >> 3;
+    const int by0 = std::max(0, y - vc.r) >> 3;
+    const int by1 = std::min(ny_ - 1, y + vc.r) >> 3;
+    bool any_blk = false;
+    for (int by = by0; by <= by1 && !any_blk; ++by) {
+        const uint16_t* brow = blk_nz_m_.data() + static_cast<std::size_t>(by) * blk_nx_;
+        for (int bx = bx0; bx <= bx1; ++bx)
+            if (brow[bx] != 0) {
+                any_blk = true;
+                break;
+            }
+    }
+    if (!any_blk) return true;
+    if (site_m_nz_[c] != 0) return false;
+    const bool interior = x >= vc.r && y >= vc.r && x < nx_ - vc.r && y < ny_ - vc.r;
+    const uint16_t* base = site_m_nz_.data();
+    for (const auto& sp : vc.spans) {
+        const int yy = y + sp.dy;
+        if (!interior && (yy < 0 || yy >= ny_)) continue;
+        const int x0 = interior ? x + sp.dx0 : std::max(0, x + sp.dx0);
+        const int x1 = interior ? x + sp.dx1 : std::min(nx_ - 1, x + sp.dx1);
+        const uint16_t* row = base + static_cast<std::size_t>(yy) * nx_;
+        for (int xx = x0; xx <= x1; ++xx)
+            if (row[xx] != 0) return false;
+    }
+    return true;
+}
+
+void GridRouter::record_target_failure(Ctx& cx, int net, int rx0, int ry0, int rx1, int ry1,
+                                       long long search_exp) const {
+    static constexpr long long kTargetFloodCap = 100'000;
+    const std::size_t total_nodes = static_cast<std::size_t>(nl_) * layer_cells_;
+    if (cx.tflood_seen.size() != total_nodes) {
+        cx.tflood_seen.assign(total_nodes, 0);
+        cx.tflood_gen = 0;
+    }
+    if (++cx.tflood_gen == 0) {
+        std::fill(cx.tflood_seen.begin(), cx.tflood_seen.end(), 0);
+        cx.tflood_gen = 1;
+    }
+    const uint32_t gen = cx.tflood_gen;
+    const NetPlan& p = plans_[net];
+    const uint32_t u_net = static_cast<uint32_t>(net);
+    const bool single = p.track_disk.size() == 1 && p.track_disk[0].dx == 0 && p.track_disk[0].dy == 0;
+    const int layer_stride = static_cast<int>(layer_cells_);
+    const int step_n[8] = {1, nx_ + 1, nx_, nx_ - 1, -1, -nx_ - 1, -nx_, -nx_ + 1};
+
+    auto cell_legal = [&](int n, int l, int x, int y) -> bool {
+        if (cx.corr_on &&
+            cx.corr[static_cast<std::size_t>(div_cf_.div(static_cast<uint32_t>(y))) * cnx_ +
+                    div_cf_.div(static_cast<uint32_t>(x))] != cx.corr_gen)
+            return false;
+        if (cx.forbid_on && cx.forbid[n] == cx.forbid_gen) return false;
+        const uint8_t nf = cx.nodes[n].flags;
+        const bool term = (nf & kFlagTerm) != 0;
+        const bool narrow = p.has_neck && ((nf & kFlagNeck) != 0);
+        const auto& disk = narrow ? p.neck_disk : p.track_disk;
+        const bool one = narrow ? (p.neck_disk.size() == 1) : single;
+        const uint32_t sc = static_cell_[n];
+        if (!term) {
+            if (one) {
+                if (!cell_track_ok(sc, u_net)) return false;
+            } else {
+                const bool near_obs = !has_wide_ ? (narrow && ((sc & kStaticNear) != 0)) : ((sc & kStaticNearWide) != 0);
+                if (!near_obs && !static_and_wire_ok(net, l, x, y, disk)) return false;
+            }
+        }
+        if (hard_) {
+            const int occ = one ? static_cast<int>(count_m_[n]) : occupancy(l, x, y, disk);
+            if (occ > 0) return false;
+        }
+        return true;
+    };
+
+    auto track_move_legal = [&](int u, int d_uv, int v, int l, int ux, int uy, int vx, int vy) -> bool {
+        if (!cell_legal(u, l, ux, uy)) return false;
+        const uint8_t uf = cx.nodes[u].flags, vf = cx.nodes[v].flags;
+        const bool term_u = (uf & kFlagTerm) != 0, term_v = (vf & kFlagTerm) != 0;
+        const bool narrow_u = p.has_neck && ((uf & kFlagNeck) != 0);
+        const bool narrow_v = p.has_neck && ((vf & kFlagNeck) != 0);
+        const bool narrow_seg = narrow_u || narrow_v;
+        const bool one_v = narrow_v ? (p.neck_disk.size() == 1) : single;
+        const uint32_t sc_or = static_cell_[u] | static_cell_[v];
+        const bool exact_narrow =
+            !one_v && (!has_wide_ ? (narrow_seg && ((sc_or & kStaticNear) != 0)) : ((sc_or & kStaticNearWide) != 0));
+        if (term_u || term_v || exact_narrow)
+            return exact_ok_ro(cx.tflood_qs, net, l, center(ux, uy), center(vx, vy), narrow_seg ? w_def_ : p.w);
+        if ((narrow_seg ? p.neck_exact_edges : p.exact_edges) && (sc_or & kStaticNear))
+            return edge_ok_ro(cx.tflood_qs, net, u, d_uv);
+        return true;
+    };
+
+    cx.tflood_q.clear();
+    long long reached = 0;
+    for (int gn : cx.marked_goals) {
+        int gl, gx, gy;
+        decode(gn, gl, gx, gy);
+        if (gx < rx0 || gx > rx1 || gy < ry0 || gy > ry1) continue;
+        if (cx.tflood_seen[gn] == gen) continue;
+        if (!cell_legal(gn, gl, gx, gy)) continue;
+        cx.tflood_seen[gn] = gen;
+        cx.tflood_q.push_back(gn);
+        if (++reached > kTargetFloodCap) break;
+    }
+
+    std::size_t head = 0;
+    while (head < cx.tflood_q.size() && reached <= kTargetFloodCap) {
+        const int v = cx.tflood_q[head++];
+        int l, x, y;
+        decode(v, l, x, y);
+        if (l >= 32 || !(cx.no_track_layers & (1u << l))) {
+            for (int d = 0; d < 8; ++d) {
+                const int ux = x + kDx[d], uy = y + kDy[d];
+                if (ux < rx0 || ux > rx1 || uy < ry0 || uy > ry1) continue;
+                const int u = v + step_n[d];
+                if (cx.tflood_seen[u] == gen) continue;
+                if (!track_move_legal(u, (d + 4) & 7, v, l, ux, uy, x, y)) continue;
+                cx.tflood_seen[u] = gen;
+                cx.tflood_q.push_back(u);
+                if (++reached > kTargetFloodCap) break;
+            }
+        }
+        if (reached <= kTargetFloodCap && p.via >= 0 && nl_ > 1 && via_ok_ro(cx, net, x, y)) {
+            const uint8_t vf = cx.nodes[v].flags;
+            const bool term_v = (vf & kFlagTerm) != 0;
+            const bool narrow_v = p.has_neck && ((vf & kFlagNeck) != 0);
+            const bool one_v = narrow_v ? (p.neck_disk.size() == 1) : single;
+            bool dest_ok = true;
+            if (!term_v && !one_v)
+                dest_ok = static_and_wire_ok(net, l, x, y, narrow_v ? p.neck_disk : p.track_disk);
+            if (dest_ok) {
+                for (int lu = 0; lu < nl_; ++lu) {
+                    if (lu == l) continue;
+                    const int u = v + (lu - l) * layer_stride;
+                    if (cx.tflood_seen[u] == gen) continue;
+                    if (!cell_legal(u, lu, x, y)) continue;
+                    cx.tflood_seen[u] = gen;
+                    cx.tflood_q.push_back(u);
+                    if (++reached > kTargetFloodCap) break;
+                }
+            }
+        }
+    }
+
+    TargetFailureCounts& tf = cx.target_failures;
+    ++tf.failed_searches;
+    tf.failed_expansions += search_exp;
+    if (reached <= 1'000) {
+        ++tf.under_1k;
+        tf.under_1k_expansions += search_exp;
+    }
+    if (reached <= 10'000) {
+        ++tf.under_10k;
+        tf.under_10k_expansions += search_exp;
+    }
+    if (reached <= kTargetFloodCap) {
+        ++tf.under_100k;
+        tf.under_100k_expansions += search_exp;
+    } else {
+        ++tf.over_100k;
+        tf.over_100k_expansions += search_exp;
+    }
+}
+
 void GridRouter::allocate() {
     std::size_t n = static_cast<std::size_t>(nl_) * nx_ * ny_;
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
@@ -303,8 +523,10 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
         if (sx == detail::SearchTable::kUnseen && e.exact == kx) sx = e.found ? detail::SearchTable::kFound : detail::SearchTable::kFailed;
         if (sc == detail::SearchTable::kUnseen && e.content == kc) sc = e.found ? detail::SearchTable::kFound : detail::SearchTable::kFailed;
     }
-    const long long e0 = cx.expansions;
+    const long long e0 = cx.expansions, he0 = cx.heur_expansions;
     const bool found = search_window(cx, net, sources, tbox, rx0, ry0, rx1, ry1, path);
+    if (!found && opt_.count_target_failures)
+        record_target_failure(cx, net, rx0, ry0, rx1, ry1, (cx.expansions - e0) + (cx.heur_expansions - he0));
     {
         const long long ex = cx.expansions - e0;
         SearchRepeats& r = cx.rep;
@@ -1251,14 +1473,33 @@ void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         join(first);
     }
     for (;;) {
-        // choose the closest pad not yet in the tree
+        // Choose the next pad not yet in the tree (default: Prim's nearest-first; plan item 33
+        // count 3 also measures farthest-first and DSN order).
         std::size_t best = np;
-        double bd = 1e300;
-        for (std::size_t k = 0; k < np; ++k) {
-            if (in_tree[k]) continue;
-            if (near_d[k] < bd) {
-                bd = near_d[k];
-                best = k;
+        if (opt_.pin_order == PinOrder::Dsn) {
+            for (std::size_t k = 0; k < np; ++k) {
+                if (!in_tree[k]) {
+                    best = k;
+                    break;
+                }
+            }
+        } else if (opt_.pin_order == PinOrder::Farthest) {
+            double bd = -1.0;
+            for (std::size_t k = 0; k < np; ++k) {
+                if (in_tree[k]) continue;
+                if (near_d[k] > bd) {
+                    bd = near_d[k];
+                    best = k;
+                }
+            }
+        } else {
+            double bd = 1e300;
+            for (std::size_t k = 0; k < np; ++k) {
+                if (in_tree[k]) continue;
+                if (near_d[k] < bd) {
+                    bd = near_d[k];
+                    best = k;
+                }
             }
         }
         if (best == np) break;

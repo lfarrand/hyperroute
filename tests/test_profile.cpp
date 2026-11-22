@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "fixtures.hpp"
+#include "route_checks.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -436,4 +437,117 @@ TEST_CASE("profile: LegalityCounts adds field by field", "[profile][legality]") 
     CHECK(b.edge == 14);
     CHECK(b.edge_skippable == 16);
     CHECK(b.skippable_relaxed == 18);
+}
+
+TEST_CASE("profile: TargetFailureCounts adds field by field", "[profile][target_failures]") {
+    TargetFailureCounts a, b;
+    a.failed_searches = 1, a.failed_expansions = 2;
+    a.under_1k = 3, a.under_1k_expansions = 4;
+    a.under_10k = 5, a.under_10k_expansions = 6;
+    a.under_100k = 7, a.under_100k_expansions = 8;
+    a.over_100k = 9, a.over_100k_expansions = 10;
+    b = a;
+    b += a;
+    CHECK(b.failed_searches == 2);
+    CHECK(b.failed_expansions == 4);
+    CHECK(b.under_1k == 6);
+    CHECK(b.under_1k_expansions == 8);
+    CHECK(b.under_10k == 10);
+    CHECK(b.under_10k_expansions == 12);
+    CHECK(b.under_100k == 14);
+    CHECK(b.under_100k_expansions == 16);
+    CHECK(b.over_100k == 18);
+    CHECK(b.over_100k_expansions == 20);
+    CHECK(b == b);
+    CHECK_FALSE(a == b);
+}
+
+TEST_CASE("profile: --count-target-failures counts boxed-in failures without changing routes", "[profile][target_failures]") {
+    // Two independent nets separated by full-height walls on both layers (one default class, one
+    // wide class with vias), plus a third routable net. The target pads sit inside small sealed
+    // rooms, so the reverse flood from the target terminates well within 1,000 cells.
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 16000;
+    s.comps = {
+        {"TP1", "A1", 3000, 3500},  {"TP1", "B1", 19500, 3500},
+        {"TP1", "A2", 3000, 8000},  {"TP1", "B2", 19500, 8000},
+        {"TP1", "A3", 3000, 12500}, {"TP1", "B3", 9000, 12500},
+    };
+    s.nets = {{"N1", {"A1-1", "B1-1"}}, {"N2", {"A2-1", "B2-1"}}, {"N3", {"A3-1", "B3-1"}}};
+    s.classes = "    (class wide N2 (rule (width 500) (clearance 300)))\n";
+    // Sealed keepout rings on all layers around the target pads A1 (tight box: <= 1,000 reachable
+    // cells) and A2 (larger room: > 1,000 and <= 10,000 reachable cells). On a 2-pad net, forward
+    // search runs from B -> A, so A is the target in marked_goals.
+    s.extra_structure =
+        "    (keepout \"\" (polygon signal 0  1700 2200 4300 2200 4300 2700 1700 2700))\n"
+        "    (keepout \"\" (polygon signal 0  1700 4300 4300 4300 4300 4800 1700 4800))\n"
+        "    (keepout \"\" (polygon signal 0  1700 2200 2200 2200 2200 4800 1700 4800))\n"
+        "    (keepout \"\" (polygon signal 0  3800 2200 4300 2200 4300 4800 3800 4800))\n"
+        "    (keepout \"\" (polygon signal 0  1200 5800 11000 5800 11000 6300 1200 6300))\n"
+        "    (keepout \"\" (polygon signal 0  1200 9700 11000 9700 11000 10200 1200 10200))\n"
+        "    (keepout \"\" (polygon signal 0  1200 5800 1700 5800 1700 10200 1200 10200))\n"
+        "    (keepout \"\" (polygon signal 0  10500 5800 11000 5800 11000 10200 10500 10200))\n";
+    Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o = opts();
+    o.threads = 1;
+    RouteResult off = route_board(b, o);
+    CHECK(off.work.target_failures == TargetFailureCounts{});
+
+    o.count_target_failures = true;
+    RouteResult on1 = route_board(b, o);
+    CHECK(session_of(b, on1) == session_of(b, off));
+    CHECK(on1.expansions == off.expansions);
+    CHECK(on1.work.exact_edge_checks == off.work.exact_edge_checks);
+    CHECK(on1.work.edge_cache_lookups == off.work.edge_cache_lookups);
+    CHECK(on1.work.via_checks == off.work.via_checks);
+
+    const TargetFailureCounts& tf = on1.work.target_failures;
+    CHECK(tf.failed_searches > 0);
+    CHECK(tf.failed_expansions > 0);
+    CHECK(tf.under_1k > 0);
+    CHECK(tf.under_1k <= tf.under_10k);
+    CHECK(tf.under_10k <= tf.under_100k);
+    CHECK(tf.under_100k + tf.over_100k == tf.failed_searches);
+    CHECK(tf.under_1k_expansions <= tf.under_10k_expansions);
+    CHECK(tf.under_10k_expansions <= tf.under_100k_expansions);
+    CHECK(tf.under_100k_expansions + tf.over_100k_expansions == tf.failed_expansions);
+    CHECK(tf.failed_expansions <= on1.expansions);
+
+    // Equal at 1 and 4 threads, with identical sessions.
+    o.threads = 4;
+    RouteResult on4 = route_board(b, o);
+    CHECK(on4.work.target_failures == on1.work.target_failures);
+    CHECK(session_of(b, on4) == session_of(b, on1));
+}
+
+TEST_CASE("profile: --pin-order routes cleanly and deterministically for prim, farthest and dsn", "[profile][pin_order]") {
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 16000;
+    s.comps = {
+        {"TP1", "P1", 2000, 3000},  {"TP1", "P2", 20000, 12000}, {"TP1", "P3", 6000, 4000},
+        {"TP1", "P4", 16000, 10000}, {"TP1", "P5", 11000, 7000},
+        {"TP1", "Q1", 4000, 12000}, {"TP1", "Q2", 18000, 3000},
+    };
+    // Deliberately non-monotonic pad order so prim, farthest and dsn choose different chains.
+    s.nets = {{"BUS", {"P1-1", "P2-1", "P3-1", "P4-1", "P5-1"}}, {"CROSS", {"Q1-1", "Q2-1"}}};
+    Board b = read_dsn(make_dsn(s));
+
+    for (const PinOrder ord : {PinOrder::Prim, PinOrder::Farthest, PinOrder::Dsn}) {
+        CAPTURE(static_cast<int>(ord));
+        RouterOptions o = opts();
+        o.pin_order = ord;
+        o.threads = 1;
+        RouteResult r1 = route_board(b, o);
+        CHECK(r1.nets_complete == r1.nets_to_route);
+        CHECK(verify_routes(b, r1, o).empty());
+        for (int ni = 0; ni < static_cast<int>(b.nets.size()); ++ni) CHECK(krtest::copper_connected(b, r1, ni));
+
+        o.threads = 4;
+        RouteResult r4 = route_board(b, o);
+        CHECK(session_of(b, r4) == session_of(b, r1));
+        CHECK(r4.expansions == r1.expansions);
+    }
 }

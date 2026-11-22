@@ -402,6 +402,12 @@ private:
         // Work outside the A* loop proper (RouteResult::work).
         long long exact_checks = 0, edge_lookups = 0, edge_misses = 0, via_checks = 0;
         LegalityCounts legality;  // RouterOptions::count_cost_first
+        TargetFailureCounts target_failures;  // RouterOptions::count_target_failures (plan item 33)
+        // Lazily allocated reverse-flood scratch used only when count_target_failures is on.
+        std::vector<uint32_t> tflood_seen;
+        uint32_t tflood_gen = 0;
+        std::vector<int> tflood_q;
+        detail::QueryScratch tflood_qs;
         // The most expensive searches so far (RouterOptions::profile_searches): a heap with
         // the cheapest of them at the front.
         std::vector<SearchRec> top;
@@ -614,6 +620,12 @@ private:
 
     // Exact clearance of a point (or segment if a != b) of net `net` on `layer`.
     bool exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b, double width = -1) const;
+    // Read-only legality checks for plan item 33 count 2 (--count-target-failures): never mutate
+    // search state, caches or counters, so switching the option on leaves routes identical.
+    bool exact_ok_ro(detail::QueryScratch& qs, int net, int layer, Vec2 a, Vec2 b, double width) const;
+    bool edge_ok_ro(detail::QueryScratch& qs, int net, int n, int d) const;
+    bool via_ok_ro(const Ctx& cx, int net, int x, int y) const;
+    void record_target_failure(Ctx& cx, int net, int rx0, int ry0, int rx1, int ry1, long long search_exp) const;
 
     // ------------------------------------------------------------ escape planner
     // Fine-pitch parts (pins too close for a track to pass between them) lose pins in the

@@ -103,6 +103,11 @@ Options:
   --count-cost-first     count the legality tests of the A* loop that a cost test placed before
                          them would skip (-v and --report, under work.legality); routes nothing
                          differently
+  --count-target-failures on each failed search, flood from the target inside the same window to
+                         count how many failures end within 1k, 10k and 100k cells (-v and
+                         --report, under work.target_failures); routes nothing differently
+  --pin-order ORDER      measurement option (plan item 33): pad chaining order within each net:
+                         prim (nearest first, default), farthest, or dsn (order in the DSN)
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -304,7 +309,14 @@ std::string work_json(const WorkProfile& w) {
       << ", \"disk\": " << g.disk << ", \"disk_skippable\": " << g.disk_skippable
       << ", \"exact\": " << g.exact << ", \"exact_skippable\": " << g.exact_skippable
       << ", \"edge\": " << g.edge << ", \"edge_skippable\": " << g.edge_skippable
-      << ", \"skippable_relaxed\": " << g.skippable_relaxed << "}}";
+      << ", \"skippable_relaxed\": " << g.skippable_relaxed << "}";
+    const TargetFailureCounts& tf = w.target_failures;
+    o << ", \"target_failures\": {\"failed_searches\": " << tf.failed_searches
+      << ", \"failed_expansions\": " << tf.failed_expansions
+      << ", \"under_1k\": " << tf.under_1k << ", \"under_1k_expansions\": " << tf.under_1k_expansions
+      << ", \"under_10k\": " << tf.under_10k << ", \"under_10k_expansions\": " << tf.under_10k_expansions
+      << ", \"under_100k\": " << tf.under_100k << ", \"under_100k_expansions\": " << tf.under_100k_expansions
+      << ", \"over_100k\": " << tf.over_100k << ", \"over_100k_expansions\": " << tf.over_100k_expansions << "}}";
     return o.str();
 }
 
@@ -325,7 +337,7 @@ std::string searches_json(const RouteResult& res) {
 // The per-phase profile as a table (-v). `counted_cost_first` is RouterOptions::count_cost_first:
 // when it was asked for, its line is printed even if every count is zero, so that a run that
 // tested nothing cannot be mistaken for one that did not count.
-std::string profile_text(const RouteResult& res, bool counted_cost_first) {
+std::string profile_text(const RouteResult& res, bool counted_cost_first, bool counted_target_failures) {
     std::ostringstream o;
     o << "profile:\n";
     o << std::fixed << std::setprecision(3);
@@ -367,6 +379,18 @@ std::string profile_text(const RouteResult& res, bool counted_cost_first) {
           << g.cell << ", disk " << g.disk_skippable << " of " << g.disk << ", exact " << g.exact_skippable << " of "
           << g.exact << ", edge " << g.edge_skippable << " of " << g.edge << "; wrongly skippable "
           << g.skippable_relaxed << "\n";
+    if (counted_target_failures) {
+        const TargetFailureCounts& tf = w.target_failures;
+        auto tpct = [tot = res.expansions](long long e) {
+            return tot > 0 ? 100.0 * static_cast<double>(e) / static_cast<double>(tot) : 0.0;
+        };
+        o << std::setprecision(1) << "  failed searches from the target's end (--count-target-failures): "
+          << tf.failed_searches << " failed (" << tpct(tf.failed_expansions) << "% of all expansions); <=1k: "
+          << tf.under_1k << " (" << tpct(tf.under_1k_expansions) << "%), <=10k: " << tf.under_10k << " ("
+          << tpct(tf.under_10k_expansions) << "%), <=100k: " << tf.under_100k << " (" << tpct(tf.under_100k_expansions)
+          << "%), >100k: " << tf.over_100k << " (" << tpct(tf.over_100k_expansions) << "%)\n"
+          << std::setprecision(3);
+    }
     return o.str();
 }
 
@@ -605,6 +629,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.drop_dangling = true;
         } else if (a == "--count-cost-first") {
             opt.count_cost_first = true;
+        } else if (a == "--count-target-failures") {
+            opt.count_target_failures = true;
+        } else if (a == "--pin-order") {
+            if (i + 1 >= args.size()) {
+                err << "error: --pin-order needs prim, farthest, or dsn\n";
+                return kExitUsage;
+            }
+            const std::string& v_ord = args[++i];
+            if (v_ord == "prim") opt.pin_order = PinOrder::Prim;
+            else if (v_ord == "farthest") opt.pin_order = PinOrder::Farthest;
+            else if (v_ord == "dsn") opt.pin_order = PinOrder::Dsn;
+            else {
+                err << "error: --pin-order must be prim, farthest, or dsn (got '" << v_ord << "')\n";
+                return kExitUsage;
+            }
         } else if (a == "--snapshot-batch") {
             if (!need(v, 0, 100000)) return kExitUsage;
             opt.snapshot_batch = static_cast<int>(v);
@@ -750,7 +789,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 for (const auto& why : res.nets[i].issues) err << "  " << board.nets[i].name << ": " << why << "\n";
         if (opt.explain_unrouted) err << explain_text(board, res);
     }
-    if (opt.verbose) err << profile_text(res, opt.count_cost_first);
+    if (opt.verbose) err << profile_text(res, opt.count_cost_first, opt.count_target_failures);
     if (opt.profile_searches > 0) err << searches_text(res);
 
     if (!report.empty()) {
