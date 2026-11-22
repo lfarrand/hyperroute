@@ -128,6 +128,11 @@ class ThisRepository(unittest.TestCase):
         self.assertNotIn("ci_regression.py", body)              # it gates nothing
         self.assertNotIn("bench_history.py", body)              # and files nothing
         self.assertRegex(body, r"timeout-minutes: \d+")
+        # With more than one router bench.py writes each one's reports to OUT/<label>/.
+        self.assertIn("bench-all/**/*.drc.json", body)
+        self.assertIn("bench-all/**/*.route.json", body)
+        # A run on main is never cut; a superseded pull-request run is.
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", body)
 
     def test_no_workflow_uses_an_action_on_the_retired_node_20(self):
         # GitHub's warning of 2026-11: these majors and later run on Node 24.

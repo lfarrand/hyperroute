@@ -23,10 +23,11 @@ on:
     paths:
       - .github/workflows/benchmark.yml
 concurrency:
-  # One run at a time on a branch. A newer push waits for the run in progress and replaces any
-  # older one still waiting, so a burst of merges costs two runs, not one each.
+  # One run at a time on a branch. On main a newer push waits for the run in progress and
+  # replaces any older one still waiting, so a burst of merges costs two runs, not one each. On
+  # a pull request a new push cancels the run of the commit it supersedes.
   group: benchmark-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   all-routers:
     runs-on: ubuntu-24.04
