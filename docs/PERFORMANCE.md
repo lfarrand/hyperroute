@@ -968,17 +968,17 @@ Sampled on active threads (`QueryThreadCycleTime` filter + `StackWalk64` + `llvm
 inline frames; `FastDiv` coordinate decoding counted separately from `open_list`; `ecc83-pp` via
 1 ms leaf RIP sampling over 200 reps because a single run takes ~15 ms):
 
-| board | active samples | `open_all` | `via_walk` (`recent_via_near`) | **`open + via`** | `fast_div` | `search_window` body | other + OS |
+| board | active samples | `open_all` | `via_walk` (`recent_via_near`) | **`open + via`** | `fast_div` | `search_window` (incl. helpers) | other + OS |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `ecc83-pp` *(in-exe, 200 reps)* | 1,690 *(4,317 tot)* | 11.36% *(4.45% tot)* | 0.00% | **11.36%** | 0.71% | 22.49% | 65.44% |
-| `StickHub` | 1,588 | 10.96% | 0.13% | **11.08%** | 2.39% | 25.19% | 61.34% |
-| `multichannel_mixer-unrouted` | 2,366 | 14.29% | 0.13% | **14.41%** | 3.09% | 27.60% | 54.90% |
-| `kit-dev-coldfire-xilinx_5213` | 15,638 | 13.82% | 0.64% | **14.46%** | 2.81% | 26.65% | 56.08% |
-| `complex_hierarchy` | 1,368 | 15.57% | 0.00% | **15.57%** | 1.32% | 35.67% | 47.44% |
-| `pic_programmer` | 2,124 | 15.68% | 0.09% | **15.77%** | 2.50% | 34.89% | 46.84% |
-| `video` | 76,176 | 17.25% | 0.85% | **18.10%** | 2.29% | 36.62% | 42.99% |
-| `interf_u` | 2,211 | 18.36% | 1.36% | **19.72%** | 1.81% | 37.13% | 41.34% |
-| `interf_u-rules` *(synthetic)* | 2,581 | 20.65% | 0.66% | **21.31%** | 0.89% | 40.37% | 37.43% |
+| `StickHub` | 1,568 | 11.10% | 0.06% | **11.16%** | 1.21% | 40.11% | 47.51% |
+| `kit-dev-coldfire-xilinx_5213` | 15,568 | 13.88% | 0.61% | **14.49%** | 2.24% | 37.71% | 45.56% |
+| `multichannel_mixer-unrouted` | 2,185 | 15.29% | 0.05% | **15.33%** | 2.56% | 38.90% | 43.20% |
+| `complex_hierarchy` | 1,344 | 15.70% | 0.00% | **15.70%** | 1.34% | 51.86% | 31.10% |
+| `pic_programmer` | 2,082 | 15.90% | 0.10% | **15.99%** | 1.83% | 51.10% | 31.08% |
+| `video` | 75,842 | 17.30% | 0.84% | **18.14%** | 1.80% | 49.72% | 30.34% |
+| `interf_u` | 2,198 | 18.47% | 1.32% | **19.79%** | 1.55% | 53.55% | 25.11% |
+| `interf_u-rules` *(synthetic)* | 2,552 | 20.85% | 0.55% | **21.39%** | 0.63% | 53.96% | 24.02% |
 
 Side finding on `coldfire`: ~10–15% of active CPU sits outside A* in `route_connection`'s
 `near_tree` distance scan and sorting (`vector_algorithms.cpp`), not in the open list.
@@ -1006,7 +1006,7 @@ Item 30 is recorded as **not kept** and added to `AGENTS.md`'s ruled-out list: `
 routed connections across 4 demos, took extra passes on 2 demos, moved expansions outside ±5% on 7
 of 8 demos, and did not approach the 15% lower `ns/exp` bar on `interf_u` (-6.5% unresolved) or
 `coldfire` (-12.4% unresolved; quiet Round 2 -2.3%) while slowing `video` (+2.3%). Re-profiling
-`s7_fradix` on `interf_u` (`open_list` 18.36% -> 17.23%) confirmed that the A* loop on Zen 5 is
+`s7_fradix` on `interf_u` (`open_list` 18.47% -> 17.23%) confirmed that the A* loop on Zen 5 is
 cache-latency and memory-bandwidth bound rather than floating-point ALU bound.
 
 

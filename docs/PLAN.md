@@ -2835,13 +2835,13 @@ and
 full tables in [PERFORMANCE.md](PERFORMANCE.md).
 
 - **Step 0 function profile (all 8 demos + synthetic `interf_u-rules`):** `open_list + via_walk`
-  was `14.46%` on `coldfire` (`13.82% + 0.64%`), `19.72%` on `interf_u` (`18.36% + 1.36%`),
-  `18.10%` on `video` (`17.25% + 0.85%`), `15.77%` on `pic_programmer`, `15.57%` on
-  `complex_hierarchy`, `14.41%` on `multichannel_mixer`, `11.08%` on `StickHub`, `11.36%` in-exe
-  (`4.45%` total) on `ecc83-pp`, and `21.31%` on synthetic `interf_u-rules`. Both exact savings
+  was `14.49%` on `coldfire` (`13.88% + 0.61%`), `19.79%` on `interf_u` (`18.47% + 1.32%`),
+  `18.14%` on `video` (`17.30% + 0.84%`), `15.99%` on `pic_programmer`, `15.70%` on
+  `complex_hierarchy`, `15.33%` on `multichannel_mixer`, `11.16%` on `StickHub`, `11.36%` in-exe
+  (`4.45%` total) on `ecc83-pp`, and `21.39%` on synthetic `interf_u-rules`. Both exact savings
   cited in **Why** were already mostly absorbed before item 30: item 9 replaced `search_window`'s
   `1e-4f` stale check with the 1-bit `kFlagExpanded` flag, and `#56` added `NodeRec::since_via`,
-  cutting `recent_via_near` from ~10% down to `0.00%–1.36%`. Because 4 of 8 demos were >= 15%,
+  cutting `recent_via_near` from ~10% down to `0.00%–1.32%`. Because 5 of 8 demos were >= 15%,
   the Step 0 stop rule did not fire and Steps 1 and 2 were implemented and measured.
 - **Step 1 (`128/181` fixed-point `uint32_t`, `-0.011%` diagonal error, `uint16_t hist_` at `1/16`,
   `pres_` at `1/256` capped at `65536`, 64×64→128-bit multiply, exact integer `CoarseHeuristic` /
@@ -2864,8 +2864,8 @@ full tables in [PERFORMANCE.md](PERFORMANCE.md).
   - `DialRadixHeap<4096>` (exact circular bucket queue, 4-byte node slots, 2-level `tzcnt` bitset,
     overflow `RadixHeap`): byte-identical on all 8 demos; slower than `RadixHeap` on 8/8 demos
     (`+0.6%` to `+5.8%`). A 4-board screen of `DialRadixHeap<512>` was `+1.5%` to `+10%` slower.
-  - Re-profiling `s7_fradix` on `interf_u` (`open_list` `18.36% -> 17.23%`, `search_window`
-    `37.13% -> 36.31%`) confirmed that the A* inner loop on Zen 5 is cache-latency and
+  - Re-profiling `s7_fradix` on `interf_u` (`open_list` `18.47% -> 17.23%`, `via_walk` `1.32% ->
+    1.20%`) confirmed that the A* inner loop on Zen 5 is cache-latency and
     memory-bandwidth bound (`nodes[nb]`, `sites[c]`, `via_check`), not floating-point ALU bound.
 - **Larger-board caveat (`AGENTS.md`):** On boards near the 60M-cell cap, shrinking `hist_` from
   `float` to `uint16_t` saves 120 MB without widening `NodeRec` (16 B), though it did not yield a

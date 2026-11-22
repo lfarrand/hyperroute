@@ -253,11 +253,11 @@ carry), Windows 11 Pro and KiCad 10.0.8.
   corridor threshold at 40k cells, preferring larger g on heap ties, partial negotiation as the
   default, repair depth 2 to 3 or 6 blockers, re-running the full second chance after clean-up,
   and integer (fixed-point) search costs with bucket queues (item 30, 2026-11-22: on all 8 demos on
-  Lee's PC, `open_list + via_walk` was 11.08%–19.72% (`coldfire` 14.46%, `interf_u` 19.72%, `video`
-  18.10%, `pic_programmer` 15.77%, `complex_hierarchy` 15.57%, `multichannel_mixer` 14.41%,
-  `StickHub` 11.08%, `ecc83-pp` 11.36% in-exe), `128/181` fixed-point lost 14 routed connections
-  across 4 demos (`interf_u` -5, `StickHub` -3, `coldfire` -2, `video` -4) and failed the 15%
-  ns/exp bar (`interf_u` -6.5% / `coldfire` -12.4% unresolved / `video` +2.3% median), and
+  Lee's PC, `open_list + via_walk` was 11.16%–19.79% (`coldfire` 14.49%, `interf_u` 19.79%, `video`
+  18.14%, `pic_programmer` 15.99%, `complex_hierarchy` 15.70%, `multichannel_mixer` 15.33%,
+  `StickHub` 11.16%, `ecc83-pp` 11.36% in-exe), `128/181` fixed-point lost 14 router-reported
+  connections across 4 demos (`interf_u` -5, `StickHub` -3, `coldfire` -2, `video` -4) and failed
+  the 15% ns/exp bar (`interf_u` -6.5% / `coldfire` -12.4% unresolved / `video` +2.3% median), and
   byte-identical `FRadixHeap` and `DialRadixHeap<4096>` were unresolved or slower than `RadixHeap`;
   see `bench/profiles/2026-11-22_item30-search-costs/` and
   `bench/sweeps/2026-11-22_item30-integer-costs/`).
