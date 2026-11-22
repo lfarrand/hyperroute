@@ -36,7 +36,7 @@ are not done.
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
 - Done plan items: 1, 2, 3, 4, 6, 8, 9, 21, 22, 23, 25, 26, 27, 34, 35. Item 7 is `in progress` (below).
-- The newest benchmark record is `pc/0003` (PC_RECORD_LINE). Before it, `pc/0002` (2026-11-22,
+- The newest benchmark record is `pc/0002` (2026-11-22,
   `624332c`, plan item 9: 2702/2875 routed, +4 on `interf_u`, 0 new DRC, 209.2 s total,
   expansions down 34.45% on `coldfire` and 36.25% on `video`). Cloud VM records
   stop at 0015 and are not compared with PC times (plan decision 29).
