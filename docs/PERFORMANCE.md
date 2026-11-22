@@ -986,7 +986,10 @@ Side finding on `coldfire`: ~10–15% of active CPU sits outside A* in `route_co
 ### Step 1 & Step 2: 3-round interleaved PC A/B across all 8 demos (`tools/ab_bench.py`)
 
 Comparing `float` (`main` `9ecbdb9`), Step 1 `int-radix` (`128/181` fixed-point `uint32_t`,
-`uint16_t hist_` at `1/16`, `pres_` at `1/256` capped at `65536`, 128-bit multiply, exact integer
+`uint16_t hist_` at `1/16`, `pres_` at `1/256` capped at `65,536` real = `16,777,216` ticks;
+re-tested widened to `uint64_t` at `1e9` real on branch `archive/item-30-integer-costs` with
+byte-identical sessions on all 8 demos and 0 saturations, max `pres` `2,433.06`, max cost `2.01%`
+of `kCostMax`), 128-bit multiply, exact integer
 heuristics, `RadixHeap`), Step 2a `int-fradix` (32-bucket `f`-only radix heap + `QuadHeap32`), and
 Step 2b `int-dial` (`DialRadixHeap<4096>`). Both Step 2 queues produced **byte-identical sessions
 and exact identical expansions to `int-radix` on all 8 demos**:
@@ -1090,3 +1093,49 @@ The profile-guided build is worth 1% to 5% on the large boards and costs a two-s
 is a candidate for release binaries and nothing more until Lee says. The build options stay,
 off. Tables, raw runs and the scripts are in
 [bench/sweeps/2026-11-22_item32-build-experiments](../bench/sweeps/2026-11-22_item32-build-experiments/README.md).
+
+## Why `video` runs on one thread (2026-11-22, Lee's PC)
+
+Profiled on Lee's PC (`AMD Ryzen 9 9950X3D2`, Clang 23.1.6 `-O3 -g -gcodeview -ffp-contract=off`,
+`--large-pages`, `main` `54edc04`) to explain why `video` uses ~1.03x CPU/wall at both 4 and 32
+workers. Raw profiles, the Windows 1 ms cycle-gated stack/concurrency profiler source
+(`win_video_prof.cpp`), and analysis script:
+[bench/profiles/2026-11-22_video-single-thread](../bench/profiles/2026-11-22_video-single-thread/README.md).
+
+- **Live concurrency (`32,769` 1 ms ticks, 4 workers):** **95.86%** of wall time has only **1
+  active thread** (`2` active: `3.15%`, `3`: `0.54%`, `4`: `0.41%`). The routing thread holds
+  **90.13%** of all CPU cycles (`total/main = 1.109x`). Even inside `negotiate 1..15` (`66.84%` of
+  active CPU), `89.8%` of ticks are single-threaded; post-negotiation (`second chance` `15.76%`,
+  `cleanup` `7.83%`, `endgame` `6.82%`, `static_build` `0.22%`) is `100.0%` single-threaded
+  (`30.6%` of active CPU, `32.4%` of wall time).
+- **Exact structural ceiling (`--profile-nets`, `3,827` net tasks across `2,619` batches):**
+  - Current disjoint `net_window()` batches cap negotiation at **1.0786x** (4w) and **1.0792x**
+    (32w or infinite workers), and the whole run at **1.0549x** (4w) vs **1.0553x** (32w, a
+    **+0.040%** difference). `76.6%` of negotiation expansions (`2,081 / 2,619` batches) are
+    `size = 1` batches and `97.8%` sit in `size <= 4`. Within the `538` multi-net batches, `68.7%`
+    of expansions sit in the single heaviest net (`1.46x` ceiling).
+  - `video`'s grid is `3445 x 1181` (`2.92:1` wide), and `net_window()` inflates every pad bbox by
+    `max(30, 0.5 * span)` in both axes, making all 15 costliest nets claim `100.0%` of the board
+    (median `2.63x` larger than the actual search `read` box). Infinite lookahead produces the exact
+    same `2,619` batches.
+  - **Counterfactual ceilings** *(caution: computed from one profiled run of one board; the
+    full-pass figure assumes zero overhead and zero conflicts between concurrent nets, so it is an
+    upper bound, not a forecast)*: an oracle using each net's exact `read ∪ route_old ∪ route_new`
+    box only raises negotiation to **1.30x** (**1.20x** whole-run, avg `2.33` nets/batch), because
+    `video`'s buses genuinely cross the same central corridor (`mean read = 13.9%`, `p75 = 28.7%`).
+    Running all nets of a pass concurrently (overlapping) has a **19.90x** negotiation upper bound
+    (top net `+5V` is `4.93%`, `GND` `3.23%`) and **3.11x** whole-run with 1-thread post-neg —
+    showing that item 12's disjoint-window model cannot unlock `video`, and that item 13 owns a
+    third of the run (`second chance`, `cleanup`, `endgame`).
+  - In PR #75's 32-worker `--first-pass-at-once` PC A/B, lazy per-worker `Ctx` allocation/first-touch in
+    `negotiate 1` added ~17 s of CPU (`worker_busy_seconds` sum `4.25 s -> 21.38 s`) for a `2.08 s`
+    wall saving on pass 1.
+- **Hot-thread active-CPU breakdown (`34,541` samples):** `search_window` core `33.77%`,
+  `RadixHeap` `17.43%`, **`route_connection` `dist_to_pad` + tree scan `14.42%`** (`19.63%` of
+  `negotiate`), `via_check` `11.94%` (`src/router_search.cpp:661` is the single hottest line at
+  `4.65%`), `CoarseHeuristic` + `FineBackwardHeuristic` `9.31%` (`34.2%` of `second chance`,
+  `28.7%` of `cleanup`, `24.5%` of `endgame`), `FastDiv` `2.30%`, obstacle legality `2.25%`,
+  `stamp_net` `2.19%`. Of `route_connection`'s `14.42%`, **`10.38%`** (plus `0.68%` in
+  `make_corridor`) sits in three `std::max({0.0, ...})` calls (`src/router_search.cpp:2121-2122`,
+  `:1927`), where MSVC's `initializer_list` overload dispatches to a non-inlined library routine
+  (`vector_algorithms.cpp`) — the same hotspot earlier noted on `coldfire`.
