@@ -85,6 +85,28 @@ neighbours plus a through via to any other layer.
   `class_occupancy_lookups` and `class_occupancy_misses` count them; the tables are in the
   report's `large_pages` arrays as `class_slot`, `class_edge`, `class_disk` and `class_occ`,
   and a board with the default class alone sizes none of them.
+- Two more of those nets' exact checks are not asked at all (plan item 10, at Lee's request):
+  - *A zone per class.* The cells where the exact check replaces the disk are marked for the
+    widest class on the board (`kStaticNearWide`): one high-voltage class of 1.5 mm puts
+    most of a board there for every class. A table (`near_gap`, a float per node, sized only
+    when the board has classes of more than one excess) holds how far each cell is from the
+    nearest obstacle's rasterised edge, and a net asks for the exact check only within its own
+    excess plus 2m of one. Beyond that every cell of its padded disk is clear of every
+    obstacle, so the disk test passes exactly where the exact check would: the argument the
+    board-wide zone already rests on, applied per class.
+  - *Free disks at both ends.* Inside its zone, a move whose padded disks are entirely free of
+    static copper at both ends is not checked exactly. This rests on a claim about the grid: if
+    every cell centre within r of an obstacle is marked, and none of the centres within
+    e + 2m of either end of a grid edge is marked, then no obstacle is within r + e of the
+    edge. **It is not proved.** It is false when r is under m (an obstacle can sit between
+    cell centres and mark nothing), so the router takes the skip only when every obstacle was
+    rasterised at r of at least m (`free_skip_`); for r of at least m a numerical search over
+    point obstacles, the worst case, finds no counterexample
+    (`bench/sweeps/2026-11-22_item10-class-tests/free_disk_scan.py`), and
+    `RouterOptions::self_check` checks every skip against the exact check it stands for. If
+    the claim were wrong somewhere, a track would be laid too close to an obstacle and the
+    verifier, which is exact, would drop that net.
+  The report's `class_zone_skips` and `class_free_skips` count the two.
 - Vias also respect hole clearance, hole-to-hole spacing between the same net's vias, and a
   ban on drilling through multi-layer pads. Existing vias from the DSN keep their drill (parsed
   from the padstack name), so hole rules apply against them too.

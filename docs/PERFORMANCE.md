@@ -772,24 +772,37 @@ occupancy under that disk. A sampled profile of interf_u-rules on today's router
 do not change.
 
 **On Lee's PC** (32 threads, five interleaved rounds against a build of `main` `fb846e3`, the
-PC in use, every session and expansion count identical):
+PC in use, every session and expansion count identical; the quietest of the runs, with the
+answers read in the search's loop, which is the second of three steps):
 
 | board | `main` (s) | with it (s) | |
 |---|---|---|---|
-| `StickHub-rules-sealed` | 9.70 [8.32..10.08] | 4.24 [3.93..4.57] | 2.29x |
-| `StickHub-rules` | 6.99 [6.79..7.75] | 3.56 [3.38..3.82] | 1.96x |
-| `interf_u-rules` | 14.79 [13.38..16.57] | 11.47 [10.54..12.34] | 1.29x |
+| `StickHub-rules-sealed` | 8.60 [8.51..8.73] | 4.04 [3.87..4.09] | 2.13x |
+| `StickHub-rules` | 6.81 [6.77..6.97] | 3.45 [3.38..3.49] | 1.97x |
+| `interf_u-rules` | 13.72 [13.61..13.94] | 10.40 [10.35..10.48] | 1.32x |
 | `StickHub`, `interf_u` | | | not resolved |
 
+On the 8 demos (the first step against `main`, three rounds, a busy PC) no board is slower by
+the tool's rule and every session is identical.
+
 **Against the item's bars.** StickHub-rules under 30 s: met before this change (8.5 s on the PC
-after #42, #56 and #58; the bar was set at 248 s on the 2-core machine) and 4.2 s with it.
-interf_u-rules no more than 25% slower than interf_u: **not met**, 1.34x by the median of the
-five rounds' ratios, from 1.71x; the rule board also expands 1.11x the nodes, which this item
+after #42, #56 and #58; the bar was set at 248 s on the 2-core machine) and 4.0 s with it.
+interf_u-rules no more than 25% slower than interf_u: **on the line, not met.** Three runs of
+five rounds give 1.24x, 1.26x and 1.31x by the median of the rounds' ratios (the last on a
+busy PC), from 1.71x on `main`; the rule board also expands 1.11x the nodes, which this item
 does not touch. KiCad's DRC on the rule corpus, the sealed layout and item 25's 19 stand-in
 boards: the same routed counts, vias and track length as `main`, 0 new violations (the cloud
 machine).
 
-**What is left of the three tests** is 16% of interf_u-rules, most of it the loads from the
-tables. The profile page records one way to take more (a near-obstacle zone per class), as a
-hypothesis.
+**A third step, at Lee's request: a near-obstacle zone per class, and no exact check where a
+net's padded disks are free at both ends.** The exact checks asked fall about 3x (interf_u-rules
+21.9M to 7.3M) and the routes do not change, **but no time is gained that the PC can show**
+(five rounds, the second step against the third: not resolved on any board). An exact check
+already remembered costs two loads from a table, and what replaces it costs one or two. The
+zone is sound by the argument the board-wide zone rests on. The free-disk skip rests on a
+geometric claim that is searched and tested, not proved
+([ARCHITECTURE.md](ARCHITECTURE.md); the bench page's section 1d).
+
+**What is left of the three tests** is about 16% of interf_u-rules by the cloud profile, most
+of it the loads from the tables themselves.
 

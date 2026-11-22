@@ -58,6 +58,66 @@ medians): met, by a hair,** with two rounds of five over the line. On `main` in 
 resolved against `main` (8.37 s against 8.22 s; if that 2% is real it is what puts the ratio
 under the line, and against `main`'s own interf_u the rule board is 1.27x).
 
+**A second run of the second step did not confirm that**
+(`pc-ab-rule-boards-second-step.json`: `main` against the second step on all five boards, five
+rounds, a quiet run):
+
+| board | `main` | second step | |
+|---|---|---|---|
+| `StickHub-rules-sealed` | 8.60 [8.51..8.73] | 4.04 [3.87..4.09] | **2.13x** |
+| `StickHub-rules` | 6.81 [6.77..6.97] | 3.45 [3.38..3.49] | **1.97x** |
+| `interf_u-rules` | 13.72 [13.61..13.94] | 10.40 [10.35..10.48] | **1.32x** |
+| `StickHub` | 1.95 [1.91..2.02] | 1.93 [1.87..1.98] | not resolved |
+| `interf_u` | 8.33 [8.13..8.54] | 8.19 [8.01..8.61] | not resolved |
+
+Here the ratio is 1.26, 1.21, 1.29, 1.26, 1.31: median 1.26x. A third run (section 1d, a busy
+PC) gives 1.31x. **Taking the three runs together the second step is at about 1.26x: on the
+line, not under it. The bar is not met.**
+
+## 1d. The third step: a zone per class, and no exact check where the disks are free (`pc-ab-third-step.json`)
+
+Asked for by Lee (2026-11-22, 13:31 UTC) after both had been set aside: the first because it
+should save no memory loads once the answers are remembered, the second for want of a proof.
+Both are built (`a20fc5d`; `docs/ARCHITECTURE.md` says what each rests on). They change the
+work, not the routes: the exact checks asked fall about 3x.
+
+| board | exact checks asked, before | after | moves the class zone sent to the disk test | moves with both disks free |
+|---|---:|---:|---:|---:|
+| `StickHub-rules` | 11,723,280 | 4,124,284 | 5,066,603 | 2,532,393 |
+| `StickHub-rules-sealed` | 14,218,163 | 5,220,195 | 6,709,056 | 2,288,912 |
+| `interf_u-rules` | 21,864,880 | 7,270,681 | 12,607,445 | 1,986,754 |
+| `interf_u` | 1,824,791 | 1,678,127 | 0 | 146,664 |
+
+`main`, the second step and the third step, five interleaved rounds, 32 threads, **the PC in
+use and busy (the ranges are wide)**. Sessions and expansions the same in all 75 runs.
+
+| board | `main` | second step | third step | third against second |
+|---|---|---|---|---|
+| `StickHub-rules-sealed` | 9.48 [8.52..9.92] | 4.38 [4.01..4.48] | 4.07 [3.79..4.49] | not resolved |
+| `StickHub-rules` | 6.78 [6.54..7.01] | 3.29 [3.13..3.34] | 3.26 [3.21..3.69] | not resolved |
+| `interf_u-rules` | 13.62 [13.41..14.24] | 10.41 [9.96..11.87] | 10.58 [10.06..11.25] | not resolved |
+| `StickHub` | 1.87 [1.83..2.03] | 1.92 [1.84..2.01] | 1.87 [1.83..1.94] | not resolved |
+| `interf_u` | 8.56 [8.05..9.42] | 8.28 [7.94..9.32] | 8.05 [7.93..8.26] | not resolved |
+
+**No time is gained by the third step that these runs can show.** Round by round the second
+step over the third is 1.08, 0.98, 1.18, 0.97, 1.04 on the sealed board, 1.02, 0.98, 0.87,
+1.01, 1.02 on StickHub-rules and 0.96, 1.15, 0.99, 0.93, 1.02 on interf_u-rules. That is what
+was expected of the zone (an exact check already remembered costs two loads, and the disk test
+that replaces it costs one or two); the free-disk skip trades two loads for two as well.
+interf_u-rules over interf_u in this run: 1.31x for both steps.
+
+**The evidence for the free-disk skip** (it is not proved):
+- `free_disk_scan.py` in this folder: a search over point obstacles on a 0.02-cell lattice,
+  for an axis and a diagonal edge. It finds counterexamples for every rasterised radius under
+  m tried, which is why the router takes the skip only at or above m; for
+  152 cases at or above m (36 chosen, the rest drawn at random with r up to 4 cells and the
+  excess up to 12; `free_disk_scan.py 40 0.03`, 85 s) it finds none.
+- `kr_tests "[.stress]"` (not in ctest): 300 random boards with a wide and a high-clearance
+  class, the self-check comparing each skip with the exact check it stands for: 2,939,363
+  free-disk skips and 24,161,593 zone skips, 0 disagreements (243,611,771 comparisons in all,
+  the remembered answers included).
+- The five boards above route byte for byte as `main` does.
+
 ## 1c. All 8 demos (`pc-ab-8-demos.json`)
 
 The first step's build against `main`, three interleaved rounds, 32 threads, the PC in use and
@@ -105,7 +165,10 @@ to 3.7 s; the `hv15` and `hv30` boards are all under 2 s before and after.
 
 ## What was not measured
 
-- The second step on StickHub-rules and StickHub-rules-sealed, and an A/B of it on the 8 demos.
+- An A/B of the second or third step on the 8 demos (the benchmark record is the third step on
+  all 8, one run).
+- The free-disk skip on a board whose obstacles are rasterised under m: it is off there, and
+  no test here has such a board with classes.
 - A quiet PC: every figure above has the PC in use.
 - Memory: each exact class keeps 32 bytes per node near an obstacle, each disk class 4 bytes per
   node, and each thread that routes such a net 8 bytes per node per disk. Not measured on a

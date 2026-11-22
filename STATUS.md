@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `fb846e3` with pull request #66 (plan item 10) on top of it, read on 2026-11-22 at 12:50 UTC.** Everything on this page is
+**Describes `main` at `fb846e3` with pull request #66 (plan item 10) on top of it, read on 2026-11-22 at 14:11 UTC.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -35,9 +35,10 @@ are not done.
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
 - Done plan items: 1, 2, 3, 4, 6, 8, 21, 22, 23, 25, 26, 27, 34, 35. Item 7 is `in progress` (below).
-- The newest benchmark record is `pc/0001` (2026-11-21, `0acc613`, Lee's PC, Clang 23.1.6, KiCad
-  10.0.8: 2698/2875 routed, 0 new DRC, 268.0 s total, 8/8 matching cloud record 0015). Cloud VM
-  records stop at 0015 and are not compared with PC times (plan decision 29).
+- The newest benchmark record is `pc/0002` (2026-11-22, `a20fc5d`, Lee's PC, Clang 23.1.6, KiCad
+  10.0.8, the first taken with `--large-pages`: 2698/2875 routed, 0 new DRC, 276.4 s total on a
+  busy PC, the routes and expansions of `pc/0001`). Cloud VM records stop at 0015 and are not
+  compared with PC times (plan decision 29).
 
 ## Order of work
 
@@ -65,11 +66,13 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   ([bench/sweeps/2026-11-22_item34-large-pages](bench/sweeps/2026-11-22_item34-large-pages/README.md)).
   The PC's benchmark records are taken with the option from 2026-11-22 (Lee).
   **10 is built and stays in progress (#66):** the class nets' three static tests are
-  remembered, with the same routes: on the PC StickHub-rules-sealed 2.29x, StickHub-rules
-  1.96x, interf_u-rules 1.29x (synthetic boards;
+  remembered, with the same routes: on the PC StickHub-rules-sealed 2.13x, StickHub-rules
+  1.97x, interf_u-rules 1.32x (synthetic boards;
   [bench/sweeps/2026-11-22_item10-class-tests](bench/sweeps/2026-11-22_item10-class-tests/README.md)).
-  Its 30 s bar was met before it began; its other bar is not met (interf_u-rules is 1.34x
-  interf_u, the bar 1.25x, from 1.71x). Lee, 13:01 UTC: continue with it. **For Lee:**
+  Its 30 s bar was met before it began; its other bar is on the line and not met
+  (interf_u-rules is 1.24x to 1.31x interf_u over three runs, the bar 1.25x, from 1.71x). Two
+  further ideas Lee asked for are built (a zone per class; no exact check where the padded disks
+  are free at both ends): 3x fewer exact checks, no time gained on the PC. Lee, 13:01 UTC: continue with it. **For Lee:**
   the bar proposed in place of the 30 s. Next in the queue is 32.
 - **Item 9** is taken by another session: its claim merged as #62; no code of it is on `main` yet.
 

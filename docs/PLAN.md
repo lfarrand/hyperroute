@@ -1330,18 +1330,30 @@ continue". The item stays in progress.**
   brief's worry about the maps. `RouterOptions::self_check` compares every kept answer with
   the fresh one (0 differences in the tests). The tables go through item 34's allocator.
 - **Measured on the PC** (32 threads, five interleaved rounds, the PC in use, sessions and
-  expansions identical): StickHub-rules-sealed 9.70 s to 4.24 s (2.29x), StickHub-rules 6.99 s
-  to 3.56 s (1.96x), interf_u-rules 14.79 s to 11.47 s (1.29x); StickHub and interf_u not
-  resolved ([bench/sweeps/2026-11-22_item10-class-tests](../bench/sweeps/2026-11-22_item10-class-tests/README.md)).
+  expansions identical; the quietest run, with the answers read in the search's loop):
+  StickHub-rules-sealed 8.60 s to 4.04 s (2.13x), StickHub-rules 6.81 s to 3.45 s (1.97x),
+  interf_u-rules 13.72 s to 10.40 s (1.32x); StickHub and interf_u not resolved; on the 8
+  demos no board slower and every session identical
+  ([bench/sweeps/2026-11-22_item10-class-tests](../bench/sweeps/2026-11-22_item10-class-tests/README.md)).
 - **The 30 s bar, restated as the brief asks.** It was set at 248 s on the 2-core machine.
   On the PC the sealed layout took 8.5 s before this item (#42, #56 and #58 did that), so the
   bar was met before anything here was built, on both layouts. **Proposed in its place, for
-  Lee to set:** StickHub-rules-sealed under half of that 8.5 s on the PC. It is 4.24 s.
-- **The 25% bar: not met.** interf_u-rules is 1.34x interf_u on the PC by the median of the
-  five rounds' ratios (1.71x before). It expands 1.11x the nodes, which no clearance test
-  changes, so the class tests now cost about 1.2x per expansion. What is left of them is
-  16% of the run, mostly the loads from the tables; the profile page records a zone per class
-  as the next thing to try, as a hypothesis.
+  Lee to set:** StickHub-rules-sealed under half of that 8.5 s on the PC. It is 4.04 s.
+- **The 25% bar: on the line, not met.** interf_u-rules over interf_u on the PC, by the median
+  of five rounds' ratios, in three runs: 1.24x, 1.26x and 1.31x (the last on a busy PC); 1.71x
+  on `main`. It expands 1.11x the nodes, which no clearance test changes. What is left of the
+  three tests is about 16% of the run, mostly the loads from the tables.
+- **Built at Lee's request (13:31 UTC), after both had been set aside:** a near-obstacle zone
+  per class (sound; it had been set aside as saving no loads) and no exact check where the
+  net's padded disks are free at both ends (set aside for want of a proof; built with a gate on
+  the rasterised radius, a numerical search and a self-check behind it, and still not proved:
+  `docs/ARCHITECTURE.md`). Exact checks asked fall about 3x; **the PC shows no time gained**
+  (the bench page's section 1d). They stay in because Lee asked for them and they cost nothing
+  measurable; whoever returns to this item should not expect more from fewer exact checks.
+- **What might still move the bar, as hypotheses:** the general loop of the search is slower
+  per expansion than the default class's own loop (about 6% of interf_u-rules by the profile):
+  a loop of its own for a class net that does not neck down. And a count map per class radius
+  in place of the per-thread occupancy table, which moves cost to stamping.
 - **0 new DRC:** KiCad's DRC on StickHub-rules, interf_u-rules, StickHub-rules-sealed and
   item 25's 19 stand-in boards, before and after: the same routed counts, vias and track
   length, 0 new violations (the cloud machine; the brief's "record both series before and
