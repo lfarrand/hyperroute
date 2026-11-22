@@ -535,7 +535,7 @@ item's work can be done on a cloud machine.
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
 | 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | open |
 | 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | open |
-| 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | open |
+| 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | in progress |
 | 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | done 2026-11-21 |
 
 ### Order of work
@@ -2888,7 +2888,9 @@ what was counted in its place is said.
 
 ### 34. Large pages for the grid's arrays
 
-**Status:** open
+**Status:** in progress
+
+**Taken on 2026-11-22**, first of Lee's queue (34, 10, 32, 24, 14, 16).
 
 **Read first (2026-11-21, pull request #58).** The grid's arrays changed: `static_cell_` (4 bytes a node) replaces four maps, `stamp_mark_` (1 byte a node) replaces two 4-byte stamp generations, and `site_occ_`, `site_m_nz_` and the block counts are new (per site). The node record is 16 bytes since #56. The allocator this item adds covers the arrays as they are now.
 
