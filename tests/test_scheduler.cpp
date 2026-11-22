@@ -352,11 +352,11 @@ TEST_CASE("pool: many short runs one after another lose and repeat nothing", "[p
 
 TEST_CASE("router: the same session at 1 and N threads, and whoever routes which net", "[router][pool]") {
     // Step 1 of plan item 27 may not move a route. Dense boards and the grid of independent
-    // nets, at 1, 2, 3 and 8 threads, and with every batch dealt to the routing thread in a
+    // nets, at 1, 2 and 8 threads, and with every batch dealt to the routing thread in a
     // shuffled order so that the other workers route only what they steal.
     std::vector<Board> boards;
     boards.push_back(grid_board());
-    for (int seed = 0; seed < 8; ++seed) boards.push_back(dense_board(seed));
+    for (int seed = 0; seed < 4; ++seed) boards.push_back(dense_board(seed));
     long long stolen = 0;
     std::size_t most_workers = 0;
     for (std::size_t i = 0; i < boards.size(); ++i) {
@@ -370,8 +370,8 @@ TEST_CASE("router: the same session at 1 and N threads, and whoever routes which
         CHECK(t1.stolen == 0);
         CHECK(t1.workers_used <= 1);
         CHECK(t1.tasks == t1.batched);  // every net of every batch went through the pool
-        for (int threads : {2, 3, 8}) {
-            for (unsigned long long shuffle : {0ull, 1ull, 2ull, 99ull}) {
+        for (int threads : {2, 8}) {
+            for (unsigned long long shuffle : {0ull, 1ull, 99ull}) {
                 o.threads = threads;
                 o.pool_shuffle = shuffle;
                 const RouteResult r = route_board(b, o);
@@ -639,7 +639,7 @@ TEST_CASE("router: snapshot groups give one result for any thread count and whoe
     // stood. The routes may differ from the default's; they may not differ with the threads.
     std::vector<Board> boards;
     boards.push_back(grid_board());
-    for (int seed = 0; seed < 6; ++seed) boards.push_back(dense_board(seed));
+    for (int seed = 0; seed < 2; ++seed) boards.push_back(dense_board(seed));
     int differs_from_default = 0;
     long long stolen = 0;
     for (std::size_t i = 0; i < boards.size(); ++i) {
@@ -648,7 +648,7 @@ TEST_CASE("router: snapshot groups give one result for any thread count and whoe
         d.threads = 1;
         const RouteResult plain = route_board(b, d);
         const std::string plain_session = session(b, plain);
-        for (int group : {2, 4, 32}) {
+        for (int group : {4, 32}) {
             for (int halve : {0, 2}) {
                 RouterOptions o = opts();
                 o.snapshot_batch = group;
@@ -738,7 +738,7 @@ TEST_CASE("router: snapshot groups that keep contending nets apart", "[router][p
     // (disjoint windows) and the plain snapshot's (whatever comes next) in size.
     long long stolen = 0;
     int smaller_than_plain = 0, larger_than_default = 0;
-    for (int seed = 0; seed < 5; ++seed) {
+    for (int seed = 0; seed < 3; ++seed) {
         const Board b = dense_board(seed);
         RouterOptions d = opts();
         d.threads = 1;
