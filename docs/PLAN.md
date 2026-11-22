@@ -531,7 +531,7 @@ item's work can be done on a cloud machine.
 | 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 | done 2026-11-22 |
 | 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | open |
 | 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | open |
-| 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
+| 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | done 2026-11-22 |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
 | 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | open |
 | 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | done 2026-11-22 |
@@ -552,9 +552,9 @@ run than a wave has items, take them in the order the wave lists them.
 1. **Wave 1, start at once:** **32**.
    After it, when a session is free: **24** and **29**.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores), then **14**.
-3. **Wave 3:** **11**, **28**, **16** and **30**. Item 11's opt-in `--global-route` is merged (PR #70,
-   open for Lee to close or redirect). Item 30 opens with a measurement that can end it, and goes
-   second in the search's file once item 11 is not in progress there.
+3. **Wave 3:** **11**, **28** and **16**. Item 11's opt-in `--global-route` is merged (PR #70,
+   open for Lee to close or redirect). Item 30 was measured on Lee's PC on 2026-11-22 and recorded
+   as not kept.
 4. **Wave 4:** **15**.
 5. After the gap is closed: **17** and **31**, and **5** when Lee's boards arrive (it may
    reorder what is left). Item 31 opens with a measurement that can end it.
@@ -605,7 +605,6 @@ flowchart LR
     i18[18 KiCad 11 readiness]
     i19[19 GPU spike]
     i20[20 v0.2 release]
-    i30[30 integer costs]
     i31[31 multilevel above a size]
   end
   i12 --> i28
@@ -620,7 +619,6 @@ flowchart LR
   i13 --> i19
   i19 --> i20
   i11 --> i31
-  i11 -.-> i30
 ```
 
 Item 11's opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.cpp`) and PC record
@@ -651,9 +649,8 @@ to the allocator item 34 leaves.
 Items 13 and 14 both change `src/router_repair.cpp` and are still worked side by side: whichever
 lands second adapts to the first (item 14's section), so no arrow joins them.
 
-Items 11 and 30 both change `src/router_search.cpp`. Item 30 also changes the cost type and
-moves every baseline, so it goes second (the dotted arrow), after item 11 has landed or been
-set aside.
+Item 30 was measured on Lee's PC on 2026-11-22 (PR #74, recorded as not kept and added to
+`AGENTS.md`'s ruled-out list) and is no longer drawn.
 
 Items 22 and 23 were done on 2026-11-20 and are no longer drawn; item 34 on 2026-11-22, and its dotted arrow to item 10 with it. Item 27's third step and the 8-thread
 figures of items 12 and 13 are measured on the PC as item 22's sweep was, by the protocol in
@@ -2827,7 +2824,55 @@ proposals: nothing in either was built or measured when it was written.
 
 ### 30. Integer (fixed-point) search costs, and the exact savings they allow
 
-**Status:** open
+**Status:** done 2026-11-22
+
+**Result (2026-11-22, PR #74 — not kept; added to `AGENTS.md`'s ruled-out list).** Measured on
+Lee's PC (`AMD Ryzen 9 9950X3D2`, 16C/32T, Windows 11 Pro, PC in use) with Clang 23.1.6
+(`-O3 -ffp-contract=off`), KiCad 10.0.8 and `--large-pages` against `main` `9ecbdb9`. Raw data:
+[bench/profiles/2026-11-22_item30-search-costs](../bench/profiles/2026-11-22_item30-search-costs/README.md)
+and
+[bench/sweeps/2026-11-22_item30-integer-costs](../bench/sweeps/2026-11-22_item30-integer-costs/README.md);
+full tables in [PERFORMANCE.md](PERFORMANCE.md).
+
+- **Step 0 function profile (all 8 demos + synthetic `interf_u-rules`):** `open_list + via_walk`
+  was `14.49%` on `coldfire` (`13.88% + 0.61%`), `19.79%` on `interf_u` (`18.47% + 1.32%`),
+  `18.14%` on `video` (`17.30% + 0.84%`), `15.99%` on `pic_programmer`, `15.70%` on
+  `complex_hierarchy`, `15.33%` on `multichannel_mixer`, `11.16%` on `StickHub`, `11.36%` in-exe
+  (`4.45%` total) on `ecc83-pp`, and `21.39%` on synthetic `interf_u-rules`. Both exact savings
+  cited in **Why** were already mostly absorbed before item 30: item 9 replaced `search_window`'s
+  `1e-4f` stale check with the 1-bit `kFlagExpanded` flag, and `#56` added `NodeRec::since_via`,
+  cutting `recent_via_near` from ~10% down to `0.00%–1.32%`. Because 5 of 8 demos were >= 15%,
+  the Step 0 stop rule did not fire and Steps 1 and 2 were implemented and measured.
+- **Step 1 (`128/181` fixed-point `uint32_t`, `-0.011%` diagonal error, `uint16_t hist_` at `1/16`,
+  `pres_` at `1/256` capped at `65536`, 64×64→128-bit multiply, exact integer `CoarseHeuristic` /
+  `FineBackwardHeuristic` / `corridor_search`, `RadixHeap`):** 3-round interleaved PC A/B across
+  all 8 demos failed every gate clause:
+  - Routed fewer on 4 of 8 demos (router-reported connections on the identical DSNs: `interf_u`
+    198 -> 193, `StickHub` 231 -> 228, `coldfire` 525 -> 523, `video` 1360 -> 1356; -14 connections
+    total; a 1-round screen of coarser `32/45` + `1/16` pres also lost -6 on `interf_u`, -3 on
+    `StickHub`, -1 on `video` and blew `video` from 15 to 24 passes, `+44.7%` expansions).
+  - More negotiation passes on `complex_hierarchy` (9 -> 10) and `multichannel_mixer` (10 -> 11);
+    expansions outside ±5% on 7 of 8 demos.
+  - Failed the >= 15% lower time/expansion bar on both `interf_u` (`184.9 -> 172.9 ns/exp`, -6.5%,
+    not resolved) and `coldfire` (`281.2 -> 246.4 ns/exp`, -12.4%, not resolved; quiet Round 2
+    `251.7 -> 245.8`, -2.3%), and was +2.3% slower on `video` (`202.0 -> 206.6 ns/exp`).
+- **Step 2 (each alone, byte-identical to Step 1 on all 8 demos):**
+  - `FRadixHeap` (32-bucket `f`-only radix heap, 768 B L1-resident + 4-byte `QuadHeap32` for
+    `f == cur_f`): byte-identical on all 8 demos; vs Step 1 `int-radix`, `interf_u` -1.4%
+    (`170.5 ns/exp`), `coldfire` +2.0% (`251.4 ns/exp`), `video` +2.4% (`211.5 ns/exp`) — not
+    resolved / slower on the two largest boards.
+  - `DialRadixHeap<4096>` (exact circular bucket queue, 4-byte node slots, 2-level `tzcnt` bitset,
+    overflow `RadixHeap`): byte-identical on all 8 demos; slower than `RadixHeap` on 8/8 demos
+    (`+0.6%` to `+5.8%`). A 4-board screen of `DialRadixHeap<512>` was `+1.5%` to `+10%` slower.
+  - Re-profiling `s7_fradix` on `interf_u` (`open_list` `18.47% -> 17.23%`, `via_walk` `1.32% ->
+    1.20%`) confirmed that the A* inner loop on Zen 5 is cache-latency and
+    memory-bandwidth bound (`nodes[nb]`, `sites[c]`, `via_check`), not floating-point ALU bound.
+- **Larger-board caveat (`AGENTS.md`):** On boards near the 60M-cell cap, shrinking `hist_` from
+  `float` to `uint16_t` saves 120 MB without widening `NodeRec` (16 B), though it did not yield a
+  15% per-expansion speedup on today's demos. Revisiting fixed-point search costs would require a
+  larger-board profile showing `open_list` + FP ALU above ~25% of active CPU and a negotiation
+  cost schedule that preserves completion under exact integer tie-breaking. Router code, golden
+  hashes and gate baselines on `main` are unchanged.
 
 **Why.** Search costs are `float` (`g` in the search record, `hist_` and `pres_` in
 `src/router_internal.hpp`), and a stale heap entry is told apart with a tolerance of `1e-4`
