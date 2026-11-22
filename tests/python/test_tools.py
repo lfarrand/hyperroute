@@ -523,6 +523,103 @@ class Table(unittest.TestCase):
         self.assertEqual(pads, ["J7-1", "U1-3", ""])
         self.assertEqual(kr.explain_rows({}), ([], []))
 
+    def test_a_router_released_on_npm_is_installed_at_its_latest(self):
+        calls = []
+
+        def runner(cmd, cwd=None):
+            calls.append((cmd, cwd))
+            if cmd[0] == "npm":
+                pkg = os.path.join(cwd, "node_modules", "@tscircuit", "capacity-autorouter")
+                os.makedirs(pkg)
+                with open(os.path.join(pkg, "package.json"), "w") as f:
+                    json.dump({"version": "0.0.77"}, f)
+            return ""
+
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(orr.shutil, "which", return_value=None):   # no npm found: the bare name
+                entry = orr.update_one("tscircuit", orr.ROUTERS["tscircuit"], d, runner=runner)
+            self.assertEqual((entry["version"], entry["commit"], entry["licence"]), ("0.0.77", None, "MIT"))
+            npm = [c for c in calls if c[0][0] == "npm"]
+            self.assertEqual(npm, [(["npm", "install", "--no-audit", "--no-fund", "@tscircuit/capacity-autorouter@latest"],
+                                    os.path.join(d, "tscircuit"))])
+            with mock.patch.object(orr.shutil, "which", return_value=r"C:\\node\\npm.cmd"):   # Windows: npm is npm.cmd
+                seen = []
+                orr.update_one("tscircuit", orr.ROUTERS["tscircuit"], d, runner=lambda c, cwd=None: seen.append(c) or "")
+                self.assertEqual([c[0] for c in seen if "install" in c], [r"C:\\node\\npm.cmd"])
+            self.assertTrue(os.path.exists(os.path.join(d, "tscircuit", "package.json")))
+            t = entry["template"]
+            self.assertIn("tscircuit_bridge.py", t)
+            self.assertIn(os.path.join(d, "tscircuit"), t)
+            self.assertIn("{dsn}", t)
+            self.assertIn("{ses}", t)
+            self.assertIn("--time-limit {time_limit}", t)
+            self.assertNotIn("{dir}", t)
+            self.assertNotIn("{tools}", t)
+            self.assertNotIn("{python}", t)
+            orr.update_one("tscircuit", orr.ROUTERS["tscircuit"], d, runner=lambda c, cwd=None: "")  # a second time: no new package.json
+
+    def test_merge_joins_runs_made_one_router_at_a_time(self):
+        def row(board, label, routed, **extra):
+            return dict({"board": board, "label": label, "route_seconds": 1.5,
+                         "score": {"routed": routed, "connections": 10, "percent": 10.0 * routed},
+                         "new_violations": []}, **extra)
+        ours = [row("a", "hyperroute", 9), row("b", "hyperroute", 10)]
+        theirs = [row("b", "fastroute", 7, router_version="tip v1-2-gabc"), row("a", "fastroute", 8, router_version="tip v1-2-gabc"),
+                  row("c", "fastroute", 1, router_version="tip v1-2-gabc")]
+        failed = [{"board": "a", "label": "krt", "error": "timeout", "route_seconds": 5}]
+        rows = bench.merge_rows([ours, theirs, failed, ours])  # a run given twice adds nothing
+        # Every router has a row on every board: a board its run never reached is "no result".
+        self.assertEqual([(r["board"], r["label"]) for r in rows],
+                         [(b, l) for b in "abc" for l in ("hyperroute", "fastroute", "krt")])
+        gaps = [(r["board"], r["label"]) for r in rows if str(r.get("error", "")).startswith("no result")]
+        self.assertEqual(gaps, [("b", "krt"), ("c", "hyperroute"), ("c", "krt")])
+        self.assertEqual([r["router_version"] for r in bench.merge_rows([theirs[:1], ours]) if r["label"] == "fastroute"],
+                         ["tip v1-2-gabc", "tip v1-2-gabc"])   # a filled row keeps the router's version
+        self.assertEqual(bench.merge_rows([[], []]), [])
+        self.assertEqual(bench.versions_table(rows), "| router | version |\n|---|---|\n| fastroute | tip v1-2-gabc |")
+        self.assertIsNone(bench.versions_table(ours))
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for i, run in enumerate((ours, theirs, failed)):
+                paths.append(os.path.join(d, "r%d.json" % i))
+                with open(paths[-1], "w") as f:
+                    json.dump(run, f)
+            md, js = os.path.join(d, "all.md"), os.path.join(d, "all.json")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(bench.merge_main(paths, md, js), 0)
+            text = open(md).read()
+            self.assertEqual(out.getvalue(), text)
+            self.assertIn("| a | fastroute | 8/10 |", text)
+            # totals are over all three boards for every router, whatever its run reached
+            self.assertIn("| hyperroute | 2/3 | 19/30 (63.3%) |", text)
+            self.assertIn("| fastroute | 3/3 | 16/30 (53.3%) |", text)
+            self.assertIn("| krt | 0/3 | 0/30 (0.0%) |", text)
+            self.assertFalse(os.path.exists(js + ".tmp"))
+            self.assertIn("| fastroute | tip v1-2-gabc |", text)
+            self.assertEqual(json.load(open(js)), bench.merge_rows([ours, theirs, failed]))
+            # through the command line, with nothing routed
+            p = subprocess.run([sys.executable, os.path.join(HERE, "..", "..", "tools", "bench.py"), "--merge"] + paths + ["--md", md],
+                               capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn("| a | krt | timeout |", p.stdout)
+            empty = os.path.join(d, "empty.json")
+            with open(empty, "w") as f:
+                f.write("[]")
+            with self.assertRaisesRegex(SystemExit, "no result rows"):
+                bench.merge_main([empty], None, None)
+            # a file cut off mid-write is left out with a note; the other runs still make their table
+            cut = os.path.join(d, "cut.json")
+            with open(cut, "w") as f:
+                f.write('[{"board": "a", "lab')
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(bench.merge_main([cut, paths[0], os.path.join(d, "absent.json")], None, None), 0)
+            self.assertIn("cut.json left out", err.getvalue())
+            self.assertIn("absent.json left out", err.getvalue())
+            with open(empty, "w") as f:
+                f.write("{}")
+            with self.assertRaisesRegex(SystemExit, "not a list"):
+                bench.merge_main([empty], None, None)
+
     def test_unrouted_table(self):
         rows = [{"board": "a", "label": "hr", "synthetic": True, "router": self.EXPLAINED},
                 {"board": "b", "label": "hr", "router": {"unrouted_details": [{"net": "/Y", "missing": 1, "reasons": ["r"]}]}},
