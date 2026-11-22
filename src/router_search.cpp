@@ -126,10 +126,15 @@ int32_t GridRouter::exact_blocker(Ctx& cx, int layer, Vec2 a, Vec2 b, double w, 
 }
 
 bool GridRouter::class_edge_ok(Ctx& cx, int net, int n, int d, bool narrow) const {
-    ++cx.exact_checks;
     const NetPlan& p = plans_[net];
     const int k = narrow ? p.neck_exact_class : p.exact_class;
     const int nb = n + kDy[d] * nx_ + kDx[d];
+    // A net with no class here (a default-class net taken through the general loop by
+    // --count-cost-first) keeps nothing: it asks exact_ok as it always did, which stops at the
+    // first obstacle in the way and counts itself.
+    if (k < 0)
+        return exact_ok(cx, net, node_l(n), center(node_x(n), node_y(n)), center(node_x(nb), node_y(nb)), narrow ? w_def_ : p.w);
+    ++cx.exact_checks;
     std::atomic<int32_t>* v = nullptr;
     if (k >= 0) {
         ExactClass& ec = exact_classes_[static_cast<std::size_t>(k)];
