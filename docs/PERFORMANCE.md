@@ -756,6 +756,45 @@ A cost of at most about 1% with the option off is neither shown nor ruled out.
 2-core cloud machine (not a result: decision 24): coldfire 1.14x with 508.5 of 510.5 MB in
 huge pages, interf_u not resolved; the figure #44 found with a glibc setting and no code.
 
+## Item 9: obstacle-aware heuristic on Lee's PC (2026-11-22)
+
+Measured on Lee's PC (AMD Ryzen 9 9950X3D2, 16 cores / 32 threads, 125.6 GB RAM, Windows 11 Pro,
+PC in use) with Clang 23.1.6 (`-O3 -ffp-contract=off`), CMake 4.5.1, Ninja and KiCad 10.0.8,
+comparing `main` `fb846e3` against item 9 `624332c` (merged with `fb846e3`, default settings, all
+32 threads, `--large-pages` off). Full tables and raw rows are in
+[bench/sweeps/2026-11-22_item-9-heuristic-ab](../bench/sweeps/2026-11-22_item-9-heuristic-ab/README.md),
+and the full KiCad round-trip record is `pc/0002` in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
+
+3-round interleaved A/B (`tools/ab_bench.py`, all 8 demos):
+
+| board | `main` `fb846e3` (s) | item 9 `624332c` (s) | vs `main` | exp Δ | KiCad routed |
+|---|---:|---:|---|---:|---:|
+| `ecc83-pp` | 0.03 `[0.03..0.06]` | 0.04 `[0.03..0.04]` | 0.97x (not resolved) | -0.62% | 20/20 |
+| `complex_hierarchy` | 0.28 `[0.28..0.29]` | 0.26 `[0.26..0.27]` | **1.10x** (faster) | -17.31% | 112/112 |
+| `multichannel_mixer-unrouted` | 0.93 `[0.91..0.94]` | 0.93 `[0.91..0.94]` | 1.00x (not resolved) | -13.00% | 160/200 |
+| `pic_programmer` | 1.10 `[1.07..1.15]` | 1.04 `[1.04..1.10]` | 1.05x (not resolved) | -11.13% | 125/125 |
+| `StickHub` | 1.81 `[1.78..1.85]` | 1.87 `[1.84..1.88]` | 0.97x (not resolved) | -0.59% | 224/226 |
+| `interf_u` | 7.60 `[7.32..7.61]` | 8.49 `[8.44..9.09]` | 0.90x (slower; +4 routed) | -11.09% | 194 -> 198/200 |
+| `kit-dev-coldfire-xilinx_5213` | 55.44 `[54.97..55.67]` | 48.18 `[47.30..48.40]` | **1.15x** (faster) | **-34.45%** | 516/534 |
+| `video` | 186.49 `[182.58..186.60]` | 141.98 `[137.87..144.83]` | **1.31x** (faster) | **-36.25%** | 1347/1458 |
+| **sum / total** | **253.68** | **202.79** | **1.25x** (-50.89 s) | **-34.45%** | **2698 -> 2702/2875** |
+
+What drove the expansion savings (1-run screen on `interf_u`, `coldfire`, `video` against `a5507d8`,
+details in the sweep README and [PLAN.md](PLAN.md) item 9):
+- **Current costs vs static costs:** current occupancy and history costs save 341 M expansions on
+  `video` over a static-only backward pass (-36.3% vs -5.8%).
+- **3D per-layer vs 2D projected:** keeping layers separate saves 367 M expansions on `video`
+  (-36.3% vs -3.5%), because 2D projection hides single-layer routed copper walls on 4-layer boards.
+- **Exact failure test:** cutting off searches whose backward pass exhausts the window without
+  reaching any source saves 297.5 M expansions on `video` (-36.3% vs -9.7%) and 31.2 M on
+  `coldfire` (-34.4% vs -23.8%), with equal or better completion.
+- **Static ALT landmark table (16 landmarks, `B=8`, cached):** saved only 3.1% on `video` (201 s)
+  because static landmarks cannot see dynamic routed copper or congestion; not kept.
+- **Corridors remain essential:** turning corridors off with the new heuristic raised `coldfire`
+  expansions by +65.3% and `video` by +72.6% (though routing +9 and +46 more connections — relevant
+  context for plan item 11).
+
+
 ## Item 10: the class nets' static tests, remembered (2026-11-22)
 
 From pull request #66. The tables are in

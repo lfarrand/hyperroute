@@ -18,7 +18,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
 | `obstacles` | Static copper and keepouts as `StaticItem`s, plus a CSR-packed bucketed `SpatialIndex` (`cell_off_` / `cell_items_`). Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
-| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_escape`, `router_cleanup` and `router_incremental` (existing copper as part of the tree). |
+| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_escape`, `router_cleanup` and `router_incremental` (existing copper as part of the tree). |
 | `existing` | Incremental routing's view of existing copper: which pads it joins, and what `--reroute-nets` and `--drop-dangling` remove. Pure functions of the board. |
 | `verify` | Independent exact clearance checker. |
 | `ses_writer` | Session output: via padstacks in `library_out`, wires and vias in `network_out`, existing wiring re-emitted. |
@@ -121,8 +121,32 @@ the output (wires split where the width changes) use the right width.
 pad joins the net's growing tree in Prim order. The search runs pad→tree when the tree's box
 is a useful heuristic, otherwise tree→pad from the nearby part of the tree, so big nets such
 as GND don't degrade to Dijkstra. Searches start in a window around the endpoints and widen
-to the whole board on failure. A pad that fails while sharing is allowed is boxed in by static
-obstacles and is not retried every pass.
+to the whole board on failure. Before searching, the octile target bounding box is clipped to
+legal goals inside the active window/corridor (excluding barred cells and hard-occupied goals).
+A pad that fails while sharing is allowed is boxed in by static obstacles and is not retried every
+pass.
+
+**Obstacle- and congestion-aware heuristic** (plan item 9, `src/heuristic.hpp`). In post-negotiation
+phases (endgame, second chance, repair, clean-up, `--explain-unrouted`), when `--astar-weight` is
+at most 1.0 (above 1.0 the search keeps the plain octile heuristic) and a search reaches 8,192
+expansions without reaching a goal, a goal-directed 3D backward A* (`CoarseHeuristic`) runs from
+the target set toward the source box on a 4×4 coarse corner lattice (`B = 4`, per layer, with
+clipped corner coordinates so partial boundary squares stay consistent). Each coarse square is
+evaluated lazily at current static, occupancy and history costs (accelerated by static coarse
+summaries built in `build_heuristic()` and 8×8 non-zero history block counts `blk_nz_h_`) and
+stops once the frontier passes `cap_f = f_source + 16` (preserving a provably admissible lower
+bound `stop_f - L_inf` for unsettled corners). If the search still expands heavily (131,072
+expansions in penalised mode; 524,288 in hard mode), Stage 2 (`FineBackwardHeuristic`) runs a
+direction-free fine-grid backward A* capped at 250,000 expansions; forward A* queries
+`max(octile, coarse, fine)` with Pathmax (`max(f_pop, g + h)`) and `kFlagExpanded` pop filtering
+so global coarse guidance is never lost on capped searches. Whenever either backward pass exhausts
+the window without reaching any source, no fine path exists and the search returns failure
+immediately (exact failure test; `RouterOptions::heuristic_fail_test`, tests only). Distance maps
+are cached per net tree and window (reused immediately on subsequent searches while the tree and
+grid stamp are unchanged, and an exhausted map answers reachability for any sibling pad of the
+same net in O(|sources|)). Backward expansions are counted in `coarse_expansions`, the gated
+total `expansions`, and `extra_budget_`. Only `ctx_[0]` allocates heuristic scratch (`forbid` 4 B +
+coarse ~2 B + lazy fine 8 B = 14 B/node reserved once in `allocate()`).
 
 **Search data** (plan item 8 and item 33, `src/astar_heap.hpp`). The open list pops the smallest f, ties
 to the smaller node index: a total order, so any exact priority queue pops the same sequence
@@ -361,12 +385,16 @@ the area its attempt touched; on interf_u that cut the second round from 4 s to 
 Depth 2 or 3 and up to 6 blockers per repair were tried on interf_u: no gain, only time.
 
 **Work budget.** The penalised second chance and repair together may spend at most
-max(40M, 10% of negotiation's) A* expansions. Spending is counted live, so a repair chain
-stops placing nets as soon as the budget is gone (and is then undone if it didn't pay). A* is about 85% of the time (perf), and counting
-expansions rather than seconds keeps the output the same on any machine and thread count.
-Unbounded, repair tripled coldfire's time (159 → 515 s) for 7 connections; a share of
-negotiation alone starved interf_u, whose repair needs about as much work as its whole
-negotiation (18M expansions), hence the floor. When it runs out, a note says so.
+max(65M, 10% of negotiation's) A* expansions (backward heuristic expansions included). Spending is
+counted live, so a repair chain stops placing nets as soon as the budget is gone (and is then
+undone if it didn't pay). A* is about 85% of the time (perf), and counting expansions rather than
+seconds keeps the output the same on any machine and thread count. Unbounded, repair tripled
+coldfire's time (159 → 515 s) for 7 connections; a share of negotiation alone starved interf_u,
+whose repair needs about as much work as its whole negotiation (18M expansions), hence the floor.
+Plan item 9 raised the floor from 40M to 65M when its clipped target box shrank negotiation by
+18–30% on coldfire and video, keeping post-negotiation decoupled from negotiation speed-ups on
+today's boards while retaining the 10% share for larger future boards. When it runs out, a note
+says so.
 
 **Margins.** Every clearance rule against pads, keepouts, pours, existing copper, the edge and
 holes carries `--clearance-margin-um` (10 µm): KiCad exports arcs as chords inside the true

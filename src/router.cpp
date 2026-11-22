@@ -21,6 +21,7 @@ bool GridRouter::prepare(RouteResult& res) {
     phase("static build");
     build_static();
     build_coarse();
+    build_heuristic();
     build_dir_steps();
     allocate_edge_cache();
     build_via_classes();

@@ -332,7 +332,9 @@ such a rule to the nets that need it.
   routes more connections and stays conflict-free. It has a work budget, so on big boards
   it stops early (a note says so) rather than doubling the routing time.
 - **Speed:** results are the same for any `--threads`. Very large grids (over 250k cells per
-  layer) use coarse corridors automatically.
+  layer) use coarse corridors automatically, and long post-negotiation searches automatically
+  activate an admissible obstacle- and congestion-aware backward heuristic (passing
+  `--astar-weight` above 1 keeps the plain octile heuristic).
 - **Large boards on Windows: `--large-pages`.** The router's big arrays are then asked for in
   large pages, which measured 5 to 10% faster on the three demos where a difference could be
   seen (the two largest among them) and changes no route. Windows grants them only to an

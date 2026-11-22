@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `fb846e3` with pull request #66 (plan item 10) on top of it, read on 2026-11-22 at 14:11 UTC.** Everything on this page is
+**Describes `main` at `354b529` with pull request #66 (plan item 10) on top of it, read on 2026-11-22 at 14:20 UTC.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -18,10 +18,11 @@ are not done.
   (the A* hot path), #57 (a flaky test on macOS) and #58 (the grid and serial hot path). #61
   (plan item 35, the #58 A/B below, and `ctest --parallel 8` in every CI job and in the build
   instructions) merged on 2026-11-22 as `a5507d8`. #59 and #60 were closed, their content in #58.
-  #63 (item 27) merged on 2026-11-22 as `2e0fb79`, #62 (the claim on item 9) as `cf4e3f9` and
-  #64 (item 34's code and tests) as `0f5a64a`, which Lee merged before its measurement was
-  written up: the measurement and the plan's result came in #65 (`fb846e3`). #66 (item 10, the
-  pull request this page came in with) is open.
+  #63 (item 27) merged on 2026-11-22 as `2e0fb79`, #62 (the claim on item 9) as `cf4e3f9`,
+  #64 (item 34's code and tests) as `0f5a64a`, #65 (item 34's PC measurement and plan result)
+  as `fb846e3` and #67 (plan item 9: the obstacle-aware heuristic, with PC record `pc/0002`) as
+  `354b529`. #66 (item 10, the pull request this page came in with) is open; #68 (item 33,
+  counts 2 and 3, another session) is a draft.
 - **#59's and #60's content came in with #58.** #59 is the `segments_intersect` tests and this
   page's refresh; #60 runs the coverage job's tests with `ctest --parallel 8` (its test step took
   3m39 on #60's own run against 15m01 serial on `main`'s run of the same commit, with the same 193
@@ -34,11 +35,11 @@ are not done.
 - **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
-- Done plan items: 1, 2, 3, 4, 6, 8, 21, 22, 23, 25, 26, 27, 34, 35. Item 7 is `in progress` (below).
-- The newest benchmark record is `pc/0002` (2026-11-22, `a20fc5d`, Lee's PC, Clang 23.1.6, KiCad
-  10.0.8, the first taken with `--large-pages`: 2698/2875 routed, 0 new DRC, 276.4 s total on a
-  busy PC, the routes and expansions of `pc/0001`). Cloud VM records stop at 0015 and are not
-  compared with PC times (plan decision 29).
+- Done plan items: 1, 2, 3, 4, 6, 8, 9, 21, 22, 23, 25, 26, 27, 34, 35. Item 7 is `in progress` (below).
+- The newest benchmark record is `pc/0003` (PC_RECORD_LINE). Before it, `pc/0002` (2026-11-22,
+  `624332c`, plan item 9: 2702/2875 routed, +4 on `interf_u`, 0 new DRC, 209.2 s total,
+  expansions down 34.45% on `coldfire` and 36.25% on `video`). Cloud VM records
+  stop at 0015 and are not compared with PC times (plan decision 29).
 
 ## Order of work
 
@@ -46,7 +47,7 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **33**, **32**, **9**; after them **24** and **29**.
+1. Wave 1, start at once: **33**, **32**; after them **24** and **29**.
 2. Wave 2: **12** and **13**, then **10** and **14**.
 3. Wave 3: **11**, **28**, **16**, **30**.
 4. Wave 4: **15**.
@@ -67,14 +68,13 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   The PC's benchmark records are taken with the option from 2026-11-22 (Lee).
   **10 is built and stays in progress (#66):** the class nets' three static tests are
   remembered, with the same routes: on the PC StickHub-rules-sealed 2.13x, StickHub-rules
-  1.97x, interf_u-rules 1.32x (synthetic boards;
+  1.97x, interf_u-rules 1.32x (synthetic boards, measured against `main` before item 9;
   [bench/sweeps/2026-11-22_item10-class-tests](bench/sweeps/2026-11-22_item10-class-tests/README.md)).
   Its 30 s bar was met before it began; its other bar is on the line and not met
   (interf_u-rules is 1.24x to 1.31x interf_u over three runs, the bar 1.25x, from 1.71x). Two
   further ideas Lee asked for are built (a zone per class; no exact check where the padded disks
   are free at both ends): 3x fewer exact checks, no time gained on the PC. Lee, 13:01 UTC: continue with it. **For Lee:**
   the bar proposed in place of the 30 s. Next in the queue is 32.
-- **Item 9** is taken by another session: its claim merged as #62; no code of it is on `main` yet.
 
 - **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on
   the PC; the steps are in the item's section of the plan.
@@ -203,7 +203,17 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 - **Record 0013** (2026-11-19, 2-core cloud machine, every router re-run): HyperRoute 2698 of
   2875 routed, no new DRC violation on all 8 demos, 991 s; fastroute 2818 with 4 boards clean,
   2630 s; AutoRoute 2459 with 1 board clean, 622 s. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the table.
-- **Unrouted, 177:** video 111, multichannel 40, coldfire 18, interf_u 6, StickHub 2.
+- **Unrouted, 173 (since `pc/0002`, item 9):** video 111, multichannel 40, coldfire 18, interf_u 2, StickHub 2.
+- **Record `pc/0002` and 3-round PC A/B (item 9, 2026-11-22, Lee's PC, `624332c` merged with `main`
+  `fb846e3`, Clang 23.1.6 `-O3 -ffp-contract=off`, KiCad 10.0.8, PC in use, HyperRoute only per
+  decision 28):** 2702 of 2875 routed (`+4` on `interf_u`, `198/200`), 0 new DRC on all 8 demos,
+  209.2 s total; total expansions down 34.45% (`coldfire` -34.45% to 192,474,031, `video` -36.25%
+  to 715,031,871, all 8 boards down). Interleaved 3-round A/B vs `main` `fb846e3`
+  (`bench/sweeps/2026-11-22_item-9-heuristic-ab/`): sum of medians 253.68 s to 202.79 s (1.25x,
+  -50.89 s); `video` 1.31x (186.49 to 141.98 s), `coldfire` 1.15x (55.44 to 48.18 s),
+  `complex_hierarchy` 1.10x (0.28 to 0.26 s); `interf_u` 0.90x (7.60 to 8.49 s while routing +4);
+  the other four unresolved. `coldfire --escape-planner`: 532/534 by KiCad (+2), 0 new DRC,
+  287,853,392 exp. All 8 demos deterministic across 32t/1t (`tools/determinism.py`).
 - **Records 0014 and 0015** (cloud machine): the same routed counts; video 4.84% fewer
   expansions since item 23. [docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md) has every record.
 - **The first sweep on Lee's PC** (2026-11-20, one run per thread count, the PC in use):
