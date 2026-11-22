@@ -195,6 +195,25 @@ across runs and thread counts. A run cut short by the time limit or a cancel is 
 sequential. Negotiation is order-sensitive, so a batched run can finish differently from a
 sequential one (`--batch-size 1`); on StickHub the sequential run currently routes more.
 
+**Memory for the grid's arrays** (plan item 34, `src/page_alloc.hpp`, `src/page_alloc.cpp`). The
+arrays the search reads at random, one entry per node or per cell, are vectors over one
+allocator owned by the router (`PagePool`): the static word per node (`static_cell`), the edge
+cache and its index (`edge_val`, `edge_slot`), the occupancy counts (`count`, `count_m`) and
+their 2D maps (`site_occ`, `site_m_nz`), `no_via`, `stamp_mark`, the history cost (`hist`), and
+per thread the node records (`nodes`, 16 bytes a node), the site records (`sites`) and, on the
+routing thread, the barred-cell marks (`forbid`). Without `--large-pages` (the default) every
+block comes from `operator new`, as before the allocator. With it, a block of one large page or
+more is asked for in large pages: on Windows `VirtualAlloc` with `MEM_LARGE_PAGES` after
+enabling `SeLockMemoryPrivilege` (the account must hold "Lock pages in memory"), which gives
+the whole block or fails; on Linux an anonymous mapping aligned to the huge page size with
+`madvise(MADV_HUGEPAGE)`, which is advice to the kernel and no more. A refused block falls back
+to `operator new`. The report's `large_pages` says, per array, how many blocks and bytes it
+holds, how many were mapped for large pages, how many bytes are in them (exact on Windows; on
+Linux what the kernel reports in `/proc/self/smaps` at the end of the run, which can be none),
+and how many requests were refused; `status` says why none could be had (`privilege not held`,
+`thp never`, `unsupported`). The option changes no route (tested). The small tables (stamp
+offsets, per-net boxes, the coarse grid) stay ordinary vectors.
+
 **Profile.** The router splits its run into phases (setup, escape planning, static build, each
 negotiation pass, endgame, second chance, repair, clean-up, the second chance after clean-up,
 export, smoothing, finishing escapes, verify) and closes one at each boundary, on the routing
