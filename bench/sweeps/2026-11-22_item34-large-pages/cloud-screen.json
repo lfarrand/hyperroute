@@ -1,0 +1,279 @@
+{
+  "variants": [
+    "off",
+    "large"
+  ],
+  "boards": {
+    "interf_u": {
+      "variants": {
+        "off": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 10.1861,
+          "wall_min": 9.5025,
+          "wall_max": 10.2588,
+          "expansions": 63366008,
+          "connections_routed": 194,
+          "session_sha256": "69f26ea03b61c4ee51e4003da356504f445bde6741dadf7c9a137d5b56366cd0",
+          "self_consistent": true,
+          "cpu_median": 10.286,
+          "cpu_min": 9.6032,
+          "cpu_max": 10.3545
+        },
+        "large": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 9.9722,
+          "wall_min": 9.9348,
+          "wall_max": 10.1134,
+          "expansions": 63366008,
+          "connections_routed": 194,
+          "session_sha256": "69f26ea03b61c4ee51e4003da356504f445bde6741dadf7c9a137d5b56366cd0",
+          "self_consistent": true,
+          "cpu_median": 10.0734,
+          "cpu_min": 9.9957,
+          "cpu_max": 10.1929
+        }
+      },
+      "comparisons": {
+        "large": {
+          "ratio": 1.021,
+          "verdict": "not resolved"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": true,
+      "unstable_variants": []
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "variants": {
+        "off": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 85.733,
+          "wall_min": 84.5113,
+          "wall_max": 94.2571,
+          "expansions": 292098204,
+          "connections_routed": 525,
+          "session_sha256": "c1fe74a833a4953d2903b50730d7d43bd37090ced56429c6c522b35200f44d4f",
+          "self_consistent": true,
+          "cpu_median": 86.145,
+          "cpu_min": 84.844,
+          "cpu_max": 94.7655
+        },
+        "large": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 74.9498,
+          "wall_min": 74.0978,
+          "wall_max": 82.588,
+          "expansions": 292098204,
+          "connections_routed": 525,
+          "session_sha256": "c1fe74a833a4953d2903b50730d7d43bd37090ced56429c6c522b35200f44d4f",
+          "self_consistent": true,
+          "cpu_median": 75.3199,
+          "cpu_min": 74.5466,
+          "cpu_max": 83.013
+        }
+      },
+      "comparisons": {
+        "large": {
+          "ratio": 1.144,
+          "verdict": "faster"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": true,
+      "unstable_variants": []
+    }
+  },
+  "failures": [],
+  "differences": [],
+  "date": "2026-11-22",
+  "machine": "Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "machine_state": "in use",
+  "rounds": 3,
+  "runs": [
+    {
+      "round": 1,
+      "board": "interf_u",
+      "variant": "off",
+      "returncode": 2,
+      "wall_s": 10.2588,
+      "cpu_s": 10.3545,
+      "router_seconds": 10.2417,
+      "expansions": 63366008,
+      "searches": 4136,
+      "connections_routed": 194,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "69f26ea03b61c4ee51e4003da356504f445bde6741dadf7c9a137d5b56366cd0"
+    },
+    {
+      "round": 1,
+      "board": "interf_u",
+      "variant": "large",
+      "returncode": 2,
+      "wall_s": 9.9722,
+      "cpu_s": 10.0734,
+      "router_seconds": 9.96173,
+      "expansions": 63366008,
+      "searches": 4136,
+      "connections_routed": 194,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "69f26ea03b61c4ee51e4003da356504f445bde6741dadf7c9a137d5b56366cd0"
+    },
+    {
+      "round": 1,
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "variant": "off",
+      "returncode": 2,
+      "wall_s": 94.2571,
+      "cpu_s": 94.7655,
+      "router_seconds": 94.227,
+      "expansions": 292098204,
+      "searches": 14790,
+      "connections_routed": 525,
+      "connections": 542,
+      "stopped_early": false,
+      "session_sha256": "c1fe74a833a4953d2903b50730d7d43bd37090ced56429c6c522b35200f44d4f"
+    },
+    {
+      "round": 1,
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "variant": "large",
+      "returncode": 2,
+      "wall_s": 74.0978,
+      "cpu_s": 74.5466,
+      "router_seconds": 74.0812,
+      "expansions": 292098204,
+      "searches": 14790,
+      "connections_routed": 525,
+      "connections": 542,
+      "stopped_early": false,
+      "session_sha256": "c1fe74a833a4953d2903b50730d7d43bd37090ced56429c6c522b35200f44d4f"
+    },
+    {
+      "round": 2,
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "variant": "large",
+      "returncode": 2,
+      "wall_s": 82.588,
+      "cpu_s": 83.013,
+      "router_seconds": 82.5708,
+      "expansions": 292098204,
+      "searches": 14790,
+      "connections_routed": 525,
+      "connections": 542,
+      "stopped_early": false,
+      "session_sha256": "c1fe74a833a4953d2903b50730d7d43bd37090ced56429c6c522b35200f44d4f"
+    },
+    {
+      "round": 2,
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "variant": "off",
+      "returncode": 2,
+      "wall_s": 85.733,
+      "cpu_s": 86.145,
+      "router_seconds": 85.705,
+      "expansions": 292098204,
+      "searches": 14790,
+      "connections_routed": 525,
+      "connections": 542,
+      "stopped_early": false,
+      "session_sha256": "c1fe74a833a4953d2903b50730d7d43bd37090ced56429c6c522b35200f44d4f"
+    },
+    {
+      "round": 2,
+      "board": "interf_u",
+      "variant": "large",
+      "returncode": 2,
+      "wall_s": 9.9348,
+      "cpu_s": 9.9957,
+      "router_seconds": 9.92504,
+      "expansions": 63366008,
+      "searches": 4136,
+      "connections_routed": 194,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "69f26ea03b61c4ee51e4003da356504f445bde6741dadf7c9a137d5b56366cd0"
+    },
+    {
+      "round": 2,
+      "board": "interf_u",
+      "variant": "off",
+      "returncode": 2,
+      "wall_s": 9.5025,
+      "cpu_s": 9.6032,
+      "router_seconds": 9.4902,
+      "expansions": 63366008,
+      "searches": 4136,
+      "connections_routed": 194,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "69f26ea03b61c4ee51e4003da356504f445bde6741dadf7c9a137d5b56366cd0"
+    },
+    {
+      "round": 3,
+      "board": "interf_u",
+      "variant": "off",
+      "returncode": 2,
+      "wall_s": 10.1861,
+      "cpu_s": 10.286,
+      "router_seconds": 10.1748,
+      "expansions": 63366008,
+      "searches": 4136,
+      "connections_routed": 194,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "69f26ea03b61c4ee51e4003da356504f445bde6741dadf7c9a137d5b56366cd0"
+    },
+    {
+      "round": 3,
+      "board": "interf_u",
+      "variant": "large",
+      "returncode": 2,
+      "wall_s": 10.1134,
+      "cpu_s": 10.1929,
+      "router_seconds": 10.1038,
+      "expansions": 63366008,
+      "searches": 4136,
+      "connections_routed": 194,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "69f26ea03b61c4ee51e4003da356504f445bde6741dadf7c9a137d5b56366cd0"
+    },
+    {
+      "round": 3,
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "variant": "off",
+      "returncode": 2,
+      "wall_s": 84.5113,
+      "cpu_s": 84.844,
+      "router_seconds": 84.4813,
+      "expansions": 292098204,
+      "searches": 14790,
+      "connections_routed": 525,
+      "connections": 542,
+      "stopped_early": false,
+      "session_sha256": "c1fe74a833a4953d2903b50730d7d43bd37090ced56429c6c522b35200f44d4f"
+    },
+    {
+      "round": 3,
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "variant": "large",
+      "returncode": 2,
+      "wall_s": 74.9498,
+      "cpu_s": 75.3199,
+      "router_seconds": 74.9323,
+      "expansions": 292098204,
+      "searches": 14790,
+      "connections_routed": 525,
+      "connections": 542,
+      "stopped_early": false,
+      "session_sha256": "c1fe74a833a4953d2903b50730d7d43bd37090ced56429c6c522b35200f44d4f"
+    }
+  ],
+  "require_identical": true
+}

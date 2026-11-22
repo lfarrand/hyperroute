@@ -720,3 +720,39 @@ expansions and the router's own routed counts, no KiCad check).
   (`--batch-size 1`) routes coldfire with 0.66x the expansions (one connection fewer), video
   with 1.07x (16 fewer), interf_u with 1.12x. Keeping contending nets apart routes coldfire with
   0.80x and 3 more connections, interf_u with 0.55x to 0.86x and the same, StickHub worse.
+
+## Item 34: large pages for the grid's arrays (2026-11-22)
+
+From pull request #64. The tables and the raw figures are in
+[bench/sweeps/2026-11-22_item34-large-pages](../bench/sweeps/2026-11-22_item34-large-pages/README.md).
+
+`--large-pages` (off by default) asks the system for large pages for the arrays the search
+reads at random: the node records of each thread and the per-node and per-cell maps
+([ARCHITECTURE.md](ARCHITECTURE.md), "Memory for the grid's arrays"). The routes do not change.
+
+**On Lee's PC** (all 8 demos, 32 threads, three interleaved rounds against a build of `main`
+`2e0fb79`, the PC in use, every session and expansion count identical, the pages obtained in
+every run with the option):
+
+| board | `main` (s) | `--large-pages` (s) | |
+|---|---|---|---|
+| `video` | 205.76 [200.84..206.59] | 192.04 [191.21..193.49] | 1.07x |
+| `kit-dev-coldfire-xilinx_5213` | 60.79 [60.27..62.64] | 57.87 [57.20..58.19] | 1.05x |
+| `multichannel_mixer-unrouted` | 1.02 [0.97..1.02] | 0.93 [0.89..0.96] | 1.10x |
+| the other five | | | not resolved |
+
+All 8 by the sum of the medians: 279.4 s to 262.6 s, 1.06x. The gain is after negotiation
+(1.11x on coldfire, 1.14x on video) far more than in it (1.02x, 1.03x). The two game engines
+the plan cites reported 5 to 10% and up to 30%; this router is at the low end of the first.
+
+**With the option off** the build was 1.6% slower than `main` on video in that run, resolved by
+the tool's rule, and not on the other seven.
+A second run of those two builds alone, five interleaved rounds on video and coldfire, did not
+find it again: video 207.54 [201.78..238.90] against 209.17 [206.41..236.90], coldfire 60.63
+against 61.01, neither resolved, the option-off build the faster in two of video's five rounds.
+A cost of at most about 1% with the option off is neither shown nor ruled out.
+
+**On Linux** the same option is advice to the kernel's transparent huge pages. A screen on the
+2-core cloud machine (not a result: decision 24): coldfire 1.14x with 508.5 of 510.5 MB in
+huge pages, interf_u not resolved; the figure #44 found with a glibc setting and no code.
+

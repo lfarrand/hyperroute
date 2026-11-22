@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `a5507d8` with pull request #63 (plan item 27) on top of it, read on 2026-11-22 at 09:06 UTC.** Everything on this page is
+**Describes `main` at `2e0fb79` with pull request #64 (plan item 34) on top of it, read on 2026-11-22 at 12:01 UTC.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -18,7 +18,8 @@ are not done.
   (the A* hot path), #57 (a flaky test on macOS) and #58 (the grid and serial hot path). #61
   (plan item 35, the #58 A/B below, and `ctest --parallel 8` in every CI job and in the build
   instructions) merged on 2026-11-22 as `a5507d8`. #59 and #60 were closed, their content in #58.
-  #62 (item 9) and #63 (item 27, the pull request this page came in with) are open.
+  #63 (item 27) merged on 2026-11-22 as `2e0fb79`. #62 (item 9) and #64 (item 34, the pull
+  request this page came in with) are open.
 - **#59's and #60's content came in with #58.** #59 is the `segments_intersect` tests and this
   page's refresh; #60 runs the coverage job's tests with `ctest --parallel 8` (its test step took
   3m39 on #60's own run against 15m01 serial on `main`'s run of the same commit, with the same 193
@@ -31,7 +32,7 @@ are not done.
 - **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
-- Done plan items: 1, 2, 3, 4, 6, 8, 21, 22, 23, 25, 26, 27, 35. Item 7 is `in progress` (below).
+- Done plan items: 1, 2, 3, 4, 6, 8, 21, 22, 23, 25, 26, 27, 34, 35. Item 7 is `in progress` (below).
 - The newest benchmark record is `pc/0001` (2026-11-21, `0acc613`, Lee's PC, Clang 23.1.6, KiCad
   10.0.8: 2698/2875 routed, 0 new DRC, 268.0 s total, 8/8 matching cloud record 0015). Cloud VM
   records stop at 0015 and are not compared with PC times (plan decision 29).
@@ -42,7 +43,7 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **33**, **32**, **34**, **9**; after them **24** and **29**.
+1. Wave 1, start at once: **33**, **32**, **9**; after them **24** and **29**.
 2. Wave 2: **12** and **13**, then **10** and **14**.
 3. Wave 3: **11**, **28**, **16**, **30**.
 4. Wave 4: **15**.
@@ -57,6 +58,12 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   was run with item 27 and ended in a no-go against its bar: it waits for Lee to close it as a
   recorded negative or to redirect it. Nothing of items 13 or 28 is built.
 - **Lee's queue from 2026-11-22**, one pull request each, in this order: 34, 10, 32, 24, 14, 16.
+  **34 is done (#64):** `--large-pages`, off by default; on the PC video 1.07x, coldfire 1.05x,
+  multichannel_mixer 1.10x, the other five demos not resolved, every session identical
+  ([bench/sweeps/2026-11-22_item34-large-pages](bench/sweeps/2026-11-22_item34-large-pages/README.md)).
+  Next is 10. **For Lee:** whether the PC's benchmark records are taken with the option; and
+  item 10's brief asks for a paper to be read first (IEEE 11115112), of which only the abstract
+  could be reached: the PDF, if he has access.
 - **Item 9** is taken on pull request #62 by another session.
 
 - **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on
@@ -83,8 +90,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 Each has a working assumption in the plan's section 3 unless it says otherwise here.
 
-- Access to the PC from the implementing session, and for item 34 the "Lock pages in memory"
-  right on his account.
+- Access to the PC from the implementing session. (The "Lock pages in memory" right item 34
+  needed was already held by his account; nothing was changed.)
 - How the other routers are run on the PC: as they are, as reviewed and pinned commits, or in a
   sandbox (plan decision 28). `AGENTS.md` says to ask him before the first build or run of one
   there. Until he answers, `pc/0001` holds HyperRoute's rows only.
@@ -129,7 +136,7 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   discards, on all 8 demos and two synthetic rule boards (#50; [docs/PERFORMANCE.md](docs/PERFORMANCE.md),
   "Legality tests a cost test placed first would skip"). A count, not a timing.
 - Huge pages gave 1.14x on coldfire on the Linux cloud machine with identical output (#44,
-  `bench/sweeps/2026-11-20_micro-ab/`). Windows gets none of it without code (item 34).
+  `bench/sweeps/2026-11-20_micro-ab/`). On Windows it takes code: item 34's `--large-pages`, measured on the PC at 1.05x to 1.10x on three demos (above).
 - On the synthetic StickHub-rules-sealed, 46% of the time was the C library's `hypot`; #42 took
   it out of `norm()` for 1.38x to 1.52x on that board on the cloud machine
   (`bench/profiles/2026-11-20_stickhub-rules-sealed/`, `bench/profiles/2026-11-20_hypot-ab/`).
