@@ -531,7 +531,7 @@ item's work can be done on a cloud machine.
 | 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 | done 2026-11-22 |
 | 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | open |
 | 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | open |
-| 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
+| 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | in progress |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
 | 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | open |
 | 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | done 2026-11-22 |
@@ -2827,7 +2827,7 @@ proposals: nothing in either was built or measured when it was written.
 
 ### 30. Integer (fixed-point) search costs, and the exact savings they allow
 
-**Status:** open
+**Status:** in progress
 
 **Why.** Search costs are `float` (`g` in the search record, `hist_` and `pres_` in
 `src/router_internal.hpp`), and a stale heap entry is told apart with a tolerance of `1e-4`
