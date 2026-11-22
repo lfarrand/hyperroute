@@ -794,3 +794,204 @@ TEST_CASE("router: snapshot groups that keep contending nets apart", "[router][p
     CHECK(opts().snapshot_apart == -1);  // off by default
 }
 
+
+namespace {
+// The board of "a net that fails in its clip is rerouted alone": AB is walled off inside its
+// window, so it is given up there and routed again alone, in the first pass.
+Board walled_board() {
+    BoardSpec s;
+    s.w = 60000;
+    s.h = 20000;
+    s.comps = {{"TP1", "A", 5000, 2000}, {"TP1", "B", 15000, 2000}, {"TP1", "C", 40000, 2000}, {"TP1", "D", 50000, 2000}};
+    s.nets = {{"AB", {"A-1", "B-1"}}, {"CD", {"C-1", "D-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon signal 0  9500 -100 10500 -100 10500 16000 9500 16000))\n";
+    return read_dsn(make_dsn(s));
+}
+
+// Everything in two runs' reports that does not depend on the clock or on who routed what.
+void check_same_work(const RouteResult& a, const RouteResult& b) {
+    CHECK(a.expansions == b.expansions);
+    CHECK(a.searches == b.searches);
+    CHECK(a.connections_routed == b.connections_routed);
+    CHECK(a.iterations == b.iterations);
+    REQUIRE(a.phases.size() == b.phases.size());
+    for (std::size_t i = 0; i < a.phases.size(); ++i) {
+        const PhaseProfile& p = a.phases[i];
+        const PhaseProfile& q = b.phases[i];
+        INFO("phase " << p.name);
+        CHECK(p.name == q.name);
+        CHECK(p.expansions == q.expansions);
+        CHECK(p.searches == q.searches);
+        CHECK(p.coarse_expansions == q.coarse_expansions);
+        CHECK(p.batches == q.batches);
+        CHECK(p.batched_nets == q.batched_nets);
+        CHECK(p.solo_reroutes == q.solo_reroutes);
+        CHECK(p.parallel_expansions == q.parallel_expansions);
+        CHECK(p.repeats == q.repeats);
+        CHECK(p.conflict_nets == q.conflict_nets);
+        REQUIRE(p.nets.size() == q.nets.size());
+        for (std::size_t k = 0; k < p.nets.size(); ++k) {
+            const NetTask& x = p.nets[k];
+            const NetTask& y = q.nets[k];
+            INFO("net task " << k);
+            CHECK(x.order == y.order);
+            CHECK(x.net == y.net);
+            CHECK(x.batch == y.batch);
+            CHECK(x.expansions == y.expansions);
+            CHECK(x.solo_expansions == y.solo_expansions);
+            CHECK(x.solo == y.solo);
+            CHECK(x.inside == y.inside);
+            CHECK(x.complete == y.complete);
+            for (int c = 0; c < 4; ++c) {
+                CHECK(x.window[c] == y.window[c]);
+                CHECK(x.read[c] == y.read[c]);
+                CHECK(x.route_old[c] == y.route_old[c]);
+                CHECK(x.route_new[c] == y.route_new[c]);
+            }
+        }
+    }
+}
+
+int at_once_nets(const RouteResult& r, const std::string& phase = std::string()) {
+    int n = 0;
+    for (const auto& p : r.phases)
+        if (phase.empty() || p.name == phase) n += p.at_once_nets;
+    return n;
+}
+}  // namespace
+
+TEST_CASE("router: the first pass at once routes exactly what its batches route", "[router][pool][at-once]") {
+    // Plan item 12, RouterOptions::first_pass_at_once. In the first pass sharing is free, so
+    // routing all its nets in one run of the pool must give the session, the expansions and
+    // every count of the report that the batches give: at 1, 2 and 8 threads, and with every
+    // net dealt to the routing thread in a shuffled order so the others route what they steal.
+    std::vector<Board> boards;
+    boards.push_back(grid_board());
+    for (int seed = 0; seed < 3; ++seed) boards.push_back(dense_board(seed));
+    boards.push_back(walled_board());
+    long long stolen = 0;
+    std::size_t most_workers = 0;
+    int solo = 0, several = 0;
+    for (std::size_t i = 0; i < boards.size(); ++i) {
+        const Board& b = boards[i];
+        RouterOptions base = opts();
+        base.threads = 1;
+        base.profile_nets = true;
+        const RouteResult plain = route_board(b, base);
+        const std::string want = session(b, plain);
+        check_sound(b, plain);
+        CHECK(at_once_nets(plain) == 0);  // off by default
+        const std::pair<int, unsigned long long> runs[] = {{1, 0ull}, {2, 1ull}, {8, 0ull}, {8, 99ull}};
+        {
+            for (const auto& [threads, shuffle] : runs) {
+                RouterOptions o = base;
+                o.first_pass_at_once = true;
+                o.threads = threads;
+                o.pool_shuffle = shuffle;
+                const RouteResult r = route_board(b, o);
+                INFO("board " << i << " threads " << threads << " shuffle " << shuffle);
+                CHECK(session(b, r) == want);
+                check_same_work(plain, r);
+                // Every net of the first pass, and of no other phase.
+                CHECK(at_once_nets(r, "negotiate 1") == r.nets_to_route);
+                CHECK(at_once_nets(r) == r.nets_to_route);
+                const PoolTotals t = pool_totals(r);
+                CHECK(t.tasks == t.batched);  // each net is still one task of the pool
+                stolen += t.stolen;
+                most_workers = std::max(most_workers, t.workers_used);
+            }
+        }
+        for (const auto& p : plain.phases)
+            if (p.name == "negotiate 1") {
+                solo += p.solo_reroutes;
+                several += p.batches < p.batched_nets ? 1 : 0;
+            }
+    }
+    CHECK(stolen > 0);
+    CHECK(most_workers > 1);
+    CHECK(solo >= 1);     // a net that left its window in the first pass was among them
+    CHECK(several >= 1);  // and so were batches of several nets, whose nets are clipped
+}
+
+TEST_CASE("router: the first pass at once without the per-net profile, and with other options", "[router][pool][at-once]") {
+    const Board b = dense_board(1);
+    RouterOptions base = opts();
+    base.threads = 2;
+    // Without profile_nets (the ordinary run).
+    {
+        const RouteResult plain = route_board(b, base);
+        RouterOptions o = base;
+        o.first_pass_at_once = true;
+        const RouteResult r = route_board(b, o);
+        CHECK(session(b, r) == session(b, plain));
+        check_same_work(plain, r);
+        CHECK(at_once_nets(r) == r.nets_to_route);
+        for (const auto& p : r.phases) CHECK(p.nets.empty());
+    }
+    // One net at a time (batch_size 1): every net is alone in its batch and so unclipped, at
+    // once as well.
+    {
+        RouterOptions seq = base;
+        seq.batch_size = 1;
+        const RouteResult plain = route_board(b, seq);
+        seq.first_pass_at_once = true;
+        const RouteResult r = route_board(b, seq);
+        CHECK(session(b, r) == session(b, plain));
+        check_same_work(plain, r);
+        CHECK(at_once_nets(r) == r.nets_to_route);
+    }
+    // Connection-level negotiation and the escape planner do not touch the first pass's rule.
+    for (int which = 0; which < 2; ++which) {
+        RouterOptions v = base;
+        (which == 0 ? v.partial_negotiation : v.escape_planner) = true;
+        const RouteResult plain = route_board(b, v);
+        v.first_pass_at_once = true;
+        const RouteResult r = route_board(b, v);
+        INFO("variant " << which);
+        CHECK(session(b, r) == session(b, plain));
+        check_same_work(plain, r);
+        CHECK(at_once_nets(r) == r.nets_to_route);
+    }
+    // The experiment's groups form their passes themselves: the option then does nothing.
+    {
+        RouterOptions snap = base;
+        snap.snapshot_batch = 4;
+        const RouteResult plain = route_board(b, snap);
+        snap.first_pass_at_once = true;
+        const RouteResult r = route_board(b, snap);
+        CHECK(session(b, r) == session(b, plain));
+        check_same_work(plain, r);
+        CHECK(at_once_nets(r) == 0);
+    }
+    CHECK_FALSE(opts().first_pass_at_once);  // off by default
+}
+
+TEST_CASE("router: a cancel during the first pass at once", "[router][pool][at-once]") {
+    // The pool asks before every net; once the answer is yes the rest are dropped, and a batch
+    // none of whose nets was started is left out as the ordinary pass would not have formed it.
+    const Board b = grid_board();
+    for (int threads : {1, 4}) {
+        RouterOptions o = opts();
+        o.threads = threads;
+        o.first_pass_at_once = true;
+        o.profile_nets = true;
+        o.cancel_poll_ms = 0;
+        std::atomic<int> polls{0};
+        o.cancel = [&] { return polls.fetch_add(1) >= 3; };
+        const RouteResult r = route_board(b, o);
+        INFO("threads " << threads);
+        CHECK(r.stopped_early);
+        CHECK(verify_routes(b, r, opts()).empty());
+        RouterOptions full = opts();
+        full.threads = threads;
+        full.first_pass_at_once = true;
+        const RouteResult all = route_board(b, full);
+        CHECK_FALSE(all.stopped_early);
+        CHECK(all.connections_routed > r.connections_routed);
+        for (const auto& p : r.phases)
+            if (p.name == "negotiate 1") {
+                CHECK(p.batched_nets < all.nets_to_route);  // batches that were never started are not counted
+                CHECK(static_cast<int>(p.nets.size()) == p.batched_nets);
+            }
+    }
+}
