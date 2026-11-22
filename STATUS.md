@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `a29d38c` with the pull request for plan item 11 (#70) on top of it, read on 2026-11-22.** Everything on this page is
+**Describes `main` at `9ecbdb9` (plan item 11's #70 merged) with the pull request for plan item 37 (#78) on top of it, read on 2026-11-22.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -53,7 +53,8 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32**; after it **24** and **29**.
+1. Wave 1, start at once: **32**, and of the completeness items of PR #76 **36** and **37**;
+   after them **24** and **29**.
 2. Wave 2: **12** and **13**, then **14**.
 3. Wave 3: **11**, **28**, **16**, **30**.
 4. Wave 4: **15**.
@@ -64,6 +65,16 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 ## What is open, and what each waits for
 
+- **Item 37** (the DSN reader lost a pin whose part reference is quoted) is in PR #78, read
+  2026-11-22: the tokenizer now reads `"TA-101"-1`, `P1-"A-1"` and `"R 7"-"A-1"` as one pin
+  reference each, a pin that is not found is counted, printed, written to the report and exits
+  2, and the harness names the nets KiCad counts open that the router's report omits. coldfire:
+  526/543 by the router's count (525/542), KiCad 517/534 (516), 0 new DRC, +1,806 expansions;
+  with `--escape-planner` 542/543, KiCad 533/534 (532), `PLANNER_BASELINES` updated. Six other
+  demos byte-identical; video not routed in the cloud. **It waits for a PC benchmark record**
+  (`FULL_BASELINES` is tied to the newest one, so coldfire's line there is unchanged and still
+  passes), and its plan text needs reconciling with PR #76, which defines items 36 to 41 and
+  was not merged when #78 was written (item 36 has a placeholder row and section in #78).
 - **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Left `open` for Lee to close as done or redirect because no tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
 - **Items 12, 13 and 28 are open and parked** (Lee, 2026-11-22, 08:40 UTC). Item 12's experiment
   was run with item 27 and ended in a no-go against its bar: it waits for Lee to close it as a

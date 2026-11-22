@@ -141,6 +141,9 @@ TEST_CASE("sexpr leaves every other quote as it was", "[sexpr][pinref]") {
     CHECK(pins_of("(pins U1-\"A\nB\")") == std::vector<Ref>{{"U1-\"A", -1, false}, {"B\"", -1, false}});
     CHECK(pins_of("(pins U1-\"A\"x U1-\"A\"-1)") == std::vector<Ref>{{"U1-\"A\"x", -1, false}, {"U1-\"A\"-1", -1, false}});
     CHECK(pins_of("(pins U1-\")") == std::vector<Ref>{{"U1-\"", -1, false}});
+    // A leading hyphen is an (empty) component id like any other; and of two quotes after
+    // hyphens only the one that closes at the end of the token opens a pin id.
+    CHECK(pins_of("(pins -\"A\" x-\"y\"-\"z\")") == std::vector<Ref>{{"-A", 0, true}, {"x-\"y\"-z", 5, true}});
     // After a quoted component id the same holds for its pin: the quote stays in the pin id.
     CHECK(pins_of("(pins \"R\"-\"A 1)") == std::vector<Ref>{{"R-\"A", 1, true}, {"1", -1, false}});
     CHECK(pins_of("(pins \"R\"-\"A\"x)") == std::vector<Ref>{{"R-\"A\"x", 1, true}});

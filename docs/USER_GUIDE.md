@@ -179,7 +179,11 @@ Run `hyperroute --help` for every option. The README has the full table.
 
 Exit codes:
 - `0`: everything was routed.
-- `2`: a session was written, but some connections are unrouted.
+- `2`: a session was written, but some connections are unrouted, or the DSN names a pin that
+  no placed part has. The second is printed after the summary on every run (`1 more connection
+  not attempted: 1 pin in the DSN not found`, then the net and the pin on stderr) and is in the
+  report as `connections_not_attempted` and `pins_not_found`: the router never saw that pad, so
+  its own counts of routed connections do not include the connection.
 - `1`: error; nothing was written.
 - `64`: bad command line.
 
