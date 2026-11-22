@@ -50,7 +50,9 @@ Not benchmarked here:
 router side by side, and a last job joins their results (`tools/bench.py --merge`) into one
 table in its log and on the run's summary page (Actions, benchmark, the run). It gates nothing
 and files nothing in `bench/history/`. Each router has a runner of its own, so the times rank
-the routers roughly; they are not the PC's. It can also be started by hand (Run workflow).
+the routers roughly; they are not the PC's. The jobs run other projects' newest code beside a checkout of this
+repository: their token can only read it and is not left on disk, and that they can read the
+source while they run is accepted (Lee, 2026-11-22). It can also be started by hand (Run workflow).
 
 What you need (Node and npm as well, for tscircuit): KiCad 10 with its Python module (`pcbnew`) and `kicad-cli`, a build of this
 router, git, a Rust toolchain (`cargo`), `pip install numpy scipy shapely` for KiCad Routing
@@ -116,9 +118,11 @@ How routers are given:
   not told. Its pipeline also returns traces only when it solves the whole board: a board it
   gives up on scores nothing routed, where the other routers keep what they managed. It is
   taken from npm at its newest release, not built from source (a source build fetches a dozen
-  further git repositories). First trial on the cloud machine, 2026-11-22, version 0.0.1154:
-  ecc83-pp 20 of 20 in 1.6 s with 2 new DRC violations; StickHub not solved ("No path for
-  /LED4"), so 0 of 226. Whether the bridge's rectangles cost it StickHub is not known.
+  further git repositories). First results, version 0.0.1154, 2026-11-22: on the cloud machine, ecc83-pp 20 of 20 in
+  1.6 s with 2 new DRC violations and StickHub not solved ("No path for /LED4"); in the
+  workflow's first whole run (pull request #71), 990 of 2875 over the 8 demos with 1807 new
+  DRC violations. How much of either figure is the bridge's rectangles and single clearance is
+  not known.
 
 - Each router runs with its own defaults apart from the time cap and thread count. In
   particular, **KRT applies its own fab-floor rules** (0.1 mm track and clearance on the demo
