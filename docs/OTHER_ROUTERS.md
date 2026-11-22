@@ -44,6 +44,12 @@ Not benchmarked here:
 
 ## Running the comparison
 
+**On every build of `main`** (since 2026-11-22) the `benchmark` workflow
+(`.github/workflows/benchmark.yml`) runs the two commands below on a GitHub runner and prints
+the table in the job's log and on the run's summary page (Actions, benchmark, the run). It
+gates nothing, files nothing in `bench/history/`, and its times are the runner's: they rank the
+routers within one run and are not the PC's. It can also be started by hand (Run workflow).
+
 What you need: KiCad 10 with its Python module (`pcbnew`) and `kicad-cli`, a build of this
 router, git, a Rust toolchain (`cargo`), `pip install numpy scipy shapely` for KiCad Routing
 Tools, and for Freerouting 2.5 a Java 25 runtime (`sudo apt install openjdk-25-jre-headless`;

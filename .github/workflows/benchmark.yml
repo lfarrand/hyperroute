@@ -1,0 +1,99 @@
+name: benchmark
+# HyperRoute against the other autorouters, on every build of main (Lee, 2026-11-22). It is the
+# comparison docs/OTHER_ROUTERS.md describes, made by the same two tools: tools/other_routers.py
+# fetches and builds the latest of each other router (the tip of its default branch; Freerouting
+# at its newest release, which has no build from source here), and tools/bench.py routes all 8
+# KiCad demos with every router under one time cap and scores each with KiCad's own DRC. The
+# table is printed in the job's log and on the run's summary page, with the version each router
+# ran at.
+#
+# It gates nothing and is not a required check: another router's tip can break on any day, and
+# that must not turn main red. A router that fails to fetch or build is left out with the reason.
+# The times are a shared 2- or 4-core runner's, so they rank the routers against each other in
+# this run and say nothing about speed on the PC (AGENTS.md, "Speed is measured on Lee's PC").
+# Nothing here is filed in bench/history/.
+#
+# Cost: the last comparison (record 0013, 2026-11-19) took about 110 minutes of routing on the
+# 2-core machine, and a router stopped by the cap on the two large boards adds up to 40 more.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/benchmark.yml
+concurrency:
+  # One run at a time on a branch. A newer push waits for the run in progress and replaces any
+  # older one still waiting, so a burst of merges costs two runs, not one each.
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  all-routers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install KiCad 10
+        # From the package store, as in ci.yml and full-gate.yml (see there).
+        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.8"
+          packages: kicad kicad-demos
+      - name: KiCad's Python module
+        run: /usr/bin/python3 -c "import pcbnew; print(pcbnew.Version())"
+      - name: Java 25 for Freerouting
+        # Freerouting 2.5's jar is class file version 69.
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Python modules for KiCad Routing Tools
+        # Into the system Python: it is the one with pcbnew, which pcb-routing's bridge needs.
+        run: /usr/bin/python3 -m pip install --break-system-packages numpy scipy shapely
+      - name: Build HyperRoute
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+          cmake --build build --parallel 4
+      - name: Fetch and build the other routers at their latest
+        run: |
+          export KR_JAVA="$JAVA_HOME/bin/java"
+          cargo --version
+          /usr/bin/python3 tools/other_routers.py update "$RUNNER_TEMP/routers" 2>&1 | tee other-routers.txt
+          cat "$RUNNER_TEMP/routers/routers.json"
+        shell: bash
+      - name: Route all 8 demos with every router
+        # 1200 s per router and board, as in every comparison on record. bench.py's exit code is
+        # not the step's: a router that fails on a board is a row of the table, not a red build.
+        run: |
+          export KR_JAVA="$JAVA_HOME/bin/java"
+          /usr/bin/python3 tools/bench.py --demos --route-timeout 1200 \
+            --out bench-all --json benchmark.json --md benchmark.md \
+            --router hyperroute=build/hyperroute --others "$RUNNER_TEMP/routers/routers.json" \
+            || echo "bench.py exited $?" | tee bench-exit.txt
+      - name: Results
+        if: always()
+        run: |
+          {
+            echo "## HyperRoute against the other routers"
+            echo
+            echo "Commit \`${GITHUB_SHA::7}\`, $(nproc) cores, $(date -u +%Y-%m-%dT%H:%MZ). Times are this runner's."
+            echo
+            cat benchmark.md 2>/dev/null || echo "No table: the benchmark did not finish."
+            echo
+            cat bench-exit.txt 2>/dev/null || true
+            echo
+            echo "### Fetching and building the other routers"
+            echo '```'; tail -n 40 other-routers.txt 2>/dev/null || echo "not run"; echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark
+          path: |
+            benchmark.json
+            benchmark.md
+            other-routers.txt
+            bench-all/*.drc.json
+            bench-all/*.route.json

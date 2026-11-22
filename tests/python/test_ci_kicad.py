@@ -16,7 +16,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
-KICAD_JOBS = ["ci.yml", "planner-gate.yml", "incremental-gate.yml", "full-gate.yml"]
+KICAD_JOBS = ["ci.yml", "planner-gate.yml", "incremental-gate.yml", "full-gate.yml", "benchmark.yml"]
 
 USES = re.compile(r"^\s*uses:\s*lfarrand/kicad-packages@(\S+)\s*\n\s*with:\s*\n\s*version:\s*(\S+)\s*\n"
                   r"\s*packages:\s*(.+?)\s*$", re.M)
@@ -109,6 +109,33 @@ class ThisRepository(unittest.TestCase):
         self.assertIn("actions/upload-artifact@", body)
         # It is not a job of ci.yml, so it cannot be one of the required checks AGENTS.md counts.
         self.assertNotIn("--baselines full", self.texts["ci.yml"])
+
+    def test_the_benchmark_runs_on_every_build_of_main_and_gates_nothing(self):
+        text = self.texts["benchmark.yml"]
+        self.assertEqual(sorted(triggers(text)), ["pull_request", "push", "workflow_dispatch"])
+        self.assertRegex(code(text), r"push:\n\s+branches: \[main\]")
+        self.assertEqual(pr_paths(text), [".github/workflows/benchmark.yml"])
+        body = code(text)
+        self.assertIn("tools/other_routers.py update ", body)   # the latest of each, never pinned
+        self.assertNotIn("--only", body)
+        self.assertNotIn("--releases", body)
+        self.assertIn(" --demos", body)
+        self.assertIn("--others ", body)
+        self.assertIn("--route-timeout 1200", body)             # the cap of every comparison on record
+        self.assertIn("GITHUB_STEP_SUMMARY", body)              # the table is shown on the run's page
+        self.assertNotIn("ci_regression.py", body)              # it gates nothing
+        self.assertNotIn("bench_history.py", body)              # and files nothing
+        self.assertRegex(body, r"timeout-minutes: \d+")
+
+    def test_no_workflow_uses_an_action_on_the_retired_node_20(self):
+        # GitHub's warning of 2026-11: these majors and later run on Node 24.
+        least = {"actions/upload-artifact": 7, "actions/download-artifact": 8, "actions/setup-python": 7,
+                 "actions/checkout": 5, "actions/setup-java": 6}
+        for name in sorted(os.listdir(WORKFLOWS)):
+            text = read(os.path.join(WORKFLOWS, name))
+            for action, major in re.findall(r"uses:\s*(actions/[\w-]+)@v(\d+)", code(text)):
+                self.assertIn(action, least, "%s: %s has no recorded Node 24 major" % (name, action))
+                self.assertGreaterEqual(int(major), least[action], "%s: %s@v%s" % (name, action, major))
 
     def test_the_weekly_gates_run_on_their_own_pull_requests_only(self):
         for name in ("planner-gate.yml", "incremental-gate.yml", "full-gate.yml"):
