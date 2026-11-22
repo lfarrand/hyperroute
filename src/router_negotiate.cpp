@@ -150,7 +150,156 @@ Box GridRouter::net_window(int net) const {
     if (b.empty()) return b;
     double span = std::max(b.x1 - b.x0, b.y1 - b.y0);
     double reach = std::max(plans_[net].stamp_r, plans_[net].via_stamp_r) / g_;
-    return b.inflated(std::max(30.0, 0.5 * span) + reach + 2);
+    Box w = b.inflated(std::max(30.0, 0.5 * span) + reach + 2);
+    // Widen net_window only for parallel batch overlap checks and batch_clip (its only two callers;
+    // route_connection computes its own per-connection window and detailed fallback from pad/tree
+    // boxes, so a detouring global corridor never enlarges the detailed fallback window).
+    if (global_on_ && cf_ > 0 && static_cast<std::size_t>(net) < net_to_global_.size()) {
+        const int gi = net_to_global_[static_cast<std::size_t>(net)];
+        if (gi >= 0) {
+            const detail::GlobalNetRoute* gr = global_router_.route_of(static_cast<std::size_t>(gi));
+            if (gr && gr->bx1 >= gr->bx0) {
+                const int gx0 = std::max(0, (gr->bx0 - kGlobalCorridorR) * cf_);
+                const int gy0 = std::max(0, (gr->by0 - kGlobalCorridorR) * cf_);
+                const int gx1 = std::min(nx_ - 1, (gr->bx1 + kGlobalCorridorR + 1) * cf_ - 1);
+                const int gy1 = std::min(ny_ - 1, (gr->by1 + kGlobalCorridorR + 1) * cf_ - 1);
+                const double pad = reach + 2.0;
+                w.add(Vec2{static_cast<double>(gx0) - pad, static_cast<double>(gy0) - pad});
+                w.add(Vec2{static_cast<double>(gx1) + pad, static_cast<double>(gy1) + pad});
+            }
+        }
+    }
+    return w;
+}
+
+void GridRouter::run_global_route(const std::vector<int>& order) {
+    if (!global_router_.ready() || cf_ <= 0 || out_of_time()) return;
+    const auto t0 = std::chrono::steady_clock::now();
+    global_inputs_.clear();
+    net_to_global_.assign(plans_.size(), -1);
+    const double track_pitch = std::max(1.0, w_def_ + c_def_);
+    double via_pitch_def = track_pitch;
+    if (!b_.vias.empty()) {
+        double best = 1e300;
+        for (const auto& v : b_.vias) {
+            const double vp = std::max(v.diameter + c_def_, v.drill > 0 ? v.drill + opt_.hole_to_hole_um : 0.0);
+            if (vp > 0 && vp < best) best = vp;
+        }
+        if (best < 1e299) via_pitch_def = best;
+    }
+
+    std::vector<int> g_order;
+    g_order.reserve(order.size());
+    for (int net : order) {
+        const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+        if (!p.routable || p.fanout) continue;
+        const Net& bn = b_.nets[static_cast<std::size_t>(net)];
+        const std::size_t np = p.terms.size();
+        if (np < 2) continue;
+
+        detail::GlobalNetInput in;
+        in.net_id = net;
+        in.track_demand = std::max(1.0f, static_cast<float>((p.w + p.c) / track_pitch));
+        in.allow_via = p.via >= 0 && nl_ > 1;
+        in.via_demand = 1.0f;
+        if (p.via >= 0 && static_cast<std::size_t>(p.via) < b_.vias.size()) {
+            const auto& vd = b_.vias[static_cast<std::size_t>(p.via)];
+            const double vp = std::max(vd.diameter + p.c, vd.drill > 0 ? vd.drill + opt_.hole_to_hole_um : 0.0);
+            const double ratio = (vp * vp) / std::max(1.0, via_pitch_def * via_pitch_def);
+            in.via_demand = std::clamp(static_cast<float>(ratio), 1.0f, 16.0f);
+        }
+        in.pad_cells.resize(np);
+        in.pad_pos.resize(np);
+        for (std::size_t k = 0; k < np; ++k) {
+            const Pad& pad = b_.pads[bn.pads[k]];
+            in.pad_pos[k] = {pad.pos.x, pad.pos.y};
+            auto& dst = in.pad_cells[k];
+            for (int n : p.terms[k]) {
+                int l, x, y;
+                decode(n, l, x, y);
+                dst.push_back(static_cast<int>(global_graph_.nidx(l, x / cf_, y / cf_)));
+            }
+            std::sort(dst.begin(), dst.end());
+            dst.erase(std::unique(dst.begin(), dst.end()), dst.end());
+        }
+        if (p.group.size() == np) {
+            in.pad_rep.resize(np, -1);
+            for (std::size_t k = 0; k < np; ++k)
+                if (p.group[k] >= 0) in.pad_rep[k] = p.rep[k];
+        }
+        const int gi = static_cast<int>(global_inputs_.size());
+        global_inputs_.push_back(std::move(in));
+        net_to_global_[static_cast<std::size_t>(net)] = gi;
+        g_order.push_back(gi);
+    }
+
+    const long long gexp = global_router_.route_all(global_inputs_, g_order, 10, [this]() { return out_of_time(); });
+    global_congested_ = global_router_.congested_cells();
+    ctx_[0].coarse_expansions += gexp;
+    global_expansions_ += gexp;
+    const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    global_seconds_ += secs;
+    std::ostringstream ss;
+    ss << "global route: " << global_nodes_ << " coarse nodes, " << g_order.size() << " nets, " << gexp
+       << " coarse exp, overflow " << global_router_.total_overflow() << " (" << secs << " s)";
+    log(ss.str());
+}
+
+void GridRouter::replan_global(const std::vector<int>& order, const std::vector<int>& conflicting) {
+    if (!global_router_.ready() || cf_ <= 0 || conflicting.empty() || out_of_time()) return;
+    const auto t0 = std::chrono::steady_clock::now();
+    std::vector<uint8_t> is_conf(plans_.size(), 0);
+    std::vector<int> replan_idx;
+    replan_idx.reserve(conflicting.size());
+    for (int net : conflicting) {
+        if (static_cast<std::size_t>(net) >= net_to_global_.size()) continue;
+        is_conf[static_cast<std::size_t>(net)] = 1;
+        const int gi = net_to_global_[static_cast<std::size_t>(net)];
+        if (gi >= 0) replan_idx.push_back(gi);
+    }
+    if (replan_idx.empty()) return;
+
+    const std::size_t n = global_graph_.node_count();
+    const std::size_t p = global_graph_.plane_cells();
+    std::vector<float> base_x(n, 0.0f), base_y(n, 0.0f), base_v(p, 0.0f);
+    for (int net : order) {
+        if (is_conf[static_cast<std::size_t>(net)]) continue;
+        const int gi = net_to_global_[static_cast<std::size_t>(net)];
+        if (gi < 0) continue;
+        const auto& st = states_[static_cast<std::size_t>(net)];
+        if (st.conns.empty()) continue;
+        const float td = global_inputs_[static_cast<std::size_t>(gi)].track_demand;
+        const float vd = global_inputs_[static_cast<std::size_t>(gi)].via_demand;
+        for (const auto& c : st.conns) {
+            for (std::size_t k = 0; k + 1 < c.nodes.size(); ++k) {
+                int lu, xu, yu, lv, xv, yv;
+                decode(c.nodes[k], lu, xu, yu);
+                decode(c.nodes[k + 1], lv, xv, yv);
+                const int Xu = xu / cf_, Yu = yu / cf_;
+                if (lu != lv) {
+                    base_v[global_graph_.cidx(Xu, Yu)] += vd;
+                    continue;
+                }
+                const int Xv = xv / cf_, Yv = yv / cf_;
+                // A 45-degree fine step across a coarse corner updates both crossed boundaries,
+                // conservatively over-counting corner crossings slightly in the safe direction.
+                if (Xu != Xv) base_x[global_graph_.nidx(lu, std::min(Xu, Xv), Yu)] += td;
+                if (Yu != Yv) base_y[global_graph_.nidx(lu, Xv, std::min(Yu, Yv))] += td;
+            }
+        }
+    }
+
+    const long long gexp =
+        global_router_.replan(global_inputs_, replan_idx, base_x, base_y, base_v, 4, [this]() { return out_of_time(); });
+    global_congested_ = global_router_.congested_cells();
+    ctx_[0].coarse_expansions += gexp;
+    global_expansions_ += gexp;
+    const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    global_seconds_ += secs;
+    std::ostringstream ss;
+    ss << "global replan: " << replan_idx.size() << " conflicting nets, " << gexp << " coarse exp, overflow "
+       << global_router_.total_overflow() << " (" << secs << " s)";
+    log(ss.str());
 }
 
 void GridRouter::route_batch_net(Ctx& cx, const std::vector<int>& batch, std::size_t k) {
@@ -359,6 +508,11 @@ void GridRouter::negotiate(RouteResult& res) {
     res.nets_to_route = static_cast<int>(order.size());
 
     std::vector<int> todo = order;
+    if (opt_.global_route && global_router_.ready() && !out_of_time()) {
+        phase("global route");
+        run_global_route(order);
+        global_on_ = !out_of_time();
+    }
     float pres = 0.5f;
     int iter = 0;
     std::size_t best_conflicts = std::numeric_limits<std::size_t>::max();
@@ -402,6 +556,11 @@ void GridRouter::negotiate(RouteResult& res) {
             ++iter;
             break;
         }
+        if (global_on_ && iter == 2 && !next.empty() &&
+            iter + 1 < std::max(1, opt_.max_iterations) && !out_of_time()) {
+            phase("global replan");
+            replan_global(order, next);
+        }
         if (opt_.reroute_all && !next.empty())
             todo = order;
         else
@@ -414,6 +573,7 @@ void GridRouter::negotiate(RouteResult& res) {
             break;
         }
     }
+    global_on_ = false;
     res.iterations = iter;
 
     if (has_deadline_) deadline_ = final_deadline;
@@ -488,11 +648,16 @@ void GridRouter::negotiate(RouteResult& res) {
                                         : std::string()));
     hard_ = false;
     if (cancelled()) note(res, "cancelled: routing stopped early; the result is what was routed by then");
-    long long corridors = 0, corridor_hits = 0;
+    long long corridors = 0, corridor_hits = 0, gcorridors = 0, gcorridor_hits = 0;
     for (const auto& w : ctx_) {
         corridors += w.corridor_searches;
         corridor_hits += w.corridor_hits;
+        gcorridors += w.global_corridor_searches;
+        gcorridor_hits += w.global_corridor_hits;
     }
+    if (gcorridors > 0)
+        note(res, "global-route corridors: " + std::to_string(gcorridor_hits) + " of " + std::to_string(gcorridors) +
+                      " searches found a path inside their global corridor");
     if (corridors > 0)
         note(res, "coarse-grid corridors: " + std::to_string(corridor_hits) + " of " + std::to_string(corridors) +
                       " searches found a path inside their corridor");
