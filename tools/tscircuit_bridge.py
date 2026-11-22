@@ -36,6 +36,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from session_copper import tree  # noqa: E402
 
+# The session is always written in tenths of a micrometre, whatever unit and resolution the DSN
+# was in: the router answers in millimetres, and KiCad reads the session's own resolution.
+SES_RESOLUTION = 10
+
 UNIT_UM = {"um": 1.0, "mm": 1000.0, "mil": 25.4, "inch": 25400.0, "cm": 10000.0}
 
 
@@ -236,7 +240,7 @@ def read_dsn(text):
     for cls in children(network, "class"):
         w = child(child(cls, "rule") or [], "width")
         if w and numbers(w[1:]):
-            for name in cls[1:]:
+            for name in cls[2:]:  # cls[1] is the class's own name, not a net
                 if isinstance(name, str):
                     widths[name] = numbers(w[1:])[0] * k
     # A via drawn on "signal" is on every copper layer (src/dsn_reader.cpp does the same).
@@ -309,7 +313,8 @@ def net_of_trace(name, nets):
     times with a suffix of its own."""
     if name in nets:
         return name
-    best = [n for n in nets if name.startswith(n)]
+    # A suffix starts with something that is not a letter or digit ("_mst0"): "A2" is not net "A".
+    best = [n for n in nets if n and name.startswith(n) and not name[len(n)].isalnum()]
     return max(best, key=len) if best else None
 
 
@@ -322,7 +327,7 @@ def traces_to_ses(board, traces, name="board"):
     layer, is left out and counted; returns (text, {"wires", "vias", "dropped"})."""
     names = srj_layers(len(board["layers"]))
     layer_of = dict(zip(names, board["layers"]))
-    scale = 1000.0 * board["resolution"]  # millimetres to the session's units
+    scale = 1000.0 * SES_RESOLUTION  # millimetres to the session's units
 
     def at(v):
         return str(int(round(v * scale)))
@@ -367,7 +372,7 @@ def traces_to_ses(board, traces, name="board"):
                     counts["dropped"] += 1
         flush()
     lines = ["(session %s" % quote(name + ".ses"), "  (base_design %s)" % quote(name + ".dsn"), "  (routes",
-             "    (resolution um %s)" % ("%g" % board["resolution"]), "    (parser", '      (host_cad "tscircuit")',
+             "    (resolution um %d)" % SES_RESOLUTION, "    (parser", '      (host_cad "tscircuit")',
              '      (host_version "bridge")', "    )", "    (library_out"]
     if counts["vias"]:  # KiCad wants the padstack of every via the session places
         lines.append("      (padstack %s" % quote(board["via"]))
@@ -389,7 +394,7 @@ def route(dsn_path, ses_path, autorouter, time_limit, node="node", runner=subpro
         with open(srj_path, "w", encoding="utf-8") as f:
             json.dump(srj, f)
         cmd = [node, os.path.join(HERE, "tscircuit_run.mjs"), os.path.abspath(autorouter), srj_path, out_path,
-               str(int(time_limit))]
+               "%g" % max(0.0, float(time_limit))]  # 0: no limit
         done = runner(cmd, cwd=os.path.abspath(autorouter))
         result = {}
         if os.path.exists(out_path):
@@ -412,7 +417,7 @@ def main(argv=None):
     r.add_argument("dsn")
     r.add_argument("ses")
     r.add_argument("--autorouter", required=True, help="a folder with @tscircuit/capacity-autorouter installed by npm")
-    r.add_argument("--time-limit", type=float, default=1190)
+    r.add_argument("--time-limit", type=float, default=1190, help="seconds; 0 for no limit")
     r.add_argument("--node", default=os.environ.get("KR_NODE", "node"))
     args = ap.parse_args(argv)
     return route(args.dsn, args.ses, args.autorouter, args.time_limit, args.node)

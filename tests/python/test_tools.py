@@ -536,11 +536,16 @@ class Table(unittest.TestCase):
             return ""
 
         with tempfile.TemporaryDirectory() as d:
-            entry = orr.update_one("tscircuit", orr.ROUTERS["tscircuit"], d, runner=runner)
+            with mock.patch.object(orr.shutil, "which", return_value=None):   # no npm found: the bare name
+                entry = orr.update_one("tscircuit", orr.ROUTERS["tscircuit"], d, runner=runner)
             self.assertEqual((entry["version"], entry["commit"], entry["licence"]), ("0.0.77", None, "MIT"))
             npm = [c for c in calls if c[0][0] == "npm"]
             self.assertEqual(npm, [(["npm", "install", "--no-audit", "--no-fund", "@tscircuit/capacity-autorouter@latest"],
                                     os.path.join(d, "tscircuit"))])
+            with mock.patch.object(orr.shutil, "which", return_value=r"C:\\node\\npm.cmd"):   # Windows: npm is npm.cmd
+                seen = []
+                orr.update_one("tscircuit", orr.ROUTERS["tscircuit"], d, runner=lambda c, cwd=None: seen.append(c) or "")
+                self.assertEqual([c[0] for c in seen if "install" in c], [r"C:\\node\\npm.cmd"])
             self.assertTrue(os.path.exists(os.path.join(d, "tscircuit", "package.json")))
             t = entry["template"]
             self.assertIn("tscircuit_bridge.py", t)

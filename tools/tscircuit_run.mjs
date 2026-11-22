@@ -16,7 +16,8 @@ try {
   const entry = require.resolve("@tscircuit/capacity-autorouter")
   const { AutoroutingPipelineSolver } = await import(pathToFileURL(entry).href)
   const solver = new AutoroutingPipelineSolver(JSON.parse(readFileSync(srjPath, "utf8")))
-  const deadline = t0 + Number(seconds) * 1000
+  const limit = Number(seconds)
+  const deadline = limit > 0 ? t0 + limit * 1000 : Infinity  // 0 or less: no limit
   let steps = 0
   // The clock is read every 64 steps: a step is short, and the limit is in seconds.
   while (!solver.solved && !solver.failed) {

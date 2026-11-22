@@ -88,6 +88,7 @@ class Reading(unittest.TestCase):
         b = tb.read_dsn(DSN)
         self.assertEqual(b["layers"], ["F.Cu", "B.Cu"])
         self.assertEqual((b["width"], b["clearance"], b["resolution"]), (200.0, 150.0, 10.0))
+        self.assertEqual(b["widths"], {"N (b)": 500.0})   # the class's own name is not a net
         self.assertEqual((b["via"], b["via_pad"], b["via_hole"]), ("Via[0-1]_600:300_um", 600.0, 300.0))
         self.assertEqual(b["via_shapes"], [("F.Cu", 600.0), ("B.Cu", 600.0)])
         self.assertEqual(len(b["outline"]), 5)
@@ -216,6 +217,17 @@ class ToSession(unittest.TestCase):
         self.assertEqual(session[0], "session")
         self.assertEqual(session[1], "b.ses")
 
+    def test_the_session_is_in_tenths_of_a_micrometre_whatever_the_dsn_used(self):
+        board = tb.dsn_to_srj("(pcb x (resolution mm 1000) (structure (layer L) (boundary (rect pcb 0 0 9 9))) "
+                              "(placement (component C (place U1 1 1 front 0) (place U2 5 5 front 0))) "
+                              "(library (image C (pin P 1 0 0)) (padstack P (shape (circle L 0.4)))) "
+                              "(network (net A (pins U1-1 U2-1))))")[1]
+        wire = {"connection_name": "A", "route": [{"route_type": "wire", "x": 1, "y": 1, "width": 0.25, "layer": "top"},
+                                                  {"route_type": "wire", "x": 5, "y": 5, "width": 0.25, "layer": "top"}]}
+        text, _ = tb.traces_to_ses(board, [wire])
+        self.assertIn("(resolution um 10)", text)
+        self.assertIn("(wire (path L 2500  10000 10000  50000 50000))", text)
+
     def test_nothing_routed_is_still_a_session(self):
         for traces in (None, []):
             text, counts = tb.traces_to_ses(self.board, traces)
@@ -228,6 +240,10 @@ class ToSession(unittest.TestCase):
         nets = {"A": [], "AB": [], "N (b)": []}
         self.assertEqual(tb.net_of_trace("AB", nets), "AB")
         self.assertEqual(tb.net_of_trace("AB_mst0", nets), "AB")   # the longest net it starts with
+        self.assertEqual(tb.net_of_trace("A-1", nets), "A")
+        self.assertIsNone(tb.net_of_trace("A2", nets))             # another net's name, not a suffix
+        self.assertIsNone(tb.net_of_trace("ABC", nets))
+        self.assertIsNone(tb.net_of_trace("zzz", dict(nets, **{"": []})))   # an unnamed net claims nothing
         self.assertIsNone(tb.net_of_trace("zzz", nets))
         self.assertEqual(tb.quote("GND"), "GND")
         self.assertEqual(tb.quote("a b"), '"a b"')
@@ -268,7 +284,7 @@ class Routing(unittest.TestCase):
         self.assertIn("(wire (path F.Cu 2000  0 0  10000 0))", text)
         self.assertEqual(seen["cmd"][0], "nodeX")
         self.assertTrue(seen["cmd"][1].endswith("tscircuit_run.mjs"))
-        self.assertEqual(seen["cmd"][5], "33")
+        self.assertEqual(seen["cmd"][5], "33.9")   # not truncated: under a second is not zero
         self.assertEqual(seen["cwd"], seen["cmd"][2])
         self.assertEqual(len(seen["srj"]["connections"]), 2)
 

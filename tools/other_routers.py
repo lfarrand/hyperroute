@@ -186,7 +186,8 @@ def update_one(label, spec, root, runner=run, fetch=download, releases=False):
         if not os.path.exists(os.path.join(path, "package.json")):
             with open(os.path.join(path, "package.json"), "w", encoding="utf-8") as f:
                 json.dump({"name": "kr-other-router-" + label, "private": True}, f)
-        runner(["npm", "install", "--no-audit", "--no-fund", spec["npm"] + "@latest"], cwd=path)
+        npm = shutil.which("npm") or "npm"  # npm.cmd on Windows
+        runner([npm, "install", "--no-audit", "--no-fund", spec["npm"] + "@latest"], cwd=path)
         with open(os.path.join(path, "node_modules", *spec["npm"].split("/"), "package.json"), encoding="utf-8") as f:
             version = json.load(f)["version"]
         template = re.sub(r"\{dir\}(\S*)", lambda m: quote_arg(path + m.group(1)), spec["template"])
