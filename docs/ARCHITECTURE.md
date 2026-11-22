@@ -72,6 +72,19 @@ neighbours plus a through via to any other layer.
   the obstacles instead; further out the padded disk can't reject anything the exact check
   would accept. interf_u went from 167 to 191 of 200, and its PGA's inner GND and VCC pins are
   now reached.
+- Those nets' three tests are remembered (plan item 10), so a move costs a few loads where it
+  cost a walk of the disk or a query of the obstacles. The exact check of a grid edge and the
+  disk test of a cell against the static obstacles depend on the board and the class alone:
+  each answer is kept the first time it is asked, per exact class (a track width and a
+  clearance) and edge, and per disk class and cell, as the default class's edge cache keeps
+  its own (free, the one net whose copper is all that is in the way, or blocked; filled
+  lazily, atomic, the same whichever thread fills it). The occupancy under the disk (the
+  largest count in it) changes whenever a net is stamped, so it is kept per thread, per cell,
+  until the next stamp. `RouterOptions::self_check` compares every kept answer with the test
+  done afresh. The report's `class_edge_misses`, `class_disk_lookups`, `class_disk_misses`,
+  `class_occupancy_lookups` and `class_occupancy_misses` count them; the tables are in the
+  report's `large_pages` arrays as `class_slot`, `class_edge`, `class_disk` and `class_occ`,
+  and a board with the default class alone sizes none of them.
 - Vias also respect hole clearance, hole-to-hole spacing between the same net's vias, and a
   ban on drilling through multi-layer pads. Existing vias from the DSN keep their drill (parsed
   from the padstack name), so hole rules apply against them too.

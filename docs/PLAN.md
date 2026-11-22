@@ -1306,6 +1306,51 @@ Dijkstra passes per sampled search. **Done when** does not depend on it.
 
 **Taken on 2026-11-22**, second of Lee's queue (34, 10, 32, 24, 14, 16), after item 34's code merged (#64).
 
+**Result so far (pull request #66, 2026-11-22). One bar met before the item began, the other not
+met: the item stays in progress until Lee closes it at these figures or asks for more.**
+- **Read first, as asked:** the 2025 paper (Chang and Chang, IEEE TCAD 45(5), from Lee). Its
+  frontier checking tests only the cells newly covered when a search steps from a valid cell
+  (O(k(w+d)) a move against O((w+d)^2)), not at the start of a wire or at a via; 77% fewer cells
+  checked on its nine boards, no timing of that step. It speeds the disk walks only, and it
+  does not apply to the occupancy as this router uses it (the largest count under the disk,
+  which cannot be updated from a crescent). Not built: remembering the answers removes the
+  walks it would shorten.
+- **The profile, before building** (the brief's "confirm with item 3's profile"). The
+  hypothesis was the exact checks. On today's router (after #42, #56, #58) a sampled profile
+  of interf_u-rules has the three tests of the class nets at 28% of the run and none
+  dominant: the occupancy under the disk 11%, the exact check 10%, the static disk test 6%
+  ([bench/profiles/2026-11-22_interf_u-rules](../bench/profiles/2026-11-22_interf_u-rules/README.md)).
+- **Built: all three remembered, the routes unchanged.** The exact check per (width,
+  clearance) class and grid edge, and the static disk test per disk and cell, are kept the
+  first time they are asked, in the form the default class's edge cache uses; they depend on
+  the board alone, so they are the same whichever search asks first (the brief's condition
+  for lazy pages). The occupancy under a disk is kept per thread until a net is stamped. No
+  distance transform and no count map per class radius: stamping is untouched, which was the
+  brief's worry about the maps. `RouterOptions::self_check` compares every kept answer with
+  the fresh one (0 differences in the tests). The tables go through item 34's allocator.
+- **Measured on the PC** (32 threads, five interleaved rounds, the PC in use, sessions and
+  expansions identical): StickHub-rules-sealed 9.70 s to 4.24 s (2.29x), StickHub-rules 6.99 s
+  to 3.56 s (1.96x), interf_u-rules 14.79 s to 11.47 s (1.29x); StickHub and interf_u not
+  resolved ([bench/sweeps/2026-11-22_item10-class-tests](../bench/sweeps/2026-11-22_item10-class-tests/README.md)).
+- **The 30 s bar, restated as the brief asks.** It was set at 248 s on the 2-core machine.
+  On the PC the sealed layout took 8.5 s before this item (#42, #56 and #58 did that), so the
+  bar was met before anything here was built, on both layouts. **Proposed in its place, for
+  Lee to set:** StickHub-rules-sealed under half of that 8.5 s on the PC. It is 4.24 s.
+- **The 25% bar: not met.** interf_u-rules is 1.34x interf_u on the PC by the median of the
+  five rounds' ratios (1.71x before). It expands 1.11x the nodes, which no clearance test
+  changes, so the class tests now cost about 1.2x per expansion. What is left of them is
+  16% of the run, mostly the loads from the tables; the profile page records a zone per class
+  as the next thing to try, as a hypothesis.
+- **0 new DRC:** KiCad's DRC on StickHub-rules, interf_u-rules, StickHub-rules-sealed and
+  item 25's 19 stand-in boards, before and after: the same routed counts, vias and track
+  length, 0 new violations (the cloud machine; the brief's "record both series before and
+  after" is that page's section 3).
+- **StickHub-rules joined the gate** (`tools/ci_regression.py`, and the corpus step of
+  `.github/workflows/ci.yml`): 204 routed, KiCad 197/226, 13,363,826 expansions.
+- **Not done from the brief:** the static distance field and the count maps per class (not
+  needed for what was measured); row runs for the disk loops; a build flag for an instruction
+  set; `point_in_shape`'s tolerance. Each stays as the brief describes it.
+
 **Read first (2026-11-21, pull request #58).** Part of this item's ground is built: the four static maps are one 4-byte word per cell (`static_cell_`: owner in 28 bits, wire keepout, near, near-wide), and the exact checks use `segment_closer_than` (squared distances, falling back inside a 1e-12 band). #58 measured that on the 8 demos, not on the rule boards this item is about. Not built: anything that makes a wide or high-clearance class's disk test cheaper, which is still this item.
 
 **Why.** Finding 4. A net in a wide or high-clearance class tests a disk of cells per move, so the

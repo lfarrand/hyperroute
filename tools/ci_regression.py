@@ -49,6 +49,9 @@ BASELINES = {
     # The rule-fidelity corpus (tools/rule_corpus.py): POWER width and HV clearance custom rules.
     "pic_programmer-rules": {"routed": 125, "kicad": 125, "expansions": 5532712, "seconds": 5.2},     # (125)
     "complex_hierarchy-rules": {"routed": 112, "kicad": 112, "expansions": 1790981, "seconds": 4.8},   # (112)
+    # Joined at plan item 10 (2026-11-22), once its high-clearance class no longer cost minutes:
+    # the 2-core VM, KiCad 10.0.8, the router of that item (3.7 s; 8.8 s before it).
+    "StickHub-rules": {"routed": 204, "kicad": 197, "expansions": 13363826, "seconds": 3.7},            # (233; KiCad 226)
 }
 # The boards gated with --escape-planner, weekly, by .github/workflows/planner-gate.yml (docs/PLAN.md
 # decision 7): coldfire, the dense 4-layer QFP board the planner was built for. Set at plan item 2 on the 2-core VM with KiCad

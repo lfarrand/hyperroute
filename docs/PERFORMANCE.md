@@ -756,3 +756,40 @@ A cost of at most about 1% with the option off is neither shown nor ruled out.
 2-core cloud machine (not a result: decision 24): coldfire 1.14x with 508.5 of 510.5 MB in
 huge pages, interf_u not resolved; the figure #44 found with a glibc setting and no code.
 
+## Item 10: the class nets' static tests, remembered (2026-11-22)
+
+From pull request #66. The tables are in
+[bench/sweeps/2026-11-22_item10-class-tests](../bench/sweeps/2026-11-22_item10-class-tests/README.md)
+and the profile that chose what to build in
+[bench/profiles/2026-11-22_interf_u-rules](../bench/profiles/2026-11-22_interf_u-rules/README.md).
+**The rule boards are synthetic.**
+
+A net outside the default class asked three things afresh at every move: the exact check of
+the grid edge against the obstacles, the static test of a disk of cells, and the largest
+occupancy under that disk. A sampled profile of interf_u-rules on today's router had them at
+11%, 10% and 6% of the run (28% together, against 2% on interf_u). All three are now remembered
+([ARCHITECTURE.md](ARCHITECTURE.md), "Nets in wider or higher-clearance classes"); the routes
+do not change.
+
+**On Lee's PC** (32 threads, five interleaved rounds against a build of `main` `fb846e3`, the
+PC in use, every session and expansion count identical):
+
+| board | `main` (s) | with it (s) | |
+|---|---|---|---|
+| `StickHub-rules-sealed` | 9.70 [8.32..10.08] | 4.24 [3.93..4.57] | 2.29x |
+| `StickHub-rules` | 6.99 [6.79..7.75] | 3.56 [3.38..3.82] | 1.96x |
+| `interf_u-rules` | 14.79 [13.38..16.57] | 11.47 [10.54..12.34] | 1.29x |
+| `StickHub`, `interf_u` | | | not resolved |
+
+**Against the item's bars.** StickHub-rules under 30 s: met before this change (8.5 s on the PC
+after #42, #56 and #58; the bar was set at 248 s on the 2-core machine) and 4.2 s with it.
+interf_u-rules no more than 25% slower than interf_u: **not met**, 1.34x by the median of the
+five rounds' ratios, from 1.71x; the rule board also expands 1.11x the nodes, which this item
+does not touch. KiCad's DRC on the rule corpus, the sealed layout and item 25's 19 stand-in
+boards: the same routed counts, vias and track length as `main`, 0 new violations (the cloud
+machine).
+
+**What is left of the three tests** is 16% of interf_u-rules, most of it the loads from the
+tables. The profile page records one way to take more (a near-obstacle zone per class), as a
+hypothesis.
+
