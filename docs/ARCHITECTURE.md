@@ -19,6 +19,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
 | `obstacles` | Static copper and keepouts as `StaticItem`s, plus a CSR-packed bucketed `SpatialIndex` (`cell_off_` / `cell_items_`). Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
 | `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_escape`, `router_cleanup` and `router_incremental` (existing copper as part of the tree). |
+| `global_router` | Standalone, deterministic PathFinder-style negotiated global router (`src/global_router.hpp`, `src/global_router.cpp`; plan item 11, opt-in via `--global-route`) over a 3D coarse capacity graph (`GlobalGraph`, composable via `GlobalGraph::coarsen()` for plan item 31). |
 | `existing` | Incremental routing's view of existing copper: which pads it joins, and what `--reroute-nets` and `--drop-dangling` remove. Pure functions of the board. |
 | `verify` | Independent exact clearance checker. |
 | `ses_writer` | Session output: via padstacks in `library_out`, wires and vias in `network_out`, existing wiring re-emitted. |
@@ -232,6 +233,29 @@ path ignores congestion, so a lower threshold (40k) slowed pic_programmer and co
 completion. Equal-cost heap entries go to the lower node index, so the order is total and the
 same with every standard library.
 
+**Congestion-aware global routing** (plan item 11, opt-in via `--global-route`, `src/global_router.hpp`
+and `src/global_router.cpp`). When `--global-route` is passed on a board large enough to have a
+coarse grid (`>= 250k` cells per layer, or `RouterOptions::global_min_cells` in tests),
+`build_global_graph()` builds a 3D coarse capacity graph (`GlobalGraph`) over the coarse cells:
+each horizontal or vertical coarse boundary gets a track capacity from the contiguous statically
+free runs along the boundary at the default pitch (`-1` for solid walls, `0` for tight pad
+boundaries), and each 2D coarse cell gets a via capacity from statically free via sites.
+`GlobalGraph` is parameterized by cell size, lower-level dimensions and boundary capacities, and
+provides `GlobalGraph::coarsen()` and `GlobalRouter::lower_cells()` so the same stage can be
+stacked onto its own output without referencing the fine grid (plan item 31). Before negotiation
+pass 1, `GlobalRouter::route_all()` runs deterministic PathFinder-style negotiated routing over
+the capacity graph (up to 10 passes, weighted 1.5x Manhattan A* with bounded windows and full-grid
+fallback, ties broken by node index); once after detailed pass 3, `GlobalRouter::replan()`
+re-plans nets still in conflict against exact coarse-boundary crossings of clean nets as fixed
+base demand (up to 4 passes). Detailed negotiation searches then try `global_corridor_search()`
+first whenever the connection spans multiple coarse cells and its corridor is smaller than the
+normal search window: uncongested interior trunk cells use radius 0 (with inner 90° turn cells
+added for 45° fine routing), while endpoints, vias and overflow/high-history hotspots widen by
+radius 1, falling back automatically to the normal corridor and full window on failure. Coarse
+node count, coarse expansions and coarse wall time are recorded in `WorkProfile` (`global_nodes`,
+`global_expansions`, `global_seconds`), and coarse expansions are folded into `coarse_expansions`
+and the gated total `expansions`.
+
 **Parallelism.** Each pass groups nets, in order, into batches of up to 32 (`--batch-size`)
 whose search windows (pads plus margin plus stamp reach) don't overlap. A batch is ripped up,
 routed concurrently against the shared maps as they stand, then stamped back in order. In a
@@ -303,6 +327,18 @@ exact segment check, a cached edge lookup) alongside how many the cost test reje
 the same float operations). It changes no route, and `skippable_relaxed` counts any neighbour the
 cost test would have rejected that the loop then accepted: zero, or the bound is wrong. The
 counts are per worker, deterministic, and in `work.legality` of the report.
+
+`--count-target-failures` (off by default; plan item 33, count 2) runs a read-only, cost-free
+reverse BFS from `marked_goals` inside the same search window whenever a search fails (capped at
+100,001 cells), bucketing how many failed searches and their expansions end within 1k, 10k and
+100k cells (`work.target_failures` in `-v` and the report). It enforces static obstacles, hard
+occupancy, corridors, `forbid`, own-via spacing and same-path BFS-tree via spacing (`!cur_via` and
+parent-chain `via_spacing`); as a single-visit-per-node BFS it is a fast reachability estimate
+(for non-default classes a cell's static disk is checked per cell rather than from predecessor
+`sc_or`/`narrow_seg`, and cells pruned only by item 9's backward heuristic are not re-pruned). It
+never writes to search caches or counters and changes no route. `--pin-order prim|farthest|dsn`
+(default `prim`; plan item 33, count 3) changes the deterministic pad chaining order in
+`route_net_from` for sensitivity measurement.
 
 **Negotiation (PathFinder).** Pass 1 routes every net with sharing allowed. Later passes rip up
 and reroute only the nets in conflict, with present-congestion cost growing ×1.7 per pass and

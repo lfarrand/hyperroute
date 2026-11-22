@@ -534,7 +534,7 @@ item's work can be done on a cloud machine.
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
 | 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | in progress |
-| 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | open |
+| 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | done 2026-11-22 |
 | 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | done 2026-11-22 |
 | 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | done 2026-11-21 |
 
@@ -549,12 +549,12 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **33** (counts 2 and 3; count 1's reordering landed in #56) and **32**.
-   After them, when a session is free: **24** and **29**.
+1. **Wave 1, start at once:** **32**.
+   After it, when a session is free: **24** and **29**.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores), then **14**.
-3. **Wave 3:** **11**, **28**, **16** and **30**. Item 30 opens with a measurement that can end
-   it, and goes second in the search's file, after item 11 or beside it only if item 11 is not
-   in progress there.
+3. **Wave 3:** **11**, **28**, **16** and **30**. Item 11's opt-in `--global-route` is merged (PR #70,
+   open for Lee to close or redirect). Item 30 opens with a measurement that can end it, and goes
+   second in the search's file once item 11 is not in progress there.
 4. **Wave 4:** **15**.
 5. After the gap is closed: **17** and **31**, and **5** when Lee's boards arrive (it may
    reorder what is left). Item 31 opens with a measurement that can end it.
@@ -584,7 +584,6 @@ flowchart LR
     i32[32 PC experiments]
   end
   subgraph search [Lane: search]
-    i33[33 three counts]
     i11[11 global routing]
   end
   subgraph cores [Lane: cores and negotiation]
@@ -624,6 +623,10 @@ flowchart LR
   i11 -.-> i30
 ```
 
+Item 11's opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.cpp`) and PC record
+`pc/0004` landed in PR #70; the item remains `open` for Lee to close or redirect because no tested
+variant met every **Done when** bar simultaneously.
+
 Item 9 was done on 2026-11-22 (`pc/0002`, `src/heuristic.hpp`) and is no longer drawn: items 11
 and 30 are free of it.
 
@@ -661,7 +664,7 @@ item 27.
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **24** and **29** | PC build experiments; tells items 14, 15, 16 and 28 what to build |
-| search | `src/router_search.cpp`, the report | **33** first (count 1's reordering of the loop's tests, which changes no session, then its other counters, off by default), then **11** (item 9's backward heuristic is in `src/heuristic.hpp`) | fewer expansions and a cheaper expansion on every board |
+| search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, open for Lee to close or redirect; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done) | fewer expansions and a cheaper expansion on every board |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
@@ -1594,6 +1597,60 @@ allocator it leaves. The item changes output, so it lands after item 35's record
 ### 11. Congestion-aware global routing
 
 **Status:** open
+
+**Status note (2026-11-22):** Opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.cpp`)
+and PC record `pc/0004` landed in PR #70, leaving default routing unchanged. Left `open` for Lee to
+close as done or redirect, because no tested variant met every **Done when** clause simultaneously.
+
+**Result (2026-11-22, opt-in `--global-route`, pull request #70, PC record `pc/0004`; raw data in
+[bench/sweeps/2026-11-22_item11-global-routing](../bench/sweeps/2026-11-22_item11-global-routing/README.md)).**
+Built as a standalone, deterministic PathFinder-style negotiated global router (`src/global_router.hpp`,
+`src/global_router.cpp`), parameterized by boundary capacities, via capacities and cell size with
+`GlobalGraph::coarsen()` and `GlobalRouter::lower_cells()` ready for item 31's multi-level stacking.
+The report records `work.global_nodes`, `work.global_expansions` and `work.global_seconds`, and folds
+coarse expansions into `coarse_expansions` and the gated total `expansions`. Default routing
+(`--no-global-route`) is byte-identical on all 8 demos.
+
+**Measured on Lee's PC** (AMD Ryzen 9 9950X3D2, 32 threads, Clang 23.1.6 `-O3 -ffp-contract=off`,
+KiCad 10.0.8, `--large-pages`, PC in use, against `main` `a29d38c` / `pc/0003`):
+- **All 8 demos, 0 new KiCad DRC violations, 32t/1t byte-identical determinism verified:**
+  - `video`: `422,821,560` vs `715,031,871` exp (**-40.9%**, negotiation `-57.1%`), 3-round interleaved
+    median **109.35 s** `[108.14..111.59]` vs **149.09 s** `[142.61..155.97]` (**1.36x faster**),
+    `135,648` coarse nodes, `0.51 s` coarse stage, `1342/1458` routed (`-5` vs `1347/1458`).
+  - `kit-dev-coldfire-xilinx_5213`: `171,604,169` vs `192,474,031` exp (**-10.8%**, neg `-27.3%`),
+    48.38 s vs 47.95 s (0.99x, not resolved), `56,784` coarse nodes, `0.09 s`, `515/534` (`-1`).
+  - `pic_programmer`: `3,208,813` vs `5,311,093` exp (**-39.6%**), **0.78 s** vs **1.09 s** (**1.39x
+    faster**), `125/125` routed (same 9 vias), `35,490` coarse nodes, `0.03 s`.
+  - `multichannel_mixer-unrouted`: `3,844,417` vs `5,026,043` exp (**-23.5%**), **0.87 s** vs **0.99 s**
+    (**1.14x faster**), `160/200` routed, `24,864` coarse nodes, `0.01 s`.
+  - `complex_hierarchy`: `1,363,103` vs `1,020,459` exp (`+33.6%`, post-neg), 0.39 s vs 0.27 s (0.70x),
+    `112/112` routed, `18,190` coarse nodes, `0.01 s`.
+  - `interf_u`: `62,259,943` vs `57,178,706` exp (`+8.9%`; neg `-62.6%`, post-neg `+52.8%`), 9.56 s vs
+    8.71 s (0.91x, not resolved), `189/200` routed (`-9` vs `198/200`), `28,290` coarse nodes, `0.03 s`.
+  - `ecc83-pp` (`56k/L`) and `StickHub` (`133k/L`): below the 250k cell/layer threshold, skipped
+    identically (`20/20` and `224/226`, 0% exp delta, not resolved).
+  - **All 8 combined:** `671.8M` vs `982.7M` exp (**-31.6%**), sum of medians `171.41 s` vs `210.12 s`
+    (**1.23x**, `-38.71 s`), `2687/2875` vs `2702/2875` routed (`-15`), 0 new DRC on all 8.
+- **What was not reached and why it stays opt-in (`--global-route`):** across 8 architectural variants
+  (`v1`–`v8` in the sweep README), no setting satisfied all **Done when** clauses simultaneously:
+  1. On `video`, after item 9 cut expansions from `1,179M` to `715M` (`511M` negotiation + `204M`
+     post-negotiation), cutting total expansions by `>= 40%` (`<= 429M`) requires cutting negotiation by
+     `>= 57%`. Strict-hotspot adaptive corridors (`v4b`, merged) reach `-57.1%` negotiation / `-40.9%`
+     total (`422.8M`, `1.36x` faster), at `-5` routed connections; wider corridors restore and beat
+     completion (`v4`: `1350/1458`, `732M`; `v7`: `1355/1458`, `805M`; `v1`: `1357/1458`, `1,324M`, and
+     `coldfire` `524/534`) at higher expansion cost.
+  2. On 2-layer `interf_u`, all 8 variants routed `189–195/200` (`-3` to `-9` vs `198/200`), because
+     1 mm coarse capacities cannot model 2-layer pin-to-pin topological traps (142 tight 254–264 µm
+     channels).
+  3. Soft layer bias (`1.25x`) degraded `octile_h` tightness on 4-layer SMD boards (`+35%` exp/pass),
+     hard 3D layer locking stalled conflict convergence, periodic replans every 3 passes spiked
+     conflicts, and a corridor corner-graph geodesic heuristic saved only 4% on pass 1 while slowing
+     later passes. Single replan after pass 3 with adaptive `R=0/R=1` 2D corridors and 90° inner-corner
+     smoothing was the clean Pareto winner.
+- **What board size `--global-route` is for (AGENTS.md):** large multi-layer boards (`>= 4M` cells/layer,
+  4+ layers, 250+ mm, 500–2000+ nets), where `video` already gains 1.36x / `-41%` expansions at `< 0.5%`
+  coarse overhead (`0.51 s`). Item 31's tiled large-board corpus (2x–16x `video`) will measure how
+  global-corridor savings, completion and `global_nodes` / `global_seconds` scale above today's demos.
 
 **Why.** Negotiation on video never converges: it ends with about 215 nets in conflict and the
 endgame does the rest. Corridors are chosen without regard to congestion.
@@ -2900,6 +2957,35 @@ of items 32 and 34).
 
 **Taken on 2026-11-22**, third of Lee's queue (34, 10, 32, 24, 14, 16), from `main` `ea758fa` (after item 10 merged as #66). The two experiments first; the four re-measurements follow.
 
+**Result of the two experiments (pull request #69, 2026-11-22). Neither is kept as a default; the
+item stays in progress for the four re-measurements.** Lee's PC, 32 threads, the 8 demos,
+interleaved rounds, the PC in use; every session and expansion count identical across every
+build below (222 runs), so no build changes a route.
+- **Allocator: not kept.** mimalloc 3.7.0 for the program's `operator new` and `delete`
+  (`-DKR_MIMALLOC=ON`): no board faster, video slower (153.6 to 156.3 s, 0.98x, resolved by the
+  tool's rule), the other seven not resolved. As expected: the search does not allocate, and the
+  grid's arrays go to the operating system directly (item 34). The option stays in the build
+  files, off, so the result can be repeated.
+- **Link-time optimisation alone (`-DKR_LTO=ON`): no gain.** Not resolved on any board (sum of
+  medians 216.5 s against 217.5 s).
+- **Profile-guided build with link-time optimisation (`-DKR_PGO=GENERATE`, then `USE`; trained on
+  pic_programmer, StickHub and interf_u): a small gain on the large boards, not kept as a
+  default.** Three rounds: video 153.6 to 151.3 s (1.01x, resolved), the rest not resolved. Five
+  rounds on the three largest: coldfire 51.1 to 48.6 s (1.05x, resolved), interf_u 9.43 to
+  8.77 s (1.07x, not resolved), video 149.2 to 147.4 s (1.01x, not resolved). Coldfire and video
+  were not training boards. Read as: about 1% to 5%, real on coldfire, at the cost of a
+  two-stage build whose profile must be kept fresh. It is a candidate for release binaries, a
+  decision for Lee; nothing in CI builds with it.
+- **MSVC (19.52) against Clang (23.1.6), and MSVC's own `/LTCG` and profile-guided build:
+  nothing resolved either way** except multichannel_mixer (MSVC 0.97x, slower), on a PC busier
+  than in the first run (sums of medians 242.2 s Clang, 241.0 s MSVC, 239.2 s `/LTCG`, 236.6 s
+  MSVC profile-guided). **Sessions are identical across the two compilers and all their
+  variants**, which the golden hashes say they should be; that is now measured on the 8 demos.
+  This is the "clang-cl against MSVC" re-measurement at the default instruction set, done early.
+- **Not run:** a quiet PC; more training boards or the large boards as training; the three
+  remaining re-measurements (instruction sets, the hoisting patch, the gain of #42's `norm()`).
+- Raw runs and the scripts: [bench/sweeps/2026-11-22_item32-build-experiments](../bench/sweeps/2026-11-22_item32-build-experiments/README.md).
+
 **Why.** The fourth literature round left two changes that touch the build and not the
 algorithm, each with a figure from another program and none from ours: fastroute's developer
 measured 7 to 9% from the mimalloc allocator and keeps a profile-guided build. Against them:
@@ -2955,7 +3041,7 @@ in more than one pull request, the two experiments first.
 
 ### 33. Three counts: legality tests a cost test would skip, failures from the target's end, pin order
 
-**Status:** open
+**Status:** done 2026-11-22
 
 **Why.** Three ideas of the fourth literature round can each be judged by a count before
 anything is built, and a count is the same on any machine.
@@ -3015,7 +3101,32 @@ under 71%, and in 12.3 billion tests no such neighbour was then accepted. The ta
   (370.24 s -> 294.85 s); sum of medians 532.10 s -> 378.63 s (1.41x), with byte-identical `.ses`
   and identical expansions on all 8 demos ([PERFORMANCE.md](PERFORMANCE.md);
   [bench/sweeps/2026-11-21_astar-hot-path-ab/](../bench/sweeps/2026-11-21_astar-hot-path-ab/README.md)).
-  Counts 2 and 3 remain open.
+- **Count 2 is counted (2026-11-22, pull request #68). Verdict: do not build a separate target-end
+  failure probe.** `--count-target-failures` runs a cost-free reverse BFS from `marked_goals`
+  inside the same window (capped at 100,001 cells; checks static obstacles, hard occupancy,
+  corridors, `forbid`, own vias, and BFS-tree same-path via spacing) and reports cumulative
+  buckets (`work.target_failures`). On all 8 demos (`main` `354b529`, after item 9), sessions are
+  8/8 byte-identical, expansions equal, off is all zero, and 1 vs 4 threads give identical counts.
+  Deciding figures: item 9's post-negotiation backward A* already cut total failed expansions on
+  the two large boards from 27.15% to **0.98%** (`coldfire`: 0.40% at `<=1k`, 0.54% at `<=10k`,
+  0.78% at `<=100k`) and from 27.19% to **2.91%** (`video`: 1.14% at `<=1k`, 1.69% at `<=10k`,
+  2.00% at `<=100k`); because even the total of all failed searches across all buckets is under 3%
+  on both big boards, the single-visit BFS approximation cannot overturn the verdict. On
+  `interf_u` alone, small-target failures still hold 13.83% (`<=10k`) to 23.37% (`<=100k`) of its
+  own 57.2M expansions (13.36M, ~1.4% of the 8-demo expansion sum, ~2.8 s on the PC) in
+  repair/second-chance/cleanup searches below or near item 9's fine backward trigger — worth
+  noting for `interf_u` if its repair time is ever targeted, but too small on the 8-demo sum for
+  a separate reverse-BFS probe. Table in [PERFORMANCE.md](PERFORMANCE.md); raw data in
+  [bench/sweeps/2026-11-22_item33-counts-2-and-3/](../bench/sweeps/2026-11-22_item33-counts-2-and-3/README.md).
+- **Count 3 is counted (2026-11-22, pull request #68). Verdict: keep Prim; do not build another
+  pin-chaining order.** `--pin-order prim|farthest|dsn` tested all 8 demos with KiCad 10.0.8 DRC
+  (0 new DRC across all 24 runs). Deciding figures: total expansions rise from 982.7M (`prim`,
+  2702/2875 routed) to 1,258.3M (`dsn`, **1.28x**, 2676/2875 routed, -26 connections, worse on 7/8
+  boards) and 1,822.1M (`farthest`, **1.85x**, 2641/2875 routed, -61 connections, worse on 8/8
+  boards; `video` drops 1347 -> 1290 at 2.04x expansions and 1,114 vs 707 vias). Sensitivity is
+  real, and Prim already beats both alternatives decisively in expansions and completion. Table in
+  [PERFORMANCE.md](PERFORMANCE.md); raw data in
+  [bench/sweeps/2026-11-22_item33-counts-2-and-3/](../bench/sweeps/2026-11-22_item33-counts-2-and-3/README.md).
 
 **Tests.** Each counter is equal at 1 and at 4 threads, leaves the session identical when
 switched on (counts 1 and 2), and is zero when off. Count 1's check that nothing skippable is

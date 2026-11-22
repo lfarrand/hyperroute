@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `354b529` with pull request #66 (plan item 10) on top of it, read on 2026-11-22 at 14:30 UTC.** Everything on this page is
+**Describes `main` at `a29d38c` with the pull request for plan item 11 (#70) on top of it, read on 2026-11-22.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -20,9 +20,10 @@ are not done.
   instructions) merged on 2026-11-22 as `a5507d8`. #59 and #60 were closed, their content in #58.
   #63 (item 27) merged on 2026-11-22 as `2e0fb79`, #62 (the claim on item 9) as `cf4e3f9`,
   #64 (item 34's code and tests) as `0f5a64a`, #65 (item 34's PC measurement and plan result)
-  as `fb846e3` and #67 (plan item 9: the obstacle-aware heuristic, with PC record `pc/0002`) as
-  `354b529`. #66 (item 10, the pull request this page came in with) is open; #68 (item 33,
-  counts 2 and 3, another session) is a draft.
+  as `fb846e3`, #67 (plan item 9: the obstacle-aware heuristic, with PC record `pc/0002`) as
+  `354b529`, #66 (plan item 10: remember the class nets' static tests, with PC record
+  `pc/0003`) as `ea758fa`, and #68 (plan item 33: counts 2 and 3, both ruled out) as `a29d38c`.
+  Plan item 11 (`--global-route`, opt-in congestion-aware global routing) arrives in PR #70.
 - **#59's and #60's content came in with #58.** #59 is the `segments_intersect` tests and this
   page's refresh; #60 runs the coverage job's tests with `ctest --parallel 8` (its test step took
   3m39 on #60's own run against 15m01 serial on `main`'s run of the same commit, with the same 193
@@ -35,10 +36,13 @@ are not done.
 - **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
-- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 21, 22, 23, 25, 26, 27, 34, 35. Item 7 is `in progress` (below).
-- The newest benchmark record is `pc/0003` (2026-11-22, `f2f00cc`, plan item 10 on top of item 9,
+- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 21, 22, 23, 25, 26, 27, 33, 34, 35. Item 7 is `in progress` (below); item 11's opt-in `--global-route` landed in PR #70 and remains `open` for Lee to close or redirect.
+- The newest default-settings benchmark record is `pc/0003` (2026-11-22, `f2f00cc`, plan item 10 on top of item 9,
   the first taken with `--large-pages`: 2702/2875 routed, 0 new DRC, the routes and expansions
   of `pc/0002`; 244.2 s total on a busy PC, which is not a comparison with `pc/0002`'s 209.2 s).
+  `pc/0004` (`e469a9f`, plan item 11, opt-in `--global-route --large-pages`) records the 8-demo
+  global-routing run (2687/2875 routed, 0 new DRC, 671.8M expansions, -31.6% vs `pc/0003`) while
+  leaving default routing and `FULL_BASELINES` unchanged at `pc/0003`.
   `pc/0002` (`624332c`, plan item 9) has +4 on `interf_u` and expansions down 34.45% on
   `coldfire` and 36.25% on `video` against `pc/0001`. Cloud VM records
   stop at 0015 and are not compared with PC times (plan decision 29).
@@ -49,7 +53,7 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **33**, **32**; after them **24** and **29**.
+1. Wave 1, start at once: **32**; after it **24** and **29**.
 2. Wave 2: **12** and **13**, then **14**.
 3. Wave 3: **11**, **28**, **16**, **30**.
 4. Wave 4: **15**.
@@ -60,6 +64,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 ## What is open, and what each waits for
 
+- **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Left `open` for Lee to close as done or redirect because no tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
 - **Items 12, 13 and 28 are open and parked** (Lee, 2026-11-22, 08:40 UTC). Item 12's experiment
   was run with item 27 and ended in a no-go against its bar: it waits for Lee to close it as a
   recorded negative or to redirect it. Nothing of items 13 or 28 is built.
@@ -76,7 +81,19 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   did part of it); the sealed layout is 5.4 s against 30 s. Two further ideas Lee asked for are
   in (a zone per class; no exact check where the padded disks are free at both ends, which is
   searched and tested but not proved): 3x fewer exact checks, no time gained on the PC.
-  **32 is in progress** (taken 2026-11-22: the allocator and the profile-guided build first).
+  **32 is in progress (#69):** its two experiments are measured on the PC and neither is kept
+  as a default. mimalloc: no gain (video 0.98x). Link-time optimisation alone: nothing. The
+  profile-guided build: 1.05x on coldfire (five rounds, resolved), about 1% on video. Sessions
+  are identical across Clang, MSVC and every variant
+  ([bench/sweeps/2026-11-22_item32-build-experiments](bench/sweeps/2026-11-22_item32-build-experiments/README.md)).
+  Three re-measurements remain (instruction sets, the hoisting patch, #42's `norm()`).
+- **Lee, 2026-11-22, 18:15 to 18:35 UTC:** work on items 12, 13, 28, 29 and 15 next, in parallel
+  (drafts #75, #73, #72 so far; 28 follows 12, 15 follows 29); and write a plan to close the
+  completeness gaps on interf_u, StickHub, multichannel_mixer, coldfire and video, then work
+  through it once every performance item has a pull request. His rule for it: a pad not wholly
+  inside the board outline is off the board (a straddling pad is not manufacturable); its
+  connections are not attempted, and a board with every on-board connection routed is recorded
+  as 100% routed.
 
 - **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on
   the PC; the steps are in the item's section of the plan.
@@ -84,9 +101,6 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   `item-24-differential-study` holds a route-comparison tool (compare_routes.py, under tools) at
   commit `8904128`; branch
   `wip/item-24-study-data` holds unreviewed text results. No pull request. The raw data is gone.
-- **Item 33**: count 1 is counted (#50), approved (#53), and built together with byte-identical A*
-  hot-path speedups in PR #56 (1.26x to 3.34x across all 8 demos on Lee's PC, byte-identical `.ses`
-  and equal expansions; `bench/sweeps/2026-11-21_astar-hot-path-ab/`). Counts 2 and 3 remain open.
 - **Item 10**: not taken. #40 and #52 added notes to it; #42 (merged) is a small part of it
   (`norm()` by `sqrt`).
 - **Item 17**: not taken. Lee's requirement of 2026-11-21 (the current each connection needs
@@ -183,6 +197,21 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   is not known.
 
 ## Latest measurements, and where each came from
+
+- **Item 11, `--global-route` (opt-in), 2026-11-22** (`bench/sweeps/2026-11-22_item11-global-routing/`, [docs/PERFORMANCE.md](docs/PERFORMANCE.md)):
+  - All 8 demos on Lee's PC (Clang 23.1.6, KiCad 10.0.8, 32 threads, `--large-pages`, PC in use, 0 new DRC on all 8, 32t/1t deterministic, default routing unchanged): total expansions down **31.6%** (`982.7M` to `671.8M`), sum of 3-round interleaved medians **1.23x** (`210.12 s` to `171.41 s`, `-38.71 s`).
+  - `video`: **-40.9%** expansions (`715.0M` to `422.8M`), **1.36x** faster (`149.09 s` to `109.35 s` median, `135,648` coarse nodes, `0.51 s` coarse stage), `1342/1458` (`-5`). `pic_programmer` **-39.6%** exp / **1.39x** (`125/125`); `multichannel_mixer` **-23.5%** exp / **1.14x** (`160/200`); `coldfire` **-10.8%** exp / 0.99x unresolved (`515/534`, `-1`); `complex_hierarchy` +33.6% exp / 0.70x (`112/112`); `interf_u` +8.9% exp / 0.91x unresolved (`189/200`, `-9`); `ecc83-pp` and `StickHub` skipped (`< 250k` cells/layer). Stays opt-in because no tested variant kept `interf_u` (`-3` to `-9` across all 8 variants) or hit `>= 1347` on `video` simultaneously with `-40%` expansions.
+
+- **Item 33, counts 2 and 3, 2026-11-22** (`bench/sweeps/2026-11-22_item33-counts-2-and-3/`, [docs/PERFORMANCE.md](docs/PERFORMANCE.md)):
+  - Count 2 (`--count-target-failures`, 8/8 byte-identical `.ses`, equal at 1 and 4 threads, after item 9):
+    failed-search share is down to **0.98%** on `coldfire` (`<=1k` 0.40%, `<=100k` 0.78%) and
+    **2.91%** on `video` (`<=1k` 1.14%, `<=100k` 2.00%), because item 9's post-negotiation backward
+    A* already exits early on boxed-in failures. Only `interf_u` keeps a large share (26.20% failed,
+    13.83% `<=10k`, 23.37% `<=100k`, ~1.4% of the 8-demo expansion sum). Verdict: do not build a
+    separate target-end probe.
+  - Count 3 (`--pin-order prim|farthest|dsn`, 0 new KiCad DRC in all 24 runs): `prim` (2702/2875,
+    982.7M exp) beats both `dsn` (2676/2875, 1.28x exp, worse on 7/8 boards) and `farthest`
+    (2641/2875, 1.85x exp, worse on 8/8 boards). Verdict: keep Prim.
 
 - **Item 27, 2026-11-22** (`bench/sweeps/2026-11-22_item27-pool-step1/`, [docs/PERFORMANCE.md](docs/PERFORMANCE.md)):
   - Creating threads was never the cost: at most 1301 threads in a run of video at about 80

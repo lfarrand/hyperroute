@@ -25,6 +25,7 @@ bool GridRouter::prepare(RouteResult& res) {
     build_dir_steps();
     allocate_edge_cache();
     build_via_classes();
+    build_global_graph();
     build_stamp_tables();
     allocate();
     build_terminals(res);
@@ -246,12 +247,16 @@ void GridRouter::finish_profile(RouteResult& res) {
         res.work.class_free_skips += c.free_skips;
         res.work.via_checks += c.via_checks;
         res.work.legality += c.legality;
+        res.work.target_failures += c.target_failures;
         top.insert(top.end(), c.top.begin(), c.top.end());
     }
     res.work.search_table_capacity = static_cast<long long>(seen_exact_.capacity());
     res.work.search_table_inserts = seen_exact_.inserts();
     res.work.search_table_drops = seen_exact_.drops();
     res.work.search_table_content_drops = seen_content_.drops();
+    res.work.global_nodes = global_nodes_;
+    res.work.global_expansions = global_expansions_;
+    res.work.global_seconds = global_seconds_;
     std::sort(top.begin(), top.end(), costlier);
     if (top.size() > static_cast<std::size_t>(std::max(0, opt_.profile_searches)))
         top.resize(static_cast<std::size_t>(std::max(0, opt_.profile_searches)));

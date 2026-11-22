@@ -60,6 +60,7 @@
 #include "obstacles.hpp"
 #include "existing.hpp"
 #include "astar_heap.hpp"
+#include "global_router.hpp"
 #include "heuristic.hpp"
 #include "reverse_bar.hpp"
 #include "search_memo.hpp"
@@ -440,13 +441,16 @@ private:
         std::vector<float> cgcost;
         std::vector<int> cparent;
         std::vector<uint32_t> cseen, cgoal, corr;
+        std::vector<uint64_t> layer_pref;  // per coarse 2D cell: bitmask of assigned coarse layers (item 11)
         uint32_t cseen_gen = 0, cgoal_gen = 0, corr_gen = 0;
         bool corr_on = false;
+        int route_pad = -1;  // pad index being connected in route_net_from (item 11)
         // Plane fan-out: tracks may not run on the pour layers (bit per layer), so a pour-layer
         // goal can only be reached through a via landing on it.
         uint32_t no_track_layers = 0;
         detail::RadixHeap cheap;
         long long corridor_searches = 0, corridor_hits = 0;
+        long long global_corridor_searches = 0, global_corridor_hits = 0;
         long long coarse_expansions = 0;  // coarse-grid A* (corridors + heuristic passes)
         long long heur_expansions = 0;    // heuristic backward pass expansions (counted in extra_budget_)
         // Work outside the A* loop proper (RouteResult::work).
@@ -470,6 +474,17 @@ private:
         long long self_class_compared = 0, self_class_bad = 0;  // RouterOptions::self_check
         long long zone_skips = 0, free_skips = 0;  // exact checks a class's own zone / free disks made unnecessary
         LegalityCounts legality;  // RouterOptions::count_cost_first
+        TargetFailureCounts target_failures;  // RouterOptions::count_target_failures (plan item 33)
+        // Lazily allocated reverse-flood scratch used only when count_target_failures is on.
+        struct TFloodNode {
+            int node;
+            int parent_idx;
+            uint8_t via;
+        };
+        std::vector<uint32_t> tflood_seen;
+        uint32_t tflood_gen = 0;
+        std::vector<TFloodNode> tflood_q;
+        detail::QueryScratch tflood_qs;
         // The most expensive searches so far (RouterOptions::profile_searches): a heap with
         // the cheapest of them at the front.
         std::vector<SearchRec> top;
@@ -706,6 +721,12 @@ private:
 
     // Exact clearance of a point (or segment if a != b) of net `net` on `layer`.
     bool exact_ok(Ctx& cx, int net, int layer, Vec2 a, Vec2 b, double width = -1) const;
+    // Read-only legality checks for plan item 33 count 2 (--count-target-failures): never mutate
+    // search state, caches or counters, so switching the option on leaves routes identical.
+    bool exact_ok_ro(detail::QueryScratch& qs, int net, int layer, Vec2 a, Vec2 b, double width) const;
+    bool edge_ok_ro(detail::QueryScratch& qs, int net, int n, int d) const;
+    bool via_ok_ro(const Ctx& cx, int net, int x, int y) const;
+    void record_target_failure(Ctx& cx, int net, int rx0, int ry0, int rx1, int ry1, long long search_exp) const;
 
     // ------------------------------------------------------------ escape planner
     // Fine-pitch parts (pins too close for a track to pass between them) lose pins in the
@@ -960,10 +981,30 @@ private:
     void build_dir_steps();
 
     void build_coarse();
+    void build_global_graph();
+    void run_global_route(const std::vector<int>& order);
+    void replan_global(const std::vector<int>& order, const std::vector<int>& conflicting);
     void build_heuristic();
     Ctx::HCacheKey make_hcache_key(const Ctx& cx, int net, int rx0, int ry0, int rx1, int ry1, bool fine_stage) const;
     bool activate_coarse_heuristic(Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0, int rx1, int ry1,
                                    bool fine_stage = false);
+
+    // Plan item 11: congestion-aware coarse global router state (read-only during parallel batches).
+    static constexpr int kGlobalCorridorR = 1;
+    detail::GlobalGraph global_graph_;
+    detail::GlobalRouter global_router_;
+    std::vector<detail::GlobalNetInput> global_inputs_;
+    std::vector<int> net_to_global_;
+    std::vector<uint8_t> global_congested_;
+    bool global_on_ = false;
+    long long global_nodes_ = 0;
+    long long global_expansions_ = 0;
+    double global_seconds_ = 0.0;
+
+    // Fine search confined to the congestion-aware global route's widened corridor. Skipped when
+    // `max_win_cells > 0` and the expanded corridor covers at least as many cells as the local window.
+    bool global_corridor_search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox,
+                                const std::vector<int>& pad_terms, double max_win_cells, std::vector<int>& path);
 
     // Coarse path from the pad's cells to the tree's, widened into cx.corr. Fills the fine
     // window the corridor spans. False if the coarse grid has no path.

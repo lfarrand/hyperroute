@@ -489,7 +489,12 @@ TEST_CASE("cli: --count-cost-first puts the legality counts in -v and the report
     REQUIRE(r0.code == kExitOk);
     CHECK_THAT(read_file(rep0), ContainsSubstring("\"legality\": {\"cell\": 0, \"cell_skippable\": 0, \"disk\": 0, "
                                                   "\"disk_skippable\": 0, \"exact\": 0, \"exact_skippable\": 0, "
-                                                  "\"edge\": 0, \"edge_skippable\": 0, \"skippable_relaxed\": 0}}"));
+                                                  "\"edge\": 0, \"edge_skippable\": 0, \"skippable_relaxed\": 0}, "
+                                                  "\"target_failures\": {\"failed_searches\": 0, \"failed_expansions\": 0, "
+                                                  "\"under_1k\": 0, \"under_1k_expansions\": 0, \"under_10k\": 0, "
+                                                  "\"under_10k_expansions\": 0, \"under_100k\": 0, \"under_100k_expansions\": 0, "
+                                                  "\"over_100k\": 0, \"over_100k_expansions\": 0}, "
+                                                  "\"global_nodes\": 0, \"global_expansions\": 0, \"global_seconds\": 0}"));
     CHECK_THAT(r0.err, !ContainsSubstring("--count-cost-first"));
     // With it: counts in both places, and the same session.
     std::string rep = d.at("c1.json");
@@ -500,7 +505,7 @@ TEST_CASE("cli: --count-cost-first puts the legality counts in -v and the report
     const std::string report = read_file(rep);
     CHECK_THAT(report, ContainsSubstring("\"legality\": {\"cell\": "));
     CHECK_THAT(report, !ContainsSubstring("\"legality\": {\"cell\": 0,"));
-    CHECK_THAT(report, ContainsSubstring("\"skippable_relaxed\": 0}}"));
+    CHECK_THAT(report, ContainsSubstring("\"skippable_relaxed\": 0}, \"target_failures\": "));
     CHECK_THAT(r.err, ContainsSubstring("legality tests a cost test first would skip (--count-cost-first): cell "));
     CHECK_THAT(r.err, ContainsSubstring("wrongly skippable 0\n"));
     // Asked for on a run that tests nothing (no net of the board is selected): the line is still
@@ -534,6 +539,65 @@ TEST_CASE("cli: the search list says when a search found no path", "[cli][profil
     CHECK(r.code == kExitPartial);
     CHECK_THAT(r.err, ContainsSubstring("no path"));
     CHECK_THAT(read_file(d.at("w.json")), ContainsSubstring("\"path_cells\": 0, \"found\": false"));
+}
+
+TEST_CASE("cli: --count-target-failures and --pin-order", "[cli][profile]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}};
+    s.nets = {{"AB", {"A-1", "B-1"}}};
+    s.layers = 1;
+    s.with_via = false;
+    s.extra_structure = "    (keepout \"\" (polygon signal 0  9500 -100 10500 -100 10500 10100 9500 10100))\n";
+    std::string dsn = d.file("wall.dsn", krtest::make_dsn(s));
+
+    Run r0 = cli({"--input", dsn, "--output", d.at("w0.ses"), "--report", d.at("w0.json"), "--edge-clearance-um", "300", "-v"});
+    INFO(r0.err);
+    CHECK(r0.code == kExitPartial);
+    CHECK_THAT(r0.err, !ContainsSubstring("--count-target-failures"));
+    CHECK_THAT(read_file(d.at("w0.json")), ContainsSubstring("\"target_failures\": {\"failed_searches\": 0,"));
+
+    Run r1 = cli({"--input", dsn, "--output", d.at("w1.ses"), "--report", d.at("w1.json"), "--edge-clearance-um", "300", "-v",
+                  "--count-target-failures"});
+    INFO(r1.err);
+    CHECK(r1.code == kExitPartial);
+    CHECK_THAT(r1.err, ContainsSubstring("failed searches from the target's end (--count-target-failures): "));
+    const std::string rep1 = read_file(d.at("w1.json"));
+    CHECK_THAT(rep1, ContainsSubstring("\"target_failures\": {\"failed_searches\": "));
+    CHECK_THAT(rep1, !ContainsSubstring("\"target_failures\": {\"failed_searches\": 0,"));
+    const std::string s0 = read_file(d.at("w0.ses")), s1 = read_file(d.at("w1.ses"));
+    REQUIRE(s0.find('\n') != std::string::npos);
+    REQUIRE(s1.find('\n') != std::string::npos);
+    CHECK(s1.substr(s1.find('\n')) == s0.substr(s0.find('\n')));
+
+    // Even when no net is routed, -v still prints the --count-target-failures line (all zero).
+    Run rz = cli({"--input", dsn, "--output", d.at("wz.ses"), "--edge-clearance-um", "300", "-v", "--count-target-failures",
+                  "--only-nets", "NO_SUCH_NET"});
+    INFO(rz.err);
+    CHECK(rz.code == kExitOk);
+    CHECK_THAT(rz.err, ContainsSubstring("(--count-target-failures): 0 failed (0.0% of all expansions)"));
+
+    // --pin-order accepts prim, farthest and dsn, and rejects missing or unknown values.
+    std::string good = d.file("good.dsn", good_dsn());
+    for (const char* ord : {"prim", "farthest", "dsn"}) {
+        Run ro = cli({"--input", good, "--output", d.at(std::string("p_") + ord + ".ses"), "--edge-clearance-um", "300",
+                      "--pin-order", ord});
+        INFO(ord);
+        INFO(ro.err);
+        CHECK(ro.code == kExitOk);
+    }
+    CHECK(cli({"--input", good, "--output", d.at("bad.ses"), "--pin-order"}).code == kExitUsage);
+    CHECK(cli({"--input", good, "--output", d.at("bad.ses"), "--pin-order", "random"}).code == kExitUsage);
+    Run gr = cli({"--input", good, "--output", d.at("gr.ses"), "--report", d.at("gr.json"), "--edge-clearance-um", "300",
+                  "--global-route"});
+    CHECK(gr.code == kExitOk);
+    const std::string gr_rep = read_file(d.at("gr.json"));
+    CHECK_THAT(gr_rep, ContainsSubstring("\"global_nodes\": "));
+    CHECK_THAT(gr_rep, ContainsSubstring("\"global_expansions\": "));
+    CHECK_THAT(gr_rep, ContainsSubstring("\"global_seconds\": "));
+    CHECK(cli({"--input", good, "--output", d.at("ngr.ses"), "--edge-clearance-um", "300", "--global-route",
+               "--no-global-route"})
+              .code == kExitOk);
 }
 
 TEST_CASE("cli: incremental options, name lists and the report's existing copper", "[cli][incremental]") {
