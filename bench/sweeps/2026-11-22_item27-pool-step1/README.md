@@ -115,7 +115,59 @@ and clean-up), so even at its ceiling item 12 gives under 2x on a whole run. The
 No net's routing left its window on any board (the "outside window" column of `ready_set.txt`
 is 0 everywhere), so the rule's handling of such nets did not enter.
 
+## 4. Step 1 on Lee's PC: three interleaved runs at 1 thread and at 32
+
+`tools/ab_bench.py --require-identical --rounds 3`, `main`'s router (the build of `0acc613`
+that made record `pc/0001`) against this branch at `cc8f909`, both Clang 23.1.6 with the same
+flags, the same pre-exported DSNs and rule options, one process at a time, the PC in use,
+2026-11-22 from 06:53 UTC. Wall seconds of the whole process, median and range. Every session,
+expansion count and routed count is the same in all 96 runs.
+
+**1 thread** (`pc-ab-1-thread.json`):
+
+| board | `main` (s) | the pool (s) | `main` over the pool | verdict | session and expansions |
+|---|---:|---:|---:|---|---|
+| `ecc83-pp` | 0.03 `[0.03..0.03]` | 0.03 `[0.03..0.03]` | 0.99x | not resolved | identical |
+| `complex_hierarchy` | 0.28 `[0.28..0.36]` | 0.32 `[0.31..0.34]` | 0.89x | not resolved | identical |
+| `multichannel_mixer-unrouted` | 1.04 `[0.95..1.21]` | 1.09 `[0.93..1.16]` | 0.95x | not resolved | identical |
+| `pic_programmer` | 1.32 `[1.29..1.40]` | 1.31 `[1.15..1.45]` | 1.00x | not resolved | identical |
+| `StickHub` | 1.97 `[1.90..2.32]` | 1.97 `[1.92..2.11]` | 1.00x | not resolved | identical |
+| `interf_u` | 8.82 `[8.58..9.64]` | 8.70 `[8.65..8.80]` | 1.01x | not resolved | identical |
+| `kit-dev-coldfire-xilinx_5213` | 63.75 `[63.30..67.95]` | 63.52 `[62.81..69.09]` | 1.00x | not resolved | identical |
+| `video` | 218.68 `[216.01..220.97]` | 238.30 `[219.76..241.14]` | 0.92x | not resolved | identical |
+
+**32 threads** (`pc-ab-32-threads.json`):
+
+| board | `main` (s) | the pool (s) | `main` over the pool | verdict | session and expansions |
+|---|---:|---:|---:|---|---|
+| `ecc83-pp` | 0.04 `[0.03..0.04]` | 0.03 `[0.03..0.03]` | 1.14x | not resolved | identical |
+| `complex_hierarchy` | 0.42 `[0.42..0.43]` | 0.34 `[0.33..0.37]` | 1.24x | faster | identical |
+| `multichannel_mixer-unrouted` | 1.27 `[1.23..1.31]` | 1.08 `[1.07..1.09]` | 1.18x | faster | identical |
+| `pic_programmer` | 1.46 `[1.37..1.49]` | 1.27 `[1.18..1.29]` | 1.15x | faster | identical |
+| `StickHub` | 2.19 `[2.12..2.28]` | 2.17 `[2.17..2.33]` | 1.01x | not resolved | identical |
+| `interf_u` | 9.76 `[8.74..10.66]` | 9.82 `[9.61..10.58]` | 0.99x | not resolved | identical |
+| `kit-dev-coldfire-xilinx_5213` | 65.25 `[63.81..73.78]` | 70.66 `[69.00..71.66]` | 0.92x | not resolved | identical |
+| `video` | 200.84 `[194.60..242.77]` | 208.63 `[199.17..246.36]` | 0.96x | not resolved | identical |
+
+- **At 32 threads three of the small boards are faster and resolved** (1.15x to 1.24x): that is
+  the search state no longer sized for threads that route nothing. Nothing else is resolved.
+- **At 1 thread nothing is resolved either way.**
+- **Two medians to watch, neither resolved.** video at 1 thread: the pool's median is 9% above
+  `main`'s and the two ranges overlap by only 1.2 s. coldfire at 32 threads: 8% above, inside
+  `main`'s range. Nothing in the pool's code at one thread explains 20 s on video (a batch costs
+  it two clock reads a net and a small vector), and the 32-thread run of the same build shows
+  4%. It may be the machine, or where the compiler put the search loop in a binary that gained a
+  file. **It is being measured again**: five rounds on video and coldfire at 1 thread, `main`
+  against this build and against the branch's current head, started on 2026-11-22 at 07:55 UTC.
+  Until that is in, step 1's "not worse on any of the 8 demos" is met by the letter (no board is
+  outside the range) and not yet by the evidence.
+
+`cc8f909` is the pool without `--profile-nets` and the snapshot experiment, which came after;
+both are off by default and add a branch a batch.
+
 ## Files
+
+- `pc-ab-1-thread.json`, `pc-ab-32-threads.json`: `tools/ab_bench.py`'s summaries of section 4.
 
 - `thread_cost.cpp`: the thread-cost measurement of section 1.
 - `cloud-identical-small.json`, `cloud-identical-big.json`: `tools/ab_bench.py`'s summaries of

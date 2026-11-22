@@ -2446,6 +2446,12 @@ work in section 4.
   items 12 and 13. The windows overlap in long chains (video's first pass: 371 nets, a chain of
   230). Today's batches are worth 1.07x on video, not the 1.3x that was estimated from the share
   of expansions in batches of two or more.
+- **Step 1 on the PC** (three interleaved runs, `main` against `cc8f909`, the PC in use): every
+  session identical; at 32 threads complex_hierarchy, multichannel and pic_programmer are 1.15x
+  to 1.24x faster and resolved; nothing else is resolved at 1 thread or at 32. video's median at
+  1 thread is 9% above `main`'s with the ranges barely overlapping, which nothing in the code
+  explains: five more rounds were started on 2026-11-22 at 07:55 UTC, and the step is not called
+  done until they are read.
 - **Step 3**, the scaling record on the PC, is to come: with step 2 not built it is the sweep
   after step 1 only.
 

@@ -675,6 +675,12 @@ the start, used or not: 0.05 s to 0.23 s a board at 32 threads, all of it in "st
 the whole of what the four small demos lost at 32 threads against 1 (7% to 24%). A worker's
 state is now sized the first time that worker routes a net.
 
+**On the PC** (three interleaved runs, `main` against the pool, the PC in use, every session
+identical): at 32 threads complex_hierarchy, multichannel and pic_programmer are 1.24x, 1.18x and
+1.15x faster, resolved; no other difference is resolved at 1 thread or at 32. video's median at 1
+thread was 9% above `main`'s with the ranges overlapping by 1.2 s, unexplained and being measured
+again with five rounds.
+
 **How many nets could run at once** (`--profile-nets`, `tools/ready_set.py`; in expansions, so
 the same on every machine). Speed-up of negotiation over one worker, with workers to spare, and
 of the whole run in brackets with everything else on one thread:
