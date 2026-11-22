@@ -61,6 +61,17 @@ struct RouterOptions {
     // Exact: the routes are the same either way unless a budget in expansions is reached. Off
     // only for tests that show that.
     bool skip_known_failures = true;
+    // Plan item 9 (tests only, no command-line option): return failure immediately when the
+    // admissible backward heuristic exhausts the window without reaching any source. Off only
+    // for tests that compare outcomes with the exact failure test on and off.
+    bool heuristic_fail_test = true;
+    // Plan item 9 (tests only, no command-line option): override the expansion trigger for the
+    // post-negotiation backward heuristic (-1 = default 8192; 0 = activate before expansion 0,
+    // used by tests on small synthetic boards).
+    long long heuristic_trigger = -1;
+    // Plan item 9 (tests only, no command-line option): override the Stage-2 fine-grid backward
+    // escalation trigger (-1 = defaults 131072 penalised / 524288 hard).
+    long long heuristic_stage2_trigger = -1;
     double pres_growth = 1.7;         // negotiation: present-congestion factor growth per pass
     double hist_increment = 0.5;      // negotiation: history cost added per conflict per pass
     bool reroute_all = false;         // negotiation: reroute every net each pass (classic PathFinder)

@@ -57,6 +57,7 @@
 #include "obstacles.hpp"
 #include "existing.hpp"
 #include "astar_heap.hpp"
+#include "heuristic.hpp"
 #include "reverse_bar.hpp"
 #include "search_memo.hpp"
 
@@ -264,6 +265,19 @@ private:
     int blk_nx_ = 0, blk_ny_ = 0;
     std::vector<uint16_t> blk_nz_;
     std::vector<uint16_t> blk_nz_m_;
+    std::vector<uint32_t> blk_nz_h_;  // 8x8 block count of nodes with hist_ > 0 (all layers)
+    // Plan item 9: obstacle- and congestion-aware post-negotiation heuristic parameters and
+    // static coarse summaries (per B x B square, B = 1 << kHeurShift).
+    static constexpr int kHeurShift = 2;
+    static constexpr long long kHeurTrigger = 8192;
+    static constexpr long long kHeurFinePenTrigger = 131072;
+    static constexpr long long kHeurFineHardTrigger = 524288;
+    static constexpr long long kHeurFineMaxExp = 250000;
+    static constexpr float kHeurCapMult = 1.0f;
+    static constexpr float kHeurCapAdd = 16.0f;
+    int hsx_ = 0, hsy_ = 0;
+    std::vector<uint8_t> h_stat_kind_;  // per (l, X, Y): 0=all blocked, 1=has free, 2=net-owned only
+    std::vector<uint8_t> h_stat_via_;   // per (X, Y): 1 if any cell in square has !no_via_
     // Per-node deduplication flags during a single stamp_net() call (bit 0 = exact, bit 1 = margin),
     // cleared from stamp_touched_ at the end of stamp_net().
     std::vector<uint8_t> stamp_mark_;
@@ -361,7 +375,8 @@ private:
         uint32_t no_track_layers = 0;
         detail::RadixHeap cheap;
         long long corridor_searches = 0, corridor_hits = 0;
-        long long coarse_expansions = 0;  // coarse-grid A* (corridors); not in the repair budget
+        long long coarse_expansions = 0;  // coarse-grid A* (corridors + heuristic passes)
+        long long heur_expansions = 0;    // heuristic backward pass expansions (counted in extra_budget_)
         // Work outside the A* loop proper (RouteResult::work).
         long long exact_checks = 0, edge_lookups = 0, edge_misses = 0, via_checks = 0;
         LegalityCounts legality;  // RouterOptions::count_cost_first
@@ -386,6 +401,22 @@ private:
             bool found;
         };
         std::vector<Seen> seen_later;
+        // Plan item 9: post-negotiation backward heuristic scratch (allocated on ctx_[0] only),
+        // cache key and frontier re-key buffer.
+        detail::CoarseHeuristic heur;
+        detail::FineBackwardHeuristic fheur;
+        std::vector<uint32_t> hterm_sq;
+        uint32_t hterm_gen = 0;
+        std::vector<int> rekey_buf;
+        struct HCacheKey {
+            int net = -1, rx0 = 0, ry0 = 0, rx1 = 0, ry1 = 0;
+            uint64_t goal_hash = 0, own_hash = 0, corr_hash = 0, forbid_key = 0, stamp_events = 0;
+            uint32_t no_track_layers = 0, mode_flags = 0, pres_bits = 0;
+            bool operator==(const HCacheKey& o) const = default;
+        };
+        HCacheKey hcache_key;
+        uint64_t hcache_source_hash = 0;
+        bool hcache_valid = false;
     };
     static constexpr int kRoleOther = 0, kRoleCorridor = 1, kRoleWindow = 2, kRoleFallback = 3, kRoleDetour = 4;
     std::vector<Ctx> ctx_;
@@ -714,10 +745,13 @@ private:
     }
     void add_history(std::size_t i) {
         const float was = hist_[i];
-        hist_[i] += static_cast<float>(opt_.hist_increment);
-        const std::size_t c = i % (static_cast<std::size_t>(nx_) * ny_);
-        grid_stamp_.note(static_cast<int>(c % nx_), static_cast<int>(c / nx_), i, 2, detail::float_bits(was),
-                         detail::float_bits(hist_[i]));
+        const float now = was + static_cast<float>(opt_.hist_increment);
+        hist_[i] = now;
+        const std::size_t c = i % layer_cells_;
+        const int x = static_cast<int>(c % nx_), y = static_cast<int>(c / nx_);
+        if (was == 0.0f && now != 0.0f) ++blk_nz_h_[blk_idx(x, y)];
+        else if (was != 0.0f && now == 0.0f) --blk_nz_h_[blk_idx(x, y)];
+        grid_stamp_.note(x, y, i, 2, detail::float_bits(was), detail::float_bits(now));
     }
     static bool contains(const int outer[4], const int inner[4]) { return detail::contains_window(outer, inner); }
     // Plan item 23: whether a connection's fallback search can be skipped (detail::known_failure:
@@ -776,11 +810,11 @@ private:
     static constexpr int kRepairDepth = 1;  // how many times a moved net may move others in turn
     // Work budget of the penalised second chance and repair together, in A* expansions (so
     // results don't depend on machine speed or thread count): a share of what negotiation
-    // used, or a floor that lets small boards repair fully. interf_u's negotiation is 18M
-    // expansions and its repair needs about as much again; coldfire's is 149M, and unbounded
-    // repair there tripled the routing time for 7 more connections.
+    // used, or a floor that keeps post-negotiation decoupled from negotiation speed-ups on
+    // today's boards (plan item 9 raised the floor from 40M to 65M after negotiation shrank by
+    // 18-30% on coldfire and video, while keeping kExtraWorkShare for larger future boards).
     static constexpr double kExtraWorkShare = 0.1;
-    static constexpr long long kExtraWorkFloor = 40'000'000;
+    static constexpr long long kExtraWorkFloor = 65'000'000;
     long long extra_budget_ = 0, extra_used_ = 0;
     long long extra_open_ = -1;  // expansion count when the current budgeted step began, -1 = none
     long long extra_spent() const { return extra_used_ + (extra_open_ >= 0 ? total_expansions() - extra_open_ : 0); }
@@ -794,13 +828,17 @@ private:
     }
     long long total_expansions() const {
         long long t = 0;
-        for (const auto& w : ctx_) t += w.expansions;
+        for (const auto& w : ctx_) t += w.expansions + w.heur_expansions;
         return t;
     }
 
     void build_dir_steps();
 
     void build_coarse();
+    void build_heuristic();
+    Ctx::HCacheKey make_hcache_key(const Ctx& cx, int net, int rx0, int ry0, int rx1, int ry1, bool fine_stage) const;
+    bool activate_coarse_heuristic(Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0, int rx1, int ry1,
+                                   bool fine_stage = false);
 
     // Coarse path from the pad's cells to the tree's, widened into cx.corr. Fills the fine
     // window the corridor spans. False if the coarse grid has no path.
