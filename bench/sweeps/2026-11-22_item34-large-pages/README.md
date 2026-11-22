@@ -1,7 +1,7 @@
 # Plan item 34: large pages for the grid's arrays, 2026-11-22
 
-From `item-34-large-pages` (pull request #64, router source of `7f17d3c`) against `main` at
-`2e0fb79`. Three variants: **base** is a build of `main`; **off** is this branch run without the
+From `item-34-large-pages` (pull request #64, router source of `7f17d3c`, which is the router
+source `main` has had since `0f5a64a`) against `main` at `2e0fb79`. Three variants: **base** is a build of `main`; **off** is this branch run without the
 option; **large** is this branch run with `--large-pages`.
 
 ## 1. On Lee's PC, all 8 demos (`pc-ab-32-threads.json`)

@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `2e0fb79` with pull request #64 (plan item 34) on top of it, read on 2026-11-22 at 12:01 UTC.** Everything on this page is
+**Describes `main` at `0f5a64a` with the pull request that records plan item 34's measurement on top of it, read on 2026-11-22 at 12:14 UTC.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -18,8 +18,9 @@ are not done.
   (the A* hot path), #57 (a flaky test on macOS) and #58 (the grid and serial hot path). #61
   (plan item 35, the #58 A/B below, and `ctest --parallel 8` in every CI job and in the build
   instructions) merged on 2026-11-22 as `a5507d8`. #59 and #60 were closed, their content in #58.
-  #63 (item 27) merged on 2026-11-22 as `2e0fb79`. #62 (item 9) and #64 (item 34, the pull
-  request this page came in with) are open.
+  #63 (item 27) merged on 2026-11-22 as `2e0fb79`, #62 (the claim on item 9) as `cf4e3f9` and
+  #64 (item 34's code and tests) as `0f5a64a`, which Lee merged before its measurement was
+  written up: the measurement, the plan's result and this page came in the pull request after it.
 - **#59's and #60's content came in with #58.** #59 is the `segments_intersect` tests and this
   page's refresh; #60 runs the coverage job's tests with `ctest --parallel 8` (its test step took
   3m39 on #60's own run against 15m01 serial on `main`'s run of the same commit, with the same 193
@@ -58,13 +59,13 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   was run with item 27 and ended in a no-go against its bar: it waits for Lee to close it as a
   recorded negative or to redirect it. Nothing of items 13 or 28 is built.
 - **Lee's queue from 2026-11-22**, one pull request each, in this order: 34, 10, 32, 24, 14, 16.
-  **34 is done (#64):** `--large-pages`, off by default; on the PC video 1.07x, coldfire 1.05x,
+  **34 is done (#64, and its measurement in the pull request after it):** `--large-pages`, off by default; on the PC video 1.07x, coldfire 1.05x,
   multichannel_mixer 1.10x, the other five demos not resolved, every session identical
   ([bench/sweeps/2026-11-22_item34-large-pages](bench/sweeps/2026-11-22_item34-large-pages/README.md)).
   Next is 10. **For Lee:** whether the PC's benchmark records are taken with the option; and
   item 10's brief asks for a paper to be read first (IEEE 11115112), of which only the abstract
   could be reached: the PDF, if he has access.
-- **Item 9** is taken on pull request #62 by another session.
+- **Item 9** is taken by another session: its claim merged as #62; no code of it is on `main` yet.
 
 - **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on
   the PC; the steps are in the item's section of the plan.

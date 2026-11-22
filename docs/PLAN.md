@@ -2889,7 +2889,7 @@ what was counted in its place is said.
 **Status:** done 2026-11-22
 
 **Taken on 2026-11-22**, first of Lee's queue (34, 10, 32, 24, 14, 16). **Result (pull request
-#64): kept. The option is `--large-pages` (`RouterOptions::large_pages`), and its default is
+#64 for the code, merged as `0f5a64a`; the measurement in the pull request after it): kept. The option is `--large-pages` (`RouterOptions::large_pages`), and its default is
 off.** On Lee's PC, all 8 demos at 32 threads, three interleaved rounds against a build of
 `main` `2e0fb79`, the PC in use, the pages obtained in all 24 runs with the option and every
 session identical: video 205.76 s [200.84..206.59] to 192.04 s [191.21..193.49], 1.07x;
