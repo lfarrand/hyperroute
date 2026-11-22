@@ -953,6 +953,62 @@ The option stays opt-in because no tested variant kept `interf_u`'s 2-layer comp
 across all 8 variants) or hit `>= 1347/1458` on `video` simultaneously with `-40%` expansions.
 Default routing (`--no-global-route`) is unchanged on all 8 demos.
 
+## Item 30: function profile and fixed-point search costs on Lee's PC (not kept; 2026-11-22)
+
+Measured on Lee's PC (`AMD Ryzen 9 9950X3D2`, 16 cores / 32 threads, 126 GB Windows-reported RAM,
+Windows 11 Pro, PC in use) with Clang 23.1.6 (`-O3 -ffp-contract=off`), Ninja, KiCad 10.0.8 and
+`--large-pages`, against `main` `9ecbdb9`. Raw data:
+[bench/profiles/2026-11-22_item30-search-costs](../bench/profiles/2026-11-22_item30-search-costs/README.md)
+and
+[bench/sweeps/2026-11-22_item30-integer-costs](../bench/sweeps/2026-11-22_item30-integer-costs/README.md).
+
+### Step 0: active-CPU function profile on `main` `9ecbdb9` (all 8 demos + synthetic `interf_u-rules`)
+
+Sampled on active threads (`QueryThreadCycleTime` filter + `StackWalk64` + `llvm-symbolizer` with
+inline frames; `FastDiv` coordinate decoding counted separately from `open_list`; `ecc83-pp` via
+1 ms leaf RIP sampling over 200 reps because a single run takes ~15 ms):
+
+| board | active samples | `open_all` | `via_walk` (`recent_via_near`) | **`open + via`** | `fast_div` | `search_window` (incl. helpers) | other + OS |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `ecc83-pp` *(in-exe, 200 reps)* | 1,690 *(4,317 tot)* | 11.36% *(4.45% tot)* | 0.00% | **11.36%** | 0.71% | 22.49% | 65.44% |
+| `StickHub` | 1,568 | 11.10% | 0.06% | **11.16%** | 1.21% | 40.11% | 47.51% |
+| `kit-dev-coldfire-xilinx_5213` | 15,568 | 13.88% | 0.61% | **14.49%** | 2.24% | 37.71% | 45.56% |
+| `multichannel_mixer-unrouted` | 2,185 | 15.29% | 0.05% | **15.33%** | 2.56% | 38.90% | 43.20% |
+| `complex_hierarchy` | 1,344 | 15.70% | 0.00% | **15.70%** | 1.34% | 51.86% | 31.10% |
+| `pic_programmer` | 2,082 | 15.90% | 0.10% | **15.99%** | 1.83% | 51.10% | 31.08% |
+| `video` | 75,842 | 17.30% | 0.84% | **18.14%** | 1.80% | 49.72% | 30.34% |
+| `interf_u` | 2,198 | 18.47% | 1.32% | **19.79%** | 1.55% | 53.55% | 25.11% |
+| `interf_u-rules` *(synthetic)* | 2,552 | 20.85% | 0.55% | **21.39%** | 0.63% | 53.96% | 24.02% |
+
+Side finding on `coldfire`: ~10–15% of active CPU sits outside A* in `route_connection`'s
+`near_tree` distance scan and sorting (`vector_algorithms.cpp`), not in the open list.
+
+### Step 1 & Step 2: 3-round interleaved PC A/B across all 8 demos (`tools/ab_bench.py`)
+
+Comparing `float` (`main` `9ecbdb9`), Step 1 `int-radix` (`128/181` fixed-point `uint32_t`,
+`uint16_t hist_` at `1/16`, `pres_` at `1/256` capped at `65536`, 128-bit multiply, exact integer
+heuristics, `RadixHeap`), Step 2a `int-fradix` (32-bucket `f`-only radix heap + `QuadHeap32`), and
+Step 2b `int-dial` (`DialRadixHeap<4096>`). Both Step 2 queues produced **byte-identical sessions
+and exact identical expansions to `int-radix` on all 8 demos**:
+
+| board | `float` median s (`ns/exp`) | `int-radix` median s (`ns/exp`, Δ) | `int-fradix` (`ns/exp`, Δ vs `int-radix`) | `int-dial` (`ns/exp`, Δ vs `int-radix`) | router routed `float -> int` | exp Δ |
+|---|---:|---:|---:|---:|---:|---:|
+| `ecc83-pp` | 0.05 (1035.3) | 0.05 (998.6, -3.5%) | 0.05 (979.5, -1.9%) | 0.05 (1006.3, +0.8%) | 20 -> 20 | +0.6% |
+| `complex_hierarchy` | 0.33 (322.7) | 0.31 (332.6, +3.1%) | 0.31 (330.7, -0.5%) | 0.32 (340.9, +2.5%) | 112 -> 112 | -8.7% |
+| `multichannel_mixer-unrouted` | 1.00 (198.1) | 1.05 (177.7, -10.3%) | 1.10 (185.3, +4.3%) | 1.09 (183.7, +3.4%) | 160 -> 160 | +18.1% |
+| `pic_programmer` | 1.07 (200.8) | 0.97 (212.7, +5.9%) | 0.91 (198.3, -6.8%) | 1.03 (225.1, +5.8%) | 125 -> 125 | -13.7% |
+| `StickHub` | 2.23 (337.0) | 1.94 (266.1, -21.0%) | 2.01 (275.8, +3.6%) | 1.96 (269.3, +1.2%) | 231 -> 228 | +9.9% |
+| `interf_u` | 10.57 (184.9) | 7.71 (172.9, -6.5%) | 7.60 (170.5, -1.4%) | 7.88 (176.6, +2.1%) | 198 -> 193 | -22.0% |
+| `kit-dev-coldfire-xilinx_5213` | 54.12 (281.2) | 44.15 (246.4, -12.4%) | 45.04 (251.4, +2.0%) | 44.42 (247.9, +0.6%) | 525 -> 523 | -6.9% |
+| `video` | 144.46 (202.0) | 134.54 (206.6, +2.3%) | 137.73 (211.5, +2.4%) | 137.30 (210.8, +2.1%) | 1360 -> 1356 | -8.9% |
+
+Item 30 is recorded as **not kept** and added to `AGENTS.md`'s ruled-out list: `128/181` lost 14
+routed connections across 4 demos, took extra passes on 2 demos, moved expansions outside ±5% on 7
+of 8 demos, and did not approach the 15% lower `ns/exp` bar on `interf_u` (-6.5% unresolved) or
+`coldfire` (-12.4% unresolved; quiet Round 2 -2.3%) while slowing `video` (+2.3%). Re-profiling
+`s7_fradix` on `interf_u` (`open_list` 18.47% -> 17.23%) confirmed that the A* loop on Zen 5 is
+cache-latency and memory-bandwidth bound rather than floating-point ALU bound.
+
 
 ## Item 13: the second chance and repair run ahead on replicas (2026-11-22; counts, no times)
 

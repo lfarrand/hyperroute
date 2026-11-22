@@ -184,8 +184,9 @@ def record_problems(record, baselines, column="hyperroute"):
 
 # Options a record's settings line may name and still be the router's default routing: they
 # change no route and no count of work. The PC's records are taken with --large-pages since
-# 2026-11-22 (docs/BENCHMARKS.md, "Tracking progress").
-SAME_ROUTES_OPTIONS = ("--large-pages",)
+# 2026-11-22 (docs/BENCHMARKS.md, "Tracking progress"). --speculate N (plan item 13) gives the
+# same session, expansions and searches for every N; its number stays in the line and is no option.
+SAME_ROUTES_OPTIONS = ("--large-pages", "--speculate")
 
 
 def default_settings(record, column="hyperroute"):
