@@ -64,6 +64,11 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 - **Items 12, 13 and 28 are open and parked** (Lee, 2026-11-22, 08:40 UTC). Item 12's experiment
   was run with item 27 and ended in a no-go against its bar: it waits for Lee to close it as a
   recorded negative or to redirect it. Nothing of items 13 or 28 is built.
+- **Item 13 is in progress** (un-parked by Lee, 2026-11-22, 18:15 UTC): the second chance and
+  repair run their attempts ahead on replicas of the router (`--speculate`, on by default with
+  more than one thread), with the same sessions and expansions as `main` on the nine boards
+  routed on the cloud machine (the 8 demos' DSNs and interf_u-rules). No time is measured: the 3x bar waits for the PC. The endgame
+  and clean-up are not built. The plan's item has the figures and the measurement to run.
 - **Lee's queue from 2026-11-22**, one pull request each, in this order: 34, 10, 32, 24, 14, 16.
   **34 is done (#64, and its measurement in the pull request after it):** `--large-pages`, off by default; on the PC video 1.07x, coldfire 1.05x,
   multichannel_mixer 1.10x, the other five demos not resolved, every session identical

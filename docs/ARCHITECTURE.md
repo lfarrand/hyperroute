@@ -292,7 +292,7 @@ most 8, and no more replicas than fit in 8 GB by an estimate of 128 bytes a grid
 started until the units have cost 2 million expansions, so a board whose later phases are short
 never pays for a replica. A replica is a whole router: it takes about as much memory as a run
 with one thread (measured on the cloud machine: interf_u 121 MB alone, 253 MB with one replica
-and 362 MB with two; coldfire 730 MB alone and 1,638 MB with one), and it fills its own copies of
+and 362 MB with two; coldfire 730 MB alone and 1,638 MB with one; video 1,416 MB alone), and it fills its own copies of
 the lazily filled static caches. Sharing the static maps between the router and its replicas
 would remove most of that and is not built. The report gives, per phase, the units handed to the
 crew, those taken, and the expansions that came from them (`speculation`); which units are

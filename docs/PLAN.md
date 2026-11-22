@@ -1726,7 +1726,59 @@ green.
 
 **Status:** in progress
 
-**Un-parked by Lee on 2026-11-22, 18:15 UTC** (with items 12, 28, 29 and 15, in parallel where possible). **Parked by Lee on 2026-11-22**, that morning (it was taken with item 27 for two hours; nothing of it is built). Item 27's measurement says what it is worth: 44% of video's expansions, 48% of coldfire's and 71% of interf_u's are in these phases, so item 12 at its ceiling gives under 2x on a whole run without this item.
+**Un-parked by Lee on 2026-11-22, 18:15 UTC** (with items 12, 28, 29 and 15, in parallel where possible). It had been parked that morning with nothing built.
+
+**Built on 2026-11-22: the second chance and repair, with the same routes** (`src/router_speculate.cpp`,
+`--speculate N`; [ARCHITECTURE.md](ARCHITECTURE.md), "Units run ahead on replicas"). **The bar is
+not met and not yet measured: the item stays in progress.**
+
+- **Which phase first.** On today's `main` (`a29d38c`, item 9's heuristic in), counted on the
+  cloud machine in expansions: coldfire spends 27.7 M in the second chance, 33.0 M in repair,
+  8.0 M in the second chance after clean-up, 9.4 M in clean-up and 7.6 M in the endgame (of
+  192.5 M); interf_u 10.9 M, 17.3 M, 0.9 M, 4.0 M and 2.3 M (of 57.2 M). video: 93.8 M in the second
+  chance, 51.5 M in clean-up, 59.0 M in the endgame and nothing in repair or the second chance
+  after clean-up, the budget being spent (of 715.0 M). The two second
+  chances and repair are four fifths of what follows negotiation on coldfire, so they came first. **On video only
+  the second chance has units: its endgame and clean-up, 110 M of the 204 M after negotiation,
+  are untouched by what is built, and so is every phase the Done when counts there.**
+- **Not the batching this item describes, and why.** Most of that work is whole-board searches
+  with sharing priced (64 detour searches hold 19.6 M of coldfire's second chance), which no
+  disjoint box contains. What these two phases do have is attempts that mostly change nothing:
+  a pass that gains nothing puts the net back, a repair that does not pay is undone bit for
+  bit. So the attempts that follow the one under way are run ahead, each on a replica of the
+  router with maps of its own, and the routing thread takes their `route_net_from` answers in
+  order while it does every stamp, check and budget test itself. A unit that changes the board
+  cancels the units started ahead of it.
+- **Output: unchanged**, which is more than the item asked ("may change"). On the cloud
+  machine, against `main` at one thread: the sessions of ecc83-pp, complex_hierarchy,
+  pic_programmer, multichannel_mixer, StickHub, interf_u, interf_u-rules, coldfire and video are
+  byte-identical (file-name lines apart) at the default width with 2 threads, and all but video
+  at width 3 or 4 too (video with more than one replica did not fit the machine's memory); expansions, searches and each phase's repeats are equal. The budget cut-off therefore
+  lands on the same net. Tests: `tests/test_speculate.cpp`, also under the thread sanitizer.
+- **What can be said without a clock.** Of the expansions of each phase, the part that came
+  from units run ahead (the routing thread did not search for them): coldfire second chance
+  24.9 M of 27.7 M, repair 13.6 M of 33.0 M, second chance after clean-up 7.7 M of 8.0 M; video
+  second chance 79.5 M of 93.8 M;
+  interf_u 8.4 M of 10.9 M, 5.2 M of 17.3 M, 0.5 M of 0.9 M. Repair gets less because the
+  first unit after every repair that pays, and the first of every round, is run by the routing
+  thread (beside the units ahead, so that share is not a ceiling). On interf_u five repairs
+  pay, and at width 4 the crew wasted 13.4 M expansions against the phase's 17.3 M: **repair
+  on interf_u may gain nothing, or lose, and only the PC can say.**
+- **Memory.** A replica is a whole router: about one more one-thread run each (coldfire 730 MB
+  alone, 1,638 MB with one replica, 2,341 MB with two; video 1,416 MB alone). By default at most 7 replicas and at
+  most 8 GB of them by estimate. Sharing the static maps is the fix and is not built.
+- **Not measured: every time.** The 3x of the **Done when** is a time on the PC at 8 threads
+  against 1, on all 8 demos. To run there: this branch at `--threads 1` and `--threads 8`
+  (three interleaved rounds, `tools/ab_bench.py --require-identical`), the per-phase seconds of
+  second chance, repair and cleanup second chance from each report, and `main` at 8 threads
+  beside it; then `--speculate 1` against the default at 8 threads to show the mechanism's own
+  part, and `--threads 1` against `main` at 1 thread to show the two tests added to the search
+  loop cost nothing.
+- **Left of the item.** The endgame and clean-up (17 M of coldfire's 86 M after negotiation),
+  which need the batching by disjoint boxes; sharing the static maps between replicas; the
+  search inside one connection (the MultiQueue hypothesis), not started.
+
+Earlier note from the morning of 2026-11-22: Item 27's measurement says what it is worth: 44% of video's expansions, 48% of coldfire's and 71% of interf_u's are in these phases, so item 12 at its ceiling gives under 2x on a whole run without this item.
 
 **Read first (2026-11-21, pull request #58).** The endgame, the second chance and clean-up no longer count every net's conflicts at each attempt: they keep `net_conflicts_` and each net's box (`net_box_`), and test only the nets whose boxes overlap. Batching these phases must keep both right for every net a batch touches. `RouterOptions::self_check` recounts everything and says what differed: run the item's tests with it on.
 

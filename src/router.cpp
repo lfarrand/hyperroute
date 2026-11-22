@@ -229,6 +229,10 @@ void GridRouter::finish_profile(RouteResult& res) {
     res.work.conflict_checks = conflict_calls_;
     res.work.conflict_seconds = conflict_seconds_;
     res.work.self_check = self_;
+    for (const auto& c : ctx_) {
+        res.work.self_check.class_compared += c.self_class_compared;
+        res.work.self_check.class_tests += c.self_class_bad;
+    }
     spec_report(res);
     std::vector<SearchRec> top;
     for (const auto& c : ctx_) {
