@@ -290,7 +290,7 @@ void GridRouter::build_static() {
         }
     has_wide_ = e_max_ > 1e-9;
     edge_slot_.assign(layer_cells * nl_, -1);
-    edge_val_.reset();
+    edge_val_ = detail::PageVec<std::atomic<int32_t>>(paged<std::atomic<int32_t>>("edge_val"));
     no_via_.assign(layer_cells, 0);
     items_ = detail::build_static_items(b_, opt_);
     max_item_clearance_ = c_def_ + sx_;
@@ -373,7 +373,7 @@ void GridRouter::allocate_edge_cache() {
     int32_t slots = 0;
     for (std::size_t i = 0; i < static_cell_.size(); ++i)
         if (static_cell_[i] & kStaticNear) edge_slot_[i] = slots++;
-    edge_val_ = std::make_unique<std::atomic<int32_t>[]>(static_cast<std::size_t>(slots) * 8);
+    edge_val_ = detail::PageVec<std::atomic<int32_t>>(static_cast<std::size_t>(slots) * 8, paged<std::atomic<int32_t>>("edge_val"));
     for (std::size_t k = 0; k < static_cast<std::size_t>(slots) * 8; ++k) edge_val_[k].store(kUnknown, std::memory_order_relaxed);
 }
 

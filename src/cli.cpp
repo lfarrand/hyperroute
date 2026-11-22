@@ -65,6 +65,10 @@ Options:
   --snapshot-halve-every P  with --snapshot-batch: halve the group every P passes (default 0 = never)
   --snapshot-apart M     with --snapshot-batch: keep nets whose present routes' boxes, grown by M
                          cells, overlap in different groups (default -1 = off)
+  --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
+                         the account needs the "Lock pages in memory" right. Linux: transparent huge
+                         pages, as advice. The same routes either way; the report's "large_pages"
+                         says what was obtained
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
@@ -225,6 +229,22 @@ std::string repeats_json(const SearchRepeats& r) {
       << ", \"interior_fallback_expansions\": " << r.interior_fallback_expansions
       << ", \"skipped_same\": " << r.skipped_same << ", \"skipped_interior\": " << r.skipped_interior
       << ", \"skipped_backward\": " << r.skipped_backward << "}";
+    return o.str();
+}
+
+// What --large-pages obtained (RouteResult::large_pages; plan item 34).
+std::string large_pages_json(const LargePagesReport& lp) {
+    std::ostringstream o;
+    o << "{\"requested\": " << (lp.requested ? "true" : "false") << ", \"status\": \"" << lp.status
+      << "\", \"page_bytes\": " << lp.page_bytes << ", \"bytes\": " << lp.bytes
+      << ", \"large_bytes\": " << lp.large_bytes << ", \"arrays\": [";
+    for (std::size_t i = 0; i < lp.arrays.size(); ++i) {
+        const PageArrayReport& a = lp.arrays[i];
+        o << (i ? ", " : "") << "{\"name\": \"" << a.name << "\", \"blocks\": " << a.blocks
+          << ", \"bytes\": " << a.bytes << ", \"large_blocks\": " << a.large_blocks
+          << ", \"large_bytes\": " << a.large_bytes << ", \"refused\": " << a.refused << "}";
+    }
+    o << "]}";
     return o.str();
 }
 
@@ -594,6 +614,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--snapshot-halve-every") {
             if (!need(v, 0, 100000)) return kExitUsage;
             opt.snapshot_halve_every = static_cast<int>(v);
+        } else if (a == "--large-pages") {
+            opt.large_pages = true;
         } else if (a == "--profile-nets") {
             opt.profile_nets = true;
         } else if (a == "--profile-searches") {
@@ -712,6 +734,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     if (res.connections_existing > 0) out << " (" << res.connections_existing << " connections were already made by existing copper)";
     out << "\n";
     for (const auto& n : res.notes) err << "note: " << n << "\n";
+    if (res.large_pages.requested) {
+        // Said on every run that asked: a run that got none must not pass for one that did.
+        const LargePagesReport& lp = res.large_pages;
+        err << "note: large pages: " << lp.large_bytes / 1048576 << " of " << lp.bytes / 1048576
+            << " MiB of the grid's arrays (" << lp.status << ")\n";
+    }
     if (unrouted > 0) {
         err << "unrouted nets:";
         for (std::size_t i = 0; i < board.nets.size(); ++i)
@@ -746,6 +774,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"searches\": " << res.searches
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
           << ",\n  \"phases\": " << phases_json(res) << ",\n  \"work\": " << work_json(res.work)
+          << ",\n  \"large_pages\": " << large_pages_json(res.large_pages)
           << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)
