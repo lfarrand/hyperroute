@@ -28,6 +28,7 @@ bool GridRouter::prepare(RouteResult& res) {
     build_stamp_tables();
     allocate();
     build_terminals(res);
+    build_class_tests();
     compute_reach();
     return true;
 }
@@ -227,11 +228,22 @@ void GridRouter::finish_profile(RouteResult& res) {
     res.work.conflict_checks = conflict_calls_;
     res.work.conflict_seconds = conflict_seconds_;
     res.work.self_check = self_;
+    for (const auto& c : ctx_) {
+        res.work.self_check.class_compared += c.self_class_compared;
+        res.work.self_check.class_tests += c.self_class_bad;
+    }
     std::vector<SearchRec> top;
     for (const auto& c : ctx_) {
         res.work.exact_edge_checks += c.exact_checks;
         res.work.edge_cache_lookups += c.edge_lookups;
         res.work.edge_cache_misses += c.edge_misses;
+        res.work.class_edge_misses += c.class_edge_misses;
+        res.work.class_disk_lookups += c.disk_lookups;
+        res.work.class_disk_misses += c.disk_misses;
+        res.work.class_occupancy_lookups += c.occ_lookups;
+        res.work.class_occupancy_misses += c.occ_misses;
+        res.work.class_zone_skips += c.zone_skips;
+        res.work.class_free_skips += c.free_skips;
         res.work.via_checks += c.via_checks;
         res.work.legality += c.legality;
         res.work.target_failures += c.target_failures;

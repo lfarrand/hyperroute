@@ -511,7 +511,7 @@ item's work can be done on a cloud machine.
 | 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | in progress |
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
 | 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | done 2026-11-22 |
-| 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | open |
+| 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | done 2026-11-22 |
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | open |
 | 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | open |
@@ -551,8 +551,7 @@ run than a wave has items, take them in the order the wave lists them.
 
 1. **Wave 1, start at once:** **32**.
    After it, when a session is free: **24** and **29**.
-2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores), then **10** and
-   **14**.
+2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores), then **14**.
 3. **Wave 3:** **11**, **28**, **16** and **30**. Item 30 opens with a measurement that can end
    it, and goes second in the search's file, after item 11 or beside it only if item 11 is not
    in progress there.
@@ -595,9 +594,6 @@ flowchart LR
     i13[13 endgame to clean-up in parallel]
     i14[14 region rip-up]
     i16[16 post-route optimisation]
-  end
-  subgraph grid [Lane: grid]
-    i10[10 constant-time clearance]
   end
   subgraph escape [Lane: escape]
     i15[15 planner by default, video complete]
@@ -667,7 +663,6 @@ item 27.
 | search | `src/router_search.cpp`, the report | **11** (item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done) | fewer expansions and a cheaper expansion on every board |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
-| grid | `src/router_grid.cpp`, `src/obstacles.cpp`; for item 34 also `src/router_internal.hpp` (where the grid's arrays are declared), `src/cli.cpp` and the report | **10** (item 34's allocator is in: `src/page_alloc.hpp`; item 23's change stamp is in: `src/search_memo.hpp`) | large pages on the PC; high-clearance boards |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -1371,7 +1366,81 @@ record `pc/0002`, KiCad 10.0.8, Clang 23.1.6 `-O3 -ffp-contract=off`, Lee's PC i
 
 ### 10. Constant-time clearance for wide and high-clearance classes
 
-**Status:** open
+**Status:** done 2026-11-22
+
+**Closed on the merged router (2026-11-22, pull request #66, after item 9 merged as #67). Both
+bars are met there, and item 9 did part of it.** On Lee's PC, five interleaved rounds against
+`main` `354b529`, 32 threads, the PC in use, every session and expansion count identical:
+StickHub-rules-sealed 9.54 s to 5.41 s (1.76x), StickHub-rules 6.99 s to 4.02 s (1.74x),
+interf_u-rules 12.24 s to 9.38 s (1.27x to 1.33x round by round; the tool's verdict is "not
+resolved" because one round ran fast for both builds). **interf_u-rules against interf_u:
+1.07x on that `main`, 0.86x with this item** (medians of the rounds' ratios), against a bar of
+1.25x. Item 9's heuristic had already put it under the bar: it made interf_u slower on the PC
+(it routes 4 more there) and cut the rule board's expansions to fewer than interf_u's (50.5M
+against 57.2M). So the bar is met with room, and what this item added is the 1.3x on the rule
+board itself. The sealed layout is 5.4 s against the 30 s bar. The 8 demos against the same
+`main` (three rounds): every session identical, no board resolved either way. What follows is the record of
+how the item got there, measured against `main` before item 9.
+
+**Taken on 2026-11-22**, second of Lee's queue (34, 10, 32, 24, 14, 16), after item 34's code merged (#64).
+
+**Result so far (pull request #66, 2026-11-22). One bar met before the item began, the other not
+met. Lee, 2026-11-22, 13:01 UTC, asked whether to close it at 1.34x or continue: "please
+continue". The item stays in progress.**
+- **Read first, as asked:** the 2025 paper (Chang and Chang, IEEE TCAD 45(5), from Lee). Its
+  frontier checking tests only the cells newly covered when a search steps from a valid cell
+  (O(k(w+d)) a move against O((w+d)^2)), not at the start of a wire or at a via; 77% fewer cells
+  checked on its nine boards, no timing of that step. It speeds the disk walks only, and it
+  does not apply to the occupancy as this router uses it (the largest count under the disk,
+  which cannot be updated from a crescent). Not built: remembering the answers removes the
+  walks it would shorten.
+- **The profile, before building** (the brief's "confirm with item 3's profile"). The
+  hypothesis was the exact checks. On today's router (after #42, #56, #58) a sampled profile
+  of interf_u-rules has the three tests of the class nets at 28% of the run and none
+  dominant: the occupancy under the disk 11%, the exact check 10%, the static disk test 6%
+  ([bench/profiles/2026-11-22_interf_u-rules](../bench/profiles/2026-11-22_interf_u-rules/README.md)).
+- **Built: all three remembered, the routes unchanged.** The exact check per (width,
+  clearance) class and grid edge, and the static disk test per disk and cell, are kept the
+  first time they are asked, in the form the default class's edge cache uses; they depend on
+  the board alone, so they are the same whichever search asks first (the brief's condition
+  for lazy pages). The occupancy under a disk is kept per thread until a net is stamped. No
+  distance transform and no count map per class radius: stamping is untouched, which was the
+  brief's worry about the maps. `RouterOptions::self_check` compares every kept answer with
+  the fresh one (0 differences in the tests). The tables go through item 34's allocator.
+- **Measured on the PC** (32 threads, five interleaved rounds, the PC in use, sessions and
+  expansions identical; the quietest run, with the answers read in the search's loop):
+  StickHub-rules-sealed 8.60 s to 4.04 s (2.13x), StickHub-rules 6.81 s to 3.45 s (1.97x),
+  interf_u-rules 13.72 s to 10.40 s (1.32x); StickHub and interf_u not resolved; on the 8
+  demos no board slower and every session identical
+  ([bench/sweeps/2026-11-22_item10-class-tests](../bench/sweeps/2026-11-22_item10-class-tests/README.md)).
+- **The 30 s bar, restated as the brief asks.** It was set at 248 s on the 2-core machine.
+  On the PC the sealed layout took 8.5 s before this item (#42, #56 and #58 did that), so the
+  bar was met before anything here was built, on both layouts. **Proposed in its place, for
+  Lee to set:** StickHub-rules-sealed under half of that 8.5 s on the PC. It is 4.04 s.
+- **The 25% bar: on the line, not met.** interf_u-rules over interf_u on the PC, by the median
+  of five rounds' ratios, in three runs: 1.24x, 1.26x and 1.31x (the last on a busy PC); 1.71x
+  on `main`. It expands 1.11x the nodes, which no clearance test changes. What is left of the
+  three tests is about 16% of the run, mostly the loads from the tables.
+- **Built at Lee's request (13:31 UTC), after both had been set aside:** a near-obstacle zone
+  per class (sound; it had been set aside as saving no loads) and no exact check where the
+  net's padded disks are free at both ends (set aside for want of a proof; built with a gate on
+  the rasterised radius, a numerical search and a self-check behind it, and still not proved:
+  `docs/ARCHITECTURE.md`). Exact checks asked fall about 3x; **the PC shows no time gained**
+  (the bench page's section 1d). They stay in because Lee asked for them and they cost nothing
+  measurable; whoever returns to this item should not expect more from fewer exact checks.
+- **What might still move the bar, as hypotheses:** the general loop of the search is slower
+  per expansion than the default class's own loop (about 6% of interf_u-rules by the profile):
+  a loop of its own for a class net that does not neck down. And a count map per class radius
+  in place of the per-thread occupancy table, which moves cost to stamping.
+- **0 new DRC:** KiCad's DRC on StickHub-rules, interf_u-rules, StickHub-rules-sealed and
+  item 25's 19 stand-in boards, before and after: the same routed counts, vias and track
+  length, 0 new violations (the cloud machine; the brief's "record both series before and
+  after" is that page's section 3).
+- **StickHub-rules joined the gate** (`tools/ci_regression.py`, and the corpus step of
+  `.github/workflows/ci.yml`): 204 routed, KiCad 197/226, 13,363,826 expansions.
+- **Not done from the brief:** the static distance field and the count maps per class (not
+  needed for what was measured); row runs for the disk loops; a build flag for an instruction
+  set; `point_in_shape`'s tolerance. Each stays as the brief describes it.
 
 **Read first (2026-11-21, pull request #58).** Part of this item's ground is built: the four static maps are one 4-byte word per cell (`static_cell_`: owner in 28 bits, wire keepout, near, near-wide), and the exact checks use `segment_closer_than` (squared distances, falling back inside a 1e-12 band). #58 measured that on the 8 demos, not on the rule boards this item is about. Not built: anything that makes a wide or high-clearance class's disk test cheaper, which is still this item.
 
@@ -3003,8 +3072,8 @@ coldfire 60.79 [60.27..62.64] to 57.87 [57.20..58.19], 1.05x; multichannel_mixer
 - **Why the default stays off.** The brief says so, and nothing measured argues the other way
   yet: every request on the PC was granted at once, so what a refusal or a slow grant costs on
   a machine short of contiguous memory was not seen; and large pages on Windows cannot be paged
-  out (2.5 GB on video). **For Lee to decide:** whether the PC's benchmark records
-  (`pc/NNNN`) are taken with the option from now on.
+  out (2.5 GB on video). **Decided by Lee, 2026-11-22:** the PC's benchmark records (`pc/NNNN`) are taken with
+  the option from now on (`docs/BENCHMARKS.md`).
 - **Open after this item.** In the 8-demo run the build with the option off was 1.6% slower
   than `main` on video, resolved by the tool's rule; a second run of those two builds alone,
   five rounds, did not find it again (video 207.54 s against 209.17 s, not resolved; the bench

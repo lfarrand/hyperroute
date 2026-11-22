@@ -380,7 +380,9 @@ TEST_CASE("cli: the report carries the profile; --profile-searches lists searche
     CHECK_THAT(report, !ContainsSubstring("\"grid_nx\": 0,"));
     for (const char* key : {"\"stamp_seconds\": ", "\"conflict_checks\": ", "\"conflict_seconds\": ",
                             "\"exact_edge_checks\": ", "\"edge_cache_lookups\": ",
-                            "\"edge_cache_misses\": ", "\"via_checks\": "})
+                            "\"edge_cache_misses\": ", "\"via_checks\": ", "\"class_edge_misses\": 0, ",
+                            "\"class_disk_lookups\": 0, ", "\"class_disk_misses\": 0, ",
+                            "\"class_occupancy_lookups\": 0, ", "\"class_occupancy_misses\": 0, "})
         CHECK_THAT(report, ContainsSubstring(key));
     // The searches: the only net, with every field.
     CHECK_THAT(report, ContainsSubstring("\"top_searches\": ["));

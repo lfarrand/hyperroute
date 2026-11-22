@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `354b529` with the pull request for plan item 33 (#68) on top of it, read on 2026-11-22.** Everything on this page is
+**Describes `main` at `ea758fa` with the pull request for plan item 33 (#68) on top of it, read on 2026-11-22.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -20,9 +20,10 @@ are not done.
   instructions) merged on 2026-11-22 as `a5507d8`. #59 and #60 were closed, their content in #58.
   #63 (item 27) merged on 2026-11-22 as `2e0fb79`, #62 (the claim on item 9) as `cf4e3f9`,
   #64 (item 34's code and tests) as `0f5a64a`, #65 (item 34's PC measurement and plan result)
-  as `fb846e3`, and #67 (plan item 9, obstacle-aware heuristic, `pc/0002`) as `354b529`. Plan
-  item 33's counts 2 and 3 (`--count-target-failures` and `--pin-order`) and their 8-demo
-  measurements and verdicts arrive in PR #68.
+  as `fb846e3`, #67 (plan item 9: the obstacle-aware heuristic, with PC record `pc/0002`) as
+  `354b529`, and #66 (plan item 10: remember the class nets' static tests, with PC record
+  `pc/0003`) as `ea758fa`. Plan item 33's counts 2 and 3 (`--count-target-failures` and
+  `--pin-order`) and their 8-demo measurements and verdicts arrive in PR #68.
 - **#59's and #60's content came in with #58.** #59 is the `segments_intersect` tests and this
   page's refresh; #60 runs the coverage job's tests with `ctest --parallel 8` (its test step took
   3m39 on #60's own run against 15m01 serial on `main`'s run of the same commit, with the same 193
@@ -35,10 +36,12 @@ are not done.
 - **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
-- Done plan items: 1, 2, 3, 4, 6, 8, 9, 21, 22, 23, 25, 26, 27, 33, 34, 35. Item 7 is `in progress` (below).
-- The newest benchmark record is `pc/0002` (2026-11-22, `624332c`, plan item 9 merged with `main`
-  `fb846e3`, Lee's PC, Clang 23.1.6, KiCad 10.0.8: 2702/2875 routed, +4 on `interf_u`, 0 new DRC,
-  209.2 s total, expansions down 34.45% on `coldfire` and 36.25% on `video`). Cloud VM records
+- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 21, 22, 23, 25, 26, 27, 33, 34, 35. Item 7 is `in progress` (below).
+- The newest benchmark record is `pc/0003` (2026-11-22, `f2f00cc`, plan item 10 on top of item 9,
+  the first taken with `--large-pages`: 2702/2875 routed, 0 new DRC, the routes and expansions
+  of `pc/0002`; 244.2 s total on a busy PC, which is not a comparison with `pc/0002`'s 209.2 s).
+  `pc/0002` (`624332c`, plan item 9) has +4 on `interf_u` and expansions down 34.45% on
+  `coldfire` and 36.25% on `video` against `pc/0001`. Cloud VM records
   stop at 0015 and are not compared with PC times (plan decision 29).
 
 ## Order of work
@@ -48,7 +51,7 @@ the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; p
 In short:
 
 1. Wave 1, start at once: **32**; after it **24** and **29**.
-2. Wave 2: **12** and **13**, then **10** and **14**.
+2. Wave 2: **12** and **13**, then **14**.
 3. Wave 3: **11**, **28**, **16**, **30**.
 4. Wave 4: **15**.
 5. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
@@ -65,9 +68,16 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   **34 is done (#64, and its measurement in the pull request after it):** `--large-pages`, off by default; on the PC video 1.07x, coldfire 1.05x,
   multichannel_mixer 1.10x, the other five demos not resolved, every session identical
   ([bench/sweeps/2026-11-22_item34-large-pages](bench/sweeps/2026-11-22_item34-large-pages/README.md)).
-  Next is 10. **For Lee:** whether the PC's benchmark records are taken with the option; and
-  item 10's brief asks for a paper to be read first (IEEE 11115112), of which only the abstract
-  could be reached: the PDF, if he has access.
+  The PC's benchmark records are taken with the option from 2026-11-22 (Lee).
+  **10 is done (#66):** the class nets' three static tests are remembered, with the same
+  routes. On the merged router (after item 9), PC, five rounds: StickHub-rules-sealed 1.76x,
+  StickHub-rules 1.74x, interf_u-rules about 1.3x (synthetic boards;
+  [bench/sweeps/2026-11-22_item10-class-tests](bench/sweeps/2026-11-22_item10-class-tests/README.md)).
+  interf_u-rules is 0.86x interf_u against a bar of 1.25x (1.07x on `main` after item 9, which
+  did part of it); the sealed layout is 5.4 s against 30 s. Two further ideas Lee asked for are
+  in (a zone per class; no exact check where the padded disks are free at both ends, which is
+  searched and tested but not proved): 3x fewer exact checks, no time gained on the PC.
+  Next in the queue is 32.
 
 - **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on
   the PC; the steps are in the item's section of the plan.
