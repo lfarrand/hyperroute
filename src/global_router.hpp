@@ -8,6 +8,7 @@
 // the fine routing grid, and hands down widened corridors as sets of lower-level cells.
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -92,15 +93,18 @@ public:
     bool ready() const { return !g_.empty(); }
 
     // Initial full global routing pass over `nets` in `order` (indices into `nets`), up to
-    // `max_passes` congestion-negotiation iterations. Returns coarse A* expansions spent.
-    long long route_all(const std::vector<GlobalNetInput>& nets, const std::vector<int>& order, int max_passes = 10);
+    // `max_passes` congestion-negotiation iterations. Polls `stop` (when provided) between nets
+    // and periodically inside coarse searches. Returns coarse A* expansions spent.
+    long long route_all(const std::vector<GlobalNetInput>& nets, const std::vector<int>& order, int max_passes = 10,
+                        const std::function<bool()>& stop = {});
 
     // Re-plan only `replan_indices` (indices into `nets`) using `base_x`, `base_y`, `base_v`
-    // (real occupancy demand of all clean/fixed nets) as fixed base load. Returns coarse A*
+    // (real occupancy demand of all clean/fixed nets) as fixed base load. Polls `stop` (when
+    // provided) between nets and periodically inside coarse searches. Returns coarse A*
     // expansions spent.
     long long replan(const std::vector<GlobalNetInput>& nets, const std::vector<int>& replan_indices,
                      const std::vector<float>& base_x, const std::vector<float>& base_y,
-                     const std::vector<float>& base_v, int max_passes = 4);
+                     const std::vector<float>& base_v, int max_passes = 4, const std::function<bool()>& stop = {});
 
     // Lookup route by net index into `nets` (same indexing as `nets` passed to route_all).
     const GlobalNetRoute* route_of(std::size_t idx) const {
@@ -153,12 +157,13 @@ private:
     void rebuild_usage(const std::vector<GlobalNetInput>& nets, const std::vector<int>& active_indices);
     bool route_has_overflow(const GlobalNetRoute& r) const;
     void update_history(float hist_inc);
-    long long route_one_net(const GlobalNetInput& in, GlobalNetRoute& out, float pres);
+    long long route_one_net(const GlobalNetInput& in, GlobalNetRoute& out, float pres, const std::function<bool()>& stop);
     bool search_coarse_win(const std::vector<int>& sources, const std::vector<int>& goals, float track_demand,
                            float via_demand, bool allow_via, float pres, int wx0, int wy0, int wx1, int wy1,
-                           std::vector<int>& path, long long& expansions);
+                           std::vector<int>& path, long long& expansions, const std::function<bool()>& stop);
     bool search_coarse(const std::vector<int>& sources, const std::vector<int>& goals, float track_demand,
-                       float via_demand, bool allow_via, float pres, std::vector<int>& path, long long& expansions);
+                       float via_demand, bool allow_via, float pres, std::vector<int>& path, long long& expansions,
+                       const std::function<bool()>& stop);
 };
 
 }  // namespace kr::detail

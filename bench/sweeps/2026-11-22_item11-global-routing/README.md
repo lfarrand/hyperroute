@@ -9,7 +9,7 @@
 
 Plan item 11 adds a standalone, deterministic PathFinder-style negotiated global router (`src/global_router.hpp`, `src/global_router.cpp`) behind `--global-route` (off by default). Its `GlobalGraph` is parameterized by boundary capacities, per-cell via capacities and cell size, and exposes `GlobalGraph::coarsen()` and `GlobalRouter::lower_cells()` for multi-level stacking (plan item 31).
 
-On all 8 KiCad 10.0.8 demos (`run_final.json`), `--global-route` produces **0 new KiCad DRC violations on every board**, is **byte-identical across 32 threads and 1 thread** (`det_global.json`), and leaves default routing (`--no-global-route`) 100% unchanged on all 8 demos.
+On all 8 KiCad 10.0.8 demos (`run_final.json`, also filed as canonical non-default PC record `pc/0004` in `bench/history/pc/` and `docs/BENCHMARK_HISTORY.md`), `--global-route` produces **0 new KiCad DRC violations on every board**, is **byte-identical across 32 threads and 1 thread** (`det_global.json`), and leaves default routing (`--no-global-route`) 100% unchanged on all 8 demos.
 
 It stays **opt-in** because no tested design met every bar of Item 11's **Done when** simultaneously:
 - On `video`, clean adaptive corridors (`v4b`, merged) cut total expansions by **40.9%** (`715.0M -> 422.8M`, negotiation `-57.1%`) and cut wall time by **1.36x** (`149.09 s -> 109.35 s` median, 3 rounds interleaved), crossing the `-40%` bar at the cost of **5 connections** (`1342/1458` vs `1347/1458`).

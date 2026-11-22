@@ -37,9 +37,12 @@ are not done.
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
 - Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 11, 21, 22, 23, 25, 26, 27, 33, 34, 35. Item 7 is `in progress` (below).
-- The newest benchmark record is `pc/0003` (2026-11-22, `f2f00cc`, plan item 10 on top of item 9,
+- The newest default-settings benchmark record is `pc/0003` (2026-11-22, `f2f00cc`, plan item 10 on top of item 9,
   the first taken with `--large-pages`: 2702/2875 routed, 0 new DRC, the routes and expansions
   of `pc/0002`; 244.2 s total on a busy PC, which is not a comparison with `pc/0002`'s 209.2 s).
+  `pc/0004` (`e469a9f`, plan item 11, opt-in `--global-route --large-pages`) records the 8-demo
+  global-routing run (2687/2875 routed, 0 new DRC, 671.8M expansions, -31.6% vs `pc/0003`) while
+  leaving default routing and `FULL_BASELINES` unchanged at `pc/0003`.
   `pc/0002` (`624332c`, plan item 9) has +4 on `interf_u` and expansions down 34.45% on
   `coldfire` and 36.25% on `video` against `pc/0001`. Cloud VM records
   stop at 0015 and are not compared with PC times (plan decision 29).

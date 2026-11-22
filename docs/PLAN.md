@@ -1586,7 +1586,7 @@ allocator it leaves. The item changes output, so it lands after item 35's record
 
 **Status:** done 2026-11-22
 
-**Result (2026-11-22, opt-in `--global-route`, pull request #70; raw data in
+**Result (2026-11-22, opt-in `--global-route`, pull request #70, PC record `pc/0004`; raw data in
 [bench/sweeps/2026-11-22_item11-global-routing](../bench/sweeps/2026-11-22_item11-global-routing/README.md)).**
 Built as a standalone, deterministic PathFinder-style negotiated global router (`src/global_router.hpp`,
 `src/global_router.cpp`), parameterized by boundary capacities, via capacities and cell size with

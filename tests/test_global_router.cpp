@@ -316,3 +316,47 @@ TEST_CASE("global router: detailed fallback succeeds when a narrow corridor is b
     CHECK(krtest::copper_connected(b, r, 0));
     CHECK(r.work.global_nodes > 0);
 }
+
+TEST_CASE("global router: honors cancellation predicate in route_all, replan and route_board (review)", "[global]") {
+    GlobalGraph g = make_open_graph(1, 8, 5, 1.0f, 0.0f);
+    GlobalRouter gr;
+    gr.init(g);
+    GlobalNetInput n0;
+    n0.net_id = 0;
+    n0.pad_cells = {{static_cast<int>(g.nidx(0, 0, 2))}, {static_cast<int>(g.nidx(0, 7, 2))}};
+    n0.pad_pos = {{0.0, 2000.0}, {7000.0, 2000.0}};
+    GlobalNetInput n1 = n0;
+    n1.net_id = 1;
+    std::vector<GlobalNetInput> nets = {n0, n1};
+    // Immediate stop skips all coarse searches.
+    CHECK(gr.route_all(nets, {0, 1}, 6, []() { return true; }) == 0);
+    std::vector<float> bx(g.node_count(), 0.0f), by(g.node_count(), 0.0f), bv(g.plane_cells(), 0.0f);
+    CHECK(gr.replan(nets, {1}, bx, by, bv, 4, []() { return true; }) == 0);
+    // Stop right after the first net finishes: net 0 routes, net 1 is interrupted mid-pass.
+    const long long partial_exp =
+        gr.route_all(nets, {0, 1}, 6, [&]() { return gr.route_of(0) != nullptr && !gr.route_of(0)->all_cells.empty(); });
+    CHECK(partial_exp > 0);
+    REQUIRE(gr.route_of(0) != nullptr);
+    CHECK_FALSE(gr.route_of(0)->all_cells.empty());
+    REQUIRE(gr.route_of(1) != nullptr);
+    CHECK(gr.route_of(1)->all_cells.empty());
+
+    // End-to-end: an already-cancelled route_board performs zero global expansions.
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 14000;
+    s.layers = 2;
+    s.comps = {{"TP1", "A", 3000, 3000}, {"TP1", "B", 21000, 3000}};
+    s.nets = {{"N0", {"A-1", "B-1"}}};
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    o.grid_um = 200;
+    o.global_route = true;
+    o.global_min_cells = 100;
+    o.cancel = []() { return true; };
+    RouteResult r = route_board(b, o);
+    CHECK(r.stopped_early);
+    CHECK(r.work.global_expansions == 0);
+    CHECK(r.expansions == 0);
+}

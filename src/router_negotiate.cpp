@@ -170,7 +170,7 @@ Box GridRouter::net_window(int net) const {
 }
 
 void GridRouter::run_global_route(const std::vector<int>& order) {
-    if (!global_router_.ready() || cf_ <= 0) return;
+    if (!global_router_.ready() || cf_ <= 0 || out_of_time()) return;
     const auto t0 = std::chrono::steady_clock::now();
     global_inputs_.clear();
     net_to_global_.assign(plans_.size(), -1);
@@ -230,7 +230,7 @@ void GridRouter::run_global_route(const std::vector<int>& order) {
         g_order.push_back(gi);
     }
 
-    const long long gexp = global_router_.route_all(global_inputs_, g_order, 10);
+    const long long gexp = global_router_.route_all(global_inputs_, g_order, 10, [this]() { return out_of_time(); });
     global_congested_ = global_router_.congested_cells();
     ctx_[0].coarse_expansions += gexp;
     global_expansions_ += gexp;
@@ -243,7 +243,7 @@ void GridRouter::run_global_route(const std::vector<int>& order) {
 }
 
 void GridRouter::replan_global(const std::vector<int>& order, const std::vector<int>& conflicting) {
-    if (!global_router_.ready() || cf_ <= 0 || conflicting.empty()) return;
+    if (!global_router_.ready() || cf_ <= 0 || conflicting.empty() || out_of_time()) return;
     const auto t0 = std::chrono::steady_clock::now();
     std::vector<uint8_t> is_conf(plans_.size(), 0);
     std::vector<int> replan_idx;
@@ -284,7 +284,8 @@ void GridRouter::replan_global(const std::vector<int>& order, const std::vector<
         }
     }
 
-    const long long gexp = global_router_.replan(global_inputs_, replan_idx, base_x, base_y, base_v, 4);
+    const long long gexp =
+        global_router_.replan(global_inputs_, replan_idx, base_x, base_y, base_v, 4, [this]() { return out_of_time(); });
     global_congested_ = global_router_.congested_cells();
     ctx_[0].coarse_expansions += gexp;
     global_expansions_ += gexp;
@@ -502,10 +503,10 @@ void GridRouter::negotiate(RouteResult& res) {
     res.nets_to_route = static_cast<int>(order.size());
 
     std::vector<int> todo = order;
-    if (opt_.global_route && global_router_.ready()) {
+    if (opt_.global_route && global_router_.ready() && !out_of_time()) {
         phase("global route");
         run_global_route(order);
-        global_on_ = true;
+        global_on_ = !out_of_time();
     }
     float pres = 0.5f;
     int iter = 0;

@@ -260,9 +260,9 @@ void GlobalRouter::update_history(float hist_inc) {
 
 bool GlobalRouter::search_coarse_win(const std::vector<int>& sources, const std::vector<int>& goals, float track_demand,
                                      float via_demand, bool allow_via, float pres, int wx0, int wy0, int wx1, int wy1,
-                                     std::vector<int>& path, long long& expansions) {
+                                     std::vector<int>& path, long long& expansions, const std::function<bool()>& stop) {
     path.clear();
-    if (sources.empty() || goals.empty()) return false;
+    if (sources.empty() || goals.empty() || (stop && stop())) return false;
     const int nx = g_.nx, ny = g_.ny, nl = g_.nl;
     const int cl = nx * ny;
     if (++goal_gen_ == 0) {
@@ -322,6 +322,7 @@ bool GlobalRouter::search_coarse_win(const std::vector<int>& sources, const std:
     const float vc_base = g_.via_cost;
     int found = -1;
     while (!heap_.empty()) {
+        if (stop && (expansions & 1023) == 0 && stop()) return false;
         const uint64_t top = heap_.pop();
         const int u = heap_node(top);
         if (closed_[static_cast<std::size_t>(u)] == seen_gen_) continue;
@@ -407,7 +408,8 @@ bool GlobalRouter::search_coarse_win(const std::vector<int>& sources, const std:
 
 bool GlobalRouter::search_coarse(const std::vector<int>& sources, const std::vector<int>& goals, float track_demand,
                                  float via_demand, bool allow_via, float pres, std::vector<int>& path,
-                                 long long& expansions) {
+                                 long long& expansions, const std::function<bool()>& stop) {
+    if (stop && stop()) return false;
     const int nx = g_.nx, ny = g_.ny, cl = nx * ny;
     int bx0 = nx, by0 = ny, bx1 = -1, by1 = -1;
     // Bound the coarse search around sources and nearest goals; fall back to full coarse grid if blocked.
@@ -449,13 +451,14 @@ bool GlobalRouter::search_coarse(const std::vector<int>& sources, const std::vec
     const int margin = std::max(8, span / 2);
     const int wx0 = std::max(0, bx0 - margin), wy0 = std::max(0, by0 - margin);
     const int wx1 = std::min(nx - 1, bx1 + margin), wy1 = std::min(ny - 1, by1 + margin);
-    if (search_coarse_win(sources, goals, track_demand, via_demand, allow_via, pres, wx0, wy0, wx1, wy1, path, expansions))
+    if (search_coarse_win(sources, goals, track_demand, via_demand, allow_via, pres, wx0, wy0, wx1, wy1, path, expansions, stop))
         return true;
-    if (wx0 == 0 && wy0 == 0 && wx1 == nx - 1 && wy1 == ny - 1) return false;
-    return search_coarse_win(sources, goals, track_demand, via_demand, allow_via, pres, 0, 0, nx - 1, ny - 1, path, expansions);
+    if ((stop && stop()) || (wx0 == 0 && wy0 == 0 && wx1 == nx - 1 && wy1 == ny - 1)) return false;
+    return search_coarse_win(sources, goals, track_demand, via_demand, allow_via, pres, 0, 0, nx - 1, ny - 1, path, expansions, stop);
 }
 
-long long GlobalRouter::route_one_net(const GlobalNetInput& in, GlobalNetRoute& out, float pres) {
+long long GlobalRouter::route_one_net(const GlobalNetInput& in, GlobalNetRoute& out, float pres,
+                                      const std::function<bool()>& stop) {
     const std::size_t np = in.pad_cells.size();
     out.pad_paths.assign(np, {});
     out.all_cells.clear();
@@ -463,7 +466,7 @@ long long GlobalRouter::route_one_net(const GlobalNetInput& in, GlobalNetRoute& 
     out.by0 = g_.ny;
     out.bx1 = -1;
     out.by1 = -1;
-    if (np < 2 || in.pad_pos.size() != np) return 0;
+    if (np < 2 || in.pad_pos.size() != np || (stop && stop())) return 0;
 
     const bool groups = in.pad_rep.size() == np;
     auto group_cells = [&](std::size_t k) -> const std::vector<int>& {
@@ -504,6 +507,7 @@ long long GlobalRouter::route_one_net(const GlobalNetInput& in, GlobalNetRoute& 
 
     long long expansions = 0;
     for (;;) {
+        if (stop && stop()) break;
         std::size_t best = np;
         double bd = 1e300;
         for (std::size_t k = 0; k < np; ++k) {
@@ -520,7 +524,8 @@ long long GlobalRouter::route_one_net(const GlobalNetInput& in, GlobalNetRoute& 
             continue;
         }
         std::vector<int> path;
-        const bool ok = search_coarse(src, tree_cells, in.track_demand, in.via_demand, in.allow_via, pres, path, expansions);
+        const bool ok =
+            search_coarse(src, tree_cells, in.track_demand, in.via_demand, in.allow_via, pres, path, expansions, stop);
         if (ok && !path.empty()) {
             for (int c : path) tree_cells.push_back(c);
             out.pad_paths[best] = std::move(path);
@@ -543,8 +548,9 @@ long long GlobalRouter::route_one_net(const GlobalNetInput& in, GlobalNetRoute& 
     return expansions;
 }
 
-long long GlobalRouter::route_all(const std::vector<GlobalNetInput>& nets, const std::vector<int>& order, int max_passes) {
-    if (g_.empty()) return 0;
+long long GlobalRouter::route_all(const std::vector<GlobalNetInput>& nets, const std::vector<int>& order,
+                                  int max_passes, const std::function<bool()>& stop) {
+    if (g_.empty() || (stop && stop())) return 0;
     std::fill(usage_x_.begin(), usage_x_.end(), 0.0f);
     std::fill(usage_y_.begin(), usage_y_.end(), 0.0f);
     std::fill(usage_v_.begin(), usage_v_.end(), 0.0f);
@@ -563,14 +569,17 @@ long long GlobalRouter::route_all(const std::vector<GlobalNetInput>& nets, const
     int stall = 0;
 
     for (int pass = 0; pass < std::max(1, max_passes) && !todo.empty(); ++pass) {
+        if (stop && stop()) break;
         for (int idx : todo) {
+            if (stop && stop()) break;
             const std::size_t ui = static_cast<std::size_t>(idx);
             if (ui >= nets.size()) continue;
             if (pass > 0) add_route_usage(routes_[ui], nets[ui].track_demand, nets[ui].via_demand, -1.0f);
-            total_exp += route_one_net(nets[ui], routes_[ui], pres);
+            total_exp += route_one_net(nets[ui], routes_[ui], pres, stop);
             add_route_usage(routes_[ui], nets[ui].track_demand, nets[ui].via_demand, +1.0f);
         }
         rebuild_usage(nets, order);
+        if (stop && stop()) break;
         const double ov = total_overflow();
         if (ov <= 1e-4) break;
         if (ov + 1e-3 < best_ov) {
@@ -592,8 +601,8 @@ long long GlobalRouter::route_all(const std::vector<GlobalNetInput>& nets, const
 
 long long GlobalRouter::replan(const std::vector<GlobalNetInput>& nets, const std::vector<int>& replan_indices,
                                const std::vector<float>& base_x, const std::vector<float>& base_y,
-                               const std::vector<float>& base_v, int max_passes) {
-    if (g_.empty() || replan_indices.empty()) return 0;
+                               const std::vector<float>& base_v, int max_passes, const std::function<bool()>& stop) {
+    if (g_.empty() || replan_indices.empty() || (stop && stop())) return 0;
     if (base_x.size() != g_.node_count() || base_y.size() != g_.node_count() || base_v.size() != g_.plane_cells())
         return 0;
     if (routes_.size() != nets.size()) routes_.assign(nets.size(), {});
@@ -621,14 +630,17 @@ long long GlobalRouter::replan(const std::vector<GlobalNetInput>& nets, const st
     int stall = 0;
 
     for (int pass = 0; pass < std::max(1, max_passes) && !todo.empty(); ++pass) {
+        if (stop && stop()) break;
         for (int idx : todo) {
+            if (stop && stop()) break;
             const std::size_t ui = static_cast<std::size_t>(idx);
             if (ui >= nets.size()) continue;
             add_route_usage(routes_[ui], nets[ui].track_demand, nets[ui].via_demand, -1.0f);
-            total_exp += route_one_net(nets[ui], routes_[ui], pres);
+            total_exp += route_one_net(nets[ui], routes_[ui], pres, stop);
             add_route_usage(routes_[ui], nets[ui].track_demand, nets[ui].via_demand, +1.0f);
         }
         rebuild_usage(nets, replan_indices);
+        if (stop && stop()) break;
         const double ov = total_overflow();
         if (ov <= 1e-4) break;
         if (ov + 1e-3 < best_ov) {
