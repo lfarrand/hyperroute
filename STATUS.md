@@ -92,7 +92,9 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   planner no longer saves work on coldfire (it took 0.81x the default's expansions before).
   Outstanding: the interleaved A/B in seconds on the PC, the PC benchmark record with the
   planner on, and a run of the planner gate's workflow on `main` (the session could not start
-  it). For item 15: not ready to be the default (coldfire 2 short, vias +38.3% against decision
+  it). Determinism with the planner on passes on all 8 (2 threads
+  and 1). A screen with `--global-route` added (item 11) loses the planner's gain: coldfire
+  516/534, video 1308/1458. For item 15: not ready to be the default (coldfire 2 short, vias +38.3% against decision
   4's +15%, video's expansions doubled).
   [bench/sweeps/2026-11-22_item29-planner-retest](bench/sweeps/2026-11-22_item29-planner-retest/README.md).
 - **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on

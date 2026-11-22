@@ -994,4 +994,10 @@ Where the extra expansions are:
   coldfire the share stays at 94.0%. It fits item 15's hypothesis about the escapes' fixed
   copper, and nothing here tests it.
 - **Determinism with the planner on** (`tools/determinism.py`, 2 threads twice and 1 thread
-  once): the six smaller boards and coldfire pass. video's state is in the sweep's README.
+  once): all 8 boards pass.
+- **Checked again after item 11 merged** (`main` `9ecbdb9`): all 16 sessions, expansions and
+  searches are the same.
+- **A screen, two boards, one run: `--escape-planner` with `--global-route`.** coldfire 516/534
+  (the planner alone 532), 401 vias, 216,131,523 expansions; video 1308/1458 (default 1347, the
+  planner alone 1365), 999 vias, 766,839,746 expansions; 0 new DRC. The expansions fall and the
+  planner's gain is lost: the two options do not add up as they stand.

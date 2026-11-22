@@ -531,7 +531,7 @@ item's work can be done on a cloud machine.
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
 | 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 | done 2026-11-22 |
 | 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | open |
-| 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 |in progress |
+| 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | in progress |
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
 | 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | open |
@@ -1907,7 +1907,9 @@ short with the planner and 111 without. Two leads from the measurement: on video
 searches that find a path inside their corridor falls from 95.0% to 82.2% with the planner
 (coldfire: unchanged), and vias touched on one layer only are at most about 12 of coldfire's
 extra 119 and 75 of video's extra 337, so removing unneeded escape vias cannot reach the via
-limit by itself. [bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md)
+limit by itself. A screen with item 11's `--global-route` added to the planner (one run,
+coldfire and video) loses the planner's gain: 516/534 and 1308/1458, 0 new DRC; the global
+router as merged does not know about the escapes. [bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md)
 
 **Do, in two pull requests.** Start from item 29's figures for today's `main` (added 2026-11-20):
 the via and time figures in **Why** are record 0007's, from before items 1, 6 and 8.
@@ -2834,7 +2836,7 @@ date from then too. Item 15 waits for items 11 and 14; this measurement need not
 **Done when.** The record and the table exist, item 15 and decision 4 carry today's figures, and
 the planner gate's run is linked; or what could not be run is recorded with the reason.
 
-**Result so far (2026-11-22, `main` `a29d38c`, after items 9 and 10): the counts are in, the
+**Result so far (2026-11-22, `main` `a29d38c`, after items 9 and 10; checked again at `9ecbdb9`): the counts are in, the
 seconds and the record are not. The item stays `in progress`.** Counted on a 2-core cloud
 machine, which changes none of these figures; no time was taken there. Raw results, the phase
 split, the via screen and the commands for the PC: [bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md).
@@ -2859,8 +2861,13 @@ split, the via screen and the commands for the PC: [bench/sweeps/2026-11-22_item
   456 on video, more than the increase (the router's own vias fall by 37 and 119). A screen
   counts about 12 more vias on coldfire and 75 more on video that their net's tracks touch on
   one layer only: an upper bound on escape vias that carry nothing.
-- **Determinism with the planner on** (2 threads twice, 1 thread once): the six smaller boards
-  and coldfire pass. For video see the sweep's README.
+- **Determinism with the planner on** (2 threads twice, 1 thread once): all 8 boards pass.
+- **Item 11 merged during the runs.** The merged router (`main` `9ecbdb9`) was run again on all
+  8 boards both ways: the same sessions, expansions and searches, so the figures hold for it.
+- **A screen beyond this item** (two boards, one run each, KiCad's DRC): `--escape-planner`
+  together with item 11's `--global-route` gives coldfire 516/534 and video 1308/1458 with 0
+  new DRC: the planner's gain is lost on coldfire and video routes 39 fewer than the default.
+  The two options do not add up as they stand.
 - **The gate's own checks pass here on `main` `a29d38c`** (`--baselines escape-planner`:
   541/542, 532 by KiCad, 287,853,392 expansions, exactly the baseline; and determinism on
   coldfire). `tests/python/test_tools.py` already tests that a record with the planner on is not

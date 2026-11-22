@@ -1,6 +1,6 @@
 # Plan item 29: the escape planner measured again on today's `main` (2026-11-22)
 
-`main` at `a29d38c` (after plan items 9 and 10, and #68), built with GCC 13 (Release) on a 2-core
+`main` at `a29d38c` (after plan items 9 and 10, and #68; checked again at `9ecbdb9`, below), built with GCC 13 (Release) on a 2-core
 cloud machine, KiCad 10.0.8. All 8 KiCad demos, once at default settings and once with
 `--escape-planner`, through `tools/bench.py` (strip, export, route, import, KiCad's own DRC):
 
@@ -105,8 +105,9 @@ can be compared. What changed:
   of 11,557) with the planner; a search that fails in its corridor is repeated on the whole
   board. On coldfire the share does not move (94.0% both ways: 6,908 of 7,350 and 6,612 of
   7,032). This fits item 15's hypothesis (the escapes' fixed copper lengthens searches near the
-  parts) and its first proposed step (tell the global router about escapes), but nothing here
-  tests either: no router option was varied.
+  parts) and its first proposed step (tell the global router about escapes). No router option
+  was varied to test it; the screen with `--global-route` further down is the nearest thing,
+  and the two options do not help each other as they stand.
 
 The per-pass figures are in each row's `router.phases` in `default.json` and `planner.json`.
 
@@ -142,12 +143,51 @@ total): 1192 vias off, so at most 1370; the planner gives 1648 (+38.3%), 278 ove
 `tools/determinism.py --project-rules ... -- --escape-planner` (two runs at 2 threads, one at 1
 thread; sessions byte for byte, expansions and searches equal):
 
-- **Seven boards pass** (`determinism-planner-7boards.json`): the six smaller ones and coldfire
-  (541 routed, 287,853,392 expansions, 16,776 searches in all three runs).
-- **video**: see "Not run, and why" below for its state when this page was written.
+- **All 8 boards pass.** Seven in one run (`determinism-planner-7boards.json`): the six smaller
+  ones and coldfire (541 routed, 287,853,392 expansions, 16,776 searches in all three runs).
+  video in a run of its own (`determinism-planner-video.json`): 1378 routed by the router's
+  count, 1,433,824,185 expansions, 31,027 searches in all three runs.
 
 2 threads against 1 is the widest this machine can compare. 32 threads against 1 with the
 planner on is part of the PC run below (`ab_bench.py` compares every session).
+
+## `main` moved while this was measured: checked again at `9ecbdb9`
+
+Plan item 11 (#70, `--global-route`, opt-in) merged during the runs. The branch was merged with
+`main` `9ecbdb9` and the merged router run once more on every board, both ways (16 runs, 2
+threads, the same DSN files and project rules): **every session is byte for byte the one above,
+with the same expansions and searches** (`merged-main-9ecbdb9_check.json`). So every figure on
+this page holds for `main` `9ecbdb9`. KiCad's DRC was not repeated on those sessions: they are
+the same sessions.
+
+## A screen beyond the item: the planner together with `--global-route`
+
+Item 15's first step is "tell the global router about escapes", and item 11's global router
+arrived in `main` the same evening. One run each on the two boards the planner plans, with both
+options (`-- --escape-planner --global-route`, the merged build, KiCad's DRC;
+`planner-with-global-route_screen.json`). The default, planner and both columns are this page's
+runs; the `--global-route` column is item 11's record `pc/0004`.
+
+| board | default | `--escape-planner` | `--global-route` | both |
+|---|---|---|---|---|
+| coldfire, routed | 516/534 | 532/534 | 515/534 | **516/534** |
+| coldfire, vias | 297 | 416 | 337 | 401 |
+| coldfire, expansions | 192,474,031 | 287,853,392 | 171,604,169 | 216,131,523 |
+| video, routed | 1347/1458 | 1365/1458 | 1342/1458 | **1308/1458** |
+| video, vias | 707 | 1044 | 746 | 999 |
+| video, expansions | 715,031,871 | 1,433,824,185 | 422,821,560 | 766,839,746 |
+
+0 new DRC in every cell. **The two options do not add up as they stand.** Together they lose
+the planner's whole gain on coldfire (516, the default's count, with 104 more vias than the
+default) and route 39 fewer than the default on video, while keeping most of the planner's vias.
+The expansions do come down (video 1.07x the default against the planner's 2.01x), but that is
+no use at 39 connections fewer. On video, negotiation shrinks to 363 M expansions and the
+endgame grows to 196 M (59 M at default), and fewer escapes are used (398 against 456; 139
+against 156 on coldfire). Why was not looked into. This is a screen of two boards and one run,
+not a verdict on the combination: on the other six boards the planner changes nothing, so
+"both" there should be item 11's `--global-route` result, which was not run here. What it says
+for item 15 is that the global router as merged does not help the planner as it is, and item
+15 already names telling it about the escapes as its first step.
 
 ## The planner gate
 
@@ -195,7 +235,7 @@ What is new for item 15's plan of work:
 ## What is still to measure, on Lee's PC
 
 Seconds. One interleaved A/B, all 8 demos, the two option sets on one build of `main`
-(`a29d38c` or later; name the commit), three rounds at least:
+(`9ecbdb9` or later; name the commit), three rounds at least:
 
 ```
 python tools\ab_bench.py --variant default="BUILD\hyperroute.exe::--large-pages" --variant planner="BUILD\hyperroute.exe::--large-pages --escape-planner" --demos --rounds 3 --timeout 1800 --out D:\hr-sweep\item29-planner-ab --json D:\hr-sweep\item29-planner-ab\summary.json --machine "AMD Ryzen 9 9950X3D2, 16 cores / 32 threads, Windows 11 Pro, Clang <version>, KiCad 10.0.8"
@@ -257,5 +297,7 @@ What the PC result decides:
 | `planner.json` | the same with `--escape-planner`: seven rows from the first run, video from the attempt that finished |
 | `planner-run1.md` | the first planner run's table, with video killed for memory |
 | `planner-video.md` | the table of the video attempt that finished |
-| `determinism-planner-7boards.json` | `tools/determinism.py` with the planner on, seven boards |
+| `determinism-planner-7boards.json`, `determinism-planner-video.json` | `tools/determinism.py` with the planner on: seven boards, and video |
+| `merged-main-9ecbdb9_check.json` | the merged router (`main` `9ecbdb9`) against the `a29d38c` sessions, 8 boards, both ways |
+| `planner-with-global-route_screen.json` | the screen with `--escape-planner --global-route` on coldfire and video |
 | `via_layers.py`, `via_layers.json` | the screen for vias touched on fewer than two layers (needs KiCad's `pcbnew`; run with `/usr/bin/python3`) |
