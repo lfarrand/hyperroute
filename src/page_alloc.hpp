@@ -108,13 +108,19 @@ struct PageAllocator {
     template <class U>
     PageAllocator(const PageAllocator<U>& o) : pool(o.pool), name(o.name) {}
 
+    // Blocks under kUntracked bytes are not the arrays: a standard library may take a few
+    // bytes of bookkeeping per container through the container's allocator (Microsoft's does
+    // in debug builds). They go straight to operator new and are not in the pool's account.
+    static constexpr std::size_t kUntracked = 64;
+    bool pooled(std::size_t bytes) const { return pool && pool->on() && bytes >= kUntracked; }
+
     T* allocate(std::size_t n) {
         if (n > static_cast<std::size_t>(-1) / sizeof(T)) throw std::bad_array_new_length();
-        if (!pool || !pool->on()) return static_cast<T*>(::operator new(n * sizeof(T)));
+        if (!pooled(n * sizeof(T))) return static_cast<T*>(::operator new(n * sizeof(T)));
         return static_cast<T*>(pool->allocate(name, n * sizeof(T)));
     }
     void deallocate(T* p, std::size_t n) noexcept {
-        if (!pool || !pool->on()) ::operator delete(p);
+        if (!pooled(n * sizeof(T))) ::operator delete(p);
         else pool->deallocate(p, n * sizeof(T));
     }
     template <class U>

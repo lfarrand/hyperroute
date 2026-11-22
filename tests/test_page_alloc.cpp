@@ -262,19 +262,19 @@ TEST_CASE("pages: vectors over a pool move, swap and copy like vectors, and keep
         // vector its pool (init_ctx, begin_forbid).
         PageVec<int> v;
         v = PageVec<int>(named);
-        v.assign(10, 3);
+        v.assign(100, 3);
         CHECK(v.get_allocator().pool == &pool);
         CHECK(std::string(v.get_allocator().name) == "named");
         REQUIRE(find(pool.stats(), "named"));
         CHECK(find(pool.stats(), "named")->blocks == 1);
 
         PageVec<int> w(PageAllocator<int>(&pool, "other"));
-        w.assign(20, 4);
+        w.assign(200, 4);
         const int* vp = v.data();
         v.swap(w);
         CHECK(w.data() == vp);  // no element moved
-        CHECK(v.size() == 20);
-        CHECK(w.size() == 10);
+        CHECK(v.size() == 200);
+        CHECK(w.size() == 100);
 
         PageVec<int> c = v;  // a copy allocates from the same pool
         CHECK(c == v);
@@ -285,7 +285,7 @@ TEST_CASE("pages: vectors over a pool move, swap and copy like vectors, and keep
         PageVec<int> none;
         none.assign(5, 1);
         none = std::move(w);
-        CHECK(none.size() == 10);
+        CHECK(none.size() == 100);
         CHECK(none.get_allocator().pool == &pool);
     }
     const PageStats s = pool.stats();
@@ -302,6 +302,18 @@ TEST_CASE("pages: vectors over a pool move, swap and copy like vectors, and keep
         e = PageVec<std::atomic<std::int32_t>>(PageAllocator<std::atomic<std::int32_t>>(&pool, "edge"));
         CHECK(e.empty());
         REQUIRE(find(pool.stats(), "edge") == nullptr);
+    }
+
+    // A few bytes (a library's own bookkeeping) are not an array: not in the account.
+    {
+        PageVec<char> few{PageAllocator<char>(&pool, "few")};
+        few.assign(PageAllocator<char>::kUntracked - 1, 'x');
+        few.shrink_to_fit();
+        CHECK(few.back() == 'x');
+        if (few.capacity() < PageAllocator<char>::kUntracked) CHECK(find(pool.stats(), "few") == nullptr);
+        few.assign(PageAllocator<char>::kUntracked, 'y');
+        REQUIRE(find(pool.stats(), "few"));
+        CHECK(find(pool.stats(), "few")->blocks == 1);
     }
 
     // Allocators are equal when they share a pool, whatever they are named or hold.
