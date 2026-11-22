@@ -1,0 +1,371 @@
+{
+  "StickHub": {
+    "float": {
+      "connections": 233,
+      "connections_routed": 231,
+      "iterations": 40,
+      "expansions": 6632984,
+      "conflict_nets_per_pass": [
+        36,
+        28,
+        26,
+        23,
+        19,
+        14,
+        13,
+        12,
+        13,
+        16,
+        11,
+        11,
+        11,
+        11,
+        11,
+        9,
+        8,
+        9,
+        7,
+        8,
+        9,
+        8,
+        11,
+        8,
+        5,
+        6,
+        5,
+        5,
+        4,
+        4,
+        3,
+        4,
+        3,
+        4,
+        3,
+        3,
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    "int-radix": {
+      "connections": 233,
+      "connections_routed": 228,
+      "iterations": 15,
+      "expansions": 7290861,
+      "conflict_nets_per_pass": [
+        36,
+        30,
+        26,
+        23,
+        16,
+        15,
+        16,
+        17,
+        12,
+        15,
+        14,
+        14,
+        12,
+        14,
+        16
+      ]
+    }
+  },
+  "complex_hierarchy": {
+    "float": {
+      "connections": 112,
+      "connections_routed": 112,
+      "iterations": 9,
+      "expansions": 1020459,
+      "conflict_nets_per_pass": [
+        37,
+        17,
+        6,
+        5,
+        6,
+        3,
+        1,
+        1,
+        0
+      ]
+    },
+    "int-radix": {
+      "connections": 112,
+      "connections_routed": 112,
+      "iterations": 10,
+      "expansions": 931238,
+      "conflict_nets_per_pass": [
+        37,
+        17,
+        5,
+        4,
+        2,
+        2,
+        2,
+        2,
+        1,
+        0
+      ]
+    }
+  },
+  "ecc83-pp": {
+    "float": {
+      "connections": 20,
+      "connections_routed": 20,
+      "iterations": 2,
+      "expansions": 51968,
+      "conflict_nets_per_pass": [
+        6,
+        0
+      ]
+    },
+    "int-radix": {
+      "connections": 20,
+      "connections_routed": 20,
+      "iterations": 2,
+      "expansions": 52272,
+      "conflict_nets_per_pass": [
+        6,
+        0
+      ]
+    }
+  },
+  "interf_u": {
+    "float": {
+      "connections": 200,
+      "connections_routed": 198,
+      "iterations": 19,
+      "expansions": 57178706,
+      "conflict_nets_per_pass": [
+        94,
+        63,
+        57,
+        53,
+        49,
+        47,
+        46,
+        43,
+        41,
+        47,
+        44,
+        44,
+        39,
+        42,
+        41,
+        40,
+        46,
+        43,
+        41
+      ]
+    },
+    "int-radix": {
+      "connections": 200,
+      "connections_routed": 193,
+      "iterations": 17,
+      "expansions": 44590005,
+      "conflict_nets_per_pass": [
+        97,
+        68,
+        59,
+        57,
+        54,
+        47,
+        40,
+        43,
+        41,
+        44,
+        39,
+        41,
+        45,
+        44,
+        41,
+        42,
+        49
+      ]
+    }
+  },
+  "kit-dev-coldfire-xilinx_5213": {
+    "float": {
+      "connections": 542,
+      "connections_routed": 525,
+      "iterations": 16,
+      "expansions": 192474031,
+      "conflict_nets_per_pass": [
+        177,
+        126,
+        100,
+        82,
+        76,
+        73,
+        73,
+        70,
+        67,
+        64,
+        72,
+        65,
+        69,
+        73,
+        67,
+        68
+      ]
+    },
+    "int-radix": {
+      "connections": 542,
+      "connections_routed": 523,
+      "iterations": 13,
+      "expansions": 179181207,
+      "conflict_nets_per_pass": [
+        178,
+        124,
+        107,
+        85,
+        76,
+        72,
+        65,
+        67,
+        70,
+        65,
+        66,
+        66,
+        66
+      ]
+    }
+  },
+  "multichannel_mixer-unrouted": {
+    "float": {
+      "connections": 200,
+      "connections_routed": 160,
+      "iterations": 10,
+      "expansions": 5026043,
+      "conflict_nets_per_pass": [
+        36,
+        23,
+        19,
+        16,
+        12,
+        10,
+        5,
+        4,
+        3,
+        0
+      ]
+    },
+    "int-radix": {
+      "connections": 200,
+      "connections_routed": 160,
+      "iterations": 11,
+      "expansions": 5933690,
+      "conflict_nets_per_pass": [
+        36,
+        26,
+        16,
+        16,
+        14,
+        12,
+        7,
+        4,
+        1,
+        1,
+        0
+      ]
+    }
+  },
+  "pic_programmer": {
+    "float": {
+      "connections": 125,
+      "connections_routed": 125,
+      "iterations": 17,
+      "expansions": 5311093,
+      "conflict_nets_per_pass": [
+        23,
+        15,
+        12,
+        10,
+        8,
+        6,
+        6,
+        4,
+        3,
+        4,
+        2,
+        2,
+        2,
+        2,
+        2,
+        3,
+        2
+      ]
+    },
+    "int-radix": {
+      "connections": 125,
+      "connections_routed": 125,
+      "iterations": 15,
+      "expansions": 4582922,
+      "conflict_nets_per_pass": [
+        23,
+        14,
+        11,
+        8,
+        7,
+        6,
+        5,
+        3,
+        2,
+        2,
+        2,
+        3,
+        2,
+        2,
+        2
+      ]
+    }
+  },
+  "video": {
+    "float": {
+      "connections": 1471,
+      "connections_routed": 1360,
+      "iterations": 15,
+      "expansions": 715031871,
+      "conflict_nets_per_pass": [
+        344,
+        306,
+        282,
+        265,
+        241,
+        231,
+        229,
+        227,
+        213,
+        220,
+        218,
+        228,
+        230,
+        222,
+        227
+      ]
+    },
+    "int-radix": {
+      "connections": 1471,
+      "connections_routed": 1356,
+      "iterations": 14,
+      "expansions": 651238074,
+      "conflict_nets_per_pass": [
+        347,
+        308,
+        284,
+        257,
+        231,
+        222,
+        223,
+        216,
+        221,
+        227,
+        226,
+        227,
+        220,
+        216
+      ]
+    }
+  }
+}

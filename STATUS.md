@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `9ecbdb9` (#70, plan item 11, merged) with the pull request for plan item 29 (#72) on top of it, read on 2026-11-22.** Everything on this page is
+**Describes `main` at `acb4abe` (#76, the plan revision for the completeness gaps, merged) with the pull request for plan item 29 (#72) on top of it, read on 2026-11-22.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -22,8 +22,10 @@ are not done.
   #64 (item 34's code and tests) as `0f5a64a`, #65 (item 34's PC measurement and plan result)
   as `fb846e3`, #67 (plan item 9: the obstacle-aware heuristic, with PC record `pc/0002`) as
   `354b529`, #66 (plan item 10: remember the class nets' static tests, with PC record
-  `pc/0003`) as `ea758fa`, and #68 (plan item 33: counts 2 and 3, both ruled out) as `a29d38c`.
-  Plan item 11 (`--global-route`, opt-in congestion-aware global routing) arrives in PR #70.
+  `pc/0003`) as `ea758fa`, #68 (plan item 33: counts 2 and 3, both ruled out) as `a29d38c`, and
+  #70 (plan item 11: opt-in `--global-route`, with PC record `pc/0004`) as `9ecbdb9`. Plan item 30
+  (integer/fixed-point search costs, measured on Lee's PC and recorded as not kept) arrives in PR
+  #74.
 - **#59's and #60's content came in with #58.** #59 is the `segments_intersect` tests and this
   page's refresh; #60 runs the coverage job's tests with `ctest --parallel 8` (its test step took
   3m39 on #60's own run against 15m01 serial on `main`'s run of the same commit, with the same 193
@@ -36,7 +38,7 @@ are not done.
 - **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
-- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 21, 22, 23, 25, 26, 27, 33, 34, 35. Item 7 is `in progress` (below); item 11's opt-in `--global-route` landed in PR #70 and remains `open` for Lee to close or redirect.
+- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 21, 22, 23, 25, 26, 27, 30, 33, 34, 35. Item 7 is `in progress` (below); item 11's opt-in `--global-route` landed in PR #70 and remains `open` for Lee to close or redirect.
 - The newest default-settings benchmark record is `pc/0003` (2026-11-22, `f2f00cc`, plan item 10 on top of item 9,
   the first taken with `--large-pages`: 2702/2875 routed, 0 new DRC, the routes and expansions
   of `pc/0002`; 244.2 s total on a busy PC, which is not a comparison with `pc/0002`'s 209.2 s).
@@ -53,16 +55,34 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32**; after it **24** and **29**.
-2. Wave 2: **12** and **13**, then **14**.
-3. Wave 3: **11**, **28**, **16**, **30**.
+1. Wave 1, start at once: **32**, and of the completeness items **36** and **37**, then **38**;
+   after them **24** and **29**.
+2. Wave 2: **12** and **13**; **39** and **40**; then **14**.
+3. Wave 3: **11**, **28**, **16**.
 4. Wave 4: **15**.
-5. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
-6. Last: **18**, **19**, **20**.
+5. Wave 5: **41**.
+6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
+7. Last: **18**, **19**, **20**.
+
+The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
+flight have their pull requests raised: 36 and 37 side by side, 38, 39, 40, 14, 29 then 15, 41.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
 ## What is open, and what each waits for
+
+- **The plan to close the completeness gaps (2026-11-22)** is the plan's section 1,
+  "2026-11-22: the completeness gaps, cause by cause", with items 36 to 41. Nothing of them is
+  built. Each of the 173 open connections has a cause: 40 are pads off the board
+  (multichannel_mixer: complete by Lee's rule, decision 30; item 36), 1 is lost by the DSN
+  reader (coldfire; item 37), 11 have a clear path that the last passes had no budget for
+  (item 39), 35 are refused only by the reverse conflict count (item 40), 81 are fine-pitch
+  pads blocked by copper (items 29 and 15) and 5 are congestion beside a dense part (item 14).
+  The evidence is in
+  [bench/sweeps/2026-11-22_completeness-gaps](bench/sweeps/2026-11-22_completeness-gaps/README.md).
+  Item 14 now waits for item 39 and not for item 24; item 15 for items 14, 29, 37 and 40.
+  With `--escape-planner`, coldfire is 532/534 and video 1365/1458, 0 new DRC on both; on
+  video 59 of the 93 pads then open are refused only by the reverse conflict count.
 
 - **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Left `open` for Lee to close as done or redirect because no tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
 - **Items 12, 13 and 28 are open and parked** (Lee, 2026-11-22, 08:40 UTC). Item 12's experiment
@@ -120,6 +140,11 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 Each has a working assumption in the plan's section 3 unless it says otherwise here.
 
+- Completeness (plan decisions 31 to 33; decision 30, parts off the board, is settled): whether
+  coldfire and video stay measured with their pours stripped (31); what completion may cost in
+  expansions (32: 25% in total is assumed; the one measured price is 12 connections on video
+  for 38.6% more); and the bar for a board that cannot be shown completable, which today means
+  video and the last connection of StickHub (33).
 - Access to the PC from the implementing session. (The "Lock pages in memory" right item 34
   needed was already held by his account; nothing was changed.)
 - How the other routers are run on the PC: as they are, as reviewed and pinned commits, or in a
@@ -163,6 +188,16 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
 Each is on a page of its own; this list says where to look. A figure timed on a cloud machine is
 a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 
+- On video, rip-up repair and the second chance after clean-up run no search at all: the
+  second chance before them spends the whole work budget (93.8M expansions against 65M). Plan
+  item 39.
+- The DSN reader splits `"TA-101"-1` (a quoted part reference followed by the pin) into two
+  pins and finds neither; the net is then dropped without being reported as unrouted, so the
+  router's count of open connections is one short of KiCad's on coldfire. Plan item 37.
+- The router can leave solder-mask bridges: with +1V8 routed first on StickHub (an experiment),
+  KiCad reports 13 `solder_mask_bridge` violations where tracks pass under the logo on the
+  mask layer. The default routing of the 8 demos has none. No item holds this; it is a rule the
+  router does not know.
 - About three quarters of the A* loop's legality tests are on neighbours the search then
   discards, on all 8 demos and two synthetic rule boards (#50; [docs/PERFORMANCE.md](docs/PERFORMANCE.md),
   "Legality tests a cost test placed first would skip"). A count, not a timing.
@@ -203,6 +238,10 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 
 ## Latest measurements, and where each came from
 
+- **Item 30, integer (fixed-point) search costs and bucket queues (not kept), 2026-11-22** (`bench/profiles/2026-11-22_item30-search-costs/`, `bench/sweeps/2026-11-22_item30-integer-costs/`, [docs/PERFORMANCE.md](docs/PERFORMANCE.md)):
+  - Step 0 function profile across all 8 demos on Lee's PC (`main` `9ecbdb9`, Clang 23.1.6, `--large-pages`, PC in use): `open_list + via_walk` is `14.49%` on `coldfire` (`13.88% + 0.61%`), `19.79%` on `interf_u` (`18.47% + 1.32%`), `18.14%` on `video`, `15.99%` on `pic_programmer`, `15.70%` on `complex_hierarchy`, `15.33%` on `multichannel_mixer`, `11.16%` on `StickHub`, `11.36%` in-exe on `ecc83-pp` (`21.39%` on synthetic `interf_u-rules`). The `1e-4f` stale check in `search_window` was already replaced by `kFlagExpanded` in item 9, and `recent_via_near` was already cut to `0.00%–1.32%` by `#56`'s `since_via`.
+  - Step 1 (`128/181` fixed-point `uint32_t`, `uint16_t hist_` `1/16`, `pres_` `1/256`, `RadixHeap`) and Step 2 (`FRadixHeap` and `DialRadixHeap<4096>`, both byte-identical to Step 1 across all 8 demos) in a 3-round interleaved PC A/B (`tools/ab_bench.py`, `--large-pages`): lost 14 routed connections across 4 demos (`interf_u` 198->193, `StickHub` 231->228, `coldfire` 525->523, `video` 1360->1356), took more passes on `complex_hierarchy` (9->10) and `multichannel_mixer` (10->11), and failed the 15% ns/exp bar (`interf_u` -6.5% / `coldfire` -12.4% unresolved / `video` +2.3% median; quiet-round `coldfire` -2.3%). Neither Step 2 queue beat `RadixHeap` (`FRadixHeap` +2.0% `coldfire`, +2.4% `video`; `DialRadixHeap<4096>` slower on 8/8 demos). Recorded as not kept and added to `AGENTS.md`'s ruled-out list; router code on `main` is unchanged.
+
 - **Item 11, `--global-route` (opt-in), 2026-11-22** (`bench/sweeps/2026-11-22_item11-global-routing/`, [docs/PERFORMANCE.md](docs/PERFORMANCE.md)):
   - All 8 demos on Lee's PC (Clang 23.1.6, KiCad 10.0.8, 32 threads, `--large-pages`, PC in use, 0 new DRC on all 8, 32t/1t deterministic, default routing unchanged): total expansions down **31.6%** (`982.7M` to `671.8M`), sum of 3-round interleaved medians **1.23x** (`210.12 s` to `171.41 s`, `-38.71 s`).
   - `video`: **-40.9%** expansions (`715.0M` to `422.8M`), **1.36x** faster (`149.09 s` to `109.35 s` median, `135,648` coarse nodes, `0.51 s` coarse stage), `1342/1458` (`-5`). `pic_programmer` **-39.6%** exp / **1.39x** (`125/125`); `multichannel_mixer` **-23.5%** exp / **1.14x** (`160/200`); `coldfire` **-10.8%** exp / 0.99x unresolved (`515/534`, `-1`); `complex_hierarchy` +33.6% exp / 0.70x (`112/112`); `interf_u` +8.9% exp / 0.91x unresolved (`189/200`, `-9`); `ecc83-pp` and `StickHub` skipped (`< 250k` cells/layer). Stays opt-in because no tested variant kept `interf_u` (`-3` to `-9` across all 8 variants) or hit `>= 1347` on `video` simultaneously with `-40%` expansions.
@@ -240,6 +279,17 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   2875 routed, no new DRC violation on all 8 demos, 991 s; fastroute 2818 with 4 boards clean,
   2630 s; AutoRoute 2459 with 1 board clean, 622 s. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the table.
 - **Unrouted, 173 (since `pc/0002`, item 9):** video 111, multichannel 40, coldfire 18, interf_u 2, StickHub 2.
+  Confirmed by KiCad's count on a cloud machine on 2026-11-22 (`a29d38c`), and classified by cause
+  (`bench/sweeps/2026-11-22_completeness-gaps/`): multichannel's 40 all have a pad off the board
+  (44 pads wholly outside the outline, none straddling; no other demo has one), so by decision 30
+  it is 160/160 and the total 2702/2835.
+- **Three experiments of the same day, none a change to the router** (same folder): coldfire with
+  `--escape-planner` 532/534, 0 new DRC, 416 vias against 297, and video 1365/1458, 0 new DRC,
+  1044 vias against 707 and 100.5% more routing expansions (1,433.8M against 715.0M; 97.7%
+  more counting `--explain-unrouted`'s searches after routing); the work budget's floor raised
+  from 65M to 400M in a local build routes 1 more on coldfire (517/534, 3.4% more expansions) and
+  12 more on video (1359/1458, 38.6% more), 0 new DRC on both; with the pours kept, coldfire
+  444/478, StickHub 97/128, interf_u 141/164 with 4 new violations.
 - **Record `pc/0002` and 3-round PC A/B (item 9, 2026-11-22, Lee's PC, `624332c` merged with `main`
   `fb846e3`, Clang 23.1.6 `-O3 -ffp-contract=off`, KiCad 10.0.8, PC in use, HyperRoute only per
   decision 28):** 2702 of 2875 routed (`+4` on `interf_u`, `198/200`), 0 new DRC on all 8 demos,

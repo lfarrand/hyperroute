@@ -1,0 +1,68 @@
+{
+ "board": "StickHub",
+ "default_width_um": 150.0,
+ "default_clearance_um": 150.0,
+ "dsn_resolution_per_um": 10,
+ "router_connections": 233,
+ "router_routed": 231,
+ "kicad_open_listed_in_drc": 2,
+ "pads_not_joined_by_class": {
+  "fine-pitch": 1,
+  "congestion": 1
+ },
+ "pads": [
+  {
+   "net": "+1V8",
+   "pad": "U1-28",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 6,
+   "reverse_cells": 6,
+   "path_mm": 3.764,
+   "path_vias": 0,
+   "blockers": [
+    [
+     "+3.3V",
+     6,
+     6
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "LQFP-48_7x7mm_P0.5mm",
+   "part_pads": 48,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "+1V8",
+   "pad": "C13-1",
+   "class": "congestion",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 6,
+   "reverse_cells": 6,
+   "path_mm": 5.683,
+   "path_vias": 0,
+   "blockers": [
+    [
+     "+3.3V",
+     6,
+     6
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "1005_C",
+   "part_pads": 2,
+   "smd": true,
+   "pitch_mm": 0.9,
+   "gap_mm": 0.5,
+   "track_fits_between": true
+  }
+ ],
+ "kicad_open_on_nets_the_router_does_not_list": []
+}
