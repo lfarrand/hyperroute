@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `354b529` with pull request #66 (plan item 10) on top of it, read on 2026-11-22 at 14:30 UTC.** Everything on this page is
+**Describes `main` at `ea758fa` with the pull request for plan item 33 (#68) on top of it, read on 2026-11-22.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -20,9 +20,10 @@ are not done.
   instructions) merged on 2026-11-22 as `a5507d8`. #59 and #60 were closed, their content in #58.
   #63 (item 27) merged on 2026-11-22 as `2e0fb79`, #62 (the claim on item 9) as `cf4e3f9`,
   #64 (item 34's code and tests) as `0f5a64a`, #65 (item 34's PC measurement and plan result)
-  as `fb846e3` and #67 (plan item 9: the obstacle-aware heuristic, with PC record `pc/0002`) as
-  `354b529`. #66 (item 10, the pull request this page came in with) is open; #68 (item 33,
-  counts 2 and 3, another session) is a draft.
+  as `fb846e3`, #67 (plan item 9: the obstacle-aware heuristic, with PC record `pc/0002`) as
+  `354b529`, and #66 (plan item 10: remember the class nets' static tests, with PC record
+  `pc/0003`) as `ea758fa`. Plan item 33's counts 2 and 3 (`--count-target-failures` and
+  `--pin-order`) and their 8-demo measurements and verdicts arrive in PR #68.
 - **#59's and #60's content came in with #58.** #59 is the `segments_intersect` tests and this
   page's refresh; #60 runs the coverage job's tests with `ctest --parallel 8` (its test step took
   3m39 on #60's own run against 15m01 serial on `main`'s run of the same commit, with the same 193
@@ -35,7 +36,7 @@ are not done.
 - **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
-- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 21, 22, 23, 25, 26, 27, 34, 35. Item 7 is `in progress` (below).
+- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 21, 22, 23, 25, 26, 27, 33, 34, 35. Item 7 is `in progress` (below).
 - The newest benchmark record is `pc/0003` (2026-11-22, `f2f00cc`, plan item 10 on top of item 9,
   the first taken with `--large-pages`: 2702/2875 routed, 0 new DRC, the routes and expansions
   of `pc/0002`; 244.2 s total on a busy PC, which is not a comparison with `pc/0002`'s 209.2 s).
@@ -49,7 +50,7 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **33**, **32**; after them **24** and **29**.
+1. Wave 1, start at once: **32**; after it **24** and **29**.
 2. Wave 2: **12** and **13**, then **14**.
 3. Wave 3: **11**, **28**, **16**, **30**.
 4. Wave 4: **15**.
@@ -84,9 +85,6 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   `item-24-differential-study` holds a route-comparison tool (compare_routes.py, under tools) at
   commit `8904128`; branch
   `wip/item-24-study-data` holds unreviewed text results. No pull request. The raw data is gone.
-- **Item 33**: count 1 is counted (#50), approved (#53), and built together with byte-identical A*
-  hot-path speedups in PR #56 (1.26x to 3.34x across all 8 demos on Lee's PC, byte-identical `.ses`
-  and equal expansions; `bench/sweeps/2026-11-21_astar-hot-path-ab/`). Counts 2 and 3 remain open.
 - **Item 10**: not taken. #40 and #52 added notes to it; #42 (merged) is a small part of it
   (`norm()` by `sqrt`).
 - **Item 17**: not taken. Lee's requirement of 2026-11-21 (the current each connection needs
@@ -183,6 +181,17 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   is not known.
 
 ## Latest measurements, and where each came from
+
+- **Item 33, counts 2 and 3, 2026-11-22** (`bench/sweeps/2026-11-22_item33-counts-2-and-3/`, [docs/PERFORMANCE.md](docs/PERFORMANCE.md)):
+  - Count 2 (`--count-target-failures`, 8/8 byte-identical `.ses`, equal at 1 and 4 threads, after item 9):
+    failed-search share is down to **0.98%** on `coldfire` (`<=1k` 0.40%, `<=100k` 0.78%) and
+    **2.91%** on `video` (`<=1k` 1.14%, `<=100k` 2.00%), because item 9's post-negotiation backward
+    A* already exits early on boxed-in failures. Only `interf_u` keeps a large share (26.20% failed,
+    13.83% `<=10k`, 23.37% `<=100k`, ~1.4% of the 8-demo expansion sum). Verdict: do not build a
+    separate target-end probe.
+  - Count 3 (`--pin-order prim|farthest|dsn`, 0 new KiCad DRC in all 24 runs): `prim` (2702/2875,
+    982.7M exp) beats both `dsn` (2676/2875, 1.28x exp, worse on 7/8 boards) and `farthest`
+    (2641/2875, 1.85x exp, worse on 8/8 boards). Verdict: keep Prim.
 
 - **Item 27, 2026-11-22** (`bench/sweeps/2026-11-22_item27-pool-step1/`, [docs/PERFORMANCE.md](docs/PERFORMANCE.md)):
   - Creating threads was never the cost: at most 1301 threads in a run of video at about 80

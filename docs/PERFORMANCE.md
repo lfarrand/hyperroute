@@ -374,6 +374,72 @@ overall), `coldfire` 1.97x, `StickHub` 3.34x, `video` 1.26x, with identical expa
 byte-identical `.ses` output on every board. Raw data:
 [bench/sweeps/2026-11-21_astar-hot-path-ab/](../bench/sweeps/2026-11-21_astar-hot-path-ab/README.md).
 
+## Failed searches from the target's end (plan item 33, count 2; 2026-11-22)
+
+`--count-target-failures` runs a cost-free reverse BFS from `marked_goals` inside the same search
+window on each failed search (capped at 100,001 cells; checks static obstacles, hard occupancy,
+corridors, `forbid`, own vias, and BFS-tree same-path via spacing) and buckets how many failures
+end within 1k, 10k and 100k cells (`work.target_failures`). Because it is a single-visit BFS (and
+checks non-default-class disks per cell rather than predecessor `sc_or`/`narrow_seg`, and does not
+re-prune cells marked unreachable by item 9's backward heuristic), individual bucket boundaries are
+a close reachability estimate; note that on `coldfire` and `video`, even the total of **all**
+failed searches regardless of bucket is only 0.98% and 2.91% of expansions, so no bucket shift can
+change the verdict. Measured on Lee's PC (AMD Ryzen 9 9950X3D2, Clang 23.1.6, KiCad 10.0.8) on
+branch `item-33-counts-2-and-3` (based on `main` `354b529`, after item 9 merged). Every figure is
+a deterministic count, identical at 1 and 4 threads; all 8 demos produce byte-identical `.ses`
+files and equal expansions with the option on or off, and all zeros when off. Shares are of each
+board's total `expansions` (forward + coarse/heuristic).
+
+| board | total expansions | failed searches | failed exp (%) | <=1k (exp %) | <=10k (exp %) | <=100k (exp %) | >100k (exp %) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ecc83-pp | 51,968 | 0 | 0 (0.00%) | 0 (0.00%) | 0 (0.00%) | 0 (0.00%) | 0 (0.00%) |
+| interf_u | 57,178,706 | 519 | 14,981,929 (26.20%) | 97 (1.43%) | 335 (13.83%) | 448 (23.37%) | 71 (2.83%) |
+| pic_programmer | 5,311,093 | 4 | 20,394 (0.38%) | 3 (0.36%) | 3 (0.36%) | 4 (0.38%) | 0 (0.00%) |
+| StickHub | 6,632,984 | 82 | 297,829 (4.49%) | 9 (0.67%) | 25 (0.98%) | 81 (4.49%) | 1 (0.00%) |
+| multichannel_mixer-unrouted | 5,026,043 | 1 | 4,993 (0.10%) | 0 (0.00%) | 0 (0.00%) | 1 (0.10%) | 0 (0.00%) |
+| complex_hierarchy | 1,020,459 | 2 | 3,469 (0.34%) | 0 (0.00%) | 1 (0.06%) | 2 (0.34%) | 0 (0.00%) |
+| kit-dev-coldfire-xilinx_5213 | 192,474,031 | 751 | 1,895,802 (0.98%) | 122 (0.40%) | 217 (0.54%) | 402 (0.78%) | 349 (0.21%) |
+| video | 715,031,871 | 1,240 | 20,804,662 (2.91%) | 334 (1.14%) | 558 (1.69%) | 892 (2.00%) | 348 (0.91%) |
+
+- **Item 9 already captured the target-end failure win on the big boards.** Compared with item
+  23 (`3b25631`, above), failed-search expansions fell from 27.15% to **0.98%** on `coldfire`
+  and from 27.19% to **2.91%** on `video`, because item 9's post-negotiation backward A*
+  already floods from the target and exits early on boxed-in failures. Only 0.40% (`coldfire`)
+  and 1.14% (`video`) of expansions remain in failures with `<=1k` target-reachable cells (and
+  0.78% / 2.00% even up to `<=100k`).
+- **`interf_u` is the one board with significant remaining failed-search work** (26.20% of its
+  57.2M expansions, 13.83% at `<=10k` and 23.37% at `<=100k`), mostly in `repair` (7.16M fine),
+  `second chance` (2.81M) and `cleanup` (2.77M) searches below or near item 9's fine backward
+  trigger — only ~1.4% of the 8-demo expansion sum (~2.8 s on the PC). Verdict in
+  [PLAN.md](PLAN.md) item 33: **do not build a separate target-end failure probe**.
+
+## Pin chaining order sensitivity (plan item 33, count 3; 2026-11-22)
+
+`--pin-order prim|farthest|dsn` varies the deterministic order in which a net's pads join its
+growing tree (measurement option; changes routes; 0 new KiCad DRC violations in all 24 runs).
+Same build (`f3aa853`, KiCad 10.0.8).
+
+| board | prim routed | prim exp | farthest routed | farthest exp (vs prim) | dsn routed | dsn exp (vs prim) | new DRC (P/F/D) |
+|---|---:|---:|---:|---:|---:|---:|---|
+| ecc83-pp | 20/20 | 51,968 | 20/20 | 78,044 (1.50x) | 20/20 | 69,507 (1.34x) | 0/0/0 |
+| interf_u | 198/200 | 57,178,706 | 195/200 | 83,385,053 (1.46x) | 197/200 | 44,343,319 (0.78x) | 0/0/0 |
+| pic_programmer | 125/125 | 5,311,093 | 125/125 | 6,510,891 (1.23x) | 125/125 | 5,350,826 (1.01x) | 0/0/0 |
+| StickHub | 224/226 | 6,632,984 | 220/226 | 19,677,443 (2.97x) | 216/226 | 12,359,727 (1.86x) | 0/0/0 |
+| multichannel_mixer-unrouted | 160/200 | 5,026,043 | 160/200 | 8,644,040 (1.72x) | 160/200 | 6,834,579 (1.36x) | 0/0/0 |
+| complex_hierarchy | 112/112 | 1,020,459 | 112/112 | 2,253,346 (2.21x) | 112/112 | 1,761,365 (1.73x) | 0/0/0 |
+| kit-dev-coldfire-xilinx_5213 | 516/534 | 192,474,031 | 519/534 | 240,541,002 (1.25x) | 514/534 | 273,144,726 (1.42x) | 0/0/0 |
+| video | 1347/1458 | 715,031,871 | 1290/1458 | 1,461,052,474 (2.04x) | 1332/1458 | 914,416,740 (1.28x) | 0/0/0 |
+| **total** | **2702/2875** | **982,727,155** | **2641/2875** | **1,822,142,293 (1.85x)** | **2676/2875** | **1,258,280,789 (1.28x)** | **0/0/0** |
+
+- **Prim already wins decisively.** Total expansions rise 1.28x under `dsn` (losing 26 routed
+  connections; worse on 7 of 8 boards) and 1.85x under `farthest` (losing 61 routed connections;
+  worse on all 8 boards, with `video` dropping from 1347 to 1290 and taking 2.04x expansions and
+  1,114 vs 707 vias). Verdict in [PLAN.md](PLAN.md) item 33: **keep Prim; do not build another
+  pin-order scheme**.
+
+Raw data for counts 2 and 3:
+[bench/sweeps/2026-11-22_item33-counts-2-and-3/](../bench/sweeps/2026-11-22_item33-counts-2-and-3/README.md).
+
 ## Inside the A* loop (item 8's measurement, not repeated)
 
 The A* loop's own costs, single-threaded on video's first minute, after item 8 (perf sampling):

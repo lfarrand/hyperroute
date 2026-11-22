@@ -534,7 +534,7 @@ item's work can be done on a cloud machine.
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
 | 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | open |
-| 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | open |
+| 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | done 2026-11-22 |
 | 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | done 2026-11-22 |
 | 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | done 2026-11-21 |
 
@@ -549,8 +549,8 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **33** (counts 2 and 3; count 1's reordering landed in #56) and **32**.
-   After them, when a session is free: **24** and **29**.
+1. **Wave 1, start at once:** **32**.
+   After it, when a session is free: **24** and **29**.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores), then **14**.
 3. **Wave 3:** **11**, **28**, **16** and **30**. Item 30 opens with a measurement that can end
    it, and goes second in the search's file, after item 11 or beside it only if item 11 is not
@@ -584,7 +584,6 @@ flowchart LR
     i32[32 PC experiments]
   end
   subgraph search [Lane: search]
-    i33[33 three counts]
     i11[11 global routing]
   end
   subgraph cores [Lane: cores and negotiation]
@@ -661,7 +660,7 @@ item 27.
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **24** and **29** | PC build experiments; tells items 14, 15, 16 and 28 what to build |
-| search | `src/router_search.cpp`, the report | **33** first (count 1's reordering of the loop's tests, which changes no session, then its other counters, off by default), then **11** (item 9's backward heuristic is in `src/heuristic.hpp`) | fewer expansions and a cheaper expansion on every board |
+| search | `src/router_search.cpp`, the report | **11** (item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done) | fewer expansions and a cheaper expansion on every board |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12**, then **28** | use of the cores; pic_programmer |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
@@ -2953,7 +2952,7 @@ in more than one pull request, the two experiments first.
 
 ### 33. Three counts: legality tests a cost test would skip, failures from the target's end, pin order
 
-**Status:** open
+**Status:** done 2026-11-22
 
 **Why.** Three ideas of the fourth literature round can each be judged by a count before
 anything is built, and a count is the same on any machine.
@@ -3013,7 +3012,32 @@ under 71%, and in 12.3 billion tests no such neighbour was then accepted. The ta
   (370.24 s -> 294.85 s); sum of medians 532.10 s -> 378.63 s (1.41x), with byte-identical `.ses`
   and identical expansions on all 8 demos ([PERFORMANCE.md](PERFORMANCE.md);
   [bench/sweeps/2026-11-21_astar-hot-path-ab/](../bench/sweeps/2026-11-21_astar-hot-path-ab/README.md)).
-  Counts 2 and 3 remain open.
+- **Count 2 is counted (2026-11-22, pull request #68). Verdict: do not build a separate target-end
+  failure probe.** `--count-target-failures` runs a cost-free reverse BFS from `marked_goals`
+  inside the same window (capped at 100,001 cells; checks static obstacles, hard occupancy,
+  corridors, `forbid`, own vias, and BFS-tree same-path via spacing) and reports cumulative
+  buckets (`work.target_failures`). On all 8 demos (`main` `354b529`, after item 9), sessions are
+  8/8 byte-identical, expansions equal, off is all zero, and 1 vs 4 threads give identical counts.
+  Deciding figures: item 9's post-negotiation backward A* already cut total failed expansions on
+  the two large boards from 27.15% to **0.98%** (`coldfire`: 0.40% at `<=1k`, 0.54% at `<=10k`,
+  0.78% at `<=100k`) and from 27.19% to **2.91%** (`video`: 1.14% at `<=1k`, 1.69% at `<=10k`,
+  2.00% at `<=100k`); because even the total of all failed searches across all buckets is under 3%
+  on both big boards, the single-visit BFS approximation cannot overturn the verdict. On
+  `interf_u` alone, small-target failures still hold 13.83% (`<=10k`) to 23.37% (`<=100k`) of its
+  own 57.2M expansions (13.36M, ~1.4% of the 8-demo expansion sum, ~2.8 s on the PC) in
+  repair/second-chance/cleanup searches below or near item 9's fine backward trigger — worth
+  noting for `interf_u` if its repair time is ever targeted, but too small on the 8-demo sum for
+  a separate reverse-BFS probe. Table in [PERFORMANCE.md](PERFORMANCE.md); raw data in
+  [bench/sweeps/2026-11-22_item33-counts-2-and-3/](../bench/sweeps/2026-11-22_item33-counts-2-and-3/README.md).
+- **Count 3 is counted (2026-11-22, pull request #68). Verdict: keep Prim; do not build another
+  pin-chaining order.** `--pin-order prim|farthest|dsn` tested all 8 demos with KiCad 10.0.8 DRC
+  (0 new DRC across all 24 runs). Deciding figures: total expansions rise from 982.7M (`prim`,
+  2702/2875 routed) to 1,258.3M (`dsn`, **1.28x**, 2676/2875 routed, -26 connections, worse on 7/8
+  boards) and 1,822.1M (`farthest`, **1.85x**, 2641/2875 routed, -61 connections, worse on 8/8
+  boards; `video` drops 1347 -> 1290 at 2.04x expansions and 1,114 vs 707 vias). Sensitivity is
+  real, and Prim already beats both alternatives decisively in expansions and completion. Table in
+  [PERFORMANCE.md](PERFORMANCE.md); raw data in
+  [bench/sweeps/2026-11-22_item33-counts-2-and-3/](../bench/sweeps/2026-11-22_item33-counts-2-and-3/README.md).
 
 **Tests.** Each counter is equal at 1 and at 4 threads, leaves the session identical when
 switched on (counts 1 and 2), and is zero when off. Count 1's check that nothing skippable is

@@ -304,6 +304,18 @@ the same float operations). It changes no route, and `skippable_relaxed` counts 
 cost test would have rejected that the loop then accepted: zero, or the bound is wrong. The
 counts are per worker, deterministic, and in `work.legality` of the report.
 
+`--count-target-failures` (off by default; plan item 33, count 2) runs a read-only, cost-free
+reverse BFS from `marked_goals` inside the same search window whenever a search fails (capped at
+100,001 cells), bucketing how many failed searches and their expansions end within 1k, 10k and
+100k cells (`work.target_failures` in `-v` and the report). It enforces static obstacles, hard
+occupancy, corridors, `forbid`, own-via spacing and same-path BFS-tree via spacing (`!cur_via` and
+parent-chain `via_spacing`); as a single-visit-per-node BFS it is a fast reachability estimate
+(for non-default classes a cell's static disk is checked per cell rather than from predecessor
+`sc_or`/`narrow_seg`, and cells pruned only by item 9's backward heuristic are not re-pruned). It
+never writes to search caches or counters and changes no route. `--pin-order prim|farthest|dsn`
+(default `prim`; plan item 33, count 3) changes the deterministic pad chaining order in
+`route_net_from` for sensitivity measurement.
+
 **Negotiation (PathFinder).** Pass 1 routes every net with sharing allowed. Later passes rip up
 and reroute only the nets in conflict, with present-congestion cost growing ×1.7 per pass and
 history cost accumulating where conflicts persist. Negotiation stops after 6 passes without

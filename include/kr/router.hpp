@@ -27,6 +27,14 @@ struct Progress {
     double seconds = 0;    // since routing started
 };
 
+// Plan item 33, count 3: order in which a net's pads join its growing tree (measurement option;
+// Prim is the default).
+enum class PinOrder {
+    Prim = 0,      // nearest pad to the current tree first (default)
+    Farthest = 1,  // farthest pad from the current tree first
+    Dsn = 2,       // order the pads appear in the DSN
+};
+
 struct RouterOptions {
     double grid_um = 0;               // 0 = automatic
     double edge_clearance_um = 500;   // copper to board edge
@@ -136,6 +144,14 @@ struct RouterOptions {
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.
     bool count_cost_first = false;
+    // Plan item 33, count 2: on each failed search, run a cost-free reverse flood from the target
+    // inside the same window (capped at 100,001 cells) and bucket how many failures end within
+    // 1k, 10k and 100k cells (WorkProfile::target_failures). Changes no route; off by default.
+    // Lazily allocates 4 B/node (tflood_seen) plus up to 100,001 queue entries per worker that
+    // encounters a failure, outside max_scratch_mb and the large-page pool.
+    bool count_target_failures = false;
+    // Plan item 33, count 3: order in which a net's pads join its tree (default: Prim).
+    PinOrder pin_order = PinOrder::Prim;
     // Tests only (no command-line option): check the tables the router keeps beside the
     // occupancy maps against the maps themselves, and the conflict counts it keeps per net
     // against a fresh count, at every place the endgame, the second chance and clean-up rely on
@@ -349,6 +365,35 @@ struct LegalityCounts {
     }
 };
 
+// Plan item 33, count 2 (RouterOptions::count_target_failures): for each failed search, cells
+// reachable from its target inside the same window under a cost-free reverse BFS (capped at
+// 100,001 cells). Enforces static, occupancy, corridor, forbid, own-via and BFS-tree same-path
+// via spacing (single-visit-per-node BFS, so path-dependent via spacing is tree-advisory).
+// Cumulative buckets (under_1k <= under_10k <= under_100k; under_100k + over_100k ==
+// failed_searches). All zero when the option is off. Deterministic.
+struct TargetFailureCounts {
+    long long failed_searches = 0;
+    long long failed_expansions = 0;
+    long long under_1k = 0, under_1k_expansions = 0;
+    long long under_10k = 0, under_10k_expansions = 0;
+    long long under_100k = 0, under_100k_expansions = 0;
+    long long over_100k = 0, over_100k_expansions = 0;
+    TargetFailureCounts& operator+=(const TargetFailureCounts& o) {
+        failed_searches += o.failed_searches;
+        failed_expansions += o.failed_expansions;
+        under_1k += o.under_1k;
+        under_1k_expansions += o.under_1k_expansions;
+        under_10k += o.under_10k;
+        under_10k_expansions += o.under_10k_expansions;
+        under_100k += o.under_100k;
+        under_100k_expansions += o.under_100k_expansions;
+        over_100k += o.over_100k;
+        over_100k_expansions += o.over_100k_expansions;
+        return *this;
+    }
+    bool operator==(const TargetFailureCounts& o) const = default;
+};
+
 // Work outside the A* inner loop, over the whole run. Counts are deterministic (except
 // edge_cache_misses); seconds are wall time on the routing thread.
 // RouterOptions::self_check: what was compared and how often it differed. Every field but
@@ -413,6 +458,7 @@ struct WorkProfile {
     // (the neighbour was already reached at no greater cost than this move can give it, even
     // with no congestion on it). All zero when the option is off. Deterministic.
     LegalityCounts legality;
+    TargetFailureCounts target_failures;  // RouterOptions::count_target_failures (plan item 33, count 2)
     SelfCheck self_check;  // RouterOptions::self_check; not in the JSON report
     // The table of search identities (SearchRepeats): its size in entries, and how many
     // inserts and drops (oldest entry of a full set) each of its two keys made.

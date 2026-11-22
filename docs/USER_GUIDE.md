@@ -284,6 +284,12 @@ the search runs on each neighbouring cell, by kind, and how many of them would b
 search first asked whether the neighbour was already reached at no greater cost. It changes no
 route. The counts are in `-v` and under `work.legality` in the report.
 
+`--count-target-failures` and `--pin-order` are developer measurements from plan item 33.
+`--count-target-failures` floods backwards from each failed search's target inside the same window
+to count how many failures end within 1k, 10k and 100k cells (`work.target_failures` in `-v` and
+the report), without changing any route. `--pin-order` selects the pad chaining order within a net
+(`prim`, `farthest`, or `dsn`; default `prim`).
+
 ## Custom design rules
 
 KiCad's Specctra export carries each net class's width and clearance, but none of the custom
