@@ -36,6 +36,49 @@ this branch the ratio is 1.34, 1.12, 1.46, 1.39 and 1.34 (median 1.34x); on `mai
 machine. Before this branch it was already 8.5 s on the PC (the baseline file: 8.56 s at 1
 thread, 8.51 s at 32, three rounds) after #42, #56 and #58. It is 4.2 s with it.
 
+## 1b. The second step (`pc-ab-second-step.json`)
+
+The first step's build (`fd89730`, section 1's "this branch") called a function for each of the
+three tests at every move and checked at every call that its occupancy table still stood. The
+second (`340edde`) reads an answer already kept in the search's loop and checks the table once
+per search. Same answers, counts and routes. Three builds, five interleaved rounds, 32
+threads, the PC in use (a quieter run than section 1's: see the ranges):
+
+| board | `main` | first step | second step | second step against `main` |
+|---|---|---|---|---|
+| `interf_u-rules` | 14.05 [13.86..16.04] | 11.05 [10.81..11.17] | 10.44 [10.28..10.57] | **1.35x** |
+| `interf_u` | 8.22 [8.14..8.25] | 8.26 [8.15..8.35] | 8.37 [8.18..8.56] | not resolved |
+
+Sessions and expansions the same in all 30 runs.
+
+**The 25% bar with the second step.** interf_u-rules over interf_u, each build against
+itself, round by round: 1.24, 1.23, 1.26, 1.28, 1.24. **Median 1.24x (1.25x by the two
+medians): met, by a hair,** with two rounds of five over the line. On `main` in this run:
+1.94, 1.73, 1.71, 1.71, 1.68 (median 1.71x); the first step 1.34x. `interf_u` itself is not
+resolved against `main` (8.37 s against 8.22 s; if that 2% is real it is what puts the ratio
+under the line, and against `main`'s own interf_u the rule board is 1.27x).
+
+## 1c. All 8 demos (`pc-ab-8-demos.json`)
+
+The first step's build against `main`, three interleaved rounds, 32 threads, the PC in use and
+busy (video's range is 30 s wide). Every session and expansion count the same (48 runs).
+
+| board | `main` | first step | |
+|---|---|---|---|
+| `ecc83-pp` | 0.03 [0.03..0.03] | 0.03 [0.03..0.03] | not resolved |
+| `complex_hierarchy` | 0.33 [0.33..0.33] | 0.27 [0.26..0.32] | 1.23x |
+| `multichannel_mixer-unrouted` | 1.10 [0.99..1.16] | 1.10 [0.97..1.12] | not resolved |
+| `pic_programmer` | 1.34 [1.25..1.36] | 1.24 [1.14..1.30] | not resolved |
+| `StickHub` | 1.94 [1.91..2.08] | 2.01 [1.91..2.05] | not resolved |
+| `interf_u` | 8.55 [8.32..9.66] | 8.30 [8.11..9.26] | not resolved |
+| `kit-dev-coldfire-xilinx_5213` | 62.29 [62.26..71.96] | 64.10 [59.25..67.33] | not resolved |
+| `video` | 226.73 [210.11..239.40] | 214.87 [209.46..232.77] | not resolved |
+
+No demo is slower by the tool's rule. complex_hierarchy's 1.23x is 0.06 s on a board with one
+class net; `main`'s three runs there happen to agree to the hundredth, which is what resolves
+it, and it should not be read as a gain. The second step was not run on the 8 demos by
+`ab_bench`; the benchmark record `pc/0002` is that build on all 8.
+
 ## 2. What is remembered, and how often (the cloud machine's reports; counts are the same anywhere)
 
 | board | expansions | exact edge checks asked | of which ran a query | disk tests asked | walked the disk | occupancy under a disk asked | walked the disk |
@@ -62,7 +105,7 @@ to 3.7 s; the `hv15` and `hv30` boards are all under 2 s before and after.
 
 ## What was not measured
 
-- All 8 demos on the PC against `main`: running when this was written; see the pull request.
+- The second step on StickHub-rules and StickHub-rules-sealed, and an A/B of it on the 8 demos.
 - A quiet PC: every figure above has the PC in use.
 - Memory: each exact class keeps 32 bytes per node near an obstacle, each disk class 4 bytes per
   node, and each thread that routes such a net 8 bytes per node per disk. Not measured on a
