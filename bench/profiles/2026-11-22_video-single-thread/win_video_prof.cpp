@@ -28,11 +28,21 @@ static std::string quote_arg(const char* s) {
         if (*p == ' ' || *p == '\t' || *p == '"') { need = true; break; }
     if (!need) return s;
     std::string out = "\"";
+    size_t bs = 0;
     for (const char* p = s; *p; ++p) {
-        if (*p == '"') out += "\\\"";
-        else out += *p;
+        if (*p == '\\') {
+            ++bs;
+        } else if (*p == '"') {
+            out.append(bs * 2 + 1, '\\');
+            out += '"';
+            bs = 0;
+        } else {
+            if (bs) { out.append(bs, '\\'); bs = 0; }
+            out += *p;
+        }
     }
-    out += "\"";
+    if (bs) out.append(bs * 2, '\\');
+    out += '"';
     return out;
 }
 
@@ -96,6 +106,7 @@ int main(int argc, char** argv) {
     std::unordered_map<DWORD, uint64_t> last_cycles;
     std::unordered_map<DWORD, uint64_t> total_cycles;
     std::map<int, uint64_t> conc_hist;
+    std::map<int, uint64_t> conc_wall_us;
     std::unordered_map<std::string, uint64_t> stacks;
     uint64_t ticks = 0;
     uint64_t samples = 0;
@@ -126,6 +137,7 @@ int main(int argc, char** argv) {
     std::vector<DWORD> dead_tids;
 
     while (WaitForSingleObject(pi.hProcess, 0) == WAIT_TIMEOUT) {
+        const auto tick_t0 = std::chrono::steady_clock::now();
         if ((enum_counter++ & 31) == 0) refresh_threads();
         ++ticks;
         active_tids.clear();
@@ -197,6 +209,9 @@ int main(int argc, char** argv) {
 
         if (interval_us >= 1000) Sleep(static_cast<DWORD>(interval_us / 1000));
         else Sleep(1);
+        const auto dt_us = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - tick_t0).count());
+        conc_wall_us[n_act] += dt_us;
     }
 
     const double wall_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -246,6 +261,12 @@ int main(int argc, char** argv) {
     std::fprintf(out, "  \"concurrency_hist\": {");
     bool first = true;
     for (auto& [k, v] : conc_hist) {
+        std::fprintf(out, "%s\"%d\": %llu", first ? "" : ", ", k, static_cast<unsigned long long>(v));
+        first = false;
+    }
+    std::fprintf(out, "},\n  \"concurrency_wall_us\": {");
+    first = true;
+    for (auto& [k, v] : conc_wall_us) {
         std::fprintf(out, "%s\"%d\": %llu", first ? "" : ", ", k, static_cast<unsigned long long>(v));
         first = false;
     }

@@ -133,6 +133,10 @@ def analyze_profile_nets(path):
 
     whole = r["expansions"]
     post = whole - tot_neg
+    tot_s = sum(p.get("seconds", 0.0) for p in r["phases"])
+    neg_s = sum(p.get("seconds", 0.0) for p in neg_phases)
+    zero_s = sum(p.get("seconds", 0.0) for p in r["phases"] if p.get("expansions", 0) == 0)
+    post_s = tot_s - neg_s
     wf = sorted(win_fracs)
     rf = sorted(read_fracs)
     wr = sorted(wr_ratios)
@@ -141,15 +145,21 @@ def analyze_profile_nets(path):
         return xs[min(len(xs) - 1, int(len(xs) * p))] if xs else 0.0
 
     print(f"Grid: {nx} x {ny} = {board_area:,} cells/layer | total exp: {whole:,} (neg: {tot_neg:,}, post: {post:,})")
+    if tot_s > 0:
+        print(
+            f"Measured phase wall time: total={tot_s:.2f}s | neg={neg_s:.2f}s ({100*neg_s/tot_s:.1f}%, {1e9*neg_s/tot_neg:.1f} ns/exp) | "
+            f"non-neg={post_s:.2f}s ({100*post_s/tot_s:.1f}%, incl. {zero_s:.2f}s in 0-exp phases)"
+        )
     print(
         f"Boxes ({len(wf)} tasks): win mean={100*sum(wf)/len(wf):.1f}% p75={100*pct(wf,0.75):.1f}% p90={100*pct(wf,0.90):.1f}% | "
         f"read mean={100*sum(rf)/len(rf):.1f}% p75={100*pct(rf,0.75):.1f}% | "
         f"win/read p50={pct(wr,0.50):.2f}x p90={pct(wr,0.90):.2f}x"
     )
     print(f"Batches: {n_bat} ({n1_bat} size-1 = {100*n1_bat/n_bat:.1f}%), size-1 exp: {100*n1_exp/tot_neg:.1f}%, size<=4 exp: {100*size_le4_exp/tot_neg:.1f}%")
-    print(f"Multi-net batches: sum={multi_sum:,}, sum_of_max={multi_max:,} ({100*multi_max/multi_sum:.1f}% heaviest net, {multi_sum/multi_max:.2f}x)")
-    print(f"Current batch ceiling (neg):   4w={tot_neg/crit_4w:.4f}x  32w={tot_neg/crit_32w:.4f}x  inf={tot_neg/crit_inf:.4f}x")
-    print(f"Current batch ceiling (whole): 4w={whole/(crit_4w+post):.4f}x  32w={whole/(crit_32w+post):.4f}x  inf={whole/(crit_inf+post):.4f}x")
+    print(f"Multi-net batches: sum={multi_sum:,}, sum_of_max={multi_max:,} ({100*multi_max/multi_sum:.1f}% heaviest net, {multi_sum/multi_max:.2f}x exp-work ratio)")
+    print("Expansion-work speedup estimates (uniform cost/expansion assumption, ignoring non-expansion work):")
+    print(f"  Current batches (neg exp):   4w={tot_neg/crit_4w:.4f}x  32w={tot_neg/crit_32w:.4f}x  inf={tot_neg/crit_inf:.4f}x")
+    print(f"  Current batches (whole exp): 4w={whole/(crit_4w+post):.4f}x  32w={whole/(crit_32w+post):.4f}x  inf={whole/(crit_inf+post):.4f}x")
 
     for label, kind, la in [
         ("current net_window (lookahead=256)", "win", 256),
@@ -178,7 +188,102 @@ def analyze_profile_nets(path):
             nb_p, c_p = sim_pass(items, bf, 99999 if kind == "none" else 32, la)
             tb += nb_p
             tc += c_p
-        print(f"  {label}: {tb:4d} batches, neg_ceil={tot_neg/tc:5.2f}x, whole_ceil={whole/(tc+post):4.2f}x")
+        print(f"  {label}: {tb:4d} batches, neg_exp_est={tot_neg/tc:5.2f}x, whole_exp_est={whole/(tc+post):4.2f}x")
+
+
+def classify_phase(all_names):
+    s = " || ".join(all_names)
+    if "second_chance" in s:
+        return "second_chance"
+    if "settle_conflicts" in s:
+        return "endgame"
+    if "try_rip_up" in s or "repair_net" in s:
+        return "repair"
+    if "cleanup" in s or "clean_up" in s or "router_cleanup" in s:
+        return "cleanup"
+    if "route_pass" in s or "run_batch" in s or "WorkerPool::worker" in s:
+        return "negotiate"
+    if any(k in s for k in ("prepare(", "build_static", "build_coarse", "build_terminals", "allocate(")):
+        return "static_build"
+    if "pull_tight" in s or "smooth" in s:
+        return "smoothing"
+    if "verify_routes" in s:
+        return "verify"
+    if "export_result" in s:
+        return "export"
+    if "negotiate(" in s:
+        return "negotiate_driver"
+    return "other"
+
+
+def classify_func(leaf_syms, all_syms):
+    lnames = [s.get("FunctionName", "") for s in leaf_syms]
+    lfiles = [os.path.basename(s.get("FileName", "")).lower() for s in leaf_syms]
+    anames = [s.get("FunctionName", "") for s in all_syms]
+    afiles = [os.path.basename(s.get("FileName", "")).lower() for s in all_syms]
+    if not leaf_syms:
+        if any("WorkerPool" in fn or "condition_variable" in fn or "mutex" in fn for fn in anames):
+            return "pool_sync_ext"
+        if any("init_ctx" in fn or "PageVec" in fn or "page_alloc" in fl for fn, fl in zip(anames, afiles)):
+            return "mem_alloc_ext"
+        if any("RadixHeap" in fn for fn in anames):
+            return "radix_heap_ext"
+        return "external_os_crt"
+    if any("FastDiv" in fn for fn in lnames[:3]):
+        return "fast_div"
+    if any("RadixHeap" in fn or fl == "astar_heap.hpp" for fn, fl in zip(lnames, lfiles)):
+        return "radix_heap"
+    if any("RadixHeap" in fn for fn in anames[:6]) and any("vector" in fn for fn in lnames[:2]):
+        return "radix_heap"
+    if any("via_check" in fn for fn in lnames):
+        return "via_check"
+    if any("recent_via_near" in fn for fn in lnames):
+        return "via_walk"
+    if any(
+        "CoarseHeuristic" in fn
+        or "FineBackwardHeuristic" in fn
+        or "activate_coarse_heuristic" in fn
+        or fl == "heuristic.hpp"
+        for fn, fl in zip(lnames, lfiles)
+    ):
+        return "heur_lookup" if any("lookup" in fn for fn in lnames[:3]) else "heur_build"
+    if any(
+        any(k in fn for k in ("edge_blocker", "exact_ok", "class_disk_ok", "class_occupancy", "static_ok", "wide_cell_ok", "SpatialIndex"))
+        or fl in ("obstacles.cpp", "obstacles.hpp", "geometry.cpp", "geometry.hpp")
+        for fn, fl in zip(lnames, lfiles)
+    ):
+        return "obstacle_legality"
+    if any("make_corridor" in fn for fn in lnames):
+        return "make_corridor"
+    if any("stamp_net" in fn or "add_count" in fn or "add_history" in fn for fn in lnames):
+        return "stamp_net"
+    if any(
+        k in fn
+        for fn in lnames
+        for k in ("conflicts", "vertex_conflict", "clean_seed", "bar_reverse_conflicts", "introduced_conflicts")
+    ):
+        return "conflicts_seed"
+    if any(
+        any(k in fn for k in ("search_keys", "SearchTable", "GridStamp", "Fenwick2D", "commit_search_tables"))
+        or fl == "search_memo.hpp"
+        for fn, fl in zip(lnames, lfiles)
+    ):
+        return "search_memo"
+    if any("search_window" in fn for fn in lnames):
+        return "search_window_core"
+    if any("route_connection" in fn or "route_net" in fn for fn in lnames):
+        return "route_conn_tree"
+    if any("sort" in fn.lower() or "nth_element" in fn.lower() for fn in lnames[:3]):
+        if any("route_connection" in fn or "route_net" in fn for fn in anames):
+            return "route_conn_sort"
+        return "other_sort"
+    if any("WorkerPool" in fn or fl == "scheduler.hpp" for fn, fl in zip(lnames, lfiles)):
+        return "pool_sync"
+    if any("init_ctx" in fn or "PageVec" in fn or fl == "page_alloc.cpp" for fn, fl in zip(lnames, lfiles)):
+        return "mem_alloc"
+    if any("form_batch" in fn or "net_window" in fn or "route_pass" in fn for fn in lnames):
+        return "batch_driver"
+    return "other_in_exe"
 
 
 def analyze_cpu_prof(path, exe=None, sym_exe="llvm-symbolizer"):
@@ -187,11 +292,15 @@ def analyze_cpu_prof(path, exe=None, sym_exe="llvm-symbolizer"):
     mc, wc = d["main_cycles"], d["worker_cycles"]
     tc = mc + wc
     tot_ticks = sum(d["concurrency_hist"].values())
-    print(f"\nCPU profile: wall={d['wall_s']:.2f}s, ticks={d['ticks']:,}, samples={d['samples']:,}, threads={d['thread_count_seen']}")
-    print(f"Cycles: main={100*mc/max(1,tc):.2f}%, workers={100*wc/max(1,tc):.2f}% (tot/main={tc/max(1,mc):.3f}x)")
+    ms_per_tick = 1000.0 * d["wall_s"] / max(1, d["ticks"])
+    print(f"\nCPU profile: wall={d['wall_s']:.2f}s, polls={d['ticks']:,} ({ms_per_tick:.2f} ms/poll), samples={d['samples']:,}, threads={d['thread_count_seen']}")
+    print(f"Cycles (QueryThreadCycleTime): main={100*mc/max(1,tc):.2f}%, workers={100*wc/max(1,tc):.2f}% (tot/main={tc/max(1,mc):.3f}x)")
+    wall_us = d.get("concurrency_wall_us")
+    tot_wall_us = sum(wall_us.values()) if wall_us else 0
     for k in sorted(d["concurrency_hist"], key=int):
         v = d["concurrency_hist"][k]
-        print(f"  {k} active threads: {v:7,d} ({100*v/max(1,tot_ticks):6.2f}%)")
+        extra = f" | wall={100*wall_us.get(k,0)/max(1,tot_wall_us):6.2f}%" if wall_us else ""
+        print(f"  {k} active threads: {v:7,d} polls ({100*v/max(1,tot_ticks):6.2f}% of polls{extra})")
     if not exe:
         return
     rvas = sorted({int(tok) for key in d["stacks"] for tok in key.split("|", 2)[2].split(",") if tok.isdigit()})
@@ -199,16 +308,80 @@ def analyze_cpu_prof(path, exe=None, sym_exe="llvm-symbolizer"):
     p = subprocess.run([sym_exe, "--inlining=true", "--demangle", "--output-style=JSON", "-e", exe],
                        input=inp, capture_output=True, text=True, check=True)
     symmap = {r: json.loads(ln).get("Symbol", []) for r, ln in zip(rvas, p.stdout.splitlines())}
-    top = collections.Counter()
+
+    phase_tot = collections.Counter()
+    phase_1thr = collections.Counter()
+    phase_main = collections.Counter()
+    func_tot = collections.Counter()
+    phase_func = collections.defaultdict(collections.Counter)
+    hot_lines = collections.Counter()
+    vec_alg_callers = collections.Counter()
     tot = 0
+
     for key, cnt in d["stacks"].items():
         tot += cnt
-        tok0 = key.split("|", 2)[2].split(",")[0]
-        syms = symmap.get(int(tok0), []) if tok0.isdigit() else []
-        lbl = f"{os.path.basename(syms[0].get('FileName',''))}:{syms[0].get('Line',0)} ({syms[0].get('FunctionName','')[:48]})" if syms else "external"
-        top[lbl] += cnt
+        who, nact_s, rva_str = key.split("|", 2)
+        nact = int(nact_s)
+        toks = rva_str.split(",")
+        leaf_syms = symmap.get(int(toks[0]), []) if toks[0].isdigit() else []
+        all_syms = []
+        for t in toks:
+            if t.isdigit():
+                all_syms.extend(symmap.get(int(t), []))
+        ph = classify_phase([s.get("FunctionName", "") for s in all_syms])
+        fn = classify_func(leaf_syms, all_syms)
+        phase_tot[ph] += cnt
+        if nact == 1:
+            phase_1thr[ph] += cnt
+        if who == "M":
+            phase_main[ph] += cnt
+        func_tot[fn] += cnt
+        phase_func[ph][fn] += cnt
+        if leaf_syms:
+            l0 = leaf_syms[0]
+            fn0 = l0.get("FunctionName", "")
+            fl0 = os.path.basename(l0.get("FileName", ""))
+            hot_lines[f"{fl0}:{l0.get('Line',0)} ({fn0[:48]})"] += cnt
+            if "sort" in fn0.lower() or "vector_algorithms" in fl0.lower() or "Byte_length" in fn0:
+                caller = "unknown"
+                for s in all_syms:
+                    fl = os.path.basename(s.get("FileName", ""))
+                    if fl.startswith("router"):
+                        caller = f"{fl}:{s.get('Line',0)} ({s.get('FunctionName','')[:48]})"
+                        break
+                vec_alg_callers[caller] += cnt
+        else:
+            hot_lines[f"external ({fn})"] += cnt
+
+    print(f"\nActive CPU samples by phase (total={tot:,}):")
+    for ph, c in phase_tot.most_common():
+        print(f"  {ph:18s}: {100*c/tot:6.2f}% ({c:6,d}) | 1-active-poll={100*phase_1thr[ph]/c:5.1f}% | main_tid={100*phase_main[ph]/c:5.1f}%")
+
+    print("\nActive CPU samples by component (all phases | neg | sc | cleanup | endgame):")
+    groups = [
+        ("search_window core", ("search_window_core",)),
+        ("RadixHeap open list", ("radix_heap",)),
+        ("route_connection (dist_to_pad + tree)", ("route_conn_sort", "route_conn_tree")),
+        ("via_check", ("via_check",)),
+        ("Coarse+FineBackward heuristic", ("heur_build", "heur_lookup")),
+        ("FastDiv", ("fast_div",)),
+        ("Obstacle legality", ("obstacle_legality",)),
+        ("stamp_net", ("stamp_net",)),
+        ("WorkerPool sync / OS / CRT", ("pool_sync_ext", "pool_sync", "external_os_crt")),
+    ]
+    used = {k for _, ks in groups for k in ks}
+    groups.append(("other (via_walk, make_corridor, ...)", tuple(k for k in func_tot if k not in used)))
+    for label, ks in groups:
+        all_p = 100 * sum(func_tot[k] for k in ks) / max(1, tot)
+        vals = [100 * sum(phase_func[ph][k] for k in ks) / max(1, phase_tot[ph]) for ph in ("negotiate", "second_chance", "cleanup", "endgame")]
+        print(f"  {label:38s}: {all_p:5.2f}% | {vals[0]:5.2f}% | {vals[1]:5.2f}% | {vals[2]:5.2f}% | {vals[3]:5.2f}%")
+
+    print(f"\nCallers of std::sort / vector_algorithms (total={100*sum(vec_alg_callers.values())/max(1,tot):.2f}%):")
+    for lbl, c in vec_alg_callers.most_common(8):
+        print(f"  {100*c/tot:5.2f}% ({c:5,d})  {lbl}")
+
     print("\nTop 10 leaf lines:")
-    for lbl, c in top.most_common(10):
+    for lbl, c in hot_lines.most_common(10):
         print(f"  {100*c/tot:5.2f}% ({c:6,d})  {lbl}")
 
 

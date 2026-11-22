@@ -1098,35 +1098,47 @@ off. Tables, raw runs and the scripts are in
 
 Profiled on Lee's PC (`AMD Ryzen 9 9950X3D2`, Clang 23.1.6 `-O3 -g -gcodeview -ffp-contract=off`,
 `--large-pages`, `main` `54edc04`) to explain why `video` uses ~1.03x CPU/wall at both 4 and 32
-workers. Raw profiles, the Windows 1 ms cycle-gated stack/concurrency profiler source
+workers. Raw profiles, the Windows cycle-gated stack/concurrency profiler source
 (`win_video_prof.cpp`), and analysis script:
 [bench/profiles/2026-11-22_video-single-thread](../bench/profiles/2026-11-22_video-single-thread/README.md).
 
-- **Live concurrency (`32,769` 1 ms ticks, 4 workers):** **95.86%** of wall time has only **1
-  active thread** (`2` active: `3.15%`, `3`: `0.54%`, `4`: `0.41%`). The routing thread holds
-  **90.13%** of all CPU cycles (`total/main = 1.109x`). Even inside `negotiate 1..15` (`66.84%` of
-  active CPU), `89.8%` of ticks are single-threaded; post-negotiation (`second chance` `15.76%`,
-  `cleanup` `7.83%`, `endgame` `6.82%`, `static_build` `0.22%`) is `100.0%` single-threaded
-  (`30.6%` of active CPU, `32.4%` of wall time).
-- **Exact structural ceiling (`--profile-nets`, `3,827` net tasks across `2,619` batches):**
-  - Current disjoint `net_window()` batches cap negotiation at **1.0786x** (4w) and **1.0792x**
-    (32w or infinite workers), and the whole run at **1.0549x** (4w) vs **1.0553x** (32w, a
-    **+0.040%** difference). `76.6%` of negotiation expansions (`2,081 / 2,619` batches) are
-    `size = 1` batches and `97.8%` sit in `size <= 4`. Within the `538` multi-net batches, `68.7%`
-    of expansions sit in the single heaviest net (`1.46x` ceiling).
+- **Per-poll thread cycle activity (`32,769` polls averaging `4.75 ms/poll`, 4 workers):** **95.86%**
+  of polls show only **1 thread accumulating `> 50k` cycles** since the previous check (`2` active:
+  `3.15%`, `3`: `0.54%`, `4`: `0.41%`; these are per-poll activity shares rather than exact
+  wall-time or instantaneous-concurrency shares because each poll covers a variable-length window
+  and synchronous stack walks make multi-thread polls slightly longer — `win_video_prof.cpp` now
+  also records per-bucket elapsed microseconds for future runs). By hardware `QueryThreadCycleTime`
+  counters (cumulative and unaffected by poll cadence), the routing thread holds **90.13%** of all
+  CPU cycles (`total/main = 1.109x`). Even inside `negotiate 1..15` (`66.84%` of active CPU
+  samples), `89.8%` of samples came from 1-active-thread polls; post-negotiation (`second chance`
+  `15.76%`, `cleanup` `7.83%`, `endgame` `6.82%`, `static_build` `0.22%`) is `100.0%` in
+  1-active-thread polls (`30.6%` of active CPU samples; non-negotiation phases take `41.94 s` /
+  `31.8%` of wall time in `video_prof.json`, including `0.50 s` in zero-expansion phases).
+- **Expansion-work speedup estimates (`--profile-nets`, `3,827` net tasks across `2,619` batches):**
+  *(uniform cost-per-expansion assumption, not exact wall-time bounds: negotiation averages
+  `176.0 ns/exp` vs `202.8 ns/exp` post-negotiation, and `14.42%` of active CPU sits in
+  non-expansion `route_connection` tree scanning)*
+  - Current disjoint `net_window()` batches give **1.0786x** (4w) and **1.0792x** (32w or infinite
+    workers) on negotiation expansion work, and **1.0549x** (4w) vs **1.0553x** (32w, a **+0.040%**
+    difference in critical-path expansion work) on total expansions. `76.6%` of negotiation
+    expansions (`2,081 / 2,619` batches) are `size = 1` batches and `97.8%` sit in `size <= 4`.
+    Within the `538` multi-net batches, `68.7%` of expansions sit in the single heaviest net
+    (`1.46x` expansion-work ratio).
   - `video`'s grid is `3445 x 1181` (`2.92:1` wide), and `net_window()` inflates every pad bbox by
     `max(30, 0.5 * span)` in both axes, making all 15 costliest nets claim `100.0%` of the board
     (median `2.63x` larger than the actual search `read` box). Infinite lookahead produces the exact
     same `2,619` batches.
-  - **Counterfactual ceilings** *(caution: computed from one profiled run of one board; the
-    full-pass figure assumes zero overhead and zero conflicts between concurrent nets, so it is an
-    upper bound, not a forecast)*: an oracle using each net's exact `read ∪ route_old ∪ route_new`
-    box only raises negotiation to **1.30x** (**1.20x** whole-run, avg `2.33` nets/batch), because
-    `video`'s buses genuinely cross the same central corridor (`mean read = 13.9%`, `p75 = 28.7%`).
-    Running all nets of a pass concurrently (overlapping) has a **19.90x** negotiation upper bound
-    (top net `+5V` is `4.93%`, `GND` `3.23%`) and **3.11x** whole-run with 1-thread post-neg —
-    showing that item 12's disjoint-window model cannot unlock `video`, and that item 13 owns a
-    third of the run (`second chance`, `cleanup`, `endgame`).
+  - **Counterfactual expansion-work estimates** *(caution: computed from one profiled run of one
+    board under a uniform cost-per-expansion assumption; the full-pass figure also assumes zero
+    overhead and zero conflicts between concurrent nets, so it is an upper-bound work estimate, not
+    a wall-time forecast)*: an oracle using each net's exact `read ∪ route_old ∪ route_new` box
+    only raises negotiation expansion-work parallelism to **1.30x** (**1.20x** whole-run, avg `2.33`
+    nets/batch), because `video`'s buses genuinely cross the same central corridor (`mean read =
+    13.9%`, `p75 = 28.7%`). Running all nets of a pass concurrently (overlapping) has a **19.90x**
+    negotiation expansion-work estimate (top net `+5V` is `4.93%`, `GND` `3.23%`) and **3.11x** on
+    total expansions with 1-thread post-neg — showing that item 12's disjoint-window model cannot
+    unlock `video`, and that item 13 owns a third of the run (`second chance`, `cleanup`,
+    `endgame`).
   - In PR #75's 32-worker `--first-pass-at-once` PC A/B, lazy per-worker `Ctx` allocation/first-touch in
     `negotiate 1` added ~17 s of CPU (`worker_busy_seconds` sum `4.25 s -> 21.38 s`) for a `2.08 s`
     wall saving on pass 1.
