@@ -2952,6 +2952,16 @@ class TestABBench(unittest.TestCase):
                     bad = ab_bench.run_once("v", "exe", [], "brd", "in.dsn", [], d2, 0, runner=runner)
                     self.assertTrue(bad["error"].startswith("missing or invalid output: "), bad)
                     self.assertNotIn("session_sha256", bad)
+            # A folder used before: a run that exits 0 and writes nothing (a variant given
+            # --version, say) is not credited with the earlier run's session and report.
+            row = ab_bench.run_once("v", "exe", [], "brd", "in.dsn", [], d, 1, runner=writes(good))
+            self.assertNotIn("error", row)
+            again = ab_bench.run_once("v", "exe", [], "brd", "in.dsn", [], d, 1,
+                                      runner=lambda cmd, timeout: (0, 0.001, 0.001, ""))
+            self.assertTrue(again["error"].startswith("missing or invalid output: "), again)
+            self.assertNotIn("expansions", again)
+            self.assertFalse(os.path.exists(os.path.join(run_dir, "brd.ses")))
+            self.assertFalse(os.path.exists(os.path.join(run_dir, "brd.json")))
             # A timeout and a crash, with the end of what the router said.
             timed = ab_bench.run_once("v", "exe", [], "brd", "in.dsn", [], d, 0,
                                       runner=lambda cmd, timeout: (None, 5.0, None, "timeout"))
@@ -3029,6 +3039,15 @@ class TestABBench(unittest.TestCase):
             p = Proc()
             ab_bench._terminate_child(p)
             self.assertEqual(p.calls, ["communicate"])  # the group was killed: nothing else to kill
+            killpg.assert_called_once_with(4242, 9)
+        # The signalling goes through the round trip's helper (AGENTS.md: every caller of killpg does).
+        with mock.patch.object(ab_bench.os, "name", "posix"), \
+                mock.patch.object(ab_bench.signal, "SIGKILL", 9, create=True), \
+                mock.patch.object(ab_bench, "_signal_group", return_value=False) as helper:
+            p = Proc()
+            ab_bench._terminate_child(p)
+            helper.assert_called_once_with(4242, 9)
+            self.assertEqual(p.calls, ["kill", "communicate"])
         # Windows: the whole tree by taskkill, then reaped.
         with mock.patch.object(ab_bench.os, "name", "nt"), \
                 mock.patch.object(ab_bench.subprocess, "run") as run:

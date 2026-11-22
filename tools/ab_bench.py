@@ -49,7 +49,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bench  # noqa: E402
 import bench_history as bh  # noqa: E402
-from kicad_roundtrip import project_rules, split_command  # noqa: E402
+from kicad_roundtrip import _signal_group, project_rules, split_command  # noqa: E402
 
 # Fewer good runs of a variant than this and no difference is called faster or slower: one or two
 # runs have no range to speak of (AGENTS.md, "Speed is measured on Lee's PC": three interleaved runs).
@@ -124,14 +124,13 @@ def _terminate_child(proc):
     """Kill `proc` and its isolated process group/tree, then reap it."""
     if os.name == "nt":
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
-    else:
+    elif not _signal_group(proc.pid, signal.SIGKILL):
+        # The group could not be signalled (gone, or on macOS exited and not yet reaped: the one
+        # place that is decided is kicad_roundtrip._signal_group). Kill the process itself.
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
+            proc.kill()
         except OSError:
-            try:
-                proc.kill()
-            except OSError:
-                pass
+            pass
     try:
         proc.communicate()
     except BaseException:
@@ -186,6 +185,13 @@ def run_once(variant_name, exe, extra_args, board_name, dsn_path, board_rules, o
     os.makedirs(run_dir, exist_ok=True)
     ses_path = os.path.join(run_dir, f"{board_name}.ses")
     rep_path = os.path.join(run_dir, f"{board_name}.json")
+    # A reused --out folder may hold these two from an earlier benchmark. A run that exits 0 and
+    # writes nothing (a variant given --version, say) must not be credited with them.
+    for stale in (ses_path, rep_path):
+        try:
+            os.remove(stale)
+        except FileNotFoundError:
+            pass
     cmd = [exe, "--input", dsn_path, "--output", ses_path, "--report", rep_path] + list(board_rules) + list(extra_args)
     rc, wall_s, cpu_s, err = runner(cmd, timeout)
     row = {
