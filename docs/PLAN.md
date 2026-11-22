@@ -2403,7 +2403,9 @@ work in section 4.
 
 ### 27. A worker pool with work stealing, and scheduling by dependence
 
-**Status:** in progress (taken 2026-11-22; step 1, the pool, first)
+**Status:** in progress
+
+**Taken on 2026-11-22** (pull request #63): step 1, the pool, first.
 
 **Read first (2026-11-21, pull request #58).** `stamp_net` in `src/router_negotiate.cpp` is rewritten: it stamps from per-class offset tables (`build_stamp_tables`), marks cells in one shared `stamp_mark_` array cleared from a list, keeps the 2D via maps and their block counts in step inside `add_count` and `add_count_m`, and writes the net's box. All of it assumes one stamping thread, as before. The pool merges with this; a stamp from more than one thread would need its own marks.
 
