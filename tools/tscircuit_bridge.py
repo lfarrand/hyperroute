@@ -225,6 +225,13 @@ def read_dsn(text):
     for net in children(network, "net"):
         pins_node = child(net, "pins")
         nets[net[1]] = [p for p in (pins_node or [])[1:] if isinstance(p, str)]
+    # KiCad writes a footprint's further pads of one number as N@1, N@2, ... and may name only N
+    # in the net: they are the same terminal's copper (resolve_pin in src/dsn_reader.cpp).
+    named = {pin for pins in nets.values() for pin in pins}
+    for net, pins in nets.items():
+        for alias in sorted(k for k in pads if "@" in k and k not in named and k.rsplit("@", 1)[0] in pins
+                            and k.rsplit("@", 1)[1].isdigit()):
+            pins.append(alias)
     widths = {}
     for cls in children(network, "class"):
         w = child(child(cls, "rule") or [], "width")
@@ -232,7 +239,8 @@ def read_dsn(text):
             for name in cls[1:]:
                 if isinstance(name, str):
                     widths[name] = numbers(w[1:])[0] * k
-    via_shapes = [(b[0], b[3] - b[1]) for b in via_boxes if b[0] in layers]
+    # A via drawn on "signal" is on every copper layer (src/dsn_reader.cpp does the same).
+    via_shapes = [(layers[i], b[3] - b[1]) for b in via_boxes for i in on_layers(b[0])]
     return {"layers": layers, "outline": outline, "width": width, "clearance": clearance, "via": via_name,
             "via_shapes": via_shapes,
             "via_pad": via_pad, "via_hole": via_hole, "pads": pads, "keepouts": keepouts, "nets": nets,

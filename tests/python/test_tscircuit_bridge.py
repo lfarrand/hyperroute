@@ -123,6 +123,29 @@ class Reading(unittest.TestCase):
         self.assertAlmostEqual(b["via_hole"], 254.0)   # no drill in the name: half the pad
 
 
+    def test_pads_of_one_number_and_a_via_on_every_layer(self):
+        dsn = ('(pcb x (resolution um 10) (unit um) (structure (layer F.Cu) (layer B.Cu) '
+               '(boundary (rect pcb 0 0 9000 9000)) (via V)) '
+               '(placement (component C (place U1 1000 1000 front 0)) (component D (place U2 5000 5000 front 0))) '
+               '(library (image C (pin P 1 0 0) (pin P 1@1 1000 0) (pin P 1@2 2000 0) (pin P 2@x 0 1000) (pin P 3@1 0 2000)) '
+               '(image D (pin P 1 0 0) (pin P 3 0 1000)) '
+               '(padstack P (shape (circle F.Cu 400))) (padstack V (shape (circle signal 600)))) '
+               '(network (net A (pins U1-1 U2-1)) (net B (pins U1-3@1 U2-3))))')
+        b = tb.read_dsn(dsn)
+        self.assertEqual(b["nets"]["A"], ["U1-1", "U2-1", "U1-1@1", "U1-1@2"])   # the further pads of pin 1
+        self.assertEqual(b["nets"]["B"], ["U1-3@1", "U2-3"])                      # one named outright is not doubled
+        self.assertEqual(b["via_shapes"], [("F.Cu", 600.0), ("B.Cu", 600.0)])
+        srj, board = tb.dsn_to_srj(dsn)
+        a = [c for c in srj["connections"] if c["name"] == "A"][0]
+        self.assertEqual([p["pointId"] for p in a["pointsToConnect"]], ["U1-1", "U2-1", "U1-1@1", "U1-1@2"])
+        self.assertEqual(len([o for o in srj["obstacles"] if o["connectedTo"] == ["A"]]), 4)
+        self.assertEqual(len([o for o in srj["obstacles"] if not o["connectedTo"]]), 1)   # 2@x belongs to no net
+        via = {"connection_name": "A", "route": [{"route_type": "via", "x": 1, "y": 1}]}
+        text, _ = tb.traces_to_ses(board, [via])
+        self.assertIn("(shape (circle F.Cu 6000 0 0))", text)
+        self.assertIn("(shape (circle B.Cu 6000 0 0))", text)
+
+
 class ToSrj(unittest.TestCase):
     def test_srj(self):
         srj, board = tb.dsn_to_srj(DSN)
