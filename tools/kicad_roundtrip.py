@@ -10,6 +10,8 @@ Sub-commands
   import  BOARD SES OUT       import a Specctra session into BOARD and save as OUT
   drc     BOARD [REPORT]      run kicad-cli DRC, print a JSON summary
   rescore RESULTS.json        recompute the scores of saved `run`/bench results from their boards
+  off-board BOARD             list the pads that are on a net and not wholly inside the board outline,
+                              and the connections KiCad counts with and without them (plan item 36)
   pads    BOARD               dump pad centres (nm, DSN axis convention) as JSON - ground truth for tests
   run     BOARD OUTDIR ROUTER [--keep-pours] [--route-timeout S] [router args...]
                               prepare -> route -> import -> DRC, prints one JSON summary line.
@@ -359,6 +361,12 @@ def summary(report):
     lines = ["Routed %d of %d connections (%d of %d nets complete) in %.1f s." % (
         report["connections_routed"], report["connections"], report["nets_complete"], report["nets_to_route"],
         report["seconds"])]
+    off = report.get("off_board_pads") or []
+    if off or report.get("connections_off_board"):
+        # Plan item 36: a count that left something out always says so, and names the pads.
+        lines.append("Not counted: %d connections to %d pads off the board (not wholly inside the outline): %s%s."
+                     % (report.get("connections_off_board", 0), len(off), ", ".join(p["pad"] for p in off[:12]),
+                        ", ... and %d more" % (len(off) - 12) if len(off) > 12 else ""))
     details = report.get("unrouted_details", [])
     if details:
         lines.append("")
@@ -895,26 +903,226 @@ def router_command(router, dsn, ses, report, rules_args, router_args, pcb=None, 
     return kind, [router, "--input", dsn, "--output", ses, "--report", report] + list(rules_args) + list(router_args)
 
 
-def unconnected_count(board_path, refill=False):
-    """Unrouted connections (ratsnest edges) of a board as KiCad's connectivity counts them.
+# ---- Pads off the board (plan item 36; Lee, 2026-11-22) ----
+# A pad is on the board only if its copper is wholly inside the board outline (Edge.Cuts): inside
+# an outer outline and clear of every cut-out. A pad that touches or crosses the outline could
+# not be manufactured and is off the board, like one wholly outside. Connections to such pads
+# are not counted, for any router, and the number left out is always given beside the count.
+# The router applies the same rule to the DSN (Board::pad_place in src/board.cpp) and names the
+# pads in its report; `run` checks that the two sets are the same (off_board_agreement).
+OFF_BOARD_WHY = ("outside the board outline", "across the board outline", "in a cut-out of the board")
+OFF_BOARD_TOUCH = 1e-3   # nm: nearer than this is touching
+OFF_BOARD_ARC_NM = 100   # largest error of the polygon that stands for a pad's curves, nm
 
-    Used instead of the length of the DRC report's unconnected list, which KiCad truncates on
-    big boards (video: 499 listed of 1458)."""
+
+def _seg_dist(a, b, c, d):
+    """Distance between the segments ab and cd (0 where they cross or touch)."""
+    def orient(p, q, r):
+        v = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+        return (v > 0) - (v < 0)
+
+    def point_seg(p, q, r):
+        dx, dy = r[0] - q[0], r[1] - q[1]
+        n = dx * dx + dy * dy
+        t = 0.0 if n == 0 else max(0.0, min(1.0, ((p[0] - q[0]) * dx + (p[1] - q[1]) * dy) / n))
+        return ((p[0] - q[0] - t * dx) ** 2 + (p[1] - q[1] - t * dy) ** 2) ** 0.5
+
+    if orient(a, b, c) != orient(a, b, d) and orient(c, d, a) != orient(c, d, b):
+        return 0.0
+    return min(point_seg(a, c, d), point_seg(b, c, d), point_seg(c, a, b), point_seg(d, a, b))
+
+
+def _in_ring(p, ring):
+    """True if p is inside the closed polygon `ring` (even-odd)."""
+    inside = False
+    j = len(ring) - 1
+    for i in range(len(ring)):
+        (xi, yi), (xj, yj) = ring[i], ring[j]
+        if (yi > p[1]) != (yj > p[1]) and p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def _edges(ring):
+    return [(ring[i], ring[(i + 1) % len(ring)]) for i in range(len(ring))] if len(ring) > 1 else []
+
+
+def _touches(poly, ring, tol):
+    """True if the outline of `poly` comes within tol of the outline of `ring`."""
+    xs, ys = [p[0] for p in poly], [p[1] for p in poly]
+    x0, x1, y0, y1 = min(xs) - tol, max(xs) + tol, min(ys) - tol, max(ys) + tol
+    mine = _edges(poly) or [(poly[0], poly[0])]
+    for c, d in _edges(ring):
+        if max(c[0], d[0]) < x0 or min(c[0], d[0]) > x1 or max(c[1], d[1]) < y0 or min(c[1], d[1]) > y1:
+            continue
+        if any(_seg_dist(a, b, c, d) <= tol for a, b in mine):
+            return True
+    return False
+
+
+def pad_place(outers, holes, polys, tol=OFF_BOARD_TOUCH):
+    """Where a pad's copper lies against the board: "" if every polygon of `polys` is wholly
+    inside the outline, otherwise one of OFF_BOARD_WHY. `outers` are the outline's outer rings
+    (even-odd, as the router reads a DSN boundary) and `holes` its cut-outs, each a list of
+    (x, y). With no outer ring every pad is on the board. Touching counts as crossing."""
+    outers = [r for r in outers if len(r) >= 3]
+    polys = [q for q in polys if q]
+    if not outers or not polys:
+        return ""
+    any_in = any_out = cut = False
+    for poly in polys:
+        if any(_touches(poly, ring, tol) for ring in outers):
+            return OFF_BOARD_WHY[1]
+        # Clear of every edge, so the whole polygon is on the side its first point is on.
+        if sum(1 for ring in outers if _in_ring(poly[0], ring)) % 2:
+            any_in = True
+        else:
+            any_out = True
+        for hole in (h for h in holes if len(h) >= 3):
+            if _touches(poly, hole, tol) or _in_ring(poly[0], hole) or (len(poly) >= 3 and _in_ring(hole[0], poly)):
+                cut = True
+    if any_in and any_out:
+        return OFF_BOARD_WHY[1]
+    if any_out:
+        return OFF_BOARD_WHY[0]
+    return OFF_BOARD_WHY[2] if cut else ""
+
+
+def _ring(chain):
+    return [(chain.CPoint(i).x, chain.CPoint(i).y) for i in range(chain.PointCount())]
+
+
+def board_outline(pcbnew, board):
+    """(outer rings, cut-outs) of the board's Edge.Cuts outline as KiCad builds it, in nm; two
+    empty lists when the board has no closed outline (then no pad is off the board)."""
+    polys = pcbnew.SHAPE_POLY_SET()
+    if not board.GetBoardPolygonOutlines(polys, False) or polys.OutlineCount() == 0:
+        return [], []
+    outers = [_ring(polys.Outline(i)) for i in range(polys.OutlineCount())]
+    holes = [_ring(polys.Hole(i, h)) for i in range(polys.OutlineCount()) for h in range(polys.HoleCount(i))]
+    return outers, holes
+
+
+def off_board_pads(pcbnew, board):
+    """The pads of `board` that are on a net and off the board: [(pad, entry)], entry being
+    {"pad": "REF-NUMBER", "net", "why", "x_mm", "y_mm"} (y down, as KiCad shows it). Each
+    copper layer's shape is judged, as a polygon no more than OFF_BOARD_ARC_NM outside the
+    true shape, so a pad is never called on the board because a curve was cut short."""
+    outers, holes = board_outline(pcbnew, board)
+    if not outers:
+        return []
+    enabled = board.GetEnabledLayers()
+    out = []
+    for pad in board.GetPads():
+        if pad.GetNetCode() <= 0:
+            continue
+        box = pad.GetBoundingBox()
+        slack = OFF_BOARD_ARC_NM + 1
+        rect = [(box.GetLeft() - slack, box.GetTop() - slack), (box.GetRight() + slack, box.GetTop() - slack),
+                (box.GetRight() + slack, box.GetBottom() + slack), (box.GetLeft() - slack, box.GetBottom() + slack)]
+        # A pad whose box is clear of every edge is wholly on one side: no polygon is needed.
+        why = pad_place(outers, holes, [rect])
+        if why and why != OFF_BOARD_WHY[0]:
+            polys, seen = [], set()
+            for layer in pad.GetLayerSet().CuStack():
+                if not enabled.Contains(layer):
+                    continue
+                shape = pcbnew.SHAPE_POLY_SET()
+                pad.TransformShapeToPolygon(shape, layer, 0, OFF_BOARD_ARC_NM, pcbnew.ERROR_OUTSIDE)
+                for i in range(shape.OutlineCount()):
+                    ring = _ring(shape.Outline(i))
+                    if tuple(ring) not in seen:
+                        seen.add(tuple(ring))
+                        polys.append(ring)
+            why = pad_place(outers, holes, polys)
+        if why:
+            fp, pos = pad.GetParentFootprint(), pad.GetPosition()
+            out.append((pad, {"pad": "%s-%s" % (fp.GetReference() if fp else "", pad.GetNumber()),
+                              "net": pad.GetNetname(), "why": why,
+                              "x_mm": round(pos.x / 1e6, 4), "y_mm": round(pos.y / 1e6, 4)}))
+    return out
+
+
+def connection_counts(board_path, refill=False):
+    """A board's unrouted connections (ratsnest edges) as KiCad's connectivity counts them:
+    {"unconnected": between pads on the board, "unconnected_all": every pad counted (the count
+    before plan item 36), "off_board_pads": the pads left out}. The pads off the board are
+    taken off their nets in the loaded copy only; nothing is written.
+
+    KiCad's own count is used instead of the length of the DRC report's unconnected list, which
+    KiCad truncates on big boards (video: 499 listed of 1458)."""
     pcbnew = _pcbnew()
     board = pcbnew.LoadBoard(board_path)
     if refill and board.Zones():
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
     board.BuildConnectivity()
-    return board.GetConnectivity().GetUnconnectedCount(False)
+    every = board.GetConnectivity().GetUnconnectedCount(False)
+    off = off_board_pads(pcbnew, board)
+    if not off:
+        return {"unconnected": every, "unconnected_all": every, "off_board_pads": []}
+    for pad, _ in off:
+        pad.SetNetCode(0)
+    board.BuildConnectivity()
+    return {"unconnected": board.GetConnectivity().GetUnconnectedCount(False), "unconnected_all": every,
+            "off_board_pads": [entry for _, entry in off]}
 
 
-def score(baseline_unconnected, routed_unconnected):
+def unconnected_count(board_path, refill=False, off_board=True):
+    """Unrouted connections of a board as KiCad counts them, between pads on the board; with
+    off_board=False, between all pads (the count before plan item 36)."""
+    return connection_counts(board_path, refill)["unconnected" if off_board else "unconnected_all"]
+
+
+def score(baseline_unconnected, routed_unconnected, off_board=None):
     """Routed connections as KiCad counts them: the stripped board's unrouted connections minus
-    those left on the routed board. The same measure for every router."""
-    return {"connections": baseline_unconnected, "routed": baseline_unconnected - routed_unconnected,
-            "unconnected": routed_unconnected,
-            "percent": round(100.0 * (baseline_unconnected - routed_unconnected) / baseline_unconnected, 2)
-            if baseline_unconnected else 100.0}
+    those left on the routed board. The same measure for every router. `off_board` is the
+    number of connections left out of both counts because they end on a pad off the board
+    (plan item 36); a score without the field was counted the old way, every pad included."""
+    out = {"connections": baseline_unconnected, "routed": baseline_unconnected - routed_unconnected,
+           "unconnected": routed_unconnected,
+           "percent": round(100.0 * (baseline_unconnected - routed_unconnected) / baseline_unconnected, 2)
+           if baseline_unconnected else 100.0}
+    if off_board is not None:
+        out["off_board"] = off_board
+    return out
+
+
+def _pad_key(name):
+    """A pad name as both sides can spell it: KiCad's DSN export adds @N to a repeated pin."""
+    ref, _, pin = name.rpartition("-")
+    return "%s-%s" % (ref, pin.split("@", 1)[0])
+
+
+def off_board_agreement(kicad_pads, report):
+    """Do KiCad's geometry and the router's report name the same pads off the board? Returns
+    {"router_agrees": bool, "only_kicad": [...], "only_router": [...]}, or None for a report
+    without the field (another router, or a hyperroute from before plan item 36). The router
+    sees only nets with a pad in the DSN, and KiCad's export rounds coordinates, so a pad
+    within a micrometre of the outline can differ: the row says so and the gate fails on it."""
+    if report is None or "off_board_pads" not in report:
+        return None
+    ours = sorted(_pad_key(p["pad"]) for p in kicad_pads)
+    theirs = sorted(_pad_key(p["pad"]) for p in report["off_board_pads"])
+    only_kicad, only_router = list(ours), []
+    for name in theirs:
+        if name in only_kicad:
+            only_kicad.remove(name)
+        else:
+            only_router.append(name)
+    return {"router_agrees": not only_kicad and not only_router, "only_kicad": only_kicad, "only_router": only_router}
+
+
+def scored(stripped, routed, refill_stripped, refill_routed, report=None):
+    """(score, off_board) of a routed board against its stripped copy, by plan item 36's
+    count. off_board is {"connections", "pads", and off_board_agreement's fields if the router
+    reported its own set}. A router that ran copper to a pad off the board earns nothing for
+    it: the pad is on no net in either count. Its violations there still count."""
+    base, after = connection_counts(stripped, refill=refill_stripped), connection_counts(routed, refill=refill_routed)
+    left_out = base["unconnected_all"] - base["unconnected"]
+    off = {"connections": left_out, "pads": base["off_board_pads"]}
+    off.update(off_board_agreement(base["off_board_pads"], report) or {})
+    return score(base["unconnected"], after["unconnected"], off_board=left_out), off
 
 
 def copper_stats(board_path):
@@ -1066,7 +1274,11 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     result["pour_nets"] = pour_nets
     result["new_violations"] = new_violations(result["drc"], baseline)
     refill = keep_pours or kind == "template-pcb"
-    result["score"] = score(unconnected_count(stripped, refill=keep_pours), unconnected_count(routed, refill=refill))
+    router_report = None
+    if kind == "hyperroute" and os.path.exists(report):
+        with open(report) as f:
+            router_report = json.load(f)
+    result["score"], result["off_board"] = scored(stripped, routed, keep_pours, refill, router_report)
     result["copper"] = copper_stats(routed)
     result["class_width_issues"] = class_width_issues(routed)
     stages["score"] = round(time.perf_counter() - t_stage, 3)
@@ -1075,9 +1287,8 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     t_stage = time.perf_counter()
     result["original"] = original_routing(board_path)
     stages["original"] = round(time.perf_counter() - t_stage, 3)
-    if kind == "hyperroute" and os.path.exists(report):
-        with open(report) as f:
-            result["router"] = json.load(f)
+    if router_report is not None:
+        result["router"] = router_report
     return result
 
 
@@ -1102,8 +1313,8 @@ def rescore(rows):
         if not (os.path.exists(routed) and os.path.exists(stripped)):
             continue
         pours = bool(r.get("pour_nets"))
-        r["score"] = score(unconnected_count(stripped, refill=pours),
-                           unconnected_count(routed, refill=pours or r.get("router_kind") == "template-pcb"))
+        r["score"], r["off_board"] = scored(stripped, routed, pours, pours or r.get("router_kind") == "template-pcb",
+                                            r.get("router"))
         r["copper"] = copper_stats(routed)
     return rows
 
@@ -1147,6 +1358,8 @@ def main(argv):
         with open(argv[2], "w", encoding="utf-8") as f:
             json.dump(rows[0] if single else rows, f, indent=2)
         print(json.dumps([{k: r.get(k) for k in ("board", "label", "score")} for r in rows]))
+    elif cmd == "off-board" and len(argv) == 3:
+        print(json.dumps(connection_counts(argv[2])))
     elif cmd == "pads" and len(argv) == 3:
         print(json.dumps(pads(argv[2])))
     elif cmd == "run" and len(argv) >= 5:

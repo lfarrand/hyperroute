@@ -1649,7 +1649,7 @@ void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, 
     const auto& terms = p.terms;
     std::size_t np = terms.size();
     if (st.unreachable.size() != np) st.unreachable.assign(np, 0);
-    st.connections = static_cast<int>(np) - 1;
+    st.connections = std::max(0, p.on_board - 1);  // plan item 36: between pads on the board
     st.routed = 0;
     clear_flag(cx, cx.marked_terms, kFlagTerm);
     clear_flag(cx, cx.marked_targets, kFlagTarget);

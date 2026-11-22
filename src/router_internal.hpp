@@ -179,6 +179,13 @@ struct NetPlan {
     std::vector<int> group, rep;
     int existing = 0;          // connections existing copper makes: pads less their groups
     bool not_selected = false; // only_nets / only_parts leave the net alone
+    // Plan item 36: per net pad, 1 = the pad is off the board (Board::pad_place) and is neither
+    // routed nor counted; empty when every pad is on the board. Such a pad never has a
+    // terminal, a fan-out stub or a group of existing copper.
+    std::vector<uint8_t> off_board;
+    int on_board = 0;          // pads on the board
+    int off_board_conns = 0;   // connections left out of the count because of off-board pads
+    bool off(std::size_t k) const { return k < off_board.size() && off_board[k] != 0; }
 };
 
 // A routed connection: grid node path from a new pad to the existing tree.
@@ -551,6 +558,9 @@ private:
     long long phase_pool_tasks0_ = 0, phase_pool_stolen0_ = 0;
     std::vector<double> phase_pool_busy0_;
     int skipped_ = 0;
+    // Plan item 36: the pads on a net that are off the board, in net then pad order.
+    std::vector<OffBoardPad> off_board_pads_;
+    std::vector<PadPlace> pad_place_;  // per Board::pads element
     std::chrono::steady_clock::time_point deadline_;
     bool has_deadline_ = false;
 

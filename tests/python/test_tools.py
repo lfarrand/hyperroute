@@ -203,7 +203,8 @@ class RunPipeline(unittest.TestCase):
         with open(self.script, "w") as f:
             f.write(FAKE_ROUTER)
         self.saved = {n: getattr(kr, n) for n in ("prepare", "drc", "import_ses", "copper_stats", "project_rules",
-                                                  "unconnected_count", "finish_routed_board", "class_width_issues")}
+                                                  "unconnected_count", "connection_counts", "finish_routed_board",
+                                                  "class_width_issues")}
         self.refills = []
         out = os.path.join(d, "out")
 
@@ -224,6 +225,14 @@ class RunPipeline(unittest.TestCase):
             self.refills.append((os.path.basename(path), refill))
             return 3 if path.endswith(".routed.kicad_pcb") else 10
 
+        # Plan item 36: `run` scores through connection_counts. self.off_board is the pads
+        # KiCad's geometry would find off the board, each costing one connection of both counts.
+        self.off_board = []
+
+        def connection_counts(path, refill=False):
+            n = unconnected_count(path, refill)
+            return {"unconnected": n - len(self.off_board), "unconnected_all": n, "off_board_pads": list(self.off_board)}
+
         kr.prepare = prepare
         kr.drc = drc
         kr.import_ses = lambda b, s, o: open(o, "w").close() or o
@@ -231,6 +240,7 @@ class RunPipeline(unittest.TestCase):
         kr.class_width_issues = lambda p: []
         kr.project_rules = lambda b: []
         kr.unconnected_count = unconnected_count
+        kr.connection_counts = connection_counts
         kr.finish_routed_board = lambda stripped, routed: self.refills.append(("finished", routed))
         self.out = out
 

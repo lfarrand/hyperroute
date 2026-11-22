@@ -261,7 +261,13 @@ private:
                                                                      : Keepout::Kind::Wire;
             std::vector<ImageKeepout> tmp;
             for (const SNode* ko : s.find_all(k)) read_keepout_shapes(*ko, kind, tmp);
-            for (auto& ko : tmp) add_keepout(ko.kind, ko.layer, ko.shape);
+            for (auto& ko : tmp) {
+                // A hole in the board: KiCad writes each cut-out of the outline as a keepout
+                // on the layer word "signal" (its rule areas name their copper layer). Pads
+                // are judged against it (Board::pad_place, plan item 36).
+                if (ko.kind == Keepout::Kind::All && ko.layer == "signal") board_.cutouts.push_back(ko.shape);
+                add_keepout(ko.kind, ko.layer, ko.shape);
+            }
         }
     }
 

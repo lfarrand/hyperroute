@@ -185,12 +185,68 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     CHECK_THAT(read_file(rep), ContainsSubstring("\"nets_skipped\": 1"));
 }
 
+TEST_CASE("cli: pads off the board are not counted, and the summary and the report say so", "[cli][off_board]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "X", 30000, 5000}, {"TP1", "E", 10000, 500},
+               {"TP1", "Y", 30000, 8000}};
+    s.nets = {{"N", {"A-1", "B-1", "X-1"}}, {"M", {"E-1", "Y-1"}}};
+    std::string dsn = d.file("o.dsn", krtest::make_dsn(s));
+    std::string rep = d.at("o.json");
+    Run r = cli({"--input", dsn, "--output", d.at("o.ses"), "--report", rep, "--edge-clearance-um", "300"});
+    INFO(r.err);
+    // Every pad on the board is joined: complete, and exit 0, with what was left out beside it.
+    CHECK(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("routed 1/1 connections (2 off the board, not counted: 3 pads not wholly inside "
+                                        "the outline), 1/1 nets complete"));
+    CHECK_THAT(r.err, ContainsSubstring("note: pad X-1 (net N) is outside the board outline; not routed, not counted"));
+    CHECK_THAT(r.err, !ContainsSubstring("unrouted nets:"));
+    std::string report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"connections\": 1,"));
+    CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 1,"));
+    CHECK_THAT(report, ContainsSubstring("\"connections_off_board\": 2,"));
+    CHECK_THAT(report, ContainsSubstring("{\"pad\": \"E-1\", \"net\": \"M\", \"why\": \"across the board outline\""));
+    CHECK_THAT(report, ContainsSubstring("{\"pad\": \"X-1\", \"net\": \"N\", \"why\": \"outside the board outline\", "
+                                         "\"x_mm\": 30.000, \"y_mm\": 5.000}"));
+    CHECK_THAT(report, ContainsSubstring("\"unrouted_nets\": []"));
+    CHECK_THAT(report, ContainsSubstring("\"nets_to_route\": 1,"));
+
+    // One pad left, across the outline: the summary says "1 pad".
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "E", 10000, 500}};
+    s.nets = {{"N", {"A-1", "B-1", "E-1"}}};
+    dsn = d.file("e.dsn", krtest::make_dsn(s));
+    r = cli({"--input", dsn, "--output", d.at("e.ses"), "--report", rep, "--edge-clearance-um", "300"});
+    CHECK(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("(1 off the board, not counted: 1 pad not wholly inside the outline)"));
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"why\": \"across the board outline\""));
+
+    // A pad off the board on a net that is not routed (one pad): named, with nothing left out.
+    s.nets = {{"N", {"A-1", "B-1"}}, {"LONE", {"E-1"}}};
+    dsn = d.file("l.dsn", krtest::make_dsn(s));
+    r = cli({"--input", dsn, "--output", d.at("l.ses"), "--report", rep, "--edge-clearance-um", "300"});
+    CHECK(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("routed 1/1 connections (0 off the board, not counted: 1 pad not wholly inside"));
+
+    // No pad off the board: the line and the report are as they were, with empty fields.
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}};
+    s.nets = {{"N", {"A-1", "B-1"}}};
+    dsn = d.file("n.dsn", krtest::make_dsn(s));
+    r = cli({"--input", dsn, "--output", d.at("n.ses"), "--report", rep, "--edge-clearance-um", "300"});
+    CHECK(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("routed 1/1 connections, 1/1 nets complete"));
+    CHECK_THAT(r.out, !ContainsSubstring("off the board"));
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"connections_off_board\": 0,\n  \"off_board_pads\": [],"));
+    CHECK_THAT(cli({"--help"}).out, ContainsSubstring("not wholly inside the board outline is off the board"));
+}
+
 TEST_CASE("cli: partial results exit with code 2 and list unrouted nets", "[cli]") {
     TempDir d;
     krtest::BoardSpec s;
     s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "C", 10000, 5000}};
     s.nets = {{"N\\x", {"A-1", "B-1"}}, {"M", {"C-1", "A-1"}}};
-    s.extra_structure = "    (keepout \"\" (circle signal 2400 17000 5000))\n";
+    // A keepout on each layer by name: on the word "signal" it would be a cut-out of the board,
+    // and the pad in it off the board and not counted (plan item 36).
+    s.extra_structure = "    (keepout \"\" (circle F.Cu 2400 17000 5000))\n    (keepout \"\" (circle B.Cu 2400 17000 5000))\n";
     std::string dsn = d.file("p.dsn", krtest::make_dsn(s));
     std::string rep = d.at("p.json");
     Run r = cli({"--input", dsn, "--output", d.at("p.ses"), "--report", rep, "--edge-clearance-um", "300", "-v"});
@@ -243,7 +299,7 @@ TEST_CASE("cli: --explain-unrouted reports blockers on stderr and in the report"
     s.layers = 1;
     s.with_via = false;
     s.comps = {{"TP1", "A1", 3000, 3000}, {"TP1", "A2", 17000, 7000}, {"TP1", "B1", 3000, 7000}, {"TP1", "B2", 17000, 3000},
-               {"TP1", "OFF", 30000, 5000}, {"TP1", "C1", 1000, 5000}};
+               {"TP1", "OFF", 10000, 9100}, {"TP1", "C1", 1000, 5000}};  // OFF is under the upper keepout
     s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}, {"C", {"C1-1", "OFF-1"}}};
     s.extra_structure =
         "    (keepout \"\" (polygon F.Cu 0  -10 -10 20010 -10 20010 2000 -10 2000))\n"
@@ -258,7 +314,7 @@ TEST_CASE("cli: --explain-unrouted reports blockers on stderr and in the report"
     CHECK_THAT(r.err, ContainsSubstring("blocked by other nets ("));
     CHECK_THAT(r.err, ContainsSubstring("; blockers: "));
     CHECK_THAT(r.err, ContainsSubstring("; lost: "));
-    CHECK_THAT(r.err, ContainsSubstring("C OFF-1 at (30.000, 5.000) mm: no terminal; lost: outside the board outline"));
+    CHECK_THAT(r.err, ContainsSubstring("C OFF-1 at (10.000, 9.100) mm: no terminal; lost: no legal grid terminal"));
     std::string report = read_file(rep);
     CHECK_THAT(report, ContainsSubstring("\"explain\": [{\"pad\": "));
     CHECK_THAT(report, ContainsSubstring("\"kind\": \"blocked by other nets\""));

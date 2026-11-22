@@ -119,6 +119,9 @@ In KiCad: File > Export > Specctra DSN, run this tool, then File > Import > Spec
 
 Exit codes: 0 all routed, 2 session written but some connections unrouted,
             1 error (nothing written), 64 bad command line.
+A pad that is not wholly inside the board outline is off the board: nothing is routed to it
+and its connections are not counted, so a board with every pad on the board joined exits 0.
+The summary line and the report (connections_off_board, off_board_pads) say what was left out.
 The input file is never modified; --output must be a .ses file and differ from the input.
 )";
 
@@ -445,6 +448,23 @@ std::string removed_json(const Board& board, const RouteResult& res) {
           << ", \"length_mm\": " << mm(r.length_um) << "}";
     }
     o << (res.removed_copper.empty() ? "]" : "\n  ]");
+    return o.str();
+}
+
+// Plan item 36: the pads on a net that are off the board (x_mm, y_mm in the DSN frame, y up,
+// as in "explain").
+std::string off_board_json(const Board& board, const RouteResult& res) {
+    std::ostringstream o;
+    o << "[";
+    for (std::size_t i = 0; i < res.off_board_pads.size(); ++i) {
+        const OffBoardPad& ob = res.off_board_pads[i];
+        const Pad& pad = board.pads[static_cast<std::size_t>(ob.pad)];
+        o << (i ? ",\n    " : "\n    ") << "{\"pad\": " << json_str(pad.ref + "-" + pad.pin) << ", \"net\": "
+          << json_str(board.nets[static_cast<std::size_t>(ob.net)].name) << ", \"why\": "
+          << json_str(pad_place_text(ob.place)) << ", \"x_mm\": " << mm(pad.pos.x) << ", \"y_mm\": " << mm(pad.pos.y)
+          << "}";
+    }
+    o << (res.off_board_pads.empty() ? "]" : "\n  ]");
     return o.str();
 }
 
@@ -782,8 +802,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitError;
     }
 
-    int unrouted = res.connections - res.connections_routed;
-    out << "routed " << res.connections_routed << "/" << res.connections << " connections, " << res.nets_complete << "/"
+    int unrouted = res.connections - res.connections_routed;  // pads off the board are in neither
+    out << "routed " << res.connections_routed << "/" << res.connections << " connections";
+    // Plan item 36: a count that left something out always says so.
+    if (res.connections_off_board > 0 || !res.off_board_pads.empty())
+        out << " (" << res.connections_off_board << " off the board, not counted: " << res.off_board_pads.size()
+            << (res.off_board_pads.size() == 1 ? " pad" : " pads") << " not wholly inside the outline)";
+    out << ", " << res.nets_complete << "/"
         << res.nets_to_route << " nets complete, grid " << res.grid_um << " um, " << res.iterations << " iterations, "
         << std::fixed << std::setprecision(2) << res.seconds << " s";
     if (res.connections_existing > 0) out << " (" << res.connections_existing << " connections were already made by existing copper)";
@@ -823,6 +848,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"nets_skipped\": " << res.nets_skipped
           << ",\n  \"connections_existing\": " << res.connections_existing
           << ",\n  \"nets_not_selected\": " << res.nets_not_selected
+          << ",\n  \"connections_off_board\": " << res.connections_off_board
+          << ",\n  \"off_board_pads\": " << off_board_json(board, res)
           << ",\n  \"removed_copper\": " << removed_json(board, res)
           << ",\n  \"existing_violations\": " << violations_json(board, res.existing_violations)
           << ",\n  \"expansions\": " << res.expansions
