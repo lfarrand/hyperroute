@@ -159,15 +159,28 @@ void GridRouter::route_batch_net(Ctx& cx, const std::vector<int>& batch, std::si
         route_net(cx, batch[k]);
 }
 
+bool GridRouter::net_inside_clip(int net) const {
+    int clip[4];
+    batch_clip(net, clip);
+    for (const auto& c : states_[net].conns)
+        for (int n : c.nodes) {
+            const int x = node_x(n), y = node_y(n);
+            if (x < clip[0] || y < clip[1] || x > clip[2] || y > clip[3]) return false;
+        }
+    return true;
+}
+
 void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
     const std::size_t kBatch = static_cast<std::size_t>(std::max(1, opt_.batch_size));
     constexpr std::size_t kLookahead = 256;
     std::vector<char> taken(todo.size(), 0);
     std::size_t first = 0;
+    int batch_index = 0;
     while (first < todo.size()) {
         if (out_of_time()) break;
         std::vector<int> batch;
         std::vector<Box> boxes;
+        std::vector<int> orders;  // each batch entry's place in `todo`
         std::size_t scanned = 0;
         for (std::size_t k = first; k < todo.size() && batch.size() < kBatch && scanned < kLookahead; ++k) {
             if (taken[k]) continue;
@@ -183,6 +196,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
             taken[k] = 1;
             batch.push_back(todo[k]);
             boxes.push_back(w);
+            orders.push_back(static_cast<int>(k));
         }
         while (first < todo.size() && taken[first]) ++first;
         // Connection-level negotiation: after the first pass a conflicting net keeps its
@@ -203,14 +217,32 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
         for (std::size_t k = 0; k < batch.size(); ++k)
             if (!deferred[k]) stamp_net(batch[k], +1);
         // Nets that didn't fit their window route alone, in batch order, unclipped.
+        std::vector<long long> solo_expansions(batch.size(), 0);
         for (std::size_t k = 0; k < batch.size(); ++k) {
             if (!deferred[k]) continue;
             if (!out_of_time()) {
                 ++phase_open_.solo_reroutes;
+                const long long s0 = ctx_[0].expansions + ctx_[0].coarse_expansions;
                 route_batch_net(ctx_[0], batch, k);
+                solo_expansions[k] = ctx_[0].expansions + ctx_[0].coarse_expansions - s0;
             }
             stamp_net(batch[k], +1);
         }
+        if (opt_.profile_nets)
+            for (std::size_t k = 0; k < batch.size(); ++k) {
+                NetTask t;
+                t.order = orders[k];
+                t.net = batch[k];
+                t.batch = batch_index;
+                t.window[0] = boxes[k].x0, t.window[1] = boxes[k].y0, t.window[2] = boxes[k].x1, t.window[3] = boxes[k].y1;
+                t.expansions = batch_expansions_[k];
+                t.solo_expansions = solo_expansions[k];
+                t.solo = deferred[k] != 0;
+                t.inside = !t.solo && net_inside_clip(batch[k]);
+                t.complete = states_[batch[k]].routed >= states_[batch[k]].connections;
+                phase_open_.nets.push_back(t);
+            }
+        ++batch_index;
     }
 }
 
@@ -229,12 +261,15 @@ void GridRouter::batch_clip(int net, int clip[4]) const {
 
 std::vector<char> GridRouter::run_batch(const std::vector<int>& batch) {
     std::vector<char> deferred(batch.size(), 0);
+    batch_expansions_.assign(batch.size(), 0);
     const bool clip = batch.size() > 1;
     auto one = [&](Ctx& cx, std::size_t k) {
         cx.clipped = clip;
         cx.clip_failed = false;
         if (clip) batch_clip(batch[k], cx.clip);
+        const long long e0 = cx.expansions + cx.coarse_expansions;
         route_batch_net(cx, batch, k);
+        batch_expansions_[k] = cx.expansions + cx.coarse_expansions - e0;
         deferred[k] = cx.clip_failed ? 1 : 0;
         cx.clipped = cx.clip_failed = false;
     };

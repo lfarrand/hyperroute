@@ -454,3 +454,138 @@ TEST_CASE("router: the report's pool figures add up", "[router][pool][profile]")
     }
     CHECK(saw_negotiation);
 }
+
+TEST_CASE("router: profile_nets lists every net of every pass, the same for any thread count", "[router][pool][profile]") {
+    // Plan item 27, step 2: the measurement tools/ready_set.py reads.
+    std::vector<Board> boards;
+    boards.push_back(grid_board());
+    for (int seed = 0; seed < 4; ++seed) boards.push_back(dense_board(seed));
+    bool shared_a_batch = false;
+    for (std::size_t i = 0; i < boards.size(); ++i) {
+        const Board& b = boards[i];
+        INFO("board " << i);
+        RouterOptions o = opts();
+        o.threads = 1;
+        const RouteResult plain = route_board(b, o);
+        for (const auto& p : plain.phases) CHECK(p.nets.empty());  // off unless asked for
+        o.profile_nets = true;
+        const RouteResult one = route_board(b, o);
+        CHECK(session(b, one) == session(b, plain));  // it changes no route
+        CHECK(one.expansions == plain.expansions);
+        o.threads = 4;
+        const RouteResult four = route_board(b, o);
+        REQUIRE(four.phases.size() == one.phases.size());
+        for (std::size_t pi = 0; pi < one.phases.size(); ++pi) {
+            const PhaseProfile& p = one.phases[pi];
+            const PhaseProfile& q = four.phases[pi];
+            INFO(p.name);
+            if (p.name.rfind("negotiate ", 0) != 0) {
+                CHECK(p.nets.empty());
+                continue;
+            }
+            REQUIRE(static_cast<int>(p.nets.size()) == p.batched_nets);
+            REQUIRE(q.nets.size() == p.nets.size());
+            long long work = 0;
+            int solo = 0;
+            std::set<int> orders, nets;
+            for (std::size_t k = 0; k < p.nets.size(); ++k) {
+                const NetTask& t = p.nets[k];
+                const NetTask& u = q.nets[k];
+                // The same at four threads, field for field.
+                CHECK(t.order == u.order);
+                CHECK(t.net == u.net);
+                CHECK(t.batch == u.batch);
+                CHECK(t.expansions == u.expansions);
+                CHECK(t.solo_expansions == u.solo_expansions);
+                CHECK(t.solo == u.solo);
+                CHECK(t.inside == u.inside);
+                CHECK(t.complete == u.complete);
+                for (int c = 0; c < 4; ++c) CHECK(t.window[c] == u.window[c]);
+                work += t.expansions + t.solo_expansions;
+                solo += t.solo ? 1 : 0;
+                orders.insert(t.order);
+                nets.insert(t.net);
+                CHECK(t.net >= 0);
+                CHECK(t.net < static_cast<int>(b.nets.size()));
+                CHECK(t.window[0] <= t.window[2]);
+                CHECK(t.window[1] <= t.window[3]);
+                CHECK(t.expansions >= 0);
+                if (!t.solo) CHECK(t.solo_expansions == 0);
+                if (t.solo) CHECK_FALSE(t.inside);
+                if (k > 0) {
+                    CHECK(t.batch >= p.nets[k - 1].batch);       // batch after batch
+                    CHECK(t.batch <= p.nets[k - 1].batch + 1);   // and none left out
+                    if (t.batch == p.nets[k - 1].batch) {
+                        CHECK(t.order > p.nets[k - 1].order);    // in the pass's order inside a batch
+                        shared_a_batch = true;
+                    }
+                }
+                // Nets of one batch have windows that do not overlap: the router's own rule.
+                for (std::size_t j = 0; j < k; ++j) {
+                    const NetTask& e = p.nets[j];
+                    if (e.batch != t.batch) continue;
+                    const bool apart = t.window[2] < e.window[0] || t.window[0] > e.window[2] || t.window[3] < e.window[1] ||
+                                       t.window[1] > e.window[3];
+                    CHECK(apart);
+                }
+            }
+            CHECK(orders.size() == p.nets.size());  // each place in the order once
+            CHECK(nets.size() == p.nets.size());    // each net once a pass
+            CHECK(*orders.begin() == 0);
+            CHECK(*orders.rbegin() == static_cast<int>(p.nets.size()) - 1);
+            CHECK(p.nets.back().batch == p.batches - 1);
+            CHECK(solo == p.solo_reroutes);
+            CHECK(work == p.expansions);  // a pass's expansions are its nets' and nothing else's
+        }
+    }
+    CHECK(shared_a_batch);
+}
+
+TEST_CASE("router: profile_nets marks the net that left its window", "[router][pool][profile]") {
+    BoardSpec s;
+    s.w = 60000;
+    s.h = 20000;
+    s.comps = {{"TP1", "A", 5000, 2000}, {"TP1", "B", 15000, 2000}, {"TP1", "C", 40000, 2000}, {"TP1", "D", 50000, 2000}};
+    s.nets = {{"AB", {"A-1", "B-1"}}, {"CD", {"C-1", "D-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon signal 0  9500 -100 10500 -100 10500 16000 9500 16000))\n";
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.threads = 2;
+    o.profile_nets = true;
+    const RouteResult r = route_board(b, o);
+    const PhaseProfile* p1 = nullptr;
+    for (const auto& p : r.phases)
+        if (p.name == "negotiate 1") p1 = &p;
+    REQUIRE(p1);
+    REQUIRE(p1->nets.size() == 2);
+    int solo = 0;
+    for (const NetTask& t : p1->nets) {
+        INFO(b.nets[static_cast<std::size_t>(t.net)].name);
+        CHECK(t.batch == 0);
+        CHECK(t.complete);
+        if (t.solo) {
+            ++solo;
+            CHECK(b.nets[static_cast<std::size_t>(t.net)].name == "AB");  // the walled-off one
+            CHECK_FALSE(t.inside);
+            CHECK(t.solo_expansions > 0);
+        } else {
+            CHECK(t.inside);
+            CHECK(t.solo_expansions == 0);
+        }
+    }
+    CHECK(solo == 1);
+    // Routed alone in a batch of its own, the same net is found to leave its window: the
+    // measurement the dependence rule needs for nets that were never clipped.
+    o.batch_size = 1;
+    const RouteResult seq = route_board(b, o);
+    int outside = 0;
+    for (const auto& p : seq.phases)
+        for (const NetTask& t : p.nets) {
+            CHECK_FALSE(t.solo);
+            if (!t.inside) {
+                ++outside;
+                CHECK(b.nets[static_cast<std::size_t>(t.net)].name == "AB");
+            }
+        }
+    CHECK(outside >= 1);
+}

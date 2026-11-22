@@ -88,6 +88,8 @@ Options:
                          pad, back to the first junction (listed in --report)
   --profile-searches N   list the N searches that expanded the most nodes (stderr and --report;
                          default 0 = off); -v also prints the per-phase profile
+  --profile-nets         record every net routed in every negotiation pass in --report (its
+                         window, batch and expansions), for tools/ready_set.py; routes the same
   --count-cost-first     count the legality tests of the A* loop that a cost test placed before
                          them would skip (-v and --report, under work.legality); routes nothing
                          differently
@@ -235,7 +237,23 @@ std::string phases_json(const RouteResult& res) {
           << ", \"worker_busy_seconds\": [";
         for (std::size_t t = 0; t < p.worker_busy_seconds.size(); ++t)
             o << (t ? ", " : "") << p.worker_busy_seconds[t];
-        o << "]}";
+        o << "]";
+        if (!p.nets.empty()) {
+            // One array per net, in the columns "net_columns" names (RouterOptions::profile_nets).
+            o << ", \"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
+                 "\"expansions\", \"solo_expansions\", \"solo\", \"inside\", \"complete\"], \"nets\": [";
+            for (std::size_t n = 0; n < p.nets.size(); ++n) {
+                const NetTask& t = p.nets[n];
+                // The windows in full: tools/ready_set.py repeats the router's own overlap test on them.
+                o << (n ? ", " : "") << "[" << t.order << ", " << t.net << ", " << t.batch << ", " << std::setprecision(17)
+                  << t.window[0] << ", " << t.window[1] << ", " << t.window[2] << ", " << t.window[3]
+                  << std::setprecision(6) << ", " << t.expansions << ", "
+                  << t.solo_expansions << ", " << (t.solo ? 1 : 0) << ", " << (t.inside ? 1 : 0) << ", "
+                  << (t.complete ? 1 : 0) << "]";
+            }
+            o << "]";
+        }
+        o << "}";
     }
     o << (res.phases.empty() ? "]" : "\n  ]");
     return o.str();
@@ -556,6 +574,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.drop_dangling = true;
         } else if (a == "--count-cost-first") {
             opt.count_cost_first = true;
+        } else if (a == "--profile-nets") {
+            opt.profile_nets = true;
         } else if (a == "--profile-searches") {
             if (!need(v, 0, 10000)) return kExitUsage;
             opt.profile_searches = static_cast<int>(v);

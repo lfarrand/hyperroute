@@ -102,6 +102,10 @@ struct RouterOptions {
     // Profiling: record the N searches that expanded the most nodes (RouteResult::top_searches).
     // 0 = off. The per-phase profile (RouteResult::phases) is always kept.
     int profile_searches = 0;
+    // Record every net routed in every negotiation pass (PhaseProfile::nets): its window, its
+    // batch and its expansions. tools/ready_set.py reads them to say how many nets could run at
+    // once under another rule of scheduling. Changes no route.
+    bool profile_nets = false;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.
@@ -224,6 +228,24 @@ struct SearchRepeats {
     bool operator==(const SearchRepeats& o) const;
 };
 
+// One net routed in a negotiation pass (RouterOptions::profile_nets; plan item 27, step 2).
+// Every field but none depends on the thread count: the batches, the windows and the
+// expansions are the same on any machine.
+struct NetTask {
+    int order = 0;              // its place in the pass's fixed order of nets
+    int net = 0;                // index into Board::nets
+    int batch = 0;              // the batch of the pass it was routed in, counted from 0
+    double window[4] = {0, 0, 0, 0};  // its search window in grid cells: x0, y0, x1, y1
+    long long expansions = 0;   // A* expansions spent on it inside its batch
+    long long solo_expansions = 0;  // and alone afterwards, when it failed in its window
+    bool solo = false;          // it failed in its batch window and was rerouted alone
+    // Everything it routed lies inside its clip (the window less the stamp reach), so a search
+    // clipped to the window would have had room for it. Always true for a net of a batch of
+    // several that was not rerouted alone; for a net routed alone it is a measurement.
+    bool inside = true;
+    bool complete = true;       // every connection of it was routed
+};
+
 struct PhaseProfile {
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
     // "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing",
@@ -249,6 +271,7 @@ struct PhaseProfile {
     // first; workers after the last one that did anything are left out. Against `seconds`
     // it is each worker's share of the phase.
     std::vector<double> worker_busy_seconds;
+    std::vector<NetTask> nets;          // RouterOptions::profile_nets: negotiation passes only
 };
 
 // One expensive A* search (RouterOptions::profile_searches).

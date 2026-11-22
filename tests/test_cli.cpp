@@ -412,6 +412,36 @@ TEST_CASE("cli: the report carries the profile; --profile-searches lists searche
     CHECK_THAT(cli({"--help"}).out, ContainsSubstring("--profile-searches N"));
 }
 
+TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every net of every pass", "[cli][profile][pool]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    std::string plain = d.at("plain.json"), nets = d.at("nets.json");
+    Run r0 = cli({"--input", dsn, "--output", d.at("plain.ses"), "--report", plain, "--edge-clearance-um", "300"});
+    REQUIRE(r0.code == kExitOk);
+    const std::string report0 = read_file(plain);
+    // Plan item 27: tasks, steals and each worker's busy time, per phase, always.
+    for (const char* key : {"\"pool_tasks\": 1", "\"pool_stolen\": 0", "\"worker_busy_seconds\": [", "\"pool_tasks\": 0"})
+        CHECK_THAT(report0, ContainsSubstring(key));
+    CHECK_THAT(report0, ContainsSubstring("\"worker_busy_seconds\": []"));  // a phase that routed no batch
+    CHECK_THAT(report0, !ContainsSubstring("\"nets\": ["));
+    CHECK_THAT(report0, !ContainsSubstring("net_columns"));
+    Run r = cli({"--input", dsn, "--output", d.at("nets.ses"), "--report", nets, "--edge-clearance-um", "300",
+                 "--profile-nets"});
+    REQUIRE(r.code == kExitOk);
+    const std::string report = read_file(nets);
+    CHECK_THAT(report, ContainsSubstring("\"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
+                                         "\"expansions\", \"solo_expansions\", \"solo\", \"inside\", \"complete\"]"));
+    CHECK_THAT(report, ContainsSubstring("\"nets\": [[0, "));
+    // The option changes no route: the two sessions are the same but for their own names.
+    std::string a = read_file(d.at("plain.ses")), b = read_file(d.at("nets.ses"));
+    const auto strip = [](std::string s) {
+        for (std::string::size_type at; (at = s.find("plain")) != std::string::npos;) s.replace(at, 5, "nets");
+        return s;
+    };
+    CHECK(strip(a) == b);
+    CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--profile-nets"));
+}
+
 TEST_CASE("cli: --count-cost-first puts the legality counts in -v and the report", "[cli][profile][legality]") {
     TempDir d;
     std::string dsn = d.file("board.dsn", good_dsn());

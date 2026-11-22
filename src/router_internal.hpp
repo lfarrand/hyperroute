@@ -921,6 +921,9 @@ private:
         std::vector<uint8_t> pads;
     };
     std::vector<Seed> batch_seeds_;  // per batch entry, filled by route_pass
+    // Per batch entry, written by the worker that routes it: the expansions it took.
+    std::vector<long long> batch_expansions_;
+    bool net_inside_clip(int net) const;  // RouterOptions::profile_nets
 
     // Route a batch entry: from its clean seed when there is one, else from scratch.
     void route_batch_net(Ctx& cx, const std::vector<int>& batch, std::size_t k);
