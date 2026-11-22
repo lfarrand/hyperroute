@@ -177,8 +177,24 @@ std::size_t GridRouter::snapshot_group() const {
     return std::max<std::size_t>(1, g);
 }
 
+Box GridRouter::route_box(int net) const {
+    Box b;
+    const auto& nb = net_box_[static_cast<std::size_t>(net)];
+    if (nb[2] >= nb[0] && nb[3] >= nb[1]) {
+        b.add(Vec2{static_cast<double>(nb[0]), static_cast<double>(nb[1])});
+        b.add(Vec2{static_cast<double>(nb[2]), static_cast<double>(nb[3])});
+    } else {
+        for (const auto& t : plans_[net].terms)
+            for (int n : t) b.add(Vec2{static_cast<double>(node_x(n)), static_cast<double>(node_y(n))});
+    }
+    if (b.empty()) return b;
+    const double reach = std::max(plans_[net].stamp_r, plans_[net].via_stamp_r) / g_;
+    return b.inflated(reach + opt_.snapshot_apart);
+}
+
 void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
     const std::size_t snapshot = snapshot_group();
+    const bool apart = snapshot && opt_.snapshot_apart >= 0;
     const std::size_t kBatch = snapshot ? snapshot : static_cast<std::size_t>(std::max(1, opt_.batch_size));
     constexpr std::size_t kLookahead = 256;
     std::vector<char> taken(todo.size(), 0);
@@ -188,17 +204,21 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
         if (out_of_time()) break;
         std::vector<int> batch;
         std::vector<Box> boxes;
+        std::vector<Box> tests;   // per entry, what the next candidate is tested against
         std::vector<int> orders;  // each batch entry's place in `todo`
         std::size_t scanned = 0;
         for (std::size_t k = first; k < todo.size() && batch.size() < kBatch && scanned < kLookahead; ++k) {
             if (taken[k]) continue;
             ++scanned;
             Box w = net_window(todo[k]);
+            // What must not overlap inside a group: the windows (the default), nothing (a
+            // snapshot group takes the next nets as they come), or the boxes of the routes
+            // the nets hold (snapshot_apart).
+            const Box test = apart ? route_box(todo[k]) : w;
             bool clear = true;
-            // A snapshot group takes the next nets as they come, whatever their windows.
-            if (!snapshot) {
-                for (const auto& o : boxes)
-                    if (!(w.x1 < o.x0 || w.x0 > o.x1 || w.y1 < o.y0 || w.y0 > o.y1)) {
+            if (!snapshot || apart) {
+                for (const auto& o : tests)
+                    if (!(test.x1 < o.x0 || test.x0 > o.x1 || test.y1 < o.y0 || test.y0 > o.y1)) {
                         clear = false;
                         break;
                     }
@@ -207,6 +227,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
             taken[k] = 1;
             batch.push_back(todo[k]);
             boxes.push_back(w);
+            tests.push_back(test);
             orders.push_back(static_cast<int>(k));
         }
         while (first < todo.size() && taken[first]) ++first;
@@ -218,6 +239,10 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                 Seed& sd = batch_seeds_[k];
                 sd.ok = clean_seed(batch[k], sd.conns, sd.pads);
             }
+        // The cells each net's route holds before it is ripped up (profile_nets).
+        std::vector<std::array<int, 4>> old_boxes;
+        if (opt_.profile_nets)
+            for (int n : batch) old_boxes.push_back(states_[n].conns.empty() ? std::array<int, 4>{0, 0, -1, -1} : box_of(n));
         for (int n : batch) stamp_net(n, -1);
         const long long e0 = batch.size() > 1 ? work_now().expansions : 0;
         std::vector<char> deferred = run_batch(batch, !snapshot);
@@ -233,9 +258,13 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
             if (!deferred[k]) continue;
             if (!out_of_time()) {
                 ++phase_open_.solo_reroutes;
-                const long long s0 = ctx_[0].expansions + ctx_[0].coarse_expansions;
-                route_batch_net(ctx_[0], batch, k);
-                solo_expansions[k] = ctx_[0].expansions + ctx_[0].coarse_expansions - s0;
+                Ctx& c0 = ctx_[0];
+                const long long s0 = c0.expansions + c0.coarse_expansions;
+                c0.read_box[0] = batch_read_[k][0], c0.read_box[1] = batch_read_[k][1];
+                c0.read_box[2] = batch_read_[k][2], c0.read_box[3] = batch_read_[k][3];
+                route_batch_net(c0, batch, k);
+                solo_expansions[k] = c0.expansions + c0.coarse_expansions - s0;
+                batch_read_[k] = {c0.read_box[0], c0.read_box[1], c0.read_box[2], c0.read_box[3]};
             }
             stamp_net(batch[k], +1);
         }
@@ -251,6 +280,17 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                 t.solo = deferred[k] != 0;
                 t.inside = !t.solo && net_inside_clip(batch[k]);
                 t.complete = states_[batch[k]].routed >= states_[batch[k]].connections;
+                const auto grown = [&](std::array<int, 4> bx, int by, int out[4]) {
+                    if (bx[2] < bx[0]) return;
+                    out[0] = std::max(0, bx[0] - by), out[1] = std::max(0, bx[1] - by);
+                    out[2] = std::min(nx_ - 1, bx[2] + by), out[3] = std::min(ny_ - 1, bx[3] + by);
+                };
+                const int stamp_reach = static_cast<int>(
+                    std::ceil(std::max(plans_[batch[k]].stamp_r, plans_[batch[k]].via_stamp_r) / g_));
+                grown(batch_read_[k], search_read_reach(), t.read);
+                grown(old_boxes[k], stamp_reach, t.route_old);
+                grown(states_[batch[k]].conns.empty() ? std::array<int, 4>{0, 0, -1, -1} : box_of(batch[k]), stamp_reach,
+                      t.route_new);
                 phase_open_.nets.push_back(t);
             }
         ++batch_index;
@@ -273,6 +313,7 @@ void GridRouter::batch_clip(int net, int clip[4]) const {
 std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip_nets) {
     std::vector<char> deferred(batch.size(), 0);
     batch_expansions_.assign(batch.size(), 0);
+    batch_read_.assign(batch.size(), {0, 0, -1, -1});
     const bool several = batch.size() > 1;
     const bool clip = several && clip_nets;
     auto one = [&](Ctx& cx, std::size_t k) {
@@ -281,8 +322,10 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip
         cx.clip_failed = false;
         if (clip) batch_clip(batch[k], cx.clip);
         const long long e0 = cx.expansions + cx.coarse_expansions;
+        cx.read_box[0] = cx.read_box[1] = 0, cx.read_box[2] = cx.read_box[3] = -1;
         route_batch_net(cx, batch, k);
         batch_expansions_[k] = cx.expansions + cx.coarse_expansions - e0;
+        batch_read_[k] = {cx.read_box[0], cx.read_box[1], cx.read_box[2], cx.read_box[3]};
         deferred[k] = cx.clip_failed ? 1 : 0;
         cx.clipped = cx.clip_failed = cx.concurrent = false;
     };

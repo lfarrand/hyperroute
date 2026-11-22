@@ -115,6 +115,12 @@ struct RouterOptions {
     // With snapshot_batch: halve the group size every this many passes, down to 1 (staleness
     // matters more as the passes settle). 0 = the same size in every pass.
     int snapshot_halve_every = 0;
+    // With snapshot_batch: when 0 or more, two nets share a group only if the boxes of the
+    // routes they hold (their pads' box before they have one), each grown by its stamp reach
+    // and this many cells, do not overlap; the group is filled from the next nets in order
+    // that fit, as the default's batches are. Nets that contend for the same cells are then
+    // routed one after another and the rest side by side. -1 = off: the next nets as they come.
+    int snapshot_apart = -1;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.
@@ -253,6 +259,12 @@ struct NetTask {
     // several that was not rerouted alone; for a net routed alone it is a measurement.
     bool inside = true;
     bool complete = true;       // every connection of it was routed
+    // For the exact schedule of plan item 12 (a net routed ahead of its turn keeps its result
+    // only if nothing it read has changed). All in grid cells, x0, y0, x1, y1; empty when
+    // x1 < x0.
+    int read[4] = {0, 0, -1, -1};      // every cell its searches could read: their windows, grown by the read reach
+    int route_old[4] = {0, 0, -1, -1}; // the cells its route held before the pass, grown by its stamp reach
+    int route_new[4] = {0, 0, -1, -1}; // and after
 };
 
 struct PhaseProfile {

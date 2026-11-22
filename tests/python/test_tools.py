@@ -3545,6 +3545,44 @@ class ReadySet(unittest.TestCase):
                 self.net(3, 10, (150, 0, 159, 9), inside=0), self.net(4, 2, (200, 0, 209, 9))]
         self.assertEqual(ready_set.dependence_span(ready_set.phase_nets({"nets": rows}), any_w), (10 + 4 + 10 + 2, 4))
 
+    def test_the_exact_schedule_waits_only_for_routes_in_what_a_net_read(self):
+        any_w = ready_set.UNLIMITED
+        self.assertTrue(ready_set.boxes_meet([0, 0, 5, 5], [5, 5, 9, 9]))    # a shared cell
+        self.assertFalse(ready_set.boxes_meet([0, 0, 5, 5], [6, 0, 9, 9]))
+        self.assertFalse(ready_set.boxes_meet([0, 0, 5, 5], [0, 0, -1, -1]))  # an empty box meets nothing
+        self.assertFalse(ready_set.boxes_meet(None, [0, 0, 5, 5]))
+
+        def net(order, cost, read, old, new):
+            return self.net(order, cost, (0, 0, 100, 100)) + [read, old, new]  # every window overlaps
+        # Net 1 reads where net 0's new route went; net 2 reads where net 0's old route was;
+        # net 3 reads cells no earlier route touched, though its window overlaps them all.
+        rows = [net(0, 10, [0, 0, 9, 9], [0, 0, 3, 3], [20, 20, 23, 23]),
+                net(1, 20, [18, 18, 30, 30], [25, 25, 26, 26], [25, 25, 26, 26]),
+                net(2, 30, [2, 2, 5, 5], [4, 4, 5, 5], [4, 4, 5, 5]),
+                net(3, 40, [60, 60, 70, 70], [0, 0, -1, -1], [61, 61, 62, 62])]
+        nets = ready_set.phase_nets({"net_columns": ready_set.COLUMNS, "nets": rows})
+        self.assertTrue(ready_set.has_read_boxes(nets))
+        self.assertTrue(ready_set.reads_what_changes(nets[0], nets[1]))   # the new route
+        self.assertTrue(ready_set.reads_what_changes(nets[0], nets[2]))   # the old one
+        self.assertFalse(ready_set.reads_what_changes(nets[0], nets[3]))
+        self.assertFalse(ready_set.reads_what_changes(nets[1], nets[2]))
+        # By windows everything waits for everything: 100. By what was read: 1 and 2 wait for 0
+        # only and 3 for nobody, so the span is the longest of 10 + 20, 10 + 30 and 40.
+        self.assertEqual(ready_set.dependence_span(nets, any_w), (100, 4))
+        self.assertEqual(ready_set.dependence_span(nets, any_w, ready_set.reads_what_changes), (40, 2))
+        self.assertEqual(ready_set.dependence_span(nets, 1, ready_set.reads_what_changes), (100, 2))
+        r = ready_set.analyse(self.report(rows), [ready_set.UNLIMITED], groups=[4])
+        self.assertEqual(r["rules"]["exact"]["0"], {"span": 40, "negotiation_speedup": 2.5, "run_speedup": 2.5})
+        self.assertEqual(sorted(r["rules"]), ["batches", "dependence", "exact", "snapshot-4"])
+        self.assertIn("| exact |", ready_set.table({"b": r}, [ready_set.UNLIMITED], [4]))
+        # A report made before the boxes were recorded has no exact rule, and says nothing of one.
+        old = [row[:12] for row in rows]
+        self.assertFalse(ready_set.has_read_boxes(ready_set.phase_nets({"net_columns": ready_set.COLUMNS[:12], "nets": old})))
+        phases = [{"phase": "negotiate 1", "net_columns": ready_set.COLUMNS[:12], "nets": old}]
+        r_old = ready_set.analyse({"expansions": 100, "phases": phases}, [ready_set.UNLIMITED])
+        self.assertNotIn("exact", r_old["rules"])
+        self.assertNotIn("| exact |", ready_set.table({"b": r_old}, [ready_set.UNLIMITED]))
+
     def test_analyse_and_main(self):
         p1 = [self.net(0, 10, (0, 0, 9, 9)), self.net(1, 30, (50, 0, 59, 9))]
         p2 = [self.net(0, 20, (0, 0, 9, 9)), self.net(1, 20, (5, 0, 14, 9), batch=1)]

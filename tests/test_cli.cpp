@@ -430,7 +430,8 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     REQUIRE(r.code == kExitOk);
     const std::string report = read_file(nets);
     CHECK_THAT(report, ContainsSubstring("\"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
-                                         "\"expansions\", \"solo_expansions\", \"solo\", \"inside\", \"complete\"]"));
+                                         "\"expansions\", \"solo_expansions\", \"solo\", \"inside\", \"complete\", \"read\", \"route_old\", "
+                                         "\"route_new\"]"));
     CHECK_THAT(report, ContainsSubstring("\"nets\": [[0, "));
     // The option changes no route: the two sessions are the same but for their own names.
     std::string a = read_file(d.at("plain.ses")), b = read_file(d.at("nets.ses"));
@@ -448,6 +449,10 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
                  "--snapshot-batch", "4", "--snapshot-halve-every", "2"});
     CHECK(s.code == kExitOk);
     CHECK_THAT(read_file(d.at("snap.json")), ContainsSubstring("\"conflict_nets\": 0"));
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-batch", "4", "--snapshot-apart", "2"}).code == kExitOk);
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-apart", "-2"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-apart"}).code == kExitUsage);
+    CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--snapshot-apart"));
     for (const char* opt : {"--snapshot-batch", "--snapshot-halve-every"}) {
         CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), opt, "-1"}).code == kExitUsage);
         CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), opt}).code == kExitUsage);

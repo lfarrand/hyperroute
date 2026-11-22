@@ -460,7 +460,7 @@ TEST_CASE("router: profile_nets lists every net of every pass, the same for any 
     std::vector<Board> boards;
     boards.push_back(grid_board());
     for (int seed = 0; seed < 4; ++seed) boards.push_back(dense_board(seed));
-    bool shared_a_batch = false;
+    bool shared_a_batch = false, saw_route = false, saw_old_route = false;
     for (std::size_t i = 0; i < boards.size(); ++i) {
         const Board& b = boards[i];
         INFO("board " << i);
@@ -501,6 +501,26 @@ TEST_CASE("router: profile_nets lists every net of every pass, the same for any 
                 CHECK(t.inside == u.inside);
                 CHECK(t.complete == u.complete);
                 for (int c = 0; c < 4; ++c) CHECK(t.window[c] == u.window[c]);
+                for (int c = 0; c < 4; ++c) {
+                    CHECK(t.read[c] == u.read[c]);
+                    CHECK(t.route_old[c] == u.route_old[c]);
+                    CHECK(t.route_new[c] == u.route_new[c]);
+                }
+                // What it read and what its route holds are boxes inside the grid, and a net
+                // that was routed has a route that lies in what its searches could read.
+                for (const int* bx : {t.read, t.route_old, t.route_new}) {
+                    if (bx[2] < bx[0]) continue;  // empty: nothing searched, or no route
+                    CHECK(bx[0] >= 0);
+                    CHECK(bx[1] >= 0);
+                    CHECK(bx[2] < one.grid_nx);
+                    CHECK(bx[3] < one.grid_ny);
+                    CHECK(bx[1] <= bx[3]);
+                }
+                if (pi > 0 && p.name == "negotiate 1") CHECK(t.route_old[2] < t.route_old[0]);  // no route before the first pass
+                if (t.complete && t.expansions > 0) {
+                    CHECK(t.route_new[2] >= t.route_new[0]);
+                    saw_route = true;
+                }
                 work += t.expansions + t.solo_expansions;
                 solo += t.solo ? 1 : 0;
                 orders.insert(t.order);
@@ -536,9 +556,13 @@ TEST_CASE("router: profile_nets lists every net of every pass, the same for any 
             CHECK(p.nets.back().batch == p.batches - 1);
             CHECK(solo == p.solo_reroutes);
             CHECK(work == p.expansions);  // a pass's expansions are its nets' and nothing else's
+            if (p.name != "negotiate 1")
+                for (const NetTask& t : p.nets) saw_old_route = saw_old_route || t.route_old[2] >= t.route_old[0];
         }
     }
     CHECK(shared_a_batch);
+    CHECK(saw_route);
+    CHECK(saw_old_route);  // a net rerouted in a later pass says where it was
 }
 
 TEST_CASE("router: profile_nets marks the net that left its window", "[router][pool][profile]") {
@@ -684,5 +708,66 @@ TEST_CASE("router: a snapshot group holds the next nets in order, and halves as 
     RouterOptions d = opts();
     CHECK(d.snapshot_batch == 0);
     CHECK(d.snapshot_halve_every == 0);
+}
+
+TEST_CASE("router: snapshot groups that keep contending nets apart", "[router][pool][snapshot]") {
+    // RouterOptions::snapshot_apart: two nets share a group only if the boxes of the routes
+    // they hold do not overlap. One result for any thread count; groups between the default's
+    // (disjoint windows) and the plain snapshot's (whatever comes next) in size.
+    long long stolen = 0;
+    int smaller_than_plain = 0, larger_than_default = 0;
+    for (int seed = 0; seed < 5; ++seed) {
+        const Board b = dense_board(seed);
+        RouterOptions d = opts();
+        d.threads = 1;
+        d.profile_nets = true;
+        const RouteResult plain_default = route_board(b, d);
+        RouterOptions s = d;
+        s.snapshot_batch = 32;
+        const RouteResult plain_snapshot = route_board(b, s);
+        for (int apart : {0, 6}) {
+            RouterOptions o = s;
+            o.snapshot_apart = apart;
+            const RouteResult one = route_board(b, o);
+            const std::string want = session(b, one);
+            INFO("seed " << seed << " apart " << apart);
+            for (int threads : {2, 8}) {
+                for (unsigned long long shuffle : {0ull, 3ull}) {
+                    o.threads = threads;
+                    o.pool_shuffle = shuffle;
+                    const RouteResult r = route_board(b, o);
+                    CHECK(session(b, r) == want);
+                    CHECK(r.expansions == one.expansions);
+                    for (const auto& p : r.phases) stolen += p.pool_stolen;
+                }
+            }
+            // The first pass, where no net has a route yet: nets are kept apart by their pads'
+            // boxes, so its groups are no bigger than the plain snapshot's and, the pads' boxes
+            // being inside the windows, no smaller than the default's batches.
+            const PhaseProfile* a = nullptr;
+            const PhaseProfile* ps = nullptr;
+            const PhaseProfile* pd = nullptr;
+            for (const auto& p : one.phases)
+                if (p.name == "negotiate 1") a = &p;
+            for (const auto& p : plain_snapshot.phases)
+                if (p.name == "negotiate 1") ps = &p;
+            for (const auto& p : plain_default.phases)
+                if (p.name == "negotiate 1") pd = &p;
+            REQUIRE(a);
+            REQUIRE(ps);
+            REQUIRE(pd);
+            CHECK(a->batches >= ps->batches);
+            CHECK(a->batches <= pd->batches);
+            smaller_than_plain += a->batches > ps->batches ? 1 : 0;
+            larger_than_default += a->batches < pd->batches ? 1 : 0;
+            // Inside a group no two nets' new routes... may still cross: that is what the next
+            // pass settles. But every net was routed unclipped, so none was rerouted alone.
+            for (const auto& p : one.phases) CHECK(p.solo_reroutes == 0);
+        }
+    }
+    CHECK(stolen > 0);
+    CHECK(smaller_than_plain > 0);
+    CHECK(larger_than_default > 0);
+    CHECK(opts().snapshot_apart == -1);  // off by default
 }
 

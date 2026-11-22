@@ -63,6 +63,8 @@ Options:
                          order, whatever their windows, and route each group side by side against
                          the maps as they stand (default 0 = off; changes the routes)
   --snapshot-halve-every P  with --snapshot-batch: halve the group every P passes (default 0 = never)
+  --snapshot-apart M     with --snapshot-batch: keep nets whose present routes' boxes, grown by M
+                         cells, overlap in different groups (default -1 = off)
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
@@ -246,7 +248,8 @@ std::string phases_json(const RouteResult& res) {
         if (!p.nets.empty()) {
             // One array per net, in the columns "net_columns" names (RouterOptions::profile_nets).
             o << ", \"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
-                 "\"expansions\", \"solo_expansions\", \"solo\", \"inside\", \"complete\"], \"nets\": [";
+                 "\"expansions\", \"solo_expansions\", \"solo\", \"inside\", \"complete\", \"read\", \"route_old\", "
+                 "\"route_new\"], \"nets\": [";
             for (std::size_t n = 0; n < p.nets.size(); ++n) {
                 const NetTask& t = p.nets[n];
                 // The windows in full: tools/ready_set.py repeats the router's own overlap test on them.
@@ -254,7 +257,10 @@ std::string phases_json(const RouteResult& res) {
                   << t.window[0] << ", " << t.window[1] << ", " << t.window[2] << ", " << t.window[3]
                   << std::setprecision(6) << ", " << t.expansions << ", "
                   << t.solo_expansions << ", " << (t.solo ? 1 : 0) << ", " << (t.inside ? 1 : 0) << ", "
-                  << (t.complete ? 1 : 0) << "]";
+                  << (t.complete ? 1 : 0);
+                for (const int* bx : {t.read, t.route_old, t.route_new})
+                    o << ", [" << bx[0] << ", " << bx[1] << ", " << bx[2] << ", " << bx[3] << "]";
+                o << "]";
             }
             o << "]";
         }
@@ -582,6 +588,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--snapshot-batch") {
             if (!need(v, 0, 100000)) return kExitUsage;
             opt.snapshot_batch = static_cast<int>(v);
+        } else if (a == "--snapshot-apart") {
+            if (!need(v, -1, 100000)) return kExitUsage;
+            opt.snapshot_apart = static_cast<int>(v);
         } else if (a == "--snapshot-halve-every") {
             if (!need(v, 0, 100000)) return kExitUsage;
             opt.snapshot_halve_every = static_cast<int>(v);

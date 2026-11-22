@@ -278,6 +278,12 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
         ry1 = std::min(ry1, cx.clip[3]);
         if (rx0 > rx1 || ry0 > ry1) return false;
     }
+    if (cx.read_box[2] < cx.read_box[0]) {
+        cx.read_box[0] = rx0, cx.read_box[1] = ry0, cx.read_box[2] = rx1, cx.read_box[3] = ry1;
+    } else {
+        cx.read_box[0] = std::min(cx.read_box[0], rx0), cx.read_box[1] = std::min(cx.read_box[1], ry0);
+        cx.read_box[2] = std::max(cx.read_box[2], rx1), cx.read_box[3] = std::max(cx.read_box[3], ry1);
+    }
     detail::SearchKey kx, kc;
     search_keys(cx, net, sources, tbox, rx0, ry0, rx1, ry1, kx, kc);
     // Seen before: in the shared tables, or earlier in this worker's part of the batch.

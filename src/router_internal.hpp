@@ -356,6 +356,8 @@ private:
         // The search runs beside other workers' (a batch of several nets, clipped or not):
         // what it would add to the shared search tables is kept in seen_later instead.
         bool concurrent = false;
+        // The union of the windows of the searches since it was last emptied (profile_nets).
+        int read_box[4] = {0, 0, -1, -1};
         bool ready = false;  // the full-grid arrays are sized (init_ctx); see worker_ctx
         int clip[4] = {0, 0, 0, 0};
         // Corridor search: coarse A* scratch, and the corridor mask the fine search obeys.
@@ -926,11 +928,13 @@ private:
     std::vector<Seed> batch_seeds_;  // per batch entry, filled by route_pass
     // Per batch entry, written by the worker that routes it: the expansions it took.
     std::vector<long long> batch_expansions_;
+    std::vector<std::array<int, 4>> batch_read_;  // and the union of its searches' windows
     bool net_inside_clip(int net) const;  // RouterOptions::profile_nets
     int pass_index_ = 0;                  // the negotiation pass under way, from 0
     // Plan item 12's experiment: the size of this pass's snapshot groups, 0 when the pass
     // forms batches of disjoint windows.
     std::size_t snapshot_group() const;
+    Box route_box(int net) const;  // RouterOptions::snapshot_apart
 
     // Route a batch entry: from its clean seed when there is one, else from scratch.
     void route_batch_net(Ctx& cx, const std::vector<int>& batch, std::size_t k);

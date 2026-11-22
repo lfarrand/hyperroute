@@ -15,6 +15,12 @@ rules of scheduling, counting time in expansions (the same on every machine):
               routing did not stay inside its window (or was rerouted alone) waits for every
               earlier net, and every later net waits for it.
 
+  exact       item 12's exact schedule, at its best: a net routed ahead of its turn keeps its
+              result only if nothing it read has changed, so it must wait for every earlier net
+              whose route, as it was or as it becomes, reaches into the cells its searches
+              read. Replay a sequential run (--batch-size 1) for this one: that is the run
+              the schedule reproduces. It is a ceiling: a scheduler cannot know in advance
+              which nets will turn out to wait, and what it routes too early it routes twice.
   snapshot-G  a ceiling for item 12: the pass's nets taken G at a time in their fixed order,
               whatever their windows, each group routed side by side against the maps as they
               stood before it. It counts no net twice, so it leaves out what item 12 has to
@@ -40,7 +46,7 @@ import os
 import sys
 
 COLUMNS = ["order", "net", "batch", "x0", "y0", "x1", "y1", "expansions", "solo_expansions", "solo", "inside",
-           "complete"]
+           "complete", "read", "route_old", "route_new"]
 UNLIMITED = 0  # a worker count that stands for "as many as there are nets"
 
 
@@ -90,14 +96,38 @@ def snapshot_span(nets, workers, group):
     return sum(greedy_span(costs[i:i + group], workers) for i in range(0, len(costs), group))
 
 
-def dependence_span(nets, workers):
+def boxes_meet(a, b):
+    """Two [x0, y0, x1, y1] boxes of cells share a cell; one with x1 < x0 is empty."""
+    if not a or not b or a[2] < a[0] or b[2] < b[0]:
+        return False
+    return not (a[2] < b[0] or a[0] > b[2] or a[3] < b[1] or a[1] > b[3])
+
+
+def reads_what_changes(earlier, later):
+    """The exact schedule's test: the earlier net's route, old or new, lies in cells the later
+    net's searches read."""
+    return boxes_meet(later.get("read"), earlier.get("route_old")) or \
+        boxes_meet(later.get("read"), earlier.get("route_new"))
+
+
+def has_read_boxes(nets):
+    return bool(nets) and all("read" in t for t in nets)
+
+
+def dependence_span(nets, workers, waits_for=None):
     """The dependence rule: (span, levels). A free worker takes the ready net that comes first
-    in the pass's order. levels is the length of the longest chain of waiting, in nets."""
+    in the pass's order. levels is the length of the longest chain of waiting, in nets.
+    waits_for(earlier, later) says which earlier nets a net waits for: by default those whose
+    windows overlap its own, with a net that left its window a barrier to all."""
     n = len(nets)
     if n == 0:
         return 0, 0
     cost = [t["expansions"] + t["solo_expansions"] for t in nets]
-    barrier = [bool(t["solo"]) or not t["inside"] for t in nets]
+    if waits_for is None:
+        waits_for = overlap
+        barrier = [bool(t["solo"]) or not t["inside"] for t in nets]
+    else:
+        barrier = [False] * n
     deps = [[] for _ in range(n)]
     last_barrier = -1
     for k in range(n):
@@ -105,7 +135,7 @@ def dependence_span(nets, workers):
             deps[k] = list(range(k))
         else:
             deps[k] = [j for j in range(max(0, last_barrier), k)
-                       if j == last_barrier or overlap(nets[j], nets[k])]
+                       if j == last_barrier or waits_for(nets[j], nets[k])]
         if barrier[k]:
             last_barrier = k
     waiting = [len(d) for d in deps]
@@ -134,8 +164,8 @@ def dependence_span(nets, workers):
     return now, max(level)
 
 
-def rule_names(groups):
-    return ["batches", "dependence"] + ["snapshot-%d" % g for g in groups]
+def rule_names(groups, exact=False):
+    return ["batches", "dependence"] + (["exact"] if exact else []) + ["snapshot-%d" % g for g in groups]
 
 
 def analyse(report, workers, groups=()):
@@ -155,6 +185,8 @@ def analyse(report, workers, groups=()):
             row["batches_span"][str(w)] = batches_span(nets, w)
             span, levels = dependence_span(nets, w)
             row["dependence_span"][str(w)] = span
+            if has_read_boxes(nets):
+                row.setdefault("exact_span", {})[str(w)] = dependence_span(nets, w, reads_what_changes)[0]
             if w == UNLIMITED:
                 row["levels"] = levels
         passes.append(row)
@@ -165,7 +197,8 @@ def analyse(report, workers, groups=()):
     out = {"passes": passes, "expansions": total, "work": work, "rest": max(0, total - work),
            "nets": sum(r["nets"] for r in passes), "batches": sum(r["batches"] for r in passes),
            "outside": sum(r["outside"] for r in passes), "rules": {}}
-    for rule in rule_names(groups):
+    exact = all("exact_span" in r for r in passes)
+    for rule in rule_names(groups, exact):
         out["rules"][rule] = {}
         for w in workers:
             span = sum(r[rule + "_span"][str(w)] for r in passes)
@@ -187,7 +220,7 @@ def table(results, workers, groups=()):
     head = ["board", "rule", "nets", "outside window"] + [f"{worker_label(w)} workers" for w in workers]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for name, r in results.items():
-        for rule in rule_names(groups):
+        for rule in rule_names(groups, "exact" in r["rules"]):
             cells = [name, rule, str(r["nets"]), str(r["outside"])]
             for w in workers:
                 f = r["rules"][rule][str(w)]

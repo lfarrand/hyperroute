@@ -111,6 +111,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 | `--batch-size N` | 32 | Nets routed together per batch. 1 = strictly sequential (slower, and on some boards routes a little more). |
 | `--snapshot-batch N` | 0 | **Experiment (plan item 12), changes the routes.** In negotiation take the nets N at a time in their fixed order, whatever their windows, rip the group up, route its nets side by side and unclipped against the maps as they then stand, and stamp them back in order. The result depends on N and never on `--threads`. 0 = off. |
 | `--snapshot-halve-every P` | 0 | With `--snapshot-batch`: halve the group size every P passes, down to 1. 0 = the same size in every pass. |
+| `--snapshot-apart M` | -1 | With `--snapshot-batch`: two nets share a group only if the boxes of the routes they hold (their pads' box before they have one), each grown by its stamp reach and M cells, do not overlap; the group is filled from the next nets in order that fit. -1 = off. |
 | `--layer-direction-cost N` | 0 | Extra cost, as a multiple of a step, for moving against a layer's preferred direction (even layers horizontal, odd layers vertical; diagonals pay half). |
 | `--pres-growth N` | 1.7 | Tuning flag: how fast the cost of sharing a cell grows with each negotiation pass. The tuning sweep found no setting better than the default on the demos. |
 | `--hist-increment N` | 0.5 | Tuning flag: history cost added to a cell per conflict per negotiation pass. The sweep found no better setting. |
