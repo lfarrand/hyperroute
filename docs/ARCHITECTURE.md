@@ -205,7 +205,8 @@ whose identity was seen before by either key, and the failures of each link of a
 search chain (corridor, window, fallback). The table is read by the workers of a batch and
 written only by the routing thread: a search confined to its batch window (the only kind that
 runs beside other workers) keeps what it sees, and the routing thread adds it after the batch in
-net order, so the counts do not depend on the thread count. The table only counts; nothing is
+net order, so the counts do not depend on the thread count. (A first pass routed at once keeps
+less and decides later: "The first pass at once", below.) The table only counts; nothing is
 skipped by it.
 
 **Fallbacks known to fail** (plan item 23, `detail::known_failure`). A connection whose window
@@ -288,16 +289,37 @@ is one task of a single run of the pool, routed as its batch would have routed i
 its window when the batch holds several nets, unclipped when it is alone); then the routing
 thread does batch by batch what the ordinary pass does there: the search tables, the counts,
 the stamps, and a net that left its window routed again alone. The session, the expansions and
-the report's counts are the ordinary pass's for any thread count (tested). Two kinds of
-diagnostic may differ. The search table's keys carry the maps' change stamp, which the pass's
-earlier batches have not yet moved when a net is searched, so `search_table_drops` can differ
-by a collision. And nets whose windows overlap now search at the same time, so two workers can
-both fill the same slot of a lazily filled cache (the value is the same; both count a miss):
-`edge_cache_misses` and the `class_*_misses` can then differ by a few between runs at more than
-one thread.
+the report's counts are the ordinary pass's for any thread count (tested).
+
+The search table needs care there. A search's identity carries the change stamp of the maps
+inside its window, and in the ordinary pass that is the maps as the batches before the net's
+left them: a search of a later batch reads the copper of an earlier one in its identity, though
+not in its cost. Routed at once, the search runs before any of the pass is stamped. So a worker
+of such a pass neither looks a search up nor adds it (`Ctx::keys_later`): it keeps the part of
+the identity that does not read the maps, the window, and whether a path was found. The routing
+thread finishes each identity when it reaches the net's batch, with the batches before it
+stamped, and does then what the ordinary pass does: looks it up, counts it as seen before or
+not, and adds it, in the same order. The table therefore holds the same identities in the same
+order, and `repeats` and `search_table_drops` are the ordinary pass's. (Until the review of pull
+request #75 the identities were made as the searches ran, with nothing stamped: a net of a
+later batch that was routed again alone then lost the repeats the ordinary pass counts for it,
+and `search_table_drops` differed by one on video.)
+
+One kind of diagnostic may still differ. Nets whose windows overlap now search at the same
+time, so two workers can both fill the same slot of a lazily filled cache (the value is the
+same; both count a miss): `edge_cache_misses` and the `class_*_misses` can then differ by a few
+between runs at more than one thread.
+
+A run that is stopped (the time limit, a cancel) inside such a pass depends on timing, like
+any stopped run. The pool drops the nets not yet started, and since its tasks are dealt across
+the workers those are not the pass's last nets: a batch can be left partly routed. Only the
+nets that were started are counted (`at_once_nets`, `batched_nets`), stamped and listed by
+`--profile-nets`; a batch none of whose nets was started is left out.
 The later passes cannot be done this way: there a net's cost reads the others' routes.
 
-**How many workers a run has.** The threads asked for, capped by the batch size, by the number
+**How many workers a run has.** The threads asked for, capped by the batch size (not with
+`--first-pass-at-once`: every net of a pass routed at once can be busy, so the batch size is no
+limit there, and `--batch-size 1` routes that pass unclipped on all the workers), by the number
 of nets to route and by a memory budget for the workers' search state (`--max-scratch-mb`, 2048
 by default): each worker's state covers the whole grid (16 bytes a node and 8 a cell, more with
 padded classes). On a large grid the budget is the limit: at the default, video has 4 workers

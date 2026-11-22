@@ -436,8 +436,9 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
     }
     // One run of the pool over every net. A net is routed as its batch would have routed it:
     // clipped to its window when the batch holds several nets, unclipped when it is alone.
-    // Every worker keeps what it would add to the shared search tables (concurrent): a net
-    // sees its own earlier searches either way.
+    // No search is looked up in the shared search tables or added to them here: the ordinary
+    // pass does both with the maps as the batches before the net's left them, which are not
+    // stamped yet. Every worker keeps what that needs (Ctx::keys_later) for the loop below.
     std::vector<long long> expansions(entry.size(), 0);
     std::vector<std::array<int, 4>> read(entry.size(), {0, 0, -1, -1});
     std::vector<char> deferred(entry.size(), 0), started(entry.size(), 0);
@@ -448,38 +449,72 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
         const int net = net_of[i];
         const bool clip = batches[entry[i][0]].nets.size() > 1;
         cx.clipped = clip;
-        cx.concurrent = true;
+        cx.concurrent = cx.keys_later = true;
         cx.clip_failed = false;
         if (clip) batch_clip(net, cx.clip);
         const long long e0 = cx.expansions + cx.coarse_expansions;
         cx.read_box[0] = cx.read_box[1] = 0, cx.read_box[2] = cx.read_box[3] = -1;
+        started[i] = 1;
         route_net(cx, net);
         expansions[i] = cx.expansions + cx.coarse_expansions - e0;
         read[i] = {cx.read_box[0], cx.read_box[1], cx.read_box[2], cx.read_box[3]};
         deferred[i] = cx.clip_failed ? 1 : 0;
-        started[i] = 1;
-        cx.clipped = cx.clip_failed = cx.concurrent = false;
+        cx.clipped = cx.clip_failed = cx.concurrent = cx.keys_later = false;
     };
     const bool shuffled = opt_.pool_shuffle != 0;
     pool_->run(
         entry.size(), [&](std::size_t t, std::size_t i) { one(worker_ctx(t), i); }, [&] { return out_of_time(); },
         shuffled ? WorkerPool::Deal::FirstWorker : WorkerPool::Deal::Spread,
         shuffled ? opt_.pool_shuffle + 0x9E3779B97F4A7C15ull * static_cast<std::uint64_t>(pool_->tasks_run() + 1) : 0);
-    phase_open_.at_once_nets += static_cast<int>(entry.size());
+    // The pool asks whether time is out before every net and drops the rest once it is. The
+    // tasks are dealt across the workers, so the nets left out are not the pass's last ones:
+    // a batch can be left with some of its nets routed and some not. Only a net that was
+    // started is counted, stamped or reported below.
+    for (char c : started) phase_open_.at_once_nets += c ? 1 : 0;
 
-    // The searches the workers kept, by net: handed to the shared tables batch by batch below,
-    // in the order the ordinary pass commits them.
-    std::vector<Ctx::Seen> seen;
+    // The searches the workers asked, by net: a net is routed by one worker, so a stable sort
+    // keeps each net's own order, and no order depends on which worker took which net.
+    std::vector<Ctx::Asked> asked;
     for (auto& c : ctx_) {
-        seen.insert(seen.end(), c.seen_later.begin(), c.seen_later.end());
-        c.seen_later.clear();
+        asked.insert(asked.end(), c.asked_later.begin(), c.asked_later.end());
+        c.asked_later.clear();
     }
-    std::stable_sort(seen.begin(), seen.end(), [](const Ctx::Seen& a, const Ctx::Seen& b) { return a.net < b.net; });
-    auto commit_net = [&](int net) {
-        auto it = std::lower_bound(seen.begin(), seen.end(), net, [](const Ctx::Seen& e, int n) { return e.net < n; });
-        for (; it != seen.end() && it->net == net; ++it) {
-            seen_exact_.insert(it->exact, it->found);
-            seen_content_.insert(it->content, it->found);
+    std::stable_sort(asked.begin(), asked.end(), [](const Ctx::Asked& a, const Ctx::Asked& b) { return a.net < b.net; });
+    // What the ordinary pass does about the search tables for one batch, with the maps as
+    // they are now (the batches before it stamped, as when the ordinary pass routes it). A
+    // net alone in its batch looks each search up and adds it at once. The nets of a batch of
+    // several look theirs up in the tables as the batch found them and among the net's own
+    // earlier ones, and all are added after the batch, in net order (commit_search_tables).
+    SearchRepeats& rep = ctx_[0].rep;
+    auto commit_batch = [&](const PassBatch& b) {
+        std::vector<int> sorted = b.nets;
+        std::sort(sorted.begin(), sorted.end());
+        const bool several = b.nets.size() > 1;
+        std::vector<Ctx::Seen> later;
+        for (int net : sorted) {
+            const std::size_t own = later.size();
+            auto it = std::lower_bound(asked.begin(), asked.end(), net, [](const Ctx::Asked& e, int n) { return e.net < n; });
+            for (; it != asked.end() && it->net == net; ++it) {
+                detail::SearchKey kx, kc;
+                search_keys(it->prefix, net, it->window[0], it->window[1], it->window[2], it->window[3], kx, kc);
+                bool sx = seen_exact_.find(kx) != detail::SearchTable::kUnseen;
+                bool sc = seen_content_.find(kc) != detail::SearchTable::kUnseen;
+                for (std::size_t j = own; j < later.size(); ++j) {
+                    sx = sx || later[j].exact == kx;
+                    sc = sc || later[j].content == kc;
+                }
+                count_repeat(rep, sx, sc, it->found, it->expansions);
+                if (several) {
+                    later.push_back({net, kx, kc, it->found});
+                } else {
+                    seen_exact_.insert(kx, it->found);
+                    seen_content_.insert(kc, it->found);
+                }
+            }
+        }
+        for (const auto& e : later) {
+            seen_exact_.insert(e.exact, e.found);
+            seen_content_.insert(e.content, e.found);
         }
     };
 
@@ -492,26 +527,22 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
         const std::size_t n = b.nets.size();
         // The ordinary pass stops forming batches once time is out; a batch none of whose
         // nets was started is one it would not have formed.
-        bool any = false;
-        for (std::size_t k = 0; k < n; ++k) any = any || started[i0 + k];
-        if (!any) {
+        int routed = 0;
+        for (std::size_t k = 0; k < n; ++k) routed += started[i0 + k] ? 1 : 0;
+        if (routed == 0) {
             i0 += n;
             continue;
         }
-        {
-            std::vector<int> sorted = b.nets;
-            std::sort(sorted.begin(), sorted.end());
-            for (int net : sorted) commit_net(net);
-        }
+        commit_batch(b);
         ++phase_open_.batches;
-        phase_open_.batched_nets += static_cast<int>(n);
+        phase_open_.batched_nets += routed;
         if (n > 1)
             for (std::size_t k = 0; k < n; ++k) phase_open_.parallel_expansions += expansions[i0 + k];
         for (std::size_t k = 0; k < n; ++k)
-            if (!deferred[i0 + k]) stamp_net(b.nets[k], +1);
+            if (started[i0 + k] && !deferred[i0 + k]) stamp_net(b.nets[k], +1);
         std::vector<long long> solo_expansions(n, 0);
         for (std::size_t k = 0; k < n; ++k) {
-            if (!deferred[i0 + k]) continue;
+            if (!deferred[i0 + k]) continue;  // set only for a net that was started
             if (!out_of_time()) {
                 ++phase_open_.solo_reroutes;
                 Ctx& c0 = worker_ctx(0);
@@ -526,8 +557,9 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
         }
         if (opt_.profile_nets)
             for (std::size_t k = 0; k < n; ++k)
-                profile_batch_net(b, k, static_cast<int>(bi), expansions[i0 + k], solo_expansions[k], deferred[i0 + k] != 0,
-                                  read[i0 + k], {0, 0, -1, -1});
+                if (started[i0 + k])
+                    profile_batch_net(b, k, static_cast<int>(bi), expansions[i0 + k], solo_expansions[k], deferred[i0 + k] != 0,
+                                      read[i0 + k], {0, 0, -1, -1});
         i0 += n;
     }
 }

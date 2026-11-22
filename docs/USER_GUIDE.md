@@ -352,7 +352,7 @@ such a rule to the nets that need it.
   says how many a run had. The routes are the same for any value.
 - **`--first-pass-at-once`** (off by default) routes all the nets of the first negotiation pass
   across the workers at once. The routes are the same; whether it is faster has not yet been
-  measured on a many-core machine.
+  measured on a many-core machine. With it the batch size does not cap the workers.
 - **Large boards on Windows: `--large-pages`.** The router's big arrays are then asked for in
   large pages, which measured 5 to 10% faster on the three demos where a difference could be
   seen (the two largest among them) and changes no route. Windows grants them only to an

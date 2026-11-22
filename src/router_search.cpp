@@ -509,10 +509,14 @@ void GridRouter::allocate() {
         per_ctx += static_cast<double>(n) * sizeof(Ctx::OccMemo) * ((track ? 1 : 0) + (neck ? 1 : 0));
     }
     int want = opt_.threads > 0 ? opt_.threads : static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
-    // No more contexts than can ever be busy: a batch holds at most batch_size nets.
+    // No more contexts than can ever be busy: a batch holds at most batch_size nets. A first
+    // pass routed at once (first_pass_at_once) is not held to its batches: every net of it can
+    // be busy, whatever the batch size, so there the nets alone are the limit. (Whether that
+    // pass will be routed at once is not known here; a context no worker uses is never filled.)
     int routable = 0;
     for (const auto& p : plans_) routable += p.routable ? 1 : 0;
-    want = std::min({want, std::max(1, opt_.batch_size), std::max(1, routable)});
+    want = std::min(want, std::max(1, routable));
+    if (!opt_.first_pass_at_once) want = std::min(want, std::max(1, opt_.batch_size));
     // Only ctx_[0] runs post-negotiation searches (endgame, second chance, repair, clean-up,
     // explain), and it alone allocates `forbid` (4 B/node), the B=4 coarse backward heuristic
     // (~2 B/node) and, lazily on Stage-2 escalation, the fine backward heuristic (8 B/node):
@@ -688,14 +692,20 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
         cx.read_box[0] = std::min(cx.read_box[0], rx0), cx.read_box[1] = std::min(cx.read_box[1], ry0);
         cx.read_box[2] = std::max(cx.read_box[2], rx1), cx.read_box[3] = std::max(cx.read_box[3], ry1);
     }
+    // The search's identity, taken before it runs. In a pass routed at once the maps' part of
+    // it is not known yet (Ctx::keys_later): only the rest is taken here.
+    const uint64_t kpre = search_key_prefix(cx, net, sources, tbox, rx0, ry0, rx1, ry1);
     detail::SearchKey kx, kc;
-    search_keys(cx, net, sources, tbox, rx0, ry0, rx1, ry1, kx, kc);
-    // Seen before: in the shared tables, or earlier in this worker's part of the batch.
-    uint8_t sx = seen_exact_.find(kx), sc = seen_content_.find(kc);
-    for (const auto& e : cx.seen_later) {
-        if (e.net != net) continue;  // another net's: which worker had it must not matter
-        if (sx == detail::SearchTable::kUnseen && e.exact == kx) sx = e.found ? detail::SearchTable::kFound : detail::SearchTable::kFailed;
-        if (sc == detail::SearchTable::kUnseen && e.content == kc) sc = e.found ? detail::SearchTable::kFound : detail::SearchTable::kFailed;
+    uint8_t sx = detail::SearchTable::kUnseen, sc = detail::SearchTable::kUnseen;
+    if (!cx.keys_later) {
+        search_keys(kpre, net, rx0, ry0, rx1, ry1, kx, kc);
+        // Seen before: in the shared tables, or earlier in this worker's part of the batch.
+        sx = seen_exact_.find(kx), sc = seen_content_.find(kc);
+        for (const auto& e : cx.seen_later) {
+            if (e.net != net) continue;  // another net's: which worker had it must not matter
+            if (sx == detail::SearchTable::kUnseen && e.exact == kx) sx = e.found ? detail::SearchTable::kFound : detail::SearchTable::kFailed;
+            if (sc == detail::SearchTable::kUnseen && e.content == kc) sc = e.found ? detail::SearchTable::kFound : detail::SearchTable::kFailed;
+        }
     }
     const long long e0 = cx.expansions, he0 = cx.heur_expansions;
     const bool found = search_window(cx, net, sources, tbox, rx0, ry0, rx1, ry1, path);
@@ -711,19 +721,18 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
             if (cx.role == kRoleWindow) ++r.window_failed, r.window_failed_expansions += ex;
             if (cx.role == kRoleFallback) ++r.fallback_failed, r.fallback_failed_expansions += ex;
         }
-        if (sx != detail::SearchTable::kUnseen) {
-            if (found) ++r.repeat_found, r.repeat_found_expansions += ex;
-            else ++r.repeat_failed, r.repeat_failed_expansions += ex;
-        }
-        if (sc != detail::SearchTable::kUnseen) {
-            if (found) ++r.content_repeat_found, r.content_repeat_found_expansions += ex;
-            else ++r.content_repeat_failed, r.content_repeat_failed_expansions += ex;
-        }
-        if (cx.concurrent) {
-            cx.seen_later.push_back({net, kx, kc, found});
+        if (cx.keys_later) {
+            // Counted as seen or not, and added to the tables, by route_pass_at_once: once the
+            // batches before this net's are stamped.
+            cx.asked_later.push_back({net, kpre, {rx0, ry0, rx1, ry1}, ex, found});
         } else {
-            seen_exact_.insert(kx, found);
-            seen_content_.insert(kc, found);
+            count_repeat(r, sx != detail::SearchTable::kUnseen, sc != detail::SearchTable::kUnseen, found, ex);
+            if (cx.concurrent) {
+                cx.seen_later.push_back({net, kx, kc, found});
+            } else {
+                seen_exact_.insert(kx, found);
+                seen_content_.insert(kc, found);
+            }
         }
     }
     if (opt_.profile_searches > 0) {
@@ -2242,8 +2251,8 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
     return false;
 }
 
-void GridRouter::search_keys(const Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0,
-                             int rx1, int ry1, detail::SearchKey& exact, detail::SearchKey& content) const {
+uint64_t GridRouter::search_key_prefix(const Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0,
+                                       int ry0, int rx1, int ry1) const {
     // Everything search_window reads besides the shared maps: the arguments, the mode, and the
     // per-context marks (terminals and neck zone come with marks_net; goals, own vias, corridor
     // and barred cells with their hashes).
@@ -2265,8 +2274,15 @@ void GridRouter::search_keys(const Ctx& cx, int net, const std::vector<int>& sou
     h.add(cx.forbid_on ? (static_cast<uint64_t>(cx.forbid_gen) << 32 | cx.forbid_bars) : 0);
     h.add(sources.size());
     for (int v : sources) h.add(static_cast<uint64_t>(v));
+    return h.h;
+}
+
+void GridRouter::search_keys(uint64_t prefix, int net, int rx0, int ry0, int rx1, int ry1, detail::SearchKey& exact,
+                             detail::SearchKey& content) const {
+    // The shared maps inside the window, as they are now.
     const detail::GridStamp::Value st = grid_stamp_.window(rx0, ry0, rx1, ry1);
-    detail::SeqHash ex = h, co = h;
+    detail::SeqHash ex(0), co(0);
+    ex.h = co.h = prefix;
     ex.add(st.events);
     co.add(st.content);
     // A second, independent hash of the same fields makes each key 128 bits.
@@ -2275,6 +2291,17 @@ void GridRouter::search_keys(const Ctx& cx, int net, const std::vector<int>& sou
     co2.add(st.content ^ static_cast<uint64_t>(net));
     exact = {ex.h, ex2.h};
     content = {co.h, co2.h};
+}
+
+void GridRouter::count_repeat(SearchRepeats& r, bool seen_exact, bool seen_content, bool found, long long ex) {
+    if (seen_exact) {
+        if (found) ++r.repeat_found, r.repeat_found_expansions += ex;
+        else ++r.repeat_failed, r.repeat_failed_expansions += ex;
+    }
+    if (seen_content) {
+        if (found) ++r.content_repeat_found, r.content_repeat_found_expansions += ex;
+        else ++r.content_repeat_failed, r.content_repeat_failed_expansions += ex;
+    }
 }
 
 void GridRouter::commit_search_tables() {

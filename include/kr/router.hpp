@@ -152,8 +152,11 @@ struct RouterOptions {
     // its present-sharing cost is 0, so no net's search can see another's route) in one run of
     // the worker pool, instead of batch after batch of nets with disjoint windows. Each net is
     // routed exactly as its batch would have routed it, so the routes, the expansions and the
-    // report's work counts are the same with it on or off and for any thread count; only how
-    // many workers have something to do changes. Does nothing with global_route or snapshot_batch.
+    // report's work counts (the repeats and the search table's among them: the searches'
+    // identities are made batch by batch after the run, from the maps the batches would have
+    // read) are the same with it on or off and for any thread count; only how many workers
+    // have something to do changes, and batch_size no longer caps them (RouteResult::workers).
+    // Does nothing with global_route or snapshot_batch.
     // Off by default until it is timed on the PC.
     bool first_pass_at_once = false;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
@@ -347,7 +350,8 @@ struct PhaseProfile {
     int conflict_nets = -1;
     // Nets routed in one run of the pool because the pass was free
     // (RouterOptions::first_pass_at_once; plan item 12); 0 for every other phase and with the
-    // option off. The same for any thread count.
+    // option off. The same for any thread count. In a run stopped inside that pass, the nets
+    // that were started (batched_nets counts the same ones there).
     int at_once_nets = 0;
 };
 
@@ -547,7 +551,8 @@ struct RouteResult {
     // The time limit or a cancel cut some work short. Such a run depends on timing: it is
     // not reproducible, and its work counts are not comparable with another run's.
     bool stopped_early = false;
-    // How many workers the run's pool had: the threads asked for, capped by the batch size, by
+    // How many workers the run's pool had: the threads asked for, capped by the batch size
+    // (not with first_pass_at_once, whose pass is not held to its batches), by
     // the number of nets to route and by RouterOptions::max_scratch_mb (plan item 12: on a
     // large grid that budget, not the thread count, is what limits them). No route depends on it.
     int workers = 0;

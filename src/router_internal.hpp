@@ -506,6 +506,20 @@ private:
             bool found;
         };
         std::vector<Seen> seen_later;
+        // A pass routed at once (route_pass_at_once): the maps a search of the ordinary pass
+        // would have read are those left by the batches before its net's, and they are not
+        // stamped yet when it runs. So the search's identity is finished later, by the routing
+        // thread, from what is kept here: the part of it that does not read the maps, the
+        // window, and what the counts of repeats need.
+        bool keys_later = false;
+        struct Asked {
+            int net;
+            uint64_t prefix;
+            std::array<int, 4> window;
+            long long expansions;
+            bool found;
+        };
+        std::vector<Asked> asked_later;
         // Plan item 9: post-negotiation backward heuristic scratch (allocated on ctx_[0] only),
         // cache key and frontier re-key buffer.
         detail::CoarseHeuristic heur;
@@ -856,8 +870,14 @@ private:
         cx.own_hash += detail::set_term(0x6f776e, site);
     }
     // Plan item 23: the identity of a search about to run, and its accounting.
-    void search_keys(const Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0,
-                     int rx1, int ry1, detail::SearchKey& exact, detail::SearchKey& content) const;
+    // In two parts: search_key_prefix is everything but the shared maps, search_keys adds the
+    // maps inside the window as they are when it is called.
+    uint64_t search_key_prefix(const Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0,
+                               int rx1, int ry1) const;
+    void search_keys(uint64_t prefix, int net, int rx0, int ry0, int rx1, int ry1, detail::SearchKey& exact,
+                     detail::SearchKey& content) const;
+    // One search's share of the repeats: seen before by its exact identity, by its content.
+    static void count_repeat(SearchRepeats& r, bool seen_exact, bool seen_content, bool found, long long ex);
     // The writes to the occupancy and history maps, each noted in the change stamp (plan item
     // 23; map 0 count_, 1 count_m_, 2 hist_). The routing thread calls grid_stamp_.flush() once
     // it has finished a run of them, before any search.
@@ -1143,6 +1163,8 @@ private:
     // copper yet. route_pass_at_once routes such a pass's nets in one run of the pool, each
     // exactly as its batch would have routed it, then stamps them in batch order: the routes,
     // the expansions and the report's counts are the ordinary pass's, for any thread count.
+    // The search tables are read and written only after the run, batch by batch
+    // (Ctx::keys_later). A run stopped inside the pass counts and stamps the nets it started.
     bool pass_is_free(const std::vector<int>& todo, bool partial) const;
     void route_pass_at_once(const std::vector<int>& todo);
 
