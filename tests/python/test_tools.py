@@ -617,14 +617,18 @@ class Table(unittest.TestCase):
         for r in rows:
             r["sweep_router"] = "hr"
         sw = bench.sweep_table(rows)
-        self.assertIn("| a | hr | 1 | 10.00 | 8.00 | 1.00x | 500 | 10/10 |", sw)
-        self.assertIn("| a | hr | 4 | 4.00 | 2.00 | 4.00x | 500 | 10/10 |", sw)
-        self.assertIn("| a | hr | 8 | 9.00 |  |  |  | / |", sw)
+        self.assertIn("| board | router | threads | route (s) | router (s) | speed-up | efficiency | expansions | routed |", sw)
+        # Efficiency: the speed-up over the growth in threads (plan item 27). 4x at 4 threads is all of it.
+        self.assertIn("| a | hr | 1 | 10.00 | 8.00 | 1.00x | 100% | 500 | 10/10 |", sw)
+        self.assertIn("| a | hr | 4 | 4.00 | 2.00 | 4.00x | 100% | 500 | 10/10 |", sw)
+        self.assertIn("| a | hr | 8 | 9.00 |  |  |  |  | / |", sw)
+        half = bench.sweep_table([rows[0], dict(rows[1], threads=8)])
+        self.assertIn("| a | hr | 8 | 4.00 | 2.00 | 4.00x | 50% |", half)  # 4x from 8 threads
         self.assertNotIn("| b |", bench.sweep_table([{"board": "b", "label": "x"}]))  # rows of no sweep are left out
         # A first count without a result: the base is the first count that has one.
         sw = bench.sweep_table([dict(rows[2], threads=1), dict(rows[1], threads=2), dict(rows[0], threads=4)])
-        self.assertIn("| a | hr | 2 | 4.00 | 2.00 | 1.00x |", sw)
-        self.assertIn("| a | hr | 4 | 10.00 | 8.00 | 0.25x |", sw)
+        self.assertIn("| a | hr | 2 | 4.00 | 2.00 | 1.00x | 100% |", sw)
+        self.assertIn("| a | hr | 4 | 10.00 | 8.00 | 0.25x | 12% |", sw)  # a quarter of the speed on twice the threads
         # Two routers swept on one board: each is measured against its own first count
         # (review: the second used the first's baseline, and the rows looked alike).
         other = [dict(rows[0], sweep_router="old", router={"seconds": 16.0, "expansions": 900}),
@@ -659,7 +663,7 @@ class Table(unittest.TestCase):
                                  [("hyperroute-t1", 1), ("hyperroute-t2", 2), ("hyperroute-t4", 4)])
                 with open(md, encoding="utf-8") as f:
                     text = f.read()
-                self.assertIn("| ok | hyperroute | 4 | 2.00 | 1.50 | 4.00x | 42 | 10/10 |", text)
+                self.assertIn("| ok | hyperroute | 4 | 2.00 | 1.50 | 4.00x | 100% | 42 | 10/10 |", text)
                 self.assertEqual(rows[0]["sweep_router"], "hyperroute")
                 self.assertIn("| ok | hyperroute-t1 | 1.00 | 8.00 | 0.50 | 2.00 | 30% |", text)
                 self.assertEqual(calls[0][4], os.path.join(d, "hyperroute-t1"))  # a folder per count
