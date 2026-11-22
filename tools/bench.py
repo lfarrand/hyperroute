@@ -164,6 +164,27 @@ def unrouted_table(rows):
                       "|---|---|---|---|---|---|---|---|"] + out)
 
 
+def unreported_table(rows):
+    """Markdown table of the nets KiCad counts a connection open on that hyperroute's own
+    report does not account for (`open_not_reported` of a row, tools/kicad_roundtrip.py), and
+    of the connections its report says it could not attempt because a pin of the DSN was not
+    found; "" when no row has either. A row here is a connection missing from the router's own
+    count of what is open: its figures alone would show the board more complete than it is."""
+    out = []
+    for r in rows:
+        report = r.get("router") or {}
+        nets, pins = r.get("open_not_reported") or [], report.get("pins_not_found") or []
+        if not nets and not pins:
+            continue
+        cells = [board_name(r), r.get("label", ""), ", ".join(nets), report.get("connections_not_attempted", 0),
+                 ", ".join("%s (%s)" % (p.get("pin", ""), p.get("net", "")) for p in pins)]
+        out.append("| " + " | ".join(str(c).replace("|", "\\|") for c in cells) + " |")
+    if not out:
+        return ""
+    return "\n".join(["| board | router | open by KiCad's count, not in the router's report | connections not attempted "
+                      "| pins not found (net) |", "|---|---|---|---|---|"] + out)
+
+
 def board_name(row):
     """The board as a table shows it: a row of a synthetic corpus says so."""
     return corpus.board_label(row.get("board", ""), row.get("synthetic"))
@@ -456,7 +477,7 @@ def main():
                        corpus.table(manifest)) + "\n\n" + md
     if args.threads:
         md += "\n\n" + sweep_table(rows)
-    for extra_table in (original_table(rows), unrouted_table(rows)):
+    for extra_table in (original_table(rows), unrouted_table(rows), unreported_table(rows)):
         if extra_table:
             md += "\n\n" + extra_table
     print(md)

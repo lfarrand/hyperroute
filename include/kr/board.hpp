@@ -99,6 +99,12 @@ struct Plane {
     std::vector<std::vector<Vec2>> windows;  // holes in the pour
 };
 
+// A pin a net lists that no placed component has: the reader could not give the net that pad.
+struct PinNotFound {
+    int net = -1;      // index into Board::nets
+    std::string pin;   // the reference as the DSN gives it, quotes dropped ("TA-101-1")
+};
+
 struct Board {
     std::string name;               // as written after (pcb ...)
     std::string resolution_unit = "um";
@@ -115,6 +121,12 @@ struct Board {
     double default_width = 250;
     double default_clearance = 200;
     std::vector<std::string> warnings;
+    // Pins the network section names that were not found, and the connections the design has
+    // that the router therefore never sees: one for each such pin of a net (one fewer for a net
+    // with no pin found at all). The router's own counts leave them out, so a caller must report
+    // them beside those counts; a board with any is not routed in full.
+    std::vector<PinNotFound> pins_not_found;
+    int connections_not_attempted = 0;
 
     int layer_index(const std::string& name) const;  // -1 if unknown
     int net_index(const std::string& name) const;    // -1 if unknown

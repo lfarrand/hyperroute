@@ -322,6 +322,40 @@ FAIL: kit-dev-coldfire-xilinx_5213: 293643806 A* expansions, 11.1% over the base
 FAIL: video: KiCad counts 1347 routed, floor is 1348
 ```
 
+## Plan item 37: a pin reference with a quoted id (2026-11-22)
+
+Not a benchmark record: one net of one board changes, and the record is made on the PC (plan
+item 37's result says what is left). Run on the 2-core cloud VM with KiCad 10.0.8, `main`
+`9ecbdb9` against PR #78, through `tools/kicad_roundtrip.py run` and `tools/bench.py`; the
+files are in
+[bench/sweeps/2026-11-22_item37-quoted-pin](../bench/sweeps/2026-11-22_item37-quoted-pin/README.md).
+No time here measures speed.
+
+| coldfire | router's count | KiCad's count | new DRC | expansions |
+|---|---|---|---|---|
+| default, `main` | 525/542 | 516/534 | 0 | 192,474,031 |
+| default, PR #78 | 526/543 | 517/534 | 0 | 192,475,837 (+1,806) |
+| `--escape-planner`, `main` (the gate's baseline) | 541/542 | 532/534 | 0 | 287,853,392 |
+| `--escape-planner`, PR #78 | 542/543 | 533/534 | 0 | 287,855,248 (+1,856) |
+
+- KiCad writes the net `Net-(BDM_PORT101-P22-Pad26)` as `(pins BDM_PORT101-26 "TA-101"-1)`.
+  The reader took the quoted reference and the pin after it for two pins and found neither,
+  so the router never saw the connection: its 542 was one short, and its report did not list
+  the net. It now reads the reference whole. The default session is `main`'s plus three
+  lines, that net and its one wire.
+- ecc83, complex_hierarchy, pic_programmer, StickHub, multichannel_mixer and interf_u: the
+  same session byte for byte and the same expansions. video was not routed in the cloud; no
+  token of its DSN is read differently.
+- **The benchmark now says when the router's figures miss a connection.** For each hyperroute
+  row `tools/kicad_roundtrip.py` records `open_not_reported`: the nets KiCad counts a
+  connection open on that the router's report names neither as unrouted nor as the net of a
+  pin it could not find (pour nets a run leaves to their pours aside). `tools/bench.py` prints
+  them, with the report's `connections_not_attempted` and `pins_not_found`, as a table under
+  the results when a row has any. On `main`'s coldfire result the table has one net, the one
+  above; on PR #78's results for 7 demos it is empty, and the router's open connections equal
+  KiCad's on each. The nets come from the DRC report's list, which KiCad cuts short at about
+  500 (not reached on any routed demo).
+
 ## Plan item 9: obstacle-aware heuristic (2026-11-22)
 
 Record `pc/0002` (Lee's PC, AMD Ryzen 9 9950X3D2, 16 cores / 32 threads, Clang 23.1.6

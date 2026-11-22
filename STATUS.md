@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `acb4abe` (#76, the plan revision for the completeness gaps, merged) with the pull request for plan item 29 (#72) on top of it, read on 2026-11-22.** Everything on this page is
+**Describes `main` at `92fd923` (#69, plan item 32's build experiments, merged) with the pull request for plan item 37 (#78) on top of it, read on 2026-11-22.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -84,6 +84,16 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   With `--escape-planner`, coldfire is 532/534 and video 1365/1458, 0 new DRC on both; on
   video 59 of the 93 pads then open are refused only by the reverse conflict count.
 
+- **Item 37** (the DSN reader lost a pin whose part reference is quoted) is in PR #78, read
+  2026-11-22: the tokenizer now reads `"TA-101"-1`, `P1-"A-1"` and `"R 7"-"A-1"` as one pin
+  reference each, a pin that is not found is counted, printed, written to the report and exits
+  2, and the harness names the nets KiCad counts open that the router's report omits. coldfire:
+  526/543 by the router's count (525/542), KiCad 517/534 (516), 0 new DRC, +1,806 expansions;
+  with `--escape-planner` 542/543, KiCad 533/534 (532), `PLANNER_BASELINES` updated. Six other
+  demos byte-identical; video not routed in the cloud. **It waits for a PC benchmark record**
+  (`FULL_BASELINES` is tied to the newest one, so coldfire's line there is unchanged and still
+  passes). Its plan text is reconciled with the gap plan (#76, merged): item 37's section is
+  that plan's, with this result under it.
 - **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Left `open` for Lee to close as done or redirect because no tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
 - **Items 12, 13 and 28 are open and parked** (Lee, 2026-11-22, 08:40 UTC). Item 12's experiment
   was run with item 27 and ended in a no-go against its bar: it waits for Lee to close it as a
