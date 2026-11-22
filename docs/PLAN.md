@@ -1379,7 +1379,8 @@ resolved" because one round ran fast for both builds). **interf_u-rules against 
 1.25x. Item 9's heuristic had already put it under the bar: it made interf_u slower on the PC
 (it routes 4 more there) and cut the rule board's expansions to fewer than interf_u's (50.5M
 against 57.2M). So the bar is met with room, and what this item added is the 1.3x on the rule
-board itself. The sealed layout is 5.4 s against the 30 s bar. What follows is the record of
+board itself. The sealed layout is 5.4 s against the 30 s bar. The 8 demos against the same
+`main` (three rounds): every session identical, no board resolved either way. What follows is the record of
 how the item got there, measured against `main` before item 9.
 
 **Taken on 2026-11-22**, second of Lee's queue (34, 10, 32, 24, 14, 16), after item 34's code merged (#64).

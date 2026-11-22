@@ -39,6 +39,27 @@ On the merged router the exact checks asked fall from 8,528,191 to 3,663,316 on
 `interf_u-rules` (the cloud machine's reports; sessions the same as `main`'s on all five boards
 there too).
 
+**All 8 demos on the merged router** (`pc-ab-8-demos-after-item-9.json`: `main` `354b529`
+against this branch, three interleaved rounds, 32 threads, the PC in use and busy). Every
+session and expansion count the same (48 runs); **no board resolved either way**:
+
+| board | `main` (item 9) | this branch |
+|---|---|---|
+| `ecc83-pp` | 0.03 [0.03..0.03] | 0.03 [0.03..0.03] |
+| `complex_hierarchy` | 0.29 [0.27..0.30] | 0.25 [0.24..0.28] |
+| `multichannel_mixer-unrouted` | 0.99 [0.90..1.18] | 0.97 [0.92..1.08] |
+| `pic_programmer` | 1.11 [1.06..1.30] | 1.16 [0.99..1.27] |
+| `StickHub` | 1.90 [1.85..2.31] | 2.04 [1.87..2.13] |
+| `interf_u` | 8.85 [8.79..11.27] | 8.82 [8.53..10.95] |
+| `kit-dev-coldfire-xilinx_5213` | 58.43 [56.23..63.93] | 52.39 [50.70..61.69] |
+| `video` | 165.66 [163.95..187.12] | 181.17 [154.24..184.64] |
+
+The medians of the two large boards point opposite ways (coldfire 1.11x, video 0.91x) with
+ranges 10 to 30 s wide, which is the PC and not the change: neither board has a net outside the
+default class, so the search takes the same loop in both builds. Round by round, `main` then
+the branch, video: 187.1 and 181.2; 164.0 and 184.6; 165.7 and 154.2; coldfire: 63.9 and 61.7; 58.4 and 50.7; 56.2 and 52.4. A quiet PC would be needed to say
+more than "not resolved".
+
 ## 1. On Lee's PC, before item 9 (`pc-ab-rule-boards.json`, `pc-baseline-1-and-32-threads.json`)
 
 AMD Ryzen 9 9950X3D2, Windows 11, Clang 23.1.6, Release. `tools/ab_bench.py --rounds 5

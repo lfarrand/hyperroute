@@ -802,7 +802,10 @@ details in the sweep README and [PLAN.md](PLAN.md) item 9):
 expansions identical): StickHub-rules-sealed 9.54 s to 5.41 s (1.76x), StickHub-rules 6.99 s to
 4.02 s (1.74x), interf_u-rules 12.24 s to 9.38 s (1.27x to 1.33x round by round). interf_u-rules
 is 0.86x interf_u, against the item's bar of 1.25x; it was already 1.07x on that `main`, because
-item 9 made interf_u slower and the rule board's search shorter. The rest of this section was
+item 9 made interf_u slower and the rule board's search shorter. On the 8 demos against that
+`main` (three rounds, a busy PC) every session is identical and no board is resolved either
+way: the medians of coldfire and video point opposite ways (1.11x and 0.91x) inside ranges 10 to
+30 s wide, and neither board has a class net. The rest of this section was
 measured against `main` before item 9 and is the record of how the item got there.
 
 From pull request #66. The tables are in
