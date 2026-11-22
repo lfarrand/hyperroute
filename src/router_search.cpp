@@ -446,9 +446,9 @@ void GridRouter::begin_class_memo(Ctx& cx, int net) const {
         }
     // A new generation whenever what the answers were read from may have changed: the maps (a
     // stamp), which of the two maps is read (hard_), or the net (its disks).
-    if (cx.occ_epoch == map_epoch_ && cx.occ_hard == hard_ && cx.occ_net == net) return;
+    if (cx.occ_epoch == map_epoch_ && cx.occ_hard == margin_map() && cx.occ_net == net) return;
     cx.occ_epoch = map_epoch_;
-    cx.occ_hard = hard_;
+    cx.occ_hard = margin_map();
     cx.occ_net = net;
     if (++cx.occ_gen == 0) {
         for (auto& memo : cx.occ_memo) std::fill(memo.begin(), memo.end(), Ctx::OccMemo{});
@@ -577,7 +577,7 @@ bool GridRouter::static_and_wire_ok(int net, int l, int x, int y, const std::vec
 }
 
 int GridRouter::occupancy(int l, int x, int y, const std::vector<Offset>& disk) const {
-    const auto& cnt = hard_ ? count_m_ : count_;
+    const auto& cnt = margin_map() ? count_m_ : count_;
     int best = 0;
     for (const auto& o : disk) {
         int xx = x + o.dx, yy = y + o.dy;
@@ -618,7 +618,7 @@ int GridRouter::via_check(Ctx& cx, int net, int x, int y) {
         const int bx1 = std::min(nx_ - 1, x + vc.r) >> 3;
         const int by0 = std::max(0, y - vc.r) >> 3;
         const int by1 = std::min(ny_ - 1, y + vc.r) >> 3;
-        const uint16_t* blk = hard_ ? blk_nz_m_.data() : blk_nz_.data();
+        const uint16_t* blk = margin_map() ? blk_nz_m_.data() : blk_nz_.data();
         bool any_blk = false;
         for (int by = by0; by <= by1 && !any_blk; ++by) {
             const uint16_t* brow = blk + static_cast<std::size_t>(by) * blk_nx_;
@@ -630,7 +630,7 @@ int GridRouter::via_check(Ctx& cx, int net, int x, int y) {
         }
         if (any_blk) {
             const bool interior = x >= vc.r && y >= vc.r && x < nx_ - vc.r && y < ny_ - vc.r;
-            if (hard_) {
+            if (margin_map()) {
                 if (site_m_nz_[c] != 0) {
                     occ = 1;
                 } else {
@@ -766,7 +766,7 @@ GridRouter::Ctx::HCacheKey GridRouter::make_hcache_key(const Ctx& cx, int net, i
     key.stamp_events = grid_stamp_.window(rx0, ry0, rx1, ry1).events;
     key.no_track_layers = cx.no_track_layers;
     key.mode_flags = (hard_ ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u) |
-                     (fine_stage ? 16u : 0u);
+                     (soft_margin_on_ ? 8u : 0u) | (fine_stage ? 16u : 0u);
     key.pres_bits = static_cast<uint32_t>(detail::float_bits(pres_));
     return key;
 }
@@ -832,7 +832,7 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
         if (!cx.fheur.initialized()) cx.fheur.init(nl_, nx_, ny_);
         const NodeRec* const nodes = cx.nodes.data();
         const uint32_t* const sc_arr = static_cell_.data();
-        const uint16_t* const cnt_arr = (hard_ ? count_m_ : count_).data();
+        const uint16_t* const cnt_arr = (margin_map() ? count_m_ : count_).data();
         const float* const hist_arr = hist_.data();
         const uint8_t* const no_via_arr = no_via_.data();
         const SiteRec* const sites = cx.sites.data();
@@ -919,7 +919,7 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
     if (cx.heur.sx() == 0) cx.heur.init(nl_, nx_, ny_, kHeurShift);
     auto blk_clean_range = [&](int fx0, int fy0, int fx1, int fy1, bool check_occ, bool check_hist) -> bool {
         const int bx0 = fx0 >> 3, bx1 = fx1 >> 3, by0 = fy0 >> 3, by1 = fy1 >> 3;
-        const uint16_t* ob = hard_ ? blk_nz_m_.data() : blk_nz_.data();
+        const uint16_t* ob = margin_map() ? blk_nz_m_.data() : blk_nz_.data();
         for (int by = by0; by <= by1; ++by) {
             const std::size_t row = static_cast<std::size_t>(by) * blk_nx_;
             for (int bx = bx0; bx <= bx1; ++bx) {
@@ -956,7 +956,7 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
                 if (!term && !wide_cell_ok(l, x, y, ni, sc)) continue;
                 const bool narrow = p.has_neck && ((cx.nodes[ni].flags & kFlagNeck) != 0);
                 const bool one = narrow ? (p.neck_disk.size() == 1) : single;
-                const int occ = one ? static_cast<int>((hard_ ? count_m_ : count_)[ni])
+                const int occ = one ? static_cast<int>((margin_map() ? count_m_ : count_)[ni])
                                     : occupancy(l, x, y, narrow ? p.neck_disk : p.track_disk);
                 if (hard_ && occ > 0) continue;
                 const float nc = hard_ ? (1.0f + hist_[ni]) : node_cost(static_cast<int>(ni), occ);
@@ -1003,7 +1003,7 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
                 const bool narrow = p.has_neck && ((cx.nodes[ni].flags & kFlagNeck) != 0);
                 const bool one = narrow ? (p.neck_disk.size() == 1) : single;
                 if (!term && !cell_track_ok(sc, u_net) && !(!one && (sc & (kStaticNear | kStaticNearWide)))) continue;
-                const int tocc = one ? static_cast<int>((hard_ ? count_m_ : count_)[ni])
+                const int tocc = one ? static_cast<int>((margin_map() ? count_m_ : count_)[ni])
                                      : occupancy(dest_l, x, y, narrow ? p.neck_disk : p.track_disk);
                 if (hard_ && tocc > 0) continue;
                 const int vocc = via_check(cx, net, x, y);
@@ -1105,7 +1105,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     // Single-cell checks (default-class nets) skip the disk loops; neighbours are
     // already inside the search window, which is inside the grid.
     const bool single = p.track_disk.size() == 1 && p.track_disk[0].dx == 0 && p.track_disk[0].dy == 0;
-    const auto& cnt = hard_ ? count_m_ : count_;
+    const auto& cnt = margin_map() ? count_m_ : count_;
     const bool count_dom = opt_.count_cost_first;
     const bool hist_nonneg = opt_.hist_increment >= 0.0;
     const float vc_f = static_cast<float>(via_cost_);
@@ -2256,7 +2256,7 @@ void GridRouter::search_keys(const Ctx& cx, int net, const std::vector<int>& sou
     h.add(detail::double_bits(tbox.y0));
     h.add(detail::double_bits(tbox.x1));
     h.add(detail::double_bits(tbox.y1));
-    h.add((hard_ ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u));
+    h.add((hard_ ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u) | (soft_margin_on_ ? 8u : 0u));
     h.add(detail::float_bits(pres_));
     h.add(cx.no_track_layers);
     h.add(cx.goal_hash);

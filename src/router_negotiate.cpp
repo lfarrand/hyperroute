@@ -490,6 +490,53 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip
     return deferred;
 }
 
+void GridRouter::spread_history(const std::vector<std::pair<int, std::vector<int>>>& found, float step) {
+    std::vector<std::size_t> vertices, cells;
+    for (const auto& f : found) {
+        const NetPlan& p = plans_[static_cast<std::size_t>(f.first)];
+        // The cells a track standing at a vertex keeps other nets' centre lines out of.
+        const auto& offs = track_stamp_classes_[static_cast<std::size_t>(p.track_stamp_class)].exact[4];
+        for (int n : f.second) {
+            int l, x, y;
+            decode(n, l, x, y);
+            vertices.push_back(static_cast<std::size_t>(n));
+            const std::size_t loff = static_cast<std::size_t>(l) * layer_cells_;
+            for (const auto& o : offs) {
+                const int xx = x + o.dx, yy = y + o.dy;
+                if (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_) continue;
+                cells.push_back(loff + static_cast<std::size_t>(yy) * nx_ + static_cast<std::size_t>(xx));
+            }
+        }
+    }
+    std::sort(vertices.begin(), vertices.end());
+    std::sort(cells.begin(), cells.end());
+    cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
+    for (std::size_t i : cells)
+        if (!std::binary_search(vertices.begin(), vertices.end(), i)) add_history(i, step);
+}
+
+NetConflict GridRouter::conflict_record(int net, std::vector<int> cells) const {
+    NetConflict c;
+    c.net = net;
+    // A via vertex and the track vertex after it can be the same node: count a node once.
+    std::sort(cells.begin(), cells.end());
+    cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
+    c.vertices = static_cast<int>(cells.size());
+    unsigned long long h = 1469598103934665603ull;
+    int x0 = nx_, y0 = ny_, x1 = -1, y1 = -1;
+    for (int n : cells) {
+        const int x = node_x(n), y = node_y(n);
+        x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x), y1 = std::max(y1, y);
+        for (int b = 0; b < 4; ++b) {
+            h ^= (static_cast<unsigned long long>(static_cast<unsigned>(n)) >> (8 * b)) & 0xffu;
+            h *= 1099511628211ull;
+        }
+    }
+    c.box[0] = x0, c.box[1] = y0, c.box[2] = x1, c.box[3] = y1;
+    c.cells_hash = h;
+    return c;
+}
+
 void GridRouter::negotiate(RouteResult& res) {
     Ctx& cx = ctx_[0];
     // Negotiation gets 70% of the time budget; the endgame needs the rest to reroute
@@ -517,20 +564,43 @@ void GridRouter::negotiate(RouteResult& res) {
     int iter = 0;
     std::size_t best_conflicts = std::numeric_limits<std::size_t>::max();
     int since_best = 0;
+    // Plan item 28's experiments (ConvergenceOptions; all off by default).
+    const ConvergenceOptions& cv = opt_.convergence;
+    std::vector<int> streak(cv.conflict_order ? plans_.size() : 0, 0);  // passes in a row in conflict
+    std::size_t prev_conflicts = std::numeric_limits<std::size_t>::max();
+    bool slow_phase = false;  // two_phase: conflicts have stopped falling
+    const float hist_step = static_cast<float>(opt_.hist_increment);
+    std::vector<std::pair<int, std::vector<int>>> found;  // each net in conflict, with its conflicting vertices
     for (; iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
         pres_ = iter == 0 ? 0.0f : pres;
         hard_ = false;
+        soft_margin_on_ = cv.soft_margin;
         phase("negotiate " + std::to_string(iter + 1));
         pass_index_ = iter;
-        route_pass(todo, opt_.partial_negotiation && iter > 0);
+        const bool tail = cv.tail_partial > 0 && iter > 0 && todo.size() <= static_cast<std::size_t>(cv.tail_partial);
+        route_pass(todo, (opt_.partial_negotiation || tail) && iter > 0);
+        found.clear();
         std::vector<int> cells;
         std::vector<int> next;
+        long long conflict_vertices = 0;
         for (int n : order) {
             cells.clear();
             if (conflicts(n, &cells) > 0) {
                 next.push_back(n);
-                for (int cell : cells) add_history(static_cast<std::size_t>(cell));
+                conflict_vertices += static_cast<long long>(cells.size());
+                found.emplace_back(n, cells);
             }
+        }
+        // The history step of this pass: hist_increment, unless an experiment changes it.
+        float step = hist_step;
+        if (cv.two_phase && slow_phase) step *= 2.0f;
+        if (cv.history_decay && conflict_vertices > 0)
+            step = std::min(4.0f * hist_step,
+                            static_cast<float>(opt_.hist_increment * 8.0 /
+                                               (static_cast<double>(iter + 1) * std::sqrt(static_cast<double>(conflict_vertices)))));
+        for (const auto& f : found) {
+            for (int cell : f.second) add_history(static_cast<std::size_t>(cell), step);
+            if (opt_.profile_nets) phase_open_.conflicts.push_back(conflict_record(f.first, f.second));
         }
         grid_stamp_.flush();
         phase_open_.conflict_nets = static_cast<int>(next.size());
@@ -556,6 +626,23 @@ void GridRouter::negotiate(RouteResult& res) {
             ++iter;
             break;
         }
+        if (cv.endgame_handoff > 0 && !next.empty() && next.size() <= static_cast<std::size_t>(cv.endgame_handoff)) {
+            note(res, "negotiation handed " + std::to_string(next.size()) + " nets in conflict to the endgame after " +
+                          std::to_string(iter + 1) + " passes");
+            ++iter;
+            break;
+        }
+        if (cv.history_spread && since_best > 0 && !next.empty()) {
+            spread_history(found, 0.5f * step * static_cast<float>(since_best));
+            grid_stamp_.flush();
+        }
+        if (cv.two_phase && iter > 0 && next.size() >= prev_conflicts) slow_phase = true;
+        prev_conflicts = next.size();
+        if (cv.conflict_order) {
+            std::vector<uint8_t> in_next(plans_.size(), 0);
+            for (int n : next) in_next[static_cast<std::size_t>(n)] = 1;
+            for (std::size_t n = 0; n < streak.size(); ++n) streak[n] = in_next[n] ? streak[n] + 1 : 0;
+        }
         if (global_on_ && iter == 2 && !next.empty() &&
             iter + 1 < std::max(1, opt_.max_iterations) && !out_of_time()) {
             phase("global replan");
@@ -565,14 +652,21 @@ void GridRouter::negotiate(RouteResult& res) {
             todo = order;
         else
             todo.swap(next);
+        // The nets in conflict longest go first; ties keep the order by size.
+        if (cv.conflict_order)
+            std::stable_sort(todo.begin(), todo.end(), [&](int x, int y) {
+                return streak[static_cast<std::size_t>(x)] > streak[static_cast<std::size_t>(y)];
+            });
         // Cap stops unbounded growth over long runs (lower caps measurably hurt completion).
-        pres = std::min(pres * static_cast<float>(opt_.pres_growth), 1e9f);
+        const double growth = cv.two_phase && slow_phase ? std::sqrt(opt_.pres_growth) : opt_.pres_growth;
+        pres = std::min(pres * static_cast<float>(growth), 1e9f);
         if (out_of_time()) {
             if (!cancelled()) note(res, "time limit reached during negotiation");
             ++iter;
             break;
         }
     }
+    soft_margin_on_ = false;
     global_on_ = false;
     res.iterations = iter;
 

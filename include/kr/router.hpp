@@ -35,6 +35,39 @@ enum class PinOrder {
     Dsn = 2,       // order the pads appear in the DSN
 };
 
+// Experiments of plan item 28 (convergence of negotiation). Each is off by default, changes the
+// routes when on, and depends on nothing but the board and the options: never on the thread
+// count. `--converge` sets them.
+struct ConvergenceOptions {
+    // After the first pass, route a pass's nets in the order of how many passes in a row each
+    // has been in conflict, longest first; ties keep today's order (by size).
+    bool conflict_order = false;
+    // Stop negotiating as soon as a pass leaves at most this many nets in conflict (and at
+    // least one), and let the endgame settle them without sharing. 0 = off.
+    int endgame_handoff = 0;
+    // A pass after the first that routes at most this many nets reroutes only their
+    // conflicting connections (RouterOptions::partial_negotiation, for those passes). 0 = off.
+    int tail_partial = 0;
+    // A two-phase schedule: as today until a pass leaves no fewer nets in conflict than the one
+    // before it; from then on the present cost grows by the square root of pres_growth per pass
+    // and the history step is doubled.
+    bool two_phase = false;
+    // After a pass that leaves no fewer nets in conflict than the best pass so far, history is
+    // also added over the footprint a track claims round each conflicting vertex: half a step
+    // times the number of such passes in a row.
+    bool history_spread = false;
+    // The history step shrinks with the pass and with the conflict left: hist_increment * 8 /
+    // (pass * sqrt(conflicting vertices)), at most 4 * hist_increment.
+    bool history_decay = false;
+    // While negotiating, price sharing on the margin map (the footprint the no-sharing phases
+    // keep clear, wider than the exact one) instead of the exact map.
+    bool soft_margin = false;
+    bool any() const {
+        return conflict_order || endgame_handoff > 0 || tail_partial > 0 || two_phase || history_spread ||
+               history_decay || soft_margin;
+    }
+};
+
 struct RouterOptions {
     double grid_um = 0;               // 0 = automatic
     double edge_clearance_um = 500;   // copper to board edge
@@ -89,6 +122,7 @@ struct RouterOptions {
     int batch_size = 32;              // nets routed concurrently per batch (1 = strictly sequential)
     double max_scratch_mb = 2048;     // memory budget for per-thread search state; caps the thread count
     bool partial_negotiation = false; // negotiation reroutes only a net's conflicting connections, not whole nets
+    ConvergenceOptions convergence;   // plan item 28's experiments (all off)
     // Rip-up repair after the endgame: passes over the incomplete nets in which each takes its
     // least-conflicting path and the nets in its way are rerouted around it (kept only when
     // the board then routes more, conflict-free). 0 = off.
@@ -308,6 +342,17 @@ struct NetTask {
     int route_new[4] = {0, 0, -1, -1}; // and after
 };
 
+// One net still in conflict when a negotiation pass ended (RouterOptions::profile_nets; plan
+// item 28). The same for any thread count.
+struct NetConflict {
+    int net = 0;                // index into Board::nets
+    int vertices = 0;           // vertices of its route that share a cell's footprint with another net
+    int box[4] = {0, 0, -1, -1};  // their bounding box in grid cells: x0, y0, x1, y1
+    // A hash of the set of those vertices (FNV-1a over the sorted node indices): two passes with
+    // the same value for a net left it in conflict at the same cells.
+    unsigned long long cells_hash = 0;
+};
+
 struct PhaseProfile {
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
     // "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing",
@@ -337,6 +382,8 @@ struct PhaseProfile {
     // Nets still in conflict when a negotiation pass ended (plan items 12 and 28); -1 for
     // every other phase. The same for any thread count.
     int conflict_nets = -1;
+    // Those nets, in the fixed order of the nets (RouterOptions::profile_nets; plan item 28).
+    std::vector<NetConflict> conflicts;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).
