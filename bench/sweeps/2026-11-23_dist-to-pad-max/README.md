@@ -1,8 +1,8 @@
 # Hot-loop `std::max({0.0, ...})` -> binary `std::max` A/B (2026-11-23, Lee's PC)
 
-Replaces the three hot-loop `std::max(std::initializer_list<double>)` calls in `src/router_search.cpp` (`dist_to_pad` lines 2121–2122 and `make_corridor` line 1927, also decoding `(x, y)` once per node in `dist_to_pad`) with nested binary `std::max(0.0, std::max(...))`. On Windows, MSVC's STL dispatches `std::max(initializer_list)` to a non-inlined library routine (`__std_max_element_8` / `_Byte_length` in `vector_algorithms.cpp`), which the `video` active-CPU profile measured at `10.38% + 0.68%` of active CPU.
+Replaces the four hot-loop `std::max(std::initializer_list<double>)` expressions across three lines in `src/router_search.cpp` (two in `dist_to_pad` on lines 2121–2122 for `dx`/`dy`, plus single `(x, y)` decode per node, and two in `make_corridor` on line 1927 for `dx`/`dy`) with nested binary `std::max(0.0, std::max(...))`. On Windows, MSVC's STL dispatches `std::max(initializer_list)` to a non-inlined library routine (`__std_max_element_8` / `_Byte_length` in `vector_algorithms.cpp`), which the `video` active-CPU profile measured at `10.41% + 0.68%` of active CPU.
 
-**Base:** `main` `e5ae357`. **Fix:** `perf-dist-to-pad-max` (`src/router_search.cpp` only; no route or expansion changes).
+**Base:** `main` `e5ae357`. **Fix:** `perf-dist-to-pad-max` (`src/router_search.cpp` only; no route or expansion changes). Full KiCad 10.0.8 round-trip record: `pc/0005` in [BENCHMARK_HISTORY.md](../../../docs/BENCHMARK_HISTORY.md) (`171.6 s` total, `2703/2875` routed, `0` new DRC).
 **Machine:** Lee's PC (`AMD Ryzen 9 9950X3D2`, 16 cores / 32 threads, 126 GB RAM, Windows 11 Pro; PC in use, no other router running).
 **Protocol:** `tools/ab_bench.py --rounds 3 --require-identical` across all 8 KiCad 10.0.8 demos with `--large-pages` (same exported DSNs and `.kicad_pro` rules on both OSes).
 

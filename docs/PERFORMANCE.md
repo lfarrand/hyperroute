@@ -1093,12 +1093,14 @@ off. Tables, raw runs and the scripts are in
 
 ## Hot-loop `std::max` fix on Lee's PC and Linux (2026-11-23)
 
-Replacing the three hot-loop `std::max({0.0, ...})` calls in `src/router_search.cpp` (`dist_to_pad`
-and `make_corridor`, plus single `decode` in `dist_to_pad`) with binary `std::max(0.0, std::max(...))`
+Replacing the four hot-loop `std::max(std::initializer_list<double>)` expressions across three lines
+in `src/router_search.cpp` (two in `dist_to_pad` on lines 2121–2122 and two in `make_corridor` on
+line 1927, plus single `decode` in `dist_to_pad`) with binary `std::max(0.0, std::max(...))`
 eliminates MSVC STL's non-inlined `vector_algorithms.cpp` dispatch on Windows without changing any
 route. Measured on Lee's PC (`AMD Ryzen 9 9950X3D2`, 3 interleaved rounds, all 8 KiCad 10.0.8 demos,
 `--large-pages --require-identical`, PC in use, base `main` `e5ae357`; full tables and raw JSON in
-[bench/sweeps/2026-11-23_dist-to-pad-max](../bench/sweeps/2026-11-23_dist-to-pad-max/README.md)):
+[bench/sweeps/2026-11-23_dist-to-pad-max](../bench/sweeps/2026-11-23_dist-to-pad-max/README.md);
+full KiCad 10.0.8 round-trip PC record `pc/0005` in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md)):
 
 - **Windows 11 Pro (`Clang 23.1.6`, MSVC STL 14.52):** sum of medians **200.54 s -> 171.42 s**
   (**1.17x**, `-29.12 s`, `-14.5%`), with resolved wins on 5 of 8 demos: `StickHub` **1.45x**
