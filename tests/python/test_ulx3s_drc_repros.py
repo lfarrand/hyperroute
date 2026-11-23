@@ -410,6 +410,69 @@ class LiveKiCadCleanRoomRepros(unittest.TestCase):
                     self.assertEqual(hits, ["Clearance violation (pad clearance 0.7000 mm; actual 0.4000 mm)"]
                                      if name == "connected" else [])
 
+    def test_conditional_pad_land_preserves_non_circular_layer_contour(self):
+        pad_id = "a0000001-0000-4000-8000-000000000013"
+        smd_id = "a0000001-0000-4000-8000-000000000023"
+        side_id = "b0000001-0000-4000-8000-000000000002"
+        corner_id = "b0000001-0000-4000-8000-000000000003"
+        probe = ('(segment (start 102.95 103.85) (end 102 103.85) (width 0.2) (layer "In1.Cu") '
+                 f'(net 2) (uuid "{corner_id}"))')
+        chamfer = ("(shape roundrect) (roundrect_rratio 0) (chamfer_ratio 0.25) "
+                   "(chamfer top_left top_right bottom_left bottom_right)")
+        for name, corners in (("foreign", True), ("connected", True), ("connected", False)):
+            with self.subTest(name=name, chamfered=corners), tempfile.TemporaryDirectory() as td:
+                stack = (f'(padstack (mode custom) (layer "In1.Cu" {chamfer if corners else "(shape rect)"} '
+                         '(size 3 1.2)) (layer "In2.Cu" (shape circle) (size 1.6 1.6)) '
+                         '(layer "B.Cu" (shape circle) (size 2.4 2.4)))')
+                path = os.path.join(td, "probe.kicad_pcb")
+                _append_board_items(os.path.join(CONDITIONAL_LAND, name + ".kicad_pcb"), path, probe, [
+                    ("(size 3 3)", "(size 2.2 2.2)"),
+                    ("(clearance 0.7)", "(clearance 0.7) " + stack),
+                    (f'(uuid "{smd_id}")', f'(clearance 0.3) (uuid "{smd_id}")'),
+                ])
+                board = pcbnew.LoadBoard(path)
+                board.BuildConnectivity()
+                pad = next(p for p in board.GetPads() if p.m_Uuid.AsString() == pad_id)
+                layers = list(board.GetEnabledLayers().CuStack())
+                flashes = [True, name == "connected", False, True]
+                self.assertEqual([pad.FlashLayer(layer) for layer in layers], flashes)
+                dsn = os.path.join(td, "probe.dsn")
+                kr.export_dsn(pcbnew, board, dsn)
+                self.assertEqual([pad.FlashLayer(layer) for layer in layers], flashes)
+                with open(dsn, encoding="utf-8") as f:
+                    records = [line.strip() for line in f if "HR_PAD_V1_" in line]
+                self.assertEqual(len(records), 2)
+                self.assertIn(f'(constant HR_PAD_V1_{smd_id} "(300 4e45545f534947 (circle 3 1000 98000 -105000))")',
+                              records)
+                land = next(record for record in records if pad_id in record)
+                circles = [(0, 2200), (2, 1600), (3, 2400)]
+                self.assertEqual(re.findall(r"\(circle [^()]+\)", land),
+                                 [f"(circle {i} {size} 105000 -105000)" for i, size in circles])
+                self.assertIn("(path hole 800 105000 -105000 105000 -105000)", land)
+                polygons = re.findall(r"\(polygon (\d+) 0 ([^()]+)\)", land)
+                self.assertEqual([layer for layer, _ in polygons], ["1"])
+                xy = iter(map(int, polygons[0][1].split()))
+                vertices = list(zip(xy, xy, strict=True))
+                expected = ([(103500, -104700), (103800, -104400), (106200, -104400), (106500, -104700),
+                             (106500, -105300), (106200, -105600), (103800, -105600), (103500, -105300)]
+                            if corners else [(103500, -104400), (106500, -104400),
+                                             (106500, -105600), (103500, -105600)])
+                # A ring can start at any vertex and run in either direction.
+                def edges(ring):
+                    return Counter(frozenset(pair) for pair in zip(ring, ring[1:] + ring[:1]))
+                self.assertEqual(edges(vertices), edges(expected))
+
+                live = _run_drc(path, os.path.join(td, "probe.drc.json"))
+                hits = [(kr.violation_signature(v), v["description"]) for v in live["violations"]
+                        if v["type"] == "clearance" and any(item["uuid"] == pad_id for item in v["items"])]
+                expected_hits = []
+                if name == "connected":
+                    expected_hits.append((f"clearance|{pad_id}|{side_id}", "0.4000"))
+                    if not corners:
+                        expected_hits.append((f"clearance|{pad_id}|{corner_id}", "0.6778"))
+                self.assertCountEqual(hits, [(pair, f"Clearance violation (pad clearance 0.7000 mm; actual {gap} mm)")
+                                             for pair, gap in expected_hits])
+
     def test_same_track_at_native_pad_clearance_threshold(self):
         src = os.path.join(REPROS, "pad_clearance_copper_and_hole.kicad_pcb")
         pad_uuid = "a0000001-0000-4000-8000-000000000013"
