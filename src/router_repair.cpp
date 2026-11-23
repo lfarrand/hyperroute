@@ -129,16 +129,43 @@ bool GridRouter::place_net(Ctx& cx, int b, int target, int floor) {
     return true;
 }
 
+bool GridRouter::repair_waits(int n) const {
+    if (static_cast<std::size_t>(n) >= repair_fail_.size() || repair_fail_[n].seq < 0) return false;
+    const RepairBox& f = repair_fail_[n];
+    for (std::size_t i = static_cast<std::size_t>(f.seq); i < repair_wins_.size(); ++i)
+        if (boxes_overlap(f.box, repair_wins_[i].box)) return false;
+    return true;
+}
+
+int GridRouter::repair_round(Ctx& cx, const std::vector<int>& order, int round) {
+    int gained = 0;
+    for (std::size_t at = 0; at < order.size(); ++at) {
+        const int n = order[at];
+        if (out_of_time() || !extra_left()) break;
+        if (states_[n].routed >= states_[n].connections || plans_[n].fanout) continue;
+        bool won = false;
+        // One net's attempt is a unit of plan item 13 (router_speculate.cpp).
+        spec_unit(
+            SpecKey{kSpecRepair, n, round, 0},
+            [&](std::vector<SpecKey>& out, std::size_t max) { predict_repair(order, at, round, out, max); },
+            [&] {
+                extra_begin();
+                won = try_rip_up(cx, n);
+                extra_end();
+            });
+        if (won) {
+            ++gained;
+            spec_drop_all();  // the board changed: nothing started ahead of this holds
+        }
+    }
+    spec_finish();  // nothing started ahead outlives the round
+    return gained;
+}
+
 bool GridRouter::try_rip_up(Ctx& cx, int n) {
     // A net whose last attempt failed is only retried once a later repair changed the
     // board where that attempt worked.
-    if (static_cast<std::size_t>(n) < repair_fail_.size() && repair_fail_[n].seq >= 0) {
-        const RepairBox& f = repair_fail_[n];
-        bool touched = false;
-        for (std::size_t i = static_cast<std::size_t>(f.seq); i < repair_wins_.size() && !touched; ++i)
-            touched = boxes_overlap(f.box, repair_wins_[i].box);
-        if (!touched) return false;
-    }
+    if (repair_waits(n)) return false;
     ++repair_attempts_;
     const std::size_t mark = undo_.size();
     const long long base = total_routed();

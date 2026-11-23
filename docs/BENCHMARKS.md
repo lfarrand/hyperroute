@@ -32,9 +32,8 @@ whether the pages were obtained.
 For interleaved A/B speed comparisons on Windows or Linux, use `tools/ab_bench.py`: it calls a
 difference faster or slower only from three or more good runs of each variant whose ranges do not
 overlap, and with `--require-identical` it fails when sessions or expansion counts differ (the
-check for two builds that must route the same). Other routers
-(`tools/other_routers.py update`) are not run on the PC until Lee decides how he wants upstream
-builds handled there (plan decision 28).
+check for two builds that must route the same). Other routers may be installed and run on the PC
+since 2026-11-22 (Lee; plan decision 28 has his words and how it is done).
 
 `record` keeps a condensed copy of the run in `bench/history/` (every router in it, with the
 versions it ran at) and regenerates [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md). A unit test
@@ -238,6 +237,23 @@ imported back, and checked with `kicad-cli pcb drc`, using the project's own des
 copy's, matched by identity (type plus the UUIDs of the items involved), so issues already in the
 demo are not counted and a fixed violation can't hide a new one. Both boards are checked with the
 project's `.kicad_pro`/`.kicad_dru` rules.
+
+## Plan item 36: pads off the board are not counted (2026-11-23)
+
+From this item on, a board's count is of connections between pads on the board. A pad not
+wholly inside the outline (outside it, across it, or in a cut-out) is not routed and its
+connections are in neither figure of "routed/total"; wherever something is left out the count
+says so ("160/160 (40 off-board not counted)", and in the totals row). Every router's row is
+scored the same way, so copper run to an off-board pad earns nothing and its violations still
+count.
+
+Of the 8 demos only multichannel_mixer has such pads: 44, on 19 parts, 40 connections. It reads
+**160/160** where it read 160/200, and the 8 demos total **2703/2835** where they totalled
+2703/2875; no other board's count moves, and every session is `main`'s. Records filed before
+this (`0001` to `0015`, `pc/0001` to `pc/0005`) hold 160/200 and are not rewritten: the history
+page shows them as filed and says from which record the 40 are left out. The other routers'
+boards from record 0013 were not kept, so their rows there cannot be scored again by this rule.
+Evidence: [bench/sweeps/2026-11-23_item36-off-board](../bench/sweeps/2026-11-23_item36-off-board/README.md).
 
 ## The regression gate
 

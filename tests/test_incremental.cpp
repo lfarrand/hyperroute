@@ -330,8 +330,11 @@ TEST_CASE("router: the public verifier checks against the copper the session kee
 
 TEST_CASE("router: a pad existing copper joins is not reported unrouted (review)", "[incremental][router]") {
     BoardSpec s;
-    s.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 9000, 5000}, {"TP1", "T3", 25000, 5000}};  // T3 off the board
+    // T3 is under a keepout on both layers: it has no terminal. (Off the board it would not be
+    // counted at all: plan item 36.)
+    s.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 9000, 5000}, {"TP1", "T3", 16000, 5000}};
     s.nets = {{"N", {"T1-1", "T2-1", "T3-1"}}};
+    s.extra_structure = "    (keepout \"\" (circle F.Cu 2400 16000 5000))\n    (keepout \"\" (circle B.Cu 2400 16000 5000))\n";
     s.wiring = "    (wire (path F.Cu 250 3000 5000 9000 5000) (net N))\n";
     Board b = read_dsn(make_dsn(s));
     RouterOptions o = opts();

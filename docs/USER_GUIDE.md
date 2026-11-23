@@ -179,6 +179,10 @@ Run `hyperroute --help` for every option. The README has the full table.
 
 Exit codes:
 - `0`: everything was routed.
+- `0` also when the only connections left are to pads off the board: a pad not wholly inside
+  the board outline (outside it, across it, or in a cut-out) is not routed and not counted. The
+  summary says how many (`40 off the board, not counted: 44 pads not wholly inside the
+  outline`) and the report lists them (`connections_off_board`, `off_board_pads`).
 - `2`: a session was written, but some connections are unrouted, or the DSN names a pin that
   no placed part has. The second is printed after the summary on every run (`1 more connection
   not attempted: 1 pin in the DSN not found`, then the net and the pin on stderr) and is in the
@@ -225,7 +229,7 @@ incomplete, pad by pad. The reasons and what to try:
 
 | Reason | What it means | What to try |
 |---|---|---|
-| outside the board outline | The pad is off the board. | Move the part. |
+| outside the board outline, across the board outline, in a cut-out of the board | The pad is off the board: its copper is not wholly inside the outline. Its connections are not counted. | Move the part, or the outline. |
 | no legal grid terminal | No grid point inside the pad clears the neighbouring copper. | A finer `--grid-um`. |
 | boxed in | No path exists even ignoring all other routing: obstacles, keepouts or a too-wide class seal the pad in. | Check keepouts and the net's class width; allow neck-down (`--neckdown-um`). |
 | no legal via site in the pour | A pour net's pad found no via site inside the pour within reach. | A larger `--plane-fanout-um`, or room in the pour near the pad. |
@@ -349,6 +353,19 @@ such a rule to the nets that need it.
   negotiation, trading a few connections for much fewer expansions (`video`: -41% expansions,
   5 fewer routed; off by default because it drops connections on dense 2-layer boards such as
   `interf_u`).
+- **Many cores on a large board: `--max-scratch-mb`.** Every worker thread keeps its own search
+  state over the whole grid, and the router starts only as many workers as fit in 2048 MiB: on
+  KiCad's video demo that is 4, whatever `--threads` says. On a machine with memory to spare
+  give it more (`--max-scratch-mb 16384` lets video have 32 workers). The report's `workers`
+  says how many a run had. The routes are the same for any value.
+- **`--first-pass-at-once`** (off by default) routes all the nets of the first negotiation pass
+  across the workers at once. The routes are the same; on a 16-core PC it gave no
+  measurable gain on any of the 8 KiCad demos (2026-11-22). With it the batch size does not cap the workers.
+- **Experiments on how negotiation converges: `--converge LIST`** (plan item 28; off by
+  default, and each one changes the routes). The list names one or more of `order`,
+  `handoff=N`, `tail-partial=N`, `big-partial=N`, `two-phase`, `spread`, `decay` and `soft-margin`; README.md's
+  option table says what each does. They exist to be measured, not as a recommendation: what
+  each did on the 8 KiCad demos is in [PERFORMANCE.md](PERFORMANCE.md).
 - **Large boards on Windows: `--large-pages`.** The router's big arrays are then asked for in
   large pages, which measured 5 to 10% faster on the three demos where a difference could be
   seen (the two largest among them) and changes no route. Windows grants them only to an

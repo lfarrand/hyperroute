@@ -99,6 +99,17 @@ struct Plane {
     std::vector<std::vector<Vec2>> windows;  // holes in the pour
 };
 
+// Where a pad's copper lies against the board outline (plan item 36). Only OnBoard pads are
+// routed and counted: a pad that is not wholly inside the outline could not be manufactured.
+enum class PadPlace {
+    OnBoard,     // every shape wholly inside the outline and clear of every cut-out
+    Outside,     // no shape reaches the board
+    AcrossEdge,  // touches or crosses the outline
+    InCutout,    // touches, crosses or lies in a cut-out
+};
+// "outside the board outline", "across the board outline", "in a cut-out of the board"; "" on the board.
+const char* pad_place_text(PadPlace place);
+
 // A pin a net lists that no placed component has: the reader could not give the net that pad.
 struct PinNotFound {
     int net = -1;      // index into Board::nets
@@ -111,6 +122,9 @@ struct Board {
     double resolution_value = 10;   // DSN (resolution <unit> <value>)
     std::vector<Layer> layers;
     std::vector<std::vector<Vec2>> boundaries;  // board outline polygon(s), even-odd
+    // Holes cut through the board inside its outline. KiCad writes each as a structure-level
+    // (keepout "" (polygon signal ...)), which the reader also keeps as a keepout on every layer.
+    std::vector<Shape> cutouts;
     std::vector<Keepout> keepouts;
     std::vector<ViaPadstack> vias;
     std::vector<Pad> pads;
@@ -133,6 +147,10 @@ struct Board {
     Box outline_bbox() const;
     bool inside_outline(Vec2 p) const;
     double dist_to_outline(Vec2 p) const;
+    // Plan item 36: whether the pad's copper is wholly on the board. A pad that only touches
+    // the outline or a cut-out (to within kZeroGap) is not. With no outline every pad is on
+    // the board. A pad with no copper is judged by its position.
+    PadPlace pad_place(const Pad& pad) const;
     // Resolution helpers for writing Specctra files.
     double units_per_um() const;
 };

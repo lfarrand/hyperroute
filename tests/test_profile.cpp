@@ -479,18 +479,27 @@ TEST_CASE("profile: --count-target-failures counts boxed-in failures without cha
     };
     s.nets = {{"N1", {"A1-1", "B1-1"}}, {"N2", {"A2-1", "B2-1"}}, {"N3", {"A3-1", "B3-1"}}};
     s.classes = "    (class wide N2 (rule (width 500) (clearance 300)))\n";
-    // Sealed keepout rings on all layers around the target pads A1 (tight box: <= 1,000 reachable
+    // Sealed keepout rings on both layers, each by name (on "signal" they would be cut-outs of
+    // the board, and A1, which touches its ring, off the board: plan item 36), around the target pads A1 (tight box: <= 1,000 reachable
     // cells) and A2 (larger room: > 1,000 and <= 10,000 reachable cells). On a 2-pad net, forward
     // search runs from B -> A, so A is the target in marked_goals.
     s.extra_structure =
-        "    (keepout \"\" (polygon signal 0  1700 2200 4300 2200 4300 2700 1700 2700))\n"
-        "    (keepout \"\" (polygon signal 0  1700 4300 4300 4300 4300 4800 1700 4800))\n"
-        "    (keepout \"\" (polygon signal 0  1700 2200 2200 2200 2200 4800 1700 4800))\n"
-        "    (keepout \"\" (polygon signal 0  3800 2200 4300 2200 4300 4800 3800 4800))\n"
-        "    (keepout \"\" (polygon signal 0  1200 5800 11000 5800 11000 6300 1200 6300))\n"
-        "    (keepout \"\" (polygon signal 0  1200 9700 11000 9700 11000 10200 1200 10200))\n"
-        "    (keepout \"\" (polygon signal 0  1200 5800 1700 5800 1700 10200 1200 10200))\n"
-        "    (keepout \"\" (polygon signal 0  10500 5800 11000 5800 11000 10200 10500 10200))\n";
+        "    (keepout \"\" (polygon F.Cu 0  1700 2200 4300 2200 4300 2700 1700 2700))\n"
+        "    (keepout \"\" (polygon B.Cu 0  1700 2200 4300 2200 4300 2700 1700 2700))\n"
+        "    (keepout \"\" (polygon F.Cu 0  1700 4300 4300 4300 4300 4800 1700 4800))\n"
+        "    (keepout \"\" (polygon B.Cu 0  1700 4300 4300 4300 4300 4800 1700 4800))\n"
+        "    (keepout \"\" (polygon F.Cu 0  1700 2200 2200 2200 2200 4800 1700 4800))\n"
+        "    (keepout \"\" (polygon B.Cu 0  1700 2200 2200 2200 2200 4800 1700 4800))\n"
+        "    (keepout \"\" (polygon F.Cu 0  3800 2200 4300 2200 4300 4800 3800 4800))\n"
+        "    (keepout \"\" (polygon B.Cu 0  3800 2200 4300 2200 4300 4800 3800 4800))\n"
+        "    (keepout \"\" (polygon F.Cu 0  1200 5800 11000 5800 11000 6300 1200 6300))\n"
+        "    (keepout \"\" (polygon B.Cu 0  1200 5800 11000 5800 11000 6300 1200 6300))\n"
+        "    (keepout \"\" (polygon F.Cu 0  1200 9700 11000 9700 11000 10200 1200 10200))\n"
+        "    (keepout \"\" (polygon B.Cu 0  1200 9700 11000 9700 11000 10200 1200 10200))\n"
+        "    (keepout \"\" (polygon F.Cu 0  1200 5800 1700 5800 1700 10200 1200 10200))\n"
+        "    (keepout \"\" (polygon B.Cu 0  1200 5800 1700 5800 1700 10200 1200 10200))\n"
+        "    (keepout \"\" (polygon F.Cu 0  10500 5800 11000 5800 11000 10200 10500 10200))\n"
+        "    (keepout \"\" (polygon B.Cu 0  10500 5800 11000 5800 11000 10200 10500 10200))\n";
     Board b = read_dsn(make_dsn(s));
 
     RouterOptions o = opts();

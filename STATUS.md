@@ -1,10 +1,14 @@
 # HyperRoute: status
 
-**Describes `main` at `e5ae357` (#78, plan item 37, merged) with the pull request for plan item 24 (#81) on top of it, read on 2026-11-23.** Everything on this page is
+**Describes `main` at `d765692` (#79, plan item 36, merged) with the pull request for plan item 24 (#81) on top of it, read on 2026-11-23.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
 here.
+
+**Added on 2026-11-23 against `main` at `94b14aa`:** the placement entries under "What is
+open" and "Still needs Lee", and step 8 of the order of work (plan items 42 to 49). The rest
+of the page was not read again for that, and still describes the commit named above.
 
 The pull request that completes a plan item, or that changes what is open, brings this page up to
 date: the header, "Order of work" and whichever list the change touches.
@@ -55,14 +59,16 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32**, and of the completeness items **36** and **37**, then **38**;
-   after them **29**.
+1. Wave 1, start at once: **32**, and of the completeness items **37**, then **38** (36 is done);
+   after them **29** (24 is done).
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**.
-3. Wave 3: **11**, **28**, **16**.
+3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
 5. Wave 5: **41**.
 6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
-7. Last: **18**, **19**, **20**.
+7. Then: **18**, **19**, **20**.
+8. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
+   **43**, **45** and **46**; **44**; **47** and **48**; and **49**.
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
 flight have their pull requests raised: 36 and 37 side by side, 38, 39, 40, 14, 29 then 15, 41.
@@ -71,9 +77,30 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 ## What is open, and what each waits for
 
+- **Item 36 (pads off the board are not routed and not counted) is in PR #79, 2026-11-23:**
+  a pad not wholly inside the outline (outside it, across it, or in a cut-out) gets no terminal
+  and its connections are in neither count; the summary, the report, the benchmark's table and
+  totals, the history page and the plugins' summary say what was left out, and the gate fails a
+  run where the router and KiCad name different pads. multichannel_mixer reads 160/160 (40
+  off-board not counted) and the 8 demos 2703/2835; the other 7 boards' counts and expansions
+  are unchanged, and multichannel's session is byte-identical with 611,743 fewer expansions
+  (the second chance no longer runs on a complete board). PC record `pc/0006`. Done.
+- **Placement, with thermals (2026-11-23): eight plan items, nothing built.** Lee asked for an
+  option to place components automatically, taking heat and signal integrity into account,
+  with thermal modelling of parts and traces, and asked whether the finite element method can
+  be used. The plan's section 1, "2026-11-23: placement, with thermals", has his words, the
+  answer (yes for the physics, by superposition inside the placement loop and a full solve to
+  correct it) and what is not known; items 42 to 49 and decisions 35 to 40 are the plan. They
+  are the last step of the order of work: after the gap is closed and after the release
+  (decision 40). Item 42 waits for item 36; item 49 also waits for item 17. No source was
+  changed, nothing was routed, placed or simulated, and the four sources behind it were seen
+  by abstract only ([docs/LITERATURE.md](docs/LITERATURE.md), "Placement and board
+  thermals"). The same morning, in pull request #83 (open), Lee chose a `.kicad_pcb` reader
+  and writer for what a DSN cannot carry and called placement "a future phase": item 42
+  builds on that reader and does not write a second one.
 - **The plan to close the completeness gaps (2026-11-22)** is the plan's section 1,
-  "2026-11-22: the completeness gaps, cause by cause", with items 36 to 41. Nothing of them is
-  built. Each of the 173 open connections has a cause: 40 are pads off the board
+  "2026-11-22: the completeness gaps, cause by cause", with items 36 to 41. Items 36 and 37
+  are built (below); the others are not. Each of the 173 open connections has a cause: 40 are pads off the board
   (multichannel_mixer: complete by Lee's rule, decision 30; item 36), 1 is lost by the DSN
   reader (coldfire; item 37), 11 have a clear path that the last passes had no budget for
   (item 39), 35 are refused only by the reverse conflict count (item 40), 81 are fine-pitch
@@ -95,9 +122,37 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   passes). Its plan text is reconciled with the gap plan (#76, merged): item 37's section is
   that plan's, with this result under it.
 - **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Left `open` for Lee to close as done or redirect because no tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
-- **Items 12, 13 and 28 are open and parked** (Lee, 2026-11-22, 08:40 UTC). Item 12's experiment
-  was run with item 27 and ended in a no-go against its bar: it waits for Lee to close it as a
-  recorded negative or to redirect it. Nothing of items 13 or 28 is built.
+- **Items 12, 13 and 28 were parked** (Lee, 2026-11-22, 08:40 UTC) **and asked for again at
+  18:15 UTC**, each in a session of its own (items 13 and 28 have bullets of their own). Item 12's experiment was run with item 27 and ended
+  in a no-go against its bar of 5x. **Item 12 is `in progress` (pull request #75):**
+  `--first-pass-at-once` (off by default) routes the first negotiation pass's nets in one run of
+  the pool with `main`'s sessions and expansions on ten boards at 1 and 2 threads; in expansions
+  it allows at most 1.04x on video's negotiation and 1.38x on `interf_u-rules`' (synthetic
+  rules). Timed on the PC at `96f711b` (three interleaved rounds, 32 threads): nothing
+  resolved on any of the 8 demos, with the scratch budget raised or with the pass at once on
+  top; video's processor time is about its wall time, so workers are not what limits it. Its review (three points: a partly routed batch
+  after a cancel, the repeats of a net routed again alone, the batch size capping the workers)
+  is answered in `8fdec3e`, each with a test. The same pull request found that the scratch budget
+  caps video at 4 workers and coldfire at 9 whatever `--threads` says, and adds
+  `--max-scratch-mb` and the report's `workers`
+  ([bench/sweeps/2026-11-22_item12-first-pass-at-once](bench/sweeps/2026-11-22_item12-first-pass-at-once/README.md)).
+  Measured again after the review's fixes (`93b0080`): the same, no gain. Gemini's profile of
+  video (2026-11-22, `bench/profiles/2026-11-22_video-single-thread/`) gives the reason: batches
+  of nets with disjoint windows allow at most 1.08x on video's negotiation whatever the workers.
+  The 5x bar is not met: the item waits for Lee to close it as a recorded negative or restate it.
+- **Item 28 is done (2026-11-23, PR #77): no candidate kept.** The per-pass conflict record
+  (`--profile-nets`), `tools/convergence.py` and the candidates behind `--converge` (all off
+  unless named; default sessions byte-identical) are its tools. The screen of 24 variants on the
+  8 demos (counts, Lee's PC;
+  [bench/sweeps/2026-11-23_item28-screen](bench/sweeps/2026-11-23_item28-screen/README.md)):
+  every variant that halves pic_programmer loses StickHub connections; the best that loses
+  nothing, `tail-partial=8`, is 0.611x of its expansions. `soft-margin` routes 11 more on
+  coldfire and 34 more on video but loses 5 on StickHub and interf_u: a lead for items 39 and 14.
+- **Item 13 is in progress** (un-parked by Lee, 2026-11-22, 18:15 UTC): the second chance and
+  repair run their attempts ahead on replicas of the router (`--speculate N`, **opt-in since
+  2026-11-23 at Lee's word**: off unless asked for, `--speculate 0` for the automatic width), with the same sessions and expansions as `main` on the nine boards
+  routed on the cloud machine (the 8 demos' DSNs and interf_u-rules). Measured on the PC (2026-11-23): the 3x bar is not met; the phases after negotiation are 1.27x faster at 8 threads on coldfire and 1.20x on video, the second chance alone 1.88x and 1.46x, the whole run 39.66 s against `main`'s 44.02 s and 126.20 s against 132.56 s. The endgame
+  and clean-up are not built. The plan's item has the figures and the measurement to run.
 - **Lee's queue from 2026-11-22**, one pull request each, in this order: 34, 10, 32, 24, 14, 16.
   **34 is done (#64, and its measurement in the pull request after it):** `--large-pages`, off by default; on the PC video 1.07x, coldfire 1.05x,
   multichannel_mixer 1.10x, the other five demos not resolved, every session identical
@@ -165,6 +220,14 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 Each has a working assumption in the plan's section 3 unless it says otherwise here.
 
+- Placement (plan decisions 35 to 40, of 2026-11-23; 35, 36 and 37 are settled, and 39 is his
+  statement that there is no measured board). Open: whether the datasheet lookup may write a
+  part-data file that the router reads, in place of a lookup inside every run, and which data
+  source it may use (38: an account, a key or terms need his word first); the weights, and
+  which rules are hard (37); a rule for assembly and rework access, which no input holds
+  today (37); and whether placement is wanted sooner than the last step (40). Item 44 cannot
+  be judged without boards whose currents are known from elsewhere: none is in the
+  repository.
 - Completeness (plan decisions 31 to 33; decision 30, parts off the board, is settled): whether
   coldfire and video stay measured with their pours stripped (31); what completion may cost in
   expansions (32: 25% in total is assumed; the one measured price is 12 connections on video

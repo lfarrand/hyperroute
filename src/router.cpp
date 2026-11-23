@@ -10,6 +10,10 @@ bool GridRouter::prepare(RouteResult& res) {
     res.nets.resize(b_.nets.size());
     phase("setup");
     plan_nets();
+    // Plan item 36: said even when nothing can be routed.
+    res.off_board_pads = off_board_pads_;
+    res.connections_off_board = 0;
+    for (const auto& p : plans_) res.connections_off_board += p.off_board_conns;
     plan_existing(res);
     report_existing(res);
     res.nets_skipped = skipped_;
@@ -185,6 +189,7 @@ void GridRouter::phase(const std::string& next) {
         phase_open_.coarse_expansions = w.coarse - phase_w0_.coarse;
         phase_open_.repeats = w.rep;
         phase_open_.repeats -= phase_w0_.rep;
+        spec_close_phase();
         if (pool_) {
             phase_open_.pool_tasks = pool_->tasks_run() - phase_pool_tasks0_;
             phase_open_.pool_stolen = pool_->tasks_stolen() - phase_pool_stolen0_;
@@ -212,6 +217,7 @@ void GridRouter::phase(const std::string& next) {
 void GridRouter::finish_profile(RouteResult& res) {
     phase("");
     res.phases = phases_;
+    res.workers = threads_;
     {
         const detail::PageStats ps = pages_.stats();
         res.large_pages.requested = ps.requested;
@@ -233,6 +239,7 @@ void GridRouter::finish_profile(RouteResult& res) {
         res.work.self_check.class_compared += c.self_class_compared;
         res.work.self_check.class_tests += c.self_class_bad;
     }
+    spec_report(res);
     std::vector<SearchRec> top;
     for (const auto& c : ctx_) {
         res.work.exact_edge_checks += c.exact_checks;
@@ -280,9 +287,10 @@ void GridRouter::export_result(RouteResult& res) {
         const NetPlan& p = plans_[ni];
         NetRoute& out = res.nets[ni];
         out = NetRoute{};
+        out.connections_off_board = p.off_board_conns;
         if (!p.routable) continue;
         const NetState& st = states_[ni];
-        out.connections = p.fanout ? p.fanout_count : static_cast<int>(b_.nets[ni].pads.size()) - 1;
+        out.connections = p.fanout ? p.fanout_count : std::max(0, p.on_board - 1);
         out.connections_routed = st.routed;
         out.connections_existing = p.existing;
         if (st.routed < out.connections) {
@@ -316,7 +324,6 @@ void GridRouter::export_result(RouteResult& res) {
 std::vector<std::pair<std::size_t, std::string>> GridRouter::pad_reasons(int net) const {
     const NetPlan& p = plans_[net];
     const NetState& st = states_[net];
-    const Net& bn = b_.nets[net];
     const std::size_t np = p.terms.size();
     // Pads joined: for a tree, the largest group its connections join; for fan-out, the
     // pads a stub starts from.
@@ -324,12 +331,10 @@ std::vector<std::pair<std::size_t, std::string>> GridRouter::pad_reasons(int net
     const bool timed_out = has_deadline_ && std::chrono::steady_clock::now() > deadline_;
     std::vector<std::pair<std::size_t, std::string>> out;
     for (std::size_t k = 0; k < np; ++k) {
-        if (joined[k]) continue;
-        const Pad& pad = b_.pads[bn.pads[k]];
+        if (joined[k] || p.off(k)) continue;  // a pad off the board is not unrouted (plan item 36)
         std::string why;
         if (p.terms[k].empty())
-            why = (!b_.boundaries.empty() && !b_.inside_outline(pad.pos)) ? "outside the board outline"
-                                                                           : "no legal grid terminal (try a finer --grid-um)";
+            why = "no legal grid terminal (try a finer --grid-um)";
         else if (k < st.unreachable.size() && st.unreachable[k])
             why = p.fanout ? "no legal via site in the pour within --plane-fanout-um"
                            : "boxed in: no path even ignoring other nets' routing";
