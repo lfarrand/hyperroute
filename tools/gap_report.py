@@ -12,6 +12,7 @@ import json
 import math
 from pathlib import Path
 import re
+import sys
 
 import kicad_roundtrip as rt
 
@@ -121,7 +122,7 @@ def unique_pairs(candidates):
     return pairs
 
 
-def reconcile(report, items, pads, tight, all_open, on_board_open):
+def reconcile(report, items, pads, tight, all_open, on_board_open, pour_nets=()):
     """KiCad rows and router pad evidence have different units. Join on net and endpoint."""
     explanations = []
     by_key = defaultdict(set)
@@ -157,6 +158,8 @@ def reconcile(report, items, pads, tight, all_open, on_board_open):
         elif keys & lost:
             reader_candidates[index] = keys & lost
             row.update(match="ambiguous missing pin")
+        elif net in pour_nets and net not in listed:
+            row["match"] = "left to the pour"
         elif net and net not in listed and report.get("unrouted_nets") is not None:
             row["match"] = "KiCad only"
         else:
@@ -216,11 +219,14 @@ def from_artifacts(folder, name, refill=False):
         raise FileNotFoundError(routed)
     pcbnew = rt._pcbnew()
     board = pcbnew.LoadBoard(str(routed))
+    pour_nets = set()
     if refill and board.Zones():
+        pour_nets = {rt.plain_net_name(z.GetNetname()) for z in board.Zones() if not z.GetIsRuleArea() and z.GetNetname()}
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
     pads, tight, off = pad_evidence(pcbnew, board, report, track_space(artifact(".dsn").read_text(encoding="utf-8")))
     counts = rt.count_without_off_board(board, off)
-    return reconcile(report, drc["unconnected_items"], pads, tight, counts["unconnected_all"], counts["unconnected"])
+    return reconcile(report, drc["unconnected_items"], pads, tight,
+                     counts["unconnected_all"], counts["unconnected"], pour_nets)
 
 
 def summary(detail):
@@ -248,6 +254,8 @@ def table(rows):
             counts = r["gap_counts"]
             lines.append(f"| {r['board']} | {counts_text(counts, r.get('gap_congestion'))} | {counts.get('off-board', 0)} | "
                          f"{r.get('gap_excluded', 'unknown')} |")
+        elif "gap_error" in r:
+            lines.append(f"| {r['board']} | evidence unavailable | unknown | unknown |")
     return "\n".join(lines) if len(lines) > 2 else ""
 
 
@@ -258,15 +266,23 @@ def main(argv=None):
     parser.add_argument("--refill", action="store_true")
     args = parser.parse_args(argv)
     results = {}
-    for path in sorted(args.folder.glob("*.route.json")):
-        name = path.name.removesuffix(".route.json")
-        results[name] = from_artifacts(args.folder, name, args.refill)
+    boards = {p.stem for p in args.folder.glob("*.dsn")}
+    boards.update(p.name.removesuffix(".route.json") for p in args.folder.glob("*.route.json"))
+    for name in sorted(boards):
+        try:
+            results[name] = from_artifacts(args.folder, name, args.refill)
+        except (OSError, ValueError, KeyError) as exc:
+            # A failed or interrupted board may have a route report but no imported board or DRC.
+            results[name] = {"error": str(exc)}
+            print(f"{name}: {exc}", file=sys.stderr)
     if not results:
-        parser.error("no *.route.json files found in " + str(args.folder))
+        parser.error("no benchmark DSNs or route reports found in " + str(args.folder))
     if args.json:
         args.json.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
-    print(table([dict(board=n, **summary(r)) for n, r in results.items()]))
+    print(table([dict(board=n, gap_error=r["error"]) if "error" in r else dict(board=n, **summary(r))
+                 for n, r in results.items()]))
+    return int(any("error" in r for r in results.values()))
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

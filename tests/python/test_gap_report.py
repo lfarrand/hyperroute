@@ -81,6 +81,25 @@ class GapReport(unittest.TestCase):
         ambiguous = gaps.reconcile(report, [edge("N", "a"), edge("N", "a")], pads, {}, 2, 2)
         self.assertEqual(ambiguous["counts"], {"indeterminate": 2})
 
+    def test_an_unlisted_pour_net_is_recognised_without_assigning_a_cause(self):
+        result = gaps.reconcile({"unrouted_nets": []}, [edge("GND", "via")], {}, {}, 1, 1, {"GND"})
+        row, = result["connections"]
+        self.assertEqual((row["match"], row["cause"]), ("left to the pour", "indeterminate"))
+
+    def test_incomplete_saved_run_keeps_completed_boards_and_signals_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "A.route.json").touch()
+            (directory / "B.dsn").touch()
+            complete = dict(counts={}, excluded_connections=0, congestion_by_blockers={})
+            with patch.object(gaps, "from_artifacts", side_effect=[complete, FileNotFoundError("B.dsn")]), \
+                 contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+                code = gaps.main([tmp, "--json", str(directory / "rows.json")])
+            self.assertEqual(code, 1)
+            self.assertIn("| A | none | 0 | 0 |", out.getvalue())
+            self.assertIn("| B | evidence unavailable | unknown | unknown |", out.getvalue())
+            self.assertEqual(json.loads((directory / "rows.json").read_text())["B"], {"error": "B.dsn"})
+
     def test_structure_rule_uses_export_units_not_resolution_or_class_width(self):
         self.assertEqual(gaps.track_space("(unit um)(resolution um 10)(structure (rule (width 12.5) (clearance 11)))"
                                           "(placement)(rule (width 800) (clearance 1))"), 34500)
