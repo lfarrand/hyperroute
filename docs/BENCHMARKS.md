@@ -665,7 +665,9 @@ versions are unchanged since record 0006, which stands as the comparison.
 
 **Today's figures (plan item 29, 2026-11-22, `main` `a29d38c`, after items 9 and 10).** KiCad's
 count and DRC (KiCad 10.0.8). Counted on a 2-core cloud machine, which changes none of these
-columns; the seconds are still to be measured on Lee's PC, so the table has no time column.
+columns. The later PC run at `54edc04` measured wall time on all eight demos; on video the
+median rose from 153.89 to 286.16 s, and on coldfire from 51.48 to 62.60 s.
+[PC archive and queued benchmark](../bench/sweeps/2026-11-22_item29-planner-retest/PC_RECORD.md).
 Raw results and the phase split:
 [bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md).
 

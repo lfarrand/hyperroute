@@ -214,7 +214,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   connections are not attempted, and a board with every on-board connection routed is recorded
   as 100% routed.
 
-- **Item 29** (the escape planner measured again) is `in progress` in #72 (Lee asked for it on
+- **Item 29** (the escape planner measured again) is `in progress` after #72 (Lee asked for it on
   2026-11-22, 18:15 UTC). **The counts and the PC seconds are in; the PC record waits.** On the PC (`main` `54edc04`,
   three interleaved rounds, 32 threads, large pages) the planner takes 1.86x the time on video
   (286.16 s against 153.89 s) and 1.22x on coldfire (62.60 s against 51.48 s); the six smaller
@@ -224,7 +224,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   532 of 534, 297 to 416 vias, 1.50x the expansions; video 1347 to 1365 of 1458, 707 to 1044
   vias, 2.01x the expansions; the six smaller boards' sessions identical. Since item 9 the
   planner no longer saves work on coldfire (it took 0.81x the default's expansions before).
-  Outstanding: the PC benchmark record with the planner on. The planner gate's workflow ran on
+  The PC archive holds A/B timings and sessions; the KiCad scores above came from the cloud.
+  The [outstanding PC job](bench/sweeps/2026-11-22_item29-planner-retest/PC_RECORD.md) covers all 29 boards. The planner gate's workflow ran on
   `main` `54edc04` at 22:02 UTC and passed (run 45075426554). Determinism with the planner on passes on all 8 (2 threads
   and 1). A screen with `--global-route` added (item 11) loses the planner's gain: coldfire
   516/534, video 1308/1458. For item 15: not ready to be the default (coldfire 2 short, vias +38.3% against decision

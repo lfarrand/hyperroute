@@ -1059,10 +1059,10 @@ files: `bench/sweeps/2026-11-22_item29-planner-retest/pc-ab-planner-vs-default.*
 
 `main` `a29d38c` (after items 9 and 10), all 8 demos at default settings and with
 `--escape-planner`, KiCad 10.0.8. **Counted on a 2-core cloud machine: expansions, routed
-connections, vias and sessions do not depend on the machine, and no time was taken.** The
-seconds are still to be measured on Lee's PC; the commands are in
-[bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md),
-with the raw results. The default run reproduces record `pc/0003` exactly on all 8 boards.
+connections, vias and sessions do not depend on the machine, and no time was taken.** The archived PC phase times put video's negotiation at a median
+103.21 s off and 203.40 s on. All three rounds per board and setting are in
+[pc-phase-seconds.csv](../bench/sweeps/2026-11-22_item29-planner-retest/pc-phase-seconds.csv). The cloud counts and raw results are in the
+[item 29 sweep](../bench/sweeps/2026-11-22_item29-planner-retest/README.md). The default run reproduces record `pc/0003` exactly on all 8 boards.
 
 | board | KiCad routed, off | planner | new DRC, planner | vias, off | planner | expansions, off | planner | planner / off |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|

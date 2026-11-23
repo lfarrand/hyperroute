@@ -401,7 +401,7 @@ their defaults; one run each). "Clean" means no new DRC violation.
 | coldfire | 516/534, 254 s | KRT 534/534, 842 violations; pcb-routing 527 clean with options outside its defaults | pcb-routing 497 s (those options) | items 24, 29, 14, 15; 23, 9, 13 |
 | video | 1347/1458, 694 s | fastroute 1458/1458, 199+ violations | AutoRoute 278 s, 1348 routed, 184 violations | items 24, 11, 15; 23, 9, 27, 12, 13 |
 | all 8 | 2698/2875, 991 s, 8 boards clean | fastroute 2818, 4 boards clean | AutoRoute 622 s, 2459 routed, 1 board clean | |
-| all 8, with `--escape-planner` (item 29, 2026-11-22, `main` `a29d38c`, not record 0013's router: after items 23, 9 and 10) | 2736/2875 against 2702 without it, 8 boards clean; coldfire 532/534, video 1365/1458; seconds not yet measured on the PC | as above | as above | item 15 |
+| all 8, with `--escape-planner` (item 29, 2026-11-22, `main` `a29d38c`, not record 0013's router: after items 23, 9 and 10) | 2736/2875 against 2702 without it, 8 boards clean; coldfire 532/534, video 1365/1458; PC wall time at `54edc04`: 1.22x on coldfire, 1.86x on video | as above | as above | item 15 |
 
 What it comes to:
 - **We are the only router clean on all 8 boards**, and second in total time.
@@ -3511,8 +3511,7 @@ date from then too. Item 15 waits for items 11 and 14; this measurement need not
 **Done when.** The record and the table exist, item 15 and decision 4 carry today's figures, and
 the planner gate's run is linked; or what could not be run is recorded with the reason.
 
-**Result so far (2026-11-22, `main` `a29d38c`, after items 9 and 10; checked again at `9ecbdb9`): the counts are in, the
-seconds and the record are not. The item stays `in progress`.** Counted on a 2-core cloud
+**Result so far (2026-11-22, `main` `a29d38c`, after items 9 and 10; checked again at `9ecbdb9`): the cloud counts are in. The PC timings below use `54edc04`; the scored PC record is outstanding.** Counted on a 2-core cloud
 machine, which changes none of these figures; no time was taken there. Raw results, the phase
 split, the via screen and the commands for the PC: [bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md).
 
@@ -3549,13 +3548,16 @@ split, the via screen and the commands for the PC: [bench/sweeps/2026-11-22_item
   read as one at default settings (`default_settings`, and a planner record filed in `pc/`): no
   tool change was needed.
 
-**What is missing, and why it is not `done`:**
+**PC timing, gates and outstanding record**
 - **The seconds, on Lee's PC: now measured (2026-11-22, `main` `54edc04`, three interleaved
   rounds, `--threads 32 --large-pages`).** video 286.16 s with the planner against 153.89 s
   without (1.86x the time), coldfire 62.60 s against 51.48 s (1.22x); the six smaller boards
   are within noise. Item 15's bar "video not slower than with the planner off" is not met.
-  This no longer keeps the item open; the two points below do.
-- **The benchmark record**, which is made on the PC (`--series pc`), with the planner on.
+  The archive contains all 48 sessions and router reports.
+- **The benchmark record (2026-11-23):** the saved PC A/B run contains no KiCad scoring
+  for those sessions. The scored planner rows came from the cloud run at `a29d38c`.
+  The [PC record audit and commands](../bench/sweeps/2026-11-22_item29-planner-retest/PC_RECORD.md) cover the next scored runs
+  on all eight demos and 21 KRT boards, after the KRT baseline worker releases the slot.
 - **The planner gate's run on `main`: done.** Lee had it started on 2026-11-22 at 22:02 UTC:
   run [45075426554](https://github.com/lfarrand/hyperroute/actions/runs/45075426554) at `main`
   `54edc04`, job `coldfire-escape-planner`, success. (The run before it on `main` was
@@ -3563,8 +3565,9 @@ split, the via screen and the commands for the PC: [bench/sweeps/2026-11-22_item
   before items 9 and 10.)
 - **`tools/other_routers.py update` was not run**: no other router is compared here, and
   decision 28 holds them off the PC.
-- "Seconds per phase" and "which phase holds video's extra time" are answered in expansions
-  only.
+- The [PC phase times](../bench/sweeps/2026-11-22_item29-planner-retest/pc-phase-seconds.csv) cover all eight demos, both settings
+  and all three rounds at `54edc04`. Video negotiation rose from 103.21 to 203.40 s
+  (medians), accounting for most of its 132.27 s increase in median wall time.
 
 ### Phase H: added on 2026-11-21
 
