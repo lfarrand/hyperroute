@@ -116,11 +116,14 @@ def stage_route():
         json.dump(out_sum, f, indent=2)
 
 
-def dump_if_needed(pcb_path, dump_path):
-    if os.path.exists(dump_path):
-        return
+def dump_board(pcb_path, dump_path, loader=None):
+    """Regenerate the copper dump from `pcb_path` using the current loader so rerouted boards
+    or loader schema updates never silently reuse a stale dump."""
     os.makedirs(os.path.dirname(dump_path), exist_ok=True)
-    data = cr.load_board(pcb_path)
+    if os.path.exists(dump_path):
+        os.remove(dump_path)
+    load_fn = cr.load_board if loader is None else loader
+    data = load_fn(pcb_path)
     with open(dump_path, "w", encoding="utf-8") as f:
         json.dump(data, f)
     print(f"[dump] {dump_path}", flush=True)
@@ -165,11 +168,14 @@ def stage_compare():
     os.makedirs(cmp_dir, exist_ok=True)
 
     for b, orig in BOARDS.items():
-        dump_if_needed(orig, os.path.join(dumps_dir, f"{b}__orig.routes.json"))
+        dump_board(orig, os.path.join(dumps_dir, f"{b}__orig.routes.json"))
         for r in ("hyperroute", "pcb-routing", "fastroute"):
             routed = os.path.join(OUT_ROOT, r, b, f"{b}.routed.kicad_pcb")
+            dump_path = os.path.join(dumps_dir, f"{b}__{r}.routes.json")
             if os.path.exists(routed):
-                dump_if_needed(routed, os.path.join(dumps_dir, f"{b}__{r}.routes.json"))
+                dump_board(routed, dump_path)
+            elif os.path.exists(dump_path):
+                os.remove(dump_path)
 
     pairs = [
         ("interf_u", "hyperroute", "pcb-routing", False),

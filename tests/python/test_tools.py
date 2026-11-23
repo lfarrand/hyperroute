@@ -4435,6 +4435,19 @@ class CompareRoutes(unittest.TestCase):
             )
             self.assertEqual((rc, parsed), (0, {"violations": []}))
 
+            # dump_board must regenerate over an existing dump and remove stale dumps on failure.
+            dump_js = os.path.join(d, "sub", "board.routes.json")
+            os.makedirs(os.path.dirname(dump_js), exist_ok=True)
+            with open(dump_js, "w", encoding="utf-8") as f:
+                json.dump({"board": "old", "nets": {}}, f)
+            with contextlib.redirect_stdout(io.StringIO()):
+                run_study.dump_board("fake.kicad_pcb", dump_js, loader=lambda p: {"board": "new", "src": p})
+            with open(dump_js, encoding="utf-8") as f:
+                self.assertEqual(json.load(f), {"board": "new", "src": "fake.kicad_pcb"})
+            with self.assertRaises(RuntimeError):
+                run_study.dump_board("fake.kicad_pcb", dump_js, loader=lambda p: (_ for _ in ()).throw(RuntimeError("boom")))
+            self.assertFalse(os.path.exists(dump_js))
+
 
 if __name__ == "__main__":
     unittest.main()
