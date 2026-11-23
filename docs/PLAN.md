@@ -25,6 +25,10 @@ has a home (section 1, "2026-11-21, evening").
 route the five incomplete demos completely: each open connection has a cause, six items are
 added (36 to 41), items 14 and 15 wait for different things, and Lee's rule for parts off the
 board is decision 30 (section 1, "2026-11-22: the completeness gaps, cause by cause").
+**Revised 2026-11-23 against `main` = `94b14aa`** (#80 merged), on Lee's word: automatic
+placement, with thermals, becomes eight items (42 to 49) and six decisions (35 to 40). They are
+a later phase, after the gap is closed and after the release; no item already here is
+reordered, renumbered or changed (section 1, "2026-11-23: placement, with thermals").
 
 **Item numbers are kept and are not the order.** Other documents cite items by number
 ([LITERATURE.md](LITERATURE.md), [PERFORMANCE.md](PERFORMANCE.md), the benchmark records), so no
@@ -38,6 +42,100 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-11-23: placement, with thermals (items 42 to 49)
+
+**Nothing in this section is built, measured or simulated.** It records what Lee asked for on
+2026-11-23, what he decided the same morning, the answer he was given to one question, and how
+that becomes items. The session that wrote it built and ran nothing but the tests of the plan
+itself (section 6).
+
+**What Lee asked for** (08:36 UTC, restated): an option for HyperRoute to place components
+automatically in their optimum location, taking several things into account together: signal
+integrity for high-speed links, and the heat of each device and its effect on its neighbours
+(his example: an inductor heats up, the heat spreads to the capacitors beside it, and they
+derate). The idea is to shorten traces by packing parts closely while taking thermals into
+account. Thermal modelling of components and of traces is required: a high-current trace must
+be wider on thin copper and may be narrower on thick copper. He asked whether the finite
+element method can be used.
+
+**What he decided** (08:41 to 08:59 UTC; decisions 35 to 40 have his words):
+- Parts off the board are placed from scratch; parts within the outline count as placed and
+  are not moved by default; an option allows a full placement from scratch (decision 35).
+- One general solution for power stages and for dense digital boards, the character inferred at
+  run time, per region and per net and not per board (decision 36).
+- The objective is weighted wirelength with hard constraints, in place of "absolute minimum
+  trace length by maximum packing" (decision 37).
+- Current and power are not typed in: ratings come from each part's datasheet, and the likely
+  run-time current and power are inferred from how the parts are arranged (decision 38).
+- There is no measured board (a thermal camera) to calibrate a thermal model against
+  (decision 39).
+
+**The answer on the finite element method: yes for the physics, not as a full solve for each
+candidate placement.** It is our reading, not a result.
+- Steady heating of a board is linear heat conduction with a loss at the surfaces. A board is
+  a thin laminate, so the usual model has each copper layer as a conducting sheet (conductivity
+  times thickness), the layers joined through the dielectric and by vias, and a film
+  coefficient on each face. That is a sparse symmetric positive-definite system.
+- Current flow in copper is the same kind of equation. Solve for voltage, take the heat from
+  the current density, feed it to the thermal solve, correct the copper's resistance for
+  temperature, and repeat. Copper thickness enters as conductivity times thickness, so "wider
+  on thin copper, narrower on thick" comes out of the model, and necks, vias and pours are
+  covered. This is also the check item 17 lists as not decided ("how copper on a pour is
+  checked against current").
+- On a regular grid, linear finite elements and finite volumes give nearly the same stencil,
+  and the router already has a grid. A mesh that follows the copper is what a full finite
+  element method adds; whether it is needed is for item 45 to measure.
+- A placer scores very many candidates. Because the problem is linear, the temperature is the
+  sum of each source's response, so the response to one unit source can be computed once and
+  superposed; on a uniform board that is one convolution, the machinery analytical placers
+  already use for their density term. The full solve then corrects it at intervals.
+
+**What is not known, and bounds every item below.**
+- **Copper is not known at placement time.** Copper conducts heat far better than the laminate
+  (figures to be taken from primary sources by item 45; none was read for this), so where the
+  heat goes depends on planes and pours that exist only after routing. Hence a loop: place,
+  route, verify, adjust (item 49).
+- **No measurement means no validation** (decision 39). A solver can be shown to solve its
+  equations; whether those equations and their surface loss describe a real board cannot be
+  shown without one. Every temperature these items report is a simulation with stated
+  assumptions, useful for ranking one placement against another and not for a pass against a
+  part's rated limit.
+- **The part data is the larger burden** (decision 38): what is in a datasheet's tables can be
+  read; what depends on firmware, on what is plugged in, or on a switching frequency cannot be
+  inferred from the netlist alone. Upper bounds are the reliable part.
+- **What a DSN cannot carry.** Courtyards, locks, part fields and the stackup's copper
+  thickness are not in the router's input, and a moved part has to be written back. Lee chose a
+  `.kicad_pcb` reader and writer for that the same day, in another session (pull request #83,
+  open when this was written: its decision 34 and its page `docs/KRT_PARITY.md`, where he also
+  said that placement is "for a future phase"). Item 42 does not build a second one.
+
+**Prior work found** (a web search on 2026-11-23: abstracts and project pages, no paper read in
+full; [LITERATURE.md](LITERATURE.md), "Placement and board thermals").
+- Cypress (ISPD 2025, Cornell and NVIDIA): analytical PCB placement on a GPU, built on
+  DREAMPlace, with an open benchmark suite. Its figures are its authors', on their boards. No
+  thermal term was seen in what was read.
+- Two older sources sum precomputed thermal responses during placement (a journal paper and a
+  US patent); one recent chiplet paper replaces the thermal simulator by a surrogate inside the
+  placement loop. A different field in each case, the same pattern.
+- KiCad Routing Tools places parts (annealing over several seeds, the best judged by a fast
+  route), as pull request #83's page describes it; its source was not read for this.
+
+**How it becomes items.** Eight, in the order they can be built: what placement reads and
+writes (42); the part data (43) and the currents and powers inferred from it (44); a thermal
+and DC solver verified without hardware (45); the placer (46); the regions and their weights
+(47); the thermal term (48); and the loop that closes over real copper (49). Items 43, 45 and
+46 can be worked side by side once item 42 has merged.
+
+**Where they sit in the order.** After the gap is closed and after the release (decision 40).
+Lee's priority is speed on the PC (decision 27) and then completeness; he called placement a
+future phase the same day. Nothing among items 1 to 41 moves.
+
+**One earlier finding is reopened.** The third literature round set the hypergraph
+partitioners aside for routing: dividing a netlist "decides something when the parts are still
+to be placed. Ours are placed" ([LITERATURE.md](LITERATURE.md), "Does not fit"). That still
+holds for the router. With placement in scope, clustering the netlist has a use of its own
+(item 47). The page's readings of Mt-KaHyPar's dependencies and of PaToH's licence still stand.
 
 ### 2026-11-22: the completeness gaps, cause by cause
 
@@ -590,6 +688,12 @@ kept for the record.
 | 31 | What "100% routed" is measured on for coldfire and video: the benchmark's boards with the pours stripped, as today, or with the designers' planes kept? | As today: pours stripped, every net routed as tracks, all four layers open. | Every record is made that way. The designers made 112 (coldfire) and 218 (video) of their connections with planes, but keeping the pours is not easier for us today (`--keep-pours`: coldfire 444/478, StickHub 97/128, interf_u 141/164 with 4 new violations, 2026-11-22), and pours are item 17. | Lee wants the boards measured as their designers laid them out: item 17 moves ahead of item 15, and the bars of items 15 and 41 are restated on the kept-pour counts. |
 | 32 | What may completion cost in work? | Each item of phase K names its own bound, in expansions, on the boards it changes (2% to 10%). In total, at default settings, the 8 demos take no more than 25% more expansions than record `pc/0003` (982.7M) once items 39, 40 and 14 are in. The escape planner's cost is judged apart, under decision 4. Where an item cannot hold its bound, it records what each connection costs and asks. | Lee's priority is speed on the PC (decision 27), and he has asked for completion as well. The one measured price so far is high: 12 connections on video for 38.6% more expansions, by the crudest means (item 39). | Lee gives a figure, or says that a complete board is worth any cost on that board. |
 | 33 | The bar for a board that cannot be shown to be completable. | 100% stays the target on all five. Item 41 ends either there or with each open connection's cause and how it was shown, and Lee then says whether that board's bar is restated. Nothing is called unroutable because no other router routes it. | No router routes video completely with no violation, and none reaches 226 on StickHub; neither fact shows that it cannot be done. | Lee sets a bar per board now (for example video at the best clean count any router reaches). |
+| 35 | **Settled by Lee, 2026-11-23.** Which parts does placement move? | His words, 08:41 UTC: "If components are off board (outside the board outline), then they should be placed from scratch. Any components that are already within the board outline should be considered as already placed and shouldn't be moved by default, although there should be a program option or argument to override this and allow a full placement from scratch." Three readings he agreed to at 08:59 UTC ("yes I agree with this"): **the test is on pads**, by item 36's one definition, so a part is on the board when every pad is, and a connector whose body overhangs the edge with its pads inside counts as placed; **a footprint locked in KiCad stays where it is even under the override**; **a board with no outline is refused by placement**, since it has no inside. Placement is "an option" (his word, 08:36 UTC); that it is off by default, so that with it off nothing changes, is our reading. The option's names are not chosen (item 42 proposes them). | His decision. It matches the completion rule (decision 30). | Lee says otherwise. |
+| 36 | **Settled by Lee, 2026-11-23.** Power stage or dense digital? | Both: "I want to design a general solution, so they can be both. The program will need to infer which one a board is at run-time and choose an appropriate path" (08:42 UTC). Asked whether that is one label per board or per region and per net: "inference per region and per net as above" (08:45 UTC). So a region is a cluster of connected parts, each region and net is given its character from the evidence the board carries, and the two paths are two sets of weights and constraints inside one placer. A board of one kind is the case with one region. How regions are found is not decided (item 47). | Many boards are both: a converter has a power stage, a gate drive and a controller. | Lee wants one label per board after all, or names a third kind (analogue, radio) with rules of its own. |
+| 37 | **Settled by Lee, 2026-11-23.** What does placement minimise? | "yes I accept weighted wirelength with hard constraints" (08:56 UTC), in place of "absolute minimum trace length by maximum packing" as first worded. Wirelength weighted per net is one term among several (density, the thermal term, routability). A placement that breaks a hard constraint is rejected however short its traces, and each hard constraint has a check of its own, reported apart from the score. **Not settled:** the weights; which rules are hard and which are penalties; where a rule comes from when the board's design rules do not hold it (access for assembly and rework is one). Item 46 names a first list of hard constraints as a proposal. | Close packing costs room to route, works against the thermal aim, and is bounded by rules that are not preferences (creepage, courtyards). In a power stage the thing to make small is the area of the switching loop, not total length. | Lee names the weights or the list. |
+| 38 | Where do the current of a connection and the power of a part come from? | **Lee, 2026-11-23, 08:58 UTC:** "you would need to look up the datasheet attributes for the absolute values, and then infer the likely run-time current and power based on the arrangement of the parts." So: no file written by hand, no fields to fill in, no naming convention. This also answers item 17's first "not decided". **Open, with a working assumption:** the lookup is a step of its own that writes a part-data file beside the board, each value with its source, its conditions and whether it is a typical or a maximum figure, and the router and placer read only that file (item 43). **Also open:** whether "you" is HyperRoute or a session at design time (assumed: HyperRoute's own tool, with no person typing figures in); and which data source the lookup may use. | A network lookup or a datasheet read inside a routing run would break the rule that output does not depend on the machine, and would not work offline. A file can be read, corrected and committed. | Lee wants the lookup inside every run, or names the source. A source that needs an account, a key or acceptance of terms needs his word first, and no credential goes in the repository. |
+| 39 | **Stated by Lee, 2026-11-23, 08:43 UTC.** Is there a measured board to calibrate the thermal model against? | "no". So the solver is verified (it solves its equations: closed-form cases, refinement, an independent solver) and is **not validated** (that the equations and the surface loss describe a real board). Every temperature is reported as a simulation with its assumptions; a pessimistic surface loss is the default; no result is stated as a pass against a part's rated limit. What can be relied on is the ranking of placements of the same board under the same assumptions. | Without a measurement nothing else can be claimed. | A measured board appears (one Lee has already built would serve): item 45 gains a validation step and its report says which board. |
+| 40 | When are the placement items (42 to 49) worked? | After the gap is closed and after the release: the last step of the order of work. | Lee's priority is speed on the PC (decision 27), then completeness (2026-11-22); and on 2026-11-23, in another session, he said that placement is "for a future phase" and that new work becomes items after the speed and completeness items (pull request #83, open when this was written). Placement is a second product beside the router. | Lee wants it sooner: item 42 can start once item 36 has merged, and items 43, 45 and 46 side by side after it, in sessions of their own; only item 49 waits for item 17. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
@@ -617,6 +721,13 @@ depends on item 39 and no longer on item 24; item 15 depends on items 37 and 40 
 on items 11 and 24; and decision 30, Lee's, changes what is counted (multichannel_mixer is
 complete at 160/160). It reorders the speed items in no way and overturns no decision recorded
 as settled.
+The revision of 2026-11-23 adds items 42 to 49 and decisions 35 to 40 on Lee's word. It changes
+no item already here: not its row, its section, its dependencies or its place in the order. One
+word of the order changes: the step that was headed "Last" is headed "Then", because a step now
+follows it. **Decision 34 is not in this file:** it is in pull request #83 (KiCad Routing
+Tools' features), open when this was written, so the numbers here start at 35 and the two do
+not collide. Item 44 answers one of item 17's "not decided" questions (decision 38); item 17's
+own section is left as it is, for whoever takes item 17 or for Lee to say.
 
 ## 4. The items
 
@@ -671,6 +782,14 @@ item's work can be done on a cloud machine.
 | 39 | The last passes run out of budget: connections with a clear path left open | VM, PC | router endgame, repair, report, gate baselines | | open |
 | 40 | Paths the search accepts and the conflict count refuses | VM, PC | router search, grid, diagnostics, gate baselines | | open |
 | 41 | Every demo complete, or each open connection accounted for; then held by the gate | VM, PC | router, gate baselines, docs | 14, 15, 38 | open |
+| 42 | Parts in and out: what placement reads from the board and writes back | CI, VM | new board reader and writer, CLI, docs | 36 | open |
+| 43 | Part data: datasheet figures looked up once and kept beside the board | VM, Lee | new tool, part-data file, docs | 42, Lee | open |
+| 44 | Design current per connection and power per part, inferred from the circuit | VM | new inference, report, docs | 43 | open |
+| 45 | A thermal and DC solver on the board's copper, verified without hardware | VM, PC | new solver, report, CLI, docs | 42 | open |
+| 46 | The placer: weighted wirelength, hard constraints, scored by routing | VM, PC | new placer, CLI, corpus tools, docs | 42 | open |
+| 47 | Regions and nets: power or digital inferred, and the weights and constraints of each | VM, PC | placer, new inference, corpus labels, docs | 44, 46 | open |
+| 48 | The thermal term in placement: each part's heat superposed, corrected by the solver | VM, PC | placer, solver, docs | 44, 45, 46 | open |
+| 49 | Place, route, verify: the loop over real copper, and width from current and copper weight | VM, PC | placer, router, solver, CLI, docs | 17, 47, 48 | open |
 
 ### Order of work
 
@@ -695,7 +814,10 @@ run than a wave has items, take them in the order the wave lists them.
 5. **Wave 5:** **41**, which ends the completeness work.
 6. After the gap is closed: **17** and **31**, and **5** when Lee's boards arrive (it may
    reorder what is left). Item 31 opens with a measurement that can end it.
-7. Last: **18**, **19**, **20**.
+7. Then: **18**, **19**, **20**.
+8. A later phase, placement with thermals (Lee, 2026-11-23; decision 40): **42** first; then
+   **43**, **45** and **46** side by side; **44** after 43; **47** and **48**; and **49**, which
+   closes it.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22: start once the speed
 items in flight have their pull requests raised, with the first that makes sense, then through
@@ -760,6 +882,14 @@ flowchart LR
     i20[20 v0.2 release]
     i31[31 multilevel above a size]
     i41[41 every demo complete, held by the gate]
+    i42[42 placement: parts in and out]
+    i43[43 part data from datasheets]
+    i44[44 current and power inferred]
+    i45[45 thermal and DC solver]
+    i46[46 the placer]
+    i47[47 regions: power or digital]
+    i48[48 thermal term in placement]
+    i49[49 place, route, verify]
   end
   i36 --> i38
   i37 --> i38
@@ -777,7 +907,28 @@ flowchart LR
   i13 --> i19
   i19 --> i20
   i11 --> i31
+  i36 --> i42
+  i42 --> i43
+  i43 --> i44
+  i42 --> i45
+  i42 --> i46
+  i44 --> i47
+  i46 --> i47
+  i44 --> i48
+  i45 --> i48
+  i46 --> i48
+  i17 --> i49
+  i47 --> i49
+  i48 --> i49
 ```
+
+**The placement items (added 2026-11-23)** are 42 to 49, drawn under "Later": every file they
+name is new, so they are in no lane yet, and they are worked after everything else here
+(decision 40). Read from the left: 36 gives the one definition of "off the board" that 42 uses;
+42 opens the way for 43, 45 and 46, which share no file and can be worked side by side; 43
+leads to 44; 44 and 46 open 47; 44, 45 and 46 open 48; and 49 closes over 47, 48 and item 17,
+whose widths and pours it needs. Phase L's opening has the same graph drawn alone. When item 36
+is done its node and its arrow to 42 go with it, as with any done item.
 
 Item 11's opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.cpp`) and PC record
 `pc/0004` landed in PR #70; the item remains `open` for Lee to close or redirect because no tested
@@ -869,6 +1020,7 @@ The longest chains, which set how soon each gap can close:
 - video 300 s and coldfire 100 s on the 2-core VM: 9, 11.
 - pic_programmer: 27, 12, then 28 (decision 21).
 - Speed on the PC with the same output: 35, then 33, 32, 34 and step 1 of 27 side by side.
+- Placement with thermals: 36, 42, 43, 44, then 47 or 48, then 49; and 49 also waits for 17.
 
 Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
 items, take them in the order the wave lists them.
@@ -4202,6 +4354,478 @@ source file. The 2-core cloud VM, KiCad 10.0.8; no time here is a measurement of
   against 534.) **Open against the Done when: video**, to be read from the full gate's run or
   the PC record.
 
+### Phase L: added on 2026-11-23: placement, with thermals
+
+Eight items, from Lee's request of 2026-11-23 and his answers the same morning (section 1,
+"2026-11-23: placement, with thermals"; decisions 35 to 40). **Nothing in them is built,
+measured or simulated, and no source named in them was read in full.** They are a second
+product beside the router and are worked after everything else in this plan (decision 40).
+Every figure given as a bar is a proposal for Lee to adjust.
+
+Every one of them holds to the same bars, written once here and not repeated:
+- **With placement off, which is the default, every board's session is byte-identical to the
+  `main` the branch merged**, and its expansions are equal.
+- **The same output on every machine and at every thread count.** Budgets are counted in
+  iterations, never in seconds; seeds are fixed; sums over cells are taken in a fixed order, so
+  that a result in floating point does not move with the number of threads.
+- **A hard constraint broken is a failure, whatever the score.** Each has a check of its own on
+  the result, reported per violation.
+- **No new KiCad DRC violation**, courtyards included, on a board placement has changed.
+- **Every temperature is reported as a simulation**, beside the assumptions it rests on, and
+  never as a measurement or as a pass against a part's rated limit (decision 39).
+- Seconds are measured on Lee's PC and nowhere else.
+
+```mermaid
+flowchart LR
+  i36[36 off-board pads: the definition] --> i42[42 parts in and out]
+  i42 --> i43[43 part data from datasheets]
+  i43 --> i44[44 current and power inferred]
+  i42 --> i45[45 thermal and DC solver]
+  i42 --> i46[46 the placer]
+  i44 --> i47[47 regions: power or digital]
+  i46 --> i47
+  i44 --> i48[48 thermal term in placement]
+  i45 --> i48
+  i46 --> i48
+  i17[17 pours and power nets] --> i49[49 place, route, verify]
+  i47 --> i49
+  i48 --> i49
+```
+
+### 42. Parts in and out: what placement reads from the board and writes back
+
+**Status:** open
+
+**Why.** The router reads a Specctra DSN and writes a session. The DSN gives each part's place,
+its pads and the board's outline, and `dsn_reader` reads them today. Placement needs more than
+that: each part's courtyard, whether it is locked, its fields (a part number, a datasheet
+link), the copper thickness of each layer, and the rule areas that forbid parts and not copper
+(`README.md` says every rule area is exported today as a full routing keepout, "even
+placement-only areas"). And a moved part has to reach KiCad again. Lee, 2026-11-23, in another
+session: what a DSN cannot carry comes through "a `.kicad_pcb` reader and writer" (pull request
+#83, open when this was written; its decision 34 and its page `docs/KRT_PARITY.md`, decision
+K1). That page says a session cannot return moved parts; whether KiCad 10.0.8 applies the
+placement section of a session on import was not checked by either session.
+
+Decision 35 is this item's rule: parts off the board are placed, parts on it are not moved by
+default, an option allows a full placement, a locked footprint never moves, and a board with no
+outline is refused.
+
+**Do.**
+- **One reader and writer, not two.** If the `.kicad_pcb` reader and writer is a plan item by
+  the time this one starts, this item depends on it and adds only what placement needs. If it
+  is not, this item builds it to decision K1 of that page (beside the DSN path, needing no
+  KiCad, leaving everything it does not understand in a board file as it found it), and says
+  so there. Read that page's notes on KiCad's file versions first.
+- **The model of a part**: place, rotation, side, pads (as today), courtyard on each side,
+  locked or not, and its fields as text. The board: the outline with its cut-outs, the rule
+  areas with what each forbids, and the copper thickness of each layer.
+- **Sort every part into one of three**, by item 36's one definition of a pad off the board
+  (its copper not wholly inside the outline):
+  - *on the board*: every pad is on the board. A body or courtyard that overhangs the edge
+    does not change that (decision 35: a connector meant to overhang);
+  - *off the board*: at least one pad is off the board;
+  - *locked*: KiCad's lock is set, wherever the part is. A locked part that is off the board
+    stays where it is and is named in the report (an assumption: Lee's rule for locks was
+    given for the override, not for this case).
+  A footprint with no pad (a mounting hole drawn without one, a logo, a fiducial) is sorted by
+  its courtyard, or by its anchor if it has none (an assumption).
+- **The option.** Proposed: `--place off|missing|all`, default `off`. `missing` places the
+  parts that are off the board and moves nothing else. `all` places every part that is not
+  locked. The names are a proposal (decision 35 leaves them open); `tools/check_options.py`
+  holds the usage text and `README.md`'s table to whatever is chosen.
+- **No outline.** With `missing` or `all`, a board with no outline is refused: a message that
+  says why, and a non-zero exit. Routing's own rule is untouched (item 36: with no outline in
+  the input, no pad is off the board).
+- **Write back.** A `.kicad_pcb` in which the moved parts have their new place, rotation and
+  side, and nothing else differs from the file read. This item moves no part: it reads, sorts,
+  reports, and writes back what it read.
+- Update `README.md`, [USER_GUIDE.md](USER_GUIDE.md) and [ARCHITECTURE.md](ARCHITECTURE.md)
+  (every new source file is named there, or `tests/python/test_briefs.py` fails).
+
+**Output.** None with `--place off`. With the other two values this item changes no part's
+place either; it only refuses, sorts and reports.
+
+**Tests.** The sorting on synthetic boards: every pad inside; one pad outside; a pad crossing
+the outline; a pad inside a cut-out; a body overhanging with its pads inside; a footprint with
+no pad, with and without a courtyard; a locked part on the board and off it. The refusal with
+no outline, for each of `missing` and `all`, and no refusal with `off`. Read and write back
+with nothing moved, on a file with an object the reader does not know. The option's
+documentation.
+
+**Done when.** Each of the 8 demos is read and written back with no part moved, KiCad 10.0.8
+opens the result, and its DRC and unconnected counts are those of the file read (say whether
+the file is byte-identical or only reads the same, and why). The sorting names, on
+multichannel_mixer, the parts that hold item 36's 44 off-board pads (19 parts) and no part on
+the other 7 demos. With `--place off` every session is byte-identical to `main`'s.
+
+### 43. Part data: datasheet figures looked up once and kept beside the board
+
+**Status:** open
+
+**Why.** Decision 38, Lee's words: "you would need to look up the datasheet attributes for the
+absolute values". A routing run cannot fetch or read a datasheet: its output would depend on
+the network and on the day, against the rule that it depends on nothing but its input. So the
+lookup is a tool of its own, and its result is a file (the decision's working assumption, for
+Lee to confirm). Which fields the KiCad demos' parts carry (a manufacturer's part number, a
+datasheet link) was not looked at: many may carry neither.
+
+**Do.**
+- **Start with a count.** Per demo, and per board of any other corpus then in the repository:
+  how many parts carry a part number, how many a datasheet link, how many neither. If almost
+  none do, the defaults below carry the item on these boards, and the lookup is proved on a
+  board that has part numbers: say which.
+- **The tool** (under `tools/`): for each distinct part, resolve its fields to a small set of
+  attributes and write them to a part-data file beside the board.
+- **The file.** One entry per distinct part. Each value has its unit, its source (the document
+  and page, or the field of a parts database), the conditions it holds under, whether it is a
+  typical, a maximum or a minimum figure, how it was read (a structured field, a table, a
+  graph, a default) and the date. A value a person has corrected is marked, and the tool does
+  not overwrite it.
+- **The attributes** (a first list): current and voltage ratings; on-resistance, forward
+  voltage, winding resistance and saturation current; quiescent and typical supply current; a
+  regulator's current limit and reference voltage; thermal resistances, junction to case and
+  junction to board where given; the maximum junction or ambient temperature, and a derating
+  curve where there is one.
+- **The manufacturer's document first.** Where a distributor's field and the manufacturer's
+  datasheet disagree, the datasheet stands and both are kept. A typical figure is never stored
+  as a maximum.
+- **A part with no number** (a plain "10k 0603") gets defaults by kind and package, labelled
+  as defaults.
+- **The data source is Lee's to name** (decision 38). One that needs an account, a key or
+  acceptance of terms waits for his word. No key, token or password goes in the repository, in
+  a log or in a pull request; the tool reads one from the environment and never prints it.
+- **Nothing downstream fetches.** The router and the placer read the file and nothing else.
+- **Measure how well it reads.** Take 50 values from the file across kinds of part and check
+  each by hand against the manufacturer's datasheet: how many are right, how many wrong, and
+  apart from those how many took a typical for a maximum or missed the conditions.
+
+**Output.** No route changes: the tool writes a file and the router does not yet read it.
+
+**Tests.** The file's form; a part with no number gets labelled defaults; a corrected value
+survives the tool run again; with no network the tool fails with a clear message and leaves
+the file as it was; a key in the environment appears in no output; a typical figure cannot be
+written into a maximum field.
+
+**Done when.** Lee has named the data source or sources. The count above exists. A part-data
+file exists for every demo, with every value's source and kind. The 50-value check is recorded
+with its three counts, and each wrong value's cause. If the wrong values are more than 2 in 50,
+or one of them is a typical taken for a maximum, the item says what is to change before item
+44 rests on the file, and stays open until it has.
+
+### 44. Design current per connection and power per part, inferred from the circuit
+
+**Status:** open
+
+**Why.** Decision 38, Lee's words: "infer the likely run-time current and power based on the
+arrangement of the parts". It is also what item 17 waits for: its first "not decided" is where
+a connection's current comes from, its second is "per net or per connection", and its last
+says a check of copper "needs a model of where current enters and leaves the net, which the
+input does not give today". This item is that model.
+
+What the arrangement can give with some confidence is an upper bound: a connection cannot
+carry more than the smallest limit on its path (a fuse's rating, a regulator's current limit,
+a connector pin's rating, an inductor's saturation current, a current-sense threshold). That
+is the figure a trace is sized for, and it errs wide. What it gives poorly is a typical
+figure: a microcontroller's current depends on its firmware, a connector's on what is plugged
+in, a switching loss on a frequency and a duty cycle that component values and firmware set.
+Voltages are not in the netlist either. **All of this is our reading; nothing was tried.**
+
+**Do.**
+- **Find the boards to judge it on, first.** Boards whose currents are known from somewhere
+  else: a published reference design with a stated load, or a board of Lee's with its design
+  figures (item 5). None is in the repository. If none can be found, say so and ask Lee before
+  building: without them the Done when cannot be met.
+- **A bound per pad, then a figure per connection.** Each pad of a net is a source or a sink
+  with a bound on its current, from the part data and from the limits upstream of it. A
+  connection's design current follows from the net's tree: the sum of the bounds on the side
+  of the connection away from the source. So it is per connection, not per net (a rail's trunk
+  carries more than its taps), and it is known once the router has chosen the net's tree.
+- **Voltages**: from a regulator's feedback divider and its reference voltage where that
+  pattern is recognised; otherwise from the rail's name, which is a convention. Each voltage
+  says which.
+- **Power per part**: conduction loss from the current bounds and the looked-up resistances
+  and forward voltages; a linear regulator's drop times its current; an integrated circuit's
+  supply current times its rail. A switching loss is given only where a frequency is known;
+  where it is not, the figure says that a term is missing. Each power is an estimate with a
+  range, not a bound.
+- **Every figure says how it was reached**: the chain of parts and limits behind it, and
+  whether it is an upper bound, an estimate or a default. In the report and in a form a person
+  can read.
+- **An override.** A figure may be given by hand for a board the inference gets wrong. It is
+  an escape, not a requirement, and a figure that was overridden says so.
+- **A board with no part data routes exactly as it does today** (item 17's own rule).
+- A pure function of the board and the part-data file.
+
+**Output.** None by default: the figures go to the report. Item 17 is what turns them into
+widths and pours.
+
+**Tests.** Small circuits with a known answer: a fuse, a regulator and three loads (each
+connection's bound); a net with a trunk and two taps of different currents; a regulator whose
+output follows from its divider; a pattern the inference does not know (it must say so, not
+guess); a board with no part data; an override.
+
+**Done when.** On at least three boards with independently known currents: no connection's
+inferred design current is below the known figure (below is the dangerous direction: report
+every such case by name); how far above it is, as a ratio per connection, is recorded with its
+spread; every figure carries its derivation; item 17 can read the figures; and a board with no
+part data gives the session it gives today. Decision 38 is brought up to date in the same
+pull request, which also says what item 17's two "not decided" lines should now read, for
+whoever holds item 17 to apply.
+
+### 45. A thermal and DC solver on the board's copper, verified without hardware
+
+**Status:** open
+
+**Why.** Lee asked for thermal modelling of components and of traces, and whether the finite
+element method can be used. Section 1 has the answer in full: yes for the physics. He has no
+measured board (decision 39), so this item can show that the solver solves its equations and
+cannot show that the equations describe a real board. It is useful before any placer exists:
+run on a routed board, it is the check of copper against current that item 17 lists as not
+decided, for tracks and for pours alike.
+
+**Do.**
+- **The model.** Each copper layer a conducting sheet whose conductance is the copper's
+  conductivity times that layer's thickness; the layers joined through the dielectric and by
+  vias; a film coefficient and an ambient temperature on each outer face. Heat enters as each
+  part's power (item 44, or given by hand) and as the heat of current in the copper.
+- **Current first.** Per net, with current in and out at its pads: solve for voltage, take the
+  heat from the current density, solve for temperature, correct the copper's resistance for
+  temperature, repeat a fixed number of times or to a fixed tolerance. Steady state only: a
+  pulsed load needs heat capacity and a solve in time, and is not in this item.
+- **The grid.** Start on a regular grid (the router's, or a multiple of it) with linear
+  elements. Then a refinement study on a narrow neck and on a thin trace beside a pour: if the
+  regular grid cannot resolve them at a cost the PC can pay, say so with figures, and only
+  then consider a mesh that follows the copper.
+- **The solve.** Conjugate gradients with a preconditioner; multigrid if the count of
+  iterations asks for it. CPU first (`AGENTS.md`). Sums in a fixed order, so the result is the
+  same at 1 and at N threads.
+- **Material figures from primary sources, in one table, each cited:** copper's and the
+  laminate's conductivity, electrical and thermal, and copper's change of resistance with
+  temperature. The film coefficient is an option with a pessimistic default; say where the
+  default comes from.
+- **The report.** Per part: its temperature rise. Per connection: its current, the highest
+  current density, the voltage drop, the hottest point, and the narrowest copper beside the
+  width its current needs. Per pour: the same at its narrowest path (a pad's spokes, its vias
+  or a neck: whichever is smallest). Every figure under the line "simulation, not validated
+  against a measurement", with the film coefficient, the ambient and the copper thicknesses
+  used.
+- **Verify without hardware.** Cases with a closed-form answer: a uniform strip carrying a
+  current (its resistance, its voltage drop, and its temperature along its length with surface
+  loss); a small source on a large sheet with surface loss; two layers joined by a dielectric,
+  in the limits of a very thin and a very thick one. The order of convergence under
+  refinement. Heat in against heat out. One board solved by this solver and by an independent
+  open one, which is to be chosen (none was looked at).
+- **A stand-in for validation, to be read before it is trusted:** manufacturers state a
+  junction-to-ambient figure measured on a standard test board. Modelling that board with the
+  part on it and comparing would test the model against a measurement someone else made. It
+  covers one part in still air on one construction, and not a neighbour's heat or a trace. The
+  standards and one datasheet's conditions have to be read first; if they do not give enough
+  to build the model, record that and leave it.
+
+**Output.** No route changes. A new report, asked for by an option.
+
+**Tests.** Each closed-form case within its tolerance; convergence; a board with no current
+and no power gives no rise; symmetry (a mirrored board gives the mirrored answer); heat in
+equals heat out; the same result at 1 and N threads; the report never prints a temperature
+without its label and assumptions.
+
+**Done when.** The closed-form cases agree within 2% on the finest grid tried, and the order
+of convergence is reported; heat in and heat out agree within 0.1%; one routed demo is solved
+with currents made up for the purpose and labelled synthetic, its time and memory recorded on
+Lee's PC against its cell count; the comparison with the independent solver is recorded, each
+difference over 5% explained; the material table cites its sources; and no page calls any of
+it validated.
+
+### 46. The placer: weighted wirelength, hard constraints, scored by routing
+
+**Status:** open
+
+**Why.** Decisions 35 and 37. The method proposed is analytical placement: one smooth
+objective of weighted wirelength and density, lowered step by step, then made legal, then
+improved by swaps. Cypress (section 1) is the nearest published work for boards; KiCad Routing
+Tools anneals over several seeds and judges the best by a fast route. Neither was read in
+full, and neither's figures say anything about this router. What HyperRoute has that a placer
+usually lacks is a fast router of its own: a candidate can be scored by routing it.
+
+**Do.**
+- **Read first, and write it into [LITERATURE.md](LITERATURE.md):** Cypress's paper in full,
+  the placer it builds on, and KiCad Routing Tools' placement. For each: the objective, how
+  rotation and the two sides are handled, how it is made legal, and what it reports on boards.
+  Read Cypress's licence in its repository before any thought of reuse: its page showed
+  Apache-2.0 on 2026-11-23 and a mirror showed another, the licence file itself was not read,
+  and this project is AGPL-3.0-or-later. An idea needs no licence; code does.
+- **A corpus with a reference.** (a) multichannel_mixer as it is: 19 of its parts are off the
+  board (item 36), which is `missing` on a real board. (b) Each demo with one part in ten
+  taken off the board by a tool, the designer's own placement kept as the reference; label it
+  synthetic and pin it as item 25's stand-in is. (c) Each demo under `all`, against the
+  designer's placement. (d) Cypress's benchmark boards, if their licence allows and they can
+  be read.
+- **Global placement.** The movable parts are those decision 35 names for the mode; every
+  other part is a fixed term and an obstacle. A moved part is turned in quarter turns only, and
+  stays on its side unless an option allows both (two assumptions; a part that is not moved
+  keeps whatever angle it has). Per-net weights are an input (item 47
+  sets them; here they are uniform).
+- **Make it legal.** No two courtyards overlap; every pad is on the board by item 36's
+  definition; no part in a rule area that forbids it; parts on a placement grid.
+- **Improve.** Moves, swaps and turns that lower the score and keep it legal.
+- **The hard constraints, each with a check of its own** (a first list, a proposal under
+  decision 37): courtyards do not overlap; every placed part's pads are on the board; rule
+  areas; fixed and locked parts have not moved, to the last digit; and between the pads of two
+  nets whose rules ask for a clearance, the gap is at least that clearance, so that a placement
+  cannot make a high-voltage rule impossible to route. Access for assembly and rework has no
+  rule in the input today: it is not checked until Lee gives one.
+- **A part that does not fit** is left where it was and named, with a non-zero exit.
+- **Score by routing.** Inside the loop the score is the smooth one. Measure how well it
+  predicts the routed result (routed count, vias, length) across candidates of one board
+  before relying on it. The last few candidates are routed, and the choice among them is by a
+  fixed ranking: no new DRC violation, then routed count, then vias, then length.
+- CPU first. Fixed seeds and iteration counts.
+
+**Output.** None with `--place off`. With `missing` or `all`, parts move.
+
+**Tests.** Two parts and one net end side by side and legal; a fixed part does not move; a
+locked part does not move under `all`; no output ever has an overlap (try a board too full to
+place: it must say so); every hard constraint has a synthetic board that breaks it and a check
+that reports it; the same result at 1 and N threads; `--place off` leaves the session as it
+was.
+
+**Done when.** **multichannel_mixer under `missing`:** its 19 parts are placed with no hard
+constraint broken and no new DRC violation, and the board is then routed: say how many of its
+200 connections, against the 160 that can be routed today (proposed bar: 195). **The synthetic
+set (b), on all 8 demos:** a legal placement on every one; routed connections at least 98% of
+what the same router routes on the designer's placement; total routed length within 15% of it
+(both proposals). **Under `all`:** the figures are recorded against the designer's placement
+and no bar is set until they are seen. The correlation between the smooth score and the routed
+result is recorded. Times are from Lee's PC.
+
+### 47. Regions and nets: power or digital inferred, and the weights and constraints of each
+
+**Status:** open
+
+**Why.** Decision 36: one placer for power stages and for dense digital boards, the character
+inferred at run time, per region and per net. The two paths are two sets of weights and
+constraints. It also carries the signal-integrity part of Lee's request, as constraints and
+weights and not as a field solve.
+
+**Do.**
+- **A hand-labelled set, first.** The demos and whatever other corpus is then in the
+  repository, each part given a region and each region a label by a person: power, digital, or
+  neither. Lee named two kinds; say how many parts fall in neither, and treat them by the
+  digital set with no rule of their own until he says otherwise.
+- **Find the regions.** Candidates: connected groups once the power and ground nets are set
+  aside; a clustering of the netlist (the hypergraph partitioners of the third literature
+  round have a use here: section 1). Judge each against the hand labels before choosing.
+- **The evidence**, read from the board and the part data: a net's width and clearance class;
+  a high-voltage rule; pairs and length or skew rules; a part's pin count and pitch; its kind
+  (an inductor, a power transistor, a bulk capacitor); pins per unit area; and, strongest
+  where they exist, item 44's currents and powers. A board that carries none of it gets the
+  defaults and says so.
+- **No cliff.** Weights vary smoothly with the evidence wherever that can be done. Where a
+  switch must be hard, the report gives the decision and the evidence for it, and an option
+  forces either set.
+- **The power set**: the area of a switching loop made small, where the loop is recognised
+  (the switch, the diode or second switch, the input capacitor); net weights by current where
+  it is not; room for the width item 44's currents ask for; creepage as a hard constraint;
+  the thermal term weighted up (item 48).
+- **The digital set**: a decoupling capacitor near the pin it serves, with a largest distance;
+  room to escape round a fine-pitch part; the parts of a length-matched group placed so that
+  the lengths can be met; the parts of a pair in line. Reference planes are routing and pours,
+  and are not here.
+- **Nets that cross from one region to the other** (a gate drive, a current sense) get a rule
+  of their own: short, and for a sense pair, taken from the part's own pads.
+- A pure function of the board and the part-data file.
+
+**Output.** Changes placements when placement is on.
+
+**Tests.** A synthetic board for each kind of evidence; a small edit near a switch changes the
+weights by a small amount; the forcing option; a board with no evidence; a mixed board whose
+two regions get different sets.
+
+**Done when.** On the labelled set the inferred label agrees with the hand label for at least
+90% of parts (a proposal), with every disagreement listed. With the two sets on, against
+uniform weights, on every labelled board and each with its own figures: a power region's loop
+area is smaller, a digital region's decoupling distance is smaller, no hard constraint is
+broken and no fewer connections are routed. Where that does not hold, the figures are recorded
+and uniform weights stay the default there.
+
+### 48. The thermal term in placement: each part's heat superposed, corrected by the solver
+
+**Status:** open
+
+**Why.** Lee's example: an inductor heats the capacitors beside it and they derate. The placer
+has to see that while it is still choosing, and a full solve for each candidate is too slow.
+Because the problem is linear, each source's response can be computed once and summed
+(section 1; two older sources do the same).
+
+**Do.**
+- **The kernel.** The response to one unit of heat, from item 45's solver, on the board with
+  an assumed copper model: its planes and pours as they are if it has them, otherwise a stated
+  fraction of copper on each layer. On a uniform board it is the same wherever the source is,
+  and the whole field is one convolution.
+- **Where that breaks**, near an edge and where the copper is uneven: correct it by a full
+  solve every fixed number of steps. Measure the kernel's error against the full solve on
+  random placements of each corpus board; that error decides how often the full solve runs.
+- **The term.** A part's predicted rise is its own plus its neighbours'. The penalty grows as
+  a part nears its limit less a margin. Limits and derating come from the part data (item 43),
+  not from a guess at which kinds of part are sensitive.
+- **Ranking only** (decision 39), with the pessimistic film coefficient.
+- **Show the trade.** On one board, peak rise against routed length as the term's weight
+  goes up.
+- The convolution has to give the same answer at 1 and N threads and on every platform: say
+  how (an implementation of our own, or a library used in a way that guarantees it).
+
+**Output.** Changes placements when placement is on and part powers are known. With every
+power zero, none.
+
+**Tests.** Two heat sources move apart under the thermal term alone; a hot part moves away
+from a part with a temperature limit until the limit is met or a constraint binds; the kernel
+against the full solve; every power zero gives item 46's placement, byte for byte.
+
+**Done when.** Lee's example on a synthetic board, labelled so (an inductor with a stated
+power and capacitors with a stated limit): with the term on, the full solver's predicted rise
+at the capacitors is lower than with it off, by a stated amount, at a stated cost in routed
+length, with no hard constraint broken. The kernel ranks 20 candidate placements of each
+corpus board as the full solver does (rank correlation at least 0.9, a proposal). With every
+power zero the output is item 46's. Nothing is reported as a measured temperature.
+
+### 49. Place, route, verify: the loop over real copper, and width from current and copper weight
+
+**Status:** open
+
+**Why.** Copper is not known when parts are placed, and copper is where the heat goes. So the
+placement-stage estimate has to be checked against the routed board and corrected. This is
+also where Lee's last point is met: a high-current trace is wider on thin copper and may be
+narrower on thick copper.
+
+**Do.**
+- **The loop**, a fixed number of rounds at most: place (items 46 to 48); route, with item
+  17's widths and pours from item 44's design currents and the stackup's copper thickness;
+  solve on the routed copper (item 45); compare with what placement predicted. Where a part's
+  rise or a connection's copper is over its limit: widen that connection and route again, or
+  add a penalty there and place again. Say which is tried first and why.
+- **Width from current and copper.** Item 17 chooses the rule from current to width. Here the
+  solver checks the result: every connection's copper against its design current at the
+  thickness of the layer it is on.
+- **One option runs all of it**, and ends with a report: what was placed, what was routed,
+  what was checked, every assumption, and whatever was not met.
+- The plugin (item 7) is not changed by this item.
+
+**Output.** Changes placements and routes when placement is on.
+
+**Tests.** A synthetic board whose first placement is over a limit once routed, and which the
+loop corrects; one it cannot correct (it must say so, with a non-zero exit, and not loop for
+ever); the same board with two copper weights, the thinner giving the wider traces; the same
+result at 1 and N threads.
+
+**Done when.** On multichannel_mixer under `missing`, and on at least one power board with
+known currents (item 44's set): the loop ends with no hard constraint broken, no new DRC
+violation and every connection's copper meeting its design current by the solver's check;
+routed count, vias and length are given beside the designer's placement and beside item 46
+without thermals. The two-copper-weight test shows widths following thickness. The report
+says that every temperature is simulated. The time on Lee's PC is recorded. **"Optimum" is not
+claimed:** the result is compared, not proved best.
+
 ## 5. Findings for later stages, and left out on purpose
 
 - Differential pairs, length matching, curved traces, blind, buried and micro vias. None is needed
@@ -4245,6 +4869,39 @@ source file. The 2-core cloud VM, KiCad 10.0.8; no time here is a measurement of
   bring it forward: a real board with a far-off item, or item 5's corpus.
 
 ## 6. What the plan rests on, and what was not checked
+
+**Written on 2026-11-23 (items 42 to 49, decisions 35 to 40; cloud workspace, no KiCad; `main`
+= `94b14aa`):** by reading, by one web search, and with one run: `pytest tests/python` (the
+count is in the pull request), which holds the checks of the table, the order, the graph and
+the lanes. **Nothing was built, routed, placed, simulated or timed, and nothing was run on
+Lee's PC.**
+- **Lee's words** in section 1 and in decisions 35 to 40 are copied from the chat of that
+  morning, with their times. Everything else in those items is the writing session's reading
+  or proposal, and each bar is marked as a proposal.
+- **Read in the repository:** `AGENTS.md`; this file's section 3, section 4's table, order of
+  work, graph and lanes, the sections of items 17, 31 and 36, and sections 5 and 6; the
+  parsers and the cases of `tests/python/test_briefs.py` that check this file; the lines of
+  `README.md`,
+  [ARCHITECTURE.md](ARCHITECTURE.md) and [USER_GUIDE.md](USER_GUIDE.md) that mention placement
+  or a `.kicad_pcb` reader. **Read in pull request #83** (open, not merged): its decision 34
+  and the placement and decisions parts of its `docs/KRT_PARITY.md`. The other open pull
+  requests were read only for whether they add an item or a decision number: none adds an
+  item; #83 adds decision 34.
+- **From the web search:** four sources, by abstract or project page, none in full
+  ([LITERATURE.md](LITERATURE.md), "Placement and board thermals"). Cypress's repository page
+  was fetched once for its licence line.
+- **Not checked:** whether KiCad 10.0.8 applies a session's placement on import; which fields
+  the demos' parts carry; whether KiCad holds a dissipated power anywhere; any material
+  constant; the standards for the test boards item 45 names; which open thermal solver could
+  serve as the independent one; Cypress's licence file, its input format and its benchmark
+  boards; KiCad Routing Tools' placement source; any parts database, its terms or its fields;
+  whether three boards with independently known currents can be found (item 44's Done when
+  rests on it); and how a convolution is made to give the same bits on every platform (item
+  48). No item's cost in time or memory was estimated: there is no figure to estimate from.
+- **Left alone on purpose:** item 17's section and row (decision 38 answers one of its open
+  questions; its text still lists the three candidates); `AGENTS.md` (its reading list for
+  [LITERATURE.md](LITERATURE.md) does not name items 42 to 49, and its "Specctra DSN in, SES
+  out" does not yet name the `.kicad_pcb` path Lee chose: pull request #83 edits that file).
 
 **Written on 2026-11-21, night, with pull request #58 (the account of #56 and #58 in section 1
 and the six notes):** by reading both diffs and by runs on a cloud machine (GCC, KiCad 10.0.8):

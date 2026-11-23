@@ -6,6 +6,10 @@ the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this pag
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
 here.
 
+**Added on 2026-11-23 against `main` at `94b14aa`:** the placement entries under "What is
+open" and "Still needs Lee", and step 8 of the order of work (plan items 42 to 49). The rest
+of the page was not read again for that, and still describes the commit named above.
+
 The pull request that completes a plan item, or that changes what is open, brings this page up to
 date: the header, "Order of work" and whichever list the change touches.
 `tests/python/test_briefs.py` fails unless the order below names exactly the plan's items that
@@ -62,7 +66,9 @@ In short:
 4. Wave 4: **15**.
 5. Wave 5: **41**.
 6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
-7. Last: **18**, **19**, **20**.
+7. Then: **18**, **19**, **20**.
+8. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
+   **43**, **45** and **46**; **44**; **47** and **48**; and **49**.
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
 flight have their pull requests raised: 36 and 37 side by side, 38, 39, 40, 14, 29 then 15, 41.
@@ -71,6 +77,19 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 ## What is open, and what each waits for
 
+- **Placement, with thermals (2026-11-23): eight plan items, nothing built.** Lee asked for an
+  option to place components automatically, taking heat and signal integrity into account,
+  with thermal modelling of parts and traces, and asked whether the finite element method can
+  be used. The plan's section 1, "2026-11-23: placement, with thermals", has his words, the
+  answer (yes for the physics, by superposition inside the placement loop and a full solve to
+  correct it) and what is not known; items 42 to 49 and decisions 35 to 40 are the plan. They
+  are the last step of the order of work: after the gap is closed and after the release
+  (decision 40). Item 42 waits for item 36; item 49 also waits for item 17. No source was
+  changed, nothing was routed, placed or simulated, and the four sources behind it were seen
+  by abstract only ([docs/LITERATURE.md](docs/LITERATURE.md), "Placement and board
+  thermals"). The same morning, in pull request #83 (open), Lee chose a `.kicad_pcb` reader
+  and writer for what a DSN cannot carry and called placement "a future phase": item 42
+  builds on that reader and does not write a second one.
 - **The plan to close the completeness gaps (2026-11-22)** is the plan's section 1,
   "2026-11-22: the completeness gaps, cause by cause", with items 36 to 41. Nothing of them is
   built. Each of the 173 open connections has a cause: 40 are pads off the board
@@ -176,6 +195,14 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 Each has a working assumption in the plan's section 3 unless it says otherwise here.
 
+- Placement (plan decisions 35 to 40, of 2026-11-23; 35, 36 and 37 are settled, and 39 is his
+  statement that there is no measured board). Open: whether the datasheet lookup may write a
+  part-data file that the router reads, in place of a lookup inside every run, and which data
+  source it may use (38: an account, a key or terms need his word first); the weights, and
+  which rules are hard (37); a rule for assembly and rework access, which no input holds
+  today (37); and whether placement is wanted sooner than the last step (40). Item 44 cannot
+  be judged without boards whose currents are known from elsewhere: none is in the
+  repository.
 - Completeness (plan decisions 31 to 33; decision 30, parts off the board, is settled): whether
   coldfire and video stay measured with their pours stripped (31); what completion may cost in
   expansions (32: 25% in total is assumed; the one measured price is 12 connections on video
