@@ -1,9 +1,17 @@
 name: Step 15 conditional-land matched native comparison
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Re-adjudicate existing artifacts, or explicitly run new routes
+        type: choice
+        default: replay
+        options: [replay, route]
 permissions:
   contents: read
 jobs:
   compare:
+    if: inputs.mode == 'route'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -18,6 +26,7 @@ jobs:
       SIDE: ${{ matrix.side }}
       TREE: ${{ matrix.tree }}
       BASE: 5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b
+      SCORER: d86d4b3ce16f1b9e37cf17cd7e538fc84a9be0cb
       CANDIDATE: bd89113bc375017f583d52527646d4d97a4b0837
       ALIAS: 5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86
       SUITE: bench/sweeps/2026-11-23_per-pad-clearance-qualification
@@ -33,8 +42,8 @@ jobs:
       - name: Pin production, integration and scoring sources
         run: |
           mkdir evidence
-          for file in matched_native.py native_contacts.py ulx3s-controls.json test_native_contacts.py; do
-            git show "$CANDIDATE:$SUITE/$file" > "$RUNNER_TEMP/$file"
+          for file in matched_native.py native_contacts.py replay_hosted.py ulx3s-controls.json esp_prog-controls.json inventory.json test_native_contacts.py; do
+            git show "$SCORER:$SUITE/$file" > "$RUNNER_TEMP/$file"
           done
           case "$SIDE" in
             main|alias) git checkout --detach "$BASE" ;;
@@ -47,7 +56,7 @@ jobs:
           git rev-parse HEAD > evidence/checkout.txt
           git write-tree > evidence/tested-tree.txt
           test "$(cat evidence/tested-tree.txt)" = "$TREE"
-          echo "$CANDIDATE" > evidence/scorer-commit.txt
+          echo "$SCORER" > evidence/scorer-commit.txt
           echo "$GITHUB_SHA" > evidence/workflow-commit.txt
           echo "$GITHUB_RUN_ID" > evidence/workflow-run.txt
       - name: Build pinned router
@@ -81,4 +90,56 @@ jobs:
         with:
           name: pr100-conditional-land-${{ matrix.side }}
           path: evidence/
+          retention-days: 30
+  replay:
+    if: inputs.mode != 'route'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      actions: read
+      contents: read
+    env:
+      SOURCE_RUN: '45246251063'
+      SCORER: d86d4b3ce16f1b9e37cf17cd7e538fc84a9be0cb
+      SUITE: bench/sweeps/2026-11-23_per-pad-clearance-qualification
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SCORER }}
+          persist-credentials: false
+      - name: Retrieve the original four arms
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for ((i=0; i<330; i++)); do
+            read -r status head <<< "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq '[.status,.head_sha]|@tsv')"
+            test "$head" = af2cb6cb45669fcd22b49aa8f6d4ac09cfea4504
+            if [[ "$status" == completed ]]; then break; fi
+            sleep 60
+          done
+          test "$status" = completed
+          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --pattern 'pr100-conditional-land-*' --dir "$RUNNER_TEMP/arms"
+      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: '10.0.8'
+          packages: kicad
+      - name: Adjudicate original native board and report pairs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SCORER"
+          /usr/bin/python3 "$SUITE/test_native_contacts.py"
+          mkdir adjudicated
+          /usr/bin/python3 "$SUITE/replay_hosted.py" "$RUNNER_TEMP/arms" adjudicated/result.json | tee adjudicated/summary.txt
+      - name: Publish the verdict
+        if: always()
+        run: |
+          echo "Original four-arm run $SOURCE_RUN, production bd89113 plus optional #98 5d0fa82, scorer $SCORER" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f adjudicated/summary.txt ]]; then cat adjudicated/summary.txt >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: adjudicated-pr100-run-45246251063
+          path: adjudicated/
+          if-no-files-found: error
           retention-days: 30
