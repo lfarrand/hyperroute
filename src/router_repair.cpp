@@ -273,7 +273,7 @@ bool GridRouter::repair_net(Ctx& cx, int n, int depth, std::vector<int>& locked)
 // A losing trial is a transaction over member states. A connection which crosses the
 // box stays whole as seed copper. Multiple disconnected fixed trees cannot be seeded by
 // route_net_from, so leave that member frozen for this trial.
-bool GridRouter::region_attempt(Ctx& cx, int target, const std::vector<int>& members, const int box[4], bool share) {
+bool GridRouter::region_attempt(Ctx& cx, int target, const std::vector<int>& members, const int box[4], bool share, std::string& outcome) {
     struct Seed {
         int net;
         int before;
@@ -285,7 +285,10 @@ bool GridRouter::region_attempt(Ctx& cx, int target, const std::vector<int>& mem
     for (int net : members) {
         Seed s{net, states_[net].routed, {}, {}, joined_pads(net)};
         if (!clean_seed(net, s.copper, s.pads, false, box)) {
-            if (net == target) return false;
+            if (net == target) {
+                outcome = "outside copper is not one seedable tree";
+                return false;
+            }
             continue;
         }
         seeds.push_back(std::move(s));
@@ -317,11 +320,38 @@ bool GridRouter::region_attempt(Ctx& cx, int target, const std::vector<int>& mem
         stamp_net(s.net, +1);
     };
     hard_ = !share;
-    pres_ = share ? kPenalisedPres : 0;
+    pres_ = 0;
     penalised_ = share;
     for (const auto& s : seeds) {
         if (cx.region_exhausted() || out_of_time()) break;
         place(s);
+    }
+    // Fixed outside copper remains stamped. Negotiate only conflicted member trees.
+    // Undo every history increment in reverse, then restore the pre-trial history.
+    std::vector<std::pair<std::size_t, float>> bumps;
+    if (share) {
+        pres_ = 1.0f;
+        for (int pass = 0; pass < 8 && !cx.region_exhausted() && !out_of_time(); ++pass) {
+            std::vector<const Seed*> next;
+            for (const auto& s : seeds) {
+                std::vector<int> cells;
+                if (!conflicts(s.net, &cells) && states_[s.net].routed == states_[s.net].connections) continue;
+                next.push_back(&s);
+                for (int cell : cells) {
+                    const int x = node_x(cell), y = node_y(cell);
+                    if (x < box[0] || y < box[1] || x > box[2] || y > box[3]) continue;
+                    const auto k = static_cast<std::size_t>(cell);
+                    bumps.emplace_back(k, hist_[k]);
+                    add_history(k);
+                }
+            }
+            if (next.empty()) break;
+            for (const Seed* s : next) {
+                if (cx.region_exhausted() || out_of_time()) break;
+                place(*s);
+            }
+            pres_ = static_cast<float>(pres_ * opt_.pres_growth);
+        }
     }
     hard_ = true;
     pres_ = 0;
@@ -333,6 +363,7 @@ bool GridRouter::region_attempt(Ctx& cx, int target, const std::vector<int>& mem
         }
     }
     cx.clipped = cx.clip_failed = false;
+    for (auto it = bumps.rbegin(); it != bumps.rend(); ++it) set_history(it->first, it->second);
     for (auto [i, old] : history) set_history(i, old);
 
     bool keep = !out_of_time() && !cx.region_exhausted() && clean_since(mark);
@@ -342,6 +373,10 @@ bool GridRouter::region_attempt(Ctx& cx, int target, const std::vector<int>& mem
         keep = states_[s.net].routed >= s.before + (s.net == target ? 1 : 0);
         for (std::size_t k = 0; keep && k < s.joined.size(); ++k)
             if (s.joined[k] && !joined[k]) keep = false;
+    }
+    outcome = cx.region_exhausted() ? "budget" : (out_of_time() ? "stopped" : (clean_since(mark) ? "clean" : "conflict"));
+    for (const auto& s : seeds) {
+        outcome += " " + b_.nets[s.net].name + "=" + std::to_string(s.before) + "/" + std::to_string(states_[s.net].routed);
     }
     if (keep) undo_.resize(mark);
     else undo_to(mark);
@@ -383,19 +418,29 @@ void GridRouter::region_repair_pass(Ctx& cx, const std::vector<int>& order, Rout
         std::string moved;
         if (path[2] >= 0 && blockers.size() <= 6) {
             for (int trial = 0; trial < 6 && !won && !out_of_time(); ++trial) {
-                const int margin = trial < 3 ? 16 : 96;
-                const int box[4] = {std::max(0, path[0] - margin), std::max(0, path[1] - margin),
-                                    std::min(nx_ - 1, path[2] + margin), std::min(ny_ - 1, path[3] + margin)};
-                if (static_cast<long long>(box[2] - box[0] + 1) * (box[3] - box[1] + 1) * nl_ > 2'000'000) break;
                 std::vector<int> members = blockers;
-                if (trial < 3 && members.size() > 2) members.resize(2);
+                if (trial <= 3 && members.size() > 2) members.resize(2);
+                int envelope[4];
+                std::copy_n(path, 4, envelope);
+                if (trial >= 3) {
+                    for (int n : members) grow_box(states_[n], envelope);
+                    grow_box(states_[target], envelope);
+                }
+                const int margin = trial < 3 ? 16 : 32;
+                const int box[4] = {std::max(0, envelope[0] - margin), std::max(0, envelope[1] - margin),
+                                    std::min(nx_ - 1, envelope[2] + margin), std::min(ny_ - 1, envelope[3] + margin)};
+                if (static_cast<long long>(box[2] - box[0] + 1) * (box[3] - box[1] + 1) * nl_ > 2'000'000) break;
                 if (trial % 3 == 1) std::reverse(members.begin(), members.end());
-                if (trial % 3 == 2) members.push_back(target);
+                if (trial == 1 || trial == 5) members.push_back(target);
                 else members.insert(members.begin(), target);
                 cx.region_limit = work() + (begin + quota - work()) / (6 - trial);
                 if (cx.region_exhausted()) continue;
                 ++attempts;
-                won = region_attempt(cx, target, members, box, trial % 3 == 2);
+                std::string outcome;
+                const auto trial_start = work();
+                won = region_attempt(cx, target, members, box, trial >= 2, outcome);
+                note(res, "region trial " + b_.nets[target].name + " " + std::to_string(trial + 1) + " " +
+                          std::to_string(work() - trial_start) + " expansions: " + outcome);
                 if (won) {
                     for (int n : members) moved += " " + b_.nets[n].name;
                     const auto lo = center(box[0], box[1]), hi = center(box[2], box[3]);

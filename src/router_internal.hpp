@@ -1350,7 +1350,7 @@ private:
     bool repair_net(Ctx& cx, int n, int depth, std::vector<int>& locked);
 
     void region_repair_pass(Ctx& cx, const std::vector<int>& order, RouteResult& res);
-    bool region_attempt(Ctx& cx, int target, const std::vector<int>& members, const int box[4], bool share);
+    bool region_attempt(Ctx& cx, int target, const std::vector<int>& members, const int box[4], bool share, std::string& outcome);
 
     // ------------------------------------------------ plan item 13 (router_speculate.cpp)
     // The second chance and repair take the incomplete nets one at a time, and most attempts
