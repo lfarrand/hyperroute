@@ -826,7 +826,7 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 
 ### PR #79, plan item 36: pads off the board not counted: 2026-11-23, `8873c92`
 
-Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.30GHz; Clang 23.1.6 (-O3 -ffp-contract=off); KiCad 10.0.8. Settings: all threads (32), 1200 s cap, pours stripped, --large-pages.
+Windows AMD64, 32 logical CPUs, AMD Ryzen 9 9950X3D2 16-Core Processor; Clang 23.1.6 (-O3 -ffp-contract=off); KiCad 10.0.8. Settings: all threads (32), 1200 s cap, pours stripped, --large-pages. Run on Lee's PC (D:\hr-item36-2026-11-23, 08:57 to 09:11 UTC); the record was filed from a cloud machine, which first wrote its own name here
 
 **hyperroute** (change against PR #82 (binary std::max in hot loops))
 

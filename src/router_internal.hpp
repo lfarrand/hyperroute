@@ -72,6 +72,7 @@
 #include "astar_heap.hpp"
 #include "global_router.hpp"
 #include "heuristic.hpp"
+#include "convergence.hpp"
 #include "reverse_bar.hpp"
 #include "search_memo.hpp"
 #include "page_alloc.hpp"
@@ -571,6 +572,10 @@ private:
     static constexpr int kSearchTableBits = 16;
     detail::SearchTable seen_exact_, seen_content_;
     bool hard_ = false;
+    // Plan item 28 (ConvergenceOptions::soft_margin): true during negotiation's passes when the
+    // option is on. Sharing is then priced on the margin map, as the no-sharing phases read it.
+    bool soft_margin_on_ = false;
+    bool margin_map() const { return hard_ || soft_margin_on_; }
     // A penalised search is running (sharing allowed, priced above any detour). Set
     // explicitly: negotiation's own present-congestion factor can grow past kPenalisedPres.
     bool penalised_ = false;
@@ -939,9 +944,10 @@ private:
             if (--site_m_nz_[c] == 0) --blk_nz_m_[blk_idx(x, y)];
         }
     }
-    void add_history(std::size_t i) {
+    void add_history(std::size_t i) { add_history(i, static_cast<float>(opt_.hist_increment)); }
+    void add_history(std::size_t i, float step) {
         const float was = hist_[i];
-        const float now = was + static_cast<float>(opt_.hist_increment);
+        const float now = was + step;
         hist_[i] = now;
         const std::size_t c = i % layer_cells_;
         const int x = static_cast<int>(c % nx_), y = static_cast<int>(c / nx_);
@@ -1199,6 +1205,12 @@ private:
     // clip: confine each net of a batch of several to its own window (disjoint batches).
     std::vector<char> run_batch(const std::vector<int>& batch, bool clip = true);
 
+    // One net's entry in the pass's conflict record (PhaseProfile::conflicts).
+    NetConflict conflict_record(int net, std::vector<int> cells) const;
+    // Plan item 28 (ConvergenceOptions::history_spread): add `step` of history to every cell of
+    // the footprint a track of each net claims round its conflicting vertices, the vertices
+    // themselves left out, each cell once.
+    void spread_history(const std::vector<std::pair<int, std::vector<int>>>& found, float step);
     void negotiate(RouteResult& res);
 
     // ------------------------------------------------------------- endgame

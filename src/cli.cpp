@@ -79,6 +79,18 @@ Options:
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
   --partial-negotiation  each pass reroutes only the conflicting connections of a net in
                          conflict (default: whole nets; see docs/ARCHITECTURE.md)
+  --converge LIST        experiments (plan item 28): change how negotiation converges; a list,
+                         comma-separated, of: order (after pass 1, the nets in conflict longest
+                         go first), handoff=N (stop negotiating once at most N nets are in
+                         conflict; the endgame settles them), tail-partial=N (a pass of at most N
+                         nets reroutes only their conflicting connections), big-partial=N (so does
+                         a net of at least N connections, in every pass after the first),
+                         two-phase (once
+                         conflicts stop falling, the present cost grows slower and history
+                         faster), spread (after a pass without progress, history also over the
+                         footprint round each conflict), decay (a history step that shrinks with
+                         the pass and the conflict left), soft-margin (sharing priced on the
+                         wider margin map). Default: none; each changes the routes
   --progress             JSON progress lines on stderr: {"progress": phase, "pass": N,
                          "nets_in_conflict": N, "seconds": S}
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
@@ -263,8 +275,45 @@ std::string large_pages_json(const LargePagesReport& lp) {
     return o.str();
 }
 
+// --converge LIST into ConvergenceOptions. Returns what is wrong with the list, or nothing.
+std::string parse_converge(const std::string& list, ConvergenceOptions& cv) {
+    std::size_t at = 0;
+    while (at <= list.size()) {
+        const std::size_t comma = std::min(list.find(',', at), list.size());
+        const std::string item = list.substr(at, comma - at);
+        at = comma + 1;
+        const std::size_t eq = item.find('=');
+        const std::string name = item.substr(0, eq);
+        const bool counted = name == "handoff" || name == "tail-partial" || name == "big-partial";
+        if (counted) {
+            const std::string digits = eq == std::string::npos ? std::string() : item.substr(eq + 1);
+            if (digits.empty() || digits.size() > 6 || digits.find_first_not_of("0123456789") != std::string::npos)
+                return "'" + name + "' needs a count, as in " + name + "=4";
+            const int count = std::stoi(digits);
+            if (count < 1) return "'" + name + "' needs a count of at least 1";
+            (name == "handoff" ? cv.endgame_handoff : name == "tail-partial" ? cv.tail_partial : cv.big_partial) = count;
+        } else if (name != "order" && name != "two-phase" && name != "spread" && name != "decay" && name != "soft-margin") {
+            return "unknown experiment '" + item +
+                   "' (order, handoff=N, tail-partial=N, big-partial=N, two-phase, spread, decay, soft-margin)";
+        } else if (eq != std::string::npos) {
+            return "'" + name + "' takes no value";
+        } else if (name == "order") {
+            cv.conflict_order = true;
+        } else if (name == "two-phase") {
+            cv.two_phase = true;
+        } else if (name == "spread") {
+            cv.history_spread = true;
+        } else if (name == "decay") {
+            cv.history_decay = true;
+        } else {
+            cv.soft_margin = true;
+        }
+    }
+    return std::string();
+}
+
 // Per-phase profile (RouteResult::phases), one object per phase.
-std::string phases_json(const RouteResult& res) {
+std::string phases_json(const Board& board, const RouteResult& res) {
     std::ostringstream o;
     o << "[";
     for (std::size_t i = 0; i < res.phases.size(); ++i) {
@@ -300,6 +349,20 @@ std::string phases_json(const RouteResult& res) {
                 for (const int* bx : {t.read, t.route_old, t.route_new})
                     o << ", [" << bx[0] << ", " << bx[1] << ", " << bx[2] << ", " << bx[3] << "]";
                 o << "]";
+            }
+            o << "]";
+        }
+        if (!p.conflicts.empty()) {
+            // The nets still in conflict when the pass ended (RouterOptions::profile_nets; plan
+            // item 28), for tools/convergence.py. The hash is a string: it does not fit a double.
+            o << ", \"conflict_columns\": [\"net\", \"name\", \"vertices\", \"x0\", \"y0\", \"x1\", \"y1\", "
+                 "\"cells_hash\"], \"conflicts\": [";
+            for (std::size_t n = 0; n < p.conflicts.size(); ++n) {
+                const NetConflict& c = p.conflicts[n];
+                const std::size_t ni = static_cast<std::size_t>(c.net);
+                o << (n ? ", " : "") << "[" << c.net << ", " << json_str(ni < board.nets.size() ? board.nets[ni].name : std::string())
+                  << ", " << c.vertices << ", " << c.box[0] << ", " << c.box[1] << ", " << c.box[2] << ", " << c.box[3]
+                  << ", \"" << c.cells_hash << "\"]";
             }
             o << "]";
         }
@@ -631,6 +694,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.batch_size = static_cast<int>(v);
         } else if (a == "--partial-negotiation") {
             opt.partial_negotiation = true;
+        } else if (a == "--converge") {
+            if (i + 1 >= args.size()) {
+                err << "error: --converge needs a list of experiments\n";
+                return kExitUsage;
+            }
+            const std::string why = parse_converge(args[++i], opt.convergence);
+            if (!why.empty()) {
+                err << "error: --converge: " << why << "\n";
+                return kExitUsage;
+            }
         } else if (a == "--progress") {
             progress = true;
         } else if (a == "--cancel-file") {
@@ -878,7 +951,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"expansions\": " << res.expansions
           << ",\n  \"searches\": " << res.searches
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
-          << ",\n  \"phases\": " << phases_json(res) << ",\n  \"work\": " << work_json(res.work)
+          << ",\n  \"phases\": " << phases_json(board, res) << ",\n  \"work\": " << work_json(res.work)
           << ",\n  \"large_pages\": " << large_pages_json(res.large_pages)
           << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;

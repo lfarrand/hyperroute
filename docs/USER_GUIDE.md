@@ -353,6 +353,11 @@ such a rule to the nets that need it.
   negotiation, trading a few connections for much fewer expansions (`video`: -41% expansions,
   5 fewer routed; off by default because it drops connections on dense 2-layer boards such as
   `interf_u`).
+- **Experiments on how negotiation converges: `--converge LIST`** (plan item 28; off by
+  default, and each one changes the routes). The list names one or more of `order`,
+  `handoff=N`, `tail-partial=N`, `big-partial=N`, `two-phase`, `spread`, `decay` and `soft-margin`; README.md's
+  option table says what each does. They exist to be measured, not as a recommendation: what
+  each did on the 8 KiCad demos is in [PERFORMANCE.md](PERFORMANCE.md).
 - **Large boards on Windows: `--large-pages`.** The router's big arrays are then asked for in
   large pages, which measured 5 to 10% faster on the three demos where a difference could be
   seen (the two largest among them) and changes no route. Windows grants them only to an

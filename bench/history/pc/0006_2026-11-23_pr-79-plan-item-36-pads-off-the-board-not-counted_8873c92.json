@@ -3,10 +3,10 @@
  "label": "PR #79, plan item 36: pads off the board not counted",
  "commit": "8873c92",
  "date": "2026-11-23",
- "machine": "Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.30GHz",
+ "machine": "Windows AMD64, 32 logical CPUs, AMD Ryzen 9 9950X3D2 16-Core Processor",
  "kicad": "10.0.8",
  "settings": "all threads (32), 1200 s cap, pours stripped, --large-pages",
- "notes": "",
+ "notes": "Run on Lee's PC (D:\\hr-item36-2026-11-23, 08:57 to 09:11 UTC); the record was filed from a cloud machine, which first wrote its own name here",
  "versions": {},
  "routers": {
   "hyperroute": [

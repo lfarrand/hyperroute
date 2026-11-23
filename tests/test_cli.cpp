@@ -537,6 +537,81 @@ TEST_CASE("cli: the report carries the profile; --profile-searches lists searche
     CHECK_THAT(cli({"--help"}).out, ContainsSubstring("--profile-searches N"));
 }
 
+TEST_CASE("cli: --converge takes a list of plan item 28's experiments", "[cli][convergence]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    const auto run = [&](const std::string& list) {
+        return cli({"--input", dsn, "--output", d.at("c.ses"), "--edge-clearance-um", "300", "--converge", list});
+    };
+    // Every name alone, and all of them together.
+    for (const char* list : {"order", "handoff=4", "tail-partial=8", "big-partial=8", "two-phase", "spread", "decay",
+                             "soft-margin", "order,handoff=2,tail-partial=3,big-partial=4,two-phase,spread,decay,soft-margin",
+                             "handoff=999999"}) {
+        INFO(list);
+        CHECK(run(list).code == kExitOk);
+    }
+    // What is wrong with a list is said, and nothing is routed.
+    const auto bad = [&](const std::string& list, const std::string& why) {
+        Run r = run(list);
+        INFO(list);
+        CHECK(r.code == kExitUsage);
+        CHECK_THAT(r.err, ContainsSubstring("error: --converge: " + why));
+    };
+    bad("faster", "unknown experiment 'faster' (order, handoff=N, ");
+    bad("", "unknown experiment ''");
+    bad("order,", "unknown experiment ''");
+    bad("order,,decay", "unknown experiment ''");
+    // A review finding: an unknown name with a value is unknown, not "takes no value".
+    bad("foo=1", "unknown experiment 'foo=1'");
+    bad("=3", "unknown experiment '=3'");
+    bad("order=1", "'order' takes no value");
+    bad("soft-margin=", "'soft-margin' takes no value");
+    bad("two-phase=2", "'two-phase' takes no value");
+    bad("spread=x", "'spread' takes no value");
+    bad("decay=0.5", "'decay' takes no value");
+    bad("handoff", "'handoff' needs a count, as in handoff=4");
+    bad("handoff=", "'handoff' needs a count");
+    bad("tail-partial=x", "'tail-partial' needs a count, as in tail-partial=4");
+    bad("big-partial=-2", "'big-partial' needs a count");
+    bad("handoff=1.5", "'handoff' needs a count");
+    bad("handoff=1000000", "'handoff' needs a count");
+    bad("handoff=0", "'handoff' needs a count of at least 1");
+    bad("order,tail-partial=0", "'tail-partial' needs a count of at least 1");
+    Run none = cli({"--input", dsn, "--output", d.at("c.ses"), "--converge"});
+    CHECK(none.code == kExitUsage);
+    CHECK_THAT(none.err, ContainsSubstring("--converge needs a list of experiments"));
+    CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--converge LIST"));
+    // handoff=N at a count the first pass is under: one pass, and a note says so.
+    Run h = cli({"--input", dsn, "--output", d.at("h.ses"), "--report", d.at("h.json"), "--edge-clearance-um", "300",
+                 "--converge", "handoff=999999"});
+    CHECK(h.code == kExitOk);
+    CHECK_THAT(read_file(d.at("h.json")), !ContainsSubstring("\"phase\": \"negotiate 2\""));
+}
+
+TEST_CASE("cli: --profile-nets adds the nets each pass left in conflict", "[cli][profile][convergence]") {
+    TempDir d;
+    // Two nets that must cross on one layer: the first pass leaves both in conflict.
+    krtest::BoardSpec s;
+    s.layers = 1;
+    s.comps = {{"SMD1", "A", 2000, 5000}, {"SMD1", "B", 8000, 5000}, {"SMD1", "C", 5000, 2000}, {"SMD1", "D", 5000, 8000}};
+    s.nets = {{"EW", {"A-1", "B-1"}}, {"NS", {"C-1", "D-1"}}};
+    std::string dsn = d.file("cross.dsn", krtest::make_dsn(s));
+    Run plain = cli({"--input", dsn, "--output", d.at("p.ses"), "--report", d.at("p.json"), "--edge-clearance-um", "300"});
+    Run prof = cli({"--input", dsn, "--output", d.at("q.ses"), "--report", d.at("q.json"), "--edge-clearance-um", "300",
+                    "--profile-nets"});
+    const std::string off = read_file(d.at("p.json")), on = read_file(d.at("q.json"));
+    CHECK_THAT(off, !ContainsSubstring("conflict_columns"));
+    CHECK_THAT(off, !ContainsSubstring("\"conflicts\""));
+    CHECK_THAT(off, ContainsSubstring("\"conflict_nets\": 2"));
+    CHECK_THAT(on, ContainsSubstring("\"conflict_columns\": [\"net\", \"name\", \"vertices\", \"x0\", \"y0\", \"x1\", \"y1\", "
+                                     "\"cells_hash\"], \"conflicts\": [["));
+    // Both nets, by name, each with a hash written as a string.
+    CHECK_THAT(on, ContainsSubstring(", \"EW\", "));
+    CHECK_THAT(on, ContainsSubstring(", \"NS\", "));
+    CHECK_THAT(on, ContainsSubstring("\"], ["));
+    CHECK(plain.code == prof.code);
+}
+
 TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every net of every pass", "[cli][profile][pool]") {
     TempDir d;
     std::string dsn = d.file("board.dsn", good_dsn());

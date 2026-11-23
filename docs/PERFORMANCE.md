@@ -1246,3 +1246,39 @@ that phase may gain nothing.
 **Memory** (peak resident, the cloud machine): interf_u 121 MB alone, 253 MB with one replica,
 362 MB with two; coldfire 730 MB, 1,638 MB and 2,341 MB; video 1,416 MB alone at one thread and
 3,133 MB at two threads with one replica.
+
+## Item 28: how negotiation converges, per pass, on all 8 demos (2026-11-23; counts, Lee's PC)
+
+The per-pass record of the default (`--profile-nets`, read by `tools/convergence.py`), at
+`00546dc` (`main` `94b14aa` merged in); expansions, which are the same on every machine. Each
+board's table of passes is in
+[bench/sweeps/2026-11-23_item28-screen/default-per-pass.md](../bench/sweeps/2026-11-23_item28-screen/default-per-pass.md).
+
+| board | routed | passes | negotiation exp | pass 1 | last pass | last/first | nets in the last pass | in conflict at the end |
+|---|---|---|---|---|---|---|---|---|
+| pic_programmer | 125/125 | 17 | 4,948,442 | 471,811 | 211,852 | 0.45 | 3 | 2 |
+| StickHub | 231/233 | 40 | 5,964,413 | 284,358 | 16,862 | 0.06 | 2 | 2 |
+| complex_hierarchy | 112/112 | 9 | 911,873 | 222,856 | 6,788 | 0.03 | 1 | 0 |
+| ecc83-pp | 20/20 | 2 | 51,968 | 30,284 | 21,684 | 0.72 | 6 | 0 |
+| multichannel_mixer-unrouted | 160/200 | 10 | 3,858,093 | 408,249 | 40,881 | 0.10 | 3 | 0 |
+| interf_u | 198/200 | 19 | 21,761,753 | 884,247 | 1,342,471 | 1.52 | 43 | 41 |
+| kit-dev-coldfire-xilinx_5213 | 526/543 | 16 | 106,811,839 | 5,720,383 | 5,636,417 | 0.99 | 67 | 68 |
+| video | 1360/1471 | 15 | 510,705,762 | 20,046,706 | 34,618,249 | 1.73 | 222 | 227 |
+
+- **pic_programmer**: from pass 9, 2 to 4 nets in conflict a pass, yet each pass costs 31% to
+  45% of the first, because the nets are large (GND, `/pic_sockets/VCC_PIC`, `/DATA-RB7`) and
+  are rerouted whole: the most expensive net takes 40% to 58% of its pass. They move round one
+  small patch and never trade the same cells twice in the last five passes.
+- **StickHub**: `+1V8` and `+3.3V` are in conflict in all 40 passes (in the last five in one
+  small region, at different cells each pass); the pass limit ends it.
+- **interf_u, coldfire, video**: the last pass costs 1.52x, 0.99x and 1.73x the first, with 34,
+  53 and 187 nets in conflict in every one of the last five passes: they are not converging when
+  negotiation stops.
+
+**The candidates (`--converge`), 24 variants, none kept.** Every variant that halves
+pic_programmer's expansions loses StickHub connections (2 to 9); every one that loses nothing
+falls short of the halving. The best of those, `tail-partial=8`, takes pic_programmer from
+5,311,093 to 3,247,528 expansions (0.611x), leaves interf_u, coldfire and video byte-identical,
+and costs StickHub 14% more. `soft-margin` routes 11 more connections on coldfire and 34 more on
+video but 5 fewer on StickHub and interf_u together (no DRC was run on it). Every figure is in
+[bench/sweeps/2026-11-23_item28-screen/README.md](../bench/sweeps/2026-11-23_item28-screen/README.md).
