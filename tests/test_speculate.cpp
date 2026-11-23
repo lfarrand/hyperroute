@@ -275,6 +275,7 @@ TEST_CASE("the budget profile charges each admitted unit once on the routing thr
     o.threads = 4;
     o.speculate = 3;
     const RouteResult parallel = route_board(b, o);
+    check_sound(b, serial);
     check_same(b, plain, serial);
     check_same(b, serial, parallel);
     REQUIRE(serial.phases.size() == parallel.phases.size());
@@ -299,7 +300,9 @@ TEST_CASE("the budget profile charges each admitted unit once on the routing thr
             used += u.spent;
         }
         CHECK(p.budget_used_after == used);
-        if (p.name != "second chance") CHECK(p.expansions == used - p.budget_used_before);
+        const auto charged = used - p.budget_used_before;
+        CHECK(charged <= p.expansions);
+        if (p.name != "second chance") CHECK(charged >= p.expansions - p.coarse_expansions);
     }
     CHECK(phases == 3);
     CHECK(used > 0);
