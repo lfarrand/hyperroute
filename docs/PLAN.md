@@ -653,7 +653,7 @@ item's work can be done on a cloud machine.
 | 21 | Checks that nothing performs, second round | CI | CI, tests, release workflow | | done 2026-11-19 |
 | 22 | Re-baseline the profile; thread sweep on the PC | VM, PC | docs, bench records | | done 2026-11-20 |
 | 23 | Exact savings: search memo by hash, Prim distance cache | VM | router search, grid, endgame, report | 22 | done 2026-11-20 |
-| 24 | Differential study against pcb-routing | VM | tools, docs | | open |
+| 24 | Differential study against pcb-routing | VM | tools, docs | | done 2026-11-23 |
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | done 2026-11-19 |
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
 | 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 | done 2026-11-22 |
@@ -685,7 +685,7 @@ run than a wave has items, take them in the order the wave lists them.
 
 1. **Wave 1, start at once:** **32**; and, of the completeness items, **36** and **37**, which
    meet only in the report, then **38**.
-   After them, when a session is free: **24** and **29**.
+   After them, when a session is free: **29**.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
    **40**; then **14**.
 3. **Wave 3:** **11**, **28** and **16**. Item 11's opt-in `--global-route` is merged (PR #70,
@@ -722,7 +722,6 @@ table's dependencies among the items not done.
 ```mermaid
 flowchart LR
   subgraph measure [Measure and study: no source file]
-    i24[24 differential study]
     i29[29 planner measured again]
     i32[32 PC experiments]
     i38[38 cause of every open connection]
@@ -774,7 +773,6 @@ flowchart LR
   i15 --> i41
   i38 --> i41
   i13 --> i16
-  i24 --> i16
   i7 --> i18
   i13 --> i19
   i19 --> i20
@@ -819,6 +817,10 @@ lands second adapts to the first (item 14's section), so no arrow joins them.
 Item 30 was measured on Lee's PC on 2026-11-22 (PR #74, recorded as not kept and added to
 `AGENTS.md`'s ruled-out list) and is no longer drawn.
 
+Item 24 was done on 2026-11-23 (differential study against `pcb-routing` and `fastroute`,
+`tools/compare_routes.py`, `bench/sweeps/2026-11-23_item24-differential-study/`) and is no longer
+drawn: item 16 is free of it.
+
 Items 22 and 23 were done on 2026-11-20 and are no longer drawn; item 34 on 2026-11-22, and its dotted arrow to item 10 with it. Item 27's third step and the 8-thread
 figures of items 12 and 13 are measured on the PC as item 22's sweep was, by the protocol in
 item 27.
@@ -827,7 +829,7 @@ item 27.
 
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
-| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **24** and **29**; **38** | PC build experiments; tells items 15, 16 and 28 what to build; the cause of every open connection |
+| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **29**; **38** | PC build experiments; tells items 15 and 16 what to build; the cause of every open connection |
 | input and count | `src/dsn_reader.cpp`, `src/cli.cpp`, `tools/kicad_roundtrip.py`, `tools/bench.py` | **36** and **37** (they meet only in the report and in the benchmark's table: whichever lands second merges round the first) | multichannel_mixer (160/160); one connection of coldfire |
 | search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, open for Lee to close or redirect; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12**, then **28** | use of the cores; pic_programmer |
@@ -2065,6 +2067,21 @@ cleanly, so a legal solution exists.
     complete first, then fewest missing, then least length plus vias. The attempts share
     nothing, so they may run on separate threads with the same result;
   - a solver over candidate paths only if all three fall short, bounded in nets and effort.
+- Added 2026-11-23 (item 24, `bench/sweeps/2026-11-23_item24-differential-study/`):
+  - Both remaining `interf_u` misses (`/DONE`, `/MA10`) are 100% legal on our `158.75 µm` grid and
+    margin (`T1` 2/2 inside both `pcb-routing`'s and `fastroute`'s boards, 0 existing violations).
+    Ripping up just `/DONE` + its 2 explain blockers (`/SEL_LPT`, `/PC-A2`) already routes `/DONE`
+    cleanly (`199/200`, 0 DRC, `1.89M` exp). `/MA10` does **not** clear under a single default-order
+    rip-up (even with 12 nets) because `/OE-`, `/MA0`, and `/CS1-` reclaim `top_copper` where both
+    reference routers flip them to `bottom_copper`: prioritise **multiple fixed net orders** (and
+    layer-flipping / growing the region to include `/OE-`, `/MA0`, `/WR-`, `/CS1-`, `GND`).
+  - On `StickHub`, all three routers leave different nets (`HyperRoute`: `+1V8`; `pcb-routing`:
+    `/U1D+`, clean; `fastroute`: `/U5D-`, 109 `track_width`), so every connection is cleanly
+    routable individually. `pcb-routing`'s `+1V8` passes our `71.4286 µm` grid at the QFP corner
+    (`5/7` in `T1`, with both missed corner links routed), while single-order `E` rip-up regressed
+    to `223/226` — confirming multi-order negotiation is needed here too. Also watch our `+10 µm`
+    pad margin if StickHub stops at 225/226 (`pcb-routing`'s `+1V8` had 4 pad hits at
+    `0.1537–0.1593 mm` vs `0.1600 mm` at `+10 µm`).
 
 **Tests.** A synthetic board that needs two nets moved at once; restore leaves the board
 byte-identical when the attempt fails.
@@ -2128,6 +2145,22 @@ the via and time figures in **Why** are record 0007's, from before items 1, 6 an
 - **Video:** no new mechanism is planned on purpose. Run `--explain-unrouted` on what is left,
   group the misses by cause, fix the largest group, repeat. Candidates: neck-down that tapers,
   via-in-pad where footprint and rules allow, plane fan-out for pads cut off from their pour.
+- Added 2026-11-23 (item 24, `bench/sweeps/2026-11-23_item24-differential-study/`):
+  - On `coldfire`, `pcb-routing --coarse-first --max-states 60000000` routes **all 16 fine-pitch
+    QFP misses cleanly (`527/534`, 0 DRC) using only `146` vias total** (`43` signal escape vias vs
+    our `48`, and `71` signal mid-route vias vs our `167`): 14 of 16 missed nets use `<= 1` via
+    onto a single inner layer (`In1.Cu`/`In2.Cu`/`B.Cu`), and `/IRQ-7` (`R124-1`–`U102-95`) stays
+    on `Top_layer` with `0` vias in both reference routers. Skip pre-planning escape vias for pads
+    that can connect directly on the component's own layer, and combine selective escape planning
+    with item 16's mid-route via reduction (the baseline's 167 mid-route signal vias are why
+    `--escape-planner` hits 416 vias against decision 4's `+15%` limit).
+  - On `video`, auditing `fastroute`'s `1458/1458` routes against `video`'s `0.2000 mm` minimum
+    track width proves **40 of our 111 misses (`36%`: 32 fine-pitch, 5 no-blocker, 3 congestion)**
+    rely on illegal `< 0.20 mm` neck-down (`0.15–0.10 mm`) and do not count as legal references;
+    **71 of 111 (`64%`: 62 fine-pitch, 5 no-blocker, 4 congestion)** have legal `>= 0.20 mm` paths
+    in `fastroute` (where `fastroute` uses `279` vs our `87` `signal | escape` vias and `107` fewer
+    `signal | mid_route` vias). Target those 62 legal-width fine-pitch escapes first; treat the 32
+    sub-0.20 mm fine-pitch pads as the prime test for item 41's legality bar.
 
 **Tests.** Per fix, a synthetic board that reproduces the group's cause.
 
@@ -2149,6 +2182,23 @@ designer sees first.
 - Pull-tight across junctions, and a pass that slides parallel segments apart where there is room.
 - A quality table in the history records: vias, track length, segments, acute angles.
 - Never lose a connection, never add a violation. Budget in expansions.
+- Added 2026-11-23 (item 24, `bench/sweeps/2026-11-23_item24-differential-study/`): across all
+  compared demos, **over 60% of HyperRoute's excess vias are mid-route signal layer bounces and
+  through-hole-only (`th_only`) vias — not SMD escapes**:
+  - `interf_u` (`77` vs `45` `fastroute`): `signal | mid_route` is equal (`35` vs `36`), while
+    **`signal | th_only` is `42` vs `9`** (33 of the 32-via gap; e.g. `VCC` 7 vs 1, `/MA2` 4 vs 0,
+    `/MA15`/`/MD0`/`/PROG-` 3 vs 0). Prioritise single-layer rerouting and layer-switching at
+    existing through-hole pads on `th_only` nets to clear the `<= 48` bar.
+  - `coldfire` (`297` vs `146` `pcb-routing`, `+151`): **`signal | mid_route` is `167` vs `71`
+    (`+96`, 63.6%)**, `plane` (`GND` 41 vs 16, `+3.3V` 40 vs 16) is **`81` vs `32` (`+49`,
+    32.5%)**, and `signal | escape` is nearly equal (`48` vs `43`, `3.3%`). Same pattern on `video`
+    (`signal | mid_route` `462` vs `355` `fastroute`, `plane` `157` vs `95`), `multichannel_mixer`
+    (`signal | mid_route` `16` vs `4` `pcb-routing`), and `pic_programmer` (`th_only` `8` vs `0`).
+  - Target in priority order: (1) single-layer reroute / via-pair removal on `th_only` and
+    multi-via signal trunks (2–6 vias -> 0–1 via), accepting modest detour length (HyperRoute's
+    tracks are currently 19–20% shorter than `pcb-routing`/`fastroute` on `coldfire` and
+    `pic_programmer`); (2) same-layer daisy-chaining of nearby pads on stripped-pour power nets
+    (`GND`, `+3.3V`, `+5V`), which saves ~30–50 vias on `coldfire` and `video` without losing pads.
 
 **Tests.** Each pass on a synthetic board with a known best result; `copper_connected()` after each.
 
@@ -2610,7 +2660,59 @@ endgame should keep the counts per worker (it can: the batch rule above is the p
 
 ### 24. Differential study against pcb-routing
 
-**Status:** open
+**Status:** done 2026-11-23
+
+**Result (2026-11-23, PR #81, Lee's PC, KiCad 10.0.8; raw tables, legality JSONs, and scripts in
+[bench/sweeps/2026-11-23_item24-differential-study](../bench/sweeps/2026-11-23_item24-differential-study/README.md)
+and summary in [BENCHMARKS.md](BENCHMARKS.md)).**
+Compared HyperRoute (`main` `e5ae357`, after items 9 and 37) against `pcb-routing`
+(`21650e7ac40a59227f61a3bc490ce5bcfe2b0678`, explicitly approved on Lee's PC under decision 28;
+`--coarse-first --max-states 60000000` on `coldfire`) and `fastroute`
+(`368a815bf15d6422f95521b661b408de8fbbaa86`, `--max-time=1200`) across `interf_u`, `StickHub`,
+`kit-dev-coldfire-xilinx_5213`, `pic_programmer`, `video`, and `multichannel_mixer-unrouted`.
+Prior branch `item-24-differential-study` (`8904128`) was adopted for `tools/compare_routes.py`
+(with deterministic footprint/pad ordering, blind/buried via width lookup, and `reverse only`
+sub-classification added, plus unit tests in `tests/python/test_tools.py`); prior branch
+`wip/item-24-study-data` (`0688e30`) was reviewed and superseded because its Nov 19 runs against
+`f8c6c7b` predate items 9 and 37 and lacked `fastroute`, `StickHub`, `pic_programmer`, and
+`multichannel_mixer`.
+
+Every **Done when** clause is met:
+- **`interf_u` (2 misses on `e5ae357`, down from 6 after item 9):** `/DONE` (`U8-20`–`U9-L11`) and
+  `/MA10` (`U5-23`–`U9-C9`) are both routed cleanly by `pcb-routing` (`200/200`, 84 vias) and
+  `fastroute` (`200/200`, 45 vias), and both pass fixed-grid `158.75 µm` `T1` (`2/2`, 0 existing
+  violations) inside both reference boards. Cause: multi-net PGA/bus congestion & top-layer jam
+  (**item 14**). Ripping up `/DONE` + 2 explain blockers on our own board routes `/DONE` cleanly
+  (`199/200`, 0 DRC); `/MA10` needs multi-order region re-negotiation so `/OE-`/`/MA0`/`/CS1-` can
+  flip to `bottom_copper`. Vias: `77` vs `45` `fastroute` is `42` vs `9` `th_only` (**item 16**).
+- **`StickHub` (`224/226` vs `225/226`):** HyperRoute misses `+1V8` (`U1-25`–`U1-28`,
+  `U1-28`–`C13-1`), `pcb-routing` routes both cleanly and misses `/U1D+`, and `fastroute` routes
+  both (with 9 illegal `0.1124 mm` segments on `+1V8`) and misses `/U5D-`. Every connection is
+  routed cleanly by at least one clean router; fixed-grid `T1` routes both missed `+1V8` corner
+  links (`5/7`), while `pcb-routing`'s `+1V8` has 4 pad hits at `0.1537–0.1593 mm` under `+10 µm`
+  margin (**items 14 and 41**).
+- **`coldfire` (all 17 misses on `e5ae357`):** 1 no-blocker budget cut (`GND` `C115-2`, missed by
+  `pcb-routing` too -> **item 39**), 6 fine-pitch reverse-only (`U102` pins 18, 29, 44, 45, 46, 54
+  -> **items 40, 15**), and 10 fine-pitch copper-blocked (`U102` pins 16, 36, 38, 61, 62, 70, 78,
+  84, 95; `U301-46` -> **item 15**). `pcb-routing` routes all 16 fine-pitch misses cleanly (11/15
+  nets have 0 `+10 µm` pad hits; 13/16 pass fixed-grid `84.6667 µm` `T1` in at least one reference
+  board; 14/16 use `<= 1` via onto a single inner layer).
+- **`coldfire` via breakdown (`297` vs `146`, `+151`):** `signal | mid_route` `167` vs `71`
+  (`+96`, 63.6%), `plane` `81` (`59` esc + `22` mid) vs `32` (`20` + `12`) (`+49`, 32.5%),
+  `signal | escape` `48` vs `43` (`+5`, 3.3%), `th_only` `1` vs `0`.
+- **`pic_programmer` (for item 28 & 16):** `8` of `9` vias are `th_only` (vs `0` `fastroute`, `3`
+  `pcb-routing`); HyperRoute spends `93.2%` of its expansions (`4.95M` / `5.31M`) oscillating across
+  17 negotiation passes while `fastroute` puts 65% of copper on `bottom_layer` (`+24%` length, 0
+  vias).
+- **`video` (111 misses):** `#76`'s cause counts (`10` no-blocker, `29` reverse-only, `71`
+  fine-pitch copper, `1` congestion) cross-checked against `fastroute`'s `1458/1458` (`199+`
+  `track_width` + `1` `clearance`): **40 of 111 (`36%`: 32 fine-pitch, 5 no-blocker, 3 congestion)**
+  rely on illegal `< 0.20 mm` track widths; **71 of 111 (`64%`: 62 fine-pitch, 5 no-blocker, 4
+  congestion)** use legal `>= 0.20 mm` track widths throughout (**items 15 and 41**).
+- **`multichannel_mixer-unrouted`:** exact 40-connection agreement with `pcb-routing` (`160/200`,
+  all 40 off board per `#76` / decision 30), `34` vs `16` vias (`signal | mid_route` `16` vs `4`).
+- **Amended **Do** lists:** items 14, 15, 16 (and note added to item 28) updated with these
+  findings. No router code changed.
 
 **Revised 2026-11-22 (section 1, "the completeness gaps").** Two parts of this item are done by
 that evidence and need not be repeated: multichannel's 40 are counted by cause (all 40 have a
@@ -2988,7 +3090,11 @@ the small boards. It follows item 12 because both change the negotiation loop (d
   On pic_programmer, why the later passes still cost a third to a half of the first, when few
   nets should be left by then (how many are is not recorded: H6).
 - Read item 24's list of where fastroute's pic_programmer routes differ from ours (no via
-  against our 9).
+  against our 9). *(Item 24 finding, 2026-11-23: `8` of our `9` vias are `th_only`, led by
+  `/CLOCK-RB6` with 3; `fastroute` puts 65% of copper on `bottom_layer` with `+24%` track length
+  and switches layers at through-hole pads only; HyperRoute spends `93.2%` of its `5.31M`
+  expansions oscillating across 17 negotiation passes, with only `46.7k` in `endgame` and `315.9k`
+  in `cleanup` — see `bench/sweeps/2026-11-23_item24-differential-study/`.)*
 - **Candidates, each run alone and recorded, each a hypothesis:**
   - the two from item 12: a two-phase schedule (present cost growing fast at first, then slowly
     while history grows faster, once conflicts stop falling); on a stall, history spread over the

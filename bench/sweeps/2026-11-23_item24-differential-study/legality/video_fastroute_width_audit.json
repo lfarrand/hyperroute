@@ -1,0 +1,1016 @@
+{
+  "total_missed_by_hr": 111,
+  "routed_by_fr": 111,
+  "fr_path_has_sub_min_width": 40,
+  "fr_path_all_legal_width": 71,
+  "width_hist_all_tracks": {
+    "0.2000": 7678,
+    "0.1500": 697,
+    "0.2500": 64,
+    "0.1874": 4,
+    "0.1250": 2,
+    "0.1200": 13,
+    "0.1000": 2
+  },
+  "per_conn": [
+    {
+      "net": "+5V",
+      "pad_a": "C73-1",
+      "pad_b": "U23-3",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 2,
+      "vias": 1
+    },
+    {
+      "net": "+5V",
+      "pad_a": "C11-1",
+      "pad_b": "U10-57",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 2,
+      "vias": 1
+    },
+    {
+      "net": "+5V",
+      "pad_a": "C26-1",
+      "pad_b": "U11-71",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 3,
+      "vias": 1
+    },
+    {
+      "net": "+5V",
+      "pad_a": "C15-1",
+      "pad_b": "U10-91",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 2,
+      "total_segs": 5,
+      "vias": 1
+    },
+    {
+      "net": "+5V",
+      "pad_a": "U24-38",
+      "pad_b": "U24-20",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 4,
+      "vias": 0
+    },
+    {
+      "net": "/ACCES_RAM-",
+      "pad_a": "U22-21",
+      "pad_b": "U6-19",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 5,
+      "total_segs": 37,
+      "vias": 6
+    },
+    {
+      "net": "/ACQ_ON",
+      "pad_a": "U22-13",
+      "pad_b": "U24-48",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 22,
+      "vias": 3
+    },
+    {
+      "net": "/ADR2",
+      "pad_a": "U11-68",
+      "pad_b": "U24-137",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 24,
+      "vias": 3
+    },
+    {
+      "net": "/ADR2",
+      "pad_a": "U24-137",
+      "pad_b": "U23-48",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 6,
+      "vias": 2
+    },
+    {
+      "net": "/ADR6",
+      "pad_a": "U11-132",
+      "pad_b": "U24-143",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 11,
+      "vias": 2
+    },
+    {
+      "net": "/ADR6",
+      "pad_a": "U24-143",
+      "pad_b": "U23-39",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 10,
+      "vias": 2
+    },
+    {
+      "net": "/BE-1",
+      "pad_a": "U11-63",
+      "pad_b": "U24-145",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 31,
+      "vias": 2
+    },
+    {
+      "net": "/BE-3",
+      "pad_a": "U11-60",
+      "pad_b": "U24-147",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 13,
+      "vias": 2
+    },
+    {
+      "net": "/BE-3",
+      "pad_a": "U24-147",
+      "pad_b": "U23-35",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 6,
+      "vias": 0
+    },
+    {
+      "net": "/BLANK-",
+      "pad_a": "U22-8",
+      "pad_b": "U24-53",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 19,
+      "vias": 3
+    },
+    {
+      "net": "/BT812_RD-",
+      "pad_a": "U10-86",
+      "pad_b": "U23-71",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 26,
+      "vias": 3
+    },
+    {
+      "net": "/CLKCDA",
+      "pad_a": "U22-79",
+      "pad_b": "U9-9",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 2,
+      "total_segs": 13,
+      "vias": 2
+    },
+    {
+      "net": "/DQ1",
+      "pad_a": "U24-22",
+      "pad_b": "U11-99",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 9,
+      "vias": 3
+    },
+    {
+      "net": "/DQ10",
+      "pad_a": "U23-95",
+      "pad_b": "U24-34",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 12,
+      "vias": 1
+    },
+    {
+      "net": "/DQ10",
+      "pad_a": "U24-34",
+      "pad_b": "U11-83",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 6,
+      "vias": 2
+    },
+    {
+      "net": "/DQ10",
+      "pad_a": "U24-34",
+      "pad_b": "U4-4",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 17,
+      "vias": 2
+    },
+    {
+      "net": "/DQ12",
+      "pad_a": "U24-36",
+      "pad_b": "U11-80",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 5,
+      "vias": 2
+    },
+    {
+      "net": "/DQ2",
+      "pad_a": "U9-16",
+      "pad_b": "U10-94",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 5,
+      "vias": 1
+    },
+    {
+      "net": "/DQ21",
+      "pad_a": "U11-105",
+      "pad_b": "U5-7",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 10,
+      "vias": 1
+    },
+    {
+      "net": "/DQ4",
+      "pad_a": "U3-6",
+      "pad_b": "U24-25",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 14,
+      "vias": 1
+    },
+    {
+      "net": "/DQ4",
+      "pad_a": "U24-25",
+      "pad_b": "U11-95",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 3,
+      "vias": 0
+    },
+    {
+      "net": "/DQ4",
+      "pad_a": "U9-18",
+      "pad_b": "U10-96",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 7,
+      "vias": 1
+    },
+    {
+      "net": "/DQ6",
+      "pad_a": "U3-8",
+      "pad_b": "U24-27",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 4,
+      "vias": 1
+    },
+    {
+      "net": "/DQ6",
+      "pad_a": "U24-27",
+      "pad_b": "U11-92",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 10,
+      "vias": 2
+    },
+    {
+      "net": "/DQ6",
+      "pad_a": "U9-20",
+      "pad_b": "U10-99",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 6,
+      "vias": 1
+    },
+    {
+      "net": "/DQ8",
+      "pad_a": "RR8-9",
+      "pad_b": "U23-97",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 6,
+      "vias": 1
+    },
+    {
+      "net": "/DQ8",
+      "pad_a": "U11-86",
+      "pad_b": "U24-32",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 7,
+      "vias": 2
+    },
+    {
+      "net": "/HD_PAL-",
+      "pad_a": "U10-36",
+      "pad_b": "U24-52",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 2,
+      "total_segs": 12,
+      "vias": 2
+    },
+    {
+      "net": "/IRQ_SRL",
+      "pad_a": "U11-57",
+      "pad_b": "U24-134",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 34,
+      "vias": 1
+    },
+    {
+      "net": "/PTADR-",
+      "pad_a": "U24-14",
+      "pad_b": "U23-24",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 20,
+      "vias": 2
+    },
+    {
+      "net": "/PTBE-1",
+      "pad_a": "U24-157",
+      "pad_b": "U23-21",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 5,
+      "vias": 2
+    },
+    {
+      "net": "/PTBE-2",
+      "pad_a": "U11-119",
+      "pad_b": "U24-156",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 9,
+      "vias": 2
+    },
+    {
+      "net": "/PTBE-2",
+      "pad_a": "U24-156",
+      "pad_b": "U23-22",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 5,
+      "vias": 2
+    },
+    {
+      "net": "/PTBE-3",
+      "pad_a": "U11-120",
+      "pad_b": "U24-155",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 6,
+      "vias": 2
+    },
+    {
+      "net": "/PTBE-3",
+      "pad_a": "U24-155",
+      "pad_b": "U23-23",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 7,
+      "vias": 2
+    },
+    {
+      "net": "/PTBURST",
+      "pad_a": "U24-5",
+      "pad_b": "U23-17",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 2,
+      "total_segs": 9,
+      "vias": 2
+    },
+    {
+      "net": "/PTRDY-",
+      "pad_a": "U24-3",
+      "pad_b": "U23-19",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 4,
+      "vias": 0
+    },
+    {
+      "net": "/PTWR",
+      "pad_a": "U24-12",
+      "pad_b": "U23-16",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 7,
+      "vias": 2
+    },
+    {
+      "net": "/RAS0-",
+      "pad_a": "U19-44",
+      "pad_b": "U24-74",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 5,
+      "vias": 1
+    },
+    {
+      "net": "/RDEMPTY",
+      "pad_a": "U11-106",
+      "pad_b": "U24-15",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 5,
+      "vias": 0
+    },
+    {
+      "net": "/SYSRST-",
+      "pad_a": "U10-87",
+      "pad_b": "U24-148",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 25,
+      "vias": 2
+    },
+    {
+      "net": "/TVB1",
+      "pad_a": "U10-54",
+      "pad_b": "U8-31",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 3,
+      "total_segs": 22,
+      "vias": 1
+    },
+    {
+      "net": "/TVB1",
+      "pad_a": "U8-31",
+      "pad_b": "U9-62",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 3,
+      "total_segs": 7,
+      "vias": 0
+    },
+    {
+      "net": "/TVB2",
+      "pad_a": "U10-53",
+      "pad_b": "U8-30",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 22,
+      "vias": 1
+    },
+    {
+      "net": "/TVB2",
+      "pad_a": "U8-30",
+      "pad_b": "U9-63",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 3,
+      "vias": 0
+    },
+    {
+      "net": "/TVB3",
+      "pad_a": "U10-52",
+      "pad_b": "U22-95",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 3,
+      "total_segs": 6,
+      "vias": 2
+    },
+    {
+      "net": "/TVB3",
+      "pad_a": "U10-52",
+      "pad_b": "U8-29",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 2,
+      "total_segs": 23,
+      "vias": 2
+    },
+    {
+      "net": "/TVB4",
+      "pad_a": "U10-51",
+      "pad_b": "U8-28",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 16,
+      "vias": 1
+    },
+    {
+      "net": "/TVB4",
+      "pad_a": "U8-28",
+      "pad_b": "U9-65",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 3,
+      "vias": 0
+    },
+    {
+      "net": "/TVB6",
+      "pad_a": "U10-49",
+      "pad_b": "U22-98",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 11,
+      "vias": 2
+    },
+    {
+      "net": "/TVG0",
+      "pad_a": "U10-74",
+      "pad_b": "U22-67",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 10,
+      "vias": 2
+    },
+    {
+      "net": "/TVG4",
+      "pad_a": "U10-70",
+      "pad_b": "U22-71",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 11,
+      "vias": 2
+    },
+    {
+      "net": "/TVG4",
+      "pad_a": "U10-70",
+      "pad_b": "U8-36",
+      "min_w_mm": 0.12,
+      "sub_min_segs": 2,
+      "total_segs": 11,
+      "vias": 1
+    },
+    {
+      "net": "/TVG7",
+      "pad_a": "U10-67",
+      "pad_b": "U22-81",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 4,
+      "total_segs": 10,
+      "vias": 2
+    },
+    {
+      "net": "/TVI1",
+      "pad_a": "U24-107",
+      "pad_b": "U9-11",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 2,
+      "total_segs": 26,
+      "vias": 2
+    },
+    {
+      "net": "/TVR1",
+      "pad_a": "U10-64",
+      "pad_b": "U22-83",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 2,
+      "total_segs": 8,
+      "vias": 0
+    },
+    {
+      "net": "/TVR2",
+      "pad_a": "U10-63",
+      "pad_b": "U22-84",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 6,
+      "vias": 0
+    },
+    {
+      "net": "/TVR2",
+      "pad_a": "U22-84",
+      "pad_b": "U8-54",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 2,
+      "total_segs": 11,
+      "vias": 1
+    },
+    {
+      "net": "/TVR5",
+      "pad_a": "U10-60",
+      "pad_b": "U22-87",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 3,
+      "total_segs": 6,
+      "vias": 2
+    },
+    {
+      "net": "/TVR5",
+      "pad_a": "U22-87",
+      "pad_b": "U8-51",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 4,
+      "vias": 1
+    },
+    {
+      "net": "/TVR7",
+      "pad_a": "U10-58",
+      "pad_b": "U22-91",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 3,
+      "vias": 0
+    },
+    {
+      "net": "/TVRAM0",
+      "pad_a": "U19-2",
+      "pad_b": "U22-17",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 4,
+      "vias": 0
+    },
+    {
+      "net": "/TVRAM1",
+      "pad_a": "U19-4",
+      "pad_b": "U22-19",
+      "min_w_mm": 0.12,
+      "sub_min_segs": 1,
+      "total_segs": 6,
+      "vias": 1
+    },
+    {
+      "net": "/TVRAM10",
+      "pad_a": "U18-53",
+      "pad_b": "U22-35",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 2,
+      "total_segs": 7,
+      "vias": 1
+    },
+    {
+      "net": "/TVRAM11",
+      "pad_a": "U18-55",
+      "pad_b": "U22-36",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 5,
+      "vias": 1
+    },
+    {
+      "net": "/TVRAM13",
+      "pad_a": "U18-61",
+      "pad_b": "U22-40",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 3,
+      "total_segs": 14,
+      "vias": 1
+    },
+    {
+      "net": "/TVRAM14",
+      "pad_a": "U18-63",
+      "pad_b": "U22-41",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 8,
+      "vias": 1
+    },
+    {
+      "net": "/TVRAM15",
+      "pad_a": "U18-65",
+      "pad_b": "U22-42",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 7,
+      "vias": 1
+    },
+    {
+      "net": "/TVRAM16",
+      "pad_a": "U18-3",
+      "pad_b": "U22-43",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 4,
+      "vias": 0
+    },
+    {
+      "net": "/TVRAM18",
+      "pad_a": "U18-7",
+      "pad_b": "U22-45",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 2,
+      "vias": 0
+    },
+    {
+      "net": "/TVRAM2",
+      "pad_a": "U19-6",
+      "pad_b": "U22-20",
+      "min_w_mm": 0.12,
+      "sub_min_segs": 6,
+      "total_segs": 15,
+      "vias": 1
+    },
+    {
+      "net": "/TVRAM20",
+      "pad_a": "U17-21",
+      "pad_b": "U22-47",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 7,
+      "vias": 1
+    },
+    {
+      "net": "/TVRAM22",
+      "pad_a": "U17-25",
+      "pad_b": "U22-53",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 2,
+      "total_segs": 10,
+      "vias": 1
+    },
+    {
+      "net": "/TVRAM23",
+      "pad_a": "U17-27",
+      "pad_b": "U22-54",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 5,
+      "vias": 0
+    },
+    {
+      "net": "/TVRAM25",
+      "pad_a": "U17-52",
+      "pad_b": "U22-56",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 9,
+      "vias": 1
+    },
+    {
+      "net": "/TVRAM27",
+      "pad_a": "U17-56",
+      "pad_b": "U22-58",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 2,
+      "total_segs": 22,
+      "vias": 2
+    },
+    {
+      "net": "/TVRAM3",
+      "pad_a": "U19-8",
+      "pad_b": "U22-18",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 10,
+      "vias": 0
+    },
+    {
+      "net": "/TVRAM30",
+      "pad_a": "U17-62",
+      "pad_b": "U22-61",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 24,
+      "vias": 1
+    },
+    {
+      "net": "/TVRAM5",
+      "pad_a": "U18-22",
+      "pad_b": "U22-29",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 5,
+      "vias": 1
+    },
+    {
+      "net": "/TVRAM8",
+      "pad_a": "U18-49",
+      "pad_b": "U22-33",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 15,
+      "vias": 2
+    },
+    {
+      "net": "/VD_PAL-",
+      "pad_a": "U10-34",
+      "pad_b": "U24-37",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 15,
+      "vias": 3
+    },
+    {
+      "net": "/WRFIFDO-",
+      "pad_a": "U11-102",
+      "pad_b": "U24-18",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 3,
+      "vias": 0
+    },
+    {
+      "net": "/WRFULL",
+      "pad_a": "U11-103",
+      "pad_b": "U24-17",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 3,
+      "vias": 0
+    },
+    {
+      "net": "/X_CLK",
+      "pad_a": "U22-74",
+      "pad_b": "U24-119",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 18,
+      "vias": 4
+    },
+    {
+      "net": "/X_CLK",
+      "pad_a": "U24-119",
+      "pad_b": "U23-86",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 10,
+      "vias": 4
+    },
+    {
+      "net": "/X_DATA",
+      "pad_a": "U22-72",
+      "pad_b": "U24-118",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 2,
+      "total_segs": 23,
+      "vias": 4
+    },
+    {
+      "net": "/X_IRQ",
+      "pad_a": "U24-11",
+      "pad_b": "U11-109",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 7,
+      "vias": 0
+    },
+    {
+      "net": "/X_PROG-",
+      "pad_a": "U22-52",
+      "pad_b": "U24-82",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 2,
+      "total_segs": 23,
+      "vias": 2
+    },
+    {
+      "net": "/X_PROG-",
+      "pad_a": "U24-82",
+      "pad_b": "U23-84",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 3,
+      "total_segs": 16,
+      "vias": 3
+    },
+    {
+      "net": "/buspci.sch/EA4",
+      "pad_a": "RR3-2",
+      "pad_b": "U11-81",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 3,
+      "total_segs": 24,
+      "vias": 1
+    },
+    {
+      "net": "/buspci.sch/EA5",
+      "pad_a": "RR4-4",
+      "pad_b": "U11-89",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 16,
+      "vias": 2
+    },
+    {
+      "net": "/buspci.sch/EA6",
+      "pad_a": "RR4-2",
+      "pad_b": "U11-97",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 16,
+      "vias": 1
+    },
+    {
+      "net": "/buspci.sch/EA7",
+      "pad_a": "RR5-9",
+      "pad_b": "U11-101",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 16,
+      "vias": 2
+    },
+    {
+      "net": "/buspci.sch/EQ2",
+      "pad_a": "RR1-6",
+      "pad_b": "U11-17",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 12,
+      "vias": 1
+    },
+    {
+      "net": "/buspci.sch/P_AD18",
+      "pad_a": "BUS1-A31",
+      "pad_b": "U11-8",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 5,
+      "vias": 1
+    },
+    {
+      "net": "/buspci.sch/P_AD29",
+      "pad_a": "BUS1-B21",
+      "pad_b": "U11-148",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 9,
+      "vias": 2
+    },
+    {
+      "net": "/buspci.sch/P_AD3",
+      "pad_a": "BUS1-B56",
+      "pad_b": "U11-52",
+      "min_w_mm": 0.15,
+      "sub_min_segs": 1,
+      "total_segs": 6,
+      "vias": 2
+    },
+    {
+      "net": "/buspci.sch/P_SERR#",
+      "pad_a": "BUS1-B42",
+      "pad_b": "U11-26",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 16,
+      "vias": 2
+    },
+    {
+      "net": "/graphic/14MHZOUT",
+      "pad_a": "U24-95",
+      "pad_b": "U7-6",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 10,
+      "vias": 2
+    },
+    {
+      "net": "/graphic/CSIO-",
+      "pad_a": "U23-61",
+      "pad_b": "U24-159",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 9,
+      "vias": 2
+    },
+    {
+      "net": "/graphic/HDOUT",
+      "pad_a": "U24-7",
+      "pad_b": "U7-1",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 9,
+      "vias": 2
+    },
+    {
+      "net": "/graphic/HDREFOUT",
+      "pad_a": "U24-6",
+      "pad_b": "U7-2",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 8,
+      "vias": 2
+    },
+    {
+      "net": "/graphic/IA8",
+      "pad_a": "U2-15",
+      "pad_b": "U24-93",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 8,
+      "vias": 2
+    },
+    {
+      "net": "/graphic/RESERV1",
+      "pad_a": "U23-59",
+      "pad_b": "U24-44",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 10,
+      "vias": 2
+    },
+    {
+      "net": "Net-(U10-CLEVEL)",
+      "pad_a": "C7-1",
+      "pad_b": "U10-114",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 5,
+      "vias": 1
+    },
+    {
+      "net": "Net-(U10-CLEVEL)",
+      "pad_a": "C7-1",
+      "pad_b": "R27-2",
+      "min_w_mm": 0.19999999999999998,
+      "sub_min_segs": 0,
+      "total_segs": 4,
+      "vias": 0
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+[
+  {
+    "board": "StickHub",
+    "tag": "plus3v3",
+    "reroute_nets": [
+      "+1V8",
+      "+3.3V"
+    ],
+    "router_routed": "230/233",
+    "unrouted_nets": [
+      "+1V8",
+      "+3.3V"
+    ],
+    "kicad_unconnected": 3,
+    "new_drc": 0,
+    "expansions": 634004,
+    "seconds": 0.162339
+  },
+  {
+    "board": "StickHub",
+    "tag": "corner5",
+    "reroute_nets": [
+      "+1V8",
+      "+3.3V",
+      "/U1D+",
+      "/U1D-",
+      "+5V"
+    ],
+    "router_routed": "230/233",
+    "unrouted_nets": [
+      "/U1D-",
+      "+1V8"
+    ],
+    "kicad_unconnected": 3,
+    "new_drc": 0,
+    "expansions": 1832041,
+    "seconds": 0.445481
+  },
+  {
+    "board": "interf_u",
+    "tag": "ma10_blockers",
+    "reroute_nets": [
+      "/MA10",
+      "/OE-",
+      "GND",
+      "/MA0"
+    ],
+    "router_routed": "199/200",
+    "unrouted_nets": [
+      "/MA10"
+    ],
+    "kicad_unconnected": 1,
+    "new_drc": 0,
+    "expansions": 4192797,
+    "seconds": 1.02327
+  },
+  {
+    "board": "interf_u",
+    "tag": "done_blockers",
+    "reroute_nets": [
+      "/DONE",
+      "/SEL_LPT",
+      "/PC-A2"
+    ],
+    "router_routed": "199/200",
+    "unrouted_nets": [
+      "/MA10"
+    ],
+    "kicad_unconnected": 1,
+    "new_drc": 0,
+    "expansions": 1888583,
+    "seconds": 0.335379
+  },
+  {
+    "board": "interf_u",
+    "tag": "both_12nets",
+    "reroute_nets": [
+      "/MA10",
+      "/OE-",
+      "/MA0",
+      "/WR-",
+      "/CS1-",
+      "/DONE",
+      "/SEL_LPT",
+      "/PC-A2",
+      "/PC-AEN",
+      "/PC-A0",
+      "/PC-A1",
+      "/D1"
+    ],
+    "router_routed": "199/200",
+    "unrouted_nets": [
+      "/MA10"
+    ],
+    "kicad_unconnected": 1,
+    "new_drc": 0,
+    "expansions": 4202385,
+    "seconds": 0.650947
+  }
+]
