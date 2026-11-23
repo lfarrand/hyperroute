@@ -432,6 +432,117 @@
       "3cc3823a179d31fce3f42c53069197dc3d93d932"
     ],
     "expected_pad_record": "(constant HR_PAD_V1_b1ba89ce-7dfb-4149-877c-f2f327f505e7 \"(250 - (circle 0 500 78600 -90400))\")",
-    "mechanism": "The physical item is a PAD. PR #100 exports its positive local clearance, while #104 enumerates drawings, graphical items and visible fields."
+    "mechanism": "The physical item is a PAD. PR #100 exports its positive local clearance, while #104 enumerates drawings, graphical items and visible fields.",
+    "archive": {
+      "run": "45265397139",
+      "workflow": "44f08dffa3139021d8c561c1a0e716b2d1655296",
+      "id": 14867246023,
+      "name": "glasgow-fid8-pad-floor-comparison",
+      "bytes": 50729,
+      "sha256": "438a1221f400461d9ed7f6cd2147c7a5a2366fbd5ad3e9f9db30123a5fc72569"
+    },
+    "inputs": [
+      "e0e3c24b374772cd3cbc6398036b4bfb2bc718af706cedf64d4dc0022b8b7ce9  build/hyperroute",
+      "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352  source/bench/corpus/krt/glasgow_revC.kicad_pcb",
+      "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714  source/bench/corpus/krt/glasgow_revC.kicad_pro"
+    ],
+    "native_drc": {
+      "before": 74,
+      "after": 74,
+      "identical_type_uuid_multisets": true
+    },
+    "comparison": {
+      "control_source": [
+        "23b06be8545568f9b93c338a4311c935632461e6",
+        "21e9d787f3980d5b28c02acb60ecd5a0d0ad1f8f"
+      ],
+      "source": [
+        "815c83b852a21fbbaa755bfc38fd2cd0f7c1cbfb",
+        "72ba80a5e9a04e0a730a6df1193a916331c58714",
+        "23b06be8545568f9b93c338a4311c935632461e6",
+        "3cc3823a179d31fce3f42c53069197dc3d93d932"
+      ],
+      "record": "(constant HR_PAD_V1_b1ba89ce-7dfb-4149-877c-f2f327f505e7 \"(250 - (circle 0 500 78600 -90400))\")",
+      "exported_floor_records": 7,
+      "dsn": "6261f324865f895e26a6ccd76f6c892cefb4bd140ab73ef7bb81ec83e8e06ffa",
+      "dsn_without_floor_records": "2bf67dbb13ead30a9c6809c126faa4393f08d3720e2af15afcea61abf9d53fce",
+      "control_dsn": "2bf67dbb13ead30a9c6809c126faa4393f08d3720e2af15afcea61abf9d53fce",
+      "historical_track": {
+        "class": "PCB_TRACK",
+        "uuid": "15b34c16-e59a-4470-bc60-54e8d6be53c9",
+        "net": "/IO_Banks/Z11_N",
+        "layer": "F.Cu",
+        "position_nm": [
+          76400000,
+          87400000
+        ],
+        "width_nm": 200000,
+        "start_nm": [
+          76400000,
+          87400000
+        ],
+        "end_nm": [
+          80400000,
+          91400000
+        ],
+        "present_on_source": false
+      },
+      "historical_copper_gap_nm": 215685.42494923808,
+      "nearest_front_copper": {
+        "net": "/IO_Banks/Z11_N",
+        "class": "PCB_TRACK",
+        "start_nm": [
+          77900000,
+          90600000
+        ],
+        "end_nm": [
+          78400000,
+          91100000
+        ],
+        "width_nm": 200000,
+        "copper_gap_nm": 286396.1030678927
+      },
+      "nearest_front_on_net": {
+        "net": "/IO_Banks/Z11_N",
+        "class": "PCB_TRACK",
+        "start_nm": [
+          77900000,
+          90600000
+        ],
+        "end_nm": [
+          78400000,
+          91100000
+        ],
+        "width_nm": 200000,
+        "copper_gap_nm": 286396.1030678927
+      },
+      "pins": [
+        "J5-3",
+        "U30-K1"
+      ],
+      "pins_connected": true,
+      "new_native_violations": [],
+      "control_score": {
+        "connections": 811,
+        "routed": 657,
+        "unconnected": 154,
+        "percent": 81.01,
+        "off_board": 0
+      },
+      "score": {
+        "connections": 811,
+        "routed": 657,
+        "unconnected": 154,
+        "percent": 81.01,
+        "off_board": 0
+      },
+      "router_routed": 791,
+      "expansions": 251204182,
+      "searches": 28397,
+      "no_terminal_notes": 0,
+      "control_ses": "9c0fc9fe7a0863c55aa42b25e747c0c311e3ec72979f7f9ebbe4e11ea32c49c4",
+      "ses": "1b4343363ddf0bc0dd569e63e0965d87b3a78a2d02a544ff44c2cd897b9a3575"
+    },
+    "assessment": "PASS for Glasgow on the combined source. Combined cross-worker determinism and PC qualification remain open."
   }
 }
