@@ -1,0 +1,318 @@
+{
+  "fixtures": [
+    {
+      "before_ses": "before.ses",
+      "dsn": "f1_th_only_via_pair.dsn",
+      "id": "f1_th_only_via_pair",
+      "kicad_pcb": "f1_th_only_via_pair.kicad_pcb",
+      "kicad_pro": "f1_th_only_via_pair.kicad_pro",
+      "layers": [
+        "F.Cu",
+        "B.Cu"
+      ],
+      "models_evidence": "interf_u /MA2 (4->0), /MA16, /D1, /MATCHL, /MD1, /WR- (2->0); pic_programmer Net-(R13-Pad1)",
+      "scenarios": [
+        {
+          "after_ses": "after_good.ses",
+          "description": "Remove both vias via a legal F.Cu detour around N_BLK.",
+          "expected": {
+            "connectivity_preserved": true,
+            "drc_clean": true,
+            "genuine_improvement": true,
+            "verdict": "accept_via_reduction",
+            "via_delta": -2
+          },
+          "id": "after_good",
+          "sha256": "82dc4df367da24aaf46ec078e449f0395a9eda27e13e30ba34f3b5f6969ab664"
+        },
+        {
+          "after_ses": "after_bad_deleted_vias.ses",
+          "description": "Delete both vias while leaving F.Cu/B.Cu segments floating (0 DRC, open net).",
+          "expected": {
+            "connectivity_preserved": false,
+            "drc_clean": true,
+            "genuine_improvement": false,
+            "verdict": "reject_disconnected_layer_bridge",
+            "via_delta": -2
+          },
+          "id": "after_bad_deleted_vias",
+          "sha256": "ad2a9b2631eac36c7de3866a1076bc0633a41de51e0519658afc235801ce0805"
+        },
+        {
+          "after_ses": "after_bad_clearance.ses",
+          "description": "Remove both vias by routing straight across N_BLK on F.Cu (short).",
+          "expected": {
+            "connectivity_preserved": true,
+            "drc_clean": false,
+            "genuine_improvement": false,
+            "verdict": "reject_drc_violation",
+            "via_delta": -2
+          },
+          "id": "after_bad_clearance",
+          "sha256": "4b59cef0cc0304d18f0598f10f5d714fd9c02845d2f274a5049ba3b11df0660e"
+        }
+      ],
+      "sha256": {
+        "before_ses": "f3458a5746d4f9ad0c0684023a64e079ed49c97df6a391c2fc0f2d022ffb0fba",
+        "dsn": "9fabea0adb3f79188b5420ed28c72b28b7235b4349c3554e5ba983440f1c4b93",
+        "kicad_pcb": "33f9ae40ecf2276812a64230c7b90e57157a00cfeeccf77ad36fc5e3df8e517e",
+        "kicad_pro": "1751fea70e60a2c012ee5b5ec9cbb8963da24e813345f5a751623a760e1022f4"
+      },
+      "title": "Through-hole-only mid-route via pair with clean single-layer detour"
+    },
+    {
+      "before_ses": "before.ses",
+      "dsn": "f2_th_only_pin_switch.dsn",
+      "id": "f2_th_only_pin_switch",
+      "kicad_pcb": "f2_th_only_pin_switch.kicad_pcb",
+      "kicad_pro": "f2_th_only_pin_switch.kicad_pro",
+      "layers": [
+        "F.Cu",
+        "B.Cu"
+      ],
+      "models_evidence": "pic_programmer /CLOCK-RB6 (3->0), /DATA-RB7, /VPP/MCLR; interf_u /MA15, /MD0, /PROG-, /PC-RD",
+      "scenarios": [
+        {
+          "after_ses": "after_good.ses",
+          "description": "Switch from F.Cu to B.Cu through the plated hole of T2-1 (0 vias).",
+          "expected": {
+            "connectivity_preserved": true,
+            "drc_clean": true,
+            "genuine_improvement": true,
+            "verdict": "accept_via_reduction",
+            "via_delta": -1
+          },
+          "id": "after_good",
+          "sha256": "2a4a85121b8a887d24b3cdaa930de45b43eb5ce91ad04fbd7e55a7fa1d64f9ba"
+        },
+        {
+          "after_ses": "after_bad_dropped_branch.ses",
+          "description": "Drop the T2-1..T3-1 branch to eliminate the via (0 DRC, T3-1 open).",
+          "expected": {
+            "connectivity_preserved": false,
+            "drc_clean": true,
+            "genuine_improvement": false,
+            "verdict": "reject_dropped_branch",
+            "via_delta": -1
+          },
+          "id": "after_bad_dropped_branch",
+          "sha256": "e89a9a40f7c7947c33331e9de5324223ae391edbcbd72b1859af77ddbbbec9d4"
+        }
+      ],
+      "sha256": {
+        "before_ses": "ce124f026d7094617903082f23e585aa20dd0e6ea010c50c2ca719e38cbf2f91",
+        "dsn": "34da817b5361cf08bc3a8f308dfe261b85d8622ca841259bdca6673d965e51ea",
+        "kicad_pcb": "689fe91be25404f7c3a15a4e87e3ebdb31948a19f375b8058fbb85cf7700611d",
+        "kicad_pro": "b04f7674d705e25807665a120d260c506423666695f2d451270aec3c85d7281b"
+      },
+      "title": "Through-hole-only 3-pad net switching layers at an intermediate plated pin"
+    },
+    {
+      "before_ses": "before.ses",
+      "dsn": "f3_signal_trunk_via_pair_4l.dsn",
+      "id": "f3_signal_trunk_via_pair_4l",
+      "kicad_pcb": "f3_signal_trunk_via_pair_4l.kicad_pcb",
+      "kicad_pro": "f3_signal_trunk_via_pair_4l.kicad_pro",
+      "layers": [
+        "F.Cu",
+        "In1.Cu",
+        "In2.Cu",
+        "B.Cu"
+      ],
+      "models_evidence": "coldfire /UTXD0 (6->1), /RSTI- (6->1), /URXD0..2 (4->1); video /DQ1 (15->7), /TVB0 (6->1)",
+      "scenarios": [
+        {
+          "after_ses": "after_good.ses",
+          "description": "Keep the 1 SMD escape via and detour cleanly on In1.Cu (3->1 vias).",
+          "expected": {
+            "connectivity_preserved": true,
+            "drc_clean": true,
+            "genuine_improvement": true,
+            "verdict": "accept_via_reduction",
+            "via_delta": -2
+          },
+          "id": "after_good",
+          "sha256": "4b3f1ea36e3f073e4c675f0c0fe14fb9918f7fa7858148fc3a329006f0b8fdcc"
+        },
+        {
+          "after_ses": "after_bad_gap.ses",
+          "description": "Same 1-via detour stopping 175 um short of J1-1 copper (0 DRC, open).",
+          "expected": {
+            "connectivity_preserved": false,
+            "drc_clean": true,
+            "genuine_improvement": false,
+            "verdict": "reject_disconnected_gap",
+            "via_delta": -2
+          },
+          "id": "after_bad_gap",
+          "sha256": "f0fb246aa1ba7f16b196297ec31a633706bee753a09b31618a997e43084695d5"
+        }
+      ],
+      "sha256": {
+        "before_ses": "f0d7a1d3593bfc662c8417f2bc2137c631736767c9ddbe6cb94e278c404ae3aa",
+        "dsn": "d2a6945353b341dd6c9e3a7171d2795490483dee0263e6e367d348b1644ed0f9",
+        "kicad_pcb": "35b1d08461d49bd7356ed3c6aea9ee20bd4803af66698853d2a1d5b6186bc346",
+        "kicad_pro": "38500718f09f0e4b32371480535bd04b92190b41580924bc4f10751b92c405bc"
+      },
+      "title": "4-layer SMD-to-TH signal trunk keeping 1 escape via while removing a mid-route via pair"
+    },
+    {
+      "before_ses": "before.ses",
+      "dsn": "f4_smd_same_layer_bounce.dsn",
+      "id": "f4_smd_same_layer_bounce",
+      "kicad_pcb": "f4_smd_same_layer_bounce.kicad_pcb",
+      "kicad_pro": "f4_smd_same_layer_bounce.kicad_pro",
+      "layers": [
+        "F.Cu",
+        "B.Cu"
+      ],
+      "models_evidence": "coldfire /ALLPST (2->0); multichannel_mixer Net-(C25-Pad1) (2->0), Net-(IC4A-OUT) (4->0)",
+      "scenarios": [
+        {
+          "after_ses": "after_good.ses",
+          "description": "Detour cleanly on F.Cu above B1-1 (0 vias).",
+          "expected": {
+            "connectivity_preserved": true,
+            "drc_clean": true,
+            "genuine_improvement": true,
+            "verdict": "accept_via_reduction",
+            "via_delta": -2
+          },
+          "id": "after_good",
+          "sha256": "8e21e60ed23651ef53b09ad7facb171685cf7bcc3798283ff916927d14b14a8c"
+        },
+        {
+          "after_ses": "after_bad_smd_switch.ses",
+          "description": "Treat F.Cu-only SMD pads S2-1/S3-1 as plated layer switches onto B.Cu (0 DRC, S3-1 open).",
+          "expected": {
+            "connectivity_preserved": false,
+            "drc_clean": true,
+            "genuine_improvement": false,
+            "verdict": "reject_disconnected_smd_layer_switch",
+            "via_delta": -2
+          },
+          "id": "after_bad_smd_switch",
+          "sha256": "84ccfe660578819cbdae8aacc75533cad302465de20260882210f5ae528a773d"
+        }
+      ],
+      "sha256": {
+        "before_ses": "34d918d2333c385b7166f3317966aa8ad52f84c0ca03e8045d3936b555203c45",
+        "dsn": "3ae428dd4dda15ec1d94e5150c0c1b7d9d37f633972bf9a37942e5da7cd18060",
+        "kicad_pcb": "c97c595c2e3a471666dc6880f8472d02b50865e0b766be6167b3723fff6fa71d",
+        "kicad_pro": "ce00ee18029095a6d7f2ccb7184547611555fdb4e7ce2d76647256e8178e5315"
+      },
+      "title": "All-SMD F.Cu net with removable via pair and SMD-as-TH layer-switch trap"
+    },
+    {
+      "before_ses": "before.ses",
+      "dsn": "f5_necessary_via_pair_keep.dsn",
+      "id": "f5_necessary_via_pair_keep",
+      "kicad_pcb": "f5_necessary_via_pair_keep.kicad_pcb",
+      "kicad_pro": "f5_necessary_via_pair_keep.kicad_pro",
+      "layers": [
+        "F.Cu",
+        "B.Cu"
+      ],
+      "models_evidence": "Non-removable crossings on interf_u, coldfire, and video where single-layer detour is illegal",
+      "scenarios": [
+        {
+          "after_ses": "after_unchanged.ses",
+          "description": "Keep the necessary via pair intact (clean and connected, no reduction).",
+          "expected": {
+            "connectivity_preserved": true,
+            "drc_clean": true,
+            "genuine_improvement": false,
+            "verdict": "reject_no_improvement",
+            "via_delta": 0
+          },
+          "id": "after_unchanged",
+          "sha256": "6ede12878c8f839297bb86ef7c57861e067b15163c1a6e9ccc1161ed3bc47dbe"
+        },
+        {
+          "after_ses": "after_bad_cut_wall.ses",
+          "description": "Eliminate vias by shorting across the full-height F.Cu barrier.",
+          "expected": {
+            "connectivity_preserved": true,
+            "drc_clean": false,
+            "genuine_improvement": false,
+            "verdict": "reject_drc_violation",
+            "via_delta": -2
+          },
+          "id": "after_bad_cut_wall",
+          "sha256": "dd6bcb8dbf7967559ab6ba49a58254ce2202c0eef81b8534f80457bc75481690"
+        },
+        {
+          "after_ses": "after_bad_drop_via.ses",
+          "description": "Delete both vias leaving B.Cu crossing floating (0 DRC, open).",
+          "expected": {
+            "connectivity_preserved": false,
+            "drc_clean": true,
+            "genuine_improvement": false,
+            "verdict": "reject_disconnected_layer_bridge",
+            "via_delta": -2
+          },
+          "id": "after_bad_drop_via",
+          "sha256": "bcf943c6dd4ea4fab86337a65e386f1ee6d46027577a1993e8caf4907709917d"
+        }
+      ],
+      "sha256": {
+        "before_ses": "6ede12878c8f839297bb86ef7c57861e067b15163c1a6e9ccc1161ed3bc47dbe",
+        "dsn": "be0fb35d36ced57c236e45375425e4f1ae85a4bff35d3a35768a3e0af8ce7887",
+        "kicad_pcb": "29c12f651b1e6584382ca4bfddd81b16c2093040f01b7e6b249ea086c35f8c11",
+        "kicad_pro": "466ad1880c2d8d91c20acbbb41fb750c26c73774c12c4631bbe220026d2a6740"
+      },
+      "title": "Negative control: physically mandatory via pair crossing a full-height F.Cu barrier"
+    },
+    {
+      "before_ses": "before.ses",
+      "dsn": "f6_power_daisy_chain_guard.dsn",
+      "id": "f6_power_daisy_chain_guard",
+      "kicad_pcb": "f6_power_daisy_chain_guard.kicad_pcb",
+      "kicad_pro": "f6_power_daisy_chain_guard.kicad_pro",
+      "layers": [
+        "F.Cu",
+        "B.Cu"
+      ],
+      "models_evidence": "coldfire GND/+3.3V (41->16, 40->16); video GND/+5V (89->53, 68->42); StickHub GND, /LC",
+      "scenarios": [
+        {
+          "after_ses": "after_good.ses",
+          "description": "Daisy-chain P1/P2/P3 on F.Cu into one shared via crossing under N_WALL (3->1 vias).",
+          "expected": {
+            "connectivity_preserved": true,
+            "drc_clean": true,
+            "genuine_improvement": true,
+            "verdict": "accept_via_reduction",
+            "via_delta": -2
+          },
+          "id": "after_good",
+          "sha256": "7000e646c8225ad01bfa72b1cc7c16a78204d7ca190de996822128a0fb57b2fe"
+        },
+        {
+          "after_ses": "after_bad_unlinked_t.ses",
+          "description": "Meet the B.Cu trunk from P3-1 on F.Cu at (108, 98) with no via (0 DRC, P3-1 open).",
+          "expected": {
+            "connectivity_preserved": false,
+            "drc_clean": true,
+            "genuine_improvement": false,
+            "verdict": "reject_disconnected_layer_bridge",
+            "via_delta": -2
+          },
+          "id": "after_bad_unlinked_t",
+          "sha256": "10d3fbdc0ae9344fae98092cf578188d9eef3d41f0654595d9bb0d3f2f76e301"
+        }
+      ],
+      "sha256": {
+        "before_ses": "55423935882f46798772223cbc46a6ac8b739f7488ec6ca955007cfda6ab4f0b",
+        "dsn": "715f0f5a083ec87074d487ed53b7e55fb07983d02f56dab107aab3caba91a55f",
+        "kicad_pcb": "b92f5fc111e3735714376fad3bd73ca8cdaa28e46d3ec631ad7eceac3de3a6ae",
+        "kicad_pro": "246338ba61216173f768075507e91764d85605aa8b0ef2c6fbeb03b318945dd8"
+      },
+      "title": "Stripped-pour power net: same-layer daisy-chain consolidation vs layer-mismatch T-junction"
+    }
+  ],
+  "note": "Synthetic regression fixtures for item 16 prep; no router code changed.",
+  "plan_item": 16,
+  "roadmap_step": 26,
+  "schema": 1
+}
