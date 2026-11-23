@@ -22,10 +22,28 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def initial_limit(phases):
+    # The budget includes fine and backward-heuristic expansions. The older JSON
+    # groups backward-heuristic and corridor work in its coarse counter. Use both
+    # bounds; accept a computed limit only if this split cannot change it.
+    fine = total = 0
+    for p in phases:
+        if p["phase"] in ("endgame", "second chance"):
+            break
+        e, c = p["expansions"], p["coarse_expansions"]
+        require(type(e) is int and type(c) is int and 0 <= c <= e, "invalid pre-endgame work")
+        fine += e - c
+        total += e
+    lo, hi = (max(65_000_000, int(0.1 * n)) for n in (fine, total))
+    require(lo == hi, "shared limit cannot be independently resolved from aggregated coarse work")
+    return lo
+
+
 def ledger(report, reserves=None):
     used = 0
     summary = {}
     by_net = {}
+    shared = initial_limit(report["phases"])
     for p in report["phases"]:
         phase = p["phase"]
         if phase not in PHASES:
@@ -34,7 +52,7 @@ def ledger(report, reserves=None):
         require(phase not in summary, f"duplicate phase {phase}")
         b = p["budget"]
         limit = b["limit"]
-        expected = 65_000_000
+        expected = shared
         if reserves and phase in reserves:
             expected = max(expected, used + reserves[phase])
         require(limit == expected and b["used_before"] == used, f"{phase}: broken opening balance")
@@ -43,11 +61,32 @@ def ledger(report, reserves=None):
         states = ("admitted", "denied", "unvisited") if repair else ("admitted", "denied")
         counts = Counter()
         inner = 0
+        previous_round = -1
+        stopped_round = False
+        seen_units = set()
+        denied_nets = set()
         for unit in b["units"]:
             state, spent = unit["state"], unit["spent"]
             require(unit["used_before"] == used and spent >= 0, f"{phase}: discontinuous charge")
             require(type(unit["pass"]) is int and unit["pass"] in passes, f"{phase}: invalid pass or round")
             require(state in states, f"{phase}: invalid unit state")
+            key = (unit["net"], unit["pass"])
+            require(key not in seen_units, f"{phase}: repeated net and pass")
+            seen_units.add(key)
+            if repair:
+                round_number = unit["pass"]
+                require(round_number >= previous_round, "repair: out-of-order round")
+                if round_number != previous_round:
+                    stopped_round = False
+                require(not stopped_round or state == "unvisited", "repair: visited a net after the round stopped")
+                stopped_round = state != "admitted"
+                previous_round = round_number
+            else:
+                require(unit["net"] not in denied_nets, f"{phase}: continued after net denial")
+                if state == "denied":
+                    denied_nets.add(unit["net"])
+                if unit["pass"] == 2:
+                    require((unit["net"], 3) not in seen_units, f"{phase}: reversed pass order")
             denials = unit["inner_denials"]
             require(type(denials) is int and denials >= 0, f"{phase}: invalid inner denial count")
             if denials:
@@ -125,6 +164,14 @@ def compare(control, profile):
         require((REPAIR_EXHAUSTED in reports[0]["notes"]) == (REPAIR_EXHAUSTED in reports[1]["notes"]),
                 f"{name}: repair exhaustion changed")
         summary, by_net = ledger(reports[1])
+        for gap, score in zip(gaps, (a, b)):
+            detail = gap[name]
+            counts = dict(Counter(c["cause"] for c in detail["connections"]))
+            require(detail["counts"] == counts and len(detail["connections"]) == detail["kicad_all_open"]
+                    and detail["kicad_on_board_open"] == score["score"]["unconnected"]
+                    and detail["kicad_all_open"] - detail["excluded_connections"] == detail["kicad_on_board_open"],
+                    f"{name}: inconsistent classifier counts")
+        require(gaps[0][name]["counts"] == gaps[1][name]["counts"], f"{name}: classifier counts changed")
         pads = matched_pads(gaps[1][name])
         require(pads == matched_pads(gaps[0][name]), f"{name}: matched pads changed")
         result[name] = dict(score=b["score"], new_violations=0, ses_body_sha256=sessions[1],

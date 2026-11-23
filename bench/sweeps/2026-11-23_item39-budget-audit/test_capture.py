@@ -28,6 +28,22 @@ class BudgetLedger(unittest.TestCase):
             phase("cleanup second chance", limit + 1, limit + 1, [unit("GND", "denied", limit + 1)], 0),
         ])
 
+    def test_large_pre_endgame_work_and_round_cutoff(self):
+        phases = self.report["phases"]
+        phases.insert(0, dict(phase="negotiate 1", expansions=800_000_000, coarse_expansions=0))
+        self.assertEqual(audit.initial_limit(phases), 80_000_000)
+        with self.assertRaisesRegex(ValueError, "opening balance"):
+            audit.ledger(self.report)
+        phases[0]["coarse_expansions"] = 30_000_000
+        with self.assertRaisesRegex(ValueError, "independently resolved"):
+            audit.ledger(self.report)
+        phases.pop(0)
+        phases[1]["budget"]["units"].append(unit("C", "denied", 65_000_001, pass_number=0))
+        with self.assertRaisesRegex(ValueError, "after the round stopped"):
+            audit.ledger(self.report)
+        phases[1]["budget"]["units"][-1]["pass"] = 1
+        audit.ledger(self.report)
+
     def test_shared_charge_and_unentered_work(self):
         summary, by_net = audit.ledger(self.report)
         self.assertEqual(summary["second chance"]["charged"], 10)
@@ -160,7 +176,7 @@ class CaptureCompletion(unittest.TestCase):
                 (folder / "classifier-head.txt").write_text(audit.CLASSIFIER)
                 rows = []
                 for name in names:
-                    rows.append(dict(board=name, score={"routed": 1, "connections": 2}, new_violations=[],
+                    rows.append(dict(board=name, score={"routed": 1, "connections": 1, "unconnected": 0}, new_violations=[],
                                      router_exit=2, timed_out=False))
                     phases = [phase(p, 0, 0, [], 0) for p in audit.PHASES]
                     if folder == folders[0]:
@@ -172,9 +188,18 @@ class CaptureCompletion(unittest.TestCase):
                     (capture / (name + ".dsn")).write_bytes(b"header\nbody")
                     (capture / (name + ".ses")).write_bytes(b"session body")
                 (folder / "bench.json").write_text(json.dumps(rows))
-                gaps = {name: {"connections": [], "explanations": []} for name in names}
+                gaps = {name: dict(connections=[], explanations=[], counts={}, kicad_all_open=0,
+                                   kicad_on_board_open=0, excluded_connections=0) for name in names}
                 (folder / "gaps.json").write_text(json.dumps(gaps))
             self.assertEqual(set(audit.compare(*folders)), set(names))
+            gap_file = folders[1] / "gaps.json"
+            original_gaps = gap_file.read_bytes()
+            changed = json.loads(original_gaps)
+            changed["video"]["counts"]["no-blocker"] = 1
+            gap_file.write_text(json.dumps(changed))
+            with self.assertRaisesRegex(ValueError, "classifier counts"):
+                audit.compare(*folders)
+            gap_file.write_bytes(original_gaps)
             for folder in folders:
                 bench = folder / "bench.json"
                 original = bench.read_bytes()
