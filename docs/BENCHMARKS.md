@@ -32,9 +32,8 @@ whether the pages were obtained.
 For interleaved A/B speed comparisons on Windows or Linux, use `tools/ab_bench.py`: it calls a
 difference faster or slower only from three or more good runs of each variant whose ranges do not
 overlap, and with `--require-identical` it fails when sessions or expansion counts differ (the
-check for two builds that must route the same). Other routers
-(`tools/other_routers.py update`) are not run on the PC until Lee decides how he wants upstream
-builds handled there (plan decision 28).
+check for two builds that must route the same). Other routers may be installed and run on the PC
+since 2026-11-22 (Lee; plan decision 28 has his words and how it is done).
 
 `record` keeps a condensed copy of the run in `bench/history/` (every router in it, with the
 versions it ran at) and regenerates [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md). A unit test

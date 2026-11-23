@@ -811,6 +811,7 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | PR #66 (plan item 10) | 2026-11-22 | f2f00cc | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 198/200 | 516/534 | 1347/1458 | 2702/2875 | 244.2 |
 | PR #70 (plan item 11, --global-route) | 2026-11-22 | e469a9f | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 189/200 | 515/534 | 1342/1458 | 2687/2875 | 179.7 |
 | PR #82 (binary std::max in hot loops) | 2026-11-23 | 01a1f88 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 198/200 | 517/534 | 1347/1458 | 2703/2875 | 171.6 |
+| PR #79, plan item 36: pads off the board not counted | 2026-11-23 | 8873c92 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 224/226 | 198/200 | 517/534 | 1347/1458 | 2703/2835 (40 off-board) | 187.1 |
 
 ### Router time per board (s) (pc)
 
@@ -821,6 +822,51 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | PR #66 (plan item 10) | 0.0 | 0.3 | 1.2 | 1.1 | 2.2 | 10.3 | 57.0 | 171.9 |
 | PR #70 (plan item 11, --global-route) | 0.1 | 0.5 | 1.0 | 1.0 | 2.3 | 11.6 | 46.9 | 116.4 |
 | PR #82 (binary std::max in hot loops) | 0.0 | 0.5 | 1.1 | 2.4 | 1.3 | 8.2 | 37.9 | 120.2 |
+| PR #79, plan item 36: pads off the board not counted | 0.1 | 0.3 | 1.1 | 0.9 | 1.7 | 11.0 | 50.1 | 121.9 |
+
+### PR #79, plan item 36: pads off the board not counted: 2026-11-23, `8873c92`
+
+Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.30GHz; Clang 23.1.6 (-O3 -ffp-contract=off); KiCad 10.0.8. Settings: all threads (32), 1200 s cap, pours stripped, --large-pages.
+
+**hyperroute** (change against PR #82 (binary std::max in hot loops))
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.1 | +0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.3 | -0.2 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 1.1 | +0.1 | 9 | 1698.6 | 0 |
+| multichannel | 160/160 (40 off-board) | 100.0 | = | 0.9 | -1.5 | 34 | 1612.1 | 0 |
+| StickHub | 224/226 | 99.1 | = | 1.7 | +0.4 | 65 | 472.2 | 0 |
+| interf_u | 198/200 | 99.0 | = | 11.0 | +2.8 | 77 | 4862.8 | 0 |
+| coldfire | 517/534 | 96.8 | = | 50.1 | +12.2 | 297 | 7105.0 | 0 |
+| video | 1347/1458 | 92.4 | = | 121.9 | +1.6 | 707 | 27336.7 | 0 |
+| **total** | **2703/2835** (40 off-board) | 95.3 | | 187.1 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 0.3 | 0.0 (0%) | 0.2 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (11%) | 0.0 (0%) | 14% |
+| pic_programmer | 1.1 | 0.1 (0%) | 1.0 (93%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.1 (6%) | 0.0 (0%) | 3% |
+| multichannel | 0.9 | 0.1 (0%) | 0.7 (87%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (13%) | 0.0 (0%) | 20% |
+| StickHub | 1.7 | 0.0 (0%) | 1.4 (90%) | 0.0 (0%) | 0.0 (0%) | 0.1 (4%) | 0.1 (6%) | 0.0 (0%) | 4% |
+| interf_u | 10.9 | 0.1 (0%) | 3.9 (38%) | 0.4 (4%) | 2.1 (21%) | 3.7 (30%) | 0.7 (7%) | 0.0 (0%) | 22% |
+| coldfire | 50.0 | 0.4 (0%) | 23.5 (55%) | 1.6 (4%) | 10.8 (19%) | 11.2 (17%) | 2.5 (5%) | 0.0 (0%) | 8% |
+| video | 121.8 | 0.4 (0%) | 78.0 (71%) | 10.2 (8%) | 22.8 (13%) | 0.0 (0%) | 10.4 (7%) | 0.0 (0%) | 23% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.58 | 0.06 | 0.01 | 2.07 | 98% |
+| complex_hierarchy | 0.34 | 0.30 | 0.03 | 2.05 | 89% |
+| pic_programmer | 0.33 | 1.14 | 0.05 | 1.95 | 67% |
+| multichannel | 0.37 | 0.92 | 0.11 | 2.00 | 73% |
+| StickHub | 0.39 | 1.68 | 0.06 | 2.18 | 61% |
+| interf_u | 0.37 | 10.98 | 0.07 | 2.16 | 19% |
+| coldfire | 0.58 | 50.11 | 0.14 | 2.04 | 5% |
+| video | 1.06 | 121.88 | 0.21 | 1.97 | 3% |
 
 ### PR #82 (binary std::max in hot loops): 2026-11-23, `01a1f88`
 

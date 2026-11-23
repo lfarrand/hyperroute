@@ -55,7 +55,7 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32**, and of the completeness items **36** and **37**, then **38**;
+1. Wave 1, start at once: **32**, and of the completeness items **37**, then **38** (36 is done);
    after them **24** and **29**.
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**.
 3. Wave 3: **11**, **28**, **16**.
@@ -78,7 +78,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   run where the router and KiCad name different pads. multichannel_mixer reads 160/160 (40
   off-board not counted) and the 8 demos 2703/2835; the other 7 boards' counts and expansions
   are unchanged, and multichannel's session is byte-identical with 611,743 fewer expansions
-  (the second chance no longer runs on a complete board). It waits for a PC record.
+  (the second chance no longer runs on a complete board). PC record `pc/0006`. Done.
 - **The plan to close the completeness gaps (2026-11-22)** is the plan's section 1,
   "2026-11-22: the completeness gaps, cause by cause", with items 36 to 41. Items 36 and 37
   are built (below); the others are not. Each of the 173 open connections has a cause: 40 are pads off the board
