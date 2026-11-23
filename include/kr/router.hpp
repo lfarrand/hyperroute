@@ -399,6 +399,7 @@ struct EndgameChoice {
     bool has_seed = false;
     std::optional<EndgameWork> seeded, whole;  // disengaged if that branch was skipped
     std::string kept = "removed";  // seeded, whole, trimmed, or removed
+    std::optional<long long> seed_to_fallback_ns;  // launch to launch, only if both calls ran
 };
 
 struct PhaseProfile {

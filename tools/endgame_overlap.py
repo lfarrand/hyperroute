@@ -7,18 +7,24 @@ from pathlib import Path
 from statistics import median
 
 
-def summarize_report(report):
+def endgame_phase(report):
     if report["stopped_early"]:
         raise ValueError("stopped run cannot estimate full-run overlap")
     phases = [p for p in report["phases"] if p["phase"] == "endgame"]
     if len(phases) != 1 or "endgame_attempts" not in phases[0]:
         raise ValueError("missing endgame trace: run with --profile-endgame")
-    phase = phases[0]
+    return phases[0]
+
+
+def summarize_report(report):
+    phase = endgame_phase(report)
     rows = phase["endgame_attempts"]
-    seed_ns = whole_ns = overlap_ns = expansions = pairs = seeded = 0
+    seed_ns = whole_ns = route_overlap_ns = overlap_ns = expansions = pairs = seeded = 0
     for choice in rows:
         seed, whole = choice["seeded"], choice["whole"]
         kept = choice["kept"]
+        if type(choice.get("net")) is not int or choice["net"] < 0 or type(choice.get("has_seed")) is not bool:
+            raise ValueError("invalid endgame selection identity or seed flag")
         if (choice["has_seed"] != (seed is not None)
                 or kept not in ("seeded", "whole", "trimmed", "removed")
                 or (kept == "seeded") != (whole is None)
@@ -35,15 +41,21 @@ def summarize_report(report):
             seed_ns += seed["route_ns"]
         if whole is not None:
             whole_ns += whole["route_ns"]
+        interval = choice.get("seed_to_fallback_ns")
         if seed is not None and whole is not None:
+            if type(interval) is not int or interval < seed["route_ns"]:
+                raise ValueError("missing or invalid seed-to-fallback launch interval")
             pairs += 1
-            overlap_ns += min(seed["route_ns"], whole["route_ns"])
+            route_overlap_ns += min(seed["route_ns"], whole["route_ns"])
+            overlap_ns += min(interval, whole["route_ns"])
+        elif interval is not None:
+            raise ValueError("seed-to-fallback interval without a fallback pair")
     if expansions != phase["expansions"]:
         raise ValueError("recorded route expansions do not sum to the endgame total")
     return {"selections": len(rows), "seeded_calls": seeded, "fallback_pairs": pairs,
             "phase_expansions": expansions, "endgame_s": phase["seconds"],
             "seed_route_ns": seed_ns, "whole_route_ns": whole_ns,
-            "ideal_overlap_upper_ns": overlap_ns}
+            "route_only_overlap_ns": route_overlap_ns, "ideal_overlap_upper_ns": overlap_ns}
 
 
 def summarize_sweep(directory):
@@ -53,6 +65,7 @@ def summarize_sweep(directory):
         raise ValueError("need a successful trace/off --require-identical comparison")
     results = {}
     work_by_board = {}
+    attempts_by_board = {}
     expected = {(board, r, v) for board in summary["boards"]
                 for r in range(1, summary["rounds"] + 1) for v in ("off", "trace")}
     for row in summary["runs"]:
@@ -69,7 +82,14 @@ def summarize_sweep(directory):
         if work != work_by_board.setdefault(board, work):
             raise ValueError(f"phase work differs between runs: {key}")
         if variant == "trace":
-            results.setdefault(board, {})[r] = summarize_report(report)
+            measurement = summarize_report(report)
+            attempts = [(c["net"], c["has_seed"], c["kept"],
+                         None if c["seeded"] is None else c["seeded"]["expansions"],
+                         None if c["whole"] is None else c["whole"]["expansions"])
+                        for c in endgame_phase(report)["endgame_attempts"]]
+            if attempts != attempts_by_board.setdefault(board, attempts):
+                raise ValueError(f"ordered endgame attempts differ between trace rounds: {key}")
+            results.setdefault(board, {})[r] = measurement
         elif any("endgame_attempts" in p for p in report["phases"]):
             raise ValueError(f"off control contains a trace: {key}")
     if expected or not results:

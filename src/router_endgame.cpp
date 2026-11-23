@@ -43,6 +43,7 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
         if (had_box) refresh_conflicts_near(worst, obx, nullptr);
         check_conflicts_before(worst);
         // Try a state; keep it if it introduces no conflict, else rip it up again.
+        std::chrono::steady_clock::time_point seed_start;
         auto attempt = [&](auto&& build, std::optional<EndgameWork>* work = nullptr) {
             if (work) {
                 const long long before = cx.expansions + cx.coarse_expansions;
@@ -51,6 +52,13 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
                 const auto elapsed = std::chrono::steady_clock::now() - start;
                 work->emplace(EndgameWork{std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count(),
                                           cx.expansions + cx.coarse_expansions - before});
+                if (work == &record->seeded) {
+                    seed_start = start;
+                } else if (record->seeded) {
+                    // Both timestamps precede their route calls. The master stamped, checked
+                    // and undid the rejected seed before launching this fallback.
+                    record->seed_to_fallback_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(start - seed_start).count();
+                }
             } else {
                 build();
             }

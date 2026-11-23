@@ -390,7 +390,10 @@ std::string phases_json(const Board& board, const RouteResult& res) {
                 write_work(choice.seeded);
                 o << ", \"whole\": ";
                 write_work(choice.whole);
-                o << ", \"kept\": " << json_str(choice.kept) << "}";
+                o << ", \"kept\": " << json_str(choice.kept) << ", \"seed_to_fallback_ns\": ";
+                if (choice.seed_to_fallback_ns) o << *choice.seed_to_fallback_ns;
+                else o << "null";
+                o << "}";
             }
             o << "]";
         }

@@ -629,6 +629,7 @@ TEST_CASE("cli: --profile-nets adds the nets each pass left in conflict", "[cli]
     const auto endgame = read_file(d.at("e.json"));
     CHECK_THAT(endgame, ContainsSubstring("\"endgame_attempts\": [{\"net\": "));
     CHECK_THAT(endgame, ContainsSubstring("\"has_seed\": false, \"seeded\": null, \"whole\": {\"route_ns\": "));
+    CHECK_THAT(endgame, ContainsSubstring("\"seed_to_fallback_ns\": null"));
 }
 
 TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every net of every pass", "[cli][profile][pool]") {

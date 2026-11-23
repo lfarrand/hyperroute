@@ -2245,8 +2245,9 @@ not met and not yet measured: the item stays in progress.**
   records work sizes, discarded expansions and scratch. The bounded candidate is a
   whole-net fallback beside the seeded attempt on the same net. Its value depends on
   how often the seed rejects and how much work then overlaps. `--profile-endgame` now
-  records each serial choice; the linked handoff gives the 29-board PC launch. The
-  measurement and the prototype decision are outstanding.
+  records each serial choice and the time from seed launch to fallback launch. The linked
+  handoff gives the 29-board PC launch. The endgame capture, clean-up attempt trace and
+  per-replica peak memory measurements are outstanding. Step 21 remains open.
 - **Left of the item.** The endgame and clean-up (17 M of coldfire's 86 M after negotiation),
   which need the batching by disjoint boxes; sharing the static maps between replicas; the
   search inside one connection (the MultiQueue hypothesis), not started; the wait at the end

@@ -592,6 +592,12 @@ TEST_CASE("router: endgame keeps a net's clean connections", "[router]") {
         for (const EndgameChoice& choice : *phase->endgame_attempts) {
             if (choice.seeded) work += choice.seeded->expansions;
             if (choice.whole) work += choice.whole->expansions;
+            if (choice.seeded && choice.whole) {
+                REQUIRE(choice.seed_to_fallback_ns.has_value());
+                CHECK(*choice.seed_to_fallback_ns >= choice.seeded->route_ns);
+            } else {
+                CHECK_FALSE(choice.seed_to_fallback_ns.has_value());
+            }
             if (choice.kept == "seeded") {
                 CHECK(choice.has_seed);
                 REQUIRE(choice.seeded.has_value());
@@ -638,6 +644,7 @@ TEST_CASE("router: a cancel in the endgame keeps only clean connections", "[rout
     for (const EndgameChoice& choice : *phase->endgame_attempts) {
         CHECK_FALSE(choice.seeded.has_value());
         CHECK_FALSE(choice.whole.has_value());
+        CHECK_FALSE(choice.seed_to_fallback_ns.has_value());
         CHECK((choice.kept == "trimmed" || choice.kept == "removed"));
     }
     for (const auto& n : r.notes) UNSCOPED_INFO(n);
