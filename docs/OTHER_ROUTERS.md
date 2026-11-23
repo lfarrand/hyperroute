@@ -42,6 +42,12 @@ Not benchmarked here:
   backplanes and BGA escapes, not a general-purpose one.
 - **Cloud and commercial routers**: they need an account or a licence. Uploading boards to a
   cloud service is a choice for the board's owner.
+- **TopoR** (Eremex; commercial, Windows) was read, not run, on 2026-11-23: how it works, its
+  features against HyperRoute's and the gaps are in [TOPOR_COMPARISON.md](TOPOR_COMPARISON.md).
+  It is a topological router: it fixes each wire's path between obstacles first and computes
+  any-angle geometry with arcs afterwards. It reads a KiCad DSN and writes a session, so it
+  could be scored here; that page says what running it would need. Every figure of its speed
+  and quality found is the vendor's.
 
 ## Running the comparison
 
