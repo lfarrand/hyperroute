@@ -818,7 +818,7 @@ private:
         Vec2 from, to;               // pad centre, via centre
         std::vector<Vec2> pts;       // the stub: pad centre, an optional knee, via centre
         std::vector<std::pair<int, int>> cells;  // grid cells of the stub after the pad's, ending at the via
-        double width = 0, dia = 0, drill = 0;
+        double width = 0, dia = 0, drill = 0;  // dia == 0 for a same-face pad access stub
         int px = 0, py = 0;          // the pad's grid cell
         std::vector<int> nodes;      // terminal nodes added for it (not the pad's own)
         bool used = false;
@@ -832,6 +832,7 @@ private:
     bool escape_clear(const Escape& c) const;
 
     void plan_escapes(RouteResult& res);
+    bool plan_graphic_access();
 
     // The escape's via (every layer) and stub (its pad's layer) as extra terminals of its pad.
     void add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<int>& out);

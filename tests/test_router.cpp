@@ -2238,6 +2238,28 @@ TEST_CASE("router: mask keepout uses mask clearance, preserves outer-corner pad 
     CHECK(verify_routes(b, ok_via, o).empty());
 }
 
+TEST_CASE("router: a graphic leaves a legal pad landing between grid lines", "[router][keepout]") {
+    BoardSpec s;
+    s.width = 200;
+    s.clearance = 200;
+    s.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "U2", 15000, 5000}};
+    s.nets = {{"SIG", {"U1-1", "U2-1"}}};
+    Board b = read_dsn(make_dsn(s));
+    b.pads[0].copper[0].shape = Shape::rect(4320, 4500, 5680, 5500);
+    // The last grid point on the pad is x=5600. Only x>=5650 clears
+    // the mask by the track radius, 50 um clearance and 10 um margin.
+    b.keepouts.push_back({Keepout::Kind::Mask, 0, Shape::rect(4000, 3000, 5490, 7000), 50, -1, "U1 mask"});
+    RouterOptions o = opts();
+    o.grid_um = 100;
+    const RouteResult r = route_board(b, o);
+    REQUIRE(r.connections == 1);
+    REQUIRE(r.connections_routed == 1);
+    CHECK(has_note(r, "off-grid pad access stubs used: 1"));
+    CHECK(copper_connected(b, r, 0));
+    CHECK(verify_routes(b, r, o).empty());
+    CHECK(r.nets[0].vias.empty());
+}
+
 TEST_CASE("router: mask web uses the selected via diameter at its grid centre", "[router][keepout]") {
     BoardSpec s;
     s.w = 12000;

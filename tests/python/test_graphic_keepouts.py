@@ -829,6 +829,27 @@ class LiveGraphicKeepouts(unittest.TestCase):
             self.assertEqual(res["score"]["routed"], 2)
             self.assertEqual(res["score"]["unconnected"], 0)
 
+    def test_native_pad_landing_between_grid_lines(self):
+        # A 0.20 mm track and 0.20 mm clearance leave 0.045 mm of
+        # legal pad centreline at the right edge, between 0.1 mm grid lines.
+        footprint = """(footprint "Synthetic:EdgeLanding" (layer "F.Cu") (at 96 98)
+          (property "Reference" "U1" (at 0 -3 0) (layer "F.SilkS") (hide yes)
+            (effects (font (size 1 1) (thickness 0.15))))
+          (fp_poly (pts (xy -2 -2) (xy 0.325 -2) (xy 0.325 2) (xy -2 2))
+            (stroke (width 0) (type solid)) (fill yes) (layer "F.Cu")
+            (uuid "a9910000-0000-4000-8000-000000000001"))
+          (pad "1" smd rect (at 0 0) (size 1.36 1.0) (layers "F.Cu" "F.Mask")
+            (net 1 "SIG") (uuid "a9910000-0000-4000-8000-000000000002")))"""
+        body = footprint + "\n" + _pad_fp("J1", 105, 98, 1, "SIG", uid="45")
+        with tempfile.TemporaryDirectory() as td:
+            _, _, row = self._route_board(td, "edge_landing", _board_shell(["", "SIG"], body),
+                                          extra_args=["--grid-um", "100"])
+            self.assertEqual(row["new_violations"], [], row)
+            self.assertEqual(row["router"]["connections_routed"], 1)
+            self.assertEqual(row["score"]["routed"], 1)
+            self.assertEqual(row["score"]["unconnected"], 0)
+            self.assertIn("off-grid pad access stubs used: 1", row["router"]["notes"])
+
     def test_nc_jumper_outer_corner_approach_both_board_sides(self):
         # Reuses #96 RP1-RP3 NC jumper geometry (B.Cu fp_poly + B.Mask 1.2 mm capsule, pad_to_mask_clearance=0.05)
         # AND its front-side F.Cu/F.Mask counterpart. Both pads on each jumper must connect cleanly via

@@ -111,8 +111,12 @@ neighbours plus a through via to any other layer.
   A footprint's
   explicit bridge permission exempts its mask openings. The board-wide permission applies only
   within each footprint. Copper graphics retain their explicitly assigned net where one exists.
-  When every candidate terminal of a pad is blocked by a
-  named keepout or graphic, `GridRouter::build_terminals` leaves the connection in the
+  Via sites beside mask openings are checked with the selected via's diameter and
+  the minimum mask web for that face. If a graphic blocks every grid point on
+  a single-layer polygon pad, the router tries a straight, full-width stub from
+  inside the pad to a neighbouring grid point. Other nets see that stub as fixed
+  copper during search. The session includes it only if the route uses it.
+  When a named keepout or graphic still leaves the pad without a terminal, `GridRouter::build_terminals` leaves the connection in the
   denominator, leaves it unrouted, and reports the obstructing graphic's label.
 - *Routed tracks and vias* are stamped into an occupancy count at the exact separation
   radius, deduplicated per net. Two segments are closest at an endpoint of one of them, so
