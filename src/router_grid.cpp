@@ -406,6 +406,11 @@ void GridRouter::build_static() {
             case StaticItem::Kind::WireKeepout:
                 stamp_wire_block(it.shape, it.layer, c_def_ + sx_ + w_def_ / 2);
                 break;
+            case StaticItem::Kind::MaskKeepout:
+                r = it.clearance + w_def_ / 2;
+                stamp_static_shape(it.shape, it.layer, r, it.net);
+                if (it.net < 0) stamp_no_via(it.shape, max_dv / 2 + it.clearance + m_);
+                break;
             case StaticItem::Kind::Pad:
             case StaticItem::Kind::FixedCopper:
                 r = std::max(it.clearance, c_def_ + sx_) + w_def_ / 2;
@@ -669,12 +674,71 @@ void GridRouter::build_terminals(RouteResult& res) {
             }
             for (auto& e : escapes_)
                 if (e.net == static_cast<int>(ni) && e.k == static_cast<int>(k)) add_escape_terms(cx, e, p, out);
-            if (out.empty())
-                note(res, "pad " + pad.ref + "-" + pad.pin + " (net " + net.name +
-                              ") has no legal grid terminal; try a finer --grid-um");
+            if (out.empty()) {
+                std::string blk = terminal_blocker(cx, static_cast<int>(ni), pad, p.neck_pad[k] ? w_def_ : p.w);
+                if (!blk.empty()) {
+                    if (p.term_blocker.empty()) p.term_blocker.resize(net.pads.size());
+                    p.term_blocker[k] = blk;
+                    note(res, "pad " + pad.ref + "-" + pad.pin + " (net " + net.name +
+                                  ") has no legal grid terminal; obstructed by " + blk);
+                } else {
+                    note(res, "pad " + pad.ref + "-" + pad.pin + " (net " + net.name +
+                                  ") has no legal grid terminal; try a finer --grid-um");
+                }
+            }
         }
         add_existing_terms(cx, static_cast<int>(ni));
     }
+}
+
+std::string GridRouter::terminal_blocker(Ctx& cx, int net, const Pad& pad, double width) const {
+    const NetPlan& p = plans_[net];
+    const double w = width > 0 ? width : p.w;
+    const double reach = std::max({p.c + sx_, opt_.edge_clearance_um, c_def_ + sx_, max_item_clearance_}) + w / 2 + 2 * g_;
+    std::set<std::string> names;
+    auto check_point = [&](int layer, Vec2 pt) {
+        Box qq{pt.x - reach, pt.y - reach, pt.x + reach, pt.y + reach};
+        index_.query(qq, cx.qs, [&](int i) {
+            const StaticItem& it = items_[i];
+            if (it.name.empty()) return;
+            if (it.layer >= 0 && it.layer != layer) return;
+            if (it.kind == StaticItem::Kind::ViaKeepout) return;
+            if (it.kind == StaticItem::Kind::MaskKeepout && it.net == net) return;
+            if (it.kind != StaticItem::Kind::Keepout && it.kind != StaticItem::Kind::WireKeepout &&
+                it.kind != StaticItem::Kind::MaskKeepout)
+                return;
+            const double need = it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w / 2 : p.c + sx_ + w / 2;
+            const Box& ib = index_.box(i);
+            if (ib.x1 < pt.x - need || ib.x0 > pt.x + need || ib.y1 < pt.y - need || ib.y0 > pt.y + need) return;
+            if (segment_closer_than(pt, pt, it.shape, need - 1e-6)) names.insert(it.name);
+        });
+    };
+    for (int l = 0; l < nl_; ++l) {
+        Box bb;
+        for (const auto& cs : pad.copper)
+            if (cs.layer == -1 || cs.layer == l) bb.add(cs.shape.bbox());
+        if (bb.empty()) continue;
+        int tested = 0;
+        int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
+        int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) {
+                Vec2 pt = center(x, y);
+                bool inside = false;
+                for (const auto& cs : pad.copper)
+                    if ((cs.layer == -1 || cs.layer == l) && point_in_shape(pt, cs.shape)) inside = true;
+                if (!inside) continue;
+                ++tested;
+                check_point(l, pt);
+            }
+        if (tested == 0) check_point(l, pad.pos);
+    }
+    std::string joined;
+    for (const auto& nm : names) {
+        if (!joined.empty()) joined += ", ";
+        joined += nm;
+    }
+    return joined;
 }
 
 void GridRouter::build_dir_steps() {

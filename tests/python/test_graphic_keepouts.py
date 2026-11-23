@@ -1,0 +1,805 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+"""Regression tests for footprint copper and solder-mask graphic obstacles (step 15).
+
+Offline tests cover real-geometry extraction, hollow polygon fracturing, solder-mask clearance
+rules, AllowSolderMaskBridges and single-net mask ownership semantics, hidden/irrelevant layers,
+and Specctra keepout injection without requiring KiCad.
+
+Live tests (mandatory when KR_REQUIRE_LIVE=1) exercise full KiCad 10 + HyperRoute round trips
+through both prepare() and the shared IPC/SWIG plugin export path (hr_bridge.py ->
+export_for_routing(keep_pours=True)) on clean-room synthetic boards covering:
+  - avoidable copper crossings / actual shorts on F.Cu and B.Cu (#92 case1a, #96 RP1-RP3),
+  - valid outer-corner approaches on B.Cu/B.Mask and F.Cu/F.Mask NC jumpers (#96 RP1-RP3),
+  - AllowSolderMaskBridges jumper and single-net mask opening semantics,
+  - pad-enclosed <no net> copper graphics (#92 case1b: open with diagnostic when no legal layer
+    exists vs routed on B.Cu when a legal through-hole alternative layer exists),
+  - disconnected real-geometry graphics (L-shape/hollow, not bounding box) and via behavior,
+  - irrelevant non-copper/non-mask layers.
+"""
+import collections
+import contextlib
+import hashlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, os.path.join(ROOT, "kicad_plugin", "hyperroute_ipc"))
+
+import hr_bridge  # noqa: E402
+import kicad_roundtrip as kr  # noqa: E402
+
+try:
+    import pcbnew  # noqa: F401
+    HAVE_PCBNEW = True
+except Exception:  # noqa: BLE001
+    HAVE_PCBNEW = False
+
+
+def _find_kicad_cli():
+    exe = shutil.which("kicad-cli")
+    if exe:
+        return exe
+    for cand in (r"C:\Program Files\KiCad\10.0\bin\kicad-cli.exe", r"C:\Program Files\KiCad\bin\kicad-cli.exe"):
+        if os.path.isfile(cand):
+            return cand
+    return None
+
+
+KICAD_CLI = _find_kicad_cli()
+HAVE_KICAD = HAVE_PCBNEW and KICAD_CLI is not None
+ROUTER = os.environ.get("KR_ROUTER", "")
+REQUIRE_LIVE = os.environ.get("KR_REQUIRE_LIVE") == "1"
+
+
+def _live_missing():
+    if not HAVE_KICAD:
+        return "KiCad pcbnew and kicad-cli are required"
+    if not ROUTER or not os.path.exists(ROUTER):
+        return "KR_ROUTER is not set to a router binary"
+    return None
+
+
+# ---- Minimal pcbnew stubs for offline coverage ----
+
+class _Box:
+    def __init__(self, x0, y0, x1, y1):
+        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
+
+    def GetLeft(self): return self.x0
+    def GetRight(self): return self.x1
+    def GetTop(self): return self.y0
+    def GetBottom(self): return self.y1
+    def GetWidth(self): return self.x1 - self.x0
+    def GetHeight(self): return self.y1 - self.y0
+
+
+class _LayerSet:
+    def __init__(self, layers, cu=None):
+        self._layers = list(layers)
+        self._cu = list(layers if cu is None else cu)
+
+    def Seq(self): return list(self._layers)
+    def CuStack(self): return list(self._cu)
+
+
+class _Chain:
+    def __init__(self, pts): self._pts = list(pts)
+    def PointCount(self): return len(self._pts)
+    def CPoint(self, i): return type("P", (), {"x": self._pts[i][0], "y": self._pts[i][1]})()
+
+
+class _PolySet:
+    def __init__(self):
+        self.outlines = []  # [(outer, [holes])]
+        self.fractured = False
+
+    def OutlineCount(self): return len(self.outlines)
+    def Outline(self, i): return _Chain(self.outlines[i][0])
+    def HoleCount(self, i): return len(self.outlines[i][1])
+
+    def Fracture(self):
+        self.fractured = True
+        self.outlines = [(o, []) for o, _ in self.outlines]
+
+
+class _ShapeItem:
+    def __init__(self, layers, box, polys=None, holes=(), visible=True, with_transform=True):
+        self._layers = layers
+        self._box = box
+        self._polys = polys
+        self._holes = holes
+        self._visible = visible
+        if with_transform:
+            self.TransformShapeToPolygon = self._transform
+
+    def GetLayerSet(self): return _LayerSet(self._layers)
+    def GetBoundingBox(self): return self._box
+    def IsVisible(self): return self._visible
+
+    def _transform(self, ps, layer, clearance, err, mode):
+        if self._polys is None:
+            b = self._box
+            pts = [(b.x0, b.y0), (b.x1, b.y0), (b.x1, b.y1), (b.x0, b.y1)]
+            ps.outlines.append((pts, list(self._holes)))
+        else:
+            for p in self._polys:
+                ps.outlines.append((list(p), list(self._holes)))
+
+
+class _Pad:
+    def __init__(self, layers, box, net_name, net_code=None):
+        self._layers = layers
+        self._box = box
+        self._net = net_name
+        self._code = (1 if net_name else 0) if net_code is None else net_code
+
+    def GetLayerSet(self): return _LayerSet(self._layers, self._layers)
+    def GetBoundingBox(self): return self._box
+    def GetNetname(self): return self._net
+    def GetNetCode(self): return self._code
+
+
+class _Footprint:
+    def __init__(self, ref, pads=(), graphics=(), allow_smb=False, local_mask=None, ref_text=None, val_text=None):
+        self._ref = ref
+        self._pads = list(pads)
+        self._graphics = list(graphics)
+        self._allow_smb = allow_smb
+        self._local_mask = local_mask
+        self._ref_text = ref_text or _ShapeItem([], _Box(0, 0, 0, 0), visible=False)
+        self._val_text = val_text or _ShapeItem([], _Box(0, 0, 0, 0), visible=False)
+
+    def GetReference(self): return self._ref
+    def Pads(self): return list(self._pads)
+    def GraphicalItems(self): return list(self._graphics)
+    def Reference(self): return self._ref_text
+    def Value(self): return self._val_text
+    def AllowSolderMaskBridges(self): return self._allow_smb
+    def GetLocalSolderMaskMargin(self): return self._local_mask
+
+
+class _ZoneOutline:
+    def __init__(self): self.rings = []
+    def NewOutline(self): self.rings.append([])
+    def Append(self, x, y): self.rings[-1].append((x, y))
+
+
+class _Zone:
+    def __init__(self, board):
+        self._board = board
+        self._name = ""
+        self._layer = 0
+        self._rule = False
+        self._no_tracks = False
+        self._no_vias = False
+        self._no_pads = False
+        self._no_fps = False
+        self._outline = _ZoneOutline()
+
+    def SetIsRuleArea(self, v): self._rule = v
+    def GetIsRuleArea(self): return self._rule
+    def SetDoNotAllowTracks(self, v): self._no_tracks = v
+    def GetDoNotAllowTracks(self): return self._no_tracks
+    def SetDoNotAllowVias(self, v): self._no_vias = v
+    def GetDoNotAllowVias(self): return self._no_vias
+    def SetDoNotAllowPads(self, v): self._no_pads = v
+    def SetDoNotAllowFootprints(self, v): self._no_fps = v
+    def SetLayer(self, l): self._layer = l
+    def SetZoneName(self, n): self._name = n
+    def GetZoneName(self): return self._name
+    def Outline(self): return self._outline
+
+
+class _Board:
+    LAYER_NAMES = {0: "F.Cu", 2: "B.Cu", 1: "F.Mask", 3: "B.Mask", 5: "F.SilkS", 25: "Edge.Cuts"}
+
+    def __init__(self, drawings=(), footprints=(), mask_exp=50000, mask_to_cu=0, allow_fp_smb=False):
+        self._drawings = list(drawings)
+        self._footprints = list(footprints)
+        self._zones = []
+        self._ds = type("DS", (), {
+            "m_SolderMaskExpansion": mask_exp,
+            "m_SolderMaskToCopperClearance": mask_to_cu,
+            "m_AllowSoldermaskBridgesInFPs": allow_fp_smb,
+        })()
+
+    def GetDrawings(self): return list(self._drawings)
+    def GetFootprints(self): return list(self._footprints)
+    def GetDesignSettings(self): return self._ds
+    def GetLayerName(self, l): return self.LAYER_NAMES[l]
+    def Zones(self): return list(self._zones)
+    def Add(self, z): self._zones.append(z)
+    def Delete(self, z): self._zones.remove(z)
+
+
+class _Pcbnew:
+    F_Cu = 0
+    B_Cu = 2
+    F_Mask = 1
+    B_Mask = 3
+    F_SilkS = 5
+    ERROR_OUTSIDE = "outside"
+    SHAPE_POLY_SET = _PolySet
+    ZONE = _Zone
+
+    @staticmethod
+    def IsCopperLayer(l):
+        return l in (0, 2)
+
+    @staticmethod
+    def ExportSpecctraDSN(board, path):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("(pcb test\n  (structure\n    (layer F.Cu)\n    (layer B.Cu)\n  )\n)\n")
+        return True
+
+
+class OfflineGraphicKeepouts(unittest.TestCase):
+    def test_keepout_line_formatting_and_label_cleaning(self):
+        self.assertEqual(kr._clean_label_part('R|1\n"A"'), "R_1_A_")
+        pts = [(0, 0), (1000000, 0), (1000000, 500000)]
+        self.assertEqual(
+            kr.dsn_keepout_line("keepout", "B.Cu", pts, name="kr_graphic|mask|RP1|B.Mask", clearance_um=50.0),
+            '    (keepout "kr_graphic|mask|RP1|B.Mask" (polygon B.Cu 0  0 0  1000 0  1000 -500  0 0) (rule (clearance 50)))',
+        )
+        self.assertEqual(
+            kr.dsn_keepout_line("keepout", "F.Cu", pts, name="kr_graphic|copper|U2|F.Cu"),
+            '    (keepout "kr_graphic|copper|U2|F.Cu" (polygon F.Cu 0  0 0  1000 0  1000 -500  0 0))',
+        )
+
+    def test_copper_and_mask_extraction_semantics(self):
+        # 1) Jumper RP1 on B.Cu: pad-touching copper poly + B.Mask line across two nets -> both emitted,
+        #    mask gets 50 um clearance and allowed_net=None (2 nets).
+        rp1 = _Footprint(
+            "RP1",
+            pads=[_Pad([2], _Box(0, 0, 1000, 1000), "NET_A"), _Pad([2], _Box(1500, 0, 2500, 1000), "NET_B")],
+            graphics=[
+                _ShapeItem([2], _Box(800, 200, 1700, 800)),  # B.Cu fp_poly touching pads
+                _ShapeItem([3], _Box(500, 100, 2000, 900)),  # B.Mask spanning both nets
+                _ShapeItem([5], _Box(0, 0, 2500, 1000)),     # F.SilkS irrelevant layer
+                _ShapeItem([2], _Box(0, 0, 500, 500), visible=False),  # hidden item skipped
+            ],
+        )
+        # 2) Single-net F.Mask opening on U1 (touching only GND pad) -> allowed_net="GND",
+        #    local mask margin 80 um > board 50 um -> tightened to 80 um.
+        u1 = _Footprint(
+            "U1",
+            pads=[_Pad([0], _Box(5000, 5000, 7000, 7000), 'G"ND')],
+            graphics=[_ShapeItem([1], _Box(5200, 5200, 6800, 6800))],
+            local_mask=80000,
+        )
+        # 3) Single-net pad + overlapping <no net> copper graphic on F.Cu -> mask must NOT get single-net exemption.
+        u2 = _Footprint(
+            "U2",
+            pads=[_Pad([0], _Box(9000, 9000, 10000, 10000), "NET_X")],
+            graphics=[
+                _ShapeItem([0], _Box(8900, 8900, 10100, 10100)),
+                _ShapeItem([1], _Box(8900, 8900, 10100, 10100)),
+            ],
+        )
+        # 4) Single-net pad + <no net> pad in same mask opening -> mask must NOT get single-net exemption.
+        u3 = _Footprint(
+            "U3",
+            pads=[_Pad([0], _Box(12000, 12000, 13000, 13000), "NET_Y"),
+                  _Pad([0], _Box(12500, 12500, 13500, 13500), "", net_code=0)],
+            graphics=[_ShapeItem([1], _Box(12000, 12000, 13500, 13500))],
+        )
+        # 5) Footprint with AllowSolderMaskBridges=True: mask graphic skipped, copper graphic still kept!
+        jp_allow = _Footprint(
+            "JP_OK",
+            pads=[_Pad([2], _Box(15000, 0, 16000, 1000), "A"), _Pad([2], _Box(16200, 0, 17200, 1000), "B")],
+            graphics=[
+                _ShapeItem([3], _Box(15000, 0, 17200, 1000)),
+                _ShapeItem([2], _Box(15800, 200, 16400, 800)),
+            ],
+            allow_smb=True,
+        )
+        # 6) Hollow board drawing (with hole -> Fractured) + bbox-only stub fallback + empty bbox stub.
+        board = _Board(
+            drawings=[
+                _ShapeItem([0], _Box(20000, 0, 22000, 2000), holes=[[(20500, 500), (21500, 500), (21500, 1500)]]),
+                _ShapeItem([1], _Box(24000, 0, 25000, 1000), with_transform=False),
+                _ShapeItem([0], _Box(0, 0, 0, 0), with_transform=False),
+                _ShapeItem([0], _Box(0, 0, 1000, 1000), polys=[]),
+            ],
+            footprints=[rp1, u1, u2, u3, jp_allow],
+            mask_exp=50000,
+        )
+        entries = kr.graphic_keepouts(_Pcbnew, board)
+        summary = [(e["kind"], e["ref"], e["source_layer_name"], e["clearance_um"], e["allowed_net"]) for e in entries]
+        self.assertEqual(summary, [
+            ("copper", "", "F.Cu", None, None),
+            ("mask", "", "F.Mask", 50.0, None),
+            ("copper", "RP1", "B.Cu", None, None),
+            ("mask", "RP1", "B.Mask", 50.0, None),
+            ("mask", "U1", "F.Mask", 80.0, 'G"ND'),
+            ("copper", "U2", "F.Cu", None, None),
+            ("mask", "U2", "F.Mask", 50.0, None),
+            ("mask", "U3", "F.Mask", 50.0, None),
+            ("copper", "JP_OK", "B.Cu", None, None),
+        ])
+        # Verify single-net hex encodes double-quote as two apostrophes to match ExportSpecctraDSN
+        u1_id = kr._graphic_keepout_id(entries[4])
+        self.assertEqual(u1_id, "kr_graphic|mask|U1|F.Mask|net=" + "G''ND".encode("utf-8").hex())
+
+        # Verify add_graphic_keepouts adds TMP_KEEPOUT zones and export_dsn replaces them with exact DSN lines
+        self.assertEqual(kr.add_graphic_keepouts(_Pcbnew, board), 9)
+        self.assertEqual(len(board.Zones()), 9)
+        with tempfile.TemporaryDirectory() as td:
+            dsn = os.path.join(td, "out.dsn")
+            kr.export_dsn(_Pcbnew, board, dsn)
+            self.assertEqual(board.Zones(), [])
+            with open(dsn, encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn('(keepout "kr_graphic|copper|RP1|B.Cu"', text)
+            self.assertIn('(keepout "kr_graphic|mask|RP1|B.Mask"', text)
+            self.assertIn("(rule (clearance 50))", text)
+            self.assertIn('(keepout "' + u1_id + '"', text)
+            self.assertIn("(rule (clearance 80))", text)
+            self.assertNotIn("JP_OK|B.Mask", text)
+            self.assertIn("JP_OK|B.Cu", text)
+            # Calling export_dsn without TMP_KEEPOUT zones injects nothing extra
+            dsn2 = os.path.join(td, "out2.dsn")
+            kr.export_dsn(_Pcbnew, board, dsn2)
+            with open(dsn2, encoding="utf-8") as f:
+                self.assertNotIn("kr_graphic", f.read())
+
+    def test_board_wide_allow_soldermask_bridges_skips_fp_mask_only(self):
+        fp = _Footprint(
+            "RP1",
+            pads=[_Pad([2], _Box(0, 0, 1000, 1000), "A")],
+            graphics=[_ShapeItem([3], _Box(0, 0, 1000, 1000)), _ShapeItem([2], _Box(0, 0, 1000, 1000))],
+        )
+        board = _Board(drawings=[_ShapeItem([1], _Box(5000, 0, 6000, 1000))], footprints=[fp], allow_fp_smb=True)
+        entries = kr.graphic_keepouts(_Pcbnew, board)
+        self.assertEqual([(e["kind"], e["ref"]) for e in entries], [("mask", ""), ("copper", "RP1")])
+
+    def test_visible_copper_fp_text_blocks_single_net_mask_exemption(self):
+        fp = _Footprint(
+            "U1",
+            pads=[_Pad([0], _Box(0, 0, 2000, 2000), "GND")],
+            graphics=[_ShapeItem([1], _Box(0, 0, 2000, 2000))],
+            ref_text=_ShapeItem([0], _Box(500, 500, 1000, 1000), visible=True),
+        )
+        board = _Board(footprints=[fp], mask_to_cu=60000, mask_exp=20000)
+        entries = kr.graphic_keepouts(_Pcbnew, board)
+        mask_entry = next(e for e in entries if e["kind"] == "mask")
+        self.assertEqual(mask_entry["clearance_um"], 60.0)
+        self.assertIsNone(mask_entry["allowed_net"])
+
+
+# ---- Clean-room synthetic KiCad boards for live round-trip verification ----
+
+def _board_shell(nets, body, pad_mask=0.05, min_w=0.25, allow_smb="no", w=20, h=16):
+    net_lines = "\n".join(f'\t(net {i} "{name}")' for i, name in enumerate(nets))
+    return f"""(kicad_pcb
+\t(version 20260206)
+\t(generator "pcbnew")
+\t(generator_version "10.0")
+\t(general (thickness 1.6) (legacy_teardrops no))
+\t(paper "A4")
+\t(layers
+\t\t(0 "F.Cu" signal)
+\t\t(2 "B.Cu" signal)
+\t\t(1 "F.Mask" user)
+\t\t(3 "B.Mask" user)
+\t\t(13 "F.Paste" user)
+\t\t(15 "B.Paste" user)
+\t\t(5 "F.SilkS" user "F.Silkscreen")
+\t\t(7 "B.SilkS" user "B.Silkscreen")
+\t\t(25 "Edge.Cuts" user)
+\t\t(31 "F.CrtYd" user "F.Courtyard")
+\t\t(29 "B.CrtYd" user "B.Courtyard")
+\t\t(35 "F.Fab" user)
+\t\t(33 "B.Fab" user)
+\t\t(17 "Dwgs.User" user "User.Drawings")
+\t)
+\t(setup
+\t\t(pad_to_mask_clearance {pad_mask})
+\t\t(solder_mask_min_width {min_w})
+\t\t(allow_soldermask_bridges_in_footprints {allow_smb})
+\t)
+{net_lines}
+\t(gr_rect (start 90 90) (end {90 + w} {90 + h})
+\t\t(stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts")
+\t\t(uuid "f0000001-0000-4000-8000-000000000001"))
+{body}
+)
+"""
+
+
+def _pad_fp(ref, x, y, net_id, net_name, side="F", kind="smd", uid="10"):
+    cu = f"{side}.Cu"
+    mk = f"{side}.Mask"
+    if kind == "tht":
+        pad = (f'\t\t(pad "1" thru_hole circle (at 0 0) (size 1.4 1.4) (drill 0.7) '
+               f'(layers "*.Cu" "*.Mask") (net {net_id} "{net_name}") '
+               f'(uuid "f0000001-0000-4000-8000-000000000{uid}2"))')
+    else:
+        pad = (f'\t\t(pad "1" smd rect (at 0 0) (size 1.0 1.0) '
+               f'(layers "{cu}" "{mk}") (net {net_id} "{net_name}") '
+               f'(uuid "f0000001-0000-4000-8000-000000000{uid}2"))')
+    return f"""\t(footprint "Synthetic:Pad1" (layer "{cu}") (at {x} {y})
+\t\t(uuid "f0000001-0000-4000-8000-000000000{uid}0")
+\t\t(property "Reference" "{ref}" (at 0 -1.5 0) (layer "{side}.SilkS") (hide yes)
+\t\t\t(uuid "f0000001-0000-4000-8000-000000000{uid}1") (effects (font (size 1 1) (thickness 0.15))))
+\t\t(attr {kind if kind == "smd" else "through_hole"})
+{pad}
+\t)"""
+
+
+def _nc_jumper_fp(ref, x, y, side, net1, net2, with_mask=True, allow_smb=False):
+    cu = f"{side}.Cu"
+    mk = f"{side}.Mask"
+    attr = "smd allow_soldermask_bridges" if allow_smb else "smd"
+    mask_line = ""
+    if with_mask:
+        mask_line = f"""\t\t(fp_line (start -1 0) (end 1 0) (stroke (width 1.2) (type solid)) (layer "{mk}")
+\t\t\t(uuid "f0000002-0000-4000-8000-000000000014"))"""
+    return f"""\t(footprint "Synthetic:NCJumper" (layer "{cu}") (at {x} {y} -90)
+\t\t(uuid "f0000002-0000-4000-8000-000000000010")
+\t\t(property "Reference" "{ref}" (at 0 2 270) (layer "{side}.SilkS") (hide yes)
+\t\t\t(uuid "f0000002-0000-4000-8000-000000000011") (effects (font (size 1 1) (thickness 0.15))))
+\t\t(attr {attr})
+\t\t(fp_poly (pts (xy -0.4 0.5) (xy 0.4 0.5) (xy 0.4 -0.5) (xy -0.4 -0.5))
+\t\t\t(stroke (width 0.1) (type solid)) (fill yes) (layer "{cu}")
+\t\t\t(uuid "f0000002-0000-4000-8000-000000000013"))
+{mask_line}
+\t\t(pad "1" smd roundrect (at -0.9675 0 270) (size 1.295 1.4) (layers "{cu}" "{mk}") (roundrect_rratio 0.25)
+\t\t\t(net {net1[0]} "{net1[1]}") (uuid "f0000002-0000-4000-8000-000000000015"))
+\t\t(pad "2" smd roundrect (at 0.9675 0 270) (size 1.295 1.4) (layers "{cu}" "{mk}") (roundrect_rratio 0.25)
+\t\t\t(net {net2[0]} "{net2[1]}") (uuid "f0000002-0000-4000-8000-000000000016"))
+\t)"""
+
+
+class LiveGraphicKeepouts(unittest.TestCase):
+    def setUp(self):
+        why = _live_missing()
+        if why:
+            if REQUIRE_LIVE:
+                self.fail("KR_REQUIRE_LIVE=1 but live graphic-keepout tests cannot run: " + why)
+            self.skipTest(why)
+
+    def _route_board(self, td, name, pcb_text, extra_args=()):
+        src = os.path.join(td, name + ".kicad_pcb")
+        out = os.path.join(td, name + "_out")
+        with open(src, "w", encoding="utf-8") as f:
+            f.write(pcb_text)
+        res = kr.run(src, out, ROUTER, list(extra_args))
+        return src, out, res
+
+    def _assert_no_route_induced_drc(self, base_drc_path, routed_drc_path, pre_existing_uuids):
+        """Assert zero route-induced violations, checking both directions with multiplicities.
+
+        KiCad 10's parallel DRC can pick either symmetric pad of a pre-existing NC jumper for a
+        single pad-vs-B.Mask-segment marker across runs. Confirm that:
+        1) every violation in the routed report involves only pre-existing footprint UUIDs (no
+           Track or Via),
+        2) total and per-type violation counts did not grow, and
+        3) any signature diff against baseline is a 1-for-1 swap among pre-existing UUIDs only.
+        """
+        with open(base_drc_path, encoding="utf-8") as f:
+            base = json.load(f)
+        with open(routed_drc_path, encoding="utf-8") as f:
+            routed = json.load(f)
+        base_vs = base.get("violations", [])
+        routed_vs = routed.get("violations", [])
+        for v in routed_vs:
+            for item in v.get("items", []):
+                desc = item.get("description", "")
+                self.assertFalse(desc.startswith(("Track", "Via")), f"route-induced DRC violation: {v}")
+                self.assertIn(item.get("uuid"), pre_existing_uuids, f"non-baseline item in DRC violation: {v}")
+        self.assertEqual(len(routed_vs), len(base_vs), f"violation count changed: base={len(base_vs)} routed={len(routed_vs)}")
+        base_types = collections.Counter(v.get("type") for v in base_vs)
+        routed_types = collections.Counter(v.get("type") for v in routed_vs)
+        self.assertEqual(routed_types, base_types)
+        base_sigs = collections.Counter(kr.violation_signature(v) for v in base_vs)
+        routed_sigs = collections.Counter(kr.violation_signature(v) for v in routed_vs)
+        gained = routed_sigs - base_sigs
+        lost = base_sigs - routed_sigs
+        self.assertEqual(sum(gained.values()), sum(lost.values()), f"asymmetric DRC diff: gained={gained} lost={lost}")
+        for sig in gained:
+            for uid in sig.split("|")[1:]:
+                self.assertIn(uid, pre_existing_uuids, f"unexpected gained signature: {sig}")
+
+    def test_avoidable_copper_tab_crossing_front_and_back(self):
+        # Reuses #92 case1a geometry: F.Cu <no net> tab touching U1-1 (NetA1), with NetB crossing directly
+        # across the tab's path; plus a B.Cu mirror on the opposite side. Router must detour cleanly.
+        body = "\n".join([
+            """\t(footprint "Synthetic:TabPolyF" (layer "F.Cu") (at 96 98)
+\t\t(uuid "f1000001-0000-4000-8000-000000000010")
+\t\t(property "Reference" "U1" (at 0 -2 0) (layer "F.SilkS") (hide yes)
+\t\t\t(uuid "f1000001-0000-4000-8000-000000000011") (effects (font (size 1 1) (thickness 0.15))))
+\t\t(attr smd)
+\t\t(fp_poly (pts (xy -0.5 -0.5) (xy 4.0 -0.5) (xy 4.0 0.5) (xy -0.5 0.5))
+\t\t\t(stroke (width 0.1) (type solid)) (fill yes) (layer "F.Cu")
+\t\t\t(uuid "f1000001-0000-4000-8000-000000000013"))
+\t\t(pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "F.Cu" "F.Mask") (net 1 "NetA1")
+\t\t\t(uuid "f1000001-0000-4000-8000-000000000014"))
+\t)""",
+            _pad_fp("J1", 98.5, 93, 2, "NetB", side="F", uid="21"),
+            _pad_fp("J2", 98.5, 103, 2, "NetB", side="F", uid="22"),
+            """\t(footprint "Synthetic:TabPolyB" (layer "B.Cu") (at 103 98)
+\t\t(uuid "f1000001-0000-4000-8000-000000000030")
+\t\t(property "Reference" "U2" (at 0 -2 0) (layer "B.SilkS") (hide yes)
+\t\t\t(uuid "f1000001-0000-4000-8000-000000000031") (effects (font (size 1 1) (thickness 0.15))))
+\t\t(attr smd)
+\t\t(fp_poly (pts (xy -0.5 -0.5) (xy 4.0 -0.5) (xy 4.0 0.5) (xy -0.5 0.5))
+\t\t\t(stroke (width 0.1) (type solid)) (fill yes) (layer "B.Cu")
+\t\t\t(uuid "f1000001-0000-4000-8000-000000000033"))
+\t\t(pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "B.Cu" "B.Mask") (net 4 "NetA2")
+\t\t\t(uuid "f1000001-0000-4000-8000-000000000034"))
+\t)""",
+            _pad_fp("J3", 105.5, 93, 3, "NetC", side="B", uid="31"),
+            _pad_fp("J4", 105.5, 103, 3, "NetC", side="B", uid="32"),
+        ])
+        with tempfile.TemporaryDirectory() as td:
+            _, _, res = self._route_board(td, "tab_both_sides", _board_shell(["", "NetA1", "NetB", "NetC", "NetA2"], body, w=22))
+            self.assertEqual(res["new_violations"], [], res)
+            self.assertEqual(res["score"]["routed"], 2)
+            self.assertEqual(res["score"]["unconnected"], 0)
+
+    def test_nc_jumper_outer_corner_approach_both_board_sides(self):
+        # Reuses #96 RP1-RP3 NC jumper geometry (B.Cu fp_poly + B.Mask 1.2 mm capsule, pad_to_mask_clearance=0.05)
+        # AND its front-side F.Cu/F.Mask counterpart. Both pads on each jumper must connect cleanly via
+        # their outer corners with zero route-induced DRC violations (0 mask bridges, 0 clearance, 0 shorts).
+        jumper_uuids = {
+            "f0000002-0000-4000-8000-000000000013",
+            "f0000002-0000-4000-8000-000000000014",
+            "f0000002-0000-4000-8000-000000000015",
+            "f0000002-0000-4000-8000-000000000016",
+        }
+        for side in ("B", "F"):
+            body = "\n".join([
+                _nc_jumper_fp("JP1", 100, 98, side, (1, "NET_A"), (2, "NET_B"), with_mask=True, allow_smb=False),
+                _pad_fp("P1", 105, 94, 1, "NET_A", side=side, uid="41"),
+                _pad_fp("P2", 105, 102, 2, "NET_B", side=side, uid="42"),
+            ])
+            with tempfile.TemporaryDirectory() as td:
+                _, _, res = self._route_board(
+                    td, f"jumper_{side}",
+                    _board_shell(["", "NET_A", "NET_B"], body, pad_mask=0.05, min_w=0.25, allow_smb="no"),
+                )
+                # Pre-existing pad-vs-graphic baseline violations stay isolated from routed copper.
+                self.assertGreater(res["unrouted_baseline"]["violations"], 0)
+                self._assert_no_route_induced_drc(
+                    res["unrouted_baseline"]["report"], res["drc"]["report"], jumper_uuids,
+                )
+                self.assertEqual(res["score"]["connections"], 2)
+                self.assertEqual(res["score"]["routed"], 2)
+                self.assertEqual(res["score"]["unconnected"], 0)
+
+    def test_allow_soldermask_bridges_and_single_net_mask_semantics(self):
+        # 1) Footprint with allow_soldermask_bridges (pic_programmer JP1 / StickHub JP1 semantics):
+        #    full-pad B.Mask rect must NOT block pad terminals; routes 2/2 with 0 new DRC.
+        body_allow = "\n".join([
+            """\t(footprint "Synthetic:OpenJumperAllowSMB" (layer "B.Cu") (at 100 98)
+\t\t(uuid "f2000001-0000-4000-8000-000000000010")
+\t\t(property "Reference" "JP1" (at 0 -2 0) (layer "B.SilkS") (hide yes)
+\t\t\t(uuid "f2000001-0000-4000-8000-000000000011") (effects (font (size 1 1) (thickness 0.15))))
+\t\t(attr smd allow_soldermask_bridges)
+\t\t(fp_rect (start -1.5 -0.8) (end 1.5 0.8) (stroke (width 0) (type solid)) (fill yes) (layer "B.Mask")
+\t\t\t(uuid "f2000001-0000-4000-8000-000000000013"))
+\t\t(pad "1" smd rect (at -0.7 0) (size 1.0 1.4) (layers "B.Cu" "B.Mask") (net 1 "NET_A")
+\t\t\t(uuid "f2000001-0000-4000-8000-000000000014"))
+\t\t(pad "2" smd rect (at 0.7 0) (size 1.0 1.4) (layers "B.Cu" "B.Mask") (net 2 "NET_B")
+\t\t\t(uuid "f2000001-0000-4000-8000-000000000015"))
+\t)""",
+            _pad_fp("P1", 94, 98, 1, "NET_A", side="B", uid="51"),
+            _pad_fp("P2", 106, 98, 2, "NET_B", side="B", uid="52"),
+        ])
+        # 2) Single-net F.Mask opening (glasgow_revC U1 semantics): GND pad covered by F.Mask opening
+        #    stays directly accessible to GND while foreign net SIG detours cleanly around the opening.
+        body_single = "\n".join([
+            """\t(footprint "Synthetic:SingleNetMask" (layer "F.Cu") (at 96 98)
+\t\t(uuid "f2000002-0000-4000-8000-000000000010")
+\t\t(property "Reference" "U1" (at 0 -2 0) (layer "F.SilkS") (hide yes)
+\t\t\t(uuid "f2000002-0000-4000-8000-000000000011") (effects (font (size 1 1) (thickness 0.15))))
+\t\t(attr smd)
+\t\t(fp_rect (start -0.8 -0.8) (end 4.5 0.8) (stroke (width 0) (type solid)) (fill yes) (layer "F.Mask")
+\t\t\t(uuid "f2000002-0000-4000-8000-000000000013"))
+\t\t(pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "F.Cu" "F.Mask") (net 1 "GND")
+\t\t\t(uuid "f2000002-0000-4000-8000-000000000014"))
+\t)""",
+            _pad_fp("G2", 106, 98, 1, "GND", side="F", uid="61"),
+            _pad_fp("S1", 99, 93, 2, "SIG", side="F", uid="62"),
+            _pad_fp("S2", 99, 103, 2, "SIG", side="F", uid="63"),
+        ])
+        with tempfile.TemporaryDirectory() as td:
+            _, _, r1 = self._route_board(td, "allow_smb", _board_shell(["", "NET_A", "NET_B"], body_allow))
+            self.assertEqual(r1["new_violations"], [], r1)
+            self.assertEqual(r1["score"]["routed"], 2)
+            self.assertEqual(r1["score"]["unconnected"], 0)
+
+            _, _, r2 = self._route_board(td, "single_net_mask", _board_shell(["", "GND", "SIG"], body_single))
+            self.assertEqual(r2["new_violations"], [], r2)
+            self.assertEqual(r2["score"]["routed"], 2)
+            self.assertEqual(r2["score"]["unconnected"], 0)
+
+    def test_pad_enclosed_no_net_copper_graphic_policy(self):
+        # 1) SMD pad wholly enclosed by <no net> F.Cu fp_poly (reuses #92 case1b): no legal alternative
+        #    layer -> zero new DRC, connection stays in denominator (0/1), obstructing graphic reported.
+        body_smd = "\n".join([
+            """\t(footprint "Synthetic:PadEnclosedByNoNetPoly" (layer "F.Cu") (at 96 97)
+\t\t(uuid "f3000001-0000-4000-8000-000000000010")
+\t\t(property "Reference" "AE1" (at 0 -4 0) (layer "F.SilkS") (hide yes)
+\t\t\t(uuid "f3000001-0000-4000-8000-000000000011") (effects (font (size 1 1) (thickness 0.15))))
+\t\t(attr smd)
+\t\t(fp_poly (pts (xy -0.25 -3.0) (xy 0.25 -3.0) (xy 0.25 0.25) (xy -0.25 0.25))
+\t\t\t(stroke (width 0) (type solid)) (fill yes) (layer "F.Cu")
+\t\t\t(uuid "f3000001-0000-4000-8000-000000000013"))
+\t\t(pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu" "F.Mask") (net 1 "NetA")
+\t\t\t(uuid "f3000001-0000-4000-8000-000000000014"))
+\t)""",
+            _pad_fp("R1", 96, 102, 1, "NetA", side="F", uid="71"),
+        ])
+        # 2) Through-hole pad whose F.Cu side is enclosed by <no net> F.Cu fp_poly, with B.Cu legal ->
+        #    router must find the legal B.Cu layer and route 1/1 cleanly with zero new DRC!
+        body_tht = "\n".join([
+            """\t(footprint "Synthetic:ThtEnclosedTopOnly" (layer "F.Cu") (at 96 97)
+\t\t(uuid "f3000002-0000-4000-8000-000000000010")
+\t\t(property "Reference" "TH1" (at 0 -4 0) (layer "F.SilkS") (hide yes)
+\t\t\t(uuid "f3000002-0000-4000-8000-000000000011") (effects (font (size 1 1) (thickness 0.15))))
+\t\t(attr through_hole)
+\t\t(fp_poly (pts (xy -1.0 -1.0) (xy 1.0 -1.0) (xy 1.0 1.0) (xy -1.0 1.0))
+\t\t\t(stroke (width 0) (type solid)) (fill yes) (layer "F.Cu")
+\t\t\t(uuid "f3000002-0000-4000-8000-000000000013"))
+\t\t(pad "1" thru_hole circle (at 0 0) (size 1.4 1.4) (drill 0.7) (layers "*.Cu" "*.Mask") (net 1 "NetA")
+\t\t\t(uuid "f3000002-0000-4000-8000-000000000014"))
+\t)""",
+            _pad_fp("R2", 104, 97, 1, "NetA", side="F", kind="tht", uid="72"),
+        ])
+        with tempfile.TemporaryDirectory() as td:
+            _, _, r_smd = self._route_board(
+                td, "enclosed_smd", _board_shell(["", "NetA"], body_smd, pad_mask=0.0),
+                extra_args=["--explain-unrouted"],
+            )
+            # Pre-existing pad-vs-graphic baseline violation is distinguished from route-induced ones.
+            self.assertGreater(r_smd["unrouted_baseline"]["violations"], 0)
+            self.assertEqual(r_smd["new_violations"], [], r_smd)
+            self.assertEqual(r_smd["score"]["connections"], 1)
+            self.assertEqual(r_smd["score"]["routed"], 0)
+            self.assertEqual(r_smd["off_board"]["connections"], 0)
+            notes = "\n".join(r_smd["router"].get("notes", []))
+            self.assertIn("obstructed by footprint AE1 F.Cu copper graphic", notes)
+            reasons = " ".join(r for d in r_smd["router"].get("unrouted_details", []) for r in d.get("reasons", []))
+            self.assertIn("obstructed by footprint AE1 F.Cu copper graphic", reasons)
+
+            _, _, r_tht = self._route_board(td, "enclosed_tht", _board_shell(["", "NetA"], body_tht, pad_mask=0.0))
+            self.assertEqual(r_tht["new_violations"], [], r_tht)
+            self.assertEqual(r_tht["score"]["connections"], 1)
+            self.assertEqual(r_tht["score"]["routed"], 1)
+            self.assertEqual(r_tht["score"]["unconnected"], 0)
+
+    def test_disconnected_real_geometry_and_via_behavior(self):
+        # 1) Disconnected L-shaped F.Cu graphic: pad P1 sits inside the graphic's AABB bounding box
+        #    but clear of its actual L-shaped geometry -> real geometry keeps P1 accessible!
+        # 2) Layer transition forced near a B.Mask opening and B.Cu copper bar -> through-via respects
+        #    both copper/hole clearance and solder-mask clearance with zero new DRC.
+        body = "\n".join([
+            """\t(gr_poly (pts (xy 94 94) (xy 100 94) (xy 100 95) (xy 95 95) (xy 95 100) (xy 94 100))
+\t\t(stroke (width 0) (type solid)) (fill yes) (layer "F.Cu")
+\t\t(uuid "f4000001-0000-4000-8000-000000000001"))""",
+            """\t(gr_line (start 102 95) (end 102 101) (stroke (width 1.0) (type solid)) (layer "B.Mask")
+\t\t(uuid "f4000001-0000-4000-8000-000000000002"))""",
+            """\t(gr_rect (start 104 95) (end 105 101) (stroke (width 0) (type solid)) (fill yes) (layer "B.Cu")
+\t\t(uuid "f4000001-0000-4000-8000-000000000003"))""",
+            _pad_fp("P1", 98, 98, 1, "NET_A", side="F", uid="81"),   # inside L-shape AABB, outside L-shape!
+            _pad_fp("P2", 107, 98, 1, "NET_A", side="B", uid="82"),  # opposite side: forces via near B.Mask & B.Cu!
+        ])
+        with tempfile.TemporaryDirectory() as td:
+            _, _, res = self._route_board(td, "real_geom_and_via", _board_shell(["", "NET_A"], body, pad_mask=0.05))
+            self.assertEqual(res["new_violations"], [], res)
+            self.assertEqual(res["score"]["routed"], 1)
+            self.assertEqual(res["score"]["unconnected"], 0)
+            self.assertGreaterEqual(res["copper"]["vias"], 1)
+
+    def test_irrelevant_layers_produce_zero_keepouts(self):
+        irrelevant = ("F.SilkS", "B.SilkS", "F.Fab", "B.Fab", "F.CrtYd", "B.CrtYd", "F.Paste", "B.Paste", "Dwgs.User")
+        gfx = "\n".join(
+            f'\t\t(fp_rect (start -2 -2) (end 2 2) (stroke (width 0.1) (type solid)) (fill yes) (layer "{ly}") '
+            f'(uuid "f5000001-0000-4000-8000-0000000000{i:02d}"))'
+            for i, ly in enumerate(irrelevant, start=10)
+        )
+        body = "\n".join([
+            f"""\t(footprint "Synthetic:IrrelevantOnly" (layer "F.Cu") (at 96 98)
+\t\t(uuid "f5000001-0000-4000-8000-000000000001")
+\t\t(property "Reference" "U1" (at 0 -3 0) (layer "F.SilkS")
+\t\t\t(uuid "f5000001-0000-4000-8000-000000000002") (effects (font (size 1 1) (thickness 0.15))))
+\t\t(attr smd)
+{gfx}
+\t\t(pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "F.Cu" "F.Mask") (net 1 "NET_A")
+\t\t\t(uuid "f5000001-0000-4000-8000-000000000003"))
+\t)""",
+            _pad_fp("P2", 104, 98, 1, "NET_A", side="F", uid="91"),
+        ])
+        with tempfile.TemporaryDirectory() as td:
+            src = os.path.join(td, "irrelevant.kicad_pcb")
+            with open(src, "w", encoding="utf-8") as f:
+                f.write(_board_shell(["", "NET_A"], body))
+            board = pcbnew.LoadBoard(src)
+            self.assertEqual(kr.add_graphic_keepouts(pcbnew, board), 0)
+            _, out, res = self._route_board(td, "irrelevant_run", _board_shell(["", "NET_A"], body))
+            with open(os.path.join(out, "irrelevant_run.dsn"), encoding="utf-8") as f:
+                dsn_text = f.read()
+            self.assertNotIn("kr_graphic|", dsn_text)
+            self.assertEqual(res["new_violations"], [], res)
+            self.assertEqual(res["score"]["routed"], 1)
+
+    def test_shared_plugin_export_bridge_preserves_graphics_and_native_rules(self):
+        # Exercises the shared IPC/SWIG plugin export path (hr_bridge.py -> export_for_routing(keep_pours=True))
+        # on a disposable board carrying an NC jumper (B.Cu fp_poly + B.Mask fp_line) and native setup rules.
+        body = "\n".join([
+            _nc_jumper_fp("RP1", 100, 98, "B", (1, "NET_A"), (2, "NET_B"), with_mask=True, allow_smb=False),
+            _pad_fp("P1", 105, 94, 1, "NET_A", side="B", uid="95"),
+            _pad_fp("P2", 105, 102, 2, "NET_B", side="B", uid="96"),
+        ])
+        pcb_text = _board_shell(["", "NET_A", "NET_B"], body, pad_mask=0.05, min_w=0.25, allow_smb="no")
+        with tempfile.TemporaryDirectory() as td:
+            src = os.path.join(td, "plugin_board.kicad_pcb")
+            dsn = os.path.join(td, "plugin_board.dsn")
+            ses = os.path.join(td, "plugin_board.ses")
+            rep = os.path.join(td, "plugin_board.route.json")
+            routed = os.path.join(td, "plugin_board.routed.kicad_pcb")
+            with open(src, "w", encoding="utf-8") as f:
+                f.write(pcb_text)
+            with open(src, "rb") as f:
+                before_sha = hashlib.sha256(f.read()).hexdigest()
+
+            out_buf = io.StringIO()
+            with contextlib.redirect_stdout(out_buf):
+                code = hr_bridge.main(["export", src, dsn])
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(out_buf.getvalue()), {"pour_nets": []})
+
+            # Source board file (its footprint graphics and native setup rules) must remain untouched!
+            with open(src, "rb") as f:
+                self.assertEqual(hashlib.sha256(f.read()).hexdigest(), before_sha)
+            with open(dsn, encoding="utf-8") as f:
+                dsn_text = f.read()
+            self.assertIn('(keepout "kr_graphic|copper|RP1|B.Cu"', dsn_text)
+            self.assertIn('(keepout "kr_graphic|mask|RP1|B.Mask"', dsn_text)
+            self.assertIn("(rule (clearance 50))", dsn_text)
+
+            # Route the bridge-exported DSN, import into the board copy, verify KiCad DRC and connectivity.
+            proc = subprocess.run([ROUTER, "--input", dsn, "--output", ses, "--report", rep],
+                                  capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            kr.import_ses(src, ses, routed)
+            base_drc_path = os.path.join(td, "base.drc.json")
+            rtd_drc_path = os.path.join(td, "routed.drc.json")
+            kr.drc(src, base_drc_path)
+            kr.drc(routed, rtd_drc_path)
+            jumper_uuids = {
+                "f0000002-0000-4000-8000-000000000013",
+                "f0000002-0000-4000-8000-000000000014",
+                "f0000002-0000-4000-8000-000000000015",
+                "f0000002-0000-4000-8000-000000000016",
+            }
+            self._assert_no_route_induced_drc(base_drc_path, rtd_drc_path, jumper_uuids)
+            with open(rep, encoding="utf-8") as f:
+                rep_data = json.load(f)
+            sc, _ = kr.scored(src, routed, False, False, rep_data)
+            self.assertEqual(sc["connections"], 2)
+            self.assertEqual(sc["routed"], 2)
+            self.assertEqual(sc["unconnected"], 0)
+            # Confirm native rules and source footprint graphics survive in the routed board file.
+            with open(routed, encoding="utf-8") as f:
+                routed_text = f.read()
+            self.assertIn("(pad_to_mask_clearance 0.05)", routed_text)
+            self.assertIn("(allow_soldermask_bridges_in_footprints no)", routed_text)
+            self.assertIn("(fp_poly", routed_text)
+            self.assertIn('(layer "B.Mask")', routed_text)
+
+
+if __name__ == "__main__":
+    unittest.main()

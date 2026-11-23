@@ -508,3 +508,48 @@ TEST_CASE("rule floors: raise matched nets, never lower, report unused floors", 
     CHECK(b.nets[sig].clearance == 2000);
     CHECK(b.nets[a].clearance == 2500);  // HV: not in Default, already above
 }
+
+TEST_CASE("DSN: graphic copper and solder-mask keepouts parse labels, clearance and allowed net", "[dsn][keepout]") {
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "U1", 3000, 5000}, {"SMD1", "U2", 17000, 5000}};
+    s.nets = {{"/pwr/GND", {"U1-1", "U2-1"}}};
+    // UTF-8 hex of "/pwr/GND": 2f7077722f474e44
+    s.extra_structure =
+        "    (keepout \"kr_graphic|copper|RP1|B.Cu\" (polygon B.Cu 0 5000 4000 6000 4000 6000 6000 5000 6000 5000 4000))\n"
+        "    (keepout \"kr_graphic|copper|board|F.Cu\" (polygon F.Cu 0 7000 4000 8000 4000 8000 6000 7000 6000 7000 4000))\n"
+        "    (keepout \"kr_graphic|mask|RP1|B.Mask\" (polygon B.Cu 0 9000 4000 10000 4000 10000 6000 9000 6000 9000 4000) (rule (clearance 50)))\n"
+        "    (keepout \"kr_graphic|mask|U1|F.Mask|net=2f7077722f474e44\" (polygon F.Cu 0 11000 4000 12000 4000 12000 6000 11000 6000 11000 4000) (rule (clearance 0)))\n"
+        "    (keepout \"kr_graphic|mask|board|F.Mask|net=zzzz\" (polygon signal 0 13000 4000 14000 4000 14000 6000 13000 6000 13000 4000))\n"
+        "    (keepout \"kr_graphic|unknown|X|F.Cu\" (polygon F.Cu 0 15000 4000 16000 4000 16000 6000 15000 6000 15000 4000))\n";
+    Board b = read_dsn(krtest::make_dsn(s));
+    REQUIRE(b.keepouts.size() == 6);
+    // 0: footprint copper graphic -> ordinary Keepout::Kind::All with descriptive label
+    CHECK(b.keepouts[0].kind == Keepout::Kind::All);
+    CHECK(b.keepouts[0].layer == 1);
+    CHECK(b.keepouts[0].clearance < 0);
+    CHECK(b.keepouts[0].allowed_net == -1);
+    CHECK(b.keepouts[0].name == "footprint RP1 B.Cu copper graphic");
+    // 1: board-level copper graphic
+    CHECK(b.keepouts[1].kind == Keepout::Kind::All);
+    CHECK(b.keepouts[1].name == "board F.Cu copper graphic");
+    // 2: multi-net mask graphic -> Keepout::Kind::Mask with 50 um mask clearance
+    CHECK(b.keepouts[2].kind == Keepout::Kind::Mask);
+    CHECK(b.keepouts[2].layer == 1);
+    CHECK(b.keepouts[2].clearance == Approx(50.0));
+    CHECK(b.keepouts[2].allowed_net == -1);
+    CHECK(b.keepouts[2].name == "footprint RP1 B.Mask mask graphic");
+    // 3: single-net mask graphic -> resolved to net 0 ("/pwr/GND")
+    CHECK(b.keepouts[3].kind == Keepout::Kind::Mask);
+    CHECK(b.keepouts[3].layer == 0);
+    CHECK(b.keepouts[3].clearance == Approx(0.0));
+    CHECK(b.keepouts[3].allowed_net == b.net_index("/pwr/GND"));
+    CHECK(b.keepouts[3].name == "footprint U1 F.Mask mask graphic");
+    // 4: invalid hex net falls back safely to -1, omitted rule defaults to 0, and Mask is never a board cutout
+    CHECK(b.keepouts[4].kind == Keepout::Kind::Mask);
+    CHECK(b.keepouts[4].clearance == Approx(0.0));
+    CHECK(b.keepouts[4].allowed_net == -1);
+    CHECK(b.cutouts.empty());
+    // 5: unknown graphic kind stays ordinary Keepout::Kind::All
+    CHECK(b.keepouts[5].kind == Keepout::Kind::All);
+    CHECK(b.keepouts[5].name == "kr_graphic|unknown|X|F.Cu");
+}

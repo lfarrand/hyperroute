@@ -2182,3 +2182,145 @@ TEST_CASE("router: cached exhausted heuristic does not block a reachable sibling
     CHECK_FALSE(r.nets[nb].wires.empty());
     CHECK(verify_routes(b, r, o).empty());
 }
+
+TEST_CASE("router: mask keepout uses mask clearance, preserves outer-corner pad access, and checks vias", "[router][keepout]") {
+    // Pad U1-1 on B.Cu is 1400 x 1300 um centered at (5000, 5000) -> x in [4300, 5700], y in [4350, 5650].
+    // A B.Mask keepout covers x in [4300, 5500], y in [4350, 5650] with mask clearance 50 um (+10 margin = 60 um).
+    // With 200 um tracks (half-width 100 um), the remaining strip x in [5500, 5700] has 200 um width:
+    // legal at x = 5660..5700 (distance >= 160 um from mask), whereas ordinary 200 um copper clearance
+    // (need 310 um) would leave zero terminals on U1-1.
+    BoardSpec s;
+    s.w = 20000;
+    s.h = 10000;
+    s.layers = 2;
+    s.width = 200;
+    s.clearance = 200;
+    s.extra_library =
+        "    (image JPAD (pin Rect[T]Pad_1400x1300 1 0 0))\n"
+        "    (padstack Rect[T]Pad_1400x1300 (shape (rect F.Cu -700 -650 700 650)) (attach off))\n";
+    s.comps = {{"JPAD", "U1", 5000, 5000, "back", 0}, {"JPAD", "U2", 15000, 5000, "back", 0}};
+    s.nets = {{"NET_A", {"U1-1", "U2-1"}}};
+    s.extra_structure =
+        "    (keepout \"kr_graphic|mask|U1|B.Mask\" (polygon B.Cu 0 4300 4350 5500 4350 5500 5650 4300 5650 4300 4350) (rule (clearance 50)))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.grid_um = 50;
+    o.self_check = true;
+    RouteResult r = route_board(b, o);
+    REQUIRE(r.connections == 1);
+    REQUIRE(r.connections_routed == 1);
+    CHECK(verify_routes(b, r, o).empty());
+    CHECK(copper_connected(b, r, 0));
+
+    // Verifier catches both a track and a via encroaching on the mask keepout, while accepting a
+    // via whose copper clears mask_clearance + margin (even if its hole is within hole_clearance).
+    RouteResult bad_trk;
+    bad_trk.nets.resize(1);
+    bad_trk.nets[0].wires.push_back({1, 200, {{5620, 5000}, {8000, 5000}}});  // dist to mask = 20 um < 60 um
+    CHECK_FALSE(verify_routes(b, bad_trk, o).empty());
+
+    RouteResult bad_via;
+    bad_via.nets.resize(1);
+    bad_via.nets[0].vias.push_back({0, {5840, 5000}});  // via r=300 => copper dist = 40 um < 60 um
+    CHECK_FALSE(verify_routes(b, bad_via, o).empty());
+
+    RouteResult ok_via;
+    ok_via.nets.resize(1);
+    // via r=300, drill r=150: at x=5870 copper dist = 70 um >= 60 um (mask OK),
+    // drill dist = 220 um < hole_clearance 260 um (not copper, so mask must not trigger hole clearance).
+    ok_via.nets[0].vias.push_back({0, {5870, 5000}});
+    CHECK(verify_routes(b, ok_via, o).empty());
+}
+
+TEST_CASE("router: single-net mask keepout preserves own-net access and blocks foreign wide/default nets", "[router][keepout]") {
+    BoardSpec s;
+    s.w = 20000;
+    s.h = 12000;
+    s.layers = 2;
+    s.width = 200;
+    s.clearance = 200;
+    s.comps = {{"SMD1", "G1", 5000, 6000}, {"SMD1", "G2", 15000, 6000},
+               {"SMD1", "F1", 10000, 2000}, {"SMD1", "F2", 10000, 10000}};
+    s.nets = {{"GND", {"G1-1", "G2-1"}}, {"SIG", {"F1-1", "F2-1"}}};
+    s.classes = "    (class wide SIG (rule (width 400) (clearance 250)))\n";
+    // Single-net F.Mask opening covering G1-1 and spanning across x in [4000, 11000], y in [5200, 6800]:
+    // UTF-8 hex of "GND" = 474e44. GND may enter freely; foreign wide net SIG must detour around it.
+    s.extra_structure =
+        "    (keepout \"kr_graphic|mask|G1|F.Mask|net=474e44\" (polygon F.Cu 0 4000 5200 11000 5200 11000 6800 4000 6800 4000 5200) (rule (clearance 50)))\n";
+    Board b = read_dsn(make_dsn(s));
+    RouterOptions o = opts();
+    o.self_check = true;
+    RouteResult r = route_board(b, o);
+    REQUIRE(r.connections == 2);
+    REQUIRE(r.connections_routed == 2);
+    CHECK(verify_routes(b, r, o).empty());
+    CHECK(copper_connected(b, r, 0));
+    CHECK(copper_connected(b, r, 1));
+    CHECK(r.work.self_check.runs > 0);
+    CHECK(r.work.self_check.failures() == 0);
+
+    // Foreign track or via inside GND's single-net mask opening is rejected by the verifier;
+    // own-net GND track and via inside it are accepted.
+    RouteResult foreign_hit;
+    foreign_hit.nets.resize(2);
+    foreign_hit.nets[1].wires.push_back({0, 400, {{8000, 6000}, {9000, 6000}}});
+    CHECK_FALSE(verify_routes(b, foreign_hit, o).empty());
+
+    RouteResult own_ok;
+    own_ok.nets.resize(2);
+    own_ok.nets[0].wires.push_back({0, 200, {{5000, 6000}, {10500, 6000}}});
+    own_ok.nets[0].vias.push_back({0, {8000, 6000}});
+    CHECK(verify_routes(b, own_ok, o).empty());
+}
+
+TEST_CASE("router: pad enclosed by <no net> copper graphic stays open with diagnostic or uses legal layer", "[router][keepout]") {
+    // Part A: SMD pad wholly enclosed by a <no net> F.Cu copper graphic -> 0/1 routed, kept in
+    // denominator, zero violations, and obstructing graphic is reported in notes, issues and explain.
+    {
+        BoardSpec s;
+        s.w = 20000;
+        s.h = 12000;
+        s.layers = 2;
+        s.comps = {{"SMD1", "AE1", 6000, 6000}, {"SMD1", "R1", 14000, 6000}};
+        s.nets = {{"ANT", {"AE1-1", "R1-1"}}};
+        s.extra_structure =
+            "    (keepout \"kr_graphic|copper|AE1|F.Cu\" (polygon F.Cu 0 5000 5000 7000 5000 7000 7000 5000 7000 5000 5000))\n";
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        o.explain_unrouted = true;
+        RouteResult r = route_board(b, o);
+        CHECK(r.connections == 1);
+        CHECK(r.connections_off_board == 0);
+        CHECK(r.connections_routed == 0);
+        CHECK(verify_routes(b, r, o).empty());
+        CHECK(has_note(r, "obstructed by footprint AE1 F.Cu copper graphic"));
+        REQUIRE_FALSE(r.nets[0].issues.empty());
+        CHECK(r.nets[0].issues[0].find("obstructed by footprint AE1 F.Cu copper graphic") != std::string::npos);
+        REQUIRE_FALSE(r.nets[0].explain.empty());
+        CHECK(r.nets[0].explain[0].kind == "no terminal");
+        CHECK(r.nets[0].explain[0].stage.find("obstructed by footprint AE1 F.Cu copper graphic") != std::string::npos);
+    }
+
+    // Part B: Through-hole pad whose F.Cu side is enclosed by a <no net> F.Cu copper graphic ->
+    // B.Cu remains legal, so the router connects it cleanly on B.Cu with zero violations.
+    {
+        BoardSpec s;
+        s.w = 20000;
+        s.h = 12000;
+        s.layers = 2;
+        s.comps = {{"TP1", "TH1", 6000, 6000}, {"TP1", "R1", 14000, 6000}};
+        s.nets = {{"NET_TH", {"TH1-1", "R1-1"}}};
+        s.extra_structure =
+            "    (keepout \"kr_graphic|copper|TH1|F.Cu\" (polygon F.Cu 0 4500 4500 7500 4500 7500 7500 4500 7500 4500 4500))\n";
+        Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        RouteResult r = route_board(b, o);
+        REQUIRE(r.connections == 1);
+        REQUIRE(r.connections_routed == 1);
+        CHECK(verify_routes(b, r, o).empty());
+        CHECK(copper_connected(b, r, 0));
+        REQUIRE_FALSE(r.nets[0].wires.empty());
+        // Must have routed on B.Cu (layer 1), never on obstructed F.Cu (layer 0) at TH1-1.
+        for (const auto& w : r.nets[0].wires) CHECK(w.layer == 1);
+    }
+}

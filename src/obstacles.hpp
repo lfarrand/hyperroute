@@ -18,14 +18,18 @@ namespace kr::detail {
 
 struct StaticItem {
     // Keepout: no copper at all. WireKeepout: no tracks (vias may pass). ViaKeepout: no vias.
-    enum class Kind { Pad, Keepout, FixedCopper, Edge, ViaKeepout, WireKeepout };
+    // MaskKeepout: solder-mask opening on an outer layer; enforces mask clearance (not copper
+    // or via-hole clearance) against tracks and vias, optionally exempting `net` when only
+    // pads of that single net are exposed in the opening.
+    enum class Kind { Pad, Keepout, FixedCopper, Edge, ViaKeepout, WireKeepout, MaskKeepout };
     Kind kind = Kind::Pad;
     int layer = -1;        // -1 = all layers
-    int net = -1;          // owning net, -1 = none (blocks every net)
-    double clearance = 0;  // clearance of the owning net (0 for edge/keepout)
+    int net = -1;          // owning/allowed net, -1 = none (blocks every net)
+    double clearance = 0;  // clearance of the owning net or MaskKeepout (0 for edge/ordinary keepout)
     bool multilayer = false;
     double drill = 0;      // > 0: this item is the drilled hole of an existing via
     Shape shape;
+    std::string name;      // optional obstacle label (e.g. graphic source) for terminal diagnostics
 };
 
 // Effective clearance of a net: the board-wide floor, plus the safety margin.

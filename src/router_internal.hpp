@@ -175,6 +175,9 @@ struct NetPlan {
     bool neck_exact_edges = false;
     std::vector<Offset> neck_disk;
     std::vector<std::vector<int>> terms;  // per net pad: terminal node indices
+    // Per net pad: label of obstructing static keepout/graphic when terms[k] is empty; empty
+    // when every pad has legal terminals or none was blocked by a named keepout.
+    std::vector<std::string> term_blocker;
     double hpwl = 0;
     // Plane fan-out: a skipped net with a copper pour only gets a short stub and a via into
     // the pour from each pad that isn't on a pour layer (fanout_pad), not a routed tree.
@@ -828,6 +831,7 @@ private:
     void finish_escapes(RouteResult& res);
 
     void build_terminals(RouteResult& res);
+    std::string terminal_blocker(Ctx& cx, int net, const Pad& pad, double width) const;
 
     // ------------------------------------------------------------ incremental routing
     // (router_incremental.cpp)

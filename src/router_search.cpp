@@ -39,13 +39,17 @@ int32_t GridRouter::edge_blocker(Ctx& cx, int n, int d) {
         const StaticItem& it = items_[i];
         if (it.layer >= 0 && it.layer != l) return true;
         if (it.kind == StaticItem::Kind::ViaKeepout) return true;
-        double need = it.kind == StaticItem::Kind::Edge      ? opt_.edge_clearance_um + w_def_ / 2
-                      : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout) ? c_def_ + sx_ + w_def_ / 2
-                                                             : std::max(it.clearance, c_def_ + sx_) + w_def_ / 2;
+        double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w_def_ / 2
+                      : it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w_def_ / 2
+                      : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout)
+                            ? c_def_ + sx_ + w_def_ / 2
+                            : std::max(it.clearance, c_def_ + sx_) + w_def_ / 2;
         const Box& ib = index_.box(i);
         if (ib.x1 < seg_x0 - need || ib.x0 > seg_x1 + need || ib.y1 < seg_y0 - need || ib.y0 > seg_y1 + need) return true;
         if (!segment_closer_than(a, b, it.shape, need - 1e-6)) return true;
-        int owner = ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper) && it.net >= 0)
+        int owner = ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper ||
+                      it.kind == StaticItem::Kind::MaskKeepout) &&
+                     it.net >= 0)
                         ? it.net
                         : -1;
         if (owner < 0 || (res != kFree && res != owner)) {
@@ -76,8 +80,12 @@ bool GridRouter::exact_ok_ro(detail::QueryScratch& qs, int net, int layer, Vec2 
         const StaticItem& it = items_[i];
         if (it.layer >= 0 && it.layer != layer) return true;
         if (it.kind == StaticItem::Kind::ViaKeepout) return true;
-        if ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper) && it.net == net) return true;
+        if ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper ||
+             it.kind == StaticItem::Kind::MaskKeepout) &&
+            it.net == net)
+            return true;
         const double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w / 2
+                            : it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w / 2
                             : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout)
                                 ? p.c + sx_ + w / 2
                                 : std::max(p.c + sx_, it.clearance) + w / 2;
@@ -311,13 +319,17 @@ int32_t GridRouter::exact_blocker(Ctx& cx, int layer, Vec2 a, Vec2 b, double w, 
         if (it.layer >= 0 && it.layer != layer) return true;
         if (it.kind == StaticItem::Kind::ViaKeepout) return true;
         const double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w / 2
-                            : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout) ? c + sx_ + w / 2
-                                                                   : std::max(c + sx_, it.clearance) + w / 2;
+                            : it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w / 2
+                            : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout)
+                                ? c + sx_ + w / 2
+                                : std::max(c + sx_, it.clearance) + w / 2;
         const Box& ib = index_.box(i);
         if (ib.x1 < seg_x0 - need || ib.x0 > seg_x1 + need || ib.y1 < seg_y0 - need || ib.y0 > seg_y1 + need) return true;
         if (!segment_closer_than(a, b, it.shape, need - 1e-6)) return true;
-        // exact_ok lets a net past its own pads and fixed copper, and nothing else.
-        const int owner = ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper) && it.net >= 0)
+        // exact_ok lets a net past its own pads, fixed copper and single-net mask openings, and nothing else.
+        const int owner = ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper ||
+                            it.kind == StaticItem::Kind::MaskKeepout) &&
+                           it.net >= 0)
                               ? it.net
                               : -1;
         if (owner < 0 || (res != kFree && res != owner)) {

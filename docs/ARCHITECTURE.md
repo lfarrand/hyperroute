@@ -97,7 +97,16 @@ neighbours plus a through via to any other layer.
   moves to or from a terminal are checked exactly.
 - *Keepouts* follow their DSN kind: `keepout` blocks all copper, `wire_keepout` blocks tracks
   only (kept in a separate track-only map, so through vias may pass), and `via_keepout`
-  blocks vias only.
+  blocks vias only. Graphic keepouts exported by `tools/kicad_roundtrip.py` carry a
+  `kr_graphic|<copper|mask>|<scope>|<layer>` id: copper graphics (including `<no net>` footprint
+  copper polygons touching pads) stay ordinary full-clearance `keepout` items with their real
+  polygon geometry, while solder-mask openings (`F.Mask`/`B.Mask` mapped to `F.Cu`/`B.Cu`)
+  become `Keepout::Kind::Mask` (`StaticItem::Kind::MaskKeepout`) items enforcing KiCad's
+  solder-mask clearance (`pad_to_mask_clearance` plus safety margin, not copper or via-hole
+  clearance) against both tracks and vias, optionally exempting the sole owning net when an
+  opening exposes only one net's pads. When every candidate terminal of a pad is blocked by a
+  named keepout or graphic, `GridRouter::build_terminals` leaves the connection in the
+  denominator, leaves it unrouted, and reports the obstructing graphic's label.
 - *Routed tracks and vias* are stamped into an occupancy count at the exact separation
   radius, deduplicated per net. Two segments are closest at an endpoint of one of them, so
   checking every net's vertices against every other net's stamps is complete. A second count

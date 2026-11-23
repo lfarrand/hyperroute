@@ -62,11 +62,13 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
         StaticItem it;
         it.kind = ko.kind == Keepout::Kind::Via    ? StaticItem::Kind::ViaKeepout
                   : ko.kind == Keepout::Kind::Wire ? StaticItem::Kind::WireKeepout
+                  : ko.kind == Keepout::Kind::Mask ? StaticItem::Kind::MaskKeepout
                                                    : StaticItem::Kind::Keepout;
         it.layer = ko.layer;
-        it.net = -1;
-        it.clearance = 0;
+        it.net = ko.kind == Keepout::Kind::Mask ? ko.allowed_net : -1;
+        it.clearance = ko.kind == Keepout::Kind::Mask ? (std::max(0.0, ko.clearance) + opt.clearance_margin_um) : 0.0;
         it.shape = ko.shape;
+        it.name = ko.name;
         items.push_back(std::move(it));
     }
     for (const auto& w : b.fixed_wires) {

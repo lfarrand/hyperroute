@@ -50,6 +50,7 @@ detail::StaticChecker::StaticChecker(const Board& b, const RouterOptions& opt)
     sidx_->build(boxes, 2000);
     max_c_ = opt.edge_clearance_um;
     for (std::size_t i = 0; i < b.nets.size(); ++i) max_c_ = std::max(max_c_, net_clearance(b, int(i), opt));
+    for (const auto& s : statics_) max_c_ = std::max(max_c_, s.clearance);
     max_c_ = std::max(max_c_, b.default_clearance);
     // Hole rules can reach further than copper clearances.
     double max_drill = 0;
@@ -91,6 +92,10 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
                 if (!via) return;
                 need = c;
                 break;
+            case StaticItem::Kind::MaskKeepout:
+                if (s.net == net && s.net >= 0) return;
+                need = s.clearance;
+                break;
             case StaticItem::Kind::Pad:
             case StaticItem::Kind::FixedCopper:
                 // new via hole vs an existing via hole: hole-to-hole applies to any nets
@@ -113,7 +118,8 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
             ss << "clearance " << d << " um < " << need << " um";
             out.push_back({describe(b, ss.str(), net, s.net), net, s.net, shape.a});
         } else if (via && drill > 0 && s.kind != StaticItem::Kind::Edge && s.kind != StaticItem::Kind::ViaKeepout &&
-                   s.kind != StaticItem::Kind::WireKeepout && dist_point_shape(shape.a, s.shape) < drill / 2 + opt.hole_clearance_um - kTol) {
+                   s.kind != StaticItem::Kind::WireKeepout && s.kind != StaticItem::Kind::MaskKeepout &&
+                   dist_point_shape(shape.a, s.shape) < drill / 2 + opt.hole_clearance_um - kTol) {
             out.push_back({describe(b, "via hole too close to copper", net, s.net), net, s.net, shape.a});
         }
     });

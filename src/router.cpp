@@ -333,8 +333,12 @@ std::vector<std::pair<std::size_t, std::string>> GridRouter::pad_reasons(int net
     for (std::size_t k = 0; k < np; ++k) {
         if (joined[k] || p.off(k)) continue;  // a pad off the board is not unrouted (plan item 36)
         std::string why;
-        if (p.terms[k].empty())
-            why = "no legal grid terminal (try a finer --grid-um)";
+        if (p.terms[k].empty()) {
+            if (k < p.term_blocker.size() && !p.term_blocker[k].empty())
+                why = "no legal grid terminal: obstructed by " + p.term_blocker[k];
+            else
+                why = "no legal grid terminal (try a finer --grid-um)";
+        }
         else if (k < st.unreachable.size() && st.unreachable[k])
             why = p.fanout ? "no legal via site in the pour within --plane-fanout-um"
                            : "boxed in: no path even ignoring other nets' routing";
