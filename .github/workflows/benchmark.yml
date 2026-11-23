@@ -1,56 +1,45 @@
-name: Diagnose ulx3s endgame ordering on the PR 98 pair
+name: Screen PR 98 endgame tie-break
 on: workflow_dispatch
 permissions:
   contents: read
-  actions: read
 jobs:
-  trace:
+  matched-functional:
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [demos, controls]
     steps:
       - uses: actions/checkout@v5
         with:
-          persist-credentials: false
           fetch-depth: 0
+          persist-credentials: false
       - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
         with:
           version: '10.0.8'
-          packages: kicad
-      - uses: actions/download-artifact@v8
-        with:
-          artifact-ids: 14855704247
-          github-token: ${{ github.token }}
-          run-id: 45246251063
-          path: archive/main
-          merge-multiple: true
-      - uses: actions/download-artifact@v8
-        with:
-          artifact-ids: 14857109865
-          github-token: ${{ github.token }}
-          run-id: 45246251063
-          path: archive/alias
-          merge-multiple: true
-      - name: Replay matched controls, then vary only the choice of the victim during conflict settlement
+          packages: kicad kicad-demos
+      - name: Native scoring with identical paths and settings for all three executables
         shell: bash
         run: |
           set -euo pipefail
-          cp tools/ulx-trace-overlay.py tools/ulx-trace-score.py "$RUNNER_TEMP/"
-          for baseline in main alias; do
-            ref=5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b
-            if [ "$baseline" = alias ]; then ref=5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86; fi
-            git restore -- src/router_negotiate.cpp src/router_endgame.cpp
+          cp tools/pr98-order-screen.py "$RUNNER_TEMP/score.py"
+          for arm in main reader candidate; do
+            case "$arm" in
+              main) ref=d9d00429d893da8232681db2e41a2dee3b9ccc8f ;;
+              reader) ref=5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86 ;;
+              candidate) ref=823bb9b9cb2d9576b0e9226e4ed28a73bccdd075 ;;
+            esac
             git checkout --detach "$ref"
-            python3 "$RUNNER_TEMP/ulx-trace-overlay.py"
-            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF -DKR_WERROR=ON
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF -DKR_WERROR=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
             cmake --build build --parallel 4
-            ULX_ARM="$baseline" /usr/bin/python3 "$RUNNER_TEMP/ulx-trace-score.py"
-          done
-          for arm in old-rank copper-tie; do
-            ULX_ARM="$arm" /usr/bin/python3 "$RUNNER_TEMP/ulx-trace-score.py"
+            mkdir -p "counts/$arm"
+            cp build/compile_commands.json "counts/$arm/"
+            /usr/bin/python3 "$RUNNER_TEMP/score.py" "$arm" "${{ matrix.suite }}"
           done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ulx-native-and-stage-counts
+          name: pr98-order-screen-${{ matrix.suite }}
           path: counts/
           retention-days: 30
