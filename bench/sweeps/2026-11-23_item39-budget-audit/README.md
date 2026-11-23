@@ -1,6 +1,6 @@
 # Item 39, shared expansion budget, 23 November 2026
 
-**Status.** Step 17 is exploratory. The published runs show which phases searched, and sometimes prove that a later phase had exhausted the shared pool. Their JSON omits net admission decisions. The opt-in capture below records those decisions. Item 39's routing targets and step 18 remain open.
+**Status.** [Step 17 measured the phase and net admissions](step17.md) for all eight demos. The earlier runs below bound the budget charges using only the reports available at the time. A hosted step 18 experiment is testing minimum balances for repair and the final pass. Item 39 stays open.
 
 ## What the saved runs establish
 
