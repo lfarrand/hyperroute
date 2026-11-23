@@ -110,7 +110,7 @@ suite** (Lee, 2026-11-23: "add all of the new boards to the benchmark"): a routi
 benchmarked on them as on the 8 demos, and the comparison on `main` routes them with every
 router (`AGENTS.md`, "The benchmark's boards"). They are real boards, in a series of their own,
 `krt-boards`; the demo tables, the regression gate, the full gate and `FULL_BASELINES` are still
-of the 8 demos only, and no baseline exists for this suite until its first record on the PC.
+of the 8 demos only.
 The folder's [README](../bench/corpus/krt/README.md) has each board's origin and licence, what
 was left out and why, and what to know before reading a result: 15 of the 21 come with no
 project file, five have no licence stated, and five exercise features HyperRoute does not have
@@ -118,14 +118,32 @@ project file, five have no licence stated, and five exercise features HyperRoute
 
 ```bash
 python3 tools/bench.py --router build/hyperroute --boards bench/corpus/krt --route-timeout 1200 \
-    --out /tmp/krt-out --json krt.json
+    --out /tmp/krt-out --json krt.json -- --large-pages --threads 32
 python3 tools/bench_history.py record krt.json --series krt-boards --label "first run" --commit $(git rev-parse --short HEAD)
 ```
 
-No record is filed yet: the first is to be made on Lee's PC. A first look on a cloud machine (a
+The [first Windows PC record](../bench/history/krt-boards/0001_2026-11-23_first-krt-baseline-on-windows_9557422.json)
+was measured at `9557422` on 2026-11-23 with Clang 23.1.6 and KiCad 10.0.8. KiCad scored
+**2916/4688** in 1,687,153,830 A* expansions. Ten rows had no open connection, including
+`qfn_underpad_coupling` at 0/0. All 21 runs finished within the 1200 s cap. For this single
+run per board, router wall time summed to 371.008 s on the in-use PC.
+
+| Board | New DRC violations against its stripped copy |
+|---|---|
+| esp_prog | 2 shorts, 4 clearance |
+| watchy | 2 shorts, 4 clearance |
+| ulx3s | 1 short, 8 clearance, 2 hole clearance, 9 solder-mask bridges |
+| Other 18 boards | 0 |
+
+An earlier first look on a cloud machine (a
 screen: [bench/sweeps/2026-11-23_krt-boards-first-look](../bench/sweeps/2026-11-23_krt-boards-first-look/README.md))
 routes 2572 of 4688 connections, 10 boards complete, and finds new DRC violations on esp_prog,
 watchy and ulx3s, which the 8 demos have never shown.
+
+On `rp2350_fpga_eensy_prePlane`, KiCad scored 139/227 with zero new violations. The two
+geometry reports list the same 33 normalized off-board U8 pad names. The router lists 52
+occurrences because U8-1 through U8-19 each appear twice, and reports 51 excluded connections.
+The harness compares pad occurrences, so this row fails its off-board agreement check.
 
 ### The synthetic high-voltage stand-in
 
