@@ -6,6 +6,8 @@
 
 [Open the complete 50-step graph](NEXT_50.html#all) or [start with the first evidence chain](NEXT_50.html). Selecting a node reveals its prerequisites, downstream steps and completion test. Step numbers, project item numbers and PR numbers are separate.
 
+**Decisions after the review, 23 November.** Lee selected a different experiment for item 12 and redirected item 11 toward recovering the lost connections. Both stay open. Lee selected the repository root for the private corpus and visible plugin check. Its 21 KRT boards and two generated rule fixtures retain their original provenance. The graph records the decision points as they stood at review time.
+
 ## What the merges changed
 
 | Area | Evidence at the reviewed commit | Consequence |
