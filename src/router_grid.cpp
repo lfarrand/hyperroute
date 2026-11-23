@@ -636,6 +636,8 @@ void GridRouter::build_stamp_tables() {
 }
 
 void GridRouter::build_terminals(RouteResult& res) {
+    const bool named_obstacles = std::any_of(b_.keepouts.begin(), b_.keepouts.end(),
+                                             [](const Keepout& ko) { return !ko.name.empty(); });
     Ctx& cx = ctx_[0];
     for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
         NetPlan& p = plans_[ni];
@@ -690,7 +692,8 @@ void GridRouter::build_terminals(RouteResult& res) {
             for (auto& e : escapes_)
                 if (e.net == static_cast<int>(ni) && e.k == static_cast<int>(k)) add_escape_terms(cx, e, p, out);
             if (out.empty()) {
-                std::string blk = terminal_blocker(cx, static_cast<int>(ni), pad, p.neck_pad[k] ? w_def_ : p.w);
+                std::string blk;
+                if (named_obstacles) blk = terminal_blocker(cx, static_cast<int>(ni), pad, p.neck_pad[k] ? w_def_ : p.w);
                 if (!blk.empty()) {
                     if (p.term_blocker.empty()) p.term_blocker.resize(net.pads.size());
                     p.term_blocker[k] = blk;

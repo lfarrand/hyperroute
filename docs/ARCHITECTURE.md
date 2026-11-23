@@ -106,7 +106,8 @@ neighbours plus a through via to any other layer.
   An untented via also observes the minimum mask web and its own mask expansion on that face.
   Native shape contacts across the board determine a single-net aperture exemption. A footprint's
   explicit bridge permission exempts its mask openings. The board-wide permission applies only
-  within each footprint. Copper graphics retain their explicitly assigned net where one exists. When every candidate terminal of a pad is blocked by a
+  within each footprint. Copper graphics retain their explicitly assigned net where one exists.
+  When every candidate terminal of a pad is blocked by a
   named keepout or graphic, `GridRouter::build_terminals` leaves the connection in the
   denominator, leaves it unrouted, and reports the obstructing graphic's label.
 - *Routed tracks and vias* are stamped into an occupancy count at the exact separation

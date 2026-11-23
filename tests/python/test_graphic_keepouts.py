@@ -291,7 +291,7 @@ class OfflineGraphicKeepouts(unittest.TestCase):
             graphics=[_ShapeItem([1], _Box(5200, 5200, 6800, 6800))],
             local_mask=80000,
         )
-        # 3) Single-net pad + overlapping <no net> copper graphic on F.Cu -> mask must NOT get single-net exemption.
+        # 3) Single-net pad + overlapping <no net> copper graphic on F.Cu -> net-zero copper cannot form a mask bridge.
         u2 = _Footprint(
             "U2",
             pads=[_Pad([0], _Box(9000, 9000, 10000, 10000), "NET_X")],
@@ -300,7 +300,7 @@ class OfflineGraphicKeepouts(unittest.TestCase):
                 _ShapeItem([1], _Box(8900, 8900, 10100, 10100)),
             ],
         )
-        # 4) Single-net pad + <no net> pad in same mask opening -> mask must NOT get single-net exemption.
+        # 4) Single-net pad + <no net> pad in same mask opening -> net-zero pads cannot form a mask bridge.
         u3 = _Footprint(
             "U3",
             pads=[_Pad([0], _Box(12000, 12000, 13000, 13000), "NET_Y"),
@@ -337,8 +337,8 @@ class OfflineGraphicKeepouts(unittest.TestCase):
             ("mask", "RP1", "B.Mask", 50.0, None),
             ("mask", "U1", "F.Mask", 80.0, 'G"ND'),
             ("copper", "U2", "F.Cu", None, None),
-            ("mask", "U2", "F.Mask", 50.0, None),
-            ("mask", "U3", "F.Mask", 50.0, None),
+            ("mask", "U2", "F.Mask", 50.0, "NET_X"),
+            ("mask", "U3", "F.Mask", 50.0, "NET_Y"),
             ("copper", "JP_OK", "B.Cu", None, None),
         ])
         # Verify single-net hex encodes double-quote as two apostrophes to match ExportSpecctraDSN
@@ -377,7 +377,7 @@ class OfflineGraphicKeepouts(unittest.TestCase):
         entries = kr.graphic_keepouts(_Pcbnew, board)
         self.assertEqual([(e["kind"], e["ref"]) for e in entries], [("mask", ""), ("mask", "RP1"), ("copper", "RP1")])
 
-    def test_visible_copper_fp_text_blocks_single_net_mask_exemption(self):
+    def test_visible_copper_text_remains_a_separate_no_net_obstacle(self):
         fp = _Footprint(
             "U1",
             pads=[_Pad([0], _Box(0, 0, 2000, 2000), "GND")],
@@ -388,7 +388,8 @@ class OfflineGraphicKeepouts(unittest.TestCase):
         entries = kr.graphic_keepouts(_Pcbnew, board)
         mask_entry = next(e for e in entries if e["kind"] == "mask")
         self.assertEqual(mask_entry["clearance_um"], 80.0)
-        self.assertIsNone(mask_entry["allowed_net"])
+        self.assertEqual(mask_entry["allowed_net"], "GND")
+        self.assertTrue(any(e["kind"] == "copper" and e["allowed_net"] is None for e in entries))
 
 
 # ---- Clean-room synthetic KiCad boards for live round-trip verification ----
@@ -504,6 +505,49 @@ class NativeGraphicExport(unittest.TestCase):
             _, dsn = kr.prepare(source, os.path.join(td, "bench"))
             with open(dsn, encoding="utf-8") as f:
                 self.assertIn('"kr_graphic|mask|board|F.Mask|net=41"', f.read())
+
+    def test_user_keepout_with_legacy_helper_name_survives_export(self):
+        body = ('(gr_rect (start 99 97) (end 101 99) (stroke (width 0) (type solid)) '
+                '(fill yes) (layer "F.Cu"))')
+        with tempfile.TemporaryDirectory() as td:
+            source = os.path.join(td, "source.kicad_pcb")
+            with open(source, "w", encoding="utf-8") as f:
+                f.write(_board_shell([""], body))
+            board = pcbnew.LoadBoard(source)
+            zone = pcbnew.ZONE(board)
+            zone.SetZoneName(kr.TMP_KEEPOUT)
+            zone.SetIsRuleArea(True)
+            zone.SetDoNotAllowTracks(True)
+            zone.SetDoNotAllowVias(True)
+            zone.SetLayer(pcbnew.F_Cu)
+            zone.Outline().NewOutline()
+            for x, y in [(92, 92), (93, 92), (93, 93), (92, 93)]:
+                zone.Outline().Append(x * 1000000, y * 1000000)
+            board.Add(zone)
+            uuid = zone.m_Uuid.AsString()
+            kr.add_graphic_keepouts(pcbnew, board)
+            self.assertEqual(len(list(board.Zones())), 2)
+            kr.export_dsn(pcbnew, board, os.path.join(td, "routing.dsn"))
+            self.assertEqual([z.m_Uuid.AsString() for z in board.Zones()], [uuid])
+
+    def test_net_zero_copper_is_an_obstacle_but_cannot_form_a_mask_bridge(self):
+        body = "\n".join([
+            '(gr_rect (start 94 94) (end 106 96) (stroke (width 0) (type solid)) (fill yes) (layer "F.Mask"))',
+            '(gr_rect (start 101 94.5) (end 102 95.2) (stroke (width 0) (type solid)) (fill yes) (layer "F.Cu"))',
+            _pad_fp("A1", 96, 95, 1, "A", uid="31"),
+            _pad_fp("B1", 108, 101, 2, "B", uid="32"),
+        ])
+        with tempfile.TemporaryDirectory() as td:
+            src = os.path.join(td, "sample.kicad_pcb")
+            for track, owner in [("", "A"), ('(segment (start 103 95) (end 105 95) (width 0.2) '
+                                             '(layer "F.Cu") (net 2))', None)]:
+                with open(src, "w", encoding="utf-8") as f:
+                    f.write(_board_shell(["", "A", "B"], body + "\n" + track))
+                entries = kr.graphic_keepouts(pcbnew, pcbnew.LoadBoard(src))
+                self.assertEqual(next(e for e in entries if e["kind"] == "mask")["allowed_net"], owner)
+                self.assertIsNone(next(e for e in entries if e["kind"] == "copper")["allowed_net"])
+                signs = kr.drc(src)["signatures"]
+                self.assertEqual(any(v.startswith("solder_mask_bridge|") for v in signs), bool(track))
 
     def test_item_margin_board_clearance_and_untented_via_web(self):
         body = ('(gr_rect (start 99 97) (end 101 99) (stroke (width 0) (type solid)) '
@@ -876,13 +920,22 @@ class LiveGraphicKeepouts(unittest.TestCase):
             self.assertEqual(sc["connections"], 2)
             self.assertEqual(sc["routed"], 2)
             self.assertEqual(sc["unconnected"], 0)
-            # Confirm native rules and source footprint graphics survive in the routed board file.
-            with open(routed, encoding="utf-8") as f:
-                routed_text = f.read()
-            self.assertIn("(pad_to_mask_clearance 0.05)", routed_text)
-            self.assertIn("(allow_soldermask_bridges_in_footprints no)", routed_text)
-            self.assertIn("(fp_poly", routed_text)
-            self.assertIn('(layer "B.Mask")', routed_text)
+            def native_source(path):
+                board = pcbnew.LoadBoard(path)
+                ds = board.GetDesignSettings()
+                geometry = {}
+                for fp in board.GetFootprints():
+                    for item in fp.GraphicalItems():
+                        layer = item.GetLayer()
+                        geometry[item.m_Uuid.AsString()] = (fp.GetReference(), layer, item.GetNetCode(),
+                                                            kr._item_polygons_nm(pcbnew, item, layer))
+                return geometry, (ds.m_SolderMaskExpansion, ds.m_SolderMaskMinWidth,
+                                  ds.m_SolderMaskToCopperClearance, ds.m_AllowSoldermaskBridgesInFPs)
+
+            source_geometry, source_rules = native_source(src)
+            self.assertEqual(len(source_geometry), 2)
+            self.assertEqual(source_rules, (50000, 250000, 0, False))
+            self.assertEqual(native_source(routed), (source_geometry, source_rules))
 
 
 if __name__ == "__main__":

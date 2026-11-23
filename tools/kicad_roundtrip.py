@@ -708,7 +708,7 @@ def _mask_copper(board, graphics, layer):
     return [(item, item.GetBoundingBox()) for item in items if layer in item.GetLayerSet().Seq()]
 
 
-def _single_net_mask_owner(mask, mask_layer, cu_layer, copper, clearance):
+def _single_net_mask_owner(pcbnew, mask, mask_layer, cu_layer, copper, clearance):
     """A bounding box selects candidates. KiCad's copper shapes decide exposure."""
     aperture = mask.GetEffectiveShape(mask_layer)
     bounds = mask.GetBoundingBox()
@@ -724,11 +724,19 @@ def _single_net_mask_owner(mask, mask_layer, cu_layer, copper, clearance):
         reach = max(0, clearance + extra)
         if not _boxes_overlap(bbox, bounds, reach):
             continue
-        if not aperture.Collide(item.GetEffectiveShape(cu_layer), reach):
-            continue
+        # KiCad cannot form a mask bridge with net zero. A no-net copper shape
+        # remains a separate electrical obstacle on its native copper layer.
         net = _net_name(item)
         if net is None:
-            return None
+            continue
+        if hasattr(item, "CanFlashLayer"):
+            if not item.CanFlashLayer(cu_layer):
+                continue
+            shape = item.GetEffectiveShape(cu_layer, pcbnew.FLASHING_ALWAYS_FLASHED)
+        else:
+            shape = item.GetEffectiveShape(cu_layer)
+        if not aperture.Collide(shape, reach):
+            continue
         nets.add(net)
         if len(nets) > 1:
             return None
@@ -779,7 +787,7 @@ def graphic_keepouts(pcbnew, board):
                 reach = max(0, ds.m_SolderMaskToCopperClearance + expansion)
                 if cu_layer not in copper:
                     copper[cu_layer] = _mask_copper(board, graphics, cu_layer)
-                allowed_net = _single_net_mask_owner(item, src_layer, cu_layer, copper[cu_layer], reach)
+                allowed_net = _single_net_mask_owner(pcbnew, item, src_layer, cu_layer, copper[cu_layer], reach)
                 clearance_um = reach / 1000.0
                 via_clearance_um = clearance_um
                 tented = ds.m_TentViasFront if cu_layer == pcbnew.F_Cu else ds.m_TentViasBack
@@ -903,13 +911,13 @@ def inject_structure(dsn_text, lines):
     """Insert lines into the DSN's (structure ...) section, right after its opening line."""
     if not lines:
         return dsn_text
-    i = dsn_text.find("(structure")
-    if i < 0:
+    # KiCad puts the opening on its own line. A quoted board filename may also
+    # contain "(structure" on the first line of the file.
+    opening = re.search(r"(?m)^[ \t]*\(structure[ \t]*\r?\n", dsn_text)
+    if opening is None:
         raise ValueError("DSN has no structure section")
-    eol = dsn_text.find("\n", i)
-    if eol < 0:
-        raise ValueError("DSN structure section is not followed by a newline")
-    return dsn_text[:eol + 1] + "\n".join(lines) + "\n" + dsn_text[eol + 1:]
+    i = opening.end()
+    return dsn_text[:i] + "\n".join(lines) + "\n" + dsn_text[i:]
 
 
 def partial_rule_area_keepouts(pcbnew, board):

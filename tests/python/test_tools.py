@@ -1064,6 +1064,8 @@ class DsnKeepouts(unittest.TestCase):
         out = kr.inject_structure(dsn, ["    (wire_keepout A)", "    (via_keepout B)"])
         self.assertEqual(out, "(pcb x\n  (structure\n    (wire_keepout A)\n    (via_keepout B)\n    (layer F.Cu)\n  )\n)\n")
         self.assertEqual(kr.inject_structure(dsn, []), dsn)
+        named = dsn.replace("pcb x", 'pcb "a(structure board"')
+        self.assertEqual(kr.inject_structure(named, ["extra"]), named.replace("    (layer", "extra\n    (layer"))
         with self.assertRaises(ValueError):
             kr.inject_structure("(pcb x)", ["a"])
         with self.assertRaises(ValueError):
