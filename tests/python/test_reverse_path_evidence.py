@@ -14,6 +14,7 @@ sys.path.insert(0, str(EVIDENCE))
 import audit
 import judge
 import recheck
+from kicad_roundtrip import sexpr_parse
 
 
 class HistoricalPaths(unittest.TestCase):
@@ -129,7 +130,9 @@ class HistoricalPaths(unittest.TestCase):
             trial = baseline.replace("))))\n", added + "))))\n")
             (capture / "video.ses").write_text(baseline, encoding="utf-8")
             (capture / "trial-1.ses").write_text(trial, encoding="utf-8")
-            index = dict(net="A", pad="U1-1", file="trial-1.ses")
+            index = dict(net="A", pad="U1-1", file="trial-1.ses", layers=["top"], via=None,
+                         trace=dict(endpoint_membership=[1, 0, 0, 1],
+                                    nodes=[[0, 0, 0, 1000, 0, 20, 0], [1, 0, 0, 2000, 0, 0, 0]]))
             (capture / "video.ses.cases.jsonl").write_text(json.dumps(index) + "\n", encoding="utf-8")
             states = {}
 
@@ -149,12 +152,29 @@ class HistoricalPaths(unittest.TestCase):
                 return dict(violations=sum(types.values()), violation_types=types, unconnected=unconnected)
 
             def copper(board):
-                return dict(track_mm=2.0 if states[board] else 1.0, vias=0)
+                return dict(track_mm=2.0 if states[board] else 1.0, vias=0, tracks=1 + int(states[board]))
 
             judge.save(history / "default_video.json", [dict(board="video", drc=dict(unconnected=1),
-                                                            copper=dict(track_mm=1.0, vias=0))])
-            kicad = SimpleNamespace(prepare=prepare, import_ses=import_session, drc=drc, copper_stats=copper)
-            modules = {"kicad_roundtrip": kicad, "pcbnew": SimpleNamespace(Version=lambda: "fixture")}
+                                                            copper=dict(track_mm=1.0, vias=0, tracks=1))])
+            def physical_board(filename):
+                length = native_length[0]
+                tracks = [(0, 1_000_000)]
+                if states[str(filename)]:
+                    tracks.append((1_000_000, 1_000_000 + length))
+                def segment(a, b):
+                    return SimpleNamespace(GetNetname=lambda: "A", GetClass=lambda: "PCB_TRACK",
+                                           GetLayer=lambda: 0, GetWidth=lambda: 20_000,
+                                           GetStart=lambda: SimpleNamespace(x=a, y=0),
+                                           GetEnd=lambda: SimpleNamespace(x=b, y=0))
+                return SimpleNamespace(GetTracks=lambda: [segment(a, b) for a, b in tracks],
+                                       GetLayerName=lambda layer: "top")
+
+            native_length = [1_000_000]
+            manifest = dict(board="video", source_sha256=judge.sha(source), rules_sha256=judge.rule_hashes(source),
+                            dsn_sha256=judge.sha(capture / "video.dsn"), kicad_package="10.0.8")
+            judge.save(capture / "input-manifest.json", manifest)
+            kicad = SimpleNamespace(sexpr_parse=sexpr_parse, prepare=prepare, import_ses=import_session, drc=drc, copper_stats=copper)
+            modules = {"kicad_roundtrip": kicad, "pcbnew": SimpleNamespace(Version=lambda: "10.0.8", LoadBoard=physical_board)}
             output = capture / "evidence"
             with patch.dict(sys.modules, modules), patch.object(judge, "HISTORY", history.parent), \
                     patch.dict(judge.BOARDS, video=1), patch.object(audit, "HISTORY", history.parent):
@@ -177,6 +197,37 @@ class HistoricalPaths(unittest.TestCase):
                                  (capture / "trial-1.ses").read_bytes())
                 with self.assertRaises(FileExistsError):
                     recheck.recheck(source, output, "A", "U1-1", root / "recheck")
+                # A truncated native import still increases total rounded length; require all copper.
+                native_length[0] = 100_000
+                with self.assertRaisesRegex(ValueError, "native import differs"):
+                    judge.judge(source, capture, root / "partial-native-import")
+                native_length[0] = 1_000_000
+                # A displaced wire has the same net, length and via count. The captured path rejects it.
+                misplaced = trial.replace("1000 0 2000 0", "5000 0 6000 0")
+                (capture / "trial-1.ses").write_text(misplaced, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "searched path"):
+                    judge.judge(source, capture, root / "moved-path")
+                (capture / "trial-1.ses").write_text(trial, encoding="utf-8")
+                # A changed native report with identical counts and error types must fail admission.
+                raw_path = output / "trial-1.drc.json"
+                raw_bytes = raw_path.read_bytes()
+                altered = judge.load(raw_path)
+                altered["violations"][0]["items"] = [dict(pos=dict(x=123, y=456))]
+                judge.save(raw_path, altered)
+                with self.assertRaisesRegex(ValueError, "hash differs from adjudication"):
+                    audit.audit("video", capture)
+                raw_path.write_bytes(raw_bytes)
+                # Compare each input digest and sidecar presence with the separately staged manifest.
+                for key in ("source_sha256", "dsn_sha256", "rules_sha256"):
+                    changed = copy.deepcopy(record)
+                    if key == "rules_sha256":
+                        changed[key][".kicad_dru"] = None
+                    else:
+                        changed[key] = "0" * 64
+                    judge.save(output / "judgments.json", changed)
+                    with self.assertRaisesRegex(ValueError, "input fingerprints"):
+                        audit.audit("video", capture)
+                judge.save(output / "judgments.json", record)
                 case["sha256"] = "0" * 64
                 judge.save(output / "judgments.json", record)
                 with self.assertRaisesRegex(ValueError, "restored trial session differs"):

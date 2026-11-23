@@ -28,24 +28,35 @@ accepted copper. It cannot supply the missing trial geometry.
 
 ## Native replay
 
-The [isolated hosted run](https://github.com/lfarrand/hyperroute/actions/runs/45242528651)
+The [isolated hosted run](https://github.com/lfarrand/hyperroute/actions/runs/45247032456)
 rebuilds the recorded revision against KiCad 10.0.8 and its matching demo package. Its
-[workflow](https://github.com/lfarrand/hyperroute/blob/8f310d3/.github/workflows/item40-historical-evidence.yml)
+[workflow](https://github.com/lfarrand/hyperroute/blob/f4a3b9920116cfe1601b1ef80cd450ba114b6255/.github/workflows/item40-historical-evidence.yml)
 runs the default diagnostic independently for each board. The [historical instrumentation](capture.patch)
-retains the candidate found by the original search. It uses the historical wire emitter,
+retains the ordered grid nodes and pad/tree terminal membership directly from the original search.
+Each node records grid position, layer, quantized SES coordinates, outgoing width, and junction
+status. Each case also records its layer names and via stack. It uses the historical wire emitter,
 including layer transitions and neck widths, and writes each candidate into its own copy of the
 final session. The ordinary session is the control. There are no changes to production code.
 
 [The judge](judge.py) checks the complete archived unrouted details, grid, counts, searches
 and expansions before admitting a replay. It imports the control and each trial separately.
 Every import receives the matching project's `.kicad_pro` and its `.kicad_dru` if present.
-It checks their digests, baseline copper, baseline opens and zero baseline errors.
+It checks their digests against the independently staged pre-route input manifest. It also checks
+baseline copper, baseline opens and zero baseline errors. For each trial it compares the physical
+KiCad copper added on the named net with the saved search geometry, in integer nanometres.
+It checks segment ends, layer and width, and each via position, layer span, diameter and drill.
+Collinear split segments compare as the same physical interval. The judge binds the session,
+search trace, control and raw DRC report digests when it records a verdict.
 KiCad's native error-level DRC measures the increase in violations. The open count is recorded
 separately, because a clearance-clean path may miss the tree after final smoothing. A drop in
 board-wide opens measures connectivity across the board. It does not identify every pad in a
 changed connected component. The association to the original geometry is **ambiguous** for
 every row: multiple geometries can share the archived summaries. Each native verdict applies
 to the exact saved reconstruction identified by its session digest.
+
+The first queued job was cancelled before routing after independent review found that aggregate
+length and via counts could admit a partial or displaced import. The replacement job includes
+the physical checks above. [Review and reproductions](https://github.com/lfarrand/hyperroute/pull/105#pullrequestreview-6027802983).
 
 The hosted job archives the router-created sessions, raw native reports and file hashes. Demo
 boards and project files come from the pinned KiCad package. No KRT corpus file is needed.

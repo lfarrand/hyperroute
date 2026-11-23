@@ -1,9 +1,24 @@
 """Re-import one saved candidate and its control under the matching KiCad project rules."""
 import argparse
 import hashlib
+import json
 from pathlib import Path
 
 from judge import load, native_counts, restore, rule_hashes, sha
+from geometry import checked_import, digest, native_copper, session_copper, trace_copper
+
+
+def violation_items(report):
+    """Re-import assigns fresh item UUIDs. Match the complete error type, rule, location and items."""
+    def ordered(entries):
+        return sorted(json.dumps(entry, sort_keys=True) for entry in entries)
+    errors = []
+    for violation in report["violations"]:
+        signature = dict(violation)
+        signature["items"] = ordered([{k: v for k, v in item.items() if k != "uuid"}
+                                      for item in violation.get("items", [])])
+        errors.append(signature)
+    return ordered(errors)
 
 
 def recheck(source, evidence, net, pad, work):
@@ -25,6 +40,15 @@ def recheck(source, evidence, net, pad, work):
     if hashlib.sha256(trial).hexdigest() != case["sha256"]:
         raise ValueError("restored trial session differs")
 
+    rows = [json.loads(line) for line in (evidence / "traces.jsonl").read_text().splitlines()]
+    row, = (r for r in rows if (r["net"], r["pad"]) == (net, pad))
+    if case["trace_sha256"] != digest(row):
+        raise ValueError("captured trace differs")
+    control = evidence / "control.drc.json"
+    saved = evidence / case["drc_file"]
+    if sha(control) != case["control_drc_sha256"] or sha(saved) != case["native_drc_sha256"]:
+        raise ValueError("saved native report hash differs from adjudication")
+    expected = trace_copper(row, session_copper(trial.decode("utf-8"))[0])
     work.mkdir(parents=True, exist_ok=False)
     stripped, _ = kr.prepare(str(source), str(work))
     session = work / "candidate.ses"
@@ -42,7 +66,15 @@ def recheck(source, evidence, net, pad, work):
         types, unconnected = native_counts(load(raw))
         if (types, unconnected, kr.copper_stats(str(board))) != (expected_types, expected_open, expected_copper):
             raise ValueError(f"{label}: saved judgment did not reproduce")
+        saved_report = control if label == "control" else saved
+        if violation_items(load(raw)) != violation_items(load(saved_report)):
+            raise ValueError(f"{label}: native violation items differ")
         print(f"{label}: {sum(types.values())} DRC errors, {unconnected} opens; {raw}")
+
+    imported = checked_import(native_copper(pcbnew, work / "control.kicad_pcb", net),
+                              native_copper(pcbnew, work / "candidate.kicad_pcb", net), expected)
+    if imported != case["native_import"]:
+        raise ValueError("native import differs from saved adjudication")
 
 
 if __name__ == "__main__":
