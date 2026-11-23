@@ -1,0 +1,55 @@
+name: Historical reverse-only path replay
+on:
+  push:
+    branches: [evidence/item40-historical-replay]
+permissions:
+  contents: read
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [video, kit-dev-coldfire-xilinx_5213]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      BOARD: ${{ matrix.board }}
+      EVIDENCE: bench/sweeps/2026-11-23_item40-reverse-paths
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: a29d38c58318d6814f2a03d45ea0eb0301c253a4
+          path: historical
+      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.8"
+          packages: kicad kicad-demos
+      - name: Build the historical router with trial session output
+        run: |
+          git -C historical apply "../$EVIDENCE/capture.patch"
+          cmake -S historical -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+          cmake --build build --parallel 4
+      - name: Replay the original diagnostic
+        run: |
+          source_board=$(find /usr/share/kicad/demos -name "$BOARD.kicad_pcb" -print)
+          test -f "$source_board"
+          echo "SOURCE_BOARD=$source_board" >> "$GITHUB_ENV"
+          /usr/bin/python3 historical/tools/bench.py "$source_board" --router "$PWD/build/hyperroute" \
+            --explain-unrouted --route-timeout 1800 --out capture --json capture-score.json --md capture-score.md
+      - name: Compare with the original report and judge each trial
+        run: |
+          PYTHONPATH="$PWD/historical/tools" /usr/bin/python3 "$EVIDENCE/judge.py" "$SOURCE_BOARD" capture evidence
+      - name: Archive the saved sessions and native reports
+        if: always()
+        run: |
+          mkdir -p handoff
+          cp capture/*.ses capture/*.cases.jsonl capture/*.route.json handoff/ || true
+          if test -d evidence; then cp -r evidence handoff/; fi
+          if test -f capture-score.json; then cp capture-score.json handoff/; fi
+          tar -C handoff -cJf "$BOARD.tar.xz" .
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: historical-${{ matrix.board }}
+          path: ${{ matrix.board }}.tar.xz
