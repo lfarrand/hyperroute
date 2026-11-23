@@ -28,9 +28,9 @@ jobs:
           git show "$pad:bench/sweeps/2026-11-23_per-pad-clearance-qualification/native_contacts.py" > "$RUNNER_TEMP/native_contacts.py"
           case "$ARM" in
             control) source=07d9e0378e72788f83e5e1485e28fdba498c6c73 ;;
-            graphics) source=d025d5e6bf7ff5aa44236f9f4f3e6ef97fb47e94 ;;
+            graphics) source=9b482fe212774e8c311e5e09fc09dcbd3351a5ab ;;
             pad) source="$pad" ;;
-            combined) source=b75a538f42d6be4cb3b07fb7440b89757a3d4927 ;;
+            combined) source=2d7ab607fc190c00fbd892c94777bb76ddaa5a28 ;;
           esac
           git checkout --detach "$source"
           test "$(git rev-parse HEAD)" = "$source"
