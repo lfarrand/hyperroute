@@ -59,7 +59,7 @@ beside the DSN path** (decision K1, below). It is the first thing to build from 
 |---|---|---|---|
 | Net classes and custom rules | One resolver in KiCad's order: pad overrides, classes, `.kicad_dru`, board minimums, then a fab floor; per-layer rules; rules scoped to one rule area in part | Class widths and clearances from the DSN; `.kicad_dru` rules as floors that only tighten; the rest left to KiCad's DRC and counted | Per-layer clearances; rules inside a rule area |
 | Fab tiers | JLCPCB floors (`standard`, `advanced`, `auto`), an overrides file, `--escalation` saying how far below a requested size a net may go, `--strict-sizes` to fail instead | None: the board's rules are the rules | A declared manufacturing floor and a disclosed step-down |
-| Keep-outs | KiCad rule areas, net-filtered; polygons drawn on a User layer; solder-mask openings kept clear by default; a ring round mounting holes; ball-array zones | Keepouts as the DSN carries them; a 10 µm margin | Mask openings (STATUS.md already records solder-mask bridges on StickHub), user-layer polygons, mounting-hole rings |
+| Keep-outs | KiCad rule areas, net-filtered; polygons drawn on a User layer; solder-mask openings kept clear by default; a ring round mounting holes; ball-array zones | Keepouts as the DSN carries them; a 10 µm margin. The round trip (`tools/kicad_roundtrip.py`, `add_graphic_keepouts`, called when a board is made ready for export) adds a keep-out, a bounding box, over each solder-mask opening and each copper text or graphic before the DSN is written; the router itself, given a DSN from elsewhere, knows no mask layer | Mask openings by their shape and not their bounding box, and for a DSN that did not come through the round trip (STATUS.md records solder-mask bridges on StickHub, and the first look found six on ulx3s); user-layer polygons; mounting-hole rings |
 | Keep-away between nets | `--keep-away` between two net groups, as a cost or a rule | No | The option |
 | Kelvin sense branches | A KiCad group named `sense:REF.PAD` is joined only at its star pad | No | Needs groups from the board |
 | Impedance | Track width per layer solved from the stackup for a target impedance, single or differential, microstrip, stripline or coplanar; recorded in the project and audited by a checker | No | Needs the stackup |
@@ -188,7 +188,8 @@ the one the rest wait for.
 5. Length and delay matching, after pairs.
 6. Partial-span vias.
 7. Fab floors with a disclosed step-down, the finer-grid retry, a tapered neck-down.
-8. Keep-outs from mask openings and user layers, keep-away, guide corridors, teardrops.
+8. Keep-outs from user layers, and mask openings by their shape (the round trip already keeps
+   their bounding boxes clear), keep-away, guide corridors, teardrops.
 9. Bus detection and corridors.
 10. Impedance from the stackup, and the three audits that follow from it.
 11. A hygiene pass, a single verdict, an orchestrator and the plugin tabs for the above.

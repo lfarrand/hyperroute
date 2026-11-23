@@ -22,8 +22,8 @@
    "sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
    "kind": "real design",
    "origin": "https://github.com/OLIMEX/ESP-PROG",
-   "licence": "GPL-3.0",
-   "basis": "KRT's tests/stress/manifest_set3.json; the file's footprint libraries are OLIMEX's. Not read upstream by us"
+   "licence": "CERN-OHL-S-2.0 (the hardware)",
+   "basis": "the upstream README, read 2026-11-23: hardware under CERN Open Hardware Licence Version 2, Strongly Reciprocal; software GPL3; documentation CC BY-SA 3.0. KRT's stress manifest says GPL-3.0, which is the software's. The repository ships no text of the hardware licence; licences/NOTICES.md has the statement"
   },
   {
    "file": "fb_t2q_fresh.kicad_pcb",
@@ -111,7 +111,11 @@
    "kind": "real design",
    "origin": "https://github.com/GlasgowEmbedded/glasgow (hardware/boards/glasgow)",
    "licence": "0BSD OR Apache-2.0",
-   "basis": "the repository's page lists LICENSE-0BSD.txt and LICENSE-Apache-2.0.txt (read 2026-11-23); it says nothing separate for the hardware files"
+   "basis": "the repository's two licence files, LICENSE-0BSD.txt and LICENSE-Apache-2.0.txt, copied to licences/ on 2026-11-23; it says nothing separate for the hardware files",
+   "licence_files": [
+    "licences/glasgow-LICENSE-0BSD.txt",
+    "licences/glasgow-LICENSE-Apache-2.0.txt"
+   ]
   },
   {
    "file": "glasgow_revC.kicad_pro",
@@ -119,7 +123,11 @@
    "kind": "project of glasgow_revC",
    "origin": "as the board",
    "licence": "as the board",
-   "basis": "as the board"
+   "basis": "as the board",
+   "licence_files": [
+    "licences/glasgow-LICENSE-0BSD.txt",
+    "licences/glasgow-LICENSE-Apache-2.0.txt"
+   ]
   },
   {
    "file": "haasoscope_pro_max_test.kicad_pcb",
@@ -143,7 +151,7 @@
    "kind": "real design, partly routed",
    "origin": "https://github.com/orangecrab-fpga/orangecrab-hardware (hardware/orangecrab_r0.2)",
    "licence": "CERN-OHL-1.2",
-   "basis": "the board's own title block: \"Licensed under CERN OHL v.1.2\""
+   "basis": "the board's own title block (\"Licensed under CERN OHL v.1.2\") and the upstream README, read 2026-11-23 (\"Hardware in this repository is licensed under CERN OHL v1.2\"). The repository ships no text of the licence; licences/NOTICES.md has the statement"
   },
   {
    "file": "qfn_csi_underpad_diff.kicad_pcb",
@@ -199,7 +207,10 @@
    "kind": "real design",
    "origin": "probably https://github.com/scottbez1/splitflap: KRT's stress manifest lists that repository, and KRT does not say where this file came from",
    "licence": "Apache-2.0 if it is that repository's",
-   "basis": "that repository's README (read 2026-11-23)"
+   "basis": "that repository's README and LICENSE.txt (copied to licences/ on 2026-11-23)",
+   "licence_files": [
+    "licences/splitflap-LICENSE.txt"
+   ]
   },
   {
    "file": "tigard.kicad_pcb",
@@ -207,15 +218,21 @@
    "kind": "real design",
    "origin": "https://github.com/tigard-tools/tigard",
    "licence": "CC-BY-SA-4.0",
-   "basis": "the board's own title block: \"Licensed under CC-BY-SA 4.0\""
+   "basis": "the board's own title block (\"Licensed under CC-BY-SA 4.0\") and the upstream LICENSE.txt, Copyright 2020 Franklin Harding (copied to licences/ on 2026-11-23)",
+   "licence_files": [
+    "licences/tigard-LICENSE.txt"
+   ]
   },
   {
    "file": "ulx3s.kicad_pcb",
    "sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
    "kind": "real design",
    "origin": "https://github.com/emard/ulx3s",
-   "licence": "\"modified MIT LICENSE\" (upstream LICENSE.md)",
-   "basis": "the repository's README (read 2026-11-23); LICENSE.md itself could not be fetched and its terms are not read"
+   "licence": "MIT with one more condition (upstream calls it a \"modified MIT LICENSE\")",
+   "basis": "the upstream LICENSE.md, Copyright (c) 2016-2018 EMARD, read and copied to licences/ on 2026-11-23. Its added condition: the logotypes EMARD, RADIONA and FER stay unmodified, visible and in place on the top silkscreen. The notice must go with every copy",
+   "licence_files": [
+    "licences/ulx3s-LICENSE.md"
+   ]
   },
   {
    "file": "watchy.kicad_pcb",
@@ -223,7 +240,10 @@
    "kind": "real design",
    "origin": "https://github.com/sqfmi/watchy-hardware",
    "licence": "MIT",
-   "basis": "KRT's tests/stress/manifest_set3.json. Not read upstream by us"
+   "basis": "the upstream LICENSE, Copyright (c) 2026 SQFMI, read and copied to licences/ on 2026-11-23",
+   "licence_files": [
+    "licences/watchy-LICENSE"
+   ]
   }
  ],
  "left_out": [

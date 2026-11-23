@@ -193,7 +193,7 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   video and the last connection of StickHub (33).
 - The new suite of boards: its first record on the PC; a plan item for the new DRC violations
   on esp_prog, watchy and ulx3s and for glasgow_revC's terminals; and, before the repository is
-  ever made public, the boards with share-alike, GPL or no licence.
+  ever made public, the boards with a reciprocal or share-alike licence or none.
 - Access to the PC from the implementing session. (The "Lock pages in memory" right item 34
   needed was already held by his account; nothing was changed.)
 - How the other routers are run on the PC: as they are, as reviewed and pinned commits, or in a

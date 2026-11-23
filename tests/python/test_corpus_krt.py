@@ -106,6 +106,58 @@ class Provenance(unittest.TestCase):
         self.assertFalse(any("HELD" in e["why"] for e in provenance()["left_out"]))
 
 
+class Notices(unittest.TestCase):
+    """Review of #83: a licence's notice goes with every copy. The texts fetched from upstream
+    are in the folder, each board's record names its own, and what the pages say of a licence
+    is what was read upstream (esp_prog's hardware is CERN-OHL-S, not the software's GPL)."""
+
+    def test_every_licence_file_a_record_names_is_there(self):
+        named = set()
+        for e in provenance()["files"]:
+            for rel in e.get("licence_files", []):
+                named.add(rel)
+                path = os.path.join(FOLDER, *rel.split("/"))
+                self.assertTrue(os.path.isfile(path), rel)
+                self.assertGreater(os.path.getsize(path), 200, rel)
+        on_disk = {"licences/" + n for n in os.listdir(os.path.join(FOLDER, "licences")) if n != "NOTICES.md"}
+        self.assertEqual(named, on_disk)
+
+    def test_the_boards_whose_licence_asks_for_its_notice_have_one(self):
+        with_text = {e["file"] for e in provenance()["files"] if e.get("licence_files")}
+        for name in ("ulx3s.kicad_pcb", "watchy.kicad_pcb", "tigard.kicad_pcb", "glasgow_revC.kicad_pcb",
+                     "splitflap_driver.kicad_pcb"):
+            self.assertIn(name, with_text)
+
+    def test_the_texts_are_the_ones_they_are_named_for(self):
+        def text(name):
+            with io.open(os.path.join(FOLDER, "licences", name), encoding="utf-8") as f:
+                return f.read()
+        self.assertIn("EMARD", text("ulx3s-LICENSE.md"))
+        self.assertIn("top PCB silkscreen layer", text("ulx3s-LICENSE.md"))
+        self.assertIn("SQFMI", text("watchy-LICENSE"))
+        self.assertIn("Attribution-ShareAlike 4.0", text("tigard-LICENSE.txt"))
+        self.assertIn("Glasgow Interface Explorer contributors", text("glasgow-LICENSE-0BSD.txt"))
+        self.assertIn("Apache License", text("glasgow-LICENSE-Apache-2.0.txt"))
+        self.assertIn("Scott Bezek", text("splitflap-LICENSE.txt"))
+
+    def test_the_notices_page_names_every_board(self):
+        with io.open(os.path.join(FOLDER, "licences", "NOTICES.md"), encoding="utf-8") as f:
+            notes = f.read()
+        for b in corpus.load(FOLDER)["boards"]:
+            name = b["board"]
+            covered = name in notes or (name.startswith("fb_t2q_") and "`fb_t2q_*`" in notes) \
+                or (name.startswith("qfn_") and "`qfn_*`" in notes)
+            self.assertTrue(covered, name)
+
+    def test_esp_prog_is_recorded_under_its_hardware_licence(self):
+        e = next(e for e in provenance()["files"] if e["file"] == "esp_prog.kicad_pcb")
+        self.assertIn("CERN-OHL-S", e["licence"])
+        with io.open(os.path.join(FOLDER, "README.md"), encoding="utf-8") as f:
+            row = next(l for l in f.read().splitlines() if l.startswith("| `esp_prog` |"))
+        self.assertIn("CERN-OHL-S", row)
+        self.assertNotIn("not read", row)
+
+
 class Manifest(unittest.TestCase):
     def test_the_manifest_lists_exactly_the_boards(self):
         self.assertEqual([b["file"] for b in corpus.load(FOLDER)["boards"]], corpus.find_boards(FOLDER))
