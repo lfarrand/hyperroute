@@ -47,7 +47,7 @@ jobs:
             tests: ""
           - name: tsan
             flags: -fsanitize=thread
-            tests: -R "router"
+            tests: -R "router|speculation"
     name: sanitizers (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v5

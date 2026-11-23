@@ -16,5 +16,5 @@ echo branch %errorlevel% > %R%\build.exit
 cmake -S %R%\main -B %R%\b-main %CM% >> %R%\build.log 2>&1
 cmake --build %R%\b-main >> %R%\build.log 2>&1
 echo main %errorlevel% >> %R%\build.exit
-python %R%\src\tools\ab_bench.py --variant "main1=%R%\b-main\hyperroute.exe::--threads 1" --variant "main8=%R%\b-main\hyperroute.exe::--threads 8" --variant "br1=%R%\b-branch\hyperroute.exe::--threads 1" --variant "br8=%R%\b-branch\hyperroute.exe::--threads 8" --variant "br8off=%R%\b-branch\hyperroute.exe::--threads 8 --speculate 1" --dsn-dir D:\hr-clang-2026-11-21\round_1 --rounds 3 --require-identical --timeout 1800 --out %R%\ab --json %R%\ab.json -- --large-pages > %R%\ab.out 2> %R%\ab.err
+python %R%\src\tools\ab_bench.py --variant "main1=%R%\b-main\hyperroute.exe::--threads 1" --variant "main8=%R%\b-main\hyperroute.exe::--threads 8" --variant "br1=%R%\b-branch\hyperroute.exe::--threads 1" --variant "br8=%R%\b-branch\hyperroute.exe::--threads 8 --speculate 0" --variant "br8off=%R%\b-branch\hyperroute.exe::--threads 8 --speculate 1" --dsn-dir D:\hr-clang-2026-11-21\round_1 --rounds 3 --require-identical --timeout 1800 --out %R%\ab --json %R%\ab.json -- --large-pages > %R%\ab.out 2> %R%\ab.err
 echo ab exit %errorlevel% > %R%\ab.exit

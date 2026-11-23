@@ -1,5 +1,10 @@
 # Item 13 on Lee's PC: threads and the run-ahead, in seconds (2026-11-22, 23:33 to 2026-11-23, 00:21 UTC)
 
+**The scripts here now pass `--speculate 0` where the run-ahead is meant to be on.** When these
+runs were made it was on by default, so the scripts that ran named no option for it; since it
+became opt-in (2026-11-23) the same scripts would have measured it off. `br8` in the tables is
+`--speculate 0` in today's terms; nothing was measured again for this change.
+
 Lee's PC (AMD Ryzen 9 9950X3D2, 16 cores / 32 threads, Windows 11 Pro), Clang 23.1.6, `--large-pages`,
 the 8 demos' DSN files, three interleaved rounds, `tools/ab_bench.py --require-identical`
 (`run13.cmd`; `pc-ab-threads-and-speculation.json`, `.md`). No other router was running at the

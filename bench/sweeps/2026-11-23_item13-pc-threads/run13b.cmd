@@ -22,5 +22,5 @@ echo branch %errorlevel% > %R%\build.exit
 cmake -S %R%\main -B %R%\b-main %CM% >> %R%\build.log 2>&1
 cmake --build %R%\b-main >> %R%\build.log 2>&1
 echo main %errorlevel% >> %R%\build.exit
-python %R%\src\tools\ab_bench.py --variant "main8=%R%\b-main\hyperroute.exe" --variant "br8=%R%\b-branch\hyperroute.exe" --variant "br8off=%R%\b-branch\hyperroute.exe::--speculate 1" --dsn-dir %R%\dsn --rounds 5 --require-identical --timeout 1800 --out %R%\ab --json %R%\ab.json -- --threads 8 --large-pages > %R%\ab.out 2> %R%\ab.err
+python %R%\src\tools\ab_bench.py --variant "main8=%R%\b-main\hyperroute.exe" --variant "br8=%R%\b-branch\hyperroute.exe::--speculate 0" --variant "br8off=%R%\b-branch\hyperroute.exe::--speculate 1" --dsn-dir %R%\dsn --rounds 5 --require-identical --timeout 1800 --out %R%\ab --json %R%\ab.json -- --threads 8 --large-pages > %R%\ab.out 2> %R%\ab.err
 echo ab exit %errorlevel% > %R%\ab.exit

@@ -191,7 +191,8 @@ struct RouterOptions {
     // board whose later phases are short never pays for one.
     long long speculate_after = 2'000'000;
     // Tests only (no command-line option): 1 = no replica can be built, 2 = none can be brought
-    // to the router's state. Either way the routing thread runs every unit itself.
+    // to the router's state, 3 = only the first crew thread can be started, 4 = a unit fails as
+    // it runs on a replica. Either way the routing thread runs the units itself.
     int speculate_break = 0;
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink

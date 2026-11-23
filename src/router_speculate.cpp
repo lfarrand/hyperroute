@@ -32,10 +32,25 @@ struct GridRouter::SpecCrew {
     long long untaken_compared = 0, untaken_bad = 0;
     double build_seconds = 0;  // making the replicas
     int built = 0;
+    // What the self-check found on replicas since given up and freed (see give_up).
+    SelfCheck retired;
 
     SpecCrew(GridRouter& m, int n) : master(m), replicas(static_cast<std::size_t>(n)) {
         alive = n;
-        for (int i = 0; i < n; ++i) threads.emplace_back([this, i] { run(static_cast<std::size_t>(i)); });
+        // A thread that cannot be started (no memory, no more threads) is one replica fewer,
+        // not the end of the run: those already started carry on, and with none the routing
+        // thread runs every unit itself. Nothing may escape here with a thread still joinable:
+        // unwinding would destroy it unjoined, which ends the program.
+        try {
+            threads.reserve(static_cast<std::size_t>(n));
+            for (int i = 0; i < n; ++i) {
+                if (master.opt_.speculate_break == 3 && i > 0) throw std::runtime_error("no thread (test)");
+                threads.emplace_back([this, i] { run(static_cast<std::size_t>(i)); });
+            }
+        } catch (...) {
+            std::lock_guard<std::mutex> lock(mu);
+            alive -= n - static_cast<int>(threads.size());
+        }
     }
     ~SpecCrew() {
         {
@@ -61,7 +76,20 @@ struct GridRouter::SpecCrew {
 
     // This thread can do no more (its replica could not be built or brought to the router's
     // state: memory, most likely). The units go back to the routing thread, which runs them.
-    void give_up(std::unique_lock<std::mutex>& lock, const std::shared_ptr<SpecTask>& task) {
+    // Its replica is freed at once: under memory pressure a router that will run nothing more
+    // must not stay resident while the routing thread carries on alone. What its self-check
+    // found is kept.
+    void give_up(std::unique_lock<std::mutex>& lock, const std::shared_ptr<SpecTask>& task, std::size_t i) {
+        if (replicas[i]) {
+            const SelfCheck& rs = replicas[i]->self_;
+            retired.runs += rs.runs;
+            retired.conflict_counts += rs.conflict_counts;
+            retired.introduced += rs.introduced;
+            retired.occupancy += rs.occupancy;
+            retired.site_maps += rs.site_maps;
+            retired.net_boxes += rs.net_boxes;
+            replicas[i].reset();
+        }
         if (task) {
             task->log = SpecLog{};
             task->log.stopped = true;
@@ -89,7 +117,7 @@ struct GridRouter::SpecCrew {
             ++built;
         } catch (...) {
             if (!lock.owns_lock()) lock.lock();
-            give_up(lock, nullptr);
+            give_up(lock, nullptr, i);
             return;
         }
         GridRouter& r = *replicas[i];
@@ -123,16 +151,31 @@ struct GridRouter::SpecCrew {
                 master_cv.notify_all();
                 if (failed) {
                     --busy;
-                    give_up(lock, task);
+                    give_up(lock, task, i);
                     return;
                 }
             }
             if (run_it) {
                 lock.unlock();
                 r.spec_cancel_ = &task->cancel;
-                SpecLog log = r.spec_run(task->key);
+                SpecLog log;
+                bool failed = false;
+                // A unit allocates as it runs (search scratch, the fine heuristic, the log's
+                // calls). Out of memory here must not leave this thread by an exception, which
+                // would end the program: the unit goes back to the routing thread instead.
+                try {
+                    if (master.opt_.speculate_break == 4) throw std::runtime_error("no unit (test)");
+                    log = r.spec_run(task->key);
+                } catch (...) {
+                    failed = true;
+                }
                 r.spec_cancel_ = nullptr;
                 lock.lock();
+                if (failed) {
+                    --busy;
+                    give_up(lock, task, i);  // frees the replica, whatever state the unit left it in
+                    return;
+                }
                 task->log = std::move(log);
             }
             task->done = true;
@@ -319,6 +362,12 @@ void GridRouter::spec_report(RouteResult& res) const {
     // (they came with the log); those of the calls it did not take are the crew's to report.
     sc.class_compared += c.untaken_compared;
     sc.class_tests += c.untaken_bad;
+    sc.runs += c.retired.runs;
+    sc.conflict_counts += c.retired.conflict_counts;
+    sc.introduced += c.retired.introduced;
+    sc.occupancy += c.retired.occupancy;
+    sc.site_maps += c.retired.site_maps;
+    sc.net_boxes += c.retired.net_boxes;
     for (const auto& r : c.replicas) {
         if (!r) continue;
         const SelfCheck& rs = r->self_;
@@ -339,8 +388,11 @@ std::unique_ptr<GridRouter> GridRouter::make_replica() const {
         p->verbose = false;
         p->log = nullptr;
         p->progress = nullptr;
-        // The caller's cancel is asked by this router alone; a replica reads what it answered.
-        if (p->cancel) p->cancel = [this] { return cancelled_.load(std::memory_order_relaxed); };
+        // A replica asks this router, which asks the caller no more often than cancel_poll_ms
+        // (cancelled() is safe from any thread, and the caller's cancel may be called from a
+        // worker thread: RouterOptions::cancel). While the routing thread waits for a unit it
+        // asks nobody, so without this a cancel given then would wait for the unit to finish.
+        if (p->cancel) p->cancel = [this] { return cancelled(); };
         p->cancel_poll_ms = 0;
     }
     auto r = std::make_unique<GridRouter>(*input_, o, raw);

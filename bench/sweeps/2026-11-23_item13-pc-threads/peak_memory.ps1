@@ -3,10 +3,10 @@
 $runs = @(
  @('main8','b-main','video',@('--threads','8')),
  @('br8off','b-branch','video',@('--threads','8','--speculate','1')),
- @('br8','b-branch','video',@('--threads','8')),
+ @('br8','b-branch','video',@('--threads','8','--speculate','0')),
  @('br8s8','b-branch','video',@('--threads','8','--speculate','8')),
  @('main8','b-main','kit-dev-coldfire-xilinx_5213',@('--threads','8')),
- @('br8','b-branch','kit-dev-coldfire-xilinx_5213',@('--threads','8'))
+ @('br8','b-branch','kit-dev-coldfire-xilinx_5213',@('--threads','8','--speculate','0'))
 )
 foreach($run in $runs){
   $v=$run[0]; $b=$run[2]

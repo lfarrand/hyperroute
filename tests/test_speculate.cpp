@@ -5,7 +5,9 @@
 // that starts nothing ahead, for any width and any thread count.
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <random>
 #include <sstream>
 #include <string>
@@ -40,7 +42,7 @@ std::string session(const Board& b, const RouteResult& r) {
 
 // Crowded boards: more nets than the layers hold, so nets are left incomplete and the second
 // chance and repair have units to run.
-Board crowded_board(int seed, bool classes = false) {
+BoardSpec crowded_spec(int seed, bool classes = false) {
     std::mt19937 rng(static_cast<unsigned>(seed + 1300));
     BoardSpec s;
     s.w = 16000;
@@ -65,7 +67,74 @@ Board crowded_board(int seed, bool classes = false) {
         for (int n = 0; n < nnets; n += 3) c += " N" + std::to_string(n);
         s.classes = c + " (rule (width 300) (clearance 320)))\n";
     }
-    return read_dsn(make_dsn(s));
+    return s;
+}
+
+Board crowded_board(int seed, bool classes = false) { return read_dsn(make_dsn(crowded_spec(seed, classes))); }
+
+// The index in s.comps of the part holding net n's first pin.
+int first_comp_of_net(const BoardSpec& s, int n) {
+    const std::string pin = s.nets[static_cast<std::size_t>(n)].pins.front();
+    const std::string ref = pin.substr(0, pin.rfind('-'));
+    for (std::size_t i = 0; i < s.comps.size(); ++i)
+        if (s.comps[i].ref == ref) return static_cast<int>(i);
+    return -1;
+}
+
+// A 16-pin quad part at 0.5 mm pitch (pads 0.3 x 1.2 mm: gaps too narrow for a track), each pin
+// wired to a test point of its own, with a field of other nets around it on one more layer than
+// they need less: the planner gives the part's pins escapes, and nets are left over for the
+// second chance and repair.
+BoardSpec escaped_part_spec() {
+    BoardSpec s;
+    s.w = 30000;
+    s.h = 30000;
+    s.width = 150;
+    s.clearance = 150;
+    s.extra_library =
+        "    (padstack Rect[T]Pad_300x1200_um (shape (rect F.Cu -150 -600 150 600)) (attach off))\n"
+        "    (padstack Rect[T]Pad_1200x300_um (shape (rect F.Cu -600 -150 600 150)) (attach off))\n";
+    std::ostringstream img;
+    img << "    (image QUAD16";
+    const double off[4] = {-750, -250, 250, 750};
+    const double cx = 15000, cy = 15000, out = 6000;
+    int pin = 1;
+    for (int side = 0; side < 4; ++side)
+        for (double o : off) {
+            const bool vert = side < 2;
+            const double x = vert ? o : (side == 2 ? -2500 : 2500), y = vert ? (side == 0 ? 2500 : -2500) : o;
+            img << " (pin " << (vert ? "Rect[T]Pad_300x1200_um " : "Rect[T]Pad_1200x300_um ") << pin++ << " " << x << " " << y << ")";
+        }
+    img << ")\n";
+    s.extra_library += img.str();
+    s.comps.push_back({"QUAD16", "U1", cx, cy});
+    pin = 1;
+    for (int side = 0; side < 4; ++side)
+        for (double o : off) {
+            const bool vert = side < 2;
+            const double x = cx + (vert ? o * 3 : (side == 2 ? -2500 - out : 2500 + out));
+            const double y = cy + (vert ? (side == 0 ? 2500 + out : -2500 - out) : o * 3);
+            const std::string tp = "T" + std::to_string(pin);
+            s.comps.push_back({"SMD1", tp, x, y});
+            s.nets.push_back({"Q" + std::to_string(pin), {"U1-" + std::to_string(pin), tp + "-1"}});
+            ++pin;
+        }
+    // The field: long nets across the board, more than two layers hold cleanly.
+    std::mt19937 rng(1377);
+    int k = 0;
+    for (int n = 0; n < 44; ++n) {
+        krtest::NetDef nd{"F" + std::to_string(n), {}};
+        for (int p = 0; p < 2 + static_cast<int>(rng() % 2); ++p) {
+            const std::string ref = "P" + std::to_string(k++);
+            double x = 1500 + static_cast<double>(rng() % 55) * 500, y = 1500 + static_cast<double>(rng() % 55) * 500;
+            // Keep clear of the part and its test points' rows and columns.
+            if (std::abs(x - cx) < 10500 && std::abs(y - cy) < 10500) x = x < cx ? 1500 + static_cast<double>(rng() % 5) * 500 : 26500 + static_cast<double>(rng() % 5) * 500;
+            s.comps.push_back({"SMD1", ref, x, y});
+            nd.pins.push_back(ref + "-1");
+        }
+        s.nets.push_back(nd);
+    }
+    return s;
 }
 
 struct Spec {
@@ -254,7 +323,9 @@ TEST_CASE("speculation: a crew that cannot build or copy a replica leaves the ro
     o.threads = 1;
     o.speculate = 1;
     const RouteResult want = route_board(b, o);
-    for (int broken : {1, 2}) {
+    // 1: no replica can be built. 2: none can be brought to the router's state. 4: a unit fails
+    // as it runs on a replica (out of memory, in life). 3: only the first crew thread starts.
+    for (int broken : {1, 2, 3, 4}) {
         for (int width : {2, 4}) {
             o.threads = 2;
             o.speculate = width;
@@ -263,21 +334,30 @@ TEST_CASE("speculation: a crew that cannot build or copy a replica leaves the ro
             INFO("broken " << broken << " width " << width);
             check_same(b, want, r);
             const Spec t = spec_totals(r);
-            CHECK(t.used == 0);
             CHECK(t.mismatches == 0);
+            if (broken == 3) {
+                // One thread, one replica, whatever the width asked for; its units are used.
+                CHECK(r.work.spec_replicas == 1);
+                CHECK(t.used > 0);
+            } else {
+                CHECK(t.used == 0);
+            }
             if (broken == 1) CHECK(r.work.spec_replicas == 0);
         }
     }
 }
 
-TEST_CASE("speculation: with repair off, the escape planner, classes, or existing copper", "[router][speculate]") {
-    for (int variant = 0; variant < 4; ++variant) {
+TEST_CASE("speculation: with repair off, the escape planner, wider clearance, no clean-up, or the global route",
+          "[router][speculate]") {
+    for (int variant = 0; variant < 5; ++variant) {
         Board b = crowded_board(2 + variant);
         RouterOptions o = opts();
         if (variant == 0) o.repair_rounds = 0;
         if (variant == 1) o.escape_planner = true;
         if (variant == 2) o.min_clearance_um = 260;
         if (variant == 3) o.cleanup = false;
+        // A replica keeps the option (it sets the coarse grid) and skips the global graph.
+        if (variant == 4) o.global_route = true;
         o.threads = 1;
         o.speculate = 1;
         const RouteResult want = route_board(b, o);
@@ -287,6 +367,66 @@ TEST_CASE("speculation: with repair off, the escape planner, classes, or existin
         const RouteResult r = route_board(b, o);
         check_same(b, want, r);
         CHECK(spec_totals(r).mismatches == 0);
+        if (variant == 4) {
+            CHECK(r.work.spec_replicas >= 1);
+            CHECK(spec_totals(r).used > 0);
+        }
+    }
+}
+
+TEST_CASE("speculation: with copper kept from the board, and with a part the planner gave escapes", "[router][speculate]") {
+    // Copper already on the board: two nets start with a wire from their first pad, which a
+    // replica must take into its nets' state and its maps as the router did.
+    {
+        const BoardSpec plain = crowded_spec(3);
+        BoardSpec s = plain;
+        std::ostringstream wiring;
+        for (int n : {0, 4}) {
+            // From the net's first pad to its second, along x and then y: a connection made.
+            const auto& first = s.comps[static_cast<std::size_t>(first_comp_of_net(plain, n))];
+            const std::string pin2 = plain.nets[static_cast<std::size_t>(n)].pins[1];
+            const std::string ref2 = pin2.substr(0, pin2.rfind('-'));
+            const auto second = std::find_if(s.comps.begin(), s.comps.end(), [&](const krtest::Comp& c) { return c.ref == ref2; });
+            REQUIRE(second != s.comps.end());
+            wiring << "    (wire (path F.Cu 250 " << first.x << " " << first.y << " " << second->x << " " << first.y << " "
+                   << second->x << " " << second->y << ") (net N" << n << "))\n";
+        }
+        s.wiring = wiring.str();
+        const Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        o.threads = 1;
+        o.speculate = 1;
+        const RouteResult want = route_board(b, o);
+        CHECK(want.connections_existing >= 1);  // the copper was kept, not replaced
+        o.threads = 2;
+        o.speculate = 3;
+        const RouteResult r = route_board(b, o);
+        check_same(b, want, r);
+        CHECK(r.connections_existing == want.connections_existing);
+        const Spec t = spec_totals(r);
+        CHECK(t.mismatches == 0);
+        CHECK(t.used > 0);
+    }
+    // A fine-pitch part whose pins the planner gives a stub and a via, on a board crowded
+    // enough that nets are left for the second chance: the replica plans the same escapes.
+    {
+        const Board b = read_dsn(make_dsn(escaped_part_spec()));
+        RouterOptions o = opts();
+        o.escape_planner = true;
+        o.threads = 1;
+        o.speculate = 1;
+        const RouteResult want = route_board(b, o);
+        bool planned = false;
+        for (const auto& n : want.notes) planned = planned || n.find("fine-pitch pins given an escape via") != std::string::npos;
+        CHECK(planned);
+        o.threads = 2;
+        o.speculate = 3;
+        const RouteResult r = route_board(b, o);
+        check_same(b, want, r);
+        check_sound(b, r);
+        const Spec t = spec_totals(r);
+        CHECK(t.mismatches == 0);
+        CHECK(t.used > 0);
     }
 }
 
