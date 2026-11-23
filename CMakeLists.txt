@@ -9,6 +9,14 @@ option(KR_BUILD_TESTS "Build unit tests (fetches Catch2 if not installed)" ON)
 option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
 option(KR_WERROR "Treat warnings as errors" OFF)
 option(KR_FUZZ "Build the libFuzzer harness (Clang only)" OFF)
+# Plan item 32: build experiments that must leave every route as it is. None is part of the
+# default build, and none is a recommendation until docs/PERFORMANCE.md says so.
+option(KR_MIMALLOC "Link mimalloc for operator new and delete in the hyperroute program (fetches mimalloc)" OFF)
+option(KR_LTO "Link-time optimisation of the library and the program" OFF)
+set(KR_PGO "OFF" CACHE STRING "Profile-guided build: OFF, GENERATE (instrumented) or USE (optimised from KR_PGO_DATA)")
+set_property(CACHE KR_PGO PROPERTY STRINGS OFF GENERATE USE)
+set(KR_PGO_DATA "" CACHE PATH
+    "GENERATE: where the instrumented program writes its profile (a directory; MSVC: the .pgd file). USE: the merged .profdata (Clang), the directory of .gcda files (GCC) or the .pgd file (MSVC)")
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -28,6 +36,7 @@ add_library(kr_core STATIC
   src/router_negotiate.cpp
   src/router_endgame.cpp
   src/router_repair.cpp
+  src/router_speculate.cpp
   src/router_escape.cpp
   src/router_cleanup.cpp
   src/router_incremental.cpp
@@ -68,6 +77,85 @@ endif()
 
 add_executable(hyperroute src/main.cpp)
 target_link_libraries(hyperroute PRIVATE kr_core)
+
+if(KR_LTO OR NOT KR_PGO STREQUAL "OFF")
+  # MSVC's profile-guided build needs whole-program optimisation; for the others it is what the
+  # brief asks to be measured with the profile.
+  include(CheckIPOSupported)
+  check_ipo_supported(RESULT kr_ipo OUTPUT kr_ipo_why LANGUAGES CXX)
+  if(NOT kr_ipo)
+    message(FATAL_ERROR "KR_LTO / KR_PGO need link-time optimisation, which this toolchain lacks: ${kr_ipo_why}")
+  endif()
+  set_property(TARGET kr_core hyperroute PROPERTY INTERPROCEDURAL_OPTIMIZATION ON)
+endif()
+
+if(NOT KR_PGO STREQUAL "OFF")
+  if(NOT KR_PGO STREQUAL "GENERATE" AND NOT KR_PGO STREQUAL "USE")
+    message(FATAL_ERROR "KR_PGO is OFF, GENERATE or USE (got '${KR_PGO}')")
+  endif()
+  if(KR_PGO_DATA STREQUAL "")
+    message(FATAL_ERROR "KR_PGO=${KR_PGO} needs KR_PGO_DATA")
+  endif()
+  if(KR_COVERAGE OR KR_FUZZ)
+    message(FATAL_ERROR "KR_PGO does not combine with KR_COVERAGE or KR_FUZZ")
+  endif()
+  if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # cl: the profile lives in a .pgd beside nothing in particular, so it is named. The
+    # instrumented program needs pgort140.dll on PATH (a developer prompt has it).
+    if(KR_PGO STREQUAL "GENERATE")
+      target_link_options(hyperroute PRIVATE /LTCG "/GENPROFILE:PGD=${KR_PGO_DATA}")
+    else()
+      target_link_options(hyperroute PRIVATE /LTCG "/USEPROFILE:PGD=${KR_PGO_DATA}")
+    endif()
+  elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # Counters are updated atomically: the router is multithreaded, and plain counters lose
+    # counts where threads collide. The floating-point settings are untouched.
+    if(KR_PGO STREQUAL "GENERATE")
+      set(kr_pgo_flags "-fprofile-generate=${KR_PGO_DATA}" -fprofile-update=atomic)
+      set(kr_pgo_link "-fprofile-generate=${KR_PGO_DATA}")
+    else()
+      # A function the training runs never reached is not an error.
+      set(kr_pgo_flags "-fprofile-use=${KR_PGO_DATA}" -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date)
+      set(kr_pgo_link "")
+    endif()
+    if(MSVC)
+      # clang-cl spells the compile options through /clang:. It gets no link option: CMake
+      # runs the linker itself here (lld-link or link.exe), which rejects a /clang: option,
+      # and the instrumented objects already name the profile runtime for the linker.
+      list(TRANSFORM kr_pgo_flags PREPEND "/clang:")
+      set(kr_pgo_link "")
+    endif()
+    target_compile_options(kr_core PRIVATE ${kr_pgo_flags})
+    target_compile_options(hyperroute PRIVATE ${kr_pgo_flags})
+    target_link_options(hyperroute PRIVATE ${kr_pgo_link})
+  else()  # GCC
+    if(KR_PGO STREQUAL "GENERATE")
+      set(kr_pgo_flags -fprofile-generate "-fprofile-dir=${KR_PGO_DATA}" -fprofile-update=atomic)
+      set(kr_pgo_link -fprofile-generate)
+    else()
+      set(kr_pgo_flags -fprofile-use "-fprofile-dir=${KR_PGO_DATA}" -fprofile-correction -Wno-missing-profile)
+      set(kr_pgo_link "")
+    endif()
+    target_compile_options(kr_core PRIVATE ${kr_pgo_flags})
+    target_compile_options(hyperroute PRIVATE ${kr_pgo_flags})
+    target_link_options(hyperroute PRIVATE ${kr_pgo_link})
+  endif()
+endif()
+
+if(KR_MIMALLOC)
+  # The program's operator new and delete only (src/main.cpp); the tests and the library keep
+  # the default allocator, and the grid arrays go to the operating system through
+  # src/page_alloc.cpp either way.
+  include(FetchContent)
+  set(MI_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+  set(MI_BUILD_OBJECT OFF CACHE BOOL "" FORCE)
+  set(MI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  set(MI_OVERRIDE OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(mimalloc GIT_REPOSITORY https://github.com/microsoft/mimalloc.git GIT_TAG v3.7.0 GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(mimalloc)
+  target_link_libraries(hyperroute PRIVATE mimalloc-static)
+  target_compile_definitions(hyperroute PRIVATE KR_MIMALLOC=1)
+endif()
 install(TARGETS hyperroute RUNTIME DESTINATION bin)
 
 if(KR_BUILD_TESTS)

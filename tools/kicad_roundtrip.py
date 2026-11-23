@@ -368,6 +368,16 @@ def summary(report):
             lines.append("  %s (%d missing): %s" % (d["net"], d["missing"], reasons))
         if len(details) > 15:
             lines.append("  ... and %d more nets" % (len(details) - 15))
+    lost = report.get("pins_not_found", [])
+    if lost:
+        # The counts above are of the pads the router was given: these connections are not in them.
+        lines.append("")
+        lines.append("Not attempted, %d more connection%s: the board file names %s no part has:" % (
+            report.get("connections_not_attempted", 0), "" if report.get("connections_not_attempted", 0) == 1 else "s",
+            "a pin" if len(lost) == 1 else "pins"))
+        lines.extend("  %s: pin %s" % (p.get("net", ""), p.get("pin", "")) for p in lost[:15])
+        if len(lost) > 15:
+            lines.append("  ... and %d more pins" % (len(lost) - 15))
     notes = [n for n in report.get("notes", []) if n.startswith(("cancelled", "time limit", "verifier"))]
     if notes:
         lines.append("")
@@ -780,6 +790,47 @@ def new_violations(routed, baseline):
     return new
 
 
+_ITEM_NET = re.compile(r"\[(.*)\]")  # "Pad 2 [GND] of C115 on F.Cu": the net, brackets in it included
+# KiCad writes a net name's awkward characters as {codes} in a session and a DSN, and plainly in
+# a DRC report. Both sides of a comparison go through plain_net_name().
+_NET_ESCAPES = {"{slash}": "/", "{space}": " ", "{colon}": ":", "{backslash}": "\\", "{dblquote}": '"',
+                "{quote}": "'", "{lt}": "<", "{gt}": ">", "{tab}": "\t", "{return}": "\n", "{brace}": "{"}
+
+
+def plain_net_name(name):
+    """A net name with KiCad's {slash}-style codes written out."""
+    return re.sub(r"\{[a-z]+\}", lambda m: _NET_ESCAPES.get(m.group(0), m.group(0)), name)
+
+
+def open_nets(unconnected_items):
+    """{net: connections} from a DRC report's "unconnected_items": the nets KiCad counts a
+    connection open on, by the net its first item names. An item whose description names no net
+    is filed under "". KiCad cuts the list short on a board with hundreds open (video unrouted:
+    499 of 1458), so on such a board this is some of the nets, never a count to score with."""
+    nets = {}
+    for u in unconnected_items:
+        m = None
+        for item in u.get("items", []):
+            m = _ITEM_NET.search(item.get("description", ""))
+            if m:
+                break
+        name = plain_net_name(m.group(1)) if m else ""
+        nets[name] = nets.get(name, 0) + 1
+    return nets
+
+
+def open_not_reported(open_by_kicad, report, left_alone=()):
+    """Nets KiCad counts a connection open on that the router's report does not account for,
+    sorted: not in its "unrouted_nets", not the net of a pin it could not find
+    ("pins_not_found"), and not in `left_alone` (the pour nets a run skips on purpose). A
+    connection the router never knew of shows here and nowhere else in its figures: coldfire's
+    net with the quoted part TA-101 did, before plan item 37."""
+    told = {plain_net_name(n) for n in report.get("unrouted_nets", [])}
+    told |= {plain_net_name(p.get("net", "")) for p in report.get("pins_not_found", [])}
+    told |= {plain_net_name(n) for n in left_alone}
+    return sorted(n for n in open_by_kicad if n not in told)
+
+
 def drc(board_path, report=None, refill=False):
     report = report or os.path.splitext(board_path)[0] + ".drc.json"
     _remove(report)  # never read a previous run's report
@@ -801,6 +852,7 @@ def drc(board_path, report=None, refill=False):
         "violation_types": by_type,
         "signatures": [violation_signature(v) for v in data.get("violations", [])],
         "unconnected": len(data.get("unconnected_items", [])),
+        "unconnected_nets": open_nets(data.get("unconnected_items", [])),
         "report": report,
     }
 
@@ -1078,6 +1130,9 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     if kind == "hyperroute" and os.path.exists(report):
         with open(report) as f:
             result["router"] = json.load(f)
+        # What KiCad counts open and the router's report does not name (plan item 37).
+        result["open_not_reported"] = open_not_reported(result["drc"].get("unconnected_nets", {}), result["router"],
+                                                        pour_nets)
     return result
 
 

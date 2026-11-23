@@ -694,11 +694,11 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
     }
     // The search's identity, taken before it runs. In a pass routed at once the maps' part of
     // it is not known yet (Ctx::keys_later): only the rest is taken here.
-    const uint64_t kpre = search_key_prefix(cx, net, sources, tbox, rx0, ry0, rx1, ry1);
+    const detail::SeqHash pre = key_prefix(cx, net, sources, tbox, rx0, ry0, rx1, ry1);
     detail::SearchKey kx, kc;
     uint8_t sx = detail::SearchTable::kUnseen, sc = detail::SearchTable::kUnseen;
-    if (!cx.keys_later) {
-        search_keys(kpre, net, rx0, ry0, rx1, ry1, kx, kc);
+    if (!cx.keys_later && !cx.spec_record) {
+        key_finish(pre, net, cx.forbid_on, cx.forbid_gen, cx.forbid_bars, rx0, ry0, rx1, ry1, kx, kc);
         // Seen before: in the shared tables, or earlier in this worker's part of the batch.
         sx = seen_exact_.find(kx), sc = seen_content_.find(kc);
         for (const auto& e : cx.seen_later) {
@@ -724,15 +724,23 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
         if (cx.keys_later) {
             // Counted as seen or not, and added to the tables, by route_pass_at_once: once the
             // batches before this net's are stamped.
-            cx.asked_later.push_back({net, kpre, {rx0, ry0, rx1, ry1}, ex, found});
-        } else {
+            cx.asked_later.push_back({net, pre, cx.forbid_on, cx.forbid_gen, cx.forbid_bars, {rx0, ry0, rx1, ry1}, ex, found});
+        } else if (cx.spec_record) {
+            // A replica: the routing thread finishes the identity and meets the tables with it,
+            // at the search's turn (spec_replay_call).
+            Ctx::SpecSeen e;
+            e.pre = pre;
+            e.forbid_on = cx.forbid_on;
+            e.forbid_bars = cx.forbid_bars;
+            e.win[0] = rx0, e.win[1] = ry0, e.win[2] = rx1, e.win[3] = ry1;
+            e.found = found;
+            e.expansions = ex;
+            cx.spec_seen.push_back(e);
+        } else if (cx.concurrent) {
             count_repeat(r, sx != detail::SearchTable::kUnseen, sc != detail::SearchTable::kUnseen, found, ex);
-            if (cx.concurrent) {
-                cx.seen_later.push_back({net, kx, kc, found});
-            } else {
-                seen_exact_.insert(kx, found);
-                seen_content_.insert(kc, found);
-            }
+            cx.seen_later.push_back({net, kx, kc, found});
+        } else {
+            note_seen(cx, kx, kc, sx, sc, found, ex);
         }
     }
     if (opt_.profile_searches > 0) {
@@ -744,7 +752,8 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
         r.phase = phase_index_;
         r.found = found;
         r.corridor = cx.corr_on;
-        keep_top(cx.top, r, static_cast<std::size_t>(opt_.profile_searches));
+        if (cx.spec_record) cx.spec_top.push_back(r);
+        else keep_top(cx.top, r, static_cast<std::size_t>(opt_.profile_searches));
     }
     return found;
 }
@@ -1289,6 +1298,10 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
         const float hn = h(l, x, y);
         if (!std::isfinite(hn) || (nrec.flags & kFlagExpanded)) continue;
         ++cx.expansions;
+        // A replica (plan item 13): its unit is no longer wanted, so the search stops. What it
+        // leaves behind is thrown away with the unit.
+        if (cx.spec_record && (cx.expansions & 1023) == 0 && spec_cancel_ && spec_cancel_->load(std::memory_order_relaxed))
+            return false;
         if (x == rx0 || x == rx1 || y == ry0 || y == ry1) cx.met_edge = true;
         if (nrec.flags & kFlagGoal) {
             path.clear();
@@ -1650,7 +1663,7 @@ void GridRouter::mark_own_vias(Ctx& cx, int net, const std::vector<int>& path) {
     }
 }
 
-void GridRouter::route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads) {
+void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads) {
     NetState& st = states_[net];
     const NetPlan& p = plans_[net];
     st.conns.clear();
@@ -1933,7 +1946,8 @@ bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_ter
         gb.add(Vec2{static_cast<double>(node_x(n) / cf_), static_cast<double>(node_y(n) / cf_)});
     }
     auto h = [&gb](int X, int Y) {
-        double dx = std::max({0.0, gb.x0 - X, X - gb.x1}), dy = std::max({0.0, gb.y0 - Y, Y - gb.y1});
+        const double dx = std::max(0.0, std::max(gb.x0 - X, X - gb.x1));
+        const double dy = std::max(0.0, std::max(gb.y0 - Y, Y - gb.y1));
         return static_cast<float>(std::max(dx, dy) + (kSqrt2 - 1) * std::min(dx, dy));
     };
     const uint32_t pass = static_cast<uint32_t>(cf_);  // at least a row's worth of free cells
@@ -2127,8 +2141,13 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
         pbox.add(Vec2{static_cast<double>(node_x(t)), static_cast<double>(node_y(t))});
     }
     auto dist_to_pad = [&](int n) {
-        double dx = std::max({0.0, pbox.x0 - node_x(n), node_x(n) - pbox.x1});
-        double dy = std::max({0.0, pbox.y0 - node_y(n), node_y(n) - pbox.y1});
+        int l, x, y;
+        decode(n, l, x, y);
+        const double xd = static_cast<double>(x), yd = static_cast<double>(y);
+        // Binary std::max stays inline; the initializer_list overload dispatches to MSVC's
+        // vector_algorithms library on Windows.
+        const double dx = std::max(0.0, std::max(pbox.x0 - xd, xd - pbox.x1));
+        const double dy = std::max(0.0, std::max(pbox.y0 - yd, yd - pbox.y1));
         return std::max(dx, dy) + (kSqrt2 - 1) * std::min(dx, dy);
     };
     double dmin = 1e300;
@@ -2251,11 +2270,17 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
     return false;
 }
 
-uint64_t GridRouter::search_key_prefix(const Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0,
+void GridRouter::search_keys(const Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0,
+                             int rx1, int ry1, detail::SearchKey& exact, detail::SearchKey& content) const {
+    key_finish(key_prefix(cx, net, sources, tbox, rx0, ry0, rx1, ry1), net, cx.forbid_on, cx.forbid_gen, cx.forbid_bars, rx0,
+               ry0, rx1, ry1, exact, content);
+}
+
+detail::SeqHash GridRouter::key_prefix(const Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0,
                                        int ry0, int rx1, int ry1) const {
     // Everything search_window reads besides the shared maps: the arguments, the mode, and the
-    // per-context marks (terminals and neck zone come with marks_net; goals, own vias, corridor
-    // and barred cells with their hashes).
+    // per-context marks (terminals and neck zone come with marks_net; goals, own vias and
+    // corridor with their hashes). The barred cells come in key_finish.
     detail::SeqHash h(0x7365617263680001ULL);
     h.add(static_cast<uint64_t>(net));
     h.add(static_cast<uint64_t>(static_cast<int64_t>(cx.marks_net)));
@@ -2271,18 +2296,18 @@ uint64_t GridRouter::search_key_prefix(const Ctx& cx, int net, const std::vector
     h.add(cx.goal_hash);
     h.add(cx.own_hash);
     h.add(cx.corr_on ? cx.corr_hash : 0);
-    h.add(cx.forbid_on ? (static_cast<uint64_t>(cx.forbid_gen) << 32 | cx.forbid_bars) : 0);
     h.add(sources.size());
     for (int v : sources) h.add(static_cast<uint64_t>(v));
-    return h.h;
+    return h;
 }
 
-void GridRouter::search_keys(uint64_t prefix, int net, int rx0, int ry0, int rx1, int ry1, detail::SearchKey& exact,
-                             detail::SearchKey& content) const {
-    // The shared maps inside the window, as they are now.
+void GridRouter::key_finish(detail::SeqHash h, int net, bool forbid_on, uint32_t forbid_gen, uint64_t forbid_bars, int rx0,
+                            int ry0, int rx1, int ry1, detail::SearchKey& exact, detail::SearchKey& content) const {
+    // The barred cells by their generation and how often cells were barred in it, both counted
+    // by the context that searches: a replica's generation is not the routing thread's.
+    h.add(forbid_on ? (static_cast<uint64_t>(forbid_gen) << 32 | forbid_bars) : 0);
     const detail::GridStamp::Value st = grid_stamp_.window(rx0, ry0, rx1, ry1);
-    detail::SeqHash ex(0), co(0);
-    ex.h = co.h = prefix;
+    detail::SeqHash ex = h, co = h;
     ex.add(st.events);
     co.add(st.content);
     // A second, independent hash of the same fields makes each key 128 bits.
@@ -2302,6 +2327,13 @@ void GridRouter::count_repeat(SearchRepeats& r, bool seen_exact, bool seen_conte
         if (found) ++r.content_repeat_found, r.content_repeat_found_expansions += ex;
         else ++r.content_repeat_failed, r.content_repeat_failed_expansions += ex;
     }
+}
+
+void GridRouter::note_seen(Ctx& cx, const detail::SearchKey& kx, const detail::SearchKey& kc, uint8_t sx, uint8_t sc,
+                           bool found, long long expansions) {
+    count_repeat(cx.rep, sx != detail::SearchTable::kUnseen, sc != detail::SearchTable::kUnseen, found, expansions);
+    seen_exact_.insert(kx, found);
+    seen_content_.insert(kc, found);
 }
 
 void GridRouter::commit_search_tables() {

@@ -77,6 +77,11 @@ Options:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
                          says what was obtained
+  --speculate N          second chance and repair: while one attempt runs, try the N-1 that follow it
+                         on copies of the router, and keep what they found if nothing changed
+                         meanwhile (default 1 = off; 0 = --threads, at most 8, within 8 GB of
+                         copies). The same routes for any N; each copy takes about a one-thread
+                         run's memory
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
@@ -125,8 +130,8 @@ Options:
 
 In KiCad: File > Export > Specctra DSN, run this tool, then File > Import > Specctra Session.
 
-Exit codes: 0 all routed, 2 session written but some connections unrouted,
-            1 error (nothing written), 64 bad command line.
+Exit codes: 0 all routed, 2 session written but some connections unrouted, or a pin
+            the DSN names was not found, 1 error (nothing written), 64 bad command line.
 The input file is never modified; --output must be a .ses file and differ from the input.
 )";
 
@@ -280,6 +285,10 @@ std::string phases_json(const RouteResult& res) {
         for (std::size_t t = 0; t < p.worker_busy_seconds.size(); ++t)
             o << (t ? ", " : "") << p.worker_busy_seconds[t];
         o << "]";
+        // Plan item 13: units of the second chance and of repair tried ahead (PhaseProfile).
+        o << ", \"speculation\": {\"units\": " << p.spec_units << ", \"used\": " << p.spec_used
+          << ", \"used_expansions\": " << p.spec_used_expansions << ", \"wasted_expansions\": "
+          << p.spec_wasted_expansions << ", \"mismatches\": " << p.spec_mismatches << "}";
         if (!p.nets.empty()) {
             // One array per net, in the columns "net_columns" names (RouterOptions::profile_nets).
             o << ", \"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
@@ -316,6 +325,7 @@ std::string work_json(const WorkProfile& w) {
       << w.class_occupancy_misses << ", \"class_zone_skips\": " << w.class_zone_skips << ", \"class_free_skips\": "
       << w.class_free_skips
       << ", \"via_checks\": " << w.via_checks
+      << ", \"spec_replicas\": " << w.spec_replicas << ", \"spec_replica_seconds\": " << w.spec_replica_seconds
       << ", \"search_table_capacity\": " << w.search_table_capacity << ", \"search_table_inserts\": " << w.search_table_inserts
       << ", \"search_table_drops\": " << w.search_table_drops
       << ", \"search_table_content_drops\": " << w.search_table_content_drops;
@@ -684,6 +694,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.first_pass_at_once = true;
         } else if (a == "--large-pages") {
             opt.large_pages = true;
+        } else if (a == "--speculate") {
+            if (!need(v, 0, 256)) return kExitUsage;
+            opt.speculate = static_cast<int>(v);
         } else if (a == "--profile-nets") {
             opt.profile_nets = true;
         } else if (a == "--profile-searches") {
@@ -801,6 +814,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         << std::fixed << std::setprecision(2) << res.seconds << " s";
     if (res.connections_existing > 0) out << " (" << res.connections_existing << " connections were already made by existing copper)";
     out << "\n";
+    // Pins the DSN names and no component has: said on every run, verbose or not, and counted
+    // beside the router's own figures, which cannot include a connection to a pad it never saw.
+    const int not_attempted = board.connections_not_attempted;
+    if (!board.pins_not_found.empty()) {
+        out << not_attempted << " more connection" << (not_attempted == 1 ? "" : "s") << " not attempted: "
+            << board.pins_not_found.size() << " pin" << (board.pins_not_found.size() == 1 ? "" : "s")
+            << " in the DSN not found\n";
+        for (const auto& p : board.pins_not_found)
+            err << "pin not found: net " << board.nets[static_cast<std::size_t>(p.net)].name << ": pin " << p.pin << "\n";
+    }
     for (const auto& n : res.notes) err << "note: " << n << "\n";
     if (res.large_pages.requested) {
         // Said on every run that asked: a run that got none must not pass for one that did.
@@ -864,11 +887,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << "}";
             first = false;
         }
-        r << (first ? "" : "\n  ") << "],\n  \"notes\": [";
+        r << (first ? "" : "\n  ") << "],\n  \"connections_not_attempted\": " << not_attempted
+          << ",\n  \"pins_not_found\": [";
+        for (std::size_t i = 0; i < board.pins_not_found.size(); ++i)
+            r << (i ? ", " : "") << "{\"net\": " << json_str(board.nets[static_cast<std::size_t>(board.pins_not_found[i].net)].name)
+              << ", \"pin\": " << json_str(board.pins_not_found[i].pin) << "}";
+        r << "],\n  \"notes\": [";
         for (std::size_t i = 0; i < res.notes.size(); ++i) r << (i ? ", " : "") << json_str(res.notes[i]);
         r << "]\n}\n";
     }
-    return unrouted > 0 ? kExitPartial : kExitOk;
+    // A pin that was not found leaves the board short of a connection however the routing went.
+    return unrouted > 0 || !board.pins_not_found.empty() ? kExitPartial : kExitOk;
 }
 
 }  // namespace kr

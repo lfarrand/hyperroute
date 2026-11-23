@@ -22,84 +22,145 @@ import sys
 # Nanometres in one of a Specctra file's length units.
 UNIT_NM = {"um": 1000.0, "mm": 1000000.0, "mil": 25400.0, "inch": 25400000.0}
 
-_TOKEN = re.compile(r'\(|\)|"[^"]*"|[^\s()"]+')
 _ORDER = {"wire": 0, "via": 1, "shape": 2}  # tracks before vias in a result
 _DRILL = re.compile(r"_([0-9]+(?:\.[0-9]+)?):([0-9]+(?:\.[0-9]+)?)_um$")
+_END = " \t\r\n\f\v()"  # what ends a bare token
+_BARE = re.compile(r"[^ \t\r\n\f\v()]*")
+_SPACE = re.compile(r"[ \t\r\n\f\v]*")
+_RESOLUTION = re.compile(r"\(resolution\s+(\S+)\s+([0-9.]+)\s*\)")
+
+
+def _pin_close(text, at):
+    """The index of the quote that closes a quoted pin id opened at `at`, or -1 when the quote
+    at `at` is an ordinary character: the id must close on the same line and end the token."""
+    close = text.find('"', at + 1)
+    if close < 0 or text.find("\n", at + 1, close) >= 0:
+        return -1
+    return close if close + 1 >= len(text) or text[close + 1] in _END else -1
+
+
+def _tokens(text):
+    """Yield (kind, start, end, value) for every token of a Specctra text: kind is "(", ")",
+    "atom" (a bare token) or "string" (one written with a quoted part; its value has the quotes
+    dropped). The same reading as src/sexpr.cpp, so that this file and the router agree on where
+    a string starts and ends:
+
+    * a quote opens a string at the start of a token, and the string may span lines;
+    * a pin reference with a quoted id is one token, its ids joined by their hyphen: `"TA-101"-1`,
+      `P1-"A-1"`, `"R 7"-"A-1"` (a closing quote followed by a hyphen; an opening quote that
+      follows a hyphen and closes on the same line at the end of the token);
+    * any other quote inside a bare token is an ordinary character: KiCad writes the part
+      reference Q"1 bare, as `Q"1-2`, and it must not open a string;
+    * the one character after `(string_quote` is that header's value, not the start of a string.
+      The quote character itself is always '"' here: KiCad writes no other.
+
+    Raises ValueError for a string that never closes."""
+    i, n = 0, len(text)
+    opened, header = False, False  # the last token was "("; the last two were "(" and string_quote
+    while True:
+        i = _SPACE.match(text, i).end()
+        if i >= n:
+            return
+        c = text[i]
+        if c in "()":
+            yield c, i, i + 1, c
+            opened, header = c == "(", False
+            i += 1
+            continue
+        start = i
+        if header:  # (string_quote X): X is one raw character, usually the quote itself
+            yield "atom", i, i + 1, c
+            opened, header = False, False
+            i += 1
+            continue
+        if c == '"':
+            close = text.find('"', i + 1)
+            if close < 0:
+                raise ValueError("a quoted string never closes")
+            value, i = text[i + 1:close], close + 1
+            if i < n and text[i] == "-":  # "REF"-PIN and "REF"-"PIN"
+                i += 1
+                close = _pin_close(text, i) if i < n and text[i] == '"' else -1
+                if close >= 0:
+                    value, i = value + "-" + text[i + 1:close], close + 1
+                else:
+                    end = _BARE.match(text, i).end()
+                    value, i = value + "-" + text[i:end], end
+            yield "string", start, i, value
+            opened, header = False, False
+            continue
+        end = _BARE.match(text, i).end()
+        kind, value = "atom", None
+        at = text.find('-"', start, end)
+        while at >= 0:  # REF-"PIN"
+            close = _pin_close(text, at + 1)
+            if close >= 0:
+                kind, value, end = "string", text[start:at + 1] + text[at + 2:close], close + 1
+                break
+            at = text.find('-"', at + 1, end)
+        if value is None:
+            value = text[start:end]
+        yield kind, start, end, value
+        header = opened and kind == "atom" and value == "string_quote"
+        opened = False
+        i = end
 
 
 def tree(text):
-    """A Specctra text as nested lists of strings. A quoted token loses its quotes and keeps
-    its spaces and parentheses. Raises ValueError on unbalanced parentheses."""
+    """A Specctra text as nested lists of strings, read as _tokens() reads it. A quoted token
+    loses its quotes and keeps its spaces and parentheses; a pin reference with a quoted id is
+    one string ("TA-101-1"). Raises ValueError on unbalanced parentheses and on a string that
+    never closes."""
     stack, here = [], []
-    for tok in _TOKEN.findall(text):
-        if tok == "(":
+    for kind, _, _, value in _tokens(text):
+        if kind == "(":
             stack.append(here)
             here = []
-        elif tok == ")":
+        elif kind == ")":
             if not stack:
                 raise ValueError("unbalanced ')'")
             done, here = here, stack.pop()
             here.append(done)
         else:
-            here.append(tok[1:-1] if tok.startswith('"') else tok)
+            here.append(value)
     if stack:
         raise ValueError("unbalanced '('")
     return here
 
 
-def _structure(text):
-    """Yield (index, word) for every list opening "(word" in a Specctra text that is not inside
-    a quoted string. The quote character is '"'; the lone quote of KiCad's parser header,
-    (string_quote "), is read as the header's value, not as the start of a string."""
-    i, n, quoted = 0, len(text), False
-    while i < n:
-        c = text[i]
-        if quoted:
-            if c == '"':
-                quoted = False
-            i += 1
-        elif c == '"':
-            quoted = True
-            i += 1
-        elif c == "(":
-            m = _WORD.match(text, i + 1)
-            word = m.group(0) if m else ""
-            if word == "string_quote":
-                close = text.find(")", m.end())  # its value is one character, the quote itself
-                i = n if close < 0 else close + 1
-                continue
-            yield i, word
-            i += 1
-        else:
-            i += 1
-
-
-_WORD = re.compile(r'[^\s()"]+')
-_RESOLUTION = re.compile(r"\(resolution\s+(\S+)\s+([0-9.]+)\s*\)")
+def _lists(text):
+    """[(index, word, close)] for every list of a Specctra text, in the order they open: where
+    its "(" is, the bare word that follows it directly ("" when none does), and the index just
+    past its ")" (None for a list that never closes). Parentheses and words inside a quoted
+    string are not seen: a net called "Net-(wiring 1)" opens nothing."""
+    out, stack, last_open = [], [], None
+    for kind, start, end, value in _tokens(text):
+        if kind == "(":
+            stack.append(len(out))
+            out.append([start, "", None])
+            last_open = start
+            continue
+        if kind == ")":
+            if stack:
+                out[stack.pop()][2] = end
+        elif kind == "atom" and last_open is not None and start == last_open + 1:
+            out[-1][1] = value
+        last_open = None
+    return out
 
 
 def section(text, name):
     """The text of the last `(name ...)` list in `text` that is not inside a quoted string,
     parentheses balanced, or "" when there is none. A net called "Net-(wiring 1)" or
-    "x (network_out y)" is a string, not a section. Reading one section keeps the DSN's parser
-    header, with its lone quote character in (string_quote "), away from the tokeniser."""
-    starts = [i for i, word in _structure(text) if word == name]
-    if not starts:
+    "x (network_out y)" is a string, not a section, and neither the lone quote of the DSN's
+    parser header, (string_quote "), nor the quote in a part called Q"1 opens one."""
+    found = [(start, close) for start, word, close in _lists(text) if word == name]
+    if not found:
         return ""
-    depth, quoted = 0, False
-    for i in range(starts[-1], len(text)):
-        c = text[i]
-        if c == '"':
-            quoted = not quoted
-        elif quoted:
-            continue
-        elif c == "(":
-            depth += 1
-        elif c == ")":
-            depth -= 1
-            if depth == 0:
-                return text[starts[-1]:i + 1]
-    raise ValueError("the (%s section never closes" % name)
+    start, close = found[-1]
+    if close is None:
+        raise ValueError("the (%s section never closes" % name)
+    return text[start:close]
 
 
 def _llround(v):
@@ -115,7 +176,7 @@ def resolution(text):
     identifier, so a board called "x (resolution um 1).kicad_pcb" must not set the scale.
     Raises ValueError when there is none or the unit is unknown."""
     m = None
-    for i, word in _structure(text):
+    for i, word, _ in _lists(text):
         if word == "resolution":
             m = _RESOLUTION.match(text, i)
             break

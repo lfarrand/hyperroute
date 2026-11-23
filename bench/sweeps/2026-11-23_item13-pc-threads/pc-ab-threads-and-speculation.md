@@ -1,0 +1,10 @@
+| board | main1 (s) | main8 (s) | main8 vs main1 | br1 (s) | br1 vs main1 | br8 (s) | br8 vs main1 | br8off (s) | br8off vs main1 | session | exp |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| StickHub | 1.78 [1.76..2.26] | 1.86 [1.76..2.16] | 0.96x (not resolved) | 1.86 [1.75..2.10] | 0.96x (not resolved) | 1.79 [1.77..2.16] | 0.99x (not resolved) | 1.78 [1.76..2.16] | 1.00x (not resolved) | same | same |
+| complex_hierarchy | 0.26 [0.24..0.31] | 0.24 [0.23..0.33] | 1.06x (not resolved) | 0.24 [0.23..0.31] | 1.08x (not resolved) | 0.23 [0.23..0.34] | 1.11x (not resolved) | 0.25 [0.23..0.29] | 1.05x (not resolved) | same | same |
+| ecc83-pp | 0.03 [0.03..0.05] | 0.03 [0.03..0.04] | 1.01x (not resolved) | 0.03 [0.03..0.04] | 1.02x (not resolved) | 0.03 [0.03..0.04] | 1.04x (not resolved) | 0.03 [0.03..0.05] | 1.04x (not resolved) | same | same |
+| interf_u | 7.99 [7.90..10.99] | 8.17 [7.74..10.97] | 0.98x (not resolved) | 8.04 [7.97..11.03] | 0.99x (not resolved) | 6.71 [6.68..9.00] | 1.19x (not resolved) | 8.17 [7.87..10.96] | 0.98x (not resolved) | same | same |
+| kit-dev-coldfire-xilinx_5213 | 44.35 [44.23..56.27] | 44.02 [43.81..55.38] | 1.01x (not resolved) | 44.53 [44.46..46.55] | 1.00x (not resolved) | 39.66 [39.48..41.86] | 1.12x (faster) | 44.47 [44.45..45.56] | 1.00x (not resolved) | same | same |
+| multichannel_mixer-unrouted | 0.83 [0.82..0.83] | 0.82 [0.79..0.84] | 1.02x (not resolved) | 0.82 [0.82..0.90] | 1.01x (not resolved) | 0.80 [0.79..0.84] | 1.04x (not resolved) | 0.81 [0.80..0.85] | 1.03x (not resolved) | same | same |
+| pic_programmer | 0.93 [0.90..1.00] | 0.91 [0.90..0.97] | 1.01x (not resolved) | 0.92 [0.91..0.95] | 1.01x (not resolved) | 0.95 [0.93..0.95] | 0.97x (not resolved) | 0.93 [0.92..0.99] | 1.00x (not resolved) | same | same |
+| video | 134.60 [134.11..139.02] | 132.56 [128.73..133.16] | 1.01x (faster) | 137.89 [135.15..138.61] | 0.98x (not resolved) | 126.20 [124.54..126.64] | 1.07x (faster) | 129.60 [129.03..133.79] | 1.04x (faster) | same | same |

@@ -496,7 +496,8 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
             auto it = std::lower_bound(asked.begin(), asked.end(), net, [](const Ctx::Asked& e, int n) { return e.net < n; });
             for (; it != asked.end() && it->net == net; ++it) {
                 detail::SearchKey kx, kc;
-                search_keys(it->prefix, net, it->window[0], it->window[1], it->window[2], it->window[3], kx, kc);
+                key_finish(it->pre, net, it->forbid_on, it->forbid_gen, it->forbid_bars, it->window[0], it->window[1],
+                           it->window[2], it->window[3], kx, kc);
                 bool sx = seen_exact_.find(kx) != detail::SearchTable::kUnseen;
                 bool sc = seen_content_.find(kc) != detail::SearchTable::kUnseen;
                 for (std::size_t j = own; j < later.size(); ++j) {
@@ -778,14 +779,7 @@ void GridRouter::negotiate(RouteResult& res) {
         progress("repair");
     }
     for (int round = 0; round < opt_.repair_rounds; ++round) {
-        int gained = 0;
-        for (int n : order) {
-            if (out_of_time() || !extra_left()) break;
-            if (states_[n].routed >= states_[n].connections || plans_[n].fanout) continue;
-            extra_begin();
-            if (try_rip_up(cx, n)) ++gained;
-            extra_end();
-        }
+        const int gained = repair_round(cx, order, round);
         repairs += gained;
         log("repair round " + std::to_string(round + 1) + ": " + std::to_string(gained) + " nets improved, " +
             std::to_string(repair_attempts_) + " attempts, " + std::to_string(repair_reroutes_) + " reroutes, " +

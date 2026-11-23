@@ -21,6 +21,10 @@ be written whatever the reassessment found): Lee's priority is **speed on the PC
 added (the first benchmark record on the PC and the tools to measure there), the order of work
 puts the speed items first, item 34 goes ahead of item 10, and what waited for the PC in no item
 has a home (section 1, "2026-11-21, evening").
+**Revised 2026-11-22 against `main` = `9ecbdb9`** (#70 merged), on Lee's request for a plan to
+route the five incomplete demos completely: each open connection has a cause, six items are
+added (36 to 41), items 14 and 15 wait for different things, and Lee's rule for parts off the
+board is decision 30 (section 1, "2026-11-22: the completeness gaps, cause by cause").
 
 **Item numbers are kept and are not the order.** Other documents cite items by number
 ([LITERATURE.md](LITERATURE.md), [PERFORMANCE.md](PERFORMANCE.md), the benchmark records), so no
@@ -34,6 +38,120 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-11-22: the completeness gaps, cause by cause
+
+Lee, 2026-11-22: "interf_u is 198/200, StickHub is 224/226, multichannel_mixer-unrouted is
+160/200, kit-dev-coldfire-xilinx_5213 is 516/534 and video is 1347/1458. It would be good to
+work on a plan to get these to 100% routed", with a graph of the dependencies as before. This
+section is the evidence; the items are phase K of section 4 (36 to 41) and the two that were
+already there (14 and 15).
+
+**How it was obtained.** `main` at `a29d38c` (the default routing of `9ecbdb9`, with item 11
+merged, is byte-identical on interf_u and StickHub, which were compared, and on all 8 by item
+11's own record), a 2-core cloud machine shared with other
+sessions, KiCad 10.0.8, `tools/bench.py --demos --explain-unrouted`, each open connection then
+classified from the router's report, KiCad's DRC report and the board file. The raw files, the
+scripts and a README with the tables per board are in
+[bench/sweeps/2026-11-22_completeness-gaps](../bench/sweeps/2026-11-22_completeness-gaps/README.md).
+No time in it is a measurement of speed. **Lee's five counts are confirmed** by KiCad's count on
+this run (they are record `pc/0003`'s): 198/200, 224/226, 160/200, 516/534, 1347/1458, 0 new DRC
+violations on each.
+
+**The 173 open connections, by cause.** "Shown" means the count follows from a flag or a figure
+in those files; "inferred" means it rests on a rule of thumb that an item has still to test.
+
+| cause | interf_u | StickHub | multichannel | coldfire | video | all | shown or inferred | closed by |
+|---|---|---|---|---|---|---|---|---|
+| a pad off the board | | | 40 | | | 40 | shown: KiCad's geometry, 44 pads wholly outside, none straddling; every one of the 40 has such a pad | item 36 (Lee's rule: not counted) |
+| lost by the DSN reader | | | | 1 | | 1 | shown: the reader's warning, no wire in the session, KiCad counts it open | item 37 |
+| a clear path exists, the last passes had no budget | | | | 1 | 10 | 11 | shown: the router's search after the run finds a path with no conflict; the budgeted phases ran short or not at all | item 39 |
+| the path itself is clear, the reverse conflict count refuses it | | | | 6 | 29 | 35 | shown as a state; which test is right is not known | item 40 |
+| fine-pitch pad, blocked by other nets' copper | | | | 10 | 71 | 81 | the block is shown; "it needs an escape" is inferred, and shown on coldfire by the planner | items 29 and 15 |
+| congestion beside a dense part, one to three nets in the way | 2 | 2 | | | 1 | 5 | the block is shown; that a joint solution exists is shown for interf_u (three clean routers) and inferred for StickHub | item 14 |
+| boxed in by fixed obstacles; no legal grid terminal; a time or iteration limit | | | | | | 0 | shown: no pad is reported so on any of the five | |
+| **open** | **2** | **2** | **40** | **18** | **111** | **173** | | |
+
+The rows of the router's report are pads, and KiCad counts connections; they agree on every
+board but coldfire, where the reader's lost net is KiCad's 18th.
+
+**Board by board.**
+- **multichannel_mixer: complete by Lee's rule.** All 40 are connections to the 19 parts placed
+  outside the outline. Decision 30 settles it; item 36 makes every count say 160/160 with the
+  40 named beside it. The plan's earlier line ("the 40 are parts outside the outline") was
+  right and had not been checked pad by pad; it now is. Freerouting's 200/200 and fastroute's
+  165/200 there are copper run off the board, with 73 and 64 new violations.
+- **interf_u: closable (198 to 200).** Both connections end on the PGA, U9 (/MA10 at C9, with
+  81 conflicting cells against /OE-, GND and /MA0; /DONE at L11, with 7 against /SEL_LPT and
+  /PC-A2). Each routes alone on the empty board. fastroute, Freerouting and pcb-routing all
+  reach 200/200 with no new violation (record 0013), so a clean complete routing exists.
+  **A negative result, kept:** routing the two nets first and fixing them, then the rest, gives
+  192/200. The nets round the PGA have to move together, which is item 14 and not an ordering.
+  Item 11's `--global-route` loses 9 here (189/200) and is not the way.
+- **StickHub: probably closable (224 to 226), not shown.** Both connections are +1V8 at one
+  corner of the 48-pin QFP, U1: pad 28 and the capacitor C13 beside it, cut off by one route of
+  +3.3V (6 cells). The designer's own board makes both with tracks and passes KiCad's DRC with
+  no violation, so a legal layout of that corner exists at the board's rules; whether it exists
+  on our grid with our 10 µm margin is not shown. pcb-routing (clean), fastroute and KiCad
+  Routing Tools all stop at 225/226 and nobody reaches 226; which connection each leaves was
+  not kept. **Negative, kept:** +1V8 routed first and fixed gives 222/226 and boxes in +3.3V's
+  pad 26 and C5, with 13 solder-mask bridges under the board's logo; `--escape-planner` and a
+  larger budget change nothing here. Item 14, then item 15's "parts with fewer pins".
+- **coldfire: closable to 533, the last one not shown.** 1 is the reader (item 37). 1 has a
+  clear path and is routed when the last pass is given budget (item 39: 517/534, 0 new DRC,
+  shown in a local build). The other 16 are pins of the two 0.5 mm QFPs (15 on U102, 1 on
+  U301), 6 of them stopped only by the reverse count (item 40). With `--escape-planner` the
+  board routes 532/534 with 0 new DRC (shown today): what is left is the reader's net and
+  /DDAT2 at U102-83, a "reverse only" pad. The planner costs 119 vias (297 to 416) and 49.6% more
+  routing expansions (287.9M against 192.5M, the totals `pc/0003` and item 29 use; these runs
+  had `--explain-unrouted`, whose searches after routing bring the totals to 288.4M against
+  199.9M); that is item 15's and decision 4's to settle.
+  pcb-routing's 527 with options outside its defaults and KRT's 534 with 842 violations show
+  nothing about the last one.
+- **video: the largest gap, and 100% is not shown to be reachable.** 101 of the 111 are pins
+  of five fine-pitch QFPs (U24 29, U22 27, U11 17, U23 15, U10 13 pads open, 0.5 and 0.65 mm
+  pitch): 71 blocked by other nets' copper, 22 stopped only by the reverse count, 8 with a
+  clear path. In all, 10 have a clear path and no budget (item 39: on this board rip-up repair
+  and the second chance after clean-up run no search at all) and 29 are stopped only by the
+  reverse count (item 40). Only 1 is plain congestion. No router routes video
+  completely and cleanly: fastroute's 1458/1458 has 199 or more violations, AutoRoute's 1348
+  has 184, and the others do not finish. The designer's board is complete and clean, but 218 of
+  its connections are made by its GND and +5V planes, which the benchmark strips. **With
+  `--escape-planner` video routes 1365/1458, 0 new DRC** (shown today, at the third attempt:
+  two runs were killed for memory on the shared cloud machine): 18 more, for 1044 vias against
+  707 and 100.5% more routing expansions (1,433.8M against 715.0M, the totals `pc/0003` and
+  item 29 use; with `--explain-unrouted`'s searches after routing, 1,592M against 806M). Of
+  the 93 pads then open, 59 are stopped
+  only by the reverse count, 28 by copper, and 6 have a clear path; repair and the second
+  chance after clean-up still run no search. So the planner alone does not close video, and
+  with it on, item 40's class is the largest.
+
+**What the designers' own boards show** (the demos as they ship, KiCad's DRC): interf_u,
+StickHub, coldfire and video are complete, and all but interf_u have no violation (it has 3:
+two starved thermals and one edge clearance). With their pours unfilled, 3, 33, 112 and 218 of
+their connections are open: the designers used planes for those. Routing with the pours kept
+(`--keep-pours`) is not an easier measure for us today: coldfire 444/478, StickHub 97/128,
+interf_u 141/164 with 4 new starved-thermal violations. That is item 17's ground and stays
+there (decision 31).
+
+**What changes in the plan.**
+- Six items are added, 36 to 41. Items 36 and 37 start at once; item 38 follows them.
+- **Item 14 no longer waits for item 24, and waits for item 39.** What it needed from the
+  study, the causes on its two boards, is in the table above; a region rip-up on video needs a
+  repair that runs.
+- **Item 15 no longer waits for items 11 and 24, and waits for items 37 and 40.** Item 11 is
+  merged as an option and loses connections on three boards (interf_u 9, video 5, coldfire 1),
+  so the planner is not built on it; video's misses are grouped above; and the planner should
+  be judged on a router whose two conflict tests agree, since 28 of the 35 "reverse only" pads
+  are the fine-pitch pads it exists for.
+- **Item 24 stays open with less to do:** multichannel's 40 and video's groups are done here.
+  What is left is the comparison with another router's routes (interf_u's two, StickHub's last
+  one, the vias), and item 16 still waits for it.
+- Decisions 30 to 33 are new; 30 is settled by Lee.
+- **Nothing is promised that the evidence does not carry.** The bars: multichannel 160/160
+  (item 36); coldfire 517 (item 37), 518 (item 39), 534 (item 15); interf_u 200 and StickHub
+  226 (item 14); video as far as each class closes, and 1458 only if item 41 finds a route for
+  every connection.
 
 ### 2026-11-21, night: two pull requests outside the items (#56 and #58)
 
@@ -181,6 +299,7 @@ their defaults; one run each). "Clean" means no new DRC violation.
 | coldfire | 516/534, 254 s | KRT 534/534, 842 violations; pcb-routing 527 clean with options outside its defaults | pcb-routing 497 s (those options) | items 24, 29, 14, 15; 23, 9, 13 |
 | video | 1347/1458, 694 s | fastroute 1458/1458, 199+ violations | AutoRoute 278 s, 1348 routed, 184 violations | items 24, 11, 15; 23, 9, 27, 12, 13 |
 | all 8 | 2698/2875, 991 s, 8 boards clean | fastroute 2818, 4 boards clean | AutoRoute 622 s, 2459 routed, 1 board clean | |
+| all 8, with `--escape-planner` (item 29, 2026-11-22, `main` `a29d38c`, not record 0013's router: after items 23, 9 and 10) | 2736/2875 against 2702 without it, 8 boards clean; coldfire 532/534, video 1365/1458; seconds not yet measured on the PC | as above | as above | item 15 |
 
 What it comes to:
 - **We are the only router clean on all 8 boards**, and second in total time.
@@ -441,7 +560,7 @@ kept for the record.
 | 1 | Which of Lee's boards form the second corpus, and may they be committed? | Yes to committing, since the repository is private. Item 5 waits for the boards themselves. | The repository is private. | Lee says no: the corpus lives outside the repository and only result tables are committed. |
 | 2 | Where thread scaling is measured. | On Lee's PC, in a session linked to it. **Since 2026-11-20 a session can run commands on Windows itself there** (the desktop app's command tool; the device shell is still a 2-core Linux machine). Read that day: AMD Ryzen 9 9950X3D (the machine reports itself as 9950X3D2: read again 2026-11-21), 16 cores and 32 threads, 126 GB, Windows 11 Pro; KiCad 10.0.8 with its demos; Visual Studio 18 2026; the clone at `D:\github\hyperroute`. The first sweep was run there the same evening (item 22; finding H8). Later sweeps are item 27's third step. | CI and the VM have too few cores. | Lee names another machine, or the tool is not there in the implementing session: then the commands in [PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC", are for Lee. |
 | 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. Today: 627 s and 221 s (record 0012); item 22 measured the same routing again at 665 s and 251 s, so read either figure as within about 10%. **Proposal for the PC, not in force until Lee sets it (item 35, 2026-11-21).** Measured, one run, record `pc/0001` (`0acc613`, Clang 23.1.6, the PC in use): video 196.7 s, coldfire 58.3 s, interf_u 8.3 s. Proposed: video 60 s or less, coldfire 18 s or less, interf_u 4 s or less. The proposed figures are the implementing agent's (about 3.3x on video and coldfire and 2x on interf_u, hoped for from items 9, 27, 12 and 13); no measurement shows they can be reached. Until Lee sets figures for the PC, the bars above stand as written, for the machine they name. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 22 measures it there. |
-| 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
+| 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). **Today (item 29, 2026-11-22, `main` `a29d38c`):** coldfire 297 to 416 (40% more), video 707 to 1044 (48% more), the 8 demos 1192 to 1648 (38.3% more), so the limit is 1370 and the planner is 278 vias over it; for that it routes 34 more connections (2702 to 2736) with no new violation. | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
 | 5 | **Settled.** Incremental routing before raw speed. | Done as item 6. | | |
 | 6 | The implementing model. | Opus 5.5, named by Lee on 2026-11-20, in several sessions at once (decision 20). | Nothing in the plan depends on the model; the waves of section 4 depend on there being more than one session. | Lee names another. |
 | 7 | **Settled.** coldfire with `--escape-planner` is gated weekly, not on every pull request (item 2). | | | |
@@ -465,8 +584,12 @@ kept for the record.
 | 25 | Integer costs (item 30): what makes them worth moving every baseline once? | Keep them only if, with no demo routing fewer and no new DRC violation, the time per expansion falls by at least 15% on interf_u and on coldfire, measured on Lee's PC with all 8 demos run and each board's figure given (decision 24). | Our guess is about 1.3x per expansion, worked from item 8's shares and not from a run; item 9 lowers the number of expansions and is worth more. | A measured gain under the bar that Lee still wants for its side effects (ties and results that do not rest on any platform's floating point); or the first step showing the ceiling is too low, which ends the item. |
 | 26 | Multilevel routing (item 31): when is it tried? | By a decision at run time: above a threshold `N` of connections (Lee, 2026-11-21), with the number of nodes in item 11's coarse graph recorded beside it. The trigger is connections alone; a test on the coarse node count may only be added as a further condition that must also hold, so it can narrow the trigger and never widen it. `N` is unset until item 31 measures it. At or below `N`, with the option at its default (`auto`) or `off`, the output is byte-identical to the router without the option; `on` forces the third level at any size and is outside that guarantee. | No board in either corpus is large enough to show where two levels stop being enough, so any `N` written today would be invented. | Item 31's boards show no size, up to the largest tried, at which two levels fall short: `N` stays unset and the item ends there. Or Lee gives a board size that must route in a given time. |
 | 27 | **Lee, 2026-11-21, evening.** What is prioritised. | **"Speed on the PC"** (his words, answering the handover's question; he also asked for this revision to be written whatever the reassessment found). The order of work puts item 35 first, then the items whose result is time on the PC with the same output (33, 32, 34, 27, then 12 and 13) and item 9; the completion items (24, 29, 14, 15, 16) follow. The bar of decision 18 is unchanged. | His answer. Until the first PC record there is no figure on the PC to plan against. | Lee names another priority: the order of work is re-derived, and no item is dropped or renumbered for it. |
-| 28 | How are the other routers run on the PC? | They are not run there until Lee says how: as they are (unpinned, upstream build scripts run as his user), as reviewed and pinned commits for PC runs only, or in a sandbox. Item 35's first record therefore holds HyperRoute's rows only and says so; the comparison of decision 18 stays record 0013's, made on a cloud machine, until then. | `AGENTS.md`, "Speed is measured on Lee's PC": ask him before the first build or run of one there. "Other routers are never pinned" is a settled rule for the comparison; pinning for PC runs would be an exception he must make. | Lee answers: the next PC record carries their rows, made the way he chose. |
+| 28 | How are the other routers run on the PC? | **Settled by Lee, 2026-11-22, 22:30 to 22:31 UTC.** In his words: "You have my approval to run pcb-routing on my PC"; "You may install the other routers (Freerouting, fastroute, AutoRoute, KRT, tscircuit) on my PC as well"; "If a router needs a toolchain I don't have please install it without asking my permission"; and, for HyperRoute's own tests, "You have my permission to run any tests on my PC if you want to test on a machine with more cores and memory than the runner / VM has". How the session will do it (its own choice, told to Lee, not his instruction): one folder for all of them, each fetched at a recorded commit or release, existing toolchains first, a manifest of everything installed, no run of another router during a HyperRoute timing run, and a stop for anything that needs a paid licence or an account. Nothing is installed yet. **Before this:** they were not run there until Lee said how: as they are (unpinned, upstream build scripts run as his user), as reviewed and pinned commits for PC runs only, or in a sandbox. Item 35's first record therefore holds HyperRoute's rows only and says so; the comparison of decision 18 stays record 0013's, made on a cloud machine, until then. | `AGENTS.md`, "Speed is measured on Lee's PC": ask him before the first build or run of one there. "Other routers are never pinned" is a settled rule for the comparison; pinning for PC runs would be an exception he must make. | Lee answers: the next PC record carries their rows, made the way he chose. |
 | 29 | How is a PC benchmark record filed? | **Implemented in item 35 (2026-11-21) as series `pc` under `bench/history/pc/`**, beside the cloud records in `bench/history/` (which stop at 0015 and stay as they are). `tools/bench_history.py record --series pc --compiler ...` writes there, `report` renders a dedicated `(pc)` summary section without comparing cloud and PC seconds, and `tools/ci_regression.py`'s `baseline_record()` tracks the newest default-settings 8-demo record in `bench/history/pc/` once one exists. `pc/0001` reproduces record 0015's routed counts, vias, track lengths, expansions and 0 new DRC on all 8 demos. | `AGENTS.md` left the filing to item 35; this keeps cloud and PC seconds strictly separated while letting `FULL_BASELINES` track the live PC series. | Lee prefers one sequence with the machine in each record, or another series name: confirm or adjust before merging item 35. |
+| 30 | **Settled by Lee, 2026-11-22.** What counts as complete when parts are placed off the board. | **Connections to pads off the board are not attempted and not counted.** His words, 18:28 UTC: "If parts are off the board then don't attempt to route them, and if all parts on the board have been routed then record that as 100% routed." 18:30 UTC: "'off the board' means anything not contained within the bounds of the board outline". 18:35 UTC: "A straddling pad should be counted as off board since it wouldn't be manufacturable". So a pad that is not wholly inside the outline is off the board, and a connection with such a pad is left out of the router's count and the benchmark's, for every router, with the number left out always shown beside the count. Item 36 builds it. On the demos it touches multichannel_mixer only (44 pads wholly outside, none straddling, 40 connections; 160/160), so the total of decision 18 reads 2835/2835 where it said 2835/2875. Records already filed keep 160/200. | His decision. A straddling pad cannot be manufactured. | Lee says otherwise. |
+| 31 | What "100% routed" is measured on for coldfire and video: the benchmark's boards with the pours stripped, as today, or with the designers' planes kept? | As today: pours stripped, every net routed as tracks, all four layers open. | Every record is made that way. The designers made 112 (coldfire) and 218 (video) of their connections with planes, but keeping the pours is not easier for us today (`--keep-pours`: coldfire 444/478, StickHub 97/128, interf_u 141/164 with 4 new violations, 2026-11-22), and pours are item 17. | Lee wants the boards measured as their designers laid them out: item 17 moves ahead of item 15, and the bars of items 15 and 41 are restated on the kept-pour counts. |
+| 32 | What may completion cost in work? | Each item of phase K names its own bound, in expansions, on the boards it changes (2% to 10%). In total, at default settings, the 8 demos take no more than 25% more expansions than record `pc/0003` (982.7M) once items 39, 40 and 14 are in. The escape planner's cost is judged apart, under decision 4. Where an item cannot hold its bound, it records what each connection costs and asks. | Lee's priority is speed on the PC (decision 27), and he has asked for completion as well. The one measured price so far is high: 12 connections on video for 38.6% more expansions, by the crudest means (item 39). | Lee gives a figure, or says that a complete board is worth any cost on that board. |
+| 33 | The bar for a board that cannot be shown to be completable. | 100% stays the target on all five. Item 41 ends either there or with each open connection's cause and how it was shown, and Lee then says whether that board's bar is restated. Nothing is called unroutable because no other router routes it. | No router routes video completely with no violation, and none reaches 226 on StickHub; neither fact shows that it cannot be done. | Lee sets a bar per board now (for example video at the best clean count any router reaches). |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
@@ -489,6 +612,11 @@ and 34, which goes further against decision 11's working assumption than the rev
 2026-11-20 did. It overturns no decision
 recorded as settled; it leans the order towards speed where Lee had asked for speed and
 completeness together (decision 27 says so).
+The revision of 2026-11-22 differs from #70 in four ways: items 36 to 41 are new; item 14
+depends on item 39 and no longer on item 24; item 15 depends on items 37 and 40 and no longer
+on items 11 and 24; and decision 30, Lee's, changes what is counted (multichannel_mixer is
+complete at 160/160). It reorders the speed items in no way and overturns no decision recorded
+as settled.
 
 ## 4. The items
 
@@ -514,9 +642,9 @@ item's work can be done on a cloud machine.
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | done 2026-11-22 |
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | in progress |
-| 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | open |
-| 14 | Region rip-up and re-negotiation | VM | router repair | 23, 24, 35 | open |
-| 15 | Escape planner by default; video to full completion | VM | router escape | 11, 14, 24, 29 | open |
+| 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | in progress |
+| 14 | Region rip-up and re-negotiation | VM | router repair | 23, 35, 39 | open |
+| 15 | Escape planner by default; video to full completion | VM | router escape | 14, 29, 37, 40 | open |
 | 16 | Post-route optimisation | VM | router clean-up | 13, 24 | open |
 | 17 | Pours and power nets | VM | router, harness | 25 | open |
 | 18 | KiCad 11 readiness: the harness without SWIG | VM | tools, CI | 7 | open |
@@ -530,13 +658,19 @@ item's work can be done on a cloud machine.
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
 | 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 | done 2026-11-22 |
 | 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | open |
-| 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | open |
-| 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | open |
+| 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | in progress |
+| 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | done 2026-11-22 |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
-| 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | open |
+| 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | in progress |
 | 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | done 2026-11-22 |
 | 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | done 2026-11-22 |
 | 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | done 2026-11-21 |
+| 36 | Pads off the board are not routed and not counted | CI, VM, PC | router count and report, bench tools, history page, plugin, docs | | open |
+| 37 | The DSN reader loses a pin whose part reference is quoted | CI, VM, PC | reader, report, gate baselines | | in progress |
+| 38 | The cause of every open connection, in the benchmark's own output | VM | bench tools, history page | 36, 37 | open |
+| 39 | The last passes run out of budget: connections with a clear path left open | VM, PC | router endgame, repair, report, gate baselines | | open |
+| 40 | Paths the search accepts and the conflict count refuses | VM, PC | router search, grid, diagnostics, gate baselines | | open |
+| 41 | Every demo complete, or each open connection accounted for; then held by the gate | VM, PC | router, gate baselines, docs | 14, 15, 38 | open |
 
 ### Order of work
 
@@ -549,16 +683,25 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **32**.
-   After it, when a session is free: **24** and **29**.
-2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores), then **14**.
-3. **Wave 3:** **11**, **28**, **16** and **30**. Item 11's opt-in `--global-route` is merged (PR #70,
-   open for Lee to close or redirect). Item 30 opens with a measurement that can end it, and goes
-   second in the search's file once item 11 is not in progress there.
+1. **Wave 1, start at once:** **32**; and, of the completeness items, **36** and **37**, which
+   meet only in the report, then **38**.
+   After them, when a session is free: **24** and **29**.
+2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
+   **40**; then **14**.
+3. **Wave 3:** **11**, **28** and **16**. Item 11's opt-in `--global-route` is merged (PR #70,
+   open for Lee to close or redirect). Item 30 was measured on Lee's PC on 2026-11-22 and recorded
+   as not kept.
 4. **Wave 4:** **15**.
-5. After the gap is closed: **17** and **31**, and **5** when Lee's boards arrive (it may
+5. **Wave 5:** **41**, which ends the completeness work.
+6. After the gap is closed: **17** and **31**, and **5** when Lee's boards arrive (it may
    reorder what is left). Item 31 opens with a measurement that can end it.
-6. Last: **18**, **19**, **20**.
+7. Last: **18**, **19**, **20**.
+
+**The completeness items, in the order to take them** (Lee, 2026-11-22: start once the speed
+items in flight have their pull requests raised, with the first that makes sense, then through
+the graph): 36 and 37 side by side; 38; 39; 40; 14; 29 and then 15; 41. Each changes the
+routes of some demo except 36 and 38, so they land one at a time (`AGENTS.md`, "Working side by
+side"), each with its PC record.
 
 Beside any of it, in a session of its own: **7**, `in progress`: the plugin is merged and checked
 against a PCB editor with no screen; outstanding is the check in KiCad's window on the PC (moving
@@ -582,9 +725,19 @@ flowchart LR
     i24[24 differential study]
     i29[29 planner measured again]
     i32[32 PC experiments]
+    i38[38 cause of every open connection]
+  end
+  subgraph input [Lane: input and count]
+    i36[36 off-board pads not counted]
+    i37[37 reader: quoted pin reference]
+  end
+  subgraph input [Lane: input and count]
+    i36[36 off-board pads not counted]
+    i37[37 reader: quoted pin reference]
   end
   subgraph search [Lane: search]
     i11[11 global routing]
+    i40[40 forward and reverse tests agree]
   end
   subgraph cores [Lane: cores and negotiation]
     i12[12 snapshot batches]
@@ -592,6 +745,7 @@ flowchart LR
   end
   subgraph after [Lane: after negotiation]
     i13[13 endgame to clean-up in parallel]
+    i39[39 budget of the last passes]
     i14[14 region rip-up]
     i16[16 post-route optimisation]
   end
@@ -605,27 +759,38 @@ flowchart LR
     i18[18 KiCad 11 readiness]
     i19[19 GPU spike]
     i20[20 v0.2 release]
-    i30[30 integer costs]
     i31[31 multilevel above a size]
+    i41[41 every demo complete, held by the gate]
   end
   i12 --> i28
-  i24 --> i14
-  i11 --> i15
+  i36 --> i38
+  i37 --> i38
+  i39 --> i14
   i14 --> i15
-  i24 --> i15
   i29 --> i15
+  i37 --> i15
+  i40 --> i15
+  i14 --> i41
+  i15 --> i41
+  i38 --> i41
   i13 --> i16
   i24 --> i16
   i7 --> i18
   i13 --> i19
   i19 --> i20
   i11 --> i31
-  i11 -.-> i30
 ```
 
 Item 11's opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.cpp`) and PC record
 `pc/0004` landed in PR #70; the item remains `open` for Lee to close or redirect because no tested
 variant met every **Done when** bar simultaneously.
+
+**The completeness items (added 2026-11-22)** are 36 to 41 with 14, 15 and 29. Read from the
+left: 36 and 37 start at once and meet in 38; 39 opens the way for 14; 37, 40, 14 and 29 open
+the way for 15; 41 closes it. Items 39 and 40 depend on nothing: 39 is drawn with the phases
+after negotiation, whose files it changes beside items 13 and 14 (whichever lands second
+adapts, as those two already do), and 40 with the search. Item 41 is drawn under "Later"
+because it owns no file of its own.
 
 Item 9 was done on 2026-11-22 (`pc/0002`, `src/heuristic.hpp`) and is no longer drawn: items 11
 and 30 are free of it.
@@ -651,9 +816,8 @@ to the allocator item 34 leaves.
 Items 13 and 14 both change `src/router_repair.cpp` and are still worked side by side: whichever
 lands second adapts to the first (item 14's section), so no arrow joins them.
 
-Items 11 and 30 both change `src/router_search.cpp`. Item 30 also changes the cost type and
-moves every baseline, so it goes second (the dotted arrow), after item 11 has landed or been
-set aside.
+Item 30 was measured on Lee's PC on 2026-11-22 (PR #74, recorded as not kept and added to
+`AGENTS.md`'s ruled-out list) and is no longer drawn.
 
 Items 22 and 23 were done on 2026-11-20 and are no longer drawn; item 34 on 2026-11-22, and its dotted arrow to item 10 with it. Item 27's third step and the 8-thread
 figures of items 12 and 13 are measured on the PC as item 22's sweep was, by the protocol in
@@ -663,10 +827,11 @@ item 27.
 
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
-| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **24** and **29** | PC build experiments; tells items 14, 15, 16 and 28 what to build |
-| search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, open for Lee to close or redirect; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done) | fewer expansions and a cheaper expansion on every board |
+| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **24** and **29**; **38** | PC build experiments; tells items 15, 16 and 28 what to build; the cause of every open connection |
+| input and count | `src/dsn_reader.cpp`, `src/cli.cpp`, `tools/kicad_roundtrip.py`, `tools/bench.py` | **36** and **37** (they meet only in the report and in the benchmark's table: whichever lands second merges round the first) | multichannel_mixer (160/160); one connection of coldfire |
+| search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, open for Lee to close or redirect; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12**, then **28** | use of the cores; pic_programmer |
-| after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **13** and **14** (whichever lands second adapts), then **16** | use of the cores; interf_u, StickHub |
+| after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **39**; **13** and **14** (whichever lands second adapts), then **16** | use of the cores; 11 connections of coldfire and video; interf_u, StickHub |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -696,8 +861,10 @@ allocation the grid's arrays obtained; its field is not designed yet. Neither ch
 items 23 or 27.
 
 The longest chains, which set how soon each gap can close:
-- interf_u 200/200 and StickHub 226/226: 24, then 14.
-- coldfire 534/534 and video 1458/1458: 9, 11, then 15; beside them 24, 14 and 29.
+- multichannel_mixer 160/160: 36.
+- interf_u 200/200 and StickHub 226/226: 39, then 14.
+- coldfire 534/534: 37 and 39 (518), then 40, 29 and 15.
+- video 1458/1458: 39, 40, 14, 29, 15, then 41; not promised (decision 33).
 - The cores: 27, then 12 and 13 side by side.
 - video 300 s and coldfire 100 s on the 2-core VM: 9, 11.
 - pic_programmer: 27, 12, then 28 (decision 21).
@@ -1821,9 +1988,141 @@ green.
 
 ### 13. Endgame, second chance, repair and clean-up in parallel
 
-**Status:** open
+**Status:** in progress
 
-**Parked by Lee on 2026-11-22** (it was taken with item 27 for two hours; nothing of it is built). Item 27's measurement says what it is worth: 44% of video's expansions, 48% of coldfire's and 71% of interf_u's are in these phases, so item 12 at its ceiling gives under 2x on a whole run without this item.
+**Un-parked by Lee on 2026-11-22, 18:15 UTC** (with items 12, 28, 29 and 15, in parallel where possible). It had been parked that morning with nothing built.
+
+**Built on 2026-11-22: the second chance and repair, with the same routes** (`src/router_speculate.cpp`,
+`--speculate N`; [ARCHITECTURE.md](ARCHITECTURE.md), "Units run ahead on replicas"). **The bar is
+not met and not yet measured: the item stays in progress.**
+
+- **Which phase first.** On today's `main` (`a29d38c`, item 9's heuristic in), counted on the
+  cloud machine in expansions: coldfire spends 27.7 M in the second chance, 33.0 M in repair,
+  8.0 M in the second chance after clean-up, 9.4 M in clean-up and 7.6 M in the endgame (of
+  192.5 M); interf_u 10.9 M, 17.3 M, 0.9 M, 4.0 M and 2.3 M (of 57.2 M). video: 93.8 M in the second
+  chance, 51.5 M in clean-up, 59.0 M in the endgame and nothing in repair or the second chance
+  after clean-up, the budget being spent (of 715.0 M). The two second
+  chances and repair are four fifths of what follows negotiation on coldfire, so they came first. **On video only
+  the second chance has units: its endgame and clean-up, 110 M of the 204 M after negotiation,
+  are untouched by what is built, and so is every phase the Done when counts there.**
+- **Not the batching this item describes, and why.** Most of that work is whole-board searches
+  with sharing priced (64 detour searches hold 19.6 M of coldfire's second chance), which no
+  disjoint box contains. What these two phases do have is attempts that mostly change nothing:
+  a pass that gains nothing puts the net back, a repair that does not pay is undone bit for
+  bit. So the attempts that follow the one under way are run ahead, each on a replica of the
+  router with maps of its own, and the routing thread takes their `route_net_from` answers in
+  order while it does every stamp, check and budget test itself. A unit that changes the board
+  cancels the units started ahead of it.
+- **Output: unchanged**, which is more than the item asked ("may change"). On the cloud
+  machine, against `main` at one thread: the sessions of ecc83-pp, complex_hierarchy,
+  pic_programmer, multichannel_mixer, StickHub, interf_u, interf_u-rules, coldfire and video are
+  byte-identical (file-name lines apart) at the default width with 2 threads, and all but video
+  at width 3 or 4 too (video with more than one replica did not fit the machine's memory); expansions, searches and each phase's repeats are equal. The budget cut-off therefore
+  lands on the same net. Tests: `tests/test_speculate.cpp`, also under the thread sanitizer.
+- **What can be said without a clock.** Of the expansions of each phase, the part that came
+  from units run ahead (the routing thread did not search for them): coldfire second chance
+  24.9 M of 27.7 M, repair 13.6 M of 33.0 M, second chance after clean-up 7.7 M of 8.0 M; video
+  second chance 79.5 M of 93.8 M;
+  interf_u 8.4 M of 10.9 M, 5.2 M of 17.3 M, 0.5 M of 0.9 M. Repair gets less because the
+  first unit after every repair that pays, and the first of every round, is run by the routing
+  thread (beside the units ahead, so that share is not a ceiling). On interf_u five repairs
+  pay, and at width 4 the crew wasted 13.4 M expansions against the phase's 17.3 M: **repair
+  on interf_u may gain nothing, or lose, and only the PC can say.**
+- **Memory.** A replica is a whole router: about one more one-thread run each (coldfire 730 MB
+  alone, 1,638 MB with one replica, 2,341 MB with two; video 1,416 MB alone). By default at most 7 replicas and at
+  most 8 GB of them by estimate. Sharing the static maps is the fix and is not built: it is
+  also the condition for the run-ahead being on by default ("What would let it be on by
+  default", below).
+- **Measured on Lee's PC, 2026-11-22 to 23 (three interleaved rounds, `c3523d7` against `main`
+  `54edc04`, sessions identical in all five variants): the 3x is not met.** The five phases
+  after negotiation together are 1.27x faster at 8 threads than at 1 on coldfire (21.54 s to
+  17.02 s), 1.20x on video (42.29 s to 35.26 s) and 1.33x on interf_u. The second chance alone
+  is 1.88x, 1.46x and 1.91x faster; repair 1.11x on coldfire and 1.27x on interf_u (no loss);
+  the endgame and clean-up, not built, do not move and are 20.4 s of video's remaining 35.3 s.
+  The whole run at 8 threads is 39.66 s against `main`'s 44.02 s on coldfire and 126.20 s
+  against 132.56 s on video. One thread and `--speculate 1` cost nothing that shows. **Peak
+  private memory, measured 2026-11-23 at 8 threads:** video 6,465 MB by default against
+  `main`'s 2,727 MB (11,940 MB with `--speculate 8`), coldfire 6,878 MB against 1,835 MB; with
+  the run-ahead off, `main`'s exactly. In those single runs video was not faster than `main`
+  (160.3 s against 154.5 s, not interleaved), so video's 1.05x wants measuring again.
+  **Measured again, five interleaved rounds against `main` with #82 (`a89feea`), the PC in
+  use:** not resolved on any board by the tool's test; round by round the run-ahead was faster
+  in four of five on video (4% to 6%) and coldfire (7% to 14%), slower in one (4% and 7%), and
+  faster in all five on interf_u. Likely real and small on video; not proved.
+- **Opt-in since 2026-11-23, at Lee's word ("Please make the run-ahead opt-in before merging
+  #73").** `--speculate` is 1, off, unless given; `--speculate 0` asks for what was the default
+  (the thread count, at most 8, within 8 GB of replicas by estimate), and `--speculate N` for N.
+  The figures on this page headed "by default" were measured when it was on by default: read
+  them as `--speculate 0`. Figures:
+  `bench/sweeps/2026-11-23_item13-pc-threads/README.md`.
+- **What would let it be on by default: sharing the static maps** (added 2026-11-23 at Lee's
+  word; a condition stated, nothing measured or built).
+  - **Why it is off.** Its memory, against what it gains: at 8 threads video peaks at 6,465 MB
+    against `main`'s 2,727 MB and coldfire at 6,878 MB against 1,835 MB, for a gain on the
+    whole run that the five interleaved rounds did not resolve on any board (faster in four
+    rounds of five on video, by 4% to 6%, and on coldfire, by 7% to 14%: above).
+  - **The condition.** A replica is built from the same board and options, so its grid, static
+    maps and terminals are the router's own, held a second time. Sharing them between the
+    router and its replicas is what is expected to remove most of a replica's memory, and so
+    what would let the default be asked of Lee again. The default stays his decision.
+  - **Not measured: how much of a replica the static maps are.** A replica also keeps maps
+    that cannot be shared (its own occupancy and conflict counts, history, repair records and
+    search state). "Most" is an expectation until a replica's bytes are counted array by array
+    on coldfire and video (the report lists the router's own large arrays under
+    `large_pages.arrays`; a replica has the same grid).
+  - **To do, in this order.** Count the bytes. If the static part is the larger, share it: the
+    maps filled when the grid is built are read only, but the caches filled as the run goes
+    would be written by the router's threads and the crew's at once. Their answers depend on
+    the board alone, so sharing changes no route; the writes must be as safe between routers
+    as they are between one router's threads. Then measure on the PC, on all 8 demos, at 8 threads with `--speculate 0`: peak
+    private memory beside `main`'s, and the run's time in interleaved rounds.
+  - **Tests.** Sessions and expansions identical to `main`'s for any `--threads` and
+    `--speculate`, as today; the speculation tests under the thread sanitizer with the caches
+    shared; a replica built and dropped leaves the router's maps as they were.
+  - **Why it might fail.** The static maps may be the smaller part of a replica, and then the
+    memory stays. Lower memory does not make the gain larger: with the endgame and clean-up
+    not built, the whole run's gain may stay unresolved, and the default would still not be
+    earned. The bar (how much more memory than `main` is acceptable by default, and for what
+    gain) is not set: it is Lee's to give.
+- **What was to be measured (kept for the record; done, above).** The 3x of the **Done when** is a time on the PC at 8 threads
+  against 1, on all 8 demos. To run there: this branch at `--threads 1` and `--threads 8`
+  (three interleaved rounds, `tools/ab_bench.py --require-identical`), the per-phase seconds of
+  second chance, repair and cleanup second chance from each report, and `main` at 8 threads
+  beside it; then `--speculate 1` against the default at 8 threads to show the mechanism's own
+  part, and `--threads 1` against `main` at 1 thread to show the two tests added to the search
+  loop cost nothing.
+- **Left of the item.** The endgame and clean-up (17 M of coldfire's 86 M after negotiation),
+  which need the batching by disjoint boxes; sharing the static maps between replicas; the
+  search inside one connection (the MultiQueue hypothesis), not started; the wait at the end
+  of a run for a crew thread still building its replica (next).
+- **A crew thread still building its replica at the end of a run is waited for** (added
+  2026-11-23 at Lee's word; read in the code at `ef20375`, not measured, nothing built).
+  - **What happens.** A crew thread builds its replica (`make_replica`, then `spec_prepare`,
+    in `SpecCrew::run`) without asking whether the run is over. The end of a phase does not
+    wait for it (`spec_finish`). The end of the run does: `spec_report` waits until every crew
+    thread is idle, which a thread that is building is not, and `~SpecCrew` joins it. The
+    replica is then freed unused.
+  - **What it costs.** At most the time one replica takes to build (the crew's threads build
+    side by side), once in a run, and only with `--speculate` asked for. A crew starts once
+    the units have cost 2 million expansions, so it is met when the later phases end soon
+    after that. The report gives the build time (`spec_replica_seconds`, summed over the
+    replicas), but the files of the PC's runs
+    (`bench/sweeps/2026-11-23_item13-pc-threads/`) do not hold it: the size of the wait is
+    not known on any board.
+  - **To do.** Measure it first: `--speculate 0` on all 8 demos on the PC, the build seconds
+    and the replicas built beside each run's time. If it shows, let a build be given up when
+    the run is over (the build asks between its stages), and have the report count only the
+    replicas that were finished.
+  - **Tests.** A run made to end while a replica is being built (a `speculate_break` value
+    that holds the build until the run's end is reached, no clock) returns without the build
+    finishing, with the session of a run that starts nothing ahead; the thread sanitizer job.
+  - **Why it may not be worth it, or fail.** Where the later phases are long the replicas are
+    built long before the end, so the wait may be nothing on the boards that use the
+    run-ahead. With the wait gone, how many replicas the report counts depends on timing
+    (routes do not). Sharing the static maps would make a build short and take most of this
+    with it: if that is done first, measure again before building this.
+
+Earlier note from the morning of 2026-11-22: Item 27's measurement says what it is worth: 44% of video's expansions, 48% of coldfire's and 71% of interf_u's are in these phases, so item 12 at its ceiling gives under 2x on a whole run without this item.
 
 **Read first (2026-11-21, pull request #58).** The endgame, the second chance and clean-up no longer count every net's conflicts at each attempt: they keep `net_conflicts_` and each net's box (`net_box_`), and test only the nets whose boxes overlap. Batching these phases must keep both right for every net a batch touches. `RouterOptions::self_check` recounts everything and says what differed: run the item's tests with it on.
 
@@ -1895,6 +2194,24 @@ record 0012 has the same routing at 627 s and 221 s. Routed today: coldfire 516/
 
 **Read first (2026-11-21, pull request #58).** `touches()` rejects by `net_box_`, which only `stamp_net(net, +1)` rewrites, and repair leaves `net_conflicts_` alone on the ground that it keeps a change only when no net is in conflict. A region rip-up that keeps a state with conflicts in it breaks that ground: recount there, and run the item's tests with `RouterOptions::self_check` on.
 
+**Revised 2026-11-22 (section 1, "the completeness gaps").** interf_u has two connections left
+since item 9, not six, and StickHub two. This item now waits for item 39 and no longer for item
+24: the causes it was to take from the study are known for both boards.
+- interf_u: /MA10 at U9-C9 (81 conflicting cells on its best path: /OE- 42, GND 26, /MA0 13) and
+  /DONE at U9-L11 (7 cells: /SEL_LPT 5, /PC-A2 2). Each routes alone on the empty board.
+- StickHub: +1V8 at U1-28 and C13-1, both behind one route of +3.3V (6 cells) at the corner of
+  the QFP where pins 25 and 28 are +1V8 and pin 26, between them, is +3.3V, with the capacitors
+  C4, C5 and C13 beside them. The designer's board routes that corner with tracks and no
+  violation: +3.3V from pin 26 straight out to C5, +1V8 from pin 28 straight out to C13, and
+  +1V8 from pin 25 to C4 and on round the outside of C5 to C13 at 0.15 mm.
+- **Routing the failing nets first and fixing them does not work** (measured): interf_u 192/200,
+  StickHub 222/226 with +3.3V's pad 26 and C5 boxed in. The nets have to be negotiated
+  together inside the region, which is what this item builds.
+- Add to **Tests** a synthetic copy of StickHub's corner (two nets alternating on three pins of
+  a 0.5 mm row, each with a capacitor outside).
+- The bar below stands. If StickHub stops at 225/226, record which connection is left and
+  compare it with pcb-routing's (item 24).
+
 **Why.** The six connections left on interf_u each need several nets around the PGA moved at once
 (26 to 55 conflicting vertices on their best paths). Freerouting and fastroute both route 200/200
 cleanly, so a legal solution exists.
@@ -1932,6 +2249,45 @@ byte-identical when the attempt fails.
 
 **Why.** The planner routes 15 more on coldfire and 19 more on video, but adds vias (coldfire 273 to
 406) and doubles video's time. Video is the largest gap left: 96 to 115 connections.
+
+**Revised 2026-11-22 (section 1, "the completeness gaps").** Fine-pitch pads are 109 of the
+129 connections open on coldfire and video (16 and 93), so this item is where most of the gap
+closes. It now waits for items 14, 29, 37 and 40, and no longer for items 11 and 24.
+- **coldfire with the planner today (`a29d38c`): 532/534, 0 new DRC,** 416 vias against 297
+  (40% more; decision 4 allows 15%) and 287.9M routing expansions against 192.5M (49.6% more;
+  288.4M against 199.9M counting `--explain-unrouted`'s searches after routing, which these
+  runs had). 175 of 183 fine-pitch pins get an escape and 156 are used. The two
+  left are the reader's net (item 37) and /DDAT2 at U102-83, stopped only by the reverse
+  conflict count (item 40). So coldfire's bar of 534/534 is the planner plus those two items,
+  and what this item has to do there is the vias.
+- **video with the planner today: 1365/1458, 0 new DRC,** 18 more than without; 1044 vias
+  against 707 (48% more) and 1,433.8M routing expansions against 715.0M (100.5% more; 1,592M
+  against 806M counting `--explain-unrouted`'s searches after routing). 572 of 695 fine-pitch pins get an escape and 456 are used. Open then,
+  93 pads: 59 stopped only by the reverse conflict count (item 40), 28 by copper, 6 with a
+  clear path (item 39); by part U11 37, U24 21, U23 10, U22 9. Open by part at default
+  settings: U24 29 pads, U22 27, U11 17, U23 15, U10 13. Item 29 measures all 8 and files the
+  record; these two boards are a count, not that record.
+- Item 11's `--global-route` is merged as an option and routes fewer (video 5, coldfire 1,
+  interf_u 9 fewer). "Tell the global router about escapes" below therefore waits until item
+  11 routes no fewer than the default; it is not a condition of this item any more.
+- The **Video** pull request's loop (explain, group, fix the largest group) is now items 39 and
+  40 for the first two groups, and item 41 for what is left after this item.
+
+**Today's figures (item 29, 2026-11-22, `main` `a29d38c`; counts from a cloud machine; seconds
+from the PC at `54edc04`).** The planner routes 16 more on coldfire (516 to 532 of 534) and 18
+more on video (1347 to 1365 of 1458), with 0 new DRC on all 8 and 2736/2875 in total. It adds
+vias (coldfire 297 to 416, video 707 to 1044; 1192 to 1648 on the 8 demos, +38.3% against
+decision 4's +15%) and expansions (coldfire 1.50x, video 2.01x). Since item 9 the planner no
+longer saves work on coldfire. Against this item's bar: 0 new DRC is met; coldfire is 2 short
+of 534; the vias are 278 over the limit; video takes 1.86x the time on the PC (286.16 s
+against 153.89 s) for double the expansions, so "not slower" is not met. So the planner is not ready to be the default, and the work below stands. Video is 93
+short with the planner and 111 without. Two leads from the measurement: on video the share of
+searches that find a path inside their corridor falls from 95.0% to 82.2% with the planner
+(coldfire: unchanged), and vias touched on one layer only are at most about 12 of coldfire's
+extra 119 and 75 of video's extra 337, so removing unneeded escape vias cannot reach the via
+limit by itself. A screen with item 11's `--global-route` added to the planner (one run,
+coldfire and video) loses the planner's gain: 516/534 and 1308/1458, 0 new DRC; the global
+router as merged does not know about the escapes. [bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md)
 
 **Do, in two pull requests.** Start from item 29's figures for today's `main` (added 2026-11-20):
 the via and time figures in **Why** are record 0007's, from before items 1, 6 and 8.
@@ -2427,6 +2783,14 @@ endgame should keep the counts per worker (it can: the batch rule above is the p
 
 **Status:** open
 
+**Revised 2026-11-22 (section 1, "the completeness gaps").** Two parts of this item are done by
+that evidence and need not be repeated: multichannel's 40 are counted by cause (all 40 have a
+pad off the board), and video's 111 misses are grouped by cause with a count per group, as are
+coldfire's 18. Items 14 and 15 no longer wait for this item. What is left: the comparison of
+routes with pcb-routing and fastroute on interf_u (two connections now, not six) and StickHub
+(which connection each router leaves at 225/226), coldfire with pcb-routing's options, the via
+breakdown, and pic_programmer for item 28. Items 16 and 41 read it.
+
 **Why.** Point 6 of the 2026-11-19 reassessment. Items 14, 15 and 16 each propose a mechanism from
 our own failures. A router that succeeds cleanly on the same boards is direct evidence of what is
 missing, and nobody has looked at its routes.
@@ -2828,7 +3192,7 @@ video's expansions not higher; or each candidate is recorded as not kept, with i
 
 ### 29. The escape planner measured again on today's `main`
 
-**Status:** open
+**Status:** in progress
 
 **Why.** Finding H5. With `--escape-planner` the total was 2725/2875 in record 0007, the best
 clean total recorded, but that was before items 1, 6 and 8, and item 15's via and time figures
@@ -2858,6 +3222,61 @@ date from then too. Item 15 waits for items 11 and 14; this measurement need not
 **Done when.** The record and the table exist, item 15 and decision 4 carry today's figures, and
 the planner gate's run is linked; or what could not be run is recorded with the reason.
 
+**Result so far (2026-11-22, `main` `a29d38c`, after items 9 and 10; checked again at `9ecbdb9`): the counts are in, the
+seconds and the record are not. The item stays `in progress`.** Counted on a 2-core cloud
+machine, which changes none of these figures; no time was taken there. Raw results, the phase
+split, the via screen and the commands for the PC: [bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md).
+
+| board | KiCad routed, off | planner | new DRC, planner | vias, off | planner | expansions, off | planner |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| the six smaller boards | 839/883 | 839/883, sessions identical | 0 | 188 | 188 | 75,221,253 | the same |
+| coldfire | 516/534 | 532/534 | 0 | 297 | 416 | 192,474,031 | 287,853,392 (1.50x) |
+| video | 1347/1458 | 1365/1458 | 0 | 707 | 1044 | 715,031,871 | 1,433,824,185 (2.01x) |
+| all 8 | 2702/2875 | 2736/2875 | 0 | 1192 | 1648 (+38.3%) | 982,727,155 | 1,796,898,830 (1.83x) |
+
+- The default run reproduces record `pc/0003` exactly on all 8 boards.
+- **No board routes fewer with the planner and none gains a violation.** +16 on coldfire, +18 on
+  video: the gain record 0007 showed (+15 and +19), and about its via cost (coldfire +40%, video
+  +48%; then +49% and +43%).
+- **On coldfire the planner used to save work and now costs it**: 0.81x the default's expansions
+  before item 9 (236,854,861 against 293,620,764), 1.50x after. Item 9 cut the default run by a
+  third and the planner run rose by 21.5%. Negotiation holds the whole increase (23 passes
+  against 16). On video the planner doubles the expansions, as it doubled the time in record
+  0007; negotiation holds 82% of the increase, at 2.7x the cost per pass.
+- **Vias**: every unused escape is dropped, so the output holds 156 escape vias on coldfire and
+  456 on video, more than the increase (the router's own vias fall by 37 and 119). A screen
+  counts about 12 more vias on coldfire and 75 more on video that their net's tracks touch on
+  one layer only: an upper bound on escape vias that carry nothing.
+- **Determinism with the planner on** (2 threads twice, 1 thread once): all 8 boards pass.
+- **Item 11 merged during the runs.** The merged router (`main` `9ecbdb9`) was run again on all
+  8 boards both ways: the same sessions, expansions and searches, so the figures hold for it.
+- **A screen beyond this item** (two boards, one run each, KiCad's DRC): `--escape-planner`
+  together with item 11's `--global-route` gives coldfire 516/534 and video 1308/1458 with 0
+  new DRC: the planner's gain is lost on coldfire and video routes 39 fewer than the default.
+  The two options do not add up as they stand.
+- **The gate's own checks pass here on `main` `a29d38c`** (`--baselines escape-planner`:
+  541/542, 532 by KiCad, 287,853,392 expansions, exactly the baseline; and determinism on
+  coldfire). `tests/python/test_tools.py` already tests that a record with the planner on is not
+  read as one at default settings (`default_settings`, and a planner record filed in `pc/`): no
+  tool change was needed.
+
+**What is missing, and why it is not `done`:**
+- **The seconds, on Lee's PC: now measured (2026-11-22, `main` `54edc04`, three interleaved
+  rounds, `--threads 32 --large-pages`).** video 286.16 s with the planner against 153.89 s
+  without (1.86x the time), coldfire 62.60 s against 51.48 s (1.22x); the six smaller boards
+  are within noise. Item 15's bar "video not slower than with the planner off" is not met.
+  This no longer keeps the item open; the two points below do.
+- **The benchmark record**, which is made on the PC (`--series pc`), with the planner on.
+- **The planner gate's run on `main`: done.** Lee had it started on 2026-11-22 at 22:02 UTC:
+  run [45075426554](https://github.com/lfarrand/hyperroute/actions/runs/45075426554) at `main`
+  `54edc04`, job `coldfire-escape-planner`, success. (The run before it on `main` was
+  [44917389070](https://github.com/lfarrand/hyperroute/actions/runs/44917389070) at `ad5cfd7`,
+  before items 9 and 10.)
+- **`tools/other_routers.py update` was not run**: no other router is compared here, and
+  decision 28 holds them off the PC.
+- "Seconds per phase" and "which phase holds video's extra time" are answered in expansions
+  only.
+
 ### Phase H: added on 2026-11-21
 
 These two are placed here only to keep the numbers; their place in the work is the order of work
@@ -2866,7 +3285,55 @@ proposals: nothing in either was built or measured when it was written.
 
 ### 30. Integer (fixed-point) search costs, and the exact savings they allow
 
-**Status:** open
+**Status:** done 2026-11-22
+
+**Result (2026-11-22, PR #74 — not kept; added to `AGENTS.md`'s ruled-out list).** Measured on
+Lee's PC (`AMD Ryzen 9 9950X3D2`, 16C/32T, Windows 11 Pro, PC in use) with Clang 23.1.6
+(`-O3 -ffp-contract=off`), KiCad 10.0.8 and `--large-pages` against `main` `9ecbdb9`. Raw data:
+[bench/profiles/2026-11-22_item30-search-costs](../bench/profiles/2026-11-22_item30-search-costs/README.md)
+and
+[bench/sweeps/2026-11-22_item30-integer-costs](../bench/sweeps/2026-11-22_item30-integer-costs/README.md);
+full tables in [PERFORMANCE.md](PERFORMANCE.md).
+
+- **Step 0 function profile (all 8 demos + synthetic `interf_u-rules`):** `open_list + via_walk`
+  was `14.49%` on `coldfire` (`13.88% + 0.61%`), `19.79%` on `interf_u` (`18.47% + 1.32%`),
+  `18.14%` on `video` (`17.30% + 0.84%`), `15.99%` on `pic_programmer`, `15.70%` on
+  `complex_hierarchy`, `15.33%` on `multichannel_mixer`, `11.16%` on `StickHub`, `11.36%` in-exe
+  (`4.45%` total) on `ecc83-pp`, and `21.39%` on synthetic `interf_u-rules`. Both exact savings
+  cited in **Why** were already mostly absorbed before item 30: item 9 replaced `search_window`'s
+  `1e-4f` stale check with the 1-bit `kFlagExpanded` flag, and `#56` added `NodeRec::since_via`,
+  cutting `recent_via_near` from ~10% down to `0.00%–1.32%`. Because 5 of 8 demos were >= 15%,
+  the Step 0 stop rule did not fire and Steps 1 and 2 were implemented and measured.
+- **Step 1 (`128/181` fixed-point `uint32_t`, `-0.011%` diagonal error, `uint16_t hist_` at `1/16`,
+  `pres_` at `1/256` capped at `65536`, 64×64→128-bit multiply, exact integer `CoarseHeuristic` /
+  `FineBackwardHeuristic` / `corridor_search`, `RadixHeap`):** 3-round interleaved PC A/B across
+  all 8 demos failed every gate clause:
+  - Routed fewer on 4 of 8 demos (router-reported connections on the identical DSNs: `interf_u`
+    198 -> 193, `StickHub` 231 -> 228, `coldfire` 525 -> 523, `video` 1360 -> 1356; -14 connections
+    total; a 1-round screen of coarser `32/45` + `1/16` pres also lost -6 on `interf_u`, -3 on
+    `StickHub`, -1 on `video` and blew `video` from 15 to 24 passes, `+44.7%` expansions).
+  - More negotiation passes on `complex_hierarchy` (9 -> 10) and `multichannel_mixer` (10 -> 11);
+    expansions outside ±5% on 7 of 8 demos.
+  - Failed the >= 15% lower time/expansion bar on both `interf_u` (`184.9 -> 172.9 ns/exp`, -6.5%,
+    not resolved) and `coldfire` (`281.2 -> 246.4 ns/exp`, -12.4%, not resolved; quiet Round 2
+    `251.7 -> 245.8`, -2.3%), and was +2.3% slower on `video` (`202.0 -> 206.6 ns/exp`).
+- **Step 2 (each alone, byte-identical to Step 1 on all 8 demos):**
+  - `FRadixHeap` (32-bucket `f`-only radix heap, 768 B L1-resident + 4-byte `QuadHeap32` for
+    `f == cur_f`): byte-identical on all 8 demos; vs Step 1 `int-radix`, `interf_u` -1.4%
+    (`170.5 ns/exp`), `coldfire` +2.0% (`251.4 ns/exp`), `video` +2.4% (`211.5 ns/exp`) — not
+    resolved / slower on the two largest boards.
+  - `DialRadixHeap<4096>` (exact circular bucket queue, 4-byte node slots, 2-level `tzcnt` bitset,
+    overflow `RadixHeap`): byte-identical on all 8 demos; slower than `RadixHeap` on 8/8 demos
+    (`+0.6%` to `+5.8%`). A 4-board screen of `DialRadixHeap<512>` was `+1.5%` to `+10%` slower.
+  - Re-profiling `s7_fradix` on `interf_u` (`open_list` `18.47% -> 17.23%`, `via_walk` `1.32% ->
+    1.20%`) confirmed that the A* inner loop on Zen 5 is cache-latency and
+    memory-bandwidth bound (`nodes[nb]`, `sites[c]`, `via_check`), not floating-point ALU bound.
+- **Larger-board caveat (`AGENTS.md`):** On boards near the 60M-cell cap, shrinking `hist_` from
+  `float` to `uint16_t` saves 120 MB without widening `NodeRec` (16 B), though it did not yield a
+  15% per-expansion speedup on today's demos. Revisiting fixed-point search costs would require a
+  larger-board profile showing `open_list` + FP ALU above ~25% of active CPU and a negotiation
+  cost schedule that preserves completion under exact integer tie-breaking. Router code, golden
+  hashes and gate baselines on `main` are unchanged.
 
 **Why.** Search costs are `float` (`g` in the search record, `hist_` and `pres_` in
 `src/router_internal.hpp`), and a stale heap entry is told apart with a tolerance of `1e-4`
@@ -2992,7 +3459,38 @@ of items 32 and 34).
 
 ### 32. Two build experiments on the PC that change no route: allocator, profile-guided build
 
-**Status:** open
+**Status:** in progress
+
+**Taken on 2026-11-22**, third of Lee's queue (34, 10, 32, 24, 14, 16), from `main` `ea758fa` (after item 10 merged as #66). The two experiments first; the four re-measurements follow.
+
+**Result of the two experiments (pull request #69, 2026-11-22). Neither is kept as a default; the
+item stays in progress for the four re-measurements.** Lee's PC, 32 threads, the 8 demos,
+interleaved rounds, the PC in use; every session and expansion count identical across every
+build below (222 runs), so no build changes a route.
+- **Allocator: not kept.** mimalloc 3.7.0 for the program's `operator new` and `delete`
+  (`-DKR_MIMALLOC=ON`): no board faster, video slower (153.6 to 156.3 s, 0.98x, resolved by the
+  tool's rule), the other seven not resolved. As expected: the search does not allocate, and the
+  grid's arrays go to the operating system directly (item 34). The option stays in the build
+  files, off, so the result can be repeated.
+- **Link-time optimisation alone (`-DKR_LTO=ON`): no gain.** Not resolved on any board (sum of
+  medians 216.5 s against 217.5 s).
+- **Profile-guided build with link-time optimisation (`-DKR_PGO=GENERATE`, then `USE`; trained on
+  pic_programmer, StickHub and interf_u): a small gain on the large boards, not kept as a
+  default.** Three rounds: video 153.6 to 151.3 s (1.01x, resolved), the rest not resolved. Five
+  rounds on the three largest: coldfire 51.1 to 48.6 s (1.05x, resolved), interf_u 9.43 to
+  8.77 s (1.07x, not resolved), video 149.2 to 147.4 s (1.01x, not resolved). Coldfire and video
+  were not training boards. Read as: about 1% to 5%, real on coldfire, at the cost of a
+  two-stage build whose profile must be kept fresh. It is a candidate for release binaries, a
+  decision for Lee; nothing in CI builds with it.
+- **MSVC (19.52) against Clang (23.1.6), and MSVC's own `/LTCG` and profile-guided build:
+  nothing resolved either way** except multichannel_mixer (MSVC 0.97x, slower), on a PC busier
+  than in the first run (sums of medians 242.2 s Clang, 241.0 s MSVC, 239.2 s `/LTCG`, 236.6 s
+  MSVC profile-guided). **Sessions are identical across the two compilers and all their
+  variants**, which the golden hashes say they should be; that is now measured on the 8 demos.
+  This is the "clang-cl against MSVC" re-measurement at the default instruction set, done early.
+- **Not run:** a quiet PC; more training boards or the large boards as training; the three
+  remaining re-measurements (instruction sets, the hoisting patch, the gain of #42's `norm()`).
+- Raw runs and the scripts: [bench/sweeps/2026-11-22_item32-build-experiments](../bench/sweeps/2026-11-22_item32-build-experiments/README.md).
 
 **Why.** The fourth literature round left two changes that touch the build and not the
 algorithm, each with a figure from another program and none from ours: fastroute's developer
@@ -3330,6 +3828,386 @@ the spread table for all 8 demos in [PERFORMANCE.md](PERFORMANCE.md), with video
 check; the bars are proposed in section 3; and `AGENTS.md` no longer says recording is paused.
 If the PC could not be reached, the two tools are merged with their tests, the item stays `in
 progress`, and what waits for Lee is said in [STATUS.md](../STATUS.md).
+
+### Phase K: added on 2026-11-22, to close the completeness gaps
+
+Six items, from Lee's request of 2026-11-22 and the evidence of section 1, "2026-11-22: the
+completeness gaps, cause by cause". Nothing in them is built. Each closes one named class of
+unrouted connection; items 14 and 15, which were already here, close the other two. Every one of
+them holds to the same bars, written once here and not repeated: **no new KiCad DRC violation on
+any of the 8 demos; no demo routes fewer than on the `main` the branch merged; the same output on
+every machine and thread count; and the cost named in the item's Done when, in expansions**
+(decision 32). Seconds are measured on Lee's PC and nowhere else.
+
+### 36. Pads off the board are not routed and not counted
+
+**Status:** open
+
+**Why.** Lee, 2026-11-22 (decision 30): "If parts are off the board then don't attempt to route
+them, and if all parts on the board have been routed then record that as 100% routed", with
+"'off the board' means anything not contained within the bounds of the board outline" and "A
+straddling pad should be counted as off board since it wouldn't be manufacturable".
+Measured the same day on `main` `a29d38c` (the folder of section 1):
+- multichannel_mixer has **44 pads wholly outside the outline, on 19 parts** (C15 to C21, IC3,
+  R15 to R25), and none straddling it. They are on 20 nets, 4 of which have every pad off the
+  board.
+- **All 40 of its open connections have an off-board pad at one end (16) or both (24).** By
+  pads, the board has 200 connections (the sum over nets of pads less one) and 160 once the
+  off-board pads are left out, which is the 160 the router routes. KiCad's own count agrees:
+  with the 44 pads taken off their nets in a copy, the stripped board has 160 open connections
+  and the routed board has 0. So the board is complete by Lee's rule today and would read
+  160/160.
+- **No other demo has a pad that is not wholly inside its outline** (all 8 checked: 4,372 pads,
+  one outline each, no cut-out). The rule changes no other board's count.
+- The router already leaves these pads alone (`src/router_grid.cpp` gives them no terminal and
+  notes "is outside the board outline; not routed"), but by the pad's centre, and it still
+  counts their connections: its report says 160 of 200. The benchmark takes its denominator from
+  KiCad's count on the stripped board, which is 200.
+- Two other routers put copper there: Freerouting 200/200 with 73 new violations and fastroute
+  165/200 with 64 (record 0013). Scored by the same rule they can reach 160 at most.
+
+**Do.**
+- **One definition, in one place.** A pad is off the board when its copper is not wholly inside
+  the board outline: inside the outer outline and outside every cut-out, on every copper layer
+  the pad has. A pad that touches or crosses the outline is off the board. With no outline in
+  the input, no pad is off the board. Test the pad's shape, not its centre: the router's test
+  today is the centre, which calls a straddling pad on the board when its centre is inside.
+- **The router.** A pad that is off the board gets no terminal and is not attempted (as today,
+  by the new test). A net's connections are counted over its pads on the board: a net with `n`
+  pads of which `k` are off the board has `max(0, n - k - 1)` connections, not `n - 1`. The
+  report gains `connections_off_board` and the list of those pads; `connections` no longer
+  includes them. The summary line reads "routed 160/160 connections (40 off the board, not
+  counted)". The note per pad stays.
+- **The benchmark and the round trip** (`tools/kicad_roundtrip.py`, `tools/bench.py`): find the
+  off-board pads with KiCad's own geometry (the board's outline polygon and each pad's polygon,
+  as `bench/sweeps/2026-11-22_completeness-gaps/scripts/offboard.py` does), take them off their
+  nets in the copy that is counted, and count both the stripped and the routed board that way.
+  Each row carries `off_board` (the connections left out) beside `routed` and `connections`.
+  **Every router's row is scored the same way**, so copper another router runs to an off-board
+  pad earns nothing; its violations there still count.
+- **Never silent.** Wherever a board's count is shown and something was left out, the count
+  says so: the results table ("160/160, 40 off-board not counted"), the totals row, the history
+  page and the plugin's summary. A board is not shown as 100% unless the excluded count is
+  beside it. Totals: 2702/2835 today, with "40 off-board not counted".
+- **Existing records are not rewritten.** Records `0001` to `0015` and `pc/0001` to `pc/0004`
+  hold 160/200 and stay as filed; `tools/bench_history.py` renders a record without the
+  `off_board` field as it does today, with a footnote on the history page that from this
+  item's record on, multichannel's 40 are not counted. The other routers' boards from record
+  0013 were not kept, so their rows cannot be re-scored: say so beside the table, and do not
+  restate their percentages by arithmetic.
+- **Gates.** `BASELINES` and `FULL_BASELINES` hold floors on routed counts (160 on this board),
+  which do not move; their comments and any printed denominator do. `tests/test_golden.cpp`
+  moves only if a synthetic board has an off-board pad: say which.
+- **Plugin.** Its summary and its report of what was left use the same count and name the
+  off-board pads.
+- Update `README.md`, [BENCHMARKS.md](BENCHMARKS.md), [USER_GUIDE.md](USER_GUIDE.md) and
+  [ARCHITECTURE.md](ARCHITECTURE.md), and the gap table of section 1.
+
+**Output.** The routes do not change on any demo. The router's count, its report and the
+benchmark's score do. A pad that straddles the outline with its centre inside is no longer
+attempted: none of the 8 demos has one, so say whether any corpus board does.
+
+**Tests.** The definition on synthetic boards: a pad wholly inside, wholly outside, crossing the
+outline, touching it, inside a cut-out, and a board with no outline. The count: a net with every
+pad off the board, with one pad on it, with two. The benchmark's score on a board where a
+template router connects an off-board pad (it must score the same as if it had not), and that a
+row with something left out never prints without the excluded count. The history page for a
+record with and without the field.
+
+**Done when.** multichannel_mixer reads 160/160 with "40 off-board not counted" in the router's
+report, the benchmark's table, the history page and the plugin; the other 7 demos' counts are
+unchanged; every demo's session is byte-identical to `main`'s and its expansions equal; a new PC
+record is filed with the field; and no page shows a board as complete with something left out
+and unnamed.
+
+### 37. The DSN reader loses a pin whose part reference is quoted
+
+**Status:** in progress
+
+**Why.** One of coldfire's 18 open connections is not a routing failure. KiCad writes the net
+`Net-(BDM_PORT101-P22-Pad26)` as `(pins BDM_PORT101-26 "TA-101"-1)`: the part's reference,
+`TA-101`, has a hyphen in it, so KiCad quotes it and the pin number follows the closing quote.
+The reader takes that as two pins, `TA-101` and `-1`, finds neither ("warning: net
+Net-(BDM_PORT101-P22-Pad26): pin TA-101 not found", "pin -1 not found"), and the net is left
+with one pad and nothing to route. The router's report then counts 208 nets and 542 connections
+without it and does not list it as unrouted; KiCad counts it open (shown: the DRC report of the
+routed board names the two pads, the session has no wire of that net, and `--only-nets` on it
+routes "0/0 connections"). With `--escape-planner` it is one of the two connections left
+(532/534). No other demo's DSN has a quoted reference in a pin (all 8 searched).
+
+**Do.**
+- Read a pin reference as KiCad writes it: a quoted reference followed directly by `-PIN`, and
+  a quoted whole (`"REF-PIN"`), beside the bare form. Check what the session writer does with
+  such a part, and that KiCad's import takes the session back.
+- **A net that loses a pin is not dropped quietly.** If a pin of a net cannot be found, the
+  report lists the net and the pin under a field of its own, the summary line says how many
+  connections could not be attempted, and the exit status is the one for an incomplete route.
+- In `tools/bench.py`, flag a row where KiCad counts a connection open on a net the router's
+  report does not list (item 38 carries the table; the check itself belongs here).
+- Add the input to `fuzz/regressions` or the reader's tests, with a unit test of the cause.
+
+**Output.** Changes on coldfire only: one more net is routed, so the session, the count and
+probably the expansions move. Update coldfire's lines in `BASELINES`, `PLANNER_BASELINES` and
+`FULL_BASELINES`.
+
+**Tests.** The three spellings of a pin reference; a reference with a hyphen, a space and a
+quote in it; a round trip of a small board with such a part through the writer; the report and
+exit status of a net with a missing pin.
+
+**Done when.** coldfire routes 517/534 or more at default settings and 533/534 or more with
+`--escape-planner`, by KiCad's count; the net is in the session; the router's count of open
+connections equals KiCad's on all 8 demos, or each difference is listed with its reason;
+coldfire's expansions within 2% of `main`'s; the other 7 demos byte-identical. The two pads are
+through-hole and 4.9 mm apart, so the connection is expected to route (inferred, not shown).
+
+### 38. The cause of every open connection, in the benchmark's own output
+
+**Status:** open
+
+**Why.** The cause tables of 2026-11-22 were made by hand, with scripts kept beside the evidence
+(`bench/sweeps/2026-11-22_completeness-gaps/scripts/`). Every item of this phase, and items 14
+and 15, has a Done when that is a count of one class of open connection; without a tool each
+session would classify again, differently. `--explain-unrouted` gives a line per pad but no
+class, and it does not see a connection the router never knew about (item 37). Item 24 was to
+group video's misses by cause and count multichannel's 40; this is the part of it that is done,
+turned into something that is run every time.
+
+**Do.**
+- `tools/gap_report.py`: from what `tools/bench.py --explain-unrouted` leaves in its output
+  folder, one row per open connection and a table per board, with these classes, tested in this
+  order, each marked *shown* or *inferred* as the README of the evidence folder marks them:
+  off the board (item 36); lost by the reader (item 37); **no blocker** (the router's search
+  after the run finds a path with no conflict in either direction: item 39); **reverse only**
+  (no conflict on the path itself, only other nets' vertices put in conflict by it: item 40);
+  boxed in (no path even with every other net's routing ignored); **fine pitch** (a
+  surface-mount pad of a part where a track of the default width does not fit between
+  neighbouring pads at the board's clearance: items 29 and 15); **congestion** (the rest,
+  split by the number of nets with copper on the path: item 14); a time or iteration limit.
+- Per board also: the connections KiCad counts open that the router's report does not list,
+  and the reverse.
+- `tools/bench.py` writes the table when `--explain-unrouted` is given, and
+  `tools/bench_history.py` keeps the per-class counts in a record that has them and shows them
+  on the history page beside the routed count.
+- Check the classifier against the tables of 2026-11-22: it must give the same counts on the
+  same files, which are in the evidence folder.
+
+**Output.** None of the router's. New columns in the benchmark's output.
+
+**Tests.** A report with one pad of each class; a board where KiCad and the router disagree;
+coverage as `AGENTS.md` asks.
+
+**Done when.** One command gives the per-board cause table for the 8 demos; on `main` at
+`a29d38c` it reproduces the counts of section 1's table (video 93 fine pitch, 10 no blocker, 8
+congestion; coldfire 16, 1 and 1 lost by the reader; StickHub 2; interf_u 2; multichannel 40
+off the board); and the next PC record carries the counts.
+
+### 39. The last passes run out of budget: connections with a clear path left open
+
+**Status:** open
+
+**Why.** For 11 open connections the router's own search after the run finds a path that
+conflicts with nothing, in either direction: 10 on video and 1 on coldfire (GND, C115-2).
+`AGENTS.md`, "Traps": with no blocker at all, the router missed a legal path. The cause is the
+work budget (`extra_budget_` in `src/router_negotiate.cpp`: the penalised second chance and
+repair together may spend `max(65M, 10% of negotiation's)` expansions, and the second chance
+after clean-up draws on what is left):
+- **On video, rip-up repair and the second chance after clean-up do not run at all** (shown:
+  both phases report 0 searches and 0 expansions, and the note "rip-up repair stopped at its
+  work budget"). The second chance alone spent 93.8M against a budget of 65M. Video is the only
+  demo where repair never runs; on coldfire it completes 3 nets and on interf_u 5.
+- **On coldfire the second chance after clean-up is cut short.** With the floor raised from
+  65M to 400M in a local build (an experiment, not in this plan's pull request), that phase
+  goes from 8.0M to 14.9M expansions and routes C115-2: 517/534 by KiCad, 0 new DRC, 3.4% more
+  expansions in total (both runs with `--explain-unrouted`, whose searches are counted). interf_u and StickHub do not reach the budget and are byte-identical.
+- **On video the same experiment routes 12 more, at a price.** 1359/1458 by KiCad, 0 new DRC,
+  and no open connection with a clear path is left; rip-up repair runs (17,207 searches, 5 nets
+  completed) and 15 nets gain from a whole-board detour. But the run takes 38.6% more
+  expansions (1,117M against 806M, both with `--explain-unrouted`), repair still ends at the
+  budget, and the second chance after clean-up still does not run. A larger floor is therefore
+  evidence that the connections are there, and not the change to make.
+
+**Do.**
+- **Count first.** Per board, in the report: what each budgeted phase asked for, what it got,
+  and how many searches it skipped for want of budget. On all 8 demos.
+- Give repair and the second chance after clean-up budgets of their own, in expansions, so that
+  the second chance cannot spend what they need. Candidates, each measured on all 8 demos, each
+  a hypothesis: a floor per phase; a share of the board's negotiation per phase; the second
+  chance after clean-up limited to the pads whose surroundings clean-up changed.
+- Look at why video's second chance costs 93.8M for what it gains (1,721 searches, 498 failed),
+  and whether item 9's exits apply to it.
+- `AGENTS.md` rules out "re-running the full second chance after clean-up". This item does not
+  re-run it: it lets the one already there run. If the measurement shows that it gains nothing
+  on video for its cost, record that beside the rule.
+- Items 13 and 14 change the same phases (`src/router_repair.cpp`, the endgame): whichever
+  lands second adapts. Item 14 depends on this one, because a region rip-up on a board where
+  repair never runs has nothing to start from.
+
+**Output.** Changes on coldfire and video; baselines updated.
+
+**Tests.** A synthetic board where the second chance spends the whole budget and a connection
+that repair alone can make is left open today; the same with a connection only the second
+chance after clean-up can make; determinism at 1 and N threads.
+
+**Done when.** No demo has an open connection of the class "no blocker" (11 today, as the
+evidence folder's classifier counts them, and item 38's table once it exists); repair and the second chance after clean-up run on all 8 demos, or the report says how
+much each was cut by; video routes at least 1357/1458 (the 10 with a clear path; the experiment reached 1359) and coldfire at least 517/534 (with item
+37, 518); no more than 10% more expansions on video and on coldfire than `main`, and none on
+the other six. If the 10% cannot be held, record what each connection costs and put the choice
+to Lee (decision 32).
+
+### 40. Paths the search accepts and the conflict count refuses
+
+**Status:** open
+
+**Why.** For 35 open connections (29 on video, 6 on coldfire) the least-conflicting path the
+router finds has **no conflict on the path itself**: every cell of it is free for this net's
+track and via. What stops it is the reverse test: with the path stamped, vertices of other nets
+count as in conflict (`reverse_cells`), typically one vertex each of four to six different nets.
+`AGENTS.md`, "Traps", reads that as the path being clear of the other net's copper and inside
+its padded conflict disk (a wider class, or a via). Some of the nets named are a wider class
+(GND and +3.3V on coldfire are 0.4 mm wide against 0.2 mm), and many are nets of the same class
+as the path, where the two tests are asked the same geometric question from the two ends and
+answer differently. 28 of the 35 are fine-pitch pads (22 on video, 6 on coldfire) and 7 are
+pads of the PLCC sockets and an SOIC on video. With `--escape-planner` the class grows: on
+video it is 59 of the 93 pads then open. **Which test is right is not known** (not measured): if the
+forward test is right, these are legal paths refused; if the reverse test is right, the search
+is offered cells it cannot use, and spends its tries on paths that are then thrown away.
+
+**Do.**
+- **Measure first, with KiCad as the judge.** An option of the diagnostics that writes each
+  such path into a copy of the session; import it and run KiCad's DRC. Count, per board, the
+  paths that are clean by KiCad and the paths that are not. This step can end the item.
+- If KiCad accepts them: find where the reverse count is stricter than the rules (the stamp
+  radius rounded up a cell, a via disk applied at a vertex that is not a via, the margin
+  counted twice), and make the two tests agree at the legal answer. If KiCad refuses them: make
+  the forward test refuse the cell, so that the search looks elsewhere.
+- Either way, `RouterOptions::self_check` gains a check that a path accepted by the forward
+  test puts no other net in conflict, and the tests run with it on.
+- Zero new DRC violations is the gate: a looser reverse test that lets one violation through on
+  any of the 8 demos, or on the rule corpus, is not kept.
+
+**Output.** Changes wherever a path sat on that edge; baselines updated.
+
+**Tests.** A synthetic board with a via beside a track at exactly the legal distance, and one
+grid cell inside it, tested from both ends; the same for a wider class beside a default one;
+`copper_connected()` and the verifier on every case.
+
+**Done when.** The count of KiCad-clean and KiCad-refused paths among the 35 is in
+[PERFORMANCE.md](PERFORMANCE.md); the forward and reverse tests agree on every path of every
+demo under `self_check`; and either the class "reverse only" (35 today, counted as in item 39) is empty on all
+8 demos, with video and coldfire routing no fewer and their expansions no more than 5% higher,
+or the reason it cannot be emptied is recorded with a count.
+
+### 41. Every demo complete, or each open connection accounted for; then held by the gate
+
+**Status:** open
+
+**Why.** Lee, 2026-11-22: get interf_u, StickHub, multichannel_mixer, coldfire and video "to
+100% routed". Items 36, 37, 39, 40, 14 and 15 each close a class; none of them owns the total.
+Two things are not known today and are not promised: whether video can be routed completely
+with no violation at the board's rules with its two planes stripped (no router has done it:
+fastroute reaches 1458/1458 with 199 or more violations, and no clean router finishes the
+board), and whether the last connection of StickHub is routable (three other routers stop at
+225/226, one of them clean; which connection each leaves was not kept).
+
+**Do.**
+- After the items it depends on: run all 8 demos, default settings, with item 38's table.
+- **For each connection still open, one of two things:** a route (the item's own loop, as item
+  15 already plans for video: take the largest class, fix it, repeat, each fix a pull request
+  with a synthetic board that reproduces the cause), or a recorded reason it cannot be routed
+  at the board's rules, with how that was shown. "Boxed in" by the router's own static search
+  counts as shown; "no router has done it" does not.
+- Where another router routes a connection we leave: compare its path with our model (item 24's
+  tool), and say whether it is legal by our rules.
+- **Then raise the floors.** Each demo that reaches 100% gets its floor in `BASELINES` or
+  `FULL_BASELINES` set to its total, so that a later change which loses one fails the gate.
+- Bring the gap table of section 1, decision 18 and the "longest chains" of section 4 up to
+  date.
+
+**Output.** Changes with each fix; baselines updated each time.
+
+**Tests.** Per fix, a synthetic board that reproduces the cause.
+
+**Done when.** By KiCad's count, with 0 new DRC violations, at default settings: interf_u
+200/200, StickHub 226/226, multichannel_mixer 160/160 (40 off-board not counted), coldfire
+534/534 and video 1458/1458, with the gate's floors at those totals; or, for each connection
+short of that, its cause and how it was shown, and Lee's decision on the bar for that board
+(decision 33). All 8 demos within the expansions of decision 32.
+
+**Result (2026-11-22, PR #78, against `main` `9ecbdb9`; `54edc04`, merged in since, changed no
+source file. The 2-core cloud VM, KiCad 10.0.8; no time here is a measurement of speed).**
+
+- **The cause was the tokenizer, not the split at a hyphen.** `src/sexpr.cpp` ended an atom at
+  the closing quote, so `"TA-101"-1` reached the reader as the two atoms `TA-101` and `-1`. The
+  reader's own split of `REF-PIN` at each hyphen in turn was right and is unchanged.
+- **Three more forms were lost the same way, none of them in the 8 demos.** Read from what
+  KiCad 10.0.8 exports for a copy of ecc83 with its parts and pads renamed
+  (`bench/sweeps/2026-11-22_item37-quoted-pin/`): KiCad quotes a part reference or a pad number
+  that holds a space, a parenthesis, or a hyphen after its first character, each on its own, so
+  it writes `"TA-101"-1`, `P1-"A-1"`, `P1-"B 2"` and `"R 7"-"A-1"`; and it writes a reference
+  that starts with a hyphen or holds a quote bare (`-X--2`, `Q"1-2`). On that board `main`
+  reported 14/14 routed and exit 0 with 6 of KiCad's 20 connections open; this branch routes
+  20/20, KiCad counts 20/20 after importing the session, 0 new DRC.
+- **The fix.** A pin reference with a quoted id is one atom, its ids joined by their hyphen
+  with the quotes dropped, and the atom records which hyphen separates them
+  (`SNode::pin_dash`); the reader uses it, so `"A-B"-1` is part A-B pin 1 and `A-"B-1"` is part
+  A pin B-1. Only that shape is joined: a closing quote followed by a hyphen, and an opening
+  quote that follows a hyphen and closes on the same line at the end of the token. Any other
+  quote inside a bare token stays an ordinary character, which is what `Q"1-2` needs. A bare
+  reference and one quoted as a whole (`"U1-2"`) are split as before.
+- **The session writer needed no change**, shown: a session names nets, layers and via
+  padstacks, never a part or a pin, and it quotes the net's own name as before
+  (`tests/test_ses_writer.cpp`; KiCad's import of both boards above).
+- **A pin that is not found is counted and said on every run.** `Board::pins_not_found` and
+  `Board::connections_not_attempted` (one connection for each such pin of a net; one fewer for
+  a net with no pin found). The command line prints `N more connections not attempted: M pins
+  in the DSN not found` after the summary and a `pin not found: net ...: pin ...` line each on
+  stderr, with or without `-v`; the report has `connections_not_attempted` and
+  `pins_not_found`; and the exit status is 2. Before, it was a warning that only `-v` showed,
+  and a board with every other connection routed exited 0. **It is not an error (exit 1, nothing written):** the rest of the board is still
+  routable and the copper is still legal, and a DSN from another tool with one stray pin should
+  not lose the whole run. **It is more than a warning:** the router's own counts cannot include
+  a connection to a pad it never saw, so without the count and the exit status the board reads
+  as complete. `connections` and `connections_routed` keep their meaning (what the router saw).
+- **The harness names what the router's figures miss.** `tools/kicad_roundtrip.py` reads the
+  nets of KiCad's open connections from the DRC report it already makes (`unconnected_nets`)
+  and each hyperroute row gets `open_not_reported`: those nets less the report's unrouted
+  nets, the nets of its pins not found, and the pour nets the run left alone. `tools/bench.py`
+  prints them as a table when there are any. On `main`'s coldfire result it gives exactly
+  `Net-(BDM_PORT101-P22-Pad26)`; on this branch's, nothing.
+- **The Python reader of Specctra text had the reverse fault.** `tools/session_copper.py` (the
+  IPC plugin's reader) let any quote open a string, so a part called `Q"1`, which KiCad writes
+  bare, swallowed the rest of the network section ("the (network section never closes"). It
+  now reads tokens by the same rules as `src/sexpr.cpp`, with the same cases tested. It never
+  read a pin, so coldfire was not affected. `tools/incremental_check.py` reads the wiring
+  section with regular expressions and no pins: not changed.
+- **coldfire, default settings:** router 526/543 (525/542 on `main`), KiCad 517/534 (516), 0 new
+  DRC, 192,475,837 expansions (192,474,031: +1,806, +0.0009%). The session is `main`'s with
+  three lines added, the net and its one wire; every other line is the same. The router's 17
+  open connections are KiCad's 17, and `open_not_reported` is empty.
+- **coldfire with `--escape-planner`:** router 542/543 (541/542), KiCad 533/534 (532), 0 new
+  DRC, 287,855,248 expansions (287,853,392: +1,856, +0.0006%). `PLANNER_BASELINES` updated.
+- **The other demos:** ecc83, complex_hierarchy, pic_programmer, StickHub, multichannel_mixer
+  and interf_u give the same session, byte for byte, and the same expansions as `main` built
+  from `9ecbdb9` on the same DSN, and through the benchmark the expansions of the gate's
+  baselines exactly. **video was not routed here** (memory shared with other sessions). Of
+  its DSN's 26,878 tokens none is one the new rules read differently (no pin reference joined
+  across a quote, no bare token holding a quote: `joined_tokens.txt` in the folder above; on
+  coldfire the count is 1, `"TA-101"-1`), so the board the router is given is the same by
+  construction; the full gate's run on PR #78 gives its counts and expansions.
+- **Not done: the PC benchmark record and coldfire's `FULL_BASELINES` line.**
+  `tests/python/test_tools.py` ties `FULL_BASELINES` to the newest default-settings record in
+  `bench/history/pc/`, and a record is made on Lee's PC. The line is left at `pc/0003`'s
+  figures (routed 525, KiCad 516, 192,474,031), which the new result passes: both floors are
+  met and the expansions are inside the 5%. The status stays "in progress" until the record
+  (`pc/0005` or the next free number) is filed and the line reads 526, 517 and 192,475,837.
+- **The router's count of open connections is KiCad's on the 7 demos routed here**
+  (`open_counts.json`): ecc83 0 and 0, interf_u 2 and 2, pic_programmer 0 and 0, StickHub 2 and
+  2, multichannel_mixer 40 and 40, complex_hierarchy 0 and 0, coldfire 17 and 17 (1 and 1 with
+  `--escape-planner`), and no net is open by KiCad's count and missing from a report. (The
+  totals differ where pads overlap, as before: StickHub 233 against KiCad's 226, coldfire 543
+  against 534.) **Open against the Done when: video**, to be read from the full gate's run or
+  the PC record.
 
 ## 5. Findings for later stages, and left out on purpose
 

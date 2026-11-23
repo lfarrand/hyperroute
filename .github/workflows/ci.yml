@@ -47,7 +47,7 @@ jobs:
             tests: ""
           - name: tsan
             flags: -fsanitize=thread
-            tests: -R "router"
+            tests: -R "router|speculation"
     name: sanitizers (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v5
@@ -93,7 +93,7 @@ jobs:
             -artifact_prefix=fuzz-failures/ fuzz-work fuzz/corpus
       - name: Keep the failing input
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-failures
           path: fuzz-failures/
@@ -187,7 +187,7 @@ jobs:
           exit $rc
       - name: Keep the results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kicad-roundtrip
           path: |

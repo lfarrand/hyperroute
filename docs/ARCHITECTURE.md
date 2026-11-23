@@ -13,12 +13,12 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 
 | Module | Role |
 |---|---|
-| `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes. Errors carry line numbers. |
-| `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. |
+| `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes, and a pin reference with a quoted id (`"TA-101"-1`, `P1-"A-1"`) read as one atom that records which hyphen separates the part from the pin (`SNode::pin_dash`). Errors carry line numbers. |
+| `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
 | `obstacles` | Static copper and keepouts as `StaticItem`s, plus a CSR-packed bucketed `SpatialIndex` (`cell_off_` / `cell_items_`). Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
-| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_escape`, `router_cleanup` and `router_incremental` (existing copper as part of the tree). |
+| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup` and `router_incremental` (existing copper as part of the tree). |
 | `global_router` | Standalone, deterministic PathFinder-style negotiated global router (`src/global_router.hpp`, `src/global_router.cpp`; plan item 11, opt-in via `--global-route`) over a 3D coarse capacity graph (`GlobalGraph`, composable via `GlobalGraph::coarsen()` for plan item 31). |
 | `existing` | Incremental routing's view of existing copper: which pads it joins, and what `--reroute-nets` and `--drop-dangling` remove. Pure functions of the board. |
 | `verify` | Independent exact clearance checker. |
@@ -34,6 +34,31 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 - `REF-PIN` references are split at the first `-` that yields a known reference with that pin,
   because both parts may contain dashes. Duplicate pad numbers appear as `N@1`, `N@2` and share
   the net.
+- **KiCad quotes each half of a pin reference on its own** (seen in 10.0.8's exports, plan item
+  37): a part reference or a pad number that holds a space, a parenthesis, or a hyphen after
+  its first character is written in quotes, and the rest of the reference stays outside them.
+  So the part TA-101 gives `"TA-101"-1`, the pad A-1 gives `P1-"A-1"`, and both give
+  `"R 7"-"A-1"`; a reference that starts with a hyphen or holds a quote is written bare
+  (`-X--2`, `Q"1-2`). The tokenizer reads each of the quoted forms as one atom (`TA-101-1`) and
+  records the hyphen that separates the two ids, which the reader then uses without trying any
+  other: `"A-B"-1` is part A-B, pin 1, and `A-"B-1"` is part A, pin B-1. It joins only that
+  shape: a closing quote followed by a hyphen, and an opening quote that follows a hyphen and
+  closes on the same line at the end of the token. Every other quote inside a bare token is an
+  ordinary character. A bare reference, and one quoted as a whole (`"U1-2"`), say nothing of
+  where the split is and are tried hyphen by hyphen as above. Before item 37 the atom ended at
+  the closing quote, `"TA-101"-1` was read as the two pins `TA-101` and `-1`, and one net of
+  coldfire lost a pad.
+- **A pin that is not found is counted.** The net keeps the pads that were found, and
+  `Board::pins_not_found` lists each (net, reference) with `connections_not_attempted`: one
+  connection for each such pin of a net, one fewer for a net none of whose pins was found. The
+  router's counts (`connections`, `connections_routed`) are of what it was given and leave
+  these out, so the command line prints them after its summary on every run, writes
+  `connections_not_attempted` and `pins_not_found` to the report, and exits 2: the session is
+  written and legal, and the board is not routed in full. It is not an error, which would
+  write nothing for the sake of one stray pin.
+- A session names nets, layers and via padstacks, never a part or a pin, so none of the above
+  reaches the writer. A name with a double quote in it cannot be written (Specctra strings have
+  no escapes) and is an error there.
 - A via's span is the min/max layer of its circle shapes. Only full-span (through) vias are
   used in v0.1. The drill is parsed from KiCad's name `Via[a-b]_<dia>:<drill>_um`.
 - Typed clearances (`(clearance 50 (type smd_smd))`) apply between pads only and are ignored.
@@ -275,8 +300,8 @@ so the output is identical for any `--threads` (tested), and so is the work: the
 `expansions` and `searches` sum every worker's A* counts, which the CI gate holds as its speed
 measure (`tools/ci_regression.py`), with `tools/determinism.py` checking byte-identical sessions
 across runs and thread counts. A run cut short by the time limit or a cancel is flagged
-`stopped_early`, since it depends on timing. The no-sharing endgame stays
-sequential. Negotiation is order-sensitive, so a batched run can finish differently from a
+`stopped_early`, since it depends on timing. The no-sharing endgame and clean-up stay
+sequential; the second chance and repair run their attempts ahead on replicas (below). Negotiation is order-sensitive, so a batched run can finish differently from a
 sequential one (`--batch-size 1`); on StickHub the sequential run currently routes more.
 
 **The first pass at once** (plan item 12, `--first-pass-at-once`, off by default;
@@ -325,6 +350,64 @@ by default): each worker's state covers the whole grid (16 bytes a node and 8 a 
 padded classes). On a large grid the budget is the limit: at the default, video has 4 workers
 and coldfire 9 whatever `--threads` says (measured 2026-11-22). The report's `workers` says how
 many a run had. No route depends on it.
+
+**Units run ahead on replicas** (plan item 13, `src/router_speculate.cpp`). The second chance and
+repair take the incomplete nets one at a time, and most attempts leave the board exactly as it
+was: a pass that gains nothing puts the net back, and a repair chain that does not pay is undone
+bit for bit. One such attempt is a *unit*: a pass of one net's second chance, or one net's
+`try_rip_up`. While the routing thread is on a unit, the units that will follow it if nothing
+changes (the rest of the net's passes, then those of the incomplete nets after it; twice as many
+as there are replicas) are run by a crew of threads, each on a *replica*: a second `GridRouter`
+built from the same board and options, so with the same grid, static maps and terminals, whose
+nets, occupancy maps, conflict counts, repair records and budget are brought to the routing
+thread's by comparing every net's state and re-stamping the nets that differ. A replica runs the
+unit's own code and writes down what each `route_net_from` call returned: the net's state, the
+counters the call added to, the unfinished identities of its searches and its costliest
+searches. When the routing thread reaches that unit it waits for the log if need be and runs the
+same code itself, taking each `route_net_from` answer from the log instead of searching: it does
+every stamp, conflict check, barring of cells and budget test of a run without replicas, in the
+same order, and the log's arguments (net, seed, mode, the net's unreachable flags) are compared
+with the call's before an answer is taken. So the session, the expansions and searches counted,
+the repeats of plan item 23 and the budget are those of a run that starts nothing ahead, for any
+`--speculate` and any `--threads` (tested, and held on the demos by `tools/determinism.py`).
+
+What makes a log good: nothing has changed the board since the replica copied it. A unit that
+keeps a result (a pass that gains, a repair that pays) cancels every unit started ahead of it;
+their searches stop within 1,024 expansions and their work is counted as wasted
+(`spec_wasted_expansions`, not in `expansions`), in the phase that started them: a phase's last
+unit waits for the cancelled ones to stop before the phase closes. A crew thread still building
+its replica has taken no unit and is not waited for then. At the end of the run it is: the
+report waits until every crew thread is idle, which a thread that is building is not, and the
+crew is joined before the router goes, so a run that ends during a build waits for the build
+and frees the replica unused (how long is not measured; the plan's item 13 has it as work
+left). A repair unit tests the budget as it goes, so its
+log is taken only if the replica never met the end of the budget and all it spent still fits
+where the budget stands at its turn (spending only grows inside a unit, so then every test
+answered as it would have); a pass of the second chance tests the budget only before it starts,
+which the routing thread does itself. A unit that saw the time limit or a cancel is never taken,
+and once the routing thread has seen either it searches for itself. The routing thread holds a
+lock on its own state except while it waits, and a crew thread copies that state only under the
+lock, so the copy is of a state that stands still. If a replica cannot be built (memory), its
+thread gives up and the routing thread runs the units, as with one thread.
+
+The width is `--speculate` (the unit under way plus replicas). **It is 1, off, unless asked for**
+(Lee, 2026-11-23: the memory it takes is not worth a few per cent by default). With
+`--speculate 0` it is the thread count, at
+most 8, and no more replicas than fit in 8 GB by an estimate of 128 bytes a grid node; no crew is
+started until the units have cost 2 million expansions, so a board whose later phases are short
+never pays for a replica. A replica is a whole router: it takes about as much memory as a run
+with one thread (measured on the cloud machine: interf_u 121 MB alone, 253 MB with one replica
+and 362 MB with two; coldfire 730 MB alone and 1,638 MB with one; video 1,416 MB alone), and it fills its own copies of
+the lazily filled static caches. Sharing the static maps between the router and its replicas
+would remove most of that and is not built. A replica keeps the option `--global-route` (the coarse grid's size follows it) and skips building
+the global graph, which these phases never consult. With `RouterOptions::self_check` a replica's
+checks are reported too: the remembered-test comparisons of a unit taken come with its log, once,
+and those of calls not taken are added by the crew. The report gives, per phase, the units handed to the
+crew, those taken, and the expansions that came from them (`speculation`); which units are
+started and taken does not depend on timing, how far a cancelled unit got does. The endgame
+(whose order of nets depends on every earlier result) and clean-up (where four attempts in ten
+change the board) are not units: batching them by disjoint boxes, as the plan's item describes,
+is still to do.
 
 **Memory for the grid's arrays** (plan item 34, `src/page_alloc.hpp`, `src/page_alloc.cpp`). The
 arrays the search reads at random, one entry per node or per cell, are vectors over one
