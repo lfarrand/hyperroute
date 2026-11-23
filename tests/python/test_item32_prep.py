@@ -100,6 +100,24 @@ class TestItem32Prep(unittest.TestCase):
             ok, msg = run_item32.check_patch_applicable(commit, patch_path, repo_root=REPO)
             self.assertTrue(ok, msg)
 
+    def test_patch_preflight_uses_paths_relative_to_the_extracted_tree(self):
+        with tempfile.TemporaryDirectory() as td:
+            subprocess.run(["git", "init", "--quiet", td], check=True)
+            os.mkdir(os.path.join(td, "src"))
+            with open(os.path.join(td, "src", "router_search.cpp"), "wb") as source:
+                source.write(b"original\n")
+            subprocess.run(["git", "-C", td, "add", "src/router_search.cpp"], check=True)
+            subprocess.run(["git", "-C", td, "-c", "user.name=Test",
+                            "-c", "user.email=test@example.invalid", "-c", "commit.gpgSign=false",
+                            "commit", "--quiet", "-m", "fixture"], check=True)
+            patch = os.path.join(td, "candidate.patch")
+            with open(patch, "wb") as output:
+                output.write(b"--- a/src/router_search.cpp\n+++ b/src/router_search.cpp\n"
+                             b"@@ -1 +1 @@\n-original\n+changed\n")
+
+            ok, message = run_item32.check_patch_applicable("HEAD", patch, repo_root=td)
+            self.assertTrue(ok, message)
+
     def test_ab_bench_commands_and_mocked_interleaved_run(self):
         manifest = run_item32.load_manifest()
         with tempfile.TemporaryDirectory() as td:

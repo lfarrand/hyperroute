@@ -226,7 +226,7 @@ def check_patch_applicable(commit, patch_path, repo_root=REPO_ROOT):
         with open(os.path.join(src_dir, "router_search.cpp"), "wb") as f:
             f.write(blob.stdout)
         chk = subprocess.run(
-            ["git", "apply", "--check", "--directory=.", os.path.abspath(patch_path)],
+            ["git", "apply", "--check", os.path.abspath(patch_path)],
             cwd=td,
             capture_output=True,
             text=True,
