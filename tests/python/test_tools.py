@@ -916,6 +916,22 @@ class Table(unittest.TestCase):
 
 
 class ProcessTree(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows job assignment")
+    def test_assignment_failure_kills_the_unassigned_child(self):
+        import ctypes
+        kernel = mock.Mock()
+        kernel.CreateJobObjectW.return_value = 1
+        kernel.AssignProcessToJobObject.return_value = 0
+        with mock.patch.object(ctypes, "WinDLL", return_value=kernel), \
+                mock.patch.object(subprocess, "Popen") as popen, self.assertRaises(OSError):
+            proc = popen.return_value.__enter__.return_value
+            proc._handle = 2
+            kr.run_tree(["router"], timeout=1)
+        proc.kill.assert_called_once_with()
+        proc.wait.assert_called_once_with()
+        kernel.TerminateJobObject.assert_not_called()
+        kernel.CloseHandle.assert_called_once()
+
     @unittest.skipUnless(os.name == "nt", "Windows suspended process startup")
     def test_setup_failure_reaps_the_suspended_child(self):
         real_popen = subprocess.Popen
@@ -932,6 +948,52 @@ class ProcessTree(unittest.TestCase):
                 kr.run_tree([sys.executable, "-c", "pass"], timeout=1)
         self.assertEqual(len(started), 1)
         self.assertIsNotNone(started[0].returncode)
+
+    @unittest.skipUnless(os.name == "nt", "Windows suspended process startup")
+    def test_interrupt_after_resume_kills_grandchild(self):
+        resume = kr._resume_windows_child
+        for runner in (bench.run_tree, ab_bench.run_process):
+            with self.subTest(runner=runner), socket.socket() as listener, contextlib.ExitStack() as stack:
+                listener.bind(("127.0.0.1", 0))
+                listener.listen()
+                listener.settimeout(8)
+                grandchild = (
+                    f"import socket; s = socket.create_connection({listener.getsockname()!r}, timeout=15); "
+                    "s.sendall(b'R'); s.recv(1); s.sendall(b'A')"
+                )
+                child = (f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {grandchild!r}]); "
+                         "time.sleep(15)")
+                peer = None
+                launched = []
+                popen = subprocess.Popen
+
+                def capture(*args, **kwargs):
+                    proc = popen(*args, **kwargs)
+                    # Exercise the case where Popen has used its short interrupt wait.
+                    proc._sigint_wait_secs = 0
+                    launched.append(proc)
+                    return proc
+
+                def interrupt(kernel, pid):
+                    nonlocal peer
+                    resume(kernel, pid)
+                    peer = stack.enter_context(listener.accept()[0])
+                    peer.settimeout(8)
+                    self.assertEqual(peer.recv(1), b"R")
+                    raise KeyboardInterrupt()
+
+                start = time.monotonic()
+                with mock.patch.object(subprocess, "Popen", capture), \
+                        mock.patch.object(kr, "_resume_windows_child", interrupt), self.assertRaises(KeyboardInterrupt):
+                    runner([sys.executable, "-c", child], timeout=1)
+                self.assertLess(time.monotonic() - start, 10)
+                self.assertIsNotNone(launched[0].returncode, "launcher was not reaped")
+                try:
+                    peer.sendall(b"?")
+                    answer = peer.recv(1)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    answer = b""
+                self.assertEqual(answer, b"", "grandchild answered after interrupted startup")
 
     def test_timeout_with_exited_launcher_and_inherited_pipe(self):
         # Wait for both facts that trigger the race before starting the real timeout:

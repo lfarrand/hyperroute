@@ -133,32 +133,37 @@ def windows_job_process(cmd, **kwargs):
     import ctypes
     from ctypes import wintypes as w
 
+    def terminate():
+        if not kernel.TerminateJobObject(job, 1):
+            raise ctypes.WinError(ctypes.get_last_error())
+
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateJobObjectW.restype = w.HANDLE
     job = w.HANDLE(kernel.CreateJobObjectW(None, None))
     if not job:
         raise ctypes.WinError(ctypes.get_last_error())
+
     try:
         # Assign before the first instruction. Assigning after a normal Popen can miss a
         # grandchild permanently, even if its launcher is still alive at timeout.
         flags = subprocess.CREATE_NEW_PROCESS_GROUP | 0x4  # CREATE_SUSPENDED
+        assigned = False
         with subprocess.Popen(cmd, creationflags=flags, **kwargs) as proc:
             try:
-                if not kernel.AssignProcessToJobObject(job, w.HANDLE(int(proc._handle))):
+                assigned = kernel.AssignProcessToJobObject(job, w.HANDLE(int(proc._handle)))
+                if not assigned:
                     raise ctypes.WinError(ctypes.get_last_error())
                 _resume_windows_child(kernel, proc.pid)
-            except BaseException:
-                proc.kill()
-                raise
-
-            def terminate():
-                if not kernel.TerminateJobObject(job, 1):
-                    raise ctypes.WinError(ctypes.get_last_error())
-
-            try:
                 yield proc, terminate
             except BaseException:
-                terminate()
+                # ResumeThread may already have let the launcher spawn descendants, even
+                # if an interrupt prevented _resume_windows_child from returning.
+                if assigned:
+                    terminate()
+                else:
+                    proc.kill()
+                # Popen.__exit__ only waits briefly when unwinding KeyboardInterrupt.
+                proc.wait()
                 raise
     finally:
         kernel.CloseHandle(job)
