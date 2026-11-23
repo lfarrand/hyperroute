@@ -20,3 +20,26 @@ Negotiation pass 1 used 7,474,222 fewer expansions with #98. Passes 2–17 had m
 The [bounded hosted experiment](https://github.com/lfarrand/hyperroute/actions/runs/45255958946) checks main and #98 against the archived DSN/session hashes before comparing two interventions. The first gives the corrected reader the measured main connection counts **only when ranking endgame victims**. It is a diagnostic counterfactual. The second keeps the corrected counts everywhere and breaks an exact connection-count and conflict-count tie by removing the route with fewer grid steps. Both keep #98's exact physical pad membership and native scoring. Phase snapshots record per-net routing, unique edge count and a stable undirected grid-edge digest; the victim trace records order, priority and conflicts.
 
 A production candidate would need to recover at least 609/827 with the corrected router denominator of 831; examine individual recovered and newly lost nets, native DRC identities and physical contacts as well as the total, then repeat on the integrated sources and both suites. Neither experimental ordering is part of PR #98. No PC routing or timing was used.
+
+## Controlled endgame result
+
+The [four-arm run](https://github.com/lfarrand/hyperroute/actions/runs/45255958946/artifacts/14865156994) reproduced both archived controls. The ZIP digest, binary and session hashes, per-net results, DRC categories and per-phase edge-set differences are recorded in [ordering.json](ordering.json).
+
+| Arm | KiCad physical | Router | Expansions | New native DRC |
+|---|---:|---:|---:|---:|
+| Main | 609/827 | 645/867 | 517,951,907 | 20 |
+| Corrected reader | 605/827 | 609/831 | 502,798,015 | 17 |
+| Corrected reader with old victim ranks | 609/827 | 613/831 | 510,411,709 | 20 |
+| Corrected reader with installed-step tie-break | 609/827 | 613/831 | 510,411,709 | 20 |
+
+All four arms had matching per-net grid-edge counts and hashes after each of the 17 negotiation passes. Correcting membership reduced BTN_L’s victim rank from 3 to 2, tying SD_D1’s 2. Both had one conflict. The corrected reader selected BTN_L at zero-based victim index 25, where main had selected SD_D1. Main did not evict BTN_L. After settlement the per-net edge sets differed on BTN_L, SD_D1 and +3V3. The divergence reached four of the final six connectivity witnesses during the first repair pass and the remaining two in the last chance pass.
+
+Restoring main’s ranks only in the victim comparison reproduced main’s entire eviction sequence and exact SES, including all five lost connections and the former gap on FTDI_nDTR. This isolates the ranking change as sufficient to explain the ulx3s connectivity difference on this input. The installed-step tie-break also restored every per-net gap and the exact SES with corrected memberships. It exchanged two earlier victims at indices 12–13, with identical phase-boundary geometry. Both interventions used 7,540,198 fewer expansions than main.
+
+The three imports of the same session each reported 20 added violations. KiCad assigned 7 clearances and 2 shorts to the main and old-rank imports, and 8 clearances and 1 short to the installed-step import. These counts establish agreement with the aggregate main limit and variability in the witness classification for identical copper. The straight reader scored 17. Physical witness comparison is part of the hosted screen. Neither the lower standalone count nor the identical SES provides evidence that #100’s different copper has the same DRC profile.
+
+### Required CI and next screen
+
+[Required head CI](https://github.com/lfarrand/hyperroute/actions/runs/45240148495/job/137922274652) passed seven of eight jobs. Its two failed assertions are the StickHub router floors, 224/226 against 231, and synthetic StickHub-rules, 197/226 against 204. Each exactly met its native KiCad floor (224 and 197), matched its stored expansion count (6,632,984 and 10,401,143), and added zero DRC. The standard StickHub router floor exceeds the entire corrected denominator. A rerun cannot reconcile that contract. Keep the floors until the matched 29-board PC run and update them only for accepted changes with the benchmark record.
+
+[The screening-only candidate](https://github.com/lfarrand/hyperroute/commit/823bb9b9cb2d9576b0e9226e4ed28a73bccdd075) implements the final tie-break without importing old ranks or adding a board-specific exception. [Hosted cross-board screen](https://github.com/lfarrand/hyperroute/actions/runs/45281565869) compares main, the standalone reader and that commit on eight demos, synthetic StickHub-rules, ulx3s, RP2350, Glasgow and esp_prog. Native connectivity, per-net gaps, DRC witnesses and expansions decide whether the tie-break warrants broader qualification. Timing and the PC records remain separate.
