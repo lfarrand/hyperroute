@@ -112,6 +112,9 @@ TEST_CASE("DSN: pin rotation, shapes, duplicate pins and dashed references", "[d
     CHECK(b.nets[0].pads.size() == 3);
     CHECK(find_pad(b, "U-1", "MP@1")->net == 0);
     CHECK(has_warning(b, "pin NOPE-1 not found"));
+    REQUIRE(b.pins_not_found.size() == 1);
+    CHECK(b.pins_not_found[0].net == 1);
+    CHECK(b.connections_not_attempted == 1);
     CHECK(has_warning(b, "unsupported shape 'qarc'"));
     CHECK(has_warning(b, "padstack 'Missing[T]Pad'"));
     // offset circle shape keeps its offset
@@ -201,6 +204,166 @@ TEST_CASE("DSN: structural errors are reported", "[dsn]") {
                       ContainsSubstring("non-numeric rotation"));
     CHECK_THROWS_WITH(read_dsn("(pcb x (structure (layer a)) (library (image I)) (placement (component I (place))))"),
                       ContainsSubstring("without a reference"));
+}
+
+namespace {
+// A board with the awkward references KiCad 10.0.8 was seen to export (plan item 37): the
+// images hold pins "A-1", "B 2" and "-2", and the parts are TA-101, "R 7", -X, Q"1 and P1.
+krtest::BoardSpec quoted_parts() {
+    krtest::BoardSpec s;
+    s.w = 40000;
+    s.extra_library =
+        "    (image ODD2 (pin Round[A]Pad_1600_um \"A-1\" -2540 0) (pin Round[A]Pad_1600_um \"B 2\" 2540 0))\n"
+        "    (image NEG2 (pin Round[A]Pad_1600_um 1 -2540 0) (pin Round[A]Pad_1600_um -2 2540 0))\n";
+    s.comps = {{"THT2", "\"TA-101\"", 5000, 5000}, {"THT2", "\"R 7\"", 15000, 5000},  {"NEG2", "-X", 25000, 5000},
+               {"THT2", "Q\"1", 35000, 5000},      {"ODD2", "P1", 5000, 2000},        {"ODD2", "\"R-7\"", 15000, 2000},
+               {"THT2", "BDM_PORT101", 25000, 2000}};
+    return s;
+}
+int net_of(const Board& b, const std::string& ref, const std::string& pin) {
+    const Pad* p = find_pad(b, ref, pin);
+    return p ? p->net : -2;
+}
+}  // namespace
+
+TEST_CASE("DSN: a pin reference with a quoted component, a quoted pin, or both", "[dsn][pinref]") {
+    krtest::BoardSpec s = quoted_parts();
+    // Each line is a (pins ...) list as KiCad wrote it for such a board.
+    s.nets = {{"Net-(P3-P1)", {"\"TA-101\"-1", "P1-\"A-1\"", "BDM_PORT101-1"}},
+              {"GND", {"\"TA-101\"-2", "-X--2", "P1-\"B 2\"", "Q\"1-1"}},
+              {"Net-(P2-P1)", {"\"R 7\"-\"1\"", "-X-1", "\"R-7\"-\"A-1\""}},
+              {"Net-(P1-PM)", {"\"R 7\"-2", "Q\"1-2", "\"R-7\"-\"B 2\""}}};
+    Board b = read_dsn(krtest::make_dsn(s));
+    CHECK(b.warnings.empty());
+    CHECK(b.pins_not_found.empty());
+    CHECK(b.connections_not_attempted == 0);
+    CHECK(net_of(b, "TA-101", "1") == 0);
+    CHECK(net_of(b, "P1", "A-1") == 0);
+    CHECK(net_of(b, "BDM_PORT101", "1") == 0);
+    CHECK(net_of(b, "TA-101", "2") == 1);
+    CHECK(net_of(b, "-X", "-2") == 1);
+    CHECK(net_of(b, "P1", "B 2") == 1);
+    CHECK(net_of(b, "Q\"1", "1") == 1);
+    CHECK(net_of(b, "R 7", "1") == 2);
+    CHECK(net_of(b, "-X", "1") == 2);
+    CHECK(net_of(b, "R-7", "A-1") == 2);
+    CHECK(net_of(b, "R 7", "2") == 3);
+    CHECK(net_of(b, "Q\"1", "2") == 3);
+    CHECK(net_of(b, "R-7", "B 2") == 3);
+    CHECK(b.nets[0].pads.size() == 3);
+    CHECK(b.nets[1].pads.size() == 4);
+    CHECK(b.nets[2].pads.size() == 3);
+    CHECK(b.nets[3].pads.size() == 3);
+    CHECK(net_of(b, "BDM_PORT101", "2") == -1);  // the one pad no net names
+}
+
+TEST_CASE("DSN: coldfire's net with the quoted part TA-101 keeps both pads", "[dsn][pinref]") {
+    // The line of KiCad's kit-dev-coldfire-xilinx_5213 demo that lost a connection: the reader
+    // took `"TA-101"-1` for the two pins `TA-101` and `-1` and found neither.
+    Board b = read_dsn(
+        "(pcb x (parser (string_quote \")) (structure (layer F.Cu))"
+        " (library (image I (pin P 26 0 0)) (image T (pin P 1 0 0)) (padstack P (shape (circle F.Cu 10))))"
+        " (placement (component I (place BDM_PORT101 0 0 front 0)) (component T (place \"TA-101\" 83439 -138557 front -90 (PN CONN_1))))"
+        " (network (net \"Net-(BDM_PORT101-P22-Pad26)\"\n      (pins BDM_PORT101-26 \"TA-101\"-1)\n    )))");
+    REQUIRE(b.nets.size() == 1);
+    CHECK(b.nets[0].pads.size() == 2);
+    CHECK(net_of(b, "BDM_PORT101", "26") == 0);
+    CHECK(net_of(b, "TA-101", "1") == 0);
+    CHECK_FALSE(has_warning(b, "not found"));
+    CHECK(b.pins_not_found.empty());
+    CHECK(b.connections_not_attempted == 0);
+}
+
+TEST_CASE("DSN: a quoted id fixes the split; a bare or wholly quoted reference tries each hyphen", "[dsn][pinref]") {
+    krtest::BoardSpec s;
+    s.extra_library = "    (image AB (pin Round[A]Pad_1600_um B-1 0 0) (pin Round[A]Pad_1600_um 1@1 3000 0)"
+                      " (pin Round[A]Pad_1600_um 1@2 6000 0))\n";
+    // Two parts whose "REF-PIN" spell the same text: A with pin B-1, and A-B with pin 1.
+    s.comps = {{"AB", "A", 3000, 5000}, {"TP1", "\"A-B\"", 12000, 5000}, {"AB", "\"C-D\"", 3000, 8000}};
+    SECTION("quoted component") {
+        s.nets = {{"N", {"\"A-B\"-1"}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        CHECK(net_of(b, "A-B", "1") == 0);
+        CHECK(net_of(b, "A", "B-1") == -1);
+    }
+    SECTION("quoted pin") {
+        s.nets = {{"N", {"A-\"B-1\""}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        CHECK(net_of(b, "A", "B-1") == 0);
+        CHECK(net_of(b, "A-B", "1") == -1);
+    }
+    SECTION("bare: the first hyphen that names a pad") {
+        s.nets = {{"N", {"A-B-1"}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        CHECK(net_of(b, "A", "B-1") == 0);
+        CHECK(net_of(b, "A-B", "1") == -1);
+    }
+    SECTION("the whole reference quoted") {
+        s.nets = {{"N", {"\"A-B-1\""}}, {"M", {"\"C-D-B-1\""}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        CHECK(net_of(b, "A", "B-1") == 0);
+        CHECK(net_of(b, "C-D", "B-1") == 1);
+        CHECK(b.pins_not_found.empty());
+    }
+    SECTION("a quoted component's duplicate pads all join the net") {
+        s.nets = {{"N", {"\"C-D\"-1", "A-\"1\""}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        CHECK(net_of(b, "C-D", "1@1") == 0);
+        CHECK(net_of(b, "C-D", "1@2") == 0);
+        CHECK(net_of(b, "A", "1@1") == 0);
+        CHECK(b.nets[0].pads.size() == 4);
+    }
+    SECTION("a quoted id is taken whole: no other hyphen is tried") {
+        // "A"-B-1 names part A, pin B-1; "A-B"-"1" is there; "A"-"B" and A-B-"2" are not.
+        s.nets = {{"N", {"\"A\"-B-1", "\"A-B\"-\"1\""}}, {"M", {"\"A\"-\"B\"", "A-B-\"2\"", "\"C\"-D-B-1"}}};
+        Board b = read_dsn(krtest::make_dsn(s));
+        CHECK(b.nets[0].pads.size() == 2);
+        CHECK(b.nets[1].pads.empty());
+        REQUIRE(b.pins_not_found.size() == 3);
+        CHECK(b.pins_not_found[0].pin == "A-B");
+        CHECK(b.pins_not_found[1].pin == "A-B-2");
+        CHECK(b.pins_not_found[2].pin == "C-D-B-1");
+    }
+}
+
+TEST_CASE("DSN: a pin that is not found is counted, with the connections it costs", "[dsn][pinref]") {
+    krtest::BoardSpec s;
+    s.comps = {{"THT2", "R1", 5000, 5000}, {"THT2", "R2", 15000, 5000}};
+    s.nets = {{"full", {"R1-1", "R2-1"}},             // nothing missing
+              {"one short", {"R1-2", "R2-2", "X-1"}},  // 3 pins, 2 found: 1 of its 2 connections
+              {"alone", {"NOPE-1"}},                   // 1 pin: no connection to lose
+              {"none", {"A-1", "\"B-2\"-3", "C"}},     // 3 pins, none found: both connections
+              {"empty", {}}};
+    Board b = read_dsn(krtest::make_dsn(s));
+    REQUIRE(b.pins_not_found.size() == 5);
+    CHECK(b.connections_not_attempted == 3);
+    CHECK(b.pins_not_found[0].net == 1);
+    CHECK(b.pins_not_found[0].pin == "X-1");
+    CHECK(b.pins_not_found[1].net == 2);
+    CHECK(b.pins_not_found[1].pin == "NOPE-1");
+    CHECK(b.pins_not_found[2].net == 3);
+    CHECK(b.pins_not_found[3].pin == "B-2-3");
+    CHECK(b.pins_not_found[4].pin == "C");  // no hyphen at all
+    CHECK(b.nets[1].pads.size() == 2);
+    CHECK(b.nets[3].pads.empty());
+    // each is still a warning, in the reader's words
+    CHECK(has_warning(b, "net one short: pin X-1 not found"));
+    CHECK(has_warning(b, "net none: pin B-2-3 not found"));
+    CHECK(b.warnings.size() == 5);
+
+    // Two pins of one net missing beside one found: two connections. A part that is listed
+    // and not placed loses its pins the same way.
+    Board c = read_dsn(
+        "(pcb x (structure (layer a)) (library (image I (pin P 1 0 0)) (padstack P (shape (circle a 10))))"
+        " (placement (component I (place R1 0 0) (place R2)))"
+        " (network (net N (pins R1-1 R2-1 R3-1))))");
+    CHECK(has_warning(c, "component R2 is not placed"));
+    CHECK(c.pins_not_found.size() == 2);
+    CHECK(c.connections_not_attempted == 2);
+    // A board with no network section has none.
+    Board e = read_dsn("(pcb x (structure (layer a)))");
+    CHECK(e.pins_not_found.empty());
+    CHECK(e.connections_not_attempted == 0);
 }
 
 TEST_CASE("DSN: odd but recoverable content", "[dsn]") {

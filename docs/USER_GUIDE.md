@@ -179,7 +179,15 @@ Run `hyperroute --help` for every option. The README has the full table.
 
 Exit codes:
 - `0`: everything was routed.
-- `2`: a session was written, but some connections are unrouted.
+- `0` also when the only connections left are to pads off the board: a pad not wholly inside
+  the board outline (outside it, across it, or in a cut-out) is not routed and not counted. The
+  summary says how many (`40 off the board, not counted: 44 pads not wholly inside the
+  outline`) and the report lists them (`connections_off_board`, `off_board_pads`).
+- `2`: a session was written, but some connections are unrouted, or the DSN names a pin that
+  no placed part has. The second is printed after the summary on every run (`1 more connection
+  not attempted: 1 pin in the DSN not found`, then the net and the pin on stderr) and is in the
+  report as `connections_not_attempted` and `pins_not_found`: the router never saw that pad, so
+  its own counts of routed connections do not include the connection.
 - `1`: error; nothing was written.
 - `64`: bad command line.
 
@@ -221,7 +229,7 @@ incomplete, pad by pad. The reasons and what to try:
 
 | Reason | What it means | What to try |
 |---|---|---|
-| outside the board outline | The pad is off the board. | Move the part. |
+| outside the board outline, across the board outline, in a cut-out of the board | The pad is off the board: its copper is not wholly inside the outline. Its connections are not counted. | Move the part, or the outline. |
 | no legal grid terminal | No grid point inside the pad clears the neighbouring copper. | A finer `--grid-um`. |
 | boxed in | No path exists even ignoring all other routing: obstacles, keepouts or a too-wide class seal the pad in. | Check keepouts and the net's class width; allow neck-down (`--neckdown-um`). |
 | no legal via site in the pour | A pour net's pad found no via site inside the pour within reach. | A larger `--plane-fanout-um`, or room in the pour near the pad. |

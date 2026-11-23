@@ -47,6 +47,10 @@ is in [STATUS.md](STATUS.md), not here.
   `src/existing.cpp`, `src/existing.hpp` and `src/router_incremental.cpp` for incremental routing.
   A change that reaches either through another file still needs the run by hand. When a change moves a board on purpose, update that board's
   `BASELINES` (or `PLANNER_BASELINES`) line in the same pull request and say why in its description.
+- **The benchmark against the other routers**: `.github/workflows/benchmark.yml` runs on every
+  push to `main` (Lee, 2026-11-22): the other routers at their latest, all 8 demos, one job per
+  router side by side, one table on the run's summary page. It is not a required check and gates nothing; its times are a
+  shared runner's. See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md).
 - **The full gate**: `.github/workflows/full-gate.yml` routes all 8 KiCad demos at default
   settings and checks them against `FULL_BASELINES` in `tools/ci_regression.py` (no new DRC
   violation, both routed floors, expansions within 5%). It runs weekly, by hand, and, without
@@ -251,7 +255,16 @@ carry), Windows 11 Pro and KiCad 10.0.8.
 - Ruled out; do not retry without new evidence: single tuning knobs (`pres_growth`,
   `hist_increment`, `astar_weight`, `layer_direction_cost`, more iterations), finer grids, the
   corridor threshold at 40k cells, preferring larger g on heap ties, partial negotiation as the
-  default, repair depth 2 to 3 or 6 blockers, re-running the full second chance after clean-up.
+  default, repair depth 2 to 3 or 6 blockers, re-running the full second chance after clean-up,
+  and integer (fixed-point) search costs with bucket queues (item 30, 2026-11-22: on all 8 demos on
+  Lee's PC, `open_list + via_walk` was 11.16%–19.79% (`coldfire` 14.49%, `interf_u` 19.79%, `video`
+  18.14%, `pic_programmer` 15.99%, `complex_hierarchy` 15.70%, `multichannel_mixer` 15.33%,
+  `StickHub` 11.16%, `ecc83-pp` 11.36% in-exe), `128/181` fixed-point lost 14 router-reported
+  connections across 4 demos (`interf_u` -5, `StickHub` -3, `coldfire` -2, `video` -4) and failed
+  the 15% ns/exp bar (`interf_u` -6.5% / `coldfire` -12.4% unresolved / `video` +2.3% median), and
+  byte-identical `FRadixHeap` and `DialRadixHeap<4096>` were unresolved or slower than `RadixHeap`;
+  see `bench/profiles/2026-11-22_item30-search-costs/` and
+  `bench/sweeps/2026-11-22_item30-integer-costs/`).
 
 ## Environment
 

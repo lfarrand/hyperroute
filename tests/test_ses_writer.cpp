@@ -10,6 +10,7 @@
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
+#include "route_checks.hpp"
 
 using namespace kr;
 
@@ -70,4 +71,42 @@ TEST_CASE("SES with nothing routed still parses", "[ses]") {
     write_ses(os, b, r, "x.ses", "x.dsn");
     SNode ses = parse_sexpr(os.str());
     CHECK(ses.find("routes")->find("network_out")->size() == 1);
+}
+
+TEST_CASE("SES: a net of parts with quoted references round-trips", "[ses][pinref]") {
+    // Plan item 37: parts TA-101 and "R 7", pins "A-1" and "B 2", written as KiCad writes them.
+    // The session holds the nets and their copper; a part or a pin is never named in one, so
+    // what must survive is the net, by its own name, with copper that joins the right pads.
+    krtest::BoardSpec s;
+    s.extra_library = "    (image ODD2 (pin Round[A]Pad_1600_um \"A-1\" -2540 0) (pin Round[A]Pad_1600_um \"B 2\" 2540 0))\n";
+    s.comps = {{"THT2", "\"TA-101\"", 5000, 3000}, {"ODD2", "\"R 7\"", 15000, 7000}, {"ODD2", "P1", 15000, 3000}};
+    s.nets = {{"Net-(BDM_PORT101-P22-Pad26)", {"\"TA-101\"-1", "\"R 7\"-\"A-1\""}}, {"/RCON-", {"\"TA-101\"-2", "P1-\"B 2\""}}};
+    Board b = read_dsn(krtest::make_dsn(s));
+    REQUIRE(b.pins_not_found.empty());
+    RouterOptions o;
+    o.edge_clearance_um = 300;
+    RouteResult r = route_board(b, o);
+    REQUIRE(r.connections == 2);
+    REQUIRE(r.connections_routed == 2);
+    std::ostringstream os;
+    write_ses(os, b, r, "board.ses", "board.dsn");
+    const std::string text = os.str();
+    CHECK(text.find("TA-101") == std::string::npos);
+    CHECK(text.find("R 7") == std::string::npos);
+    SNode ses = parse_sexpr(text);
+    auto nets = ses.find("routes")->find("network_out")->find_all("net");
+    REQUIRE(nets.size() == 2);
+    CHECK(nets[0]->atom_at(1) == "Net-(BDM_PORT101-P22-Pad26)");
+    CHECK(nets[0]->items[1].quoted);
+    CHECK(nets[0]->items[1].pin_dash == -1);  // a net name is no pin reference
+    CHECK(nets[1]->atom_at(1) == "/RCON-");   // written bare: the writer quotes only what needs it
+    CHECK_FALSE(nets[1]->items[1].quoted);
+    // Each net's copper joins that net's own pads, the quoted part's among them.
+    CHECK(krtest::copper_connected(b, r, 0));
+    CHECK(krtest::copper_connected(b, r, 1));
+    CHECK(nets[0]->find_all("wire").size() == r.nets[0].wires.size());
+    CHECK(nets[1]->find_all("wire").size() == r.nets[1].wires.size());
+    // The session's net names are the board's own.
+    CHECK(b.net_index(nets[0]->atom_at(1)) == 0);
+    CHECK(b.net_index(nets[1]->atom_at(1)) == 1);
 }

@@ -4,6 +4,7 @@
 // KiCad's Specctra exporter (see docs/research/specctra-notes); no KiCad code is used.
 #include "kr/dsn_reader.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <map>
 #include <set>
@@ -431,23 +432,34 @@ private:
         }
     }
 
-    // Resolve "REF-PIN" (either part may itself contain '-').
-    std::vector<int> resolve_pin(const std::string& refpin) {
+    // Pads of component `ref` whose pin is `pin`. KiCad writes duplicate pad numbers as
+    // "N@1", "N@2"...: all of them share the net.
+    std::vector<int> pads_of(const std::string& ref, const std::string& pin) const {
         std::vector<int> found;
-        for (std::size_t dash = refpin.find('-'); dash != std::string::npos; dash = refpin.find('-', dash + 1)) {
-            std::string ref = refpin.substr(0, dash);
-            std::string pin = refpin.substr(dash + 1);
-            auto it = ref_first_pad_.find(ref);
-            if (it == ref_first_pad_.end()) continue;
-            for (std::size_t i = it->second; i < board_.pads.size() && board_.pads[i].ref == ref; ++i) {
-                const std::string& id = board_.pads[i].pin;
-                // KiCad writes duplicate pad numbers as "N@1", "N@2"... all share the net.
-                if (id == pin || (id.size() > pin.size() && id.compare(0, pin.size(), pin) == 0 && id[pin.size()] == '@'))
-                    found.push_back(static_cast<int>(i));
-            }
-            if (!found.empty()) return found;
+        auto it = ref_first_pad_.find(ref);
+        if (it == ref_first_pad_.end()) return found;
+        for (std::size_t i = it->second; i < board_.pads.size() && board_.pads[i].ref == ref; ++i) {
+            const std::string& id = board_.pads[i].pin;
+            if (id == pin || (id.size() > pin.size() && id.compare(0, pin.size(), pin) == 0 && id[pin.size()] == '@'))
+                found.push_back(static_cast<int>(i));
         }
         return found;
+    }
+
+    // Resolve a pin reference, "REF-PIN". Written with a quoted id (`"TA-101"-1`, `U1-"A-1"`)
+    // the token says which hyphen separates the two (SNode::pin_dash). Written bare, or quoted
+    // as a whole, either part may itself hold a '-': take the first hyphen that names a pad.
+    std::vector<int> resolve_pin(const SNode& token) const {
+        const std::string& refpin = token.atom;
+        if (token.pin_dash >= 0) {
+            const std::size_t dash = static_cast<std::size_t>(token.pin_dash);
+            return pads_of(refpin.substr(0, dash), refpin.substr(dash + 1));
+        }
+        for (std::size_t dash = refpin.find('-'); dash != std::string::npos; dash = refpin.find('-', dash + 1)) {
+            std::vector<int> found = pads_of(refpin.substr(0, dash), refpin.substr(dash + 1));
+            if (!found.empty()) return found;
+        }
+        return {};
     }
 
     void read_network(const SNode& nw) {
@@ -457,11 +469,20 @@ private:
             net.width = board_.default_width;
             net.clearance = board_.default_clearance;
             int idx = static_cast<int>(board_.nets.size());
+            int named = 0, missing = 0;  // pin references of this net that name a pad, and that do not
             if (const SNode* pins = n->find("pins")) {
                 for (std::size_t i = 1; i < pins->size(); ++i) {
                     const std::string& ref = pins->atom_at(i);
-                    auto pads = resolve_pin(ref);
-                    if (pads.empty()) board_.warnings.push_back("net " + net.name + ": pin " + ref + " not found");
+                    auto pads = resolve_pin(pins->items[i]);
+                    if (pads.empty()) {
+                        // Never dropped quietly: the net is short of a pad the design connects,
+                        // so the board cannot be reported as routed in full (Board::pins_not_found).
+                        board_.warnings.push_back("net " + net.name + ": pin " + ref + " not found");
+                        board_.pins_not_found.push_back({idx, ref});
+                        ++missing;
+                    } else {
+                        ++named;
+                    }
                     for (int p : pads) {
                         if (board_.pads[p].net >= 0 && board_.pads[p].net != idx)
                             board_.warnings.push_back("pin " + ref + " is listed in more than one net");
@@ -470,6 +491,9 @@ private:
                     }
                 }
             }
+            // A net of n pins is n - 1 connections. Each pin that is not found takes one away,
+            // except that a net with no pin found had only n - 1 to lose.
+            board_.connections_not_attempted += named > 0 ? missing : std::max(0, missing - 1);
             board_.nets.push_back(std::move(net));
         }
         int default_via = -1;

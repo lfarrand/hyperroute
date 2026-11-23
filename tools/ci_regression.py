@@ -63,7 +63,11 @@ BASELINES = {
 # item 9 (2026-11-22: routed 539 -> 541, KiCad 530 -> 532, 0 new DRC; expansions 287,853,392 with
 # the clipped target box and 65M extra-work floor). Cloud seconds kept from the 2-core VM.
 PLANNER_BASELINES = {
-    "kit-dev-coldfire-xilinx_5213": {"routed": 541, "kicad": 532, "expansions": 287853392, "seconds": 210.6},  # (542; KiCad 534)
+    # Plan item 37 (2026-11-22): one more connection, of the net whose pin `"TA-101"-1` the reader
+    # used to lose: 541 -> 542 by the router's count, of 543 connections where it saw 542, and
+    # 532 -> 533 of KiCad's 534. Its search adds 1,856 expansions (287,853,392 before). The
+    # seconds are left as they were: the work is the same to five digits.
+    "kit-dev-coldfire-xilinx_5213": {"routed": 542, "kicad": 533, "expansions": 287855248, "seconds": 210.6},  # (543; KiCad 534)
 }
 # All 8 KiCad demos at default settings, gated weekly, by hand, and before a release by
 # .github/workflows/full-gate.yml (docs/PLAN.md item 26, decision 13). Set at plan item 26 with
@@ -85,7 +89,10 @@ FULL_BASELINES = {
     "StickHub": {"routed": 231, "kicad": 224, "expansions": 6632984, "seconds": 7.7},                     # (233; KiCad 226)
     "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 5026043, "seconds": 2.6},  # (160; 40 off the board are not counted: plan item 36. pc/0004 counted 200)
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1020459, "seconds": 1.1},            # (112)
-    "kit-dev-coldfire-xilinx_5213": {"routed": 525, "kicad": 516, "expansions": 192474031, "seconds": 240.2},  # (542; KiCad 534)
+    # Plan item 37 (e5ae357, 2026-11-22) recovered quoted pin "TA-101"-1 (+1 connection: 525 -> 526
+    # router, 516 -> 517 KiCad, 192,474,031 -> 192,475,837 expansions); synced here with pc/0005
+    # (PR #82, which changes zero routes). Cloud seconds stay 240.2.
+    "kit-dev-coldfire-xilinx_5213": {"routed": 526, "kicad": 517, "expansions": 192475837, "seconds": 240.2},  # (543; KiCad 534)
     "video": {"routed": 1360, "kicad": 1347, "expansions": 715031871, "seconds": 631.2},                 # (1471; KiCad 1458)
 }
 BASELINE_SETS = {"default": BASELINES, "escape-planner": PLANNER_BASELINES, "full": FULL_BASELINES}

@@ -239,6 +239,23 @@ copy's, matched by identity (type plus the UUIDs of the items involved), so issu
 demo are not counted and a fixed violation can't hide a new one. Both boards are checked with the
 project's `.kicad_pro`/`.kicad_dru` rules.
 
+## Plan item 36: pads off the board are not counted (2026-11-23)
+
+From this item on, a board's count is of connections between pads on the board. A pad not
+wholly inside the outline (outside it, across it, or in a cut-out) is not routed and its
+connections are in neither figure of "routed/total"; wherever something is left out the count
+says so ("160/160 (40 off-board not counted)", and in the totals row). Every router's row is
+scored the same way, so copper run to an off-board pad earns nothing and its violations still
+count.
+
+Of the 8 demos only multichannel_mixer has such pads: 44, on 19 parts, 40 connections. It reads
+**160/160** where it read 160/200, and the 8 demos total **2703/2835** where they totalled
+2703/2875; no other board's count moves, and every session is `main`'s. Records filed before
+this (`0001` to `0015`, `pc/0001` to `pc/0005`) hold 160/200 and are not rewritten: the history
+page shows them as filed and says from which record the 40 are left out. The other routers'
+boards from record 0013 were not kept, so their rows there cannot be scored again by this rule.
+Evidence: [bench/sweeps/2026-11-23_item36-off-board](../bench/sweeps/2026-11-23_item36-off-board/README.md).
+
 ## The regression gate
 
 The `kicad-roundtrip` CI job runs on every push and PR. It routes five demo boards (ecc83,
@@ -321,6 +338,40 @@ reaches, and coldfire's expansions baseline set 10% under its real work. The gat
 FAIL: kit-dev-coldfire-xilinx_5213: 293643806 A* expansions, 11.1% over the baseline 264279425 (allowed 5%)
 FAIL: video: KiCad counts 1347 routed, floor is 1348
 ```
+
+## Plan item 37: a pin reference with a quoted id (2026-11-22)
+
+Not a benchmark record: one net of one board changes, and the record is made on the PC (plan
+item 37's result says what is left). Run on the 2-core cloud VM with KiCad 10.0.8, `main`
+`9ecbdb9` against PR #78, through `tools/kicad_roundtrip.py run` and `tools/bench.py`; the
+files are in
+[bench/sweeps/2026-11-22_item37-quoted-pin](../bench/sweeps/2026-11-22_item37-quoted-pin/README.md).
+No time here measures speed.
+
+| coldfire | router's count | KiCad's count | new DRC | expansions |
+|---|---|---|---|---|
+| default, `main` | 525/542 | 516/534 | 0 | 192,474,031 |
+| default, PR #78 | 526/543 | 517/534 | 0 | 192,475,837 (+1,806) |
+| `--escape-planner`, `main` (the gate's baseline) | 541/542 | 532/534 | 0 | 287,853,392 |
+| `--escape-planner`, PR #78 | 542/543 | 533/534 | 0 | 287,855,248 (+1,856) |
+
+- KiCad writes the net `Net-(BDM_PORT101-P22-Pad26)` as `(pins BDM_PORT101-26 "TA-101"-1)`.
+  The reader took the quoted reference and the pin after it for two pins and found neither,
+  so the router never saw the connection: its 542 was one short, and its report did not list
+  the net. It now reads the reference whole. The default session is `main`'s plus three
+  lines, that net and its one wire.
+- ecc83, complex_hierarchy, pic_programmer, StickHub, multichannel_mixer and interf_u: the
+  same session byte for byte and the same expansions. video was not routed in the cloud; no
+  token of its DSN is read differently.
+- **The benchmark now says when the router's figures miss a connection.** For each hyperroute
+  row `tools/kicad_roundtrip.py` records `open_not_reported`: the nets KiCad counts a
+  connection open on that the router's report names neither as unrouted nor as the net of a
+  pin it could not find (pour nets a run leaves to their pours aside). `tools/bench.py` prints
+  them, with the report's `connections_not_attempted` and `pins_not_found`, as a table under
+  the results when a row has any. On `main`'s coldfire result the table has one net, the one
+  above; on PR #78's results for 7 demos it is empty, and the router's open connections equal
+  KiCad's on each. The nets come from the DRC report's list, which KiCad cuts short at about
+  500 (not reached on any routed demo).
 
 ## Plan item 9: obstacle-aware heuristic (2026-11-22)
 
@@ -522,6 +573,26 @@ versions are unchanged since record 0006, which stands as the comparison.
 
 ## Escape planner (`--escape-planner`, opt-in)
 
+**Today's figures (plan item 29, 2026-11-22, `main` `a29d38c`, after items 9 and 10).** KiCad's
+count and DRC (KiCad 10.0.8). Counted on a 2-core cloud machine, which changes none of these
+columns; the seconds are still to be measured on Lee's PC, so the table has no time column.
+Raw results and the phase split:
+[bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md).
+
+| board | off | `--escape-planner` | escapes used | vias | track (mm) | A* expansions |
+|---|---|---|---|---|---|---|
+| coldfire | 516/534, 0 new DRC | 532/534, 0 new DRC | 156 of 175 planned (183 fine-pitch pins) | 297 → 416 | 7101.7 → 8350.6 | 192,474,031 → 287,853,392 (1.50x) |
+| video | 1347/1458, 0 new DRC | 1365/1458, 0 new DRC | 456 of 572 planned (695 fine-pitch pins) | 707 → 1044 | 27336.7 → 30812.3 | 715,031,871 → 1,433,824,185 (2.01x) |
+| StickHub | 224/226 | 224/226 (0 of 46 fine-pitch pins given an escape) | 0 | unchanged | unchanged | unchanged |
+| the other five | unchanged | sessions identical | 0 | unchanged | unchanged | unchanged |
+| all 8 | 2702/2875, 0 new DRC | 2736/2875, 0 new DRC | | 1192 → 1648 (+38.3%) | 44432.9 → 49157.4 | 982,727,155 → 1,796,898,830 (1.83x) |
+
++16 on coldfire and +18 on video with no new violation on any board, for 38% more vias and 1.8x
+the search work. On coldfire the planner used to cut the work (0.81x the default's expansions
+before item 9); since item 9 it costs 1.50x. This is not a benchmark record: the record is made
+on the PC (item 29 stays in progress for it).
+
+**Record 0007's figures (2026-11-18, before items 1, 6, 8, 9 and 10), kept for comparison.**
 KiCad's count and DRC on the routed boards (KiCad 10.0.8, 2-core VM). Only coldfire and video
 have parts it plans; on the other demos the output is unchanged.
 

@@ -13,8 +13,8 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 
 | Module | Role |
 |---|---|
-| `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes. Errors carry line numbers. |
-| `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. |
+| `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes, and a pin reference with a quoted id (`"TA-101"-1`, `P1-"A-1"`) read as one atom that records which hyphen separates the part from the pin (`SNode::pin_dash`). Errors carry line numbers. |
+| `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
 | `obstacles` | Static copper and keepouts as `StaticItem`s, plus a CSR-packed bucketed `SpatialIndex` (`cell_off_` / `cell_items_`). Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
@@ -34,6 +34,31 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 - `REF-PIN` references are split at the first `-` that yields a known reference with that pin,
   because both parts may contain dashes. Duplicate pad numbers appear as `N@1`, `N@2` and share
   the net.
+- **KiCad quotes each half of a pin reference on its own** (seen in 10.0.8's exports, plan item
+  37): a part reference or a pad number that holds a space, a parenthesis, or a hyphen after
+  its first character is written in quotes, and the rest of the reference stays outside them.
+  So the part TA-101 gives `"TA-101"-1`, the pad A-1 gives `P1-"A-1"`, and both give
+  `"R 7"-"A-1"`; a reference that starts with a hyphen or holds a quote is written bare
+  (`-X--2`, `Q"1-2`). The tokenizer reads each of the quoted forms as one atom (`TA-101-1`) and
+  records the hyphen that separates the two ids, which the reader then uses without trying any
+  other: `"A-B"-1` is part A-B, pin 1, and `A-"B-1"` is part A, pin B-1. It joins only that
+  shape: a closing quote followed by a hyphen, and an opening quote that follows a hyphen and
+  closes on the same line at the end of the token. Every other quote inside a bare token is an
+  ordinary character. A bare reference, and one quoted as a whole (`"U1-2"`), say nothing of
+  where the split is and are tried hyphen by hyphen as above. Before item 37 the atom ended at
+  the closing quote, `"TA-101"-1` was read as the two pins `TA-101` and `-1`, and one net of
+  coldfire lost a pad.
+- **A pin that is not found is counted.** The net keeps the pads that were found, and
+  `Board::pins_not_found` lists each (net, reference) with `connections_not_attempted`: one
+  connection for each such pin of a net, one fewer for a net none of whose pins was found. The
+  router's counts (`connections`, `connections_routed`) are of what it was given and leave
+  these out, so the command line prints them after its summary on every run, writes
+  `connections_not_attempted` and `pins_not_found` to the report, and exits 2: the session is
+  written and legal, and the board is not routed in full. It is not an error, which would
+  write nothing for the sake of one stray pin.
+- A session names nets, layers and via padstacks, never a part or a pin, so none of the above
+  reaches the writer. A name with a double quote in it cannot be written (Specctra strings have
+  no escapes) and is an error there.
 - A via's span is the min/max layer of its circle shapes. Only full-span (through) vias are
   used in v0.1. The drill is parsed from KiCad's name `Via[a-b]_<dia>:<drill>_um`.
 - Typed clearances (`(clearance 50 (type smd_smd))`) apply between pads only and are ignored.
@@ -43,6 +68,18 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
   and coordinate rounding. Without it, one track on the `video` demo landed 0.8 µm short.
 
 ## Router
+
+**Pads off the board** (plan item 36, `Board::pad_place` in `src/board.cpp`). A pad is on the
+board only if every shape of its copper is wholly inside the outer outline and clear of every
+cut-out; one that touches or crosses the outline, lies outside it, or touches or lies in a
+cut-out is off the board (`PadPlace`: `Outside`, `AcrossEdge`, `InCutout`). The test is on the
+pad's shapes, not its centre, and a board with no outline has no pad off it. The reader counts
+a net's connections over its pads on the board (`max(0, n - k - 1)` for `n` pads of which `k`
+are off it), the router gives an off-board pad no terminal, and the result carries
+`connections_off_board` and `off_board_pads`. `tools/kicad_roundtrip.py` makes the same
+judgement from the board file with KiCad's own polygons, takes those pads off their nets in the
+copy it counts, and scores every router's row that way; the gate fails a run in which the two
+name different pads.
 
 **Grid.** Pitch `g` defaults to (narrowest track + smallest clearance)/4, capped so the
 smallest pad contains cell centres. It is then snapped to a divisor of 1.27 mm or 1 mm, with

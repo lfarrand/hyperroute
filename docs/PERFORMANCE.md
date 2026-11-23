@@ -953,3 +953,226 @@ The option stays opt-in because no tested variant kept `interf_u`'s 2-layer comp
 across all 8 variants) or hit `>= 1347/1458` on `video` simultaneously with `-40%` expansions.
 Default routing (`--no-global-route`) is unchanged on all 8 demos.
 
+## Item 30: function profile and fixed-point search costs on Lee's PC (not kept; 2026-11-22)
+
+Measured on Lee's PC (`AMD Ryzen 9 9950X3D2`, 16 cores / 32 threads, 126 GB Windows-reported RAM,
+Windows 11 Pro, PC in use) with Clang 23.1.6 (`-O3 -ffp-contract=off`), Ninja, KiCad 10.0.8 and
+`--large-pages`, against `main` `9ecbdb9`. Raw data:
+[bench/profiles/2026-11-22_item30-search-costs](../bench/profiles/2026-11-22_item30-search-costs/README.md)
+and
+[bench/sweeps/2026-11-22_item30-integer-costs](../bench/sweeps/2026-11-22_item30-integer-costs/README.md).
+
+### Step 0: active-CPU function profile on `main` `9ecbdb9` (all 8 demos + synthetic `interf_u-rules`)
+
+Sampled on active threads (`QueryThreadCycleTime` filter + `StackWalk64` + `llvm-symbolizer` with
+inline frames; `FastDiv` coordinate decoding counted separately from `open_list`; `ecc83-pp` via
+1 ms leaf RIP sampling over 200 reps because a single run takes ~15 ms):
+
+| board | active samples | `open_all` | `via_walk` (`recent_via_near`) | **`open + via`** | `fast_div` | `search_window` (incl. helpers) | other + OS |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `ecc83-pp` *(in-exe, 200 reps)* | 1,690 *(4,317 tot)* | 11.36% *(4.45% tot)* | 0.00% | **11.36%** | 0.71% | 22.49% | 65.44% |
+| `StickHub` | 1,568 | 11.10% | 0.06% | **11.16%** | 1.21% | 40.11% | 47.51% |
+| `kit-dev-coldfire-xilinx_5213` | 15,568 | 13.88% | 0.61% | **14.49%** | 2.24% | 37.71% | 45.56% |
+| `multichannel_mixer-unrouted` | 2,185 | 15.29% | 0.05% | **15.33%** | 2.56% | 38.90% | 43.20% |
+| `complex_hierarchy` | 1,344 | 15.70% | 0.00% | **15.70%** | 1.34% | 51.86% | 31.10% |
+| `pic_programmer` | 2,082 | 15.90% | 0.10% | **15.99%** | 1.83% | 51.10% | 31.08% |
+| `video` | 75,842 | 17.30% | 0.84% | **18.14%** | 1.80% | 49.72% | 30.34% |
+| `interf_u` | 2,198 | 18.47% | 1.32% | **19.79%** | 1.55% | 53.55% | 25.11% |
+| `interf_u-rules` *(synthetic)* | 2,552 | 20.85% | 0.55% | **21.39%** | 0.63% | 53.96% | 24.02% |
+
+Side finding on `coldfire`: ~10–15% of active CPU sits outside A* in `route_connection`'s
+`near_tree` distance scan and sorting (`vector_algorithms.cpp`), not in the open list.
+
+### Step 1 & Step 2: 3-round interleaved PC A/B across all 8 demos (`tools/ab_bench.py`)
+
+Comparing `float` (`main` `9ecbdb9`), Step 1 `int-radix` (`128/181` fixed-point `uint32_t`,
+`uint16_t hist_` at `1/16`, `pres_` at `1/256` capped at `65,536` real = `16,777,216` ticks;
+re-tested widened to `uint64_t` at `1e9` real on branch `archive/item-30-integer-costs` with
+byte-identical sessions on all 8 demos and 0 saturations, max `pres` `2,433.06`, max cost `2.01%`
+of `kCostMax`), 128-bit multiply, exact integer
+heuristics, `RadixHeap`), Step 2a `int-fradix` (32-bucket `f`-only radix heap + `QuadHeap32`), and
+Step 2b `int-dial` (`DialRadixHeap<4096>`). Both Step 2 queues produced **byte-identical sessions
+and exact identical expansions to `int-radix` on all 8 demos**:
+
+| board | `float` median s (`ns/exp`) | `int-radix` median s (`ns/exp`, Δ) | `int-fradix` (`ns/exp`, Δ vs `int-radix`) | `int-dial` (`ns/exp`, Δ vs `int-radix`) | router routed `float -> int` | exp Δ |
+|---|---:|---:|---:|---:|---:|---:|
+| `ecc83-pp` | 0.05 (1035.3) | 0.05 (998.6, -3.5%) | 0.05 (979.5, -1.9%) | 0.05 (1006.3, +0.8%) | 20 -> 20 | +0.6% |
+| `complex_hierarchy` | 0.33 (322.7) | 0.31 (332.6, +3.1%) | 0.31 (330.7, -0.5%) | 0.32 (340.9, +2.5%) | 112 -> 112 | -8.7% |
+| `multichannel_mixer-unrouted` | 1.00 (198.1) | 1.05 (177.7, -10.3%) | 1.10 (185.3, +4.3%) | 1.09 (183.7, +3.4%) | 160 -> 160 | +18.1% |
+| `pic_programmer` | 1.07 (200.8) | 0.97 (212.7, +5.9%) | 0.91 (198.3, -6.8%) | 1.03 (225.1, +5.8%) | 125 -> 125 | -13.7% |
+| `StickHub` | 2.23 (337.0) | 1.94 (266.1, -21.0%) | 2.01 (275.8, +3.6%) | 1.96 (269.3, +1.2%) | 231 -> 228 | +9.9% |
+| `interf_u` | 10.57 (184.9) | 7.71 (172.9, -6.5%) | 7.60 (170.5, -1.4%) | 7.88 (176.6, +2.1%) | 198 -> 193 | -22.0% |
+| `kit-dev-coldfire-xilinx_5213` | 54.12 (281.2) | 44.15 (246.4, -12.4%) | 45.04 (251.4, +2.0%) | 44.42 (247.9, +0.6%) | 525 -> 523 | -6.9% |
+| `video` | 144.46 (202.0) | 134.54 (206.6, +2.3%) | 137.73 (211.5, +2.4%) | 137.30 (210.8, +2.1%) | 1360 -> 1356 | -8.9% |
+
+Item 30 is recorded as **not kept** and added to `AGENTS.md`'s ruled-out list: `128/181` lost 14
+routed connections across 4 demos, took extra passes on 2 demos, moved expansions outside ±5% on 7
+of 8 demos, and did not approach the 15% lower `ns/exp` bar on `interf_u` (-6.5% unresolved) or
+`coldfire` (-12.4% unresolved; quiet Round 2 -2.3%) while slowing `video` (+2.3%). Re-profiling
+`s7_fradix` on `interf_u` (`open_list` 18.47% -> 17.23%) confirmed that the A* loop on Zen 5 is
+cache-latency and memory-bandwidth bound rather than floating-point ALU bound.
+
+
+
+## Item 29: what the escape planner costs on today's `main` (2026-11-22; counts, then the PC's times)
+
+**Times, on Lee's PC** (`main` `54edc04`, Clang 23.1.6, `--threads 32 --large-pages`, three
+interleaved rounds, median and range; the PC not known to be idle): video 286.16 s
+[284.14..292.05] with the planner against 153.89 s [153.88..156.38] without, 1.86x the time for
+2.005x the expansions; coldfire 62.60 s [62.24..62.73] against 51.48 s [51.39..54.08], 1.22x for
+1.50x. The six smaller boards route identically and differ by 0.95x to 1.05x, not resolved. Raw
+files: `bench/sweeps/2026-11-22_item29-planner-retest/pc-ab-planner-vs-default.*`.
+
+`main` `a29d38c` (after items 9 and 10), all 8 demos at default settings and with
+`--escape-planner`, KiCad 10.0.8. **Counted on a 2-core cloud machine: expansions, routed
+connections, vias and sessions do not depend on the machine, and no time was taken.** The
+seconds are still to be measured on Lee's PC; the commands are in
+[bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md),
+with the raw results. The default run reproduces record `pc/0003` exactly on all 8 boards.
+
+| board | KiCad routed, off | planner | new DRC, planner | vias, off | planner | expansions, off | planner | planner / off |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| the six smaller boards | 839/883 | 839/883 | 0 | 188 | 188 | 75,221,253 | 75,221,253 | 1.000x (sessions identical) |
+| `kit-dev-coldfire-xilinx_5213` | 516/534 | 532/534 | 0 | 297 | 416 | 192,474,031 | 287,853,392 | 1.496x |
+| `video` | 1347/1458 | 1365/1458 | 0 | 707 | 1044 | 715,031,871 | 1,433,824,185 | 2.005x |
+| all 8 | 2702/2875 | 2736/2875 | 0 | 1192 | 1648 | 982,727,155 | 1,796,898,830 | 1.828x |
+
+Where the extra expansions are:
+
+| phase | coldfire, off | coldfire, planner | video, off | video, planner |
+|---|---:|---:|---:|---:|
+| negotiation | 106,809,538 (16 passes) | 210,566,908 (23 passes) | 510,705,762 (15 passes) | 1,099,807,692 (12 passes) |
+| endgame | 7,604,042 | 12,594,886 | 58,963,135 | 106,548,523 |
+| second chance | 27,660,180 | 21,001,858 | 93,834,759 | 171,476,443 |
+| repair | 33,004,227 | 14,938,809 | 0 | 0 |
+| clean-up and its second chance | 17,396,044 | 28,750,931 | 51,528,215 | 55,991,527 |
+
+- **Negotiation holds it**: all of coldfire's net increase and 82% of video's. On coldfire the
+  planner run takes seven more passes and each costs more; on video it takes three fewer, and a
+  pass costs 2.7x as much for about the same number of searches (40,800 expansions per search
+  against 15,900).
+- **Item 9 changed the planner's place on coldfire.** Before it the planner run took 0.81x the
+  default's expansions (236,854,861 against 293,620,764: the gate's baselines before `354b529`).
+  Item 9 cut the default by 34.45% and the planner run rose by 21.5%: it is 1.50x now. The
+  planner saved work on coldfire; it now costs work. On video it doubled the work before and
+  doubles it now.
+- **Observed on video, not explained**: searches that find a path inside their coarse-grid
+  corridor fall from 95.0% (13,865 of 14,601) to 82.2% (9,500 of 11,557) with the planner. On
+  coldfire the share stays at 94.0%. It fits item 15's hypothesis about the escapes' fixed
+  copper, and nothing here tests it.
+- **Determinism with the planner on** (`tools/determinism.py`, 2 threads twice and 1 thread
+  once): all 8 boards pass.
+- **Checked again after item 11 merged** (`main` `9ecbdb9`): all 16 sessions, expansions and
+  searches are the same.
+- **A screen, two boards, one run: `--escape-planner` with `--global-route`.** coldfire 516/534
+  (the planner alone 532), 401 vias, 216,131,523 expansions; video 1308/1458 (default 1347, the
+  planner alone 1365), 999 vias, 766,839,746 expansions; 0 new DRC. The expansions fall and the
+  planner's gain is lost: the two options do not add up as they stand.
+
+## Item 32: allocator and profile-guided build on Lee's PC (2026-11-22)
+
+Two changes to the build that must leave every route as it is, measured on the PC (pull request
+#69). 32 threads, the 8 demos, interleaved rounds, the PC in use. **Every session and expansion
+count is identical across all seven builds tried** (Clang 23.1.6: default, mimalloc, link-time
+optimisation, profile-guided; MSVC 19.52: default, `/LTCG`, profile-guided).
+
+| build (Clang) | sum of medians (s) | resolved |
+|---|---|---|
+| default | 217.5 | |
+| mimalloc 3.7.0 (`KR_MIMALLOC`) | 220.1 | video slower, 0.98x |
+| link-time optimisation (`KR_LTO`) | 216.5 | nothing |
+| profile-guided with it (`KR_PGO`) | 212.3 | video faster, 1.01x |
+
+Five rounds of the profile-guided build on the three largest boards: coldfire 51.1 to 48.6 s
+(1.05x, resolved), interf_u 1.07x and video 1.01x not resolved. Its training boards were
+pic_programmer, StickHub and interf_u. MSVC against Clang, three rounds on a busier PC: 241.0 s
+against 242.2 s, nothing resolved but multichannel_mixer (MSVC 0.97x).
+
+**Kept: none as a default.** The allocator buys nothing because the search does not allocate.
+The profile-guided build is worth 1% to 5% on the large boards and costs a two-stage build; it
+is a candidate for release binaries and nothing more until Lee says. The build options stay,
+off. Tables, raw runs and the scripts are in
+[bench/sweeps/2026-11-22_item32-build-experiments](../bench/sweeps/2026-11-22_item32-build-experiments/README.md).
+
+## Hot-loop `std::max` fix on Lee's PC and Linux (2026-11-23)
+
+Replacing the four hot-loop `std::max(std::initializer_list<double>)` expressions across three lines
+in `src/router_search.cpp` (two in `dist_to_pad` on lines 2121–2122 and two in `make_corridor` on
+line 1927, plus single `decode` in `dist_to_pad`) with binary `std::max(0.0, std::max(...))`
+eliminates MSVC STL's non-inlined `vector_algorithms.cpp` dispatch on Windows without changing any
+route. Measured on Lee's PC (`AMD Ryzen 9 9950X3D2`, 3 interleaved rounds, all 8 KiCad 10.0.8 demos,
+`--large-pages --require-identical`, PC in use, base `main` `e5ae357`; full tables and raw JSON in
+[bench/sweeps/2026-11-23_dist-to-pad-max](../bench/sweeps/2026-11-23_dist-to-pad-max/README.md);
+full KiCad 10.0.8 round-trip PC record `pc/0005` in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md)):
+
+- **Windows 11 Pro (`Clang 23.1.6`, MSVC STL 14.52):** sum of medians **200.54 s -> 171.42 s**
+  (**1.17x**, `-29.12 s`, `-14.5%`), with resolved wins on 5 of 8 demos: `StickHub` **1.45x**
+  (`1.92 -> 1.32 s`), `coldfire` **1.28x** (`47.35 -> 37.04 s`), `multichannel_mixer` **1.21x**
+  (`0.96 -> 0.80 s`), `complex_hierarchy` **1.17x** (`0.26 -> 0.22 s`), `video` **1.14x**
+  (`140.34 -> 122.88 s`), and `pic_programmer` `1.13x` / `interf_u` `1.05x` / `ecc83-pp` `0.99x`
+  not resolved.
+- **Linux check (WSL2 Ubuntu 24.04, `GCC 13.3.0`, `libstdc++`):** sum of medians **178.15 s ->
+  177.32 s** (`1.005x`), all 8 demos `not resolved` (zero regression). All 96 sessions across both
+  operating systems and both variants match byte for byte (`--require-identical` passed on both, and
+  Windows/Linux `.ses` SHA-256 hashes match on all 8 demos).
+
+## Why `video` runs on one thread (2026-11-22, Lee's PC)
+
+Profiled on Lee's PC (`AMD Ryzen 9 9950X3D2`, Clang 23.1.6 `-O3 -g -gcodeview -ffp-contract=off`,
+`--large-pages`, `main` `54edc04`) to explain why `video` uses ~1.03x CPU/wall at both 4 and 32
+workers. Raw profiles, the Windows cycle-gated stack/concurrency profiler source
+(`win_video_prof.cpp`), and analysis script:
+[bench/profiles/2026-11-22_video-single-thread](../bench/profiles/2026-11-22_video-single-thread/README.md).
+
+- **Per-poll thread cycle activity (`32,769` polls averaging `4.75 ms/poll`, 4 workers):** **95.86%**
+  of polls show only **1 thread accumulating `> 50k` cycles** since the previous check (`2` active:
+  `3.15%`, `3`: `0.54%`, `4`: `0.41%`; these are per-poll activity shares rather than exact
+  wall-time or instantaneous-concurrency shares because each poll covers a variable-length window
+  and synchronous stack walks make multi-thread polls slightly longer — `win_video_prof.cpp` now
+  also records per-bucket elapsed microseconds for future runs). By recorded `QueryThreadCycleTime`
+  active poll deltas (`> 50k` cycles per live-thread poll in this capture, omitting sub-50k bursts,
+  pre-discovery cycles, and post-last-poll cycles; `win_video_prof.cpp` now records cumulative
+  counters directly for future runs), the routing thread holds **90.13%** of recorded active CPU
+  cycles (`total/main = 1.109x`). Even inside `negotiate 1..15` (`68.22%` of active CPU
+  samples), `88.0%` of samples came from 1-active-thread polls; post-negotiation (`second chance`
+  `15.76%`, `cleanup` `7.83%`, `endgame` `6.82%`, `static_build` `0.22%`) is `100.0%` in
+  1-active-thread polls (`30.6%` of active CPU samples; non-negotiation phases take `41.94 s` /
+  `31.8%` of wall time in `video_prof.json`, including `0.50 s` in zero-expansion phases).
+- **Expansion-work speedup estimates (`--profile-nets`, `3,827` net tasks across `2,619` batches):**
+  *(uniform cost-per-expansion assumption, not exact wall-time bounds: negotiation averages
+  `176.0 ns/exp` vs `202.8 ns/exp` post-negotiation, and `13.83%` of active CPU sits in
+  non-expansion `route_connection` tree scanning)*
+  - Current disjoint `net_window()` batches give **1.0786x** (4w) and **1.0792x** (32w or infinite
+    workers) on negotiation expansion work, and **1.0549x** (4w) vs **1.0553x** (32w, a **+0.040%**
+    difference in critical-path expansion work) on total expansions. `76.6%` of negotiation
+    expansions (`2,081 / 2,619` batches) are `size = 1` batches and `97.8%` sit in `size <= 4`.
+    Within the `538` multi-net batches, `68.7%` of expansions sit in the single heaviest net
+    (`1.46x` expansion-work ratio).
+  - `video`'s grid is `3445 x 1181` (`2.92:1` wide), and `net_window()` inflates every pad bbox by
+    `max(30, 0.5 * span)` in both axes, making all 15 costliest nets claim `100.0%` of the board
+    (median `2.63x` larger than the actual search `read` box). Infinite lookahead produces the exact
+    same `2,619` batches.
+  - **Counterfactual expansion-work estimates** *(caution: computed from one profiled run of one
+    board under a uniform cost-per-expansion assumption; the full-pass figure also assumes zero
+    overhead and zero conflicts between concurrent nets, so it is an upper-bound work estimate, not
+    a wall-time forecast)*: an oracle using each net's exact `read ∪ route_old ∪ route_new` box
+    only raises negotiation expansion-work parallelism to **1.30x** (**1.20x** whole-run, avg `2.33`
+    nets/batch), because `video`'s buses genuinely cross the same central corridor (`mean read =
+    13.9%`, `p75 = 28.7%`). Running all nets of a pass concurrently (overlapping) has a **19.90x**
+    negotiation expansion-work estimate (top net `+5V` is `4.93%`, `GND` `3.23%`) and **3.11x** on
+    total expansions with 1-thread post-neg — showing that item 12's disjoint-window model cannot
+    unlock `video`, and that item 13 owns a third of the run (`second chance`, `cleanup`,
+    `endgame`).
+  - In PR #75's 32-worker `--first-pass-at-once` PC A/B, lazy per-worker `Ctx` allocation/first-touch in
+    `negotiate 1` added ~17 s of CPU (`worker_busy_seconds` sum `4.25 s -> 21.38 s`) for a `2.08 s`
+    wall saving on pass 1.
+- **Hot-thread active-CPU breakdown (`34,541` samples):** `search_window` core `33.91%`,
+  `RadixHeap` `17.43%`, **`route_connection` `dist_to_pad` + tree scan `13.83%`** (`18.66%` of
+  `negotiate`), `via_check` `11.94%` (`src/router_search.cpp:661` is the single hottest line at
+  `4.65%`), `CoarseHeuristic` + `FineBackwardHeuristic` `9.31%` (`34.2%` of `second chance`,
+  `28.7%` of `cleanup`, `24.5%` of `endgame`), `FastDiv` `2.30%`, obstacle legality `2.33%`,
+  `stamp_net` `2.19%`. Of `route_connection`'s `13.83%`, **`10.41%`** (plus `0.68%` in
+  `make_corridor`) sits in four `std::max({0.0, ...})` expressions across three lines
+  (`src/router_search.cpp:2121-2122`, `:1927`), where MSVC's `initializer_list` overload dispatches
+  to a non-inlined library routine (`vector_algorithms.cpp`) — the same hotspot earlier noted on
+  `coldfire`.

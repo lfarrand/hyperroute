@@ -101,6 +101,65 @@ class SessionCopper(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sc.tree(bad)
 
+    def test_pin_references_with_quoted_ids_do_not_disturb_the_nets_or_the_copper(self):
+        # Plan item 37: KiCad writes "TA-101"-1, P1-"A-1" and "R 7"-"A-1" in a net's pins, and
+        # the part Q"1 bare. Before, the quote of Q"1 opened a string that swallowed the rest of
+        # the network section ("the (network section never closes"), so the IPC plugin could
+        # not read such a board's nets at all.
+        dsn = ('(pcb x (parser (string_quote ") (space_in_quoted_tokens on)) (resolution um 10)\n'
+               ' (wiring (wire (path F.Cu 250 0 0 1 0)(net "Net-(BDM_PORT101-P22-Pad26)")))\n'
+               ' (network (net "Net-(BDM_PORT101-P22-Pad26)"\n   (pins BDM_PORT101-26 "TA-101"-1)\n  )\n'
+               '  (net GND (pins "TA-101"-2 -X--2 P1-"B 2" Q"1-1))\n'
+               '  (net "/a b" (pins "R 7"-"A-1" P1-"A-1"))))')
+        self.assertEqual(sc.dsn_nets(dsn), {"Net-(BDM_PORT101-P22-Pad26)", "GND", "/a b"})
+        self.assertEqual(sc.section(dsn, "network").count("(net "), 3)  # the quote of Q"1 opens no string
+        self.assertEqual(list(sc.dsn_items(dsn)), ["Net-(BDM_PORT101-P22-Pad26)"])
+        ses = ('(session s (routes (resolution um 10) (network_out (net "Net-(BDM_PORT101-P22-Pad26)" '
+               '(wire (path F.Cu 2500 0 0 10 0))) (net GND (wire (path F.Cu 2500 0 50 10 50))))))')
+        c = sc.changes(dsn, ses)
+        self.assertEqual([i["net"] for i in c["add"]], ["GND"])
+        self.assertEqual(c["kept"], 1)
+        self.assertEqual(c["remove"], [])
+
+    def test_tokens_are_read_as_the_router_reads_them(self):
+        # The same cases as tests/test_sexpr.cpp ("[pinref]"): the two readers must agree.
+        def atoms(text):
+            return [(kind, value) for kind, _, _, value in sc._tokens(text) if kind not in "()"]
+
+        self.assertEqual(atoms('(pins BDM_PORT101-26 "TA-101"-1)'), [("atom", "pins"), ("atom", "BDM_PORT101-26"),
+                                                                    ("string", "TA-101-1")])
+        self.assertEqual(sc.tree('(pins "TA-101"-1 P1-"A-1" U1-6)'), [["pins", "TA-101-1", "P1-A-1", "U1-6"]])
+        self.assertEqual(sc.tree('(pins "R 7"-"A-1" -X-1 P1-"B 2")'), [["pins", "R 7-A-1", "-X-1", "P1-B 2"]])
+        self.assertEqual(sc.tree('(pins "J(1)"-"(a)" U1-"p)")'), [["pins", "J(1)-(a)", "U1-p)"]])
+        self.assertEqual(sc.tree('(pins "R"--2 A-B-"C" "R"-1-2)'), [["pins", "R--2", "A-B-C", "R-1-2"]])
+        self.assertEqual(sc.tree('(pins ""-1 U1-"" "R"-)'), [["pins", "-1", "U1-", "R-"]])
+        self.assertEqual(sc.tree('(net N (pins "T-1"-"2"(x)))'), [["net", "N", ["pins", "T-1-2", ["x"]]]])
+        # every other quote is as it was: a character inside a bare token, a string at its start
+        self.assertEqual(sc.tree('(pins U1-2 "U1-2" -X--2)'), [["pins", "U1-2", "U1-2", "-X--2"]])
+        self.assertEqual(sc.tree('(pins Q"1-1 R4-1 Q"1-2)'), [["pins", 'Q"1-1', "R4-1", 'Q"1-2']])
+        self.assertEqual(sc.tree('(pins U1-"A)'), [["pins", 'U1-"A']])
+        self.assertEqual(sc.tree('(pins U1-"A\nB")'), [["pins", 'U1-"A', 'B"']])
+        self.assertEqual(sc.tree('(pins U1-"A"x U1-"A"-1 U1-")'), [["pins", 'U1-"A"x', 'U1-"A"-1', 'U1-"']])
+        self.assertEqual(sc.tree('(pins "R"-"A 1)'), [["pins", 'R-"A', "1"]])
+        self.assertEqual(sc.tree('(pins "R"-"A"x)'), [["pins", 'R-"A"x']])
+        self.assertEqual(sc.tree('(pins -"A" x-"y"-"z")'), [["pins", "-A", 'x-"y"-z']])
+        self.assertEqual(sc.tree('(pins "a"b "c" -1 "d""e")'), [["pins", "a", "b", "c", "-1", "d", "e"]])
+        self.assertEqual(sc.tree('(pins "a\nb"-1\n x)'), [["pins", "a\nb-1", "x"]])
+        # the header's lone quote, and a header with nothing after its word
+        self.assertEqual(sc.tree('(pcb (parser (string_quote ") (host_cad "KiCad\'s Pcbnew")) (net "a b"))'),
+                         [["pcb", ["parser", ["string_quote", '"'], ["host_cad", "KiCad's Pcbnew"]], ["net", "a b"]]])
+        self.assertEqual(sc.tree("(parser (string_quote) (x))"), [["parser", ["string_quote"], ["x"]]])
+        self.assertEqual(sc.tree('(a string_quote "b c")'), [["a", "string_quote", "b c"]])  # not the head of its list
+        for never_closes in ('(pins "TA-101-1)', '(a "b'):
+            with self.assertRaisesRegex(ValueError, "never closes"):
+                sc.tree(never_closes)
+        with self.assertRaisesRegex(ValueError, "unbalanced"):
+            sc.tree('(pins "R"-')
+        # a ")" too many closes nothing, and the section after it is still found
+        self.assertEqual(sc.section('(a) ) (wiring (b "c)"))', "wiring"), '(wiring (b "c)"))')
+        with self.assertRaisesRegex(ValueError, "never closes"):
+            sc.section('(wiring (net "a b))', "wiring")
+
     def test_section_is_the_last_one_and_balanced(self):
         self.assertEqual(sc.section('(x (wiring (a)) (wiring (b ")")))', "wiring"), '(wiring (b ")"))')
         self.assertEqual(sc.section("(x (wirings 1))", "wiring"), "")

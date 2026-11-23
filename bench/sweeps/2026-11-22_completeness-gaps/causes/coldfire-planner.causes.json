@@ -1,0 +1,66 @@
+{
+ "board": "kit-dev-coldfire-xilinx_5213",
+ "default_width_um": 200.0,
+ "default_clearance_um": 150.0,
+ "dsn_resolution_per_um": 10,
+ "router_connections": 542,
+ "router_routed": 541,
+ "kicad_open_listed_in_drc": 2,
+ "pads_not_joined_by_class": {
+  "fine-pitch": 1
+ },
+ "pads": [
+  {
+   "net": "/DDAT2",
+   "pad": "U102-83",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 4,
+   "path_mm": 90.744,
+   "path_vias": 6,
+   "blockers": [
+    [
+     "/ALLPST",
+     0,
+     1
+    ],
+    [
+     "/PST2",
+     0,
+     1
+    ],
+    [
+     "/VCCA",
+     0,
+     1
+    ],
+    [
+     "/AN3",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "LQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  }
+ ],
+ "kicad_open_on_nets_the_router_does_not_list": [
+  {
+   "items": [
+    "PTH pad 26 [Net-(BDM_PORT101-P22-Pad26)] of BDM_PORT101",
+    "PTH pad 1 [Net-(BDM_PORT101-P22-Pad26)] of TA-101"
+   ],
+   "nets": [
+    "Net-(BDM_PORT101-P22-Pad26)"
+   ]
+  }
+ ]
+}

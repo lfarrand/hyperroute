@@ -117,8 +117,8 @@ Options:
 
 In KiCad: File > Export > Specctra DSN, run this tool, then File > Import > Specctra Session.
 
-Exit codes: 0 all routed, 2 session written but some connections unrouted,
-            1 error (nothing written), 64 bad command line.
+Exit codes: 0 all routed, 2 session written but some connections unrouted, or a pin
+            the DSN names was not found, 1 error (nothing written), 64 bad command line.
 A pad that is not wholly inside the board outline is off the board: nothing is routed to it
 and its connections are not counted, so a board with every pad on the board joined exits 0.
 The summary line and the report (connections_off_board, off_board_pads) say what was left out.
@@ -813,6 +813,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         << std::fixed << std::setprecision(2) << res.seconds << " s";
     if (res.connections_existing > 0) out << " (" << res.connections_existing << " connections were already made by existing copper)";
     out << "\n";
+    // Pins the DSN names and no component has: said on every run, verbose or not, and counted
+    // beside the router's own figures, which cannot include a connection to a pad it never saw.
+    const int not_attempted = board.connections_not_attempted;
+    if (!board.pins_not_found.empty()) {
+        out << not_attempted << " more connection" << (not_attempted == 1 ? "" : "s") << " not attempted: "
+            << board.pins_not_found.size() << " pin" << (board.pins_not_found.size() == 1 ? "" : "s")
+            << " in the DSN not found\n";
+        for (const auto& p : board.pins_not_found)
+            err << "pin not found: net " << board.nets[static_cast<std::size_t>(p.net)].name << ": pin " << p.pin << "\n";
+    }
     for (const auto& n : res.notes) err << "note: " << n << "\n";
     if (res.large_pages.requested) {
         // Said on every run that asked: a run that got none must not pass for one that did.
@@ -877,11 +887,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << "}";
             first = false;
         }
-        r << (first ? "" : "\n  ") << "],\n  \"notes\": [";
+        r << (first ? "" : "\n  ") << "],\n  \"connections_not_attempted\": " << not_attempted
+          << ",\n  \"pins_not_found\": [";
+        for (std::size_t i = 0; i < board.pins_not_found.size(); ++i)
+            r << (i ? ", " : "") << "{\"net\": " << json_str(board.nets[static_cast<std::size_t>(board.pins_not_found[i].net)].name)
+              << ", \"pin\": " << json_str(board.pins_not_found[i].pin) << "}";
+        r << "],\n  \"notes\": [";
         for (std::size_t i = 0; i < res.notes.size(); ++i) r << (i ? ", " : "") << json_str(res.notes[i]);
         r << "]\n}\n";
     }
-    return unrouted > 0 ? kExitPartial : kExitOk;
+    // A pin that was not found leaves the board short of a connection however the routing went.
+    return unrouted > 0 || !board.pins_not_found.empty() ? kExitPartial : kExitOk;
 }
 
 }  // namespace kr
