@@ -356,8 +356,12 @@ TEST_CASE("speculation: with repair off, the escape planner, wider clearance, no
         if (variant == 1) o.escape_planner = true;
         if (variant == 2) o.min_clearance_um = 260;
         if (variant == 3) o.cleanup = false;
-        // A replica keeps the option (it sets the coarse grid) and skips the global graph.
-        if (variant == 4) o.global_route = true;
+        // A replica keeps the option (it sets the coarse grid) and skips the global graph. The
+        // threshold is lowered so that this small board has a coarse grid and a global graph.
+        if (variant == 4) {
+            o.global_route = true;
+            o.global_min_cells = 100;
+        }
         o.threads = 1;
         o.speculate = 1;
         const RouteResult want = route_board(b, o);
@@ -368,6 +372,8 @@ TEST_CASE("speculation: with repair off, the escape planner, wider clearance, no
         check_same(b, want, r);
         CHECK(spec_totals(r).mismatches == 0);
         if (variant == 4) {
+            CHECK(want.work.global_nodes > 0);
+            CHECK(r.work.global_nodes == want.work.global_nodes);
             CHECK(r.work.spec_replicas >= 1);
             CHECK(spec_totals(r).used > 0);
         }

@@ -34,8 +34,13 @@ struct GridRouter::SpecCrew {
     int built = 0;
     // What the self-check found on replicas since given up and freed (see give_up).
     SelfCheck retired;
+    // The options every replica is made from, prepared here on the routing thread: the
+    // caller's log and progress are not in them, so no crew thread copies a callback of the
+    // caller's while the routing thread may be calling it.
+    RouterOptions replica_opt, replica_raw;
 
     SpecCrew(GridRouter& m, int n) : master(m), replicas(static_cast<std::size_t>(n)) {
+        master.replica_options(replica_opt, replica_raw);
         alive = n;
         // A thread that cannot be started (no memory, no more threads) is one replica fewer,
         // not the end of the run: those already started carry on, and with none the routing
@@ -110,7 +115,7 @@ struct GridRouter::SpecCrew {
         try {
             const auto t0 = std::chrono::steady_clock::now();
             if (master.opt_.speculate_break == 1) throw std::runtime_error("no replica (test)");
-            replicas[i] = master.make_replica();
+            replicas[i] = master.make_replica(replica_opt, replica_raw);
             replicas[i]->spec_prepare();
             lock.lock();
             build_seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -380,8 +385,10 @@ void GridRouter::spec_report(RouteResult& res) const {
     }
 }
 
-std::unique_ptr<GridRouter> GridRouter::make_replica() const {
-    RouterOptions o = opt_, raw = raw_opt_;
+void GridRouter::replica_options(RouterOptions& o, RouterOptions& raw) const {
+    // On the routing thread only: this copies the caller's callbacks before dropping them.
+    o = opt_;
+    raw = raw_opt_;
     for (RouterOptions* p : {&o, &raw}) {
         p->threads = 1;
         p->speculate = 1;
@@ -395,6 +402,10 @@ std::unique_ptr<GridRouter> GridRouter::make_replica() const {
         if (p->cancel) p->cancel = [this] { return cancelled(); };
         p->cancel_poll_ms = 0;
     }
+}
+
+std::unique_ptr<GridRouter> GridRouter::make_replica(const RouterOptions& o, const RouterOptions& raw) const {
+    // Any thread: the options hold no callback of the caller's (replica_options).
     auto r = std::make_unique<GridRouter>(*input_, o, raw);
     r->spec_master_ = this;
     return r;

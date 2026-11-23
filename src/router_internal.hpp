@@ -1371,7 +1371,8 @@ private:
     void spec_finish();
     void spec_close_phase();
     void spec_report(RouteResult& res) const;  // the replicas, and what their own self-checks found
-    std::unique_ptr<GridRouter> make_replica() const;
+    void replica_options(RouterOptions& o, RouterOptions& raw) const;
+    std::unique_ptr<GridRouter> make_replica(const RouterOptions& o, const RouterOptions& raw) const;
     void spec_prepare();
     bool spec_synced_ = false;  // a replica: it has been brought to the router's state once
     void spec_sync(const GridRouter& m);
