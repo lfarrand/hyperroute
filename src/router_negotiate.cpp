@@ -1127,7 +1127,7 @@ ConflictGraphProbe probe_conflict_graph(const Board& board, const RouterOptions&
     out.grid_um = r.g_;
     out.stamp_r_um = r.plans_[static_cast<std::size_t>(todo[0])].stamp_r;
     for (std::size_t u = 0; u < todo.size(); ++u) {
-        GridRouter::Conn c;
+        Conn c;
         for (const auto& pt : net_paths[u]) c.nodes.push_back(static_cast<int>(r.idx(pt[0], pt[1], pt[2])));
         c.narrow.assign(c.nodes.size(), 0);
         r.states_[static_cast<std::size_t>(todo[u])].conns.assign(1, std::move(c));

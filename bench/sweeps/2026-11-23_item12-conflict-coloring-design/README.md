@@ -24,8 +24,8 @@ Sources: `bench/profiles/2026-11-22_video-single-thread/video_prof.json` (`--pro
 | `pc/0003` | `video` | 171.86 | 113.69 | 66.2% | 715,031,871 | 510,705,762 | 71.4% | 15 |
 | `pc/0005` | `video` | 120.15 | 77.06 | 64.1% | 715,031,871 | 510,705,762 | 71.4% | 15 |
 | `pc/0006` | `video` | 121.82 | 78.01 | 64.0% | 715,031,871 | 510,705,762 | 71.4% | 15 |
-| `pc/0005` | `coldfire` | 37.86 | 18.01 | 47.6% | 192,469,375 | 106,811,839 | 55.5% | 22 |
-| `pc/0006` | `coldfire` | 50.04 | 23.46 | 46.9% | 192,469,375 | 106,811,839 | 55.5% | 22 |
+| `pc/0005` | `coldfire` | 37.86 | 18.01 | 47.6% | 192,475,837 | 106,811,839 | 55.5% | 22 |
+| `pc/0006` | `coldfire` | 50.04 | 23.46 | 46.9% | 192,475,837 | 106,811,839 | 55.5% | 22 |
 
 Key properties from `video_prof.json` and `video_prof_run.json`:
 - **15 negotiation passes**, **3,827 net tasks**, **2,619 batches** (average **1.46 nets/batch**).
@@ -144,7 +144,7 @@ Dispatched via the branch/experiment-scoped GitHub Actions workflow `.github/wor
   | `5.50x` *(heuristic)* | 4.85x | 4.49x | 4.65x | 4.46x | 4.17x |
   | `6.00x` | **5.22x** | 4.80x | **5.01x** | 4.81x | 4.46x |
   | `6.50x` | **5.58x** | **5.10x** | **5.36x** | **5.15x** | 4.74x |
-  | `7.00x` | **5.93x** | **5.39x** | **5.70x** | **5.48x** | **5.02x** |
+  | `7.00x` | **5.93x** | **5.38x** | **5.70x** | **5.48x** | **5.02x** |
   | `7.50x` | **6.28x** | **5.66x** | **6.03x** | **5.80x** | **5.28x** |
 
   `summarize_stage1.py` prints both tables (`s in {0%, 3%, 5%, 8%}`) using each variant's unrounded `E_8` and `R_neg` on `video`.
