@@ -5,6 +5,10 @@ on:
       source:
         required: true
         type: string
+      arm:
+        required: true
+        type: choice
+        options: [control, graphics, combined]
 permissions:
   contents: read
 jobs:
@@ -17,6 +21,7 @@ jobs:
         board: [esp_prog, watchy, ulx3s]
     env:
       SOURCE: ${{ inputs.source }}
+      ARM: ${{ inputs.arm }}
       BOARD: ${{ matrix.board }}
     steps:
       - uses: actions/checkout@v5
@@ -28,6 +33,7 @@ jobs:
           test "${#SOURCE}" = 40
           [[ "$SOURCE" =~ ^[0-9a-f]{40}$ ]]
           git show HEAD:compare_graphics.py > "$RUNNER_TEMP/compare_graphics.py"
+          git show HEAD:windows-views.json > "$RUNNER_TEMP/windows-views.json"
           for file in native_contacts.py ulx3s-controls.json; do
             git show "38125c0eaffea123677fbb98b491b6c40107d2b5:bench/sweeps/2026-11-23_per-pad-clearance-qualification/$file" > "$RUNNER_TEMP/$file"
           done

@@ -1,0 +1,440 @@
+{
+  "source_ses": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+  "version": "10.0.8",
+  "rows": {
+    "windows": {
+      "board_sha": "4b972d29222eb944bdd7e800fe242c09d8e8f09f7740c51a11ff23f50b418e25",
+      "report_sha": "0ac8c60aeecdb503418a6846ac9b053df9b494e16a387e548d6c1b547e3e4b57",
+      "native": {
+        "copper_items": 1614,
+        "graphic_contacts": {
+          "[\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]]]": 1,
+          "[\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]]]": 1
+        },
+        "copper_multiset_sha256": "a9ce0f8daafffeb6c3d33060ad6018428a17b3225a578893ce5a83f735b878d3",
+        "shorts": {
+          "[[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]": 1,
+          "[[\"fixed\",\"2b0cc4e1-e8bb-4185-b114-f975cdd5c1bd\",\"Polygon [<no net>] of D51 on B.Cu\",156.18,68.0],[\"fixed\",\"816e4f4b-df24-4c85-b74c-697c5d2ad142\",\"Pad 1 [+5V] of D51 on B.Cu\",155.68,69.1]]": 1,
+          "[[\"fixed\",\"54576c0f-86b5-4e25-8667-63c0707c74c0\",\"Polygon [<no net>] of D9 on B.Cu\",165.754,73.4],[\"fixed\",\"ae89d127-4de6-4bf2-b6cb-0c53d2919c6c\",\"Pad 1 [/usb/US2VBUS] of D9 on B.Cu\",166.854,73.9]]": 1,
+          "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ac43a923-7f0f-4ba2-8d84-890238b1f46b\",\"Pad 2 [+5V] of D52 on B.Cu\",160.155,69.1]]": 1,
+          "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ce4b8dbf-d59a-4233-89bb-c5e62b6edab0\",\"Pad 1 [/gpio/OUT5V] of D52 on B.Cu\",160.155,65.1]]": 1
+        },
+        "views": {
+          "physical": {
+            "only_left": {},
+            "only_right": {
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0348 mm)\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]],[\"fixed\",\"e722cc8a-e893-416c-bb54-8f33bf5a8bb4\",\"Polygon [<no net>] of RP2 on B.Cu\",109.309,80.132]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)\",[[\"PCB_TRACK\",\"GND\",\"B.Cu\",200000,[[168879700,104600000],[169979700,104600000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"shorting_items\",\"Items shorting two nets (nets <no net> and +1V1)\",[[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"ca44994d-471b-443a-8acb-a8702c2172c3\",\"Segment of RP1 on B.Mask\",152.281,96.361]]]": 2,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]],[\"fixed\",\"b852323d-c569-441d-abdb-36389f25255e\",\"Segment of RP2 on B.Mask\",109.809,79.532]]]": 1,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 3,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"070f7f6a-0741-45b6-a7dc-2e88efa46dab\",\"Pad 1 [/power/P1V1] of RP1 on B.Cu\",152.281,96.3935],[\"fixed\",\"ca44994d-471b-443a-8acb-a8702c2172c3\",\"Segment of RP1 on B.Mask\",152.281,96.361]]]": 1,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"64be4f23-946d-406a-b4cb-9d48799232f0\",\"Pad 1 [/power/P3V3] of RP3 on B.Cu\",149.472,77.3435],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 2
+            }
+          },
+          "aperture_net": {
+            "only_left": {},
+            "only_right": {
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0348 mm)\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]],[\"fixed\",\"e722cc8a-e893-416c-bb54-8f33bf5a8bb4\",\"Polygon [<no net>] of RP2 on B.Cu\",109.309,80.132]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)\",[[\"PCB_TRACK\",\"GND\",\"B.Cu\",200000,[[168879700,104600000],[169979700,104600000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"shorting_items\",\"Items shorting two nets (nets <no net> and +1V1)\",[[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"solder_mask_bridge\",[\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\"],[[\"Pad\",\"/power/P3V3\"]]]": 2,
+              "[\"solder_mask_bridge\",[\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\"],[[\"Track\",\"/power/P3V3\"]]]": 3,
+              "[\"solder_mask_bridge\",[\"b852323d-c569-441d-abdb-36389f25255e\"],[[\"Track\",\"/power/P2V5\"]]]": 1,
+              "[\"solder_mask_bridge\",[\"ca44994d-471b-443a-8acb-a8702c2172c3\"],[[\"Pad\",\"/power/P1V1\"]]]": 1,
+              "[\"solder_mask_bridge\",[\"ca44994d-471b-443a-8acb-a8702c2172c3\"],[[\"Track\",\"/power/P1V1\"]]]": 2
+            }
+          }
+        }
+      },
+      "contacts": {
+        "RP1 B.Cu": {
+          "[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]]": 1
+        },
+        "RP1 B.Mask": {
+          "[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]]": 1,
+          "[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]]": 1
+        },
+        "RP3 B.Cu": {
+          "[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]]": 1
+        },
+        "RP3 B.Mask": {
+          "[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]]": 1,
+          "[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]]": 1,
+          "[\"via\",\"+3V3\",[150179700,79800000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]": 1
+        },
+        "RP2 B.Cu": {},
+        "RP2 B.Mask": {
+          "[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]]": 1,
+          "[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[110079700,77700000],[110079700,79000000]]]": 1
+        }
+      },
+      "added": {
+        "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|d7f2e6a1-ea5f-403c-a8c5-e5dd6d891838": 1,
+        "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|d32b0b34-d4c4-4bdd-afc5-9fdd87190cef": 1,
+        "clearance|5779fb17-2656-48ea-bce6-76c9ac573144|6e004b07-eea2-4540-96a3-af1dd8c97c78": 1,
+        "clearance|4c7351e5-066d-40ac-9c95-1d4549f20771|e722cc8a-e893-416c-bb54-8f33bf5a8bb4": 1,
+        "clearance|1cd2d4e1-116b-4399-adb8-6bd0dba20f2c|8cfecd9d-9572-4079-bdf0-46d8d38c332d": 1,
+        "shorting_items|8cfecd9d-9572-4079-bdf0-46d8d38c332d|b7796d92-164a-4b73-a0ce-49748cb906d1": 1,
+        "clearance|18c80cd9-3844-4c94-8a3e-0af548b1ed68|21cf6b4c-e743-45c8-845d-22fe3575b9e2": 1,
+        "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|437f295b-083e-4a34-8851-47b90fa1cd40": 1,
+        "clearance|653a4711-b866-44c3-aa02-37d2378a4a8b|6e004b07-eea2-4540-96a3-af1dd8c97c78": 1,
+        "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|437f295b-083e-4a34-8851-47b90fa1cd40": 1,
+        "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|d32b0b34-d4c4-4bdd-afc5-9fdd87190cef": 1,
+        "solder_mask_bridge|070f7f6a-0741-45b6-a7dc-2e88efa46dab|ca44994d-471b-443a-8acb-a8702c2172c3": 1,
+        "solder_mask_bridge|1cd2d4e1-116b-4399-adb8-6bd0dba20f2c|ca44994d-471b-443a-8acb-a8702c2172c3": 2,
+        "solder_mask_bridge|5779fb17-2656-48ea-bce6-76c9ac573144|8e50c73c-3a09-42e0-b53a-c02f4723abaf": 3,
+        "solder_mask_bridge|64be4f23-946d-406a-b4cb-9d48799232f0|8e50c73c-3a09-42e0-b53a-c02f4723abaf": 2,
+        "solder_mask_bridge|4c7351e5-066d-40ac-9c95-1d4549f20771|b852323d-c569-441d-abdb-36389f25255e": 1
+      },
+      "lost": {}
+    },
+    "reimport-1": {
+      "board_sha": "8ff591bd6f9e28d2745daf59d592594b741265c5dbb5134911c7f5c630775214",
+      "report_sha": "83714525cf373e3166f5d7a66b6fa49771306ae23c720ed94a81851130f9dd5e",
+      "native": {
+        "copper_items": 1614,
+        "graphic_contacts": {
+          "[\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]]]": 1,
+          "[\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]]]": 1
+        },
+        "copper_multiset_sha256": "a9ce0f8daafffeb6c3d33060ad6018428a17b3225a578893ce5a83f735b878d3",
+        "shorts": {
+          "[[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]": 1,
+          "[[\"fixed\",\"2b0cc4e1-e8bb-4185-b114-f975cdd5c1bd\",\"Polygon [<no net>] of D51 on B.Cu\",156.18,68.0],[\"fixed\",\"816e4f4b-df24-4c85-b74c-697c5d2ad142\",\"Pad 1 [+5V] of D51 on B.Cu\",155.68,69.1]]": 1,
+          "[[\"fixed\",\"54576c0f-86b5-4e25-8667-63c0707c74c0\",\"Polygon [<no net>] of D9 on B.Cu\",165.754,73.4],[\"fixed\",\"ae89d127-4de6-4bf2-b6cb-0c53d2919c6c\",\"Pad 1 [/usb/US2VBUS] of D9 on B.Cu\",166.854,73.9]]": 1,
+          "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ac43a923-7f0f-4ba2-8d84-890238b1f46b\",\"Pad 2 [+5V] of D52 on B.Cu\",160.155,69.1]]": 1,
+          "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ce4b8dbf-d59a-4233-89bb-c5e62b6edab0\",\"Pad 1 [/gpio/OUT5V] of D52 on B.Cu\",160.155,65.1]]": 1
+        },
+        "views": {
+          "physical": {
+            "only_left": {
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"64be4f23-946d-406a-b4cb-9d48799232f0\",\"Pad 1 [/power/P3V3] of RP3 on B.Cu\",149.472,77.3435],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 1
+            },
+            "only_right": {
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0348 mm)\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]],[\"fixed\",\"e722cc8a-e893-416c-bb54-8f33bf5a8bb4\",\"Polygon [<no net>] of RP2 on B.Cu\",109.309,80.132]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)\",[[\"PCB_TRACK\",\"GND\",\"B.Cu\",200000,[[168879700,104600000],[169979700,104600000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"shorting_items\",\"Items shorting two nets (nets <no net> and +1V1)\",[[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 3,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"ca44994d-471b-443a-8acb-a8702c2172c3\",\"Segment of RP1 on B.Mask\",152.281,96.361]]]": 2,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]],[\"fixed\",\"b852323d-c569-441d-abdb-36389f25255e\",\"Segment of RP2 on B.Mask\",109.809,79.532]]]": 1,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"070f7f6a-0741-45b6-a7dc-2e88efa46dab\",\"Pad 1 [/power/P1V1] of RP1 on B.Cu\",152.281,96.3935],[\"fixed\",\"ca44994d-471b-443a-8acb-a8702c2172c3\",\"Segment of RP1 on B.Mask\",152.281,96.361]]]": 1,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"0bfc43ef-4950-428d-94f2-dc19105f6f48\",\"Pad 2 [+3V3] of RP3 on B.Cu\",149.472,79.2785],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 3,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311],[\"via\",\"+3V3\",[150179700,79800000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 3
+            }
+          },
+          "aperture_net": {
+            "only_left": {
+              "[\"solder_mask_bridge\",[\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\"],[[\"Pad\",\"/power/P3V3\"]]]": 1
+            },
+            "only_right": {
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0348 mm)\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]],[\"fixed\",\"e722cc8a-e893-416c-bb54-8f33bf5a8bb4\",\"Polygon [<no net>] of RP2 on B.Cu\",109.309,80.132]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)\",[[\"PCB_TRACK\",\"GND\",\"B.Cu\",200000,[[168879700,104600000],[169979700,104600000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"shorting_items\",\"Items shorting two nets (nets <no net> and +1V1)\",[[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"solder_mask_bridge\",[\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\"],[[\"Pad\",\"+3V3\"]]]": 3,
+              "[\"solder_mask_bridge\",[\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\"],[[\"Track\",\"+3V3\"]]]": 3,
+              "[\"solder_mask_bridge\",[\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\"],[[\"Via\",\"+3V3\"]]]": 3,
+              "[\"solder_mask_bridge\",[\"b852323d-c569-441d-abdb-36389f25255e\"],[[\"Track\",\"/power/P2V5\"]]]": 1,
+              "[\"solder_mask_bridge\",[\"ca44994d-471b-443a-8acb-a8702c2172c3\"],[[\"Pad\",\"/power/P1V1\"]]]": 1,
+              "[\"solder_mask_bridge\",[\"ca44994d-471b-443a-8acb-a8702c2172c3\"],[[\"Track\",\"/power/P1V1\"]]]": 2
+            }
+          }
+        }
+      },
+      "contacts": {
+        "RP1 B.Cu": {
+          "[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]]": 1
+        },
+        "RP1 B.Mask": {
+          "[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]]": 1,
+          "[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]]": 1
+        },
+        "RP3 B.Cu": {
+          "[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]]": 1
+        },
+        "RP3 B.Mask": {
+          "[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]]": 1,
+          "[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]]": 1,
+          "[\"via\",\"+3V3\",[150179700,79800000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]": 1
+        },
+        "RP2 B.Cu": {},
+        "RP2 B.Mask": {
+          "[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]]": 1,
+          "[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[110079700,77700000],[110079700,79000000]]]": 1
+        }
+      },
+      "added": {
+        "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|484b7dde-d895-4646-87b3-c2be907cbb75": 1,
+        "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|55c6f61a-b400-4268-9ba8-6e98332c54b3": 1,
+        "shorting_items|8cfecd9d-9572-4079-bdf0-46d8d38c332d|9176a981-14c0-4855-a84c-1e23695f5c4e": 1,
+        "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|d39c2819-19ea-4f7e-b277-9a9c3f59c9f6": 1,
+        "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|977029b9-86d1-4467-bf16-2365f51e8c78": 1,
+        "clearance|1e8855cd-2b52-40e9-a3ea-dea407bc598f|6e004b07-eea2-4540-96a3-af1dd8c97c78": 1,
+        "clearance|724836f7-9e06-4180-b3d1-2932ee0372e3|8cfecd9d-9572-4079-bdf0-46d8d38c332d": 1,
+        "clearance|06159750-1149-4824-b8e9-1c6a4fa6f053|e722cc8a-e893-416c-bb54-8f33bf5a8bb4": 1,
+        "clearance|3288e67b-3a57-43ba-a424-663787f48c8d|6e004b07-eea2-4540-96a3-af1dd8c97c78": 1,
+        "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|55c6f61a-b400-4268-9ba8-6e98332c54b3": 1,
+        "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|977029b9-86d1-4467-bf16-2365f51e8c78": 1,
+        "solder_mask_bridge|070f7f6a-0741-45b6-a7dc-2e88efa46dab|ca44994d-471b-443a-8acb-a8702c2172c3": 1,
+        "solder_mask_bridge|724836f7-9e06-4180-b3d1-2932ee0372e3|ca44994d-471b-443a-8acb-a8702c2172c3": 2,
+        "solder_mask_bridge|1208f49c-9d1b-4cb8-ab9f-57eaf059111e|8e50c73c-3a09-42e0-b53a-c02f4723abaf": 3,
+        "solder_mask_bridge|0bfc43ef-4950-428d-94f2-dc19105f6f48|8e50c73c-3a09-42e0-b53a-c02f4723abaf": 3,
+        "solder_mask_bridge|1e8855cd-2b52-40e9-a3ea-dea407bc598f|8e50c73c-3a09-42e0-b53a-c02f4723abaf": 3,
+        "solder_mask_bridge|06159750-1149-4824-b8e9-1c6a4fa6f053|b852323d-c569-441d-abdb-36389f25255e": 1
+      },
+      "lost": {
+        "solder_mask_bridge|64be4f23-946d-406a-b4cb-9d48799232f0|8e50c73c-3a09-42e0-b53a-c02f4723abaf": 1
+      }
+    },
+    "reimport-2": {
+      "board_sha": "756a7181899d202e675720812cf812d11140e7fcf6221c0ae1affef55c82aeb7",
+      "report_sha": "8163a51a3ad43edaf9ec649fa088333118c73eb6924c436df18a95a5088eb9cc",
+      "native": {
+        "copper_items": 1614,
+        "graphic_contacts": {
+          "[\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]]]": 1,
+          "[\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]]]": 1
+        },
+        "copper_multiset_sha256": "a9ce0f8daafffeb6c3d33060ad6018428a17b3225a578893ce5a83f735b878d3",
+        "shorts": {
+          "[[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]": 1,
+          "[[\"fixed\",\"2b0cc4e1-e8bb-4185-b114-f975cdd5c1bd\",\"Polygon [<no net>] of D51 on B.Cu\",156.18,68.0],[\"fixed\",\"816e4f4b-df24-4c85-b74c-697c5d2ad142\",\"Pad 1 [+5V] of D51 on B.Cu\",155.68,69.1]]": 1,
+          "[[\"fixed\",\"54576c0f-86b5-4e25-8667-63c0707c74c0\",\"Polygon [<no net>] of D9 on B.Cu\",165.754,73.4],[\"fixed\",\"ae89d127-4de6-4bf2-b6cb-0c53d2919c6c\",\"Pad 1 [/usb/US2VBUS] of D9 on B.Cu\",166.854,73.9]]": 1,
+          "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ac43a923-7f0f-4ba2-8d84-890238b1f46b\",\"Pad 2 [+5V] of D52 on B.Cu\",160.155,69.1]]": 1,
+          "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ce4b8dbf-d59a-4233-89bb-c5e62b6edab0\",\"Pad 1 [/gpio/OUT5V] of D52 on B.Cu\",160.155,65.1]]": 1
+        },
+        "views": {
+          "physical": {
+            "only_left": {},
+            "only_right": {
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0348 mm)\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]],[\"fixed\",\"e722cc8a-e893-416c-bb54-8f33bf5a8bb4\",\"Polygon [<no net>] of RP2 on B.Cu\",109.309,80.132]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)\",[[\"PCB_TRACK\",\"GND\",\"B.Cu\",200000,[[168879700,104600000],[169979700,104600000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"shorting_items\",\"Items shorting two nets (nets <no net> and +3V3)\",[[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"ca44994d-471b-443a-8acb-a8702c2172c3\",\"Segment of RP1 on B.Mask\",152.281,96.361]]]": 2,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]],[\"fixed\",\"b852323d-c569-441d-abdb-36389f25255e\",\"Segment of RP2 on B.Mask\",109.809,79.532]]]": 1,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 3,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"070f7f6a-0741-45b6-a7dc-2e88efa46dab\",\"Pad 1 [/power/P1V1] of RP1 on B.Cu\",152.281,96.3935],[\"fixed\",\"ca44994d-471b-443a-8acb-a8702c2172c3\",\"Segment of RP1 on B.Mask\",152.281,96.361]]]": 1,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"64be4f23-946d-406a-b4cb-9d48799232f0\",\"Pad 1 [/power/P3V3] of RP3 on B.Cu\",149.472,77.3435],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 2
+            }
+          },
+          "aperture_net": {
+            "only_left": {},
+            "only_right": {
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0348 mm)\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]],[\"fixed\",\"e722cc8a-e893-416c-bb54-8f33bf5a8bb4\",\"Polygon [<no net>] of RP2 on B.Cu\",109.309,80.132]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)\",[[\"PCB_TRACK\",\"GND\",\"B.Cu\",200000,[[168879700,104600000],[169979700,104600000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"shorting_items\",\"Items shorting two nets (nets <no net> and +3V3)\",[[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"solder_mask_bridge\",[\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\"],[[\"Pad\",\"/power/P3V3\"]]]": 2,
+              "[\"solder_mask_bridge\",[\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\"],[[\"Track\",\"/power/P3V3\"]]]": 3,
+              "[\"solder_mask_bridge\",[\"b852323d-c569-441d-abdb-36389f25255e\"],[[\"Track\",\"/power/P2V5\"]]]": 1,
+              "[\"solder_mask_bridge\",[\"ca44994d-471b-443a-8acb-a8702c2172c3\"],[[\"Pad\",\"/power/P1V1\"]]]": 1,
+              "[\"solder_mask_bridge\",[\"ca44994d-471b-443a-8acb-a8702c2172c3\"],[[\"Track\",\"/power/P1V1\"]]]": 2
+            }
+          }
+        }
+      },
+      "contacts": {
+        "RP1 B.Cu": {
+          "[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]]": 1
+        },
+        "RP1 B.Mask": {
+          "[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]]": 1,
+          "[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]]": 1
+        },
+        "RP3 B.Cu": {
+          "[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]]": 1
+        },
+        "RP3 B.Mask": {
+          "[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]]": 1,
+          "[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]]": 1,
+          "[\"via\",\"+3V3\",[150179700,79800000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]": 1
+        },
+        "RP2 B.Cu": {},
+        "RP2 B.Mask": {
+          "[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]]": 1,
+          "[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[110079700,77700000],[110079700,79000000]]]": 1
+        }
+      },
+      "added": {
+        "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|ea4a061d-73ee-4cd8-90bb-a09dbc70b62d": 1,
+        "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|cc1d17f9-7d52-4ebc-ada1-368a411bddcd": 1,
+        "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|c61a3823-4515-47c2-9409-e6bb4f96cba7": 1,
+        "shorting_items|6e004b07-eea2-4540-96a3-af1dd8c97c78|bb484f9f-d8b9-40d3-9330-8d6656e262ac": 1,
+        "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|e4ab0fec-3256-4837-98f2-25b5ffc3f3eb": 1,
+        "clearance|8cfecd9d-9572-4079-bdf0-46d8d38c332d|f4b47314-27ec-42e9-a905-6901905f8ea0": 1,
+        "clearance|5a8c2cc3-21b5-4c7c-9f39-1ada1c47eeaf|6e004b07-eea2-4540-96a3-af1dd8c97c78": 1,
+        "clearance|a8bcd17b-5de2-4697-9096-b668cdbbb455|e722cc8a-e893-416c-bb54-8f33bf5a8bb4": 1,
+        "clearance|04364670-d166-4a22-b4b1-1bd90bde4e38|8cfecd9d-9572-4079-bdf0-46d8d38c332d": 1,
+        "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|cc1d17f9-7d52-4ebc-ada1-368a411bddcd": 1,
+        "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|e4ab0fec-3256-4837-98f2-25b5ffc3f3eb": 1,
+        "solder_mask_bridge|070f7f6a-0741-45b6-a7dc-2e88efa46dab|ca44994d-471b-443a-8acb-a8702c2172c3": 1,
+        "solder_mask_bridge|ca44994d-471b-443a-8acb-a8702c2172c3|f4b47314-27ec-42e9-a905-6901905f8ea0": 2,
+        "solder_mask_bridge|64be4f23-946d-406a-b4cb-9d48799232f0|8e50c73c-3a09-42e0-b53a-c02f4723abaf": 2,
+        "solder_mask_bridge|5a8c2cc3-21b5-4c7c-9f39-1ada1c47eeaf|8e50c73c-3a09-42e0-b53a-c02f4723abaf": 3,
+        "solder_mask_bridge|a8bcd17b-5de2-4697-9096-b668cdbbb455|b852323d-c569-441d-abdb-36389f25255e": 1
+      },
+      "lost": {}
+    },
+    "reimport-3": {
+      "board_sha": "9abfb84c3b6e6db662c940fdc2ed72d40a7eaeb94e9f188a3f94d3c493d0f4a2",
+      "report_sha": "042cca2908d31cdbf827430de3f84713a368107bae957d1c9ba0c102b2265327",
+      "native": {
+        "copper_items": 1614,
+        "graphic_contacts": {
+          "[\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]]]": 1,
+          "[\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]]]": 1
+        },
+        "copper_multiset_sha256": "a9ce0f8daafffeb6c3d33060ad6018428a17b3225a578893ce5a83f735b878d3",
+        "shorts": {
+          "[[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]": 1,
+          "[[\"fixed\",\"2b0cc4e1-e8bb-4185-b114-f975cdd5c1bd\",\"Polygon [<no net>] of D51 on B.Cu\",156.18,68.0],[\"fixed\",\"816e4f4b-df24-4c85-b74c-697c5d2ad142\",\"Pad 1 [+5V] of D51 on B.Cu\",155.68,69.1]]": 1,
+          "[[\"fixed\",\"54576c0f-86b5-4e25-8667-63c0707c74c0\",\"Polygon [<no net>] of D9 on B.Cu\",165.754,73.4],[\"fixed\",\"ae89d127-4de6-4bf2-b6cb-0c53d2919c6c\",\"Pad 1 [/usb/US2VBUS] of D9 on B.Cu\",166.854,73.9]]": 1,
+          "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ac43a923-7f0f-4ba2-8d84-890238b1f46b\",\"Pad 2 [+5V] of D52 on B.Cu\",160.155,69.1]]": 1,
+          "[[\"fixed\",\"96883e73-a0ab-45a2-92d7-3de534ce697c\",\"Polygon [<no net>] of D52 on B.Cu\",159.655,66.2],[\"fixed\",\"ce4b8dbf-d59a-4233-89bb-c5e62b6edab0\",\"Pad 1 [/gpio/OUT5V] of D52 on B.Cu\",160.155,65.1]]": 1
+        },
+        "views": {
+          "physical": {
+            "only_left": {
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"64be4f23-946d-406a-b4cb-9d48799232f0\",\"Pad 1 [/power/P3V3] of RP3 on B.Cu\",149.472,77.3435],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 1
+            },
+            "only_right": {
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0348 mm)\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]],[\"fixed\",\"e722cc8a-e893-416c-bb54-8f33bf5a8bb4\",\"Polygon [<no net>] of RP2 on B.Cu\",109.309,80.132]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)\",[[\"PCB_TRACK\",\"GND\",\"B.Cu\",200000,[[168879700,104600000],[169979700,104600000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"shorting_items\",\"Items shorting two nets (nets <no net> and +1V1)\",[[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 3,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"ca44994d-471b-443a-8acb-a8702c2172c3\",\"Segment of RP1 on B.Mask\",152.281,96.361]]]": 2,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[110079700,77700000],[110079700,79000000]]],[\"fixed\",\"b852323d-c569-441d-abdb-36389f25255e\",\"Segment of RP2 on B.Mask\",109.809,79.532]]]": 1,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"070f7f6a-0741-45b6-a7dc-2e88efa46dab\",\"Pad 1 [/power/P1V1] of RP1 on B.Cu\",152.281,96.3935],[\"fixed\",\"ca44994d-471b-443a-8acb-a8702c2172c3\",\"Segment of RP1 on B.Mask\",152.281,96.361]]]": 1,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"0bfc43ef-4950-428d-94f2-dc19105f6f48\",\"Pad 2 [+3V3] of RP3 on B.Cu\",149.472,79.2785],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 3,
+              "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311],[\"via\",\"+3V3\",[150179700,79800000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 3
+            }
+          },
+          "aperture_net": {
+            "only_left": {
+              "[\"solder_mask_bridge\",[\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\"],[[\"Pad\",\"/power/P3V3\"]]]": 1
+            },
+            "only_right": {
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0348 mm)\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]],[\"fixed\",\"e722cc8a-e893-416c-bb54-8f33bf5a8bb4\",\"Polygon [<no net>] of RP2 on B.Cu\",109.309,80.132]]]": 1,
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)\",[[\"PCB_TRACK\",\"GND\",\"B.Cu\",200000,[[168879700,104600000],[169979700,104600000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)\",[[\"PCB_TRACK\",\"/usb/ANT_433MHz\",\"B.Cu\",200000,[[171579700,108300000],[174779700,111500000]]],[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"hole_clearance\",\"Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"/usb/ANT_433MHz\",[171579700,108300000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+              "[\"shorting_items\",\"Items shorting two nets (nets <no net> and +1V1)\",[[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+              "[\"solder_mask_bridge\",[\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\"],[[\"Pad\",\"+3V3\"]]]": 3,
+              "[\"solder_mask_bridge\",[\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\"],[[\"Track\",\"+3V3\"]]]": 3,
+              "[\"solder_mask_bridge\",[\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\"],[[\"Via\",\"+3V3\"]]]": 3,
+              "[\"solder_mask_bridge\",[\"b852323d-c569-441d-abdb-36389f25255e\"],[[\"Track\",\"/power/P2V5\"]]]": 1,
+              "[\"solder_mask_bridge\",[\"ca44994d-471b-443a-8acb-a8702c2172c3\"],[[\"Pad\",\"/power/P1V1\"]]]": 1,
+              "[\"solder_mask_bridge\",[\"ca44994d-471b-443a-8acb-a8702c2172c3\"],[[\"Track\",\"/power/P1V1\"]]]": 2
+            }
+          }
+        }
+      },
+      "contacts": {
+        "RP1 B.Cu": {
+          "[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]]": 1
+        },
+        "RP1 B.Mask": {
+          "[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]]": 1,
+          "[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]]": 1
+        },
+        "RP3 B.Cu": {
+          "[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]]": 1
+        },
+        "RP3 B.Mask": {
+          "[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]]": 1,
+          "[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]]": 1,
+          "[\"via\",\"+3V3\",[150179700,79800000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]": 1
+        },
+        "RP2 B.Cu": {},
+        "RP2 B.Mask": {
+          "[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]]": 1,
+          "[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[110079700,77700000],[110079700,79000000]]]": 1
+        }
+      },
+      "added": {
+        "clearance|1338131e-f261-4ee8-9ab6-d68cdfe0d9c4|21cf6b4c-e743-45c8-845d-22fe3575b9e2": 1,
+        "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|39b5d8c6-bc74-44c9-a589-8558fffebb28": 1,
+        "clearance|1ac49975-38fd-487c-a409-3069958621a3|6e004b07-eea2-4540-96a3-af1dd8c97c78": 1,
+        "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|ec417128-782b-4fd3-8b44-4aac7130a44a": 1,
+        "clearance|1fabb3e5-a1c3-4aaa-8439-31f16f8510ec|21cf6b4c-e743-45c8-845d-22fe3575b9e2": 1,
+        "clearance|8cfecd9d-9572-4079-bdf0-46d8d38c332d|fd670086-9216-4f5a-a5bc-7a7978967daa": 1,
+        "clearance|774c6634-7318-4561-b5d2-556fb84bb372|e722cc8a-e893-416c-bb54-8f33bf5a8bb4": 1,
+        "clearance|1f9ec930-e771-4601-b456-750dc94a00e5|6e004b07-eea2-4540-96a3-af1dd8c97c78": 1,
+        "shorting_items|8cfecd9d-9572-4079-bdf0-46d8d38c332d|f7c4b4ac-3bbe-40fc-8719-2ca617a550df": 1,
+        "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|39b5d8c6-bc74-44c9-a589-8558fffebb28": 1,
+        "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|ec417128-782b-4fd3-8b44-4aac7130a44a": 1,
+        "solder_mask_bridge|070f7f6a-0741-45b6-a7dc-2e88efa46dab|ca44994d-471b-443a-8acb-a8702c2172c3": 1,
+        "solder_mask_bridge|ca44994d-471b-443a-8acb-a8702c2172c3|fd670086-9216-4f5a-a5bc-7a7978967daa": 2,
+        "solder_mask_bridge|13962b7a-9fb4-42e5-ae29-453ec58fbd18|8e50c73c-3a09-42e0-b53a-c02f4723abaf": 3,
+        "solder_mask_bridge|0bfc43ef-4950-428d-94f2-dc19105f6f48|8e50c73c-3a09-42e0-b53a-c02f4723abaf": 3,
+        "solder_mask_bridge|1ac49975-38fd-487c-a409-3069958621a3|8e50c73c-3a09-42e0-b53a-c02f4723abaf": 3,
+        "solder_mask_bridge|35253f53-2630-4fe0-9584-948200aee671|b852323d-c569-441d-abdb-36389f25255e": 1
+      },
+      "lost": {
+        "solder_mask_bridge|64be4f23-946d-406a-b4cb-9d48799232f0|8e50c73c-3a09-42e0-b53a-c02f4723abaf": 1
+      }
+    }
+  }
+}

@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 import pcbnew
-from native_contacts import assess, copper, difference, report_views, sha, snapshot
+from native_contacts import assess, copper, difference, signed, report_views, sha, snapshot
 
 root = Path.cwd()
 sys.path.insert(0, str(root / "tools"))
@@ -24,6 +24,12 @@ stripped = out / (name + ".kicad_pcb")
 ses = out / (name + ".ses")
 before = json.loads(Path(row["unrouted_baseline"]["report"]).read_text())["violations"]
 controls = json.loads(Path(__file__).with_name("ulx3s-controls.json").read_text())["controls"]
+pc = json.loads(Path(__file__).with_name("windows-views.json").read_text())[name]
+targets = set(pc["target_graphics"])
+pad_id = pc["pad"]
+pad_budget = Counter(pc["residual"])
+floors = {"esp_prog":(46,46,52,52), "watchy":(159,192,167,200), "ulx3s":(609,827,645,867)}
+reasons = []
 samples = {}
 snapshots = {}
 for i in range(3 if name == "ulx3s" else 1):
@@ -50,10 +56,55 @@ for i in range(3 if name == "ulx3s" else 1):
         sample["same_session"] = assess(snap, snapshots)
         sample["snapshot"] = snap
         snapshots[tag] = snap
+    native = pcbnew.LoadBoard(str(board))
+    routed_geometry = copper(native)
+    contacts = {}
+    for fp in native.GetFootprints():
+        for item in fp.GraphicalItems():
+            uuid = item.m_Uuid.AsString()
+            if uuid not in targets:
+                continue
+            layer = item.GetLayer()
+            side = {pcbnew.B_Mask: pcbnew.B_Cu, pcbnew.F_Mask: pcbnew.F_Cu}.get(layer, layer)
+            shape = item.GetEffectiveShape(layer)
+            contact = Counter()
+            for track in native.GetTracks():
+                if track.IsOnLayer(side) and shape.Collide(track.GetEffectiveShape(side), 0):
+                    contact[json.dumps(routed_geometry[track.m_Uuid.AsString()], separators=(",", ":"))] += 1
+            contacts[uuid] = dict(contact)
+    if set(contacts) != targets:
+        raise RuntimeError("unmatched reference graphics")
+    sample["native_graphic_contacts"] = contacts
+    sample["windows_view_differences"] = {
+        k:difference(signed(pc["views"][k]), signed(view)) for k,view in sample["views"].items()}
+    expected = floors[name]
+    if score["connections"] != expected[1] or score["routed"] < expected[0]:
+        reasons.append(tag + ": KiCad connectivity floor/denominator")
+    if row["router"]["connections"] != expected[3] or row["router"]["connections_routed"] < expected[2]:
+        reasons.append(tag + ": router connectivity floor/denominator")
+    if os.environ["ARM"] != "control":
+        if any(contacts.values()):
+            reasons.append(tag + ": native track/via still contacts target graphic")
+        residual = Counter()
+        for sig,n in sample["identities"]["only_right"].items():
+            kind,*ids = sig.split("|")
+            if os.environ["ARM"] == "graphics" and pad_id in ids and kind in {"clearance","hole_clearance"}:
+                residual[kind] += n
+            else:
+                reasons.append(tag + ": inspect gained identity " + sig)
+        if residual - pad_budget:
+            reasons.append(tag + ": per-pad floor residual exceeds matched control")
+    if snapshots and tag != "original" and any(not v["same_routed_copper"] for v in
+            sample["same_session"]["compared_with_controls"].values()):
+        reasons.append(tag + ": reimport changed conductive geometry")
     samples[tag] = sample
 result = dict(board=name, source=os.environ["SOURCE"], version=pcbnew.Version(), binary_sha=sha(exe),
               board_sha=sha(src), dsn_sha=sha(out/(name+".dsn")), ses_sha=sha(ses),
               router=[row["router"]["connections_routed"],row["router"]["connections"]],
-              expansions=row["router"]["expansions"],samples=samples)
+              expansions=row["router"]["expansions"],samples=samples,review=reasons)
 (out / "result.json").write_text(json.dumps(result, indent=2))
 print(name, result["router"], row["score"], "gained/lost", [(sum(s["identities"]["only_right"].values()),sum(s["identities"]["only_left"].values())) for s in samples.values()])
+
+if reasons:
+    print("Review:", *reasons, sep="\n")
+    raise SystemExit(1)
