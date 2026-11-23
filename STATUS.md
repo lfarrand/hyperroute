@@ -93,7 +93,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   correct it) and what is not known; items 42 to 49 and decisions 35 to 40 are the plan. They
   are the last step of the order of work: after the gap is closed and after the release
   (decision 40, settled by Lee: placement waits until everything else in the plan is
-  finished). Item 42 waits for item 36; item 49 also waits for item 17. No source was
+  finished). Item 42 waited for item 36, done since 2026-11-23; item 49 also waits for item 17. No source was
   changed, nothing was routed, placed or simulated, and the four sources behind it were seen
   by abstract only ([docs/LITERATURE.md](docs/LITERATURE.md), "Placement and board
   thermals"). The same morning, in pull request #83 (open), Lee chose a `.kicad_pcb` reader
