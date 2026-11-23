@@ -1,0 +1,271 @@
+{
+ "schema": 1,
+ "synthetic": false,
+ "source": "KiCad Routing Tools (drandyhaas/KiCadRoutingTools) kicad_files/ at 61565f3, 2026-11-22; see README.md beside this file for each board's origin and licence",
+ "boards": [
+  {
+   "board": "cap_chain",
+   "file": "cap_chain.kicad_pcb",
+   "layers": 2,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "esp_prog",
+   "file": "esp_prog.kicad_pcb",
+   "layers": 2,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "flat_hierarchy",
+   "file": "flat_hierarchy.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    },
+    {
+     "name": "Wide",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.4,
+     "patterns": 1
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.4,
+   "widest_track_mm": 0.5,
+   "pours": {
+    "zones": 1,
+    "nets": [
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "glasgow_revC",
+   "file": "glasgow_revC.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "haasoscope_pro_max_test",
+   "file": "haasoscope_pro_max_test.kicad_pcb",
+   "layers": 10,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "lvds_converter_dualclk",
+   "file": "lvds_converter_dualclk.kicad_pcb",
+   "layers": 2,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "orangecrab_ext_pll",
+   "file": "orangecrab_ext_pll.kicad_pcb",
+   "layers": 6,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "qfn_csi_underpad_diff",
+   "file": "qfn_csi_underpad_diff.kicad_pcb",
+   "layers": 4,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "qfn_diffpair_escape",
+   "file": "qfn_diffpair_escape.kicad_pcb",
+   "layers": 2,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "qfn_interior_pads",
+   "file": "qfn_interior_pads.kicad_pcb",
+   "layers": 2,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "qfn_underpad_coupling",
+   "file": "qfn_underpad_coupling.kicad_pcb",
+   "layers": 2,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "sonde_u",
+   "file": "sonde_u.kicad_pcb",
+   "layers": 2,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 1,
+    "nets": [
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "splitflap_driver",
+   "file": "splitflap_driver.kicad_pcb",
+   "layers": 2,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "tigard",
+   "file": "tigard.kicad_pcb",
+   "layers": 4,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "ulx3s",
+   "file": "ulx3s.kicad_pcb",
+   "layers": 4,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "watchy",
+   "file": "watchy.kicad_pcb",
+   "layers": 4,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  }
+ ]
+}

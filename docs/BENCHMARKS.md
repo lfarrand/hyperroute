@@ -101,6 +101,26 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
   only comparable between routings that connect the same things. The record keeps `original`
   per board; the history page does not show it.
 
+### The KiCad Routing Tools boards
+
+`bench/corpus/krt` holds 16 boards copied on 2026-11-23 from the `kicad_files` folder of KiCad
+Routing Tools at `61565f3`: nine real designs (three with ball arrays, one of ten copper layers),
+two KiCad demos that are not among our 8, and five of KRT's own feature tests. They are real
+boards, in a series of their own, `krt-boards`; the demo tables, the gates and the rule "all 8
+demos" do not include them (plan decision 34 and `STATUS.md` hold what is Lee's to decide).
+The folder's [README](../bench/corpus/krt/README.md) has each board's origin and licence, what
+was left out and why, and what to know before reading a result: 14 of the 16 come with no
+project file, and five exercise features HyperRoute does not have
+([KRT_PARITY.md](KRT_PARITY.md)).
+
+```bash
+python3 tools/bench.py --router build/hyperroute --boards bench/corpus/krt --route-timeout 1200 \
+    --out /tmp/krt-out --json krt.json
+python3 tools/bench_history.py record krt.json --series krt-boards --label "first run" --commit $(git rev-parse --short HEAD)
+```
+
+No record is filed yet: the first is to be made on Lee's PC.
+
 ### The synthetic high-voltage stand-in
 
 **Synthetic.** These boards are KiCad's demos with classes and rules added by

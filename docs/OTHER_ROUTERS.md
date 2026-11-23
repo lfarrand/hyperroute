@@ -124,6 +124,12 @@ How routers are given:
   DRC violations. How much of either figure is the bridge's rectangles and single clearance is
   not known.
 
+- **What KRT does beyond routing**, feature by feature against HyperRoute, is in
+  [KRT_PARITY.md](KRT_PARITY.md) (Lee, 2026-11-23: HyperRoute is to support all of it). The
+  benchmark runs KRT's `py_router/autoroute.py`, its whole-board chain: planes, fanouts,
+  capacitor moves, differential pairs and route passes. 16 of the boards KRT ships are in
+  `bench/corpus/krt` as a corpus of their own ([BENCHMARKS.md](BENCHMARKS.md), "The KiCad Routing
+  Tools boards"); the comparison on `main` still routes the 8 demos only.
 - Each router runs with its own defaults apart from the time cap and thread count. In
   particular, **KRT applies its own fab-floor rules** (0.1 mm track and clearance on the demo
   boards) and rewrites the net classes in its output project. Scored against the board's own
