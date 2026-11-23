@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Describes `main` at `92fd923` (#69, plan item 32's build experiments, merged) with the pull request for plan item 37 (#78) on top of it, read on 2026-11-22.** Everything on this page is
+**Describes `main` at `92fd923` (#69, plan item 32's build experiments, merged) with the pull request for plan item 37 (#78) on top of it, read on 2026-11-22; brought up to date for item 28 by its pull request (#77) on 2026-11-23.** Everything on this page is
 dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
@@ -58,7 +58,7 @@ In short:
 1. Wave 1, start at once: **32**, and of the completeness items **36** and **37**, then **38**;
    after them **24** and **29**.
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**.
-3. Wave 3: **11**, **28**, **16**.
+3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
 5. Wave 5: **41**.
 6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
@@ -99,11 +99,14 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   18:15 UTC.** Item 12's experiment was run with item 27 and ended in a no-go against its bar.
   Of item 12 this page says nothing newer: its pull request does. Items 28 and 13 are the
   next bullets.
-- **Item 28 is in progress** (un-parked by Lee, 2026-11-22, 18:15 UTC): branch
-  `item-28-convergence` (PR #77). It carries the per-pass conflict record, `tools/convergence.py`
-  and the candidate changes as experiments behind `--converge`, all off unless named; the default
-  sessions are byte-identical and no cost of the default path shows on the PC. No experiment has
-  a measured verdict yet: the session that built them stopped before committing any.
+- **Item 28 is done (2026-11-23, PR #77): no candidate kept.** The per-pass conflict record
+  (`--profile-nets`), `tools/convergence.py` and the candidates behind `--converge` (all off
+  unless named; default sessions byte-identical) are its tools. The screen of 24 variants on the
+  8 demos (counts, Lee's PC;
+  [bench/sweeps/2026-11-23_item28-screen](bench/sweeps/2026-11-23_item28-screen/README.md)):
+  every variant that halves pic_programmer loses StickHub connections; the best that loses
+  nothing, `tail-partial=8`, is 0.611x of its expansions. `soft-margin` routes 11 more on
+  coldfire and 34 more on video but loses 5 on StickHub and interf_u: a lead for items 39 and 14.
 - **Item 13 is in progress** (un-parked by Lee, 2026-11-22, 18:15 UTC): the second chance and
   repair run their attempts ahead on replicas of the router (`--speculate N`, **opt-in since
   2026-11-23 at Lee's word**: off unless asked for, `--speculate 0` for the automatic width), with the same sessions and expansions as `main` on the nine boards

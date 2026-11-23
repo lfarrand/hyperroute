@@ -1,4 +1,4 @@
-﻿import json, os, sys
+import json, os, sys
 R = r"D:\hr-item28-2026-11-23\sweep"
 GS = ["g1","g2","g3","g4","g5","g6","g7","g8"]
 CV = {"def":"(none)","order":"order","twophase":"two-phase","handoff2":"handoff=2","handoff4":"handoff=4","handoff8":"handoff=8",

@@ -1,4 +1,4 @@
-﻿pic_programmer: 125/125 routed, 17 passes, 4948442 expansions in negotiation of 5311093 in all
+pic_programmer: 125/125 routed, 17 passes, 4948442 expansions in negotiation of 5311093 in all
   pass   nets searches  expansions  exp/search    exp/net  in conflict  top net
      1     34      173      471811        2727      13877           23   19.8%
      2     23      157      486728        3100      21162           15   18.7%

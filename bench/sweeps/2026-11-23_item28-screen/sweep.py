@@ -1,4 +1,4 @@
-﻿import subprocess, sys, os
+import subprocess, sys, os
 R = r"D:\hr-item28-2026-11-23"
 exe = R + r"\b-branch\hyperroute.exe"
 groups = {

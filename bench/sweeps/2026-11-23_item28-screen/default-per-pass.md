@@ -1,4 +1,4 @@
-﻿| board | routed | passes | negotiation exp | pass 1 | last pass | last/first | nets in the last pass | in conflict at the end |
+| board | routed | passes | negotiation exp | pass 1 | last pass | last/first | nets in the last pass | in conflict at the end |
 |---|---|---|---|---|---|---|---|---|
 | pic_programmer | 125/125 | 17 | 4948442 | 471811 | 211852 | 0.45 | 3 | 2 |
 | StickHub | 231/233 | 40 | 5964413 | 284358 | 16862 | 0.06 | 2 | 2 |
