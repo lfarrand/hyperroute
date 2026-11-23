@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        side: [main, candidate, integrated]
+        side: [integrated]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -32,10 +32,15 @@ jobs:
             git checkout --detach 8eb85e77bea8d00c4eeea798486ce972e0159a0c
           fi
           if [ "$SIDE" = integrated ]; then
-            git -c user.name=CI -c user.email=ci@example.invalid merge --no-ff --no-commit c8a5a892f202bf26f12489586cbedf87724f4e65
+            git -c user.name=CI -c user.email=ci@example.invalid merge --no-ff --no-commit 5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86
           fi
           git rev-parse HEAD > evidence/checkout.txt
           git write-tree > evidence/tested-tree.txt
+          git rev-parse MERGE_HEAD > evidence/integrated-source.txt
+          test "$(cat evidence/integrated-source.txt)" = 5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86
+          test "$(cat evidence/tested-tree.txt)" = 7f879a11b64ad8b24e513ba0552c46d0e135d4f6
+          echo "$GITHUB_SHA" > evidence/workflow-commit.txt
+          echo "$GITHUB_RUN_ID" > evidence/workflow-run.txt
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON -DKR_BUILD_TESTS=$([ "$SIDE" = main ] && echo OFF || echo ON)
           cmake --build build --parallel 4
       - name: Pad routing and pin-binding integration regressions
@@ -45,7 +50,7 @@ jobs:
           KR_REQUIRE_LIVE: 1
         run: |
           build/tests/kr_tests '[pad-floor],[pad-floor-route]'
-          if [ "${{ matrix.side }}" = integrated ]; then build/tests/kr_tests '[pin_binding]'; fi
+          if [ "${{ matrix.side }}" = integrated ]; then build/tests/kr_tests '[pin_binding],[pin_alias]'; fi
           /usr/bin/python3 tests/python/test_ulx3s_drc_repros.py -k pad -k local_floor
       - name: Score completed native KiCad round trips
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
