@@ -71,8 +71,9 @@ Options:
                          says what was obtained
   --speculate N          second chance and repair: while one attempt runs, try the N-1 that follow it
                          on copies of the router, and keep what they found if nothing changed
-                         meanwhile (default: --threads, at most 8, within 8 GB of copies; 1 = off).
-                         The same routes for any N; each copy takes about a one-thread run's memory
+                         meanwhile (default 1 = off; 0 = --threads, at most 8, within 8 GB of
+                         copies). The same routes for any N; each copy takes about a one-thread
+                         run's memory
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
@@ -681,7 +682,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--large-pages") {
             opt.large_pages = true;
         } else if (a == "--speculate") {
-            if (!need(v, 1, 256)) return kExitUsage;
+            if (!need(v, 0, 256)) return kExitUsage;
             opt.speculate = static_cast<int>(v);
         } else if (a == "--profile-nets") {
             opt.profile_nets = true;

@@ -2007,7 +2007,12 @@ not met and not yet measured: the item stays in progress.**
   **Measured again, five interleaved rounds against `main` with #82 (`a89feea`), the PC in
   use:** not resolved on any board by the tool's test; round by round the run-ahead was faster
   in four of five on video (4% to 6%) and coldfire (7% to 14%), slower in one (4% and 7%), and
-  faster in all five on interf_u. Likely real and small on video; not proved. Figures:
+  faster in all five on interf_u. Likely real and small on video; not proved.
+- **Opt-in since 2026-11-23, at Lee's word ("Please make the run-ahead opt-in before merging
+  #73").** `--speculate` is 1, off, unless given; `--speculate 0` asks for what was the default
+  (the thread count, at most 8, within 8 GB of replicas by estimate), and `--speculate N` for N.
+  The figures on this page headed "by default" were measured when it was on by default: read
+  them as `--speculate 0`. Figures:
   `bench/sweeps/2026-11-23_item13-pc-threads/README.md`.
 - **What was to be measured (kept for the record; done, above).** The 3x of the **Done when** is a time on the PC at 8 threads
   against 1, on all 8 demos. To run there: this branch at `--threads 1` and `--threads 8`

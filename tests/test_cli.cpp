@@ -549,7 +549,16 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
         for (std::string::size_type at; (at = same.find("large")) != std::string::npos;) same.replace(at, 5, "plain");
         CHECK(same == a);
     }
-    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--speculate", "0"}).code == kExitUsage);
+    // 0 asks for the automatic width (the thread count, within the memory set aside); it is
+    // accepted and changes no route. The run-ahead is off unless asked for.
+    {
+        Run automatic = cli({"--input", dsn, "--output", d.at("auto.ses"), "--edge-clearance-um", "300", "--speculate", "0"});
+        CHECK(automatic.code == kExitOk);
+        std::string same = read_file(d.at("auto.ses"));
+        for (std::string::size_type at; (at = same.find("auto")) != std::string::npos;) same.replace(at, 4, "plain");
+        CHECK(same == a);
+    }
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--speculate", "-1"}).code == kExitUsage);
     CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--speculate", "257"}).code == kExitUsage);
     CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--speculate"}).code == kExitUsage);
     CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--speculate"));

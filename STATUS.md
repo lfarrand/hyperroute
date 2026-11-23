@@ -100,8 +100,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   This page says nothing newer of items 12 and 28: their own pull requests do. Item 13 is the
   next bullet.
 - **Item 13 is in progress** (un-parked by Lee, 2026-11-22, 18:15 UTC): the second chance and
-  repair run their attempts ahead on replicas of the router (`--speculate`, on by default with
-  more than one thread), with the same sessions and expansions as `main` on the nine boards
+  repair run their attempts ahead on replicas of the router (`--speculate N`, **opt-in since
+  2026-11-23 at Lee's word**: off unless asked for, `--speculate 0` for the automatic width), with the same sessions and expansions as `main` on the nine boards
   routed on the cloud machine (the 8 demos' DSNs and interf_u-rules). Measured on the PC (2026-11-23): the 3x bar is not met; the phases after negotiation are 1.27x faster at 8 threads on coldfire and 1.20x on video, the second chance alone 1.88x and 1.46x, the whole run 39.66 s against `main`'s 44.02 s and 126.20 s against 132.56 s. The endgame
   and clean-up are not built. The plan's item has the figures and the measurement to run.
 - **Lee's queue from 2026-11-22**, one pull request each, in this order: 34, 10, 32, 24, 14, 16.

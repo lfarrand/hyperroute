@@ -1126,7 +1126,9 @@ within the spread. Tables: `bench/sweeps/2026-11-23_item13-pc-threads/README.md`
 
 **Peak private memory on the PC at 8 threads** (one run each, `--large-pages`): video 6,465 MB
 by default against `main`'s 2,727 MB, and 11,940 MB with `--speculate 8`; coldfire 6,878 MB
-against 1,835 MB; with `--speculate 1`, `main`'s exactly.
+against 1,835 MB; with `--speculate 1`, `main`'s exactly. **For that memory the run-ahead is
+opt-in since 2026-11-23** (`--speculate 1` is the default; "by default" above is now
+`--speculate 0`).
 
 Nothing here is a time: the cloud machine has two cores shared with other sessions. The times are
 to be taken on the PC ([PLAN.md](PLAN.md), item 13, says which runs).
@@ -1151,7 +1153,7 @@ holding 19.6 M of its 27.7 M; its clean-up is 98 attempts of which 42 change the
 endgame 58, nearly all of which change it. That is why the second chance and repair are run
 ahead whole (attempts that mostly change nothing) and the endgame and clean-up are not.
 
-**With `--speculate`** (the default with 2 threads is one replica; sessions byte-identical to
+**With `--speculate`** (opt-in since 2026-11-23; these runs were made when it was on by default, which is now `--speculate 0`: with 2 threads, one replica; sessions byte-identical to
 `main`'s and expansions equal on all nine boards routed, video among them at the default width). Units handed to the crew, units taken,
 and the phase's expansions that came from them:
 

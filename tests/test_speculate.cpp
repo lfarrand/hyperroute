@@ -196,7 +196,20 @@ TEST_CASE("speculation: which units are started and used does not depend on timi
     }
 }
 
-TEST_CASE("speculation: the default width follows the threads, the memory and the warm-up", "[router][speculate]") {
+TEST_CASE("speculation: off unless asked for", "[router][speculate]") {
+    // Opt-in (Lee, 2026-11-23): with the options as they come, no unit is started ahead and no
+    // replica is built, whatever the thread count.
+    CHECK((RouterOptions{}.speculate == 1));
+    const Board b = crowded_board(1);
+    RouterOptions o = opts();
+    o.speculate = RouterOptions{}.speculate;
+    o.threads = 3;
+    const RouteResult r = route_board(b, o);
+    CHECK(spec_totals(r).units == 0);
+    CHECK(r.work.spec_replicas == 0);
+}
+
+TEST_CASE("speculation: the automatic width follows the threads, the memory and the warm-up", "[router][speculate]") {
     const Board b = crowded_board(1);
     RouterOptions o = opts();
     o.speculate = 1;

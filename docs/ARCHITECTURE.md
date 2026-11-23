@@ -337,7 +337,9 @@ lock on its own state except while it waits, and a crew thread copies that state
 lock, so the copy is of a state that stands still. If a replica cannot be built (memory), its
 thread gives up and the routing thread runs the units, as with one thread.
 
-The width is `--speculate` (the unit under way plus replicas): by default the thread count, at
+The width is `--speculate` (the unit under way plus replicas). **It is 1, off, unless asked for**
+(Lee, 2026-11-23: the memory it takes is not worth a few per cent by default). With
+`--speculate 0` it is the thread count, at
 most 8, and no more replicas than fit in 8 GB by an estimate of 128 bytes a grid node; no crew is
 started until the units have cost 2 million expansions, so a board whose later phases are short
 never pays for a replica. A replica is a whole router: it takes about as much memory as a run

@@ -176,12 +176,14 @@ struct RouterOptions {
     // is in RouteResult::large_pages.
     bool large_pages = false;
     // Plan item 13: how many units of the second chance and of repair run side by side, the
-    // one the routing thread is on and those tried ahead of it on replicas of the router. 0 =
-    // the thread count, at most 8, and no more replicas than speculate_mb allows; 1 = none
-    // tried ahead; N = N, whatever the thread count and the memory. The routes, the
-    // expansions and the budget are the same for every value. A replica is a whole second
-    // router: it takes about as much memory as a run with one thread.
-    int speculate = 0;
+    // one the routing thread is on and those tried ahead of it on replicas of the router. 1 =
+    // none tried ahead, the default: the run-ahead is opt-in (Lee, 2026-11-23), because on his
+    // PC it took video from 2.7 GB to 6.5 GB and coldfire from 1.8 GB to 6.9 GB for a gain of
+    // a few per cent. 0 = the thread count, at most 8, and no more replicas than speculate_mb
+    // allows; N = N, whatever the thread count and the memory. The routes, the expansions and
+    // the budget are the same for every value. A replica is a whole second router: it takes
+    // about as much memory as a run with one thread.
+    int speculate = 1;
     // The memory the replicas may take together when `speculate` is 0, in megabytes, by an
     // estimate of 128 bytes per grid node each.
     double speculate_mb = 8192;
