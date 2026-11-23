@@ -487,16 +487,20 @@ private:
         }
     }
 
-    // Pads of component `ref` whose pin is `pin`. KiCad writes duplicate pad numbers as
-    // "N@1", "N@2"...: all of them share the net.
-    std::vector<int> pads_of(const std::string& ref, const std::string& pin) const {
-        std::vector<int> found;
+    struct PinMatch {
+        int pad;
+        bool exact;
+    };
+
+    // Keep the distinction between a named image pin and a further pad of the same number.
+    std::vector<PinMatch> pads_of(const std::string& ref, const std::string& pin) const {
+        std::vector<PinMatch> found;
         auto it = ref_first_pad_.find(ref);
         if (it == ref_first_pad_.end()) return found;
         for (std::size_t i = it->second; i < board_.pads.size() && board_.pads[i].ref == ref; ++i) {
             const std::string& id = board_.pads[i].pin;
             if (id == pin || (id.size() > pin.size() && id.compare(0, pin.size(), pin) == 0 && id[pin.size()] == '@'))
-                found.push_back(static_cast<int>(i));
+                found.push_back({static_cast<int>(i), id == pin});
         }
         return found;
     }
@@ -504,21 +508,34 @@ private:
     // Resolve a pin reference, "REF-PIN". Written with a quoted id (`"TA-101"-1`, `U1-"A-1"`)
     // the token says which hyphen separates the two (SNode::pin_dash). Written bare, or quoted
     // as a whole, either part may itself hold a '-': take the first hyphen that names a pad.
-    std::vector<int> resolve_pin(const SNode& token) const {
+    std::vector<PinMatch> resolve_pin(const SNode& token) const {
         const std::string& refpin = token.atom;
         if (token.pin_dash >= 0) {
             const std::size_t dash = static_cast<std::size_t>(token.pin_dash);
             return pads_of(refpin.substr(0, dash), refpin.substr(dash + 1));
         }
         for (std::size_t dash = refpin.find('-'); dash != std::string::npos; dash = refpin.find('-', dash + 1)) {
-            std::vector<int> found = pads_of(refpin.substr(0, dash), refpin.substr(dash + 1));
+            auto found = pads_of(refpin.substr(0, dash), refpin.substr(dash + 1));
             if (!found.empty()) return found;
         }
         return {};
     }
 
     void read_network(const SNode& nw) {
-        for (const SNode* n : nw.find_all("net")) {
+        const auto nets = nw.find_all("net");
+        // An explicit reference to N@k owns that pad, even if it occurs after N or in
+        // another net. Only unlisted copies inherit the base pin's membership.
+        std::vector<bool> explicitly_named(board_.pads.size(), false);
+        for (const SNode* n : nets) {
+            if (const SNode* pins = n->find("pins")) {
+                for (std::size_t i = 1; i < pins->size(); ++i) {
+                    if (pins->atom_at(i).find('@') == std::string::npos) continue;
+                    for (PinMatch match : resolve_pin(pins->items[i]))
+                        if (match.exact) explicitly_named[match.pad] = true;
+                }
+            }
+        }
+        for (const SNode* n : nets) {
             Net net;
             net.name = n->atom_at(1);
             net.width = board_.default_width;
@@ -528,7 +545,7 @@ private:
             if (const SNode* pins = n->find("pins")) {
                 for (std::size_t i = 1; i < pins->size(); ++i) {
                     const std::string& ref = pins->atom_at(i);
-                    auto pads = resolve_pin(pins->items[i]);
+                    const auto pads = resolve_pin(pins->items[i]);
                     if (pads.empty()) {
                         // Never dropped quietly: the net is short of a pad the design connects,
                         // so the board cannot be reported as routed in full (Board::pins_not_found).
@@ -538,7 +555,10 @@ private:
                     } else {
                         ++named;
                     }
-                    for (int p : pads) {
+                    for (PinMatch match : pads) {
+                        // The alias resolves even if every matching copy is assigned explicitly.
+                        if (!match.exact && explicitly_named[match.pad]) continue;
+                        const int p = match.pad;
                         if (board_.pads[p].net >= 0 && board_.pads[p].net != idx)
                             board_.warnings.push_back("pin " + ref + " is listed in more than one net");
                         board_.pads[p].net = idx;
