@@ -263,8 +263,8 @@ not consider routing or pin swaps **[user]**.
 - From KiCad: export DSN, route, import the session; pin swapping needed hand edits of the XML
   file and of the schematic afterwards **[user, Medium]**.
 - **[LETI]**, example 3 of TopoR Lite's own examples, two-sided: TopoR's variants ran from
-  8648 mm with 343 vias to 10626 mm with 212, each found within about 6 minutes. Copper area added
-  by routing: 1883 mm² for TopoR, 3007 mm² for Specctra.
+  8648 mm with 343 vias to 10626 mm with 212, each found within about 6 minutes. Copper area
+  added by routing: 1883 mm² for TopoR, 3007 mm² for Specctra.
 
 ## Feature by feature
 
@@ -282,7 +282,7 @@ on the KiCad Routing Tools page of pull request #83; "none" means nothing holds 
 | Conflicts | Reroute one wire at a time under a perturbed cost; global re-layering; surfacing; clinch removal | Negotiated congestion over all nets, endgame, second chance, rip-up repair of depth 1 | No global layer re-assignment. Plan items 14 and 28 are where it would be tried |
 | Vias | Minimised as a primary criterion, exactly for two layers within a topology | A via cost in the search; clean-up reroutes nets with vias | Plan item 16 (interf_u: 59 vias against Freerouting's 48) |
 | Determinism | Random tie-breaks, random restarts, a clock-rationed pass, a user who stops it | The same session on every machine, platform and thread count; budgets in expansions | None: this is ours |
-| Threads | Independent descents per variant, one per core; no figures | Batches of nets within one negotiation, identical output for any thread count | Different use of cores. Theirs buys quality per hour, not time to first result |
+| Threads | Independent descents per variant, which can run on separate cores; no figures | Batches of nets within one negotiation, identical output for any thread count | Different use of cores. Theirs buys quality per hour, not time to first result |
 | Stop at any time | Yes, with every variant so far | Yes: `--cancel-file`, `--time-limit-s`, the plugin's Cancel | None |
 | Part of the board | Nets ticked in a list; "flexible fixing" keeps a net's topology (pad order, layer, vias) while its geometry may still move | `--only-nets`, `--only-parts`, `--reroute-nets`; existing copper is kept rigid and never moved | **Flexible fixing.** Moving neighbours aside is plan item 14 |
 | Start from existing routing | "Reuse existing layout", "resume from current configuration" | Incremental routing, `--drop-dangling` | None |
@@ -414,16 +414,16 @@ identical output across thread counts, speed on Lee's PC.
    not for the planner by default. *Test:* already item 15's.
 
 **Not for now:** varied cost weights, random tie-breaks and restarts, and any pass rationed by
-the clock: each breaks the rule that the same input gives the same session. A seeded generator and a
-budget in expansions would be the price of trying any of them.
+the clock: each breaks the rule that the same input gives the same session. A seeded generator
+and a budget in expansions would be the price of trying any of them.
 
 ## Could TopoR be benchmarked?
 
 Perhaps, by Lee's decision. It reads a KiCad DSN and writes a session, so `tools/bench.py`
 could score it like any other router, on Windows only. It would need: a registered download
-of the Lite version (limits not confirmed; a limit of 125 nets would exclude the larger demos), a
-person to stop the run and pick a variant (no command line was found), and Lee's word to
-install it on the PC, as for every other router there.
+of the Lite version (limits not confirmed; a limit of 125 nets would exclude the larger
+demos), a person to stop the run and pick a variant (no command line was found), and Lee's
+word to install it on the PC, as for every other router there.
 
 ## What was checked, and what was not
 
