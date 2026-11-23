@@ -1,0 +1,98 @@
+{
+  "purpose": "Saved Windows 9557422 native boards and reports; report-only mutations and controls, no candidate routing.",
+  "historical_scorer": "bd89113bc375017f583d52527646d4d97a4b0837",
+  "original_false_passes": [
+    "restored_rp3_mask",
+    "third_short"
+  ],
+  "ulx3s_source": "reimport-1 of the filed Windows ulx3s SES, from the #96 controls",
+  "esp_prog_source": "filed Windows routed board and native report",
+  "results": [
+    {
+      "board": "ulx3s",
+      "mutation": "baseline",
+      "added": 24,
+      "gone": 1,
+      "matching_controls": [
+        "reimport-1",
+        "reimport-3"
+      ],
+      "new_by_type": {
+        "clearance": 8,
+        "shorting_items": 1,
+        "hole_clearance": 2,
+        "solder_mask_bridge": 13
+      },
+      "review": [],
+      "accepted_by_hosted": true,
+      "accepted_by_pc_physical_gate": true
+    },
+    {
+      "board": "ulx3s",
+      "mutation": "restored_rp3_mask",
+      "added": 24,
+      "gone": 0,
+      "matching_controls": [],
+      "new_by_type": {
+        "clearance": 8,
+        "shorting_items": 1,
+        "hole_clearance": 2,
+        "solder_mask_bridge": 13
+      },
+      "review": [
+        "physical or aperture/net witnesses exceed every complete control profile"
+      ],
+      "accepted_by_hosted": false,
+      "accepted_by_pc_physical_gate": false
+    },
+    {
+      "board": "esp_prog",
+      "mutation": "baseline",
+      "added": 6,
+      "gone": 0,
+      "matching_controls": [
+        "windows"
+      ],
+      "new_by_type": {
+        "shorting_items": 2,
+        "clearance": 4
+      },
+      "review": [],
+      "accepted_by_hosted": true,
+      "accepted_by_pc_physical_gate": true
+    },
+    {
+      "board": "esp_prog",
+      "mutation": "fiducials_removed",
+      "added": 4,
+      "gone": 0,
+      "matching_controls": [
+        "windows"
+      ],
+      "new_by_type": {
+        "shorting_items": 2,
+        "clearance": 2
+      },
+      "review": [],
+      "accepted_by_hosted": true,
+      "accepted_by_pc_physical_gate": true
+    },
+    {
+      "board": "esp_prog",
+      "mutation": "third_short",
+      "added": 5,
+      "gone": 0,
+      "matching_controls": [],
+      "new_by_type": {
+        "shorting_items": 3,
+        "clearance": 2
+      },
+      "review": [
+        "unseen physical short or increased multiplicity",
+        "physical or aperture/net witnesses exceed every complete control profile"
+      ],
+      "accepted_by_hosted": false,
+      "accepted_by_pc_physical_gate": false
+    }
+  ]
+}

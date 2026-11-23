@@ -5,6 +5,8 @@
 #include "kr/dsn_reader.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <fstream>
 #include <map>
 #include <set>
@@ -129,6 +131,7 @@ public:
         if (const SNode* nw = root_.find("network")) read_network(*nw);
         resolve_keepout_nets();
         if (const SNode* wiring = root_.find("wiring")) read_wiring(*wiring);
+        if (const SNode* parser = root_.find("parser")) read_pad_clearances(*parser);
         read_planes(*structure);  // needs the nets
         return std::move(board_);
     }
@@ -177,6 +180,61 @@ private:
             pts.push_back({x * scale_, y * scale_});
         }
         return pts;
+    }
+
+    // The KiCad bridge writes optional standard parser constants. Use placed native
+    // shapes, never a pin number as a physical-pad key (duplicate and empty numbers exist).
+    void read_pad_clearances(const SNode& parser) {
+        constexpr std::string_view prefix = "HR_PAD_V1_";
+        // KiCad stores each physical length in a signed 32-bit count of nanometres.
+        constexpr double max_length = std::numeric_limits<std::int32_t>::max() / 1000.0;
+        for (const SNode* entry : parser.find_all("constant")) {
+            if (entry->size() < 2 || !entry->atom_at(1).starts_with(prefix)) continue;
+            PadClearance pad;
+            pad.uuid = entry->atom_at(1).substr(prefix.size());
+            const auto data = parse_sexpr(entry->atom_at(2));
+            pad.floor = num(data, 0);
+            if (pad.uuid.empty() || data.size() < 3 || !(pad.floor > 0 && pad.floor <= max_length))
+                throw ParseError("invalid local pad clearance", entry->line);
+            const auto& hex = data.atom_at(1);
+            if (hex != "-") {
+                constexpr std::string_view digits = "0123456789abcdef";
+                std::string net_name;
+                if (hex.empty() || hex.size() % 2) throw ParseError("invalid pad net encoding", entry->line);
+                for (std::size_t i = 0; i < hex.size(); i += 2) {
+                    auto hi = digits.find(hex[i]), lo = digits.find(hex[i + 1]);
+                    if (hi == digits.npos || lo == digits.npos) throw ParseError("invalid pad net encoding", entry->line);
+                    net_name += static_cast<char>(hi * 16 + lo);
+                }
+                pad.net = board_.net_index(net_name);
+                if (pad.net < 0) throw ParseError("local pad clearance names unknown net " + net_name, entry->line);
+            }
+            for (std::size_t i = 2; i < data.size(); ++i) {
+                const auto& item = data.items[i];
+                bool hole = item.head() == "path" && item.atom_at(1) == "hole" && item.size() == 7;
+                bool circle = item.head() == "circle" && item.size() == 5;
+                bool poly = item.head() == "polygon" && item.size() >= 9 && item.size() % 2 == 1;
+                if (!(hole || circle || poly)) throw ParseError("invalid local pad shape", entry->line);
+                // read_shape also accepts partial paths in standard DSNs. Require a complete
+                // numeric record here: dropping a coordinate could silently shrink a floor.
+                for (std::size_t j = 2; j < item.size(); ++j) item.number_at(j);
+                if (poly ? item.number_at(2) != 0 : item.number_at(2) <= 0)
+                    throw ParseError("invalid local pad aperture", entry->line);
+                std::string layer;
+                std::vector<Shape> shapes;
+                if (!read_shape(item, layer, shapes) || shapes.size() != 1)
+                    throw ParseError("invalid local pad geometry", entry->line);
+                if (hole) {
+                    pad.holes.push_back(std::move(shapes.front()));
+                } else {
+                    double ordinal = item.number_at(1);
+                    if (!(ordinal >= 0 && ordinal < board_.layers.size() && ordinal == static_cast<int>(ordinal)))
+                        throw ParseError("invalid local pad copper layer", entry->line);
+                    pad.copper.push_back({static_cast<int>(ordinal), std::move(shapes.front())});
+                }
+            }
+            board_.pad_clearances.push_back(std::move(pad));
+        }
     }
 
     void read_boundary(const SNode& s) {

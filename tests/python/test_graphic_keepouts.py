@@ -226,6 +226,8 @@ class _Board:
             "m_AllowSoldermaskBridgesInFPs": allow_fp_smb,
         })()
 
+    def GetEnabledLayers(self): return _LayerSet([0, 2])
+    def GetPads(self): return []  # no local pad floors in this graphic-export test double
     def GetTracks(self): return []
     def GetDrawings(self): return list(self._drawings)
     def GetFootprints(self): return list(self._footprints)
