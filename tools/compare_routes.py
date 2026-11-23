@@ -128,8 +128,51 @@ def net_stats(net):
             "layers": layers}
 
 
+def _arc_geom(x1, y1, mx, my, x2, y2):
+    """Circle (cx, cy, r, ang1, sweep) for a 3-point arc from (x1, y1) through (mx, my) to
+    (x2, y2), or None when the three points are collinear or degenerate."""
+    d = 2.0 * (x1 * (my - y2) + mx * (y2 - y1) + x2 * (y1 - my))
+    if abs(d) < 1e-12:
+        return None
+    a1, am, a2 = x1 * x1 + y1 * y1, mx * mx + my * my, x2 * x2 + y2 * y2
+    cx = (a1 * (my - y2) + am * (y2 - y1) + a2 * (y1 - my)) / d
+    cy = (a1 * (x2 - mx) + am * (x1 - x2) + a2 * (mx - x1)) / d
+    r = math.hypot(x1 - cx, y1 - cy)
+    if r <= 0.0:
+        return None
+    ang1 = math.atan2(y1 - cy, x1 - cx)
+    angm = math.atan2(my - cy, mx - cx)
+    ang2 = math.atan2(y2 - cy, x2 - cx)
+    two_pi = 2.0 * math.pi
+    dm = (angm - ang1) % two_pi
+    d2 = (ang2 - ang1) % two_pi
+    sweep = d2 if dm < d2 else -(two_pi - d2)
+    return cx, cy, r, ang1, sweep
+
+
+def _arc_points(x1, y1, mx, my, x2, y2, max_sagitta=0.005):
+    """Approximate a 3-point circular arc as a polyline with sagitta <= max_sagitta mm."""
+    g = _arc_geom(x1, y1, mx, my, x2, y2)
+    if g is None:
+        return [(x1, y1), (x2, y2)]
+    cx, cy, r, ang1, sweep = g
+    theta_sag = 2.0 * math.acos(max(-1.0, 1.0 - max_sagitta / r)) if r > max_sagitta else math.pi / 2.0
+    step = min(theta_sag, math.radians(10.0))
+    n = max(2, min(128, int(math.ceil(abs(sweep) / step))))
+    return [(x1, y1)] + [
+        (cx + r * math.cos(ang1 + sweep * k / n), cy + r * math.sin(ang1 + sweep * k / n))
+        for k in range(1, n)
+    ] + [(x2, y2)]
+
+
 def track_len(t):
-    return t["length"] if "length" in t else math.hypot(t["x2"] - t["x1"], t["y2"] - t["y1"])
+    if "length" in t:
+        return t["length"]
+    if t.get("mid") is not None:
+        g = _arc_geom(t["x1"], t["y1"], t["mid"][0], t["mid"][1], t["x2"], t["y2"])
+        if g is not None:
+            return g[2] * abs(g[4])
+    return math.hypot(t["x2"] - t["x1"], t["y2"] - t["y1"])
 
 
 def board_stats(board):
@@ -191,52 +234,238 @@ def item(net, name):
     return net[{"p": "pads", "t": "tracks", "v": "vias"}[kind]][idx]
 
 
+def _track_poly(t):
+    """(points, cumulative_lengths) along a track's centre line. Arcs must carry `mid`."""
+    if t.get("mid") is not None:
+        pts = _arc_points(t["x1"], t["y1"], t["mid"][0], t["mid"][1], t["x2"], t["y2"])
+    else:
+        chord = math.hypot(t["x2"] - t["x1"], t["y2"] - t["y1"])
+        if t.get("arc") or ("length" in t and t["length"] > chord + 1e-3):
+            raise ValueError("arc track lacks 'mid' geometry for spatial comparison")
+        pts = [(t["x1"], t["y1"]), (t["x2"], t["y2"])]
+    cum = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        cum.append(cum[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    return pts, cum
+
+
+def _poly_of(net, name, cache):
+    if name not in cache:
+        cache[name] = _track_poly(item(net, name))
+    return cache[name]
+
+
+def _poly_scale(t, cum):
+    return (track_len(t) / cum[-1]) if cum[-1] > 0.0 else 1.0
+
+
+def _point_on_seg(px, py, x1, y1, x2, y2):
+    dx, dy = x2 - x1, y2 - y1
+    den = dx * dx + dy * dy
+    u = 0.0 if den == 0.0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / den))
+    qx, qy = x1 + u * dx, y1 + u * dy
+    return math.hypot(px - qx, py - qy), u, qx, qy
+
+
+def _seg_point(px, py, x1, y1, x2, y2):
+    return _point_on_seg(px, py, x1, y1, x2, y2)[0]
+
+
+def _seg_closest(s, t):
+    """(dist, u_s, u_t) for the closest pair of points on segments s and t (parameters in [0, 1])."""
+    sx1, sy1, sx2, sy2 = s
+    tx1, ty1, tx2, ty2 = t
+    sdx, sdy = sx2 - sx1, sy2 - sy1
+    tdx, tdy = tx2 - tx1, ty2 - ty1
+    denom = sdx * tdy - sdy * tdx
+    if abs(denom) > 1e-12:
+        rx, ry = tx1 - sx1, ty1 - sy1
+        u = (rx * tdy - ry * tdx) / denom
+        v = (rx * sdy - ry * sdx) / denom
+        if -1e-9 <= u <= 1.0 + 1e-9 and -1e-9 <= v <= 1.0 + 1e-9:
+            u = max(0.0, min(1.0, u))
+            v = max(0.0, min(1.0, v))
+            d = math.hypot((sx1 + u * sdx) - (tx1 + v * tdx), (sy1 + u * sdy) - (ty1 + v * tdy))
+            if d <= 1e-6:
+                return d, u, v
+    else:
+        slen2 = sdx * sdx + sdy * sdy
+        tlen2 = tdx * tdx + tdy * tdy
+        if slen2 > 0.0 and tlen2 > 0.0:
+            line_d = abs((tx1 - sx1) * sdy - (ty1 - sy1) * sdx) / math.sqrt(slen2)
+            if line_d <= 1e-7:
+                u0 = ((tx1 - sx1) * sdx + (ty1 - sy1) * sdy) / slen2
+                u1 = ((tx2 - sx1) * sdx + (ty2 - sy1) * sdy) / slen2
+                lo, hi = max(0.0, min(u0, u1)), min(1.0, max(u0, u1))
+                if lo <= hi + 1e-9:
+                    u = max(0.0, min(1.0, 0.5 * (lo + hi)))
+                    d, v, _, _ = _point_on_seg(sx1 + u * sdx, sy1 + u * sdy, tx1, ty1, tx2, ty2)
+                    return d, u, v
+    cands = []
+    d, v, _, _ = _point_on_seg(sx1, sy1, *t)
+    cands.append((d, 0.0, v))
+    d, v, _, _ = _point_on_seg(sx2, sy2, *t)
+    cands.append((d, 1.0, v))
+    d, u, _, _ = _point_on_seg(tx1, ty1, *s)
+    cands.append((d, u, 0.0))
+    d, u, _, _ = _point_on_seg(tx2, ty2, *s)
+    cands.append((d, u, 1.0))
+    return min(cands)
+
+
+def _poly_project_point(pts, cum, px, py):
+    best = None
+    for k in range(len(pts) - 1):
+        d, u, _, _ = _point_on_seg(px, py, pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1])
+        cand = (d, cum[k] + u * (cum[k + 1] - cum[k]))
+        if best is None or cand < best:
+            best = cand
+    return best[1] if best is not None else 0.0
+
+
+def _contact_s(net, a_name, b_name, cache):
+    """Contact arc-lengths (s_a, s_b) where linked items a_name and b_name touch (None for non-tracks)."""
+    ka, kb = a_name[0], b_name[0]
+    if ka == "t" and kb != "t":
+        pts, cum = _poly_of(net, a_name, cache)
+        p = item(net, b_name)
+        return _poly_project_point(pts, cum, p["x"], p["y"]), None
+    if ka != "t" and kb == "t":
+        pts, cum = _poly_of(net, b_name, cache)
+        p = item(net, a_name)
+        return None, _poly_project_point(pts, cum, p["x"], p["y"])
+    if ka == "t" and kb == "t":
+        ptsa, cuma = _poly_of(net, a_name, cache)
+        ptsb, cumb = _poly_of(net, b_name, cache)
+        best = None
+        for ia in range(len(ptsa) - 1):
+            sa = (ptsa[ia][0], ptsa[ia][1], ptsa[ia + 1][0], ptsa[ia + 1][1])
+            la = cuma[ia + 1] - cuma[ia]
+            for ib in range(len(ptsb) - 1):
+                sb = (ptsb[ib][0], ptsb[ib][1], ptsb[ib + 1][0], ptsb[ib + 1][1])
+                lb = cumb[ib + 1] - cumb[ib]
+                d, ua, ub = _seg_closest(sa, sb)
+                cand = (d, cuma[ia] + ua * la, cumb[ib] + ub * lb)
+                if best is None or cand < best:
+                    best = cand
+        return (best[1], best[2]) if best is not None else (0.0, 0.0)
+    return None, None
+
+
+def _poly_at(pts, cum, s):
+    if s <= 0.0 or len(pts) < 2:
+        return pts[0]
+    if s >= cum[-1]:
+        return pts[-1]
+    for k in range(len(pts) - 1):
+        if cum[k + 1] >= s:
+            seg = cum[k + 1] - cum[k]
+            u = 0.0 if seg == 0.0 else (s - cum[k]) / seg
+            return (pts[k][0] + u * (pts[k + 1][0] - pts[k][0]),
+                    pts[k][1] + u * (pts[k + 1][1] - pts[k][1]))
+    return pts[-1]
+
+
+def _poly_slice(pts, cum, s_a, s_b):
+    lo, hi = (s_a, s_b) if s_a <= s_b else (s_b, s_a)
+    if hi - lo <= 1e-12:
+        p = _poly_at(pts, cum, lo)
+        return [p, p]
+    out = [_poly_at(pts, cum, lo)]
+    for k in range(1, len(pts) - 1):
+        if lo + 1e-12 < cum[k] < hi - 1e-12:
+            out.append(pts[k])
+    out.append(_poly_at(pts, cum, hi))
+    return out
+
+
 def copper_path(net, i, j):
-    """The items of the net's copper from pad i to pad j, shortest by track length: a list of
+    """The items of the net's copper from pad i to pad j, shortest by traversed track length
+    (tracks are split at connectivity contact points so unused tails are not charged): a list of
     item names starting "p<i>" and ending "p<j>", or None when they are not joined. Other pads
     may lie on it."""
+    links = net.get("links", [])
+    polys, raw_s, link_contacts = {}, {}, []
+    for a, b in links:
+        sa, sb = _contact_s(net, a, b, polys)
+        link_contacts.append((a, b, sa, sb))
+        if sa is not None:
+            raw_s.setdefault(a, []).append(sa)
+        if sb is not None:
+            raw_s.setdefault(b, []).append(sb)
+
     adj = {}
-    for a, b in net.get("links", []):
-        adj.setdefault(a, []).append(b)
-        adj.setdefault(b, []).append(a)
 
-    def cost(name):
-        return track_len(item(net, name)) if name[0] == "t" else 0.0
+    def add_edge(u, v, w, hop):
+        adj.setdefault(u, []).append((v, w, hop))
+        adj.setdefault(v, []).append((u, w, hop))
 
-    start, goal = f"p{i}", f"p{j}"
-    best, prev, heap = {start: 0.0}, {}, [(0.0, start)]
+    sorted_s = {}
+    for name, vals in raw_s.items():
+        vals.sort()
+        uniq = [vals[0]]
+        for s in vals[1:]:
+            if s - uniq[-1] > 1e-9:
+                uniq.append(s)
+        sorted_s[name] = uniq
+        scale = _poly_scale(item(net, name), polys[name][1])
+        for k in range(len(uniq) - 1):
+            add_edge((name, k), (name, k + 1), (uniq[k + 1] - uniq[k]) * scale, 0)
+
+    def node_for(name, s):
+        if s is None:
+            return (name, 0)
+        uniq = sorted_s[name]
+        best_k = min(range(len(uniq)), key=lambda k: abs(uniq[k] - s))
+        return (name, best_k)
+
+    for a, b, sa, sb in link_contacts:
+        add_edge(node_for(a, sa), node_for(b, sb), 0.0, 1)
+
+    for u in adj:
+        adj[u].sort()
+
+    start, goal = (f"p{i}", 0), (f"p{j}", 0)
+    best = {start: (0.0, 0)}
+    prev = {}
+    heap = [(0.0, 0, start)]
     while heap:
-        d, u = heapq.heappop(heap)
+        d, h, u = heapq.heappop(heap)
         if u == goal:
-            path = [u]
-            while path[-1] != start:
-                path.append(prev[path[-1]])
-            return path[::-1]
-        if d > best.get(u, math.inf):
+            nodes = [u]
+            while nodes[-1] != start:
+                nodes.append(prev[nodes[-1]])
+            nodes.reverse()
+            out = []
+            for name, _ in nodes:
+                if not out or out[-1] != name:
+                    out.append(name)
+            return out
+        if (d, h) > best.get(u, (math.inf, 0)):
             continue
-        for v in sorted(adj.get(u, [])):
-            nd = d + cost(v)
-            if nd < best.get(v, math.inf):
-                best[v], prev[v] = nd, u
-                heapq.heappush(heap, (nd, v))
+        for v, w, hop in adj.get(u, ()):
+            cand = (d + w, h + hop)
+            if cand < best.get(v, (math.inf, 0)):
+                best[v], prev[v] = cand, u
+                heapq.heappush(heap, (cand[0], cand[1], v))
     return None
 
 
 def path_stats(net, path):
-    layers = {}
-    for name in path:
+    layers, polys = {}, {}
+    for k, name in enumerate(path):
         if name[0] == "t":
             t = item(net, name)
-            layers[t["layer"]] = layers.get(t["layer"], 0.0) + track_len(t)
+            if 0 < k < len(path) - 1:
+                _, cum = _poly_of(net, name, polys)
+                s_in, _ = _contact_s(net, name, path[k - 1], polys)
+                s_out, _ = _contact_s(net, name, path[k + 1], polys)
+                mm = abs(s_out - s_in) * _poly_scale(t, cum)
+            else:
+                mm = track_len(t)
+            layers[t["layer"]] = layers.get(t["layer"], 0.0) + mm
     return {"track_mm": sum(layers.values()), "vias": sum(1 for n in path if n[0] == "v"), "layers": layers,
             "pads_on_path": [pad_key(item(net, n)) for n in path[1:-1] if n[0] == "p"]}
-
-
-def _seg_point(px, py, x1, y1, x2, y2):
-    dx, dy = x2 - x1, y2 - y1
-    den = dx * dx + dy * dy
-    t = 0.0 if den == 0.0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / den))
-    return math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
 
 
 def _cross(ox, oy, ax, ay, bx, by):
@@ -253,16 +482,32 @@ def seg_dist(s, t):
                _seg_point(t[0], t[1], *s), _seg_point(t[2], t[3], *s))
 
 
+def _is_linked_path(net, names):
+    if len(names) < 3:
+        return False
+    links = {tuple(sorted(pair)) for pair in net.get("links", [])}
+    return all(tuple(sorted((names[k], names[k + 1]))) in links for k in range(len(names) - 1))
+
+
 def shapes(net, names=None):
     """(layer, segment, half width, item name) for each copper item of a net on each layer it
-    is on; a via is a point on every layer it spans. Pads are left out. `names` picks items."""
+    is on; a via is a point on every layer it spans. Pads are left out. `names` picks items;
+    when `names` is a linked path, each track is trimmed to the portion between its contacts."""
+    trim = names is not None and _is_linked_path(net, names)
     if names is None:
         names = [f"t{k}" for k in range(len(net["tracks"]))] + [f"v{k}" for k in range(len(net["vias"]))]
-    out = []
-    for name in names:
+    out, polys = [], {}
+    for k, name in enumerate(names):
         it = item(net, name)
         if name[0] == "t":
-            out.append((it["layer"], (it["x1"], it["y1"], it["x2"], it["y2"]), it["width"] / 2.0, name))
+            pts, cum = _poly_of(net, name, polys)
+            if trim and 0 < k < len(names) - 1:
+                s_in, _ = _contact_s(net, name, names[k - 1], polys)
+                s_out, _ = _contact_s(net, name, names[k + 1], polys)
+                pts = _poly_slice(pts, cum, s_in, s_out)
+            half = it["width"] / 2.0
+            for a, b in zip(pts, pts[1:]):
+                out.append((it["layer"], (a[0], a[1], b[0], b[1]), half, name))
         elif name[0] == "v":
             for layer in it["layers"]:
                 out.append((layer, (it["x"], it["y"], it["x"], it["y"]), it["diameter"] / 2.0, name))
@@ -438,8 +683,12 @@ def load_board(path):  # pragma: no cover - needs KiCad; exercised by the runs i
         else:
             s, e = t.GetStart(), t.GetEnd()
             ids[t.m_Uuid.AsString()] = (t.GetNetname(), f"t{len(net['tracks'])}")
-            net["tracks"].append({"layer": board.GetLayerName(t.GetLayer()), "x1": s.x * mm, "y1": s.y * mm,
-                                  "x2": e.x * mm, "y2": e.y * mm, "width": t.GetWidth() * mm, "length": t.GetLength() * mm})
+            row = {"layer": board.GetLayerName(t.GetLayer()), "x1": s.x * mm, "y1": s.y * mm,
+                   "x2": e.x * mm, "y2": e.y * mm, "width": t.GetWidth() * mm, "length": t.GetLength() * mm}
+            if t.GetClass() == "PCB_ARC":
+                m = t.GetMid()
+                row["mid"] = [m.x * mm, m.y * mm]
+            net["tracks"].append(row)
     links = set()
     # Tracks and vias with what they touch, then pads that touch each other with no track between.
     for it in tracks + [pad for fp in board.GetFootprints() for pad in fp.Pads()]:
@@ -473,6 +722,10 @@ def read_board(path):
 
 def _layers_text(layers):
     return ", ".join(f"{name} {mm:.0f}" for name, mm in sorted(layers.items()) if mm >= 0.05) or "none"
+
+
+def _layer_diff_mm(la, lb):
+    return max((abs(la.get(layer, 0.0) - lb.get(layer, 0.0)) for layer in set(la) | set(lb)), default=0.0)
 
 
 def _unrouted_own(board):
@@ -550,8 +803,11 @@ def render(a, b, result, labels, show_paths=False, via_rows=None, top=40):
             cell = lambda r: "0" if r is None else f"{r['vias']} ({r['escape']}, {r['mid_route']})" + (" th only" if r["th_only"] else "")  # noqa: E731
             out.append(f"| {n} | {(ra or rb)['kind']} | {cell(ra)} | {cell(rb)} |")
     diff = [n for n in result["nets"] if n["a"]["routed"] != n["b"]["routed"] or n["a"]["vias"] != n["b"]["vias"]
-            or abs(n["a"]["track_mm"] - n["b"]["track_mm"]) >= 0.05 or n["a"]["layers"].keys() != n["b"]["layers"].keys()]
-    diff.sort(key=lambda n: (-abs(n["a"]["routed"] - n["b"]["routed"]), -abs(n["a"]["track_mm"] - n["b"]["track_mm"]), n["net"]))
+            or abs(n["a"]["track_mm"] - n["b"]["track_mm"]) >= 0.05
+            or _layer_diff_mm(n["a"]["layers"], n["b"]["layers"]) >= 0.05]
+    diff.sort(key=lambda n: (-abs(n["a"]["routed"] - n["b"]["routed"]),
+                             -abs(n["a"]["track_mm"] - n["b"]["track_mm"]),
+                             -_layer_diff_mm(n["a"]["layers"], n["b"]["layers"]), n["net"]))
     out += ["", f"## Nets routed differently ({len(diff)} of {len(result['nets'])}; first {min(top, len(diff))} by difference)", "",
             f"| net | pads | {la}: routed, vias, mm, layers | {lb}: routed, vias, mm, layers |", "|---|---|---|---|"]
     for n in diff[:top]:
@@ -570,7 +826,7 @@ def render_explain(rows, pads, name):
 
 def _write(path, text):
     if path:
-        with open(path, "w", encoding="utf-8") as f:
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
 
 

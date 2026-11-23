@@ -261,7 +261,7 @@ pcb-routing leaves 7; hyperroute routes 6 of them.
 | /QSPI_CS1 | 1 | -0.200 | In1.Cu | 3, 92.5, In1.Cu 43, In2.Cu 44, Top_layer 6 | 2, 108.3, B.Cu 42, In1.Cu 55, Top_layer 12 |
 | /XTAL | 1 | -0.200 | In1.Cu | 3, 100.7, B.Cu 24, In1.Cu 44, Top_layer 33 | 0, 140.8, Top_layer 141 |
 
-**/QSPI_DIN, MCU_PORT201-19 to U102-16** (51.2 mm apart): pcb-routing uses 53.7 mm of track, 1 vias, on B.Cu 43, Top_layer 10.
+**/QSPI_DIN, MCU_PORT201-19 to U102-16** (51.2 mm apart): pcb-routing uses 53.5 mm of track, 1 vias, on B.Cu 43, Top_layer 10.
 
 | net of hyperroute on that path | its items there | nearest (mm) | layers there | hyperroute: vias, mm, layers | pcb-routing: vias, mm, layers |
 |---|---|---|---|---|---|

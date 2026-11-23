@@ -305,7 +305,7 @@ fastroute leaves 0; hyperroute routes 0 of them.
 | /WRCDA- | 1 | -0.200 | In2.Cu | 4, 296.8, B.Cu 47, In1.Cu 17, In2.Cu 212, top_copper 21 | 4, 314.7, In1.Cu 47, In2.Cu 245, top_copper 23 |
 | /WRITE_RAM | 1 | -0.200 | In2.Cu | 6, 71.8, B.Cu 9, In1.Cu 23, In2.Cu 31, top_copper 9 | 4, 77.4, B.Cu 5, In1.Cu 61, top_copper 11 |
 
-**/ADR2, U11-68 to U24-137** (49.1 mm apart): fastroute uses 70.4 mm of track, 3 vias, on In1.Cu 49, In2.Cu 16, top_copper 6.
+**/ADR2, U11-68 to U24-137** (49.1 mm apart): fastroute uses 70.3 mm of track, 3 vias, on In1.Cu 49, In2.Cu 16, top_copper 6.
 
 | net of hyperroute on that path | its items there | nearest (mm) | layers there | hyperroute: vias, mm, layers | fastroute: vias, mm, layers |
 |---|---|---|---|---|---|
@@ -1013,7 +1013,7 @@ fastroute leaves 0; hyperroute routes 0 of them.
 | /TVRAM7 | 1 | -0.200 | In2.Cu | 0, 178.8, B.Cu 77, In1.Cu 23, In2.Cu 31, top_copper 47 | 2, 193.2, B.Cu 22, In1.Cu 44, In2.Cu 76, top_copper 51 |
 | /{slash}PCWR | 1 | -0.200 | top_copper | 2, 89.7, In2.Cu 28, top_copper 61 | 2, 108.1, In1.Cu 61, top_copper 47 |
 
-**/TVB1, U10-54 to U8-31** (30.6 mm apart): fastroute uses 83.1 mm of track, 1 vias, on In1.Cu 46, In2.Cu 31, top_copper 6, through U9-62.
+**/TVB1, U10-54 to U8-31** (30.6 mm apart): fastroute uses 83.0 mm of track, 1 vias, on In1.Cu 46, In2.Cu 30, top_copper 6, through U9-62.
 
 | net of hyperroute on that path | its items there | nearest (mm) | layers there | hyperroute: vias, mm, layers | fastroute: vias, mm, layers |
 |---|---|---|---|---|---|
@@ -1027,7 +1027,7 @@ fastroute leaves 0; hyperroute routes 0 of them.
 | GND | 1 | -0.175 | In2.Cu | 89, 1358.7, B.Cu 526, In1.Cu 192, In2.Cu 139, top_copper 501 | 53, 2084.6, B.Cu 676, In1.Cu 604, In2.Cu 355, top_copper 450 |
 | Net-(U10-XTAL1_IN) | 1 | -0.200 | In1.Cu | 2, 15.4, B.Cu 3, In1.Cu 12, top_copper 1 | 1, 25.4, B.Cu 5, In2.Cu 19, top_copper 2 |
 
-**/TVB1, U8-31 to U9-62** (29.8 mm apart): fastroute uses 30.5 mm of track, 0 vias, on In2.Cu 31.
+**/TVB1, U8-31 to U9-62** (29.8 mm apart): fastroute uses 30.4 mm of track, 0 vias, on In2.Cu 30.
 
 | net of hyperroute on that path | its items there | nearest (mm) | layers there | hyperroute: vias, mm, layers | fastroute: vias, mm, layers |
 |---|---|---|---|---|---|
@@ -1688,7 +1688,7 @@ fastroute leaves 0; hyperroute routes 0 of them.
 | /DQ4 | 1 | -0.200 | In2.Cu | 5, 289.0, B.Cu 6, In1.Cu 79, In2.Cu 94, top_copper 110 | 4, 323.7, B.Cu 14, In1.Cu 43, In2.Cu 223, top_copper 43 |
 | /graphic/CLK10MHz | 1 | -0.249 | In2.Cu | 5, 49.4, B.Cu 5, In1.Cu 24, In2.Cu 10, top_copper 11 | 2, 55.5, B.Cu 10, In1.Cu 38, top_copper 8 |
 
-**/X_DATA, U22-72 to U24-118** (179.4 mm apart): fastroute uses 212.7 mm of track, 4 vias, on B.Cu 25, In2.Cu 182, top_copper 5.
+**/X_DATA, U22-72 to U24-118** (179.4 mm apart): fastroute uses 212.6 mm of track, 4 vias, on B.Cu 25, In2.Cu 182, top_copper 5.
 
 | net of hyperroute on that path | its items there | nearest (mm) | layers there | hyperroute: vias, mm, layers | fastroute: vias, mm, layers |
 |---|---|---|---|---|---|
@@ -1857,7 +1857,7 @@ fastroute leaves 0; hyperroute routes 0 of them.
 | +3.3V | 4 | -0.492 | B.Cu | 11, 87.0, B.Cu 50, In1.Cu 26, top_copper 11 | 6, 146.8, B.Cu 42, In1.Cu 42, In2.Cu 32, top_copper 31 |
 | /buspci.sch/P_INTA# | 1 | -0.315 | In2.Cu | 2, 64.2, B.Cu 7, In2.Cu 38, top_copper 19 | 3, 73.3, B.Cu 4, In1.Cu 31, In2.Cu 34, top_copper 4 |
 
-**/buspci.sch/P_AD29, BUS1-B21 to U11-148** (24.9 mm apart): fastroute uses 34.4 mm of track, 2 vias, on In1.Cu 29, top_copper 5.
+**/buspci.sch/P_AD29, BUS1-B21 to U11-148** (24.9 mm apart): fastroute uses 34.3 mm of track, 2 vias, on In1.Cu 29, top_copper 5.
 
 | net of hyperroute on that path | its items there | nearest (mm) | layers there | hyperroute: vias, mm, layers | fastroute: vias, mm, layers |
 |---|---|---|---|---|---|
@@ -1918,7 +1918,7 @@ fastroute leaves 0; hyperroute routes 0 of them.
 | /graphic/CLK10MHz | 1 | -0.074 | top_copper | 5, 49.4, B.Cu 5, In1.Cu 24, In2.Cu 10, top_copper 11 | 2, 55.5, B.Cu 10, In1.Cu 38, top_copper 8 |
 | /graphic/X_DIN | 1 | -0.200 | In1.Cu | 2, 45.7, In1.Cu 32, top_copper 14 | 2, 50.2, In2.Cu 42, top_copper 8 |
 
-**/graphic/HDOUT, U24-7 to U7-1** (39.3 mm apart): fastroute uses 43.5 mm of track, 2 vias, on B.Cu 40, top_copper 4.
+**/graphic/HDOUT, U24-7 to U7-1** (39.3 mm apart): fastroute uses 43.4 mm of track, 2 vias, on B.Cu 40, top_copper 4.
 
 | net of hyperroute on that path | its items there | nearest (mm) | layers there | hyperroute: vias, mm, layers | fastroute: vias, mm, layers |
 |---|---|---|---|---|---|

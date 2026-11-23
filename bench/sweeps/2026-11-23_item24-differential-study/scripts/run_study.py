@@ -12,8 +12,12 @@ import subprocess
 import sys
 import time
 
-REPO = r"D:\github\hyperroute"
-sys.path.insert(0, os.path.join(REPO, "tools"))
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+if os.path.isdir(os.path.join(REPO, "tools")):
+    sys.path.insert(0, os.path.join(REPO, "tools"))
+else:
+    REPO = r"D:\github\hyperroute"
+    sys.path.insert(0, os.path.join(REPO, "tools"))
 import compare_routes as cr  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 
@@ -280,6 +284,62 @@ def run_t1_one(other_routed_pcb, stripped_pcb, outdir, nets, tag):
     }
 
 
+def audit_width_legality(cmp_result, other_dump, min_width_mm=0.1995):
+    """For each connection A misses and B routes, check whether B's copper still joins the two
+    pads after excluding sub-minimum-width tracks (< min_width_mm), as well as inspecting B's
+    unconstrained shortest path."""
+    audit = {
+        "min_width_mm": min_width_mm,
+        "total_missed_by_hr": 0,
+        "routed_by_fr": 0,
+        "requires_sub_min_width": 0,
+        "has_legal_width_path": 0,
+        "fr_path_has_sub_min_width": 0,
+        "fr_path_all_legal_width": 0,
+        "width_hist_all_tracks": {},
+        "per_conn": [],
+    }
+    for net in other_dump["nets"].values():
+        for t in net["tracks"]:
+            w = f"{t['width']:.4f}"
+            audit["width_hist_all_tracks"][w] = audit["width_hist_all_tracks"].get(w, 0) + 1
+    for m in cmp_result["missed"]:
+        if m["missed_by"] != 0:
+            continue
+        audit["total_missed_by_hr"] += 1
+        if not m["other_routed"]:
+            continue
+        audit["routed_by_fr"] += 1
+        nb = other_dump["nets"][m["net"]]
+        bad_tracks = {f"t{k}" for k, t in enumerate(nb["tracks"]) if t["width"] < min_width_mm}
+        legal_net = dict(nb, links=[[a, b] for a, b in nb.get("links", []) if a not in bad_tracks and b not in bad_tracks])
+        has_legal = cr.joined(legal_net, m["i"], m["j"])
+        if has_legal:
+            audit["has_legal_width_path"] += 1
+        else:
+            audit["requires_sub_min_width"] += 1
+        path = cr.copper_path(nb, m["i"], m["j"]) or []
+        widths = [cr.item(nb, nm)["width"] for nm in path if nm[0] == "t"]
+        sub = [w for w in widths if w < min_width_mm]
+        if sub:
+            audit["fr_path_has_sub_min_width"] += 1
+        else:
+            audit["fr_path_all_legal_width"] += 1
+        audit["per_conn"].append(
+            {
+                "net": m["net"],
+                "pad_a": m["pad_a"],
+                "pad_b": m["pad_b"],
+                "has_legal_width_path": has_legal,
+                "min_w_mm": min(widths) if widths else None,
+                "sub_min_segs": len(sub),
+                "total_segs": len(widths),
+                "vias": sum(1 for nm in path if nm[0] == "v"),
+            }
+        )
+    return audit
+
+
 def stage_legality():
     leg_dir = os.path.join(OUT_ROOT, "legality")
     os.makedirs(leg_dir, exist_ok=True)
@@ -353,44 +413,13 @@ def stage_legality():
         with open(vid_fr_dump_p, encoding="utf-8") as f:
             vfr = json.load(f)
         # video min_track_width = 0.20 mm
-        min_w = 0.1995
-        audit = {"total_missed_by_hr": 0, "routed_by_fr": 0, "fr_path_has_sub_min_width": 0, "fr_path_all_legal_width": 0, "width_hist_all_tracks": {}, "per_conn": []}
-        for net in vfr["nets"].values():
-            for t in net["tracks"]:
-                w = f"{t['width']:.4f}"
-                audit["width_hist_all_tracks"][w] = audit["width_hist_all_tracks"].get(w, 0) + 1
-        for m in vc["missed"]:
-            if m["missed_by"] != 0:
-                continue
-            audit["total_missed_by_hr"] += 1
-            if not m["other_routed"]:
-                continue
-            audit["routed_by_fr"] += 1
-            nb = vfr["nets"][m["net"]]
-            path = cr.copper_path(nb, m["i"], m["j"]) or []
-            widths = [cr.item(nb, nm)["width"] for nm in path if nm[0] == "t"]
-            sub = [w for w in widths if w < min_w]
-            if sub:
-                audit["fr_path_has_sub_min_width"] += 1
-            else:
-                audit["fr_path_all_legal_width"] += 1
-            audit["per_conn"].append(
-                {
-                    "net": m["net"],
-                    "pad_a": m["pad_a"],
-                    "pad_b": m["pad_b"],
-                    "min_w_mm": min(widths) if widths else None,
-                    "sub_min_segs": len(sub),
-                    "total_segs": len(widths),
-                    "vias": sum(1 for nm in path if nm[0] == "v"),
-                }
-            )
+        audit = audit_width_legality(vc, vfr, min_width_mm=0.1995)
         with open(os.path.join(leg_dir, "video_fastroute_width_audit.json"), "w", encoding="utf-8") as f:
             json.dump(audit, f, indent=2)
         print(
             f"[video fastroute audit] missed={audit['total_missed_by_hr']} fr_routed={audit['routed_by_fr']} "
-            f"sub_min_width={audit['fr_path_has_sub_min_width']} all_legal_width={audit['fr_path_all_legal_width']} "
-            f"hist={audit['width_hist_all_tracks']}",
+            f"requires_sub_min={audit['requires_sub_min_width']} has_legal={audit['has_legal_width_path']} "
+            f"shortest_sub_min={audit['fr_path_has_sub_min_width']} hist={audit['width_hist_all_tracks']}",
             flush=True,
         )
 

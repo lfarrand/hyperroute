@@ -23,7 +23,7 @@ fastroute leaves 0; hyperroute routes 0 of them.
 
 ## Where fastroute runs the connections hyperroute misses
 
-**/DONE, U8-20 to U9-L11** (36.5 mm apart): fastroute uses 54.3 mm of track, 0 vias, on top_copper 54.
+**/DONE, U8-20 to U9-L11** (36.5 mm apart): fastroute uses 54.0 mm of track, 0 vias, on top_copper 54.
 
 | net of hyperroute on that path | its items there | nearest (mm) | layers there | hyperroute: vias, mm, layers | fastroute: vias, mm, layers |
 |---|---|---|---|---|---|

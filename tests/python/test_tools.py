@@ -4161,6 +4161,161 @@ class CompareRoutes(unittest.TestCase):
             self.assertIn("# r.json: unrouted pads by cause (1)", out.getvalue())
             self.assertTrue(os.path.exists(os.path.join(d, "e.md")))
 
+    def test_trimmed_paths_ignore_unused_tails_and_match_split_copper(self):
+        # Review of #81: pads at x=0 and x=10 on a 100 mm track must report 10 mm and ignore a
+        # blocker crossing the unused tail at x=90; pads 1 mm apart on a 100 mm track must still
+        # beat a 3 mm detour and match a split representation of the same copper.
+        pads = [cr_pad("U1", "1", 0, 0), cr_pad("U1", "2", 10, 0)]
+        blocker_pads = [cr_pad("J1", "1", 90, -5), cr_pad("J1", "2", 90, 5)]
+        a = {"board": "tail", "kicad_unconnected": 1, "zone_nets": [], "nets": {
+            "N": cr_net(pads),
+            "B": cr_net(blocker_pads, [cr_track(90, -5, 90, 5)], links=[("p0", "t0"), ("p1", "t0")])}}
+        b = {"board": "tail", "kicad_unconnected": 0, "zone_nets": [], "nets": {
+            "N": cr_net(pads, [cr_track(0, 0, 100, 0)], links=[("p0", "t0"), ("p1", "t0")]),
+            "B": cr_net(blocker_pads)}}
+        r = cr.compare(a, b)
+        rows = cr.paths_report(a, b, r, 0.2)
+        self.assertEqual(len(rows), 1)
+        self.assertAlmostEqual(rows[0]["path"]["track_mm"], 10.0)
+        self.assertEqual(rows[0]["in_the_way"], {})
+
+        # Split vs unsplit copper with a 3 mm detour: both pick the 1 mm segment over the detour.
+        short_pads = [cr_pad("R1", "1", 0, 0), cr_pad("R1", "2", 1, 0)]
+        detour = [cr_track(0, 0, 0, 1), cr_track(0, 1, 1, 1), cr_track(1, 1, 1, 0)]
+        unsplit = cr_net(short_pads, [cr_track(0, 0, 100, 0)] + detour,
+                         links=[("p0", "t0"), ("p1", "t0"), ("p0", "t1"), ("t1", "t2"), ("t2", "t3"), ("t3", "p1")])
+        split = cr_net(short_pads, [cr_track(0, 0, 1, 0), cr_track(1, 0, 100, 0)] + detour,
+                       links=[("p0", "t0"), ("p1", "t0"), ("t0", "t1"), ("p0", "t2"), ("t2", "t3"), ("t3", "t4"), ("t4", "p1")])
+        pu, ps = cr.copper_path(unsplit, 0, 1), cr.copper_path(split, 0, 1)
+        self.assertEqual(pu, ["p0", "t0", "p1"])
+        self.assertEqual(ps, ["p0", "t0", "p1"])
+        self.assertEqual(cr.path_stats(unsplit, pu), cr.path_stats(split, ps))
+        self.assertAlmostEqual(cr.path_stats(unsplit, pu)["track_mm"], 1.0)
+        self.assertEqual(cr.nets_on_path(cr.shapes(unsplit, pu), a, "N", 0.2),
+                         cr.nets_on_path(cr.shapes(split, ps), a, "N", 0.2))
+
+        # T-junction branch and collinear overlap: trim unused tail and avoid double counting.
+        t_pads = [cr_pad("U2", "1", 0, 0), cr_pad("U2", "2", 10, 5)]
+        t_net = cr_net(t_pads, [cr_track(0, 0, 100, 0), cr_track(10, 0, 10, 5)],
+                       links=[("p0", "t0"), ("t0", "t1"), ("t1", "p1")])
+        tp = cr.copper_path(t_net, 0, 1)
+        self.assertEqual(tp, ["p0", "t0", "t1", "p1"])
+        self.assertAlmostEqual(cr.path_stats(t_net, tp)["track_mm"], 15.0)
+        self.assertEqual(cr.nets_on_path(cr.shapes(t_net, tp), a, "N", 0.2), {})
+
+        ov_pads = [cr_pad("U3", "1", 0, 0), cr_pad("U3", "2", 15, 0)]
+        ov_net = cr_net(ov_pads, [cr_track(0, 0, 10, 0), cr_track(5, 0, 15, 0)],
+                        links=[("p0", "t0"), ("t0", "t1"), ("t1", "p1")])
+        self.assertAlmostEqual(cr.path_stats(ov_net, cr.copper_path(ov_net, 0, 1))["track_mm"], 15.0)
+
+        # Near-touching (non-intersecting) linked tracks fall back to closest endpoints cleanly.
+        near_net = cr_net([cr_pad("U4", "1", 0, 0), cr_pad("U4", "2", 10, 0.05)],
+                          [cr_track(0, 0, 5, 0), cr_track(5, 0.05, 10, 0.05)],
+                          links=[("p0", "t0"), ("t0", "t1"), ("t1", "p1")])
+        self.assertAlmostEqual(cr.path_stats(near_net, cr.copper_path(near_net, 0, 1))["track_mm"], 10.0)
+
+    def test_arcs_use_curved_geometry_and_reject_missing_midpoint(self):
+        # Review of #81: an arc from (0,0) through (5,5) to (10,0) curves up to y=5, so a track at
+        # the straight chord (5,0) is missed while a track at the apex (5,5) is hit.
+        arc_ccw = dict(cr_track(0, 0, 10, 0), mid=[5.0, 5.0])
+        arc_cw = dict(cr_track(10, 0, 0, 0), mid=[5.0, 5.0])
+        self.assertAlmostEqual(cr.track_len(arc_ccw), 5.0 * math.pi, places=4)
+        self.assertAlmostEqual(cr.track_len(arc_cw), 5.0 * math.pi, places=4)
+        # Collinear mid falls back to the straight chord.
+        self.assertAlmostEqual(cr.track_len(dict(cr_track(0, 0, 10, 0), mid=[5.0, 0.0])), 10.0)
+        self.assertEqual(len(cr._arc_points(0, 0, 5, 0, 10, 0)), 2)
+
+        arc_net = cr_net([cr_pad("U1", "1", 0, 0), cr_pad("U1", "2", 5, 5), cr_pad("U1", "3", 10, 0)],
+                         [arc_ccw], links=[("p0", "t0"), ("p1", "t0"), ("p2", "t0")])
+        board_chord = {"nets": {"C": cr_net([], [cr_track(5, -1, 5, 1)])}}
+        board_apex = {"nets": {"A": cr_net([], [cr_track(5, 4, 5, 6)])}}
+        board_tail = {"nets": {"T": cr_net([], [cr_track(9, 2, 9, 4)])}}
+        full_shapes = cr.shapes(arc_net)
+        self.assertEqual(cr.nets_on_path(full_shapes, board_chord, "N", 0.2), {})
+        self.assertEqual(list(cr.nets_on_path(full_shapes, board_apex, "N", 0.2)), ["A"])
+        self.assertEqual(cr.nets_on_path(full_shapes, board_apex, "N", 0.2)["A"]["items"], 1)
+        # Trimming the arc from (0,0) to (5,5) excludes the second quarter-circle near x=9.
+        q_path = cr.copper_path(arc_net, 0, 1)
+        self.assertAlmostEqual(cr.path_stats(arc_net, q_path)["track_mm"], 2.5 * math.pi, places=2)
+        self.assertEqual(cr.nets_on_path(cr.shapes(arc_net, q_path), board_tail, "N", 0.2), {})
+
+        # An arc dump without `mid` is rejected explicitly for spatial comparison.
+        no_mid = cr_net([cr_pad("U1", "1", 0, 0), cr_pad("U1", "2", 10, 0)],
+                        [dict(cr_track(0, 0, 10, 0), length=15.708)],
+                        links=[("p0", "t0"), ("p1", "t0")])
+        with self.assertRaises(ValueError):
+            cr.shapes(no_mid)
+        with self.assertRaises(ValueError):
+            cr.copper_path(no_mid, 0, 1)
+
+    def test_render_includes_nets_with_different_per_layer_split(self):
+        # Review of #81: same routed count, vias, total length (10 mm) and layer keys, but swapped
+        # per-layer lengths (F.Cu 2 / B.Cu 8 vs F.Cu 8 / B.Cu 2) must appear in the diff table.
+        pads = [cr_pad("U1", "1", 0, 0), cr_pad("U1", "2", 10, 0, ("F.Cu", "B.Cu"))]
+        a = {"board": "split", "kicad_unconnected": 0, "zone_nets": [], "nets": {
+            "S": cr_net(pads, [cr_track(0, 0, 2, 0, "F.Cu"), cr_track(2, 0, 10, 0, "B.Cu")],
+                        [cr_via(2, 0)], [("p0", "t0"), ("t0", "v0"), ("v0", "t1"), ("t1", "p1")])}}
+        b = {"board": "split", "kicad_unconnected": 0, "zone_nets": [], "nets": {
+            "S": cr_net(pads, [cr_track(0, 0, 8, 0, "F.Cu"), cr_track(8, 0, 10, 0, "B.Cu")],
+                        [cr_via(8, 0)], [("p0", "t0"), ("t0", "v0"), ("v0", "t1"), ("t1", "p1")])}}
+        text = cr.render(a, b, cr.compare(a, b), ["A", "B"])
+        self.assertIn("Nets routed differently (1 of 1;", text)
+        self.assertIn("| S | 2 | 1/1, 1, 10.0, B.Cu 8, F.Cu 2 | 1/1, 1, 10.0, B.Cu 2, F.Cu 8 |", text)
+        # Differences below the 0.05 mm display tolerance stay omitted.
+        b_near = {"board": "split", "kicad_unconnected": 0, "zone_nets": [], "nets": {
+            "S": cr_net(pads, [cr_track(0, 0, 2.02, 0, "F.Cu"), cr_track(2.02, 0, 10, 0, "B.Cu")],
+                        [cr_via(2.02, 0)], [("p0", "t0"), ("t0", "v0"), ("v0", "t1"), ("t1", "p1")])}}
+        self.assertIn("Nets routed differently (0 of 1;", cr.render(a, b_near, cr.compare(a, b_near), ["A", "B"]))
+
+    def test_item24_study_scripts_explain_schema_and_legal_width_connectivity(self):
+        # Review of #81: followup.py must read `unrouted_details[].explain` (not `pads`), and
+        # run_study.py must check legal-width connectivity after excluding sub-minimum tracks so a
+        # narrow shortcut does not mask a longer legal-width path.
+        import importlib.util
+        scripts_dir = os.path.join(HERE, "..", "..", "bench", "sweeps", "2026-11-23_item24-differential-study", "scripts")
+
+        def load_mod(name):
+            spec = importlib.util.spec_from_file_location(name, os.path.join(scripts_dir, name + ".py"))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+
+        run_study = load_mod("run_study")
+        followup = load_mod("followup")
+
+        pads = [cr_pad("U1", "1", 0, 0), cr_pad("U1", "2", 2, 0)]
+        a = {"board": "w", "kicad_unconnected": 2, "zone_nets": [], "nets": {
+            "N_ONLY_NARROW": cr_net(pads),
+            "N_HAS_LEGAL": cr_net(pads)}}
+        b = {"board": "w", "kicad_unconnected": 0, "zone_nets": [], "nets": {
+            "N_ONLY_NARROW": cr_net(pads, [cr_track(0, 0, 2, 0, width=0.15)], links=[("p0", "t0"), ("p1", "t0")]),
+            "N_HAS_LEGAL": cr_net(pads,
+                                  [cr_track(0, 0, 2, 0, width=0.15),
+                                   cr_track(0, 0, 0, 5, width=0.20), cr_track(0, 5, 2, 5, width=0.20),
+                                   cr_track(2, 5, 2, 0, width=0.20)],
+                                  links=[("p0", "t0"), ("p1", "t0"),
+                                         ("p0", "t1"), ("t1", "t2"), ("t2", "t3"), ("t3", "p1")])}}
+        audit = run_study.audit_width_legality(cr.compare(a, b), b, min_width_mm=0.1995)
+        self.assertEqual(audit["requires_sub_min_width"], 1)
+        self.assertEqual(audit["has_legal_width_path"], 1)
+        self.assertEqual(audit["fr_path_has_sub_min_width"], 2)  # shortest path was narrow on both
+
+        report = {"unrouted_details": [
+            {"net": "N_ONLY_NARROW", "explain": [
+                {"pad": "U1-1", "conflict_cells": 0, "reverse_cells": 4, "blockers": [{"net": "X"}]}]},
+            {"net": "N_HAS_LEGAL", "explain": [
+                {"pad": "U1-2", "conflict_cells": 3, "reverse_cells": 0, "blockers": [{"net": "Y"}]}]},
+            {"net": "N_BUDGET", "explain": [
+                {"pad": "U2-1", "conflict_cells": 0, "reverse_cells": 0, "blockers": []}]}]}
+        audit["per_conn"].append({"net": "N_BUDGET", "pad_a": "U2-1", "pad_b": "U2-2", "has_legal_width_path": True})
+        xtab = followup.video_width_crosstab(report, audit)
+        self.assertEqual(xtab, {
+            ("reverse_only", "illegal_<0.20mm"): 1,
+            ("copper_blocked", "legal_>=0.20mm"): 1,
+            ("no_blocker", "legal_>=0.20mm"): 1,
+        })
+        self.assertFalse(any(k[0] == "other" for k in xtab))
+
 
 if __name__ == "__main__":
     unittest.main()

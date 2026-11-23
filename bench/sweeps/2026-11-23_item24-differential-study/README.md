@@ -8,7 +8,7 @@ Route-by-route, via-by-via, and legality comparison of HyperRoute (`main` `e5ae3
 - **HyperRoute:** `main` `e5ae357` (Clang 23.1.6 `-O3 -ffp-contract=off`, default settings with `--explain-unrouted --large-pages`).
 - **`pcb-routing`:** commit `21650e7ac40a59227f61a3bc490ce5bcfe2b0678` (`v0.1.0-74-g21650e7`, built in WSL2 Ubuntu with `cargo 1.89.0`, invoked via `tools/kicad_route.py` under KiCad 10.0.8 Python; defaults on `interf_u`, `StickHub`, `pic_programmer`, `multichannel_mixer-unrouted`; `--coarse-first --max-states 60000000` on `coldfire`). Run on Lee's PC with explicit approval under plan decision 28.
 - **`fastroute`:** commit `368a815bf15d6422f95521b661b408de8fbbaa86` (`v0.1.14-1-g368a815`, built in WSL2 Ubuntu with `cargo 1.89.0`, `--max-time=1200`).
-- **Comparison tool:** `tools/compare_routes.py` (adopted from prior branch `item-24-differential-study` `8904128` and refined with deterministic footprint/pad ordering, blind/buried via width lookup, and `reverse only` sub-classification in `explain_groups`).
+- **Comparison tool:** `tools/compare_routes.py` (adopted from prior branch `item-24-differential-study` `8904128` and refined with deterministic footprint/pad ordering, blind/buried via width lookup, `reverse only` sub-classification in `explain_groups`, junction-trimmed track geometry and split-at-contacts shortest-path search, curved `PCB_ARC` midpoint geometry, and per-layer length diff filtering).
 - **Prior scratch branch `wip/item-24-study-data` (`0688e30`):** Fetched and reviewed (`wip-runs/item-24/`). Not merged or cited because all runs were from 2026-11-19 against `main` `f8c6c7b` (predating item 9's `+4` on `interf_u`, item 37's `+1` on `coldfire`, and `#76`'s completeness-gaps classification) and omitted `fastroute`, `StickHub`, `pic_programmer`, and `multichannel_mixer`. Its `T1` / `E` / `+10 µm` margin methodology was reused, improved by locking `--grid-um` to each full board's grid in `T1`, and re-derived fresh here against `main` `e5ae357`.
 
 ## Overview of the 16 routing runs (KiCad 10.0.8 counts, pours stripped)
@@ -40,7 +40,7 @@ Item 9 already closed 4 of the original 6 misses on `interf_u`. Both remaining m
 
 | net | pads | `pcb-routing` path | `fastroute` path | legal on our `158.75 µm` grid + margin? | cause | plan item |
 |---|---|---|---|---|---|---|
-| `/DONE` | `U8-20`–`U9-L11` (36.5 mm) | 130.4 mm, 6 vias (`B 93 / T 37`) | 54.3 mm, **0 vias** (`T 54`) | **Yes** (`T1` 1/1 in both boards, `ex_v=0`; `0` pad hits at `+10 µm` in `pcb-routing`) | Multi-net PGA congestion (`--explain-unrouted`: 7 cells on `/SEL_LPT` 5, `/PC-A2` 2; our `/PC-AEN` takes 327 mm vs 106–109 mm in both others) | **14** |
+| `/DONE` | `U8-20`–`U9-L11` (36.5 mm) | 130.4 mm, 6 vias (`B 93 / T 37`) | 54.0 mm, **0 vias** (`T 54`) | **Yes** (`T1` 1/1 in both boards, `ex_v=0`; `0` pad hits at `+10 µm` in `pcb-routing`) | Multi-net PGA congestion (`--explain-unrouted`: 7 cells on `/SEL_LPT` 5, `/PC-A2` 2; our `/PC-AEN` takes 327 mm vs 106–109 mm in both others) | **14** |
 | `/MA10` | `U5-23`–`U9-C9` (54.6 mm) | 60.1 mm, **0 vias** (`T 60`) | 71.2 mm, **0 vias** (`T 71`) | **Yes** (`T1` 1/1 in both boards, `ex_v=0`; **0 hits total** at `+10 µm` in `pcb-routing`) | Top-layer bus jam between `U5` and `U9`: HyperRoute runs `/OE-` (59 mm), `/MA0` (57 mm), and `/CS1-` (54 mm) all on `top_copper`; both other routers move `/OE-` and `/MA0` to `bottom_copper`, leaving `top_copper` clear for `/MA10` | **14** |
 
 - **`T1` together (both nets at once):** `2/2`, `ex_v=0` in both `pcb-routing`'s and `fastroute`'s boards.
@@ -66,7 +66,7 @@ This settles the open question in items 14 and 41 about which connection each `2
 | `fastroute` | 225/226 | 109 `track_width` | `/U5D-`: `J6-2`–`U1-32` (3.2 mm) | Routed cleanly by HyperRoute (and `pcb-routing`) |
 
 - **Every one of StickHub's 226 connections is routed cleanly by at least one clean router.**
-- **How `pcb-routing` routes `+1V8` cleanly:** `U1-28`–`C13-1` in `1.3 mm` (`B.Cu`, 0 vias — zero HyperRoute copper lies on it) and `U1-25`–`U1-28` in `11.5 mm` (`2` vias via `U1-21`). In our board, `+3.3V` (6 cells), `/U1D+`, `+5V`, and `/U1D-` sit across that route.
+- **How `pcb-routing` routes `+1V8` cleanly:** `U1-28`–`C13-1` in `1.3 mm` (`B.Cu`, 0 vias — zero HyperRoute copper lies on it) and `U1-25`–`U1-28` in `10.3 mm` (`2` vias via `U1-21`). In our board, `+3.3V` (6 cells), `/U1D+`, `+5V`, and `/U1D-` sit across that route.
 - **How `fastroute` routes `+1V8`:** `4.6 mm + 1.3 mm` on `B.Cu`, `0` vias, wrapping round `C5` via `C4-1` and `C13-1` (the designer's topology), **but illegally necking down to `0.1124 mm`** (`9` segments `< 0.15 mm` on `+1V8` and `11` on `+3.3V`), so its path does not count as legal under `StickHub`'s `0.15 mm` rule.
 - **Legality on our `71.4286 µm` grid + `+10 µm` margin:**
   - In fixed-grid `T1` (`--grid-um 71.4286`) inside `pcb-routing`'s board, HyperRoute routes `+1V8` **`5/7`** — including **both missed corner connections `U1-25`–`U1-28` and `U1-28`–`C13-1`!** Only `U1-21` and `C12-1` are boxed in because `pcb-routing`'s tracks pass `3.7–9.3 µm` above the `0.15 mm` clearance (`0.1537–0.1593 mm` vs `0.1600 mm` at `+10 µm`, 4 pad hits on `+1V8`).
@@ -91,7 +91,7 @@ On `main` `e5ae357` (item 37 fixed `"TA-101"-1`), HyperRoute routes `517/534` (1
 | 5 | `/AN2` | `MCU_PORT201-14`–`U102-45` | fine-pitch, reverse only | 56.7 mm, 1 via (`In2 54, T 3`) | 1 (`0.1536`) | box / **1/1** | **40**, **15** |
 | 6 | `/AN3` | `MCU_PORT201-16`–`U102-46` | fine-pitch, reverse only | 54.0 mm, 1 via (`In2 52, T 2`) | 0 | box / box (`ex-10µm` track) | **40**, **15** |
 | 7 | `/AN4` | `MCU_PORT201-18`–`U102-54` | fine-pitch, reverse only | 47.4 mm, 1 via (`In2 46, T 1`) | 0 | box / box (`ex-10µm` track) | **40**, **15** |
-| 8 | `/QSPI_DIN` | `MCU_PORT201-19`–`U102-16` | fine-pitch, copper | 53.7 mm, 1 via (`B 43, T 10`) | 0 | box / **2/2** | **15** |
+| 8 | `/QSPI_DIN` | `MCU_PORT201-19`–`U102-16` | fine-pitch, copper | 53.5 mm, 1 via (`B 43, T 10`) | 0 | box / **2/2** | **15** |
 | 9 | `/QSPI_DIN` | `MCU_PORT201-19`–`U301-46` | fine-pitch, copper | 46.2 mm, 2 vias (`In1 41, In2 3, T 3`) | 0 | **1/2** (`U301-46` ok) / **2/2** | **15** |
 | 10 | `/DTIN0` | `U201-2`–`U102-36` | fine-pitch, copper | 52.2 mm, 2 vias (`In1 42, T 10`) | 0 | **2/2** / box | **15** |
 | 11 | `/PWM1` | `MCU_PORT201-13`–`U102-38` | fine-pitch, copper | 58.1 mm, 1 via (`B 44, T 14`) | 0 | **1/1** / box | **15** |
@@ -151,7 +151,7 @@ Full table: [video vs fastroute](compare/video__hyperroute_vs_fastroute.md). Aud
 
 *\*`#76` classifies 111 individual open pads (`71` fine-pitch copper, `22` fine-pitch reverse-only, `10` no-blocker, `7` congestion reverse-only, `1` congestion copper). One multi-pad net has an open fine-pitch pad paired by `compare_routes`'s MST with an open congestion pad, shifting 1 edge from `congestion — reverse only` to `fine-pitch — copper` (`94 / 7 / 10` edges vs `93 / 8 / 10` pads).*
 
-- **What this proves for Items 15 and 41:** `fastroute`'s `1458/1458` is **not** proof that all 111 are legal at `0.20 mm` track width — **40 of 111 (`36%`) rely on illegal sub-0.20 mm neck-down**. At the same time, **71 of 111 (`64%`, including 62 fine-pitch QFP connections)** have completely legal `>= 0.20 mm` paths in `fastroute` (only 15 of those 71 nets appear in the 499-capped `+10 µm` pad-clearance list).
+- **What this proves for Items 15 and 41:** Checking `fastroute`'s connectivity after excluding all `< 0.20 mm` tracks (`audit_width_legality` in `scripts/run_study.py`) confirms `fastroute`'s `1458/1458` is **not** proof that all 111 are legal at `0.20 mm` track width — **40 of 111 (`36%`) have no legal-width (`>= 0.20 mm`) path in `fastroute`'s copper** (matching the 40 whose shortest path uses `< 0.20 mm` track, zero cases with a longer legal-width alternate). At the same time, **71 of 111 (`64%`, including 62 fine-pitch QFP connections)** have completely legal `>= 0.20 mm` paths in `fastroute` (only 15 of those 71 nets appear in the 499-capped `+10 µm` pad-clearance list).
 - **Vias on `video` (`707` HR vs `729` `fastroute`):** `signal | mid_route` is **`462` vs `355` (`+107`)**, `plane` is `157` (`82` esc, `75` mid) vs `95` (`63`, `32`) (`+62`), while `signal | escape` is **`87` vs `279` (`-192`)** — `fastroute` drops 279 fine-pitch QFP pins cleanly onto inner layers immediately and then uses 107 fewer mid-route vias.
 
 ---

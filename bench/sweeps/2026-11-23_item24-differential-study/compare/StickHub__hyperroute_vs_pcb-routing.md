@@ -24,7 +24,7 @@ pcb-routing leaves 1; hyperroute routes 1 of them.
 
 ## Where pcb-routing runs the connections hyperroute misses
 
-**+1V8, U1-25 to U1-28** (1.5 mm apart): pcb-routing uses 11.5 mm of track, 2 vias, on B.Cu 8, F.Cu 3, through U1-21.
+**+1V8, U1-25 to U1-28** (1.5 mm apart): pcb-routing uses 10.3 mm of track, 2 vias, on B.Cu 7, F.Cu 3, through U1-21.
 
 | net of hyperroute on that path | its items there | nearest (mm) | layers there | hyperroute: vias, mm, layers | pcb-routing: vias, mm, layers |
 |---|---|---|---|---|---|
