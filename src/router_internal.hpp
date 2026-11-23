@@ -1247,7 +1247,6 @@ private:
     friend ConflictGraphProbe probe_conflict_graph(const Board& board, const RouterOptions& opt,
                                                    const std::vector<std::vector<std::array<int, 3>>>& net_paths,
                                                    int cancel_after_polls);
-    friend bool probe_work_estimate_zero(const Board& board, const RouterOptions& opt);
     // The next batch of `todo` from `first`, by the rule of the pass under way (disjoint
     // windows, or the experiment's groups); marks its nets taken and moves `first` on.
     // False when no net is left.
@@ -1608,6 +1607,5 @@ struct ConflictGraphProbe {
 ConflictGraphProbe probe_conflict_graph(const Board& board, const RouterOptions& opt,
                                         const std::vector<std::vector<std::array<int, 3>>>& net_paths,
                                         int cancel_after_polls = 0);
-bool probe_work_estimate_zero(const Board& board, const RouterOptions& opt);
 
 }  // namespace kr::grid_router

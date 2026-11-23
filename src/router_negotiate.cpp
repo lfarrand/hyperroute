@@ -1226,56 +1226,6 @@ ConflictGraphProbe probe_conflict_graph(const Board& board, const RouterOptions&
     return out;
 }
 
-bool probe_work_estimate_zero(const Board& board, const RouterOptions& opt) {
-    // 1. Default mode (-1): neither prev_net_exp_ nor batch_started_ is allocated.
-    RouterOptions off = opt;
-    off.conflict_color = -1;
-    GridRouter r_off(board, detail::with_margin(off), off);
-    RouteResult res_off;
-    if (!r_off.prepare(res_off)) return false;
-    r_off.negotiate(res_off);
-    if (!r_off.prev_net_exp_.empty() || !r_off.batch_started_.empty()) return false;
-
-    // 2. Production route_pass_colored path: after a positive-expansion pass, a net whose
-    // reroute starts and takes 0 expansions (e.g. clean seed keeps all connections or all pads
-    // unreachable) overwrites prev_net_exp_ with 0 rather than keeping the stale positive count;
-    // plus boundary clamping of huge HPWL stays representable and saturating.
-    RouterOptions on = opt;
-    on.conflict_color = 2;
-    GridRouter r_on(board, detail::with_margin(on), on);
-    RouteResult res_on;
-    if (!r_on.prepare(res_on)) return false;
-    int net = -1;
-    for (std::size_t i = 0; i < r_on.plans_.size(); ++i)
-        if (r_on.plans_[i].routable) {
-            net = static_cast<int>(i);
-            break;
-        }
-    if (net < 0) return false;
-    r_on.prev_net_exp_.assign(r_on.plans_.size(), -1);
-    const double saved_hpwl = r_on.plans_[static_cast<std::size_t>(net)].hpwl;
-    r_on.plans_[static_cast<std::size_t>(net)].hpwl = 1e30;  // boundary test: huge HPWL saturates cleanly
-    const long long sat = r_on.net_work_estimate(net);
-    r_on.plans_[static_cast<std::size_t>(net)].hpwl = saved_hpwl;
-    if (sat <= 0 || sat > kMaxWorkEst) return false;
-
-    // Run pass 1 through real route_pass_colored -> positive expansions recorded.
-    r_on.pres_ = 0.0f;
-    r_on.pass_index_ = 0;
-    r_on.route_pass_colored({net}, false);
-    const long long after_p1 = r_on.net_work_estimate(net);
-    if (after_p1 <= 0) return false;
-
-    // Now mark every pad of `net` unreachable so the next real route_pass_colored call starts
-    // the net and spends 0 A* expansions -> must overwrite prev_net_exp_[net] with 0!
-    r_on.states_[static_cast<std::size_t>(net)].unreachable.assign(
-        r_on.plans_[static_cast<std::size_t>(net)].terms.size(), 1);
-    r_on.pres_ = 0.5f;
-    r_on.pass_index_ = 1;
-    r_on.route_pass_colored({net}, false);
-    return r_on.net_work_estimate(net) == 0;
-}
-
 void GridRouter::route_pass_disjoint(const std::vector<int>& todo, bool partial, bool snapshot, bool track_started) {
     std::vector<char> taken(todo.size(), 0);
     std::size_t first = 0;

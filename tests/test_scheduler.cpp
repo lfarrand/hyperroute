@@ -1525,9 +1525,6 @@ TEST_CASE("router: conflict-graph K-coloring handles nonempty free pass and zero
         CHECK(session(g, r4) == session(g, r1));
         CHECK(r4.expansions == r1.expansions);
     }
-
-    // Opt-in gating of prev_net_exp_ and expensive -> zero-expansion estimator update.
-    CHECK(kr::grid_router::probe_work_estimate_zero(g, opts()));
 }
 
 TEST_CASE("router: build_conflict_graph exact weights, long steps, layers, legal parallels and cancel",
@@ -1755,6 +1752,55 @@ namespace kr::grid_router {
 struct ConflictScheduleTest {
     enum class FirstPassLimit { DuringPreparation, LastDispatchStep, Exact };
 
+    static void work_estimate_zero(const Board& board, RouterOptions options) {
+        options.threads = 1;
+        {
+            GridRouter router(board, detail::with_margin(options), options);
+            RouteResult result;
+            REQUIRE(router.prepare(result));
+            router.negotiate(result);
+            CHECK(router.prev_net_exp_.empty());
+            CHECK(router.batch_started_.empty());
+        }
+
+        options.conflict_color = 2;
+        GridRouter router(board, detail::with_margin(options), options);
+        RouteResult result;
+        REQUIRE(router.prepare(result));
+        REQUIRE(router.plans_.size() == 1);
+        auto& plan = router.plans_.front();
+        REQUIRE(plan.routable);
+        REQUIRE(plan.terms.size() == 2);
+        REQUIRE_FALSE(plan.terms[0].empty());
+        REQUIRE_FALSE(plan.terms[1].empty());
+
+        // Before the first measurement, the estimate uses the clamped span times the pad count.
+        router.prev_net_exp_.assign(1, -1);
+        const double hpwl = plan.hpwl;
+        plan.hpwl = 1e30;
+        CHECK(router.net_work_estimate(0) == 2'000'000'000'000LL);
+        plan.hpwl = hpwl;
+
+        router.pres_ = 0.0f;
+        router.pass_index_ = 0;
+        router.route_pass_colored({0}, false);
+        REQUIRE(router.phase_open_.batched_nets == 1);
+        REQUIRE(router.batch_expansions_.at(0) > 0);
+        CHECK(router.net_work_estimate(0) == router.batch_expansions_[0]);
+
+        // A started reroute with no reachable destination spends zero expansions.
+        // The measured zero must replace the positive first pass in the next dispatch estimate.
+        router.states_[0].unreachable.assign(plan.terms.size(), 1);
+        router.pres_ = 0.5f;
+        router.pass_index_ = 1;
+        router.phase_open_ = {};
+        router.route_pass_colored({0}, false);
+        REQUIRE(router.phase_open_.batched_nets == 1);
+        REQUIRE(router.batch_expansions_.at(0) == 0);
+        CHECK(router.prev_net_exp_[0] == 0);
+        CHECK(router.net_work_estimate(0) == 0);
+    }
+
     static void first_pass_budget(const Board& board, RouterOptions options, FirstPassLimit limit) {
         options.conflict_color = 2;
         options.threads = 1;
@@ -1885,6 +1931,14 @@ struct ConflictScheduleTest {
     }
 };
 }  // namespace kr::grid_router
+
+TEST_CASE("router: a measured zero replaces a positive conflict-color work estimate", "[router][pool][conflict-color]") {
+    BoardSpec spec;
+    spec.comps = {{"SMD1", "A", 2500, 2500}, {"SMD1", "B", 12500, 6500}};
+    spec.nets = {{"LINK", {"A-1", "B-1"}}};
+    const Board board = read_dsn(make_dsn(spec));
+    kr::grid_router::ConflictScheduleTest::work_estimate_zero(board, opts());
+}
 
 TEST_CASE("router: free first pass shares its preparation and dispatch work budget", "[router][pool][conflict-color]") {
     const auto board = grid_board();
