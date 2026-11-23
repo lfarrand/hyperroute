@@ -46,6 +46,12 @@ def replay_board(folder, side, name, archive=None):
         for filename in required:
             if archive["files"].get(name + "/" + filename) != sha(out / filename):
                 raise EvidenceMismatch(out / filename, "file SHA-256 differs from the original GitHub artifact")
+            if filename.endswith(".kicad_pcb"):
+                for ext in (".kicad_pro", ".kicad_dru"):
+                    sidecar = (out / filename).with_suffix(ext)
+                    original = archive["files"].get(name + "/" + sidecar.name)
+                    if original != (sha(sidecar) if sidecar.exists() else None):
+                        raise EvidenceMismatch(sidecar, "project/rule presence or hash differs from original archive")
     old = read(out / "result.json")
     row = read(out / "round-trip.json")
     expected_samples = {"original", "reimport-1", "reimport-2"} if name == "ulx3s" else {"original"}

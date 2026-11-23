@@ -17,7 +17,7 @@ from matched_native import classify, connectivity_ok
 from native_inputs import rule_inputs, validate_inputs
 from matched_native import rt
 from retrieve_hosted import unpack
-from replay_hosted import MAIN, PR98, PR100, RUN, TREES, WORKFLOW, check_receipt, compare_arms
+from replay_hosted import MAIN, PR98, PR100, RUN, TREES, WORKFLOW, check_receipt, compare_arms, replay_board
 from native_contacts import ULX3S_GRAPHICS, assess, copper, graphic_contacts, key, report_views
 
 
@@ -244,6 +244,21 @@ class TestPhysicalControls(unittest.TestCase):
                             dict(meta, workflow_run={"id": 1, "head_sha": WORKFLOW})):
                 with self.assertRaises(ValueError):
                     unpack(Path(td), "main", invalid, body)
+
+    def test_missing_extracted_rule_cannot_hide_an_unexpected_archived_rule(self):
+        with TemporaryDirectory() as td:
+            folder = Path(td)
+            out = folder / "esp_prog"
+            out.mkdir()
+            files = {}
+            for filename in ("result.json", "round-trip.json", "esp_prog.route.json", "esp_prog.dsn",
+                             "esp_prog.ses", "esp_prog.kicad_pcb", "esp_prog.unrouted.drc.json",
+                             "esp_prog.routed.kicad_pcb", "esp_prog.routed.drc.json"):
+                (out / filename).touch()
+                files["esp_prog/" + filename] = hashlib.sha256(b"").hexdigest()
+            files["esp_prog/esp_prog.routed.kicad_dru"] = hashlib.sha256(b"untrusted").hexdigest()
+            with self.assertRaisesRegex(ValueError, "esp_prog.routed.kicad_dru"):
+                replay_board(folder, "main", "esp_prog", {"files": files})
 
     def test_retrieval_failure_publishes_even_before_native_setup(self):
         with TemporaryDirectory() as temp:
