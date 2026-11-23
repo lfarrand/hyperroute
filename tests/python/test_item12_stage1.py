@@ -82,6 +82,7 @@ def _make_router_report(mode, board, exp_scale=1.0, unrouted_details=None, solo_
             "batches": b1_cnt,
             "batched_nets": 16,
             "pool_tasks": 16,
+            "at_once_nets": 0,
             "pool_stolen": 0,
             "conflict_graph": cg1,
             "net_columns": cols,
@@ -93,6 +94,7 @@ def _make_router_report(mode, board, exp_scale=1.0, unrouted_details=None, solo_
             "batches": b2_cnt,
             "batched_nets": 16,
             "pool_tasks": 16,
+            "at_once_nets": 0,
             "pool_stolen": 0,
             "conflict_graph": cg2,
             "net_columns": cols,
@@ -179,6 +181,7 @@ def _write_clean_fixture(root, overrides=None):
             "matched_options": list(opts),
             "determinism_options": list(opts),
             "boards": copy.deepcopy(boards_meta),
+            "session_sha256": {b: hashlib.sha256(f"(session {b})".encode()).hexdigest() for b in S1.BOARDS},
         }
         rows = []
         for b in S1.BOARDS:
@@ -340,16 +343,16 @@ class Stage1ValidatorTests(unittest.TestCase):
 
     def test_contradictory_or_missing_artifacts_preserve_other_boards_in_reports(self):
         for fault in ("native DRC", "signature multiplicity", "missing baseline DRC", "missing SES",
-                      "determinism SES", "candidate capped", "default capped", "router detail",
-                      "pool task", "score", "duplicate profile"):
+                      "determinism SES", "non-determinism SES", "bad determinism count", "candidate capped", "default capped", "router detail",
+                      "pool task", "ordered default", "score", "duplicate profile"):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
                 _write_clean_fixture(tmp)
-                label = "default" if fault == "default capped" else "cc2"
+                label = "default" if fault in ("default capped", "ordered default") else "cc2"
                 variant = Path(tmp, "item12-stage1-" + label)
                 directory = variant / "stage1-out" / label
                 stage = variant / f"stage1-{label}.json"
                 rows = json.loads(stage.read_text())
-                row = rows[0]
+                row = rows[-1] if fault in ("non-determinism SES", "router detail") else rows[0]
                 board = row["board"]
                 native = directory / (board + ".routed.drc.json")
                 if fault in ("native DRC", "signature multiplicity"):
@@ -364,14 +367,24 @@ class Stage1ValidatorTests(unittest.TestCase):
                     (directory / (board + ".unrouted.drc.json")).unlink()
                 elif fault == "missing SES":
                     (directory / (board + ".ses")).unlink()
-                elif fault == "determinism SES":
+                elif fault == "non-determinism SES":
                     (directory / (board + ".ses")).write_bytes(b"(session other)")
+                elif fault in ("determinism SES", "bad determinism count"):
+                    path = variant / f"determinism-{label}.json"
+                    report = json.loads(path.read_text())
+                    if fault == "determinism SES":
+                        report["rows"][0]["sha256"] = "0" * 64
+                    else:
+                        del report["rows"][0]["expansions"]
+                    path.write_text(json.dumps(report))
                 elif fault.endswith("capped"):
                     row["score"].update(routed=99, unconnected=1)
                 elif fault == "router detail":
-                    row["router"]["connections_routed"] -= 1
+                    del row["router"]["unrouted_details"]
                 elif fault == "pool task":
                     row["router"]["phases"][0]["pool_tasks"] = 1
+                elif fault == "ordered default":
+                    row["router"]["phases"][0]["at_once_nets"] = 16
                 elif fault == "duplicate profile":
                     nets = row["router"]["phases"][0]["nets"]
                     nets[1] = list(nets[0])
@@ -418,6 +431,25 @@ class Stage1ValidatorTests(unittest.TestCase):
             self.assertAlmostEqual(sv["candidate_8w_vs_default_1w"]["s3"], 1.0 / (0.03 + rneg * 0.97 / 8.0), places=6)
             # Default had 5000 sequential solo expansions counted separately
             self.assertEqual(summary["results"]["default"]["video"]["solo_exp"], 5000)
+
+    def test_capped_candidate_with_improved_score_cannot_advance(self):
+        def opens(n):
+            def set_opens(meta, rows, det, vdir):
+                row = rows[-1]
+                row["score"].update(routed=100 - n, unconnected=n)
+                row["drc"].update(unconnected=n, unconnected_nets={"SIG/A": n})
+            return set_opens
+
+        def capped(meta, rows, det, vdir):
+            opens(2)(meta, rows, det, vdir)
+            rows[-1]["drc"].update(unconnected=1, unconnected_nets={"SIG/A": 1})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_clean_fixture(tmp, {"default": opens(3), "cc2": capped})
+            result, _, rc = S1.summarize(tmp)
+            self.assertEqual(rc, 1)
+            self.assertIn("cc2/video: invalid board evidence (incomplete KiCad", str(result["evidence_errors"]))
+            self.assertEqual(result["candidate_verdicts"]["cc2"]["decision"], "BLOCKED_INVALID_EVIDENCE")
 
     def test_kicad_capped_unconnected_list_is_detected(self):
         def cap_cc2(meta, rows, det, vdir):

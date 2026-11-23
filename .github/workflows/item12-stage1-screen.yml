@@ -137,6 +137,23 @@ jobs:
             "$D/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb" \
             "$D/video/video.kicad_pcb" \
             -- --profile-nets --max-scratch-mb 8192 --conflict-color ${{ matrix.color }}
+      - name: Record the sessions scored by the round trip
+        env:
+          LABEL: ${{ matrix.label }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          label = os.environ["LABEL"]
+          path = Path(f"meta-{label}.json")
+          meta = json.loads(path.read_text())
+          directory = Path("stage1-out", label)
+          meta["session_sha256"] = {
+              board: hashlib.sha256((directory / (board + ".ses")).read_bytes()).hexdigest()
+              for board in meta["boards"] if (directory / (board + ".ses")).is_file()
+          }
+          path.write_text(json.dumps(meta, indent=2) + "\n")
+          PY
       - name: Determinism check (3 small demos, 1 vs 8 workers, matched options)
         if: always()
         run: |

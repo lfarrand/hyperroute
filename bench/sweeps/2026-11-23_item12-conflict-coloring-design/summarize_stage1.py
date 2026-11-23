@@ -133,7 +133,7 @@ def count(obj, key):
     return value
 
 
-def validate_board_evidence(row, directory, board, det_row):
+def validate_board_evidence(row, directory, board, det_row, session_hashes):
     """Reconcile each derived record with the independent artifact named by the workflow."""
     for key, suffix in (("unrouted_baseline", ".unrouted.drc.json"), ("drc", ".routed.drc.json")):
         filename = board + suffix
@@ -142,6 +142,8 @@ def validate_board_evidence(row, directory, board, det_row):
         if not isinstance(violations, list) or not isinstance(opens, list):
             raise ValueError(f"{filename}: invalid native DRC lists")
         summary = row[key]
+        if not isinstance(summary["signatures"], list):
+            raise ValueError(f"{key}: invalid DRC signatures")
         signatures = [kr.violation_signature(v) for v in violations]
         if (count(summary, "violations") != len(violations)
                 or collections.Counter(summary["signatures"]) != collections.Counter(signatures)
@@ -149,6 +151,8 @@ def validate_board_evidence(row, directory, board, det_row):
                 or count(summary, "unconnected") != len(opens)
                 or summary["unconnected_nets"] != kr.open_nets(opens)):
             raise ValueError(f"{filename}: native DRC differs from {key}")
+    if not isinstance(row["new_violations"], list):
+        raise ValueError("invalid new_violations list")
     if collections.Counter(row["new_violations"]) != collections.Counter(
             kr.new_violations(row["drc"], row["unrouted_baseline"])):
         raise ValueError("new_violations differs from routed minus baseline DRC signatures")
@@ -172,7 +176,10 @@ def validate_board_evidence(row, directory, board, det_row):
     session = (directory / (board + ".ses")).read_bytes()
     if not session.strip():
         raise ValueError("empty saved session")
-    if det_row is not None and hashlib.sha256(session).hexdigest() != det_row["sha256"]:
+    digest = hashlib.sha256(session).hexdigest()
+    if digest != session_hashes[board]:
+        raise ValueError("saved SES differs from the session recorded after scoring")
+    if det_row is not None and digest != det_row["sha256"]:
         raise ValueError("saved SES hash differs from determinism report")
 
 
@@ -204,10 +211,14 @@ def analyze_route_report(rep, mode):
     if not neg:
         errors.append("no negotiation phases recorded")
 
-    neg_exp = sum(int(p.get("expansions", 0)) for p in neg)
+    if type(rep.get("stopped_early")) is not bool:
+        raise ValueError("missing or malformed stopped_early flag")
+    for key in ("expansions", "searches", "workers"):
+        count(rep, key)
+    neg_exp = sum(count(p, "expansions") for p in neg)
     tot_exp = int(rep.get("expansions", 0))
-    tot_batches = sum(int(p.get("batches", 0)) for p in neg)
-    tot_batched_nets = sum(int(p.get("batched_nets", 0)) for p in neg)
+    tot_batches = sum(count(p, "batches") for p in neg)
+    tot_batched_nets = sum(count(p, "batched_nets") for p in neg)
     tot_solo_exp = 0
     span_8_ord = 0
     span_8_lag = 0
@@ -228,10 +239,12 @@ def analyze_route_report(rep, mode):
         if not isinstance(cg, dict):
             errors.append(f"{pname}: missing conflict_graph object")
             cg = {}
-        edges = int(cg.get("edges", 0))
-        cut = int(cg.get("cut", 0))
-        colors = int(cg.get("colors", 0))
-        fallback = bool(cg.get("fallback", False))
+        edges = count(cg, "edges")
+        cut = count(cg, "cut")
+        colors = count(cg, "colors")
+        fallback = cg["fallback"]
+        if type(fallback) is not bool:
+            raise ValueError(f"{pname}: malformed fallback flag")
         sum_edges += edges
         sum_cut += cut
         max_edges = max(max_edges, edges)
@@ -265,6 +278,8 @@ def analyze_route_report(rep, mode):
         cols = p.get("net_columns")
         nets = p.get("nets")
         batched_nets = int(p.get("batched_nets", 0))
+        if count(p, "at_once_nets") != 0:
+            errors.append(f"{pname}: first-pass-at-once was active outside the matched options")
         if count(p, "pool_tasks") != count(p, "batched_nets") or count(p, "pool_stolen") > batched_nets:
             errors.append(f"{pname}: pool task counts disagree with batched_nets={batched_nets}")
         if batched_nets > 0 and (not isinstance(cols, list) or not isinstance(nets, list) or not cols or not nets):
@@ -276,9 +291,15 @@ def analyze_route_report(rep, mode):
             span_inf += e
             continue
 
+        if (nets or []) and not isinstance(nets, list):
+            raise ValueError(f"{pname}: invalid net profile")
+        if batched_nets == 0 and (nets or count(p, "batches") or count(p, "expansions")):
+            errors.append(f"{pname}: empty batch has work or profiles")
         if cols and nets:
             required_cols = ("order", "net", "batch", "x0", "y0", "x1", "y1", "expansions", "solo_expansions")
             missing_cols = [c for c in required_cols if c not in cols]
+            if len(cols) != len(set(cols)) or any(not isinstance(row, list) or len(row) != len(cols) for row in nets):
+                raise ValueError(f"{pname}: duplicate columns or malformed net profile row")
             if missing_cols:
                 errors.append(f"{pname}: net_columns missing {missing_cols}")
                 continue
@@ -288,19 +309,25 @@ def analyze_route_report(rep, mode):
             by_batch = collections.defaultdict(list)
             net_exp_sum = 0
             for row in sorted(nets, key=lambda r: r[ci["order"]]):
-                par_e = int(row[ci["expansions"]])
+                for key in ("order", "net", "batch", "expansions", "solo_expansions"):
+                    if type(row[ci[key]]) is not int or row[ci[key]] < 0:
+                        raise ValueError(f"{pname}: invalid {key} in net profile")
+                par_e = row[ci["expansions"]]
                 solo_e = int(row[ci["solo_expansions"]])
                 nid = row[ci["net"]]
                 # Note: --profile-nets records search window box, not pads/HPWL; pass-1 fallback
                 # uses window box area as a proxy for the runtime's pads * round(hpwl).
                 win_a = max(1, (row[ci["x1"]] - row[ci["x0"]] + 1) * (row[ci["y1"]] - row[ci["y0"]] + 1))
+                if row[ci["order"]] >= batched_nets:
+                    errors.append(f"{pname}: profile order outside the started batch range")
                 est = prev_exp.get(nid, win_a)
                 net_exp_sum += par_e + solo_e
                 tot_solo_exp += solo_e
                 by_batch[row[ci["batch"]]].append((row[ci["order"]], nid, par_e, solo_e, est))
             if net_exp_sum != int(p.get("expansions", 0)):
                 errors.append(f"{pname}: sum(net exp)={net_exp_sum} != phase exp={p.get('expansions')}")
-            if (set(by_batch) != set(range(count(p, "batches")))
+            batch_count = count(p, "batches")
+            if (len(by_batch) != batch_count or any(b >= batch_count for b in by_batch)
                     or len({row[ci["net"]] for row in nets}) != len(nets)
                     or len({row[ci["order"]] for row in nets}) != len(nets)):
                 errors.append(f"{pname}: profile batch, net or order identities disagree with started tasks")
@@ -537,11 +564,12 @@ def summarize(indir):
             except (OSError, ValueError) as exc:
                 evidence_errors.append(f"{label}: unreadable determinism-{label}.json ({exc})")
                 det = None
-            if det is not None:
+            drows, derrs = validate_determinism(label, det, rows_by_var.get(label))
+            evidence_errors.extend(derrs)
+            if isinstance(det, dict):
                 det_by_var[label] = det
-                drows, derrs = validate_determinism(label, det, rows_by_var.get(label))
-                det_rows_by_var[label] = drows
-                evidence_errors.extend(derrs)
+                if not derrs:
+                    det_rows_by_var[label] = drows
 
     # Cross-variant provenance identity check (all 6 variants must test identical code/KiCad/boards)
     if "default" in meta_by_var:
@@ -612,7 +640,8 @@ def summarize(indir):
                     evidence_errors.extend(cross_check_route_reports(inline_rep, frep, f"{label}/{short}"))
 
             try:
-                validate_board_evidence(r, dirs[label], board, det_rows_by_var.get(label, {}).get(board))
+                validate_board_evidence(r, dirs[label], board, det_rows_by_var.get(label, {}).get(board),
+                                        meta_by_var[label]["session_sha256"])
                 pinfo, perrs = analyze_route_report(rep_to_use, mode)
             except (OSError, KeyError, IndexError, TypeError, ValueError, AttributeError, OverflowError) as exc:
                 evidence_errors.append(f"{label}/{short}: invalid board evidence ({exc})")
@@ -869,7 +898,9 @@ def summarize(indir):
         if not det:
             md.append(f"- `{label}`: *missing determinism report*")
             continue
-        fails = det.get("failures") or []
+        fails = det.get("failures")
+        if not isinstance(fails, list):
+            fails = ["malformed determinism failures"]
         all_ok = (
             not fails
             and drows is not None
@@ -914,8 +945,6 @@ def summarize(indir):
                 if bv["kicad_lost_nets"]:
                     nets_s = ", ".join(f"{k}(+{v})" for k, v in sorted(bv["kicad_lost_nets"].items())[:6])
                     reasons.append(f"{short}: KiCad per-net loss on {nets_s}")
-                if bv["kicad_unconnected_capped"] and bv["delta_routed_kicad"] <= 0:
-                    reasons.append(f"{short}: KiCad unconnected_nets list capped (cannot confirm per-net preservation)")
                 if bv["cg_fallback_passes"] > 0:
                     reasons.append(f"{short}: conflict-graph budget fallback on {bv['cg_fallback_passes']} passes")
             for big in ("video", "kit-dev-coldfire-xilinx_5213"):
