@@ -2553,7 +2553,9 @@ connection count and the congestion the rest of the board sees. Wider traces mee
 connection currents from part data and circuit context. Until then the design draft uses
 explicitly supplied synthetic values to exercise the consumer.
 
-**Open design choices**
+**Open design choices.** Lee may settle these, or the implementer may propose a working
+assumption and record it.
+
 - Per net or per connection. Lee said "each connection": the branches of one net can carry
   different currents (a rail's trunk against its taps), which a figure per net cannot say.
 - From current to width: which rule (IPC-2221 and IPC-2152 are the usual candidates; neither was
@@ -4798,8 +4800,8 @@ inferred design current is below the known figure (below is the dangerous direct
 every such case by name); how far above it is, as a ratio per connection, is recorded with its
 spread; every figure carries its derivation; item 17 can read the figures; and a board with no
 part data gives the session it gives today. Decision 38 is brought up to date in the same
-pull request, which also says what item 17's two "not decided" lines should now read, for
-whoever holds item 17 to apply.
+pull request. Record any changes the inference requires to item 17's current-source and
+per-connection design notes for its owner to apply.
 
 ### 45. A thermal and DC solver on the board's copper, verified without hardware
 
