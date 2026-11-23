@@ -31,6 +31,8 @@ struct StaticItem {
     Shape shape;
     double mask_via_clearance = 0;
     std::string name{};      // optional obstacle label (e.g. graphic source) for terminal diagnostics
+    double pad_floor = 0;  // local floor including static margin, zero when absent
+    bool pad_hole = false; // shape is the bore of an overridden pad, possibly a slot
 };
 
 // Effective clearance of a net: the board-wide floor, plus the safety margin.

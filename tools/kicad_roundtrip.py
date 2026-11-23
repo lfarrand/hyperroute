@@ -173,6 +173,54 @@ def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     return pour_nets
 
 
+def pad_clearance_constants(pcbnew, board):
+    """Standard Specctra parser constants, one per physical pad with a positive local floor.
+
+    Payload coordinates are in KiCad's DSN units (um, y up). The net is UTF-8 hex so even
+    spaces and quotes survive the outer DSN string. Layer ordinals follow the copper stack.
+    Keep the actual hole of an NPTH or slotted pad even when it has no flashed copper.
+    """
+    def um(nm):
+        return format(nm / 1000, ".3f").rstrip("0").rstrip(".")
+
+    def point(v):
+        return um(v.x) + " " + um(-v.y)
+
+    layers = list(board.GetEnabledLayers().CuStack())
+    records = []
+    for pad in board.GetPads():
+        floor = pad.GetLocalClearance()
+        if floor is None or floor <= 0:
+            continue
+        shapes = []
+        for index, layer in enumerate(layers):
+            # A same-net route can flash a previously unused PTH land. Reserve the
+            # possible land for foreign copper without changing KiCad's padstack.
+            if not pad.CanFlashLayer(layer):
+                continue
+            if pad.GetShape(layer) == pcbnew.PAD_SHAPE_CIRCLE:
+                shapes.append("(circle %d %s %s)" % (index, um(pad.GetSize(layer).x), point(pad.ShapePos(layer))))
+                continue
+            poly = pcbnew.SHAPE_POLY_SET()
+            pad.TransformShapeToPolygon(poly, layer, 0, OFF_BOARD_ARC_NM, pcbnew.ERROR_OUTSIDE)
+            if any(poly.HoleCount(i) for i in range(poly.OutlineCount())):
+                poly.Fracture()
+            for i in range(poly.OutlineCount()):
+                ring = poly.Outline(i)
+                coords = " ".join(point(ring.CPoint(j)) for j in range(ring.PointCount()))
+                shapes.append("(polygon %d 0 %s)" % (index, coords))
+        if pad.HasHole():
+            hole = pad.GetEffectiveHoleShape()
+            seg = hole.GetSeg()
+            shapes.append("(path hole %s %s %s)" % (um(hole.GetWidth()), point(seg.A), point(seg.B)))
+        if shapes:
+            # ExportSpecctraDSN writes a double quote inside a net name as two apostrophes.
+            net = pad.GetNetname().replace('"', "''").encode("utf-8").hex() or "-"
+            records.append('    (constant HR_PAD_V1_%s "(%s %s %s)")' %
+                           (pad.m_Uuid.AsString(), um(floor), net, " ".join(shapes)))
+    return sorted(records)
+
+
 def export_dsn(pcbnew, board, dsn):
     """Export a DSN with partial rule areas (tracks only, or vias only) written as
     wire_keepout/via_keepout and graphic keepouts written with real polygon outlines and
@@ -180,12 +228,19 @@ def export_dsn(pcbnew, board, dsn):
     from `board`, so save any copy that should keep them first."""
     partial = partial_rule_area_keepouts(pcbnew, board)
     graphics = graphic_keepout_dsn_lines(pcbnew, board)
+    pad_floors = pad_clearance_constants(pcbnew, board)
     if not pcbnew.ExportSpecctraDSN(board, dsn):
         raise SystemExit("ExportSpecctraDSN failed")
     extra = partial + graphics
-    if extra:
+    if extra or pad_floors:
         with open(dsn, encoding="utf-8") as f:
             text = f.read()
+        if pad_floors:
+            # Match a section line, never a substring of the design's filename.
+            text, count = re.subn(r"(?m)^([ \t]*\(parser[ \t]*)$", lambda m: m[1] + "\n" + "\n".join(pad_floors),
+                                  text, count=1)
+            if count != 1:
+                raise ValueError("KiCad DSN has no parser section for pad clearances")
         with open(dsn, "w", encoding="utf-8") as f:
             f.write(inject_structure(text, extra))
 
