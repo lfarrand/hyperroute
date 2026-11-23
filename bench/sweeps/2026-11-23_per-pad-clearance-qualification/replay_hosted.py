@@ -16,6 +16,13 @@ PR100 = "bd89113bc375017f583d52527646d4d97a4b0837"
 PR98 = "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86"
 TREES = {"main": "ce862b714f264751380ea3796f2c4f5a0173ea0a", "alias": "b4590390c7220590faf1f1a3f5ab906cf4d50d34",
          "candidate": "4c6d77dde4837675fc6f730e4e508c518e06f85a", "integrated": "be4fb6de0108e824cc90a55e93dca9f33d09ce42"}
+# GitHub artifact IDs and ZIP digests for this single, immutable source run.
+ARCHIVES = {
+    "main": (14855704247, "sha256:2edf3de2f434dd8f21eed73ca63c5f81efae36879f1f812c8e159268d1cc5514"),
+    "alias": (14857109865, "sha256:a7fbb127d111258c09cb5fc522ddea1a16964632d4c6e99efade75889cc449d9"),
+    "candidate": (14856553511, "sha256:598dd6681d5c20fc99b42ed694d0041e90cb04b82b11cceb609e719a96de66a6"),
+    "integrated": (14857865958, "sha256:3f49532b381b80bea6aa481144c6a1b1e1d58260f39721c343826cf15e7c14af"),
+}
 
 
 def check_receipt(folder, side):
@@ -97,13 +104,20 @@ def adjudicate(root, scorer, retrieval_error=None, verified_archives=False):
     for side in TREES:
         folder = root / ("pr100-conditional-land-" + side)
         archive = None
+        github_archive = None
         try:
             receipt = check_receipt(folder, side)
             if verified_archives:
                 manifest = folder.with_suffix(".json")
                 archive = read(manifest)
-                if (archive["run"], archive["commit"], archive["name"]) != (RUN, WORKFLOW, folder.name):
-                    raise EvidenceMismatch(manifest, "wrong original GitHub artifact receipt")
+                artifact_id, digest = ARCHIVES[side]
+                expected = {"run": RUN, "commit": WORKFLOW, "name": folder.name, "id": artifact_id, "digest": digest}
+                if not isinstance(archive, dict) or not isinstance(archive.get("files"), dict):
+                    raise EvidenceMismatch(manifest, "original GitHub artifact manifest requires a file hash map")
+                for key, value in expected.items():
+                    if type(archive.get(key)) is not type(value) or archive[key] != value:
+                        raise EvidenceMismatch(manifest, f"missing or wrong original GitHub artifact {key}")
+                github_archive = {"id": artifact_id, "digest": digest}
                 for key in receipt:
                     file = folder / (key + ".txt")
                     if sha(file) != archive["files"].get(file.name):
@@ -112,8 +126,7 @@ def adjudicate(root, scorer, retrieval_error=None, verified_archives=False):
             errors.append(problem("receipt", exc, arm=side, file=getattr(exc, "filename", None) or folder))
             continue
         boards = {}
-        result["arms"][side] = dict(receipt=receipt, boards=boards,
-                                    github_archive={k: archive[k] for k in ("id", "digest")} if archive else None)
+        result["arms"][side] = dict(receipt=receipt, boards=boards, github_archive=github_archive)
         for name in ("ulx3s", "esp_prog"):
             try:
                 boards[name] = replay_board(folder, side, name, archive)

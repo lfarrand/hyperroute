@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Regressions for interpreting ulx3s's native reports on equal or changed copper."""
 from copy import deepcopy
+import gzip
 import hashlib
 from io import BytesIO
 from zipfile import ZipFile
@@ -10,6 +11,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import pcbnew as p
 
@@ -17,7 +19,7 @@ from matched_native import classify, connectivity_ok
 from native_inputs import rule_inputs, validate_inputs
 from matched_native import rt
 from retrieve_hosted import unpack
-from replay_hosted import MAIN, PR98, PR100, RUN, TREES, WORKFLOW, check_receipt, compare_arms, replay_board
+from replay_hosted import MAIN, PR98, PR100, RUN, TREES, WORKFLOW, adjudicate, check_receipt, compare_arms, replay_board
 from native_contacts import ULX3S_GRAPHICS, assess, copper, graphic_contacts, key, report_views
 
 
@@ -227,6 +229,50 @@ class TestPhysicalControls(unittest.TestCase):
             self.assertEqual(run.stdout, output.with_name("summary.txt").read_text())
             self.assertEqual(result["contrasts"]["main_to_candidate"]["esp_prog"]["unavailable_arms"],
                              ["main", "candidate"])
+
+    def test_bad_fourth_archive_keeps_six_valid_board_rows(self):
+        saved = json.loads(gzip.decompress(Path(__file__).with_name("hosted-45246251063.json.gz").read_bytes()))
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            for side, arm in saved["arms"].items():
+                folder = root / ("pr100-conditional-land-" + side)
+                folder.mkdir()
+                files = {}
+                for key, value in arm["receipt"].items():
+                    file = folder / (key + ".txt")
+                    file.write_bytes(value.encode())
+                    files[file.name] = hashlib.sha256(file.read_bytes()).hexdigest()
+                manifest = dict(arm["github_archive"], run=RUN, commit=WORKFLOW, name=folder.name, files=files)
+                folder.with_suffix(".json").write_text(json.dumps(manifest))
+            path = root / "pr100-conditional-land-integrated.json"
+            original = json.loads(path.read_text())
+
+            # Use the real admitted rows so valid contrasts are computed normally.
+            def saved_board(folder, side, name, archive):
+                return saved["arms"][side]["boards"][name]
+
+            with patch("replay_hosted.replay_board", side_effect=saved_board):
+                valid = adjudicate(root, PR100, verified_archives=True)
+                self.assertFalse(valid["evidence_errors"])
+                for key, replacement in (("digest", None), ("id", None), ("digest", "malformed"),
+                                         ("digest", "sha256:" + "0" * 64), ("id", original["id"] + 1)):
+                    with self.subTest(key=key, replacement=replacement):
+                        damaged = dict(original)
+                        if key == "digest" and replacement is None:
+                            del damaged[key]
+                        else:
+                            damaged[key] = replacement
+                        path.write_text(json.dumps(damaged))
+                        result = adjudicate(root, PR100, verified_archives=True)
+                        error, = result["evidence_errors"]
+                        self.assertEqual((error["arm"], Path(error["file"])), ("integrated", path))
+                        self.assertEqual(set(result["arms"]), {"main", "alias", "candidate"})
+                        for side, arm in result["arms"].items():
+                            self.assertEqual(arm["boards"], saved["arms"][side]["boards"])
+                        self.assertEqual(result["contrasts"]["main_to_candidate"], valid["contrasts"]["main_to_candidate"])
+                        for board in ("esp_prog", "ulx3s"):
+                            self.assertEqual(result["contrasts"]["alias_to_integrated"][board],
+                                             {"unavailable_arms": ["integrated"]})
 
     def test_downloaded_archive_is_bound_to_the_original_run_and_digest(self):
         blob = BytesIO()
