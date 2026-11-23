@@ -1,9 +1,37 @@
 """Re-import one saved candidate and its control under the matching KiCad project rules."""
 import argparse
 import hashlib
+import json
+import re
+import shutil
 from pathlib import Path
 
 from judge import load, native_counts, restore, rule_hashes, sha
+from geometry import checked_import, digest, native_copper, session_copper, trace_copper
+
+
+def violation_items(report):
+    """Re-import assigns fresh item UUIDs. Match the complete error type, rule, location and items."""
+    def ordered(entries):
+        return sorted(json.dumps(entry, sort_keys=True) for entry in entries)
+    errors = []
+    for violation in report["violations"]:
+        signature = dict(violation)
+        signature["items"] = ordered([{k: v for k, v in item.items() if k != "uuid"}
+                                      for item in violation.get("items", [])])
+        errors.append(signature)
+    return ordered(errors)
+
+
+def dsn_body(path, board_name):
+    header, sep, body = path.read_bytes().partition(b"\n")
+    match = re.fullmatch(rb'\(pcb (?:"([^"\r\n]+)"|([^()\s"]+))\r?', header)
+    if not sep or not body or not match:
+        raise ValueError("malformed DSN header or missing body")
+    filename = (match[1] or match[2]).replace(b"\\", b"/").rsplit(b"/", 1)[-1]
+    if filename != (board_name + ".dsn").encode("utf-8"):
+        raise ValueError("unexpected board name in DSN header")
+    return body
 
 
 def recheck(source, evidence, net, pad, work):
@@ -25,8 +53,22 @@ def recheck(source, evidence, net, pad, work):
     if hashlib.sha256(trial).hexdigest() != case["sha256"]:
         raise ValueError("restored trial session differs")
 
+    rows = [json.loads(line) for line in (evidence / "traces.jsonl").read_text().splitlines()]
+    row, = (r for r in rows if (r["net"], r["pad"]) == (net, pad))
+    if case["trace_sha256"] != digest(row):
+        raise ValueError("captured trace differs")
+    control = evidence / "control.drc.json"
+    saved = evidence / case["drc_file"]
+    if sha(control) != case["control_drc_sha256"] or sha(saved) != case["native_drc_sha256"]:
+        raise ValueError("saved native report hash differs from adjudication")
+    expected = trace_copper(row, session_copper(trial.decode("utf-8"))[0])
     work.mkdir(parents=True, exist_ok=False)
-    stripped, _ = kr.prepare(str(source), str(work))
+    stripped, fresh_dsn = kr.prepare(str(source), str(work))
+    routed_dsn = evidence / "routed-input.dsn"
+    fresh = Path(fresh_dsn)
+    if sha(routed_dsn) != record["dsn_sha256"] or dsn_body(routed_dsn, source.stem) != dsn_body(fresh, source.stem):
+        raise ValueError("routed DSN differs from fresh export of source board")
+    body_sha = hashlib.sha256(dsn_body(fresh, source.stem)).hexdigest()
     session = work / "candidate.ses"
     session.write_bytes(trial)
     for label, ses, expected_types, expected_open, expected_copper in (
@@ -42,14 +84,49 @@ def recheck(source, evidence, net, pad, work):
         types, unconnected = native_counts(load(raw))
         if (types, unconnected, kr.copper_stats(str(board))) != (expected_types, expected_open, expected_copper):
             raise ValueError(f"{label}: saved judgment did not reproduce")
+        saved_report = control if label == "control" else saved
+        if violation_items(load(raw)) != violation_items(load(saved_report)):
+            raise ValueError(f"{label}: native violation items differ")
         print(f"{label}: {sum(types.values())} DRC errors, {unconnected} opens; {raw}")
+
+    imported = checked_import(native_copper(pcbnew, work / "control.kicad_pcb"),
+                              native_copper(pcbnew, work / "candidate.kicad_pcb"), expected, net)
+    if imported != case["native_import"]:
+        raise ValueError("native import differs from saved adjudication")
+
+    return dict(net=net, pad=pad, trial=case["sha256"], control=sha(baseline), native_import=imported,
+                routed_dsn=sha(routed_dsn), fresh_dsn=sha(fresh), dsn_body=body_sha,
+                control_report=sha(work / "control.drc.json"), candidate_report=sha(work / "candidate.drc.json"))
+
+
+def recheck_all(source, evidence, work, receipts):
+    from judge import save
+    receipts.mkdir(parents=True, exist_ok=False)
+    cases = load(evidence / "judgments.json")["cases"]
+    for i, case in enumerate(cases):
+        label = Path(case["file"]).stem
+        folder = work / label
+        receipt = recheck(source, evidence, case["net"], case["pad"], folder)
+        dest = receipts / label
+        dest.mkdir()
+        for filename in ("control.drc.json", "candidate.drc.json"):
+            shutil.copyfile(folder / filename, dest / filename)
+        if i == 0:
+            shutil.copyfile(folder / (source.stem + ".dsn"), receipts / "fresh.dsn")
+        save(dest / "receipt.json", receipt)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("source", "evidence", "work"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--net", required=True)
-    parser.add_argument("--pad", required=True)
+    parser.add_argument("--net")
+    parser.add_argument("--pad")
+    parser.add_argument("--all", dest="receipts", type=Path, help="recheck all cases and stage the native receipts here")
     args = parser.parse_args()
-    recheck(args.source, args.evidence, args.net, args.pad, args.work)
+    if args.receipts and args.net is None and args.pad is None:
+        recheck_all(args.source, args.evidence, args.work, args.receipts)
+    elif not args.receipts and args.net is not None and args.pad is not None:
+        recheck(args.source, args.evidence, args.net, args.pad, args.work)
+    else:
+        parser.error("supply --all RECEIPTS or both --net and --pad")

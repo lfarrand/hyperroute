@@ -14,6 +14,7 @@ sys.path.insert(0, str(EVIDENCE))
 import audit
 import judge
 import recheck
+from kicad_roundtrip import sexpr_parse
 
 
 class HistoricalPaths(unittest.TestCase):
@@ -84,6 +85,36 @@ class HistoricalPaths(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate reverse-only"):
             judge.cases(dict(unrouted_details=[duplicate]))
 
+    def test_ordered_trace_checks_layer_width_endpoints_and_via_span(self):
+        from geometry import fingerprint, segment, ses_delta, trace_copper
+        base = "(session S (routes (resolution um 10) (network_out (net A COPPER))))"
+        drawn = ("(wire (path top 20 0 0 10 0)) (via V 10 0) "
+                 "(wire (path bottom 31 10 0 20 0 20 10))")
+        trace = [[0, 0, 0, 0, 0, 20, 0], [1, 0, 0, 10, 0, 0, 0],
+                 [1, 0, 1, 10, 0, 31, 0], [2, 0, 1, 20, 0, 31, 0], [2, 1, 1, 20, 10, 0, 0]]
+        row = dict(net="A", layers=["top", "bottom"], via=["V", 0, 1, 500000, 250000],
+                   trace=dict(endpoint_membership=[0, 1, 1, 0], nodes=trace))
+        correct = fingerprint(trace_copper(row, 10))
+
+        def native_like(session):
+            scale, copper = audit.session_copper(base.replace("COPPER", session))
+            return fingerprint(ses_delta(copper, row, scale))
+
+        self.assertEqual(correct, native_like(drawn))
+        for bad in (drawn.replace("top 20", "bottom 20"), drawn.replace("bottom 31", "bottom 30"),
+                    drawn.replace(" 0 0 10 0", " 0 1 10 1"), drawn.replace("via V 10 0", "via V 10 1")):
+            self.assertNotEqual(correct, native_like(bad))
+        other_stack = dict(row, via=["V", 0, 1, 500000, 200000])
+        self.assertNotEqual(correct, fingerprint(trace_copper(other_stack, 10)))
+        # Splitting an imported straight segment preserves the same interval and width.
+        whole, split = Counter(), Counter()
+        segment(whole, "top", 20, (0, 0), (2000, 2000))
+        segment(split, "top", 20, (0, 0), (1000, 1000))
+        segment(split, "top", 20, (2000, 2000), (1000, 1000))
+        self.assertEqual(fingerprint(whole), fingerprint(split))
+        with self.assertRaisesRegex(ValueError, "terminal"):
+            trace_copper(dict(row, trace=dict(nodes=trace, endpoint_membership=[0, 0, 0, 1])), 10)
+
     def test_absent_and_changed_rules_have_distinct_fingerprints(self):
         with tempfile.TemporaryDirectory() as folder:
             board = Path(folder) / "video.kicad_pcb"
@@ -113,7 +144,8 @@ class HistoricalPaths(unittest.TestCase):
                 target.write_bytes(Path(original).read_bytes())
                 for suffix in judge.RULES:
                     target.with_suffix(suffix).write_bytes(Path(original).with_suffix(suffix).read_bytes())
-                target.with_suffix(".dsn").write_bytes(b"fixture dsn")
+                target.with_suffix(".dsn").write_text(f'(pcb "{target.with_suffix(".dsn").as_posix()}"\n(body x))\n',
+                                                      encoding="utf-8")
                 return str(target), str(target.with_suffix(".dsn"))
 
             prepare(source, capture)
@@ -129,13 +161,16 @@ class HistoricalPaths(unittest.TestCase):
             trial = baseline.replace("))))\n", added + "))))\n")
             (capture / "video.ses").write_text(baseline, encoding="utf-8")
             (capture / "trial-1.ses").write_text(trial, encoding="utf-8")
-            index = dict(net="A", pad="U1-1", file="trial-1.ses")
+            index = dict(net="A", pad="U1-1", file="trial-1.ses", layers=["top"], via=None,
+                         trace=dict(endpoint_membership=[1, 0, 0, 1],
+                                    nodes=[[0, 0, 0, 1000, 0, 20, 0], [1, 0, 0, 2000, 0, 0, 0]]))
             (capture / "video.ses.cases.jsonl").write_text(json.dumps(index) + "\n", encoding="utf-8")
             states = {}
 
             def import_session(board, session, target):
                 dest = Path(target)
                 states[str(dest)] = added in Path(session).read_text(encoding="utf-8")
+                dest.write_text("(kicad_pcb (version 1))", encoding="utf-8")
                 for suffix in judge.RULES:
                     dest.with_suffix(suffix).write_bytes(Path(board).with_suffix(suffix).read_bytes())
 
@@ -149,17 +184,39 @@ class HistoricalPaths(unittest.TestCase):
                 return dict(violations=sum(types.values()), violation_types=types, unconnected=unconnected)
 
             def copper(board):
-                return dict(track_mm=2.0 if states[board] else 1.0, vias=0)
+                return dict(track_mm=(1 + (offnet_length[0] + native_length[0]) / 1e6) if states[board] else 1.5,
+                            vias=0, tracks=2 + int(states[board]))
 
             judge.save(history / "default_video.json", [dict(board="video", drc=dict(unconnected=1),
-                                                            copper=dict(track_mm=1.0, vias=0))])
-            kicad = SimpleNamespace(prepare=prepare, import_ses=import_session, drc=drc, copper_stats=copper)
-            modules = {"kicad_roundtrip": kicad, "pcbnew": SimpleNamespace(Version=lambda: "fixture")}
+                                                            copper=dict(track_mm=1.5, vias=0, tracks=2))])
+            def physical_board(filename):
+                length = native_length[0]
+                tracks = [("A", 0, 1_000_000), ("B", 0, offnet_length[0] if states[str(filename)] else 500_000)]
+                if states[str(filename)]:
+                    tracks.append(("A", 1_000_000, 1_000_000 + length))
+                def segment(net, a, b):
+                    return SimpleNamespace(GetNetname=lambda: net, GetClass=lambda: "PCB_TRACK",
+                                           GetLayer=lambda: 0, GetWidth=lambda: 20_000,
+                                           GetStart=lambda: SimpleNamespace(x=a, y=0),
+                                           GetEnd=lambda: SimpleNamespace(x=b, y=0))
+                return SimpleNamespace(GetTracks=lambda: [segment(net, a, b) for net, a, b in tracks],
+                                       GetLayerName=lambda layer: "top")
+
+            native_length = [1_000_000]
+            offnet_length = [500_000]
+            manifest = dict(board="video", source_sha256=judge.sha(source), rules_sha256=judge.rule_hashes(source),
+                            dsn_sha256=judge.sha(capture / "video.dsn"), kicad_package="10.0.8")
+            judge.save(capture / "input-manifest.json", manifest)
+            kicad = SimpleNamespace(sexpr_parse=sexpr_parse, prepare=prepare, import_ses=import_session, drc=drc, copper_stats=copper)
+            modules = {"kicad_roundtrip": kicad, "pcbnew": SimpleNamespace(Version=lambda: "10.0.8", LoadBoard=physical_board)}
             output = capture / "evidence"
             with patch.dict(sys.modules, modules), patch.object(judge, "HISTORY", history.parent), \
                     patch.dict(judge.BOARDS, video=1), patch.object(audit, "HISTORY", history.parent):
                 judge.judge(source, capture, output)
                 record = judge.load(output / "judgments.json")
+                with self.assertRaises(FileNotFoundError):
+                    audit.audit("video", capture)
+                recheck.recheck_all(source, output, root / "all", capture / "reimports")
                 verdict, = audit.audit("video", capture)["cases"]
                 self.assertEqual(verdict["judgment"], "refused")
                 self.assertEqual(verdict["native_report_sha256"], judge.sha(output / "trial-1.drc.json"))
@@ -177,6 +234,65 @@ class HistoricalPaths(unittest.TestCase):
                                  (capture / "trial-1.ses").read_bytes())
                 with self.assertRaises(FileExistsError):
                     recheck.recheck(source, output, "A", "U1-1", root / "recheck")
+                # A truncated native import still increases total rounded length; require all copper.
+                native_length[0] = 100_000
+                with self.assertRaisesRegex(ValueError, "native import differs"):
+                    judge.judge(source, capture, root / "partial-native-import")
+                native_length[0] = 1_000_000
+                # The candidate is complete and board-wide length increases, but B loses a blocker.
+                offnet_length[0] = 100_000
+                with self.assertRaisesRegex(ValueError, "complete board"):
+                    judge.judge(source, capture, root / "lost-blocker")
+                with self.assertRaises(ValueError):
+                    recheck.recheck(source, output, "A", "U1-1", root / "lost-blocker-recheck")
+                offnet_length[0] = 500_000
+                # A displaced wire has the same net, length and via count. The captured path rejects it.
+                misplaced = trial.replace("1000 0 2000 0", "5000 0 6000 0")
+                (capture / "trial-1.ses").write_text(misplaced, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "searched path"):
+                    judge.judge(source, capture, root / "moved-path")
+                (capture / "trial-1.ses").write_text(trial, encoding="utf-8")
+                # A changed native report with identical counts and error types must fail admission.
+                raw_path = output / "trial-1.drc.json"
+                raw_bytes = raw_path.read_bytes()
+                altered = judge.load(raw_path)
+                altered["violations"][0]["items"] = [dict(pos=dict(x=123, y=456))]
+                judge.save(raw_path, altered)
+                with self.assertRaisesRegex(ValueError, "hash differs from adjudication"):
+                    audit.audit("video", capture)
+                record["cases"][0]["native_drc_sha256"] = judge.sha(raw_path)
+                judge.save(output / "judgments.json", record)
+                with self.assertRaisesRegex(ValueError, "independent native DRC"):
+                    audit.audit("video", capture)
+                with self.assertRaisesRegex(ValueError, "violation items"):
+                    recheck.recheck(source, output, "A", "U1-1", root / "altered-report")
+                raw_path.write_bytes(raw_bytes)
+                record["cases"][0]["native_drc_sha256"] = judge.sha(raw_path)
+                judge.save(output / "judgments.json", record)
+                # Compare each input digest and sidecar presence with the separately staged manifest.
+                for key in ("source_sha256", "dsn_sha256", "rules_sha256"):
+                    changed = copy.deepcopy(record)
+                    if key == "rules_sha256":
+                        changed[key][".kicad_dru"] = None
+                    else:
+                        changed[key] = "0" * 64
+                    judge.save(output / "judgments.json", changed)
+                    with self.assertRaisesRegex(ValueError, "input fingerprints"):
+                        audit.audit("video", capture)
+                judge.save(output / "judgments.json", record)
+                routed = output / "routed-input.dsn"
+                original_dsn = routed.read_bytes()
+                routed.write_bytes(original_dsn.replace(b"body x", b"body y"))
+                changed = dict(record, dsn_sha256=judge.sha(routed))
+                judge.save(capture / "input-manifest.json", dict(manifest, dsn_sha256=judge.sha(routed)))
+                changed["input_manifest_sha256"] = judge.sha(capture / "input-manifest.json")
+                judge.save(output / "judgments.json", changed)
+                with self.assertRaisesRegex(ValueError, "independently exported DSN"):
+                    audit.audit("video", capture)
+                with self.assertRaisesRegex(ValueError, "fresh export"):
+                    recheck.recheck(source, output, "A", "U1-1", root / "substituted-dsn")
+                routed.write_bytes(original_dsn)
+                judge.save(capture / "input-manifest.json", manifest)
                 case["sha256"] = "0" * 64
                 judge.save(output / "judgments.json", record)
                 with self.assertRaisesRegex(ValueError, "restored trial session differs"):
