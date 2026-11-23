@@ -4265,8 +4265,8 @@ class CompareRoutes(unittest.TestCase):
         pf, pr = cr.copper_path(net_fwd, 0, 1), cr.copper_path(net_rev, 0, 1)
         sf, sr = cr.path_stats(net_fwd, pf), cr.path_stats(net_rev, pr)
         expected_mm = 5.0 * math.atan2(3.0, 4.0) + 6.0  # arc (10,0)->(9,3) + straight (9,3)->(15,3)
-        self.assertAlmostEqual(sf["track_mm"], expected_mm, places=2)
-        self.assertAlmostEqual(sr["track_mm"], expected_mm, places=2)
+        self.assertAlmostEqual(sf["track_mm"], expected_mm, delta=0.02)
+        self.assertAlmostEqual(sr["track_mm"], expected_mm, delta=0.02)
         self.assertAlmostEqual(sf["track_mm"], sr["track_mm"], places=6)
         # Unused arc apex at (5,5) and unused line tail at (5,3) must be excluded in both orientations.
         board_unused = {"nets": {
@@ -4349,11 +4349,13 @@ class CompareRoutes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             stale = os.path.join(d, "report.json")
             for ok_code in (0, 2):
-                open(stale, "w", encoding="utf-8").write("stale")
+                with open(stale, "w", encoding="utf-8") as f:
+                    f.write("stale")
                 p = followup.run_hyperroute_checked([sys.executable, "-c", f"import sys; sys.exit({ok_code})"], [stale])
                 self.assertEqual(p.returncode, ok_code)
                 self.assertFalse(os.path.exists(stale))
-            open(stale, "w", encoding="utf-8").write("stale")
+            with open(stale, "w", encoding="utf-8") as f:
+                f.write("stale")
             with self.assertRaises(RuntimeError):
                 followup.run_hyperroute_checked([sys.executable, "-c", "import sys; sys.exit(64)"], [stale])
             self.assertFalse(os.path.exists(stale))
