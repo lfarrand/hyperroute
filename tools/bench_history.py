@@ -91,9 +91,15 @@ def condense(row):
     if sc:
         out["routed"], out["connections"] = sc["routed"], sc["connections"]
         out["measure"] = "kicad"
+        # Plan item 36: the connections left out because they end on a pad off the board. The
+        # field is kept even when 0: a row without it was counted the old way, every pad included.
+        if "off_board" in sc:
+            out["off_board"] = sc["off_board"]
     else:
         out["routed"], out["connections"] = rep.get("connections_routed"), rep.get("connections")
         out["measure"] = "router"
+        if "connections_off_board" in rep:
+            out["off_board"] = rep["connections_off_board"]
     secs = rep.get("seconds") if not sc and rep.get("seconds") is not None else row.get("route_seconds")
     out["seconds"] = round(secs or 0.0, 2)
     if row.get("timed_out"):
@@ -364,13 +370,25 @@ def violations_text(n, is_capped):
     return f"{n}+" if is_capped else f"{n}"
 
 
+def off_board(r):
+    """Connections a row's count leaves out because they end on a pad off the board (plan item
+    36): 0 for none, and for a row recorded before the rule, which counted every pad."""
+    return (r or {}).get("off_board") or 0
+
+
+def off_text(n):
+    """" (N off-board)" beside a count that left N connections out; "" for none. A count is
+    never shown without it, so no board reads as complete with something unnamed."""
+    return f" ({n} off-board)" if n else ""
+
+
 def cell(r):
     if r is None:
         return "–"
     if "error" in r:
         return "error" if r["error"] != "timeout" else "timeout"
     mark = "" if r.get("new_violations", 0) == 0 else f" ⚠{violations_text(r['new_violations'], capped(r))}"
-    return f"{r['routed']}/{r['connections']}{mark}"
+    return f"{r['routed']}/{r['connections']}{off_text(off_board(r))}{mark}"
 
 
 def time_cell(r):
@@ -415,6 +433,17 @@ def entry_board_conns(e):
     return out
 
 
+def entry_board_off(e):
+    """Off-board connections per board in one recorded run (the same for every router: it is a
+    property of the board), from whichever router got a result there."""
+    out = {}
+    for rows in e["routers"].values():
+        for r in rows:
+            if off_board(r):
+                out[r["board"]] = max(out.get(r["board"], 0), off_board(r))
+    return out
+
+
 def version_block(e, boards, previous, synthetic=False, level="###"):
     """The lines of one recorded run: a table per router, with the change against that router's
     rows in `previous` (label -> (run label, rows)), which this run then replaces. A synthetic
@@ -453,12 +482,13 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
             types = r.get("violation_types")
             viol = violations_text(r.get("new_violations", 0), capped(r)) + \
                 (" (" + ", ".join(f"{k} {v}" for k, v in types.items()) + ")" if types else "")
-            block.append(f"| {shown(b)} | {r['routed']}/{r['connections']} | {pct} | {d_routed} | "
+            block.append(f"| {shown(b)} | {r['routed']}/{r['connections']}{off_text(off_board(r))} | {pct} | {d_routed} | "
                          f"{time_cell(r)} | {d_time} | {r.get('vias', '')} | {r.get('track_mm', '')} | {viol} |")
         routed, _, secs, viol = totals(by_board(rows), [r["board"] for r in rows])
         conns = sum(entry_board_conns(e).get(r["board"], 0) for r in rows)  # a failed board routed nothing
         pct = f"{100.0 * routed / conns:.1f}" if conns else ""
-        block.append(f"| **total** | **{routed}/{conns}** | {pct} | | {secs:.1f} | | | | "
+        off = sum(entry_board_off(e).get(r["board"], 0) for r in rows)
+        block.append(f"| **total** | **{routed}/{conns}**{off_text(off)} | {pct} | | {secs:.1f} | | | | "
                      f"{violations_text(viol, any(capped(r) for r in rows))} |")
         for extra in (phase_table(rows, boards, synthetic), stage_table(rows, boards, synthetic)):
             if extra:
@@ -498,7 +528,8 @@ def series_section(name, runs):
                 rows = by_board(e["routers"][OURS])
                 routed, _, secs, viol = totals(rows, boards)
                 conns = sum(entry_board_conns(e).get(b, 0) for b in boards if b in rows)
-                tot = f"{routed}/{conns}" + (f" ⚠{viol}" if viol else "")
+                off = sum(entry_board_off(e).get(b, 0) for b in boards if b in rows)
+                tot = f"{routed}/{conns}{off_text(off)}" + (f" ⚠{viol}" if viol else "")
                 lines.append(f"| {e['label']} | {e['date']} | {e['commit'][:7]} | " +
                              " | ".join(cell(rows.get(b)) for b in boards) + f" | {tot} | {secs:.1f} |")
             lines += ["", "### Router time per board (s) (pc)", ""]
@@ -526,7 +557,19 @@ def render(entries, series=None):
              "",
              "Each cell is connections routed / connections to route on one KiCad demo board, as counted",
              "by KiCad on the routed board (older runs: as counted by the router). ⚠n marks n new KiCad",
-             "DRC violations. Times are the router's wall-clock time in seconds.", ""]
+             "DRC violations. Times are the router's wall-clock time in seconds.",
+             "",
+             "**Pads off the board (plan item 36, Lee 2026-11-22).** A pad that is not wholly inside the",
+             "board outline is off the board: nothing is routed to it and its connections are not counted,",
+             "for any router. A count that left connections out says so beside it, as in",
+             "`160/160 (40 off-board)`; a count with nothing beside it left nothing out, or was recorded",
+             "before the rule. **Records filed before the rule counted every pad and were not rewritten:**",
+             "multichannel_mixer reads 160/200 in them (its 40 open connections all end on parts placed",
+             "outside the outline) and 160/160 (40 off-board) in a record made since, for the same pads",
+             "joined. Routed counts compare across that change; percentages and the totals' denominators",
+             "do not. No other demo has such a pad. The other routers' rows of those records cannot be",
+             "re-scored, because their routed boards were not kept: where one reads above 160 on",
+             "multichannel_mixer, the rest is copper run to pads off the board.", ""]
     ours = [e for e in entries if OURS in e["routers"]]
     boards = boards_of(entries)
     if ours:
@@ -537,7 +580,8 @@ def render(entries, series=None):
             rows = by_board(e["routers"][OURS])
             routed, _, secs, viol = totals(rows, boards)
             conns = sum(entry_board_conns(e).get(b, 0) for b in boards if b in rows)  # a failed board routed nothing
-            tot = f"{routed}/{conns}" + (f" ⚠{viol}" if viol else "")
+            off = sum(entry_board_off(e).get(b, 0) for b in boards if b in rows)
+            tot = f"{routed}/{conns}{off_text(off)}" + (f" ⚠{viol}" if viol else "")
             lines.append(f"| {e['label']} | {e['date']} | {e['commit'][:7]} | " +
                          " | ".join(cell(rows.get(b)) for b in boards) + f" | {tot} | {secs:.1f} |")
         lines += ["", "### Router time per board (s)", ""]
@@ -564,8 +608,10 @@ def render(entries, series=None):
             any_capped = any(capped(r) for r in rows.values())
             ver = e.get("versions", {}).get(label)
             name = f"{label} {ver}" if ver else label
+            off = sum(entry_board_off(e).get(b, 0) for b in boards if b in rows)
             lines.append(f"| {name} | " + " | ".join(cell(rows.get(b)) for b in boards) +
-                         f" | {routed}/{conns}{pct}{note} | {secs:.1f} | {violations_text(viol, any_capped)} |")
+                         f" | {routed}/{conns}{off_text(off)}{pct}{note} | {secs:.1f} | "
+                         f"{violations_text(viol, any_capped)} |")
         lines += ["", "A board without a result (timeout or error) counts as nothing routed in the totals; "
                   "times count only the boards with a result. Violation counts marked + reached kicad-cli's "
                   f"limit of {DRC_TYPE_CAP} listed per type and are lower bounds."]

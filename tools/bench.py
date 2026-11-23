@@ -38,6 +38,11 @@ imported back and checked with `kicad-cli pcb drc`. Originals are never modified
 Every router is scored the same way: routed connections are the stripped board's unconnected
 items minus those left after import, and violations are reported relative to the unrouted
 copy, so pre-existing issues are not counted against any router.
+
+A pad that is not wholly inside the board outline is off the board (plan item 36): connections
+to it are not counted, for any router, and every count that left some out says how many
+("160/160 (40 off-board not counted)"). Copper a router runs to such a pad earns nothing; the
+violations it causes still count.
 """
 import argparse
 import json
@@ -71,16 +76,36 @@ def violation_types(signatures):
     return types
 
 
+def off_board_count(row):
+    """Connections left out of a row's count because they end on a pad off the board (plan
+    item 36); 0 for a row without any, or scored before the rule."""
+    return (row.get("score") or {}).get("off_board") or 0
+
+
+def routed_cell(row):
+    """A row's routed/connections as every table shows it: a count that left connections out
+    always says how many, so a board is never shown complete with something unnamed."""
+    sc = row.get("score") or {}
+    off = off_board_count(row)
+    cell = f"{sc.get('routed', '')}/{sc.get('connections', '')}"
+    if off:
+        cell += f" ({off} off-board not counted)"
+    if (row.get("off_board") or {}).get("router_agrees") is False:
+        cell += " (the router's off-board pads differ from KiCad's)"
+    return cell
+
+
 def table(rows):
     """Markdown results table plus one total line per router. A board a router failed on
     counts as nothing routed, against the connections the other routers saw there, so every
     router's total is over the same work."""
     out = ["| board | router | routed (KiCad) | % | time (s) | vias | track (mm) | new DRC violations |",
            "|---|---|---|---|---|---|---|---|"]
-    board_conns = {}
+    board_conns, board_off = {}, {}
     for r in rows:
         if "score" in r and "error" not in r:
             board_conns[r.get("board")] = max(board_conns.get(r.get("board"), 0), r["score"]["connections"])
+            board_off[r.get("board")] = max(board_off.get(r.get("board"), 0), off_board_count(r))
     totals = {}
     for r in rows:
         label = r.get("label", "")
@@ -98,7 +123,7 @@ def table(rows):
         t["seconds"] += r.get("route_seconds", 0)
         t["violations"] += len(new)
         cap = " (cap)" if r.get("timed_out") else " (limit)" if (r.get("router") or {}).get("stopped_early") else ""
-        out.append(f"| {board_name(r)} | {label} | {sc['routed']}/{sc['connections']} | {sc['percent']:.1f} | "
+        out.append(f"| {board_name(r)} | {label} | {routed_cell(r)} | {sc['percent']:.1f} | "
                    f"{r.get('route_seconds', 0):.2f}{cap} | {cu.get('vias', '')} | {cu.get('track_mm', '')} | "
                    f"{len(new)}{' ' + json.dumps(types) if types else ''} |")
     out.append("")
@@ -108,10 +133,18 @@ def table(rows):
         conns = sum(board_conns.get(b, 0) for b in t["boards"])
         pct = 100.0 * t["routed"] / conns if conns else 0.0
         n = len(t["boards"])
+        off = sum(board_off.get(b, 0) for b in t["boards"])
         out.append(f"| {label} | {n - t['failed']}/{n} | {t['routed']}/{conns} "
-                   f"({pct:.1f}%) | {t['seconds']:.1f} | {t['violations']} |")
+                   f"({pct:.1f}%){f', {off} off-board not counted' if off else ''} | {t['seconds']:.1f} | "
+                   f"{t['violations']} |")
     out.append("")
     out.append("A board without a result counts as nothing routed; times count the boards with a result.")
+    if any(board_off.values()):
+        out.append("Off-board: a connection to a pad that is not wholly inside the board outline is not counted, "
+                   "for any router (plan item 36); the count beside it is of the pads on the board.")
+    if any((r.get("off_board") or {}).get("router_agrees") is False for r in rows):
+        out.append("The router's off-board pads differ from KiCad's on a row above: its `off_board` field lists "
+                   "them (`only_kicad`, `only_router`), and the regression gate fails on it.")
     if any((r.get("router") or {}).get("stopped_early") for r in rows):
         out.append("(limit): the router reached its `--time-limit-s` and wrote what it had; the board is not "
                    "one the router failed on.")
@@ -350,7 +383,7 @@ def sweep_table(rows):
         out.append(f"| {board_name(r)} | {r.get('sweep_router', '')} | {r['threads']} | "
                    f"{r.get('route_seconds', 0):.2f} | "
                    f"{'' if secs is None else f'{secs:.2f}'} | {speed} | {eff} | {rep_.get('expansions', '')} | "
-                   f"{sc.get('routed', '')}/{sc.get('connections', '')} |")
+                   f"{routed_cell(r)} |")
     return "\n".join(out)
 
 
@@ -467,7 +500,7 @@ def main():
             if label in versions:
                 row["router_version"] = versions[label]
             rows.append(row)
-            print(f"{name} / {label}: " + (row.get("error") or f"{row['score']['routed']}/{row['score']['connections']} "
+            print(f"{name} / {label}: " + (row.get("error") or f"{routed_cell(row)} "
                                           f"in {row.get('route_seconds', 0):.1f}s"), file=sys.stderr, flush=True)
             if args.json:  # write as we go, so a long run that is interrupted keeps its results
                 write_json(args.json, rows)

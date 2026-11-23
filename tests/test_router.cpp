@@ -273,22 +273,31 @@ TEST_CASE("router: unreachable pads are reported, not routed", "[router]") {
     BoardSpec s = two_resistors();
     s.comps.push_back({"TP1", "OFF", 30000, 5000});  // outside the outline
     s.nets = {{"A", {"R1-2", "R2-1", "OFF-1"}}, {"B", {"R1-1", "R2-2"}}};
-    // box R2-2 in with a keepout ring
-    s.extra_structure = "    (keepout \"\" (circle signal 2400 17540 5000))\n";
+    // Cover R2-2 with a keepout on each layer (by name: on "signal" it would be a cut-out).
+    s.extra_structure = "    (keepout \"\" (circle F.Cu 2400 17540 5000))\n    (keepout \"\" (circle B.Cu 2400 17540 5000))\n";
     Board b = read_dsn(make_dsn(s));
     RouteResult r = route_board(b, opts());
-    CHECK(has_note(r, "outside the board outline"));
+    // Plan item 36: the pad off the board is said, and is no part of the net's count.
+    CHECK(has_note(r, "pad OFF-1 (net A) is outside the board outline; not routed, not counted"));
     CHECK(has_note(r, "no legal grid terminal"));
-    CHECK(r.nets[0].connections == 2);
+    CHECK(r.nets[0].connections == 1);
+    CHECK(r.nets[0].connections_off_board == 1);
     CHECK(r.nets[0].connections_routed == 1);
+    CHECK(r.nets[0].complete());
+    CHECK(r.nets[0].issues.empty());
+    CHECK(r.connections == 2);
+    CHECK(r.connections_off_board == 1);
+    REQUIRE(r.off_board_pads.size() == 1);
+    CHECK(b.pads[static_cast<std::size_t>(r.off_board_pads[0].pad)].ref == "OFF");
+    CHECK(r.off_board_pads[0].net == 0);
+    CHECK(r.off_board_pads[0].place == PadPlace::Outside);
     CHECK(r.nets[1].connections_routed == 0);
     CHECK(verify_routes(b, r, opts()).empty());
     // Each incomplete net says why, pad by pad.
     auto has_issue = [](const NetRoute& n, const std::string& text) {
         return std::any_of(n.issues.begin(), n.issues.end(), [&](const std::string& i) { return i.find(text) != std::string::npos; });
     };
-    CHECK(has_issue(r.nets[0], "outside the board outline: OFF-1"));
-    CHECK(r.nets[1].issues.size() == 1);
+    REQUIRE(r.nets[1].issues.size() == 1);
     CHECK(has_issue(r.nets[1], "R2-2"));
     CHECK(r.nets[1].issues[0].find("R1-1") == std::string::npos);  // R1-1 has a terminal; only R2-2 is the problem
 }
@@ -1006,15 +1015,16 @@ TEST_CASE("router: explain-unrouted tells static walls and missing terminals apa
     BoardSpec s;
     s.layers = 1;
     s.with_via = false;
-    // P1 sits inside a closed keepout ring; P2 is outside the outline; Q1-Q2 route freely.
-    s.comps = {{"TP1", "P1", 10000, 5000}, {"TP1", "P2", 3000, 5000}, {"TP1", "P3", 30000, 5000},
+    // P1 sits inside a closed keepout ring; P3 is under a keepout; Q1-Q2 route freely.
+    s.comps = {{"TP1", "P1", 10000, 5000}, {"TP1", "P2", 3000, 5000}, {"TP1", "P3", 17000, 3000},
                {"TP1", "Q1", 3000, 8500}, {"TP1", "Q2", 17000, 8500}};
     s.nets = {{"P", {"P2-1", "P1-1", "P3-1"}}, {"Q", {"Q1-1", "Q2-1"}}};
     s.extra_structure =
         "    (keepout \"\" (polygon F.Cu 0  7500 2500 12500 2500 12500 3000 7500 3000))\n"
         "    (keepout \"\" (polygon F.Cu 0  7500 7000 12500 7000 12500 7500 7500 7500))\n"
         "    (keepout \"\" (polygon F.Cu 0  7500 2500 8000 2500 8000 7500 7500 7500))\n"
-        "    (keepout \"\" (polygon F.Cu 0  12000 2500 12500 2500 12500 7500 12000 7500))\n";
+        "    (keepout \"\" (polygon F.Cu 0  12000 2500 12500 2500 12500 7500 12000 7500))\n"
+        "    (keepout \"\" (circle F.Cu 2400 17000 3000))\n";
     Board b = read_dsn(make_dsn(s));
     RouterOptions o = opts();
     o.explain_unrouted = true;
@@ -1031,7 +1041,7 @@ TEST_CASE("router: explain-unrouted tells static walls and missing terminals apa
     CHECK(wall->stage.find("boxed in") != std::string::npos);
     CHECK(wall->where.x == Catch::Approx(10000));
     CHECK(none->pad == "P3-1");
-    CHECK(none->stage.find("outside the board outline") != std::string::npos);
+    CHECK(none->stage.find("no legal grid terminal") != std::string::npos);
     CHECK(verify_routes(b, r, o).empty());
 }
 

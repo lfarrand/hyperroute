@@ -69,6 +69,7 @@ void GridRouter::plan_escapes(RouteResult& res) {
             int layer = -2;  // single-layer (SMD) pads only
             for (const auto& c : pad.copper) layer = (layer == -2 || layer == c.layer) ? c.layer : -3;
             if (layer < 0 || pad.net < 0) continue;
+            if (pad_place_[static_cast<std::size_t>(pi)] != PadPlace::OnBoard) continue;  // plan item 36
             const NetPlan& np = plans_[pad.net];
             if (!np.routable || np.fanout || np.via < 0) continue;
             double gap = 1e300;

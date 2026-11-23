@@ -147,6 +147,14 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 Exit codes: `0` everything routed, `2` session written but some connections unrouted or a pin
 the DSN names was not found (see below), `1` error (nothing written), `64` bad command line.
 
+A pad that is not wholly inside the board outline is **off the board**: outside it, across it
+(a pad that touches or crosses the outline could not be manufactured), or in a cut-out. Nothing
+is routed to such a pad and its connections are not counted, so a board with every pad on the
+board joined is complete and exits `0`. It is never silent: the summary says `routed 160/160
+connections (40 off the board, not counted: 44 pads not wholly inside the outline)`, each pad
+has a note, and the report has `connections_off_board` and `off_board_pads` (the pad, its net
+and why). A board with no outline has no pad off it.
+
 If a net in the DSN names a pin that no placed part has, the rest of the board is still routed
 and the session written, and the run says so every time: a line after the summary
 (`1 more connection not attempted: 1 pin in the DSN not found`), a `pin not found: net ...: pin

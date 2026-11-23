@@ -780,7 +780,7 @@ item's work can be done on a cloud machine.
 | 33 | Three counts: legality tests a cost test would skip, failures from the target's end, pin order | VM, PC | router search (counters), report, docs | 35 | done 2026-11-22 |
 | 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | done 2026-11-22 |
 | 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | done 2026-11-21 |
-| 36 | Pads off the board are not routed and not counted | CI, VM, PC | router count and report, bench tools, history page, plugin, docs | | open |
+| 36 | Pads off the board are not routed and not counted | CI, VM, PC | router count and report, bench tools, history page, plugin, docs | | done 2026-11-23 |
 | 37 | The DSN reader loses a pin whose part reference is quoted | CI, VM, PC | reader, report, gate baselines | | in progress |
 | 38 | The cause of every open connection, in the benchmark's own output | VM | bench tools, history page | 36, 37 | open |
 | 39 | The last passes run out of budget: connections with a clear path left open | VM, PC | router endgame, repair, report, gate baselines | | open |
@@ -806,8 +806,8 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **32**; and, of the completeness items, **36** and **37**, which
-   meet only in the report, then **38**.
+1. **Wave 1, start at once:** **32**; and, of the completeness items, **37**, then **38**
+   (item 36 was done on 2026-11-23).
    After them, when a session is free: **24** and **29**.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
    **40**; then **14**.
@@ -854,11 +854,6 @@ flowchart LR
     i38[38 cause of every open connection]
   end
   subgraph input [Lane: input and count]
-    i36[36 off-board pads not counted]
-    i37[37 reader: quoted pin reference]
-  end
-  subgraph input [Lane: input and count]
-    i36[36 off-board pads not counted]
     i37[37 reader: quoted pin reference]
   end
   subgraph search [Lane: search]
@@ -895,7 +890,6 @@ flowchart LR
     i48[48 thermal term in placement]
     i49[49 place, route, verify]
   end
-  i36 --> i38
   i37 --> i38
   i39 --> i14
   i14 --> i15
@@ -911,7 +905,6 @@ flowchart LR
   i13 --> i19
   i19 --> i20
   i11 --> i31
-  i36 --> i42
   i42 --> i43
   i43 --> i44
   i42 --> i45
@@ -983,7 +976,7 @@ item 27.
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **24** and **29**; **38** | PC build experiments; tells items 15 and 16 what to build; the cause of every open connection |
-| input and count | `src/dsn_reader.cpp`, `src/cli.cpp`, `tools/kicad_roundtrip.py`, `tools/bench.py` | **36** and **37** (they meet only in the report and in the benchmark's table: whichever lands second merges round the first) | multichannel_mixer (160/160); one connection of coldfire |
+| input and count | `src/dsn_reader.cpp`, `src/cli.cpp`, `tools/kicad_roundtrip.py`, `tools/bench.py` | **37** (item 36, done 2026-11-23, met it only in the report and in the benchmark's table) | one connection of coldfire (multichannel_mixer reads 160/160 since item 36) |
 | search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, open for Lee to close or redirect; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12** (item 28 done 2026-11-23) | use of the cores |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **39**; **13** and **14** (whichever lands second adapts), then **16** | use of the cores; 11 connections of coldfire and video; interf_u, StickHub |
@@ -4029,7 +4022,7 @@ every machine and thread count; and the cost named in the item's Done when, in e
 
 ### 36. Pads off the board are not routed and not counted
 
-**Status:** open
+**Status:** done 2026-11-23
 
 **Why.** Lee, 2026-11-22 (decision 30): "If parts are off the board then don't attempt to route
 them, and if all parts on the board have been routed then record that as 100% routed", with
@@ -4107,6 +4100,33 @@ report, the benchmark's table, the history page and the plugin; the other 7 demo
 unchanged; every demo's session is byte-identical to `main`'s and its expansions equal; a new PC
 record is filed with the field; and no page shows a board as complete with something left out
 and unnamed.
+
+**Result (2026-11-23, PR #79; the 2-core cloud machine, KiCad 10.0.8; no time here is a
+measurement of speed).**
+- **multichannel_mixer reads 160/160, "40 off-board not counted"**, in the router's summary and
+  report (`connections_off_board` 40, 44 `off_board_pads`), the benchmark's table and totals,
+  and the gate's line; the router exits 0 on it. The 8 demos total **2703/2835**.
+- **The definition is `Board::pad_place`:** every shape of the pad's copper wholly inside the
+  outer outline and clear of every cut-out, tested on the shapes; touching the outline is off
+  the board; no outline, no pad off it. `tools/kicad_roundtrip.py` judges the same from the
+  board file with KiCad's polygons, and the two agree pad for pad on all 8 demos
+  (`router_agrees`); the gate fails a run where they differ.
+- **The other 7 demos:** counts, new DRC (0) and expansions are `main`'s.
+- **multichannel_mixer's session is `main`'s byte for byte; its expansions are not equal,**
+  which the Done when asked for: 4,414,300 against 5,026,043, because the two second-chance
+  phases (611,743 expansions), which ran for nets `main` called incomplete and found nothing,
+  no longer run on a board that is complete. Negotiation and clean-up are the same pass for
+  pass.
+- **Existing records are shown as filed;** the history page says from which record the 40 are
+  left out.
+- **The plugin's summary** (`tools/kicad_roundtrip.py` `summary`, which both plugins show) says
+  "Not counted: 40 connections to 44 pads off the board (not wholly inside the outline)" and
+  names the pads (tested; not run inside KiCad here).
+- **The PC record with the field is `pc/0006`** (Lee's PC, `8873c92`, `--large-pages`, 2026-11-23):
+  multichannel_mixer 160/160 (40 off-board), 2703/2835 (40 off-board) in all, 0 new DRC, the
+  expansions of this page on every board. `FULL_BASELINES` takes multichannel's 4,414,300 from it.
+- Evidence: `bench/sweeps/2026-11-23_item36-off-board/`. Tests: `tests/test_off_board.cpp`,
+  `tests/python/test_off_board.py`.
 
 ### 37. The DSN reader loses a pin whose part reference is quoted
 
