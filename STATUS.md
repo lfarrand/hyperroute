@@ -125,7 +125,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   answer (yes for the physics, by superposition inside the placement loop and a full solve to
   correct it) and what is not known; items 42 to 49 and decisions 35 to 40 are the plan. They
   are the last step of the order of work: after the gap is closed and after the release
-  (decision 40). Item 42 waits for item 36; item 49 also waits for item 17. No source was
+  (decision 40, settled by Lee: placement waits until everything else in the plan is
+  finished). Item 42 waited for item 36, done since 2026-11-23; item 49 also waits for item 17. No source was
   changed, nothing was routed, placed or simulated, and the four sources behind it were seen
   by abstract only ([docs/LITERATURE.md](docs/LITERATURE.md), "Placement and board
   thermals"). The same morning, in pull request #83 (open), Lee chose a `.kicad_pcb` reader
@@ -253,13 +254,17 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 Each has a working assumption in the plan's section 3 unless it says otherwise here.
 
-- Placement (plan decisions 35 to 40, of 2026-11-23; 35, 36 and 37 are settled, and 39 is his
-  statement that there is no measured board). Open: whether the datasheet lookup may write a
-  part-data file that the router reads, in place of a lookup inside every run, and which data
-  source it may use (38: an account, a key or terms need his word first); the weights, and
-  which rules are hard (37); a rule for assembly and rework access, which no input holds
-  today (37); and whether placement is wanted sooner than the last step (40). Item 44 cannot
-  be judged without boards whose currents are known from elsewhere: none is in the
+- Placement (plan decisions 35 to 40, of 2026-11-23). Settled: which parts are placed (35),
+  per region and per net (36), weighted wirelength with hard constraints (37), and that it
+  waits until everything else in the plan is finished (40). 39 is his statement that there is
+  no measured board. 38 has his answers on the lookup: inside the run, from pcbparts.dev and
+  Zenode, cached; he has a Zenode subscription and a run may use as much of it as it needs.
+  He has said that pcbparts.dev's terms allow a router anyone can run to call it. Open:
+  Zenode's terms on the same point and both services' limits (not read yet; plan item 43
+  reads them first); where the cache lives and what a run does when a
+  service cannot be reached (38 has working assumptions); the weights, and which rules are
+  hard (37); and a rule for assembly and rework access, which no input holds today (37). Item
+  44 cannot be judged without boards whose currents are known from elsewhere: none is in the
   repository.
 - Completeness (plan decisions 31 to 33; decision 30, parts off the board, is settled): whether
   coldfire and video stay measured with their pours stripped (31); what completion may cost in
