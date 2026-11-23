@@ -37,9 +37,9 @@ accepted copper. It cannot supply the missing trial geometry.
 
 ## Native replay
 
-The [isolated hosted run](https://github.com/lfarrand/hyperroute/actions/runs/45247032456)
+The [isolated hosted run](https://github.com/lfarrand/hyperroute/actions/runs/45249188364)
 rebuilds the recorded revision against KiCad 10.0.8 and its matching demo package. Its
-[workflow](https://github.com/lfarrand/hyperroute/blob/f4a3b9920116cfe1601b1ef80cd450ba114b6255/.github/workflows/item40-historical-evidence.yml)
+[workflow](https://github.com/lfarrand/hyperroute/blob/a88de9a277d85f70eb09094020da0846fa2677ef/.github/workflows/item40-historical-evidence.yml)
 runs the default diagnostic independently for each board. The [historical instrumentation](capture.patch)
 retains the ordered grid nodes and pad/tree terminal membership directly from the original search.
 Each node records grid position, layer, quantized SES coordinates, outgoing width, and junction
@@ -52,7 +52,9 @@ and expansions before admitting a replay. It imports the control and each trial 
 Every import receives the matching project's `.kicad_pro` and its `.kicad_dru` if present.
 It checks their digests against the independently staged pre-route input manifest. It also checks
 baseline copper, baseline opens and zero baseline errors. For each trial it compares the physical
-KiCad copper added on the named net with the saved search geometry, in integer nanometres.
+KiCad copper across **all nets** against control plus the saved search geometry, in integer
+nanometres. Copper on an unrelated or unnamed net must also match. The rest of the native
+board, including footprint pads, zones and keepouts, is checked separately.
 It checks segment ends, layer and width, and each via position, layer span, diameter and drill.
 Collinear split segments compare as the same physical interval. The judge binds the session,
 search trace, control and raw DRC report digests when it records a verdict.
@@ -63,11 +65,17 @@ changed connected component. The association to the original geometry is **ambig
 every row: multiple geometries can share the archived summaries. Each native verdict applies
 to the exact saved reconstruction identified by its session digest.
 
-The first queued job was cancelled before routing after independent review found that aggregate
-length and via counts could admit a partial or displaced import. The replacement job includes
-the physical checks above. [Review and reproductions](https://github.com/lfarrand/hyperroute/pull/105#pullrequestreview-6027802983).
+The first two jobs were cancelled while queued. Review reproduced partial and displaced imports,
+loss of another net’s copper and coordinated changes to evidence. The final workflow independently
+exports each pinned demo again and re-imports every control and candidate before publishing
+verdicts. It checks the physical board and the native violation items on each re-import.
+[First review](https://github.com/lfarrand/hyperroute/pull/105#pullrequestreview-6027802983) and
+[second review](https://github.com/lfarrand/hyperroute/pull/105#pullrequestreview-6028025503).
 
-The hosted job archives the router-created sessions, raw native reports and file hashes. Demo
+The hosted job archives the actual routed DSN, an independent native export, router-created
+sessions, raw native reports from both passes, case receipts, and file hashes. A DSN export
+contains its output path in the first `(pcb ...` line. The comparison validates that line and
+its board filename, then requires every subsequent byte to match. Demo
 boards and project files come from the pinned KiCad package. No KRT corpus file is needed.
 While native reports are pending, both clean and refused counts are unknown. Item 40 remains open.
 
@@ -86,7 +94,9 @@ artifact is diagnostic only. The audit requires the original-size set of distinc
 and pad identities, checks every restored SES against its independently staged copy, and
 parses the copper by net. For each addition it checks the via count and the wire length
 within the quantization error of the historical SES and the report. Each verdict records
-the digests of its raw native report, session and both control files.
+the digests of its raw native report, session, control files and independent re-import receipt. The
+audit rejects missing re-imports, changed off-net copper, and changed native violation items even
+when the first report’s digest and counts were updated together.
 
 ```sh
 python3 bench/sweeps/2026-11-23_item40-reverse-paths/audit.py video /path/to/extracted /tmp/video-verdicts.json
