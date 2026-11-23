@@ -5,6 +5,9 @@ on:
     paths:
       - .github/workflows/item11-screen.yml
       - src/router_search.cpp
+concurrency:
+  group: item11-screen-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -37,16 +40,6 @@ jobs:
           if [[ "$MODE" == guided ]]; then args+=(--global-route); fi
           python3 tools/bench.py --router build/hyperroute --out results --json rows.json --route-timeout 1500 --timeout 1800 --demos -- "${args[@]}"
           sha256sum results/*.ses > sessions.sha256
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          rows = json.loads(Path("rows.json").read_text())
-          assert len(rows) == len({r["board"] for r in rows}) == 8
-          for r in rows:
-              assert r["router_exit"] == 0 and not r["timed_out"] and not r["router"]["stopped_early"], r["board"]
-              assert r["new_violations"] == 0, r["board"]
-              print(r["board"], r["score"]["routed"], r["router"]["connections_routed"], r["router"]["expansions"])
-          PY
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -55,3 +48,18 @@ jobs:
             rows.json
             sessions.sha256
             results/*.routed.drc.json
+  compare:
+    runs-on: ubuntu-24.04
+    needs: demos
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: item11-*
+          path: artifacts
+      - name: Compare connectivity, expansions and default session hashes
+        shell: bash
+        run: |
+          python3 bench/sweeps/2026-11-23_item11-recovery/compare.py artifacts bench/history/pc/0002_*.json | tee -a "$GITHUB_STEP_SUMMARY"

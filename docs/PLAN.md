@@ -1917,7 +1917,7 @@ allocator it leaves. The item changes output, so it lands after item 35's record
 
 **Status:** in progress
 
-**Decision (Lee, 2026-11-23).** Recover the connections lost with opt-in `--global-route` while retaining the expansion gains required below. PR #70 and PC record `pc/0004` measured the original trade-off. Test recovery against the item 9 reference and compare default and guided routes on current main.
+**Decision (Lee, 2026-11-23).** Recover the connections lost with opt-in `--global-route` while retaining the expansion gains required below. PR #70 and PC record `pc/0004` measured the original trade-off. Test recovery against the item 9 reference and compare default and guided routes on current main. See the [per-net comparison and recovery screen](../bench/sweeps/2026-11-23_item11-recovery/README.md).
 
 **Result (2026-11-22, opt-in `--global-route`, pull request #70, PC record `pc/0004`; raw data in
 [bench/sweeps/2026-11-22_item11-global-routing](../bench/sweeps/2026-11-22_item11-global-routing/README.md)).**
@@ -1999,12 +1999,7 @@ when the corridor fails.
 **Done when.** video's expansions down at least 40% against item 9's result with at least as many
 routed; interf_u, StickHub and pic_programmer route no fewer and take no more expansions; 0 new DRC.
 
-**In absolute terms (item 22, `f8c6c7b`).** The denominator is item 9's result, which does not
-exist yet. video expands 1,178,726,653 today; if item 9 exactly meets its target (825,108,657),
-this item's bar is at most 495,065,194, which is 42% of today's. Whatever item 9 records
-replaces the 825,108,657. Today's figures for the three small boards, to be replaced the same
-way: interf_u 64,367,582 expansions and 194/200 routed, StickHub 6,901,002 and 224/226,
-pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
+**Fixed reference.** Item 9 PC record `pc/0002` at `624332c` supplies the denominator. Video must route at least 1347/1458 with at most 429,019,122 expansions (60% of 715,031,871, rounded down). Interf_u must reach 198/200 within 57,178,706 expansions, StickHub 224/226 within 6,632,984, and pic_programmer 125/125 within 5,311,093. These are KiCad counts. Compare the router counts and current-main results separately.
 
 ### 12. Snapshot batches: negotiation that scales with cores
 
