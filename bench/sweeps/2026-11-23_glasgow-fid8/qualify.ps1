@@ -33,7 +33,10 @@ if ($sourceTree -ne $tree) { throw "Pinned combined tree failed verification" }
 $OutputRoot = (New-Item -ItemType Directory -Path $OutputRoot).FullName
 $source = Join-Path $OutputRoot 'source'
 $build = Join-Path $OutputRoot 'build'
-Invoke-Checked git @('clone','--shared','--no-checkout',$Repository,$source)
+$originUrl = (& git -C $Repository remote get-url origin).Trim()
+Invoke-Checked git @('init','--quiet',$source)
+Invoke-Checked git @('-C',$source,'fetch','--depth','1',$originUrl,$candidate)
+if ((& git -C $source rev-parse "FETCH_HEAD^{tree}").Trim() -ne $tree) { throw 'Fetched candidate tree differs from the qualified source' }
 Invoke-Checked git @('-C',$source,'checkout','--detach',$candidate)
 Push-Location $source
 try {
