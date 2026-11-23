@@ -51,3 +51,21 @@ independently of the 13 added mask-bridge entries. At BAT1, added pad-clearance
 entries rise from four to six and hole-clearance entries fall from two to one.
 
 [Signed KiCad differences with item positions and report hashes](ulx3s-signed-drc.json).
+
+## Demo timing at 32 threads
+
+Wall seconds on the PC in use, median [minimum–maximum] over three interleaved rounds.
+All 48 runs reproduced the scored session and work counts for their board and setting.
+
+| Board | Default (s) | Planner (s) |
+|---|---:|---:|
+| ecc83-pp | 0.044 [0.042–0.066] | 0.038 [0.036–0.050] |
+| interf_u | 9.956 [9.598–9.977] | 10.186 [10.083–10.210] |
+| pic_programmer | 1.169 [0.850–1.325] | 0.964 [0.930–0.972] |
+| StickHub | 1.478 [1.455–1.568] | 1.537 [1.378–2.079] |
+| multichannel_mixer-unrouted | 0.811 [0.652–1.478] | 0.883 [0.657–1.785] |
+| complex_hierarchy | 0.307 [0.224–0.413] | 0.317 [0.235–0.356] |
+| kit-dev-coldfire-xilinx_5213 | 46.483 [41.683–61.447] | 67.920 [55.976–86.017] |
+| video | 186.117 [137.872–196.881] | 399.394 [319.229–407.029] |
+
+[Raw demo timing summary](raw/ab-demos.json.gz) · [Per-run phase counts and timings](raw/ab-demos-runs.jsonl.gz)
