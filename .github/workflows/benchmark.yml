@@ -26,7 +26,7 @@ jobs:
       SIDE: ${{ matrix.side }}
       TREE: ${{ matrix.tree }}
       BASE: 5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b
-      SCORER: d86d4b3ce16f1b9e37cf17cd7e538fc84a9be0cb
+      SCORER: 611b910efdcc670ed15de99aa7debc94eee8e635
       CANDIDATE: bd89113bc375017f583d52527646d4d97a4b0837
       ALIAS: 5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86
       SUITE: bench/sweeps/2026-11-23_per-pad-clearance-qualification
@@ -42,7 +42,7 @@ jobs:
       - name: Pin production, integration and scoring sources
         run: |
           mkdir evidence
-          for file in matched_native.py native_contacts.py replay_hosted.py ulx3s-controls.json esp_prog-controls.json inventory.json test_native_contacts.py; do
+          for file in matched_native.py native_contacts.py native_inputs.py native-input-controls.json replay_status.py retrieve_hosted.py replay_hosted.py ulx3s-controls.json esp_prog-controls.json inventory.json test_native_contacts.py; do
             git show "$SCORER:$SUITE/$file" > "$RUNNER_TEMP/$file"
           done
           case "$SIDE" in
@@ -100,46 +100,99 @@ jobs:
       contents: read
     env:
       SOURCE_RUN: '45246251063'
-      SCORER: d86d4b3ce16f1b9e37cf17cd7e538fc84a9be0cb
+      SCORER: 611b910efdcc670ed15de99aa7debc94eee8e635
       SUITE: bench/sweeps/2026-11-23_per-pad-clearance-qualification
     steps:
-      - uses: actions/checkout@v5
+      - id: checkout
+        uses: actions/checkout@v5
         with:
           ref: ${{ env.SCORER }}
           persist-credentials: false
-      - name: Retrieve the original four arms
+      - name: Wait for original routing jobs
+        id: wait_source
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for ((i=0; i<330; i++)); do
-            read -r status head <<< "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq '[.status,.head_sha]|@tsv')"
-            test "$head" = af2cb6cb45669fcd22b49aa8f6d4ac09cfea4504
-            if [[ "$status" == completed ]]; then break; fi
+          mkdir -p "$RUNNER_TEMP/adjudicated"
+          exec > >(tee "$RUNNER_TEMP/adjudicated/source.log") 2>&1
+          for ((i=0; i<300; i++)); do
+            meta=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq '[.status,.head_sha]|@tsv')
+            read -r status head <<< "$meta"
+            if [[ "$head" != af2cb6cb45669fcd22b49aa8f6d4ac09cfea4504 ]]; then
+              echo "Unexpected workflow commit $head for run $SOURCE_RUN"; exit 1
+            fi
+            if [[ "$status" == completed ]]; then exit 0; fi
             sleep 60
           done
-          test "$status" = completed
-          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --pattern 'pr100-conditional-land-*' --dir "$RUNNER_TEMP/arms"
-      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+          echo "Source run $SOURCE_RUN still $status; adjudicating available artifacts"
+          exit 1
+      - name: Retrieve and verify available original archives
+        id: retrieval
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/adjudicated"
+          python3 "$SUITE/retrieve_hosted.py" "$RUNNER_TEMP/arms" 2>&1 | tee "$RUNNER_TEMP/adjudicated/retrieval.log"
+      - id: kicad
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
         with:
           version: '10.0.8'
           packages: kicad
-      - name: Adjudicate original native board and report pairs
+      - name: Test evidence gates
+        id: tests
+        if: ${{ !cancelled() && steps.kicad.outcome == 'success' }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$SCORER"
-          /usr/bin/python3 "$SUITE/test_native_contacts.py"
-          mkdir adjudicated
-          /usr/bin/python3 "$SUITE/replay_hosted.py" "$RUNNER_TEMP/arms" adjudicated/result.json | tee adjudicated/summary.txt
-      - name: Publish the verdict
-        if: always()
+          mkdir -p "$RUNNER_TEMP/adjudicated"
+          /usr/bin/python3 "$SUITE/test_native_contacts.py" 2>&1 | tee "$RUNNER_TEMP/adjudicated/tests.log"
+      - name: Adjudicate available native board and report pairs
+        id: adjudication
+        if: ${{ !cancelled() && steps.kicad.outcome == 'success' }}
         run: |
-          echo "Original four-arm run $SOURCE_RUN, production bd89113 plus optional #98 5d0fa82, scorer $SCORER" >> "$GITHUB_STEP_SUMMARY"
-          if [[ -f adjudicated/summary.txt ]]; then cat adjudicated/summary.txt >> "$GITHUB_STEP_SUMMARY"; fi
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/adjudicated"
+          test "$(git rev-parse HEAD)" = "$SCORER"
+          /usr/bin/python3 "$SUITE/replay_hosted.py" "$RUNNER_TEMP/arms" "$RUNNER_TEMP/adjudicated/result.json" --verified-archives 2>&1 | tee "$RUNNER_TEMP/adjudicated/adjudication.log"
+      - name: Publish a structured verdict including evidence failures
+        if: always()
+        env:
+          CHECKOUT: ${{ steps.checkout.outcome }}
+          SOURCE: ${{ steps.wait_source.outcome }}
+          RETRIEVAL: ${{ steps.retrieval.outcome }}
+          KICAD: ${{ steps.kicad.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+          ADJUDICATION: ${{ steps.adjudication.outcome }}
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/adjudicated"
+          mkdir -p "$out"
+          rc=0
+          if [[ "$CHECKOUT" == success && -f "$SUITE/replay_status.py" ]]; then
+            python3 "$SUITE/replay_status.py" "$out/result.json" --source-run "$SOURCE_RUN" --scorer "$SCORER" --logs "$out" --step checkout "$CHECKOUT" --step source "$SOURCE" --step retrieval "$RETRIEVAL" --step kicad "$KICAD" --step tests "$TESTS" --step adjudication "$ADJUDICATION" || rc=$?
+          else
+            python3 - "$out" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          out = Path(sys.argv[1])
+          reason = "Pinned scorer checkout unavailable: " + os.environ["CHECKOUT"]
+          doc = dict(source_run=os.environ["SOURCE_RUN"], scorer_commit=os.environ["SCORER"], status="incomplete_evidence",
+                     arms={}, contrasts={}, review=[], evidence_errors=[dict(stage="checkout", reason=reason,
+                     file="replay_status.py", arm=None, board=None)])
+          (out/"result.json").write_text(json.dumps(doc, indent=2)+"\n")
+          (out/"summary.txt").write_text(f"Run {doc['source_run']}, scorer {doc['scorer_commit']}: {reason}\n")
+          PY
+            rc=1
+          fi
+          cat "$out/summary.txt" >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: adjudicated-pr100-run-45246251063
-          path: adjudicated/
+          path: ${{ runner.temp }}/adjudicated/
           if-no-files-found: error
           retention-days: 30
