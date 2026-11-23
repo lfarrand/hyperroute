@@ -1,0 +1,76 @@
+diff --git a/include/kr/router.hpp b/include/kr/router.hpp
+index dc5ffe2..f1191d6 100644
+--- a/include/kr/router.hpp
++++ b/include/kr/router.hpp
+@@ -213,6 +213,8 @@ struct UnroutedExplain {
+     double path_mm = 0;               // length of the least-conflicting path
+     int path_vias = 0;
+     double max_history = 0;           // highest negotiation history cost along that path
++    std::vector<RoutedWire> trial_wires;
++    std::vector<RoutedVia> trial_vias;
+     Vec2 where;                       // first conflicting vertex (or the pad when none)
+ };
+ 
+diff --git a/src/cli.cpp b/src/cli.cpp
+index 66282f5..45c1a84 100644
+--- a/src/cli.cpp
++++ b/src/cli.cpp
+@@ -739,6 +739,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
+     std::ostringstream ses;
+     try {
+         write_ses(ses, board, res, out_path.filename().string(), in_path.filename().string());
++        std::ofstream index(out_path.string() + ".cases.jsonl");
++        index.exceptions(std::ios::badbit | std::ios::failbit);
++        int number = 0;
++        for (std::size_t net = 0; net < res.nets.size(); ++net) {
++            for (const auto& e : res.nets[net].explain) {
++                if (e.trial_wires.empty() && e.trial_vias.empty()) continue;
++                auto trial = res;
++                auto& copper = trial.nets[net];
++                copper.wires.insert(copper.wires.end(), e.trial_wires.begin(), e.trial_wires.end());
++                copper.vias.insert(copper.vias.end(), e.trial_vias.begin(), e.trial_vias.end());
++                const auto filename = "trial-" + std::to_string(++number) + ".ses";
++                std::ofstream out(out_path.parent_path() / filename);
++                out.exceptions(std::ios::badbit | std::ios::failbit);
++                write_ses(out, board, trial, out_path.filename().string(), in_path.filename().string());
++                out.close();
++                index << "{\"file\":" << json_str(filename) << ",\"net\":" << json_str(board.nets[net].name)
++                      << ",\"pad\":" << json_str(e.pad) << "}\n";
++            }
++        }
++        index.close();
+     } catch (const std::exception& e) {
+         err << "error: " << e.what() << "\n";
+         return kExitError;
+diff --git a/src/router.cpp b/src/router.cpp
+index 1429a0f..26a2539 100644
+--- a/src/router.cpp
++++ b/src/router.cpp
+@@ -466,6 +466,27 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net) {
+             for (std::size_t i = 0; i < path.size(); ++i) narrow[i] = in_neck(cx, path[i]) ? 1 : 0;
+         explain_path(net, path, narrow, e);
+         explain_reverse(net, path, narrow, e);
++        if (e.conflict_cells == 0 && e.reverse_cells > 0) {
++            const auto& junctions = states_[net].junctions;
++            const std::set<int> keep(junctions.begin(), junctions.end());
++            std::vector<int> run;
++            std::vector<uint8_t> nar;
++            auto flush = [&]() {
++                if (run.size() >= 2) emit_wires(run, nar, p.w, w_def_, keep, e.trial_wires);
++                run.clear();
++                nar.clear();
++            };
++            for (std::size_t k = 0; k < path.size(); ++k) {
++                int n = path[k];
++                if (!run.empty() && node_l(run.back()) != node_l(n)) {
++                    flush();
++                    e.trial_vias.push_back({p.via, center(node_x(n), node_y(n))});
++                }
++                run.push_back(n);
++                nar.push_back(narrow[k]);
++            }
++            flush();
++        }
+         out.push_back(std::move(e));
+     }
+     stamp_net(net, +1);
