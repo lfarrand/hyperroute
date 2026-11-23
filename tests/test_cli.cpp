@@ -653,6 +653,32 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-apart", "-2"}).code == kExitUsage);
     CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-apart"}).code == kExitUsage);
     CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--snapshot-apart"));
+    // Plan item 12: --first-pass-at-once changes no route, and the first pass says how many
+    // nets it routed in one run of the pool.
+    CHECK_THAT(report0, ContainsSubstring("\"at_once_nets\": 0"));
+    CHECK_THAT(report0, !ContainsSubstring("\"at_once_nets\": 1"));
+    {
+        Run once = cli({"--input", dsn, "--output", d.at("once.ses"), "--report", d.at("once.json"), "--edge-clearance-um", "300",
+                        "--first-pass-at-once"});
+        CHECK(once.code == kExitOk);
+        CHECK_THAT(read_file(d.at("once.json")), ContainsSubstring("\"at_once_nets\": 1"));
+        std::string ses = read_file(d.at("once.ses"));
+        for (std::string::size_type at; (at = ses.find("once")) != std::string::npos;) ses.replace(at, 4, "plain");
+        CHECK(ses == a);
+        CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--first-pass-at-once"));
+    }
+    // Plan item 12: the report says how many workers the run had, and --max-scratch-mb sets
+    // the memory budget that caps them (one worker always fits).
+    CHECK_THAT(report0, ContainsSubstring("\"workers\": 1,"));  // one net: one worker
+    {
+        Run m = cli({"--input", dsn, "--output", d.at("mem.ses"), "--report", d.at("mem.json"), "--edge-clearance-um", "300",
+                     "--max-scratch-mb", "1", "--threads", "8"});
+        CHECK(m.code == kExitOk);
+        CHECK_THAT(read_file(d.at("mem.json")), ContainsSubstring("\"workers\": 1,"));
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--max-scratch-mb", "0"}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--max-scratch-mb"}).code == kExitUsage);
+        CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--max-scratch-mb"));
+    }
     // Plan item 34: --large-pages changes no route, and both the report and a note say what
     // the system gave (which is the machine's business: only the shape is checked here).
     CHECK_THAT(report0, ContainsSubstring("\"large_pages\": {\"requested\": false, \"status\": \"off\", \"page_bytes\": 0, "

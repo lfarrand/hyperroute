@@ -59,12 +59,20 @@ Options:
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
   --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
+  --max-scratch-mb N     memory the worker threads' search state may take, in MiB (default 2048).
+                         Each worker needs 16 bytes per grid cell of every layer and more, so on a
+                         large board this, not --threads, is what limits the workers (the
+                         report's "workers"). The same routes for any value
   --snapshot-batch N     experiment (plan item 12): in negotiation take the nets N at a time in
                          order, whatever their windows, and route each group side by side against
                          the maps as they stand (default 0 = off; changes the routes)
   --snapshot-halve-every P  with --snapshot-batch: halve the group every P passes (default 0 = never)
   --snapshot-apart M     with --snapshot-batch: keep nets whose present routes' boxes, grown by M
                          cells, overlap in different groups (default -1 = off)
+  --first-pass-at-once   route all the nets of the first negotiation pass in one run of the worker
+                         threads instead of batch after batch (plan item 12; default off). The same
+                         routes and the same work either way: sharing is free in that pass, so no
+                         net's search can see another's route
   --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
@@ -323,7 +331,7 @@ std::string phases_json(const Board& board, const RouteResult& res) {
           << ", \"coarse_expansions\": " << p.coarse_expansions << ", \"batches\": " << p.batches
           << ", \"batched_nets\": " << p.batched_nets << ", \"solo_reroutes\": " << p.solo_reroutes
           << ", \"parallel_expansions\": " << p.parallel_expansions << ", \"repeats\": " << repeats_json(p.repeats)
-          << ", \"conflict_nets\": " << p.conflict_nets
+          << ", \"conflict_nets\": " << p.conflict_nets << ", \"at_once_nets\": " << p.at_once_nets
           << ", \"pool_tasks\": " << p.pool_tasks << ", \"pool_stolen\": " << p.pool_stolen
           << ", \"worker_busy_seconds\": [";
         for (std::size_t t = 0; t < p.worker_busy_seconds.size(); ++t)
@@ -692,6 +700,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--batch-size") {
             if (!need(v, 1, 4096)) return kExitUsage;
             opt.batch_size = static_cast<int>(v);
+        } else if (a == "--max-scratch-mb") {
+            if (!need(v, 1, 1e7)) return kExitUsage;
+            opt.max_scratch_mb = v;
         } else if (a == "--partial-negotiation") {
             opt.partial_negotiation = true;
         } else if (a == "--converge") {
@@ -772,6 +783,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--snapshot-halve-every") {
             if (!need(v, 0, 100000)) return kExitUsage;
             opt.snapshot_halve_every = static_cast<int>(v);
+        } else if (a == "--first-pass-at-once") {
+            opt.first_pass_at_once = true;
         } else if (a == "--large-pages") {
             opt.large_pages = true;
         } else if (a == "--speculate") {
@@ -951,6 +964,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"expansions\": " << res.expansions
           << ",\n  \"searches\": " << res.searches
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
+          << ",\n  \"workers\": " << res.workers
           << ",\n  \"phases\": " << phases_json(board, res) << ",\n  \"work\": " << work_json(res.work)
           << ",\n  \"large_pages\": " << large_pages_json(res.large_pages)
           << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";

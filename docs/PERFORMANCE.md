@@ -787,6 +787,40 @@ expansions and the router's own routed counts, no KiCad check).
   with 1.07x (16 fewer), interf_u with 1.12x. Keeping contending nets apart routes coldfire with
   0.80x and 3 more connections, interf_u with 0.55x to 0.86x and the same, StickHub worse.
 
+### Item 12, taken up again (2026-11-22): the first pass at once, and the worker cap
+
+From pull request #75
+([bench/sweeps/2026-11-22_item12-first-pass-at-once](../bench/sweeps/2026-11-22_item12-first-pass-at-once/README.md)).
+Cloud machine: expansions and identical output only. **Nothing here is a time, and nothing was
+measured on the PC.**
+
+- **`--first-pass-at-once`** (off by default) routes the first pass's nets in one run of the
+  pool. Sharing is free in that pass, so the routes are the batches' own: every session and
+  expansion count is `main`'s on ten boards at 1 and 2 threads.
+- **Since the review of the pull request (`8fdec3e`) the report agrees too, the search table
+  included.** A search's identity is finished after the pass's run, batch by batch, from the
+  maps the batches would have read, so `repeats` and `search_table_drops` are the batches' own
+  (video: 3 drops with the option and without; it was 4 against 3). The batch size no longer
+  caps the workers with the option, so `--batch-size 1 --first-pass-at-once` gives that pass
+  every worker, unclipped: not timed.
+- **On Lee's PC (three interleaved rounds, 32 threads, large pages, build `96f711b`): nothing
+  resolved.** `--max-scratch-mb 16384` takes video from 4 workers to 32 and coldfire from 9 to
+  32 for 163.60 s against 165.68 s and 54.86 s against 56.56 s; adding `--first-pass-at-once`
+  gives 160.59 s and 54.18 s; every ratio on the 8 demos is within the spread. video uses about
+  170 s of processor time for 164 s of wall time, so the run is close to one thread's work and
+  the worker count is not what limits it. Raw files in the sweep folder (`pc-ab-scratch-and-at-once.*`).
+- **Its ceiling in expansions is small on the large boards**: the first pass is 3.9% of
+  video's negotiation and 5.4% of coldfire's (1.04x and 1.05x on negotiation with any number of
+  workers). It is 55% on `interf_u-rules` (synthetic rules), where one net is half the pass:
+  1.38x on negotiation, 1.22x on the run. On the small demos 1.03x to 1.32x of the run. Item
+  12's bar of 5x is not approached.
+- **The worker count on a large board is set by the scratch budget, not by `--threads`.** At the
+  default 2048 MiB, video has 4 workers and coldfire 9 at `--threads 32` (interf_u all 32). So
+  the thread sweeps recorded above cannot have given video more than a few workers at any count
+  (4 on today's `main`; what the cap was on the commits they ran was not measured). `--max-scratch-mb`
+  lifts it (video: about 0.42 GiB a worker), and the report's `workers` says what a run had.
+  A sweep that means to give video 8, 16 or 32 workers must pass it.
+
 ## Item 34: large pages for the grid's arrays (2026-11-22)
 
 From pull request #64. The tables and the raw figures are in

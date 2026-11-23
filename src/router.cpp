@@ -217,6 +217,7 @@ void GridRouter::phase(const std::string& next) {
 void GridRouter::finish_profile(RouteResult& res) {
     phase("");
     res.phases = phases_;
+    res.workers = threads_;
     {
         const detail::PageStats ps = pages_.stats();
         res.large_pages.requested = ps.requested;

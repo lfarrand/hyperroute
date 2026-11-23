@@ -353,6 +353,14 @@ such a rule to the nets that need it.
   negotiation, trading a few connections for much fewer expansions (`video`: -41% expansions,
   5 fewer routed; off by default because it drops connections on dense 2-layer boards such as
   `interf_u`).
+- **Many cores on a large board: `--max-scratch-mb`.** Every worker thread keeps its own search
+  state over the whole grid, and the router starts only as many workers as fit in 2048 MiB: on
+  KiCad's video demo that is 4, whatever `--threads` says. On a machine with memory to spare
+  give it more (`--max-scratch-mb 16384` lets video have 32 workers). The report's `workers`
+  says how many a run had. The routes are the same for any value.
+- **`--first-pass-at-once`** (off by default) routes all the nets of the first negotiation pass
+  across the workers at once. The routes are the same; on a 16-core PC it gave no
+  measurable gain on any of the 8 KiCad demos (2026-11-22). With it the batch size does not cap the workers.
 - **Experiments on how negotiation converges: `--converge LIST`** (plan item 28; off by
   default, and each one changes the routes). The list names one or more of `order`,
   `handoff=N`, `tail-partial=N`, `big-partial=N`, `two-phase`, `spread`, `decay` and `soft-margin`; README.md's

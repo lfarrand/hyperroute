@@ -185,6 +185,17 @@ struct RouterOptions {
     // that fit, as the default's batches are. Nets that contend for the same cells are then
     // routed one after another and the rest side by side. -1 = off: the next nets as they come.
     int snapshot_apart = -1;
+    // Plan item 12: route every net of a negotiation pass in which sharing is free (the first:
+    // its present-sharing cost is 0, so no net's search can see another's route) in one run of
+    // the worker pool, instead of batch after batch of nets with disjoint windows. Each net is
+    // routed exactly as its batch would have routed it, so the routes, the expansions and the
+    // report's work counts (the repeats and the search table's among them: the searches'
+    // identities are made batch by batch after the run, from the maps the batches would have
+    // read) are the same with it on or off and for any thread count; only how many workers
+    // have something to do changes, and batch_size no longer caps them (RouteResult::workers).
+    // Does nothing with global_route or snapshot_batch.
+    // Off by default until it is timed on the PC.
+    bool first_pass_at_once = false;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.
@@ -405,6 +416,11 @@ struct PhaseProfile {
     // Nets still in conflict when a negotiation pass ended (plan items 12 and 28); -1 for
     // every other phase. The same for any thread count.
     int conflict_nets = -1;
+    // Nets routed in one run of the pool because the pass was free
+    // (RouterOptions::first_pass_at_once; plan item 12); 0 for every other phase and with the
+    // option off. The same for any thread count. In a run stopped inside that pass, the nets
+    // that were started (batched_nets counts the same ones there).
+    int at_once_nets = 0;
     // Those nets, in the fixed order of the nets (RouterOptions::profile_nets; plan item 28).
     std::vector<NetConflict> conflicts;
     // Plan item 13, the second chance and repair. Units (a pass of a net's second chance, a
@@ -637,6 +653,11 @@ struct RouteResult {
     // The time limit or a cancel cut some work short. Such a run depends on timing: it is
     // not reproducible, and its work counts are not comparable with another run's.
     bool stopped_early = false;
+    // How many workers the run's pool had: the threads asked for, capped by the batch size
+    // (not with first_pass_at_once, whose pass is not held to its batches), by
+    // the number of nets to route and by RouterOptions::max_scratch_mb (plan item 12: on a
+    // large grid that budget, not the thread count, is what limits them). No route depends on it.
+    int workers = 0;
     double seconds = 0;
     std::vector<PhaseProfile> phases;        // in run order; sums equal the totals above
     std::vector<SearchProfile> top_searches; // most expansions first (RouterOptions::profile_searches)
