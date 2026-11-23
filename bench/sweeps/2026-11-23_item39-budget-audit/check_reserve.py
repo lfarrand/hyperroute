@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from check_capture import CLASSIFIER, ledger, load, matched_pads, require, session_hash
+from check_capture import CLASSIFIER, ledger, load, matched_pads, plain_net_name, require, session_hash
 from ci_regression import BASELINES, FULL_BASELINES, check
 
 HERE = Path(__file__).resolve().parent
@@ -25,6 +25,26 @@ def rows(folder, head):
                 and row["router_exit"] in (0, 2) and row["router"]["stopped_early"] is False,
                 f"{folder}/{name}: incomplete run")
     return indexed
+
+
+def former_clear_pads(previous, base, trial, detail):
+    matched = {}
+    for edge in detail["connections"]:
+        if edge["match"] == "endpoint":
+            e = detail["explanations"][edge["explanation"]]
+            matched[(e["net"], e["pad"])] = edge["cause"]
+    explained = {(e["net"], e["pad"]) for e in detail["explanations"]}
+    deficits = [{plain_net_name(n["net"]): n["missing"] for n in row["router"]["unrouted_details"]}
+                for row in (base, trial)]
+    result = []
+    for item in previous:
+        net, pad = item["net"], item["pad"]
+        status = matched.get((net, pad))
+        if status is None:
+            status = "open explanation without endpoint match" if (net, pad) in explained else "absent from open explanations"
+        result.append(dict(net=net, pad=pad, observed=status, main_net_missing=deficits[0].get(net, 0),
+                           trial_net_missing=deficits[1].get(net, 0)))
+    return result
 
 
 def evaluate(control, reserve, explained):
@@ -48,6 +68,8 @@ def evaluate(control, reserve, explained):
         for row in (base, trial, expl):
             require(sum(p["expansions"] for p in row["router"]["phases"]) == row["router"]["expansions"],
                     f"{name}: phase work does not reconcile")
+        require(base["score"]["connections"] == trial["score"]["connections"]
+                and base["router"]["connections"] == trial["router"]["connections"], f"{name}: changed score denominator")
         def routing_work(row):
             return [(p["phase"], p["searches"], p["expansions"]) for p in row["router"]["phases"] if p["phase"] != "export"]
         require(routing_work(trial) == routing_work(expl), f"{name}: reporting changed routing work")
@@ -73,6 +95,7 @@ def evaluate(control, reserve, explained):
                              trial_routed=trial["score"]["routed"], main_expansions=before, trial_expansions=after,
                              unchanged_session=sessions[0] == sessions[1], trial_session_sha256=sessions[1],
                              new_violations=len(trial["new_violations"]), clear_pads=clear, phases=phases,
+                             former_clear_pads=former_clear_pads(old[name]["clear_pads"], base, trial, detail),
                              classification=detail["counts"], failed_targets=reasons)
     gates = {}
     for label, folder, data in (("control", control, controls), ("reserve", reserve, trials)):

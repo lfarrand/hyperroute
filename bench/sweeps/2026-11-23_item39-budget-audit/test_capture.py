@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 import check_capture as audit
+from check_reserve import former_clear_pads
 
 
 def unit(net, state, used, spent=0, pass_number=3):
@@ -133,6 +134,18 @@ class BudgetLedger(unittest.TestCase):
             dict(cause="off-board", match="off-board endpoint"),
         ], additional_on_board_connections=[dict(net="GND", cause="indeterminate")])
         self.assertEqual(audit.matched_pads(detail), [("GND", "C115-2")])
+
+
+class ReserveAttribution(unittest.TestCase):
+    def test_reclassified_and_unmatched_pads_keep_the_net_deficit(self):
+        pads = [dict(net="N", pad=pad) for pad in ("A-1", "B-1", "C-1")]
+        base, trial = [dict(router={"unrouted_details": [dict(net="N", missing=n)]}) for n in (3, 2)]
+        gaps = dict(connections=[dict(match="endpoint", cause="reverse-only", explanation=0)],
+                    explanations=pads[:2])
+        results = former_clear_pads(pads, base, trial, gaps)
+        self.assertEqual([r["observed"] for r in results], ["reverse-only", "open explanation without endpoint match",
+                                                           "absent from open explanations"])
+        self.assertEqual([(r["main_net_missing"], r["trial_net_missing"]) for r in results], [(3, 2)] * 3)
 
 
 class CaptureCompletion(unittest.TestCase):
