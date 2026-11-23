@@ -612,6 +612,40 @@ TEST_CASE("router: endgame keeps a net's clean connections", "[router]") {
     CHECK(verify_routes(b, r, opts()).empty());
 }
 
+TEST_CASE("router: a rejected seed launches the whole-net fallback", "[router][endgame]") {
+    // T's first connection runs alongside W. The third pad is across W. Keeping the
+    // first connection fails the post-stamp check, while rebuilding T from scratch succeeds.
+    const Board board = read_dsn(read_file(KR_REJECTED_SEED_DSN));
+    RouterOptions o = opts();
+    o.grid_um = 50;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.threads = 1;
+    o.profile_endgame = true;
+    const auto result = route_board(board, o);
+    REQUIRE_FALSE(result.stopped_early);
+    const auto phase = std::find_if(result.phases.begin(), result.phases.end(),
+                                    [](const PhaseProfile& p) { return p.name == "endgame"; });
+    REQUIRE(phase != result.phases.end());
+    REQUIRE(phase->endgame_attempts.has_value());
+    REQUIRE(phase->endgame_attempts->size() == 1);
+    const auto& pair = phase->endgame_attempts->front();
+    CHECK(pair.net == board.net_index("T"));
+    CHECK(pair.has_seed);
+    REQUIRE(pair.seeded.has_value());
+    REQUIRE(pair.whole.has_value());
+    REQUIRE(pair.seed_to_fallback_ns.has_value());
+    CHECK(*pair.seed_to_fallback_ns >= pair.seeded->route_ns);
+    CHECK(pair.kept == "whole");
+    CHECK(pair.seeded->expansions > 0);
+    CHECK(pair.whole->expansions > 0);
+    CHECK(pair.seeded->expansions + pair.whole->expansions == phase->expansions);
+    CHECK(result.connections_routed == result.connections);
+    CHECK(copper_connected(board, result, board.net_index("T")));
+    CHECK(copper_connected(board, result, board.net_index("W")));
+    CHECK(verify_routes(board, result, o).empty());
+}
+
 TEST_CASE("router: a cancel in the endgame keeps only clean connections", "[router][endgame]") {
     // Plan item 4 moved the endgame into settle_conflicts; its third step (keep just the clean
     // connections, seed_state) had no test. With the run cancelled as the endgame starts, the
