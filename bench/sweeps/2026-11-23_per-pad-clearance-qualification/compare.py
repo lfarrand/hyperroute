@@ -68,7 +68,8 @@ def compare(board, row):
         reasons.append("routing options differ from the Windows baseline")
     if not body_matches:
         reasons.append("candidate DSN differs from audited export")
-    if not same_stripped or delta["new_drc"] > 0 or delta["gone_drc"]:
+    matched = name in ("ulx3s", "esp_prog")
+    if not same_stripped or (not matched and (delta["new_drc"] > 0 or delta["gone_drc"])):
         reasons.append("stripped signatures or native multiplicities changed; inspect both directions")
     if delta["kicad_total"] or delta["router_total"] or delta["kicad_routed"] < 0 or delta["router_routed"] < 0:
         reasons.append("connection population changed or routed count fell")
@@ -77,23 +78,17 @@ def compare(board, row):
     if pad_hits:
         reasons.append("a physical pad with a local floor has a new native violation")
     physical = None
-    if name == "ulx3s":
-        from native_contacts import assess, snapshot
-        controls = read(HERE / "ulx3s-controls.json")
+    if matched:
+        from native_contacts import classify, snapshot
+        controls = read(HERE / (name + "-controls.json"))
         if controls["ses_sha256"] != baseline["ses_sha256"]:
-            raise ValueError("ulx3s controls are for a different Windows session")
-        sample = snapshot(before, after, dsn.with_suffix(".kicad_pcb"), dsn.with_suffix(".routed.kicad_pcb"))
-        physical = assess(sample, controls["controls"])
+            raise ValueError(f"{name}: physical controls are for a different Windows session")
+        sample = snapshot(before, after, dsn.with_suffix(".kicad_pcb"), dsn.with_suffix(".routed.kicad_pcb"), name)
+        physical = classify(sample, controls["controls"])
         physical["candidate"] = sample
-        references = physical["compared_with_controls"]
-        if ses_matches and not references["windows"]["same_routed_copper"]:
-            raise ValueError("ulx3s: saved session matches Windows but native routed copper differs")
-        if references["windows"]["graphic_contacts"]["only_right"]:
-            reasons.append("new physical copper contact with an RP1/RP3 graphic")
-        if physical["unseen_physical_shorts"]:
-            reasons.append("physical short absent from equal-copper controls, or increased contact multiplicity")
-        if all(any(r["views"]["physical"].values()) for r in references.values()):
-            reasons.append("physical witnesses differ from every equal-copper control; inspect additions and losses")
+        if ses_matches and not physical["compared_with_controls"]["windows"]["same_routed_copper"]:
+            raise ValueError(f"{name}: session matches Windows but native routed copper differs")
+        reasons.extend(physical["review"])
     return dict(board=name, suite=board["suite"], measured=measured, delta_from_windows_9557422=delta,
                 gone_drc_signatures=gone_items, physical_contact_review=physical,
                 native_stripped_signatures_match=same_stripped, new_drc_signatures=new_items,

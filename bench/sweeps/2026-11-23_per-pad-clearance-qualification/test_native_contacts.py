@@ -3,11 +3,13 @@
 from copy import deepcopy
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 import pcbnew as p
 
 from matched_native import classify, connectivity_ok
+from replay_hosted import compare_arms, replay_arm
 from native_contacts import ULX3S_GRAPHICS, assess, copper, graphic_contacts, key, report_views
 
 
@@ -47,6 +49,65 @@ class TestPhysicalControls(unittest.TestCase):
         masks[key(["solder_mask_bridge", ["new-aperture"], [["Track", "+3V3"]]])] = 1
         self.assertTrue(classify(sample, self.controls)["review"])
 
+    def test_restored_stripped_rp3_mask_witness_exceeds_every_signed_control(self):
+        sample = deepcopy(self.controls["reimport-1"])
+        self.assertIn("reimport-1", classify(sample, self.controls)["matching_controls"])
+        for view in sample["views"].values():
+            restored, = view["only_left"]
+            self.assertIn("8e50c73c-3a09-42e0-b53a-c02f4723abaf", restored)
+            self.assertIn("/power/P3V3", restored)
+            self.assertEqual(view["only_left"].pop(restored), 1)
+        result = classify(sample, self.controls)
+        self.assertTrue(result["review"])
+        self.assertFalse(result["matching_controls"])
+        excess = {k: sum(n for witness, n in v["views"]["aperture_net"]["only_right"].items()
+                         if json.loads(witness)[0] == "solder_mask_bridge")
+                  for k, v in result["compared_with_controls"].items()}
+        self.assertEqual(excess, {"windows": 9, "reimport-1": 1, "reimport-2": 9, "reimport-3": 1})
+
+    def test_same_copper_zero_clearance_can_replace_one_short_on_the_exact_overlap(self):
+        ref = self.controls["windows"]
+        sample = deepcopy(ref)
+        pair = next(k for k in sample["shorts"] if "PCB_TRACK" in k and "8cfecd9d" in k)
+        old = next(k for k in sample["views"]["physical"]["only_right"]
+                   if json.loads(k)[0] == "shorting_items" and key(json.loads(k)[2]) == pair)
+        clearance = key(["clearance", "Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)", json.loads(pair)])
+        del sample["shorts"][pair]
+        for view in sample["views"].values():
+            del view["only_right"][old]
+            view["only_right"][clearance] = 1
+        self.assertFalse(classify(sample, {"windows": ref})["review"])
+        changed_copper = dict(sample, copper_multiset_sha256="different")
+        self.assertTrue(classify(changed_copper, {"windows": ref})["review"])
+        for view in sample["views"].values():
+            view["only_right"][clearance] += 1
+        self.assertTrue(classify(sample, {"windows": ref})["review"])
+
+    def test_esp_fiducial_repairs_cannot_pay_for_a_third_physical_short(self):
+        controls = json.loads(Path(__file__).with_name("esp_prog-controls.json").read_text())["controls"]
+        repaired = deepcopy(controls["windows"])
+        self.assertFalse(classify(repaired, controls)["review"])
+        for view in repaired["views"].values():
+            entries = view["only_right"]
+            targets = [k for k in entries if "a66154ca-f352-4c46-85cc-f8f40e022877" in k]
+            self.assertEqual(len(targets), 2)
+            for k in targets:
+                del entries[k]
+            self.assertEqual(sum(entries.values()), 4)
+        repaired["copper_multiset_sha256"] = "changed candidate copper"
+        self.assertFalse(classify(repaired, controls)["review"])
+        witness = next(k for k in repaired["views"]["physical"]["only_right"]
+                       if json.loads(k)[0] == "shorting_items" and '"via"' in k)
+        pair = key(json.loads(witness)[2])
+        repaired["shorts"][pair] += 1
+        for view in repaired["views"].values():
+            view["only_right"][witness] += 1
+        self.assertEqual(sum(repaired["views"]["physical"]["only_right"].values()), 5)
+        result = classify(repaired, controls)
+        self.assertEqual(result["unseen_physical_shorts"], {pair: 1})
+        self.assertFalse(result["matching_controls"])
+        self.assertTrue(result["review"])
+
     def test_matched_workflow_requires_both_routed_floors_and_totals(self):
         for native, native_total, routed, total, expected in (
                 (609, 827, 645, 867, True), (610, 827, 646, 867, True),
@@ -69,6 +130,26 @@ class TestPhysicalControls(unittest.TestCase):
         peak = max(s["shorts"].get(original, 0) for s in self.controls.values())
         candidate["shorts"] = {original: peak + 1}
         self.assertEqual(assess(candidate, self.controls)["unseen_physical_shorts"], {original: 1})
+
+    def test_combined_comparison_uses_the_alias_arm_as_its_reference(self):
+        def arm(sample, native, routed, expansions):
+            return dict(samples={"original": dict(snapshot=sample, score={"routed": native})},
+                        router_routed=routed, expansions=expansions, ses_sha256=str(expansions))
+        main = arm(self.controls["windows"], 609, 645, 100)
+        alias_only = arm(self.controls["reimport-1"], 611, 648, 97)
+        integrated = arm(self.controls["reimport-1"], 610, 647, 101)
+        contrasts = [compare_arms(base, integrated) for base in (main, alias_only)]
+        self.assertEqual([(c["native_routed_delta"], c["router_routed_delta"], c["expansion_delta"])
+                          for c in contrasts], [(1, 2, 1), (-1, -1, 4)])
+        self.assertFalse(contrasts[1]["samples"]["original"]["review"])
+
+    def test_replay_refuses_a_different_hosted_run(self):
+        with TemporaryDirectory() as td:
+            directory = Path(td) / "pr100-conditional-land-main"
+            directory.mkdir()
+            (directory / "workflow-run.txt").write_text("other run")
+            with self.assertRaisesRegex(ValueError, "wrong workflow-run"):
+                replay_arm(Path(td), "main")
 
     def test_mask_group_pairs_net_and_aperture_but_keeps_full_track_shape(self):
         mask = dict(uuid="aperture", description="Polygon of RP3 on B.Mask", pos=dict(x=3, y=4))

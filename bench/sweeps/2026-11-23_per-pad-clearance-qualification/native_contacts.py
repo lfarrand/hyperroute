@@ -46,16 +46,21 @@ def copper(board):
 ULX3S_GRAPHICS = {"8cfecd9d-9572-4079-bdf0-46d8d38c332d", "6e004b07-eea2-4540-96a3-af1dd8c97c78"}
 
 
-def graphic_contacts(board, geometry):
+ESP_GRAPHICS = {"977551d5-4fec-461a-bbe5-47b5f15f9e0c"}
+
+
+def graphic_contacts(board, geometry, name="ulx3s"):
+    ids, expected_layer = {"ulx3s": (ULX3S_GRAPHICS, pcbnew.B_Cu),
+                           "esp_prog": (ESP_GRAPHICS, pcbnew.F_Cu)}[name]
     graphics = {item.m_Uuid.AsString(): item for fp in board.GetFootprints() for item in fp.GraphicalItems()
-                if item.m_Uuid.AsString() in ULX3S_GRAPHICS}
-    if graphics.keys() != ULX3S_GRAPHICS:
-        raise ValueError("ulx3s: unmatched RP1/RP3 copper graphics")
+                if item.m_Uuid.AsString() in ids}
+    if graphics.keys() != ids:
+        raise ValueError(f"{name}: unmatched control copper graphics")
     contacts = Counter()
     for uuid, graphic in graphics.items():
         layer = graphic.GetLayer()
-        if layer != pcbnew.B_Cu:
-            raise ValueError(f"ulx3s: graphic {uuid} is no longer on B.Cu")
+        if layer != expected_layer:
+            raise ValueError(f"{name}: graphic {uuid} changed layer")
         shape = graphic.GetEffectiveShape(layer)
         bounds = graphic.GetBoundingBox()
         for item in board.GetTracks():
@@ -96,7 +101,7 @@ def report_views(violations, geometry):
     return {"physical": exact, "aperture_net": aperture}, shorts
 
 
-def snapshot(before, after, stripped_board, routed_board):
+def snapshot(before, after, stripped_board, routed_board, name="ulx3s"):
     base, _ = report_views(before, copper(pcbnew.LoadBoard(str(stripped_board))))
     board = pcbnew.LoadBoard(str(routed_board))
     routed = copper(board)
@@ -104,7 +109,7 @@ def snapshot(before, after, stripped_board, routed_board):
     geometry = Counter(key(shape) for shape in routed.values())
     return {
         "copper_items": sum(geometry.values()),
-        "graphic_contacts": graphic_contacts(board, routed),
+        "graphic_contacts": graphic_contacts(board, routed, name),
         "copper_multiset_sha256": hashlib.sha256(key(sorted(geometry.items())).encode()).hexdigest(),
         "shorts": dict(sorted(shorts.items())),
         "views": {name: difference(base[name], result[name]) for name in result},
@@ -129,6 +134,51 @@ def assess(candidate, controls):
         }
     return {"compared_with_controls": comparisons,
             "unseen_physical_shorts": dict(Counter(candidate["shorts"]) - observed_shorts)}
+
+
+def classify(sample, controls):
+    """One entire reference import must account for every excess witness multiplicity."""
+    if not controls:
+        raise ValueError("missing native controls")
+    detail = assess(sample, controls)
+    accepted = []
+    for name, comparison in detail["compared_with_controls"].items():
+        # Both directions here were computed from signed (routed minus stripped)
+        # counters. Restoring a stripped-only witness is a +1 relative to that import.
+        views = comparison["views"]
+        physical_excess = views["physical"]["only_right"]
+        mask_excess = {k: n for k, n in views["aperture_net"]["only_right"].items()
+                       if json.loads(k)[0] == "solder_mask_bridge"}
+        if comparison["same_routed_copper"]:
+            # Equal-copper imports may select a different track at the same aperture.
+            # KiCad can also report an actual, measured graphic overlap as zero clearance
+            # in place of a short on that exact pair. Consume each lost short only once.
+            lost_shorts = Counter(controls[name]["shorts"]) - Counter(sample["shorts"])
+            physical_excess = physical_excess.copy()
+            for witness, count in list(physical_excess.items()):
+                rule, desc, pair = json.loads(witness)
+                if rule == "solder_mask_bridge":
+                    del physical_excess[witness]
+                elif rule == "clearance" and desc.endswith("actual 0.0000 mm)") and len(pair) == 2:
+                    fixed = next((item for item in pair if item[0] == "fixed"), None)
+                    trace = next((item for item in pair if item[0] != "fixed"), None)
+                    if fixed and trace and key([fixed[1], trace]) in sample["graphic_contacts"]:
+                        replaced = min(count, lost_shorts[key(pair)])
+                        lost_shorts[key(pair)] -= replaced
+                        physical_excess[witness] -= replaced
+                        if not physical_excess[witness]:
+                            del physical_excess[witness]
+        short_excess = Counter(sample["shorts"]) - Counter(controls[name]["shorts"])
+        comparison["excess_shorts"] = dict(short_excess)
+        if not (physical_excess or mask_excess or
+                comparison["graphic_contacts"]["only_right"] or short_excess):
+            accepted.append(name)
+    reasons = []
+    if detail["unseen_physical_shorts"]:
+        reasons.append("unseen physical short or increased multiplicity")
+    if not accepted:
+        reasons.append("physical or aperture/net witnesses exceed every complete control profile")
+    return dict(detail, matching_controls=accepted, review=reasons)
 
 
 def capture_controls():
