@@ -13,7 +13,7 @@ Raw files in this folder:
   - `Cost = uint32_t` (`kCostInf = 0xFFFFFFFFu`, `kCostMax = 0xFFFFFFFEu`, keeping `sizeof(NodeRec) == 16`).
   - Cardinal step `kCostUnit = 128` (`1 << 7`), diagonal step `kCostDiag = 181` (`181/128 = 1.4140625`, `-0.011%` vs `sqrt(2)`), exact integer octile heuristic (`(mx - mn)*128 + mn*181`), exact bend costs (`0.25 -> 32`, `0.5 -> 64`, `2.0 -> 256`).
   - `hist_` shrunk from `float` (4 B) to `uint16_t` (2 B) in `1/16` ticks (`0.5 -> 8` exact).
-  - `pres_` in `1/256` ticks (`0.5 -> 128` exact, `kPenalisedPres = 1000 -> 256000` exact, capped at `65536`), applied via a single 64×64→128-bit integer multiply (`__int128` / `_umul128`, zero division) and saturating addition.
+  - `pres_` in `1/256` ticks (`0.5 -> 128` exact, `kPenalisedPres = 1000 -> 256000` exact, capped at `65,536` real = `16,777,216` ticks; widening `pres_` to `uint64_t` capped at `1e9` real on branch `archive/item-30-integer-costs` produced byte-identical sessions on all 8 demos with 0 saturations, max `pres` `2,433.06`, and max cost `2.01%` of `kCostMax`), applied via a single 64×64→128-bit integer multiply (`__int128` / `_umul128`, zero division) and saturating addition.
   - `CoarseHeuristic`, `FineBackwardHeuristic`, and `corridor_search` converted to exact integer costs (eliminating `kHeurRoundSlack`, `kHeurAbsSlack`, and the remaining `1e-4f` stale tolerance in `corridor_search`).
   - Open list unchanged (`RadixHeap` with integer `(f << 32) | node` keys, no float bit-flip).
 - **Step 2a (`int-fradix`, byte-identical to `int-radix` on all 8 demos):** 32-bucket `f`-only radix heap (`768 B`, L1-resident) with a 4-byte `QuadHeap32` for exact ascending `node` tie-breaking at `f == cur_f`.
