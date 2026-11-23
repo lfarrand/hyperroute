@@ -2,13 +2,16 @@ name: benchmark
 # HyperRoute against the other autorouters, on every build of main (Lee, 2026-11-22). It is the
 # comparison docs/OTHER_ROUTERS.md describes, made by the same two tools: tools/other_routers.py
 # fetches and builds the latest of a router (the tip of its default branch; Freerouting at its
-# newest release, which has no build from source here), and tools/bench.py routes all 8 KiCad
-# demos with it under the time cap of every comparison on record and scores it with KiCad's own
-# DRC.
+# newest release, which has no build from source here), and tools/bench.py routes the boards
+# with it under the time cap of every comparison on record and scores it with KiCad's own DRC.
 #
-# One job per router, side by side (Lee, 2026-11-22, 17:31 UTC), then one job that joins their
-# results into a single table, printed in its log and on the run's summary page with the version
-# each router ran at. The run takes as long as its slowest router, not the sum of them.
+# Two suites of boards (Lee, 2026-11-23: "add all of the new boards to the benchmark"): the 8
+# KiCad demos, and the 21 boards copied from KiCad Routing Tools (bench/corpus/krt, a corpus:
+# each board with the project beside it, where it has one).
+#
+# One job per router and suite, side by side (Lee, 2026-11-22, 17:31 UTC), then one job that
+# joins their results into one table per suite, printed in its log and on the run's summary page
+# with the version each router ran at. The run takes as long as its slowest job, not the sum.
 #
 # It gates nothing and is not a required check: another router's tip can break on any day, and
 # that must not turn main red. A router that fails to fetch or build is named in the summary with
@@ -19,7 +22,10 @@ name: benchmark
 #
 # Cost: the last comparison (record 0013, 2026-11-19) took about 110 minutes of routing on the
 # 2-core machine in all, fastroute 44 of them; a router stopped by the cap on the two large
-# boards runs to 40 minutes on those alone. Each job also installs KiCad.
+# boards runs to 40 minutes on those alone. Each job also installs KiCad. The corpus suite has
+# not been timed with the other routers: 21 boards at the cap is past a job's six hours, so a
+# router that is stopped on many of them loses its job, and the table then names it. What a
+# job had routed by then is kept (bench.py writes its rows after every board).
 on:
   push:
     branches: [main]
@@ -40,15 +46,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   route:
-    name: route (${{ matrix.router }})
+    name: route (${{ matrix.router }}, ${{ matrix.suite }})
     runs-on: ubuntu-24.04
-    # 8 boards at a 1200 s cap, with the round trip and DRC around each, is under 4 hours.
-    timeout-minutes: 300
+    # 8 boards at a 1200 s cap, with the round trip and DRC around each, is under 4 hours. The
+    # corpus has 21 boards: its job gets all a job may have, short of GitHub's own six hours.
+    timeout-minutes: ${{ matrix.suite == 'demos' && 300 || 350 }}
     strategy:
       fail-fast: false
       matrix:
         # The labels of tools/other_routers.py, and hyperroute itself.
         router: [hyperroute, freerouting, fastroute, autoroute, krt, pcb-routing, tscircuit]
+        # demos: KiCad's 8. krt-boards: bench/corpus/krt.
+        suite: [demos, krt-boards]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -88,7 +97,7 @@ jobs:
             | tee update.txt || echo "other_routers.py update exited ${PIPESTATUS[0]}" | tee -a update.txt
           cat "$RUNNER_TEMP/routers/routers.json"
         shell: bash
-      - name: Route all 8 demos
+      - name: Route the suite's boards
         # 1200 s per board, as in every comparison on record. bench.py's exit code is not the
         # step's: a router that fails on a board is a row of the table, not a red build. A router
         # that did not build has an empty manifest, and bench.py then says there is no router.
@@ -99,17 +108,22 @@ jobs:
           else
             which=(--others "$RUNNER_TEMP/routers/routers.json")
           fi
-          echo "[]" > "rows-${{ matrix.router }}.json"
-          /usr/bin/python3 tools/bench.py --demos --route-timeout 1200 --out bench-out \
-            --json "rows-${{ matrix.router }}.json" --md table.md "${which[@]}" \
-            || echo "bench.py exited $? for ${{ matrix.router }}" | tee -a update.txt
-          echo "${{ matrix.router }}: $(nproc) cores, $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-)" > "runner-${{ matrix.router }}.txt"
+          if [ "${{ matrix.suite }}" = demos ]; then
+            set -- --demos
+          else
+            set -- --boards bench/corpus/krt
+          fi
+          echo "[]" > "rows-${{ matrix.suite }}-${{ matrix.router }}.json"
+          /usr/bin/python3 tools/bench.py "$@" --route-timeout 1200 --out bench-out \
+            --json "rows-${{ matrix.suite }}-${{ matrix.router }}.json" --md table.md "${which[@]}" \
+            || echo "bench.py exited $? for ${{ matrix.router }} on ${{ matrix.suite }}" | tee -a update.txt
+          echo "${{ matrix.router }} (${{ matrix.suite }}): $(nproc) cores, $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-)" > "runner-${{ matrix.suite }}-${{ matrix.router }}.txt"
         shell: bash
       - name: This router's table
         if: always()
         run: |
           {
-            echo "### ${{ matrix.router }}"; echo
+            echo "### ${{ matrix.router }}, ${{ matrix.suite }}"; echo
             cat table.md 2>/dev/null || echo "No table."
             echo; echo '```'; tail -n 20 update.txt 2>/dev/null || true; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -117,10 +131,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: benchmark-${{ matrix.router }}
+          name: benchmark-${{ matrix.suite }}-${{ matrix.router }}
           path: |
-            rows-${{ matrix.router }}.json
-            runner-${{ matrix.router }}.txt
+            rows-${{ matrix.suite }}-${{ matrix.router }}.json
+            runner-${{ matrix.suite }}-${{ matrix.router }}.txt
             update.txt
             bench-out/**/*.drc.json
             bench-out/**/*.route.json
@@ -138,33 +152,37 @@ jobs:
         with:
           pattern: benchmark-*
           path: parts
-      - name: One table of every router
+      - name: One table of every router, for each suite
         # hyperroute first; a router with no rows (it did not build, or its job was cut) is named.
         run: |
-          files=()
-          missing=()
-          for r in hyperroute freerouting fastroute autoroute krt pcb-routing tscircuit; do
-            f="parts/benchmark-$r/rows-$r.json"
-            if [ -s "$f" ] && [ "$(tr -d '[:space:]' < "$f")" != "[]" ]; then files+=("$f"); else missing+=("$r"); fi
-          done
           {
             echo "## HyperRoute against the other routers"
             echo
-            echo "Commit \`${GITHUB_SHA::7}\`, $(date -u +%Y-%m-%dT%H:%MZ). One runner per router: the times rank them roughly, and are not the PC's."
-            echo
-            if [ ${#files[@]} -gt 0 ]; then
-              python3 tools/bench.py --merge "${files[@]}" --md benchmark.md --json benchmark.json > /dev/null
-              cat benchmark.md
-            else
-              echo "No router produced a result."
-            fi
-            echo
-            if [ ${#missing[@]} -gt 0 ]; then
-              echo "**No result from:** ${missing[*]}."
-              for r in "${missing[@]}"; do
-                echo; echo "$r:"; echo '```'; tail -n 15 "parts/benchmark-$r/update.txt" 2>/dev/null || echo "its job kept nothing"; echo '```'
+            echo "Commit \`${GITHUB_SHA::7}\`, $(date -u +%Y-%m-%dT%H:%MZ). One runner per router and suite: the times rank them roughly, and are not the PC's."
+            for suite in demos krt-boards; do
+              files=()
+              missing=()
+              for r in hyperroute freerouting fastroute autoroute krt pcb-routing tscircuit; do
+                f="parts/benchmark-$suite-$r/rows-$suite-$r.json"
+                if [ -s "$f" ] && [ "$(tr -d '[:space:]' < "$f")" != "[]" ]; then files+=("$f"); else missing+=("$r"); fi
               done
-            fi
+              echo
+              if [ "$suite" = demos ]; then echo "### The 8 KiCad demos"; else echo "### The 21 boards of bench/corpus/krt"; fi
+              echo
+              if [ ${#files[@]} -gt 0 ]; then
+                python3 tools/bench.py --merge "${files[@]}" --md "benchmark-$suite.md" --json "benchmark-$suite.json" > /dev/null
+                cat "benchmark-$suite.md"
+              else
+                echo "No router produced a result."
+              fi
+              echo
+              if [ ${#missing[@]} -gt 0 ]; then
+                echo "**No result from:** ${missing[*]}."
+                for r in "${missing[@]}"; do
+                  echo; echo "$r:"; echo '```'; tail -n 15 "parts/benchmark-$suite-$r/update.txt" 2>/dev/null || echo "its job kept nothing"; echo '```'
+                done
+              fi
+            done
             echo; echo "### Runners"; echo '```'; cat parts/benchmark-*/runner-*.txt 2>/dev/null || true; echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
@@ -174,5 +192,5 @@ jobs:
         with:
           name: benchmark
           path: |
-            benchmark.json
-            benchmark.md
+            benchmark-*.json
+            benchmark-*.md

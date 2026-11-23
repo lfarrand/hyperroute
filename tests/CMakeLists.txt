@@ -40,6 +40,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_video_profile COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_video_profile.py)
   # The workflows install KiCad from the package store, one pinned release, never from the PPA.
   add_test(NAME python_ci_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ci_kicad.py)
+  # The boards copied from KiCad Routing Tools (bench/corpus/krt) are as they were copied, each with
+  # its origin and licence recorded, and their manifest is what tools/corpus.py reads.
+  add_test(NAME python_corpus_krt COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_krt.py)
   # Plan item 36 (pads off the board): the benchmark's count, tables, history page and gate. Its
   # live cases (KiCad's geometry against the router's) run where pcbnew imports and KR_ROUTER is set.
   add_test(NAME python_off_board COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_off_board.py)

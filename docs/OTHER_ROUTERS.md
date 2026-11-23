@@ -130,6 +130,16 @@ How routers are given:
   DRC violations. How much of either figure is the bridge's rectangles and single clearance is
   not known.
 
+- **What KRT does beyond routing**, feature by feature against HyperRoute, is in
+  [KRT_PARITY.md](KRT_PARITY.md) (Lee, 2026-11-23: HyperRoute is to support all of it). The
+  benchmark runs KRT's `py_router/autoroute.py`, its whole-board chain: planes, fanouts,
+  capacitor moves, differential pairs and route passes. 21 of the boards KRT ships are in
+  `bench/corpus/krt` ([BENCHMARKS.md](BENCHMARKS.md), "The KiCad Routing Tools boards"), and since
+  2026-11-23 the comparison on `main` routes them too, as a second suite: one job per router
+  and suite, one table per suite. Its first run (2026-11-23, run 45143482009) took under three
+  hours, the slowest job being fastroute's on the 21 boards; a router stopped by the cap on
+  many more of them could still run past a job's six hours, and is then named in the table as
+  having no result, as tscircuit was on that run when its runner was shut down.
 - Each router runs with its own defaults apart from the time cap and thread count. In
   particular, **KRT applies its own fab-floor rules** (0.1 mm track and clearance on the demo
   boards) and rewrites the net classes in its output project. Scored against the board's own
