@@ -1943,7 +1943,8 @@ bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_ter
         gb.add(Vec2{static_cast<double>(node_x(n) / cf_), static_cast<double>(node_y(n) / cf_)});
     }
     auto h = [&gb](int X, int Y) {
-        double dx = std::max({0.0, gb.x0 - X, X - gb.x1}), dy = std::max({0.0, gb.y0 - Y, Y - gb.y1});
+        const double dx = std::max(0.0, std::max(gb.x0 - X, X - gb.x1));
+        const double dy = std::max(0.0, std::max(gb.y0 - Y, Y - gb.y1));
         return static_cast<float>(std::max(dx, dy) + (kSqrt2 - 1) * std::min(dx, dy));
     };
     const uint32_t pass = static_cast<uint32_t>(cf_);  // at least a row's worth of free cells
@@ -2137,8 +2138,13 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
         pbox.add(Vec2{static_cast<double>(node_x(t)), static_cast<double>(node_y(t))});
     }
     auto dist_to_pad = [&](int n) {
-        double dx = std::max({0.0, pbox.x0 - node_x(n), node_x(n) - pbox.x1});
-        double dy = std::max({0.0, pbox.y0 - node_y(n), node_y(n) - pbox.y1});
+        int l, x, y;
+        decode(n, l, x, y);
+        const double xd = static_cast<double>(x), yd = static_cast<double>(y);
+        // Binary std::max stays inline; the initializer_list overload dispatches to MSVC's
+        // vector_algorithms library on Windows.
+        const double dx = std::max(0.0, std::max(pbox.x0 - xd, xd - pbox.x1));
+        const double dy = std::max(0.0, std::max(pbox.y0 - yd, yd - pbox.y1));
         return std::max(dx, dy) + (kSqrt2 - 1) * std::min(dx, dy);
     };
     double dmin = 1e300;
