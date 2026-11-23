@@ -125,6 +125,7 @@ Options:
                          pad, back to the first junction (listed in --report)
   --profile-searches N   list the N searches that expanded the most nodes (stderr and --report;
                          default 0 = off); -v also prints the per-phase profile
+  --profile-endgame      record the serial seeded and whole-net endgame attempts in --report
   --profile-nets         record every net routed in every negotiation pass in --report (its
                          window, batch and expansions), for tools/ready_set.py; routes the same
   --count-cost-first     count the legality tests of the A* loop that a cost test placed before
@@ -371,6 +372,25 @@ std::string phases_json(const Board& board, const RouteResult& res) {
                 o << (n ? ", " : "") << "[" << c.net << ", " << json_str(ni < board.nets.size() ? board.nets[ni].name : std::string())
                   << ", " << c.vertices << ", " << c.box[0] << ", " << c.box[1] << ", " << c.box[2] << ", " << c.box[3]
                   << ", \"" << c.cells_hash << "\"]";
+            }
+            o << "]";
+        }
+        if (p.endgame_attempts) {
+            auto write_work = [&](const std::optional<EndgameWork>& work) {
+                if (work)
+                    o << "{\"route_ns\": " << work->route_ns << ", \"expansions\": " << work->expansions << "}";
+                else
+                    o << "null";
+            };
+            o << ", \"endgame_attempts\": [";
+            for (std::size_t k = 0; k < p.endgame_attempts->size(); ++k) {
+                const auto& choice = (*p.endgame_attempts)[k];
+                o << (k ? ", " : "") << "{\"net\": " << choice.net << ", \"has_seed\": "
+                  << (choice.has_seed ? "true" : "false") << ", \"seeded\": ";
+                write_work(choice.seeded);
+                o << ", \"whole\": ";
+                write_work(choice.whole);
+                o << ", \"kept\": " << json_str(choice.kept) << "}";
             }
             o << "]";
         }
@@ -790,6 +810,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--speculate") {
             if (!need(v, 0, 256)) return kExitUsage;
             opt.speculate = static_cast<int>(v);
+        } else if (a == "--profile-endgame") {
+            opt.profile_endgame = true;
         } else if (a == "--profile-nets") {
             opt.profile_nets = true;
         } else if (a == "--profile-searches") {

@@ -570,6 +570,38 @@ TEST_CASE("router: endgame keeps a net's clean connections", "[router]") {
         if (n.find("kept their clean connections") != std::string::npos) partial = true;
     for (const auto& n : r.notes) INFO(n);
     CHECK(partial);
+    for (const auto& phase : r.phases) CHECK_FALSE(phase.endgame_attempts.has_value());
+    std::ostringstream baseline;
+    write_ses(baseline, b, r, "s", "s.dsn");
+    for (int threads : {1, 2, 8}) {
+        o.threads = threads;
+        o.profile_endgame = true;
+        const RouteResult traced = route_board(b, o);
+        std::ostringstream session;
+        write_ses(session, b, traced, "s", "s.dsn");
+        CHECK(session.str() == baseline.str());
+        CHECK(traced.expansions == r.expansions);
+        CHECK(traced.searches == r.searches);
+        for (int n : {b.net_index("H"), b.net_index("V")}) CHECK(copper_connected(b, traced, n));
+        auto phase = std::find_if(traced.phases.begin(), traced.phases.end(),
+                                  [](const PhaseProfile& p) { return p.name == "endgame"; });
+        REQUIRE(phase != traced.phases.end());
+        REQUIRE(phase->endgame_attempts.has_value());
+        long long work = 0;
+        bool kept_seed = false;
+        for (const EndgameChoice& choice : *phase->endgame_attempts) {
+            if (choice.seeded) work += choice.seeded->expansions;
+            if (choice.whole) work += choice.whole->expansions;
+            if (choice.kept == "seeded") {
+                CHECK(choice.has_seed);
+                REQUIRE(choice.seeded.has_value());
+                CHECK_FALSE(choice.whole.has_value());
+                kept_seed = true;
+            }
+        }
+        CHECK(kept_seed);
+        CHECK(work == phase->expansions);
+    }
     CHECK(r.connections_routed == 6);
     CHECK(verify_routes(b, r, opts()).empty());
 }
@@ -597,7 +629,17 @@ TEST_CASE("router: a cancel in the endgame keeps only clean connections", "[rout
     o.progress = [&](const Progress& p) {
         if (p.phase == "endgame") stop.store(true);
     };
+    o.profile_endgame = true;
     RouteResult r = route_board(b, o);
+    auto phase = std::find_if(r.phases.begin(), r.phases.end(), [](const PhaseProfile& p) { return p.name == "endgame"; });
+    REQUIRE(phase != r.phases.end());
+    REQUIRE(phase->endgame_attempts.has_value());
+    REQUIRE_FALSE(phase->endgame_attempts->empty());
+    for (const EndgameChoice& choice : *phase->endgame_attempts) {
+        CHECK_FALSE(choice.seeded.has_value());
+        CHECK_FALSE(choice.whole.has_value());
+        CHECK((choice.kept == "trimmed" || choice.kept == "removed"));
+    }
     for (const auto& n : r.notes) UNSCOPED_INFO(n);
     CHECK(has_note(r, "cancelled"));
     CHECK(has_note(r, "lost only their conflicting connections"));

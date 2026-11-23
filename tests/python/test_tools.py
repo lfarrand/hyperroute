@@ -24,6 +24,7 @@ import corpus  # noqa: E402
 import other_routers as orr  # noqa: E402
 import ready_set  # noqa: E402
 import convergence  # noqa: E402
+import endgame_overlap  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 import ci_regression  # noqa: E402
 import determinism  # noqa: E402
@@ -33,6 +34,55 @@ import compare_routes as cr  # noqa: E402
 
 def viol(vtype, *uuids):
     return {"type": vtype, "items": [{"uuid": u, "description": "x"} for u in uuids]}
+
+
+class EndgameOverlap(unittest.TestCase):
+    @staticmethod
+    def report():
+        def work(ns, exp):
+            return {"route_ns": ns, "expansions": exp}
+        rows = [{"has_seed": True, "seeded": work(10, 2), "whole": work(6, 3), "kept": "whole"},
+                {"has_seed": True, "seeded": work(2, 1), "whole": work(7, 2), "kept": "trimmed"},
+                {"has_seed": True, "seeded": work(3, 1), "whole": None, "kept": "seeded"},
+                {"has_seed": False, "seeded": None, "whole": work(8, 0), "kept": "removed"}]
+        return {"stopped_early": False, "phases": [{"phase": "endgame", "endgame_attempts": rows,
+                                                    "expansions": 9, "seconds": 0.01}]}
+
+    def test_only_same_selection_overlaps(self):
+        result = endgame_overlap.summarize_report(self.report())
+        self.assertEqual((result["fallback_pairs"], result["ideal_overlap_upper_ns"]), (2, 8))
+        self.assertEqual((result["seed_route_ns"], result["whole_route_ns"]), (15, 21))
+
+    def test_cancel_missing_trace_and_work_mismatch(self):
+        report = self.report()
+        with self.assertRaisesRegex(ValueError, "stopped"):
+            endgame_overlap.summarize_report(dict(report, stopped_early=True))
+        report["phases"][0]["expansions"] += 1
+        with self.assertRaisesRegex(ValueError, "sum"):
+            endgame_overlap.summarize_report(report)
+        del report["phases"][0]["endgame_attempts"]
+        with self.assertRaisesRegex(ValueError, "missing"):
+            endgame_overlap.summarize_report(report)
+
+    def test_sweep_requires_both_controls_and_uses_this_rounds_report(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            report = dict(self.report(), expansions=17, searches=3, connections=2, connections_routed=2, seconds=1)
+            (directory / "r1_trace").mkdir()
+            (directory / "r1_trace" / "board.json").write_text(json.dumps(report))
+            runs = [{"board": "board", "round": 1, "variant": v, "stopped_early": False, "expansions": 17,
+                     "searches": 3, "connections": 2, "connections_routed": 2, "router_seconds": 1}
+                    for v in ("trace", "off")]
+            summary = {"variants": ["off", "trace"], "require_identical": True, "failures": [], "differences": [],
+                       "rounds": 1, "boards": {"board": {}}, "runs": runs}
+            path = directory / "summary.json"
+            path.write_text(json.dumps(summary))
+            self.assertEqual(endgame_overlap.summarize_sweep(directory)["board"]["ideal_overlap_upper_ns"]["median"], 8)
+            runs.pop()
+            path.write_text(json.dumps(summary))
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                endgame_overlap.summarize_sweep(directory)
 
 
 class ViolationIdentity(unittest.TestCase):

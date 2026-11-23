@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -253,6 +254,7 @@ struct RouterOptions {
     // The least time between two calls of cancel, in milliseconds. 0 or less asks it at every
     // check, which is what a test that must not depend on the clock sets.
     int cancel_poll_ms = 100;
+    bool profile_endgame = false;  // time the serial route calls for each selected conflicting net
 };
 
 struct RoutedWire {
@@ -387,6 +389,18 @@ struct NetConflict {
     unsigned long long cells_hash = 0;
 };
 
+struct EndgameWork {
+    long long route_ns = 0;  // route call only, before stamping and testing the candidate
+    long long expansions = 0;  // fine and coarse, as in the phase total
+};
+
+struct EndgameChoice {
+    int net = -1;
+    bool has_seed = false;
+    std::optional<EndgameWork> seeded, whole;  // disengaged if that branch was skipped
+    std::string kept = "removed";  // seeded, whole, trimmed, or removed
+};
+
 struct PhaseProfile {
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
     // "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing",
@@ -439,6 +453,8 @@ struct PhaseProfile {
     // Calls a unit made that its log did not hold, or held and were not made. 0 unless the run
     // was stopped early.
     long long spec_mismatches = 0;
+    // In serial selection order. Engaged (even if empty) only for a profiled endgame.
+    std::optional<std::vector<EndgameChoice>> endgame_attempts;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).

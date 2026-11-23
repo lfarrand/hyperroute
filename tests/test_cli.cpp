@@ -588,6 +588,19 @@ TEST_CASE("cli: --converge takes a list of plan item 28's experiments", "[cli][c
     CHECK_THAT(read_file(d.at("h.json")), !ContainsSubstring("\"phase\": \"negotiate 2\""));
 }
 
+TEST_CASE("cli: the optional endgame trace distinguishes no choices from profiling off", "[cli][profile]") {
+    TempDir d;
+    const std::string input = d.file("simple.dsn", good_dsn());
+    auto run = [&](bool profile) {
+        std::vector<std::string> args{"--input", input, "--output", d.at("out.ses"), "--report", d.at("out.json")};
+        if (profile) args.push_back("--profile-endgame");
+        REQUIRE(cli(args).code == kExitOk);
+        return read_file(d.at("out.json"));
+    };
+    CHECK_THAT(run(false), !ContainsSubstring("endgame_attempts"));
+    CHECK_THAT(run(true), ContainsSubstring("\"endgame_attempts\": []"));
+}
+
 TEST_CASE("cli: --profile-nets adds the nets each pass left in conflict", "[cli][profile][convergence]") {
     TempDir d;
     // Two nets that must cross on one layer: the first pass leaves both in conflict.
