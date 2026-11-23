@@ -299,7 +299,7 @@ private:
             if (!read_shape(item, layer, shapes)) continue;
             for (auto& s : shapes) outers.emplace_back(layer, std::move(s));
         }
-        if (windows.empty()) {
+        if (!ko.find("window")) {
             for (auto& [layer, s] : outers) out.push_back({kind, std::move(layer), std::move(s)});
             return;
         }
@@ -328,7 +328,9 @@ private:
                 if (per_layer[k] != per_layer[0]) uniform_all = false;
             if (uniform_all && (layer == "signal" || layer == "power" || layer == "pcb")) {
                 for (std::size_t wi : per_layer[0]) s.holes.push_back(windows[wi].shape);
-                out.push_back({kind, std::move(layer), std::move(s)});
+                // A syntactically windowed rule area is never a board-outline cutout, even
+                // when no window matches this stack. "pcb" preserves the all-layer span.
+                out.push_back({kind, "pcb", std::move(s)});
             } else {
                 for (std::size_t k = 0; k < olayers.size(); ++k) {
                     Shape ls = s;

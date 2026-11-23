@@ -418,9 +418,10 @@ static double point_interior_depth(Vec2 p, const Shape& h) {
 // non-empty, only holes in `component` are emitted (still clipped against all `holes`).
 static void exposed_hole_boundary(const std::vector<Shape>& holes, const std::vector<std::size_t>& component,
                                   std::vector<BSeg>& out_segs, std::vector<BArc>& out_arcs) {
+    // Retain coincident rims when reconstructing a point on an arc rounds into its neighbour.
     auto covered_by_other = [&](Vec2 p, std::size_t skip) {
         for (std::size_t j = 0; j < holes.size(); ++j)
-            if (j != skip && point_interior_depth(p, holes[j]) > 0.0) return true;
+            if (j != skip && point_interior_depth(p, holes[j]) > kZeroGap) return true;
         return false;
     };
     const std::size_t count = component.empty() ? holes.size() : component.size();
@@ -657,7 +658,7 @@ bool segment_closer_than(Vec2 a, Vec2 b, const Shape& s, double limit) {
 static void shape_boundary(const Shape& s, std::vector<BSeg>& out_segs, std::vector<BArc>& out_arcs) {
     auto in_any_hole = [&](Vec2 p) {
         for (const auto& h : s.holes)
-            if (point_interior_depth(p, h) > 0.0) return true;
+            if (point_interior_depth(p, h) > kZeroGap) return true;
         return false;
     };
     std::vector<BSeg> osegs;
@@ -701,7 +702,7 @@ static void shape_boundary(const Shape& s, std::vector<BSeg>& out_segs, std::vec
         const Vec2 d = seg.b - seg.a;
         for (std::size_t i = 0; i + 1 < ts.size(); ++i) {
             const Vec2 mid = seg.a + d * (0.5 * (ts[i] + ts[i + 1]));
-            if (dist_point_solid(mid, s) <= 0.0) out_segs.push_back({seg.a + d * ts[i], seg.a + d * ts[i + 1]});
+            if (dist_point_solid(mid, s) <= kZeroGap) out_segs.push_back({seg.a + d * ts[i], seg.a + d * ts[i + 1]});
         }
     }
     for (const auto& arc : harcs) {
@@ -709,12 +710,12 @@ static void shape_boundary(const Shape& s, std::vector<BSeg>& out_segs, std::vec
         arc_splits_against_solid(arc, s, angs);
         sort_dedup(angs);
         if (arc.full && angs.size() == 2) {
-            if (dist_point_solid(arc_pt(arc, arc.a0 + kPi), s) <= 0.0) out_arcs.push_back(arc);
+            if (dist_point_solid(arc_pt(arc, arc.a0 + kPi), s) <= kZeroGap) out_arcs.push_back(arc);
             continue;
         }
         for (std::size_t i = 0; i + 1 < angs.size(); ++i) {
             const double mid = 0.5 * (angs[i] + angs[i + 1]);
-            if (dist_point_solid(arc_pt(arc, mid), s) <= 0.0) out_arcs.push_back({arc.c, arc.r, angs[i], angs[i + 1], false});
+            if (dist_point_solid(arc_pt(arc, mid), s) <= kZeroGap) out_arcs.push_back({arc.c, arc.r, angs[i], angs[i + 1], false});
         }
     }
 }

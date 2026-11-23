@@ -99,7 +99,10 @@ neighbours plus a through via to any other layer.
   only (kept in a separate track-only map, so through vias may pass), and `via_keepout`
   blocks vias only. Each kind honours `(window ...)` cutouts (`Shape::holes`) on both
   structure-level and image-level keepouts: copper and vias are admitted inside a cutout while
-  preserving full obstacle clearance against the rim and any solid region outside it.
+  preserving full obstacle clearance against the exposed rim of overlapping windows. An outer
+  and its windows apply only where their layer sets intersect. Within a windowed keepout,
+  `signal` and `power` select layers by type and `pcb` selects every copper layer. A through
+  via must clear the remaining keepout on every layer it spans.
 - *Routed tracks and vias* are stamped into an occupancy count at the exact separation
   radius, deduplicated per net. Two segments are closest at an endpoint of one of them, so
   checking every net's vertices against every other net's stamps is complete. A second count

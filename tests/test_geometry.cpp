@@ -474,6 +474,12 @@ TEST_CASE("punctured shapes: point, segment, shape distances and transforms resp
     ov_circ.holes.push_back(Shape::circle({1000, 0}, 1000));
     CHECK(dist_point_shape({500, 0}, ov_circ) == Approx(std::sqrt(750000.0)));
 
+    // Reconstructing the leftmost point of these coincident arcs rounds inside both disks.
+    Shape repeated = Shape::rect(0, 0, 5000, 5000);
+    repeated.holes.assign(2, Shape::circle({2300, 2300}, 100.1));
+    CHECK(dist_point_shape({2300, 2300}, repeated) == Approx(100.1));
+    CHECK(dist_segment_shape({2290, 2300}, {2310, 2300}, repeated) == Approx(90.1));
+
     // Multi-segment (window (path ...)) capsule chain: segment spanning artificial seam is clear.
     Shape path_ko = Shape::rect(0, 0, 10000, 10000);
     path_ko.holes.push_back(Shape::capsule({2000, 5000}, {5000, 5000}, 1000));

@@ -530,6 +530,8 @@ TEST_CASE("DSN: keepout (window ...) cutouts preserve shapes, layers, transforms
         "    (keepout \"\" (rect signal 10000 0 14000 4000) (window (rect signal 11000 1000 13000 3000)))\n"
         // Solid signal keepout still counts as a board cutout.
         "    (keepout \"\" (rect signal 20000 0 22000 2000))\n"
+        // A rule area with an inapplicable window still blocks copper, but is not a board cutout.
+        "    (keepout \"\" (rect signal 23000 0 25000 2000) (window (rect power 23500 500 24500 1500)))\n"
         // Malformed windows emit warnings without crashing.
         "    (keepout \"\" (rect F.Cu 0 0 1000 1000)"
         " (window (polygon Bad.Cu 0  100 100  900 100  900 900))"
@@ -548,9 +550,12 @@ TEST_CASE("DSN: keepout (window ...) cutouts preserve shapes, layers, transforms
     // Only the solid signal keepout is a board cutout.
     REQUIRE(b.cutouts.size() == 1);
     CHECK(b.cutouts[0].holes.empty());
+    CHECK_FALSE(point_in_shape({24000, 1000}, b.cutouts.front()));
 
     // First structure keepout: F.Cu polygon with 2 holes (polygon + circle).
     REQUIRE(b.keepouts.size() >= 10);
+    CHECK(b.keepouts[9].layer == -1);
+    CHECK(point_in_shape({24000, 1000}, b.keepouts[9].shape));
     const Keepout& k0 = b.keepouts[0];
     CHECK(k0.kind == Keepout::Kind::All);
     CHECK(k0.layer == 0);
