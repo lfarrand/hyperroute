@@ -1090,3 +1090,25 @@ The profile-guided build is worth 1% to 5% on the large boards and costs a two-s
 is a candidate for release binaries and nothing more until Lee says. The build options stay,
 off. Tables, raw runs and the scripts are in
 [bench/sweeps/2026-11-22_item32-build-experiments](../bench/sweeps/2026-11-22_item32-build-experiments/README.md).
+
+## Hot-loop `std::max` fix on Lee's PC and Linux (2026-11-23)
+
+Replacing the four hot-loop `std::max(std::initializer_list<double>)` expressions across three lines
+in `src/router_search.cpp` (two in `dist_to_pad` on lines 2121–2122 and two in `make_corridor` on
+line 1927, plus single `decode` in `dist_to_pad`) with binary `std::max(0.0, std::max(...))`
+eliminates MSVC STL's non-inlined `vector_algorithms.cpp` dispatch on Windows without changing any
+route. Measured on Lee's PC (`AMD Ryzen 9 9950X3D2`, 3 interleaved rounds, all 8 KiCad 10.0.8 demos,
+`--large-pages --require-identical`, PC in use, base `main` `e5ae357`; full tables and raw JSON in
+[bench/sweeps/2026-11-23_dist-to-pad-max](../bench/sweeps/2026-11-23_dist-to-pad-max/README.md);
+full KiCad 10.0.8 round-trip PC record `pc/0005` in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md)):
+
+- **Windows 11 Pro (`Clang 23.1.6`, MSVC STL 14.52):** sum of medians **200.54 s -> 171.42 s**
+  (**1.17x**, `-29.12 s`, `-14.5%`), with resolved wins on 5 of 8 demos: `StickHub` **1.45x**
+  (`1.92 -> 1.32 s`), `coldfire` **1.28x** (`47.35 -> 37.04 s`), `multichannel_mixer` **1.21x**
+  (`0.96 -> 0.80 s`), `complex_hierarchy` **1.17x** (`0.26 -> 0.22 s`), `video` **1.14x**
+  (`140.34 -> 122.88 s`), and `pic_programmer` `1.13x` / `interf_u` `1.05x` / `ecc83-pp` `0.99x`
+  not resolved.
+- **Linux check (WSL2 Ubuntu 24.04, `GCC 13.3.0`, `libstdc++`):** sum of medians **178.15 s ->
+  177.32 s** (`1.005x`), all 8 demos `not resolved` (zero regression). All 96 sessions across both
+  operating systems and both variants match byte for byte (`--require-identical` passed on both, and
+  Windows/Linux `.ses` SHA-256 hashes match on all 8 demos).
