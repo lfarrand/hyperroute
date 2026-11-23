@@ -183,6 +183,7 @@ void GridRouter::phase(const std::string& next) {
     const auto now = std::chrono::steady_clock::now();
     const WorkSnap w = work_now();
     if (phase_is_open_) {
+        if (phase_open_.budget_limit >= 0) phase_open_.budget_used_after = extra_used_;
         phase_open_.seconds = std::chrono::duration<double>(now - phase_t0_).count();
         phase_open_.expansions = w.expansions - phase_w0_.expansions;
         phase_open_.searches = w.searches - phase_w0_.searches;
@@ -209,6 +210,10 @@ void GridRouter::phase(const std::string& next) {
     phase_open_ = PhaseProfile{};
     phase_is_open_ = !next.empty();
     phase_open_.name = next;
+    if (opt_.profile_budget && (next == "second chance" || next == "repair" || next == "cleanup second chance")) {
+        phase_open_.budget_limit = extra_budget_;
+        phase_open_.budget_used_before = extra_used_;
+    }
     phase_w0_ = w;
     phase_t0_ = now;
     phase_index_ = static_cast<int>(phases_.size());

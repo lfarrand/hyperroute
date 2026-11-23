@@ -625,6 +625,11 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     CHECK_THAT(report0, ContainsSubstring("\"worker_busy_seconds\": []"));  // a phase that routed no batch
     CHECK_THAT(report0, !ContainsSubstring("\"nets\": ["));
     CHECK_THAT(report0, !ContainsSubstring("net_columns"));
+    CHECK_THAT(report0, !ContainsSubstring("\"budget\":"));
+    const auto budget = d.at("budget.json");
+    CHECK(cli({"--input", dsn, "--output", d.at("budget.ses"), "--report", budget, "--edge-clearance-um", "300",
+               "--profile-budget"}).code == kExitOk);
+    CHECK_THAT(read_file(budget), ContainsSubstring("\"budget\": {\"limit\": 65000000, \"used_before\": 0, \"used_after\": 0, \"units\": []}"));
     Run r = cli({"--input", dsn, "--output", d.at("nets.ses"), "--report", nets, "--edge-clearance-um", "300",
                  "--profile-nets"});
     REQUIRE(r.code == kExitOk);

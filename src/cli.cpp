@@ -125,6 +125,7 @@ Options:
                          pad, back to the first junction (listed in --report)
   --profile-searches N   list the N searches that expanded the most nodes (stderr and --report;
                          default 0 = off); -v also prints the per-phase profile
+  --profile-budget       record the shared expansion pool and per-net admissions in --report
   --profile-nets         record every net routed in every negotiation pass in --report (its
                          window, batch and expansions), for tools/ready_set.py; routes the same
   --count-cost-first     count the legality tests of the A* loop that a cost test placed before
@@ -341,6 +342,20 @@ std::string phases_json(const Board& board, const RouteResult& res) {
         o << ", \"speculation\": {\"units\": " << p.spec_units << ", \"used\": " << p.spec_used
           << ", \"used_expansions\": " << p.spec_used_expansions << ", \"wasted_expansions\": "
           << p.spec_wasted_expansions << ", \"mismatches\": " << p.spec_mismatches << "}";
+        if (p.budget_limit >= 0) {
+            o << ", \"budget\": {\"limit\": " << p.budget_limit << ", \"used_before\": " << p.budget_used_before
+              << ", \"used_after\": " << p.budget_used_after << ", \"units\": [";
+            for (std::size_t k = 0; k < p.budget_units.size(); ++k) {
+                const auto& u = p.budget_units[k];
+                const char* state = "admitted";
+                if (u.state == PhaseProfile::BudgetUnit::denied) state = "denied";
+                if (u.state == PhaseProfile::BudgetUnit::unvisited) state = "unvisited";
+                o << (k ? ", " : "") << "{\"net\": " << json_str(board.nets[u.net].name) << ", \"pass\": " << u.pass
+                  << ", \"state\": " << json_str(state) << ", \"used_before\": " << u.used_before
+                  << ", \"spent\": " << u.spent << ", \"inner_denials\": " << u.inner_denials << "}";
+            }
+            o << "]}";
+        }
         if (!p.nets.empty()) {
             // One array per net, in the columns "net_columns" names (RouterOptions::profile_nets).
             o << ", \"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
@@ -790,6 +805,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--speculate") {
             if (!need(v, 0, 256)) return kExitUsage;
             opt.speculate = static_cast<int>(v);
+        } else if (a == "--profile-budget") {
+            opt.profile_budget = true;
         } else if (a == "--profile-nets") {
             opt.profile_nets = true;
         } else if (a == "--profile-searches") {

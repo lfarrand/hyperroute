@@ -265,6 +265,46 @@ TEST_CASE("speculation: which units are started and used does not depend on timi
     }
 }
 
+TEST_CASE("the budget profile charges each admitted unit once on the routing thread", "[router][speculate][budget]") {
+    const Board b = crowded_board(0);
+    RouterOptions o = opts();
+    o.threads = 1;
+    const RouteResult plain = route_board(b, o);
+    o.profile_budget = true;
+    const RouteResult serial = route_board(b, o);
+    o.threads = 4;
+    o.speculate = 3;
+    const RouteResult parallel = route_board(b, o);
+    check_same(b, plain, serial);
+    check_same(b, serial, parallel);
+    REQUIRE(serial.phases.size() == parallel.phases.size());
+    long long used = 0;
+    int phases = 0;
+    for (std::size_t i = 0; i < serial.phases.size(); ++i) {
+        const auto& p = serial.phases[i];
+        CHECK(plain.phases[i].budget_limit == -1);
+        CHECK(plain.phases[i].budget_units.empty());
+        CHECK(p.budget_units == parallel.phases[i].budget_units);
+        if (p.name != "second chance" && p.name != "repair" && p.name != "cleanup second chance") {
+            CHECK(p.budget_limit == -1);
+            continue;
+        }
+        ++phases;
+        CHECK(p.budget_limit == 65'000'000);
+        CHECK(p.budget_used_before == used);
+        for (const auto& u : p.budget_units) {
+            CHECK(u.state == PhaseProfile::BudgetUnit::admitted);
+            CHECK(u.used_before == used);
+            CHECK(u.spent >= 0);
+            used += u.spent;
+        }
+        CHECK(p.budget_used_after == used);
+        if (p.name != "second chance") CHECK(p.expansions == used - p.budget_used_before);
+    }
+    CHECK(phases == 3);
+    CHECK(used > 0);
+}
+
 TEST_CASE("speculation: off unless asked for", "[router][speculate]") {
     // Opt-in (Lee, 2026-11-23): with the options as they come, no unit is started ahead and no
     // replica is built, whatever the thread count.

@@ -170,6 +170,7 @@ struct RouterOptions {
     // batch and its expansions. tools/ready_set.py reads them to say how many nets could run at
     // once under another rule of scheduling. Changes no route.
     bool profile_nets = false;
+    bool profile_budget = false;  // record shared post-negotiation budget decisions by net
     // Experiment of plan item 12 (snapshot batches). When above 0, a negotiation pass takes
     // its nets this many at a time in their fixed order, whatever their windows, rips the
     // group up, routes its nets side by side and unclipped against the maps as they then
@@ -439,6 +440,19 @@ struct PhaseProfile {
     // Calls a unit made that its log did not hold, or held and were not made. 0 unless the run
     // was stopped early.
     long long spec_mismatches = 0;
+
+    // --profile-budget, routing thread only. Passes 2 and 3 draw on the shared pool;
+    // for repair, pass is the zero-based round. A unit requests permission to start,
+    // without reserving a number of expansions, and can overrun the available balance.
+    struct BudgetUnit {
+        int net, pass;
+        enum State { admitted, denied, unvisited } state;
+        long long used_before, spent = 0;
+        int inner_denials = 0;  // failed budget checks inside this repair attempt
+        bool operator==(const BudgetUnit&) const = default;
+    };
+    long long budget_limit = -1, budget_used_before = 0, budget_used_after = 0;
+    std::vector<BudgetUnit> budget_units;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).
