@@ -37,7 +37,7 @@ accepted copper. It cannot supply the missing trial geometry.
 
 ## Native replay
 
-The [isolated hosted run](https://github.com/lfarrand/hyperroute/actions/runs/45249188364)
+The [raw search capture](https://github.com/lfarrand/hyperroute/actions/runs/45249188364)
 rebuilds the recorded revision against KiCad 10.0.8 and its matching demo package. Its
 [workflow](https://github.com/lfarrand/hyperroute/blob/a88de9a277d85f70eb09094020da0846fa2677ef/.github/workflows/item40-historical-evidence.yml)
 runs the default diagnostic independently for each board. The [historical instrumentation](capture.patch)
@@ -45,7 +45,15 @@ retains the ordered grid nodes and pad/tree terminal membership directly from th
 Each node records grid position, layer, quantized SES coordinates, outgoing width, and junction
 status. Each case also records its layer names and via stack. It uses the historical wire emitter,
 including layer transitions and neck widths, and writes each candidate into its own copy of the
-final session. The ordinary session is the control. There are no changes to production code.
+final session. The ordinary session is the control. The capture worker predates the per-layer
+via fix. Its verdicts are excluded.
+
+The [corrected native verification](https://github.com/lfarrand/hyperroute/actions/runs/45252130856)
+checks the capture commit and the GitHub artifact digest. It reuses the ordered search records,
+original DSN and per-trial sessions, re-exports and checks the installed demo, and judges each
+case afresh without invoking a router. Its final job requires both board jobs to succeed. If a
+raw artifact is still unavailable when a board job starts, that job can be rerun once the capture
+is published. [Pinned verification workflow](https://github.com/lfarrand/hyperroute/blob/bdb79ea2aae6f31e325b9803206b61739dde6910/.github/workflows/item40-native-recheck.yml).
 
 [The judge](judge.py) checks the complete archived unrouted details, grid, counts, searches
 and expansions before admitting a replay. It imports the control and each trial separately.
@@ -73,8 +81,9 @@ The first two jobs were cancelled while queued. Review reproduced partial and di
 loss of another net’s copper and coordinated changes to evidence. The final workflow independently
 exports each pinned demo again and re-imports every control and candidate before publishing
 verdicts. It checks the physical board and the native violation items on each re-import.
-[First review](https://github.com/lfarrand/hyperroute/pull/105#pullrequestreview-6027802983) and
-[second review](https://github.com/lfarrand/hyperroute/pull/105#pullrequestreview-6028025503).
+[First review](https://github.com/lfarrand/hyperroute/pull/105#pullrequestreview-6027802983),
+[second review](https://github.com/lfarrand/hyperroute/pull/105#pullrequestreview-6028025503), and
+[per-layer via and DSN receipt reproduction](https://github.com/lfarrand/hyperroute/pull/105#pullrequestreview-6028223250).
 
 The hosted job archives the actual routed DSN, an independent native export, router-created
 sessions, raw native reports from both passes, case receipts, and file hashes. Each receipt preserves

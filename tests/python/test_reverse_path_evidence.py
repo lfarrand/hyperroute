@@ -111,6 +111,33 @@ class HistoricalPaths(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "incomplete board"):
                     aggregate.aggregate(root)
 
+    def test_shorted_net_order_only_is_interchangeable(self):
+        def report(a, b, uid):
+            return dict(violations=[dict(type="shorting_items", severity="error",
+                                         description=f"Items shorting two nets (nets {a} and {b})",
+                                         items=[dict(uuid=uid, pos=dict(x=1.0, y=2.0))])])
+        base = recheck.violation_items(report("A", "B", "id1"))
+        self.assertEqual(base, recheck.violation_items(report("B", "A", "id1")))
+        self.assertNotEqual(base, recheck.violation_items(report("A", "C", "id1")))
+        self.assertNotEqual(base, recheck.violation_items(report("B", "A", "id2")))
+
+    def test_native_identity_is_repeatable_without_changing_copper_or_static_fields(self):
+        from native_ids import canonical_board
+        uuids = [f"10000000-0000-4000-8000-{i:012d}".encode() for i in range(6)]
+        def track(width, uid):
+            return (b'\t(segment\n\t\t(width ' + width + b')\n\t\t(uuid "' + uid + b'")\n\t)\n')
+        static = b'(kicad_pcb\n\t(property "keep" "this")\n'
+        left = static + track(b"0.2", uuids[0]) + track(b"0.3", uuids[1]) + track(b"0.2", uuids[2]) + b')\n'
+        right = static + track(b"0.2", uuids[4]) + track(b"0.2", uuids[5]) + track(b"0.3", uuids[3]) + b')\n'
+        canonical = canonical_board(left)
+        self.assertEqual(canonical, canonical_board(right))
+        self.assertEqual(canonical, canonical_board(canonical))
+        self.assertTrue(canonical.startswith(static))
+        self.assertEqual(canonical.count(b"(width 0.2)"), 2)
+        self.assertNotEqual(canonical, canonical_board(left.replace(b"(width 0.3)", b"(width 0.4)")))
+        with self.assertRaisesRegex(ValueError, "referenced"):
+            canonical_board(left + b'(group (members "' + uuids[0] + b'"))\n')
+
     def test_native_bottom_via_land_can_change_a_clearance_verdict(self):
         try:
             import pcbnew as k
@@ -168,6 +195,10 @@ class HistoricalPaths(unittest.TestCase):
             track(board, "A", k.B_Cu, (9, 10.745), (10, 10.745))
             exact = folder / "exact.kicad_pcb"
             self.assertTrue(k.SaveBoard(str(exact), board))
+            from native_ids import stabilize
+            before = native_copper(k, exact)
+            stabilize(exact)
+            self.assertEqual(before, native_copper(k, exact))
             checked_import(base, native_copper(k, exact), expected, "A")
             self.assertEqual(drc(str(exact))["violation_types"], {"clearance": 1})
 

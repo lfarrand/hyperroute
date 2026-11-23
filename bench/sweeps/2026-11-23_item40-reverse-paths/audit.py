@@ -137,6 +137,8 @@ def audit(board, handoff):
             require(sha(fresh) == receipt["fresh_dsn"], "staged fresh DSN raw hash differs from owner receipt")
         require(receipt["net"] == net and receipt["pad"] == pad and receipt["trial"] == sha(trial)
                 and receipt["control"] == sha(baseline) and receipt["native_import"] == case["native_import"]
+                and receipt["native_board_sha256"] == {"control": case["control_native_board_sha256"],
+                                                       "candidate": case["trial_native_board_sha256"]}
                 and receipt["routed_dsn"] == sha(staged) and receipt["dsn_body"] == body_hash,
                 "independent re-import does not match the captured case")
         for filename, source, primary, counts, field in (
