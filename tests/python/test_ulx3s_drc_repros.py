@@ -1,0 +1,425 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+"""Steps 08 and 14 (ulx3s): DRC identity matching and clean-room violation reproductions.
+
+Offline tests verify the ulx3s DRC identity record, geometric arithmetic for every BAT1 and
+RP1/RP2/RP3 violation, UUID-vs-geometry matching across SES re-imports, and the legality/contents
+of the three clean-room reproduction boards. Where KiCad (pcbnew + kicad-cli) is installed,
+live tests verify that prepare() drops BAT1's per-pad clearance and skips NC-jumper copper/mask
+graphics, and that KiCad 10 DRC reproduces each confirmed cause (and its clean outer-corner
+avoidance) on the clean-room boards.
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from collections import Counter
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+SWEEP = os.path.join(ROOT, "bench", "sweeps", "2026-11-23_ulx3s-drc-reduction")
+REPROS = os.path.join(SWEEP, "repros")
+IDENTITIES_PATH = os.path.join(SWEEP, "ulx3s_drc_identities.json")
+
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import kicad_roundtrip as kr  # noqa: E402
+
+try:
+    import pcbnew  # noqa: F401
+    HAVE_PCBNEW = True
+except Exception:  # noqa: BLE001
+    HAVE_PCBNEW = False
+
+
+def find_kicad_cli():
+    exe = shutil.which("kicad-cli")
+    if exe:
+        return exe
+    for cand in (r"C:\Program Files\KiCad\10.0\bin\kicad-cli.exe", r"C:\Program Files\KiCad\bin\kicad-cli.exe"):
+        if os.path.isfile(cand):
+            return cand
+    return None
+
+
+KICAD_CLI = find_kicad_cli()
+HAVE_KICAD = HAVE_PCBNEW and KICAD_CLI is not None
+
+
+def _extract_net(desc):
+    m = re.search(r"\[([^\]]+)\]", desc or "")
+    return m.group(1) if m else ""
+
+
+def geometric_signature(v):
+    """Location-, rule-, and description-based DRC identity invariant to track/via UUID re-minting."""
+    items = sorted(
+        (
+            it.get("description", ""),
+            round(float((it.get("pos") or {}).get("x", 0.0)), 3),
+            round(float((it.get("pos") or {}).get("y", 0.0)), 3),
+        )
+        for it in v.get("items", [])
+    )
+    return (v.get("type", ""), v.get("description", ""), tuple(items))
+
+
+def aperture_signature(v):
+    """Coarser identity for solder_mask_bridge against a mask graphic: (type, mask_uuid, item_kind, net).
+
+    KiCad 10 can pick different segments of the same net touching a bridged mask aperture across
+    SES re-imports; matching by mask aperture UUID and copper net keeps those entries stable.
+    """
+    if v.get("type") != "solder_mask_bridge":
+        return geometric_signature(v)
+    mask_u, cu_kind, cu_net = "", "", ""
+    for it in v.get("items", []):
+        d = it.get("description", "")
+        if "Mask" in d:
+            mask_u = it.get("uuid", "")
+        else:
+            cu_kind = d.split(" ", 1)[0]
+            cu_net = _extract_net(d)
+    if not mask_u:
+        return geometric_signature(v)
+    return ("solder_mask_bridge", mask_u, cu_kind, cu_net)
+
+
+def classify_reimport_diff(base_violations, routed_a, routed_b):
+    """Compare two DRC violation lists for the same routed copper across a SES re-import."""
+    u_a = Counter(kr.violation_signature(v) for v in routed_a)
+    u_b = Counter(kr.violation_signature(v) for v in routed_b)
+    g_a = Counter(geometric_signature(v) for v in routed_a)
+    g_b = Counter(geometric_signature(v) for v in routed_b)
+    ap_a = Counter(aperture_signature(v) for v in routed_a)
+    ap_b = Counter(aperture_signature(v) for v in routed_b)
+    base_u = Counter(kr.violation_signature(v) for v in base_violations)
+
+    # New violations in A whose UUID signature already existed in baseline (multiplicity increase)
+    rem = Counter(base_u)
+    mult_inc = 0
+    for v in routed_a:
+        s = kr.violation_signature(v)
+        if rem[s] > 0:
+            rem[s] -= 1
+        elif base_u[s] > 0:
+            mult_inc += 1
+
+    return {
+        "uuid_only_diff": sum((u_a - u_b).values()),
+        "geom_diff": sum((g_a - g_b).values()),
+        "aperture_diff": sum((ap_a - ap_b).values()),
+        "multiplicity_increases": mult_inc,
+    }
+
+
+def _run_drc(pcb_path, out_json):
+    proc = subprocess.run(
+        [KICAD_CLI, "pcb", "drc", "--format", "json", "--severity-error", "--output", out_json, pcb_path],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0 or not os.path.exists(out_json):
+        raise AssertionError(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr}")
+    with open(out_json, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _append_board_items(src_pcb, dst_pcb, extra_sexpr, replacements=()):
+    with open(src_pcb, encoding="utf-8") as f:
+        text = f.read()
+    for old, new in replacements:
+        assert old in text, f"missing {old!r}"
+        text = text.replace(old, new)
+    idx = text.rfind(")")
+    assert idx > 0
+    out = text[:idx] + extra_sexpr + "\n)\n"
+    with open(dst_pcb, "w", encoding="utf-8") as f:
+        f.write(out)
+    return dst_pcb
+
+
+class OfflineEvidenceAndMatchers(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with open(IDENTITIES_PATH, encoding="utf-8") as f:
+            cls.doc = json.load(f)
+
+    def test_identities_accounting_and_board_sha256(self):
+        pcb = os.path.join(ROOT, "bench", "corpus", "krt", "ulx3s.kicad_pcb")
+        with open(pcb, "rb") as f:
+            sha = hashlib.sha256(f.read()).hexdigest()
+        self.assertEqual(self.doc["board_sha256"], sha)
+        self.assertFalse(self.doc["has_project_file"])
+        self.assertFalse(self.doc["has_custom_rules_file"])
+
+        entries = self.doc["new_violations"]
+        self.assertEqual(len(entries), 20)
+        by_type = Counter(e["type"] for e in entries)
+        self.assertEqual(
+            dict(by_type),
+            {"clearance": 8, "shorting_items": 1, "hole_clearance": 2, "solder_mask_bridge": 9},
+        )
+        self.assertEqual(
+            self.doc["cause_summary"],
+            {
+                "bat1_local_pad_clearance_copper": 4,
+                "bat1_local_pad_clearance_hole": 2,
+                "nc_jumper_copper_poly_clearance": 4,
+                "nc_jumper_copper_poly_short": 1,
+                "nc_jumper_mask_bridge_track": 6,
+                "nc_jumper_mask_bridge_multiplicity": 3,
+            },
+        )
+        self.assertEqual(sum(self.doc["cause_summary"].values()), 20)
+        # All 20 match both CI and Windows re-import by aperture+net
+        self.assertTrue(all(e["matches_ci_by_aperture_and_net"] for e in entries))
+        self.assertTrue(all(e["matches_reimport_by_aperture_and_net"] for e in entries))
+
+    def test_cross_run_and_cap_comparison_consistency(self):
+        win = self.doc["runs"]["windows_baseline_9557422"]
+        ci = self.doc["runs"]["ci_benchmark_45143482009"]
+        cap = self.doc["runs"]["historical_capped_first_look_94b14aa"]
+
+        for key in ("kicad_routed", "kicad_connections", "router_routed", "router_connections",
+                    "expansions", "searches", "tracks", "vias", "stripped_drc_total", "routed_drc_total",
+                    "new_drc_total", "new_drc_by_type"):
+            self.assertEqual(win[key], ci[key], key)
+
+        # Capped screen had identical 283 baseline but stopped early at 259/827 with 12 new violations
+        self.assertEqual(cap["stripped_drc_total"], win["stripped_drc_total"])
+        self.assertTrue(cap["stopped_early"])
+        self.assertFalse(win["stopped_early"])
+        self.assertEqual(cap["new_drc_total"], 12)
+        self.assertEqual(win["new_drc_total"] - cap["new_drc_total"], 8)
+
+        cmp = self.doc["drc_cross_comparisons"]
+        self.assertEqual(cmp["original_vs_stripped"]["uuid"], {"only_a": 0, "only_b": 0})
+        self.assertEqual(cmp["windows_routed_vs_reimported_same_ses"]["uuid"], {"only_a": 17, "only_b": 17})
+        self.assertEqual(cmp["windows_routed_vs_reimported_same_ses"]["geometry"], {"only_a": 3, "only_b": 3})
+        self.assertEqual(cmp["windows_routed_vs_reimported_same_ses"]["aperture_and_net"], {"only_a": 0, "only_b": 0})
+        self.assertEqual(cmp["windows_routed_vs_ci_routed"]["aperture_and_net"], {"only_a": 0, "only_b": 0})
+
+    def test_bat1_copper_and_hole_clearance_geometry_math(self):
+        # BAT1 Pad 1 (21cf6b4c) center (172.485, 105.87), spans x=[170.635, 174.335], y=[104.12, 107.62]
+        by_id = {e["id"]: e for e in self.doc["new_violations"]}
+        # Via annular ring = (0.60 - 0.30)/2 = 0.15 mm => hole_clearance = via_copper_clearance + 0.15
+        self.assertAlmostEqual(by_id["ulx3s-02"]["actual_mm"] + 0.15, by_id["ulx3s-11"]["actual_mm"], places=4)
+        self.assertAlmostEqual(by_id["ulx3s-08"]["actual_mm"] + 0.15, by_id["ulx3s-10"]["actual_mm"], places=4)
+        # All 6 BAT1 clearances satisfy board default (0.20 copper / 0.25 hole) and fail 0.70 override
+        for eid in ("ulx3s-01", "ulx3s-02", "ulx3s-07", "ulx3s-08"):
+            self.assertEqual(by_id[eid]["required_mm"], 0.7)
+            self.assertGreaterEqual(by_id[eid]["actual_mm"], 0.2)
+            self.assertLess(by_id[eid]["actual_mm"], 0.7)
+        for eid in ("ulx3s-10", "ulx3s-11"):
+            self.assertEqual(by_id[eid]["required_mm"], 0.7)
+            self.assertGreaterEqual(by_id[eid]["actual_mm"], 0.25)
+            self.assertLess(by_id[eid]["actual_mm"], 0.7)
+
+    def test_rp1_short_physical_overlap_math(self):
+        # RP1 center (152.281, 97.361) rot -90 => fp_poly x_min = 152.281 - 0.5 - 0.05 = 151.731
+        by_id = {e["id"]: e for e in self.doc["new_violations"]}
+        short = by_id["ulx3s-06"]
+        self.assertEqual(short["type"], "shorting_items")
+        self.assertEqual(short["validity"], "valid_physical_short")
+        seg = next(it["routed_geometry"] for it in short["items"] if "routed_geometry" in it)
+        track_x_max = seg["start_mm"][0] + seg["width_mm"] / 2.0
+        poly_x_min = 152.281 - 0.5 - 0.05
+        self.assertGreater(track_x_max, poly_x_min)
+        self.assertAlmostEqual(track_x_max - poly_x_min, 0.0487, places=4)
+
+    def test_cleanroom_repro_files_are_valid_and_third_party_free(self):
+        expected = {
+            "pad_clearance_copper_and_hole.kicad_pcb": ["(clearance 0.7)", "NET_HI_CLR", "NET_SIG"],
+            "nc_jumper_copper_short_and_clearance.kicad_pcb": ["(fp_poly", '(layer "B.Cu")', "NET_A", "NET_B"],
+            "nc_jumper_mask_bridge.kicad_pcb": [
+                "(fp_poly", "(fp_line", '(layer "B.Mask")', "(allow_soldermask_bridges_in_footprints no)",
+            ],
+        }
+        forbidden = ("emard", "radiona", "fer", "keystone", "lfe5bg381")
+        for fname, must_have in expected.items():
+            path = os.path.join(REPROS, fname)
+            self.assertTrue(os.path.isfile(path), fname)
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            tree = kr.sexpr_parse(text)
+            self.assertEqual(len(tree), 1)
+            self.assertEqual(tree[0][0], "kicad_pcb")
+            for tok in must_have:
+                self.assertIn(tok, text, f"{fname} missing {tok}")
+            low = text.lower()
+            for bad in forbidden:
+                self.assertIsNone(re.search(r"\b" + re.escape(bad) + r"\b", low), f"{fname} must not contain third-party token {bad}")
+
+    def test_reimport_diff_classifier_helper(self):
+        base = [{
+            "type": "solder_mask_bridge",
+            "description": "Rear solder mask aperture bridges items with different nets",
+            "items": [
+                {"uuid": "mask-1", "pos": {"x": 10.0, "y": 20.0}, "description": "Segment of JP on B.Mask"},
+                {"uuid": "pad-1", "pos": {"x": 10.0, "y": 20.1}, "description": "Pad 1 [NET_A] of JP on B.Cu"},
+            ],
+        }]
+        routed_a = base + [
+            base[0],  # multiplicity increase on pre-existing UUID pair
+            {
+                "type": "clearance",
+                "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.3500 mm)",
+                "items": [
+                    {"uuid": "pad-bat", "pos": {"x": 105.0, "y": 105.0}, "description": "Pad 1 [V] of J1 on B.Cu"},
+                    {"uuid": "via-a", "pos": {"x": 102.5, "y": 105.0}, "description": "Via [S] on F.Cu - B.Cu"},
+                ],
+            },
+            {
+                "type": "solder_mask_bridge",
+                "description": "Rear solder mask aperture bridges items with different nets",
+                "items": [
+                    {"uuid": "mask-1", "pos": {"x": 10.0, "y": 20.0}, "description": "Segment of JP on B.Mask"},
+                    {"uuid": "trk-a1", "pos": {"x": 10.5, "y": 20.5}, "description": "Track [NET_A] on B.Cu, length 1.1 mm"},
+                ],
+            },
+        ]
+        routed_b = base + [
+            base[0],
+            {
+                "type": "clearance",
+                "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.3500 mm)",
+                "items": [
+                    {"uuid": "pad-bat", "pos": {"x": 105.0, "y": 105.0}, "description": "Pad 1 [V] of J1 on B.Cu"},
+                    {"uuid": "via-b", "pos": {"x": 102.5, "y": 105.0}, "description": "Via [S] on F.Cu - B.Cu"},
+                ],
+            },
+            {
+                "type": "solder_mask_bridge",
+                "description": "Rear solder mask aperture bridges items with different nets",
+                "items": [
+                    {"uuid": "mask-1", "pos": {"x": 10.0, "y": 20.0}, "description": "Segment of JP on B.Mask"},
+                    {"uuid": "trk-b2", "pos": {"x": 10.2, "y": 19.4}, "description": "Track [NET_A] on B.Cu, length 0.3 mm"},
+                ],
+            },
+        ]
+        res = classify_reimport_diff(base, routed_a, routed_b)
+        self.assertEqual(res, {"uuid_only_diff": 2, "geom_diff": 1, "aperture_diff": 0, "multiplicity_increases": 1})
+
+
+@unittest.skipUnless(HAVE_KICAD, "requires KiCad pcbnew and kicad-cli")
+class LiveKiCadCleanRoomRepros(unittest.TestCase):
+    def test_pad_clearance_07_omitted_in_dsn_and_triggers_copper_and_hole_drc(self):
+        src = os.path.join(REPROS, "pad_clearance_copper_and_hole.kicad_pcb")
+        with tempfile.TemporaryDirectory() as td:
+            _, dsn = kr.prepare(src, td)
+            with open(dsn, encoding="utf-8") as f:
+                dsn_text = f.read()
+            # ExportSpecctraDSN drops local (clearance 0.7) completely: only 200 um and 50 um smd_smd appear.
+            self.assertEqual(re.findall(r"\(clearance\s+([^)\s]+)", dsn_text), ["200", "50", "200"])
+
+            # Place a track + through-via at 0.65 mm center-to-pad-edge (legal for 0.20/0.25, fails 0.70)
+            routed = _append_board_items(
+                src,
+                os.path.join(td, "routed.kicad_pcb"),
+                '\t(segment (start 98 105) (end 102.5 105) (width 0.2) (layer "B.Cu") (net 2) '
+                '(uuid "a1000001-0000-4000-8000-000000000001"))\n'
+                '\t(via (at 102.5 105) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 2) '
+                '(uuid "a1000001-0000-4000-8000-000000000002"))\n'
+                '\t(segment (start 102.5 105) (end 102.5 112) (width 0.2) (layer "F.Cu") (net 2) '
+                '(uuid "a1000001-0000-4000-8000-000000000003"))',
+            )
+            # Copy to temp dir so kicad-cli never writes a .kicad_prl sidecar into the repository.
+            base_pcb = os.path.join(td, "base.kicad_pcb")
+            shutil.copyfile(src, base_pcb)
+            base_drc = _run_drc(base_pcb, os.path.join(td, "base.drc.json"))
+            rtd_drc = _run_drc(routed, os.path.join(td, "rtd.drc.json"))
+            self.assertEqual(len(base_drc["violations"]), 0)
+            by_type = Counter(v["type"] for v in rtd_drc["violations"])
+            self.assertEqual(dict(by_type), {"clearance": 2, "hole_clearance": 1})
+            self.assertTrue(all("pad clearance 0.7000 mm" in v["description"] for v in rtd_drc["violations"]))
+
+    def test_nc_jumper_copper_poly_skipped_and_reproduces_clearance_and_short(self):
+        src = os.path.join(REPROS, "nc_jumper_copper_short_and_clearance.kicad_pcb")
+        with tempfile.TemporaryDirectory() as td:
+            _, dsn = kr.prepare(src, td)
+            with open(dsn, encoding="utf-8") as f:
+                dsn_text = f.read()
+            self.assertNotIn("(keepout ", dsn_text)
+
+            # Copy to temp dir so kicad-cli never writes a .kicad_prl sidecar into the repository.
+            base_pcb = os.path.join(td, "base.kicad_pcb")
+            shutil.copyfile(src, base_pcb)
+            base_drc = _run_drc(base_pcb, os.path.join(td, "base.drc.json"))
+            # Track 1: 0.05 mm from <no net> fp_poly (clearance); Track 2: overlaps fp_poly (shorting_items)
+            routed = _append_board_items(
+                src,
+                os.path.join(td, "routed.kicad_pcb"),
+                '\t(segment (start 97.0 100.0) (end 99.3 100.0) (width 0.2) (layer "B.Cu") (net 1) '
+                '(uuid "b1000001-0000-4000-8000-000000000001"))\n'
+                '\t(segment (start 100.4 100.0) (end 103.0 100.0) (width 0.2) (layer "B.Cu") (net 2) '
+                '(uuid "b1000001-0000-4000-8000-000000000002"))',
+            )
+            rtd_drc = _run_drc(routed, os.path.join(td, "rtd.drc.json"))
+            base_s = Counter(kr.violation_signature(v) for v in base_drc["violations"])
+            new_v = []
+            for v in rtd_drc["violations"]:
+                s = kr.violation_signature(v)
+                if base_s[s] > 0:
+                    base_s[s] -= 1
+                else:
+                    new_v.append(v)
+            self.assertEqual(dict(Counter(v["type"] for v in new_v)), {"clearance": 1, "shorting_items": 1})
+
+    def test_nc_jumper_mask_bridge_multiplicity_avoidance_and_rule_toggle(self):
+        src = os.path.join(REPROS, "nc_jumper_mask_bridge.kicad_pcb")
+        with tempfile.TemporaryDirectory() as td:
+            _, dsn = kr.prepare(src, td)
+            with open(dsn, encoding="utf-8") as f:
+                self.assertNotIn("(keepout ", f.read())
+
+            # Copy to temp dir so kicad-cli never writes a .kicad_prl sidecar into the repository.
+            base_pcb = os.path.join(td, "base.kicad_pcb")
+            shutil.copyfile(src, base_pcb)
+            base_drc = _run_drc(base_pcb, os.path.join(td, "base.drc.json"))
+            base_smb = sum(1 for v in base_drc["violations"] if v["type"] == "solder_mask_bridge")
+            self.assertEqual(base_smb, 3)
+
+            # 1) Tracks entering the B.Mask fp_line on both pads -> +3 solder_mask_bridge (incl. +1 duplicate Pad 1)
+            both_in = _append_board_items(
+                src,
+                os.path.join(td, "both_in.kicad_pcb"),
+                '\t(segment (start 100.0 97.0) (end 100.0 99.0325) (width 0.2) (layer "B.Cu") (net 1) '
+                '(uuid "c1000001-0000-4000-8000-000000000001"))\n'
+                '\t(segment (start 100.0 100.9675) (end 100.0 103.0) (width 0.2) (layer "B.Cu") (net 2) '
+                '(uuid "c1000001-0000-4000-8000-000000000002"))',
+            )
+            d_in = _run_drc(both_in, os.path.join(td, "both_in.drc.json"))
+            self.assertEqual(sum(1 for v in d_in["violations"] if v["type"] == "solder_mask_bridge") - base_smb, 3)
+
+            # 2) Outer-corner tracks clear of B.Mask capsule on both pads -> 0 new solder_mask_bridge
+            both_out = _append_board_items(
+                src,
+                os.path.join(td, "both_out.kicad_pcb"),
+                '\t(segment (start 100.55 97.0) (end 100.55 98.45) (width 0.2) (layer "B.Cu") (net 1) '
+                '(uuid "c1000001-0000-4000-8000-000000000003"))\n'
+                '\t(segment (start 100.55 101.55) (end 100.55 103.0) (width 0.2) (layer "B.Cu") (net 2) '
+                '(uuid "c1000001-0000-4000-8000-000000000004"))',
+            )
+            d_out = _run_drc(both_out, os.path.join(td, "both_out.drc.json"))
+            self.assertEqual(sum(1 for v in d_out["violations"] if v["type"] == "solder_mask_bridge") - base_smb, 0)
+
+            # 3) allow_soldermask_bridges_in_footprints yes -> 0 solder_mask_bridge total
+            allow = _append_board_items(
+                src,
+                os.path.join(td, "allow.kicad_pcb"),
+                '\t(segment (start 100.0 97.0) (end 100.0 99.0325) (width 0.2) (layer "B.Cu") (net 1) '
+                '(uuid "c1000001-0000-4000-8000-000000000005"))',
+                replacements=[("(allow_soldermask_bridges_in_footprints no)", "(allow_soldermask_bridges_in_footprints yes)")],
+            )
+            d_allow = _run_drc(allow, os.path.join(td, "allow.drc.json"))
+            self.assertEqual(sum(1 for v in d_allow["violations"] if v["type"] == "solder_mask_bridge"), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
