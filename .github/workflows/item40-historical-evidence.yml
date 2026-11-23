@@ -11,7 +11,7 @@ jobs:
       matrix:
         board: [video, kit-dev-coldfire-xilinx_5213]
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 150
     env:
       BOARD: ${{ matrix.board }}
       EVIDENCE: bench/sweeps/2026-11-23_item40-reverse-paths
@@ -39,12 +39,18 @@ jobs:
       - name: Compare with the original report and judge each trial
         run: |
           PYTHONPATH="$PWD/historical/tools" /usr/bin/python3 "$EVIDENCE/judge.py" "$SOURCE_BOARD" capture evidence
-      - name: Audit the complete handoff
+      - name: Stage the adjudicated sessions, DSN and demo notices
         run: |
           mkdir handoff
           cp capture/*.ses capture/*.cases.jsonl capture/*.route.json capture/input-manifest.json handoff/
           cp -r evidence handoff/
-          /usr/bin/python3 "$EVIDENCE/audit.py" "$BOARD" handoff handoff/verdicts.json
+          cp -L /usr/share/doc/kicad-demos/copyright handoff/demo-copyright
+      - name: Independently export the demo and re-import every control and candidate
+        run: |
+          PYTHONPATH="$PWD/historical/tools" /usr/bin/python3 "$EVIDENCE/recheck.py" "$SOURCE_BOARD" \
+            handoff/evidence fresh-boards --all handoff/reimports
+      - name: Admit only a complete independently verified board
+        run: /usr/bin/python3 "$EVIDENCE/audit.py" "$BOARD" handoff handoff/verdicts.json
       - name: Archive the saved sessions and native reports
         if: always()
         run: |
@@ -56,5 +62,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: historical-${{ matrix.board }}
+          name: historical-${{ matrix.board }}-${{ job.status }}
           path: ${{ matrix.board }}.tar.xz
