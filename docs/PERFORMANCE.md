@@ -1102,6 +1102,10 @@ the second chance alone is 1.88x and 1.46x faster, repair 1.11x on coldfire, and
 clean-up (not built) do not move. At 1 thread and with `--speculate 1` the branch is `main`
 within the spread. Tables: `bench/sweeps/2026-11-23_item13-pc-threads/README.md`.
 
+**Peak private memory on the PC at 8 threads** (one run each, `--large-pages`): video 6,465 MB
+by default against `main`'s 2,727 MB, and 11,940 MB with `--speculate 8`; coldfire 6,878 MB
+against 1,835 MB; with `--speculate 1`, `main`'s exactly.
+
 Nothing here is a time: the cloud machine has two cores shared with other sessions. The times are
 to be taken on the PC ([PLAN.md](PLAN.md), item 13, says which runs).
 

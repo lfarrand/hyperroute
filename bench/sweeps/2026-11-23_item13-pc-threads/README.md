@@ -78,4 +78,35 @@ against itself at 1:
 - **The endgame and clean-up are not built and do not move:** on video they are 20.4 s of the
   35.3 s left, so nothing built here can reach 3x there; on video the budget is spent before
   repair, which takes no time in any variant.
-- Peak memory is not in the report and was not recorded in this run.
+- Peak memory is not in the report and was not recorded in this run; it was measured
+  afterwards, below.
+
+## Peak memory (2026-11-23, 06:29 to 06:41 UTC, at Lee's request)
+
+The same two builds, `--large-pages`, one run each, one after another, no other router running
+at the start or the end (`peak_memory.ps1`, `peak_memory.txt`). The script polls the process
+every 250 ms for Windows' own peak counters. **Peak private bytes is the figure to read:** with
+large pages the router's big tables are not in the working set, so the working-set peak (also
+in the file) understates it.
+
+| board | variant | options | peak private bytes | against `main` |
+|---|---|---|---|---|
+| video | `main` | `--threads 8` | 2,727 MB | |
+| video | branch | `--threads 8 --speculate 1` (off) | 2,727 MB | the same |
+| video | branch | `--threads 8` (default) | 6,465 MB | 2.4x, +3,738 MB |
+| video | branch | `--threads 8 --speculate 8` | 11,940 MB | 4.4x, +9,213 MB |
+| coldfire | `main` | `--threads 8` | 1,835 MB | |
+| coldfire | branch | `--threads 8` (default) | 6,878 MB | 3.7x, +5,043 MB |
+
+- **With the run-ahead off the branch uses exactly `main`'s memory.**
+- **By default at 8 threads video needs about 6.5 GB where `main` needs 2.7 GB**, and coldfire
+  6.9 GB where `main` needs 1.8 GB. The 8 GB limit on replicas is an estimate made beforehand;
+  the measured additions (3.7 GB and 5.0 GB) are inside it. Lifting it with `--speculate 8`
+  takes video to 11.9 GB. How many replicas each run built is not in the report (inferred from
+  the additions, not shown: about 1.3 GB a replica on video).
+- **The seconds of these runs are not a measurement of speed** (one run each, not interleaved,
+  a poller alongside), but they are written down because they do not repeat video's gain: video
+  154.5 s on `main`, 154.1 s with the run-ahead off, 160.3 s by default and 167.1 s with
+  `--speculate 8`; coldfire 47.9 s on `main` and 44.2 s by default. Every one is about 20 s (video)
+  slower than the night's interleaved rounds, so the PC was in a different state; whether
+  video's 1.05x holds wants the interleaved run again.

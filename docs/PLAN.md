@@ -1999,8 +1999,11 @@ not met and not yet measured: the item stays in progress.**
   is 1.88x, 1.46x and 1.91x faster; repair 1.11x on coldfire and 1.27x on interf_u (no loss);
   the endgame and clean-up, not built, do not move and are 20.4 s of video's remaining 35.3 s.
   The whole run at 8 threads is 39.66 s against `main`'s 44.02 s on coldfire and 126.20 s
-  against 132.56 s on video. One thread and `--speculate 1` cost nothing that shows. Peak
-  memory was not recorded. Figures:
+  against 132.56 s on video. One thread and `--speculate 1` cost nothing that shows. **Peak
+  private memory, measured 2026-11-23 at 8 threads:** video 6,465 MB by default against
+  `main`'s 2,727 MB (11,940 MB with `--speculate 8`), coldfire 6,878 MB against 1,835 MB; with
+  the run-ahead off, `main`'s exactly. In those single runs video was not faster than `main`
+  (160.3 s against 154.5 s, not interleaved), so video's 1.05x wants measuring again. Figures:
   `bench/sweeps/2026-11-23_item13-pc-threads/README.md`.
 - **What was to be measured (kept for the record; done, above).** The 3x of the **Done when** is a time on the PC at 8 threads
   against 1, on all 8 demos. To run there: this branch at `--threads 1` and `--threads 8`
