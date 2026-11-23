@@ -24,7 +24,63 @@ concurrency:
   group: item12-stage1-screen-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha256: ${{ steps.binary.outputs.sha256 }}
+      compiler: ${{ steps.binary.outputs.compiler }}
+      boards_sha256: ${{ steps.inputs.outputs.boards_sha256 }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install reference KiCad demos
+        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.8"
+          packages: kicad kicad-demos
+      - name: Identify the reference boards, projects and rules
+        id: inputs
+        working-directory: bench/sweeps/2026-11-23_item12-conflict-coloring-design
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          from summarize_stage1 import board_manifest, manifest_digest
+          print("boards_sha256=" + manifest_digest(board_manifest("/usr/share/kicad/demos")))
+          PY
+      - name: Build the router shared by all six arms
+        id: binary
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF -DCMAKE_CXX_COMPILER="$(command -v c++)"
+          cmake --build build --parallel 4
+          echo "sha256=$(sha256sum build/hyperroute | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "compiler=$(c++ --version | head -n1)" >> "$GITHUB_OUTPUT"
+      - name: Save independent context for offline replay
+        working-directory: bench/sweeps/2026-11-23_item12-conflict-coloring-design
+        env:
+          STAGE1_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          STAGE1_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          STAGE1_COMPILER: ${{ steps.binary.outputs.compiler }}
+          STAGE1_BINARY_SHA256: ${{ steps.binary.outputs.sha256 }}
+          STAGE1_BOARDS_SHA256: ${{ steps.inputs.outputs.boards_sha256 }}
+        run: |
+          python3 - <<'PY' > "$GITHUB_WORKSPACE/run-context.json"
+          import json
+          from summarize_stage1 import hosted_context
+          print(json.dumps(hosted_context(), indent=2))
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: item12-run-context
+          path: run-context.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: item12-router
+          path: build/hyperroute
+          if-no-files-found: error
   screen:
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -48,18 +104,29 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Install KiCad 10
         uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
         with:
           version: "10.0.8"
           packages: kicad kicad-demos
+      - uses: actions/download-artifact@v8
+        with:
+          name: item12-router
+          path: build
+      - name: Verify the shared executable
+        env:
+          EXPECTED_BINARY: ${{ needs.build.outputs.sha256 }}
+        run: |
+          echo "$EXPECTED_BINARY  build/hyperroute" | sha256sum --check --strict
+          chmod +x build/hyperroute
       - name: Record pinned revisions, board hashes, and environment
         run: |
           python3 - <<'PY'
           import hashlib, json, os, subprocess, sys
           import pcbnew
-          sys.path.insert(0, "tools")
-          import kicad_roundtrip as kr
+          sys.path.insert(0, "bench/sweeps/2026-11-23_item12-conflict-coloring-design")
+          from summarize_stage1 import board_manifest
 
           def out(cmd):
               return subprocess.check_output(cmd, text=True).strip()
@@ -73,24 +140,6 @@ jobs:
                       h.update(chunk)
               return h.hexdigest()
 
-          demos = "/usr/share/kicad/demos"
-          board_paths = {
-              "pic_programmer": f"{demos}/pic_programmer/pic_programmer.kicad_pcb",
-              "StickHub": f"{demos}/stickhub/StickHub.kicad_pcb",
-              "interf_u": f"{demos}/interf_u/interf_u.kicad_pcb",
-              "kit-dev-coldfire-xilinx_5213": f"{demos}/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
-              "video": f"{demos}/video/video.kicad_pcb",
-          }
-          boards_meta = {}
-          for name, pcb in board_paths.items():
-              stem = os.path.splitext(pcb)[0]
-              boards_meta[name] = {
-                  "board_sha256": sha256_file(pcb),
-                  "project_sha256": sha256_file(stem + ".kicad_pro"),
-                  "dru_sha256": sha256_file(stem + ".kicad_dru"),
-                  "project_rules": kr.project_rules(pcb),
-              }
-
           opts = ["--profile-nets", "--max-scratch-mb", "8192", "--conflict-color", os.environ["COLOR"]]
           meta = {
               "label": os.environ["LABEL"],
@@ -102,10 +151,12 @@ jobs:
               "ref": os.environ.get("GITHUB_REF", ""),
               "kicad_version": pcbnew.Version(),
               "kicad_packages_sha": "ae141b87213936c3b8d472889a5ad0f48c2a652a",
-              "compiler": out(["c++", "--version"]).splitlines()[0],
+              "compiler": os.environ["BUILD_COMPILER"],
+              "binary_sha256": sha256_file("build/hyperroute"),
+              "run_id": os.environ["GITHUB_RUN_ID"],
               "matched_options": opts,
               "determinism_options": list(opts),
-              "boards": boards_meta,
+              "boards": board_manifest("/usr/share/kicad/demos"),
           }
           with open(f"meta-{meta['label']}.json", "w", encoding="utf-8") as f:
               json.dump(meta, f, indent=2)
@@ -118,10 +169,7 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           EVENT_NAME: ${{ github.event_name }}
-      - name: Build
-        run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
-          cmake --build build --parallel 4
+          BUILD_COMPILER: ${{ needs.build.outputs.compiler }}
       - name: Route 5-board Stage 1 screen
         run: |
           D=/usr/share/kicad/demos
@@ -183,7 +231,7 @@ jobs:
             stage1-out/${{ matrix.label }}/*.drc.json
           if-no-files-found: warn
   summarize:
-    needs: screen
+    needs: [build, screen]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -191,12 +239,19 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/download-artifact@v8
         with:
           pattern: item12-stage1-*
           path: parts
       - name: Summarize and validate Stage 1 screen (fail closed on evidence errors)
         id: summarize
+        env:
+          STAGE1_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          STAGE1_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          STAGE1_COMPILER: ${{ needs.build.outputs.compiler }}
+          STAGE1_BINARY_SHA256: ${{ needs.build.outputs.sha256 }}
+          STAGE1_BOARDS_SHA256: ${{ needs.build.outputs.boards_sha256 }}
         run: |
           set +e
           python3 bench/sweeps/2026-11-23_item12-conflict-coloring-design/summarize_stage1.py \

@@ -23,7 +23,8 @@ Fail-closed contract:
     candidate-vs-default Amdahl sensitivity tables.
 
 Usage:
-  python3 summarize_stage1.py --in parts --md stage1-summary.md --json stage1-summary.json
+  python3 summarize_stage1.py --in parts --context run-context.json --md stage1-summary.md --json stage1-summary.json
+  In Actions the validator derives this identity from the event, checkout and independent build job.
 """
 import argparse
 import collections
@@ -35,6 +36,7 @@ import json
 import os
 import re
 import sys
+import subprocess
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import kicad_roundtrip as kr
@@ -133,11 +135,42 @@ def count(obj, key):
     return value
 
 
-def validate_board_evidence(row, directory, board, det_row, session_hashes):
+def baseline_violation(v):
+    # Stripped-board pads retain their identities. Generated items can acquire fresh UUIDs
+    # between exports. Use KiCad's description and location where it provides both.
+    items = []
+    for item in v["items"]:
+        pos = item.get("pos")
+        if isinstance(pos, dict) and item.get("description"):
+            items.append(("location", item["description"], pos["x"], pos["y"]))
+        else:
+            items.append(("id", item["uuid"]))
+    return v["type"], tuple(sorted(items))
+
+
+def artifact_path(value, directory, filename):
+    # The producer can write an absolute path or a path relative to its checkout.
+    parts = Path(value.replace("\\", "/")).parts
+    expected = directory.parts[-2:] + (filename,)
+    if parts[-len(expected):] != expected:
+        raise ValueError(f"producer path {value!r} does not identify {expected}")
+
+
+def validate_board_evidence(row, directory, board, det_row, session_hashes, *, kicad_version="10.0.8"):
     """Reconcile each derived record with the independent artifact named by the workflow."""
+    if row["router_kind"] != "hyperroute":
+        raise ValueError("unexpected router kind")
+    router = row["router"]
+    artifact_path(router["input"], directory, board + ".dsn")
+    artifact_path(router["output"], directory, board + ".ses")
     for key, suffix in (("unrouted_baseline", ".unrouted.drc.json"), ("drc", ".routed.drc.json")):
         filename = board + suffix
         raw = load_json(directory / filename)
+        source = board + (".kicad_pcb" if key == "unrouted_baseline" else ".routed.kicad_pcb")
+        if (raw["source"] != source or raw["kicad_version"] != kicad_version
+                or raw["included_severities"] != ["error"] or raw["coordinate_units"] != "mm"):
+            raise ValueError(f"{filename}: native DRC board, version, severity or units mismatch")
+        artifact_path(row[key]["report"], directory, filename)
         violations, opens = raw["violations"], raw["unconnected_items"]
         if not isinstance(violations, list) or not isinstance(opens, list):
             raise ValueError(f"{filename}: invalid native DRC lists")
@@ -151,6 +184,8 @@ def validate_board_evidence(row, directory, board, det_row, session_hashes):
                 or count(summary, "unconnected") != len(opens)
                 or summary["unconnected_nets"] != kr.open_nets(opens)):
             raise ValueError(f"{filename}: native DRC differs from {key}")
+        if key == "unrouted_baseline":
+            stripped_violations = collections.Counter(baseline_violation(v) for v in violations)
     if not isinstance(row["new_violations"], list):
         raise ValueError("invalid new_violations list")
     if collections.Counter(row["new_violations"]) != collections.Counter(
@@ -163,7 +198,32 @@ def validate_board_evidence(row, directory, board, det_row, session_hashes):
     if (count(score, "unconnected") != missing or count(score, "off_board") != excluded
             or row["drc"]["unconnected"] != missing + excluded or "" in row["drc"]["unconnected_nets"]):
         raise ValueError("incomplete KiCad per-net evidence or inconsistent connection denominator")
-    router = row["router"]
+    # Native DRC may cap the stripped board at 499 opens, notably on video and coldfire.
+    # The connectivity score is counted independently. Only complete routed lists can be scored.
+    stripped = row["unrouted_baseline"]
+    total = score["connections"] + excluded
+    if stripped["unconnected"] not in (total, min(499, total)):
+        raise ValueError("stripped DRC disagrees with KiCad connection denominator")
+    stripped_open_nets = stripped["unconnected_nets"] if stripped["unconnected"] == total else None
+
+    # A DSN and the native board have independent denominators. The producer accounts for
+    # each native open by net, including explicitly reported missing pins and off-board pads.
+    for key, identifier in (("pins_not_found", "pin"), ("off_board_pads", "pad")):
+        records = router[key]
+        if not isinstance(records, list) or not all(isinstance(r.get("net"), str) and r["net"]
+                                                   and isinstance(r.get(identifier), str) and r[identifier]
+                                                   for r in records):
+            raise ValueError(f"invalid {key} records")
+    if row["pour_nets"] != []:
+        raise ValueError("matched screen strips pours")
+    off = row["off_board"]
+    agreement = kr.off_board_agreement(off["pads"], router)
+    if not agreement["router_agrees"] or any(off[k] != v for k, v in agreement.items()):
+        raise ValueError("off-board pad reconciliation failed")
+    unexplained = kr.open_not_reported(row["drc"]["unconnected_nets"], router, row["pour_nets"])
+    if unexplained or row["open_not_reported"] != unexplained:
+        raise ValueError(f"open_not_reported disagrees with native/router evidence: {unexplained}")
+
     details = router["unrouted_details"]
     if not isinstance(details, list) or not isinstance(router["unrouted_nets"], list):
         raise ValueError("missing router per-net lists")
@@ -173,14 +233,18 @@ def validate_board_evidence(row, directory, board, det_row, session_hashes):
             or any(count(d, "missing") == 0 for d in details)
             or sum(d["missing"] for d in details) != count(router, "connections") - count(router, "connections_routed")):
         raise ValueError("incomplete router unrouted_details")
+    expected_exit = 2 if details or router["pins_not_found"] else 0
+    if type(row["router_exit"]) is not int or row["router_exit"] != expected_exit:
+        raise ValueError("router_exit disagrees with unrouted connections and missing pins")
     session = (directory / (board + ".ses")).read_bytes()
-    if not session.strip():
-        raise ValueError("empty saved session")
+    if session[:512].split(None, 4)[:4] != [b"(session", (board + ".ses").encode(), b"(base_design", (board + ".dsn)").encode()]:
+        raise ValueError("saved SES names a different session or base design")
     digest = hashlib.sha256(session).hexdigest()
     if digest != session_hashes[board]:
         raise ValueError("saved SES differs from the session recorded after scoring")
     if det_row is not None and digest != det_row["sha256"]:
         raise ValueError("saved SES hash differs from determinism report")
+    return stripped_violations, stripped["unconnected"], stripped_open_nets
 
 
 def diff_loss_maps(base_map, cand_map):
@@ -197,6 +261,13 @@ def diff_loss_maps(base_map, cand_map):
     return lost, gained
 
 
+def validate_phase_totals(rep):
+    for field in ("expansions", "searches"):
+        total = sum(count(phase, field) for phase in rep["phases"])
+        if total != count(rep, field):
+            raise ValueError(f"sum of phase {field} ({total}) differs from router total ({rep[field]})")
+
+
 def analyze_route_report(rep, mode):
     """Extract negotiation totals, conflict-graph stats, 8w LPT makespan (separating solo
     reroutes sequentially from parallel batch work), and strict tally invariants."""
@@ -207,6 +278,7 @@ def analyze_route_report(rep, mode):
     if not isinstance(phases, list):
         return None, ["router report missing 'phases' list"]
 
+    validate_phase_totals(rep)
     neg = [p for p in phases if isinstance(p, dict) and str(p.get("phase", "")).startswith("negotiate ")]
     if not neg:
         errors.append("no negotiation phases recorded")
@@ -454,9 +526,77 @@ def validate_determinism(label, det, bench_rows_by_board):
     return parsed_rows, errors
 
 
-def summarize(indir):
+PINNED_PACKAGES = "ae141b87213936c3b8d472889a5ad0f48c2a652a"
+PROVENANCE = ("checked_out_sha", "pr_head_sha", "pr_base_sha", "event_name", "ref",
+              "run_id", "compiler", "binary_sha256")
+
+
+def board_manifest(demos):
+    """Read the five ordered screen inputs from the pinned demo package."""
+    manifest = {}
+    for name in BOARDS:
+        stem = Path(demos, "stickhub" if name == "StickHub" else name, name)
+        pcb = stem.with_suffix(".kicad_pcb")
+        entry = {"board_sha256": hashlib.sha256(pcb.read_bytes()).hexdigest(),
+                 "project_rules": kr.project_rules(str(pcb))}
+        for key, suffix in (("project_sha256", ".kicad_pro"), ("dru_sha256", ".kicad_dru")):
+            path = stem.with_suffix(suffix)
+            entry[key] = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+        manifest[name] = entry
+    return manifest
+
+
+def manifest_digest(manifest):
+    data = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(data).hexdigest()
+
+
+def validate_provenance(meta, expected):
+    def sha(key, size):
+        return re.fullmatch(rf"[0-9a-f]{{{size}}}", str(meta.get(key, ""))) is not None
+
+    if (not sha("checked_out_sha", 40) or not sha("binary_sha256", 64)
+            or not isinstance(meta.get("compiler"), str) or not meta["compiler"].strip()
+            or not re.fullmatch(r"[1-9][0-9]*", str(meta.get("run_id", "")))
+            or meta.get("kicad_version") != "10.0.8" or meta.get("kicad_packages_sha") != PINNED_PACKAGES):
+        raise ValueError("invalid source, build, run or KiCad provenance")
+    event = meta.get("event_name")
+    ref = meta.get("ref", "")
+    if event == "pull_request":
+        if (not sha("pr_head_sha", 40) or not sha("pr_base_sha", 40)
+                or meta["pr_head_sha"] != meta["checked_out_sha"] or not re.fullmatch(r"refs/pull/[0-9]+/merge", ref)):
+            raise ValueError("invalid PR head/base/ref provenance")
+    elif (event != "workflow_dispatch" or meta.get("pr_head_sha") != "" or meta.get("pr_base_sha") != ""
+          or not re.fullmatch(r"refs/(heads|tags)/.+", ref)):
+        raise ValueError("invalid dispatch provenance")
+    if manifest_digest(meta.get("boards")) != expected.get("boards_sha256"):
+        raise ValueError("board/project/rules provenance differs from the independent pinned demo manifest")
+    for key in PROVENANCE:
+        if key not in expected or meta[key] != expected[key]:
+            raise ValueError(f"provenance mismatch on {key} against independent run context")
+
+
+def hosted_context():
+    # GitHub supplies the event, ref and run ID independently of the downloaded artifacts.
+    # The producer and validator check out the immutable PR head (or the dispatch SHA).
+    source = os.environ["STAGE1_SOURCE_SHA"]
+    checkout = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[3],
+                                       text=True).strip()
+    if source != checkout:
+        raise ValueError(f"summarizer checkout {checkout} differs from requested source {source}")
+    event = os.environ["GITHUB_EVENT_NAME"]
+    return {"checked_out_sha": source, "pr_head_sha": source if event == "pull_request" else "",
+            "pr_base_sha": os.environ["STAGE1_BASE_SHA"], "event_name": event, "ref": os.environ["GITHUB_REF"],
+            "run_id": os.environ["GITHUB_RUN_ID"], "compiler": os.environ["STAGE1_COMPILER"],
+            "binary_sha256": os.environ["STAGE1_BINARY_SHA256"], "boards_sha256": os.environ["STAGE1_BOARDS_SHA256"]}
+
+
+def summarize(indir, expected=None):
     """Load, validate, and summarize all Stage 1 variant artifacts. Returns (summary_dict, md_text, exit_code)."""
     evidence_errors = []
+    if not isinstance(expected, dict) or not expected:
+        evidence_errors.append("missing independent workflow context for source/build identity")
+        expected = {}
     dirs = {}
     meta_by_var = {}
     rows_by_var = {}
@@ -464,6 +604,7 @@ def summarize(indir):
     det_rows_by_var = {}
     file_rep_by_var = {}
     prof_by_var = {}
+    stripped_baselines = {}
 
     for label, mode in VARIANTS:
         vdir = find_variant_dir(indir, label)
@@ -484,9 +625,13 @@ def summarize(indir):
                 meta = None
             if isinstance(meta, dict):
                 meta_by_var[label] = meta
+                try:
+                    validate_provenance(meta, expected)
+                except (ValueError, TypeError, KeyError) as exc:
+                    evidence_errors.append(f"{label}: {exc}")
                 if meta.get("label") != label:
                     evidence_errors.append(f"{label}: meta.label={meta.get('label')!r} != {label!r}")
-                if meta.get("conflict_color") != mode:
+                if type(meta.get("conflict_color")) is not int or meta["conflict_color"] != mode:
                     evidence_errors.append(f"{label}: meta.conflict_color={meta.get('conflict_color')!r} != {mode}")
                 if not meta.get("checked_out_sha"):
                     evidence_errors.append(f"{label}: meta.checked_out_sha missing")
@@ -505,6 +650,11 @@ def summarize(indir):
                 else:
                     for b in BOARDS:
                         bm = bmeta[b] if isinstance(bmeta[b], dict) else {}
+                        if (not isinstance(bm.get("project_rules"), list)
+                                or not all(isinstance(arg, str) for arg in bm["project_rules"])
+                                or any(key not in bm or (bm[key] is not None and not _SHA256_RE.fullmatch(str(bm[key])))
+                                       for key in ("project_sha256", "dru_sha256"))):
+                            evidence_errors.append(f"{label}/{b}: incomplete project/DRU/rules provenance")
                         if not isinstance(bm.get("board_sha256"), str) or not _SHA256_RE.match(bm["board_sha256"]):
                             evidence_errors.append(f"{label}/{SHORT.get(b, b)}: invalid meta board_sha256")
             else:
@@ -529,6 +679,8 @@ def summarize(indir):
                         evidence_errors.append(f"{label}: malformed bench row")
                         continue
                     b = r["board"]
+                    if r.get("label") != label:
+                        evidence_errors.append(f"{label}/{b}: bench row label {r.get('label')!r} differs from arm")
                     if b in by_b:
                         evidence_errors.append(f"{label}: duplicate bench row for board {b}")
                         continue
@@ -546,6 +698,9 @@ def summarize(indir):
         route_paths = sorted(glob.glob(os.path.join(vdir, "**", "*.route.json"), recursive=True))
         for rpath in route_paths:
             bname = os.path.basename(rpath)[:-len(".route.json")]
+            if bname not in BOARDS or Path(rpath).parent != dirs[label]:
+                evidence_errors.append(f"{label}: unexpected route.json path for {bname}")
+                continue
             if bname in file_rep_by_var[label]:
                 evidence_errors.append(f"{label}: duplicate route.json for board {bname}")
                 continue
@@ -578,7 +733,7 @@ def summarize(indir):
             if label == "default" or label not in meta_by_var:
                 continue
             m = meta_by_var[label]
-            for field in ("checked_out_sha", "pr_head_sha", "kicad_version", "kicad_packages_sha", "compiler"):
+            for field in (*PROVENANCE, "kicad_version", "kicad_packages_sha"):
                 if m.get(field) != ref_m.get(field):
                     evidence_errors.append(
                         f"{label}: provenance mismatch on {field} ({m.get(field)!r} != default {ref_m.get(field)!r})"
@@ -640,8 +795,13 @@ def summarize(indir):
                     evidence_errors.extend(cross_check_route_reports(inline_rep, frep, f"{label}/{short}"))
 
             try:
-                validate_board_evidence(r, dirs[label], board, det_rows_by_var.get(label, {}).get(board),
-                                        meta_by_var[label]["session_sha256"])
+                baseline = validate_board_evidence(r, dirs[label], board, det_rows_by_var.get(label, {}).get(board),
+                                                   meta_by_var[label]["session_sha256"],
+                                                   kicad_version=meta_by_var[label]["kicad_version"])
+                if label == "default":
+                    stripped_baselines[board] = baseline
+                elif board in stripped_baselines and baseline != stripped_baselines[board]:
+                    raise ValueError("stripped native DRC baseline differs from default")
                 pinfo, perrs = analyze_route_report(rep_to_use, mode)
             except (OSError, KeyError, IndexError, TypeError, ValueError, AttributeError, OverflowError) as exc:
                 evidence_errors.append(f"{label}/{short}: invalid board evidence ({exc})")
@@ -662,6 +822,7 @@ def summarize(indir):
     summary = {
         "status": "INVALID_EVIDENCE",
         "meta": meta_by_var,
+        "expected_run": expected,
         "determinism": det_by_var,
         "results": {},
         "sensitivity_video": {},
@@ -993,11 +1154,21 @@ def summarize(indir):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--in", dest="indir", required=True, help="Directory holding downloaded variant artifacts")
+    ap.add_argument("--context", help="Independent run identity JSON for offline replay (hosted runs use Actions context)")
     ap.add_argument("--md", help="Write Markdown report here")
     ap.add_argument("--json", dest="out_json", help="Write combined JSON summary here")
     args = ap.parse_args(argv)
 
-    summary, text, exit_code = summarize(args.indir)
+    try:
+        expected = None
+        if os.environ.get("STAGE1_SOURCE_SHA"):
+            expected = hosted_context()
+        elif args.context:
+            expected = load_json(args.context)
+    except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as exc:
+        expected = None
+        print(f"Cannot establish independent workflow identity: {exc}", file=sys.stderr)
+    summary, text, exit_code = summarize(args.indir, expected)
     print(text)
     if args.md:
         with open(args.md, "w", encoding="utf-8") as f:

@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -25,6 +26,16 @@ SCRIPT = os.path.join(
 spec = importlib.util.spec_from_file_location("summarize_stage1", SCRIPT)
 S1 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(S1)
+
+
+def session_bytes(board):
+    return f"(session {board}.ses\n  (base_design {board}.dsn)\n  (routes))\n".encode()
+
+
+EXPECTED = {"checked_out_sha": "2" * 40, "pr_head_sha": "2" * 40, "pr_base_sha": "3" * 40,
+            "event_name": "pull_request", "ref": "refs/pull/99/merge", "run_id": "45247418952",
+            "boards_sha256": "13e8d30b2c324d550f98cd0dfced4282612afea9e7cc59590f46b4ef602c4848",
+            "binary_sha256": "a" * 64, "compiler": "g++ (Ubuntu 13.3.0) 13.3.0"}
 
 
 def _sha(seed):
@@ -78,6 +89,7 @@ def _make_router_report(mode, board, exp_scale=1.0, unrouted_details=None, solo_
     phases = [
         {
             "phase": "negotiate 1",
+            "searches": 32,
             "expansions": p1_exp,
             "batches": b1_cnt,
             "batched_nets": 16,
@@ -90,6 +102,7 @@ def _make_router_report(mode, board, exp_scale=1.0, unrouted_details=None, solo_
         },
         {
             "phase": "negotiate 2",
+            "searches": 32,
             "expansions": p2_exp,
             "batches": b2_cnt,
             "batched_nets": 16,
@@ -121,6 +134,8 @@ def _make_bench_row(label, mode, board, exp_scale=1.0, unrouted_details=None, un
     unconnected_nets = unconnected_nets if unconnected_nets is not None else {
         S1.plain_net_name(d["net"]): d["missing"] for d in (unrouted_details or [])
     }
+    prefix = f"stage1-out/{label}/{board}"
+    rep.update(input=prefix + ".dsn", output=prefix + ".ses", off_board_pads=[], pins_not_found=[])
     open_cnt = sum(unconnected_nets.values())
     conns = rep["connections"]
     routed = conns - open_cnt
@@ -132,19 +147,21 @@ def _make_bench_row(label, mode, board, exp_scale=1.0, unrouted_details=None, un
         "router_exit": 0 if open_cnt == 0 else 2,
         "route_seconds": 1.23,
         "timed_out": False,
+        "pour_nets": [],
         "unrouted_baseline": {"violations": 0, "signatures": [], "violation_types": {},
-                              "unconnected": 0, "unconnected_nets": {}},
+                              "unconnected": conns, "unconnected_nets": {"SIG/A": conns},
+                              "report": prefix + ".unrouted.drc.json"},
         "drc": {
             "violations": len(new_violations),
             "violation_types": {},
             "signatures": list(new_violations),
             "unconnected": open_cnt,
             "unconnected_nets": unconnected_nets,
-            "report": f"{board}.drc.json",
+            "report": prefix + ".routed.drc.json",
         },
         "new_violations": new_violations,
         "score": {"routed": routed, "connections": conns, "unconnected": open_cnt, "percent": round(100.0 * routed / conns, 1), "off_board": 0},
-        "off_board": {"connections": 0, "pads": [], "router_agrees": True},
+        "off_board": {"connections": 0, "pads": [], "router_agrees": True, "only_kicad": [], "only_router": []},
         "class_width_issues": [],
         "open_not_reported": [],
         "router": rep,
@@ -154,6 +171,7 @@ def _make_bench_row(label, mode, board, exp_scale=1.0, unrouted_details=None, un
 def _write_clean_fixture(root, overrides=None):
     """Write a complete, valid 6-variant producer-shaped Stage 1 artifact directory."""
     overrides = overrides or {}
+    Path(root, "trusted.json").write_text(json.dumps(EXPECTED))
     boards_meta = {
         b: {
             "board_sha256": _sha(str(i + 1)),
@@ -170,18 +188,13 @@ def _write_clean_fixture(root, overrides=None):
         meta = {
             "label": label,
             "conflict_color": mode,
-            "checked_out_sha": "1111111111111111111111111111111111111111",
-            "pr_head_sha": "2222222222222222222222222222222222222222",
-            "pr_base_sha": "3333333333333333333333333333333333333333",
-            "event_name": "pull_request",
-            "ref": "refs/pull/99/merge",
+            **EXPECTED,
             "kicad_version": "10.0.8",
             "kicad_packages_sha": "ae141b87213936c3b8d472889a5ad0f48c2a652a",
-            "compiler": "g++ (Ubuntu 13.3.0) 13.3.0",
             "matched_options": list(opts),
             "determinism_options": list(opts),
             "boards": copy.deepcopy(boards_meta),
-            "session_sha256": {b: hashlib.sha256(f"(session {b})".encode()).hexdigest() for b in S1.BOARDS},
+            "session_sha256": {b: hashlib.sha256(session_bytes(b)).hexdigest() for b in S1.BOARDS},
         }
         rows = []
         for b in S1.BOARDS:
@@ -193,7 +206,7 @@ def _write_clean_fixture(root, overrides=None):
                 {
                     "board": b,
                     "ok": True,
-                    "sha256": hashlib.sha256(f"(session {b})".encode()).hexdigest(),
+                    "sha256": hashlib.sha256(session_bytes(b)).hexdigest(),
                     "connections_routed": next(r["router"]["connections_routed"] for r in rows if r["board"] == b),
                     "expansions": next(r["router"]["expansions"] for r in rows if r["board"] == b),
                     "searches": next(r["router"]["searches"] for r in rows if r["board"] == b),
@@ -215,10 +228,12 @@ def _write_clean_fixture(root, overrides=None):
         for r in rows:
             directory = Path(vdir, "stage1-out", label)
             board = r["board"]
-            (directory / (board + ".ses")).write_bytes(f"(session {board})".encode())
+            (directory / (board + ".ses")).write_bytes(session_bytes(board))
             for key, suffix in (("unrouted_baseline", ".unrouted.drc.json"), ("drc", ".routed.drc.json")):
                 drc = r[key]
-                native = {"violations": [{"type": sig.split("|")[0], "items": [
+                native = {"source": board + (".kicad_pcb" if key == "unrouted_baseline" else ".routed.kicad_pcb"),
+                          "coordinate_units": "mm", "included_severities": ["error"], "kicad_version": "10.0.8",
+                          "violations": [{"type": sig.split("|")[0], "items": [
                     {"uuid": item} for item in sig.split("|")[1:]]} for sig in drc["signatures"]],
                           "unconnected_items": [{"items": [{"description": f"Pad [{net}]"}]}
                                                 for net, n in drc["unconnected_nets"].items() for _ in range(n)]}
@@ -233,7 +248,7 @@ class Stage1ValidatorTests(unittest.TestCase):
     def test_clean_six_variant_run_advances_and_reads_real_determinism_schema(self):
         with tempfile.TemporaryDirectory() as d:
             _write_clean_fixture(d)
-            summary, md, rc = S1.summarize(d)
+            summary, md, rc = S1.summarize(d, EXPECTED)
             self.assertEqual(rc, 0, msg=summary["evidence_errors"])
             self.assertEqual(summary["status"], "PASS_ADVANCE")
             self.assertEqual(summary["evidence_errors"], [])
@@ -253,7 +268,7 @@ class Stage1ValidatorTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             _write_clean_fixture(d, overrides={"cc2": mutate_cc2})
-            summary, md, rc = S1.summarize(d)
+            summary, md, rc = S1.summarize(d, EXPECTED)
             # Evidence is valid (exit 0), but cc2 MUST be rejected for swapped-net loss!
             self.assertEqual(rc, 0)
             self.assertEqual(summary["results"]["cc2"]["video"]["delta_routed_kicad"], 0)
@@ -273,7 +288,7 @@ class Stage1ValidatorTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             _write_clean_fixture(d, overrides={"cc3": mutate_cc3})
-            summary, _, rc = S1.summarize(d)
+            summary, _, rc = S1.summarize(d, EXPECTED)
             self.assertEqual(rc, 0)
             self.assertEqual(summary["candidate_verdicts"]["cc3"]["decision"], "DO_NOT_ADVANCE")
             self.assertTrue(any("clearance|NET_A|NET_B" in s for s in summary["candidate_verdicts"]["cc3"]["reasons"]))
@@ -287,7 +302,7 @@ class Stage1ValidatorTests(unittest.TestCase):
             _write_clean_fixture(d, overrides={"cc1": mutate_cc1})
             md_out = os.path.join(d, "out.md")
             json_out = os.path.join(d, "out.json")
-            rc = S1.main(["--in", d, "--md", md_out, "--json", json_out])
+            rc = S1.main(["--in", d, "--context", os.path.join(d, "trusted.json"), "--md", md_out, "--json", json_out])
             self.assertEqual(rc, 1)
             self.assertTrue(os.path.isfile(md_out))
             self.assertTrue(os.path.isfile(json_out))
@@ -303,7 +318,7 @@ class Stage1ValidatorTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             _write_clean_fixture(d, overrides={"cc4": bad_sha})
-            summary, _, rc = S1.summarize(d)
+            summary, _, rc = S1.summarize(d, EXPECTED)
             self.assertEqual(rc, 1)
             self.assertTrue(any("provenance mismatch on checked_out_sha" in e for e in summary["evidence_errors"]))
 
@@ -313,7 +328,7 @@ class Stage1ValidatorTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             _write_clean_fixture(d, overrides={"cc0": dup_board})
-            summary, _, rc = S1.summarize(d)
+            summary, _, rc = S1.summarize(d, EXPECTED)
             self.assertEqual(rc, 1)
             self.assertTrue(any("duplicate bench row" in e for e in summary["evidence_errors"]))
 
@@ -325,7 +340,7 @@ class Stage1ValidatorTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             _write_clean_fixture(d, overrides={"cc2": drop_profile})
-            summary, _, rc = S1.summarize(d)
+            summary, _, rc = S1.summarize(d, EXPECTED)
             self.assertEqual(rc, 1)
             self.assertTrue(any("missing --profile-nets" in e for e in summary["evidence_errors"]))
 
@@ -337,7 +352,7 @@ class Stage1ValidatorTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             _write_clean_fixture(d, overrides={"cc3": bad_denom})
-            summary, _, rc = S1.summarize(d)
+            summary, _, rc = S1.summarize(d, EXPECTED)
             self.assertEqual(rc, 1)
             self.assertTrue(any("connection denominator" in e for e in summary["evidence_errors"]))
 
@@ -393,7 +408,7 @@ class Stage1ValidatorTests(unittest.TestCase):
                 stage.write_text(json.dumps(rows))
                 (directory / (board + ".route.json")).write_text(json.dumps(row["router"]))
                 md, report = Path(tmp, "result.md"), Path(tmp, "result.json")
-                rc = S1.main(["--in", tmp, "--md", str(md), "--json", str(report)])
+                rc = S1.main(["--in", tmp, "--context", os.path.join(tmp, "trusted.json"), "--md", str(md), "--json", str(report)])
                 result = json.loads(report.read_text(encoding="utf-8"))
                 self.assertEqual(rc, 1)
                 self.assertEqual(result["status"], "INVALID_EVIDENCE")
@@ -421,7 +436,7 @@ class Stage1ValidatorTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             _write_clean_fixture(d, overrides={"cc2": scale_cc2, "default": solo_default})
-            summary, _, rc = S1.summarize(d)
+            summary, _, rc = S1.summarize(d, EXPECTED)
             self.assertEqual(rc, 0)
             sv = summary["sensitivity_video"]["cc2"]
             # Same-candidate 8w vs 1w with E_8=8.0, s=3%: 1 / (0.03 + 0.97 / 8.0) = 6.61157...
@@ -446,10 +461,145 @@ class Stage1ValidatorTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             _write_clean_fixture(tmp, {"default": opens(3), "cc2": capped})
-            result, _, rc = S1.summarize(tmp)
+            result, _, rc = S1.summarize(tmp, EXPECTED)
             self.assertEqual(rc, 1)
             self.assertIn("cc2/video: invalid board evidence (incomplete KiCad", str(result["evidence_errors"]))
             self.assertEqual(result["candidate_verdicts"]["cc2"]["decision"], "BLOCKED_INVALID_EVIDENCE")
+
+    def test_independent_review_mutations_and_board_identity(self):
+        cases = {"unaccounted open": "open_not_reported", "baseline hides short": "baseline differs",
+                 "stale total": "sum of phase expansions", "wrong arm": "bench row label",
+                 "wrong board": "native DRC board", "wrong route path": "producer path"}
+        for fault, message in cases.items():
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
+                _write_clean_fixture(tmp)
+                root = Path(tmp)
+                arm = root / "item12-stage1-cc2"
+                directory = arm / "stage1-out" / "cc2"
+                path = arm / "stage1-cc2.json"
+                rows = S1.load_json(path)
+                video = rows[-1]
+                router = video["router"]
+                if fault == "unaccounted open":
+                    router.update(connections_routed=100, unrouted_nets=[], unrouted_details=[])
+                elif fault == "baseline hides short":
+                    for key, file in (("drc", "video.routed.drc.json"),
+                                      ("unrouted_baseline", "video.unrouted.drc.json")):
+                        raw = S1.load_json(directory / file)
+                        raw["violations"] = [{"type": "shorting_items", "items": [{"uuid": "a"}, {"uuid": "b"}]}]
+                        (directory / file).write_text(json.dumps(raw))
+                        video[key].update(violations=1, signatures=["shorting_items|a|b"], violation_types={"shorting_items": 1})
+                elif fault == "stale total":
+                    for phase in router["phases"]:
+                        phase["expansions"] *= 2
+                        for net in phase["nets"]:
+                            net[phase["net_columns"].index("expansions")] *= 2
+                elif fault == "wrong arm":
+                    rows = S1.load_json(root / "item12-stage1-cc3" / "stage1-cc3.json")
+                elif fault == "wrong board":
+                    file = directory / "video.routed.drc.json"
+                    raw = S1.load_json(file)
+                    raw["source"] = "StickHub.routed.kicad_pcb"
+                    file.write_text(json.dumps(raw))
+                else:
+                    router["input"] = "stage1-out/cc3/video.dsn"
+                path.write_text(json.dumps(rows))
+                for row in rows:
+                    (directory / (row["board"] + ".route.json")).write_text(json.dumps(row["router"]))
+                summary, md, rc = S1.summarize(tmp, EXPECTED)
+                self.assertEqual(rc, 1)
+                self.assertIn(message, str(summary["evidence_errors"]))
+                self.assertIn(message, md)
+                self.assertEqual(summary["candidate_verdicts"]["cc2"]["decision"], "BLOCKED_INVALID_EVIDENCE")
+
+    def test_provenance_is_required_even_when_all_arms_agree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_clean_fixture(tmp)
+            paths = list(Path(tmp).glob("*/meta-*.json"))
+            originals = [S1.load_json(path) for path in paths]
+            for key, value in (("pr_head_sha", None), ("compiler", None), ("kicad_packages_sha", None),
+                               ("checked_out_sha", "9" * 40), ("binary_sha256", "0" * 64),
+                               ("pr_base_sha", "8" * 40), ("run_id", "888"), ("ref", "refs/pull/100/merge"),
+                               ("kicad_version", "10.0.7"), ("boards", {})):
+                with self.subTest(key=key):
+                    for path, original in zip(paths, originals):
+                        altered = original.copy()
+                        if value is None:
+                            del altered[key]
+                        else:
+                            altered[key] = value
+                        path.write_text(json.dumps(altered))
+                    result, _, rc = S1.summarize(tmp, EXPECTED)
+                    self.assertEqual(rc, 1)
+                    self.assertIn("provenance", str(result["evidence_errors"]))
+            for path, original in zip(paths, originals):
+                path.write_text(json.dumps(original))
+            self.assertEqual(S1.summarize(tmp)[2], 1)
+            # Dispatch has an immutable source SHA and ref, and no PR head or base.
+            dispatch = dict(EXPECTED, event_name="workflow_dispatch", ref="refs/heads/experiment",
+                            pr_head_sha="", pr_base_sha="")
+            for path, original in zip(paths, originals):
+                path.write_text(json.dumps(dict(original, **dispatch)))
+            self.assertEqual(S1.summarize(tmp, dispatch)[2], 0)
+
+    def test_distinct_native_and_router_denominators_and_reported_missing_pin(self):
+        def mismatch(meta, rows, det, vdir):
+            row = rows[-1]
+            row["router"].update(connections=113, connections_routed=113, unrouted_details=[], unrouted_nets=[],
+                                 pins_not_found=[{"net": "SIG{slash}A", "pin": "U9-1"}])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_clean_fixture(tmp, {label: mismatch for label, _ in S1.VARIANTS})
+            result, _, rc = S1.summarize(tmp, EXPECTED)
+            self.assertEqual(rc, 0, result["evidence_errors"])
+            self.assertEqual(result["candidate_verdicts"]["cc2"]["decision"], "ADVANCE_TO_PC_TIMING")
+
+    def test_hosted_context_binds_validator_checkout_to_the_independent_build(self):
+        env = {"STAGE1_SOURCE_SHA": EXPECTED["checked_out_sha"], "STAGE1_BASE_SHA": EXPECTED["pr_base_sha"],
+               "GITHUB_EVENT_NAME": "pull_request", "GITHUB_REF": EXPECTED["ref"], "GITHUB_RUN_ID": EXPECTED["run_id"],
+               "STAGE1_COMPILER": EXPECTED["compiler"], "STAGE1_BINARY_SHA256": EXPECTED["binary_sha256"],
+               "STAGE1_BOARDS_SHA256": EXPECTED["boards_sha256"]}
+        with mock.patch.dict(os.environ, env), mock.patch.object(S1.subprocess, "check_output") as checkout:
+            checkout.return_value = EXPECTED["checked_out_sha"] + "\n"
+            self.assertEqual(S1.hosted_context(), EXPECTED)
+            checkout.return_value = "7" * 40
+            with self.assertRaisesRegex(ValueError, "summarizer checkout"):
+                S1.hosted_context()
+
+    def test_high_work_with_consistent_totals_is_a_scientific_rejection(self):
+        def double_work(meta, rows, det, vdir):
+            router = rows[-1]["router"]
+            router["expansions"] *= 2
+            for phase in router["phases"]:
+                phase["expansions"] *= 2
+                for net in phase["nets"]:
+                    net[phase["net_columns"].index("expansions")] *= 2
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_clean_fixture(tmp, {"cc2": double_work})
+            result, _, rc = S1.summarize(tmp, EXPECTED)
+            self.assertEqual(rc, 0, result["evidence_errors"])
+            verdict = result["candidate_verdicts"]["cc2"]
+            self.assertEqual(verdict["decision"], "DO_NOT_ADVANCE")
+            self.assertIn("2.0000x", str(verdict["reasons"]))
+
+    def test_stable_baseline_locations_and_multiplicity(self):
+        def violation(uuids):
+            return {"type": "shorting_items", "items": [
+                {"description": "Pad 1 of U1", "pos": {"x": 2, "y": 3}, "uuid": uuids[0]},
+                {"description": "Pad 1 of U2", "pos": {"x": 2, "y": 4}, "uuid": uuids[1]}]}
+        a, b = violation(["id-a", "id-b"]), violation(["id-c", "id-d"])
+        b["items"].reverse()
+        self.assertEqual(S1.baseline_violation(a), S1.baseline_violation(b))
+        b["items"][0]["pos"]["x"] += 1
+        self.assertNotEqual(S1.baseline_violation(a), S1.baseline_violation(b))
+
+    def test_real_saved_video_phase_totals(self):
+        report = S1.load_json(Path(ROOT, "bench/profiles/2026-11-22_video-single-thread/video_prof_run.json"))
+        self.assertEqual(report["expansions"], 715031871)
+        S1.validate_phase_totals(report)
+        report["expansions"] -= 1
+        with self.assertRaisesRegex(ValueError, "sum of phase expansions"):
+            S1.validate_phase_totals(report)
 
     def test_kicad_capped_unconnected_list_is_detected(self):
         def cap_cc2(meta, rows, det, vdir):
@@ -460,7 +610,7 @@ class Stage1ValidatorTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             _write_clean_fixture(d, overrides={"cc2": cap_cc2})
-            summary, _, rc = S1.summarize(d)
+            summary, _, rc = S1.summarize(d, EXPECTED)
             self.assertEqual(rc, 1)
             self.assertIn("incomplete KiCad", str(summary["evidence_errors"]))
 
