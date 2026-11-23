@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Status at `5e8046b` on 2026-11-23, after PR #88 closed item 37.** The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) describe the earlier review at `9557422` (#86). The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
+**Status at `07d9e03` on 2026-11-23, after #87 filed the first KRT Windows record.** The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) describe the earlier review at `9557422` (#86). The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
 
 The pull request that completes a plan item, or that changes what is open, brings this page up to
 date: the header, "Order of work" and whichever list the change touches.
@@ -36,7 +36,7 @@ are not done.
   other sessions match byte for byte. Router and KiCad open counts agree on all eight demos.
   The default and planner gates carry the new floors.
   [Evidence](bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md).
-- At `5e8046b` the plan has 22 done items (1, 2, 3, 4, 6, 8, 9, 10, 21–28, 30, 33–37), five in progress, 21 open and one blocked. Merging an experiment leaves its acceptance work open where the item says so.
+- At `07d9e03` the plan has 22 done items (1, 2, 3, 4, 6, 8, 9, 10, 21–28, 30, 33–37), five in progress, 21 open and one blocked. Merging an experiment leaves its acceptance work open where the item says so.
 - The latest default demo record is [pc/0006](bench/history/pc/0006_2026-11-23_pr-79-plan-item-36-pads-off-the-board-not-counted_8873c92.json), measured on the PC at `8873c92` with large pages. KiCad counted 2703/2835, with zero new DRC violations and 40 off-board connections excluded. Video has 111 opens, coldfire 17, interf_u two and StickHub two. The other four demos are complete. The opt-in global-routing record `pc/0004` uses the older denominator and its own contemporary default comparator, `pc/0003`.
 - Lee's decisions following that review (2026-11-23): keep item 12 open for a different experiment and redirect item 11 toward recovering the lost connections.
 
@@ -75,9 +75,10 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   [bench/corpus/krt](bench/corpus/krt/README.md) (series `krt-boards`), each with its origin,
   licence and sha256. `AGENTS.md`, "The benchmark's boards", has the rule; the comparison on
   `main` routes both suites with every router. The gates and `FULL_BASELINES` are still of the 8
-  demos. The first Windows PC record, measured at `9557422`, scored 2916/4688 with 32 new DRC
-  violations. [PR #87](https://github.com/lfarrand/hyperroute/pull/87) proposes that record.
-  The series was still absent from `main` at `5e8046b`. The comparison's
+  demos. PR #87 filed the Windows baseline in `main` at `07d9e03`. On Lee's PC, the [first KRT record](bench/history/krt-boards/0001_2026-11-23_first-krt-baseline-on-windows_9557422.json)
+  at `9557422` scored **2916/4688, with 32 new violations**, and all 21 runs finished within
+  the 1200 s cap. The same executable reproduced all eight demo sessions and scores from `pc/0006`.
+  The [benchmark notes](docs/BENCHMARKS.md) give the RP2350 pad discrepancy. The comparison's
   first run with both suites (run 45143482009, on pull request #83, shared 2-core runners, a
   1200 s cap a board) finished in under three hours, its slowest job fastroute's. On the 21
   boards: fastroute 3876 of 4688 with 1682 new violations, **HyperRoute 2922 with 32**,
@@ -96,6 +97,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   4688 connections and 10 of 21 boards complete; the bus bench routes 111 to 115 of 139. (The
   first look stopped ulx3s at 170 s; without that limit CI's run has it at 609 of 827 with 20
   new violations, which is the difference between 2572 and 2922.)
+
+- **Evidence under review at this snapshot.** [PR #92](https://github.com/lfarrand/hyperroute/pull/92) investigates the esp_prog and watchy DRC findings. [PR #96](https://github.com/lfarrand/hyperroute/pull/96) isolates the ulx3s findings. Both use the saved Windows reports. [PR #101](https://github.com/lfarrand/hyperroute/pull/101) proposes the item 38 classifier and a separate eight-demo explanation record. All three are outside `main` at `07d9e03`. Item 38 remains open.
 
 - **Item 36 (pads off the board are not routed and not counted) merged in #79 on 2026-11-23:**
   a pad not wholly inside the outline (outside it, across it, or in a cut-out) gets no terminal
@@ -246,9 +249,9 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   expansions (32: 25% in total is assumed; the one measured price is 12 connections on video
   for 38.6% more); and the bar for a board that cannot be shown completable, which today means
   video and the last connection of StickHub (33).
-- The first KRT PC record awaits #87. The suite needs a plan item for the new DRC violations
-  on esp_prog, watchy and ulx3s and for glasgow_revC's terminals; and, before the repository is
-  ever made public, the boards with a reciprocal or share-alike licence or none.
+- The new suite of boards still needs a plan item for the new DRC violations
+  on esp_prog, watchy and ulx3s and for glasgow_revC's terminals. Before the repository is
+  made public, review the boards with a reciprocal or share-alike licence or none.
 - Decision 28 records Lee's approval to install the other routers and run pcb-routing. The standing PC instructions still ask how to execute upstream builds. The first KRT baseline uses HyperRoute alone; before a comparative upstream build, reconcile its execution mode with Lee. Decisions 27 and 29 are already reflected in the order of work and PC record series.
 - The plan's bars on the PC: item 35 proposed PC figures in decisions 3, 18 and 19 against
   `pc/0001` (268.0 s total; video 196.7 s, coldfire 58.3 s, interf_u 8.3 s) and the 1-thread
