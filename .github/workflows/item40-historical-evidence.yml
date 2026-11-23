@@ -35,16 +35,21 @@ jobs:
           source_board=$(find /usr/share/kicad/demos -name "$BOARD.kicad_pcb" -print)
           test -f "$source_board"
           echo "SOURCE_BOARD=$source_board" >> "$GITHUB_ENV"
-          /usr/bin/python3 historical/tools/bench.py "$source_board" --router "$PWD/build/hyperroute" \
-            --explain-unrouted --route-timeout 1800 --out capture --json capture-score.json --md capture-score.md
+          PYTHONPATH="$PWD/historical/tools" /usr/bin/python3 "$EVIDENCE/hosted_capture.py" "$source_board" "$PWD/build/hyperroute" capture
       - name: Compare with the original report and judge each trial
         run: |
           PYTHONPATH="$PWD/historical/tools" /usr/bin/python3 "$EVIDENCE/judge.py" "$SOURCE_BOARD" capture evidence
+      - name: Audit the complete handoff
+        run: |
+          mkdir handoff
+          cp capture/*.ses capture/*.cases.jsonl capture/*.route.json capture/input-manifest.json handoff/
+          cp -r evidence handoff/
+          /usr/bin/python3 "$EVIDENCE/audit.py" "$BOARD" handoff handoff/verdicts.json
       - name: Archive the saved sessions and native reports
         if: always()
         run: |
           mkdir -p handoff
-          cp capture/*.ses capture/*.cases.jsonl capture/*.route.json handoff/ || true
+          cp capture/*.ses capture/*.cases.jsonl capture/*.route.json capture/input-manifest.json handoff/ || true
           if test -d evidence; then cp -r evidence handoff/; fi
           if test -f capture-score.json; then cp capture-score.json handoff/; fi
           tar -C handoff -cJf "$BOARD.tar.xz" .
