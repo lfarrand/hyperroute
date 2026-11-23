@@ -43,6 +43,8 @@ if(Python3_Interpreter_FOUND)
   # The boards copied from KiCad Routing Tools (bench/corpus/krt) are as they were copied, each with
   # its origin and licence recorded, and their manifest is what tools/corpus.py reads.
   add_test(NAME python_corpus_krt COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_krt.py)
+  # Step 09 (glasgow_revC terminal trace): analyzer, fixture and evidence consistency.
+  add_test(NAME python_glasgow_trace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_glasgow_trace.py)
   # Plan item 36 (pads off the board): the benchmark's count, tables, history page and gate. Its
   # live cases (KiCad's geometry against the router's) run where pcbnew imports and KR_ROUTER is set.
   add_test(NAME python_off_board COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_off_board.py)

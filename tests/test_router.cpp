@@ -2182,3 +2182,136 @@ TEST_CASE("router: cached exhausted heuristic does not block a reachable sibling
     CHECK_FALSE(r.nets[nb].wires.empty());
     CHECK(verify_routes(b, r, o).empty());
 }
+
+TEST_CASE("router: step 09 glasgow_revC terminal-admission fixture distinguishes keepout window, dup pins, and genuine blocks",
+          "[router][dsn][glasgow]") {
+    // Representative 4-layer fixture modelled on bench/corpus/krt/glasgow_revC.kicad_pcb +
+    // glasgow_revC.kicad_pro (width 200 um, clearance 200 um, edge 500 um, hole 250/250 um,
+    // 100 um grid). Distinguishes:
+    //   1. Import/mapping defect: (keepout "" (polygon L ...) (window (polygon L ...))) loses its
+    //      interior window in read_keepout_shapes(), blocking all F.Cu/B.Cu SMD pads and all vias
+    //      while allowing through-hole pads to route on In1.Cu/In2.Cu with 0 vias.
+    //   2. Duplicate-pin mapping defect: KiCad 10.0.8 writes explicit @N tokens (U_DUP-EP
+    //      U_DUP-EP@1 U_DUP-EP@2); pads_of() expands the bare token to all three and re-adds the
+    //      @N tokens, inflating connection and no-terminal counts.
+    //   3. Genuinely illegal access points: U_RIM-1 inside the border keepout rim (outside the
+    //      window), and U_TIGHT-2 flanked by foreign-net GuardRect pads 400 um apart (200 um < 310 um).
+    auto make_glasgow_fixture = [](const std::string& keepout_structure) {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 20000;
+        s.layers = 4;
+        s.width = 200;
+        s.clearance = 200;
+        s.extra_structure = keepout_structure;
+        s.extra_library =
+            "    (image G_SMD1 (pin SmdRect 1 0 0))\n"
+            "    (image G_TH1 (pin ThRound 1 0 0))\n"
+            "    (image TIGHT3 (pin GuardRect 1 -500 0) (pin FineRect 2 0 0) (pin GuardRect 3 500 0))\n"
+            "    (image DUP_EP (pin SmdRect EP 0 0) (pin SmdRect EP@1 1000 0) (pin ThRound EP@2 2000 0))\n"
+            "    (padstack SmdRect (shape (rect F.Cu -300 -300 300 300)) (attach off))\n"
+            "    (padstack GuardRect (shape (rect F.Cu -300 -250 300 250)) (attach off))\n"
+            "    (padstack FineRect (shape (rect F.Cu -125 -250 125 250)) (attach off))\n"
+            "    (padstack ThRound (shape (circle F.Cu 1200)) (shape (circle In1.Cu 1200))"
+            " (shape (circle In2.Cu 1200)) (shape (circle B.Cu 1200)) (attach off))\n";
+        s.comps = {
+            {"G_SMD1", "U_F1", 8000, 10000, "front", 0},    {"G_SMD1", "U_F2", 12000, 10000, "front", 0},
+            {"G_SMD1", "U_B1", 8000, 14000, "back", 0},     {"G_SMD1", "U_B2", 12000, 14000, "back", 0},
+            {"G_SMD1", "U_RIM", 1000, 10000, "front", 0},   {"G_SMD1", "U_RIM2", 6000, 10000, "front", 0},
+            {"G_SMD1", "U_PFAR", 25000, 10000, "front", 0}, {"G_TH1", "J_TH1", 8000, 6000, "front", 0},
+            {"G_TH1", "J_TH2", 14000, 6000, "front", 0},    {"G_TH1", "J_DUP", 24000, 6000, "front", 0},
+            {"TIGHT3", "U_TIGHT", 22000, 10000, "front", 0}, {"DUP_EP", "U_DUP", 18000, 6000, "front", 0},
+        };
+        s.nets = {
+            {"N_SMD_FRONT", {"U_F1-1", "U_F2-1"}},
+            {"N_SMD_BACK", {"U_B1-1", "U_B2-1"}},
+            {"N_TH_INNER", {"J_TH1-1", "J_TH2-1"}},
+            {"N_RIM_BLOCKED", {"U_RIM-1", "U_RIM2-1"}},
+            {"N_PITCH_BLOCKED", {"U_TIGHT-2", "U_PFAR-1"}},
+            {"N_PITCH_GUARD", {"U_TIGHT-1", "U_TIGHT-3"}},
+            {"N_DUP_EXPLICIT", {"U_DUP-EP", "U_DUP-EP@1", "U_DUP-EP@2", "J_DUP-1"}},
+        };
+        return make_dsn(s);
+    };
+    auto glasgow_opts = []() {
+        RouterOptions o = opts();
+        o.edge_clearance_um = 500;
+        o.hole_clearance_um = 250;
+        o.hole_to_hole_um = 250;
+        return o;
+    };
+    auto count_notes = [](const RouteResult& r, const std::string& sub) {
+        int n = 0;
+        for (const auto& s : r.notes)
+            if (s.find(sub) != std::string::npos) ++n;
+        return n;
+    };
+
+    SECTION("hollow keepout with (window ...) as exported by KiCad 10.0.8 reproduces glasgow_revC failure") {
+        const std::string hollow_ko =
+            "    (keepout \"\" (polygon F.Cu 0  0 0  30000 0  30000 20000  0 20000  0 0)"
+            " (window (polygon F.Cu 0  2000 2000  28000 2000  28000 18000  2000 18000  2000 2000)))\n"
+            "    (keepout \"\" (polygon B.Cu 0  0 0  30000 0  30000 20000  0 20000  0 0)"
+            " (window (polygon B.Cu 0  2000 2000  28000 2000  28000 18000  2000 18000  2000 2000)))\n";
+        const Board b = read_dsn(make_glasgow_fixture(hollow_ko));
+        const RouterOptions o = glasgow_opts();
+        const RouteResult r = route_board(b, o);
+
+        CHECK(r.grid_um == Catch::Approx(100.0));
+        // Current DSN reader drops (window ...): all F.Cu and B.Cu SMD pads lose terminals.
+        CHECK(count_notes(r, "pad U_F1-1 (net N_SMD_FRONT) has no legal grid terminal") == 1);
+        CHECK(count_notes(r, "pad U_F2-1 (net N_SMD_FRONT) has no legal grid terminal") == 1);
+        CHECK(count_notes(r, "pad U_B1-1 (net N_SMD_BACK) has no legal grid terminal") == 1);
+        CHECK(count_notes(r, "pad U_B2-1 (net N_SMD_BACK) has no legal grid terminal") == 1);
+        CHECK(r.nets[b.net_index("N_SMD_FRONT")].connections_routed == 0);
+        CHECK(r.nets[b.net_index("N_SMD_BACK")].connections_routed == 0);
+
+        // Through-hole pads still route on In1.Cu/In2.Cu with zero vias.
+        const int th_i = b.net_index("N_TH_INNER");
+        REQUIRE(r.nets[th_i].complete());
+        CHECK(copper_connected(b, r, th_i));
+        CHECK(r.nets[th_i].vias.empty());
+        REQUIRE_FALSE(r.nets[th_i].wires.empty());
+        for (const auto& w : r.nets[th_i].wires) CHECK((w.layer == 1 || w.layer == 2));
+
+        // Duplicate @N tokens: 4 unique pads become 6 pad entries; U_DUP-EP@1 is rejected twice.
+        const int dup_i = b.net_index("N_DUP_EXPLICIT");
+        CHECK(b.nets[dup_i].pads.size() == 6);
+        CHECK(count_notes(r, "pad U_DUP-EP@1 (net N_DUP_EXPLICIT) has no legal grid terminal") == 2);
+        CHECK(r.nets[dup_i].connections == 5);
+        CHECK(verify_routes(b, r, o).empty());
+    }
+
+    SECTION("same border-frame keepout decomposed into 4 rim bars separates legal interior pads from genuine blocks") {
+        // Geometrically equivalent border frame [0,30]x[0,20] \ [2,28]x[2,18] on F.Cu and B.Cu.
+        auto frame_bars = [](const char* layer) {
+            std::ostringstream ss;
+            ss << "    (keepout \"\" (polygon " << layer << " 0  0 0  30000 0  30000 2000  0 2000  0 0))\n";
+            ss << "    (keepout \"\" (polygon " << layer << " 0  0 18000  30000 18000  30000 20000  0 20000  0 18000))\n";
+            ss << "    (keepout \"\" (polygon " << layer << " 0  0 2000  2000 2000  2000 18000  0 18000  0 2000))\n";
+            ss << "    (keepout \"\" (polygon " << layer << " 0  28000 2000  30000 2000  30000 18000  28000 18000  28000 2000))\n";
+            return ss.str();
+        };
+        const Board b = read_dsn(make_glasgow_fixture(frame_bars("F.Cu") + frame_bars("B.Cu")));
+        const RouterOptions o = glasgow_opts();
+        const RouteResult r = route_board(b, o);
+
+        // Interior-window SMD nets and TH net all route cleanly once the window is respected.
+        for (const char* name : {"N_SMD_FRONT", "N_SMD_BACK", "N_TH_INNER", "N_PITCH_GUARD"}) {
+            const int ni = b.net_index(name);
+            REQUIRE(r.nets[ni].complete());
+            CHECK(copper_connected(b, r, ni));
+        }
+        // Genuinely illegal pad inside the border keepout rim stays rejected.
+        CHECK(count_notes(r, "pad U_RIM-1 (net N_RIM_BLOCKED) has no legal grid terminal") == 1);
+        CHECK(count_notes(r, "pad U_RIM2-1 (net N_RIM_BLOCKED) has no legal grid terminal") == 0);
+        CHECK(r.nets[b.net_index("N_RIM_BLOCKED")].connections_routed == 0);
+
+        // Genuinely illegal fine-pitch pad (flanked 400 um apart, <= 200 um < 310 um) stays rejected.
+        CHECK(count_notes(r, "pad U_TIGHT-2 (net N_PITCH_BLOCKED) has no legal grid terminal") == 1);
+        CHECK(count_notes(r, "pad U_PFAR-1 (net N_PITCH_BLOCKED) has no legal grid terminal") == 0);
+        CHECK(r.nets[b.net_index("N_PITCH_BLOCKED")].connections_routed == 0);
+
+        CHECK(verify_routes(b, r, o).empty());
+    }
+}

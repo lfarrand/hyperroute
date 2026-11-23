@@ -1,0 +1,718 @@
+{
+  "board": "glasgow_revC",
+  "rules": {
+    "track_width_um": 200.0,
+    "clearance_um": 200.0,
+    "via_diameter_um": 600.0,
+    "via_drill_um": 300.0,
+    "edge_clearance_um": 500.0,
+    "hole_clearance_um": 250.0,
+    "hole_to_hole_um": 250.0,
+    "safety_margin_um": 10.0
+  },
+  "thresholds_um": {
+    "grid_um": 100.0,
+    "grid_offset_um": [
+      0.0,
+      0.0
+    ],
+    "need_pad_um": 310.0,
+    "need_keepout_um": 310.0,
+    "need_edge_um": 610.0
+  },
+  "keepout_zone": {
+    "uuid": "00000000-0000-0000-0000-00005cca7240",
+    "layers": [
+      "F.Cu",
+      "B.Cu"
+    ],
+    "flags": {
+      "tracks": "not_allowed",
+      "vias": "not_allowed",
+      "pads": "allowed",
+      "copperpour": "allowed",
+      "footprints": "allowed"
+    },
+    "polygon_count": 2,
+    "outer_vertices": 4,
+    "hole_vertices": 12
+  },
+  "footprint_cu_mask_graphics": 37,
+  "pads": {
+    "total": 1149,
+    "routable_unique": 1105,
+    "routable_nets": 226,
+    "routable_f_cu_only": 792,
+    "routable_b_cu_only": 169,
+    "routable_smd_total": 961,
+    "routable_through_hole": 144
+  },
+  "duplicate_pin_inflation": {
+    "groups": {
+      "U1-57": {
+        "net": "GND",
+        "total_pads": 27,
+        "extra_entries": 26,
+        "smd_pads": 2,
+        "th_pads": 25
+      },
+      "MK1-1": {
+        "net": "GND",
+        "total_pads": 9,
+        "extra_entries": 8,
+        "smd_pads": 0,
+        "th_pads": 9
+      },
+      "MK2-1": {
+        "net": "GND",
+        "total_pads": 9,
+        "extra_entries": 8,
+        "smd_pads": 0,
+        "th_pads": 9
+      },
+      "MK4-1": {
+        "net": "GND",
+        "total_pads": 9,
+        "extra_entries": 8,
+        "smd_pads": 0,
+        "th_pads": 9
+      },
+      "MK3-1": {
+        "net": "GND",
+        "total_pads": 9,
+        "extra_entries": 8,
+        "smd_pads": 0,
+        "th_pads": 9
+      },
+      "U8-7": {
+        "net": "GND",
+        "total_pads": 4,
+        "extra_entries": 3,
+        "smd_pads": 2,
+        "th_pads": 2
+      },
+      "U36-7": {
+        "net": "GND",
+        "total_pads": 4,
+        "extra_entries": 3,
+        "smd_pads": 2,
+        "th_pads": 2
+      },
+      "J1-S1": {
+        "net": "/SHLD",
+        "total_pads": 4,
+        "extra_entries": 3,
+        "smd_pads": 0,
+        "th_pads": 4
+      }
+    },
+    "extra_net_pad_entries": 67,
+    "extra_smd_no_terminal_notes": 6,
+    "extra_th_entries": 61
+  },
+  "reconciliation": {
+    "kicad_connections": 811,
+    "unique_pcb_pad_connections": 879,
+    "intra_island_overlapping_merges": 68,
+    "router_connections_with_dup_pins": 946,
+    "kicad_routed_th_only": 44,
+    "unique_th_conns": 102,
+    "router_routed_with_dup_th": 163,
+    "th_nets_count": 18,
+    "th_nets": {
+      "/IO_Banks/IO_Buffer_A/Z0": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_A/Z1": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_A/Z2": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_A/Z3": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_A/Z4": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_A/Z5": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_A/Z6": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_A/Z7": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_B/Z0": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_B/Z1": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_B/Z2": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_B/Z3": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_B/Z4": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_B/Z5": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_B/Z6": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/IO_Banks/IO_Buffer_B/Z7": {
+        "th_pads": 2,
+        "total_pads": 6,
+        "unique_th_conns": 1,
+        "kicad_th_conns": 1
+      },
+      "/SHLD": {
+        "th_pads": 4,
+        "total_pads": 6,
+        "unique_th_conns": 3,
+        "kicad_th_conns": 3
+      },
+      "GND": {
+        "th_pads": 84,
+        "total_pads": 293,
+        "unique_th_conns": 83,
+        "kicad_th_conns": 25
+      }
+    },
+    "unique_no_terminal_pads_current": 961,
+    "reported_no_terminal_notes_current": 967
+  },
+  "rejection_reasons_current_main": {
+    "dropped_keepout_window_smd_unique": 961,
+    "duplicate_at_pin_repeat_notes": 6,
+    "true_keepout_rim": 0,
+    "edge_clearance": 0,
+    "foreign_pad_clearance": 0,
+    "grid_discretization": 0,
+    "graphic_mask_keepout": 0,
+    "total_reported": 967
+  },
+  "counterfactual_with_keepout_window": {
+    "legal_unique_routable_pads": 1105,
+    "failed_unique_routable_pads": 0,
+    "failed_pads": [],
+    "tightest_keepout_frame_um": [
+      {
+        "dist_um": 600.0,
+        "pad": "R4-1",
+        "net": "+3V3"
+      },
+      {
+        "dist_um": 700.0,
+        "pad": "MK1-1",
+        "net": "GND"
+      },
+      {
+        "dist_um": 700.0,
+        "pad": "MK2-1",
+        "net": "GND"
+      },
+      {
+        "dist_um": 700.0,
+        "pad": "MK3-1",
+        "net": "GND"
+      },
+      {
+        "dist_um": 700.0,
+        "pad": "MK4-1",
+        "net": "GND"
+      }
+    ],
+    "tightest_edge_um": [
+      {
+        "dist_um": 1697.6,
+        "pad": "MK1-1",
+        "net": "GND"
+      },
+      {
+        "dist_um": 1697.6,
+        "pad": "MK2-1",
+        "net": "GND"
+      },
+      {
+        "dist_um": 1697.6,
+        "pad": "MK3-1",
+        "net": "GND"
+      },
+      {
+        "dist_um": 1697.6,
+        "pad": "MK4-1",
+        "net": "GND"
+      },
+      {
+        "dist_um": 1700.0,
+        "pad": "MK1-1",
+        "net": "GND"
+      }
+    ],
+    "tightest_foreign_pad_um": [
+      {
+        "dist_um": 310.0,
+        "pad": "RN1-1",
+        "net": "/IO_Banks/QB0"
+      },
+      {
+        "dist_um": 310.0,
+        "pad": "RN1-4",
+        "net": "/IO_Banks/QB3"
+      },
+      {
+        "dist_um": 310.0,
+        "pad": "RN1-5",
+        "net": "/IO_Banks/IO_Buffer_B/X3"
+      },
+      {
+        "dist_um": 310.0,
+        "pad": "RN1-8",
+        "net": "/IO_Banks/IO_Buffer_B/X0"
+      },
+      {
+        "dist_um": 310.0,
+        "pad": "RN10-1",
+        "net": "/IO_Banks/IO_Buffer_A/Y4"
+      }
+    ]
+  },
+  "representative_pads": [
+    {
+      "pad": "TP5-1",
+      "group_pad_count": 1,
+      "net": "/SCL",
+      "routable_net": true,
+      "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+      "cu_layers": [
+        "F.Cu"
+      ],
+      "pos_mm": [
+        76.4,
+        105.0
+      ],
+      "size_mm": [
+        1.0,
+        1.0
+      ],
+      "inside_outer_keepout": true,
+      "inside_keepout_window": true,
+      "current_dropped_window_terminals": 0,
+      "counterfactual_window_respected_terminals": 81,
+      "counterfactual_best_keepout_um": 13852.1,
+      "counterfactual_best_edge_um": 15500.0,
+      "counterfactual_best_foreign_pad_um": null,
+      "role": "F.Cu SMD test pad inside keepout window (falsely blocked by dropped window)"
+    },
+    {
+      "pad": "TP12-1",
+      "group_pad_count": 1,
+      "net": "GND",
+      "routable_net": true,
+      "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+      "cu_layers": [
+        "B.Cu"
+      ],
+      "pos_mm": [
+        88.3,
+        111.0
+      ],
+      "size_mm": [
+        1.0,
+        1.0
+      ],
+      "inside_outer_keepout": true,
+      "inside_keepout_window": true,
+      "current_dropped_window_terminals": 0,
+      "counterfactual_window_respected_terminals": 81,
+      "counterfactual_best_keepout_um": 7800.0,
+      "counterfactual_best_edge_um": 9500.0,
+      "counterfactual_best_foreign_pad_um": null,
+      "role": "B.Cu SMD test pad inside keepout window (falsely blocked by dropped window)"
+    },
+    {
+      "pad": "U30-H9",
+      "group_pad_count": 1,
+      "net": "/SCL",
+      "routable_net": true,
+      "footprint": "Package_BGA:BGA-121_9.0x9.0mm_Layout11x11_P0.8mm_Ball0.4mm_Pad0.35mm_NSMD",
+      "cu_layers": [
+        "F.Cu"
+      ],
+      "pos_mm": [
+        82.1,
+        97.9
+      ],
+      "size_mm": [
+        0.35,
+        0.35
+      ],
+      "inside_outer_keepout": true,
+      "inside_keepout_window": true,
+      "current_dropped_window_terminals": 0,
+      "counterfactual_window_respected_terminals": 9,
+      "counterfactual_best_keepout_um": 20500.0,
+      "counterfactual_best_edge_um": 22200.0,
+      "counterfactual_best_foreign_pad_um": null,
+      "role": "F.Cu 0.8 mm BGA pad inside keepout window (falsely blocked by dropped window)"
+    },
+    {
+      "pad": "D20-10",
+      "group_pad_count": 1,
+      "net": "GND",
+      "routable_net": true,
+      "footprint": "Glasgow:UDFN-14_3.5x1.35mm_P0.5mm",
+      "cu_layers": [
+        "F.Cu"
+      ],
+      "pos_mm": [
+        105.45,
+        108.075
+      ],
+      "size_mm": [
+        0.5,
+        0.28
+      ],
+      "inside_outer_keepout": true,
+      "inside_keepout_window": true,
+      "current_dropped_window_terminals": 0,
+      "counterfactual_window_respected_terminals": 10,
+      "counterfactual_best_keepout_um": 10400.0,
+      "counterfactual_best_edge_um": 12100.0,
+      "counterfactual_best_foreign_pad_um": 310.1,
+      "role": "F.Cu 0.5 mm UDFN pad with tight foreign-pad margin on 100 um grid (310.1 um PCB / 313.0 um DSN vs 310 um)"
+    },
+    {
+      "pad": "R4-1",
+      "group_pad_count": 1,
+      "net": "+3V3",
+      "routable_net": true,
+      "footprint": "Resistor_SMD:R_0402_1005Metric",
+      "cu_layers": [
+        "F.Cu"
+      ],
+      "pos_mm": [
+        62.8,
+        117.97
+      ],
+      "size_mm": [
+        0.59,
+        0.64
+      ],
+      "inside_outer_keepout": true,
+      "inside_keepout_window": true,
+      "current_dropped_window_terminals": 0,
+      "counterfactual_window_respected_terminals": 21,
+      "counterfactual_best_keepout_um": 600.0,
+      "counterfactual_best_edge_um": 2300.0,
+      "counterfactual_best_foreign_pad_um": null,
+      "role": "F.Cu 0402 pad closest to true keepout border frame (600 um vs 310 um)"
+    },
+    {
+      "pad": "C77-2",
+      "group_pad_count": 1,
+      "net": "GND",
+      "routable_net": true,
+      "footprint": "Capacitor_SMD:C_0402_1005Metric",
+      "cu_layers": [
+        "B.Cu"
+      ],
+      "pos_mm": [
+        84.9,
+        95.015
+      ],
+      "size_mm": [
+        0.59,
+        0.64
+      ],
+      "inside_outer_keepout": true,
+      "inside_keepout_window": true,
+      "current_dropped_window_terminals": 0,
+      "counterfactual_window_respected_terminals": 30,
+      "counterfactual_best_keepout_um": 22600.0,
+      "counterfactual_best_edge_um": 24300.0,
+      "counterfactual_best_foreign_pad_um": 386.1,
+      "role": "B.Cu 0402 pad in pre-existing 0.16 mm DRC pair with C21-1 (far half clear > 310 um)"
+    },
+    {
+      "pad": "U1-57",
+      "group_pad_count": 27,
+      "net": "GND",
+      "routable_net": true,
+      "footprint": "Package_DFN_QFN:Cypress_QFN-56-1EP_8x8mm_P0.5mm_EP6.22x6.22mm_ThermalVias",
+      "cu_layers": [
+        "B.Cu"
+      ],
+      "pos_mm": [
+        69.85,
+        95.5
+      ],
+      "size_mm": [
+        6.1,
+        6.1
+      ],
+      "inside_outer_keepout": true,
+      "inside_keepout_window": true,
+      "current_dropped_window_terminals": 0,
+      "counterfactual_window_respected_terminals": 3782,
+      "counterfactual_best_keepout_um": 21693.3,
+      "counterfactual_best_edge_um": 22897.6,
+      "counterfactual_best_foreign_pad_um": null,
+      "role": "Mixed SMD + 25x TH exposed-pad pin group (duplicated @N tokens add +2 SMD notes, +24 TH)"
+    },
+    {
+      "pad": "U8-7",
+      "group_pad_count": 4,
+      "net": "GND",
+      "routable_net": true,
+      "footprint": "Glasgow:DFN-6-1EP_2x2mm_P0.65mm_EP1x1.6mm_ThermalVias",
+      "cu_layers": [
+        "F.Cu"
+      ],
+      "pos_mm": [
+        65.9,
+        115.0
+      ],
+      "size_mm": [
+        1.0,
+        1.6
+      ],
+      "inside_outer_keepout": true,
+      "inside_keepout_window": true,
+      "current_dropped_window_terminals": 0,
+      "counterfactual_window_respected_terminals": 173,
+      "counterfactual_best_keepout_um": 4100.0,
+      "counterfactual_best_edge_um": 5800.0,
+      "counterfactual_best_foreign_pad_um": null,
+      "role": "Mixed SMD + 2x TH exposed-pad pin group (duplicated @N tokens add +2 SMD notes, +1 TH)"
+    },
+    {
+      "pad": "U36-7",
+      "group_pad_count": 4,
+      "net": "GND",
+      "routable_net": true,
+      "footprint": "Glasgow:DFN-6-1EP_2x2mm_P0.65mm_EP1x1.6mm_ThermalVias",
+      "cu_layers": [
+        "F.Cu"
+      ],
+      "pos_mm": [
+        65.9,
+        109.9
+      ],
+      "size_mm": [
+        1.0,
+        1.6
+      ],
+      "inside_outer_keepout": true,
+      "inside_keepout_window": true,
+      "current_dropped_window_terminals": 0,
+      "counterfactual_window_respected_terminals": 173,
+      "counterfactual_best_keepout_um": 9200.0,
+      "counterfactual_best_edge_um": 10900.0,
+      "counterfactual_best_foreign_pad_um": null,
+      "role": "Mixed SMD + 2x TH exposed-pad pin group (duplicated @N tokens add +2 SMD notes, +1 TH)"
+    },
+    {
+      "pad": "J2-3",
+      "group_pad_count": 1,
+      "net": "/IO_Banks/IO_Buffer_A/Z0",
+      "routable_net": true,
+      "footprint": "Connector_IDC:IDC-Header_2x10_P2.54mm_Vertical",
+      "cu_layers": [
+        "*.Cu"
+      ],
+      "pos_mm": [
+        95.11,
+        77.72
+      ],
+      "size_mm": [
+        1.7,
+        1.7
+      ],
+      "inside_outer_keepout": true,
+      "inside_keepout_window": true,
+      "current_dropped_window_terminals": 458,
+      "counterfactual_window_respected_terminals": 916,
+      "counterfactual_best_keepout_um": 5800.0,
+      "counterfactual_best_edge_um": 7500.0,
+      "counterfactual_best_foreign_pad_um": null,
+      "role": "Through-hole header pad surviving on In1.Cu/In2.Cu (contributes to 44/811)"
+    },
+    {
+      "pad": "J1-S1",
+      "group_pad_count": 4,
+      "net": "/SHLD",
+      "routable_net": true,
+      "footprint": "Glasgow:USB_C_Receptacle_HRO_TYPE-C-31-M-12",
+      "cu_layers": [
+        "*.Cu"
+      ],
+      "pos_mm": [
+        55.78,
+        91.18
+      ],
+      "size_mm": [
+        1.0,
+        2.1
+      ],
+      "inside_outer_keepout": true,
+      "inside_keepout_window": true,
+      "current_dropped_window_terminals": 378,
+      "counterfactual_window_respected_terminals": 756,
+      "counterfactual_best_keepout_um": 5115.7,
+      "counterfactual_best_edge_um": 6797.6,
+      "counterfactual_best_foreign_pad_um": null,
+      "role": "4x through-hole USB-C shield pads surviving on In1.Cu (+3 duplicate @N entries in router)"
+    },
+    {
+      "pad": "MK1-1",
+      "group_pad_count": 9,
+      "net": "GND",
+      "routable_net": true,
+      "footprint": "Glasgow:MountingHole_3.5mm_Pad_Via_CrtYd",
+      "cu_layers": [
+        "*.Cu"
+      ],
+      "pos_mm": [
+        51.375,
+        116.0
+      ],
+      "size_mm": [
+        0.8,
+        0.8
+      ],
+      "inside_outer_keepout": true,
+      "inside_keepout_window": false,
+      "current_dropped_window_terminals": 96,
+      "counterfactual_window_respected_terminals": 96,
+      "counterfactual_best_keepout_um": null,
+      "counterfactual_best_edge_um": 1697.6,
+      "counterfactual_best_foreign_pad_um": null,
+      "role": "9x overlapping mounting-hole TH pads (rim 497.6 um from edge, interior clear >= 1697.6 um)"
+    },
+    {
+      "pad": "SW1-3",
+      "group_pad_count": 1,
+      "net": "/SWSH",
+      "routable_net": false,
+      "footprint": "Glasgow:SW_Tactile_SPST_Angled_TC-1109DE",
+      "cu_layers": [
+        "*.Cu"
+      ],
+      "pos_mm": [
+        74.65,
+        119.23
+      ],
+      "size_mm": [
+        1.2,
+        1.2
+      ],
+      "inside_outer_keepout": true,
+      "inside_keepout_window": true,
+      "current_dropped_window_terminals": 144,
+      "counterfactual_window_respected_terminals": 288,
+      "counterfactual_best_keepout_um": 1100.0,
+      "counterfactual_best_edge_um": 1300.0,
+      "counterfactual_best_foreign_pad_um": null,
+      "role": "Single-pad non-routable net /SWSH (170 um from edge; baseline edge DRC, not routed)"
+    }
+  ],
+  "exported_artifacts": {
+    "dsn": {
+      "keepouts": [
+        {
+          "kind": "keepout",
+          "layer": "F.Cu",
+          "outer_coords": 5,
+          "window_count": 1,
+          "window_coords": 13
+        },
+        {
+          "kind": "keepout",
+          "layer": "B.Cu",
+          "outer_coords": 5,
+          "window_count": 1,
+          "window_coords": 13
+        }
+      ]
+    },
+    "route_report": {
+      "connections": 946,
+      "connections_routed": 163,
+      "nets_to_route": 226,
+      "nets_complete": 0,
+      "grid_um": 100,
+      "grid_nx": 805,
+      "grid_ny": 495,
+      "iterations": 7,
+      "expansions": 1348095,
+      "searches": 1280,
+      "no_legal_grid_terminal_notes": 967,
+      "off_board_pads": 0,
+      "pins_not_found": 0
+    },
+    "ci_45143482009_match": {
+      "notes_identical": true,
+      "expansions_identical": true,
+      "connections_identical": true
+    },
+    "ses": {
+      "wire_paths_by_layer": {
+        "In1.Cu": 94,
+        "In2.Cu": 4
+      },
+      "vias": 0
+    }
+  }
+}
