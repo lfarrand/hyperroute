@@ -138,7 +138,7 @@
         "only_b": 0
       },
       "classification": {
-        "uuid_only_from_ses_reimport": 17,
+        "different_uuid_signatures_each_direction": 17,
         "unchanged_uuid_multiplicity_increases": 3,
         "kicad_representative_track_flips_on_same_aperture": 3
       }
@@ -1389,5 +1389,114 @@
   "unresolved_differences": [
     "KiCad 10.0.8 non-deterministically switches the representative /power/P3V3 track item in RP3's 3 solder_mask_bridge entries across SES re-imports (1.1000 mm segment at (150.0797, 77.8)->(151.1797, 77.8) vs 0.3000 mm segment at (149.8797, 76.4)->(149.8797, 76.7)), even on identical routed copper on the same Windows host. Both belong to the exact same bridged mask aperture (8e50c73c-3a09-42e0-b53a-c02f4723abaf) and net (/power/P3V3).",
     "Historical 170 s capped screen (bench/sweeps/2026-11-23_krt-boards-first-look/results.json, commit 94b14aa) retained only per-type new violation counts (5 clearance, 1 hole_clearance, 6 solder_mask_bridge, 0 shorting_items) and did not retain per-violation DRC JSON, so item-for-item matching against the 170 s run is bounded to count-level and copper-volume reconciliation."
-  ]
+  ],
+  "review_reimports": {
+    "kicad_version": "10.0.8",
+    "stripped_sha256": "89f4d5f8039f20c5f7b1abc16806492a950eb9aebb4ba86f6ca877e238a1f967",
+    "ses_sha256": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+    "stripped_report_sha256": "8feed27ef9d109443786b45387f6b28955064328c0e04850d101e699ab0eadbc",
+    "saved_routed_report_sha256": "0ac8c60aeecdb503418a6846ac9b053df9b494e16a387e548d6c1b547e3e4b57",
+    "local_artifacts": "D:/hr-krt-review-2026-11-23/ulx3s-reimports",
+    "method": "ImportSpecctraSES on three fresh loads of the saved stripped board. Run kicad-cli pcb drc --severity-error independently on each board. Compare signature multisets against the same stripped and saved routed reports.",
+    "samples": [
+      {
+        "sample": 1,
+        "report_sha256": "83714525cf373e3166f5d7a66b6fa49771306ae23c720ed94a81851130f9dd5e",
+        "routed_board_sha256": "8ff591bd6f9e28d2745daf59d592594b741265c5dbb5134911c7f5c630775214",
+        "routed_total": 306,
+        "new_against_stripped": 24,
+        "gone_against_stripped": 1,
+        "new_by_type": {
+          "clearance": 8,
+          "shorting_items": 1,
+          "hole_clearance": 2,
+          "solder_mask_bridge": 13
+        },
+        "compared_with_saved_routed": {
+          "uuid": {
+            "only_a": 20,
+            "only_b": 23
+          },
+          "geometry": {
+            "only_a": 6,
+            "only_b": 9
+          },
+          "aperture_or_geometry_only_in_saved": {
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Track|/power/P3V3": 3,
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Pad|/power/P3V3": 3
+          },
+          "aperture_or_geometry_only_in_reimport": {
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Via|+3V3": 3,
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Pad|+3V3": 3,
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Track|+3V3": 3
+          }
+        }
+      },
+      {
+        "sample": 2,
+        "report_sha256": "8163a51a3ad43edaf9ec649fa088333118c73eb6924c436df18a95a5088eb9cc",
+        "routed_board_sha256": "756a7181899d202e675720812cf812d11140e7fcf6221c0ae1affef55c82aeb7",
+        "routed_total": 303,
+        "new_against_stripped": 20,
+        "gone_against_stripped": 0,
+        "new_by_type": {
+          "clearance": 8,
+          "shorting_items": 1,
+          "hole_clearance": 2,
+          "solder_mask_bridge": 9
+        },
+        "compared_with_saved_routed": {
+          "uuid": {
+            "only_a": 17,
+            "only_b": 17
+          },
+          "geometry": {
+            "only_a": 2,
+            "only_b": 2
+          },
+          "aperture_or_geometry_only_in_saved": {
+            "[\"shorting_items\",\"Items shorting two nets (nets <no net> and +1V1)\",[[\"Polygon [<no net>] of RP1 on B.Cu\",151781,96961],[\"Track [+1V1] on B.Cu, length 5.2326 mm\",151680,97800]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"Polygon [<no net>] of RP3 on B.Cu\",148972,77911],[\"Track [+3V3] on B.Cu, length 0.8485 mm\",148380,78100]]]": 1
+          },
+          "aperture_or_geometry_only_in_reimport": {
+            "[\"shorting_items\",\"Items shorting two nets (nets <no net> and +3V3)\",[[\"Polygon [<no net>] of RP3 on B.Cu\",148972,77911],[\"Track [+3V3] on B.Cu, length 0.8485 mm\",148380,78100]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"Polygon [<no net>] of RP1 on B.Cu\",151781,96961],[\"Track [+1V1] on B.Cu, length 5.2326 mm\",151680,97800]]]": 1
+          }
+        }
+      },
+      {
+        "sample": 3,
+        "report_sha256": "042cca2908d31cdbf827430de3f84713a368107bae957d1c9ba0c102b2265327",
+        "routed_board_sha256": "9abfb84c3b6e6db662c940fdc2ed72d40a7eaeb94e9f188a3f94d3c493d0f4a2",
+        "routed_total": 306,
+        "new_against_stripped": 24,
+        "gone_against_stripped": 1,
+        "new_by_type": {
+          "clearance": 8,
+          "shorting_items": 1,
+          "hole_clearance": 2,
+          "solder_mask_bridge": 13
+        },
+        "compared_with_saved_routed": {
+          "uuid": {
+            "only_a": 20,
+            "only_b": 23
+          },
+          "geometry": {
+            "only_a": 7,
+            "only_b": 10
+          },
+          "aperture_or_geometry_only_in_saved": {
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Track|/power/P3V3": 3,
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Pad|/power/P3V3": 3
+          },
+          "aperture_or_geometry_only_in_reimport": {
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Via|+3V3": 3,
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Pad|+3V3": 3,
+            "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|Track|+3V3": 3
+          }
+        }
+      }
+    ]
+  }
 }
