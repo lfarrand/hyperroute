@@ -1133,8 +1133,8 @@ workers. Raw profiles, the Windows cycle-gated stack/concurrency profiler source
   active poll deltas (`> 50k` cycles per live-thread poll in this capture, omitting sub-50k bursts,
   pre-discovery cycles, and post-last-poll cycles; `win_video_prof.cpp` now records cumulative
   counters directly for future runs), the routing thread holds **90.13%** of recorded active CPU
-  cycles (`total/main = 1.109x`). Even inside `negotiate 1..15` (`66.84%` of active CPU
-  samples), `89.8%` of samples came from 1-active-thread polls; post-negotiation (`second chance`
+  cycles (`total/main = 1.109x`). Even inside `negotiate 1..15` (`68.22%` of active CPU
+  samples), `88.0%` of samples came from 1-active-thread polls; post-negotiation (`second chance`
   `15.76%`, `cleanup` `7.83%`, `endgame` `6.82%`, `static_build` `0.22%`) is `100.0%` in
   1-active-thread polls (`30.6%` of active CPU samples; non-negotiation phases take `41.94 s` /
   `31.8%` of wall time in `video_prof.json`, including `0.50 s` in zero-expansion phases).
@@ -1167,7 +1167,7 @@ workers. Raw profiles, the Windows cycle-gated stack/concurrency profiler source
     `negotiate 1` added ~17 s of CPU (`worker_busy_seconds` sum `4.25 s -> 21.38 s`) for a `2.08 s`
     wall saving on pass 1.
 - **Hot-thread active-CPU breakdown (`34,541` samples):** `search_window` core `33.91%`,
-  `RadixHeap` `17.43%`, **`route_connection` `dist_to_pad` + tree scan `13.83%`** (`19.05%` of
+  `RadixHeap` `17.43%`, **`route_connection` `dist_to_pad` + tree scan `13.83%`** (`18.66%` of
   `negotiate`), `via_check` `11.94%` (`src/router_search.cpp:661` is the single hottest line at
   `4.65%`), `CoarseHeuristic` + `FineBackwardHeuristic` `9.31%` (`34.2%` of `second chance`,
   `28.7%` of `cleanup`, `24.5%` of `endgame`), `FastDiv` `2.30%`, obstacle legality `2.33%`,

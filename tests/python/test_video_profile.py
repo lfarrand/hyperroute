@@ -105,12 +105,36 @@ class VideoProfileAnalysis(unittest.TestCase):
         ]
         self.assertEqual(av.classify_func(leaf, other_stack), "other_sort")
 
+    def test_classify_phase_matches_actual_worker_pool_symbols(self):
+        """WorkerPool queue/loop methods (work, take_own, steal, park) map to negotiate, while
+        pool construction inside allocate() stays static_build."""
+        self.assertEqual(
+            av.classify_phase([
+                "kr::WorkerPool::take_own(struct kr::WorkerPool::Slot &, unsigned __int64 &)",
+                "kr::WorkerPool::work(unsigned __int64)",
+                "kr::WorkerPool::park(unsigned __int64)",
+            ]),
+            "negotiate",
+        )
+        self.assertEqual(
+            av.classify_phase(["kr::WorkerPool::steal(unsigned __int64, unsigned __int64 &)"]),
+            "negotiate",
+        )
+        self.assertEqual(
+            av.classify_phase([
+                "kr::WorkerPool::WorkerPool(unsigned __int64)",
+                "kr::grid_router::GridRouter::allocate(void)",
+            ]),
+            "static_build",
+        )
+
     def test_analyze_cpu_prof_symbolizes_and_aggregates_phases_components_callers(self):
         """End-to-end integration test of analyze_cpu_prof(..., exe=...) with mocked llvm-symbolizer."""
         base = 0x140000000
         win_router = r"D:\github\hyperroute\src\router_search.cpp"
         win_neg = r"D:\github\hyperroute\src\router_negotiate.cpp"
         win_end = r"D:\github\hyperroute\src\router_endgame.cpp"
+        win_sched = r"D:\github\hyperroute\src\scheduler.hpp"
         win_stl = r"D:\a\_work\1\s\src\vctools\crt\github\stl\src\vector_algorithms.cpp"
         # RVAs -> mocked llvm-symbolizer JSON Symbol lists
         sym_table = {
@@ -121,12 +145,16 @@ class VideoProfileAnalysis(unittest.TestCase):
             500: [{"FunctionName": "kr::grid_router::GridRouter::route_pass", "FileName": win_neg, "Line": 410}],
             600: [{"FunctionName": "kr::grid_router::GridRouter::via_check", "FileName": win_router, "Line": 670}],
             700: [{"FunctionName": "kr::grid_router::GridRouter::second_chance", "FileName": win_end, "Line": 88}],
-            800: [{"FunctionName": "kr::grid_router::WorkerPool::worker", "FileName": r"D:\github\hyperroute\src\scheduler.hpp", "Line": 90}],
+            800: [{"FunctionName": "kr::WorkerPool::take_own(struct kr::WorkerPool::Slot &, unsigned __int64 &)", "FileName": win_sched, "Line": 209}],
+            801: [{"FunctionName": "kr::WorkerPool::work(unsigned __int64)", "FileName": win_sched, "Line": 229}],
+            802: [{"FunctionName": "kr::WorkerPool::park(unsigned __int64)", "FileName": win_sched, "Line": 200}],
+            803: [{"FunctionName": "kr::WorkerPool::steal(unsigned __int64, unsigned __int64 &)", "FileName": win_sched, "Line": 217}],
         }
         # Total = 100 samples:
         #  - 40 negotiate (M, 1 active): _Byte_length -> route_connection -> route_pass
         #  - 20 negotiate (W, 2 active): __std_max_element_8 -> make_corridor -> route_connection -> route_pass
-        #  - 10 negotiate (W, 2 active): ext -> WorkerPool::worker
+        #  -  6 negotiate (W, 2 active): ext -> take_own -> work -> park
+        #  -  4 negotiate (W, 2 active): ext -> steal
         #  - 30 second_chance (M, 1 active): via_check -> second_chance
         prof = {
             "wall_s": 10.0,
@@ -141,7 +169,8 @@ class VideoProfileAnalysis(unittest.TestCase):
             "stacks": {
                 "M|1|100,300,500": 40,
                 "W|2|200,400,300,500": 20,
-                "W|2|ext,800": 10,
+                "W|2|ext,800,801,802": 6,
+                "W|2|ext,803": 4,
                 "M|1|600,700": 30,
             },
         }

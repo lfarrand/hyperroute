@@ -206,7 +206,17 @@ def classify_phase(all_names):
         return "repair"
     if "cleanup" in s or "clean_up" in s or "router_cleanup" in s:
         return "cleanup"
-    if "route_pass" in s or "run_batch" in s or "WorkerPool::worker" in s:
+    if any(
+        k in s
+        for k in (
+            "route_pass",
+            "run_batch",
+            "WorkerPool::work",
+            "WorkerPool::park",
+            "WorkerPool::take_own",
+            "WorkerPool::steal",
+        )
+    ):
         return "negotiate"
     if any(k in s for k in ("prepare(", "build_static", "build_coarse", "build_terminals", "allocate(")):
         return "static_build"

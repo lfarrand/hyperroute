@@ -25,7 +25,7 @@ Raw files in this folder:
 | `4` active threads | 133 | 0.41% |
 
 - **Hardware CPU cycles (`QueryThreadCycleTime`, `> 50k`-cycle active poll deltas in this capture):** routing thread (`main_tid`) accounted for **90.13%** of recorded active CPU cycles; workers 1–3 combined accounted for **9.87%** (`total / main = 1.109x`; see caution 3 above).
-- **By phase (per-poll samples):** even inside `negotiate 1..15` (`66.84%` of active CPU samples), **89.8%** of samples came from 1-active-thread polls (`main_tid` held `87.1%` of samples). Post-negotiation (`second chance` `15.76%`, `cleanup` `7.83%`, `endgame` `6.82%`, `static_build` `0.22%`) ran **100.0%** in 1-active-thread polls (`30.6%` of active CPU samples; non-negotiation phases are `41.94 s` / `31.8%` of wall time in `video_prof.json`, with `repair` spending `0` because `second chance` exhausted the work budget).
+- **By phase (per-poll samples):** even inside `negotiate 1..15` (`68.22%` of active CPU samples), **88.0%** of samples came from 1-active-thread polls (`main_tid` held `85.3%` of samples). Post-negotiation (`second chance` `15.76%`, `cleanup` `7.83%`, `endgame` `6.82%`, `static_build` `0.22%`) ran **100.0%** in 1-active-thread polls (`30.6%` of active CPU samples; non-negotiation phases are `41.94 s` / `31.8%` of wall time in `video_prof.json`, with `repair` spending `0` because `second chance` exhausted the work budget).
 
 ## 2. Structural cause: why 4 workers and 32 workers give the same ~1.03x
 
@@ -59,18 +59,18 @@ Even a perfect oracle for disjoint boxes reaches only `1.30x` on negotiation exp
 
 ## 4. Active-CPU breakdown of the hot thread (`video_cpu_prof.json`, `34,541` samples)
 
-| component | all phases | `negotiate` (`66.8%`) | `second chance` (`15.8%`) | `cleanup` (`7.8%`) | `endgame` (`6.8%`) |
+| component | all phases | `negotiate` (`68.2%`) | `second chance` (`15.8%`) | `cleanup` (`7.8%`) | `endgame` (`6.8%`) |
 |---|---:|---:|---:|---:|---:|
-| `search_window` A* core | 33.91% | 38.60% | 25.99% | 22.99% | 32.50% |
-| `RadixHeap` open list | 17.43% | 18.54% | 15.32% | 16.04% | 19.94% |
-| `route_connection` `dist_to_pad` (`std::max({...})` + tree scan) | **13.83%** | **19.05%** | 1.21% | 10.31% | 1.44% |
-| `via_check` (`site_occ_` span scan) | 11.94% | 11.01% | 17.39% | 14.12% | 10.73% |
+| `search_window` A* core | 33.91% | 37.81% | 25.99% | 22.99% | 32.50% |
+| `RadixHeap` open list | 17.43% | 18.17% | 15.32% | 16.04% | 19.94% |
+| `route_connection` `dist_to_pad` (`std::max({...})` + tree scan) | **13.83%** | **18.66%** | 1.21% | 10.31% | 1.44% |
+| `via_check` (`site_occ_` span scan) | 11.94% | 10.78% | 17.39% | 14.12% | 10.73% |
 | `CoarseHeuristic` + `FineBackwardHeuristic` (`build` + `lookup`) | 9.31% | 0.00% | **34.18%** | **28.68%** | **24.52%** |
-| `FastDiv` (`decode` / `div_cf_`) | 2.30% | 3.01% | 0.55% | 1.48% | 1.15% |
-| Obstacle legality (`edge_blocker`, `exact_ok`, `static_ok`) | 2.33% | 3.09% | 0.31% | 0.92% | 0.68% |
-| `stamp_net` | 2.19% | 2.64% | 0.92% | 2.22% | 1.40% |
-| `WorkerPool` sync / OS / external CRT | 2.50% | 0.06% | 0.11% | 0.04% | 0.00% |
-| `via_walk`, `make_corridor`, `batch_driver`, `search_memo`, `conflicts`, other | 4.27% | 4.01% | 4.02% | 3.22% | 7.64% |
+| `FastDiv` (`decode` / `div_cf_`) | 2.30% | 2.95% | 0.55% | 1.48% | 1.15% |
+| Obstacle legality (`edge_blocker`, `exact_ok`, `static_ok`) | 2.33% | 3.03% | 0.31% | 0.92% | 0.68% |
+| `stamp_net` | 2.19% | 2.58% | 0.92% | 2.22% | 1.40% |
+| `WorkerPool` sync / OS / external CRT | 2.50% | 2.09% | 0.11% | 0.04% | 0.00% |
+| `via_walk`, `make_corridor`, `batch_driver`, `search_memo`, `conflicts`, other | 4.27% | 3.93% | 4.02% | 3.22% | 7.64% |
 
 - **Windows `std::max(std::initializer_list<double>)` hotspot (`10.41%` + `0.68%`):** `src/router_search.cpp:2121-2122` (`dist_to_pad`, two expressions called per vertex across the growing `tree` of `GND`/`+5V`; lines `2603–2604` in the `f4d2310 -DKR_INT_COSTS=OFF` binary) and `:1927` (`make_corridor`, two expressions on one line; line `2408` in that binary) contain four `std::max({0.0, ...})` calls. Under MSVC's STL, that overload dispatches to a non-inlined library routine (`__std_max_element_8` / `_Byte_length` in `vector_algorithms.cpp`), accounting for `10.41%` (`5.22% + 5.19%`) of `video`'s total active CPU in `dist_to_pad` plus `0.68%` in `make_corridor`, explaining the `10–15%` `vector_algorithms.cpp` side finding earlier seen on `coldfire`.
 - **Single hottest line:** `src/router_search.cpp:661` (`via_check`'s `site_occ_` span max loop; line `670` in the `f4d2310 -DKR_INT_COSTS=OFF` binary) at `4.65%` of total active CPU (`7.07%` of `second chance`).
