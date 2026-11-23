@@ -5,6 +5,8 @@
 #include "kr/dsn_reader.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <fstream>
 #include <map>
 #include <set>
@@ -116,13 +118,15 @@ private:
     // shapes, never a pin number as a physical-pad key (duplicate and empty numbers exist).
     void read_pad_clearances(const SNode& parser) {
         constexpr std::string_view prefix = "HR_PAD_V1_";
+        // KiCad stores each physical length in a signed 32-bit count of nanometres.
+        constexpr double max_length = std::numeric_limits<std::int32_t>::max() / 1000.0;
         for (const SNode* entry : parser.find_all("constant")) {
             if (entry->size() < 2 || !entry->atom_at(1).starts_with(prefix)) continue;
             PadClearance pad;
             pad.uuid = entry->atom_at(1).substr(prefix.size());
             const auto data = parse_sexpr(entry->atom_at(2));
             pad.floor = num(data, 0);
-            if (pad.uuid.empty() || data.size() < 3 || !(pad.floor > 0 && pad.floor <= 1e6))
+            if (pad.uuid.empty() || data.size() < 3 || !(pad.floor > 0 && pad.floor <= max_length))
                 throw ParseError("invalid local pad clearance", entry->line);
             const auto& hex = data.atom_at(1);
             if (hex != "-") {

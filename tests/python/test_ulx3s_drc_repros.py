@@ -394,6 +394,22 @@ class LiveKiCadCleanRoomRepros(unittest.TestCase):
             self.assertIn("-104500", actual[2])
             self.assertIn("-105500", actual[2])
 
+    def test_front_pad_circle_floor_uses_native_exported_net_name(self):
+        src = os.path.join(REPROS, "pad_clearance_copper_and_hole.kicad_pcb")
+        board = pcbnew.LoadBoard(src)
+        pad = next(p for p in board.GetPads() if p.GetParentFootprint().GetReference() == "TP2")
+        pad.SetLocalClearance(275000)
+        pad.GetNet().SetNetname('signal "A"')
+        with tempfile.TemporaryDirectory() as td:
+            dsn = os.path.join(td, "quoted.dsn")
+            kr.export_dsn(pcbnew, board, dsn)
+            with open(dsn, encoding="utf-8") as f:
+                text = f.read()
+            net = "signal ''A''"
+            self.assertIn('(net "' + net + '"', text)
+            self.assertIn(f'HR_PAD_V1_{pad.m_Uuid.AsString()} "(275 {net.encode().hex()} '
+                          '(circle 0 1000 102500 -112000))"', text)
+
     def test_routed_local_floor_round_trip(self):
         router = os.environ.get("KR_ROUTER")
         if not router:
