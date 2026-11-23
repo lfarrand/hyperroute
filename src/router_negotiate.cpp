@@ -852,6 +852,7 @@ void GridRouter::negotiate(RouteResult& res) {
     // The penalised second chance and rip-up repair may spend at most this much search
     // work (A* expansions, a deterministic measure) in total, relative to negotiation.
     extra_budget_ = std::max(kExtraWorkFloor, static_cast<long long>(kExtraWorkShare * static_cast<double>(total_expansions())));
+    const long long shared_limit = extra_budget_;
     extra_used_ = 0;
     // Endgame (settle_conflicts), then the second chance for incomplete nets.
     hard_ = true;
@@ -867,6 +868,8 @@ void GridRouter::negotiate(RouteResult& res) {
     // connections in total and stays conflict-free; otherwise everything is restored.
     int repairs = 0;
     if (opt_.repair_rounds > 0) {
+        // Item 39 experiment: guarantee a minimum opening balance for this phase.
+        extra_budget_ = std::max(shared_limit, extra_used_ + 20'000'000LL);
         phase("repair");
         progress("repair");
     }
@@ -895,6 +898,7 @@ void GridRouter::negotiate(RouteResult& res) {
         check_maps();
         // Clean-up moves nets (shorter, fewer vias): room a long detour needed may now be
         // free, so incomplete nets get the whole-board detour once more.
+        extra_budget_ = std::max(shared_limit, extra_used_ + 16'000'000LL);
         phase("cleanup second chance");
         second_chance(cx, order, 2, t);
         check_maps();
