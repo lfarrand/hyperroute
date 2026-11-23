@@ -10,8 +10,8 @@
 //     preservation of unchanged copper outside the regional net set, and byte-identical
 //     rollback of losing attempts, with explicit positive and negative controls.
 //
-// Regional search policy, routing comparison and qualification remain deferred until
-// roadmap step 18 (plan item 39) supplies its outcome.
+// The hosted regional implementations and their extra budget/rollback test are archived
+// in bench/sweeps/2026-11-23_item14-region-screen after both candidates failed the targets.
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -737,40 +737,5 @@ TEST_CASE("item 14 fixtures: deterministic across thread counts and self_check",
         CHECK(r1.expansions == r4.expansions);
         CHECK(r1.searches == r4.searches);
         CHECK(session_text(b, r1) == session_text(b, r4));
-    }
-}
-
-TEST_CASE("regional search obeys its expansion ceiling and restores a losing transaction", "[item14][region]") {
-    const Board b = read_dsn(make_dsn(rollback_impossible_spec()));
-    RouterOptions opt = interf_u_opts();
-    opt.grid_um = 100;
-    opt.max_iterations = 2;
-    opt.repair_rounds = 0;
-    const auto before = route_board(b, opt);
-    opt.region_repair = true;
-    for (long long limit : {1LL, 1000000LL}) {
-        opt.region_budget = limit;
-        std::string previous;
-        long long previous_work = -1;
-        for (int workers : {1, 4}) {
-            opt.threads = workers;
-            const auto after = route_board(b, opt);
-            const auto report = evaluate_region_oracle(b, opt, before, after,
-                net_set(b, {"BLOCKER", "BLOCKED"}), RegionExpectation::RollbackUnchanged);
-            for (const auto& failure : report.failures) UNSCOPED_INFO(failure);
-            REQUIRE(report.ok());
-            const auto phase = std::find_if(after.phases.begin(), after.phases.end(),
-                [](const auto& ph) { return ph.name == "region repair"; });
-            REQUIRE(phase != after.phases.end());
-            REQUIRE(phase->expansions > 0);
-            CHECK(phase->expansions <= limit);
-            if (limit == 1) CHECK(phase->expansions == 1);
-            if (!previous.empty()) {
-                CHECK(session_text(b, after) == previous);
-                CHECK(phase->expansions == previous_work);
-            }
-            previous = session_text(b, after);
-            previous_work = phase->expansions;
-        }
     }
 }

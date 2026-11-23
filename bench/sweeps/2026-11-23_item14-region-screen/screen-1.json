@@ -24,10 +24,21 @@
           "routing_work": 57178706,
           "total_with_explanations": 58260888,
           "notes": [],
+          "trials": [],
           "edges_connected": {
             "/DONE U8-20 U9-L11": false,
             "/MA10 U5-23 U9-C9": false
           },
+          "drc_open_items": [
+            [
+              "PTH pad 23 [/MA10] of U5",
+              "PTH pad C9 [/MA10] of U9"
+            ],
+            [
+              "PTH pad 20 [/DONE] of U8",
+              "PTH pad L11 [/DONE] of U9"
+            ]
+          ],
           "unrouted": [
             {
               "net": "/DONE",
@@ -133,10 +144,21 @@
             "region repair /DONE unchanged, 6 trials, 1315878/5717870 expansions, 3 blockers",
             "region repair /MA10 unchanged, 6 trials, 1038314/10119863 expansions, 4 blockers"
           ],
+          "trials": [],
           "edges_connected": {
             "/DONE U8-20 U9-L11": false,
             "/MA10 U5-23 U9-C9": false
           },
+          "drc_open_items": [
+            [
+              "PTH pad 23 [/MA10] of U5",
+              "PTH pad C9 [/MA10] of U9"
+            ],
+            [
+              "PTH pad 20 [/DONE] of U8",
+              "PTH pad L11 [/DONE] of U9"
+            ]
+          ],
           "unrouted": [
             {
               "net": "/DONE",
@@ -242,10 +264,21 @@
             "region repair /DONE unchanged, 6 trials, 1315878/5717870 expansions, 3 blockers",
             "region repair /MA10 unchanged, 6 trials, 1038314/10119863 expansions, 4 blockers"
           ],
+          "trials": [],
           "edges_connected": {
             "/DONE U8-20 U9-L11": false,
             "/MA10 U5-23 U9-C9": false
           },
+          "drc_open_items": [
+            [
+              "PTH pad 23 [/MA10] of U5",
+              "PTH pad C9 [/MA10] of U9"
+            ],
+            [
+              "PTH pad 20 [/DONE] of U8",
+              "PTH pad L11 [/DONE] of U9"
+            ]
+          ],
           "unrouted": [
             {
               "net": "/DONE",
@@ -354,10 +387,21 @@
           "routing_work": 6632984,
           "total_with_explanations": 6637516,
           "notes": [],
+          "trials": [],
           "edges_connected": {
             "+1V8 U1-25 U1-28": false,
             "+1V8 U1-28 C13-1": false
           },
+          "drc_open_items": [
+            [
+              "Pad 1 [+1V8] of C13 on B.Cu",
+              "Pad 28 [+1V8] of U1 on B.Cu"
+            ],
+            [
+              "Pad 25 [+1V8] of U1 on B.Cu",
+              "Pad 28 [+1V8] of U1 on B.Cu"
+            ]
+          ],
           "unrouted": [
             {
               "net": "+1V8",
@@ -428,10 +472,21 @@
           "notes": [
             "region repair +1V8 unchanged, 6 trials, 133052/1326596 expansions, 1 blockers"
           ],
+          "trials": [],
           "edges_connected": {
             "+1V8 U1-25 U1-28": false,
             "+1V8 U1-28 C13-1": false
           },
+          "drc_open_items": [
+            [
+              "Pad 1 [+1V8] of C13 on B.Cu",
+              "Pad 28 [+1V8] of U1 on B.Cu"
+            ],
+            [
+              "Pad 25 [+1V8] of U1 on B.Cu",
+              "Pad 28 [+1V8] of U1 on B.Cu"
+            ]
+          ],
           "unrouted": [
             {
               "net": "+1V8",
@@ -502,10 +557,21 @@
           "notes": [
             "region repair +1V8 unchanged, 6 trials, 133052/1326596 expansions, 1 blockers"
           ],
+          "trials": [],
           "edges_connected": {
             "+1V8 U1-25 U1-28": false,
             "+1V8 U1-28 C13-1": false
           },
+          "drc_open_items": [
+            [
+              "Pad 1 [+1V8] of C13 on B.Cu",
+              "Pad 28 [+1V8] of U1 on B.Cu"
+            ],
+            [
+              "Pad 25 [+1V8] of U1 on B.Cu",
+              "Pad 28 [+1V8] of U1 on B.Cu"
+            ]
+          ],
           "unrouted": [
             {
               "net": "+1V8",

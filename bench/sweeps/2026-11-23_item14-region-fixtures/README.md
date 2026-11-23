@@ -7,10 +7,10 @@ reproductions, and provides an executable oracle checking exact clearances, rout
 invariants, physical electrical connectivity, preservation of unchanged copper outside the region,
 and byte-identical rollback of losing attempts.
 
-**Deferred by design:** regional search policy, routing comparison, baseline changes, and 29-board
-qualification remain deferred until roadmap step 18 (plan item 39) resolves its follow-up. No
-router code under `src/` or `include/` is modified, no PC timing slot was used, and no private
-sources or third-party board files are included.
+The fixture commit was `5c02d4e`. [The two hosted regional screens](../2026-11-23_item14-region-screen/step24.md) use the
+four filed edges and the unchanged step 18 control. The archives include the native reports,
+pad islands and sessions for one and four workers. PC timing and the 29-board qualification
+remain outstanding.
 
 ## Step 18 handoff context (PR #106, `82c76aeb`)
 

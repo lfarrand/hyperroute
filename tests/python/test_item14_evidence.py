@@ -8,6 +8,9 @@ upstream repository artifacts (no KiCad required, no PC timing run, no private s
 import hashlib
 import json
 import os
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,6 +38,16 @@ class Item14RecoveredEvidence(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.ev = read_json("bench/sweeps/2026-11-23_item14-region-fixtures/evidence.json")
+
+    def test_hosted_regional_screens_replay_against_the_filed_control(self):
+        folder = Path(ART_DIR).with_name("2026-11-23_item14-region-screen")
+        for number in (1, 2):
+            with self.subTest(screen=number):
+                stem = folder / f"screen-{number}"
+                command = [sys.executable, str(folder / "check_screen.py"), str(stem.with_suffix(".zip")),
+                           str(folder / "step18-control.json")]
+                audited = json.loads(subprocess.check_output(command, text=True))
+                self.assertEqual(audited, json.loads(stem.with_suffix(".json").read_text()))
 
     def test_upstream_evidence_files_exist_and_match_sha256(self):
         digests = self.ev["source_sha256_lf"]

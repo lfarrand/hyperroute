@@ -1,0 +1,668 @@
+{
+  "step24_sha256": "3dc080c6d5d4187ffbb8a4c5f20f830f6d4c290e1bafd94aded41a526ee172ff",
+  "step18_sha256": "80e7caccd6bd224352701f040c73e2035389eaabe43994f705e26af1646e9b39",
+  "boards": {
+    "interf_u": {
+      "control_ses_sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8",
+      "dsn_body_sha256": "21562ef53e584ee2187ba337b866a7ba253e53c721922c2dd9b3c1b0494a3d26",
+      "arms": {
+        "control": {
+          "workers": 1,
+          "kicad": {
+            "connections": 200,
+            "routed": 198,
+            "unconnected": 2,
+            "percent": 99.0,
+            "off_board": 0
+          },
+          "new_drc": 0,
+          "reported_routed": 198,
+          "nets_checked": 173,
+          "changed_copper_nets": [],
+          "ses_sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8",
+          "regional_work": 0,
+          "routing_work": 57178706,
+          "total_with_explanations": 58260888,
+          "notes": [],
+          "trials": [],
+          "edges_connected": {
+            "/DONE U8-20 U9-L11": false,
+            "/MA10 U5-23 U9-C9": false
+          },
+          "drc_open_items": [
+            [
+              "PTH pad 23 [/MA10] of U5",
+              "PTH pad C9 [/MA10] of U9"
+            ],
+            [
+              "PTH pad 20 [/DONE] of U8",
+              "PTH pad L11 [/DONE] of U9"
+            ]
+          ],
+          "unrouted": [
+            {
+              "net": "/DONE",
+              "missing": 1,
+              "reasons": [
+                "no room left by other nets' routing: U9-L11"
+              ],
+              "explain": [
+                {
+                  "pad": "U9-L11",
+                  "kind": "blocked by other nets",
+                  "stage": "no room left by other nets' routing",
+                  "x_mm": 174.466,
+                  "y_mm": -108.267,
+                  "conflict_cells": 7,
+                  "reverse_cells": 8,
+                  "path_mm": 135.846,
+                  "path_vias": 4,
+                  "max_history": 1.5,
+                  "blockers": [
+                    {
+                      "net": "/SEL_LPT",
+                      "cells": 5,
+                      "reverse_cells": 6
+                    },
+                    {
+                      "net": "/PC-A2",
+                      "cells": 2,
+                      "reverse_cells": 1
+                    },
+                    {
+                      "net": "/D1",
+                      "cells": 0,
+                      "reverse_cells": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "net": "/MA10",
+              "missing": 1,
+              "reasons": [
+                "no room left by other nets' routing: U9-C9"
+              ],
+              "explain": [
+                {
+                  "pad": "U9-C9",
+                  "kind": "blocked by other nets",
+                  "stage": "no room left by other nets' routing",
+                  "x_mm": 159.861,
+                  "y_mm": -73.343,
+                  "conflict_cells": 81,
+                  "reverse_cells": 90,
+                  "path_mm": 64.803,
+                  "path_vias": 0,
+                  "max_history": 2.5,
+                  "blockers": [
+                    {
+                      "net": "/OE-",
+                      "cells": 42,
+                      "reverse_cells": 46
+                    },
+                    {
+                      "net": "GND",
+                      "cells": 26,
+                      "reverse_cells": 30
+                    },
+                    {
+                      "net": "/MA0",
+                      "cells": 13,
+                      "reverse_cells": 13
+                    },
+                    {
+                      "net": "/MA13",
+                      "cells": 0,
+                      "reverse_cells": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "one": {
+          "workers": 1,
+          "kicad": {
+            "connections": 200,
+            "routed": 198,
+            "unconnected": 2,
+            "percent": 99.0,
+            "off_board": 0
+          },
+          "new_drc": 0,
+          "reported_routed": 198,
+          "nets_checked": 173,
+          "changed_copper_nets": [],
+          "ses_sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8",
+          "regional_work": 6739372,
+          "routing_work": 63918078,
+          "total_with_explanations": 65000260,
+          "notes": [
+            "region repair /DONE unchanged, 6 trials, 3666600/5717870 expansions, 3 blockers",
+            "region repair /MA10 unchanged, 6 trials, 3072772/7769141 expansions, 4 blockers"
+          ],
+          "trials": [
+            "region trial /DONE 1 4044 expansions: clean /DONE=0/0 /SEL_LPT=1/1 /PC-A2=2/2",
+            "region trial /DONE 2 4044 expansions: clean /PC-A2=2/2 /SEL_LPT=1/1 /DONE=0/0",
+            "region trial /DONE 3 369443 expansions: clean /DONE=0/0 /SEL_LPT=1/1 /PC-A2=2/2",
+            "region trial /DONE 4 812832 expansions: clean /DONE=0/0 /SEL_LPT=1/1 /PC-A2=2/1",
+            "region trial /DONE 5 1011274 expansions: clean /DONE=0/0 /D1=1/1 /PC-A2=2/1 /SEL_LPT=1/1",
+            "region trial /DONE 6 753954 expansions: clean /SEL_LPT=1/1 /PC-A2=2/1 /D1=1/1 /DONE=0/0",
+            "region trial /MA10 1 8331 expansions: clean /MA10=0/0 /OE-=1/1 GND=41/41",
+            "region trial /MA10 2 7172 expansions: clean GND=41/41 /OE-=1/1 /MA10=0/0",
+            "region trial /MA10 3 144285 expansions: clean /MA10=0/0 /OE-=1/1 GND=41/41",
+            "region trial /MA10 4 710735 expansions: clean /MA10=0/0 /OE-=1/1 GND=41/41",
+            "region trial /MA10 5 779688 expansions: conflict /MA10=0/0 /MA13=1/1 /MA0=1/1 GND=41/38 /OE-=1/1",
+            "region trial /MA10 6 790916 expansions: conflict /OE-=1/0 GND=41/38 /MA0=1/1 /MA13=1/1 /MA10=0/1"
+          ],
+          "edges_connected": {
+            "/DONE U8-20 U9-L11": false,
+            "/MA10 U5-23 U9-C9": false
+          },
+          "drc_open_items": [
+            [
+              "PTH pad 23 [/MA10] of U5",
+              "PTH pad C9 [/MA10] of U9"
+            ],
+            [
+              "PTH pad 20 [/DONE] of U8",
+              "PTH pad L11 [/DONE] of U9"
+            ]
+          ],
+          "unrouted": [
+            {
+              "net": "/DONE",
+              "missing": 1,
+              "reasons": [
+                "no room left by other nets' routing: U9-L11"
+              ],
+              "explain": [
+                {
+                  "pad": "U9-L11",
+                  "kind": "blocked by other nets",
+                  "stage": "no room left by other nets' routing",
+                  "x_mm": 174.466,
+                  "y_mm": -108.267,
+                  "conflict_cells": 7,
+                  "reverse_cells": 8,
+                  "path_mm": 135.846,
+                  "path_vias": 4,
+                  "max_history": 1.5,
+                  "blockers": [
+                    {
+                      "net": "/SEL_LPT",
+                      "cells": 5,
+                      "reverse_cells": 6
+                    },
+                    {
+                      "net": "/PC-A2",
+                      "cells": 2,
+                      "reverse_cells": 1
+                    },
+                    {
+                      "net": "/D1",
+                      "cells": 0,
+                      "reverse_cells": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "net": "/MA10",
+              "missing": 1,
+              "reasons": [
+                "no room left by other nets' routing: U9-C9"
+              ],
+              "explain": [
+                {
+                  "pad": "U9-C9",
+                  "kind": "blocked by other nets",
+                  "stage": "no room left by other nets' routing",
+                  "x_mm": 159.861,
+                  "y_mm": -73.343,
+                  "conflict_cells": 81,
+                  "reverse_cells": 90,
+                  "path_mm": 64.803,
+                  "path_vias": 0,
+                  "max_history": 2.5,
+                  "blockers": [
+                    {
+                      "net": "/OE-",
+                      "cells": 42,
+                      "reverse_cells": 46
+                    },
+                    {
+                      "net": "GND",
+                      "cells": 26,
+                      "reverse_cells": 30
+                    },
+                    {
+                      "net": "/MA0",
+                      "cells": 13,
+                      "reverse_cells": 13
+                    },
+                    {
+                      "net": "/MA13",
+                      "cells": 0,
+                      "reverse_cells": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "four": {
+          "workers": 4,
+          "kicad": {
+            "connections": 200,
+            "routed": 198,
+            "unconnected": 2,
+            "percent": 99.0,
+            "off_board": 0
+          },
+          "new_drc": 0,
+          "reported_routed": 198,
+          "nets_checked": 173,
+          "changed_copper_nets": [],
+          "ses_sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8",
+          "regional_work": 6739372,
+          "routing_work": 63918078,
+          "total_with_explanations": 65000260,
+          "notes": [
+            "region repair /DONE unchanged, 6 trials, 3666600/5717870 expansions, 3 blockers",
+            "region repair /MA10 unchanged, 6 trials, 3072772/7769141 expansions, 4 blockers"
+          ],
+          "trials": [
+            "region trial /DONE 1 4044 expansions: clean /DONE=0/0 /SEL_LPT=1/1 /PC-A2=2/2",
+            "region trial /DONE 2 4044 expansions: clean /PC-A2=2/2 /SEL_LPT=1/1 /DONE=0/0",
+            "region trial /DONE 3 369443 expansions: clean /DONE=0/0 /SEL_LPT=1/1 /PC-A2=2/2",
+            "region trial /DONE 4 812832 expansions: clean /DONE=0/0 /SEL_LPT=1/1 /PC-A2=2/1",
+            "region trial /DONE 5 1011274 expansions: clean /DONE=0/0 /D1=1/1 /PC-A2=2/1 /SEL_LPT=1/1",
+            "region trial /DONE 6 753954 expansions: clean /SEL_LPT=1/1 /PC-A2=2/1 /D1=1/1 /DONE=0/0",
+            "region trial /MA10 1 8331 expansions: clean /MA10=0/0 /OE-=1/1 GND=41/41",
+            "region trial /MA10 2 7172 expansions: clean GND=41/41 /OE-=1/1 /MA10=0/0",
+            "region trial /MA10 3 144285 expansions: clean /MA10=0/0 /OE-=1/1 GND=41/41",
+            "region trial /MA10 4 710735 expansions: clean /MA10=0/0 /OE-=1/1 GND=41/41",
+            "region trial /MA10 5 779688 expansions: conflict /MA10=0/0 /MA13=1/1 /MA0=1/1 GND=41/38 /OE-=1/1",
+            "region trial /MA10 6 790916 expansions: conflict /OE-=1/0 GND=41/38 /MA0=1/1 /MA13=1/1 /MA10=0/1"
+          ],
+          "edges_connected": {
+            "/DONE U8-20 U9-L11": false,
+            "/MA10 U5-23 U9-C9": false
+          },
+          "drc_open_items": [
+            [
+              "PTH pad 23 [/MA10] of U5",
+              "PTH pad C9 [/MA10] of U9"
+            ],
+            [
+              "PTH pad 20 [/DONE] of U8",
+              "PTH pad L11 [/DONE] of U9"
+            ]
+          ],
+          "unrouted": [
+            {
+              "net": "/DONE",
+              "missing": 1,
+              "reasons": [
+                "no room left by other nets' routing: U9-L11"
+              ],
+              "explain": [
+                {
+                  "pad": "U9-L11",
+                  "kind": "blocked by other nets",
+                  "stage": "no room left by other nets' routing",
+                  "x_mm": 174.466,
+                  "y_mm": -108.267,
+                  "conflict_cells": 7,
+                  "reverse_cells": 8,
+                  "path_mm": 135.846,
+                  "path_vias": 4,
+                  "max_history": 1.5,
+                  "blockers": [
+                    {
+                      "net": "/SEL_LPT",
+                      "cells": 5,
+                      "reverse_cells": 6
+                    },
+                    {
+                      "net": "/PC-A2",
+                      "cells": 2,
+                      "reverse_cells": 1
+                    },
+                    {
+                      "net": "/D1",
+                      "cells": 0,
+                      "reverse_cells": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "net": "/MA10",
+              "missing": 1,
+              "reasons": [
+                "no room left by other nets' routing: U9-C9"
+              ],
+              "explain": [
+                {
+                  "pad": "U9-C9",
+                  "kind": "blocked by other nets",
+                  "stage": "no room left by other nets' routing",
+                  "x_mm": 159.861,
+                  "y_mm": -73.343,
+                  "conflict_cells": 81,
+                  "reverse_cells": 90,
+                  "path_mm": 64.803,
+                  "path_vias": 0,
+                  "max_history": 2.5,
+                  "blockers": [
+                    {
+                      "net": "/OE-",
+                      "cells": 42,
+                      "reverse_cells": 46
+                    },
+                    {
+                      "net": "GND",
+                      "cells": 26,
+                      "reverse_cells": 30
+                    },
+                    {
+                      "net": "/MA0",
+                      "cells": 13,
+                      "reverse_cells": 13
+                    },
+                    {
+                      "net": "/MA13",
+                      "cells": 0,
+                      "reverse_cells": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "StickHub": {
+      "control_ses_sha256": "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c",
+      "dsn_body_sha256": "09c95286a05c80c5e754a815b231317fc6f581dc8318b4c361e96956593f9256",
+      "arms": {
+        "control": {
+          "workers": 1,
+          "kicad": {
+            "connections": 226,
+            "routed": 224,
+            "unconnected": 2,
+            "percent": 99.12,
+            "off_board": 0
+          },
+          "new_drc": 0,
+          "reported_routed": 231,
+          "nets_checked": 47,
+          "changed_copper_nets": [],
+          "ses_sha256": "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c",
+          "regional_work": 0,
+          "routing_work": 6632984,
+          "total_with_explanations": 6637516,
+          "notes": [],
+          "trials": [],
+          "edges_connected": {
+            "+1V8 U1-25 U1-28": false,
+            "+1V8 U1-28 C13-1": false
+          },
+          "drc_open_items": [
+            [
+              "Pad 1 [+1V8] of C13 on B.Cu",
+              "Pad 28 [+1V8] of U1 on B.Cu"
+            ],
+            [
+              "Pad 25 [+1V8] of U1 on B.Cu",
+              "Pad 28 [+1V8] of U1 on B.Cu"
+            ]
+          ],
+          "unrouted": [
+            {
+              "net": "+1V8",
+              "missing": 2,
+              "reasons": [
+                "no room left by other nets' routing: U1-28 C13-1"
+              ],
+              "explain": [
+                {
+                  "pad": "U1-28",
+                  "kind": "blocked by other nets",
+                  "stage": "no room left by other nets' routing",
+                  "x_mm": 150.721,
+                  "y_mm": -101.607,
+                  "conflict_cells": 6,
+                  "reverse_cells": 6,
+                  "path_mm": 3.764,
+                  "path_vias": 0,
+                  "max_history": 1,
+                  "blockers": [
+                    {
+                      "net": "+3.3V",
+                      "cells": 6,
+                      "reverse_cells": 6
+                    }
+                  ]
+                },
+                {
+                  "pad": "C13-1",
+                  "kind": "blocked by other nets",
+                  "stage": "no room left by other nets' routing",
+                  "x_mm": 150.721,
+                  "y_mm": -101.607,
+                  "conflict_cells": 6,
+                  "reverse_cells": 6,
+                  "path_mm": 5.683,
+                  "path_vias": 0,
+                  "max_history": 1,
+                  "blockers": [
+                    {
+                      "net": "+3.3V",
+                      "cells": 6,
+                      "reverse_cells": 6
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "one": {
+          "workers": 1,
+          "kicad": {
+            "connections": 226,
+            "routed": 224,
+            "unconnected": 2,
+            "percent": 99.12,
+            "off_board": 0
+          },
+          "new_drc": 0,
+          "reported_routed": 231,
+          "nets_checked": 47,
+          "changed_copper_nets": [],
+          "ses_sha256": "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c",
+          "regional_work": 517418,
+          "routing_work": 7150402,
+          "total_with_explanations": 7154934,
+          "notes": [
+            "region repair +1V8 unchanged, 6 trials, 517418/1326596 expansions, 1 blockers"
+          ],
+          "trials": [
+            "region trial +1V8 1 0 expansions: outside copper is not one seedable tree",
+            "region trial +1V8 2 0 expansions: outside copper is not one seedable tree",
+            "region trial +1V8 3 0 expansions: outside copper is not one seedable tree",
+            "region trial +1V8 4 143098 expansions: clean +1V8=5/5 +3.3V=16/16",
+            "region trial +1V8 5 143098 expansions: clean +1V8=5/5 +3.3V=16/16",
+            "region trial +1V8 6 226690 expansions: conflict +3.3V=16/7 +1V8=5/7"
+          ],
+          "edges_connected": {
+            "+1V8 U1-25 U1-28": false,
+            "+1V8 U1-28 C13-1": false
+          },
+          "drc_open_items": [
+            [
+              "Pad 1 [+1V8] of C13 on B.Cu",
+              "Pad 28 [+1V8] of U1 on B.Cu"
+            ],
+            [
+              "Pad 25 [+1V8] of U1 on B.Cu",
+              "Pad 28 [+1V8] of U1 on B.Cu"
+            ]
+          ],
+          "unrouted": [
+            {
+              "net": "+1V8",
+              "missing": 2,
+              "reasons": [
+                "no room left by other nets' routing: U1-28 C13-1"
+              ],
+              "explain": [
+                {
+                  "pad": "U1-28",
+                  "kind": "blocked by other nets",
+                  "stage": "no room left by other nets' routing",
+                  "x_mm": 150.721,
+                  "y_mm": -101.607,
+                  "conflict_cells": 6,
+                  "reverse_cells": 6,
+                  "path_mm": 3.764,
+                  "path_vias": 0,
+                  "max_history": 1,
+                  "blockers": [
+                    {
+                      "net": "+3.3V",
+                      "cells": 6,
+                      "reverse_cells": 6
+                    }
+                  ]
+                },
+                {
+                  "pad": "C13-1",
+                  "kind": "blocked by other nets",
+                  "stage": "no room left by other nets' routing",
+                  "x_mm": 150.721,
+                  "y_mm": -101.607,
+                  "conflict_cells": 6,
+                  "reverse_cells": 6,
+                  "path_mm": 5.683,
+                  "path_vias": 0,
+                  "max_history": 1,
+                  "blockers": [
+                    {
+                      "net": "+3.3V",
+                      "cells": 6,
+                      "reverse_cells": 6
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "four": {
+          "workers": 4,
+          "kicad": {
+            "connections": 226,
+            "routed": 224,
+            "unconnected": 2,
+            "percent": 99.12,
+            "off_board": 0
+          },
+          "new_drc": 0,
+          "reported_routed": 231,
+          "nets_checked": 47,
+          "changed_copper_nets": [],
+          "ses_sha256": "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c",
+          "regional_work": 517418,
+          "routing_work": 7150402,
+          "total_with_explanations": 7154934,
+          "notes": [
+            "region repair +1V8 unchanged, 6 trials, 517418/1326596 expansions, 1 blockers"
+          ],
+          "trials": [
+            "region trial +1V8 1 0 expansions: outside copper is not one seedable tree",
+            "region trial +1V8 2 0 expansions: outside copper is not one seedable tree",
+            "region trial +1V8 3 0 expansions: outside copper is not one seedable tree",
+            "region trial +1V8 4 143098 expansions: clean +1V8=5/5 +3.3V=16/16",
+            "region trial +1V8 5 143098 expansions: clean +1V8=5/5 +3.3V=16/16",
+            "region trial +1V8 6 226690 expansions: conflict +3.3V=16/7 +1V8=5/7"
+          ],
+          "edges_connected": {
+            "+1V8 U1-25 U1-28": false,
+            "+1V8 U1-28 C13-1": false
+          },
+          "drc_open_items": [
+            [
+              "Pad 1 [+1V8] of C13 on B.Cu",
+              "Pad 28 [+1V8] of U1 on B.Cu"
+            ],
+            [
+              "Pad 25 [+1V8] of U1 on B.Cu",
+              "Pad 28 [+1V8] of U1 on B.Cu"
+            ]
+          ],
+          "unrouted": [
+            {
+              "net": "+1V8",
+              "missing": 2,
+              "reasons": [
+                "no room left by other nets' routing: U1-28 C13-1"
+              ],
+              "explain": [
+                {
+                  "pad": "U1-28",
+                  "kind": "blocked by other nets",
+                  "stage": "no room left by other nets' routing",
+                  "x_mm": 150.721,
+                  "y_mm": -101.607,
+                  "conflict_cells": 6,
+                  "reverse_cells": 6,
+                  "path_mm": 3.764,
+                  "path_vias": 0,
+                  "max_history": 1,
+                  "blockers": [
+                    {
+                      "net": "+3.3V",
+                      "cells": 6,
+                      "reverse_cells": 6
+                    }
+                  ]
+                },
+                {
+                  "pad": "C13-1",
+                  "kind": "blocked by other nets",
+                  "stage": "no room left by other nets' routing",
+                  "x_mm": 150.721,
+                  "y_mm": -101.607,
+                  "conflict_cells": 6,
+                  "reverse_cells": 6,
+                  "path_mm": 5.683,
+                  "path_vias": 0,
+                  "max_history": 1,
+                  "blockers": [
+                    {
+                      "net": "+3.3V",
+                      "cells": 6,
+                      "reverse_cells": 6
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

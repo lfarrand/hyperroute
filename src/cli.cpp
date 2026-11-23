@@ -104,7 +104,6 @@ Options:
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
   --repair-rounds N      after the endgame, passes in which incomplete nets push the nets in
                          their way aside (default 3, 0 = off)
-  --region-repair        try bounded regional rip-up after cleanup (experimental, default off)
   --explain-unrouted     for each pad left unrouted, list the nets blocking its cheapest path, the
                          congestion there and the stage that lost it (stderr and --report)
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
@@ -730,8 +729,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--repair-rounds") {
             if (!need(v, 0, kMaxCount)) return kExitUsage;
             opt.repair_rounds = static_cast<int>(v);
-        } else if (a == "--region-repair") {
-            opt.region_repair = true;
         } else if (a == "--explain-unrouted") {
             opt.explain_unrouted = true;
         } else if (a == "--escape-planner") {

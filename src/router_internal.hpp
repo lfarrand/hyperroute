@@ -450,11 +450,6 @@ private:
         detail::RadixHeap heap;  // open list (detail::heap_key)
         detail::QueryScratch qs;
         long long expansions = 0, searches = 0;
-        // Absolute fine + coarse ceiling for a regional trial (negative outside trials).
-        long long region_limit = -1;
-        bool region_exhausted() const {
-            return region_limit >= 0 && expansions + coarse_expansions >= region_limit;
-        }
         // Batched routing confines every search to the net's own window (so nets in a batch
         // can't interact); a connection that fails there sets clip_failed instead of being
         // marked unreachable, and the net is rerouted alone after the batch.
@@ -979,16 +974,6 @@ private:
         else if (was != 0.0f && now == 0.0f) --blk_nz_h_[blk_idx(x, y)];
         grid_stamp_.note(x, y, i, 2, detail::float_bits(was), detail::float_bits(now));
     }
-    void set_history(std::size_t i, float val) {
-        const float was = hist_[i];
-        if (detail::float_bits(was) == detail::float_bits(val)) return;
-        hist_[i] = val;
-        const std::size_t c = i % layer_cells_;
-        const int x = static_cast<int>(c % nx_), y = static_cast<int>(c / nx_);
-        if (was == 0.0f && val != 0.0f) ++blk_nz_h_[blk_idx(x, y)];
-        else if (was != 0.0f && val == 0.0f) --blk_nz_h_[blk_idx(x, y)];
-        grid_stamp_.note(x, y, i, 2, detail::float_bits(was), detail::float_bits(val));
-    }
     static bool contains(const int outer[4], const int inner[4]) { return detail::contains_window(outer, inner); }
     // Plan item 23: whether a connection's fallback search can be skipped (detail::known_failure:
     // `same_sources` means the window search ran from the sources the fallback uses, and nothing
@@ -1349,9 +1334,6 @@ private:
     // board conflict-free: either with n improved, or exactly as it was (returns false).
     bool repair_net(Ctx& cx, int n, int depth, std::vector<int>& locked);
 
-    void region_repair_pass(Ctx& cx, const std::vector<int>& order, RouteResult& res);
-    bool region_attempt(Ctx& cx, int target, const std::vector<int>& members, const int box[4], bool share, std::string& outcome);
-
     // ------------------------------------------------ plan item 13 (router_speculate.cpp)
     // The second chance and repair take the incomplete nets one at a time, and most attempts
     // leave the board as it was. A *unit* is one such attempt: a pass of one net's second
@@ -1472,8 +1454,7 @@ private:
     // largest group of pads that the remaining connections still join, plus those
     // connections. Returns false when there is nothing worth keeping (no conflicting
     // connection, or no clean one).
-    bool clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<uint8_t>& seed_pads, bool need_conflict = true,
-                    const int* region = nullptr) const;
+    bool clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<uint8_t>& seed_pads, bool need_conflict = true) const;
 
     // Vias and track length of a net's current routing (length in cells).
     std::pair<int, double> via_len(int net) const;
@@ -1548,7 +1529,7 @@ private:
     // penalised, so the path found crosses as little other copper as the board allows;
     // the nets whose copper it still crosses are its blockers. Every net (this one
     // included) stays stamped as it was, and no NetState changes.
-    std::vector<UnroutedExplain> explain_net(int net, int* path_box = nullptr);
+    std::vector<UnroutedExplain> explain_net(int net);
 
     // Conflicts of a candidate path of `net` (unstamped) against the other nets' copper, and
     // which nets cause them: a net blocks a vertex if removing its stamp lowers the count of
