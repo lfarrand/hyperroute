@@ -23,6 +23,7 @@ import bench_history as bh  # noqa: E402
 import corpus  # noqa: E402
 import other_routers as orr  # noqa: E402
 import ready_set  # noqa: E402
+import convergence  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 import ci_regression  # noqa: E402
 import determinism  # noqa: E402
@@ -2112,6 +2113,11 @@ class Regression(unittest.TestCase):
         self.assertFalse(ci_regression.default_settings(
             dict(self.RECORD, settings="pours stripped, --large-pages, --escape-planner")))
         self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="--large-pages --time-limit-s 60")))
+        # Plan item 13: --speculate N changes no route and no count of work, whatever N.
+        self.assertTrue(ci_regression.default_settings(dict(self.RECORD, settings="--speculate 4")))
+        self.assertTrue(ci_regression.default_settings(
+            dict(self.RECORD, settings="all threads (32), --large-pages, --speculate 8")))
+        self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="--speculate 4, --escape-planner")))
         self.assertFalse(ci_regression.default_settings({"settings": "", "routers": {}}))
         self.assertFalse(ci_regression.default_settings({}))
 
@@ -3863,6 +3869,144 @@ class ReadySet(unittest.TestCase):
                         contextlib.redirect_stdout(io.StringIO()):
                     ready_set.main(bad)
 
+
+
+class ConvergenceTest(unittest.TestCase):
+    """Plan item 28: tools/convergence.py reads how negotiation converged from a report."""
+
+    @staticmethod
+    def report(profile=True):
+        def net(order, net, exp, solo=0):
+            return [order, net, 0, 0.0, 0.0, 9.0, 9.0, exp, solo, 0, 1, 1, [0, 0, 9, 9], [0, 0, 9, 9], [0, 0, 9, 9]]
+
+        def phase(i, nets, conflicts, searches):
+            p = {"phase": "negotiate %d" % i, "expansions": sum(n[7] + n[8] for n in nets), "searches": searches,
+                 "batched_nets": len(nets), "conflict_nets": len(conflicts)}
+            if profile:
+                p.update({"net_columns": ready_set.COLUMNS, "nets": nets,
+                          "conflict_columns": convergence.CONFLICT_COLUMNS, "conflicts": conflicts})
+            return p
+
+        phases = [
+            {"phase": "setup", "expansions": 0, "searches": 0, "conflict_nets": -1},
+            phase(1, [net(0, 0, 100), net(1, 1, 300), net(2, 2, 600)],
+                  [[1, "A", 4, 1, 1, 4, 1, "11"], [2, "B", 4, 1, 1, 4, 1, "21"]], 10),
+            phase(2, [net(0, 1, 250, 50), net(1, 2, 700)],
+                  [[1, "A", 3, 2, 2, 4, 2, "12"], [2, "B", 3, 2, 2, 4, 2, "22"]], 5),
+            phase(3, [net(0, 1, 300), net(1, 2, 700)],
+                  [[1, "A", 4, 1, 1, 4, 1, "11"], [2, "B", 4, 1, 1, 4, 1, "21"]], 5),
+            phase(4, [net(0, 1, 200), net(1, 2, 300)], [[0, "", 1, 5, 5, 5, 5, "7"], [2, "B", 1, 5, 5, 5, 5, "8"]], 0),
+            {"phase": "endgame", "expansions": 40, "searches": 1, "conflict_nets": -1},
+        ]
+        return {"input": "/some/where/board.dsn", "connections": 9, "connections_routed": 8, "expansions": 3540,
+                "phases": phases}
+
+    def test_pass_table(self):
+        t = convergence.pass_table(self.report())
+        self.assertEqual([r["pass"] for r in t], [1, 2, 3, 4])
+        self.assertEqual([r["nets"] for r in t], [3, 2, 2, 2])
+        self.assertEqual([r["expansions"] for r in t], [1000, 1000, 1000, 500])
+        self.assertEqual([r["conflict_nets"] for r in t], [2, 2, 2, 2])
+        self.assertEqual(t[0]["per_search"], 100.0)
+        self.assertEqual(t[3]["per_search"], 0.0)  # no search: no division
+        self.assertAlmostEqual(t[0]["per_net"], 1000 / 3)
+        self.assertEqual(t[0]["top_net_share"], 0.6)
+        self.assertEqual(t[1]["top_net_share"], 0.7)  # a net's solo expansions count as its own
+        # Without --profile-nets the table is still there, from the pass's own totals.
+        plain = convergence.pass_table(self.report(profile=False))
+        self.assertEqual([r["nets"] for r in plain], [3, 2, 2, 2])
+        self.assertEqual([r["top_net_share"] for r in plain], [None] * 4)
+        self.assertEqual(convergence.pass_table({}), [])
+
+    def test_streaks_and_repeated_cells(self):
+        hist = convergence.conflict_history(self.report())
+        self.assertEqual([sorted(h) for h in hist], [[1, 2], [1, 2], [1, 2], [0, 2]])
+        st = convergence.streaks(hist)
+        self.assertEqual(st[0], {1: (1, 0), 2: (1, 0)})
+        self.assertEqual(st[1], {1: (2, 0), 2: (2, 0)})
+        self.assertEqual(st[2], {1: (3, 2), 2: (3, 2)})  # the cells of two passes ago
+        self.assertEqual(st[3], {0: (1, 0), 2: (4, 0)})  # net 1 is out; net 0 is new
+        # A net that leaves and comes back starts its streak again, and its cells are remembered.
+        back = convergence.streaks([{5: {"cells_hash": "a"}}, {}, {5: {"cells_hash": "a"}}])
+        self.assertEqual(back, [{5: (1, 0)}, {}, {5: (1, 2)}])
+        self.assertEqual(convergence.conflict_history(self.report(profile=False)), [{}, {}, {}, {}])
+
+    def test_summary_and_tail(self):
+        s = convergence.summary(self.report(), last=3)
+        self.assertEqual((s["board"], s["passes"], s["negotiation_expansions"], s["expansions"]), ("board", 4, 3500, 3540))
+        self.assertEqual((s["first_pass_expansions"], s["last_pass_expansions"]), (1000, 500))
+        self.assertTrue(s["has_conflict_record"])
+        # Passes 2 to 4: net 2 in all three, nets 0, 1 and 2 in any; 6 entries, 2 at earlier cells.
+        self.assertEqual((s["last_nets_in_every_pass"], s["last_nets_in_any_pass"]), (1, 3))
+        self.assertEqual((s["last_conflict_entries"], s["last_entries_at_earlier_cells"]), (6, 2))
+        self.assertEqual([t["pass"] for t in s["tail"]], [2, 3, 4])
+        a = s["tail"][1]["nets"][0]
+        self.assertEqual((a["net"], a["name"], a["vertices"], a["box"]), (1, "A", 4, [1, 1, 4, 1]))
+        self.assertEqual((a["in_conflict_for"], a["same_cells_as_passes_ago"], a["expansions_this_pass"]), (3, 2, 300))
+        self.assertEqual(s["tail"][0]["nets"][0]["expansions_this_pass"], 300)  # 250 in its batch and 50 alone
+        self.assertIsNone(s["tail"][2]["nets"][0]["expansions_this_pass"])  # net 0 was not routed in pass 4
+        # More passes asked for than there are: all of them.
+        self.assertEqual(len(convergence.summary(self.report(), last=50)["tail"]), 4)
+        empty = convergence.summary({"phases": []})
+        self.assertEqual((empty["passes"], empty["negotiation_expansions"], empty["tail"]), (0, 0, []))
+        self.assertFalse(empty["has_conflict_record"])
+        self.assertEqual((empty["first_pass_expansions"], empty["last_nets_in_every_pass"]), (0, 0))
+
+    def test_text_and_markdown(self):
+        s = convergence.summary(self.report(), last=2)
+        text = convergence.text(s)
+        self.assertIn("board: 8/9 routed, 4 passes, 3500 expansions in negotiation of 3540 in all", text)
+        self.assertIn("last 2 passes: 1 nets in conflict in every one, 3 in any; 2 of 4 entries are at the cells of an earlier pass", text)
+        self.assertIn("in conflict for 3 passes, the cells of 2 passes ago, 300 expansions", text)
+        self.assertIn("  pass 4:", text)
+        self.assertRegex(text, r"\n    0 +1 vertices in x 5\.\.5 y 5\.\.5, in conflict for 1 passes\n")  # no name, not routed
+        plain = convergence.text(convergence.summary(self.report(profile=False)))
+        self.assertNotIn("last ", plain)
+        self.assertIn("     -", plain)  # no per-net figures
+        md = convergence.markdown([s, convergence.summary({"phases": []})])
+        self.assertIn("| board | 8/9 | 4 | 3500 | 1000 | 500 | 0.50 | 2 | 2 |", md)
+        self.assertIn("| 2 | 2 | 5 | 1000 | 500 | 2 |", md)
+        self.assertIn("|  | None/None | 0 | 0 | 0 | 0 | - | - | - |", md)
+
+    def test_compare(self):
+        cand = self.report()
+        cand["phases"] = cand["phases"][:3]
+        cand["expansions"] = 1770
+        cand["connections_routed"] = 9
+        c = convergence.compare(self.report(), cand)
+        self.assertEqual((c["routed"], c["passes"], c["negotiation_expansions"], c["expansions"]),
+                         ((8, 9), (4, 2), (3500, 2000), (3540, 1770)))
+        self.assertEqual(c["ratio"], 0.5)
+        self.assertIn("routed 8 -> 9 of 9, passes 4 -> 2, negotiation 3500 -> 2000, all 3540 -> 1770 (0.500x)",
+                      convergence.compare_text(c))
+        zero = convergence.compare({"phases": [], "expansions": 0}, cand)
+        self.assertIsNone(zero["ratio"])
+        self.assertIn("(-)", convergence.compare_text(zero))
+
+    def test_main(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b, out = os.path.join(d, "a.json"), os.path.join(d, "b.json"), os.path.join(d, "out.json")
+            for path, profile in ((a, True), (b, False)):
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(self.report(profile), f)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(convergence.main([a, b, "--last", "2", "--json", out]), 0)
+            self.assertEqual(buf.getvalue().count("board: 8/9 routed"), 2)
+            with open(out, encoding="utf-8") as f:
+                saved = json.load(f)
+            self.assertEqual([s["passes"] for s in saved], [4, 4])
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(convergence.main([a, "--markdown"]), 0)
+            self.assertIn("| pass | nets | searches | expansions | exp/net | in conflict |", buf.getvalue())
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(convergence.main(["--compare", a, b]), 0)
+            self.assertIn("(1.000x)", buf.getvalue())
+            for bad in (["--compare", a], [a, "--last", "0"], []):
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                    convergence.main(bad)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1176,3 +1176,109 @@ workers. Raw profiles, the Windows cycle-gated stack/concurrency profiler source
   (`src/router_search.cpp:2121-2122`, `:1927`), where MSVC's `initializer_list` overload dispatches
   to a non-inlined library routine (`vector_algorithms.cpp`) — the same hotspot earlier noted on
   `coldfire`.
+
+## Item 13: the second chance and repair run ahead on replicas (2026-11-22; counts, then the PC's times)
+
+**Times, on Lee's PC** (`c3523d7` against `main` `54edc04`, Clang 23.1.6, `--large-pages`, three
+interleaved rounds, sessions identical in all five variants; the PC not known to be idle
+throughout). At 8 threads the whole run is 39.66 s against `main`'s 44.02 s on coldfire (1.11x)
+and 126.20 s against 132.56 s on video (1.05x). The five phases after negotiation together are
+1.27x faster at 8 threads than at 1 on coldfire and 1.20x on video, so the item's 3x is not met;
+the second chance alone is 1.88x and 1.46x faster, repair 1.11x on coldfire, and the endgame and
+clean-up (not built) do not move. At 1 thread and with `--speculate 1` the branch is `main`
+within the spread. Tables: `bench/sweeps/2026-11-23_item13-pc-threads/README.md`.
+
+**Peak private memory on the PC at 8 threads** (one run each, `--large-pages`): video 6,465 MB
+by default against `main`'s 2,727 MB, and 11,940 MB with `--speculate 8`; coldfire 6,878 MB
+against 1,835 MB; with `--speculate 1`, `main`'s exactly. **For that memory the run-ahead is
+opt-in since 2026-11-23** (`--speculate 1` is the default; "by default" above is now
+`--speculate 0`).
+
+Nothing here is a time: the cloud machine has two cores shared with other sessions. The times are
+to be taken on the PC ([PLAN.md](PLAN.md), item 13, says which runs).
+
+**Where the work after negotiation is today** (`main` `a29d38c`, one thread, expansions, the cloud
+machine; the same on any machine):
+
+| board | all | negotiation | endgame | second chance | repair | clean-up | second chance after clean-up |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| interf_u | 57,178,706 | 21,761,753 | 2,268,689 | 10,897,051 | 17,325,470 | 4,019,045 | 906,698 |
+| coldfire | 192,474,031 | 106,809,538 | 7,604,042 | 27,660,180 | 33,004,227 | 9,410,344 | 7,985,700 |
+| video | 715,031,871 | 510,705,762 | 58,963,135 | 93,834,759 | 0 | 51,528,215 | 0 |
+
+On video the work budget is gone before repair starts, so repair and the second chance after
+clean-up do nothing there: of the four phases this item names, only the second chance has units
+on video, and the endgame and clean-up (110 M of the 204 M after negotiation) are untouched by
+what is built.
+
+**What the units are made of** (one run with every post-negotiation search logged). coldfire's
+second chance is 31 net attempts of 0.0 M to 6.1 M expansions, 64 whole-board detour searches
+holding 19.6 M of its 27.7 M; its clean-up is 98 attempts of which 42 change the board; its
+endgame 58, nearly all of which change it. That is why the second chance and repair are run
+ahead whole (attempts that mostly change nothing) and the endgame and clean-up are not.
+
+**With `--speculate`** (opt-in since 2026-11-23; these runs were made when it was on by default, which is now `--speculate 0`: with 2 threads, one replica; sessions byte-identical to
+`main`'s and expansions equal on all nine boards routed, video among them at the default width). Units handed to the crew, units taken,
+and the phase's expansions that came from them:
+
+| board | width | phase | units | taken | from units run ahead | of the phase's | wasted by the crew |
+|---|---:|---|---:|---:|---:|---:|---:|
+| interf_u | 2 | second chance | 26 | 21 | 8,399,247 | 10,897,051 | 0 |
+| interf_u | 2 | repair | 15 | 5 | 5,232,499 | 17,325,470 | 1,583,400 |
+| interf_u | 4 | second chance | 34 | 21 | 8,399,247 | 10,897,051 | 475,145 |
+| interf_u | 4 | repair | 33 | 5 | 5,232,499 | 17,325,470 | 13,445,176 |
+| coldfire | 2 | second chance | 59 | 49 | 24,922,295 | 27,660,180 | 28,065 |
+| coldfire | 2 | repair | 35 | 31 | 13,576,772 | 33,004,227 | 337,000 |
+| coldfire | 2 | second chance after clean-up | 17 | 13 | 7,676,584 | 7,985,700 | 47,539 |
+| coldfire | 3 | second chance | 69 | 49 | 24,922,295 | 27,660,180 | 1,700,817 |
+| coldfire | 3 | repair | 37 | 31 | 13,576,772 | 33,004,227 | 3,257,718 |
+| coldfire | 3 | second chance after clean-up | 21 | 13 | 7,676,584 | 7,985,700 | 2,237,918 |
+| video | 2 | second chance | 247 | 190 | 79,467,451 | 93,834,759 | 675,724 |
+
+The units taken are the same at every width; the wasted figure depends on timing. The share from
+units run ahead says how much of a phase the routing thread no longer searches for; it is not a
+speed-up. The routing thread still does every stamp and conflict check of those units, and the
+units it runs itself (the first after each change of the board, the first of each repair round)
+run beside the crew's. On interf_u's repair the crew at width 4 wasted three quarters of what
+the phase costs, because five repairs pay there and each cancels what was started ahead:
+that phase may gain nothing.
+
+**Memory** (peak resident, the cloud machine): interf_u 121 MB alone, 253 MB with one replica,
+362 MB with two; coldfire 730 MB, 1,638 MB and 2,341 MB; video 1,416 MB alone at one thread and
+3,133 MB at two threads with one replica.
+
+## Item 28: how negotiation converges, per pass, on all 8 demos (2026-11-23; counts, Lee's PC)
+
+The per-pass record of the default (`--profile-nets`, read by `tools/convergence.py`), at
+`00546dc` (`main` `94b14aa` merged in); expansions, which are the same on every machine. Each
+board's table of passes is in
+[bench/sweeps/2026-11-23_item28-screen/default-per-pass.md](../bench/sweeps/2026-11-23_item28-screen/default-per-pass.md).
+
+| board | routed | passes | negotiation exp | pass 1 | last pass | last/first | nets in the last pass | in conflict at the end |
+|---|---|---|---|---|---|---|---|---|
+| pic_programmer | 125/125 | 17 | 4,948,442 | 471,811 | 211,852 | 0.45 | 3 | 2 |
+| StickHub | 231/233 | 40 | 5,964,413 | 284,358 | 16,862 | 0.06 | 2 | 2 |
+| complex_hierarchy | 112/112 | 9 | 911,873 | 222,856 | 6,788 | 0.03 | 1 | 0 |
+| ecc83-pp | 20/20 | 2 | 51,968 | 30,284 | 21,684 | 0.72 | 6 | 0 |
+| multichannel_mixer-unrouted | 160/200 | 10 | 3,858,093 | 408,249 | 40,881 | 0.10 | 3 | 0 |
+| interf_u | 198/200 | 19 | 21,761,753 | 884,247 | 1,342,471 | 1.52 | 43 | 41 |
+| kit-dev-coldfire-xilinx_5213 | 526/543 | 16 | 106,811,839 | 5,720,383 | 5,636,417 | 0.99 | 67 | 68 |
+| video | 1360/1471 | 15 | 510,705,762 | 20,046,706 | 34,618,249 | 1.73 | 222 | 227 |
+
+- **pic_programmer**: from pass 9, 2 to 4 nets in conflict a pass, yet each pass costs 31% to
+  45% of the first, because the nets are large (GND, `/pic_sockets/VCC_PIC`, `/DATA-RB7`) and
+  are rerouted whole: the most expensive net takes 40% to 58% of its pass. They move round one
+  small patch and never trade the same cells twice in the last five passes.
+- **StickHub**: `+1V8` and `+3.3V` are in conflict in all 40 passes (in the last five in one
+  small region, at different cells each pass); the pass limit ends it.
+- **interf_u, coldfire, video**: the last pass costs 1.52x, 0.99x and 1.73x the first, with 34,
+  53 and 187 nets in conflict in every one of the last five passes: they are not converging when
+  negotiation stops.
+
+**The candidates (`--converge`), 24 variants, none kept.** Every variant that halves
+pic_programmer's expansions loses StickHub connections (2 to 9); every one that loses nothing
+falls short of the halving. The best of those, `tail-partial=8`, takes pic_programmer from
+5,311,093 to 3,247,528 expansions (0.611x), leaves interf_u, coldfire and video byte-identical,
+and costs StickHub 14% more. `soft-margin` routes 11 more connections on coldfire and 34 more on
+video but 5 fewer on StickHub and interf_u together (no DRC was run on it). Every figure is in
+[bench/sweeps/2026-11-23_item28-screen/README.md](../bench/sweeps/2026-11-23_item28-screen/README.md).

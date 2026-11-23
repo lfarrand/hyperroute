@@ -35,6 +35,42 @@ enum class PinOrder {
     Dsn = 2,       // order the pads appear in the DSN
 };
 
+// Experiments of plan item 28 (convergence of negotiation). Each is off by default, changes the
+// routes when on, and depends on nothing but the board and the options: never on the thread
+// count. `--converge` sets them.
+struct ConvergenceOptions {
+    // After the first pass, route a pass's nets in the order of how many passes in a row each
+    // has been in conflict, longest first; ties keep today's order (by size).
+    bool conflict_order = false;
+    // Stop negotiating as soon as a pass leaves at most this many nets in conflict (and at
+    // least one), and let the endgame settle them without sharing. 0 = off.
+    int endgame_handoff = 0;
+    // A pass after the first that routes at most this many nets reroutes only their
+    // conflicting connections (RouterOptions::partial_negotiation, for those passes). 0 = off.
+    int tail_partial = 0;
+    // In every pass after the first, a net of at least this many connections reroutes only its
+    // conflicting connections; smaller nets are rerouted whole, as today. 0 = off.
+    int big_partial = 0;
+    // A two-phase schedule: as today until a pass leaves no fewer nets in conflict than the one
+    // before it; from then on the present cost grows by the square root of pres_growth per pass
+    // and the history step is doubled.
+    bool two_phase = false;
+    // After a pass that leaves no fewer nets in conflict than the best pass so far, history is
+    // also added over the footprint a track claims round each conflicting vertex: half a step
+    // times the number of such passes in a row.
+    bool history_spread = false;
+    // The history step shrinks with the pass and with the conflict left: hist_increment * 8 /
+    // (pass * sqrt(conflicting vertices)), at most 4 * hist_increment.
+    bool history_decay = false;
+    // While negotiating, price sharing on the margin map (the footprint the no-sharing phases
+    // keep clear, wider than the exact one) instead of the exact map.
+    bool soft_margin = false;
+    bool any() const {
+        return conflict_order || endgame_handoff > 0 || tail_partial > 0 || big_partial > 0 || two_phase || history_spread ||
+               history_decay || soft_margin;
+    }
+};
+
 struct RouterOptions {
     double grid_um = 0;               // 0 = automatic
     double edge_clearance_um = 500;   // copper to board edge
@@ -89,6 +125,7 @@ struct RouterOptions {
     int batch_size = 32;              // nets routed concurrently per batch (1 = strictly sequential)
     double max_scratch_mb = 2048;     // memory budget for per-thread search state; caps the thread count
     bool partial_negotiation = false; // negotiation reroutes only a net's conflicting connections, not whole nets
+    ConvergenceOptions convergence;   // plan item 28's experiments (all off)
     // Rip-up repair after the endgame: passes over the incomplete nets in which each takes its
     // least-conflicting path and the nets in its way are rerouted around it (kept only when
     // the board then routes more, conflict-free). 0 = off.
@@ -175,6 +212,25 @@ struct RouterOptions {
     // system refuses is allocated as without the option. Changes no route; what was obtained
     // is in RouteResult::large_pages.
     bool large_pages = false;
+    // Plan item 13: how many units of the second chance and of repair run side by side, the
+    // one the routing thread is on and those tried ahead of it on replicas of the router. 1 =
+    // none tried ahead, the default: the run-ahead is opt-in (Lee, 2026-11-23), because on his
+    // PC it took video from 2.7 GB to 6.5 GB and coldfire from 1.8 GB to 6.9 GB for a gain of
+    // a few per cent. 0 = the thread count, at most 8, and no more replicas than speculate_mb
+    // allows; N = N, whatever the thread count and the memory. The routes, the expansions and
+    // the budget are the same for every value. A replica is a whole second router: it takes
+    // about as much memory as a run with one thread.
+    int speculate = 1;
+    // The memory the replicas may take together when `speculate` is 0, in megabytes, by an
+    // estimate of 128 bytes per grid node each.
+    double speculate_mb = 8192;
+    // No replica is made until the units of these phases have cost this many expansions: a
+    // board whose later phases are short never pays for one.
+    long long speculate_after = 2'000'000;
+    // Tests only (no command-line option): 1 = no replica can be built, 2 = none can be brought
+    // to the router's state, 3 = only the first crew thread can be started, 4 = a unit fails as
+    // it runs on a replica. Either way the routing thread runs the units itself.
+    int speculate_break = 0;
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
@@ -308,6 +364,17 @@ struct NetTask {
     int route_new[4] = {0, 0, -1, -1}; // and after
 };
 
+// One net still in conflict when a negotiation pass ended (RouterOptions::profile_nets; plan
+// item 28). The same for any thread count.
+struct NetConflict {
+    int net = 0;                // index into Board::nets
+    int vertices = 0;           // vertices of its route that share a cell's footprint with another net
+    int box[4] = {0, 0, -1, -1};  // their bounding box in grid cells: x0, y0, x1, y1
+    // A hash of the set of those vertices (FNV-1a over the sorted node indices): two passes with
+    // the same value for a net left it in conflict at the same cells.
+    unsigned long long cells_hash = 0;
+};
+
 struct PhaseProfile {
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
     // "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing",
@@ -337,6 +404,24 @@ struct PhaseProfile {
     // Nets still in conflict when a negotiation pass ended (plan items 12 and 28); -1 for
     // every other phase. The same for any thread count.
     int conflict_nets = -1;
+    // Those nets, in the fixed order of the nets (RouterOptions::profile_nets; plan item 28).
+    std::vector<NetConflict> conflicts;
+    // Plan item 13, the second chance and repair. Units (a pass of a net's second chance, a
+    // net's repair attempt) started ahead on replicas while the routing thread was on the unit
+    // before them. All 0 when nothing was started ahead (one thread, or short phases). Which
+    // units are started and which are used does not depend on timing; how far a cancelled
+    // unit got does.
+    long long spec_units = 0;              // units handed to the crew
+    long long spec_used = 0;               // of those, units whose result the routing thread took
+    // The part of `expansions` that came from them: the share of the phase's A* work the
+    // routing thread did not do itself.
+    long long spec_used_expansions = 0;
+    // Spent by the crew on units not taken, as far as they got before the phase closed; not in
+    // `expansions`. Informative: it depends on timing.
+    long long spec_wasted_expansions = 0;
+    // Calls a unit made that its log did not hold, or held and were not made. 0 unless the run
+    // was stopped early.
+    long long spec_mismatches = 0;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).
@@ -461,6 +546,10 @@ struct WorkProfile {
     long long class_zone_skips = 0;
     long long class_free_skips = 0;
     long long via_checks = 0;         // via site legality checks (memo misses)
+    // Plan item 13: replicas of the router made for units started ahead, and the seconds spent
+    // building them (summed over the replicas, which are built side by side).
+    int spec_replicas = 0;
+    double spec_replica_seconds = 0;
     // RouterOptions::count_cost_first: the legality tests the A* loop ran on a track
     // neighbour, by kind, and how many of each a cost test placed first would have skipped
     // (the neighbour was already reached at no greater cost than this move can give it, even
