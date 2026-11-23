@@ -523,6 +523,23 @@ private:
             bool found;
         };
         std::vector<Seen> seen_later;
+        // A pass routed at once (route_pass_at_once): the maps a search of the ordinary pass
+        // would have read are those left by the batches before its net's, and they are not
+        // stamped yet when it runs. So the search's identity is finished later, by the routing
+        // thread, from what is kept here: the part of it that does not read the maps, the
+        // window, and what the counts of repeats need.
+        bool keys_later = false;
+        struct Asked {
+            int net;
+            detail::SeqHash pre{0};  // key_prefix: the identity less the maps and the barred cells
+            bool forbid_on;
+            uint32_t forbid_gen;
+            uint64_t forbid_bars;
+            std::array<int, 4> window;
+            long long expansions;
+            bool found;
+        };
+        std::vector<Asked> asked_later;
         // Plan item 13, a replica's context only (spec_record): a search's identity is kept
         // unfinished, and its place among the costliest searches undecided, for the routing
         // thread to settle in the order a run without replicas would have met them.
@@ -900,6 +917,8 @@ private:
                                int rx1, int ry1) const;
     void key_finish(detail::SeqHash pre, int net, bool forbid_on, uint32_t forbid_gen, uint64_t forbid_bars, int rx0, int ry0,
                     int rx1, int ry1, detail::SearchKey& exact, detail::SearchKey& content) const;
+    // One search's share of the repeats: seen before by its exact identity, by its content.
+    static void count_repeat(SearchRepeats& r, bool seen_exact, bool seen_content, bool found, long long ex);
     // A finished search meets the tables of identities: counted if seen before, then added.
     void note_seen(Ctx& cx, const detail::SearchKey& kx, const detail::SearchKey& kc, uint8_t sx, uint8_t sc, bool found,
                    long long expansions);
@@ -1181,6 +1200,30 @@ private:
     void route_batch_net(Ctx& cx, const std::vector<int>& batch, std::size_t k);
 
     void route_pass(const std::vector<int>& todo, bool partial = false);
+
+    // One batch of a pass: its nets, their windows, and each one's place in the pass's order.
+    struct PassBatch {
+        std::vector<int> nets;
+        std::vector<Box> boxes;
+        std::vector<int> orders;
+    };
+    // The next batch of `todo` from `first`, by the rule of the pass under way (disjoint
+    // windows, or the experiment's groups); marks its nets taken and moves `first` on.
+    // False when no net is left.
+    bool form_batch(const std::vector<int>& todo, std::vector<char>& taken, std::size_t& first, PassBatch& b) const;
+    // RouterOptions::profile_nets: record entry k of batch b.
+    void profile_batch_net(const PassBatch& b, std::size_t k, int batch_index, long long expansions, long long solo_expansions,
+                           bool solo, const std::array<int, 4>& read, const std::array<int, 4>& old_box);
+
+    // Plan item 12, RouterOptions::first_pass_at_once. A pass is free when no net of it can
+    // see another's route: sharing costs nothing (pres_ == 0) and none of its nets holds
+    // copper yet. route_pass_at_once routes such a pass's nets in one run of the pool, each
+    // exactly as its batch would have routed it, then stamps them in batch order: the routes,
+    // the expansions and the report's counts are the ordinary pass's, for any thread count.
+    // The search tables are read and written only after the run, batch by batch
+    // (Ctx::keys_later). A run stopped inside the pass counts and stamps the nets it started.
+    bool pass_is_free(const std::vector<int>& todo, bool partial) const;
+    void route_pass_at_once(const std::vector<int>& todo);
 
     // Search box (in cells) a batched net is confined to: its window less the stamp reach,
     // so everything it stamps or reads stays inside its (disjoint) window.
