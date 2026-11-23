@@ -2033,6 +2033,13 @@ bool GridRouter::global_corridor_search(Ctx& cx, int net, const std::vector<int>
     if (gi < 0) return false;
     const detail::GlobalNetRoute* gr = global_router_.route_of(static_cast<std::size_t>(gi));
     if (!gr) return false;
+    // A coarse path through an oversubscribed pad cell can still yield a legal path for
+    // this net while occupying the only exit for a neighbour. Use ordinary detailed
+    // routing when none of this pad's access points escapes the coarse hotspot.
+    if (!pad_terms.empty() && std::all_of(pad_terms.begin(), pad_terms.end(), [&](int t) {
+            const int x = node_x(t) / cf_, y = node_y(t) / cf_;
+            return global_congested_[global_graph_.cidx(x, y)] != 0;
+        })) return false;
     const std::vector<int>* cpath = nullptr;
     if (cx.route_pad >= 0 && static_cast<std::size_t>(cx.route_pad) < gr->pad_paths.size() &&
         !gr->pad_paths[static_cast<std::size_t>(cx.route_pad)].empty()) {

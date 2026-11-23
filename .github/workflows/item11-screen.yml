@@ -1,0 +1,57 @@
+name: Item 11 functional screen
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/item11-screen.yml
+      - src/router_search.cpp
+permissions:
+  contents: read
+jobs:
+  demos:
+    if: github.head_ref == 'item-11-global-route-recovery'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [reference, candidate]
+        mode: [default, guided]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.revision == 'reference' && '95574227d20cfbbda0810b9f8bbf12538c22bdce' || github.event.pull_request.head.sha }}
+      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.8"
+          packages: kicad kicad-demos
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+          cmake --build build --parallel 4
+      - name: Route and check the eight demos
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          args=()
+          if [[ "$MODE" == guided ]]; then args+=(--global-route); fi
+          python3 tools/bench.py --router build/hyperroute --out results --json rows.json --route-timeout 1500 --timeout 1800 --demos -- "${args[@]}"
+          sha256sum results/*.ses > sessions.sha256
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows = json.loads(Path("rows.json").read_text())
+          assert len(rows) == len({r["board"] for r in rows}) == 8
+          for r in rows:
+              assert r["router_exit"] == 0 and not r["timed_out"] and not r["router"]["stopped_early"], r["board"]
+              assert r["new_violations"] == 0, r["board"]
+              print(r["board"], r["score"]["routed"], r["router"]["connections_routed"], r["router"]["expansions"])
+          PY
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: item11-${{ matrix.revision }}-${{ matrix.mode }}
+          path: |
+            rows.json
+            sessions.sha256
+            results/*.routed.drc.json
