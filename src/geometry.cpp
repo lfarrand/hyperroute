@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/geometry.hpp"
 
+#include <cstdint>
+
 namespace kr {
 
 Shape Shape::circle(Vec2 c, double radius) {
@@ -144,6 +146,241 @@ double dist_point_polyline_closed(Vec2 p, const std::vector<Vec2>& poly) {
 // cells are its terminals, and counting them in changes routes (two router tests fail with it).
 bool point_in_shape(Vec2 p, const Shape& s) { return dist_point_shape(p, s) <= 0.0; }
 
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kTwoPi = 2.0 * kPi;
+
+struct BSeg {
+    Vec2 a, b;
+};
+
+struct BArc {
+    Vec2 c;
+    double r = 0;
+    double a0 = 0, a1 = 0;  // CCW angular span with 0 <= a1 - a0 <= 2*pi
+    bool full = false;
+};
+
+double wrap_from(double ang, double base) {
+    double d = std::fmod(ang - base, kTwoPi);
+    if (d < 0.0) d += kTwoPi;
+    return base + d;
+}
+
+bool angle_on_arc(double ang, const BArc& arc) {
+    if (arc.full) return true;
+    const double w = wrap_from(ang, arc.a0);
+    return w <= arc.a1 + 1e-12 || w >= arc.a0 + kTwoPi - 1e-12;
+}
+
+Vec2 arc_pt(const BArc& arc, double ang) {
+    return {arc.c.x + arc.r * std::cos(ang), arc.c.y + arc.r * std::sin(ang)};
+}
+
+void solid_boundary(const Shape& s, std::vector<BSeg>& segs, std::vector<BArc>& arcs) {
+    switch (s.kind) {
+        case Shape::Kind::Circle:
+            if (s.r > 0.0) arcs.push_back({s.a, s.r, 0.0, kTwoPi, true});
+            break;
+        case Shape::Kind::Capsule: {
+            if (s.r <= 0.0) {
+                segs.push_back({s.a, s.b});
+                break;
+            }
+            const Vec2 ab = s.b - s.a;
+            const double len = norm(ab);
+            if (len <= 1e-12) {
+                arcs.push_back({s.a, s.r, 0.0, kTwoPi, true});
+                break;
+            }
+            const Vec2 n{-ab.y / len, ab.x / len};
+            const Vec2 off = n * s.r;
+            segs.push_back({s.a + off, s.b + off});
+            segs.push_back({s.b - off, s.a - off});
+            const double base = std::atan2(ab.y, ab.x);
+            arcs.push_back({s.b, s.r, base - kPi * 0.5, base + kPi * 0.5, false});
+            arcs.push_back({s.a, s.r, base + kPi * 0.5, base + kPi * 1.5, false});
+            break;
+        }
+        case Shape::Kind::Polygon: {
+            const std::size_t n = s.pts.size();
+            for (std::size_t i = 0; i < n; ++i) segs.push_back({s.pts[i], s.pts[(i + 1) % n]});
+            break;
+        }
+    }
+}
+
+double dist_point_arc(Vec2 p, const BArc& arc) {
+    const Vec2 v = p - arc.c;
+    const double d = norm(v);
+    if (arc.full) return std::fabs(d - arc.r);
+    double best = std::min(norm(p - arc_pt(arc, arc.a0)), norm(p - arc_pt(arc, arc.a1)));
+    if (d > 1e-12 && angle_on_arc(std::atan2(v.y, v.x), arc)) best = std::min(best, std::fabs(d - arc.r));
+    return best;
+}
+
+double dist_segment_arc(Vec2 a, Vec2 b, const BArc& arc) {
+    const Vec2 d = b - a;
+    const Vec2 f = a - arc.c;
+    const double A = dot(d, d);
+    if (A > 0.0) {
+        const double B = dot(f, d);
+        const double C = dot(f, f) - arc.r * arc.r;
+        const double disc = B * B - A * C;
+        if (disc >= 0.0) {
+            const double sd = std::sqrt(disc);
+            for (double t : {(-B - sd) / A, (-B + sd) / A}) {
+                if (t >= -1e-12 && t <= 1.0 + 1e-12) {
+                    const Vec2 pt = a + d * std::clamp(t, 0.0, 1.0);
+                    if (angle_on_arc(std::atan2(pt.y - arc.c.y, pt.x - arc.c.x), arc)) return 0.0;
+                }
+            }
+        }
+    }
+    double best = std::min(dist_point_arc(a, arc), dist_point_arc(b, arc));
+    if (!arc.full) {
+        best = std::min(best, dist_point_segment(arc_pt(arc, arc.a0), a, b));
+        best = std::min(best, dist_point_segment(arc_pt(arc, arc.a1), a, b));
+    }
+    const double tq = A > 0.0 ? std::clamp(-dot(f, d) / A, 0.0, 1.0) : 0.0;
+    const Vec2 v = (a + d * tq) - arc.c;
+    const double dq = norm(v);
+    if (dq > 1e-12 && angle_on_arc(std::atan2(v.y, v.x), arc)) best = std::min(best, std::fabs(dq - arc.r));
+    return best;
+}
+
+double dist_arc_arc(const BArc& p, const BArc& q) {
+    const Vec2 dv = q.c - p.c;
+    const double d = norm(dv);
+    double best = 1e300;
+    if (d <= 1e-12) {
+        const bool overlap_ang = p.full || q.full || angle_on_arc(p.a0, q) || angle_on_arc(p.a1, q) ||
+                                 angle_on_arc(q.a0, p) || angle_on_arc(q.a1, p);
+        if (overlap_ang) best = std::min(best, std::fabs(p.r - q.r));
+    } else {
+        // Exact circle-circle intersection check.
+        if (d <= p.r + q.r + 1e-12 && d >= std::fabs(p.r - q.r) - 1e-12 && p.r > 0.0) {
+            const double cos_a = std::clamp((d * d + p.r * p.r - q.r * q.r) / (2.0 * d * p.r), -1.0, 1.0);
+            const double base = std::atan2(dv.y, dv.x);
+            const double delta = std::acos(cos_a);
+            for (double ang1 : {base + delta, base - delta}) {
+                if (!angle_on_arc(ang1, p)) continue;
+                const Vec2 pt = arc_pt(p, ang1);
+                if (angle_on_arc(std::atan2(pt.y - q.c.y, pt.x - q.c.x), q)) return 0.0;
+            }
+        }
+        // Stationary points lie on the line of centers.
+        const double base = std::atan2(dv.y, dv.x);
+        for (double ang1 : {base, base + kPi}) {
+            if (!angle_on_arc(ang1, p)) continue;
+            const Vec2 p1 = arc_pt(p, ang1);
+            for (double ang2 : {base, base + kPi}) {
+                if (!angle_on_arc(ang2, q)) continue;
+                best = std::min(best, norm(p1 - arc_pt(q, ang2)));
+            }
+        }
+    }
+    if (!p.full) {
+        best = std::min(best, dist_point_arc(arc_pt(p, p.a0), q));
+        best = std::min(best, dist_point_arc(arc_pt(p, p.a1), q));
+    }
+    if (!q.full) {
+        best = std::min(best, dist_point_arc(arc_pt(q, q.a0), p));
+        best = std::min(best, dist_point_arc(arc_pt(q, q.a1), p));
+    }
+    return best;
+}
+
+// Collect parameter values t in (0, 1) where segment [u, v] meets the boundary of solid shape h.
+void seg_splits_against_solid(Vec2 u, Vec2 v, const Shape& h, std::vector<double>& ts) {
+    const Vec2 d = v - u;
+    const double len2 = dot(d, d);
+    if (len2 <= 0.0) return;
+    std::vector<BSeg> hsegs;
+    std::vector<BArc> harcs;
+    solid_boundary(h, hsegs, harcs);
+    for (const auto& e : hsegs) {
+        const Vec2 ev = e.b - e.a;
+        const double denom = cross(d, ev);
+        const double scale = std::max({std::fabs(d.x), std::fabs(d.y), std::fabs(ev.x), std::fabs(ev.y), 1.0});
+        if (std::fabs(denom) > 1e-12 * scale * scale) {
+            const double t = cross(e.a - u, ev) / denom;
+            const double s = cross(e.a - u, d) / denom;
+            if (t > 1e-12 && t < 1.0 - 1e-12 && s >= -1e-9 && s <= 1.0 + 1e-9) ts.push_back(t);
+        } else {
+            // Collinear or parallel: project endpoints of e onto [u, v].
+            for (Vec2 p : {e.a, e.b}) {
+                const double t = dot(p - u, d) / len2;
+                if (t > 1e-12 && t < 1.0 - 1e-12) ts.push_back(t);
+            }
+        }
+    }
+    for (const auto& a : harcs) {
+        const Vec2 f = u - a.c;
+        const double B = dot(f, d);
+        const double C = dot(f, f) - a.r * a.r;
+        const double disc = B * B - len2 * C;
+        if (disc < 0.0) continue;
+        const double sd = std::sqrt(disc);
+        for (double t : {(-B - sd) / len2, (-B + sd) / len2})
+            if (t > 1e-12 && t < 1.0 - 1e-12) ts.push_back(t);
+    }
+}
+
+// Collect angular parameters in (arc.a0, arc.a1) where `arc` meets the boundary of solid shape h.
+void arc_splits_against_solid(const BArc& arc, const Shape& h, std::vector<double>& angs) {
+    if (arc.r <= 0.0) return;
+    auto push_ang = [&](double ang) {
+        const double w = wrap_from(ang, arc.a0);
+        if (w > arc.a0 + 1e-12 && w < arc.a1 - 1e-12) angs.push_back(w);
+    };
+    std::vector<BSeg> hsegs;
+    std::vector<BArc> harcs;
+    solid_boundary(h, hsegs, harcs);
+    for (const auto& e : hsegs) {
+        const Vec2 d = e.b - e.a;
+        const double A = dot(d, d);
+        if (A <= 0.0) continue;
+        const Vec2 f = e.a - arc.c;
+        const double B = dot(f, d);
+        const double C = dot(f, f) - arc.r * arc.r;
+        const double disc = B * B - A * C;
+        if (disc < 0.0) continue;
+        const double sd = std::sqrt(disc);
+        for (double t : {(-B - sd) / A, (-B + sd) / A}) {
+            if (t < -1e-9 || t > 1.0 + 1e-9) continue;
+            const Vec2 pt = e.a + d * std::clamp(t, 0.0, 1.0);
+            push_ang(std::atan2(pt.y - arc.c.y, pt.x - arc.c.x));
+        }
+    }
+    for (const auto& a : harcs) {
+        const Vec2 dv = a.c - arc.c;
+        const double d = norm(dv);
+        if (d <= 1e-12 || d > arc.r + a.r + 1e-9 || d < std::fabs(arc.r - a.r) - 1e-9) continue;
+        const double cos_a = std::clamp((d * d + arc.r * arc.r - a.r * a.r) / (2.0 * d * arc.r), -1.0, 1.0);
+        const double base = std::atan2(dv.y, dv.x);
+        const double delta = std::acos(cos_a);
+        push_ang(base + delta);
+        push_ang(base - delta);
+    }
+}
+
+void sort_dedup(std::vector<double>& v, double eps = 1e-12) {
+    std::sort(v.begin(), v.end());
+    std::vector<double> out;
+    out.reserve(v.size());
+    for (double x : v)
+        if (out.empty() || x - out.back() > eps) out.push_back(x);
+    v.swap(out);
+}
+
+bool boxes_overlap(const Box& a, const Box& b) {
+    return !a.empty() && !b.empty() && a.x1 >= b.x0 - 1e-9 && b.x1 >= a.x0 - 1e-9 && a.y1 >= b.y0 - 1e-9 && b.y1 >= a.y0 - 1e-9;
+}
+
+}  // namespace
+
 static double dist_point_solid(Vec2 p, const Shape& s) {
     switch (s.kind) {
         case Shape::Kind::Circle:
@@ -176,11 +413,90 @@ static double point_interior_depth(Vec2 p, const Shape& h) {
     return 0.0;
 }
 
+// Compute the exposed boundary of a union of solid holes: every segment/arc of each hole's
+// boundary that does not lie strictly inside any other hole in `holes`. If `component` is
+// non-empty, only holes in `component` are emitted (still clipped against all `holes`).
+static void exposed_hole_boundary(const std::vector<Shape>& holes, const std::vector<std::size_t>& component,
+                                  std::vector<BSeg>& out_segs, std::vector<BArc>& out_arcs) {
+    auto covered_by_other = [&](Vec2 p, std::size_t skip) {
+        for (std::size_t j = 0; j < holes.size(); ++j)
+            if (j != skip && point_interior_depth(p, holes[j]) > 0.0) return true;
+        return false;
+    };
+    const std::size_t count = component.empty() ? holes.size() : component.size();
+    for (std::size_t ci = 0; ci < count; ++ci) {
+        const std::size_t k = component.empty() ? ci : component[ci];
+        std::vector<BSeg> segs;
+        std::vector<BArc> arcs;
+        solid_boundary(holes[k], segs, arcs);
+        for (const auto& seg : segs) {
+            std::vector<double> ts{0.0, 1.0};
+            for (std::size_t j = 0; j < holes.size(); ++j)
+                if (j != k) seg_splits_against_solid(seg.a, seg.b, holes[j], ts);
+            sort_dedup(ts);
+            const Vec2 d = seg.b - seg.a;
+            for (std::size_t i = 0; i + 1 < ts.size(); ++i) {
+                const Vec2 mid = seg.a + d * (0.5 * (ts[i] + ts[i + 1]));
+                if (!covered_by_other(mid, k)) out_segs.push_back({seg.a + d * ts[i], seg.a + d * ts[i + 1]});
+            }
+        }
+        for (const auto& arc : arcs) {
+            std::vector<double> angs{arc.a0, arc.a1};
+            for (std::size_t j = 0; j < holes.size(); ++j)
+                if (j != k) arc_splits_against_solid(arc, holes[j], angs);
+            sort_dedup(angs);
+            if (arc.full && angs.size() == 2) {
+                if (!covered_by_other(arc_pt(arc, arc.a0 + kPi), k)) out_arcs.push_back(arc);
+                continue;
+            }
+            for (std::size_t i = 0; i + 1 < angs.size(); ++i) {
+                const double mid = 0.5 * (angs[i] + angs[i + 1]);
+                if (!covered_by_other(arc_pt(arc, mid), k)) out_arcs.push_back({arc.c, arc.r, angs[i], angs[i + 1], false});
+            }
+        }
+    }
+}
+
+// Connected component of holes (by bbox overlap) containing every seed index in `seeds`.
+static std::vector<std::size_t> hole_component(const std::vector<Shape>& holes, const std::vector<std::size_t>& seeds) {
+    std::vector<Box> boxes;
+    boxes.reserve(holes.size());
+    for (const auto& h : holes) boxes.push_back(h.bbox());
+    std::vector<uint8_t> seen(holes.size(), 0);
+    std::vector<std::size_t> comp;
+    for (std::size_t s : seeds)
+        if (!seen[s]) {
+            seen[s] = 1;
+            comp.push_back(s);
+        }
+    for (std::size_t head = 0; head < comp.size(); ++head) {
+        const std::size_t u = comp[head];
+        for (std::size_t v = 0; v < holes.size(); ++v)
+            if (!seen[v] && boxes_overlap(boxes[u], boxes[v])) {
+                seen[v] = 1;
+                comp.push_back(v);
+            }
+    }
+    return comp;
+}
+
 double dist_point_shape(Vec2 p, const Shape& s) {
     double d = dist_point_solid(p, s);
     if (s.holes.empty()) return d;
-    for (const auto& h : s.holes) d = std::max(d, point_interior_depth(p, h));
-    return d;
+    if (s.holes.size() == 1) return std::max(d, point_interior_depth(p, s.holes[0]));
+    std::vector<std::size_t> inside;
+    for (std::size_t k = 0; k < s.holes.size(); ++k)
+        if (point_interior_depth(p, s.holes[k]) > 0.0) inside.push_back(k);
+    if (inside.empty()) return d;
+    const std::vector<std::size_t> comp = hole_component(s.holes, inside);
+    if (comp.size() == 1) return std::max(d, point_interior_depth(p, s.holes[comp[0]]));
+    std::vector<BSeg> segs;
+    std::vector<BArc> arcs;
+    exposed_hole_boundary(s.holes, comp, segs, arcs);
+    double best = 1e300;
+    for (const auto& seg : segs) best = std::min(best, dist_point_segment(p, seg.a, seg.b));
+    for (const auto& arc : arcs) best = std::min(best, dist_point_arc(p, arc));
+    return best < 1e299 ? std::max(d, best) : d;
 }
 
 static double dist_segment_solid(Vec2 a, Vec2 b, const Shape& s) {
@@ -239,8 +555,44 @@ static double segment_interior_depth(Vec2 a, Vec2 b, const Shape& h) {
 double dist_segment_shape(Vec2 a, Vec2 b, const Shape& s) {
     double d = dist_segment_solid(a, b, s);
     if (s.holes.empty()) return d;
-    for (const auto& h : s.holes) d = std::max(d, segment_interior_depth(a, b, h));
-    return d;
+    if (s.holes.size() == 1) return std::max(d, segment_interior_depth(a, b, s.holes[0]));
+    // Degenerate zero-length segment reduces directly to point distance.
+    if (a.x == b.x && a.y == b.y) return dist_point_shape(a, s);
+    // Check whether [a, b] lies strictly inside the union of holes.
+    std::vector<std::size_t> seeds;
+    auto in_any_hole = [&](Vec2 p) {
+        bool ok = false;
+        for (std::size_t k = 0; k < s.holes.size(); ++k)
+            if (point_interior_depth(p, s.holes[k]) > 0.0) {
+                ok = true;
+                seeds.push_back(k);
+            }
+        return ok;
+    };
+    if (!in_any_hole(a) || !in_any_hole(b)) return d;
+    const std::vector<std::size_t> comp = hole_component(s.holes, seeds);
+    if (comp.size() == 1) return std::max(d, segment_interior_depth(a, b, s.holes[comp[0]]));
+    std::vector<double> ts{0.0, 1.0};
+    for (std::size_t k : comp) seg_splits_against_solid(a, b, s.holes[k], ts);
+    sort_dedup(ts);
+    const Vec2 ab = b - a;
+    auto in_comp_hole = [&](Vec2 p) {
+        for (std::size_t k : comp)
+            if (point_interior_depth(p, s.holes[k]) > 0.0) return true;
+        return false;
+    };
+    for (std::size_t i = 0; i < ts.size(); ++i)
+        if (!in_comp_hole(a + ab * ts[i])) return d;
+    for (std::size_t i = 0; i + 1 < ts.size(); ++i)
+        if (!in_comp_hole(a + ab * (0.5 * (ts[i] + ts[i + 1])))) return d;
+    // Entire segment lies strictly inside the union of `comp`: measure distance to its exposed boundary.
+    std::vector<BSeg> segs;
+    std::vector<BArc> arcs;
+    exposed_hole_boundary(s.holes, comp, segs, arcs);
+    double best = 1e300;
+    for (const auto& seg : segs) best = std::min(best, dist_segment_segment(a, b, seg.a, seg.b));
+    for (const auto& arc : arcs) best = std::min(best, dist_segment_arc(a, b, arc));
+    return best < 1e299 ? std::max(d, best) : d;
 }
 
 static double dist_point_segment_sq(Vec2 p, Vec2 a, Vec2 b) {
@@ -299,48 +651,82 @@ bool segment_closer_than(Vec2 a, Vec2 b, const Shape& s, double limit) {
     return false;
 }
 
-// Check whether any representative boundary point of `src` (that actually belongs to `src`)
-// lies inside `dst`, catching full containment of `src` inside `dst`.
-static bool has_witness_in(const Shape& src, const Shape& dst) {
-    auto test = [&](Vec2 p) { return point_in_shape(p, src) && point_in_shape(p, dst); };
-    auto test_solid = [&](const Shape& sh) {
-        if (sh.kind == Shape::Kind::Polygon) {
-            for (Vec2 p : sh.pts)
-                if (test(p)) return true;
-            return false;
-        }
-        if (test(sh.a) || test(sh.b)) return true;
-        const Vec2 card[] = {{sh.a.x + sh.r, sh.a.y}, {sh.a.x - sh.r, sh.a.y}, {sh.a.x, sh.a.y + sh.r}, {sh.a.x, sh.a.y - sh.r}};
-        for (Vec2 p : card)
-            if (test(p)) return true;
+// Decompose the boundary of a (possibly punctured) shape into exact exposed segments and arcs:
+// outer boundary pieces not strictly inside any hole, plus exposed hole-union boundary pieces
+// that lie inside or on the outer shape.
+static void shape_boundary(const Shape& s, std::vector<BSeg>& out_segs, std::vector<BArc>& out_arcs) {
+    auto in_any_hole = [&](Vec2 p) {
+        for (const auto& h : s.holes)
+            if (point_interior_depth(p, h) > 0.0) return true;
         return false;
     };
-    if (test_solid(src)) return true;
-    for (const auto& h : src.holes)
-        if (test_solid(h)) return true;
-    return false;
-}
-
-static double dist_boundary_to_shape(const Shape& comp, const Shape& target) {
-    switch (comp.kind) {
-        case Shape::Kind::Circle: {
-            const double d = dist_point_shape(comp.a, target);
-            return d >= comp.r ? d - comp.r : 1e300;
-        }
-        case Shape::Kind::Capsule: {
-            const double d = dist_segment_shape(comp.a, comp.b, target);
-            return d >= comp.r ? d - comp.r : 1e300;
-        }
-        case Shape::Kind::Polygon: {
-            const std::size_t n = comp.pts.size();
-            if (n == 0) return 1e300;
-            double best = 1e300;
-            for (std::size_t i = 0; i < n; ++i)
-                best = std::min(best, dist_segment_shape(comp.pts[i], comp.pts[(i + 1) % n], target));
-            return best;
+    std::vector<BSeg> osegs;
+    std::vector<BArc> oarcs;
+    solid_boundary(s, osegs, oarcs);
+    if (s.holes.empty()) {
+        out_segs.insert(out_segs.end(), osegs.begin(), osegs.end());
+        out_arcs.insert(out_arcs.end(), oarcs.begin(), oarcs.end());
+        return;
+    }
+    for (const auto& seg : osegs) {
+        std::vector<double> ts{0.0, 1.0};
+        for (const auto& h : s.holes) seg_splits_against_solid(seg.a, seg.b, h, ts);
+        sort_dedup(ts);
+        const Vec2 d = seg.b - seg.a;
+        for (std::size_t i = 0; i + 1 < ts.size(); ++i) {
+            const Vec2 mid = seg.a + d * (0.5 * (ts[i] + ts[i + 1]));
+            if (!in_any_hole(mid)) out_segs.push_back({seg.a + d * ts[i], seg.a + d * ts[i + 1]});
         }
     }
-    return 1e300;
+    for (const auto& arc : oarcs) {
+        std::vector<double> angs{arc.a0, arc.a1};
+        for (const auto& h : s.holes) arc_splits_against_solid(arc, h, angs);
+        sort_dedup(angs);
+        if (arc.full && angs.size() == 2) {
+            if (!in_any_hole(arc_pt(arc, arc.a0 + kPi))) out_arcs.push_back(arc);
+            continue;
+        }
+        for (std::size_t i = 0; i + 1 < angs.size(); ++i) {
+            const double mid = 0.5 * (angs[i] + angs[i + 1]);
+            if (!in_any_hole(arc_pt(arc, mid))) out_arcs.push_back({arc.c, arc.r, angs[i], angs[i + 1], false});
+        }
+    }
+    std::vector<BSeg> hsegs;
+    std::vector<BArc> harcs;
+    exposed_hole_boundary(s.holes, {}, hsegs, harcs);
+    for (const auto& seg : hsegs) {
+        std::vector<double> ts{0.0, 1.0};
+        seg_splits_against_solid(seg.a, seg.b, s, ts);
+        sort_dedup(ts);
+        const Vec2 d = seg.b - seg.a;
+        for (std::size_t i = 0; i + 1 < ts.size(); ++i) {
+            const Vec2 mid = seg.a + d * (0.5 * (ts[i] + ts[i + 1]));
+            if (dist_point_solid(mid, s) <= 0.0) out_segs.push_back({seg.a + d * ts[i], seg.a + d * ts[i + 1]});
+        }
+    }
+    for (const auto& arc : harcs) {
+        std::vector<double> angs{arc.a0, arc.a1};
+        arc_splits_against_solid(arc, s, angs);
+        sort_dedup(angs);
+        if (arc.full && angs.size() == 2) {
+            if (dist_point_solid(arc_pt(arc, arc.a0 + kPi), s) <= 0.0) out_arcs.push_back(arc);
+            continue;
+        }
+        for (std::size_t i = 0; i + 1 < angs.size(); ++i) {
+            const double mid = 0.5 * (angs[i] + angs[i + 1]);
+            if (dist_point_solid(arc_pt(arc, mid), s) <= 0.0) out_arcs.push_back({arc.c, arc.r, angs[i], angs[i + 1], false});
+        }
+    }
+}
+
+static bool boundary_hits_shape(const std::vector<BSeg>& segs, const std::vector<BArc>& arcs, const Shape& dst) {
+    for (const auto& seg : segs)
+        if (point_in_shape(seg.a, dst) || point_in_shape(seg.b, dst) || point_in_shape((seg.a + seg.b) * 0.5, dst)) return true;
+    for (const auto& arc : arcs) {
+        const double mid = 0.5 * (arc.a0 + arc.a1);
+        if (point_in_shape(arc_pt(arc, arc.a0), dst) || point_in_shape(arc_pt(arc, mid), dst)) return true;
+    }
+    return false;
 }
 
 double dist_shape_shape(const Shape& s, const Shape& t) {
@@ -361,7 +747,10 @@ double dist_shape_shape(const Shape& s, const Shape& t) {
                 if (t.holes.empty()) {
                     if (point_in_shape(t.pts[0], s)) return 0.0;
                 } else {
-                    if (has_witness_in(t, s)) return 0.0;
+                    std::vector<BSeg> tsegs;
+                    std::vector<BArc> tarcs;
+                    shape_boundary(t, tsegs, tarcs);
+                    if (boundary_hits_shape(tsegs, tarcs, s)) return 0.0;
                 }
                 double best = 1e300;
                 for (std::size_t i = 0; i < n; ++i) best = std::min(best, dist_segment_shape(s.pts[i], s.pts[(i + 1) % n], t));
@@ -370,12 +759,24 @@ double dist_shape_shape(const Shape& s, const Shape& t) {
         }
         return 1e300;
     }
-    // Both shapes have holes.
+    // Both shapes have holes: compare exact exposed boundaries (segments and circular arcs).
     if ((s.kind == Shape::Kind::Polygon && s.pts.empty()) || (t.kind == Shape::Kind::Polygon && t.pts.empty())) return 1e300;
-    if (has_witness_in(s, t) || has_witness_in(t, s)) return 0.0;
-    double best = std::min(dist_boundary_to_shape(s, t), dist_boundary_to_shape(t, s));
-    for (const auto& h : s.holes) best = std::min(best, dist_boundary_to_shape(h, t));
-    for (const auto& h : t.holes) best = std::min(best, dist_boundary_to_shape(h, s));
+    std::vector<BSeg> ssegs, tsegs;
+    std::vector<BArc> sarcs, tarcs;
+    shape_boundary(s, ssegs, sarcs);
+    shape_boundary(t, tsegs, tarcs);
+    if (boundary_hits_shape(ssegs, sarcs, t) || boundary_hits_shape(tsegs, tarcs, s)) return 0.0;
+    double best = 1e300;
+    for (const auto& a : ssegs) {
+        for (const auto& b : tsegs) best = std::min(best, dist_segment_segment(a.a, a.b, b.a, b.b));
+        for (const auto& b : tarcs) best = std::min(best, dist_segment_arc(a.a, a.b, b));
+        if (best == 0.0) return 0.0;
+    }
+    for (const auto& a : sarcs) {
+        for (const auto& b : tsegs) best = std::min(best, dist_segment_arc(b.a, b.b, a));
+        for (const auto& b : tarcs) best = std::min(best, dist_arc_arc(a, b));
+        if (best == 0.0) return 0.0;
+    }
     return best;
 }
 

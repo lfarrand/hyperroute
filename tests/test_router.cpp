@@ -2474,4 +2474,132 @@ TEST_CASE("router and verifier: keepout (window ...) preserves rim clearances, v
         cut.nets[0].wires.push_back({0, 200, {{5000, 5000}, {19000, 5000}}});
         CHECK_FALSE(verify_routes(b, cut, o).empty());
     }
+
+    SECTION("signal/power reserved window layers enforce layer-specific access and through-via legality") {
+        auto make_mixed_3l = [](const std::string& keepout_block) {
+            return std::string(
+                "(pcb mixed_ko\n"
+                "  (resolution um 10) (unit um)\n"
+                "  (structure\n"
+                "    (layer F.Cu (type signal))\n"
+                "    (layer In1.Cu (type power))\n"
+                "    (layer B.Cu (type signal))\n"
+                "    (boundary (path pcb 0  0 0  20000 0  20000 12000  0 12000  0 0))\n") +
+                keepout_block +
+                "    (via \"Via[0-2]_600:300_um\")\n"
+                "    (rule (width 200) (clearance 200))\n"
+                "  )\n"
+                "  (placement\n"
+                "    (component SMD1 (place U1 5000 6000 front 0) (place U2 15000 6000 front 0)\n"
+                "                    (place UV 5000 8000 front 0) (place UB 15000 8000 back 0))\n"
+                "  )\n"
+                "  (library\n"
+                "    (image SMD1 (pin Smd 1 0 0))\n"
+                "    (padstack Smd (shape (rect F.Cu -300 -300 300 300)) (attach off))\n"
+                "    (padstack \"Via[0-2]_600:300_um\" (shape (circle F.Cu 600)) (shape (circle In1.Cu 600)) (shape (circle B.Cu 600)) (attach off))\n"
+                "  )\n"
+                "  (network\n"
+                "    (net NF (pins U1-1 U2-1))\n"
+                "    (net NV (pins UV-1 UB-1))\n"
+                "    (class kicad_default NF NV (circuit (use_via \"Via[0-2]_600:300_um\")) (rule (width 200) (clearance 200)))\n"
+                "  )\n"
+                "  (wiring)\n"
+                ")\n";
+        };
+        const RouterOptions o = opts();
+
+        // F.Cu (signal) keepout with (window (rect power ...)): F.Cu stays solid -> blocks track and through-via.
+        {
+            const Board b = read_dsn(make_mixed_3l(
+                "    (keepout \"\" (rect F.Cu 0 0 20000 12000) (window (rect power 2000 2000 18000 10000)))\n"));
+            const RouteResult r = route_board(b, o);
+            CHECK(r.connections_routed == 0);
+            RouteResult probe;
+            probe.nets.resize(b.nets.size());
+            probe.nets[0].wires.push_back({0, 200, {{5000, 6000}, {15000, 6000}}});
+            CHECK_FALSE(verify_routes(b, probe, o).empty());
+            probe.nets[0].wires.clear();
+            probe.nets[0].vias.push_back({b.nets[0].via, {10000, 6000}});
+            CHECK_FALSE(verify_routes(b, probe, o).empty());
+        }
+
+        // pcb outer + signal window: F.Cu and B.Cu have the window, In1.Cu (power) stays solid ->
+        // F.Cu track is legal inside the window, but In1.Cu track and through-via are rejected.
+        {
+            const Board b = read_dsn(make_mixed_3l(
+                "    (keepout \"\" (rect pcb 0 0 20000 12000) (window (rect signal 2000 2000 18000 10000)))\n"));
+            RouteResult probe;
+            probe.nets.resize(b.nets.size());
+            probe.nets[0].wires.push_back({0, 200, {{6000, 4000}, {14000, 4000}}});
+            CHECK(verify_routes(b, probe, o).empty());  // legal on F.Cu
+            probe.nets[0].wires[0].layer = 1;
+            CHECK_FALSE(verify_routes(b, probe, o).empty());  // blocked on In1.Cu (power)
+            probe.nets[0].wires.clear();
+            probe.nets[0].vias.push_back({b.nets[0].via, {10000, 4000}});
+            CHECK_FALSE(verify_routes(b, probe, o).empty());  // through-via blocked by solid In1.Cu
+        }
+
+        // signal outer + signal window: only F.Cu/B.Cu get the punctured keepout (In1.Cu unaffected) ->
+        // front-to-back net routes cleanly with a through-via inside the window.
+        {
+            const std::string dsn =
+                "(pcb mixed_ok (resolution um 10) (unit um)\n"
+                "  (structure\n"
+                "    (layer F.Cu (type signal)) (layer In1.Cu (type power)) (layer B.Cu (type signal))\n"
+                "    (boundary (path pcb 0  0 0  20000 0  20000 12000  0 12000  0 0))\n"
+                "    (keepout \"\" (rect signal 0 0 20000 12000) (window (rect signal 2000 2000 18000 10000)))\n"
+                "    (via \"Via[0-2]_600:300_um\") (rule (width 200) (clearance 200)))\n"
+                "  (placement (component SMD1 (place U1 5000 6000 front 0) (place UB 15000 6000 back 0)))\n"
+                "  (library (image SMD1 (pin Smd 1 0 0))\n"
+                "    (padstack Smd (shape (rect F.Cu -300 -300 300 300)) (attach off))\n"
+                "    (padstack \"Via[0-2]_600:300_um\" (shape (circle F.Cu 600)) (shape (circle In1.Cu 600)) (shape (circle B.Cu 600)) (attach off)))\n"
+                "  (network (net NV (pins U1-1 UB-1))\n"
+                "    (class kicad_default NV (circuit (use_via \"Via[0-2]_600:300_um\")) (rule (width 200) (clearance 200))))\n"
+                "  (wiring))\n";
+            const Board b = read_dsn(dsn);
+            const RouteResult r = route_board(b, o);
+            REQUIRE(r.nets[0].complete());
+            CHECK(copper_connected(b, r, 0));
+            CHECK(r.nets[0].vias.size() >= 1);
+            CHECK(verify_routes(b, r, o).empty());
+        }
+    }
+
+    SECTION("overlapping rectangular windows and multi-segment path windows admit legal vias and tracks across seams") {
+        // Overlapping windows [6000,10100]x[5000,7000] and [9900,14000]x[5000,7000] centered at (10000,6000):
+        // union rim distance at (10000,6000) is 1000 um; a 600 um via clears by 700 um >= 210 um.
+        BoardSpec s;
+        s.w = 20000;
+        s.h = 12000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 200;
+        s.extra_structure =
+            "    (via_keepout \"\" (rect signal 0 0 20000 12000)"
+            " (window (rect signal 8000 5000 10100 7000))"
+            " (window (rect signal 9900 5000 12000 7000)))\n"
+            "    (keepout \"\" (rect F.Cu 0 0 20000 12000)"
+            " (window (path F.Cu 2000  3000 6000  10000 6000  17000 6000)))\n";
+        s.comps = {{"SMD1", "U1", 4500, 6000, "front", 0}, {"SMD1", "U2", 15500, 6000, "back", 0}};
+        s.nets = {{"N", {"U1-1", "U2-1"}}};
+        const Board b = read_dsn(make_dsn(s));
+        const RouterOptions o = opts();
+        const RouteResult r = route_board(b, o);
+        REQUIRE(r.nets[0].complete());
+        CHECK(copper_connected(b, r, 0));
+        CHECK(r.nets[0].vias.size() >= 1);
+        CHECK(verify_routes(b, r, o).empty());
+
+        // Exact verifier accepts a via centered on the overlapping-rect seam (10000,6000) and a
+        // track spanning the multi-segment path seam (5000,6000)-(15000,6000), while rejecting
+        // copper violating the exposed rim clearance.
+        RouteResult probe;
+        probe.nets.resize(b.nets.size());
+        probe.nets[0].vias.push_back({b.nets[0].via, {10000, 6000}});
+        probe.nets[0].wires.push_back({0, 200, {{5000, 6000}, {15000, 6000}}});
+        CHECK(verify_routes(b, probe, o).empty());
+        // Too close to exposed top rim (y = 7000): 600 um via needs 300 + 210 = 510 um -> y = 6500 fails.
+        probe.nets[0].vias[0].pos = {10000, 6500};
+        CHECK_FALSE(verify_routes(b, probe, o).empty());
+    }
 }

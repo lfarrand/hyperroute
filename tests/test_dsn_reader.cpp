@@ -615,3 +615,63 @@ TEST_CASE("DSN: keepout (window ...) cutouts preserve shapes, layers, transforms
     CHECK(point_in_shape({15000, 11500}, img_ko.shape));
     CHECK_FALSE(point_in_shape({15000, 12500}, img_ko.shape));
 }
+
+TEST_CASE("DSN: keepout (window ...) reserved layer names match copper layer type", "[dsn][keepout]") {
+    // Three-layer board: F.Cu (signal, 0), In1.Cu (power, 1), B.Cu (signal, 2).
+    const char* dsn = R"((pcb mixed_layers
+      (resolution um 10) (unit um)
+      (structure
+        (layer F.Cu (type signal))
+        (layer In1.Cu (type power))
+        (layer B.Cu (type signal))
+        (boundary (rect pcb 0 0 20000 20000))
+        (keepout "" (rect F.Cu 0 0 10000 10000) (window (rect power 2000 2000 8000 8000)))
+        (keepout "" (rect In1.Cu 0 0 10000 10000) (window (rect signal 2000 2000 8000 8000)))
+        (keepout "" (rect In1.Cu 0 0 10000 10000) (window (rect power 2000 2000 8000 8000)))
+        (keepout "" (rect F.Cu 0 0 10000 10000) (window (rect signal 2000 2000 8000 8000)))
+        (keepout "" (rect F.Cu 0 0 10000 10000) (window (rect pcb 2000 2000 8000 8000)))
+        (keepout "" (rect pcb 0 0 10000 10000) (window (rect signal 2000 2000 8000 8000)))
+        (keepout "" (rect signal 0 0 10000 10000) (window (rect signal 2000 2000 8000 8000)))
+      )
+    ))";
+    const Board b = read_dsn(dsn);
+    CHECK(b.warnings.empty());
+    REQUIRE(b.keepouts.size() == 10);
+
+    // 0: F.Cu (signal) + power window -> disjoint, F.Cu stays solid (0 holes).
+    CHECK(b.keepouts[0].layer == 0);
+    CHECK(b.keepouts[0].shape.holes.empty());
+    CHECK(dist_point_shape({5000, 5000}, b.keepouts[0].shape) == 0.0);
+
+    // 1: In1.Cu (power) + signal window -> disjoint, In1.Cu stays solid (0 holes).
+    CHECK(b.keepouts[1].layer == 1);
+    CHECK(b.keepouts[1].shape.holes.empty());
+    CHECK(dist_point_shape({5000, 5000}, b.keepouts[1].shape) == 0.0);
+
+    // 2: In1.Cu (power) + power window -> matches, 1 hole.
+    CHECK(b.keepouts[2].layer == 1);
+    CHECK(b.keepouts[2].shape.holes.size() == 1);
+    CHECK(dist_point_shape({5000, 5000}, b.keepouts[2].shape) == Approx(3000.0));
+
+    // 3: F.Cu (signal) + signal window -> matches, 1 hole.
+    CHECK(b.keepouts[3].layer == 0);
+    CHECK(b.keepouts[3].shape.holes.size() == 1);
+
+    // 4: F.Cu (signal) + pcb window -> matches, 1 hole.
+    CHECK(b.keepouts[4].layer == 0);
+    CHECK(b.keepouts[4].shape.holes.size() == 1);
+
+    // 5..7: pcb outer + signal window -> F.Cu (1 hole), In1.Cu (0 holes, solid), B.Cu (1 hole).
+    CHECK(b.keepouts[5].layer == 0);
+    CHECK(b.keepouts[5].shape.holes.size() == 1);
+    CHECK(b.keepouts[6].layer == 1);
+    CHECK(b.keepouts[6].shape.holes.empty());
+    CHECK(b.keepouts[7].layer == 2);
+    CHECK(b.keepouts[7].shape.holes.size() == 1);
+
+    // 8..9: signal outer + signal window -> F.Cu (1 hole) and B.Cu (1 hole) only (no In1.Cu).
+    CHECK(b.keepouts[8].layer == 0);
+    CHECK(b.keepouts[8].shape.holes.size() == 1);
+    CHECK(b.keepouts[9].layer == 2);
+    CHECK(b.keepouts[9].shape.holes.size() == 1);
+}

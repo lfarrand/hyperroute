@@ -178,13 +178,39 @@ private:
         return false;
     }
 
-    static bool is_all_layers(const std::string& name) {
-        return name == "signal" || name == "power" || name == "pcb";
+    // Resolve a keepout or keepout-window layer name to concrete copper layer indices per
+    // Specctra's reserved layer names: "pcb" = all layers, "signal" = signal-type layers,
+    // "power" = power-type layers, otherwise a single named layer (`known = false` if absent).
+    std::vector<int> resolve_layer_set(const std::string& name, bool& known) const {
+        known = true;
+        std::vector<int> out;
+        if (name == "pcb") {
+            for (int i = 0; i < static_cast<int>(board_.layers.size()); ++i) out.push_back(i);
+            return out;
+        }
+        if (name == "signal") {
+            for (int i = 0; i < static_cast<int>(board_.layers.size()); ++i)
+                if (!board_.layers[static_cast<std::size_t>(i)].power) out.push_back(i);
+            return out;
+        }
+        if (name == "power") {
+            for (int i = 0; i < static_cast<int>(board_.layers.size()); ++i)
+                if (board_.layers[static_cast<std::size_t>(i)].power) out.push_back(i);
+            return out;
+        }
+        const int idx = board_.layer_index(name);
+        if (idx < 0) {
+            known = false;
+            return out;
+        }
+        out.push_back(idx);
+        return out;
     }
 
-    // Layer name -> list of layer indices (empty if unknown). "signal"/"power"/"pcb" mean all.
+    // Layer name -> list of layer indices (empty if unknown). "signal"/"power"/"pcb" mean all
+    // for pads, vias and solid keepouts.
     std::vector<int> resolve_layers(const std::string& name) const {
-        if (is_all_layers(name)) return {-1};
+        if (name == "signal" || name == "power" || name == "pcb") return {-1};
         int idx = board_.layer_index(name);
         if (idx < 0) return {};
         return {idx};
@@ -242,7 +268,11 @@ private:
 
     void read_keepout_shapes(const SNode& ko, Keepout::Kind kind, std::vector<ImageKeepout>& out) {
         std::vector<std::pair<std::string, Shape>> outers;
-        std::vector<std::pair<std::string, Shape>> windows;
+        struct WindowEntry {
+            std::vector<int> layers;
+            Shape shape;
+        };
+        std::vector<WindowEntry> windows;
         for (const auto& item : ko.items) {
             if (!item.is_list) continue;
             if (item.head() == "window") {
@@ -254,11 +284,13 @@ private:
                         board_.warnings.push_back("keepout window: unsupported shape '" + w.head() + "' ignored");
                         continue;
                     }
-                    if (!is_all_layers(wlayer) && board_.layer_index(wlayer) < 0) {
+                    bool known = false;
+                    std::vector<int> wlayers = resolve_layer_set(wlayer, known);
+                    if (!known) {
                         board_.warnings.push_back("keepout window on unknown layer '" + wlayer + "' ignored");
                         continue;
                     }
-                    for (auto& ws : wshapes) windows.emplace_back(wlayer, std::move(ws));
+                    for (auto& ws : wshapes) windows.push_back({wlayers, std::move(ws)});
                 }
                 continue;
             }
@@ -271,30 +303,38 @@ private:
             for (auto& [layer, s] : outers) out.push_back({kind, std::move(layer), std::move(s)});
             return;
         }
-        // Attach windows matching each outer shape's layer. When an outer shape applies to all
-        // layers ("signal"/"power"/"pcb") while a window targets a specific copper layer, expand
-        // the outer per copper layer so the hole is cut only on the targeted layer(s).
+        // Resolve outer and window layer sets independently by layer type ("pcb" = all copper,
+        // "signal" = signal layers, "power" = power layers, named = that single layer) and
+        // intersect them per layer before subtracting any window.
+        auto has_layer = [](const std::vector<int>& ls, int l) { return std::find(ls.begin(), ls.end(), l) != ls.end(); };
+        const std::size_t nl = board_.layers.size();
         for (auto& [layer, s] : outers) {
-            const bool outer_all = is_all_layers(layer);
-            bool has_layer_specific_window = false;
-            if (outer_all) {
-                for (const auto& [wl, ws] : windows)
-                    if (!is_all_layers(wl)) {
-                        has_layer_specific_window = true;
-                        break;
-                    }
-            }
-            if (outer_all && has_layer_specific_window) {
-                for (const auto& bl : board_.layers) {
-                    Shape ls = s;
-                    for (const auto& [wl, ws] : windows)
-                        if (is_all_layers(wl) || wl == bl.name) ls.holes.push_back(ws);
-                    out.push_back({kind, bl.name, std::move(ls)});
-                }
-            } else {
-                for (const auto& [wl, ws] : windows)
-                    if (is_all_layers(wl) || wl == layer) s.holes.push_back(ws);
+            bool known = false;
+            const std::vector<int> olayers = resolve_layer_set(layer, known);
+            if (!known) {
                 out.push_back({kind, std::move(layer), std::move(s)});
+                continue;
+            }
+            if (olayers.empty()) continue;
+            // Collect per-layer matching window indices.
+            std::vector<std::vector<std::size_t>> per_layer(olayers.size());
+            for (std::size_t k = 0; k < olayers.size(); ++k)
+                for (std::size_t wi = 0; wi < windows.size(); ++wi)
+                    if (has_layer(windows[wi].layers, olayers[k])) per_layer[k].push_back(wi);
+            // If the outer targets every copper layer with an identical window set on all layers,
+            // preserve a single all-layer keepout entry; otherwise emit one entry per targeted layer.
+            bool uniform_all = (olayers.size() == nl);
+            for (std::size_t k = 1; uniform_all && k < per_layer.size(); ++k)
+                if (per_layer[k] != per_layer[0]) uniform_all = false;
+            if (uniform_all && (layer == "signal" || layer == "power" || layer == "pcb")) {
+                for (std::size_t wi : per_layer[0]) s.holes.push_back(windows[wi].shape);
+                out.push_back({kind, std::move(layer), std::move(s)});
+            } else {
+                for (std::size_t k = 0; k < olayers.size(); ++k) {
+                    Shape ls = s;
+                    for (std::size_t wi : per_layer[k]) ls.holes.push_back(windows[wi].shape);
+                    out.push_back({kind, board_.layers[static_cast<std::size_t>(olayers[k])].name, std::move(ls)});
+                }
             }
         }
     }

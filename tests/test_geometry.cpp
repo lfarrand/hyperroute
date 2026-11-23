@@ -428,7 +428,7 @@ TEST_CASE("punctured shapes: point, segment, shape distances and transforms resp
     CHECK(dist_shape_shape(r_wrap, ring) == 0.0);
     CHECK(dist_shape_shape(ring, r_wrap) == 0.0);
 
-    // Two punctured shapes (disjoint, nested inside hole, overlapping).
+    // Two punctured shapes (disjoint, nested inside hole, overlapping, intersecting annuli).
     Shape small_frame = Shape::rect(4000, 4000, 6000, 6000);
     small_frame.holes.push_back(Shape::rect(4500, 4500, 5500, 5500));
     CHECK(dist_shape_shape(frame, small_frame) == Approx(2000.0));
@@ -437,6 +437,52 @@ TEST_CASE("punctured shapes: point, segment, shape distances and transforms resp
     inner_ring.holes.push_back(Shape::circle({5000, 5000}, 200));
     CHECK(dist_shape_shape(ring, inner_ring) == Approx(1500.0));
     CHECK(dist_shape_shape(inner_ring, ring) == Approx(1500.0));
+
+    // Review finding 4: intersecting annuli at diagonal (70,70) must report 0 distance.
+    Shape ann1 = Shape::circle({0, 0}, 100);
+    ann1.holes.push_back(Shape::circle({0, 0}, 95));
+    Shape ann2 = Shape::circle({140, 140}, 100);
+    ann2.holes.push_back(Shape::circle({140, 140}, 95));
+    CHECK(point_in_shape({70, 70}, ann1));
+    CHECK(point_in_shape({70, 70}, ann2));
+    CHECK(dist_shape_shape(ann1, ann2) == 0.0);
+    CHECK(dist_shape_shape(ann2, ann1) == 0.0);
+    // Disjoint annuli and tiny annulus contained inside rim.
+    Shape ann_far = Shape::circle({300, 0}, 100);
+    ann_far.holes.push_back(Shape::circle({300, 0}, 95));
+    CHECK(dist_shape_shape(ann1, ann_far) == Approx(100.0));
+    Shape ann_tiny = Shape::circle({97.5, 0}, 1.0);
+    ann_tiny.holes.push_back(Shape::circle({97.5, 0}, 0.5));
+    CHECK(dist_shape_shape(ann1, ann_tiny) == 0.0);
+    CHECK(dist_shape_shape(ann_tiny, ann1) == 0.0);
+
+    // Review finding 3: overlapping rectangular windows measure against their union boundary.
+    Shape ov_rect = Shape::rect(-5000, -5000, 5000, 5000);
+    ov_rect.holes.push_back(Shape::rect(-2000, -1000, 100, 1000));
+    ov_rect.holes.push_back(Shape::rect(-100, -1000, 2000, 1000));
+    CHECK(dist_point_shape({0, 0}, ov_rect) == Approx(1000.0));
+    const Shape via600 = Shape::circle({0, 0}, 300);
+    CHECK(dist_shape_shape(via600, ov_rect) == Approx(700.0));
+    CHECK(dist_shape_shape(ov_rect, via600) == Approx(700.0));
+    CHECK(dist_segment_shape({-1000, 0}, {1000, 0}, ov_rect) == Approx(1000.0));
+    CHECK(segment_closer_than({-1000, 0}, {1000, 0}, ov_rect, 1000.1));
+    CHECK_FALSE(segment_closer_than({-1000, 0}, {1000, 0}, ov_rect, 999.9));
+
+    // Overlapping circular windows: midpoint (500,0) has distance sqrt(1000^2 - 500^2) to lens cusps.
+    Shape ov_circ = Shape::rect(-5000, -5000, 5000, 5000);
+    ov_circ.holes.push_back(Shape::circle({0, 0}, 1000));
+    ov_circ.holes.push_back(Shape::circle({1000, 0}, 1000));
+    CHECK(dist_point_shape({500, 0}, ov_circ) == Approx(std::sqrt(750000.0)));
+
+    // Multi-segment (window (path ...)) capsule chain: segment spanning artificial seam is clear.
+    Shape path_ko = Shape::rect(0, 0, 10000, 10000);
+    path_ko.holes.push_back(Shape::capsule({2000, 5000}, {5000, 5000}, 1000));
+    path_ko.holes.push_back(Shape::capsule({5000, 5000}, {8000, 5000}, 1000));
+    CHECK(dist_point_shape({5000, 5000}, path_ko) == Approx(1000.0));
+    CHECK(dist_segment_shape({3000, 5000}, {7000, 5000}, path_ko) == Approx(1000.0));
+    CHECK(segment_closer_than({3000, 5000}, {7000, 5000}, path_ko, 1000.1));
+    CHECK_FALSE(segment_closer_than({3000, 5000}, {7000, 5000}, path_ko, 999.9));
+    CHECK(dist_shape_shape(Shape::capsule({3000, 5000}, {7000, 5000}, 100), path_ko) == Approx(900.0));
 
     // Transform::apply transforms outer and holes together (mirror_x before rotate + offset).
     Transform xf;

@@ -1160,7 +1160,7 @@ class DsnKeepouts(unittest.TestCase):
             zone.SetDoNotAllowTracks(True)
             zone.SetDoNotAllowVias(True)
             zone.SetDoNotAllowPads(False)
-            zone.SetDoNotAllowCopperPour(False)
+            zone.SetDoNotAllowZoneFills(False)
             zone.SetDoNotAllowFootprints(False)
             lset = pcbnew.LSET()
             lset.AddLayer(pcbnew.F_Cu)
@@ -1220,6 +1220,21 @@ class DsnKeepouts(unittest.TestCase):
             self.assertEqual(row["score"]["connections"], 4)
             self.assertEqual(row["score"]["routed"], 3)  # N_FRONT, N_BACK, N_VIA routed; N_RIM blocked
             self.assertGreaterEqual(row["copper"]["vias"], 1)
+            imported = pcbnew.LoadBoard(os.path.join(out_dir, "hollow_ko.routed.kicad_pcb"))
+            layers = {}
+            via_nets = set()
+            for item in imported.GetTracks():
+                net = item.GetNetname()
+                if item.GetClass() == "PCB_VIA":
+                    via_nets.add(net)
+                    if net == "N_VIA":
+                        self.assertEqual((item.TopLayer(), item.BottomLayer()), (pcbnew.F_Cu, pcbnew.B_Cu))
+                else:
+                    layers.setdefault(net, set()).add(item.GetLayer())
+            self.assertIn(pcbnew.F_Cu, layers.get("N_FRONT", set()))
+            self.assertIn(pcbnew.B_Cu, layers.get("N_BACK", set()))
+            self.assertEqual(layers.get("N_VIA"), {pcbnew.F_Cu, pcbnew.B_Cu})
+            self.assertIn("N_VIA", via_nets)
             notes = row["router"].get("notes", [])
             self.assertTrue(any("UR1-1" in n and "no legal grid terminal" in n for n in notes), notes)
             self.assertFalse(
