@@ -70,6 +70,13 @@ def restore(base, additions):
     return "".join(lines).encode("utf-8")
 
 
+def native_counts(raw):
+    from collections import Counter
+    if not isinstance(raw["violations"], list) or not isinstance(raw["unconnected_items"], list):
+        raise ValueError("incomplete native DRC report")
+    return dict(Counter(v["type"] for v in raw["violations"])), len(raw["unconnected_items"])
+
+
 def judge(source, capture, output):
     import kicad_roundtrip as kr
     import pcbnew
@@ -101,6 +108,9 @@ def judge(source, capture, output):
             raise ValueError(f"{label}: imported board does not have the pinned project rules")
         drc = output / f"{label}.drc.json"
         summary = kr.drc(str(result), str(drc))
+        types, unconnected = native_counts(load(drc))
+        if (types, unconnected) != (summary["violation_types"], summary["unconnected"]):
+            raise ValueError(f"{label}: native counts differ from the reporting harness")
         return summary, kr.copper_stats(str(result))
 
     control, copper = inspect(baseline, "control")

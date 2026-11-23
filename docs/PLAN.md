@@ -4433,6 +4433,8 @@ to Lee (decision 32).
 
 **Status:** open
 
+The [historical case ledger](../bench/sweeps/2026-11-23_item40-reverse-paths/README.md) identifies the 35 default explanations in PR #76 and the inputs for individual native DRC trials. Item 38 owns the fresh classification on current main.
+
 **Why.** For 35 open connections (29 on video, 6 on coldfire) the least-conflicting path the
 router finds has **no conflict on the path itself**: every cell of it is free for this net's
 track and via. What stops it is the reverse test: with the path stamped, vertices of other nets
