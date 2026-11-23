@@ -48,12 +48,12 @@ including layer transitions and neck widths, and writes each candidate into its 
 final session. The ordinary session is the control. The capture worker predates the per-layer
 via fix. Its verdicts are excluded.
 
-The [corrected native verification](https://github.com/lfarrand/hyperroute/actions/runs/45264714645)
+The [corrected native verification](https://github.com/lfarrand/hyperroute/actions/runs/45268188457)
 checks the capture commit and the GitHub artifact digest. It reuses the ordered search records,
 original DSN and per-trial sessions, re-exports and checks the installed demo, and judges each
 case afresh without invoking a router. Its final job requires both board jobs to succeed. If a
 raw artifact is still unavailable when a board job starts, that job can be rerun once the capture
-is published. [Pinned verification workflow](https://github.com/lfarrand/hyperroute/blob/df41e77bf26d917529d1d0407c8bdc447da1c5fb/.github/workflows/item40-native-recheck.yml).
+is published. [Pinned verification workflow](https://github.com/lfarrand/hyperroute/blob/458ff87419a1750d454fc3fc19bce5ec1fa4c5a2/.github/workflows/item40-native-recheck.yml).
 
 The raw capture completed both searches and primary DRC passes. Its re-import step failed on
 coldfire's first candidate (score mismatch) and video's third candidate (violation-item mismatch).
@@ -70,7 +70,9 @@ rejects referenced route IDs and collisions, preserves duplicate geometry, and l
 immutable SES, DSN, static native records and project rules untouched. The judge and recheck
 must now obtain the same complete native file hash before comparing native errors. Physical
 item UUIDs and positions must agree; the description of a two-net short can name the same two
-nets in either order. A board can retain diagnostic reports for all cases even if one fails.
+nets in either order. Every unconnected entry must also match, including endpoint UUIDs,
+positions in millimetres and multiplicity. All cases share one verified control hash.
+A failed native command is recorded per case and the remaining cases still run.
 
 [The judge](judge.py) checks the complete archived unrouted details, grid, counts, searches
 and expansions before admitting a replay. It imports the control and each trial separately.
