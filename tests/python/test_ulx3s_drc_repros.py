@@ -3,7 +3,7 @@
 """Steps 08 and 14 (ulx3s): DRC identity matching and clean-room violation reproductions.
 
 Offline tests verify the ulx3s DRC identity record, geometric arithmetic for every BAT1 and
-RP1/RP2/RP3 violation, UUID-vs-geometry matching across SES re-imports, and the legality/contents
+RP1/RP2/RP3 violation, UUID-vs-geometry matching across SES re-imports, and the contents
 of the three clean-room reproduction boards. Where KiCad (pcbnew + kicad-cli) is installed,
 live tests verify that prepare() drops BAT1's per-pad clearance and skips NC-jumper copper/mask
 graphics, and that KiCad 10 DRC reproduces each confirmed cause (and its clean outer-corner
@@ -79,7 +79,7 @@ def aperture_signature(v):
     mask_u, cu_kind, cu_net = "", "", ""
     for it in v.get("items", []):
         d = it.get("description", "")
-        if "Mask" in d:
+        if d.endswith((" on F.Mask", " on B.Mask")):
             mask_u = it.get("uuid", "")
         else:
             cu_kind = d.split(" ", 1)[0]
@@ -109,10 +109,13 @@ def classify_reimport_diff(base_violations, routed_a, routed_b):
         elif base_u[s] > 0:
             mult_inc += 1
 
+    def difference(a, b):
+        return {"only_a": sum((a - b).values()), "only_b": sum((b - a).values())}
+
     return {
-        "uuid_only_diff": sum((u_a - u_b).values()),
-        "geom_diff": sum((g_a - g_b).values()),
-        "aperture_diff": sum((ap_a - ap_b).values()),
+        "uuid": difference(u_a, u_b),
+        "geometry": difference(g_a, g_b),
+        "aperture_and_net": difference(ap_a, ap_b),
         "multiplicity_increases": mult_inc,
     }
 
@@ -191,7 +194,7 @@ class OfflineEvidenceAndMatchers(unittest.TestCase):
                     "new_drc_total", "new_drc_by_type"):
             self.assertEqual(win[key], ci[key], key)
 
-        # Capped screen had identical 283 baseline but stopped early at 259/827 with 12 new violations
+        # The capped screen recorded the baseline total and stopped at 259/827 with 12 new violations.
         self.assertEqual(cap["stripped_drc_total"], win["stripped_drc_total"])
         self.assertTrue(cap["stopped_early"])
         self.assertFalse(win["stopped_early"])
@@ -204,6 +207,20 @@ class OfflineEvidenceAndMatchers(unittest.TestCase):
         self.assertEqual(cmp["windows_routed_vs_reimported_same_ses"]["geometry"], {"only_a": 3, "only_b": 3})
         self.assertEqual(cmp["windows_routed_vs_reimported_same_ses"]["aperture_and_net"], {"only_a": 0, "only_b": 0})
         self.assertEqual(cmp["windows_routed_vs_ci_routed"]["aperture_and_net"], {"only_a": 0, "only_b": 0})
+
+    def test_review_reimports_preserve_both_directions_and_mask_multiplicity(self):
+        samples = self.doc["review_reimports"]["samples"]
+        self.assertEqual([s["new_against_stripped"] for s in samples], [24, 20, 24])
+        for sample in samples:
+            added = sum(sample["new_by_type"].values())
+            self.assertEqual(added, sample["new_against_stripped"])
+            self.assertEqual(283 + added - sample["gone_against_stripped"], sample["routed_total"])
+            diff = sample["compared_with_saved_routed"]
+            for key in ("uuid", "geometry"):
+                self.assertEqual(303 + diff[key]["only_b"] - diff[key]["only_a"], sample["routed_total"])
+            removed = sum(diff["aperture_or_geometry_only_in_saved"].values())
+            gained = sum(diff["aperture_or_geometry_only_in_reimport"].values())
+            self.assertEqual(303 + gained - removed, sample["routed_total"])
 
     def test_bat1_copper_and_hole_clearance_geometry_math(self):
         # BAT1 Pad 1 (21cf6b4c) center (172.485, 105.87), spans x=[170.635, 174.335], y=[104.12, 107.62]
@@ -304,11 +321,22 @@ class OfflineEvidenceAndMatchers(unittest.TestCase):
             },
         ]
         res = classify_reimport_diff(base, routed_a, routed_b)
-        self.assertEqual(res, {"uuid_only_diff": 2, "geom_diff": 1, "aperture_diff": 0, "multiplicity_increases": 1})
+        self.assertEqual(res["uuid"], {"only_a": 2, "only_b": 2})
+        self.assertEqual(res["geometry"], {"only_a": 1, "only_b": 1})
+        self.assertEqual(res["aperture_and_net"], {"only_a": 0, "only_b": 0})
+        self.assertEqual(res["multiplicity_increases"], 1)
+        gained = classify_reimport_diff(base, routed_a, routed_a + [base[0]])
+        for identity in ("uuid", "geometry", "aperture_and_net"):
+            self.assertEqual(gained[identity], {"only_a": 0, "only_b": 1})
 
 
-@unittest.skipUnless(HAVE_KICAD, "requires KiCad pcbnew and kicad-cli")
 class LiveKiCadCleanRoomRepros(unittest.TestCase):
+    def setUp(self):
+        if not HAVE_KICAD:
+            if os.environ.get("KR_REQUIRE_LIVE") == "1":
+                self.fail("KR_REQUIRE_LIVE needs KiCad pcbnew and kicad-cli")
+            self.skipTest("requires KiCad pcbnew and kicad-cli")
+
     def test_pad_clearance_07_omitted_in_dsn_and_triggers_copper_and_hole_drc(self):
         src = os.path.join(REPROS, "pad_clearance_copper_and_hole.kicad_pcb")
         with tempfile.TemporaryDirectory() as td:
@@ -385,12 +413,19 @@ class LiveKiCadCleanRoomRepros(unittest.TestCase):
             base_smb = sum(1 for v in base_drc["violations"] if v["type"] == "solder_mask_bridge")
             self.assertEqual(base_smb, 3)
 
-            # 1) Tracks entering the B.Mask fp_line on both pads -> +3 solder_mask_bridge (incl. +1 duplicate Pad 1)
+            # Tracks entering the aperture add one mask report for one pad or three for both pads.
+            first_track = (
+                '\t(segment (start 100.0 97.0) (end 100.0 99.0325) (width 0.2) (layer "B.Cu") (net 1) '
+                '(uuid "c1000001-0000-4000-8000-000000000001"))\n'
+            )
+            one_in = _append_board_items(src, os.path.join(td, "one_in.kicad_pcb"), first_track)
+            d_one = _run_drc(one_in, os.path.join(td, "one_in.drc.json"))
+            self.assertEqual(sum(v["type"] == "solder_mask_bridge" for v in d_one["violations"]), base_smb + 1)
+
             both_in = _append_board_items(
                 src,
                 os.path.join(td, "both_in.kicad_pcb"),
-                '\t(segment (start 100.0 97.0) (end 100.0 99.0325) (width 0.2) (layer "B.Cu") (net 1) '
-                '(uuid "c1000001-0000-4000-8000-000000000001"))\n'
+                first_track +
                 '\t(segment (start 100.0 100.9675) (end 100.0 103.0) (width 0.2) (layer "B.Cu") (net 2) '
                 '(uuid "c1000001-0000-4000-8000-000000000002"))',
             )
@@ -407,7 +442,10 @@ class LiveKiCadCleanRoomRepros(unittest.TestCase):
                 '(uuid "c1000001-0000-4000-8000-000000000004"))',
             )
             d_out = _run_drc(both_out, os.path.join(td, "both_out.drc.json"))
-            self.assertEqual(sum(1 for v in d_out["violations"] if v["type"] == "solder_mask_bridge") - base_smb, 0)
+            outside = [v for v in d_out["violations"] if v["type"] == "solder_mask_bridge"]
+            self.assertEqual(len(outside), base_smb)
+            self.assertFalse(any(item["description"].startswith("Track ")
+                                 for v in outside for item in v["items"]))
 
             # 3) allow_soldermask_bridges_in_footprints yes -> 0 solder_mask_bridge total
             allow = _append_board_items(
