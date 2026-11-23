@@ -16,8 +16,8 @@
     (component TH1 (place J1 116500 -98000 front 0))
     (component TH1 (place K1 110000 -96000 front 0))
     (component TH1 (place K2 110000 -100000 front 0))
-    (component SMD1 (place F1 106500 -92500 front 0))
-    (component SMD1 (place F2 106500 -103500 front 0))
+    (component SMD1 (place F1 106500 -91100 front 0))
+    (component SMD1 (place F2 106500 -104900 front 0))
   )
   (library
     (image TH1 (pin Round[A]Pad_1600_um 1 0 0))

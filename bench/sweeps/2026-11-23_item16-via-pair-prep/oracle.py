@@ -39,6 +39,8 @@ TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
+from make_fixtures import MIN_ANNULUS_MM, MIN_DRILL_MM, MIN_VIA_DIAMETER_MM
+
 import compare_routes as cr  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 import session_copper as sc  # noqa: E402
@@ -386,9 +388,8 @@ def parse_dsn(dsn_text):
         if not circs:
             continue
         spanned = set()
-        diam = 0.0
+        diameters = {sh["r"] * 2.0 for ln, sh in circs}
         for ln, sh in circs:
-            diam = max(diam, sh["r"] * 2.0)
             for l in resolve_layers(ln):
                 if l == -1:
                     spanned.update(range(len(layers)))
@@ -398,7 +399,8 @@ def parse_dsn(dsn_text):
             dr_nm = sc.drill_nm(ps_name)
             vias_lib[ps_name] = {
                 "name": ps_name,
-                "diameter": diam,
+                "diameter": max(diameters),
+                "uniform": len(diameters) == 1,
                 "drill": (dr_nm / 1000.0) if dr_nm is not None else 0.0,
                 "layers": sorted(spanned),
             }
@@ -512,12 +514,12 @@ def parse_ses(ses_text, board):
                 continue
             ps_name = node[1]
             spanned = set()
-            diam = 0.0
+            diameters = set()
             for sh_node in _find_all(node, "shape"):
                 if len(sh_node) >= 2 and isinstance(sh_node[1], list) and sh_node[1][0] == "circle":
                     circ = sh_node[1]
                     lname = circ[1]
-                    diam = max(diam, float(circ[2]) * to_um)
+                    diameters.add(float(circ[2]) * to_um)
                     if lname in layer_idx:
                         spanned.add(layer_idx[lname])
                     elif lname in ("signal", "power"):
@@ -526,7 +528,8 @@ def parse_ses(ses_text, board):
                 dr_nm = sc.drill_nm(ps_name)
                 ses_vias[ps_name] = {
                     "name": ps_name,
-                    "diameter": diam,
+                    "diameter": max(diameters),
+                    "uniform": len(diameters) == 1,
                     "drill": (dr_nm / 1000.0) if dr_nm is not None else 0.0,
                     "layers": sorted(spanned),
                 }
@@ -558,6 +561,8 @@ def parse_ses(ses_text, board):
                         raise ValueError(f"unknown via padstack {ps_name!r} in net {nname!r}")
                     vx, vy = float(sub[2]) * to_um, float(sub[3]) * to_um
                     spec = ses_vias[ps_name]
+                    if not spec["uniform"]:
+                        raise ValueError(f"fixture oracle requires uniform circular via copper: {ps_name!r}")
                     entry["vias"].append({
                         "padstack": ps_name,
                         "pos": (vx, vy),
@@ -571,6 +576,17 @@ def parse_ses(ses_text, board):
 # ---------------------------------------------------------------------------------------------
 # Geometry Oracle: connectivity (copper_connected), DRC clearance, via causes, quality metrics
 # ---------------------------------------------------------------------------------------------
+
+def _via_dimension_errors(via):
+    diameter, drill = via["diameter"], via["drill"]
+    for kind, dimension, minimum_mm in (
+        ("via_diameter", diameter, MIN_VIA_DIAMETER_MM),
+        ("drill_diameter", drill, MIN_DRILL_MM),
+        ("annular_width", (diameter - drill) / 2, MIN_ANNULUS_MM),
+    ):
+        if not math.isfinite(dimension) or dimension < minimum_mm * 1000:
+            yield kind
+
 
 def analyze_net_connectivity(board, net_name, net_route):
     """Exact copper connectivity for one net (mirrors tests/route_checks.hpp copper_connected()).
@@ -603,6 +619,8 @@ def analyze_net_connectivity(board, net_name, net_route):
                 "smd_pad": False,
             })
     for v in net_route["vias"]:
+        if any(_via_dimension_errors(v)):
+            continue
         items.append({
             "layers": frozenset(v["layers"]),
             "shape": shape_circle(v["pos"][0], v["pos"][1], v["diameter"] / 2.0),
@@ -759,6 +777,9 @@ def verify_geometry_drc(
                     "clearance": base_c,
                 })
         for v in nr["vias"]:
+            for kind in _via_dimension_errors(v):
+                violations.append({"kind": kind, "net_a": nname, "net_b": "",
+                                   "detail": f"diameter {v['diameter']} um, drill {v['drill']} um"})
             ritems.append({
                 "net": nname,
                 "layers": frozenset(v["layers"]),
@@ -1001,16 +1022,20 @@ def evaluate_optimization(before, after):
             lost_nets.append(nname)
             failure_causes.extend(an["failure_causes"])
 
+    before_valid = before["drc_clean"] and before["all_copper_connected"]
     connectivity_preserved = (
-        len(lost_nets) == 0
+        before["all_copper_connected"] and after["all_copper_connected"]
+        and len(lost_nets) == 0
         and after["connections_routed"] >= before["connections_routed"]
         and after["unconnected"] <= before["unconnected"]
     )
     drc_clean = after["drc_clean"]
     strictly_better_metric = (via_delta < 0) or (via_delta == 0 and track_mm_delta < -1e-4)
-    genuine_improvement = connectivity_preserved and drc_clean and strictly_better_metric
+    genuine_improvement = before_valid and connectivity_preserved and drc_clean and strictly_better_metric
 
-    if not connectivity_preserved:
+    if not before_valid:
+        verdict = "reject_invalid_baseline"
+    elif not connectivity_preserved:
         # Priority order for primary rejection label.
         for label in (
             "disconnected_smd_layer_switch",
@@ -1027,12 +1052,13 @@ def evaluate_optimization(before, after):
         verdict = "reject_drc_violation"
     elif via_delta < 0:
         verdict = "accept_via_reduction"
-    elif track_mm_delta < -1e-4:
+    elif via_delta == 0 and track_mm_delta < -1e-4:
         verdict = "accept_length_reduction"
     else:
         verdict = "reject_no_improvement"
 
     return {
+        "before_valid": before_valid,
         "via_before": before["vias"],
         "via_after": after["vias"],
         "via_delta": via_delta,
@@ -1118,23 +1144,31 @@ def _native_compare_scored(base_drc, before, after):
         n for n, cnt in before["per_net_islands"].items()
         if after["per_net_islands"].get(n, cnt + 1) > cnt
     )
-    connectivity_preserved = (after["unconnected"] <= before["unconnected"]) and not lost_nets
-    drc_clean = len(new_after) == 0
-    strictly_better = (via_delta < 0) or (via_delta == 0 and track_delta < -1e-4)
-    genuine_improvement = connectivity_preserved and drc_clean and strictly_better
+    def complete(score):
+        return score["unconnected"] == 0 and all(n == 1 for n in score["per_net_islands"].values())
 
-    if not connectivity_preserved:
+    before_valid = base_drc["violations"] == 0 and before["drc"]["violations"] == 0 and complete(before)
+    connectivity_preserved = (complete(before) and complete(after)
+                              and before["per_net_islands"].keys() == after["per_net_islands"].keys())
+    drc_clean = after["drc"]["violations"] == 0
+    strictly_better = (via_delta < 0) or (via_delta == 0 and track_delta < -1e-4)
+    genuine_improvement = before_valid and connectivity_preserved and drc_clean and strictly_better
+
+    if not before_valid:
+        verdict = "reject_invalid_baseline"
+    elif not connectivity_preserved:
         verdict = "reject_disconnected"
     elif not drc_clean:
         verdict = "reject_drc_violation"
     elif via_delta < 0:
         verdict = "accept_via_reduction"
-    elif track_delta < -1e-4:
+    elif via_delta == 0 and track_delta < -1e-4:
         verdict = "accept_length_reduction"
     else:
         verdict = "reject_no_improvement"
 
     return {
+        "before_valid": before_valid,
         "base_drc_violations": base_drc["violations"],
         "before_new_drc": len(new_before),
         "after_new_drc": len(new_after),
@@ -1196,7 +1230,7 @@ def verify_fixtures(fixtures_dir=None, run_native=False):
                 entry = {
                     "expected": scen["expected"],
                     "geometry": geom["comparison"],
-                    "before_valid": geom["before"]["all_copper_connected"] and geom["before"]["drc_clean"],
+                    "before_valid": geom["comparison"]["before_valid"],
                 }
                 if run_native:
                     after_native = _native_import_and_score(
@@ -1204,8 +1238,10 @@ def verify_fixtures(fixtures_dir=None, run_native=False):
                     )
                     native = _native_compare_scored(base_drc, before_native, after_native)
                     entry["native"] = native
+                    entry["before_valid"] &= native["before_valid"]
                     entry["oracle_agreement"] = (
-                        native["via_delta"] == geom["comparison"]["via_delta"]
+                        native["via_before"] == geom["comparison"]["via_before"]
+                        and native["via_after"] == geom["comparison"]["via_after"]
                         and native["connectivity_preserved"] == geom["comparison"]["connectivity_preserved"]
                         and native["drc_clean"] == geom["comparison"]["drc_clean"]
                         and native["genuine_improvement"] == geom["comparison"]["genuine_improvement"]
@@ -1245,7 +1281,7 @@ def main(argv=None):
             got = entry["geometry"]
             if not entry["before_valid"]:
                 ok = False
-            for k in ("verdict", "via_delta", "connectivity_preserved", "drc_clean", "genuine_improvement"):
+            for k in exp:
                 if got[k] != exp[k]:
                     ok = False
             if args.native and not entry.get("oracle_agreement"):

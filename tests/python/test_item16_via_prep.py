@@ -20,6 +20,7 @@ import io
 import json
 import math
 import os
+from pathlib import Path
 import sys
 import tempfile
 import unittest
@@ -130,16 +131,23 @@ class CandidateExtractionTests(unittest.TestCase):
         self.assertEqual(causes["signal|mid_route"]["excess"], 208)
 
         # Every candidate must have strictly positive HR vias and positive excess over reference.
-        cands = data["physical_candidates"]
-        self.assertGreaterEqual(len(cands), 80)
+        cands = data["net_leads"]
+        self.assertEqual(len(cands), 98)
+        self.assertEqual(sum(c["hr_routed"] is None for c in cands), 45)
+        self.assertEqual(sum(not c["reference_drc_clean"] for c in cands), 18)
         for c in cands:
             self.assertGreater(c["hr_vias"], 0)
             self.assertGreater(c["via_excess"], 0)
+            self.assertEqual(c["hr_routed"] is None, c["ref_routed"] is None)
             if c["hr_routed"] is not None:
                 self.assertFalse(c["hr_routed"].startswith("0/"), c)
 
-        # Key documented physical candidates must be present.
+        # Look up evidence by board and net, independent of sort order.
         by_key = {(c["board"], c["net"]): c for c in cands}
+        self.assertEqual(len(by_key), 98)
+        gnd = by_key[("kit-dev-coldfire-xilinx_5213", "GND")]
+        self.assertEqual((gnd["hr_routed"], gnd["ref_routed"]), ("122/123", "118/123"))
+        self.assertIsNone(by_key[("video", "GND")]["ref_routed"])
         self.assertEqual(by_key[("interf_u", "/MA2")]["candidate_class"], "th_only_even_pair")
         self.assertEqual(by_key[("interf_u", "/MA15")]["candidate_class"], "th_only_odd_pin_switch")
         self.assertEqual(by_key[("pic_programmer", "/CLOCK-RB6")]["candidate_class"], "th_only_odd_pin_switch")
@@ -349,6 +357,60 @@ class GeometryOracleTests(unittest.TestCase):
         self.assertIn("via_in_th_pad", kinds)
         self.assertGreaterEqual(rep_bad["acute_angles"], 1)
 
+    def test_f3_rejects_subminimum_vias_as_bridges(self):
+        fixture = Path(PREP, "fixtures", "f3_signal_trunk_via_pair_4l")
+        original = (fixture / "after_good.ses").read_text()
+        before = fixture / "before.ses"
+        dsn = fixture / (fixture.name + ".dsn")
+        for diameter, drill, violations in (
+            (600, 590, {"annular_width"}),
+            (300, 300, {"annular_width", "via_diameter"}),
+            (600, 299, {"drill_diameter"}),
+            (600, 400, set()),  # exactly 0.10 mm of copper
+        ):
+            with self.subTest(diameter=diameter, drill=drill), tempfile.TemporaryDirectory() as tmp:
+                ses = Path(tmp, "after.ses")
+                ses.write_text(original.replace("_600:300_um", f"_{diameter}:{drill}_um")
+                               .replace(" 6000 0 0", f" {diameter * 10} 0 0"))
+                result = oracle.evaluate_dsn_ses_pair(dsn, before, ses)
+                self.assertEqual({v["kind"] for v in result["after"]["violations"]}, violations)
+                self.assertEqual(result["after"]["nets"]["N_SIG"]["copper_connected"], not violations)
+                self.assertEqual(result["comparison"]["genuine_improvement"], not violations)
+
+    def test_f3_rejects_zero_via_end_runs_on_both_sides(self):
+        spec = next(s for s in mf.fixture_definitions() if s["id"].startswith("f3_"))
+        board = oracle.parse_dsn(mf._dsn(spec["id"], spec["layers"], spec["nets"], spec["pads"]))
+        for y in (91, 105):
+            with self.subTest(y=y):
+                path = [(103.5, 98), (103.5, y), (116.5, y), (116.5, 98)]
+                routes = {**spec["before"], "N_SIG": {"vias": [], "wires": [("F.Cu", 0.25, path)]}}
+                ses = oracle.parse_ses(mf._ses(spec["id"], spec["layers"], routes), board)
+                result = oracle.analyze_route(board, ses)
+                self.assertEqual(result["vias"], 0)
+                self.assertTrue(result["all_copper_connected"])
+                self.assertTrue(any({v["net_a"], v["net_b"]} == {"N_SIG", "N_TOP_WALL"}
+                                    for v in result["violations"]))
+
+    def test_native_scorer_requires_clean_base_and_complete_before_and_after(self):
+        clean = {"violations": 0, "signatures": []}
+        dirty = {"violations": 1, "signatures": ["clearance|fixture"]}
+        before = {"track_mm": 8, "vias": 2, "drc": clean, "unconnected": 0, "per_net_islands": {"N": 1}}
+        after = {**before, "vias": 0}
+        for base, prior, candidate, verdict in (
+            (dirty, before, after, "reject_invalid_baseline"),
+            (clean, {**before, "drc": dirty}, after, "reject_invalid_baseline"),
+            (clean, {**before, "unconnected": 1}, {**after, "unconnected": 1}, "reject_invalid_baseline"),
+            (clean, {**before, "per_net_islands": {"N": 2}}, after, "reject_invalid_baseline"),
+            (clean, before, {**after, "unconnected": 1}, "reject_disconnected"),
+            (clean, before, {**after, "per_net_islands": {"N": 2}}, "reject_disconnected"),
+            (clean, before, {**after, "per_net_islands": {}}, "reject_disconnected"),
+        ):
+            with self.subTest(base=base, prior=prior, candidate=candidate):
+                result = oracle._native_compare_scored(base, prior, candidate)
+                self.assertEqual(result["verdict"], verdict)
+                self.assertFalse(result["genuine_improvement"])
+                self.assertEqual(result["before_valid"], verdict != "reject_invalid_baseline")
+
     def test_all_six_committed_fixtures_offline_geometry_oracle(self):
         res = oracle.verify_fixtures(os.path.join(PREP, "fixtures"), run_native=False)
         self.assertEqual(len(res), 6)
@@ -359,7 +421,7 @@ class GeometryOracleTests(unittest.TestCase):
                 self.assertTrue(entry["before_valid"], f"{fid}/{sid}: before.ses must be connected & DRC-clean")
                 exp = entry["expected"]
                 got = entry["geometry"]
-                for k in ("verdict", "via_delta", "connectivity_preserved", "drc_clean", "genuine_improvement"):
+                for k in exp:
                     self.assertEqual(got[k], exp[k], f"{fid}/{sid} field {k}: got {got} expected {exp}")
                 # Every rejected lower-via-count case must be rejected despite lower_via_count == True.
                 if got["lower_via_count"] and not exp["genuine_improvement"]:
@@ -402,13 +464,21 @@ class LiveNativeKiCadOracleTests(unittest.TestCase):
 
     def test_all_six_fixtures_agree_with_native_kicad_connectivity_and_drc(self):
         res = oracle.verify_fixtures(os.path.join(PREP, "fixtures"), run_native=True)
+        self.assertEqual(len(res), 6)
+        self.assertEqual(sum(map(len, res.values())), 14)
         for fid, scens in res.items():
             for sid, entry in scens.items():
-                self.assertTrue(entry["before_valid"], f"{fid}/{sid}")
+                self.assertTrue(entry["before_valid"], f"{fid}/{sid}: {entry}")
                 nat = entry["native"]
                 self.assertEqual(nat["base_drc_violations"], 0, f"{fid}/{sid} base DRC")
                 self.assertEqual(nat["before_new_drc"], 0, f"{fid}/{sid} before DRC")
                 self.assertEqual(nat["unconnected_before"], 0, f"{fid}/{sid} before unconnected")
+                expected = entry["expected"]
+                for key in ("via_before", "via_after", "via_delta", "connectivity_preserved",
+                            "drc_clean", "genuine_improvement"):
+                    self.assertEqual(nat[key], expected[key], f"{fid}/{sid}: {key}: {nat}")
+                self.assertEqual(nat["unconnected_after"] == 0, expected["connectivity_preserved"],
+                                 f"{fid}/{sid}: {nat}")
                 self.assertTrue(entry["oracle_agreement"], f"{fid}/{sid} geometry vs native mismatch: {entry}")
 
 

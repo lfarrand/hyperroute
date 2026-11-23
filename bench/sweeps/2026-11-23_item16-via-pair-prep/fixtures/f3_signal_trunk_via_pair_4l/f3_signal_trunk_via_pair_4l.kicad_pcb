@@ -149,7 +149,7 @@
 	(footprint "Synthetic:SMD1"
 		(layer "F.Cu")
 		(uuid "16161616-0003-4000-8000-000000000032")
-		(at 106.5 92.5)
+		(at 106.5 91.1)
 		(property "Reference" "F1"
 			(at 0 -1.5 0)
 			(layer "F.SilkS")
@@ -174,7 +174,7 @@
 	(footprint "Synthetic:SMD1"
 		(layer "F.Cu")
 		(uuid "16161616-0003-4000-8000-00000000003c")
-		(at 106.5 103.5)
+		(at 106.5 104.9)
 		(property "Reference" "F2"
 			(at 0 -1.5 0)
 			(layer "F.SilkS")

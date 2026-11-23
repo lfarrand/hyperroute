@@ -20,6 +20,11 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_OUT = os.path.join(HERE, "fixtures")
 
+# Project fabrication minima, also used by the offline oracle (millimetres).
+MIN_VIA_DIAMETER_MM = 0.6
+MIN_DRILL_MM = 0.3
+MIN_ANNULUS_MM = 0.1
+
 # Common board box: [100, 120] x [90, 106] mm in KiCad coordinates (y down).
 BOARD_X0, BOARD_Y0, BOARD_X1, BOARD_Y1 = 100.0, 90.0, 120.0, 106.0
 
@@ -57,10 +62,10 @@ def _kicad_pro():
                     "min_copper_edge_clearance": 0.5,
                     "min_hole_clearance": 0.25,
                     "min_hole_to_hole": 0.25,
-                    "min_through_hole_diameter": 0.3,
+                    "min_through_hole_diameter": MIN_DRILL_MM,
                     "min_track_width": 0.25,
-                    "min_via_annular_width": 0.1,
-                    "min_via_diameter": 0.6,
+                    "min_via_annular_width": MIN_ANNULUS_MM,
+                    "min_via_diameter": MIN_VIA_DIAMETER_MM,
                 },
             }
         },
@@ -445,7 +450,7 @@ def fixture_definitions():
 
     f3_fixed = {
         "N_BLK": {"wires": [("In1.Cu", 0.25, [(110.0, 96.0), (110.0, 100.0)])], "vias": []},
-        "N_TOP_WALL": {"wires": [("F.Cu", 0.25, [(106.5, 92.5), (106.5, 103.5)])], "vias": []},
+        "N_TOP_WALL": {"wires": [("F.Cu", 0.25, [(106.5, 91.1), (106.5, 104.9)])], "vias": []},
     }
     f3 = {
         "id": "f3_signal_trunk_via_pair_4l",
@@ -459,8 +464,8 @@ def fixture_definitions():
             {"ref": "J1", "kind": "th", "net": "N_SIG", "x": 116.5, "y": 98.0},
             {"ref": "K1", "kind": "th", "net": "N_BLK", "x": 110.0, "y": 96.0},
             {"ref": "K2", "kind": "th", "net": "N_BLK", "x": 110.0, "y": 100.0},
-            {"ref": "F1", "kind": "smd", "net": "N_TOP_WALL", "x": 106.5, "y": 92.5},
-            {"ref": "F2", "kind": "smd", "net": "N_TOP_WALL", "x": 106.5, "y": 103.5},
+            {"ref": "F1", "kind": "smd", "net": "N_TOP_WALL", "x": 106.5, "y": 91.1},
+            {"ref": "F2", "kind": "smd", "net": "N_TOP_WALL", "x": 106.5, "y": 104.9},
         ],
         "before": {
             **f3_fixed,
@@ -769,6 +774,7 @@ def render_fixture_files():
         files[dsn_rel] = _dsn(fid, spec["layers"], spec["nets"], spec["pads"])
         files[before_rel] = _ses(fid, spec["layers"], spec["before"])
 
+        before_vias = sum(len(net["vias"]) for net in spec["before"].values())
         scen_manifest = []
         for scen in spec["scenarios"]:
             sid = scen["id"]
@@ -779,7 +785,8 @@ def render_fixture_files():
                 "description": scen["description"],
                 "after_ses": f"{sid}.ses",
                 "sha256": hashlib.sha256(files[ses_rel].encode("utf-8")).hexdigest(),
-                "expected": scen["expected"],
+                "expected": {**scen["expected"], "via_before": before_vias,
+                             "via_after": sum(len(net["vias"]) for net in scen["routes"].values())},
             })
 
         manifest_entries.append({

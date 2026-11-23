@@ -20,6 +20,8 @@
             "drc_clean": true,
             "genuine_improvement": true,
             "verdict": "accept_via_reduction",
+            "via_after": 0,
+            "via_before": 2,
             "via_delta": -2
           },
           "id": "after_good",
@@ -33,6 +35,8 @@
             "drc_clean": true,
             "genuine_improvement": false,
             "verdict": "reject_disconnected_layer_bridge",
+            "via_after": 0,
+            "via_before": 2,
             "via_delta": -2
           },
           "id": "after_bad_deleted_vias",
@@ -46,6 +50,8 @@
             "drc_clean": false,
             "genuine_improvement": false,
             "verdict": "reject_drc_violation",
+            "via_after": 0,
+            "via_before": 2,
             "via_delta": -2
           },
           "id": "after_bad_clearance",
@@ -80,6 +86,8 @@
             "drc_clean": true,
             "genuine_improvement": true,
             "verdict": "accept_via_reduction",
+            "via_after": 0,
+            "via_before": 1,
             "via_delta": -1
           },
           "id": "after_good",
@@ -93,6 +101,8 @@
             "drc_clean": true,
             "genuine_improvement": false,
             "verdict": "reject_dropped_branch",
+            "via_after": 0,
+            "via_before": 1,
             "via_delta": -1
           },
           "id": "after_bad_dropped_branch",
@@ -129,10 +139,12 @@
             "drc_clean": true,
             "genuine_improvement": true,
             "verdict": "accept_via_reduction",
+            "via_after": 1,
+            "via_before": 3,
             "via_delta": -2
           },
           "id": "after_good",
-          "sha256": "4b3f1ea36e3f073e4c675f0c0fe14fb9918f7fa7858148fc3a329006f0b8fdcc"
+          "sha256": "ef527b11c2421d8051f4413b1365fbd7896b166bd05f511fc3a039c0d280c818"
         },
         {
           "after_ses": "after_bad_gap.ses",
@@ -142,16 +154,18 @@
             "drc_clean": true,
             "genuine_improvement": false,
             "verdict": "reject_disconnected_gap",
+            "via_after": 1,
+            "via_before": 3,
             "via_delta": -2
           },
           "id": "after_bad_gap",
-          "sha256": "f0fb246aa1ba7f16b196297ec31a633706bee753a09b31618a997e43084695d5"
+          "sha256": "926e149dff38b8cdc8e1ae7fa2d35cf0f74cad139c8ba702f05ef54d474a55f3"
         }
       ],
       "sha256": {
-        "before_ses": "f0d7a1d3593bfc662c8417f2bc2137c631736767c9ddbe6cb94e278c404ae3aa",
-        "dsn": "d2a6945353b341dd6c9e3a7171d2795490483dee0263e6e367d348b1644ed0f9",
-        "kicad_pcb": "35b1d08461d49bd7356ed3c6aea9ee20bd4803af66698853d2a1d5b6186bc346",
+        "before_ses": "c4bf276860e403b35cad46ca2433db9e45d0afa3d6177c33b58d22cce9457bea",
+        "dsn": "dae1877751cec3417b4b9f1c02549225a57bb0e37d8cb546cffd0a076f683fea",
+        "kicad_pcb": "53085a916d7768ff3993f32a1fd1b71c3573ca46005e66568741e035a6576c60",
         "kicad_pro": "38500718f09f0e4b32371480535bd04b92190b41580924bc4f10751b92c405bc"
       },
       "title": "4-layer SMD-to-TH signal trunk keeping 1 escape via while removing a mid-route via pair"
@@ -176,6 +190,8 @@
             "drc_clean": true,
             "genuine_improvement": true,
             "verdict": "accept_via_reduction",
+            "via_after": 0,
+            "via_before": 2,
             "via_delta": -2
           },
           "id": "after_good",
@@ -189,6 +205,8 @@
             "drc_clean": true,
             "genuine_improvement": false,
             "verdict": "reject_disconnected_smd_layer_switch",
+            "via_after": 0,
+            "via_before": 2,
             "via_delta": -2
           },
           "id": "after_bad_smd_switch",
@@ -223,6 +241,8 @@
             "drc_clean": true,
             "genuine_improvement": false,
             "verdict": "reject_no_improvement",
+            "via_after": 2,
+            "via_before": 2,
             "via_delta": 0
           },
           "id": "after_unchanged",
@@ -236,6 +256,8 @@
             "drc_clean": false,
             "genuine_improvement": false,
             "verdict": "reject_drc_violation",
+            "via_after": 0,
+            "via_before": 2,
             "via_delta": -2
           },
           "id": "after_bad_cut_wall",
@@ -249,6 +271,8 @@
             "drc_clean": true,
             "genuine_improvement": false,
             "verdict": "reject_disconnected_layer_bridge",
+            "via_after": 0,
+            "via_before": 2,
             "via_delta": -2
           },
           "id": "after_bad_drop_via",
@@ -283,6 +307,8 @@
             "drc_clean": true,
             "genuine_improvement": true,
             "verdict": "accept_via_reduction",
+            "via_after": 1,
+            "via_before": 3,
             "via_delta": -2
           },
           "id": "after_good",
@@ -296,6 +322,8 @@
             "drc_clean": true,
             "genuine_improvement": false,
             "verdict": "reject_disconnected_layer_bridge",
+            "via_after": 1,
+            "via_before": 3,
             "via_delta": -2
           },
           "id": "after_bad_unlinked_t",

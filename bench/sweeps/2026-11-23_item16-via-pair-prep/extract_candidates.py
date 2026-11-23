@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Extract physical via-pair and through-hole-only candidates from saved item-24 and PC evidence.
+"""Extract net-level leads for via-pair and through-hole investigation from saved item-24 and PC evidence.
 
 Reads only committed repository evidence (no router execution, no build, no benchmark run):
   * bench/history/pc/0006_2026-11-23_pr-79-plan-item-36-pads-off-the-board-not-counted_8873c92.json
@@ -42,7 +42,7 @@ ITEM24_DIR = os.path.join(ROOT, "bench", "sweeps", "2026-11-23_item24-differenti
 ITEM24_COMPARE = os.path.join(ITEM24_DIR, "compare")
 ITEM24_SUMMARY = os.path.join(ITEM24_DIR, "legality", "route_and_margin_summary.json")
 
-# Primary reference comparison per board for item 16's physical candidate ledger.
+# Primary reference comparison per board for item 16's net-level lead ledger.
 # Clean reference routers are preferred wherever available; video has only fastroute
 # (which leaves track_width + 1 clearance violations, recorded explicitly in each entry).
 PRIMARY_COMPARISONS = (
@@ -186,7 +186,7 @@ def parse_compare_markdown(path):
 
 
 def classify_candidate(kind, hr_cell):
-    """Classify one net with excess HyperRoute vias into its physical item-16 target family."""
+    """Group net-level leads by parity, SMD proximity and plane membership."""
     if hr_cell["th_only"]:
         if hr_cell["vias"] >= 2 and hr_cell["vias"] % 2 == 0:
             return "th_only_even_pair"
@@ -347,7 +347,7 @@ def extract_all(root=ROOT):
         parsed = parse_compare_markdown(fpath)
         ref_meta = routes_meta.get(f"{board}__{ref_router}", {})
         hr_meta = routes_meta.get(f"{board}__hyperroute", {})
-        ref_clean = ref_meta.get("new_drc", 0) == 0
+        ref_clean = ref_meta["new_drc"] == 0
 
         key = f"{board}__vs__{ref_router}"
         comparisons[key] = {
@@ -355,7 +355,7 @@ def extract_all(root=ROOT):
             "reference_router": ref_router,
             "is_primary": is_primary,
             "reference_drc_clean": ref_clean,
-            "reference_new_drc": ref_meta.get("new_drc", 0),
+            "reference_new_drc": ref_meta["new_drc"],
             "reference_new_drc_types": ref_meta.get("new_drc_types", {}),
             "hyperroute_vias": hr_meta.get("vias"),
             "reference_vias": ref_meta.get("vias"),
@@ -391,6 +391,7 @@ def extract_all(root=ROOT):
                 "via_excess": entry["via_excess"],
                 "pads": rd["pads"] if rd else None,
                 "hr_routed": f"{rd['hyperroute']['routed']}/{rd['hyperroute']['connections']}" if rd else None,
+                "ref_routed": f"{rd['reference']['routed']}/{rd['reference']['connections']}" if rd else None,
                 "hr_track_mm": rd["hyperroute"]["track_mm"] if rd else None,
                 "hr_layers": rd["hyperroute"]["layers"] if rd else None,
                 "ref_track_mm": rd["reference"]["track_mm"] if rd else None,
@@ -426,7 +427,7 @@ def extract_all(root=ROOT):
             tot["excess"] += row["hyperroute"] - row["reference"]
 
     return {
-        "schema": 1,
+        "schema": 2,
         "plan_item": 16,
         "roadmap_step": 26,
         "prerequisite_step": 23,
@@ -441,7 +442,9 @@ def extract_all(root=ROOT):
         "item24_via_cause_totals_primary": cause_totals,
         "item24_comparisons": comparisons,
         "candidate_class_summary": category_summary,
-        "physical_candidates": primary_candidates,
+        "lead_scope": "Net-level via differences. Missing routed counts are unknown for both routers. "
+                      "Physical pairs and legal savings require route geometry and preserved connections.",
+        "net_leads": primary_candidates,
     }
 
 
@@ -462,7 +465,7 @@ def main(argv=None):
     if args.cmd == "generate":
         with open(args.out, "w", encoding="utf-8", newline="\n") as f:
             f.write(rendered)
-        print(f"wrote {args.out} ({len(data['physical_candidates'])} physical candidates)")
+        print(f"wrote {args.out} ({len(data['net_leads'])} net leads)")
         return 0
 
     with open(args.file, encoding="utf-8") as f:
@@ -470,7 +473,7 @@ def main(argv=None):
     if existing != rendered:
         print(f"MISMATCH: {args.file} differs from extracted evidence", file=sys.stderr)
         return 1
-    print(f"OK: {args.file} matches saved evidence ({len(data['physical_candidates'])} candidates)")
+    print(f"OK: {args.file} matches saved evidence ({len(data['net_leads'])} net leads)")
     return 0
 
 
