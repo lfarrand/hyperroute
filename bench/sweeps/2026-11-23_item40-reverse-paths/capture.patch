@@ -1,21 +1,21 @@
 diff --git a/include/kr/router.hpp b/include/kr/router.hpp
-index dc5ffe2..f1191d6 100644
+index dc5ffe2..985cdf3 100644
 --- a/include/kr/router.hpp
 +++ b/include/kr/router.hpp
-@@ -213,5 +213,7 @@ struct UnroutedExplain {
-     double path_mm = 0;               // length of the least-conflicting path
+@@ -214,4 +214,8 @@ struct UnroutedExplain {
      int path_vias = 0;
      double max_history = 0;           // highest negotiation history cost along that path
++    std::string trial_trace;
++    int trial_via = -1;
 +    std::vector<RoutedWire> trial_wires;
 +    std::vector<RoutedVia> trial_vias;
      Vec2 where;                       // first conflicting vertex (or the pad when none)
  };
 diff --git a/src/cli.cpp b/src/cli.cpp
-index 66282f5..45c1a84 100644
+index 66282f5..ffa0ad3 100644
 --- a/src/cli.cpp
 +++ b/src/cli.cpp
-@@ -739,6 +739,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
-     std::ostringstream ses;
+@@ -740,4 +740,34 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
      try {
          write_ses(ses, board, res, out_path.filename().string(), in_path.filename().string());
 +        std::ofstream index(out_path.string() + ".cases.jsonl");
@@ -34,24 +34,53 @@ index 66282f5..45c1a84 100644
 +                write_ses(out, board, trial, out_path.filename().string(), in_path.filename().string());
 +                out.close();
 +                index << "{\"file\":" << json_str(filename) << ",\"net\":" << json_str(board.nets[net].name)
-+                      << ",\"pad\":" << json_str(e.pad) << "}\n";
++                      << ",\"pad\":" << json_str(e.pad) << ",\"trace\":" << e.trial_trace << ",\"layers\":[";
++                for (std::size_t i = 0; i < board.layers.size(); ++i)
++                    index << (i ? "," : "") << json_str(board.layers[i].name);
++                index << "],\"via\":";
++                if (e.trial_via < 0) index << "null";
++                else {
++                    const auto& via = board.vias.at(static_cast<std::size_t>(e.trial_via));
++                    index << "[" << json_str(via.name) << "," << via.top << "," << via.bot << ","
++                          << std::llround(via.diameter * 1000) << "," << std::llround(via.drill * 1000) << "]";
++                }
++                index << "}\n";
 +            }
 +        }
 +        index.close();
      } catch (const std::exception& e) {
          err << "error: " << e.what() << "\n";
-         return kExitError;
 diff --git a/src/router.cpp b/src/router.cpp
-index 1429a0f..26a2539 100644
+index 1429a0f..ca9fb92 100644
 --- a/src/router.cpp
 +++ b/src/router.cpp
-@@ -466,6 +466,27 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net) {
-             for (std::size_t i = 0; i < path.size(); ++i) narrow[i] = in_neck(cx, path[i]) ? 1 : 0;
+@@ -467,4 +467,46 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net) {
          explain_path(net, path, narrow, e);
          explain_reverse(net, path, narrow, e);
 +        if (e.conflict_cells == 0 && e.reverse_cells > 0) {
 +            const auto& junctions = states_[net].junctions;
 +            const std::set<int> keep(junctions.begin(), junctions.end());
++            // Observe the original diagnostic before emitting the candidate's copper.
++            const double scale = b_.units_per_um();
++            const auto coord = [&](double um) { return std::llround(um * scale); };
++            const auto endpoint = [&](const std::vector<int>& nodes, int n) {
++                return std::find(nodes.begin(), nodes.end(), n) != nodes.end() ? 1 : 0;
++            };
++            e.trial_via = p.via;
++            std::ostringstream trace;
++            trace << "{\"endpoint_membership\":[" << endpoint(p.terms[k], path.front()) << ","
++                  << endpoint(tree, path.front()) << "," << endpoint(p.terms[k], path.back())
++                  << "," << endpoint(tree, path.back()) << "],\"nodes\":[";
++            for (std::size_t i = 0; i < path.size(); ++i) {
++                const int n = path[i], x = node_x(n), y = node_y(n), layer = node_l(n);
++                const auto pos = center(x, y);
++                const auto width = i + 1 < path.size() && node_l(path[i + 1]) == layer
++                    ? coord(narrow[i] || narrow[i + 1] ? w_def_ : p.w) : 0;
++                trace << (i ? "," : "") << "[" << x << "," << y << "," << layer << ","
++                      << coord(pos.x) << "," << coord(pos.y) << "," << width << "," << keep.count(n) << "]";
++            }
++            trace << "]}";
++            e.trial_trace = trace.str();
 +            std::vector<int> run;
 +            std::vector<uint8_t> nar;
 +            auto flush = [&]() {
@@ -72,4 +101,3 @@ index 1429a0f..26a2539 100644
 +        }
          out.push_back(std::move(e));
      }
-     stamp_net(net, +1);

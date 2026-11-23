@@ -3,39 +3,18 @@ import argparse
 import math
 import re
 import sys
-from collections import Counter
+from geometry import digest, fingerprint, ses_delta, session_copper, trace_copper
 from pathlib import Path
 
 from judge import BOARDS, HISTORY, check_replay, load, native_counts, restore, save, sha
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
-from kicad_roundtrip import sexpr_parse
+
 
 
 def require(condition, message):
     if not condition:
         raise ValueError(message)
-
-
-def session_copper(data):
-    """Read each emitted copper primitive with its owning net from the historical SES."""
-    session, = sexpr_parse(data)
-    routes, = (node for node in session if isinstance(node, list) and node[0] == "routes")
-    resolution, = (node for node in routes if isinstance(node, list) and node[0] == "resolution")
-    require(resolution[1] == "um" and int(resolution[2]) > 0, "unexpected session units")
-    network, = (node for node in routes if isinstance(node, list) and node[0] == "network_out")
-    items = Counter()
-    for kind, name, *copper in network[1:]:
-        require(kind == "net", "unexpected network_out entry")
-        for entry in copper:
-            if entry[0] == "wire" and len(entry) == 2 and entry[1][0] == "path":
-                primitive = tuple(entry[1])
-            elif entry[0] == "via" and len(entry) == 4:
-                primitive = tuple(entry)
-            else:
-                raise ValueError(f"unexpected copper in {name}")
-            items[name, primitive] += 1
-    return int(resolution[2]), items
 
 
 def check_geometry(control, trial, net, explanation):
@@ -80,13 +59,21 @@ def audit(board, handoff):
         hashes.append(record["rules_sha256"][".kicad_dru"])
     require(all(isinstance(h, str) and re.fullmatch(r"[0-9a-f]{64}", h) for h in hashes),
             "missing input fingerprint")
+    inputs = handoff / "input-manifest.json"
+    manifest = load(inputs)
+    require(record["input_manifest_sha256"] == sha(inputs) and "10.0.8" in manifest["kicad_package"]
+            and all(manifest[k] == record[k] for k in ("board", "source_sha256", "dsn_sha256", "rules_sha256")),
+            "input fingerprints differ from the independently staged pre-route manifest")
     orig = HISTORY / "runs" / f"default_{board}.route.json"
     report = handoff / f"{board}.route.json"
     require(record["board"] == board and record["historical_report_sha256"] == sha(orig), "wrong archive")
     require(sha(report) == record["replay_report_sha256"] == sha(evidence / "replay.route.json"), "wrong replay")
     selected = check_replay(load(orig), load(report), board)
     index = [json.loads(s) for s in (handoff / f"{board}.ses.cases.jsonl").read_text().splitlines()]
-    expected = {(r["net"], r["pad"]): r["file"] for r in index}
+    require((handoff / f"{board}.ses.cases.jsonl").read_bytes() == (evidence / "traces.jsonl").read_bytes(),
+            "capture trace index differs")
+    traces = {(r["net"], r["pad"]): r for r in index}
+    expected = {k: r["file"] for k, r in traces.items()}
     identities = {(r["net"], r["pad"]): r["file"] for r in record["cases"]}
     require(len(index) == len(record["cases"]) == len(selected) == len(set(expected.values()))
             and identities == expected and set(expected) == set(selected), "partial or duplicate candidate coverage")
@@ -109,15 +96,27 @@ def audit(board, handoff):
         trial = handoff / filename
         data = restore(lines, case["insertions"])
         require(data == trial.read_bytes() and sha(trial) == case["sha256"], "wrong trial SES")
-        geometry = check_geometry(copper, session_copper(data.decode("utf-8")), net, selected[net, pad])
+        replayed = session_copper(data.decode("utf-8"))
+        geometry = check_geometry(copper, replayed, net, selected[net, pad])
+        row = traces[net, pad]
+        searched = fingerprint(trace_copper(row, copper[0]))
+        require(case["trace_sha256"] == digest(row)
+                and searched == fingerprint(ses_delta(replayed[1] - copper[1], row, copper[0]))
+                and case["native_import"]["delta"] == searched, "candidate differs from captured search or native import")
+        require(all(re.fullmatch(r"[0-9a-f]{64}", case["native_import"][k]) for k in ("before", "after")),
+                "missing native import fingerprints")
+        require(set(case["copper"]) == {"vias", "tracks", "track_mm"}, "missing native copper stats")
         label = trial.stem
         require(case["drc_file"] == label + ".drc.json", "wrong trial report name")
         drc = evidence / case["drc_file"]
+        require(case["native_drc_sha256"] == sha(drc) and case["control_drc_sha256"] == sha(control)
+                and case["control_ses_sha256"] == sha(baseline), "native report or control hash differs from adjudication")
         types, opens = raw_drc(drc, label + ".kicad_pcb")
         require((types, sum(types.values()), opens) ==
                 (case["violation_types"], case["violations"], case["unconnected"]), "wrong trial DRC counts")
         verdicts.append(dict(net=net, pad=pad, judgment="refused" if types else "clean",
                              native_error_types=types, open_connections=opens, geometry=geometry,
+                             search_trace_sha256=digest(row), native_geometry=case["native_import"],
                              session_sha256=case["sha256"], native_report_sha256=sha(drc),
                              control_session_sha256=record["baseline_ses_sha256"], control_report_sha256=sha(control)))
     return dict(board=board, historical_geometry_association="ambiguous: original vertices unavailable",
