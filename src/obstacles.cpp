@@ -58,6 +58,24 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             items.push_back(std::move(it));
         }
     }
+    for (const auto& pad : b.pad_clearances) {
+        StaticItem it;
+        it.net = pad.net;
+        it.pad_floor = pad.floor + opt.clearance_margin_um;
+        it.clearance = std::max(it.pad_floor, net_clearance(b, pad.net, opt));
+        for (const auto& copper : pad.copper) {
+            it.layer = copper.layer;
+            it.shape = copper.shape;
+            items.push_back(it);
+        }
+        it.layer = -1;
+        it.multilayer = it.pad_hole = true;
+        it.clearance = std::max(it.clearance, opt.hole_clearance_um);
+        for (const auto& hole : pad.holes) {
+            it.shape = hole;
+            items.push_back(it);
+        }
+    }
     for (const auto& ko : b.keepouts) {
         StaticItem it;
         it.kind = ko.kind == Keepout::Kind::Via    ? StaticItem::Kind::ViaKeepout
