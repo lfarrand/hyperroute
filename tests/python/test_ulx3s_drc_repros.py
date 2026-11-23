@@ -345,6 +345,24 @@ class LiveKiCadCleanRoomRepros(unittest.TestCase):
             self.assertEqual(dict(by_type), {"clearance": 2, "hole_clearance": 1})
             self.assertTrue(all("pad clearance 0.7000 mm" in v["description"] for v in rtd_drc["violations"]))
 
+    def test_same_track_at_native_pad_clearance_threshold(self):
+        src = os.path.join(REPROS, "pad_clearance_copper_and_hole.kicad_pcb")
+        pad_uuid = "a0000001-0000-4000-8000-000000000013"
+        track_uuid = "a0000001-0000-4000-8000-000000000099"
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "boundary.kicad_pcb")
+            for floor, x, layer, hits in [(0.7, 102.35, "B.Cu", 0), (0.7, 102.36, "B.Cu", 1),
+                                          (0, 102.36, "B.Cu", 0), (0.7, 102.36, "F.Cu", 0)]:
+                with self.subTest(floor=floor, x=x, layer=layer):
+                    # Left pad edge 103.15 mm. A 0.2 mm track at x=102.35 leaves exactly 0.7.
+                    track = (f'(segment (start {x} 104.4) (end {x} 105.6) (width 0.2) '
+                             f'(layer "{layer}") (net 2) (uuid "{track_uuid}"))')
+                    _append_board_items(src, path, track, [("(clearance 0.7)", f"(clearance {floor})")])
+                    report = _run_drc(path, os.path.join(td, "boundary.drc.json"))
+                    pairs = [v for v in report["violations"] if v["type"] == "clearance"
+                             and {item.get("uuid") for item in v["items"]} == {pad_uuid, track_uuid}]
+                    self.assertEqual(len(pairs), hits)
+
     def test_physical_pad_identity_on_rotated_duplicate_pins_and_slot(self):
         src = os.path.join(REPROS, "pad_clearance_copper_and_hole.kicad_pcb")
         extra = """
@@ -375,6 +393,22 @@ class LiveKiCadCleanRoomRepros(unittest.TestCase):
             self.assertRegex(actual[2], r'000000000015 "\(400 - \(path hole 1000 110000 -10[45]500 110000 -10[45]500\)\)"')
             self.assertIn("-104500", actual[2])
             self.assertIn("-105500", actual[2])
+
+    def test_front_pad_circle_floor_uses_native_exported_net_name(self):
+        src = os.path.join(REPROS, "pad_clearance_copper_and_hole.kicad_pcb")
+        board = pcbnew.LoadBoard(src)
+        pad = next(p for p in board.GetPads() if p.GetParentFootprint().GetReference() == "TP2")
+        pad.SetLocalClearance(275000)
+        pad.GetNet().SetNetname('signal "A"')
+        with tempfile.TemporaryDirectory() as td:
+            dsn = os.path.join(td, "quoted.dsn")
+            kr.export_dsn(pcbnew, board, dsn)
+            with open(dsn, encoding="utf-8") as f:
+                text = f.read()
+            net = "signal ''A''"
+            self.assertIn('(net "' + net + '"', text)
+            self.assertIn(f'HR_PAD_V1_{pad.m_Uuid.AsString()} "(275 {net.encode().hex()} '
+                          '(circle 0 1000 102500 -112000))"', text)
 
     def test_routed_local_floor_round_trip(self):
         router = os.environ.get("KR_ROUTER")
