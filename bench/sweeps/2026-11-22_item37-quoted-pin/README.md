@@ -5,6 +5,9 @@ other sessions, KiCad 10.0.8, GCC, `-DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON`. 
 `9ecbdb9`; "item37" is the branch `item-37-quoted-pin`. **No time in these files is a
 measurement of speed**: the machine was shared and speed is measured on Lee's PC.
 
+The [2026-11-23 closeout](closeout/README.md) supplies the full-file session comparison on
+all eight demos, including video, and all eight open counts from PR #78’s full gate.
+
 ## What KiCad writes
 
 `quoted-board/make_board.py` renames five parts of KiCad's ecc83 demo and some of their pads

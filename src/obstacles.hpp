@@ -26,6 +26,8 @@ struct StaticItem {
     bool multilayer = false;
     double drill = 0;      // > 0: this item is the drilled hole of an existing via
     Shape shape;
+    double pad_floor = 0;  // local floor including static margin, zero when absent
+    bool pad_hole = false; // shape is the bore of an overridden pad, possibly a slot
 };
 
 // Effective clearance of a net: the board-wide floor, plus the safety margin.

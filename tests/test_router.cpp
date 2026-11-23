@@ -56,6 +56,25 @@ TEST_CASE("router: two-pin net routes cleanly", "[router]") {
     CHECK(w.width == 250);
 }
 
+TEST_CASE("a placed pad floor detours only foreign copper on its layer", "[router][pad-floor-route]") {
+    BoardSpec s;
+    s.comps = {{"SMD1", "A1", 2000, 5000}, {"SMD1", "A2", 18000, 5000}, {"SMD1", "J1", 10000, 6000}};
+    s.nets = {{"signal", {"A1-1", "A2-1"}}, {"owner", {"J1-1"}}};
+    s.with_via = false;
+    auto plain = make_dsn(s);
+    auto constrained = plain;
+    constrained.insert(constrained.find("(host_cad"), R"DSN((constant HR_PAD_V1_J1 "(900 6f776e6572 (polygon 0 0 9600 5500 10400 5500 10400 6500 9600 6500))"))DSN");
+    const auto original = read_dsn(plain), board = read_dsn(constrained);
+    const auto control = route_board(original, opts());
+    REQUIRE(copper_connected(original, control, 0));
+    REQUIRE(verify_routes(original, control, opts()).empty());
+    REQUIRE_FALSE(verify_routes(board, control, opts()).empty());
+    const auto routed = route_board(board, opts());
+    CHECK(routed.connections_routed == 1);
+    CHECK(copper_connected(board, routed, 0));
+    CHECK(verify_routes(board, routed, opts()).empty());
+}
+
 TEST_CASE("router: is deterministic", "[router]") {
     Board b = read_dsn(make_dsn(two_resistors()));
     RouteResult r1 = route_board(b, opts()), r2 = route_board(b, opts());
