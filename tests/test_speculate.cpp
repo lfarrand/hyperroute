@@ -295,6 +295,28 @@ TEST_CASE("speculation: the automatic width follows the threads, the memory and 
     CHECK(r.work.spec_replicas >= 1);
     CHECK(r.work.spec_replicas <= 2);
     CHECK(r.work.spec_replica_seconds > 0);
+    CHECK_FALSE(r.work.crew_profile.has_value());
+    o.profile_residual = true;
+    o.large_pages = true;
+    const auto profiled = route_board(b, o);
+    check_same(b, want, profiled);
+    REQUIRE(profiled.work.crew_profile.has_value());
+    const auto& crew = *profiled.work.crew_profile;
+    REQUIRE(crew.pages_tracked);
+    int prepared = 0;
+    for (const auto& replica : crew.replicas) {
+        if (!replica.prepared) continue;
+        ++prepared;
+        REQUIRE_FALSE(replica.peak_by_array.empty());
+        CHECK(replica.peak_page_bytes > 0);
+        for (const auto& entry : replica.peak_by_array) CHECK(entry.second <= replica.peak_page_bytes);
+    }
+    CHECK(prepared == profiled.work.spec_replicas);
+    CHECK(crew.preparing_at_final_wait >= 0);
+    CHECK(crew.cancel_to_done_ns >= 0);
+    if (crew.cancelled_active == 0) CHECK(crew.cancel_to_done_ns == 0);
+    o.profile_residual = false;
+    o.large_pages = false;
     // No memory for a replica: none is made.
     o.speculate_mb = 0;
     const RouteResult none = route_board(b, o);

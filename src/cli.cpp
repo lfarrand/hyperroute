@@ -125,6 +125,7 @@ Options:
                          pad, back to the first junction (listed in --report)
   --profile-searches N   list the N searches that expanded the most nodes (stderr and --report;
                          default 0 = off); -v also prints the per-phase profile
+  --profile-residual     record endgame, clean-up decisions and existing replica costs in --report
   --profile-endgame      record the serial seeded and whole-net endgame attempts in --report
   --profile-nets         record every net routed in every negotiation pass in --report (its
                          window, batch and expansions), for tools/ready_set.py; routes the same
@@ -375,6 +376,29 @@ std::string phases_json(const Board& board, const RouteResult& res) {
             }
             o << "]";
         }
+        if (p.cleanup_choices) {
+            auto box = [&](const std::array<int, 4>& b) { o << "[" << b[0] << "," << b[1] << "," << b[2] << "," << b[3] << "]"; };
+            o << ", \"cleanup_choices\": [";
+            for (std::size_t k = 0; k < p.cleanup_choices->size(); ++k) {
+                const auto& c = (*p.cleanup_choices)[k];
+                o << (k ? ", " : "") << "{\"net\": " << c.net << ", \"revision\": " << c.revision
+                  << ", \"outcome\": " << json_str(c.outcome) << ", \"old_vias\": " << c.old_vias
+                  << ", \"old_routed\": " << c.old_routed << ", \"old_length_cells\": " << c.old_length;
+                if (c.outcome != "empty" && c.outcome != "no_vias" && c.outcome != "conflicted") {
+                    o << ", \"proposed_vias\": " << c.proposed_vias << ", \"proposed_routed\": " << c.proposed_routed
+                      << ", \"proposed_length_cells\": " << c.proposed_length << ", \"route_ns\": " << c.route_ns
+                      << ", \"expansions\": " << c.expansions << ", \"rollback_ns\": " << c.rollback_ns
+                      << ", \"refreshed_conflicts\": " << c.refreshed_conflicts << ", \"old_box\": ";
+                    box(c.old_box);
+                    o << ", \"proposed_box\": ";
+                    box(c.proposed_box);
+                    o << ", \"search_window\": ";
+                    box(c.search_window);
+                }
+                o << "}";
+            }
+            o << "]";
+        }
         if (p.endgame_attempts) {
             auto write_work = [&](const std::optional<EndgameWork>& work) {
                 if (work)
@@ -432,7 +456,31 @@ std::string work_json(const WorkProfile& w) {
       << ", \"under_100k\": " << tf.under_100k << ", \"under_100k_expansions\": " << tf.under_100k_expansions
       << ", \"over_100k\": " << tf.over_100k << ", \"over_100k_expansions\": " << tf.over_100k_expansions << "}"
       << ", \"global_nodes\": " << w.global_nodes << ", \"global_expansions\": " << w.global_expansions
-      << ", \"global_seconds\": " << w.global_seconds << "}";
+      << ", \"global_seconds\": " << w.global_seconds;
+    if (w.crew_profile) {
+        const auto& c = *w.crew_profile;
+        o << ", \"crew_profile\": {\"final_wait_ns\": " << c.final_wait_ns
+          << ", \"preparing_at_final_wait\": " << c.preparing_at_final_wait
+          << ", \"cancelled_queued\": " << c.cancelled_queued << ", \"cancelled_active\": " << c.cancelled_active
+          << ", \"discarded_done\": " << c.discarded_done << ", \"cancel_to_done_sum_ns\": " << c.cancel_to_done_ns
+          << ", \"pages_tracked\": " << (c.pages_tracked ? "true" : "false") << ", \"process_peak_private_bytes\": ";
+        if (c.process_peak_private_bytes) o << *c.process_peak_private_bytes;
+        else o << "null";
+        o << ", \"replicas\": [";
+        for (std::size_t i = 0; i < c.replicas.size(); ++i) {
+            const auto& r = c.replicas[i];
+            o << (i ? ", " : "") << "{\"prepared\": " << (r.prepared ? "true" : "false");
+            if (c.pages_tracked) {
+                o << ", \"peak_page_bytes\": " << r.peak_page_bytes << ", \"peak_by_array\": {";
+                for (std::size_t a = 0; a < r.peak_by_array.size(); ++a)
+                    o << (a ? ", " : "") << json_str(r.peak_by_array[a].first) << ": " << r.peak_by_array[a].second;
+                o << "}";
+            }
+            o << "}";
+        }
+        o << "]}";
+    }
+    o << "}";
     return o.str();
 }
 
@@ -813,6 +861,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--speculate") {
             if (!need(v, 0, 256)) return kExitUsage;
             opt.speculate = static_cast<int>(v);
+        } else if (a == "--profile-residual") {
+            opt.profile_residual = true;
         } else if (a == "--profile-endgame") {
             opt.profile_endgame = true;
         } else if (a == "--profile-nets") {

@@ -9,6 +9,7 @@
 // is re-checked by an exact verifier; any net that still violates is removed and
 // reported as unrouted rather than emitted.
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -255,6 +256,7 @@ struct RouterOptions {
     // check, which is what a test that must not depend on the clock sets.
     int cancel_poll_ms = 100;
     bool profile_endgame = false;  // time the serial route calls for each selected conflicting net
+    bool profile_residual = false;  // endgame, clean-up and the existing speculation crew
 };
 
 struct RoutedWire {
@@ -402,6 +404,16 @@ struct EndgameChoice {
     std::optional<long long> seed_to_fallback_ns;  // launch to launch, only if both calls ran
 };
 
+struct CleanupChoice {
+    int net = -1, revision = 0;  // prior accepted clean-up changes
+    int refreshed_conflicts = 0;  // neighbour counts changed at rip-up; restored if this attempt rolls back
+    std::string outcome;
+    int old_vias = 0, proposed_vias = 0, old_routed = 0, proposed_routed = 0;
+    double old_length = 0, proposed_length = 0;  // grid cells
+    std::array<int, 4> old_box{0, 0, -1, -1}, proposed_box{0, 0, -1, -1}, search_window{0, 0, -1, -1};
+    long long expansions = 0, route_ns = 0, rollback_ns = 0;
+};
+
 struct PhaseProfile {
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
     // "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing",
@@ -456,6 +468,7 @@ struct PhaseProfile {
     long long spec_mismatches = 0;
     // In serial selection order. Engaged (even if empty) only for a profiled endgame.
     std::optional<std::vector<EndgameChoice>> endgame_attempts;
+    std::optional<std::vector<CleanupChoice>> cleanup_choices;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).
@@ -550,6 +563,21 @@ struct SelfCheck {
 // `runs` is 0 when the board has no routable net or its grid is under 24 cells a side.
 SelfCheck self_check_long_steps(const Board& board, const RouterOptions& opt);
 
+struct ReplicaMemory {
+    bool prepared = false;
+    long long peak_page_bytes = 0;
+    std::vector<std::pair<std::string, long long>> peak_by_array;
+};
+
+struct CrewProfile {
+    bool pages_tracked = false;
+    int preparing_at_final_wait = 0;
+    long long final_wait_ns = 0;
+    long long cancelled_queued = 0, cancelled_active = 0, discarded_done = 0, cancel_to_done_ns = 0;
+    std::vector<ReplicaMemory> replicas;
+    std::optional<std::size_t> process_peak_private_bytes;
+};
+
 struct WorkProfile {
     long long stamps = 0;             // net stamp / unstamp operations on the shared maps
     double stamp_seconds = 0;
@@ -600,6 +628,7 @@ struct WorkProfile {
     long long global_nodes = 0;
     long long global_expansions = 0;
     double global_seconds = 0.0;
+    std::optional<CrewProfile> crew_profile;
 };
 
 // What RouterOptions::large_pages obtained, per array of the grid (plan item 34). Arrays kept

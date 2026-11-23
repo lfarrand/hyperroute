@@ -687,6 +687,36 @@ TEST_CASE("router: clean-up never makes the routing worse", "[router]") {
         for (const auto& n : on.notes) INFO(n);
         CHECK(on.connections_routed >= off.connections_routed);
         CHECK(vias(on) <= vias(off));
+        o.profile_residual = true;
+        const auto traced = route_board(b, o);
+        std::ostringstream baseline, measured;
+        write_ses(baseline, b, on, "s", "s.dsn");
+        write_ses(measured, b, traced, "s", "s.dsn");
+        CHECK(measured.str() == baseline.str());
+        CHECK(traced.expansions == on.expansions);
+        CHECK(traced.work.stamps == on.work.stamps);
+        CHECK(traced.work.conflict_checks == on.work.conflict_checks);
+        const auto phase = std::find_if(traced.phases.begin(), traced.phases.end(),
+                                        [](const auto& p) { return p.name == "cleanup"; });
+        REQUIRE(phase != traced.phases.end());
+        REQUIRE(phase->cleanup_choices.has_value());
+        CHECK(phase->cleanup_choices->size() == static_cast<std::size_t>(traced.nets_to_route));
+        int commits = 0;
+        long long work = 0;
+        for (const auto& c : *phase->cleanup_choices) {
+            CHECK(c.revision == commits);
+            if (c.outcome == "committed") {
+                ++commits;
+                CHECK(c.proposed_routed >= c.old_routed);
+                CHECK(c.proposed_vias <= c.old_vias);
+                CHECK(c.rollback_ns == 0);
+            }
+            work += c.expansions;
+        }
+        CHECK(work == phase->expansions);
+        if (iters == 1) CHECK(commits > 0);
+        for (std::size_t n = 0; n < traced.nets.size(); ++n)
+            if (traced.nets[n].complete()) CHECK(copper_connected(b, traced, static_cast<int>(n)));
         if (iters == 1) CHECK(vias(on) < vias(off));  // one unpriced pass leaves a via it doesn't need
         CHECK(verify_routes(b, on, opts()).empty());
         UNSCOPED_INFO("iters " << iters << ": vias " << vias(off) << " -> " << vias(on) << ", routed " << off.connections_routed

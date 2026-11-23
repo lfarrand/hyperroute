@@ -7,7 +7,7 @@
 namespace kr::grid_router {
 
 void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, EndgameTally& t) {
-    if (opt_.profile_endgame) phase_open_.endgame_attempts.emplace();
+    if (opt_.profile_endgame || opt_.profile_residual) phase_open_.endgame_attempts.emplace();
     net_conflicts_.assign(states_.size(), 0);
     for (int n : order)
         if (!states_[n].conns.empty()) net_conflicts_[static_cast<std::size_t>(n)] = conflicts(n);

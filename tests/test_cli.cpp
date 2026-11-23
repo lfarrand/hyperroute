@@ -597,7 +597,17 @@ TEST_CASE("cli: the optional endgame trace distinguishes no choices from profili
         REQUIRE(cli(args).code == kExitOk);
         return read_file(d.at("out.json"));
     };
-    CHECK_THAT(run(false), !ContainsSubstring("endgame_attempts"));
+    const auto plain = run(false);
+    CHECK_THAT(plain, !ContainsSubstring("endgame_attempts"));
+    CHECK_THAT(plain, !ContainsSubstring("cleanup_choices"));
+    CHECK_THAT(plain, !ContainsSubstring("crew_profile"));
+    REQUIRE(cli({"--input", input, "--output", d.at("out.ses"), "--report", d.at("out.json"), "--profile-residual"}).code == kExitOk);
+    const auto residual = read_file(d.at("out.json"));
+    CHECK_THAT(residual, ContainsSubstring("\"endgame_attempts\": []"));
+    CHECK_THAT(residual, ContainsSubstring("\"cleanup_choices\": ["));
+    CHECK_THAT(residual, ContainsSubstring("\"outcome\": \"no_vias\""));
+    CHECK_THAT(residual, ContainsSubstring("\"crew_profile\": {\"final_wait_ns\": 0"));
+    CHECK_THAT(residual, ContainsSubstring("\"replicas\": []"));
     CHECK_THAT(run(true), ContainsSubstring("\"endgame_attempts\": []"));
 }
 
