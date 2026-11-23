@@ -334,6 +334,26 @@ class TestItem32Prep(unittest.TestCase):
         self.assertEqual(run_item32.check_no_competing_router(runner=posix_busy, windows=False),
                          ["123 /tmp/build/hyperroute --input a.dsn"])
 
+    def test_process_lookup_failure_cannot_report_a_free_timing_slot(self):
+        def denied(cmd, **kwargs):
+            return 2, "", "access denied"
+
+        for windows in (False, True):
+            with self.subTest(windows=windows), self.assertRaisesRegex(RuntimeError, "access denied"):
+                run_item32.check_no_competing_router(runner=denied, windows=windows)
+        self.assertEqual(run_item32.check_no_competing_router(
+            runner=lambda *args, **kwargs: (1, "", ""), windows=False), [])
+
+    def test_dry_run_refuses_commands_that_would_modify_inputs_or_builds(self):
+        with tempfile.TemporaryDirectory() as td:
+            for command in ("all", "build", "prepare-inputs"):
+                with self.subTest(command=command), contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as error:
+                        run_item32.main([command, "--dry-run", "--work-root", td],
+                                        runner=self.fail, process_checker=self.fail)
+                    self.assertEqual(error.exception.code, 2)
+            self.assertEqual(os.listdir(td), [])
+
     def test_default_run_streams_to_files_and_extract_source(self):
         with tempfile.TemporaryDirectory() as td:
             out_p = os.path.join(td, "sub", "o.txt")

@@ -9,7 +9,7 @@ Not a new benchmark framework: every timed A/B comparison delegates directly to
 `tools/rule_corpus.py --sealed`.
 
 Subcommands:
-  plan             Validate manifest, check patch applicability and print exact commands (no timing).
+  plan             Validate manifest and print exact commands (no timing).
   prepare-inputs   Export the 8 demos, 21 KRT boards, and synthetic StickHub-rules-sealed DSNs once.
   build            Extract exact commits outside the clone and build all 13 binaries.
   run              Run one or more interleaved `tools/ab_bench.py` jobs sequentially (one router at a time).
@@ -198,16 +198,18 @@ def check_no_competing_router(runner=_default_run, windows=None):
     if is_win:
         hits = []
         for image in ("hyperroute.exe", "kicad-cli.exe"):
-            rc, out, _ = runner(["tasklist", "/FO", "CSV", "/NH", "/FI", f"IMAGENAME eq {image}"], capture=True)
+            rc, out, err = runner(["tasklist", "/FO", "CSV", "/NH", "/FI", f"IMAGENAME eq {image}"], capture=True)
             if rc != 0:
-                continue
+                raise RuntimeError(f"tasklist failed for {image} ({rc}): {(err or out).strip()}")
             for line in out.splitlines():
                 if image in line.lower():
                     hits.append(line.strip())
         return hits
-    rc, out, _ = runner(["pgrep", "-af", "hyperroute|kicad-cli"], capture=True)
-    if rc != 0:
+    rc, out, err = runner(["pgrep", "-af", "hyperroute|kicad-cli"], capture=True)
+    if rc == 1:  # No matches.
         return []
+    if rc != 0:
+        raise RuntimeError(f"pgrep failed ({rc}): {(err or out).strip()}")
     return [ln.strip() for ln in out.splitlines() if ln.strip() and "run_item32.py" not in ln]
 
 
@@ -491,6 +493,8 @@ def main(argv=None, runner=_default_run, process_checker=check_no_competing_rout
     ap.add_argument("--allow-competing", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
+    if args.dry_run and args.cmd != "run":
+        ap.error("--dry-run applies to run only; use plan to inspect the full pipeline")
 
     manifest = load_manifest(args.manifest)
     problems = validate_manifest(manifest)
