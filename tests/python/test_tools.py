@@ -4248,6 +4248,35 @@ class CompareRoutes(unittest.TestCase):
         with self.assertRaises(ValueError):
             cr.copper_path(no_mid, 0, 1)
 
+        # Large-radius arc (r=100 mm semicircle) honors the 5 um sagitta limit without a 128-chord cap.
+        big_pts = cr._arc_points(-100.0, 0.0, 0.0, 100.0, 100.0, 0.0, max_sagitta=0.005)
+        self.assertGreater(len(big_pts) - 1, 128)
+        for a, b in zip(big_pts, big_pts[1:]):
+            mx, my = 0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])
+            self.assertLessEqual(100.0 - math.hypot(mx, my), 0.005 + 1e-9)
+
+        # Arc intersecting a track twice: path length and blockers must not depend on arc orientation.
+        fwd_arc = dict(cr_track(0, 0, 10, 0), mid=[5.0, 5.0])
+        rev_arc = dict(cr_track(10, 0, 0, 0), mid=[5.0, 5.0])
+        two_pads = [cr_pad("U1", "1", 10, 0), cr_pad("U1", "2", 15, 3)]
+        line = cr_track(0, 3, 15, 3)
+        net_fwd = cr_net(two_pads, [fwd_arc, line], links=[("p0", "t0"), ("t0", "t1"), ("t1", "p1")])
+        net_rev = cr_net(two_pads, [rev_arc, line], links=[("p0", "t0"), ("t0", "t1"), ("t1", "p1")])
+        pf, pr = cr.copper_path(net_fwd, 0, 1), cr.copper_path(net_rev, 0, 1)
+        sf, sr = cr.path_stats(net_fwd, pf), cr.path_stats(net_rev, pr)
+        expected_mm = 5.0 * math.atan2(3.0, 4.0) + 6.0  # arc (10,0)->(9,3) + straight (9,3)->(15,3)
+        self.assertAlmostEqual(sf["track_mm"], expected_mm, places=2)
+        self.assertAlmostEqual(sr["track_mm"], expected_mm, places=2)
+        self.assertAlmostEqual(sf["track_mm"], sr["track_mm"], places=6)
+        # Unused arc apex at (5,5) and unused line tail at (5,3) must be excluded in both orientations.
+        board_unused = {"nets": {
+            "APEX": cr_net([], [cr_track(5, 4, 5, 6)]),
+            "TAIL": cr_net([], [cr_track(5, 2, 5, 4)]),
+            "USED": cr_net([], [cr_track(12, 2, 12, 4)]),
+        }}
+        self.assertEqual(list(cr.nets_on_path(cr.shapes(net_fwd, pf), board_unused, "N", 0.2)), ["USED"])
+        self.assertEqual(list(cr.nets_on_path(cr.shapes(net_rev, pr), board_unused, "N", 0.2)), ["USED"])
+
     def test_render_includes_nets_with_different_per_layer_split(self):
         # Review of #81: same routed count, vias, total length (10 mm) and layer keys, but swapped
         # per-layer lengths (F.Cu 2 / B.Cu 8 vs F.Cu 8 / B.Cu 2) must appear in the diff table.
@@ -4315,6 +4344,19 @@ class CompareRoutes(unittest.TestCase):
             ("no_blocker", "legal_>=0.20mm"): 1,
         })
         self.assertFalse(any(k[0] == "other" for k in xtab))
+
+        # run_hyperroute_checked must delete stale outputs and reject exits other than 0 and 2.
+        with tempfile.TemporaryDirectory() as d:
+            stale = os.path.join(d, "report.json")
+            for ok_code in (0, 2):
+                open(stale, "w", encoding="utf-8").write("stale")
+                p = followup.run_hyperroute_checked([sys.executable, "-c", f"import sys; sys.exit({ok_code})"], [stale])
+                self.assertEqual(p.returncode, ok_code)
+                self.assertFalse(os.path.exists(stale))
+            open(stale, "w", encoding="utf-8").write("stale")
+            with self.assertRaises(RuntimeError):
+                followup.run_hyperroute_checked([sys.executable, "-c", "import sys; sys.exit(64)"], [stale])
+            self.assertFalse(os.path.exists(stale))
 
 
 if __name__ == "__main__":

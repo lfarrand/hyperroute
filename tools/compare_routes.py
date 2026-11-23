@@ -158,7 +158,7 @@ def _arc_points(x1, y1, mx, my, x2, y2, max_sagitta=0.005):
     cx, cy, r, ang1, sweep = g
     theta_sag = 2.0 * math.acos(max(-1.0, 1.0 - max_sagitta / r)) if r > max_sagitta else math.pi / 2.0
     step = min(theta_sag, math.radians(10.0))
-    n = max(2, min(128, int(math.ceil(abs(sweep) / step))))
+    n = max(2, int(math.ceil(abs(sweep) / step)))
     return [(x1, y1)] + [
         (cx + r * math.cos(ang1 + sweep * k / n), cy + r * math.sin(ang1 + sweep * k / n))
         for k in range(1, n)
@@ -323,20 +323,23 @@ def _poly_project_point(pts, cum, px, py):
     return best[1] if best is not None else 0.0
 
 
-def _contact_s(net, a_name, b_name, cache):
-    """Contact arc-lengths (s_a, s_b) where linked items a_name and b_name touch (None for non-tracks)."""
+def _contacts_s(net, a_name, b_name, cache):
+    """All contact arc-lengths [(s_a, s_b), ...] where linked items a_name and b_name touch
+    (None for non-tracks). Returns every intersection when curved tracks meet multiple times,
+    or the single closest contact when they touch only via copper width."""
     ka, kb = a_name[0], b_name[0]
     if ka == "t" and kb != "t":
         pts, cum = _poly_of(net, a_name, cache)
         p = item(net, b_name)
-        return _poly_project_point(pts, cum, p["x"], p["y"]), None
+        return [(_poly_project_point(pts, cum, p["x"], p["y"]), None)]
     if ka != "t" and kb == "t":
         pts, cum = _poly_of(net, b_name, cache)
         p = item(net, a_name)
-        return None, _poly_project_point(pts, cum, p["x"], p["y"])
+        return [(None, _poly_project_point(pts, cum, p["x"], p["y"]))]
     if ka == "t" and kb == "t":
         ptsa, cuma = _poly_of(net, a_name, cache)
         ptsb, cumb = _poly_of(net, b_name, cache)
+        hits = []
         best = None
         for ia in range(len(ptsa) - 1):
             sa = (ptsa[ia][0], ptsa[ia][1], ptsa[ia + 1][0], ptsa[ia + 1][1])
@@ -345,11 +348,63 @@ def _contact_s(net, a_name, b_name, cache):
                 sb = (ptsb[ib][0], ptsb[ib][1], ptsb[ib + 1][0], ptsb[ib + 1][1])
                 lb = cumb[ib + 1] - cumb[ib]
                 d, ua, ub = _seg_closest(sa, sb)
-                cand = (d, cuma[ia] + ua * la, cumb[ib] + ub * lb)
+                s_a, s_b = cuma[ia] + ua * la, cumb[ib] + ub * lb
+                px, py = sa[0] + ua * (sa[2] - sa[0]), sa[1] + ua * (sa[3] - sa[1])
+                if d <= 1e-6:
+                    hits.append((round(px, 6), round(py, 6), s_a, s_b))
+                cand = (d, round(px, 6), round(py, 6), s_a, s_b)
                 if best is None or cand < best:
                     best = cand
-        return (best[1], best[2]) if best is not None else (0.0, 0.0)
-    return None, None
+        if hits:
+            hits.sort()
+            uniq = []
+            for px, py, s_a, s_b in hits:
+                if not any(abs(s_a - u[0]) <= 1e-5 and abs(s_b - u[1]) <= 1e-5 for u in uniq):
+                    uniq.append((s_a, s_b))
+            return uniq
+        return [(best[3], best[4])] if best is not None else [(0.0, 0.0)]
+    return [(None, None)]
+
+
+def _path_track_spans(net, path, polys):
+    """For each track at index k (0 < k < len(path) - 1) in `path`, pick the contact pair
+    (s_in, s_out) that minimizes total traversed track length along the item sequence."""
+    if len(path) < 3:
+        return {}
+    edges = [_contacts_s(net, path[k], path[k + 1], polys) for k in range(len(path) - 1)]
+    scales = {}
+    for k in range(1, len(path) - 1):
+        if path[k][0] == "t" and path[k] not in scales:
+            _, cum = _poly_of(net, path[k], polys)
+            scales[path[k]] = _poly_scale(item(net, path[k]), cum)
+    dp = [(0.0, None) for _ in edges[0]]
+    back = []
+    for k in range(1, len(edges)):
+        mid = path[k]
+        cur = []
+        row_back = []
+        for j, (s_out, _) in enumerate(edges[k]):
+            best_cost, best_i = math.inf, 0
+            for i, (_, s_in) in enumerate(edges[k - 1]):
+                step = abs(s_out - s_in) * scales[mid] if mid[0] == "t" else 0.0
+                c = dp[i][0] + step
+                if c < best_cost:
+                    best_cost, best_i = c, i
+            cur.append((best_cost, best_i))
+            row_back.append(best_i)
+        dp = cur
+        back.append(row_back)
+    chosen = [0] * len(edges)
+    chosen[-1] = min(range(len(dp)), key=lambda j: dp[j][0])
+    for k in range(len(edges) - 2, -1, -1):
+        chosen[k] = back[k][chosen[k + 1]]
+    spans = {}
+    for k in range(1, len(path) - 1):
+        if path[k][0] == "t":
+            s_in = edges[k - 1][chosen[k - 1]][1]
+            s_out = edges[k][chosen[k]][0]
+            spans[k] = (s_in, s_out)
+    return spans
 
 
 def _poly_at(pts, cum, s):
@@ -387,12 +442,12 @@ def copper_path(net, i, j):
     links = net.get("links", [])
     polys, raw_s, link_contacts = {}, {}, []
     for a, b in links:
-        sa, sb = _contact_s(net, a, b, polys)
-        link_contacts.append((a, b, sa, sb))
-        if sa is not None:
-            raw_s.setdefault(a, []).append(sa)
-        if sb is not None:
-            raw_s.setdefault(b, []).append(sb)
+        for sa, sb in _contacts_s(net, a, b, polys):
+            link_contacts.append((a, b, sa, sb))
+            if sa is not None:
+                raw_s.setdefault(a, []).append(sa)
+            if sb is not None:
+                raw_s.setdefault(b, []).append(sb)
 
     adj = {}
 
@@ -453,13 +508,13 @@ def copper_path(net, i, j):
 
 def path_stats(net, path):
     layers, polys = {}, {}
+    spans = _path_track_spans(net, path, polys)
     for k, name in enumerate(path):
         if name[0] == "t":
             t = item(net, name)
-            if 0 < k < len(path) - 1:
+            if k in spans:
                 _, cum = _poly_of(net, name, polys)
-                s_in, _ = _contact_s(net, name, path[k - 1], polys)
-                s_out, _ = _contact_s(net, name, path[k + 1], polys)
+                s_in, s_out = spans[k]
                 mm = abs(s_out - s_in) * _poly_scale(t, cum)
             else:
                 mm = track_len(t)
@@ -497,13 +552,13 @@ def shapes(net, names=None):
     if names is None:
         names = [f"t{k}" for k in range(len(net["tracks"]))] + [f"v{k}" for k in range(len(net["vias"]))]
     out, polys = [], {}
+    spans = _path_track_spans(net, names, polys) if trim else {}
     for k, name in enumerate(names):
         it = item(net, name)
         if name[0] == "t":
             pts, cum = _poly_of(net, name, polys)
-            if trim and 0 < k < len(names) - 1:
-                s_in, _ = _contact_s(net, name, names[k - 1], polys)
-                s_out, _ = _contact_s(net, name, names[k + 1], polys)
+            if k in spans:
+                s_in, s_out = spans[k]
                 pts = _poly_slice(pts, cum, s_in, s_out)
             half = it["width"] / 2.0
             for a, b in zip(pts, pts[1:]):

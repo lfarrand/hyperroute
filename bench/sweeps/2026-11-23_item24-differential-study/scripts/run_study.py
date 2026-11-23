@@ -262,13 +262,16 @@ def run_t1_one(other_routed_pcb, stripped_pcb, outdir, nets, tag):
         + kr.project_rules(stripped_pcb)
         + ["--only-nets", "@" + nets_file, "--explain-unrouted", "--large-pages"]
     )
+    for stale in (ses, rep):
+        if os.path.exists(stale):
+            os.remove(stale)
     p = subprocess.run(cmd, capture_output=True, text=True)
     with open(os.path.join(d, "stderr.txt"), "w", encoding="utf-8") as f:
         f.write(p.stderr)
-    r = {}
-    if os.path.exists(rep):
-        with open(rep, encoding="utf-8") as f:
-            r = json.load(f)
+    if p.returncode not in (0, 2):
+        raise RuntimeError(f"hyperroute T1 failed ({p.returncode}) for {nets}: {p.stderr[-400:]}")
+    with open(rep, encoding="utf-8") as f:
+        r = json.load(f)
     return {
         "nets": nets,
         "removed_items": removed,

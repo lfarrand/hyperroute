@@ -47,6 +47,18 @@ def video_width_crosstab(router_report, width_audit):
     return xtab
 
 
+def run_hyperroute_checked(cmd, stale_paths=()):
+    """Remove any stale output files before invoking hyperroute, and reject error exits
+    (allowing only 0 = routed and 2 = partial session; see include/kr/cli.hpp)."""
+    for path in stale_paths:
+        if os.path.exists(path):
+            os.remove(path)
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode not in (0, 2):
+        raise RuntimeError(f"hyperroute exited with {p.returncode}: {(p.stderr or p.stdout).strip()[-400:]}")
+    return p
+
+
 def main():
     sys.path.insert(0, os.path.join(REPO, "tools"))
     import kicad_roundtrip as kr  # noqa: E402
@@ -116,8 +128,8 @@ def main():
             + kr.project_rules(stripped_pcb)
             + ["--only-nets", "@" + nf, "--explain-unrouted", "--large-pages"]
         )
-        subprocess.run(cmd, capture_output=True, text=True)
-        r = json.load(open(rep, encoding="utf-8")) if os.path.exists(rep) else {}
+        run_hyperroute_checked(cmd, stale_paths=(ses, rep))
+        r = json.load(open(rep, encoding="utf-8"))
         return {
             "nets": nets,
             "grid_um": r.get("grid_um"),
@@ -172,8 +184,8 @@ def main():
             + kr.project_rules(stripped)
             + ["--reroute-nets", "@" + nf, "--explain-unrouted", "--large-pages"]
         )
-        subprocess.run(cmd, capture_output=True, text=True)
-        r = json.load(open(rep, encoding="utf-8")) if os.path.exists(rep) else {}
+        run_hyperroute_checked(cmd, stale_paths=(ses, rep))
+        r = json.load(open(rep, encoding="utf-8"))
         routed_out = os.path.join(d, "rerouted.kicad_pcb")
         kr.import_ses(routed, ses, routed_out)
         kr.copy_project_rules(stripped, routed_out)
