@@ -7,7 +7,7 @@ import sys
 from geometry import digest, fingerprint, ses_delta, session_copper, trace_copper
 from pathlib import Path
 
-from recheck import checked_dsn_header, dsn_body, violation_items
+from recheck import checked_dsn_header, dsn_body, drc_findings
 from judge import BOARDS, HISTORY, check_replay, load, native_counts, restore, save, sha
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
@@ -103,6 +103,7 @@ def audit(board, handoff):
     owner = load(reimports / "fresh-source.json")
     require(owner == {k: record["cases"][0][k] for k in ("file", "net", "pad")}, "wrong staged export owner")
     verdicts = []
+    control_board_hash = record["cases"][0].get("control_native_board_sha256")
     for case in record["cases"]:
         net, pad, filename = case["net"], case["pad"], case["file"]
         require(re.fullmatch(r"trial-[1-9][0-9]*\.ses", filename), "unexpected session name")
@@ -135,10 +136,14 @@ def audit(board, handoff):
                 "fresh DSN raw hash differs from independent receipt")
         if filename == owner["file"]:
             require(sha(fresh) == receipt["fresh_dsn"], "staged fresh DSN raw hash differs from owner receipt")
+        expected_boards = {"control": case.get("control_native_board_sha256"),
+                           "candidate": case.get("trial_native_board_sha256")}
+        require(all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
+                    for value in expected_boards.values()), "invalid native board SHA-256")
+        require(expected_boards["control"] == control_board_hash, "inconsistent control board SHA-256")
         require(receipt["net"] == net and receipt["pad"] == pad and receipt["trial"] == sha(trial)
                 and receipt["control"] == sha(baseline) and receipt["native_import"] == case["native_import"]
-                and receipt["native_board_sha256"] == {"control": case["control_native_board_sha256"],
-                                                       "candidate": case["trial_native_board_sha256"]}
+                and receipt.get("native_board_sha256") == expected_boards
                 and receipt["routed_dsn"] == sha(staged) and receipt["dsn_body"] == body_hash,
                 "independent re-import does not match the captured case")
         for filename, source, primary, counts, field in (
@@ -147,7 +152,7 @@ def audit(board, handoff):
         ):
             independent = folder / filename
             require(sha(independent) == receipt[field] and raw_drc(independent, source) == counts
-                    and violation_items(load(independent)) == violation_items(load(primary)),
+                    and drc_findings(load(independent)) == drc_findings(load(primary)),
                     "independent native DRC differs from adjudication")
         verdicts.append(dict(net=net, pad=pad, judgment="refused" if types else "clean",
                              native_error_types=types, open_connections=opens, geometry=geometry,
