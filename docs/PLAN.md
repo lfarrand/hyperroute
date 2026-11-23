@@ -783,7 +783,7 @@ item's work can be done on a cloud machine.
 | 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | done 2026-11-21 |
 | 36 | Pads off the board are not routed and not counted | CI, VM, PC | router count and report, bench tools, history page, plugin, docs | | done 2026-11-23 |
 | 37 | The DSN reader loses a pin whose part reference is quoted | CI, VM, PC | reader, report, gate baselines | | done 2026-11-23 |
-| 38 | The cause of every open connection, in the benchmark's own output | VM | bench tools, history page | 36, 37 | open |
+| 38 | The cause of every open connection, in the benchmark's own output | VM | bench tools, history page | 36, 37 | in progress |
 | 39 | The last passes run out of budget: connections with a clear path left open | VM, PC | router endgame, repair, report, gate baselines | | open |
 | 40 | Paths the search accepts and the conflict count refuses | VM, PC | router search, grid, diagnostics, gate baselines | | open |
 | 41 | Every demo complete, or each open connection accounted for; then held by the gate | VM, PC | router, gate baselines, docs | 14, 15, 38 | open |
@@ -4336,7 +4336,11 @@ source file. The 2-core cloud VM, KiCad 10.0.8; no time here is a measurement of
 
 ### 38. The cause of every open connection, in the benchmark's own output
 
-**Status:** open
+**Status:** in progress
+
+The benchmark now records per-edge causes and preserves both sides of a disagreement. The
+2026-11-22 replay and the saved PC inputs are checked in the [benchmark notes](BENCHMARKS.md).
+The fresh eight-demo explained PC history record is pending the serial run.
 
 **Why.** The cause tables of 2026-11-22 were made by hand, with scripts kept beside the evidence
 (`bench/sweeps/2026-11-22_completeness-gaps/scripts/`). Every item of this phase, and items 14

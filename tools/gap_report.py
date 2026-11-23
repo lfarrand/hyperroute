@@ -69,8 +69,8 @@ def fine_pitch(pcbnew, pad, neighbours, space):
 
 
 def pad_evidence(pcbnew, board, report, space):
-    wanted = {(rt.plain_net_name(n["net"]), e["pad"]) for n in report.get("unrouted_details", [])
-              for e in n.get("explain", [])}
+    wanted = {(rt.plain_net_name(n["net"]), e["pad"]) for n in (report.get("unrouted_details") or [])
+              for e in (n.get("explain") or [])}
     off_pads = rt.off_board_pads(pcbnew, board)
     off_ids = {pad.m_Uuid.AsString() for pad, _ in off_pads}
     pads, tight = {}, {}
@@ -125,9 +125,9 @@ def reconcile(report, items, pads, tight, all_open, on_board_open):
     """KiCad rows and router pad evidence have different units. Join on net and endpoint."""
     explanations = []
     by_key = defaultdict(set)
-    for detail in report.get("unrouted_details", []):
+    for detail in (report.get("unrouted_details") or []):
         net = rt.plain_net_name(detail["net"])
-        for e in detail.get("explain", []):
+        for e in (detail.get("explain") or []):
             key = net, e["pad"]
             cause, how = classify(e, tight.get(key))
             by_key[key].add(len(explanations))
@@ -135,25 +135,35 @@ def reconcile(report, items, pads, tight, all_open, on_board_open):
             count = (len({b["net"] for b in blockers if b["cells"] > 0})
                      if isinstance(blockers, list) and all("cells" in b and "net" in b for b in blockers)
                      else None)
-            explanations.append(dict(net=net, pad=e["pad"], cause=cause, how=how, fine_pitch=tight.get(key),
-                                     copper_blockers=count, kind=e.get("kind"), stage=e.get("stage")))
-    lost = {(rt.plain_net_name(p["net"]), p["pin"]) for p in report.get("pins_not_found", [])}
+            explanations.append(dict(e, net=net, cause=cause, how=how, fine_pitch=tight.get(key), copper_blockers=count))
+    lost = {(rt.plain_net_name(p["net"]), p["pin"]) for p in (report.get("pins_not_found") or [])}
+    for warning in report.get("warnings") or []:
+        match = re.fullmatch(r"net (.+): pin (.+) not found", warning)
+        if match:
+            lost.add((rt.plain_net_name(match[1]), match[2]))
+    listed = {rt.plain_net_name(n) for n in (report.get("unrouted_nets") or [])} | {net for net, _ in by_key}
+    listed.update(rt.plain_net_name(d["net"]) for d in (report.get("unrouted_details") or []))
     duplicate_keys = {key for key, count in Counter(key for key, _ in pads.values()).items() if count > 1}
-    rows, candidates = [], {}
+    rows, candidates, reader_candidates = [], {}, {}
     for index, item in enumerate(items):
         endpoints = item.get("items", [])
         net = next(iter(rt.open_nets([item])))
         known = [pads[e["uuid"]] for e in endpoints if e.get("uuid") in pads]
         keys = {key for key, _ in known} - duplicate_keys
-        row = dict(net=net, endpoints=[e.get("description", "") for e in endpoints],
+        row = dict(net=net, endpoints=endpoints,
                    cause="indeterminate", how="unknown", match="unmatched")
         if any(off for _, off in known):
-            row.update(cause="off-board", how="shown", match="excluded")
+            row.update(cause="off-board", how="shown", match="off-board endpoint")
         elif keys & lost:
-            row.update(cause="reader", how="shown", match="missing pin")
+            reader_candidates[index] = keys & lost
+            row.update(match="ambiguous missing pin")
+        elif net and net not in listed and report.get("unrouted_nets") is not None:
+            row["match"] = "KiCad only"
         else:
             candidates[index] = {i for key in keys for i in by_key.get(key, ())}
         rows.append(row)
+    for index, (_, pin) in unique_pairs(reader_candidates).items():
+        rows[index].update(cause="reader", how="shown", match="missing pin", pin=pin)
     paired = unique_pairs(candidates)
     for index, choices in candidates.items():
         if index in paired:
@@ -169,11 +179,16 @@ def reconcile(report, items, pads, tight, all_open, on_board_open):
     unmatched = [i for i, e in enumerate(explanations)
                  if i not in matched and (e["net"], e["pad"]) not in off_keys]
     excluded = [i for i, e in enumerate(explanations) if (e["net"], e["pad"]) in off_keys]
+    drc_nets = {r.get("net") for r in rows}
+    router_only = [i for i in unmatched if explanations[i]["net"] not in drc_nets] if (
+        len(items) == all_open and "" not in drc_nets) else []
     counts = dict(Counter(r["cause"] for r in rows))
     # Net-level counts also work for older reports with missing counts but no pad explanations.
     # Compare listed, on-board DRC edges with the router's per-net deficits in both directions.
-    drc_by_net = Counter(r["net"] for r in rows if "net" in r and r["cause"] != "off-board")
-    router_by_net = {rt.plain_net_name(d["net"]): d["missing"] for d in report.get("unrouted_details", [])
+    # Before item 36 both sides counted connections to off-board pads.
+    excludes_off = "connections_off_board" in report
+    drc_by_net = Counter(r["net"] for r in rows if "net" in r and not (excludes_off and r["cause"] == "off-board"))
+    router_by_net = {rt.plain_net_name(d["net"]): d["missing"] for d in (report.get("unrouted_details") or [])
                      if d.get("missing") is not None}
     by_net = {n: {"drc_listed": drc_by_net[n], "router_missing": router_by_net.get(n)}
               for n in sorted(set(drc_by_net) | set(router_by_net))
@@ -181,6 +196,7 @@ def reconcile(report, items, pads, tight, all_open, on_board_open):
     congestion = Counter(explanations[r["explanation"]]["copper_blockers"] for r in rows
                          if r["cause"] == "congestion")
     return dict(connections=rows, explanations=explanations, unmatched_explanations=unmatched,
+                router_only_explanations=router_only,
                 excluded_explanations=excluded, net_count_differences=by_net, counts=counts, congestion_by_blockers={
                     str(n) if n is not None else "unknown": v for n, v in congestion.items()},
                 drc_listed=len(items), kicad_all_open=all_open, kicad_on_board_open=on_board_open,
@@ -195,31 +211,43 @@ def from_artifacts(folder, name, refill=False):
         return folder / (name + suffix)
     report = json.loads(artifact(".route.json").read_text(encoding="utf-8"))
     drc = json.loads(artifact(".routed.drc.json").read_text(encoding="utf-8"))
-    routed = str(artifact(".routed.kicad_pcb"))
+    routed = artifact(".routed.kicad_pcb")
+    if not routed.is_file():
+        raise FileNotFoundError(routed)
     pcbnew = rt._pcbnew()
-    board = pcbnew.LoadBoard(routed)
+    board = pcbnew.LoadBoard(str(routed))
     if refill and board.Zones():
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
-    board.BuildConnectivity()
-    all_open = board.GetConnectivity().GetUnconnectedCount(False)
     pads, tight, off = pad_evidence(pcbnew, board, report, track_space(artifact(".dsn").read_text(encoding="utf-8")))
-    for pad, _ in off:
-        pad.SetNetCode(0)
-    if off:
-        board.BuildConnectivity()
-    return reconcile(report, drc["unconnected_items"], pads, tight, all_open,
-                     board.GetConnectivity().GetUnconnectedCount(False))
+    counts = rt.count_without_off_board(board, off)
+    return reconcile(report, drc["unconnected_items"], pads, tight, counts["unconnected_all"], counts["unconnected"])
 
 
-def counts_text(counts):
-    return ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "none"
+def summary(detail):
+    return dict(gap_counts=detail["counts"], gap_excluded=detail["excluded_connections"],
+                gap_congestion=detail["congestion_by_blockers"])
+
+
+def counts_text(counts, congestion=None):
+    parts = []
+    for cause, count in sorted(counts.items()):
+        if cause == "off-board":
+            continue
+        text = f"{cause} {count}"
+        if cause == "congestion" and congestion:
+            text += " (" + ", ".join(f"{v} with {k} blocking nets" for k, v in sorted(congestion.items())) + ")"
+        parts.append(text)
+    return ", ".join(parts) or "none"
 
 
 def table(rows):
-    lines = ["| board | open connections by cause |", "|---|---|"]
+    lines = ["| board | open by cause (other edges) | DRC edges touching an off-board pad | excluded by KiCad |",
+             "|---|---|---|---|"]
     for r in rows:
         if "gap_counts" in r:
-            lines.append(f"| {r['board']} | {counts_text(r['gap_counts'])} |")
+            counts = r["gap_counts"]
+            lines.append(f"| {r['board']} | {counts_text(counts, r.get('gap_congestion'))} | {counts.get('off-board', 0)} | "
+                         f"{r.get('gap_excluded', 'unknown')} |")
     return "\n".join(lines) if len(lines) > 2 else ""
 
 
@@ -237,7 +265,7 @@ def main(argv=None):
         parser.error("no *.route.json files found in " + str(args.folder))
     if args.json:
         args.json.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
-    print(table([dict(board=n, gap_counts=r["counts"]) for n, r in results.items()]))
+    print(table([dict(board=n, **summary(r)) for n, r in results.items()]))
 
 
 if __name__ == "__main__":

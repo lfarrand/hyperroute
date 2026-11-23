@@ -88,8 +88,9 @@ def condense(row):
             out["seconds"] = round(row["route_seconds"], 2)
         return out
     sc = row.get("score")
-    if "gap_counts" in row:
-        out["gap_counts"] = row["gap_counts"]
+    for field in ("gap_counts", "gap_excluded", "gap_congestion"):
+        if field in row:
+            out[field] = row[field]
     rep = row.get("router") or {}
     if sc:
         out["routed"], out["connections"] = sc["routed"], sc["connections"]
@@ -468,13 +469,19 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
         block += ["", f"**{label}**" + (f" {ver}" if ver else "") +
                   (f" (change against {before[0]})" if before else ""), ""]
         gaps = any("gap_counts" in r for r in rows)
-        gap_heading = " open connections by cause |" if gaps else ""
+        gap_heading = " open by cause (other edges) | off-board edges / excluded |" if gaps else ""
         block.append(f"| board | routed |{gap_heading} % | change | time (s) | change | vias | track (mm) | new DRC violations |")
-        block.append("|" + "---|" * (9 + int(gaps)))
+        block.append("|" + "---|" * (11 if gaps else 9))
         prev_rows = by_board(before[1]) if before else {}
         for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards)):
             b = r["board"]
-            causes = (" " + (counts_text(r["gap_counts"]) if "gap_counts" in r else "unknown") + " |") if gaps else ""
+            causes = ""
+            if gaps:
+                causes = " unknown | unknown |"
+                if "gap_counts" in r:
+                    counts = r["gap_counts"]
+                    causes = (f" {counts_text(counts, r.get('gap_congestion'))} | "
+                              f"{counts.get('off-board', 0)} / {r.get('gap_excluded', '?')} |")
             if "error" in r:
                 block.append(f"| {shown(b)} | {r['error'][:60]} |{causes} | | {time_cell(r)} | | | | |")
                 continue
@@ -494,7 +501,7 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
         conns = sum(entry_board_conns(e).get(r["board"], 0) for r in rows)  # a failed board routed nothing
         pct = f"{100.0 * routed / conns:.1f}" if conns else ""
         off = sum(entry_board_off(e).get(r["board"], 0) for r in rows)
-        block.append(f"| **total** | **{routed}/{conns}**{off_text(off)} |{' |' if gaps else ''} {pct} | | {secs:.1f} | | | | "
+        block.append(f"| **total** | **{routed}/{conns}**{off_text(off)} |{' | |' if gaps else ''} {pct} | | {secs:.1f} | | | | "
                      f"{violations_text(viol, any(capped(r) for r in rows))} |")
         for extra in (phase_table(rows, boards, synthetic), stage_table(rows, boards, synthetic)):
             if extra:

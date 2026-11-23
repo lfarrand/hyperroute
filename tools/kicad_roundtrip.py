@@ -1115,9 +1115,13 @@ def connection_counts(board_path, refill=False):
     board = pcbnew.LoadBoard(board_path)
     if refill and board.Zones():
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    return count_without_off_board(board, off_board_pads(pcbnew, board))
+
+
+def count_without_off_board(board, off):
+    """Count before and after disconnecting these pads in a disposable in-memory board."""
     board.BuildConnectivity()
     every = board.GetConnectivity().GetUnconnectedCount(False)
-    off = off_board_pads(pcbnew, board)
     if not off:
         return {"unconnected": every, "unconnected_all": every, "off_board_pads": []}
     for pad, _ in off:
@@ -1294,7 +1298,7 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     report = os.path.join(outdir, name + ".route.json")
     routed = os.path.join(outdir, name + ".routed.kicad_pcb")
     gaps = os.path.join(outdir, name + ".gaps.json")
-    for stale in (ses, report, routed, gaps):  # never score a previous run's artifacts
+    for stale in (ses, report, routed, gaps, os.path.splitext(routed)[0] + ".drc.json"):
         _remove(stale)
     skip = [arg for net in pour_nets for arg in ("--skip-net", net)]
     kind, cmd = router_command(router, dsn, ses, report, project_rules(board_path) + skip, router_args,
@@ -1357,7 +1361,7 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
             detail = gap_report.from_artifacts(outdir, name, refill)
             with open(gaps, "w", encoding="utf-8") as f:
                 json.dump(detail, f, indent=2)
-            result["gap_counts"] = detail["counts"]
+            result.update(gap_report.summary(detail))
     return result
 
 
