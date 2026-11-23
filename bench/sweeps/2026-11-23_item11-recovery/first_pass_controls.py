@@ -12,7 +12,28 @@ def first_pass(row):
     return next(p for p in row["router"]["phases"] if p["phase"] == "negotiate 1")
 
 
-def check(root, archive):
+def routing_expansions(plain, explained):
+    """Charge explain_net's extra export searches separately from the routing comparison."""
+    base, traced = plain["phases"], explained["phases"]
+    names = [p["phase"] for p in base]
+    if names != [p["phase"] for p in traced] or names.count("export") != 1:
+        raise ValueError("profile replay changed phase boundaries")
+    export = names.index("export")
+    for field in ("expansions", "coarse_expansions", "searches"):
+        before = [p.get(field, 0) for p in base]
+        after = [p.get(field, 0) for p in traced]
+        if before[export] or after[export] < 0 or any(a != b for i, (a, b) in
+                                                     enumerate(zip(before, after)) if i != export):
+            raise ValueError(f"profile replay changed routing {field}")
+        if field != "coarse_expansions" and (sum(before) != plain[field] or sum(after) != explained[field]):
+            raise ValueError(f"profile replay has inconsistent {field} total")
+    return explained["expansions"] - traced[export].get("expansions", 0)
+
+
+def check(root, archive, ordinary_pass=1):
+    if ordinary_pass not in (1, 2):
+        raise ValueError("expected ordinary pass one or two")
+    reference_arm = "reference-default" if ordinary_pass == 1 else "reference-guided"
     reports = {}
     traces = {}
     inputs = {}
@@ -37,15 +58,18 @@ def check(root, archive):
         trace, = json.loads((folder / "interf-profile.json").read_text())
         replay = trace["router"]
         digest = hashlib.sha256((folder / "trace/interf_u.ses").read_bytes()).hexdigest()
-        traced = (trace["score"]["routed"], replay["connections_routed"], replay["expansions"],
+        traced = (trace["score"]["routed"], replay["connections_routed"],
+                  routing_expansions(rows["interf_u"]["router"], replay),
                   trace["score"]["connections"], replay["connections"], digest)
         if (trace["board"] != "interf_u" or traced != scores["interf_u"] or trace["new_violations"] != []
                 or trace["timed_out"] or replay["stopped_early"] or trace["router_exit"] not in (0, 2)):
             raise ValueError(f"{arm}: profiling changed the interf_u result")
+        if arm == "candidate-guided":
+            candidate_trace = trace
         traces[arm] = first_pass(trace)
         reports[arm] = rows
 
-    baseline = reports["reference-default"]
+    baseline = reports[reference_arm]
     guided = reports["candidate-guided"]
     for arm, hashes in inputs.items():
         if hashes != inputs["reference-default"]:
@@ -54,20 +78,29 @@ def check(root, archive):
         a, b = first_pass(baseline[board]), first_pass(guided[board])
         for field in ("expansions", "searches", "conflict_nets", "batches", "batched_nets", "solo_reroutes"):
             if a[field] != b[field]:
-                raise ValueError(f"{board}: first-pass {field} differs from default")
+                raise ValueError(f"{board}: first-pass {field} differs from {reference_arm}")
     fields = ("net_columns", "nets", "conflict_columns", "conflicts")
     for field in fields:
-        expected = traces["reference-default"][field]
+        expected = traces[reference_arm][field]
         if not expected or expected != traces["candidate-guided"][field]:
-            raise ValueError(f"interf_u: first-pass {field} differs from default")
+            raise ValueError(f"interf_u: first-pass {field} differs from {reference_arm}")
     if traces["reference-guided"]["conflicts"] == traces["reference-default"]["conflicts"]:
         raise ValueError("interf_u: incumbent guide did not distinguish fixture arms")
     if not any("global-route corridors:" in n for n in guided["interf_u"]["router"]["notes"]):
         raise ValueError("interf_u: no later global-corridor use reported")
-    print("Pinned controls reproduced. All four arms used identical demo DSNs. "
-          "The candidate reproduced ordinary first-pass work on eight demos and the detailed "
-          "interf_u pass trace, then used global corridors.")
+    if ordinary_pass == 2:
+        # With the incumbent seed, the intervention must be visible for exactly pass two.
+        prefix = "item 11 corridor attempts through pass "
+        counts = {}
+        for note in candidate_trace["router"]["notes"]:
+            if note.startswith(prefix):
+                step, total = note[len(prefix):].split("=")
+                counts[int(step)] = int(total)
+        if not (counts[1] > 0 and counts[2] == counts[1] and counts[3] > counts[2]):
+            raise ValueError("interf_u: expected guided/ordinary/guided corridor attempts")
+    print(f"Archived controls and input DSNs matched. Candidate pass one matched {reference_arm} "
+          f"on eight demos and on the per-net interf_u trace. Ordinary pass: {ordinary_pass}.")
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]), Path(sys.argv[2]))
+    check(Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 1)

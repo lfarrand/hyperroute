@@ -55,6 +55,35 @@ On interf_u, 3,013 of 3,083 incumbent global-corridor searches found a path. The
 
 CI repeats the four arms. It checks fresh reference counts and sessions against the archived controls, compares exported DSNs across arms, and checks first-pass expansions, searches, batching and residual conflicts for each board. A separate profiled interf_u run must reproduce its ordinary unprofiled result within each arm, including the SES hash. Candidate guided must match the default first-pass per-net work, windows, conflict vertices and cell hashes, and show later corridor use. CI also runs the global-router copper connectivity, clearance and determinism fixtures against the patched binary. The original acceptance comparison runs after these controls. No PC slot is assigned to the rejected fallback.
 
+## Ordinary first pass rejected on the eight demos
+
+All four routing jobs succeeded in [run 45243961347](https://github.com/lfarrand/hyperroute/actions/runs/45243961347). The patched C++ global-router fixtures passed. The hosted comparison failed in the profile control and skipped acceptance. With the four original ZIPs, the repaired control passes and the unchanged acceptance script rejects the candidate on interf_u, coldfire and video. The [archive manifest](screen-45243961347/manifest.json) records the source commits, failed step and GitHub digests. [All 32 board rows](screen-45243961347/boards.csv) retain both connection counts, denominators, expansions, conflicts, new DRC and session hashes. [Per-net changes](screen-45243961347/nets.csv) include gains and losses.
+
+| Demo | Main default / guided / candidate KiCad routed | Main guided expansions | Candidate expansions |
+|---|---|---:|---:|
+| ecc83-pp | 20 / 20 / 20 of 20 | 51,968 | 51,968 |
+| interf_u | 198 / 189 / 192 of 200 | 62,259,943 | 81,552,064 |
+| pic_programmer | 125 / 125 / 125 of 125 | 3,208,813 | 3,597,834 |
+| StickHub | 224 / 224 / 224 of 226 | 6,632,984 | 6,632,984 |
+| multichannel_mixer-unrouted | 160 / 160 / 160 of 160 | 3,104,958 | 2,782,071 |
+| complex_hierarchy | 112 / 112 / 112 of 112 | 1,363,103 | 1,259,905 |
+| kit-dev-coldfire-xilinx_5213 | 517 / 516 / 515 of 534 | 171,606,000 | 174,031,147 |
+| video | 1347 / 1342 / 1333 of 1458 | 422,821,560 | 510,697,993 |
+
+All default sessions and work counts matched. Every round trip had zero new DRC. Relative to incumbent guidance, interf_u recovered eight connections on improving nets and lost five elsewhere. Coldfire recovered eight and lost nine. Video recovered 50 and lost 59. No PC routing or timing was used.
+
+### Why the fixture failed
+
+The traced arm enabled both `--profile-nets` and `--explain-unrouted`. The latter searches for diagnostic paths during `export_result` in `src/router.cpp`. Its work is counted in the export phase. Both default arms spent an extra 1,082,182 expansions there, incumbent guided spent 5,162,813, and candidate guided spent 3,082,057. Every arm's interf_u SES hash, counts and routing-phase work matched its unprofiled partner. The original fixture incorrectly expected the diagnostic and ordinary totals to match.
+
+The repaired control requires matching phase order, identical expansions, coarse expansions and searches in every non-export phase, an empty ordinary export search budget, and reconciled total searches and expansions for both reports. The acceptance comparison continues to use all expansions of the **unprofiled** router. Two [artifact replay tests](test_profile_accounting.py) cover the original failure and a one-expansion shift from export into negotiation. The workflow reports acceptance separately when downloaded artifacts are available.
+
+### What the matched seed shows
+
+On interf_u the candidate exactly reproduced the ordinary first pass's net records, conflict vertices and cell hashes. Of those same 94 conflicting nets, the ordinary second pass retained 63 and the guided second pass retained 82. Neither introduced a newly conflicting net on that pass. Twenty-two nets were in conflict only with guidance and three only without it. The [per-net conflict evidence](screen-45243961347/interf_u-early-conflicts.csv) identifies them. At handoff the candidate still had 69 conflicts against 41 ordinary and 70 incumbent guided. A matched first pass alone did not repair the subsequent negotiations.
+
+The [next CI-only experiment](ordinary-second-pass.patch) preserves the incumbent guided seed, uses ordinary windows and detailed search on **pass two only**, and resumes the incumbent guide on pass three. This tests guidance on the first reroute with a positive occupancy penalty while retaining the cheaper guided seed. The fixture requires an incumbent-identical first-pass trace, positive cumulative global corridor attempts in pass one, an unchanged count through pass two and an increase in pass three. The four-arm comparison retains all eight boards and the original item 9 thresholds. Neither rejected variant receives a PC slot. The 21 KRT boards remain outside these two screens.
+
 ## Remaining 29-board validation
 
 After the independent PC baseline releases the machine, synchronize with the landing base. On Lee's PC compare the default control, existing guidance and the recovery candidate on the same eight demo and 21 KRT inputs and rules. Record each board's KiCad and router counts and denominators, new DRC identities, expansions, and SES hash. Compare default hashes and repeat the guided session at one and multiple threads. Investigate new DRC on every board; on esp_prog, watchy and ulx3s compare against the contemporaneous main violations individually. Record results for boards that time out or fail import as incomplete.

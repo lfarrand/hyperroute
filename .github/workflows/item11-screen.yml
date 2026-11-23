@@ -5,7 +5,7 @@ on:
     paths:
       - .github/workflows/item11-screen.yml
       - src/router_search.cpp
-      - bench/sweeps/2026-11-23_item11-recovery/ordinary-first-pass.patch
+      - bench/sweeps/2026-11-23_item11-recovery/ordinary-second-pass.patch
       - bench/sweeps/2026-11-23_item11-recovery/first_pass_controls.py
 concurrency:
   group: item11-screen-${{ github.ref }}
@@ -30,9 +30,9 @@ jobs:
         with:
           version: "10.0.8"
           packages: kicad kicad-demos
-      - name: Apply the ordinary-first-pass experiment
+      - name: Apply the ordinary-second-pass experiment
         if: matrix.revision == 'candidate'
-        run: git apply bench/sweeps/2026-11-23_item11-recovery/ordinary-first-pass.patch
+        run: git apply bench/sweeps/2026-11-23_item11-recovery/ordinary-second-pass.patch
       - name: Build
         env:
           BUILD_TESTS: ${{ matrix.revision == 'candidate' && matrix.mode == 'guided' && 'ON' || 'OFF' }}
@@ -72,12 +72,16 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: actions/download-artifact@v8
+        id: artifacts
         with:
           pattern: item11-*
           path: artifacts
-      - name: Verify pinned controls and ordinary first-pass fixture
-        run: python3 bench/sweeps/2026-11-23_item11-recovery/first_pass_controls.py artifacts bench/sweeps/2026-11-23_item11-recovery/screen-45231121920
+      - name: Replay the archived first-pass accounting regression
+        run: python3 bench/sweeps/2026-11-23_item11-recovery/test_profile_accounting.py
+      - name: Verify pinned controls and ordinary second-pass fixture
+        run: python3 bench/sweeps/2026-11-23_item11-recovery/first_pass_controls.py artifacts bench/sweeps/2026-11-23_item11-recovery/screen-45231121920 2
       - name: Compare connectivity, expansions and default session hashes
+        if: ${{ !cancelled() && steps.artifacts.outcome == 'success' }}
         shell: bash
         run: |
           python3 bench/sweeps/2026-11-23_item11-recovery/compare.py artifacts bench/history/pc/0002_*.json | tee -a "$GITHUB_STEP_SUMMARY"
