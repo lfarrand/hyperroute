@@ -41,7 +41,13 @@ jobs:
         run: python3 classifier/tools/gap_report.py capture --json gaps.json
       - name: Default regression gate
         if: matrix.variant != 'reserve-explained'
-        run: python3 tools/ci_regression.py bench.json | tee regression.txt
+        run: |
+          D=/usr/share/kicad/demos
+          python3 tools/rule_corpus.py rules "$D/pic_programmer/pic_programmer.kicad_pcb" "$D/complex_hierarchy/complex_hierarchy.kicad_pcb" "$D/stickhub/StickHub.kicad_pcb" > rules.txt
+          mapfile -t boards < rules.txt
+          python3 tools/bench.py --router build/hyperroute --out gate-rules --json rules.json --md rules.md --route-timeout 600 --timeout 1200 "${boards[@]}"
+          python3 -c "import json; from pathlib import Path; rows = json.loads(Path('bench.json').read_text()) + json.loads(Path('rules.json').read_text()); Path('gate.json').write_text(json.dumps(rows))"
+          python3 tools/ci_regression.py gate.json | tee regression.txt
         shell: bash
       - name: Full regression gate
         if: always() && matrix.variant != 'reserve-explained' && hashFiles('bench.json') != ''
@@ -51,13 +57,14 @@ jobs:
         if: always() && matrix.variant == 'reserve' && hashFiles('bench.json') != ''
         run: |
           python3 tools/determinism.py --router build/hyperroute --project-rules --timeout 600 --json determinism.json \
-            capture/{ecc83-pp,interf_u,pic_programmer,StickHub,complex_hierarchy}.dsn
+            capture/{ecc83-pp,interf_u,pic_programmer,StickHub,complex_hierarchy}.dsn gate-rules/*.dsn
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: step18-${{ matrix.variant }}
           path: |
             *-head.txt
+            rules.json
             bench.*
             gaps.json
             determinism.json
