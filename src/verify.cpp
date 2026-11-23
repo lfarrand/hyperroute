@@ -55,7 +55,8 @@ detail::StaticChecker::StaticChecker(const Board& b, const RouterOptions& opt)
     double max_drill = 0;
     for (const auto& v : b.vias) max_drill = std::max(max_drill, v.drill);
     max_c_ = std::max({max_c_, opt.hole_clearance_um + max_drill / 2, opt.hole_to_hole_um + max_drill});
-    for (const auto& s : statics_) max_c_ = std::max(max_c_, s.clearance + (s.pad_floor > 0 ? max_drill / 2 : 0));
+    for (const auto& s : statics_)
+        if (s.pad_floor > 0) max_c_ = std::max(max_c_, s.clearance + max_drill / 2);
 }
 
 detail::StaticChecker::~StaticChecker() { delete sidx_; }

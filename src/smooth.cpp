@@ -112,7 +112,8 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
     }
     if (area.empty()) return 0;
     double max_c = opt.edge_clearance_um;
-    for (const auto& s : statics) max_c = std::max(max_c, s.clearance);
+    for (const auto& s : statics)
+        if (s.pad_floor > 0) max_c = std::max(max_c, s.clearance);
     for (std::size_t i = 0; i < b.nets.size(); ++i) max_c = std::max(max_c, net_clearance(b, static_cast<int>(i), opt));
     double max_drill = 0;
     for (const auto& v : b.vias) max_drill = std::max(max_drill, v.drill);
