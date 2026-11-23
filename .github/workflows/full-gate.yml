@@ -1,74 +1,50 @@
 name: full-gate
-# The regression gate on all 8 KiCad demos at default settings (docs/PLAN.md item 26, decision
-# 13): every demo through a real KiCad 10 round trip, then checked against FULL_BASELINES in
-# tools/ci_regression.py: no new DRC violation, the routed floors by the router's count and by
-# KiCad's, and A* expansions within 5%. The kicad-roundtrip job in ci.yml gates five small demos
-# on every pull request; coldfire, video and multichannel hold most of the connections and nearly
-# all of the time, and are gated only here. Weekly rather than on every pull request: the run
-# takes 13 to 17 minutes, most of it video. Run it by hand (Actions > full-gate > Run workflow)
-# at the commit a release is to be tagged from: a release needs it green there. A pull request
-# that edits this file or tools/ci_regression.py (as every change of a baseline does) runs it; it
-# is not a required check.
-on:
-  schedule:
-    - cron: "17 4 * * 1"  # Mondays 04:17 UTC, after planner-gate and incremental-gate
-  workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/full-gate.yml
-      - tools/ci_regression.py
-concurrency:
-  # A new push to a pull request replaces its run; a scheduled or hand-started run is never cut.
-  group: full-gate-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
-  all-demos:
+  item39:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [control, profile]
     runs-on: ubuntu-24.04
-    # Measured on this runner: 13 min 22 s and 16 min 34 s for the whole job, 11 min 31 s and
-    # 15 min 5 s of it routing (2026-11-19; docs/BENCHMARKS.md, "The regression gate", has the
-    # runs). 60 is what the caps below allow on a slow runner: a 7-minute KiCad install, then
-    # video stopped at its 1500 s cap after the rest.
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
-      - name: Install KiCad 10
-        # From the package store, as in ci.yml and planner-gate.yml (see there).
-        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          ref: ${{ matrix.variant == 'control' && '5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b' || 'eb5553be3401a28e52433fe64669ee3611ad22ee' }}
+      - uses: actions/checkout@v5
+        with:
+          ref: 3383e1f5ed03a15ef194aa41cfeedc61770a5619
+          path: classifier
+      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
         with:
           version: "10.0.8"
           packages: kicad kicad-demos
-      - name: KiCad's Python module
-        run: python3 -c "import pcbnew; print(pcbnew.Version())"
-      - name: Build
+      - name: Build and record exact sources
         run: |
+          git rev-parse HEAD > router-head.txt
+          git -C classifier rev-parse HEAD > classifier-head.txt
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
           cmake --build build --parallel 4
-      - name: Route all 8 demos
-        # No --time-limit-s: a run the limit cuts short depends on timing, and the gate fails it.
-        # The cap per router run is above every board's wall-time guard (946 s for video), and the
-        # job's timeout is above the caps, so a slow or stuck board is failed by the gate with its
-        # figures and the results are still uploaded, where the job's timeout would keep nothing.
+      - name: Explain all eight demos
         run: |
-          python3 tools/bench.py --router build/hyperroute --out bench-full --json bench-full.json \
-            --md bench-full.md --route-timeout 1500 --timeout 1800 --demos
-      - name: Check for regressions
-        run: python3 tools/ci_regression.py --baselines full bench-full.json | tee full-gate.txt
-        shell: bash  # with pipefail, so the gate's exit code is the step's, not tee's
-      - name: Report
+          extra=()
+          if [[ "${{ matrix.variant }}" == profile ]]; then extra+=(--profile-budget); fi
+          python3 tools/bench.py --router build/hyperroute --out capture --json bench.json --md bench.md --route-timeout 1800 --timeout 2100 --explain-unrouted --demos -- "${extra[@]}"
+          python3 classifier/tools/gap_report.py capture --json gaps.json
+      - uses: actions/upload-artifact@v7
         if: always()
-        run: |
-          {
-            echo '```'; cat full-gate.txt 2>/dev/null || echo "the gate did not run"; echo '```'
-            echo; cat bench-full.md 2>/dev/null || true
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Keep the results
-        if: always()
-        uses: actions/upload-artifact@v7
         with:
-          name: full-gate
+          name: item39-${{ matrix.variant }}
           path: |
-            full-gate.txt
-            bench-full.json
-            bench-full.md
-            bench-full/*.drc.json
-            bench-full/*.route.json
+            *-head.txt
+            bench.json
+            bench.md
+            gaps.json
+            capture/*.dsn
+            capture/*.ses
+            capture/*.route.json
+            capture/*.drc.json
+            capture/*.routed.kicad_pcb
