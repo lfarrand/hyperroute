@@ -37,3 +37,17 @@ KiCad counts 603/827 routed there with the planner against 609/827 by default. T
 boards meet their DRC ceilings. Both settings reproduce the known off-board pad disagreement
 on rp2350_fpga_eensy_prePlane. The KRT planner result is retained as failed evidence.
 [Scored board checks](krt-score-check.json).
+
+### ulx3s copper clearance
+
+Against each setting’s own stripped-board report, the default adds 20 violations and
+loses zero; the planner adds 26 and loses one. These counts retain repeated KiCad
+entries. The lost entry is a rear solder-mask bridge involving RP3.
+
+On the planner board, the +5V B.Cu track at (163.8797, 74.9000) mm passes D9’s
+no-net B.Cu polygon at **0.1591 mm** against a **0.2000 mm** clearance rule. There is
+no D9 track violation among the default additions. This copper finding stands
+independently of the 13 added mask-bridge entries. At BAT1, added pad-clearance
+entries rise from four to six and hole-clearance entries fall from two to one.
+
+[Signed KiCad differences with item positions and report hashes](ulx3s-signed-drc.json).

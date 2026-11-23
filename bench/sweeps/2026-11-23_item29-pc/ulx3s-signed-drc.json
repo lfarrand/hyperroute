@@ -1,0 +1,1143 @@
+{
+  "board": "ulx3s",
+  "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+  "method": "Per setting, subtract the stripped-board and routed-board multisets of (violation type, sorted item UUIDs) in both directions. Retain repeated entries.",
+  "settings": {
+    "default": {
+      "unrouted_count": 283,
+      "routed_count": 303,
+      "added": 20,
+      "lost": 0,
+      "added_by_type": {
+        "clearance": 8,
+        "shorting_items": 1,
+        "hole_clearance": 2,
+        "solder_mask_bridge": 9
+      },
+      "lost_by_type": {},
+      "source_reports": [
+        {
+          "name": "ulx3s.unrouted.drc.json",
+          "sha256": "8feed27ef9d109443786b45387f6b28955064328c0e04850d101e699ab0eadbc"
+        },
+        {
+          "name": "ulx3s.routed.drc.json",
+          "sha256": "0ac8c60aeecdb503418a6846ac9b053df9b494e16a387e548d6c1b547e3e4b57"
+        }
+      ],
+      "added_entries": [
+        {
+          "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)",
+          "items": [
+            {
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "pos": {
+                "x": 172.485,
+                "y": 105.87
+              },
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "description": "Track [GND] on B.Cu, length 1.1000 mm",
+              "pos": {
+                "x": 168.8797,
+                "y": 104.6
+              },
+              "uuid": "d7f2e6a1-ea5f-403c-a8c5-e5dd6d891838"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)",
+          "items": [
+            {
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "pos": {
+                "x": 172.485,
+                "y": 105.87
+              },
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "description": "Via [GND] on F.Cu - B.Cu",
+              "pos": {
+                "x": 169.9797,
+                "y": 104.6
+              },
+              "uuid": "d32b0b34-d4c4-4bdd-afc5-9fdd87190cef"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)",
+          "items": [
+            {
+              "description": "Track [/power/P3V3] on B.Cu, length 1.1000 mm",
+              "pos": {
+                "x": 150.0797,
+                "y": 77.8
+              },
+              "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144"
+            },
+            {
+              "description": "Polygon [<no net>] of RP3 on B.Cu",
+              "pos": {
+                "x": 148.972,
+                "y": 77.911
+              },
+              "uuid": "6e004b07-eea2-4540-96a3-af1dd8c97c78"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0348 mm)",
+          "items": [
+            {
+              "description": "Track [/power/P2V5] on B.Cu, length 2.1000 mm",
+              "pos": {
+                "x": 107.0797,
+                "y": 80
+              },
+              "uuid": "4c7351e5-066d-40ac-9c95-1d4549f20771"
+            },
+            {
+              "description": "Polygon [<no net>] of RP2 on B.Cu",
+              "pos": {
+                "x": 109.309,
+                "y": 80.132
+              },
+              "uuid": "e722cc8a-e893-416c-bb54-8f33bf5a8bb4"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)",
+          "items": [
+            {
+              "description": "Track [/power/P1V1] on B.Cu, length 0.7000 mm",
+              "pos": {
+                "x": 152.9797,
+                "y": 96.7
+              },
+              "uuid": "1cd2d4e1-116b-4399-adb8-6bd0dba20f2c"
+            },
+            {
+              "description": "Polygon [<no net>] of RP1 on B.Cu",
+              "pos": {
+                "x": 151.781,
+                "y": 96.961
+              },
+              "uuid": "8cfecd9d-9572-4079-bdf0-46d8d38c332d"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Items shorting two nets (nets <no net> and +1V1)",
+          "items": [
+            {
+              "description": "Polygon [<no net>] of RP1 on B.Cu",
+              "pos": {
+                "x": 151.781,
+                "y": 96.961
+              },
+              "uuid": "8cfecd9d-9572-4079-bdf0-46d8d38c332d"
+            },
+            {
+              "description": "Track [+1V1] on B.Cu, length 5.2326 mm",
+              "pos": {
+                "x": 151.6797,
+                "y": 97.8
+              },
+              "uuid": "b7796d92-164a-4b73-a0ce-49748cb906d1"
+            }
+          ],
+          "severity": "error",
+          "type": "shorting_items"
+        },
+        {
+          "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)",
+          "items": [
+            {
+              "description": "Track [/usb/ANT_433MHz] on B.Cu, length 4.5255 mm",
+              "pos": {
+                "x": 174.7797,
+                "y": 111.5
+              },
+              "uuid": "18c80cd9-3844-4c94-8a3e-0af548b1ed68"
+            },
+            {
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "pos": {
+                "x": 172.485,
+                "y": 105.87
+              },
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)",
+          "items": [
+            {
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "pos": {
+                "x": 172.485,
+                "y": 105.87
+              },
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "description": "Via [/usb/ANT_433MHz] on F.Cu - B.Cu",
+              "pos": {
+                "x": 171.5797,
+                "y": 108.3
+              },
+              "uuid": "437f295b-083e-4a34-8851-47b90fa1cd40"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)",
+          "items": [
+            {
+              "description": "Track [+3V3] on B.Cu, length 0.8485 mm",
+              "pos": {
+                "x": 148.3797,
+                "y": 78.1
+              },
+              "uuid": "653a4711-b866-44c3-aa02-37d2378a4a8b"
+            },
+            {
+              "description": "Polygon [<no net>] of RP3 on B.Cu",
+              "pos": {
+                "x": 148.972,
+                "y": 77.911
+              },
+              "uuid": "6e004b07-eea2-4540-96a3-af1dd8c97c78"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)",
+          "items": [
+            {
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "pos": {
+                "x": 172.485,
+                "y": 105.87
+              },
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "description": "Via [/usb/ANT_433MHz] on F.Cu - B.Cu",
+              "pos": {
+                "x": 171.5797,
+                "y": 108.3
+              },
+              "uuid": "437f295b-083e-4a34-8851-47b90fa1cd40"
+            }
+          ],
+          "severity": "error",
+          "type": "hole_clearance"
+        },
+        {
+          "description": "Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)",
+          "items": [
+            {
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "pos": {
+                "x": 172.485,
+                "y": 105.87
+              },
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "description": "Via [GND] on F.Cu - B.Cu",
+              "pos": {
+                "x": 169.9797,
+                "y": 104.6
+              },
+              "uuid": "d32b0b34-d4c4-4bdd-afc5-9fdd87190cef"
+            }
+          ],
+          "severity": "error",
+          "type": "hole_clearance"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP1 on B.Mask",
+              "pos": {
+                "x": 152.281,
+                "y": 96.361
+              },
+              "uuid": "ca44994d-471b-443a-8acb-a8702c2172c3"
+            },
+            {
+              "description": "Track [/power/P1V1] on B.Cu, length 0.7000 mm",
+              "pos": {
+                "x": 152.9797,
+                "y": 96.7
+              },
+              "uuid": "1cd2d4e1-116b-4399-adb8-6bd0dba20f2c"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Track [/power/P3V3] on B.Cu, length 1.1000 mm",
+              "pos": {
+                "x": 150.0797,
+                "y": 77.8
+              },
+              "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Track [/power/P3V3] on B.Cu, length 1.1000 mm",
+              "pos": {
+                "x": 150.0797,
+                "y": 77.8
+              },
+              "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Pad 1 [/power/P3V3] of RP3 on B.Cu",
+              "pos": {
+                "x": 149.472,
+                "y": 77.3435
+              },
+              "uuid": "64be4f23-946d-406a-b4cb-9d48799232f0"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP2 on B.Mask",
+              "pos": {
+                "x": 109.809,
+                "y": 79.532
+              },
+              "uuid": "b852323d-c569-441d-abdb-36389f25255e"
+            },
+            {
+              "description": "Track [/power/P2V5] on B.Cu, length 2.1000 mm",
+              "pos": {
+                "x": 107.0797,
+                "y": 80
+              },
+              "uuid": "4c7351e5-066d-40ac-9c95-1d4549f20771"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP1 on B.Mask",
+              "pos": {
+                "x": 152.281,
+                "y": 96.361
+              },
+              "uuid": "ca44994d-471b-443a-8acb-a8702c2172c3"
+            },
+            {
+              "description": "Pad 1 [/power/P1V1] of RP1 on B.Cu",
+              "pos": {
+                "x": 152.281,
+                "y": 96.3935
+              },
+              "uuid": "070f7f6a-0741-45b6-a7dc-2e88efa46dab"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP1 on B.Mask",
+              "pos": {
+                "x": 152.281,
+                "y": 96.361
+              },
+              "uuid": "ca44994d-471b-443a-8acb-a8702c2172c3"
+            },
+            {
+              "description": "Track [/power/P1V1] on B.Cu, length 0.7000 mm",
+              "pos": {
+                "x": 152.9797,
+                "y": 96.7
+              },
+              "uuid": "1cd2d4e1-116b-4399-adb8-6bd0dba20f2c"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Track [/power/P3V3] on B.Cu, length 1.1000 mm",
+              "pos": {
+                "x": 150.0797,
+                "y": 77.8
+              },
+              "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Pad 1 [/power/P3V3] of RP3 on B.Cu",
+              "pos": {
+                "x": 149.472,
+                "y": 77.3435
+              },
+              "uuid": "64be4f23-946d-406a-b4cb-9d48799232f0"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        }
+      ],
+      "lost_entries": []
+    },
+    "planner": {
+      "unrouted_count": 283,
+      "routed_count": 308,
+      "added": 26,
+      "lost": 1,
+      "added_by_type": {
+        "clearance": 10,
+        "shorting_items": 2,
+        "hole_clearance": 1,
+        "solder_mask_bridge": 13
+      },
+      "lost_by_type": {
+        "solder_mask_bridge": 1
+      },
+      "source_reports": [
+        {
+          "name": "ulx3s.unrouted.drc.json",
+          "sha256": "2575ea419bf59d0f6fabbea1290bba5b7c464ff79f237efaa0f3ae28796d10fa"
+        },
+        {
+          "name": "ulx3s.routed.drc.json",
+          "sha256": "d594f5b6e11dcd5f133dc355c9096552d7dba9e3f90566e15add9ad8f2a03577"
+        }
+      ],
+      "added_entries": [
+        {
+          "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.3447 mm)",
+          "items": [
+            {
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "pos": {
+                "x": 172.485,
+                "y": 105.87
+              },
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "description": "Via [GND] on F.Cu - B.Cu",
+              "pos": {
+                "x": 174.9797,
+                "y": 104.8
+              },
+              "uuid": "8b23f920-f55f-4768-9cda-e699c99c5ce9"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.2447 mm)",
+          "items": [
+            {
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "pos": {
+                "x": 172.485,
+                "y": 105.87
+              },
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "description": "Track [GND] on B.Cu, length 0.7000 mm",
+              "pos": {
+                "x": 174.6797,
+                "y": 104.2
+              },
+              "uuid": "f390dff2-a1a3-4b05-95b9-806a9c36408c"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.6094 mm)",
+          "items": [
+            {
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "pos": {
+                "x": 172.485,
+                "y": 105.87
+              },
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "description": "Track [GND] on B.Cu, length 0.5657 mm",
+              "pos": {
+                "x": 174.6797,
+                "y": 103.5
+              },
+              "uuid": "e9c4b026-b110-4685-a1bb-f63a46720624"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.5447 mm)",
+          "items": [
+            {
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "pos": {
+                "x": 172.485,
+                "y": 105.87
+              },
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "description": "Track [GND] on B.Cu, length 0.3000 mm",
+              "pos": {
+                "x": 174.9797,
+                "y": 104.8
+              },
+              "uuid": "7869a926-e14b-411d-8f0b-c64c020b4d41"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.2447 mm)",
+          "items": [
+            {
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "pos": {
+                "x": 172.485,
+                "y": 105.87
+              },
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "description": "Track [GND] on B.Cu, length 0.4243 mm",
+              "pos": {
+                "x": 174.9797,
+                "y": 104.5
+              },
+              "uuid": "8b4ec182-780e-487d-8e34-d332ce3dcefd"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.5447 mm)",
+          "items": [
+            {
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "pos": {
+                "x": 172.485,
+                "y": 105.87
+              },
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "description": "Track [GND] on B.Cu, length 1.2000 mm",
+              "pos": {
+                "x": 176.1797,
+                "y": 104.5
+              },
+              "uuid": "46fc0960-82e6-473c-a633-2979df01276e"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Items shorting two nets (nets <no net> and +1V1)",
+          "items": [
+            {
+              "description": "Polygon [<no net>] of RP1 on B.Cu",
+              "pos": {
+                "x": 151.781,
+                "y": 96.961
+              },
+              "uuid": "8cfecd9d-9572-4079-bdf0-46d8d38c332d"
+            },
+            {
+              "description": "Track [+1V1] on B.Cu, length 11.7380 mm",
+              "pos": {
+                "x": 151.6797,
+                "y": 97.8
+              },
+              "uuid": "c3504f21-e542-400c-9b83-7566b335cc97"
+            }
+          ],
+          "severity": "error",
+          "type": "shorting_items"
+        },
+        {
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0348 mm)",
+          "items": [
+            {
+              "description": "Track [/power/P2V5] on B.Cu, length 2.1000 mm",
+              "pos": {
+                "x": 107.0797,
+                "y": 80
+              },
+              "uuid": "af9bbb0b-3daa-4133-96db-5a6486eb02a1"
+            },
+            {
+              "description": "Polygon [<no net>] of RP2 on B.Cu",
+              "pos": {
+                "x": 109.309,
+                "y": 80.132
+              },
+              "uuid": "e722cc8a-e893-416c-bb54-8f33bf5a8bb4"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)",
+          "items": [
+            {
+              "description": "Track [/power/P3V3] on B.Cu, length 1.1000 mm",
+              "pos": {
+                "x": 150.0797,
+                "y": 77.8
+              },
+              "uuid": "61ebede2-bdd6-4157-a402-baf7561292f3"
+            },
+            {
+              "description": "Polygon [<no net>] of RP3 on B.Cu",
+              "pos": {
+                "x": 148.972,
+                "y": 77.911
+              },
+              "uuid": "6e004b07-eea2-4540-96a3-af1dd8c97c78"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)",
+          "items": [
+            {
+              "description": "Polygon [<no net>] of RP1 on B.Cu",
+              "pos": {
+                "x": 151.781,
+                "y": 96.961
+              },
+              "uuid": "8cfecd9d-9572-4079-bdf0-46d8d38c332d"
+            },
+            {
+              "description": "Track [/power/P1V1] on B.Cu, length 0.7000 mm",
+              "pos": {
+                "x": 152.9797,
+                "y": 96.7
+              },
+              "uuid": "bc6deec1-b8c1-42ca-8eea-486b0aba6784"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1591 mm)",
+          "items": [
+            {
+              "description": "Polygon [<no net>] of D9 on B.Cu",
+              "pos": {
+                "x": 165.754,
+                "y": 73.4
+              },
+              "uuid": "54576c0f-86b5-4e25-8667-63c0707c74c0"
+            },
+            {
+              "description": "Track [+5V] on B.Cu, length 0.2000 mm",
+              "pos": {
+                "x": 163.8797,
+                "y": 74.9
+              },
+              "uuid": "5ef4c723-390f-4407-90ec-12a632434468"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        {
+          "description": "Items shorting two nets (nets <no net> and +3V3)",
+          "items": [
+            {
+              "description": "Polygon [<no net>] of RP3 on B.Cu",
+              "pos": {
+                "x": 148.972,
+                "y": 77.911
+              },
+              "uuid": "6e004b07-eea2-4540-96a3-af1dd8c97c78"
+            },
+            {
+              "description": "Track [+3V3] on B.Cu, length 2.6870 mm",
+              "pos": {
+                "x": 147.0797,
+                "y": 76.8
+              },
+              "uuid": "9c70216e-afa4-4947-9b38-d69cc4d1fd4b"
+            }
+          ],
+          "severity": "error",
+          "type": "shorting_items"
+        },
+        {
+          "description": "Hole clearance violation (pad clearance 0.7000 mm; actual 0.4947 mm)",
+          "items": [
+            {
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "pos": {
+                "x": 172.485,
+                "y": 105.87
+              },
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "description": "Via [GND] on F.Cu - B.Cu",
+              "pos": {
+                "x": 174.9797,
+                "y": 104.8
+              },
+              "uuid": "8b23f920-f55f-4768-9cda-e699c99c5ce9"
+            }
+          ],
+          "severity": "error",
+          "type": "hole_clearance"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP1 on B.Mask",
+              "pos": {
+                "x": 152.281,
+                "y": 96.361
+              },
+              "uuid": "ca44994d-471b-443a-8acb-a8702c2172c3"
+            },
+            {
+              "description": "Track [/power/P1V1] on B.Cu, length 0.7000 mm",
+              "pos": {
+                "x": 152.9797,
+                "y": 96.7
+              },
+              "uuid": "bc6deec1-b8c1-42ca-8eea-486b0aba6784"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Via [+3V3] on F.Cu - B.Cu",
+              "pos": {
+                "x": 150.0797,
+                "y": 79.5
+              },
+              "uuid": "18a42116-3323-4d90-ab2d-8eab7d0eabac"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Track [+3V3] on B.Cu, length 2.6870 mm",
+              "pos": {
+                "x": 147.0797,
+                "y": 76.8
+              },
+              "uuid": "9c70216e-afa4-4947-9b38-d69cc4d1fd4b"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Pad 2 [+3V3] of RP3 on B.Cu",
+              "pos": {
+                "x": 149.472,
+                "y": 79.2785
+              },
+              "uuid": "0bfc43ef-4950-428d-94f2-dc19105f6f48"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP2 on B.Mask",
+              "pos": {
+                "x": 109.809,
+                "y": 79.532
+              },
+              "uuid": "b852323d-c569-441d-abdb-36389f25255e"
+            },
+            {
+              "description": "Track [/power/P2V5] on B.Cu, length 2.1000 mm",
+              "pos": {
+                "x": 107.0797,
+                "y": 80
+              },
+              "uuid": "af9bbb0b-3daa-4133-96db-5a6486eb02a1"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Via [+3V3] on F.Cu - B.Cu",
+              "pos": {
+                "x": 150.0797,
+                "y": 79.5
+              },
+              "uuid": "18a42116-3323-4d90-ab2d-8eab7d0eabac"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Track [+3V3] on B.Cu, length 2.6870 mm",
+              "pos": {
+                "x": 147.0797,
+                "y": 76.8
+              },
+              "uuid": "9c70216e-afa4-4947-9b38-d69cc4d1fd4b"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Pad 2 [+3V3] of RP3 on B.Cu",
+              "pos": {
+                "x": 149.472,
+                "y": 79.2785
+              },
+              "uuid": "0bfc43ef-4950-428d-94f2-dc19105f6f48"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Via [+3V3] on F.Cu - B.Cu",
+              "pos": {
+                "x": 150.0797,
+                "y": 79.5
+              },
+              "uuid": "18a42116-3323-4d90-ab2d-8eab7d0eabac"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Track [+3V3] on B.Cu, length 2.6870 mm",
+              "pos": {
+                "x": 147.0797,
+                "y": 76.8
+              },
+              "uuid": "9c70216e-afa4-4947-9b38-d69cc4d1fd4b"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Pad 2 [+3V3] of RP3 on B.Cu",
+              "pos": {
+                "x": 149.472,
+                "y": 79.2785
+              },
+              "uuid": "0bfc43ef-4950-428d-94f2-dc19105f6f48"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP1 on B.Mask",
+              "pos": {
+                "x": 152.281,
+                "y": 96.361
+              },
+              "uuid": "ca44994d-471b-443a-8acb-a8702c2172c3"
+            },
+            {
+              "description": "Pad 1 [/power/P1V1] of RP1 on B.Cu",
+              "pos": {
+                "x": 152.281,
+                "y": 96.3935
+              },
+              "uuid": "070f7f6a-0741-45b6-a7dc-2e88efa46dab"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP1 on B.Mask",
+              "pos": {
+                "x": 152.281,
+                "y": 96.361
+              },
+              "uuid": "ca44994d-471b-443a-8acb-a8702c2172c3"
+            },
+            {
+              "description": "Track [/power/P1V1] on B.Cu, length 0.7000 mm",
+              "pos": {
+                "x": 152.9797,
+                "y": 96.7
+              },
+              "uuid": "bc6deec1-b8c1-42ca-8eea-486b0aba6784"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        }
+      ],
+      "lost_entries": [
+        {
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Segment of RP3 on B.Mask",
+              "pos": {
+                "x": 149.472,
+                "y": 77.311
+              },
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "description": "Pad 1 [/power/P3V3] of RP3 on B.Cu",
+              "pos": {
+                "x": 149.472,
+                "y": 77.3435
+              },
+              "uuid": "64be4f23-946d-406a-b4cb-9d48799232f0"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        }
+      ]
+    }
+  }
+}
