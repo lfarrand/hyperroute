@@ -113,5 +113,11 @@ TEST_CASE("fuzz regression: a net with no terminals in a batch", "[fuzz]") {
     o.edge_clearance_um = 300;
     RouteResult r = route_board(b, o);
     CHECK(r.nets[0].complete());
-    CHECK_FALSE(r.nets[1].complete());
+    // Plan item 36: nothing of the net is on the board, so it has nothing to route or count.
+    CHECK(r.nets[1].connections == 0);
+    CHECK(r.nets[1].connections_off_board == 1);
+    CHECK(r.nets[1].wires.empty());
+    CHECK(r.off_board_pads.size() == 2);
+    CHECK(r.connections == 1);
+    CHECK(r.nets_to_route == 1);
 }

@@ -46,6 +46,61 @@ double Board::dist_to_outline(Vec2 p) const {
     return best;
 }
 
+const char* pad_place_text(PadPlace place) {
+    switch (place) {
+        case PadPlace::Outside: return "outside the board outline";
+        case PadPlace::AcrossEdge: return "across the board outline";
+        case PadPlace::InCutout: return "in a cut-out of the board";
+        case PadPlace::OnBoard: break;
+    }
+    return "";
+}
+
+namespace {
+// A point of the shape, to tell which side of the outline a shape that touches no edge is on.
+bool shape_point(const Shape& s, Vec2& out) {
+    if (s.kind == Shape::Kind::Polygon) {
+        if (s.pts.empty()) return false;
+        out = s.pts[0];
+        return true;
+    }
+    out = s.a;
+    return true;
+}
+}  // namespace
+
+PadPlace Board::pad_place(const Pad& pad) const {
+    if (boundaries.empty()) return PadPlace::OnBoard;
+    std::vector<Shape> point;  // a pad with no copper: its position
+    if (pad.copper.empty()) point.push_back(Shape::circle(pad.pos, 0));
+    bool any_in = false, any_out = false, edge = false, cut = false;
+    auto judge = [&](const Shape& s) {
+        Vec2 at;
+        if (!shape_point(s, at)) return;
+        const Box bb = s.bbox().inflated(kZeroGap);
+        for (const auto& poly : boundaries) {
+            const std::size_t n = poly.size();
+            for (std::size_t i = 0; i < n && !edge; ++i) {
+                const Vec2 a = poly[i], b = poly[(i + 1) % n];
+                if (std::max(a.x, b.x) < bb.x0 || std::min(a.x, b.x) > bb.x1 || std::max(a.y, b.y) < bb.y0 ||
+                    std::min(a.y, b.y) > bb.y1)
+                    continue;
+                if (dist_segment_shape(a, b, s) <= kZeroGap) edge = true;
+            }
+        }
+        // Clear of every edge, so the whole shape is on the side its point is on.
+        if (!edge) (inside_outline(at) ? any_in : any_out) = true;
+        for (const auto& c : cutouts)
+            if (dist_shape_shape(s, c) <= kZeroGap) cut = true;
+    };
+    for (const auto& c : pad.copper) judge(c.shape);
+    for (const auto& s : point) judge(s);
+    if (edge || (any_in && any_out)) return PadPlace::AcrossEdge;
+    if (any_out) return PadPlace::Outside;
+    if (cut) return PadPlace::InCutout;
+    return PadPlace::OnBoard;
+}
+
 double Board::units_per_um() const {
     double um = unit_to_um(resolution_unit);
     return um > 0 ? resolution_value / um : resolution_value;
