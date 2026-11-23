@@ -189,6 +189,7 @@ void GridRouter::phase(const std::string& next) {
         phase_open_.coarse_expansions = w.coarse - phase_w0_.coarse;
         phase_open_.repeats = w.rep;
         phase_open_.repeats -= phase_w0_.rep;
+        spec_close_phase();
         if (pool_) {
             phase_open_.pool_tasks = pool_->tasks_run() - phase_pool_tasks0_;
             phase_open_.pool_stolen = pool_->tasks_stolen() - phase_pool_stolen0_;
@@ -237,6 +238,7 @@ void GridRouter::finish_profile(RouteResult& res) {
         res.work.self_check.class_compared += c.self_class_compared;
         res.work.self_check.class_tests += c.self_class_bad;
     }
+    spec_report(res);
     std::vector<SearchRec> top;
     for (const auto& c : ctx_) {
         res.work.exact_edge_checks += c.exact_checks;

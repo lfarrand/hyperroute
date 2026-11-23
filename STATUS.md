@@ -103,9 +103,15 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   passes). Its plan text is reconciled with the gap plan (#76, merged): item 37's section is
   that plan's, with this result under it.
 - **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Left `open` for Lee to close as done or redirect because no tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
-- **Items 12, 13 and 28 are open and parked** (Lee, 2026-11-22, 08:40 UTC). Item 12's experiment
-  was run with item 27 and ended in a no-go against its bar: it waits for Lee to close it as a
-  recorded negative or to redirect it. Nothing of items 13 or 28 is built.
+- **Items 12 and 28 were parked by Lee on 2026-11-22, 08:40 UTC, and un-parked with item 13 at
+  18:15 UTC.** Item 12's experiment was run with item 27 and ended in a no-go against its bar.
+  This page says nothing newer of items 12 and 28: their own pull requests do. Item 13 is the
+  next bullet.
+- **Item 13 is in progress** (un-parked by Lee, 2026-11-22, 18:15 UTC): the second chance and
+  repair run their attempts ahead on replicas of the router (`--speculate N`, **opt-in since
+  2026-11-23 at Lee's word**: off unless asked for, `--speculate 0` for the automatic width), with the same sessions and expansions as `main` on the nine boards
+  routed on the cloud machine (the 8 demos' DSNs and interf_u-rules). Measured on the PC (2026-11-23): the 3x bar is not met; the phases after negotiation are 1.27x faster at 8 threads on coldfire and 1.20x on video, the second chance alone 1.88x and 1.46x, the whole run 39.66 s against `main`'s 44.02 s and 126.20 s against 132.56 s. The endgame
+  and clean-up are not built. The plan's item has the figures and the measurement to run.
 - **Lee's queue from 2026-11-22**, one pull request each, in this order: 34, 10, 32, 24, 14, 16.
   **34 is done (#64, and its measurement in the pull request after it):** `--large-pages`, off by default; on the PC video 1.07x, coldfire 1.05x,
   multichannel_mixer 1.10x, the other five demos not resolved, every session identical

@@ -175,6 +175,25 @@ struct RouterOptions {
     // system refuses is allocated as without the option. Changes no route; what was obtained
     // is in RouteResult::large_pages.
     bool large_pages = false;
+    // Plan item 13: how many units of the second chance and of repair run side by side, the
+    // one the routing thread is on and those tried ahead of it on replicas of the router. 1 =
+    // none tried ahead, the default: the run-ahead is opt-in (Lee, 2026-11-23), because on his
+    // PC it took video from 2.7 GB to 6.5 GB and coldfire from 1.8 GB to 6.9 GB for a gain of
+    // a few per cent. 0 = the thread count, at most 8, and no more replicas than speculate_mb
+    // allows; N = N, whatever the thread count and the memory. The routes, the expansions and
+    // the budget are the same for every value. A replica is a whole second router: it takes
+    // about as much memory as a run with one thread.
+    int speculate = 1;
+    // The memory the replicas may take together when `speculate` is 0, in megabytes, by an
+    // estimate of 128 bytes per grid node each.
+    double speculate_mb = 8192;
+    // No replica is made until the units of these phases have cost this many expansions: a
+    // board whose later phases are short never pays for one.
+    long long speculate_after = 2'000'000;
+    // Tests only (no command-line option): 1 = no replica can be built, 2 = none can be brought
+    // to the router's state, 3 = only the first crew thread can be started, 4 = a unit fails as
+    // it runs on a replica. Either way the routing thread runs the units itself.
+    int speculate_break = 0;
     bool verbose = false;
     std::function<void(const std::string&)> log;  // optional log sink
     // Optional hooks. progress is called on the routing thread after each negotiation pass
@@ -338,6 +357,22 @@ struct PhaseProfile {
     // Nets still in conflict when a negotiation pass ended (plan items 12 and 28); -1 for
     // every other phase. The same for any thread count.
     int conflict_nets = -1;
+    // Plan item 13, the second chance and repair. Units (a pass of a net's second chance, a
+    // net's repair attempt) started ahead on replicas while the routing thread was on the unit
+    // before them. All 0 when nothing was started ahead (one thread, or short phases). Which
+    // units are started and which are used does not depend on timing; how far a cancelled
+    // unit got does.
+    long long spec_units = 0;              // units handed to the crew
+    long long spec_used = 0;               // of those, units whose result the routing thread took
+    // The part of `expansions` that came from them: the share of the phase's A* work the
+    // routing thread did not do itself.
+    long long spec_used_expansions = 0;
+    // Spent by the crew on units not taken, as far as they got before the phase closed; not in
+    // `expansions`. Informative: it depends on timing.
+    long long spec_wasted_expansions = 0;
+    // Calls a unit made that its log did not hold, or held and were not made. 0 unless the run
+    // was stopped early.
+    long long spec_mismatches = 0;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).
@@ -462,6 +497,10 @@ struct WorkProfile {
     long long class_zone_skips = 0;
     long long class_free_skips = 0;
     long long via_checks = 0;         // via site legality checks (memo misses)
+    // Plan item 13: replicas of the router made for units started ahead, and the seconds spent
+    // building them (summed over the replicas, which are built side by side).
+    int spec_replicas = 0;
+    double spec_replica_seconds = 0;
     // RouterOptions::count_cost_first: the legality tests the A* loop ran on a track
     // neighbour, by kind, and how many of each a cost test placed first would have skipped
     // (the neighbour was already reached at no greater cost than this move can give it, even

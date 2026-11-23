@@ -716,6 +716,10 @@ void GridRouter::build_global_graph() {
     global_on_ = false;
     global_graph_ = {};
     global_router_ = {};
+    // A replica (plan item 13) runs units of the second chance and of repair only, which never
+    // consult the global routes: it keeps the option (the coarse grid's size follows it) and
+    // skips the graph.
+    if (spec_master_) return;
     if (!opt_.global_route || cf_ == 0 || cnx_ <= 0 || cny_ <= 0 || nl_ <= 0) return;
 
     const auto t0 = std::chrono::steady_clock::now();

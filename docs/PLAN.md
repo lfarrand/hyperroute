@@ -642,7 +642,7 @@ item's work can be done on a cloud machine.
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | done 2026-11-22 |
 | 11 | Congestion-aware global routing | VM | router | 9 | open |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | open |
-| 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | open |
+| 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | in progress |
 | 14 | Region rip-up and re-negotiation | VM | router repair | 23, 35, 39 | open |
 | 15 | Escape planner by default; video to full completion | VM | router escape | 14, 29, 37, 40 | open |
 | 16 | Post-route optimisation | VM | router clean-up | 13, 24 | open |
@@ -1943,9 +1943,141 @@ green.
 
 ### 13. Endgame, second chance, repair and clean-up in parallel
 
-**Status:** open
+**Status:** in progress
 
-**Parked by Lee on 2026-11-22** (it was taken with item 27 for two hours; nothing of it is built). Item 27's measurement says what it is worth: 44% of video's expansions, 48% of coldfire's and 71% of interf_u's are in these phases, so item 12 at its ceiling gives under 2x on a whole run without this item.
+**Un-parked by Lee on 2026-11-22, 18:15 UTC** (with items 12, 28, 29 and 15, in parallel where possible). It had been parked that morning with nothing built.
+
+**Built on 2026-11-22: the second chance and repair, with the same routes** (`src/router_speculate.cpp`,
+`--speculate N`; [ARCHITECTURE.md](ARCHITECTURE.md), "Units run ahead on replicas"). **The bar is
+not met and not yet measured: the item stays in progress.**
+
+- **Which phase first.** On today's `main` (`a29d38c`, item 9's heuristic in), counted on the
+  cloud machine in expansions: coldfire spends 27.7 M in the second chance, 33.0 M in repair,
+  8.0 M in the second chance after clean-up, 9.4 M in clean-up and 7.6 M in the endgame (of
+  192.5 M); interf_u 10.9 M, 17.3 M, 0.9 M, 4.0 M and 2.3 M (of 57.2 M). video: 93.8 M in the second
+  chance, 51.5 M in clean-up, 59.0 M in the endgame and nothing in repair or the second chance
+  after clean-up, the budget being spent (of 715.0 M). The two second
+  chances and repair are four fifths of what follows negotiation on coldfire, so they came first. **On video only
+  the second chance has units: its endgame and clean-up, 110 M of the 204 M after negotiation,
+  are untouched by what is built, and so is every phase the Done when counts there.**
+- **Not the batching this item describes, and why.** Most of that work is whole-board searches
+  with sharing priced (64 detour searches hold 19.6 M of coldfire's second chance), which no
+  disjoint box contains. What these two phases do have is attempts that mostly change nothing:
+  a pass that gains nothing puts the net back, a repair that does not pay is undone bit for
+  bit. So the attempts that follow the one under way are run ahead, each on a replica of the
+  router with maps of its own, and the routing thread takes their `route_net_from` answers in
+  order while it does every stamp, check and budget test itself. A unit that changes the board
+  cancels the units started ahead of it.
+- **Output: unchanged**, which is more than the item asked ("may change"). On the cloud
+  machine, against `main` at one thread: the sessions of ecc83-pp, complex_hierarchy,
+  pic_programmer, multichannel_mixer, StickHub, interf_u, interf_u-rules, coldfire and video are
+  byte-identical (file-name lines apart) at the default width with 2 threads, and all but video
+  at width 3 or 4 too (video with more than one replica did not fit the machine's memory); expansions, searches and each phase's repeats are equal. The budget cut-off therefore
+  lands on the same net. Tests: `tests/test_speculate.cpp`, also under the thread sanitizer.
+- **What can be said without a clock.** Of the expansions of each phase, the part that came
+  from units run ahead (the routing thread did not search for them): coldfire second chance
+  24.9 M of 27.7 M, repair 13.6 M of 33.0 M, second chance after clean-up 7.7 M of 8.0 M; video
+  second chance 79.5 M of 93.8 M;
+  interf_u 8.4 M of 10.9 M, 5.2 M of 17.3 M, 0.5 M of 0.9 M. Repair gets less because the
+  first unit after every repair that pays, and the first of every round, is run by the routing
+  thread (beside the units ahead, so that share is not a ceiling). On interf_u five repairs
+  pay, and at width 4 the crew wasted 13.4 M expansions against the phase's 17.3 M: **repair
+  on interf_u may gain nothing, or lose, and only the PC can say.**
+- **Memory.** A replica is a whole router: about one more one-thread run each (coldfire 730 MB
+  alone, 1,638 MB with one replica, 2,341 MB with two; video 1,416 MB alone). By default at most 7 replicas and at
+  most 8 GB of them by estimate. Sharing the static maps is the fix and is not built: it is
+  also the condition for the run-ahead being on by default ("What would let it be on by
+  default", below).
+- **Measured on Lee's PC, 2026-11-22 to 23 (three interleaved rounds, `c3523d7` against `main`
+  `54edc04`, sessions identical in all five variants): the 3x is not met.** The five phases
+  after negotiation together are 1.27x faster at 8 threads than at 1 on coldfire (21.54 s to
+  17.02 s), 1.20x on video (42.29 s to 35.26 s) and 1.33x on interf_u. The second chance alone
+  is 1.88x, 1.46x and 1.91x faster; repair 1.11x on coldfire and 1.27x on interf_u (no loss);
+  the endgame and clean-up, not built, do not move and are 20.4 s of video's remaining 35.3 s.
+  The whole run at 8 threads is 39.66 s against `main`'s 44.02 s on coldfire and 126.20 s
+  against 132.56 s on video. One thread and `--speculate 1` cost nothing that shows. **Peak
+  private memory, measured 2026-11-23 at 8 threads:** video 6,465 MB by default against
+  `main`'s 2,727 MB (11,940 MB with `--speculate 8`), coldfire 6,878 MB against 1,835 MB; with
+  the run-ahead off, `main`'s exactly. In those single runs video was not faster than `main`
+  (160.3 s against 154.5 s, not interleaved), so video's 1.05x wants measuring again.
+  **Measured again, five interleaved rounds against `main` with #82 (`a89feea`), the PC in
+  use:** not resolved on any board by the tool's test; round by round the run-ahead was faster
+  in four of five on video (4% to 6%) and coldfire (7% to 14%), slower in one (4% and 7%), and
+  faster in all five on interf_u. Likely real and small on video; not proved.
+- **Opt-in since 2026-11-23, at Lee's word ("Please make the run-ahead opt-in before merging
+  #73").** `--speculate` is 1, off, unless given; `--speculate 0` asks for what was the default
+  (the thread count, at most 8, within 8 GB of replicas by estimate), and `--speculate N` for N.
+  The figures on this page headed "by default" were measured when it was on by default: read
+  them as `--speculate 0`. Figures:
+  `bench/sweeps/2026-11-23_item13-pc-threads/README.md`.
+- **What would let it be on by default: sharing the static maps** (added 2026-11-23 at Lee's
+  word; a condition stated, nothing measured or built).
+  - **Why it is off.** Its memory, against what it gains: at 8 threads video peaks at 6,465 MB
+    against `main`'s 2,727 MB and coldfire at 6,878 MB against 1,835 MB, for a gain on the
+    whole run that the five interleaved rounds did not resolve on any board (faster in four
+    rounds of five on video, by 4% to 6%, and on coldfire, by 7% to 14%: above).
+  - **The condition.** A replica is built from the same board and options, so its grid, static
+    maps and terminals are the router's own, held a second time. Sharing them between the
+    router and its replicas is what is expected to remove most of a replica's memory, and so
+    what would let the default be asked of Lee again. The default stays his decision.
+  - **Not measured: how much of a replica the static maps are.** A replica also keeps maps
+    that cannot be shared (its own occupancy and conflict counts, history, repair records and
+    search state). "Most" is an expectation until a replica's bytes are counted array by array
+    on coldfire and video (the report lists the router's own large arrays under
+    `large_pages.arrays`; a replica has the same grid).
+  - **To do, in this order.** Count the bytes. If the static part is the larger, share it: the
+    maps filled when the grid is built are read only, but the caches filled as the run goes
+    would be written by the router's threads and the crew's at once. Their answers depend on
+    the board alone, so sharing changes no route; the writes must be as safe between routers
+    as they are between one router's threads. Then measure on the PC, on all 8 demos, at 8 threads with `--speculate 0`: peak
+    private memory beside `main`'s, and the run's time in interleaved rounds.
+  - **Tests.** Sessions and expansions identical to `main`'s for any `--threads` and
+    `--speculate`, as today; the speculation tests under the thread sanitizer with the caches
+    shared; a replica built and dropped leaves the router's maps as they were.
+  - **Why it might fail.** The static maps may be the smaller part of a replica, and then the
+    memory stays. Lower memory does not make the gain larger: with the endgame and clean-up
+    not built, the whole run's gain may stay unresolved, and the default would still not be
+    earned. The bar (how much more memory than `main` is acceptable by default, and for what
+    gain) is not set: it is Lee's to give.
+- **What was to be measured (kept for the record; done, above).** The 3x of the **Done when** is a time on the PC at 8 threads
+  against 1, on all 8 demos. To run there: this branch at `--threads 1` and `--threads 8`
+  (three interleaved rounds, `tools/ab_bench.py --require-identical`), the per-phase seconds of
+  second chance, repair and cleanup second chance from each report, and `main` at 8 threads
+  beside it; then `--speculate 1` against the default at 8 threads to show the mechanism's own
+  part, and `--threads 1` against `main` at 1 thread to show the two tests added to the search
+  loop cost nothing.
+- **Left of the item.** The endgame and clean-up (17 M of coldfire's 86 M after negotiation),
+  which need the batching by disjoint boxes; sharing the static maps between replicas; the
+  search inside one connection (the MultiQueue hypothesis), not started; the wait at the end
+  of a run for a crew thread still building its replica (next).
+- **A crew thread still building its replica at the end of a run is waited for** (added
+  2026-11-23 at Lee's word; read in the code at `ef20375`, not measured, nothing built).
+  - **What happens.** A crew thread builds its replica (`make_replica`, then `spec_prepare`,
+    in `SpecCrew::run`) without asking whether the run is over. The end of a phase does not
+    wait for it (`spec_finish`). The end of the run does: `spec_report` waits until every crew
+    thread is idle, which a thread that is building is not, and `~SpecCrew` joins it. The
+    replica is then freed unused.
+  - **What it costs.** At most the time one replica takes to build (the crew's threads build
+    side by side), once in a run, and only with `--speculate` asked for. A crew starts once
+    the units have cost 2 million expansions, so it is met when the later phases end soon
+    after that. The report gives the build time (`spec_replica_seconds`, summed over the
+    replicas), but the files of the PC's runs
+    (`bench/sweeps/2026-11-23_item13-pc-threads/`) do not hold it: the size of the wait is
+    not known on any board.
+  - **To do.** Measure it first: `--speculate 0` on all 8 demos on the PC, the build seconds
+    and the replicas built beside each run's time. If it shows, let a build be given up when
+    the run is over (the build asks between its stages), and have the report count only the
+    replicas that were finished.
+  - **Tests.** A run made to end while a replica is being built (a `speculate_break` value
+    that holds the build until the run's end is reached, no clock) returns without the build
+    finishing, with the session of a run that starts nothing ahead; the thread sanitizer job.
+  - **Why it may not be worth it, or fail.** Where the later phases are long the replicas are
+    built long before the end, so the wait may be nothing on the boards that use the
+    run-ahead. With the wait gone, how many replicas the report counts depends on timing
+    (routes do not). Sharing the static maps would make a build short and take most of this
+    with it: if that is done first, measure again before building this.
+
+Earlier note from the morning of 2026-11-22: Item 27's measurement says what it is worth: 44% of video's expansions, 48% of coldfire's and 71% of interf_u's are in these phases, so item 12 at its ceiling gives under 2x on a whole run without this item.
 
 **Read first (2026-11-21, pull request #58).** The endgame, the second chance and clean-up no longer count every net's conflicts at each attempt: they keep `net_conflicts_` and each net's box (`net_box_`), and test only the nets whose boxes overlap. Batching these phases must keep both right for every net a batch touches. `RouterOptions::self_check` recounts everything and says what differed: run the item's tests with it on.
 
