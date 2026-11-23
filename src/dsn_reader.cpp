@@ -490,8 +490,7 @@ private:
             if (const SNode* pins = n->find("pins")) {
                 for (std::size_t i = 1; i < pins->size(); ++i) {
                     const std::string& ref = pins->atom_at(i);
-                    auto pads = resolve_pin(pins->items[i]);
-                    std::erase_if(pads, [&](PinMatch match) { return !match.exact && explicitly_named[match.pad]; });
+                    const auto pads = resolve_pin(pins->items[i]);
                     if (pads.empty()) {
                         // Never dropped quietly: the net is short of a pad the design connects,
                         // so the board cannot be reported as routed in full (Board::pins_not_found).
@@ -502,6 +501,8 @@ private:
                         ++named;
                     }
                     for (PinMatch match : pads) {
+                        // The alias resolves even if every matching copy is assigned explicitly.
+                        if (!match.exact && explicitly_named[match.pad]) continue;
                         const int p = match.pad;
                         if (board_.pads[p].net >= 0 && board_.pads[p].net != idx)
                             board_.warnings.push_back("pin " + ref + " is listed in more than one net");
