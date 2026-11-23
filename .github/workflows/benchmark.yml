@@ -26,7 +26,7 @@ jobs:
       SIDE: ${{ matrix.side }}
       TREE: ${{ matrix.tree }}
       BASE: 5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b
-      SCORER: 611b910efdcc670ed15de99aa7debc94eee8e635
+      SCORER: 35ef937fee9eaa9341c6a06c2b8112a89b8684b0
       CANDIDATE: bd89113bc375017f583d52527646d4d97a4b0837
       ALIAS: 5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86
       SUITE: bench/sweeps/2026-11-23_per-pad-clearance-qualification
@@ -100,7 +100,7 @@ jobs:
       contents: read
     env:
       SOURCE_RUN: '45246251063'
-      SCORER: 611b910efdcc670ed15de99aa7debc94eee8e635
+      SCORER: 35ef937fee9eaa9341c6a06c2b8112a89b8684b0
       SUITE: bench/sweeps/2026-11-23_per-pad-clearance-qualification
     steps:
       - id: checkout
