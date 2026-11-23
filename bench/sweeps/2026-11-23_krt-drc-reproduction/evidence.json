@@ -1,0 +1,1882 @@
+{
+  "schema": 1,
+  "generated_date": "2026-11-23",
+  "scope": "roadmap steps 08 and 13 (esp_prog, watchy, and ulx3s DRC identity inventory and root-cause isolation)",
+  "provenance": {
+    "kicad_version": "10.0.8",
+    "corpus_commit": "61565f35053aeeb3a005fafc9f137f9c026e04df",
+    "historical_first_look": {
+      "path": "bench/sweeps/2026-11-23_krt-boards-first-look/results.json",
+      "commit": "94b14aa",
+      "note": "cloud screen with --time-limit-s 170; full routed .kicad_pcb/.ses/.drc.json files were not retained"
+    },
+    "ci_pr83": {
+      "run_id": 45143482009,
+      "head_sha": "7d3f5ab8ead945a843446f4f0c0ee53bc6a5b35e",
+      "artifact_id": 14804095573,
+      "artifact_name": "benchmark-krt-boards-hyperroute",
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/45143482009",
+      "retained_files": "rows-krt-boards-hyperroute.json, *.unrouted.drc.json, *.routed.drc.json, *.route.json (no .kicad_pcb/.dsn/.ses)"
+    },
+    "ci_latest_main": {
+      "run_id": 45206927500,
+      "head_sha": "5e1bcc7cc220631af6052f7c44daa08316f47e64",
+      "artifact_id": 14834149410,
+      "artifact_name": "benchmark-krt-boards-hyperroute",
+      "url": "https://github.com/lfarrand/hyperroute/actions/runs/45206927500",
+      "retained_files": "rows-krt-boards-hyperroute.json, *.unrouted.drc.json, *.routed.drc.json, *.route.json (no .kicad_pcb/.dsn/.ses)"
+    },
+    "pc_baseline": {
+      "source_commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "compiler": "clang version 23.1.6 (https://github.com/llvm/llvm-project 5b10d2d74929eae78912771222c9855af97496f4)",
+      "cpu": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+      "kicad": "10.0.8",
+      "exe_sha256": "914ff115f9f834ce68a8869dfa32e9cb18bc250fdac64b4211a26a4cad3d8fbb",
+      "saved_dir": "D:\\hr-krt-9557422-2026-11-23\\boards",
+      "note": "sole ongoing KRT PC baseline (read-only); retains stripped .kicad_pcb, .dsn, .ses, .routed.kicad_pcb, .route.json, and DRC JSONs"
+    }
+  },
+  "boards": {
+    "esp_prog": {
+      "corpus_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "has_project_file": false,
+      "has_dru_file": false,
+      "pc_saved_available": true,
+      "pc_saved_hashes": {
+        "stripped_pcb_sha256": "caa4c4a8bf630bde7aa5991052dcc01dc557ca8674c3231a2ff699ab4155d1ff",
+        "dsn_sha256": "5c362f61748395d076314029886188b79edb46783c763383393111a3a4eea25c",
+        "ses_sha256": "a5fae0c203001ba91fe6305cd3552abf5ab7b2cb62dd121facb232b55f43695b",
+        "routed_pcb_sha256": "638f3a020f17295c5edb92a7a73f9dfda7c8ea042c3007133d02dd35b635ec50"
+      },
+      "score_ci_main": {
+        "connections": 46,
+        "routed": 46,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "expansions_ci_main": 1011145,
+      "score_pc_baseline": {
+        "connections": 46,
+        "routed": 46,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "expansions_pc_baseline": 1011145,
+      "original_drc": {
+        "total": 1,
+        "by_type": {
+          "clearance": 1
+        }
+      },
+      "stripped_drc": {
+        "total": 1,
+        "by_type": {
+          "clearance": 1
+        }
+      },
+      "routed_drc": {
+        "total": 7,
+        "by_type": {
+          "clearance": 5,
+          "shorting_items": 2
+        }
+      },
+      "stripped_vs_original_counts": {
+        "before": 1,
+        "after": 1,
+        "new_by_uuid": 0,
+        "gone_by_uuid": 0,
+        "matched_exact_uuid_and_geometry": 1,
+        "matched_geometry_uuid_only_diff": 0,
+        "matched_geometry_zero_contact_type_flip": 0,
+        "new_by_geometry": 0,
+        "gone_by_geometry": 0
+      },
+      "routed_vs_stripped_counts": {
+        "before": 1,
+        "after": 7,
+        "new_by_uuid": 6,
+        "gone_by_uuid": 0,
+        "matched_exact_uuid_and_geometry": 1,
+        "matched_geometry_uuid_only_diff": 0,
+        "matched_geometry_zero_contact_type_flip": 0,
+        "new_by_geometry": 6,
+        "gone_by_geometry": 0
+      },
+      "new_by_cause": {
+        "fp_copper_polygon_touching_pad_omitted": 4,
+        "per_pad_local_clearance_dropped_by_dsn": 2
+      },
+      "per_run_new_types": {
+        "first_look_94b14aa": {
+          "clearance": 4,
+          "shorting_items": 2
+        },
+        "ci_pr83_45143482009": {
+          "clearance": 5,
+          "shorting_items": 1
+        },
+        "ci_main_45206927500": {
+          "clearance": 5,
+          "shorting_items": 1
+        },
+        "pc_baseline_9557422": {
+          "clearance": 4,
+          "shorting_items": 2
+        }
+      },
+      "cross_run_diffs": {
+        "ci_pr83_vs_ci_main": {
+          "before": 6,
+          "after": 6,
+          "new_by_uuid": 6,
+          "gone_by_uuid": 6,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 6,
+          "matched_geometry_zero_contact_type_flip": 0,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        },
+        "ci_main_vs_pc_baseline": {
+          "before": 6,
+          "after": 6,
+          "new_by_uuid": 6,
+          "gone_by_uuid": 6,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 5,
+          "matched_geometry_zero_contact_type_flip": 1,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        }
+      },
+      "cross_run_diffs_non_mask_bridge": {
+        "ci_pr83_vs_ci_main": {
+          "before": 6,
+          "after": 6,
+          "new_by_uuid": 6,
+          "gone_by_uuid": 6,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 6,
+          "matched_geometry_zero_contact_type_flip": 0,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        },
+        "ci_main_vs_pc_baseline": {
+          "before": 6,
+          "after": 6,
+          "new_by_uuid": 6,
+          "gone_by_uuid": 6,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 5,
+          "matched_geometry_zero_contact_type_flip": 1,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        }
+      },
+      "cross_run_delta_details": {},
+      "reimport_and_repeat_drc": {
+        "reimport_same_ses_vs_saved": {
+          "before": 6,
+          "after": 6,
+          "new_by_uuid": 6,
+          "gone_by_uuid": 6,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 6,
+          "matched_geometry_zero_contact_type_flip": 0,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        },
+        "reimport_same_ses_vs_saved_non_mask_bridge": {
+          "before": 6,
+          "after": 6,
+          "new_by_uuid": 6,
+          "gone_by_uuid": 6,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 6,
+          "matched_geometry_zero_contact_type_flip": 0,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        },
+        "repeat_drc_same_routed_pcb_new_types": [
+          {
+            "clearance": 4,
+            "shorting_items": 2
+          },
+          {
+            "clearance": 4,
+            "shorting_items": 2
+          },
+          {
+            "clearance": 4,
+            "shorting_items": 2
+          }
+        ],
+        "repeat_drc_same_routed_pcb_vs_saved": [
+          {
+            "before": 6,
+            "after": 6,
+            "new_by_uuid": 0,
+            "gone_by_uuid": 0,
+            "matched_exact_uuid_and_geometry": 6,
+            "matched_geometry_uuid_only_diff": 0,
+            "matched_geometry_zero_contact_type_flip": 0,
+            "new_by_geometry": 0,
+            "gone_by_geometry": 0
+          },
+          {
+            "before": 6,
+            "after": 6,
+            "new_by_uuid": 0,
+            "gone_by_uuid": 0,
+            "matched_exact_uuid_and_geometry": 6,
+            "matched_geometry_uuid_only_diff": 0,
+            "matched_geometry_zero_contact_type_flip": 0,
+            "new_by_geometry": 0,
+            "gone_by_geometry": 0
+          },
+          {
+            "before": 6,
+            "after": 6,
+            "new_by_uuid": 0,
+            "gone_by_uuid": 0,
+            "matched_exact_uuid_and_geometry": 6,
+            "matched_geometry_uuid_only_diff": 0,
+            "matched_geometry_zero_contact_type_flip": 0,
+            "new_by_geometry": 0,
+            "gone_by_geometry": 0
+          }
+        ],
+        "dsn_checks": {
+          "dsn_bytes": 36122,
+          "dsn_keepout_count": 4,
+          "dsn_clearance_rules": [
+            "(clearance 200)",
+            "(clearance 50 (type smd_smd))"
+          ],
+          "fid1_clearance_1016_in_dsn": false
+        }
+      },
+      "confirmed_new_violations": [
+        {
+          "type": "shorting_items",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Items shorting two nets (nets <no net> and Net-(C1-Pad1))",
+          "rule_label": "shorting_items",
+          "required_mm": null,
+          "actual_mm": null,
+          "is_zero_contact": true,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of U2 on F.Cu",
+              "x_mm": 134.44,
+              "y_mm": 97.59,
+              "uuid": "977551d5-4fec-461a-bbe5-47b5f15f9e0c"
+            },
+            {
+              "kind": "Via",
+              "net": "Net-(C1-Pad1)",
+              "description": "Via [Net-(C1-Pad1)] on F.Cu - B.Cu",
+              "x_mm": 134.8,
+              "y_mm": 97.8,
+              "uuid": "baa87cca-670e-43ec-8cb1-0d3871fcd5fc"
+            }
+          ]
+        },
+        {
+          "type": "shorting_items",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Items shorting two nets (nets <no net> and Net-(C1-Pad1))",
+          "rule_label": "shorting_items",
+          "required_mm": null,
+          "actual_mm": null,
+          "is_zero_contact": true,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of U2 on F.Cu",
+              "x_mm": 134.44,
+              "y_mm": 97.59,
+              "uuid": "977551d5-4fec-461a-bbe5-47b5f15f9e0c"
+            },
+            {
+              "kind": "Track",
+              "net": "Net-(C1-Pad1)",
+              "description": "Track [Net-(C1-Pad1)] on F.Cu",
+              "x_mm": 134.8,
+              "y_mm": 97.8,
+              "uuid": "ea16d745-a9d5-47e3-b647-f77bf993571c"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)",
+          "rule_label": "clearance",
+          "required_mm": 0.2,
+          "actual_mm": 0.0,
+          "is_zero_contact": true,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of U2 on F.Cu",
+              "x_mm": 134.44,
+              "y_mm": 97.59,
+              "uuid": "977551d5-4fec-461a-bbe5-47b5f15f9e0c"
+            },
+            {
+              "kind": "Track",
+              "net": "Net-(C1-Pad1)",
+              "description": "Track [Net-(C1-Pad1)] on F.Cu",
+              "x_mm": 135.0,
+              "y_mm": 97.6,
+              "uuid": "51eea16a-1f71-44dd-8a35-d7bc64b5a02b"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)",
+          "rule_label": "clearance",
+          "required_mm": 0.2,
+          "actual_mm": 0.0,
+          "is_zero_contact": true,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of U2 on F.Cu",
+              "x_mm": 134.44,
+              "y_mm": 97.59,
+              "uuid": "977551d5-4fec-461a-bbe5-47b5f15f9e0c"
+            },
+            {
+              "kind": "Via",
+              "net": "Net-(C1-Pad1)",
+              "description": "Via [Net-(C1-Pad1)] on F.Cu - B.Cu",
+              "x_mm": 133.4,
+              "y_mm": 97.0,
+              "uuid": "5224457a-2351-4abb-a5b6-d4ceebda9ab7"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "per_pad_local_clearance_dropped_by_dsn",
+          "description": "Clearance violation (pad clearance 1.0160 mm; actual 0.3220 mm)",
+          "rule_label": "pad clearance",
+          "required_mm": 1.016,
+          "actual_mm": 0.322,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Pad",
+              "net": "<no net>",
+              "description": "Pad Fid1 [<no net>] of Ref* on F.Cu",
+              "x_mm": 141.2,
+              "y_mm": 95.9,
+              "uuid": "a66154ca-f352-4c46-85cc-f8f40e022877"
+            },
+            {
+              "kind": "Track",
+              "net": "Net-(R4-Pad2)",
+              "description": "Track [Net-(R4-Pad2)] on F.Cu",
+              "x_mm": 139.1,
+              "y_mm": 94.5,
+              "uuid": "06eb0213-9bf9-4c0d-8523-ef4cec574ab2"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "per_pad_local_clearance_dropped_by_dsn",
+          "description": "Clearance violation (pad clearance 1.0160 mm; actual 0.3000 mm)",
+          "rule_label": "pad clearance",
+          "required_mm": 1.016,
+          "actual_mm": 0.3,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Pad",
+              "net": "<no net>",
+              "description": "Pad Fid1 [<no net>] of Ref* on F.Cu",
+              "x_mm": 141.2,
+              "y_mm": 95.9,
+              "uuid": "a66154ca-f352-4c46-85cc-f8f40e022877"
+            },
+            {
+              "kind": "Track",
+              "net": "Net-(R4-Pad2)",
+              "description": "Track [Net-(R4-Pad2)] on F.Cu",
+              "x_mm": 140.3,
+              "y_mm": 95.7,
+              "uuid": "fa7bedc5-e802-46d2-8695-d7e5a2c4853b"
+            }
+          ]
+        }
+      ]
+    },
+    "watchy": {
+      "corpus_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "has_project_file": false,
+      "has_dru_file": false,
+      "pc_saved_available": true,
+      "pc_saved_hashes": {
+        "stripped_pcb_sha256": "a14e079116cb8d087fd0536bf948557177858d9130366982851e12a1d2f4d22e",
+        "dsn_sha256": "8c933c86b863690a9e1573f5b6f9748eaf8d2c34f10a2fd288a4c53f40a538ae",
+        "ses_sha256": "b659309a65ddc8f1dce98fc68df3b1ca0db5c4c57bc4a11965b2450c863fafa4",
+        "routed_pcb_sha256": "ecf5df37492b55329c52f553c0c9729d4b8fdeac14f44ef12f3c6c6e6c261d44"
+      },
+      "score_ci_main": {
+        "connections": 192,
+        "routed": 159,
+        "unconnected": 33,
+        "percent": 82.81,
+        "off_board": 0
+      },
+      "expansions_ci_main": 12496711,
+      "score_pc_baseline": {
+        "connections": 192,
+        "routed": 159,
+        "unconnected": 33,
+        "percent": 82.81,
+        "off_board": 0
+      },
+      "expansions_pc_baseline": 12496711,
+      "original_drc": {
+        "total": 219,
+        "by_type": {
+          "clearance": 16,
+          "copper_edge_clearance": 5,
+          "courtyards_overlap": 1,
+          "shorting_items": 1,
+          "solder_mask_bridge": 196
+        }
+      },
+      "stripped_drc": {
+        "total": 219,
+        "by_type": {
+          "clearance": 16,
+          "copper_edge_clearance": 5,
+          "courtyards_overlap": 1,
+          "shorting_items": 1,
+          "solder_mask_bridge": 196
+        }
+      },
+      "routed_drc": {
+        "total": 225,
+        "by_type": {
+          "clearance": 20,
+          "copper_edge_clearance": 5,
+          "courtyards_overlap": 1,
+          "shorting_items": 3,
+          "solder_mask_bridge": 196
+        }
+      },
+      "stripped_vs_original_counts": {
+        "before": 219,
+        "after": 219,
+        "new_by_uuid": 0,
+        "gone_by_uuid": 0,
+        "matched_exact_uuid_and_geometry": 219,
+        "matched_geometry_uuid_only_diff": 0,
+        "matched_geometry_zero_contact_type_flip": 0,
+        "new_by_geometry": 0,
+        "gone_by_geometry": 0
+      },
+      "routed_vs_stripped_counts": {
+        "before": 219,
+        "after": 225,
+        "new_by_uuid": 6,
+        "gone_by_uuid": 0,
+        "matched_exact_uuid_and_geometry": 219,
+        "matched_geometry_uuid_only_diff": 0,
+        "matched_geometry_zero_contact_type_flip": 0,
+        "new_by_geometry": 6,
+        "gone_by_geometry": 0
+      },
+      "new_by_cause": {
+        "fp_copper_polygon_touching_pad_omitted": 6
+      },
+      "per_run_new_types": {
+        "first_look_94b14aa": {
+          "clearance": 3,
+          "shorting_items": 3
+        },
+        "ci_pr83_45143482009": {
+          "clearance": 5,
+          "shorting_items": 1
+        },
+        "ci_main_45206927500": {
+          "clearance": 4,
+          "shorting_items": 2
+        },
+        "pc_baseline_9557422": {
+          "clearance": 4,
+          "shorting_items": 2
+        }
+      },
+      "cross_run_diffs": {
+        "ci_pr83_vs_ci_main": {
+          "before": 6,
+          "after": 6,
+          "new_by_uuid": 6,
+          "gone_by_uuid": 6,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 3,
+          "matched_geometry_zero_contact_type_flip": 3,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        },
+        "ci_main_vs_pc_baseline": {
+          "before": 6,
+          "after": 6,
+          "new_by_uuid": 6,
+          "gone_by_uuid": 6,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 6,
+          "matched_geometry_zero_contact_type_flip": 0,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        }
+      },
+      "cross_run_diffs_non_mask_bridge": {
+        "ci_pr83_vs_ci_main": {
+          "before": 6,
+          "after": 6,
+          "new_by_uuid": 6,
+          "gone_by_uuid": 6,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 3,
+          "matched_geometry_zero_contact_type_flip": 3,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        },
+        "ci_main_vs_pc_baseline": {
+          "before": 6,
+          "after": 6,
+          "new_by_uuid": 6,
+          "gone_by_uuid": 6,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 6,
+          "matched_geometry_zero_contact_type_flip": 0,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        }
+      },
+      "cross_run_delta_details": {},
+      "reimport_and_repeat_drc": {
+        "reimport_same_ses_vs_saved": {
+          "before": 6,
+          "after": 6,
+          "new_by_uuid": 6,
+          "gone_by_uuid": 6,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 4,
+          "matched_geometry_zero_contact_type_flip": 2,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        },
+        "reimport_same_ses_vs_saved_non_mask_bridge": {
+          "before": 6,
+          "after": 6,
+          "new_by_uuid": 6,
+          "gone_by_uuid": 6,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 4,
+          "matched_geometry_zero_contact_type_flip": 2,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        },
+        "repeat_drc_same_routed_pcb_new_types": [
+          {
+            "clearance": 4,
+            "shorting_items": 2
+          },
+          {
+            "clearance": 4,
+            "shorting_items": 2
+          },
+          {
+            "clearance": 4,
+            "shorting_items": 2
+          }
+        ],
+        "repeat_drc_same_routed_pcb_vs_saved": [
+          {
+            "before": 6,
+            "after": 6,
+            "new_by_uuid": 0,
+            "gone_by_uuid": 0,
+            "matched_exact_uuid_and_geometry": 6,
+            "matched_geometry_uuid_only_diff": 0,
+            "matched_geometry_zero_contact_type_flip": 0,
+            "new_by_geometry": 0,
+            "gone_by_geometry": 0
+          },
+          {
+            "before": 6,
+            "after": 6,
+            "new_by_uuid": 0,
+            "gone_by_uuid": 0,
+            "matched_exact_uuid_and_geometry": 6,
+            "matched_geometry_uuid_only_diff": 0,
+            "matched_geometry_zero_contact_type_flip": 0,
+            "new_by_geometry": 0,
+            "gone_by_geometry": 0
+          },
+          {
+            "before": 6,
+            "after": 6,
+            "new_by_uuid": 0,
+            "gone_by_uuid": 0,
+            "matched_exact_uuid_and_geometry": 6,
+            "matched_geometry_uuid_only_diff": 0,
+            "matched_geometry_zero_contact_type_flip": 0,
+            "new_by_geometry": 0,
+            "gone_by_geometry": 0
+          }
+        ],
+        "dsn_checks": {
+          "dsn_bytes": 62558,
+          "dsn_keepout_count": 68,
+          "dsn_clearance_rules": [
+            "(clearance 200)",
+            "(clearance 50 (type smd_smd))"
+          ]
+        }
+      },
+      "confirmed_new_violations": [
+        {
+          "type": "shorting_items",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Items shorting two nets (nets <no net> and GND)",
+          "rule_label": "shorting_items",
+          "required_mm": null,
+          "actual_mm": null,
+          "is_zero_contact": true,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of AE1 on F.Cu",
+              "x_mm": 91.275,
+              "y_mm": 74.78,
+              "uuid": "843e22ef-d095-4b83-a60d-d1593958c352"
+            },
+            {
+              "kind": "Track",
+              "net": "GND",
+              "description": "Track [GND] on F.Cu",
+              "x_mm": 90.4,
+              "y_mm": 79.7203,
+              "uuid": "a8b93fcf-7392-427c-bc82-69f5b0ce5ad0"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)",
+          "rule_label": "clearance",
+          "required_mm": 0.2,
+          "actual_mm": 0.0,
+          "is_zero_contact": true,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of AE1 on F.Cu",
+              "x_mm": 88.975,
+              "y_mm": 74.78,
+              "uuid": "a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80"
+            },
+            {
+              "kind": "Track",
+              "net": "GND",
+              "description": "Track [GND] on F.Cu",
+              "x_mm": 89.1,
+              "y_mm": 78.8203,
+              "uuid": "3f3b78e0-d1f2-4017-ba35-3b7b9bc5d4cf"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0250 mm)",
+          "rule_label": "clearance",
+          "required_mm": 0.2,
+          "actual_mm": 0.025,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of AE1 on F.Cu",
+              "x_mm": 88.975,
+              "y_mm": 74.78,
+              "uuid": "a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80"
+            },
+            {
+              "kind": "Track",
+              "net": "GND",
+              "description": "Track [GND] on F.Cu",
+              "x_mm": 90.2,
+              "y_mm": 79.9203,
+              "uuid": "24e9a0ec-8248-426a-a256-8601783dc841"
+            }
+          ]
+        },
+        {
+          "type": "shorting_items",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Items shorting two nets (nets <no net> and Net-(AE1-FEED))",
+          "rule_label": "shorting_items",
+          "required_mm": null,
+          "actual_mm": null,
+          "is_zero_contact": true,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of AE1 on F.Cu",
+              "x_mm": 88.975,
+              "y_mm": 74.78,
+              "uuid": "a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80"
+            },
+            {
+              "kind": "Track",
+              "net": "Net-(AE1-FEED)",
+              "description": "Track [Net-(AE1-FEED)] on F.Cu",
+              "x_mm": 88.5,
+              "y_mm": 79.6203,
+              "uuid": "a6b57bef-c06f-4e8a-b46d-27f6a222293c"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1973 mm)",
+          "rule_label": "clearance",
+          "required_mm": 0.2,
+          "actual_mm": 0.1973,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of AE1 on F.Cu",
+              "x_mm": 91.275,
+              "y_mm": 74.78,
+              "uuid": "843e22ef-d095-4b83-a60d-d1593958c352"
+            },
+            {
+              "kind": "Track",
+              "net": "GND",
+              "description": "Track [GND] on F.Cu",
+              "x_mm": 90.5,
+              "y_mm": 80.2203,
+              "uuid": "e54c9510-d104-4aec-84c4-0557fdc8a2d5"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)",
+          "rule_label": "clearance",
+          "required_mm": 0.2,
+          "actual_mm": 0.0,
+          "is_zero_contact": true,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of AE1 on F.Cu",
+              "x_mm": 91.275,
+              "y_mm": 74.78,
+              "uuid": "843e22ef-d095-4b83-a60d-d1593958c352"
+            },
+            {
+              "kind": "Track",
+              "net": "GND",
+              "description": "Track [GND] on F.Cu",
+              "x_mm": 90.4,
+              "y_mm": 79.6203,
+              "uuid": "4ff01833-b871-4d32-a81f-43f59c6f22b3"
+            }
+          ]
+        }
+      ]
+    },
+    "ulx3s": {
+      "corpus_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "has_project_file": false,
+      "has_dru_file": false,
+      "pc_saved_available": true,
+      "pc_saved_hashes": {
+        "stripped_pcb_sha256": "89f4d5f8039f20c5f7b1abc16806492a950eb9aebb4ba86f6ca877e238a1f967",
+        "dsn_sha256": "bf48f45910564c55850e473b987fcc0ed3df465ee519949fbb30081afce82264",
+        "ses_sha256": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+        "routed_pcb_sha256": "4b972d29222eb944bdd7e800fe242c09d8e8f09f7740c51a11ff23f50b418e25"
+      },
+      "score_ci_main": {
+        "connections": 827,
+        "routed": 609,
+        "unconnected": 218,
+        "percent": 73.64,
+        "off_board": 0
+      },
+      "expansions_ci_main": 517951907,
+      "score_pc_baseline": {
+        "connections": 827,
+        "routed": 609,
+        "unconnected": 218,
+        "percent": 73.64,
+        "off_board": 0
+      },
+      "expansions_pc_baseline": 517951907,
+      "original_drc": {
+        "total": 283,
+        "by_type": {
+          "clearance": 8,
+          "copper_edge_clearance": 46,
+          "courtyards_overlap": 63,
+          "shorting_items": 4,
+          "solder_mask_bridge": 162
+        }
+      },
+      "stripped_drc": {
+        "total": 283,
+        "by_type": {
+          "clearance": 8,
+          "copper_edge_clearance": 46,
+          "courtyards_overlap": 63,
+          "shorting_items": 4,
+          "solder_mask_bridge": 162
+        }
+      },
+      "routed_drc": {
+        "total": 303,
+        "by_type": {
+          "clearance": 16,
+          "copper_edge_clearance": 46,
+          "courtyards_overlap": 63,
+          "hole_clearance": 2,
+          "shorting_items": 5,
+          "solder_mask_bridge": 171
+        }
+      },
+      "stripped_vs_original_counts": {
+        "before": 283,
+        "after": 283,
+        "new_by_uuid": 0,
+        "gone_by_uuid": 0,
+        "matched_exact_uuid_and_geometry": 283,
+        "matched_geometry_uuid_only_diff": 0,
+        "matched_geometry_zero_contact_type_flip": 0,
+        "new_by_geometry": 0,
+        "gone_by_geometry": 0
+      },
+      "routed_vs_stripped_counts": {
+        "before": 283,
+        "after": 303,
+        "new_by_uuid": 20,
+        "gone_by_uuid": 0,
+        "matched_exact_uuid_and_geometry": 283,
+        "matched_geometry_uuid_only_diff": 0,
+        "matched_geometry_zero_contact_type_flip": 0,
+        "new_by_geometry": 20,
+        "gone_by_geometry": 0
+      },
+      "new_by_cause": {
+        "fp_copper_polygon_touching_pad_omitted": 5,
+        "fp_mask_opening_touching_pad_omitted": 9,
+        "per_pad_local_clearance_dropped_by_dsn": 6
+      },
+      "per_run_new_types": {
+        "first_look_94b14aa": {
+          "clearance": 5,
+          "hole_clearance": 1,
+          "solder_mask_bridge": 6
+        },
+        "ci_pr83_45143482009": {
+          "clearance": 8,
+          "hole_clearance": 2,
+          "shorting_items": 1,
+          "solder_mask_bridge": 9
+        },
+        "ci_main_45206927500": {
+          "clearance": 8,
+          "hole_clearance": 2,
+          "shorting_items": 1,
+          "solder_mask_bridge": 9
+        },
+        "pc_baseline_9557422": {
+          "clearance": 8,
+          "hole_clearance": 2,
+          "shorting_items": 1,
+          "solder_mask_bridge": 9
+        }
+      },
+      "cross_run_diffs": {
+        "ci_pr83_vs_ci_main": {
+          "before": 20,
+          "after": 20,
+          "new_by_uuid": 17,
+          "gone_by_uuid": 17,
+          "matched_exact_uuid_and_geometry": 3,
+          "matched_geometry_uuid_only_diff": 17,
+          "matched_geometry_zero_contact_type_flip": 0,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        },
+        "ci_main_vs_pc_baseline": {
+          "before": 20,
+          "after": 20,
+          "new_by_uuid": 17,
+          "gone_by_uuid": 17,
+          "matched_exact_uuid_and_geometry": 3,
+          "matched_geometry_uuid_only_diff": 14,
+          "matched_geometry_zero_contact_type_flip": 0,
+          "new_by_geometry": 3,
+          "gone_by_geometry": 3
+        }
+      },
+      "cross_run_diffs_non_mask_bridge": {
+        "ci_pr83_vs_ci_main": {
+          "before": 11,
+          "after": 11,
+          "new_by_uuid": 11,
+          "gone_by_uuid": 11,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 11,
+          "matched_geometry_zero_contact_type_flip": 0,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        },
+        "ci_main_vs_pc_baseline": {
+          "before": 11,
+          "after": 11,
+          "new_by_uuid": 11,
+          "gone_by_uuid": 11,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 11,
+          "matched_geometry_zero_contact_type_flip": 0,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        }
+      },
+      "cross_run_delta_details": {
+        "ci_main_vs_pc_baseline": {
+          "only_in_pc": [
+            {
+              "type": "solder_mask_bridge",
+              "cause": "fp_mask_opening_touching_pad_omitted",
+              "description": "Rear solder mask aperture bridges items with different nets",
+              "rule_label": "solder_mask_bridge",
+              "required_mm": null,
+              "actual_mm": null,
+              "is_zero_contact": false,
+              "items": [
+                {
+                  "kind": "Segment",
+                  "net": "",
+                  "description": "Segment of RP3 on B.Mask",
+                  "x_mm": 149.472,
+                  "y_mm": 77.311,
+                  "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+                },
+                {
+                  "kind": "Track",
+                  "net": "/power/P3V3",
+                  "description": "Track [/power/P3V3] on B.Cu",
+                  "x_mm": 150.0797,
+                  "y_mm": 77.8,
+                  "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144"
+                }
+              ]
+            },
+            {
+              "type": "solder_mask_bridge",
+              "cause": "fp_mask_opening_touching_pad_omitted",
+              "description": "Rear solder mask aperture bridges items with different nets",
+              "rule_label": "solder_mask_bridge",
+              "required_mm": null,
+              "actual_mm": null,
+              "is_zero_contact": false,
+              "items": [
+                {
+                  "kind": "Segment",
+                  "net": "",
+                  "description": "Segment of RP3 on B.Mask",
+                  "x_mm": 149.472,
+                  "y_mm": 77.311,
+                  "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+                },
+                {
+                  "kind": "Track",
+                  "net": "/power/P3V3",
+                  "description": "Track [/power/P3V3] on B.Cu",
+                  "x_mm": 150.0797,
+                  "y_mm": 77.8,
+                  "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144"
+                }
+              ]
+            },
+            {
+              "type": "solder_mask_bridge",
+              "cause": "fp_mask_opening_touching_pad_omitted",
+              "description": "Rear solder mask aperture bridges items with different nets",
+              "rule_label": "solder_mask_bridge",
+              "required_mm": null,
+              "actual_mm": null,
+              "is_zero_contact": false,
+              "items": [
+                {
+                  "kind": "Segment",
+                  "net": "",
+                  "description": "Segment of RP3 on B.Mask",
+                  "x_mm": 149.472,
+                  "y_mm": 77.311,
+                  "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+                },
+                {
+                  "kind": "Track",
+                  "net": "/power/P3V3",
+                  "description": "Track [/power/P3V3] on B.Cu",
+                  "x_mm": 150.0797,
+                  "y_mm": 77.8,
+                  "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144"
+                }
+              ]
+            }
+          ],
+          "only_in_ci_main": [
+            {
+              "type": "solder_mask_bridge",
+              "cause": "fp_mask_opening_touching_pad_omitted",
+              "description": "Rear solder mask aperture bridges items with different nets",
+              "rule_label": "solder_mask_bridge",
+              "required_mm": null,
+              "actual_mm": null,
+              "is_zero_contact": false,
+              "items": [
+                {
+                  "kind": "Segment",
+                  "net": "",
+                  "description": "Segment of RP3 on B.Mask",
+                  "x_mm": 149.472,
+                  "y_mm": 77.311,
+                  "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+                },
+                {
+                  "kind": "Track",
+                  "net": "/power/P3V3",
+                  "description": "Track [/power/P3V3] on B.Cu",
+                  "x_mm": 149.8797,
+                  "y_mm": 76.4,
+                  "uuid": "850eda74-c8aa-4867-b2f1-ab23f8bd1974"
+                }
+              ]
+            },
+            {
+              "type": "solder_mask_bridge",
+              "cause": "fp_mask_opening_touching_pad_omitted",
+              "description": "Rear solder mask aperture bridges items with different nets",
+              "rule_label": "solder_mask_bridge",
+              "required_mm": null,
+              "actual_mm": null,
+              "is_zero_contact": false,
+              "items": [
+                {
+                  "kind": "Segment",
+                  "net": "",
+                  "description": "Segment of RP3 on B.Mask",
+                  "x_mm": 149.472,
+                  "y_mm": 77.311,
+                  "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+                },
+                {
+                  "kind": "Track",
+                  "net": "/power/P3V3",
+                  "description": "Track [/power/P3V3] on B.Cu",
+                  "x_mm": 149.8797,
+                  "y_mm": 76.4,
+                  "uuid": "850eda74-c8aa-4867-b2f1-ab23f8bd1974"
+                }
+              ]
+            },
+            {
+              "type": "solder_mask_bridge",
+              "cause": "fp_mask_opening_touching_pad_omitted",
+              "description": "Rear solder mask aperture bridges items with different nets",
+              "rule_label": "solder_mask_bridge",
+              "required_mm": null,
+              "actual_mm": null,
+              "is_zero_contact": false,
+              "items": [
+                {
+                  "kind": "Segment",
+                  "net": "",
+                  "description": "Segment of RP3 on B.Mask",
+                  "x_mm": 149.472,
+                  "y_mm": 77.311,
+                  "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+                },
+                {
+                  "kind": "Track",
+                  "net": "/power/P3V3",
+                  "description": "Track [/power/P3V3] on B.Cu",
+                  "x_mm": 149.8797,
+                  "y_mm": 76.4,
+                  "uuid": "850eda74-c8aa-4867-b2f1-ab23f8bd1974"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "reimport_and_repeat_drc": {
+        "reimport_same_ses_vs_saved": {
+          "before": 20,
+          "after": 20,
+          "new_by_uuid": 17,
+          "gone_by_uuid": 17,
+          "matched_exact_uuid_and_geometry": 3,
+          "matched_geometry_uuid_only_diff": 15,
+          "matched_geometry_zero_contact_type_flip": 1,
+          "new_by_geometry": 1,
+          "gone_by_geometry": 1
+        },
+        "reimport_same_ses_vs_saved_non_mask_bridge": {
+          "before": 11,
+          "after": 11,
+          "new_by_uuid": 11,
+          "gone_by_uuid": 11,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 10,
+          "matched_geometry_zero_contact_type_flip": 1,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        },
+        "repeat_drc_same_routed_pcb_new_types": [
+          {
+            "clearance": 8,
+            "hole_clearance": 2,
+            "shorting_items": 1,
+            "solder_mask_bridge": 9
+          },
+          {
+            "clearance": 8,
+            "hole_clearance": 2,
+            "shorting_items": 1,
+            "solder_mask_bridge": 9
+          },
+          {
+            "clearance": 8,
+            "hole_clearance": 2,
+            "shorting_items": 1,
+            "solder_mask_bridge": 9
+          }
+        ],
+        "repeat_drc_same_routed_pcb_vs_saved": [
+          {
+            "before": 20,
+            "after": 20,
+            "new_by_uuid": 0,
+            "gone_by_uuid": 0,
+            "matched_exact_uuid_and_geometry": 20,
+            "matched_geometry_uuid_only_diff": 0,
+            "matched_geometry_zero_contact_type_flip": 0,
+            "new_by_geometry": 0,
+            "gone_by_geometry": 0
+          },
+          {
+            "before": 20,
+            "after": 20,
+            "new_by_uuid": 0,
+            "gone_by_uuid": 0,
+            "matched_exact_uuid_and_geometry": 20,
+            "matched_geometry_uuid_only_diff": 0,
+            "matched_geometry_zero_contact_type_flip": 0,
+            "new_by_geometry": 0,
+            "gone_by_geometry": 0
+          },
+          {
+            "before": 20,
+            "after": 20,
+            "new_by_uuid": 0,
+            "gone_by_uuid": 0,
+            "matched_exact_uuid_and_geometry": 20,
+            "matched_geometry_uuid_only_diff": 0,
+            "matched_geometry_zero_contact_type_flip": 0,
+            "new_by_geometry": 0,
+            "gone_by_geometry": 0
+          }
+        ],
+        "dsn_checks": {
+          "dsn_bytes": 204464,
+          "dsn_keepout_count": 10,
+          "dsn_clearance_rules": [
+            "(clearance 200)",
+            "(clearance 50 (type smd_smd))"
+          ],
+          "bat1_clearance_700_in_dsn": false
+        }
+      },
+      "confirmed_new_violations": [
+        {
+          "type": "clearance",
+          "cause": "per_pad_local_clearance_dropped_by_dsn",
+          "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)",
+          "rule_label": "pad clearance",
+          "required_mm": 0.7,
+          "actual_mm": 0.5553,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Pad",
+              "net": "/power/VBAT",
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "x_mm": 172.485,
+              "y_mm": 105.87,
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "kind": "Track",
+              "net": "GND",
+              "description": "Track [GND] on B.Cu",
+              "x_mm": 168.8797,
+              "y_mm": 104.6,
+              "uuid": "d7f2e6a1-ea5f-403c-a8c5-e5dd6d891838"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "per_pad_local_clearance_dropped_by_dsn",
+          "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)",
+          "rule_label": "pad clearance",
+          "required_mm": 0.7,
+          "actual_mm": 0.3553,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Pad",
+              "net": "/power/VBAT",
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "x_mm": 172.485,
+              "y_mm": 105.87,
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "kind": "Via",
+              "net": "GND",
+              "description": "Via [GND] on F.Cu - B.Cu",
+              "x_mm": 169.9797,
+              "y_mm": 104.6,
+              "uuid": "d32b0b34-d4c4-4bdd-afc5-9fdd87190cef"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)",
+          "rule_label": "clearance",
+          "required_mm": 0.2,
+          "actual_mm": 0.0047,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of RP3 on B.Cu",
+              "x_mm": 148.972,
+              "y_mm": 77.911,
+              "uuid": "6e004b07-eea2-4540-96a3-af1dd8c97c78"
+            },
+            {
+              "kind": "Track",
+              "net": "/power/P3V3",
+              "description": "Track [/power/P3V3] on B.Cu",
+              "x_mm": 150.0797,
+              "y_mm": 77.8,
+              "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0348 mm)",
+          "rule_label": "clearance",
+          "required_mm": 0.2,
+          "actual_mm": 0.0348,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of RP2 on B.Cu",
+              "x_mm": 109.309,
+              "y_mm": 80.132,
+              "uuid": "e722cc8a-e893-416c-bb54-8f33bf5a8bb4"
+            },
+            {
+              "kind": "Track",
+              "net": "/power/P2V5",
+              "description": "Track [/power/P2V5] on B.Cu",
+              "x_mm": 107.0797,
+              "y_mm": 80.0,
+              "uuid": "4c7351e5-066d-40ac-9c95-1d4549f20771"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)",
+          "rule_label": "clearance",
+          "required_mm": 0.2,
+          "actual_mm": 0.178,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of RP1 on B.Cu",
+              "x_mm": 151.781,
+              "y_mm": 96.961,
+              "uuid": "8cfecd9d-9572-4079-bdf0-46d8d38c332d"
+            },
+            {
+              "kind": "Track",
+              "net": "/power/P1V1",
+              "description": "Track [/power/P1V1] on B.Cu",
+              "x_mm": 152.9797,
+              "y_mm": 96.7,
+              "uuid": "1cd2d4e1-116b-4399-adb8-6bd0dba20f2c"
+            }
+          ]
+        },
+        {
+          "type": "shorting_items",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Items shorting two nets (nets <no net> and +1V1)",
+          "rule_label": "shorting_items",
+          "required_mm": null,
+          "actual_mm": null,
+          "is_zero_contact": true,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of RP1 on B.Cu",
+              "x_mm": 151.781,
+              "y_mm": 96.961,
+              "uuid": "8cfecd9d-9572-4079-bdf0-46d8d38c332d"
+            },
+            {
+              "kind": "Track",
+              "net": "+1V1",
+              "description": "Track [+1V1] on B.Cu",
+              "x_mm": 151.6797,
+              "y_mm": 97.8,
+              "uuid": "b7796d92-164a-4b73-a0ce-49748cb906d1"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "per_pad_local_clearance_dropped_by_dsn",
+          "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.5800 mm)",
+          "rule_label": "pad clearance",
+          "required_mm": 0.7,
+          "actual_mm": 0.58,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Pad",
+              "net": "/power/VBAT",
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "x_mm": 172.485,
+              "y_mm": 105.87,
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "kind": "Track",
+              "net": "/usb/ANT_433MHz",
+              "description": "Track [/usb/ANT_433MHz] on B.Cu",
+              "x_mm": 174.7797,
+              "y_mm": 111.5,
+              "uuid": "18c80cd9-3844-4c94-8a3e-0af548b1ed68"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "per_pad_local_clearance_dropped_by_dsn",
+          "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.3800 mm)",
+          "rule_label": "pad clearance",
+          "required_mm": 0.7,
+          "actual_mm": 0.38,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Pad",
+              "net": "/power/VBAT",
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "x_mm": 172.485,
+              "y_mm": 105.87,
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "kind": "Via",
+              "net": "/usb/ANT_433MHz",
+              "description": "Via [/usb/ANT_433MHz] on F.Cu - B.Cu",
+              "x_mm": 171.5797,
+              "y_mm": 108.3,
+              "uuid": "437f295b-083e-4a34-8851-47b90fa1cd40"
+            }
+          ]
+        },
+        {
+          "type": "clearance",
+          "cause": "fp_copper_polygon_touching_pad_omitted",
+          "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)",
+          "rule_label": "clearance",
+          "required_mm": 0.2,
+          "actual_mm": 0.0,
+          "is_zero_contact": true,
+          "items": [
+            {
+              "kind": "Polygon",
+              "net": "<no net>",
+              "description": "Polygon [<no net>] of RP3 on B.Cu",
+              "x_mm": 148.972,
+              "y_mm": 77.911,
+              "uuid": "6e004b07-eea2-4540-96a3-af1dd8c97c78"
+            },
+            {
+              "kind": "Track",
+              "net": "+3V3",
+              "description": "Track [+3V3] on B.Cu",
+              "x_mm": 148.3797,
+              "y_mm": 78.1,
+              "uuid": "653a4711-b866-44c3-aa02-37d2378a4a8b"
+            }
+          ]
+        },
+        {
+          "type": "hole_clearance",
+          "cause": "per_pad_local_clearance_dropped_by_dsn",
+          "description": "Hole clearance violation (pad clearance 0.7000 mm; actual 0.5300 mm)",
+          "rule_label": "pad clearance",
+          "required_mm": 0.7,
+          "actual_mm": 0.53,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Pad",
+              "net": "/power/VBAT",
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "x_mm": 172.485,
+              "y_mm": 105.87,
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "kind": "Via",
+              "net": "/usb/ANT_433MHz",
+              "description": "Via [/usb/ANT_433MHz] on F.Cu - B.Cu",
+              "x_mm": 171.5797,
+              "y_mm": 108.3,
+              "uuid": "437f295b-083e-4a34-8851-47b90fa1cd40"
+            }
+          ]
+        },
+        {
+          "type": "hole_clearance",
+          "cause": "per_pad_local_clearance_dropped_by_dsn",
+          "description": "Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)",
+          "rule_label": "pad clearance",
+          "required_mm": 0.7,
+          "actual_mm": 0.5053,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Pad",
+              "net": "/power/VBAT",
+              "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+              "x_mm": 172.485,
+              "y_mm": 105.87,
+              "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+            },
+            {
+              "kind": "Via",
+              "net": "GND",
+              "description": "Via [GND] on F.Cu - B.Cu",
+              "x_mm": 169.9797,
+              "y_mm": 104.6,
+              "uuid": "d32b0b34-d4c4-4bdd-afc5-9fdd87190cef"
+            }
+          ]
+        },
+        {
+          "type": "solder_mask_bridge",
+          "cause": "fp_mask_opening_touching_pad_omitted",
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "rule_label": "solder_mask_bridge",
+          "required_mm": null,
+          "actual_mm": null,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Segment",
+              "net": "",
+              "description": "Segment of RP1 on B.Mask",
+              "x_mm": 152.281,
+              "y_mm": 96.361,
+              "uuid": "ca44994d-471b-443a-8acb-a8702c2172c3"
+            },
+            {
+              "kind": "Track",
+              "net": "/power/P1V1",
+              "description": "Track [/power/P1V1] on B.Cu",
+              "x_mm": 152.9797,
+              "y_mm": 96.7,
+              "uuid": "1cd2d4e1-116b-4399-adb8-6bd0dba20f2c"
+            }
+          ]
+        },
+        {
+          "type": "solder_mask_bridge",
+          "cause": "fp_mask_opening_touching_pad_omitted",
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "rule_label": "solder_mask_bridge",
+          "required_mm": null,
+          "actual_mm": null,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Segment",
+              "net": "",
+              "description": "Segment of RP3 on B.Mask",
+              "x_mm": 149.472,
+              "y_mm": 77.311,
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "kind": "Track",
+              "net": "/power/P3V3",
+              "description": "Track [/power/P3V3] on B.Cu",
+              "x_mm": 150.0797,
+              "y_mm": 77.8,
+              "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144"
+            }
+          ]
+        },
+        {
+          "type": "solder_mask_bridge",
+          "cause": "fp_mask_opening_touching_pad_omitted",
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "rule_label": "solder_mask_bridge",
+          "required_mm": null,
+          "actual_mm": null,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Segment",
+              "net": "",
+              "description": "Segment of RP3 on B.Mask",
+              "x_mm": 149.472,
+              "y_mm": 77.311,
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "kind": "Track",
+              "net": "/power/P3V3",
+              "description": "Track [/power/P3V3] on B.Cu",
+              "x_mm": 150.0797,
+              "y_mm": 77.8,
+              "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144"
+            }
+          ]
+        },
+        {
+          "type": "solder_mask_bridge",
+          "cause": "fp_mask_opening_touching_pad_omitted",
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "rule_label": "solder_mask_bridge",
+          "required_mm": null,
+          "actual_mm": null,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Pad",
+              "net": "/power/P3V3",
+              "description": "Pad 1 [/power/P3V3] of RP3 on B.Cu",
+              "x_mm": 149.472,
+              "y_mm": 77.3435,
+              "uuid": "64be4f23-946d-406a-b4cb-9d48799232f0"
+            },
+            {
+              "kind": "Segment",
+              "net": "",
+              "description": "Segment of RP3 on B.Mask",
+              "x_mm": 149.472,
+              "y_mm": 77.311,
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            }
+          ]
+        },
+        {
+          "type": "solder_mask_bridge",
+          "cause": "fp_mask_opening_touching_pad_omitted",
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "rule_label": "solder_mask_bridge",
+          "required_mm": null,
+          "actual_mm": null,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Segment",
+              "net": "",
+              "description": "Segment of RP2 on B.Mask",
+              "x_mm": 109.809,
+              "y_mm": 79.532,
+              "uuid": "b852323d-c569-441d-abdb-36389f25255e"
+            },
+            {
+              "kind": "Track",
+              "net": "/power/P2V5",
+              "description": "Track [/power/P2V5] on B.Cu",
+              "x_mm": 107.0797,
+              "y_mm": 80.0,
+              "uuid": "4c7351e5-066d-40ac-9c95-1d4549f20771"
+            }
+          ]
+        },
+        {
+          "type": "solder_mask_bridge",
+          "cause": "fp_mask_opening_touching_pad_omitted",
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "rule_label": "solder_mask_bridge",
+          "required_mm": null,
+          "actual_mm": null,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Pad",
+              "net": "/power/P1V1",
+              "description": "Pad 1 [/power/P1V1] of RP1 on B.Cu",
+              "x_mm": 152.281,
+              "y_mm": 96.3935,
+              "uuid": "070f7f6a-0741-45b6-a7dc-2e88efa46dab"
+            },
+            {
+              "kind": "Segment",
+              "net": "",
+              "description": "Segment of RP1 on B.Mask",
+              "x_mm": 152.281,
+              "y_mm": 96.361,
+              "uuid": "ca44994d-471b-443a-8acb-a8702c2172c3"
+            }
+          ]
+        },
+        {
+          "type": "solder_mask_bridge",
+          "cause": "fp_mask_opening_touching_pad_omitted",
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "rule_label": "solder_mask_bridge",
+          "required_mm": null,
+          "actual_mm": null,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Segment",
+              "net": "",
+              "description": "Segment of RP1 on B.Mask",
+              "x_mm": 152.281,
+              "y_mm": 96.361,
+              "uuid": "ca44994d-471b-443a-8acb-a8702c2172c3"
+            },
+            {
+              "kind": "Track",
+              "net": "/power/P1V1",
+              "description": "Track [/power/P1V1] on B.Cu",
+              "x_mm": 152.9797,
+              "y_mm": 96.7,
+              "uuid": "1cd2d4e1-116b-4399-adb8-6bd0dba20f2c"
+            }
+          ]
+        },
+        {
+          "type": "solder_mask_bridge",
+          "cause": "fp_mask_opening_touching_pad_omitted",
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "rule_label": "solder_mask_bridge",
+          "required_mm": null,
+          "actual_mm": null,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Segment",
+              "net": "",
+              "description": "Segment of RP3 on B.Mask",
+              "x_mm": 149.472,
+              "y_mm": 77.311,
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            },
+            {
+              "kind": "Track",
+              "net": "/power/P3V3",
+              "description": "Track [/power/P3V3] on B.Cu",
+              "x_mm": 150.0797,
+              "y_mm": 77.8,
+              "uuid": "5779fb17-2656-48ea-bce6-76c9ac573144"
+            }
+          ]
+        },
+        {
+          "type": "solder_mask_bridge",
+          "cause": "fp_mask_opening_touching_pad_omitted",
+          "description": "Rear solder mask aperture bridges items with different nets",
+          "rule_label": "solder_mask_bridge",
+          "required_mm": null,
+          "actual_mm": null,
+          "is_zero_contact": false,
+          "items": [
+            {
+              "kind": "Pad",
+              "net": "/power/P3V3",
+              "description": "Pad 1 [/power/P3V3] of RP3 on B.Cu",
+              "x_mm": 149.472,
+              "y_mm": 77.3435,
+              "uuid": "64be4f23-946d-406a-b4cb-9d48799232f0"
+            },
+            {
+              "kind": "Segment",
+              "net": "",
+              "description": "Segment of RP3 on B.Mask",
+              "x_mm": 149.472,
+              "y_mm": 77.311,
+              "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "fixtures": {
+    "case1a_fp_copper_poly_crossing": {
+      "tmp_keepouts_added": 0,
+      "dsn_has_keepout": false,
+      "dsn_clearance_rules": [
+        "(clearance 200)",
+        "(clearance 50 (type smd_smd))"
+      ],
+      "dsn_has_clearance_1016": false,
+      "project_rules": [],
+      "unrouted_violations": 2,
+      "routed_violations": 4,
+      "new_by_uuid": 2,
+      "new_by_geometry": 2,
+      "new_by_cause": {
+        "fp_copper_polygon_touching_pad_omitted": 2
+      },
+      "new_types": [
+        "shorting_items",
+        "shorting_items"
+      ],
+      "reimport_check": {
+        "imp1_new_count": 2,
+        "imp2_new_count": 2,
+        "counts": {
+          "before": 2,
+          "after": 2,
+          "new_by_uuid": 2,
+          "gone_by_uuid": 2,
+          "matched_exact_uuid_and_geometry": 0,
+          "matched_geometry_uuid_only_diff": 2,
+          "matched_geometry_zero_contact_type_flip": 0,
+          "new_by_geometry": 0,
+          "gone_by_geometry": 0
+        }
+      }
+    },
+    "case1b_pad_enclosed_fp_copper_poly": {
+      "tmp_keepouts_added": 0,
+      "dsn_has_keepout": false,
+      "dsn_clearance_rules": [
+        "(clearance 200)",
+        "(clearance 50 (type smd_smd))"
+      ],
+      "dsn_has_clearance_1016": false,
+      "project_rules": [],
+      "unrouted_violations": 2,
+      "routed_violations": 3,
+      "new_by_uuid": 1,
+      "new_by_geometry": 1,
+      "new_by_cause": {
+        "fp_copper_polygon_touching_pad_omitted": 1
+      },
+      "new_types": [
+        "shorting_items"
+      ]
+    },
+    "case2_per_pad_local_clearance": {
+      "tmp_keepouts_added": 0,
+      "dsn_has_keepout": false,
+      "dsn_clearance_rules": [
+        "(clearance 200)",
+        "(clearance 50 (type smd_smd))"
+      ],
+      "dsn_has_clearance_1016": false,
+      "project_rules": [],
+      "unrouted_violations": 0,
+      "routed_violations": 3,
+      "new_by_uuid": 3,
+      "new_by_geometry": 3,
+      "new_by_cause": {
+        "per_pad_local_clearance_dropped_by_dsn": 3
+      },
+      "new_types": [
+        "clearance",
+        "clearance",
+        "hole_clearance"
+      ]
+    },
+    "case3_fp_mask_opening_touching_pad": {
+      "tmp_keepouts_added": 0,
+      "dsn_has_keepout": false,
+      "dsn_clearance_rules": [
+        "(clearance 200)",
+        "(clearance 50 (type smd_smd))"
+      ],
+      "dsn_has_clearance_1016": false,
+      "project_rules": [],
+      "unrouted_violations": 1,
+      "routed_violations": 2,
+      "new_by_uuid": 2,
+      "new_by_geometry": 2,
+      "new_by_cause": {
+        "fp_mask_opening_touching_pad_omitted": 2
+      },
+      "new_types": [
+        "solder_mask_bridge",
+        "solder_mask_bridge"
+      ]
+    }
+  }
+}
