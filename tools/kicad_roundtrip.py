@@ -194,7 +194,9 @@ def pad_clearance_constants(pcbnew, board):
             continue
         shapes = []
         for index, layer in enumerate(layers):
-            if not pad.FlashLayer(layer):
+            # A same-net route can flash a previously unused PTH land. Reserve the
+            # possible land for foreign copper without changing KiCad's padstack.
+            if not pad.CanFlashLayer(layer):
                 continue
             if pad.GetShape(layer) == pcbnew.PAD_SHAPE_CIRCLE:
                 shapes.append("(circle %d %s %s)" % (index, um(pad.GetSize(layer).x), point(pad.ShapePos(layer))))

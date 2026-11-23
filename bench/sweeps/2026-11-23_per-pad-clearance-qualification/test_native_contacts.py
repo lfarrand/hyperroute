@@ -7,6 +7,7 @@ import unittest
 
 import pcbnew as p
 
+from matched_native import classify, connectivity_ok
 from native_contacts import ULX3S_GRAPHICS, assess, copper, graphic_contacts, key, report_views
 
 
@@ -35,6 +36,25 @@ class TestPhysicalControls(unittest.TestCase):
                     self.assertEqual(expected, tuple(sum(result["views"][view][side].values())
                                                      for side in ("only_left", "only_right")))
 
+    def test_matched_workflow_accepts_all_four_equal_copper_controls(self):
+        for name, sample in self.controls.items():
+            with self.subTest(name=name):
+                self.assertEqual(classify(sample, self.controls)["review"], [])
+        sample = deepcopy(self.controls["windows"])
+        masks = sample["views"]["aperture_net"]["only_right"]
+        original = next(k for k in masks if json.loads(k)[0] == "solder_mask_bridge")
+        del masks[original]
+        masks[key(["solder_mask_bridge", ["new-aperture"], [["Track", "+3V3"]]])] = 1
+        self.assertTrue(classify(sample, self.controls)["review"])
+
+    def test_matched_workflow_requires_both_routed_floors_and_totals(self):
+        for native, native_total, routed, total, expected in (
+                (609, 827, 645, 867, True), (610, 827, 646, 867, True),
+                (608, 827, 645, 867, False), (609, 827, 644, 867, False),
+                (609, 826, 645, 867, False), (609, 827, 645, 866, False)):
+            self.assertEqual(connectivity_ok("ulx3s", dict(routed=native, connections=native_total),
+                                             dict(connections_routed=routed, connections=total)), expected)
+
     def test_lower_count_still_flags_new_geometry_and_repeated_short(self):
         candidate = deepcopy(self.controls["windows"])
         original = next(pair for pair in candidate["shorts"] if "PCB_TRACK" in pair and "Polygon" in pair)
@@ -45,6 +65,7 @@ class TestPhysicalControls(unittest.TestCase):
         candidate["shorts"] = {novel: 1}
         self.assertLess(sum(candidate["shorts"].values()), sum(self.controls["windows"]["shorts"].values()))
         self.assertEqual(assess(candidate, self.controls)["unseen_physical_shorts"], {novel: 1})
+        self.assertIn("unseen physical short or increased multiplicity", classify(candidate, self.controls)["review"])
         peak = max(s["shorts"].get(original, 0) for s in self.controls.values())
         candidate["shorts"] = {original: peak + 1}
         self.assertEqual(assess(candidate, self.controls)["unseen_physical_shorts"], {original: 1})

@@ -25,6 +25,8 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 SWEEP = os.path.join(ROOT, "bench", "sweeps", "2026-11-23_ulx3s-drc-reduction")
 REPROS = os.path.join(SWEEP, "repros")
 IDENTITIES_PATH = os.path.join(SWEEP, "ulx3s_drc_identities.json")
+CONDITIONAL_LAND = os.path.join(ROOT, "bench", "sweeps", "2026-11-23_per-pad-clearance-qualification",
+                                "conditional-land")
 # Unmodified clean-room pair from #92, commit d78e16a.
 FIDUCIAL_FIXTURE = os.path.join(ROOT, "bench", "sweeps", "2026-11-23_krt-drc-reproduction", "fixtures",
                                 "case2_per_pad_local_clearance")
@@ -376,6 +378,38 @@ class LiveKiCadCleanRoomRepros(unittest.TestCase):
             self.assertEqual(dict(by_type), {"clearance": 2, "hole_clearance": 1})
             self.assertTrue(all("pad clearance 0.7000 mm" in v["description"] for v in rtd_drc["violations"]))
 
+    def test_conditional_pad_land_on_inner_layer(self):
+        pad_id = "a0000001-0000-4000-8000-000000000013"
+        foreign_id = "b0000001-0000-4000-8000-000000000002"
+        expected = [f"(circle {i} 3000 105000 -105000)" for i in range(4)]
+        for name in ("stripped", "foreign", "connected"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as td:
+                src = os.path.join(CONDITIONAL_LAND, name + ".kicad_pcb")
+                board = pcbnew.LoadBoard(src)
+                board.BuildConnectivity()
+                pad = next(p for p in board.GetPads() if p.m_Uuid.AsString() == pad_id)
+                layers = list(board.GetEnabledLayers().CuStack())
+                flashed = [True, name == "connected", False, True]
+                self.assertEqual([pad.FlashLayer(layer) for layer in layers], flashed)
+                bridged = os.path.join(td, "bridged.dsn")
+                kr.export_dsn(pcbnew, board, bridged)
+                self.assertEqual([pad.FlashLayer(layer) for layer in layers], flashed)
+                with open(bridged, encoding="utf-8") as f:
+                    records = [line for line in f if "HR_PAD_V1_" in line]
+                self.assertEqual(len(records), 1)
+                self.assertIn(pad_id + ' "(700 4e45545f48495f434c52 ', records[0])
+                self.assertEqual(re.findall(r"\(circle [^()]+\)", records[0]), expected)
+                path = os.path.join(td, name + ".kicad_pcb")
+                shutil.copyfile(src, path)
+                live = _run_drc(path, os.path.join(td, "live.json"))
+                with open(os.path.join(CONDITIONAL_LAND, name + ".json"), encoding="utf-8") as f:
+                    archived = json.load(f)
+                for report in (live, archived):
+                    hits = [v["description"] for v in report["violations"] if v["type"] == "clearance"
+                            and {i["uuid"] for i in v["items"]} == {pad_id, foreign_id}]
+                    self.assertEqual(hits, ["Clearance violation (pad clearance 0.7000 mm; actual 0.4000 mm)"]
+                                     if name == "connected" else [])
+
     def test_same_track_at_native_pad_clearance_threshold(self):
         src = os.path.join(REPROS, "pad_clearance_copper_and_hole.kicad_pcb")
         pad_uuid = "a0000001-0000-4000-8000-000000000013"
@@ -495,6 +529,24 @@ class LiveKiCadCleanRoomRepros(unittest.TestCase):
                 self.assertEqual(row["router"]["connections_routed"], 1)
                 self.assertEqual(row["new_violations"], [])
                 self.assertEqual(row["drc"]["unconnected"], 0)
+
+        # Give the conditional land a real destination. The floor must allow its owner
+        # to connect while preserving the independent foreign-net connection.
+        with tempfile.TemporaryDirectory() as td:
+            source = os.path.join(td, "conditional-owner.kicad_pcb")
+            owner = """
+              (footprint "cleanroom:OwnerDestination" (layer "F.Cu") (at 100 100)
+                (uuid "a0000001-0000-4000-8000-000000000040")
+                (property "Reference" "TP3" (at 0 0) (layer "F.SilkS") (hide yes))
+                (pad "1" smd circle (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask")
+                  (net 1 "NET_HI_CLR") (uuid "a0000001-0000-4000-8000-000000000043")))
+            """
+            _append_board_items(os.path.join(CONDITIONAL_LAND, "stripped.kicad_pcb"), source, owner)
+            row = kr.run(source, os.path.join(td, "route"), router, [], keep_pours=False)
+            self.assertIsNone(row.get("error"), row.get("router_stderr"))
+            self.assertEqual((row["router"]["connections_routed"], row["router"]["connections"]), (2, 2))
+            self.assertEqual((row["score"]["routed"], row["score"]["connections"]), (2, 2))
+            self.assertEqual(row["new_violations"], [])
 
     def test_nc_jumper_copper_poly_skipped_and_reproduces_clearance_and_short(self):
         src = os.path.join(REPROS, "nc_jumper_copper_short_and_clearance.kicad_pcb")
