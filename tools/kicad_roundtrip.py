@@ -654,9 +654,9 @@ def _graphic_items(pcbnew, board):
     for fp in board.GetFootprints():
         for item in fp.GraphicalItems():
             yield item, fp
-        for text in (fp.Reference(), fp.Value()):
-            if text.IsVisible():
-                yield text, fp
+        for field in fp.GetFields():  # includes Reference, Value and user-defined fields
+            if field.IsVisible():
+                yield field, fp
 
 
 def _clean_label_part(text):
@@ -708,20 +708,22 @@ def _mask_copper(board, graphics, layer):
     return [(item, item.GetBoundingBox()) for item in items if layer in item.GetLayerSet().Seq()]
 
 
-def _single_net_mask_owner(pcbnew, mask, mask_layer, cu_layer, copper, clearance):
+def _single_net_mask_owner(pcbnew, mask, mask_layer, cu_layer, copper, clearance, web):
     """A bounding box selects candidates. KiCad's copper shapes decide exposure."""
     aperture = mask.GetEffectiveShape(mask_layer)
     bounds = mask.GetBoundingBox()
     nets = set()
     for item, bbox in copper:
-        # Pad and exposed via apertures can reach the graphic beyond the bare copper.
-        extra = 0
-        if hasattr(item, "GetSolderMaskExpansion"):
+        # Bare copper only needs copper-to-aperture clearance. An item with an
+        # opening on this same face can also bridge across the minimum mask web.
+        reach = max(0, clearance)
+        if mask_layer in item.GetLayerSet().Seq():
+            margin = 0
             if hasattr(item, "CanFlashLayer"):
-                extra = item.GetSolderMaskExpansion(cu_layer)
-            elif not hasattr(item, "IsTented") or not item.IsTented(mask_layer):
-                extra = item.GetSolderMaskExpansion()
-        reach = max(0, clearance + extra)
+                margin = item.GetSolderMaskExpansion(cu_layer)
+            elif hasattr(item, "GetSolderMaskExpansion"):
+                margin = item.GetSolderMaskExpansion()
+            reach = max(reach, max(clearance, web) + margin)
         if not _boxes_overlap(bbox, bounds, reach):
             continue
         # KiCad cannot form a mask bridge with net zero. A no-net copper shape
@@ -787,7 +789,9 @@ def graphic_keepouts(pcbnew, board):
                 reach = max(0, ds.m_SolderMaskToCopperClearance + expansion)
                 if cu_layer not in copper:
                     copper[cu_layer] = _mask_copper(board, graphics, cu_layer)
-                allowed_net = _single_net_mask_owner(pcbnew, item, src_layer, cu_layer, copper[cu_layer], reach)
+                allowed_net = _single_net_mask_owner(pcbnew, item, src_layer, cu_layer, copper[cu_layer],
+                                                     ds.m_SolderMaskToCopperClearance + expansion,
+                                                     ds.m_SolderMaskMinWidth + expansion)
                 clearance_um = reach / 1000.0
                 via_clearance_um = clearance_um
                 tented = ds.m_TentViasFront if cu_layer == pcbnew.F_Cu else ds.m_TentViasBack

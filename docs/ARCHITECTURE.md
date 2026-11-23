@@ -104,7 +104,10 @@ neighbours plus a through via to any other layer.
   become `Keepout::Kind::Mask` (`StaticItem::Kind::MaskKeepout`) items enforcing KiCad's
   mask-to-copper clearance plus the graphic's effective mask expansion and safety margin.
   An untented via also observes the minimum mask web and its own mask expansion on that face.
-  Native shape contacts across the board determine a single-net aperture exemption. A footprint's
+  Native shape contacts across the board determine a single-net aperture exemption. Exposed
+  pads and vias also contribute the minimum mask web on that face. Visible footprint fields,
+  including custom copper and mask text, use their native outlines.
+  A footprint's
   explicit bridge permission exempts its mask openings. The board-wide permission applies only
   within each footprint. Copper graphics retain their explicitly assigned net where one exists.
   When every candidate terminal of a pad is blocked by a

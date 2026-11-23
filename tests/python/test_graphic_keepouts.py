@@ -169,6 +169,7 @@ class _Footprint:
     def GraphicalItems(self): return list(self._graphics)
     def Reference(self): return self._ref_text
     def Value(self): return self._val_text
+    def GetFields(self): return [self._ref_text, self._val_text]
     def AllowSolderMaskBridges(self): return self._allow_smb
     def GetLocalSolderMaskMargin(self): return self._local_mask
 
@@ -482,6 +483,103 @@ class NativeGraphicExport(unittest.TestCase):
             if REQUIRE_LIVE:
                 self.fail("KiCad Python is required")
             self.skipTest("requires KiCad Python")
+
+    def _both_exports(self, src, folder):
+        _, bench = kr.prepare(src, os.path.join(folder, "benchmark"))
+        ipc = os.path.join(folder, "ipc.dsn")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(hr_bridge.main(["export", src, ipc]), 0)
+        texts = []
+        for target in [bench, ipc]:
+            with open(target, encoding="utf-8") as f:
+                texts.append(f.read())
+        return texts
+
+    def test_adjacent_foreign_aperture_web_on_both_faces_and_exports(self):
+        for side in ["F", "B"]:
+            cu, mask = side + ".Cu", side + ".Mask"
+            for gap, exposed, bridge in [(0.20, True, True), (0.40, True, False), (0.20, False, False)]:
+                with self.subTest(side=side, gap=gap, exposed=exposed), tempfile.TemporaryDirectory() as td:
+                    foreign = _pad_fp("B1", 100.5 + gap, 98, 2, "B", side=side, uid="32")
+                    if not exposed:
+                        foreign = foreign.replace('"' + mask + '"', '"' + side + '.Paste"')
+                    body = "\n".join([
+                        f'(gr_rect (start 95 97) (end 100 99) (stroke (width 0) (type solid)) '
+                        f'(fill yes) (layer "{mask}"))',
+                        _pad_fp("A1", 96, 98, 1, "A", side=side, uid="31"), foreign])
+                    src = os.path.join(td, "sample.kicad_pcb")
+                    with open(src, "w", encoding="utf-8") as f:
+                        f.write(_board_shell(["", "A", "B"], body))
+                    for dsn in self._both_exports(src, td):
+                        label = f'kr_graphic|mask|board|{mask}' + ('' if bridge else '|net=41')
+                        self.assertIn(f'(keepout "{label}" (polygon {cu} ', dsn)
+                    before = kr.drc(src)["signatures"]
+                    track = f'(segment (start 96 98) (end 99 98) (width 0.2) (layer "{cu}") (net 1))'
+                    with open(src, "w", encoding="utf-8") as f:
+                        f.write(_board_shell(["", "A", "B"], body + "\n" + track))
+                    after = kr.drc(src)["signatures"]
+                    for signs, expected in [(before, int(bridge)), (after, 2 * int(bridge))]:
+                        self.assertEqual(sum(s.startswith("solder_mask_bridge|") for s in signs), expected)
+
+    def test_foreign_via_web_follows_face_tenting_in_incremental_export(self):
+        for side in ["F", "B"]:
+            mask = side + ".Mask"
+            body = "\n".join([
+                f'(gr_rect (start 95 97) (end 100 99) (stroke (width 0) (type solid)) '
+                f'(fill yes) (layer "{mask}"))',
+                _pad_fp("A1", 96, 98, 1, "A", side=side, uid="31"),
+                _pad_fp("B1", 106, 98, 2, "B", side=side, uid="32"),
+                '(via (at 100.5 98) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 2))'])
+            with tempfile.TemporaryDirectory() as td:
+                src = os.path.join(td, "sample.kicad_pcb")
+                with open(src, "w", encoding="utf-8") as f:
+                    f.write(_board_shell(["", "A", "B"], body))
+                for tented in [True, False]:
+                    board = pcbnew.LoadBoard(src)
+                    via = next(iter(board.GetTracks()))
+                    # KiCad stores the face-specific override in the board file.
+                    mode = pcbnew.TENTING_MODE_TENTED if tented else pcbnew.TENTING_MODE_NOT_TENTED
+                    setter = via.SetFrontTentingMode if side == "F" else via.SetBackTentingMode
+                    setter(mode)
+                    self.assertTrue(pcbnew.SaveBoard(src, board))
+                    bench, ipc = self._both_exports(src, td)
+                    label = f'kr_graphic|mask|board|{mask}'
+                    self.assertIn(f'"{label}|net=41"', bench)
+                    self.assertIn('"' + label + ('|net=41"' if tented else '"'), ipc)
+
+    def test_visible_custom_fields_emit_native_copper_and_mask_outlines_once(self):
+        for side in ["F", "B"]:
+            for visible in [True, False]:
+                with self.subTest(side=side, visible=visible), tempfile.TemporaryDirectory() as td:
+                    cu, mask = side + ".Cu", side + ".Mask"
+                    hide = "" if visible else "(hide yes)"
+                    fields = [
+                        f'(property "Reference" "U1" (at 0 -3) (layer "{side}.SilkS") (hide yes)'
+                        ' (effects (font (size 1 1) (thickness 0.15))))',
+                        f'(property "Copper legend" "COPPER" (at 0 0) (layer "{cu}") {hide}'
+                        ' (effects (font (size 1 1) (thickness 0.15))))',
+                        f'(property "Mask legend" "OPEN" (at 0 0) (layer "{mask}") {hide}'
+                        ' (effects (font (size 1 1) (thickness 0.15))))']
+                    footprint = f'(footprint "Synthetic:Fields" (layer "{cu}") (at 100 98) ' + " ".join(fields) + ")"
+                    track = f'(segment (start 94 98) (end 106 98) (width 0.2) (layer "{cu}") (net 1))'
+                    src = os.path.join(td, "fields.kicad_pcb")
+                    with open(src, "w", encoding="utf-8") as f:
+                        f.write(_board_shell(["", "A"], footprint + "\n" + track))
+                    board = pcbnew.LoadBoard(src)
+                    fp = next(iter(board.GetFootprints()))
+                    trace = next(iter(board.GetTracks()))
+                    texts = self._both_exports(src, td)
+                    for kind, name, layer in [("copper", "Copper legend", cu), ("mask", "Mask legend", mask)]:
+                        field = next(x for x in fp.GetFields() if x.GetName() == name)
+                        self.assertEqual(field.IsVisible(), visible)
+                        count = 0
+                        if visible:
+                            self.assertTrue(field.GetEffectiveShape(field.GetLayer()).Collide(
+                                trace.GetEffectiveShape(trace.GetLayer()), 0))
+                            count = len(kr._item_polygons_nm(pcbnew, field, field.GetLayer()))
+                            self.assertGreater(count, 0)
+                        for dsn in texts:
+                            self.assertEqual(dsn.count(f'(keepout "kr_graphic|{kind}|U1|{layer}'), count)
 
     def test_exact_mask_exposure_across_footprints_and_existing_tracks(self):
         # The foreign front pad overlaps the aperture's bounding box at a corner,
