@@ -131,9 +131,9 @@ and DC solver verified without hardware (45); the placer (46); the regions and t
 (47); the thermal term (48); and the loop that closes over real copper (49). Items 43, 45 and
 46 can be worked side by side once item 42 has merged.
 
-**Where they sit in the order.** After the gap is closed and after the release (decision 40).
-Lee's priority is speed on the PC (decision 27) and then completeness; he called placement a
-future phase the same day. Nothing among items 1 to 41 moves.
+**Where they sit in the order.** Last: after the gap is closed and after the release. Lee
+settled it the same day: placement is left queued until everything else in the plan is
+finished (decision 40). Nothing among items 1 to 41 moves.
 
 **One earlier finding is reopened.** The third literature round set the hypergraph
 partitioners aside for routing: dividing a netlist "decides something when the parts are still
@@ -695,9 +695,9 @@ kept for the record.
 | 35 | **Settled by Lee, 2026-11-23.** Which parts does placement move? | His words, 08:41 UTC: "If components are off board (outside the board outline), then they should be placed from scratch. Any components that are already within the board outline should be considered as already placed and shouldn't be moved by default, although there should be a program option or argument to override this and allow a full placement from scratch." Three readings he agreed to at 08:59 UTC ("yes I agree with this"): **the test is on pads**, by item 36's one definition, so a part is on the board when every pad is, and a connector whose body overhangs the edge with its pads inside counts as placed; **a footprint locked in KiCad stays where it is even under the override**; **a board with no outline is refused by placement**, since it has no inside. Placement is "an option" (his word, 08:36 UTC); that it is off by default, so that with it off nothing changes, is our reading. The option's names are not chosen (item 42 proposes them). | His decision. It matches the completion rule (decision 30). | Lee says otherwise. |
 | 36 | **Settled by Lee, 2026-11-23.** Power stage or dense digital? | Both: "I want to design a general solution, so they can be both. The program will need to infer which one a board is at run-time and choose an appropriate path" (08:42 UTC). Asked whether that is one label per board or per region and per net: "inference per region and per net as above" (08:45 UTC). So a region is a cluster of connected parts, each region and net is given its character from the evidence the board carries, and the two paths are two sets of weights and constraints inside one placer. A board of one kind is the case with one region. How regions are found is not decided (item 47). | Many boards are both: a converter has a power stage, a gate drive and a controller. | Lee wants one label per board after all, or names a third kind (analogue, radio) with rules of its own. |
 | 37 | **Settled by Lee, 2026-11-23.** What does placement minimise? | "yes I accept weighted wirelength with hard constraints" (08:56 UTC), in place of "absolute minimum trace length by maximum packing" as first worded. Wirelength weighted per net is one term among several (density, the thermal term, routability). A placement that breaks a hard constraint is rejected however short its traces, and each hard constraint has a check of its own, reported apart from the score. **Not settled:** the weights; which rules are hard and which are penalties; where a rule comes from when the board's design rules do not hold it (access for assembly and rework is one). Item 46 names a first list of hard constraints as a proposal. | Close packing costs room to route, works against the thermal aim, and is bounded by rules that are not preferences (creepage, courtyards). In a power stage the thing to make small is the area of the switching loop, not total length. | Lee names the weights or the list. |
-| 38 | Where do the current of a connection and the power of a part come from? | **Lee, 2026-11-23, 08:58 UTC:** "you would need to look up the datasheet attributes for the absolute values, and then infer the likely run-time current and power based on the arrangement of the parts." So: no file written by hand, no fields to fill in, no naming convention. This also answers item 17's first "not decided". **Lee, 11:59 UTC, on how the lookup runs and from where:** "lookup inside every run, using https://pcbparts.dev/ and https://zenode.ai/. Once the values are known they should be cached, so subsequent runs use the cached values rather than incurring another API call." And at 12:00 UTC: "I have a subscription to zenode.ai". That replaces this row's first working assumption, which was a lookup step of its own. **Working assumptions that remain** (item 43): the cache is a file beside the board, each value with its source, its conditions and whether it is a typical or a maximum figure; a run that needs no part data makes no call; a part the cache holds is not asked for again unless a refresh is asked for; and when a service cannot be reached for a part the cache lacks, the run stops and names the parts, unless an option tells it to go on with labelled defaults. **Still open:** whether "you" is HyperRoute or a session at design time (assumed: HyperRoute, with no person typing figures in); and how much of the Zenode subscription a run may use. | His decision. The cache is what keeps a second run of a board the same as the first and off the network. The first run of a board depends on what the two services answer that day, which the rule on output has to say in so many words (item 43). | Lee names another source, wants the cache somewhere else, or sets the rule for a service that cannot be reached. Zenode is metered by account (its own tool reports part records and AI spend for a billing period): the key comes from the environment and never goes in the repository, a log or a pull request, and a limit on what a run may spend is his to set. |
+| 38 | Where do the current of a connection and the power of a part come from? | **Lee, 2026-11-23, 08:58 UTC:** "you would need to look up the datasheet attributes for the absolute values, and then infer the likely run-time current and power based on the arrangement of the parts." So: no file written by hand, no fields to fill in, no naming convention. This also answers item 17's first "not decided". **Lee, 11:59 UTC, on how the lookup runs and from where:** "lookup inside every run, using https://pcbparts.dev/ and https://zenode.ai/. Once the values are known they should be cached, so subsequent runs use the cached values rather than incurring another API call." And at 12:00 UTC: "I have a subscription to zenode.ai". Asked how much of it one run may use, at 12:06 UTC: "as much as it needs". Told that whether a router anyone can run may call pcbparts.dev was not known until its terms were read, at 12:07 UTC: "they allow it" (his statement; the writing session has not read them). That replaces this row's first working assumption, which was a lookup step of its own. **Working assumptions that remain** (item 43): the cache is a file beside the board, each value with its source, its conditions and whether it is a typical or a maximum figure; a run that needs no part data makes no call; a part the cache holds is not asked for again unless a refresh is asked for; and when a service cannot be reached for a part the cache lacks, the run stops and names the parts, unless an option tells it to go on with labelled defaults. **Still open:** whether "you" is HyperRoute or a session at design time (assumed: HyperRoute, with no person typing figures in). | His decision. The cache is what keeps a second run of a board the same as the first and off the network. The first run of a board depends on what the two services answer that day, which the rule on output has to say in so many words (item 43). | Lee names another source, wants the cache somewhere else, or sets the rule for a service that cannot be reached. Zenode is metered by account (its own tool reports part records and AI spend for a billing period): the key comes from the environment and never goes in the repository, a log or a pull request. A run has no limit on what it spends there, by his word; it reports what it spent, and a limit is an option that is off unless he sets one. |
 | 39 | **Stated by Lee, 2026-11-23, 08:43 UTC.** Is there a measured board to calibrate the thermal model against? | "no". So the solver is verified (it solves its equations: closed-form cases, refinement, an independent solver) and is **not validated** (that the equations and the surface loss describe a real board). Every temperature is reported as a simulation with its assumptions; a pessimistic surface loss is the default; no result is stated as a pass against a part's rated limit. What can be relied on is the ranking of placements of the same board under the same assumptions. | Without a measurement nothing else can be claimed. | A measured board appears (one Lee has already built would serve): item 45 gains a validation step and its report says which board. |
-| 40 | When are the placement items (42 to 49) worked? | After the gap is closed and after the release: the last step of the order of work. | Lee's priority is speed on the PC (decision 27), then completeness (2026-11-22); and on 2026-11-23, in another session, he said that placement is "for a future phase" and that new work becomes items after the speed and completeness items (pull request #83, open when this was written). Placement is a second product beside the router. | Lee wants it sooner: item 42 can start once item 36 has merged, and items 43, 45 and 46 side by side after it, in sessions of their own; only item 49 waits for item 17. |
+| 40 | **Settled by Lee, 2026-11-23.** When are the placement items (42 to 49) worked? | After everything else: the last step of the order of work, after the gap is closed and after the release. Asked whether sessions should start building placement now, alongside the current work, or leave it queued until everything else in the plan is finished: "leave it queued until everything else in the plan is finished" (12:06 UTC). So no session takes an item from 42 to 49 while an item of an earlier step is open. | His decision. It agrees with speed on the PC first (decision 27), then completeness (2026-11-22), and with his "for a future phase" of the same day in another session (pull request #83, open when this was written). | Lee says to start it. Nothing in the items themselves would stop that: item 42 needs only item 36, items 43, 45 and 46 can then be worked side by side, and only item 49 waits for item 17. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
@@ -787,7 +787,7 @@ item's work can be done on a cloud machine.
 | 40 | Paths the search accepts and the conflict count refuses | VM, PC | router search, grid, diagnostics, gate baselines | | open |
 | 41 | Every demo complete, or each open connection accounted for; then held by the gate | VM, PC | router, gate baselines, docs | 14, 15, 38 | open |
 | 42 | Parts in and out: what placement reads from the board and writes back | CI, VM | new board reader and writer, CLI, docs | 36 | open |
-| 43 | Part data: looked up in the run from pcbparts.dev and Zenode, and cached | VM, Lee | new lookup, part-data cache, CLI, docs | 42, Lee | open |
+| 43 | Part data: looked up in the run from pcbparts.dev and Zenode, and cached | VM, Lee | new lookup, part-data cache, CLI, docs | 42 | open |
 | 44 | Design current per connection and power per part, inferred from the circuit | VM | new inference, report, docs | 43 | open |
 | 45 | A thermal and DC solver on the board's copper, verified without hardware | VM, PC | new solver, report, CLI, docs | 42 | open |
 | 46 | The placer: weighted wirelength, hard constraints, scored by routing | VM, PC | new placer, CLI, corpus tools, docs | 42 | open |
@@ -4472,8 +4472,8 @@ the other 7 demos. With `--place off` every session is byte-identical to `main`'
 **Why.** Decision 38, Lee's words: "you would need to look up the datasheet attributes for the
 absolute values", and then: "lookup inside every run, using https://pcbparts.dev/ and
 https://zenode.ai/. Once the values are known they should be cached, so subsequent runs use the
-cached values rather than incurring another API call." He has a Zenode subscription. So there
-is no separate step for the person running the router: a run that needs a part's figures gets
+cached values rather than incurring another API call." He has a Zenode subscription, and a run
+may use "as much as it needs" of it. So there is no separate step for the person running the router: a run that needs a part's figures gets
 them itself, once, and keeps them.
 
 **What was read about the two services** (2026-11-23: each one's front page, and the
@@ -4498,12 +4498,16 @@ policy or API documentation was read, and no call was made to either.**)
   form that was not read.
 
 **Do.**
-- **Read both services' terms and API documentation first, and write down what they allow.**
-  The question is not whether Lee may use them: it is whether a program that anyone can run
-  may call them, how often, and with whose account. pcbparts.dev is free, run by one person,
-  and shares a daily limit among all its users: a router that sends a whole board through it
-  on every user's first run could use that up. If the terms do not allow this use, or do not
-  say, stop and tell Lee; writing to either operator is his to do or to ask for.
+- **Read both services' terms and API documentation first, and write down what they say.** Lee
+  has said that pcbparts.dev's terms allow a router anyone can run to call it (decision 38; the
+  session that wrote this did not read them), so that is not a question to stop on. What is
+  still to be read: its limits, and how to stay inside them. It is free, run by one person,
+  and shares a daily limit among all its users, so a board is sent through it once and never
+  again. For Zenode: whether its terms allow calls from a program and not only from its own
+  tools, and its limits. A person who runs HyperRoute without a Zenode key of their own gets
+  pcbparts.dev and the defaults, and the report says so; Lee's key is his and is not shipped.
+  If Zenode's terms do not allow this use, or a limit of either service would be exceeded by
+  an ordinary board, stop and tell Lee; writing to either operator is his to do or to ask for.
 - **Start with a count.** Per demo, and per board of any other corpus then in the repository:
   how many parts carry a part number, how many a datasheet link, how many neither. If almost
   none do, the defaults below carry the item on these boards, and the lookup is proved on a
@@ -4535,10 +4539,14 @@ policy or API documentation was read, and no call was made to either.**)
   cache, the same on every machine and at every thread count. A run that fills the cache
   depends on what the services answer that day; its report lists every value fetched in that
   run. The benchmark and the gates run from a committed cache with the network refused.
-- **Zenode is metered.** Its key is read from the environment, is never printed, and is in no
-  file of the repository, no log and no pull request. A run has a limit on what it may spend,
-  reports what it spent, and stops asking when the limit is reached; the limit's default is
-  Lee's to set. A datasheet answer is text written by a model, with a citation: turn it into a
+- **Zenode is metered, and a run may use as much as it needs** (Lee, decision 38). Its key is
+  read from the environment, is never printed, and is in no file of the repository, no log and
+  no pull request. So that "as much as it needs" stays small: a part is asked about once, its
+  questions go in as few calls as the service allows, and nothing is asked that the cache or
+  pcbparts.dev already answered. The run reports how many calls it made and what the service
+  says they cost. A limit is an option, off unless it is given. When the subscription's
+  allowance is used up and the service refuses, that is a service that cannot be reached: the
+  rule above applies. A datasheet answer is text written by a model, with a citation: turn it into a
   number, a unit and its conditions, keep the citation, and store nothing whose answer cannot
   be read that way or has no citation.
 - **The attributes** (a first list): current and voltage ratings; on-resistance, forward
@@ -4565,18 +4573,18 @@ fills the cache, and items 17 and 44 are what use it.
 in the cache costs no call (count the calls); a part not in it costs one, and none on the next
 run; a part with nothing found is not asked for again until its date; the refresh option; a
 corrected value survives; an unreachable service stops the run and names the parts, and the
-option goes on with defaults that are not cached; the spending limit stops the asking; the key
+option goes on with defaults that are not cached; a limit, when one is given, stops the asking, and with none given the asking is not cut short; no part is asked about twice in one run; the key
 appears in no output; an answer with no citation is not stored; a typical figure cannot be
 written into a maximum field; a run with placement off opens no connection.
 
-**Done when.** Both services' terms are read and what they allow is recorded, and Lee has set
-what a run may spend at Zenode. The count above exists. Every demo has a cache; a second run
-of each makes no call and gives the output of the first. The 50-value check is recorded with
-its three counts and each wrong value's cause: if the wrong values are more than 2 in 50, or
-one of them is a typical taken for a maximum, the item says what is to change before item 44
-rests on the cache, and stays open until it has. With placement off, every session is
-byte-identical to `main`'s and no connection is opened. `AGENTS.md` says what a run that
-fetches depends on.
+**Done when.** Both services' terms are read and what they allow is recorded. The count above
+exists, and so does what the first run of each demo cost at Zenode, as the service reports it.
+Every demo has a cache; a second run of each makes no call and gives the output of the first.
+The 50-value check is recorded with its three counts and each wrong value's cause: if the wrong
+values are more than 2 in 50, or one of them is a typical taken for a maximum, the item says
+what is to change before item 44 rests on the cache, and stays open until it has. With placement
+off, every session is byte-identical to `main`'s and no connection is opened. `AGENTS.md` says
+what a run that fetches depends on.
 
 ### 44. Design current per connection and power per part, inferred from the circuit
 
@@ -4960,15 +4968,15 @@ Lee's PC.**
   constant; the standards for the test boards item 45 names; which open thermal solver could
   serve as the independent one; Cypress's licence file, its input format and its benchmark
   boards; KiCad Routing Tools' placement source; any parts database, its terms or its fields;
-  whether three boards with independently known currents can be found (item 44's Done when
-  rests on it); and how a convolution is made to give the same bits on every platform (item
-  48). No item's cost in time or memory was estimated: there is no figure to estimate from.
-- **Added at 12:02 UTC the same day**, after Lee's answers of 11:59 and 12:00 UTC (decision
-  38, item 43): the front pages of pcbparts.dev and zenode.ai were fetched once each, and the
-  descriptions of six of their tools, as connected to Lee's desktop app, were read. No call
-  was made to either service, and neither's terms, privacy policy or API documentation was
-  read. That the router has no network code was checked by searching `CMakeLists.txt`, `src/`
-  and `include/kr/` for HTTP, socket and TLS libraries: none is named.
+  whether three boards with independently known currents can be found (item 44's Done when rests
+  on it); and how a convolution is made to give the same bits on every platform (item 48). No
+  item's cost in time or memory was estimated: there is no figure to estimate from. - **Added at
+  12:02 UTC the same day**, after Lee's answers of 11:59, 12:00, 12:06 and 12:07 UTC (decision 38, item
+  43): the front pages of pcbparts.dev and zenode.ai were fetched once each, and the
+  descriptions of six of their tools, as connected to Lee's desktop app, were read. No call was
+  made to either service, and neither's terms, privacy policy or API documentation was read.
+  That the router has no network code was checked by searching `CMakeLists.txt`, `src/` and
+  `include/kr/` for HTTP, socket and TLS libraries: none is named.
 - **Left alone on purpose:** item 17's section and row (decision 38 answers one of its open
   questions; its text still lists the three candidates); `AGENTS.md` (its reading list for
   [LITERATURE.md](LITERATURE.md) does not name items 42 to 49, and its "Specctra DSN in, SES
