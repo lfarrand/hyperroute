@@ -1,4 +1,4 @@
-name: Step 15 matched esp_prog and ulx3s functional comparison
+name: Step 15 conditional-land matched native comparison
 on: workflow_dispatch
 permissions:
   contents: read
@@ -9,7 +9,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        side: [integrated]
+        include:
+          - {side: main, tree: ce862b714f264751380ea3796f2c4f5a0173ea0a}
+          - {side: alias, tree: b4590390c7220590faf1f1a3f5ab906cf4d50d34}
+          - {side: candidate, tree: 4c6d77dde4837675fc6f730e4e508c518e06f85a}
+          - {side: integrated, tree: be4fb6de0108e824cc90a55e93dca9f33d09ce42}
+    env:
+      SIDE: ${{ matrix.side }}
+      TREE: ${{ matrix.tree }}
+      BASE: 5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b
+      CANDIDATE: bd89113bc375017f583d52527646d4d97a4b0837
+      ALIAS: 5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86
+      SUITE: bench/sweeps/2026-11-23_per-pad-clearance-qualification
     steps:
       - uses: actions/checkout@v5
         with:
@@ -19,50 +30,55 @@ jobs:
         with:
           version: '10.0.8'
           packages: kicad
-      - name: Select pinned production and bridge sources
-        id: build
-        env:
-          SIDE: ${{ matrix.side }}
+      - name: Pin production, integration and scoring sources
         run: |
           mkdir evidence
-          cp tools/pr100_functional.py "$RUNNER_TEMP/"
-          if [ "$SIDE" = main ]; then
-            git checkout --detach 5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b
-          else
-            git checkout --detach 8eb85e77bea8d00c4eeea798486ce972e0159a0c
-          fi
-          if [ "$SIDE" = integrated ]; then
-            git -c user.name=CI -c user.email=ci@example.invalid merge --no-ff --no-commit 5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86
+          for file in matched_native.py native_contacts.py ulx3s-controls.json test_native_contacts.py; do
+            git show "$CANDIDATE:$SUITE/$file" > "$RUNNER_TEMP/$file"
+          done
+          case "$SIDE" in
+            main|alias) git checkout --detach "$BASE" ;;
+            candidate|integrated) git checkout --detach "$CANDIDATE" ;;
+          esac
+          if [[ "$SIDE" == alias || "$SIDE" == integrated ]]; then
+            git -c user.name=CI -c user.email=ci@example.invalid merge --no-ff --no-commit "$ALIAS"
+            git rev-parse MERGE_HEAD > evidence/integrated-source.txt
           fi
           git rev-parse HEAD > evidence/checkout.txt
           git write-tree > evidence/tested-tree.txt
-          git rev-parse MERGE_HEAD > evidence/integrated-source.txt
-          test "$(cat evidence/integrated-source.txt)" = 5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86
-          test "$(cat evidence/tested-tree.txt)" = 7f879a11b64ad8b24e513ba0552c46d0e135d4f6
+          test "$(cat evidence/tested-tree.txt)" = "$TREE"
+          echo "$CANDIDATE" > evidence/scorer-commit.txt
           echo "$GITHUB_SHA" > evidence/workflow-commit.txt
           echo "$GITHUB_RUN_ID" > evidence/workflow-run.txt
+      - name: Build pinned router
+        id: build
+        run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON -DKR_BUILD_TESTS=$([ "$SIDE" = main ] && echo OFF || echo ON)
           cmake --build build --parallel 4
-      - name: Pad routing and pin-binding integration regressions
-        if: matrix.side != 'main'
+      - name: Test native gates and variant-specific routing regressions
         env:
           KR_ROUTER: ${{ github.workspace }}/build/hyperroute
           KR_REQUIRE_LIVE: 1
         run: |
-          build/tests/kr_tests '[pad-floor],[pad-floor-route]'
-          if [ "${{ matrix.side }}" = integrated ]; then build/tests/kr_tests '[pin_binding],[pin_alias]'; fi
-          /usr/bin/python3 tests/python/test_ulx3s_drc_repros.py -k pad -k local_floor
-      - name: Score completed native KiCad round trips
+          /usr/bin/python3 "$RUNNER_TEMP/test_native_contacts.py"
+          if [[ "$SIDE" == alias || "$SIDE" == integrated ]]; then
+            build/tests/kr_tests '[pin_binding],[pin_alias]'
+          fi
+          if [[ "$SIDE" == candidate || "$SIDE" == integrated ]]; then
+            build/tests/kr_tests '[pad-floor],[pad-floor-route]'
+            /usr/bin/python3 tests/python/test_ulx3s_drc_repros.py -k pad -k local_floor
+          fi
+      - name: Score native connectivity and physical witnesses
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        env:
-          SIDE: ${{ matrix.side }}
         run: |
           rc=0
-          for board in esp_prog ulx3s; do /usr/bin/python3 "$RUNNER_TEMP/pr100_functional.py" "$board" || rc=1; done
+          for board in esp_prog ulx3s; do
+            /usr/bin/python3 "$RUNNER_TEMP/matched_native.py" "$board" "$SIDE" || rc=1
+          done
           exit "$rc"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: pr100-boards-${{ matrix.side }}
+          name: pr100-conditional-land-${{ matrix.side }}
           path: evidence/
           retention-days: 30
