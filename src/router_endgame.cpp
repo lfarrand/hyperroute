@@ -7,6 +7,13 @@
 namespace kr::grid_router {
 
 void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, EndgameTally& t) {
+    // For an otherwise tied victim, preserve the net with more installed grid steps.
+    const auto installed_steps = [&](int net) {
+        std::size_t steps = 0;
+        for (const auto& conn : states_[net].conns)
+            if (!conn.nodes.empty()) steps += conn.nodes.size() - 1;
+        return steps;
+    };
     net_conflicts_.assign(states_.size(), 0);
     for (int n : order)
         if (!states_[n].conns.empty()) net_conflicts_[static_cast<std::size_t>(n)] = conflicts(n);
@@ -16,7 +23,8 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
             int c = net_conflicts_[static_cast<std::size_t>(n)];
             if (c == 0) continue;
             int conn = states_[n].connections;
-            if (worst < 0 || conn < wconn || (conn == wconn && c > wc)) {
+            if (worst < 0 || conn < wconn || (conn == wconn && c > wc) ||
+                (conn == wconn && c == wc && installed_steps(n) < installed_steps(worst))) {
                 wc = c;
                 wconn = conn;
                 worst = n;
