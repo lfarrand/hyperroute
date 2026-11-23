@@ -1,12 +1,14 @@
 # HyperRoute · the next 50 steps
 
-**Review of `main` at `9557422`, 23 November 2026, 17:21 UTC.** Local and remote heads matched. The checkout was clean at inspection and the open-PR list was empty. The plan table has **49 items: 21 done, six in progress, 21 open and one blocked**. The 50 numbers below are work steps across the 28 unfinished items and proposed follow-ups. Multiple steps can land in one plan-item PR. [Reviewed commit](https://github.com/lfarrand/hyperroute/commit/95574227d20cfbbda0810b9f8bbf12538c22bdce) · [Plan and lanes](PLAN.md#4-the-items)
+**Review of `main` at `9557422`, 23 November 2026, 17:21 UTC.** Local and remote heads matched. The checkout was clean at inspection and the open-PR list was empty. The plan table at that commit had **49 items: 21 done, six in progress, 21 open and one blocked**. The 50 numbers below are work steps across the 28 unfinished items and proposed follow-ups. Multiple steps can land in one plan-item PR. [Reviewed commit](https://github.com/lfarrand/hyperroute/commit/95574227d20cfbbda0810b9f8bbf12538c22bdce) · [Plan and lanes](PLAN.md#4-the-items)
 
-**Start with the PC baseline, the KRT shorts and item 37’s evidence.** Put the first 21-board KRT record in the PC queue. At the same time, reproduce esp_prog/watchy from saved boards and use the existing coldfire records to close the quoted-pin accounting gap. Item 32’s build matrix can be prepared immediately and timed after the baseline. These give the next routing change a credible comparison and let item 38 explain what remains open.
+**Starting priorities at that review were the PC baseline, the KRT shorts and item 37’s evidence.** Put the first 21-board KRT record in the PC queue. At the same time, reproduce esp_prog/watchy from saved boards and use the existing coldfire records to close the quoted-pin accounting gap. Item 32’s build matrix can be prepared immediately and timed after the baseline. These give the next routing change a credible comparison and let item 38 explain what remains open.
 
 [Open the complete 50-step graph](NEXT_50.html#all) or [start with the first evidence chain](NEXT_50.html). Selecting a node reveals its prerequisites, downstream steps and completion test. Step numbers, project item numbers and PR numbers are separate.
 
-**Decisions after the review, 23 November.** Lee selected a different experiment for item 12 and redirected item 11 toward recovering the lost connections. Both stay open. Lee selected the repository root for the private corpus and visible plugin check. Its 21 KRT boards and two generated rule fixtures retain their original provenance. The graph records the decision points as they stood at review time.
+**After the review.** PR #88 closed item 37 (step 03) on `main` at `5e8046b`. The plan then had 22 done items and 27 unfinished. PR #87 proposes the first 21-board KRT PC record measured at `9557422`. [Item 37 evidence](../bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md) · [KRT record PR](https://github.com/lfarrand/hyperroute/pull/87)
+
+**Decisions on 23 November.** Lee selected a different experiment for item 12 and redirected item 11 toward recovering the lost connections. Both stay open. Lee selected the repository root for the private corpus and visible plugin check. Its 21 KRT boards and two generated rule fixtures retain their original provenance. The graph records the decision points as they stood at review time.
 
 ## What the merges changed
 

@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Reviewed on 2026-11-23 against `main` at `9557422` (PR #86).** The measured results below name their source commits. The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work. The [50-step roadmap](docs/NEXT_50.md) and [dependency graph](docs/NEXT_50.html) break the open work into evidence and implementation steps.
+**Status at `5e8046b` on 2026-11-23, after PR #88 closed item 37.** The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) describe the earlier review at `9557422` (#86). The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
 
 The pull request that completes a plan item, or that changes what is open, brings this page up to
 date: the header, "Order of work" and whichever list the change touches.
@@ -30,10 +30,15 @@ are not done.
   1, "2026-11-21, night", says what each changed and in whose files, and items 9, 10, 13, 14, 27
   and 34 open with a note on what changed under them.
 - PRs #69 and #72–86 have merged. These include the quoted-pin reader fix, the PC build experiments, the planner re-test, the first-pass and speculative repair options, the convergence screen, off-board accounting, the differential study, the expanded corpus and the placement plan. #73 delivered second chance and repair; endgame and clean-up remain open.
-- All eight required [CI jobs](https://github.com/lfarrand/hyperroute/actions/runs/45213133376) passed on `9557422`. The most recent successful [full gate](https://github.com/lfarrand/hyperroute/actions/runs/45196127641), [incremental gate](https://github.com/lfarrand/hyperroute/actions/runs/45186592547) and [planner gate](https://github.com/lfarrand/hyperroute/actions/runs/45176429223) ran at `ffc7c38`, `d765692` and `00c7c6f` respectively.
-- The plan table at that commit has 21 done items (1, 2, 3, 4, 6, 8, 9, 10, 21–28, 30, 33–36), six in progress, 21 open and one blocked. Merging an experiment leaves its acceptance work open where the item says so.
+- All eight required [CI jobs](https://github.com/lfarrand/hyperroute/actions/runs/45213133376) passed on `9557422`. At that review the most recent successful [full gate](https://github.com/lfarrand/hyperroute/actions/runs/45196127641), [incremental gate](https://github.com/lfarrand/hyperroute/actions/runs/45186592547) and [planner gate](https://github.com/lfarrand/hyperroute/actions/runs/45176429223) ran at `ffc7c38`, `d765692` and `00c7c6f` respectively.
+- **Item 37** closed in #88 (`5e8046b`). The reader fix merged in #78 (`e5ae357`). The recovered coldfire net brings KiCad to 517/534
+  by default and 533/534 with the planner, with zero new violations in both runs. All seven
+  other sessions match byte for byte. Router and KiCad open counts agree on all eight demos.
+  The default and planner gates carry the new floors.
+  [Evidence](bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md).
+- At `5e8046b` the plan has 22 done items (1, 2, 3, 4, 6, 8, 9, 10, 21–28, 30, 33–37), five in progress, 21 open and one blocked. Merging an experiment leaves its acceptance work open where the item says so.
 - The latest default demo record is [pc/0006](bench/history/pc/0006_2026-11-23_pr-79-plan-item-36-pads-off-the-board-not-counted_8873c92.json), measured on the PC at `8873c92` with large pages. KiCad counted 2703/2835, with zero new DRC violations and 40 off-board connections excluded. Video has 111 opens, coldfire 17, interf_u two and StickHub two. The other four demos are complete. The opt-in global-routing record `pc/0004` uses the older denominator and its own contemporary default comparator, `pc/0003`.
-- Lee's decisions following that review (2026-11-23): keep item 12 open for a different experiment and redirect item 11 toward recovering the lost connections. The first 21-board KRT PC record is in preparation in [PR #87](https://github.com/lfarrand/hyperroute/pull/87).
+- Lee's decisions following that review (2026-11-23): keep item 12 open for a different experiment and redirect item 11 toward recovering the lost connections.
 
 ## Order of work
 
@@ -41,7 +46,7 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32**, and of the completeness items **37**, then **38** (36 is done);
+1. Wave 1, start at once: **32** and **38** (36 and 37 are done);
    after them **29** (24 is done).
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**.
 3. Wave 3: **11**, **16**.
@@ -53,7 +58,7 @@ In short:
    **43**, **45** and **46**; **44**; **47** and **48**; and **49**.
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
-flight have their pull requests raised: 36 and 37 side by side, 38, 39, 40, 14, 29 then 15, 41.
+flight have their pull requests raised: 36 and 37 are done; next are 38, 39, 40, 14, 29 then 15, 41.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
@@ -70,7 +75,9 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   [bench/corpus/krt](bench/corpus/krt/README.md) (series `krt-boards`), each with its origin,
   licence and sha256. `AGENTS.md`, "The benchmark's boards", has the rule; the comparison on
   `main` routes both suites with every router. The gates and `FULL_BASELINES` are still of the 8
-  demos. **Open on the new suite: no record on the PC and so no baseline.** The comparison's
+  demos. The first Windows PC record, measured at `9557422`, scored 2916/4688 with 32 new DRC
+  violations. [PR #87](https://github.com/lfarrand/hyperroute/pull/87) proposes that record.
+  The series was still absent from `main` at `5e8046b`. The comparison's
   first run with both suites (run 45143482009, on pull request #83, shared 2-core runners, a
   1200 s cap a board) finished in under three hours, its slowest job fastroute's. On the 21
   boards: fastroute 3876 of 4688 with 1682 new violations, **HyperRoute 2922 with 32**,
@@ -85,7 +92,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   found new DRC violations on three of them**, which the 8 demos have never shown: esp_prog (2
   shorts, 4 clearance), watchy (3 shorts, 3 clearance) and ulx3s (6 solder-mask bridges, 5
   clearance, 1 hole clearance). glasgow_revC routes 44 of 811 with 967 pads reported as having
-  no legal grid terminal. Neither cause is looked into; no item holds them. In all, 2572 of
+  no legal grid terminal. The first look left their causes open. In all, 2572 of
   4688 connections and 10 of 21 boards complete; the bus bench routes 111 to 115 of 139. (The
   first look stopped ulx3s at 170 s; without that limit CI's run has it at 609 of 827 with 20
   new violations, which is the difference between 2572 and 2922.)
@@ -114,27 +121,17 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   builds on that reader and does not write a second one.
 - **The plan to close the completeness gaps (2026-11-22)** is the plan's section 1,
   "2026-11-22: the completeness gaps, cause by cause", with items 36 to 41. Items 36 and 37
-  are built (below); the others are not. Each of the 173 open connections has a cause: 40 are pads off the board
+  are built. The pre-fix study assigned a cause to each of its 173 open connections: 40 were pads off the board
   (multichannel_mixer: complete by Lee's rule, decision 30; item 36), 1 is lost by the DSN
   reader (coldfire; item 37), 11 have a clear path that the last passes had no budget for
   (item 39), 35 are refused only by the reverse conflict count (item 40), 81 are fine-pitch
   pads blocked by copper (items 29 and 15) and 5 are congestion beside a dense part (item 14).
   The evidence is in
   [bench/sweeps/2026-11-22_completeness-gaps](bench/sweeps/2026-11-22_completeness-gaps/README.md).
-  Item 14 now waits for item 39 and not for item 24; item 15 for items 14, 29, 37 and 40.
-  With `--escape-planner`, coldfire is 532/534 and video 1365/1458, 0 new DRC on both; on
+  Item 14 waits for item 39; of item 15’s dependencies, items 14, 29 and 40 remain open.
+  In that study, with `--escape-planner`, coldfire was 532/534 and video 1365/1458, 0 new DRC on both; on
   video 59 of the 93 pads then open are refused only by the reverse conflict count.
 
-- **Item 37** (the DSN reader lost a pin whose part reference is quoted) merged in PR #78. Its pre-merge evidence, read
-  2026-11-22: the tokenizer now reads `"TA-101"-1`, `P1-"A-1"` and `"R 7"-"A-1"` as one pin
-  reference each, a pin that is not found is counted, printed, written to the report and exits
-  2, and the harness names the nets KiCad counts open that the router's report omits. coldfire:
-  526/543 by the router's count (525/542), KiCad 517/534 (516), 0 new DRC, +1,806 expansions;
-  with `--escape-planner` 542/543, KiCad 533/534 (532), `PLANNER_BASELINES` updated. Six other
-  demos byte-identical; video not routed in the cloud. **At that point it was waiting for a PC benchmark record**
-  (`FULL_BASELINES` is tied to the newest one, so coldfire's line there is unchanged and still
-  passes). Its plan text is reconciled with the gap plan (#76, merged): item 37's section is
-  that plan's, with this result under it.
 - **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Lee redirected it on 2026-11-23 to recover the lost connections. No tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
 - **Items 12, 13 and 28 were parked** (Lee, 2026-11-22, 08:40 UTC) **and asked for again at
   18:15 UTC**, each in a session of its own (items 13 and 28 have bullets of their own). Item 12's experiment was run with item 27 and ended
@@ -249,7 +246,7 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   expansions (32: 25% in total is assumed; the one measured price is 12 connections on video
   for 38.6% more); and the bar for a board that cannot be shown completable, which today means
   video and the last connection of StickHub (33).
-- The new suite of boards: its first record on the PC; a plan item for the new DRC violations
+- The first KRT PC record awaits #87. The suite needs a plan item for the new DRC violations
   on esp_prog, watchy and ulx3s and for glasgow_revC's terminals; and, before the repository is
   ever made public, the boards with a reciprocal or share-alike licence or none.
 - Decision 28 records Lee's approval to install the other routers and run pcb-routing. The standing PC instructions still ask how to execute upstream builds. The first KRT baseline uses HyperRoute alone; before a comparative upstream build, reconcile its execution mode with Lee. Decisions 27 and 29 are already reflected in the order of work and PC record series.
@@ -293,9 +290,8 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 - On video, rip-up repair and the second chance after clean-up run no search at all: the
   second chance before them spends the whole work budget (93.8M expansions against 65M). Plan
   item 39.
-- The DSN reader splits `"TA-101"-1` (a quoted part reference followed by the pin) into two
-  pins and finds neither; the net is then dropped without being reported as unrouted, so the
-  router's count of open connections is one short of KiCad's on coldfire. Plan item 37.
+- Before item 37 the reader split `"TA-101"-1` into two missing pins. With #78 merged, the
+  session contains that net and KiCad and the router agree on coldfire’s open connections.
 - The router can leave solder-mask bridges: with +1V8 routed first on StickHub (an experiment),
   KiCad reports 13 `solder_mask_bridge` violations where tracks pass under the logo on the
   mask layer. The default routing of the 8 demos has none. No item holds this; it is a rule the
