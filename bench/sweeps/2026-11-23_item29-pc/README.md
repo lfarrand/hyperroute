@@ -9,7 +9,11 @@ The serial queue runs both settings on the demos and the planner on the KRT corp
 interleaved comparisons follow on each suite: planner off/on at 32 threads and planner on
 at one/32 threads. Each comparison has three rounds. The fresh demo off control passed the full gate, with 2703/2835 KiCad connections and
 zero new DRC violations across eight boards. Each board agrees with the previous PC control
-on KiCad score, copper, new violations, router work and router routed count. The planner-on
-measurements are in progress.
+on KiCad score, copper, new violations, router work and router routed count. With the planner, KiCad counts 2737/2835 and zero new DRC violations. Coldfire gains 16
+connections (517 to 533) and video gains 18 (1347 to 1365); the total vias rise from 1192
+to 1648. The pinned planner gate passes at 542/543 router connections on coldfire, 533/534
+by KiCad and 287,855,248 expansions. The KRT planner run and timing comparisons are in progress.
+
+[Default demo gate](demos-off-full-gate.txt) · [Planner demo gate](demos-on-planner-gate.txt)
 
 [Host, executable and control provenance](provenance.json) · [Run commands](../2026-11-22_item29-planner-retest/PC_RECORD.md)
