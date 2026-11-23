@@ -176,6 +176,40 @@ class Scoring(unittest.TestCase):
     def test_score_of_nothing_to_route(self):
         self.assertEqual(kr.score(0, 0)["percent"], 100.0)
 
+    def test_plain_net_name(self):
+        self.assertEqual(kr.plain_net_name("/CLKIN{slash}EXTAL"), "/CLKIN/EXTAL")
+        self.assertEqual(kr.plain_net_name("a{space}b{colon}{backslash}{dblquote}{quote}{lt}{gt}{brace}x"), "a b:\\\"'<>{x")
+        self.assertEqual(kr.plain_net_name("{tab}{return}"), "\t\n")
+        self.assertEqual(kr.plain_net_name("Net-(U1-{Pad1})"), "Net-(U1-{Pad1})")  # braces that are no code stay
+        self.assertEqual(kr.plain_net_name("{unknown}{slash"), "{unknown}{slash")
+        self.assertEqual(kr.plain_net_name(""), "")
+
+    def test_open_nets_are_read_from_the_drc_reports_items(self):
+        # The shape of KiCad 10.0.8's report, from coldfire routed by `main` on 2026-11-22.
+        items = [{"description": "Missing connection between items", "type": "unconnected_items",
+                  "items": [{"description": "Pad 2 [GND] of C115 on Top_layer"},
+                            {"description": "Pad 56 [GND] of U102 on Top_layer"}]},
+                 {"items": [{"description": "Pad 26 [Net-(BDM_PORT101-P22-Pad26)] of BDM_PORT101 on all copper layers"},
+                            {"description": "Pad 1 [Net-(BDM_PORT101-P22-Pad26)] of TA-101 on all copper layers"}]},
+                 {"items": [{"description": "Track [/CLKIN{slash}EXTAL] on F.Cu, length 1.2 mm"}]},
+                 {"items": [{"description": "Via [/BUS[3]] on F.Cu - B.Cu"}, {"description": "Pad 1 [GND] of R1"}]},
+                 {"items": [{"description": "no net named"}, {"description": "Pad 7 [GND] of U1 on F.Cu"}]},
+                 {"items": [{"description": "something else"}, {}]},
+                 {}]
+        self.assertEqual(kr.open_nets(items), {"GND": 2, "Net-(BDM_PORT101-P22-Pad26)": 1, "/CLKIN/EXTAL": 1,
+                                               "/BUS[3]": 1, "": 2})
+        self.assertEqual(kr.open_nets([]), {})
+
+    def test_open_not_reported_is_what_kicad_counts_open_and_the_report_does_not_name(self):
+        open_by_kicad = {"GND": 1, "Net-(BDM_PORT101-P22-Pad26)": 1, "/CLKIN/EXTAL": 2, "+5V": 3, "/lost": 1}
+        report = {"unrouted_nets": ["GND", "/CLKIN{slash}EXTAL"], "pins_not_found": [{"net": "/lost", "pin": "U9-1"}]}
+        # coldfire before plan item 37: the net of the quoted part is open and nowhere in the report
+        self.assertEqual(kr.open_not_reported(open_by_kicad, report), ["+5V", "Net-(BDM_PORT101-P22-Pad26)"])
+        self.assertEqual(kr.open_not_reported(open_by_kicad, report, left_alone=["+5V"]), ["Net-(BDM_PORT101-P22-Pad26)"])
+        self.assertEqual(kr.open_not_reported(open_by_kicad, {}), sorted(open_by_kicad))  # a report from before item 37
+        self.assertEqual(kr.open_not_reported({}, report), [])
+        self.assertEqual(kr.open_not_reported({"GND": 1}, {"pins_not_found": [{}]}), ["GND"])
+
     def test_run_options(self):
         self.assertEqual(kr.split_run_options(["--keep-pours", "--route-timeout", "60", "-v"]), (True, 60.0, ["-v"]))
         self.assertEqual(kr.split_run_options(["--route-timeout=7.5"]), (False, 7.5, []))
@@ -253,6 +287,32 @@ class RunPipeline(unittest.TestCase):
         self.assertEqual(r["pour_nets"], ["GND"])
         self.assertFalse(r["timed_out"])
         self.assertNotIn("router", r)  # only hyperroute writes a report
+
+    @unittest.skipUnless(os.name == "posix", "the stand-in for the router is an executable script")
+    def test_hyperroutes_row_names_the_nets_kicad_counts_open_and_its_report_does_not(self):
+        # Plan item 37: a connection the router never knew of (a pin its reader lost) is in no
+        # figure of its report. The row carries the nets KiCad counts open that the report omits.
+        fake = os.path.join(self.tmp.name, "hyperroute")
+        with open(fake, "w") as f:
+            f.write("#!%s\nimport json, sys\na = sys.argv\n"
+                    "open(a[a.index('--output') + 1], 'w').write('(session x)')\n"
+                    "json.dump({'unrouted_nets': ['/told'], 'pins_not_found': [{'net': '/pin', 'pin': 'U9-1'}]},"
+                    " open(a[a.index('--report') + 1], 'w'))\nsys.exit(2)\n" % sys.executable)
+        os.chmod(fake, 0o755)
+        plain_drc = kr.drc
+
+        def drc(path, report=None, refill=False):
+            return dict(plain_drc(path, report, refill), unconnected_nets={"/told": 1, "/pin": 1, "GND": 2, "/lost": 1})
+
+        kr.drc = drc
+        r = kr.run("/boards/b.kicad_pcb", self.out, fake, [], keep_pours=True)
+        self.assertNotIn("error", r)
+        self.assertEqual(r["router_kind"], "hyperroute")
+        self.assertEqual(r["router"]["unrouted_nets"], ["/told"])
+        self.assertEqual(r["open_not_reported"], ["/lost"])  # GND is a pour net this run left to its pour
+        # A DRC result without the nets (an older harness's) gives an empty list, not an error.
+        kr.drc = plain_drc
+        self.assertEqual(kr.run("/boards/b.kicad_pcb", self.out, fake, [])["open_not_reported"], [])
 
     def test_round_trip_stages_are_timed_apart(self):
         r = self.run_mode("ok")
@@ -523,6 +583,103 @@ class Table(unittest.TestCase):
         self.assertEqual(pads, ["J7-1", "U1-3", ""])
         self.assertEqual(kr.explain_rows({}), ([], []))
 
+    def test_a_router_released_on_npm_is_installed_at_its_latest(self):
+        calls = []
+
+        def runner(cmd, cwd=None):
+            calls.append((cmd, cwd))
+            if cmd[0] == "npm":
+                pkg = os.path.join(cwd, "node_modules", "@tscircuit", "capacity-autorouter")
+                os.makedirs(pkg)
+                with open(os.path.join(pkg, "package.json"), "w") as f:
+                    json.dump({"version": "0.0.77"}, f)
+            return ""
+
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(orr.shutil, "which", return_value=None):   # no npm found: the bare name
+                entry = orr.update_one("tscircuit", orr.ROUTERS["tscircuit"], d, runner=runner)
+            self.assertEqual((entry["version"], entry["commit"], entry["licence"]), ("0.0.77", None, "MIT"))
+            npm = [c for c in calls if c[0][0] == "npm"]
+            self.assertEqual(npm, [(["npm", "install", "--no-audit", "--no-fund", "@tscircuit/capacity-autorouter@latest"],
+                                    os.path.join(d, "tscircuit"))])
+            with mock.patch.object(orr.shutil, "which", return_value=r"C:\\node\\npm.cmd"):   # Windows: npm is npm.cmd
+                seen = []
+                orr.update_one("tscircuit", orr.ROUTERS["tscircuit"], d, runner=lambda c, cwd=None: seen.append(c) or "")
+                self.assertEqual([c[0] for c in seen if "install" in c], [r"C:\\node\\npm.cmd"])
+            self.assertTrue(os.path.exists(os.path.join(d, "tscircuit", "package.json")))
+            t = entry["template"]
+            self.assertIn("tscircuit_bridge.py", t)
+            self.assertIn(os.path.join(d, "tscircuit"), t)
+            self.assertIn("{dsn}", t)
+            self.assertIn("{ses}", t)
+            self.assertIn("--time-limit {time_limit}", t)
+            self.assertNotIn("{dir}", t)
+            self.assertNotIn("{tools}", t)
+            self.assertNotIn("{python}", t)
+            orr.update_one("tscircuit", orr.ROUTERS["tscircuit"], d, runner=lambda c, cwd=None: "")  # a second time: no new package.json
+
+    def test_merge_joins_runs_made_one_router_at_a_time(self):
+        def row(board, label, routed, **extra):
+            return dict({"board": board, "label": label, "route_seconds": 1.5,
+                         "score": {"routed": routed, "connections": 10, "percent": 10.0 * routed},
+                         "new_violations": []}, **extra)
+        ours = [row("a", "hyperroute", 9), row("b", "hyperroute", 10)]
+        theirs = [row("b", "fastroute", 7, router_version="tip v1-2-gabc"), row("a", "fastroute", 8, router_version="tip v1-2-gabc"),
+                  row("c", "fastroute", 1, router_version="tip v1-2-gabc")]
+        failed = [{"board": "a", "label": "krt", "error": "timeout", "route_seconds": 5}]
+        rows = bench.merge_rows([ours, theirs, failed, ours])  # a run given twice adds nothing
+        # Every router has a row on every board: a board its run never reached is "no result".
+        self.assertEqual([(r["board"], r["label"]) for r in rows],
+                         [(b, l) for b in "abc" for l in ("hyperroute", "fastroute", "krt")])
+        gaps = [(r["board"], r["label"]) for r in rows if str(r.get("error", "")).startswith("no result")]
+        self.assertEqual(gaps, [("b", "krt"), ("c", "hyperroute"), ("c", "krt")])
+        self.assertEqual([r["router_version"] for r in bench.merge_rows([theirs[:1], ours]) if r["label"] == "fastroute"],
+                         ["tip v1-2-gabc", "tip v1-2-gabc"])   # a filled row keeps the router's version
+        self.assertEqual(bench.merge_rows([[], []]), [])
+        self.assertEqual(bench.versions_table(rows), "| router | version |\n|---|---|\n| fastroute | tip v1-2-gabc |")
+        self.assertIsNone(bench.versions_table(ours))
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for i, run in enumerate((ours, theirs, failed)):
+                paths.append(os.path.join(d, "r%d.json" % i))
+                with open(paths[-1], "w") as f:
+                    json.dump(run, f)
+            md, js = os.path.join(d, "all.md"), os.path.join(d, "all.json")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(bench.merge_main(paths, md, js), 0)
+            text = open(md).read()
+            self.assertEqual(out.getvalue(), text)
+            self.assertIn("| a | fastroute | 8/10 |", text)
+            # totals are over all three boards for every router, whatever its run reached
+            self.assertIn("| hyperroute | 2/3 | 19/30 (63.3%) |", text)
+            self.assertIn("| fastroute | 3/3 | 16/30 (53.3%) |", text)
+            self.assertIn("| krt | 0/3 | 0/30 (0.0%) |", text)
+            self.assertFalse(os.path.exists(js + ".tmp"))
+            self.assertIn("| fastroute | tip v1-2-gabc |", text)
+            self.assertEqual(json.load(open(js)), bench.merge_rows([ours, theirs, failed]))
+            # through the command line, with nothing routed
+            p = subprocess.run([sys.executable, os.path.join(HERE, "..", "..", "tools", "bench.py"), "--merge"] + paths + ["--md", md],
+                               capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn("| a | krt | timeout |", p.stdout)
+            empty = os.path.join(d, "empty.json")
+            with open(empty, "w") as f:
+                f.write("[]")
+            with self.assertRaisesRegex(SystemExit, "no result rows"):
+                bench.merge_main([empty], None, None)
+            # a file cut off mid-write is left out with a note; the other runs still make their table
+            cut = os.path.join(d, "cut.json")
+            with open(cut, "w") as f:
+                f.write('[{"board": "a", "lab')
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(bench.merge_main([cut, paths[0], os.path.join(d, "absent.json")], None, None), 0)
+            self.assertIn("cut.json left out", err.getvalue())
+            self.assertIn("absent.json left out", err.getvalue())
+            with open(empty, "w") as f:
+                f.write("{}")
+            with self.assertRaisesRegex(SystemExit, "not a list"):
+                bench.merge_main([empty], None, None)
+
     def test_unrouted_table(self):
         rows = [{"board": "a", "label": "hr", "synthetic": True, "router": self.EXPLAINED},
                 {"board": "b", "label": "hr", "router": {"unrouted_details": [{"net": "/Y", "missing": 1, "reasons": ["r"]}]}},
@@ -534,6 +691,26 @@ class Table(unittest.TestCase):
         self.assertIn("| /A\\|B (7; 2 of its own), GND (0) |", lines[3])  # a bar in a net name does not split the cell
         self.assertTrue(lines[4].startswith("| a (synthetic) | hr | /X |  |  |  |  | dropped by the verifier; again |"))
         self.assertEqual(bench.unrouted_table(rows[1:]), "")
+
+    def test_unreported_table(self):
+        rows = [{"board": "a", "label": "hr", "synthetic": True, "open_not_reported": ["/x|y", "Net-(TA-101-Pad1)"],
+                 "router": {"connections_not_attempted": 0, "pins_not_found": []}},
+                {"board": "b", "label": "hr", "open_not_reported": [],
+                 "router": {"connections_not_attempted": 2,
+                            "pins_not_found": [{"net": "/n", "pin": "TA-999-1"}, {"net": "/n", "pin": "U9-A 1"}]}},
+                {"board": "c", "label": "hr", "open_not_reported": [], "router": {"pins_not_found": []}},
+                {"board": "d", "label": "fr"}, {"board": "e", "label": "hr", "error": "timeout"},
+                {"board": "f", "label": "old", "open_not_reported": ["/z"], "router": {}}]
+        lines = bench.unreported_table(rows).splitlines()
+        self.assertEqual(lines[0], "| board | router | open by KiCad's count, not in the router's report | "
+                                   "connections not attempted | pins not found (net) |")
+        self.assertEqual(lines[1], "|---|---|---|---|---|")
+        self.assertEqual(lines[2], "| a (synthetic) | hr | /x\\|y, Net-(TA-101-Pad1) | 0 |  |")
+        self.assertEqual(lines[3], "| b | hr |  | 2 | TA-999-1 (/n), U9-A 1 (/n) |")
+        self.assertEqual(lines[4], "| f | old | /z | 0 |  |")  # a report from before the field: 0, not an error
+        self.assertEqual(len(lines), 5)  # c, d and e have nothing to show
+        self.assertEqual(bench.unreported_table(rows[2:5]), "")
+        self.assertEqual(bench.unreported_table([]), "")
 
     def test_original_table(self):
         rows = [{"board": "a", "label": "hr", "score": kr.score(10, 0), "copper": {"vias": 30, "track_mm": 150.0},

@@ -1,0 +1,92 @@
+{
+ "board": "interf_u",
+ "default_width_um": 400.0,
+ "default_clearance_um": 254.0,
+ "dsn_resolution_per_um": 10,
+ "router_connections": 200,
+ "router_routed": 198,
+ "kicad_open_listed_in_drc": 2,
+ "pads_not_joined_by_class": {
+  "congestion": 2
+ },
+ "pads": [
+  {
+   "net": "/DONE",
+   "pad": "U9-L11",
+   "class": "congestion",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 7,
+   "reverse_cells": 8,
+   "path_mm": 135.846,
+   "path_vias": 4,
+   "blockers": [
+    [
+     "/SEL_LPT",
+     5,
+     6
+    ],
+    [
+     "/PC-A2",
+     2,
+     1
+    ],
+    [
+     "/D1",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PGA120",
+   "part_pads": 120,
+   "smd": false,
+   "pitch_mm": 2.54,
+   "gap_mm": 1.14,
+   "track_fits_between": true
+  },
+  {
+   "net": "/MA10",
+   "pad": "U9-C9",
+   "class": "congestion",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 81,
+   "reverse_cells": 90,
+   "path_mm": 64.803,
+   "path_vias": 0,
+   "blockers": [
+    [
+     "/OE-",
+     42,
+     46
+    ],
+    [
+     "GND",
+     26,
+     30
+    ],
+    [
+     "/MA0",
+     13,
+     13
+    ],
+    [
+     "/MA13",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "PGA120",
+   "part_pads": 120,
+   "smd": false,
+   "pitch_mm": 2.54,
+   "gap_mm": 1.14,
+   "track_fits_between": true
+  }
+ ],
+ "kicad_open_on_nets_the_router_does_not_list": []
+}

@@ -60,7 +60,11 @@ BASELINES = {
 # item 9 (2026-11-22: routed 539 -> 541, KiCad 530 -> 532, 0 new DRC; expansions 287,853,392 with
 # the clipped target box and 65M extra-work floor). Cloud seconds kept from the 2-core VM.
 PLANNER_BASELINES = {
-    "kit-dev-coldfire-xilinx_5213": {"routed": 541, "kicad": 532, "expansions": 287853392, "seconds": 210.6},  # (542; KiCad 534)
+    # Plan item 37 (2026-11-22): one more connection, of the net whose pin `"TA-101"-1` the reader
+    # used to lose: 541 -> 542 by the router's count, of 543 connections where it saw 542, and
+    # 532 -> 533 of KiCad's 534. Its search adds 1,856 expansions (287,853,392 before). The
+    # seconds are left as they were: the work is the same to five digits.
+    "kit-dev-coldfire-xilinx_5213": {"routed": 542, "kicad": 533, "expansions": 287855248, "seconds": 210.6},  # (543; KiCad 534)
 }
 # All 8 KiCad demos at default settings, gated weekly, by hand, and before a release by
 # .github/workflows/full-gate.yml (docs/PLAN.md item 26, decision 13). Set at plan item 26 with

@@ -1,0 +1,98 @@
+[
+ {
+  "board": "ecc83-pp",
+  "router": "20/20",
+  "router_open": 0,
+  "not_attempted": 0,
+  "kicad": "20/20",
+  "kicad_open": 0,
+  "drc_listed": 0,
+  "open_not_reported": [],
+  "new_drc": 0,
+  "expansions": 51968
+ },
+ {
+  "board": "interf_u",
+  "router": "198/200",
+  "router_open": 2,
+  "not_attempted": 0,
+  "kicad": "198/200",
+  "kicad_open": 2,
+  "drc_listed": 2,
+  "open_not_reported": [],
+  "new_drc": 0,
+  "expansions": 57178706
+ },
+ {
+  "board": "pic_programmer",
+  "router": "125/125",
+  "router_open": 0,
+  "not_attempted": 0,
+  "kicad": "125/125",
+  "kicad_open": 0,
+  "drc_listed": 0,
+  "open_not_reported": [],
+  "new_drc": 0,
+  "expansions": 5311093
+ },
+ {
+  "board": "StickHub",
+  "router": "231/233",
+  "router_open": 2,
+  "not_attempted": 0,
+  "kicad": "224/226",
+  "kicad_open": 2,
+  "drc_listed": 2,
+  "open_not_reported": [],
+  "new_drc": 0,
+  "expansions": 6632984
+ },
+ {
+  "board": "multichannel_mixer-unrouted",
+  "router": "160/200",
+  "router_open": 40,
+  "not_attempted": 0,
+  "kicad": "160/200",
+  "kicad_open": 40,
+  "drc_listed": 40,
+  "open_not_reported": [],
+  "new_drc": 0,
+  "expansions": 5026043
+ },
+ {
+  "board": "complex_hierarchy",
+  "router": "112/112",
+  "router_open": 0,
+  "not_attempted": 0,
+  "kicad": "112/112",
+  "kicad_open": 0,
+  "drc_listed": 0,
+  "open_not_reported": [],
+  "new_drc": 0,
+  "expansions": 1020459
+ },
+ {
+  "board": "kit-dev-coldfire-xilinx_5213",
+  "router": "526/543",
+  "router_open": 17,
+  "not_attempted": 0,
+  "kicad": "517/534",
+  "kicad_open": 17,
+  "drc_listed": 17,
+  "open_not_reported": [],
+  "new_drc": 0,
+  "expansions": 192475837
+ },
+ {
+  "board": "kit-dev-coldfire-xilinx_5213 --escape-planner",
+  "router": "542/543",
+  "router_open": 1,
+  "not_attempted": 0,
+  "kicad": "533/534",
+  "kicad_open": 1,
+  "drc_listed": 1,
+  "open_not_reported": [],
+  "new_drc": 0,
+  "expansions": 287855248
+ }
+]

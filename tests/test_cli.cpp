@@ -205,6 +205,71 @@ TEST_CASE("cli: partial results exit with code 2 and list unrouted nets", "[cli]
     CHECK(fs::exists(d.at("p.ses")));
 }
 
+TEST_CASE("cli: a pin the DSN names and no part has is reported and exits with code 2", "[cli][pinref]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"THT2", "R1", 5000, 5000}, {"THT2", "R2", 15000, 5000}};
+    s.nets = {{"A", {"R1-2", "R2-1"}}, {"Lost (1)", {"R1-1", "\"TA-999\"-1", "U9-\"A 1\""}}};
+    std::string dsn = d.file("m.dsn", krtest::make_dsn(s));
+    std::string rep = d.at("m.json");
+    // Without -v: the condition is not a warning that only a verbose run shows.
+    Run r = cli({"--input", dsn, "--output", d.at("m.ses"), "--report", rep});
+    INFO(r.err);
+    CHECK(r.code == kExitPartial);  // everything the router saw is routed; the board is not
+    CHECK_THAT(r.out, ContainsSubstring("routed 1/1 connections"));
+    CHECK_THAT(r.out, ContainsSubstring("2 more connections not attempted: 2 pins in the DSN not found"));
+    CHECK_THAT(r.err, ContainsSubstring("pin not found: net Lost (1): pin TA-999-1"));
+    CHECK_THAT(r.err, ContainsSubstring("pin not found: net Lost (1): pin U9-A 1"));
+    CHECK_THAT(r.err, !ContainsSubstring("unrouted nets:"));
+    CHECK(fs::exists(d.at("m.ses")));
+    std::string report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"connections\": 1,"));
+    CHECK_THAT(report, ContainsSubstring("\"connections_not_attempted\": 2,"));
+    CHECK_THAT(report, ContainsSubstring("\"pins_not_found\": [{\"net\": \"Lost (1)\", \"pin\": \"TA-999-1\"}, "
+                                         "{\"net\": \"Lost (1)\", \"pin\": \"U9-A 1\"}],"));
+    CHECK_THAT(report, ContainsSubstring("\"unrouted_nets\": []"));
+
+    // One pin missing from a net with nothing else: no connection is lost, and it is still said.
+    s.nets = {{"A", {"R1-2", "R2-1"}}, {"Solo", {"NOPE-1"}}};
+    std::string solo = d.file("s.dsn", krtest::make_dsn(s));
+    Run one = cli({"--input", solo, "--output", d.at("s.ses"), "--report", rep, "-v"});
+    CHECK(one.code == kExitPartial);
+    CHECK_THAT(one.out, ContainsSubstring("0 more connections not attempted: 1 pin in the DSN not found"));
+    CHECK_THAT(one.err, ContainsSubstring("warning: net Solo: pin NOPE-1 not found"));  // -v: the reader's warning too
+    CHECK_THAT(one.err, ContainsSubstring("pin not found: net Solo: pin NOPE-1"));
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"connections_not_attempted\": 0,"));
+
+    // One connection lost: the singular.
+    s.nets = {{"A", {"R1-2", "R2-1", "NOPE-1"}}};
+    Run sing = cli({"--input", d.file("g.dsn", krtest::make_dsn(s)), "--output", d.at("g.ses")});
+    CHECK(sing.code == kExitPartial);
+    CHECK_THAT(sing.out, ContainsSubstring("1 more connection not attempted: 1 pin in the DSN not found"));
+}
+
+TEST_CASE("cli: a board whose pins are all found says nothing of missing pins", "[cli][pinref]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    // The quoted forms of plan item 37, all present: routed in full, exit 0.
+    s.extra_library = "    (image ODD2 (pin Round[A]Pad_1600_um \"A-1\" -2540 0) (pin Round[A]Pad_1600_um \"B 2\" 2540 0))\n";
+    s.comps = {{"THT2", "\"TA-101\"", 5000, 5000}, {"ODD2", "\"R 7\"", 15000, 5000}};
+    s.nets = {{"Net-(P1)", {"\"TA-101\"-2", "\"R 7\"-\"A-1\""}}};
+    std::string rep = d.at("q.json");
+    Run r = cli({"--input", d.file("q.dsn", krtest::make_dsn(s)), "--output", d.at("q.ses"), "--report", rep});
+    INFO(r.err);
+    CHECK(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("routed 1/1 connections"));
+    CHECK_THAT(r.out, !ContainsSubstring("not attempted"));
+    CHECK_THAT(r.err, !ContainsSubstring("not found"));
+    std::string report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"connections_not_attempted\": 0,"));
+    CHECK_THAT(report, ContainsSubstring("\"pins_not_found\": [],"));
+    // The session names the net, quoted as KiCad wrote it, and no part or pin: a session has none.
+    std::string ses = read_file(d.at("q.ses"));
+    CHECK_THAT(ses, ContainsSubstring("(net \"Net-(P1)\""));
+    CHECK_THAT(ses, !ContainsSubstring("TA-101"));
+    CHECK_THAT(ses, !ContainsSubstring("R 7"));
+}
+
 TEST_CASE("cli: unwritable destinations are errors", "[cli]") {
     TempDir d;
     std::string dsn = d.file("board.dsn", good_dsn());

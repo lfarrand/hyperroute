@@ -1010,7 +1010,97 @@ of 8 demos, and did not approach the 15% lower `ns/exp` bar on `interf_u` (-6.5%
 cache-latency and memory-bandwidth bound rather than floating-point ALU bound.
 
 
-## Item 13: the second chance and repair run ahead on replicas (2026-11-22; counts, no times)
+
+## Item 29: what the escape planner costs on today's `main` (2026-11-22; counts, then the PC's times)
+
+**Times, on Lee's PC** (`main` `54edc04`, Clang 23.1.6, `--threads 32 --large-pages`, three
+interleaved rounds, median and range; the PC not known to be idle): video 286.16 s
+[284.14..292.05] with the planner against 153.89 s [153.88..156.38] without, 1.86x the time for
+2.005x the expansions; coldfire 62.60 s [62.24..62.73] against 51.48 s [51.39..54.08], 1.22x for
+1.50x. The six smaller boards route identically and differ by 0.95x to 1.05x, not resolved. Raw
+files: `bench/sweeps/2026-11-22_item29-planner-retest/pc-ab-planner-vs-default.*`.
+
+`main` `a29d38c` (after items 9 and 10), all 8 demos at default settings and with
+`--escape-planner`, KiCad 10.0.8. **Counted on a 2-core cloud machine: expansions, routed
+connections, vias and sessions do not depend on the machine, and no time was taken.** The
+seconds are still to be measured on Lee's PC; the commands are in
+[bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md),
+with the raw results. The default run reproduces record `pc/0003` exactly on all 8 boards.
+
+| board | KiCad routed, off | planner | new DRC, planner | vias, off | planner | expansions, off | planner | planner / off |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| the six smaller boards | 839/883 | 839/883 | 0 | 188 | 188 | 75,221,253 | 75,221,253 | 1.000x (sessions identical) |
+| `kit-dev-coldfire-xilinx_5213` | 516/534 | 532/534 | 0 | 297 | 416 | 192,474,031 | 287,853,392 | 1.496x |
+| `video` | 1347/1458 | 1365/1458 | 0 | 707 | 1044 | 715,031,871 | 1,433,824,185 | 2.005x |
+| all 8 | 2702/2875 | 2736/2875 | 0 | 1192 | 1648 | 982,727,155 | 1,796,898,830 | 1.828x |
+
+Where the extra expansions are:
+
+| phase | coldfire, off | coldfire, planner | video, off | video, planner |
+|---|---:|---:|---:|---:|
+| negotiation | 106,809,538 (16 passes) | 210,566,908 (23 passes) | 510,705,762 (15 passes) | 1,099,807,692 (12 passes) |
+| endgame | 7,604,042 | 12,594,886 | 58,963,135 | 106,548,523 |
+| second chance | 27,660,180 | 21,001,858 | 93,834,759 | 171,476,443 |
+| repair | 33,004,227 | 14,938,809 | 0 | 0 |
+| clean-up and its second chance | 17,396,044 | 28,750,931 | 51,528,215 | 55,991,527 |
+
+- **Negotiation holds it**: all of coldfire's net increase and 82% of video's. On coldfire the
+  planner run takes seven more passes and each costs more; on video it takes three fewer, and a
+  pass costs 2.7x as much for about the same number of searches (40,800 expansions per search
+  against 15,900).
+- **Item 9 changed the planner's place on coldfire.** Before it the planner run took 0.81x the
+  default's expansions (236,854,861 against 293,620,764: the gate's baselines before `354b529`).
+  Item 9 cut the default by 34.45% and the planner run rose by 21.5%: it is 1.50x now. The
+  planner saved work on coldfire; it now costs work. On video it doubled the work before and
+  doubles it now.
+- **Observed on video, not explained**: searches that find a path inside their coarse-grid
+  corridor fall from 95.0% (13,865 of 14,601) to 82.2% (9,500 of 11,557) with the planner. On
+  coldfire the share stays at 94.0%. It fits item 15's hypothesis about the escapes' fixed
+  copper, and nothing here tests it.
+- **Determinism with the planner on** (`tools/determinism.py`, 2 threads twice and 1 thread
+  once): all 8 boards pass.
+- **Checked again after item 11 merged** (`main` `9ecbdb9`): all 16 sessions, expansions and
+  searches are the same.
+- **A screen, two boards, one run: `--escape-planner` with `--global-route`.** coldfire 516/534
+  (the planner alone 532), 401 vias, 216,131,523 expansions; video 1308/1458 (default 1347, the
+  planner alone 1365), 999 vias, 766,839,746 expansions; 0 new DRC. The expansions fall and the
+  planner's gain is lost: the two options do not add up as they stand.
+
+## Item 32: allocator and profile-guided build on Lee's PC (2026-11-22)
+
+Two changes to the build that must leave every route as it is, measured on the PC (pull request
+#69). 32 threads, the 8 demos, interleaved rounds, the PC in use. **Every session and expansion
+count is identical across all seven builds tried** (Clang 23.1.6: default, mimalloc, link-time
+optimisation, profile-guided; MSVC 19.52: default, `/LTCG`, profile-guided).
+
+| build (Clang) | sum of medians (s) | resolved |
+|---|---|---|
+| default | 217.5 | |
+| mimalloc 3.7.0 (`KR_MIMALLOC`) | 220.1 | video slower, 0.98x |
+| link-time optimisation (`KR_LTO`) | 216.5 | nothing |
+| profile-guided with it (`KR_PGO`) | 212.3 | video faster, 1.01x |
+
+Five rounds of the profile-guided build on the three largest boards: coldfire 51.1 to 48.6 s
+(1.05x, resolved), interf_u 1.07x and video 1.01x not resolved. Its training boards were
+pic_programmer, StickHub and interf_u. MSVC against Clang, three rounds on a busier PC: 241.0 s
+against 242.2 s, nothing resolved but multichannel_mixer (MSVC 0.97x).
+
+**Kept: none as a default.** The allocator buys nothing because the search does not allocate.
+The profile-guided build is worth 1% to 5% on the large boards and costs a two-stage build; it
+is a candidate for release binaries and nothing more until Lee says. The build options stay,
+off. Tables, raw runs and the scripts are in
+[bench/sweeps/2026-11-22_item32-build-experiments](../bench/sweeps/2026-11-22_item32-build-experiments/README.md).
+
+## Item 13: the second chance and repair run ahead on replicas (2026-11-22; counts, then the PC's times)
+
+**Times, on Lee's PC** (`c3523d7` against `main` `54edc04`, Clang 23.1.6, `--large-pages`, three
+interleaved rounds, sessions identical in all five variants; the PC not known to be idle
+throughout). At 8 threads the whole run is 39.66 s against `main`'s 44.02 s on coldfire (1.11x)
+and 126.20 s against 132.56 s on video (1.05x). The five phases after negotiation together are
+1.27x faster at 8 threads than at 1 on coldfire and 1.20x on video, so the item's 3x is not met;
+the second chance alone is 1.88x and 1.46x faster, repair 1.11x on coldfire, and the endgame and
+clean-up (not built) do not move. At 1 thread and with `--speculate 1` the branch is `main`
+within the spread. Tables: `bench/sweeps/2026-11-23_item13-pc-threads/README.md`.
 
 Nothing here is a time: the cloud machine has two cores shared with other sessions. The times are
 to be taken on the PC ([PLAN.md](PLAN.md), item 13, says which runs).

@@ -10,13 +10,14 @@ regression baselines were set with. It also holds the full gate (plan item 26) t
 by hand, on pull requests that edit it or the baselines, all 8 demos against the "full" set.
 """
 import os
+import sys
 import re
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
-KICAD_JOBS = ["ci.yml", "planner-gate.yml", "incremental-gate.yml", "full-gate.yml"]
+KICAD_JOBS = ["ci.yml", "planner-gate.yml", "incremental-gate.yml", "full-gate.yml", "benchmark.yml"]
 
 USES = re.compile(r"^\s*uses:\s*lfarrand/kicad-packages@(\S+)\s*\n\s*with:\s*\n\s*version:\s*(\S+)\s*\n"
                   r"\s*packages:\s*(.+?)\s*$", re.M)
@@ -109,6 +110,55 @@ class ThisRepository(unittest.TestCase):
         self.assertIn("actions/upload-artifact@", body)
         # It is not a job of ci.yml, so it cannot be one of the required checks AGENTS.md counts.
         self.assertNotIn("--baselines full", self.texts["ci.yml"])
+
+    def test_the_benchmark_runs_on_every_build_of_main_and_gates_nothing(self):
+        text = self.texts["benchmark.yml"]
+        self.assertEqual(sorted(triggers(text)), ["pull_request", "push", "workflow_dispatch"])
+        self.assertRegex(code(text), r"push:\n\s+branches: \[main\]")
+        self.assertEqual(pr_paths(text), [".github/workflows/benchmark.yml"])
+        body = code(text)
+        # One job per router, side by side (Lee, 2026-11-22): every router other_routers.py knows,
+        # and hyperroute, in the matrix and in the order the table is joined in.
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import other_routers
+        every = ["hyperroute"] + list(other_routers.ROUTERS)
+        self.assertIn("router: [%s]" % ", ".join(every), body)
+        self.assertIn("for r in %s; do" % " ".join(every), body)
+        self.assertIn("fail-fast: false", body)
+        self.assertIn('--only "${{ matrix.router }}"', body)   # the latest of each, never pinned
+        self.assertNotIn("--releases", body)
+        # One router failing to build is a line of the summary: update's exit code is not the step's.
+        self.assertRegex(body, r"other_routers\.py update [^\n]*\\\n\s+\| tee update\.txt \|\| echo")
+        self.assertIn(" --demos", body)
+        self.assertIn("--others ", body)
+        self.assertIn("--route-timeout 1200", body)             # the cap of every comparison on record
+        self.assertIn("bench.py --merge ", body)                # one table of all of them
+        self.assertIn("needs: route", body)
+        self.assertIn("GITHUB_STEP_SUMMARY", body)              # shown on the run's page
+        self.assertNotIn("ci_regression.py", body)              # it gates nothing
+        self.assertNotIn("bench_history.py", body)              # and files nothing
+        self.assertRegex(body, r"timeout-minutes: \d+")
+        # With more than one router bench.py writes each one's reports to OUT/<label>/.
+        self.assertIn("bench-out/**/*.drc.json", body)
+        self.assertIn("bench-out/**/*.route.json", body)
+        # A run on main is never cut; a superseded pull-request run is.
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", body)
+        # Other people's unpinned code runs here: a read-only token, and none left on disk.
+        self.assertRegex(body, r"(?m)^permissions:\n  contents: read\n")
+        self.assertNotIn("write", re.sub(r"(?m)^\s*#.*$", "", body.split("jobs:")[0]))
+        self.assertEqual(body.count("actions/checkout@"), body.count("persist-credentials: false"))
+        self.assertNotIn("secrets.", body)
+        self.assertNotIn("GITHUB_TOKEN", body)
+
+    def test_no_workflow_uses_an_action_on_the_retired_node_20(self):
+        # GitHub's warning of 2026-11: these majors and later run on Node 24.
+        least = {"actions/upload-artifact": 7, "actions/download-artifact": 8, "actions/setup-python": 7,
+                 "actions/checkout": 5, "actions/setup-java": 6}
+        for name in sorted(os.listdir(WORKFLOWS)):
+            text = read(os.path.join(WORKFLOWS, name))
+            for action, major in re.findall(r"uses:\s*(actions/[\w-]+)@v(\d+)", code(text)):
+                self.assertIn(action, least, "%s: %s has no recorded Node 24 major" % (name, action))
+                self.assertGreaterEqual(int(major), least[action], "%s: %s@v%s" % (name, action, major))
 
     def test_the_weekly_gates_run_on_their_own_pull_requests_only(self):
         for name in ("planner-gate.yml", "incremental-gate.yml", "full-gate.yml"):
