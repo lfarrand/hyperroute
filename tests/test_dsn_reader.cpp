@@ -11,6 +11,7 @@
 #include "fixtures.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/sexpr.hpp"
+#include "kr/router.hpp"
 
 using namespace kr;
 using Catch::Approx;
@@ -554,4 +555,96 @@ TEST_CASE("DSN: graphic copper and solder-mask keepouts parse labels, clearance 
     // 5: unknown graphic kind stays ordinary Keepout::Kind::All
     CHECK(b.keepouts[5].kind == Keepout::Kind::All);
     CHECK(b.keepouts[5].name == "kr_graphic|unknown|X|F.Cu");
+}
+
+TEST_CASE("KiCad local pad floors follow placed shapes and physical layers", "[dsn][pad-floor]") {
+    krtest::BoardSpec spec;
+    spec.nets = {{"A", {}}, {"B", {}}};
+    std::string dsn = krtest::make_dsn(spec);
+    const auto insertion = dsn.find("(host_cad");
+    auto read_with = [&](const std::string& constants) {
+        auto amended = dsn;
+        amended.insert(insertion, constants);
+        return read_dsn(amended);
+    };
+    REQUIRE(read_with("(constant other data)").pad_clearances.empty());
+    CHECK(read_with(R"DSN((constant HR_PAD_V1_large "(1200000 - (circle 0 100 0 0))"))DSN")
+              .pad_clearances.at(0).floor == 1200000);
+    Board b = read_with(R"DSN((constant HR_PAD_V1_right "(700 41 (polygon 1 0 5000 4000 6000 4000 6000 6000 5000 6000))")
+                              (constant HR_PAD_V1_slot "(400 - (path hole 200 11500 5000 12500 5000))")
+                              (constant HR_PAD_V1_left "(300 41 (circle 0 1000 16000 5000))"))DSN");
+    REQUIRE(b.pad_clearances.size() == 3);
+    CHECK(b.pad_clearances[0].uuid == "right");
+    CHECK(b.pad_clearances[0].net == b.net_index("A"));
+    CHECK(b.pad_clearances[1].net == -1);
+    REQUIRE(b.pads.empty()); // the extra shapes never become terminals
+    RouterOptions opt;
+    opt.clearance_margin_um = 0;
+    auto wire_ok = [&](int net, int layer, double x, double y) {
+        RouteResult r;
+        r.nets.resize(2);
+        r.nets[net].wires.push_back({layer, 200, {{x,y}, {x,y+50}}});
+        return verify_routes(b, r, opt).empty();
+    };
+    CHECK(wire_ok(1, 1, 6800, 4500));       // 700 copper-to-copper
+    CHECK_FALSE(wire_ok(1, 1, 6799, 4500));
+    CHECK(wire_ok(1, 0, 6100, 4500));       // other layer
+    CHECK(wire_ok(0, 1, 6000, 4500));       // own net
+    CHECK(wire_ok(1, 0, 16900, 5000));      // other physical pad has only 300
+    CHECK_FALSE(wire_ok(1, 0, 16899, 5000));
+    CHECK(wire_ok(1, 0, 12000, 5600));      // 400 from the slot on either layer
+    CHECK_FALSE(wire_ok(0, 1, 12000, 5599));
+    opt.hole_clearance_um = 500;
+    CHECK_FALSE(wire_ok(1, 0, 12000, 5600));
+    CHECK(wire_ok(1, 0, 12000, 5700));
+    b.nets[0].clearance = 900;              // owner class still tightens
+    CHECK_FALSE(wire_ok(1, 1, 6800, 4500));
+    b.nets[0].clearance = 200;
+    b.nets[1].clearance = 900;              // routing class still tightens
+    CHECK_FALSE(wire_ok(1, 1, 6800, 4500));
+    b.nets[1].clearance = 200;
+    opt.min_clearance_um = 1000;
+    CHECK_FALSE(wire_ok(1, 1, 7000, 4500));
+    opt.min_clearance_um = 0;
+
+    // A floor spanning a spatial-index bucket still participates in the exact query.
+    b.pad_clearances[0].floor = 3400;
+    CHECK_FALSE(wire_ok(1, 1, 9499, 4500));
+    CHECK(wire_ok(1, 1, 9500, 4500));
+    opt.clearance_margin_um = 10;
+    CHECK_FALSE(wire_ok(1, 1, 9509, 4500));
+    CHECK(wire_ok(1, 1, 9510, 4500));
+
+    RouteResult via;
+    via.nets.resize(2);
+    via.nets[1].vias.push_back({0, {7000, 4500}});
+    b.pad_clearances[0].floor = 700;
+    opt.clearance_margin_um = 0;
+    REQUIRE(verify_routes(b, via, opt).empty()); // copper gap 700, drill gap 850
+    opt.hole_clearance_um = 851;
+    CHECK_FALSE(verify_routes(b, via, opt).empty());
+    opt.hole_clearance_um = 850;
+    CHECK(verify_routes(b, via, opt).empty());
+    // Explicitly exercise the drill comparator independently of full annular copper.
+    b.vias[0].diameter = 100;
+    b.vias[0].drill = 400;
+    opt.hole_clearance_um = 250;
+    via.nets[1].vias[0].pos.x = 6899;
+    CHECK_FALSE(verify_routes(b, via, opt).empty());
+    via.nets[1].vias[0].pos.x = 6900;
+    CHECK(verify_routes(b, via, opt).empty());
+    via.nets[1].vias[0].pos = {12000, 5799}; // hole-to-hole gap 499
+    opt.hole_to_hole_um = 500;
+    CHECK_FALSE(verify_routes(b, via, opt).empty());
+    via.nets[1].vias[0].pos.y = 5800;
+    CHECK(verify_routes(b, via, opt).empty());
+
+    for (const char* invalid : {"(0 - (circle 0 1 0 0))", "(2147484 - (circle 0 1 0 0))", "(1 a (circle 0 1 0 0))",
+                                "(1 gg (circle 0 1 0 0))", "(1 43 (circle 0 1 0 0))",
+                                "(1 - (circle 2 1 0 0))", "(1 - (circle 0.5 1 0 0))",
+                                "(1 - (circle 0 0 0 0))", "(1 - (polygon 0 0 0 0 0 1))",
+                                "(1 - (polygon 0 0 0 0 1 0 0 x))", "(1 - (rect 0 1 2 3 4))"}) {
+        CAPTURE(invalid);
+        CHECK_THROWS_AS(read_with(std::string("(constant HR_PAD_V1_x \"") + invalid + "\")"), ParseError);
+    }
 }
