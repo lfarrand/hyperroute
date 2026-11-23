@@ -110,6 +110,21 @@ Measure-Time 'ab-demos' @('--demos')
 Measure-Time 'ab-krt' $krtBoards
 ```
 
+Compare planner-on sessions at one and 32 threads separately on both suites. The executable,
+DSNs, project rules and planner setting are the same in each pair. Require matching sessions
+and expansion counts across all three interleaved rounds.
+
+```powershell
+function Measure-PlannerThreads($Name, [string[]]$Boards) {
+    Invoke-Python (@('tools/ab_bench.py','--variant',"one=${exe}::--threads 1",
+        '--variant',"all=${exe}::--threads 32",'--require-identical','--rounds','3',
+        '--timeout','1200','--out',"$out/$Name",'--json',"$out/$Name.json") +
+        $Boards + @('--','--large-pages','--escape-planner'))
+}
+Measure-PlannerThreads 'ab-planner-threads-demos' @('--demos')
+Measure-PlannerThreads 'ab-planner-threads-krt' $krtBoards
+```
+
 Before filing, require exactly one completed scored row per expected board and setting
 (8 demos, 21 KRT). Inspect errors, timeouts, early stops, off-board agreement, class
 widths, KiCad scores, copper and new violations. Compare with the same-commit off rows.

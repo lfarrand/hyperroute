@@ -1,4 +1,4 @@
-# Plan item 29: the escape planner measured again on today's `main` (2026-11-22)
+# Plan item 29: the escape planner measured again on `a29d38c` (2026-11-22)
 
 `main` at `a29d38c` (after plan items 9 and 10, and #68; checked again at `9ecbdb9`, below), built with GCC 13 (Release) on a 2-core
 cloud machine, KiCad 10.0.8. All 8 KiCad demos, once at default settings and once with
@@ -52,11 +52,11 @@ today's `main`, and the machine made no difference to it.
 |---|---|---|---|
 | coldfire, 2026-11-18 | 514/534, 273 vias, 6854.3 mm | 529/534, 406 vias, 8221.0 mm | records 0006 and 0007 (`6285915`, before items 1, 6, 8) |
 | coldfire, before item 9 | 516/534, 293,620,764 exp | 530/534, 236,854,861 exp (**0.81x**) | `FULL_BASELINES` and `PLANNER_BASELINES` as they stood before `354b529` |
-| coldfire, today | 516/534, 297 vias, 192,474,031 exp | 532/534, 416 vias, 287,853,392 exp (**1.50x**) | this run; `PLANNER_BASELINES` since `354b529` |
+| coldfire, historical sweep | 516/534, 297 vias, 192,474,031 exp | 532/534, 416 vias, 287,853,392 exp (**1.50x**) | this run; `PLANNER_BASELINES` since `354b529` |
 | video, 2026-11-18 | 1343/1458, 705 vias, 26695.9 mm | 1362/1458, 1005 vias, 29874.9 mm | records 0006 and 0007 |
-| video, today | 1347/1458, 707 vias, 715,031,871 exp | 1365/1458, 1044 vias, 1,433,824,185 exp (**2.01x**) | this run |
+| video, historical sweep | 1347/1458, 707 vias, 715,031,871 exp | 1365/1458, 1044 vias, 1,433,824,185 exp (**2.01x**) | this run |
 | all 8, 2026-11-18 | 2691/2875 | 2725/2875 | records 0006 and 0007 |
-| all 8, today | 2702/2875 | 2736/2875 | this run |
+| all 8, historical sweep | 2702/2875 | 2736/2875 | this run |
 
 Records 0006 and 0007 hold no expansion counts, so for 2026-11-18 only the counts and the copper
 can be compared. What changed:
@@ -199,9 +199,9 @@ The manual workflow on `main` passed at `54edc04` on 22 November.
 
 ## What this means for plan item 15 ("Escape planner by default")
 
-Item 15's bar, part by part, with what is measured:
+The table records the November 22 sweep. The later quoted-pin fix raised coldfire to **533/534** with the planner, leaving one connection open. [Item 37 evidence](../2026-11-22_item37-quoted-pin/closeout/README.md)
 
-| bar | today | met? |
+| bar | November 22 result | met? |
 |---|---|---|
 | 0 new DRC on all 8 with the planner | 0 on all 8 | yes |
 | coldfire 534/534 | 532/534 | no, 2 short |
@@ -209,7 +209,7 @@ Item 15's bar, part by part, with what is measured:
 | vias within decision 4's limit (+15% in total) | +38.3% in total | no, 278 vias over |
 | then video 1458/1458 | 1365/1458 | no, 93 short |
 
-**The planner stays opt-in.** It misses the via limit, coldfire's last two connections
+**The planner stays opt-in.** The historical sweep missed the via limit, coldfire's last two connections
 and the video time target. That is
 the outcome item 15 expected to start from: it is the work of item 15, not a reason to drop it.
 The planner's case is unchanged in kind: +34 connections with no new violation, for 38% more
