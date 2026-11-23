@@ -1331,6 +1331,31 @@ Nothing here changes the order of work or any item's acceptance test.
    search, so it is a study, not a counter to leave in. Item 9's **Done when** does not depend
    on it.
 
+## A commercial router read as a source: TopoR (2026-11-23)
+
+[TOPOR_COMPARISON.md](TOPOR_COMPARISON.md) records how Eremex's TopoR works, from its
+developers' articles (Polubasov 2010 on the routing stage; Popov and Popov 2012 on the
+geometry, read in full) and its manual. It was not run, and nothing in it is measured on this
+router. What bears on the plan's items, each a hypothesis with its cost and why it might fail
+on that page:
+
+- **Items 11, 15 and 38:** a shortest path per net over a triangulation with the fewest
+  crossings, and no layers or geometry, as a routability estimate in seconds.
+- **Items 28, 14 and 16:** re-assigning the layers of a whole routed board without moving a
+  path, to leave a stall. Exact for two layers; it cannot raise the via count.
+- **Item 16:** four tests for a wire wrapped round another net's object (a "clinch"), and a
+  test on pairs of neighbouring vias that removed 5 to 10% of vias on the developers' boards.
+- **Item 16 and decision 4:** keep only the convex hull of results over length and vias, and
+  show the via price at which each is best, in place of one default.
+- **Items 15 and 29:** two sources find that fan-outs placed before routing raise vias and
+  area except at ball arrays and power pins.
+- **Any-angle output** (left out on purpose in the plan's section 5): the funnel method over
+  circles of radius "pad plus the wires in between" turns a routed topology into the shortest
+  legal any-angle geometry.
+
+TopoR varies its cost weights, breaks ties at random and rations one pass by the clock: none of
+that fits the rule that the same input gives the same session.
+
 ## Not recommended now
 
 End-to-end learned routers (world-model reinforcement learning around Freerouting, diffusion

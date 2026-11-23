@@ -204,6 +204,11 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   lock file under `.git`. Nothing there needs him.
 - FCRoute's paper (IEEE TCAD 42(3), 2023) is behind a paywall he has no access to; the
   literature page holds what its abstract and a later paper say.
+- TopoR (2026-11-23, [docs/TOPOR_COMPARISON.md](docs/TOPOR_COMPARISON.md)): whether any of its
+  15 numbered gaps becomes a plan item (none has, and the order of work is unchanged), and
+  whether TopoR is to be run on the PC for the comparison: it reads a KiCad DSN, but needs a
+  registered download of its Lite version, whose limits are not confirmed, and a person to
+  stop the run and pick a result.
 
 ## Findings to keep
 
@@ -257,6 +262,12 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
 - The DSN export runs in the IPC plugin's one thread (recorded as known in #34).
 - For record 0014, KiCad Routing Tools was killed by signal 9 on video after 1022 s; the cause
   is not known.
+- **TopoR, read on 2026-11-23** (Lee's request; nothing built, TopoR not run):
+  [docs/TOPOR_COMPARISON.md](docs/TOPOR_COMPARISON.md) holds how it works (topology on a
+  triangulation first, geometry as a taut string afterwards; a complete but illegal board in
+  seconds, then optimisation; several results kept as a convex hull over length and vias), its
+  features against HyperRoute's, 15 numbered gaps and six ideas to test. Its speed and quality
+  figures are the vendor's: no independent benchmark was found.
 
 ## Latest measurements, and where each came from
 
