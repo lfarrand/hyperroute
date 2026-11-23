@@ -47,6 +47,23 @@
   },
   "manual_planner_gate": {
     "url": "https://github.com/lfarrand/hyperroute/actions/runs/45247942555",
-    "head": "07d9e0378e72788f83e5e1485e28fdba498c6c73"
+    "head": "07d9e0378e72788f83e5e1485e28fdba498c6c73",
+    "conclusion": "success"
+  },
+  "finished_utc": "2026-11-23T22:50:55.2483480Z",
+  "verified_timed_sessions": 348,
+  "raw_uncompressed_sha256": {
+    "ab-demos-runs.jsonl.gz": "ede04a62d0542409ba37df37ed0807e81d717b0c06722a63d19761f677c8ac5f",
+    "ab-demos.json.gz": "bcb348fea96e00d5f767f41881ea60c1fa0f0e4b3b8c091eccc35430e95bf071",
+    "ab-krt-runs.jsonl.gz": "6593349767b60c0144dfc2025654e45c06a89e1144d838eda1b0ff5b2ea4022a",
+    "ab-krt.json.gz": "c0c6ca223b5cf7bdfae66c91e37d47a1086c876baa9e299b77562b26c4d2bee0",
+    "ab-planner-threads-demos-runs.jsonl.gz": "e05f3cef282bafef4e8440f615c77cd8777815842e96e3331dd29e98fadc57d9",
+    "ab-planner-threads-demos.json.gz": "8f79e01b09621516b32a8ad316420bd1d9c36fffc5fa3ea72037f1e48be88375",
+    "ab-planner-threads-krt-runs.jsonl.gz": "a23f9c5e333853965aa353238326e15b82f6698095d8665a3bc4ddd1f0ea8b05",
+    "ab-planner-threads-krt.json.gz": "a8998e68e1688d0594128b2f0a584845b4580d2add1cec76cb8510f544b7009a",
+    "demos-off.json.gz": "e80b7a8df74c5af92aaca5cce3300f7c36cc02dc02eb5f546c45c58f3eabe35d",
+    "demos-on.json.gz": "5bd5ed915653b10dc4b47a7a97d116dac9d237a8ecdb44efd8d12da8d031d6a4",
+    "krt-off.json.gz": "2da80c1893360dba65f33fc213230b8122d2c999b93c131ca2e480e3fff68400",
+    "krt-on.json.gz": "be06c7902846c195e30fae5fe488f9c135588fc437ee22e94d8cd93ed9fa8a25"
   }
 }

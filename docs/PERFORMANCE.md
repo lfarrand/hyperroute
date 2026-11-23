@@ -1048,6 +1048,10 @@ cache-latency and memory-bandwidth bound rather than floating-point ALU bound.
 
 
 
+## Item 29 on the PC, 2026-11-23
+
+At `9557422`, median video wall time was 186.12 s off and 399.39 s on. The full per-board medians, ranges, phase seconds and thread comparisons cover eight demos and 21 KRT boards in the [29-board PC evidence](../bench/sweeps/2026-11-23_item29-pc/README.md).
+
 ## Item 29: what the escape planner costs on today's `main` (2026-11-22; counts, then the PC's times)
 
 **Times, on Lee's PC** (`main` `54edc04`, Clang 23.1.6, `--threads 32 --large-pages`, three

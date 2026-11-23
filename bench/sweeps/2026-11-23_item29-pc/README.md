@@ -5,14 +5,20 @@ The PC was in use. The launch check found zero competing HyperRoute or KiCad CLI
 The scored runs use stripped pours, project rules, a 1200 s route cap, 32 threads and large
 pages. The KRT off control comes from the same executable in the first KRT PC record.
 
-The serial queue runs both settings on the demos and the planner on the KRT corpus. Two
-interleaved comparisons follow on each suite: planner off/on at 32 threads and planner on
+The serial queue ran both settings on the demos and the planner on the KRT corpus. Two
+interleaved comparisons followed on each suite: planner off/on at 32 threads and planner on
 at one/32 threads. Each comparison has three rounds. The fresh demo off control passed the full gate, with 2703/2835 KiCad connections and
 zero new DRC violations across eight boards. Each board agrees with the previous PC control
 on KiCad score, copper, new violations, router work and router routed count. With the planner, KiCad counts 2737/2835 and zero new DRC violations. Coldfire gains 16
 connections (517 to 533) and video gains 18 (1347 to 1365); the total vias rise from 1192
 to 1648. The pinned planner gate passes at 542/543 router connections on coldfire, 533/534
-by KiCad and 287,855,248 expansions. The KRT scoring is complete. The timing comparisons are running.
+by KiCad and 287,855,248 expansions. The final run finished at 22:50:55 UTC. All 348 timing runs agreed with the scored session,
+expansions, searches and router count for their setting. The eight-demo planner run is
+[PC record 0007](../../history/pc/0007_2026-11-23_item-29-escape-planner_9557422.json). The default gate still selects `pc/0006`.
+The [manual planner gate](https://github.com/lfarrand/hyperroute/actions/runs/45247942555) passed at `07d9e03`. The KRT planner failed its DRC gate;
+its 21 scored rows are archived here. The independent default record is `krt-boards/0001`.
+
+[58 scored rows](scored.csv) · [116 timing summaries](timing.csv) · [Individual phase seconds](phase-seconds.csv) · [Run events and commands](events.jsonl)
 
 [Default demo gate](demos-off-full-gate.txt) · [Planner demo gate](demos-on-planner-gate.txt)
 
@@ -53,6 +59,8 @@ entries rise from four to six and hole-clearance entries fall from two to one.
 [Signed KiCad differences with item positions and report hashes](ulx3s-signed-drc.json).
 
 ## Demo timing at 32 threads
+
+On video, median wall time rose from 186.12 to 399.39 s. The median sum of the negotiation passes went from 114.94 to 266.94 s, accounting for 152.00 s of the 213.28 s difference in median wall time.
 
 Wall seconds on the PC in use, median [minimum–maximum] over three interleaved rounds.
 All 48 runs reproduced the scored session and work counts for their board and setting.
@@ -119,3 +127,34 @@ and all three rounds.
 | video | 652.993 [583.527–734.200] | 707.863 [466.759–764.994] |
 
 [Raw demo thread summary](raw/ab-planner-threads-demos.json.gz) · [Per-run phase counts and timings](raw/ab-planner-threads-demos-runs.jsonl.gz)
+
+## KRT planner timing at one and 32 threads
+
+Wall seconds on the PC in use, median [minimum–maximum] over three interleaved rounds.
+All 126 runs reproduced the scored planner sessions and work counts.
+
+| Board | One thread (s) | 32 threads (s) |
+|---|---:|---:|
+| cap_chain | 0.030 [0.027–0.059] | 0.029 [0.025–0.036] |
+| esp_prog | 0.196 [0.188–0.316] | 0.199 [0.195–0.335] |
+| fb_t2q_fresh | 25.691 [23.733–31.150] | 31.037 [30.297–32.696] |
+| fb_t2q_human | 33.298 [26.327–39.189] | 31.714 [25.869–44.390] |
+| fb_t2q_pairs | 36.265 [27.104–54.995] | 29.966 [24.318–54.547] |
+| fb_t2q_pairs2 | 34.954 [26.840–58.655] | 33.391 [25.925–60.333] |
+| flat_hierarchy | 2.324 [1.606–5.071] | 2.126 [2.016–4.931] |
+| glasgow_revC | 0.763 [0.703–3.404] | 1.341 [1.277–3.588] |
+| haasoscope_pro_max_test | 86.407 [62.497–170.900] | 85.176 [64.104–187.077] |
+| lvds_converter_dualclk | 0.428 [0.361–2.152] | 0.444 [0.362–0.535] |
+| orangecrab_ext_pll | 37.317 [27.703–77.117] | 34.334 [29.204–66.027] |
+| qfn_csi_underpad_diff | 0.049 [0.043–0.241] | 0.044 [0.041–0.262] |
+| qfn_diffpair_escape | 0.026 [0.026–0.144] | 0.028 [0.027–0.101] |
+| qfn_interior_pads | 0.033 [0.031–0.187] | 0.034 [0.030–0.539] |
+| qfn_underpad_coupling | 0.034 [0.026–1.026] | 0.027 [0.025–0.214] |
+| rp2350_fpga_eensy_prePlane | 16.814 [15.772–28.696] | 17.721 [16.341–31.252] |
+| sonde_u | 1.440 [0.247–2.904] | 0.370 [0.194–1.485] |
+| splitflap_driver | 3.322 [3.156–5.550] | 3.333 [3.042–9.366] |
+| tigard | 3.620 [2.596–6.569] | 4.108 [2.990–8.634] |
+| ulx3s | 82.817 [76.168–153.594] | 81.188 [79.464–162.684] |
+| watchy | 1.217 [0.964–1.891] | 1.014 [0.993–2.575] |
+
+[Raw KRT thread summary](raw/ab-planner-threads-krt.json.gz) · [Per-run profiling](raw/ab-planner-threads-krt-runs.jsonl.gz)

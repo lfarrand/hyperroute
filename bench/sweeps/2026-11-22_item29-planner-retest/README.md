@@ -258,12 +258,12 @@ Still not run on the PC: 32 threads against 1 with the planner on, the `pc` reco
 planner on, and KiCad's count and DRC of these sessions (the counts above are the cloud run's;
 the sessions' expansions match it).
 
-## Outstanding PC record
+## Subsequent PC record
 
-The [archive audit and queued PC commands](PC_RECORD.md) cover the eight demos and
-21 KRT boards at `9557422`. The older timing command and its data remain above.
+The [archive audit and PC commands](PC_RECORD.md) cover the eight demos and
+21 KRT boards at `9557422`. The [completed run](../2026-11-23_item29-pc/README.md) produced demo record `pc/0007` and documented two KRT DRC gate failures.
 
-## Not run, and why
+## Limits of the 22 November run
 
 - **Speed**: not measured, by rule (cloud machine). Wall seconds are in the JSON files because
   the tools write them; they were taken with other sessions' routers running beside them and

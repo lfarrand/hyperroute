@@ -33,6 +33,8 @@ floors, now 542 and 533 after the quoted-pin repair. Item 36 also changed the de
 denominator from 2875 to 2835, with 40 off-board connections reported separately in `pc/0006`.
 Keep the two versions' scores and gates with their own commits.
 
+The subsequent [PC measurement](../2026-11-23_item29-pc/README.md) completed on 23 November. The commands below document the run. The demo record was filed; KRT exceeded its DRC ceilings.
+
 ## Fresh measurements at 9557422
 
 Start in the item 29 PR worktree on Lee's PC **after the KRT baseline worker releases
