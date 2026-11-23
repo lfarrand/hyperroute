@@ -1188,3 +1188,157 @@ TEST_CASE("router: the scratch budget caps the workers and the result says how m
     CHECK(last == 8);
     CHECK(grew);
 }
+
+namespace {
+// Synthetic bus-like board (plan item 12): parallel bus wires that reverse pin order across a
+// narrow 2-layer channel, forcing dense copper conflicts and vias during negotiation.
+Board bus_board(int width = 8) {
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 12000;
+    s.layers = 2;
+    for (int i = 0; i < width; ++i) {
+        const std::string a = "L" + std::to_string(i);
+        const std::string b = "R" + std::to_string(i);
+        const double yl = 1500.0 + i * 1100.0;
+        const double yr = 1500.0 + (width - 1 - i) * 1100.0;
+        s.comps.push_back({"SMD1", a, 2500.0, yl});
+        s.comps.push_back({"SMD1", b, 21500.0, yr});
+        s.nets.push_back({"BUS" + std::to_string(i), {a + "-1", b + "-1"}});
+    }
+    // Two vertical straps crossing every bus lane to create multi-way conflicts.
+    s.comps.push_back({"SMD1", "T0", 10000.0, 1200.0});
+    s.comps.push_back({"SMD1", "B0", 10000.0, 10800.0});
+    s.comps.push_back({"SMD1", "T1", 14000.0, 1200.0});
+    s.comps.push_back({"SMD1", "B1", 14000.0, 10800.0});
+    s.nets.push_back({"CLK0", {"T0-1", "B0-1"}});
+    s.nets.push_back({"CLK1", {"T1-1", "B1-1"}});
+    return read_dsn(make_dsn(s));
+}
+}  // namespace
+
+TEST_CASE("router: conflict-graph K-coloring is deterministic, sound and separates conflicts",
+          "[router][pool][conflict-color]") {
+    const Board bus = bus_board(8);
+    const Board dense = dense_board(1);  // 2 layers with vias
+
+    // Off by default: conflict_color == -1 leaves default routing and conflict_graph counts at 0.
+    CHECK(opts().conflict_color == -1);
+    {
+        const RouteResult def = route_board(bus, opts());
+        for (const auto& p : def.phases) {
+            CHECK(p.conflict_graph_edges == 0);
+            CHECK(p.conflict_graph_cut == 0);
+            CHECK(p.conflict_graph_colors == 0);
+        }
+    }
+
+    // Modes 0 (exact DSATUR), 1 (full-pass control), 2, 3, 4 (bounded min-conflict K-coloring).
+    for (int mode : {0, 1, 2, 3, 4}) {
+        RouterOptions base = opts();
+        base.conflict_color = mode;
+        base.threads = 1;
+        base.profile_nets = true;
+        const RouteResult r1 = route_board(bus, base);
+        INFO("bus mode=" << mode);
+        check_sound(bus, r1);
+        const std::string ses1 = session(bus, r1);
+
+        int max_edges = 0, max_cut = 0, max_colors = 0;
+        bool saw_pass1 = false;
+        for (const auto& p : r1.phases) {
+            if (p.name.rfind("negotiate ", 0) != 0) {
+                CHECK(p.conflict_graph_edges == 0);
+                CHECK(p.conflict_graph_cut == 0);
+                CHECK(p.conflict_graph_colors == 0);
+                continue;
+            }
+            CHECK(p.solo_reroutes == 0);
+            CHECK(p.at_once_nets == 0);
+            CHECK(p.conflict_graph_colors == p.batches);
+            CHECK(p.conflict_graph_cut >= 0);
+            CHECK(p.conflict_graph_cut <= p.conflict_graph_edges);
+            if (p.name == "negotiate 1") {
+                saw_pass1 = true;
+                CHECK(p.batches == 1);
+                CHECK(p.conflict_graph_colors == 1);
+                CHECK(p.conflict_graph_edges == 0);
+                CHECK(p.conflict_graph_cut == 0);
+            } else {
+                if (mode == 0) CHECK(p.conflict_graph_cut == p.conflict_graph_edges);
+                if (mode == 1) {
+                    CHECK(p.conflict_graph_colors == 1);
+                    CHECK(p.conflict_graph_cut == 0);
+                }
+                if (mode >= 2) CHECK(p.conflict_graph_colors <= mode);
+            }
+            max_edges = std::max(max_edges, p.conflict_graph_edges);
+            max_cut = std::max(max_cut, p.conflict_graph_cut);
+            max_colors = std::max(max_colors, p.conflict_graph_colors);
+            // --profile-nets records every net routed in the pass and sums to the pass's expansions.
+            CHECK(static_cast<int>(p.nets.size()) == p.batched_nets);
+            long long sum_exp = 0;
+            for (const auto& t : p.nets) sum_exp += t.expansions;
+            CHECK(sum_exp == p.expansions);
+        }
+        CHECK(saw_pass1);
+        CHECK(max_edges > 0);
+        if (mode == 0 || mode >= 2) CHECK(max_cut > 0);
+        CHECK(max_colors >= 1);
+
+        // Byte-identical session and identical work counts across threads and pool shuffles.
+        for (int threads : {2, 8}) {
+            for (unsigned long long sh : {0ull, 7ull, 99ull}) {
+                RouterOptions o = base;
+                o.threads = threads;
+                o.pool_shuffle = sh;
+                const RouteResult rn = route_board(bus, o);
+                INFO("mode=" << mode << " threads=" << threads << " shuffle=" << sh);
+                CHECK(session(bus, rn) == ses1);
+                CHECK(rn.expansions == r1.expansions);
+                CHECK(rn.searches == r1.searches);
+                CHECK(rn.connections_routed == r1.connections_routed);
+                REQUIRE(rn.phases.size() == r1.phases.size());
+                for (std::size_t i = 0; i < r1.phases.size(); ++i) {
+                    CHECK(rn.phases[i].conflict_nets == r1.phases[i].conflict_nets);
+                    CHECK(rn.phases[i].conflict_graph_edges == r1.phases[i].conflict_graph_edges);
+                    CHECK(rn.phases[i].conflict_graph_cut == r1.phases[i].conflict_graph_cut);
+                    CHECK(rn.phases[i].conflict_graph_colors == r1.phases[i].conflict_graph_colors);
+                }
+            }
+        }
+    }
+
+    // Exercise vias, partial_negotiation, big_partial, and first_pass_at_once precedence on dense_board.
+    for (int mode : {0, 2}) {
+        RouterOptions o1 = opts();
+        o1.conflict_color = mode;
+        o1.first_pass_at_once = true;  // conflict_color takes over pass 1; at_once_nets stays 0
+        o1.partial_negotiation = (mode == 0);
+        o1.convergence.big_partial = (mode == 2) ? 2 : 0;
+        o1.threads = 1;
+        const RouteResult r1 = route_board(dense, o1);
+        check_sound(dense, r1);
+        for (const auto& p : r1.phases) CHECK(p.at_once_nets == 0);
+
+        RouterOptions o4 = o1;
+        o4.threads = 4;
+        o4.pool_shuffle = 13;
+        const RouteResult r4 = route_board(dense, o4);
+        CHECK(session(dense, r4) == session(dense, r1));
+        CHECK(r4.expansions == r1.expansions);
+    }
+
+    // Cancellation mid-pass leaves occupancy maps consistent and routes sound.
+    for (int threads : {1, 4}) {
+        RouterOptions oc = opts();
+        oc.conflict_color = 2;
+        oc.threads = threads;
+        oc.cancel_poll_ms = 0;
+        std::atomic<int> polls{0};
+        oc.cancel = [&] { return polls.fetch_add(1) >= 4; };
+        const RouteResult rc = route_board(bus, oc);
+        CHECK(rc.stopped_early);
+        CHECK(verify_routes(bus, rc, opts()).empty());
+    }
+}

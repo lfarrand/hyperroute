@@ -1199,6 +1199,9 @@ private:
     // Per batch entry, written by the worker that routes it: the expansions it took.
     std::vector<long long> batch_expansions_;
     std::vector<std::array<int, 4>> batch_read_;  // and the union of its searches' windows
+    // Plan item 12 (RouterOptions::conflict_color >= 0): deterministic per-net expansion count
+    // from the previous pass, used to balance color classes and order LPT worker dispatch.
+    std::vector<long long> prev_net_exp_;
     bool net_inside_clip(int net) const;  // RouterOptions::profile_nets
     int pass_index_ = 0;                  // the negotiation pass under way, from 0
     // Plan item 12's experiment: the size of this pass's snapshot groups, 0 when the pass
@@ -1217,6 +1220,18 @@ private:
         std::vector<Box> boxes;
         std::vector<int> orders;
     };
+    // Plan item 12 (RouterOptions::conflict_color >= 0): build the exact cell-level copper
+    // conflict graph over `todo` (edges weighted by shared cells with count_ > 1), colour it
+    // deterministically into PassBatches, and route each color class unclipped with LPT dispatch.
+    struct ConflictGraph {
+        std::vector<std::vector<std::pair<int, int>>> adj;  // per todo index: (other, shared_cells)
+        int edges = 0;
+    };
+    ConflictGraph build_conflict_graph(const std::vector<int>& todo);
+    long long net_work_estimate(int net) const;
+    std::vector<PassBatch> color_conflict_graph(const std::vector<int>& todo, const ConflictGraph& g, int& cut_out,
+                                                int& colors_out) const;
+    void route_pass_colored(const std::vector<int>& todo, bool partial);
     // The next batch of `todo` from `first`, by the rule of the pass under way (disjoint
     // windows, or the experiment's groups); marks its nets taken and moves `first` on.
     // False when no net is left.
@@ -1246,7 +1261,10 @@ private:
     // flags the nets that need rerouting alone. Clipping depends only on the batch, never on
     // the thread count, so the output is the same for any number of threads.
     // clip: confine each net of a batch of several to its own window (disjoint batches).
-    std::vector<char> run_batch(const std::vector<int>& batch, bool clip = true);
+    // dispatch: optional permutation of 0..batch.size()-1 giving the order tasks are handed to
+    // the pool (LPT dispatch); results are still indexed by canonical batch position.
+    std::vector<char> run_batch(const std::vector<int>& batch, bool clip = true,
+                                const std::vector<std::size_t>* dispatch = nullptr);
 
     // One net's entry in the pass's conflict record (PhaseProfile::conflicts).
     NetConflict conflict_record(int net, std::vector<int> cells) const;

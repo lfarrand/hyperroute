@@ -173,7 +173,14 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   Measured again after the review's fixes (`93b0080`): the same, no gain. Gemini's profile of
   video (2026-11-22, `bench/profiles/2026-11-22_video-single-thread/`) gives the reason: batches
   of nets with disjoint windows allow at most 1.08x on video's negotiation whatever the workers.
-  The 5x bar is not met: the item waits for Lee to close it as a recorded negative or restate it.
+  **Lee decided on 2026-11-23 to keep item 12 open for a different deterministic experiment**
+  (`bench/sweeps/2026-11-23_item12-conflict-coloring-design/`): `--first-pass-at-once` stays opt-in
+  and the 5x/8-thread and +10% expansion bars stay unchanged. Saved-evidence analysis rules out all
+  serial-equivalent and 2D box-based models (`<= 1.55x` on `video`) and shows `K <= 4` color
+  batches/pass + deterministic LPT dispatch is the admissible regime (`5.33x–6.61x` wall ceiling).
+  An opt-in exact copper conflict-graph `K`-coloring + LPT prototype (`--conflict-color N`) and
+  synthetic bus-board tests are in the dedicated item-12 PR; Stage 1 expansion/chromatic-number
+  screening and Stage 2 PC timing wait until the KRT baseline finishes.
 - **Item 28 is done (2026-11-23, PR #77): no candidate kept.** The per-pass conflict record
   (`--profile-nets`), `tools/convergence.py` and the candidates behind `--converge` (all off
   unless named; default sessions byte-identical) are its tools. The screen of 24 variants on the

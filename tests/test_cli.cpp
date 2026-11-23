@@ -667,6 +667,23 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
         CHECK(ses == a);
         CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--first-pass-at-once"));
     }
+    // Plan item 12: --conflict-color is off by default, validated, in --help, and writes
+    // conflict_graph counts per phase.
+    CHECK_THAT(report0, ContainsSubstring("\"conflict_graph\": {\"edges\": 0, \"cut\": 0, \"colors\": 0}"));
+    {
+        Run cc = cli({"--input", dsn, "--output", d.at("cc.ses"), "--report", d.at("cc.json"), "--edge-clearance-um", "300",
+                      "--conflict-color", "0"});
+        CHECK(cc.code == kExitOk);
+        CHECK_THAT(read_file(d.at("cc.json")),
+                   ContainsSubstring("\"conflict_graph\": {\"edges\": 0, \"cut\": 0, \"colors\": 1}"));
+        CHECK(cli({"--input", dsn, "--output", d.at("cc2.ses"), "--edge-clearance-um", "300", "--conflict-color", "2"}).code ==
+              kExitOk);
+        CHECK(cli({"--input", dsn, "--output", d.at("ccoff.ses"), "--edge-clearance-um", "300", "--conflict-color", "-1"}).code ==
+              kExitOk);
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--conflict-color", "-2"}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--conflict-color"}).code == kExitUsage);
+        CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--conflict-color"));
+    }
     // Plan item 12: the report says how many workers the run had, and --max-scratch-mb sets
     // the memory budget that caps them (one worker always fits).
     CHECK_THAT(report0, ContainsSubstring("\"workers\": 1,"));  // one net: one worker

@@ -73,6 +73,10 @@ Options:
                          threads instead of batch after batch (plan item 12; default off). The same
                          routes and the same work either way: sharing is free in that pass, so no
                          net's search can see another's route
+  --conflict-color N     experiment (plan item 12): partition each negotiation pass by coloring the
+                         exact cell-level copper conflict graph and route each color class unclipped
+                         with LPT worker dispatch (default -1 = off; 0 = exact DSATUR; 1 = full-pass
+                         control; K >= 2 = bounded min-conflict K-coloring; changes the routes)
   --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
@@ -341,6 +345,9 @@ std::string phases_json(const Board& board, const RouteResult& res) {
         o << ", \"speculation\": {\"units\": " << p.spec_units << ", \"used\": " << p.spec_used
           << ", \"used_expansions\": " << p.spec_used_expansions << ", \"wasted_expansions\": "
           << p.spec_wasted_expansions << ", \"mismatches\": " << p.spec_mismatches << "}";
+        // Plan item 12: exact copper conflict-graph coloring summary (PhaseProfile).
+        o << ", \"conflict_graph\": {\"edges\": " << p.conflict_graph_edges << ", \"cut\": " << p.conflict_graph_cut
+          << ", \"colors\": " << p.conflict_graph_colors << "}";
         if (!p.nets.empty()) {
             // One array per net, in the columns "net_columns" names (RouterOptions::profile_nets).
             o << ", \"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
@@ -785,6 +792,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.snapshot_halve_every = static_cast<int>(v);
         } else if (a == "--first-pass-at-once") {
             opt.first_pass_at_once = true;
+        } else if (a == "--conflict-color") {
+            if (!need(v, -1, 100000)) return kExitUsage;
+            opt.conflict_color = static_cast<int>(v);
         } else if (a == "--large-pages") {
             opt.large_pages = true;
         } else if (a == "--speculate") {

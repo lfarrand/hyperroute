@@ -354,6 +354,22 @@ nets that were started are counted (`at_once_nets`, `batched_nets`), stamped and
 `--profile-nets`; a batch none of whose nets was started is left out.
 The later passes cannot be done this way: there a net's cost reads the others' routes.
 
+**Conflict-graph K-coloring** (plan item 12 experiment, `--conflict-color N`, default `-1` = off;
+`build_conflict_graph`, `color_conflict_graph`, `route_pass_colored` in
+`src/router_negotiate.cpp`). After pass 1 (which runs as one unclipped macro-batch since
+`pres_ == 0`), each pass builds the exact cell-level copper conflict graph over `todo` by walking
+each net's exact stamped footprint and recording cells with `count_ > 1`, weighting each net pair
+by its shared conflicting cell count (no 2D bounding-box false positives). `--conflict-color 0`
+runs load-balanced DSATUR coloring so every directly conflicting net pair sits in different color
+batches (each sees the other stamped with full `pres_ * occ` penalty); `1` runs a single full-pass
+control batch; `K >= 2` runs bounded min-conflict `K`-coloring (weighted max-`K`-cut with one
+deterministic local-improvement pass) capping batches per pass at `K`. Within each color batch,
+`run_batch` dispatches nets to `WorkerPool` in deterministic LPT order (descending previous-pass
+expansions, fallback `pads * hpwl`) while committing search tables and stamping back in canonical
+`todo` order, so sessions and work counts are identical for any `--threads` and any `pool_shuffle`.
+Each phase records `conflict_graph` (`edges`, `cut`, `colors`). Ignored when `--snapshot-batch` is
+set.
+
 **How many workers a run has.** The threads asked for, capped by the batch size (not with
 `--first-pass-at-once`: every net of a pass routed at once can be busy, so the batch size is no
 limit there, and `--batch-size 1` routes that pass unclipped on all the workers), by the number

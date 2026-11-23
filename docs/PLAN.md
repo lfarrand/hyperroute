@@ -2013,7 +2013,51 @@ pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
 
 **Status:** in progress
 
-**Its experiment was run on 2026-11-22 with item 27 (pull request #63); Lee then parked the item** (08:40 UTC: "start the queue first"), and asked for it to be worked on again at 18:15 UTC the same day (below). Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
+**Lee's decision (2026-11-23): keep item 12 open for a materially different deterministic experiment**
+(`bench/sweeps/2026-11-23_item12-conflict-coloring-design/`). `--first-pass-at-once` stays opt-in
+(PR #75); the **Done when** criteria (`>= 5x` negotiation speedup at 8 threads on `video`, total
+expansions within `+10%`, routed counts not lower, 0 new DRC, deterministic) stay unchanged unless
+Lee changes them.
+
+- **Saved-evidence admissible upper bounds (`analyze.py` on `video_prof.json`, 15 passes, 3,827 net
+  tasks, `510,705,762` negotiation expansions):**
+  - Every serial-equivalent / box-based family is mathematically capped at `<= 1.55x` on `video`
+    negotiation even with infinite workers and zero serial overhead: current disjoint `net_window()`
+    batches `1.08x` (2,619 batches), `--first-pass-at-once` `1.12x` combined (`+1.04x` incremental),
+    oracle Ternary Partition Tree (ParaDRo) `1.28x`, exact keep-if-unchanged DAG `1.29x`, oracle
+    route-box DAG `1.30x`, and exact DSATUR coloring of `route_old` 2D bounding boxes `1.54x`
+    (82–87 colors/pass, 1,171 batches).
+  - With `s ≈ 3%–5%` irreducible serial fraction inside negotiation (`stamp_net` ~2.6%–3.0%,
+    `conflicts()` ~0.5%–0.7%) and `--max-scratch-mb >= 4096` (8 workers on `video` need ~3.4 GiB),
+    clearing `5.0x` at 8 threads requires **`K <= 4` macro-batches/pass** (avg `>= 60` nets/batch)
+    paired with **deterministic LPT worker dispatch** (raising `K = 1` from `6.35x -> 8.00x` and
+    `K = 4` from `6.53x -> 6.91x` in expansions; wall ceiling `5.33x–6.61x` at `+0%` exp and
+    `4.97x–6.12x` at `+10%` exp). At `K >= 8` even zero-overhead execution cannot clear `5.0x`.
+  - Why PR #63 `--snapshot-batch` failed: `todo` is sorted by ascending HPWL, so consecutive slices
+    cluster parallel bus mates into the same batch (`48.3%–52.0%` route-box overlap, `0.141–0.232`
+    mean IoU vs `0.067–0.078` when dispersed) and unstamp directly colliding pairs together.
+- **Materially different prototype built (opt-in `--conflict-color N`, default `-1` = off,
+  negotiation lane only):** constructs the **exact cell-level copper conflict graph** `G_conf`
+  (`count_[cell] > 1`, zero bounding-box false positives), partitions passes `> 1` via exact
+  load-balanced DSATUR (`N = 0`), full-pass control (`N = 1`), or bounded min-conflict `K`-coloring
+  (`N = K >= 2`, weighted max-`K`-cut + 1 deterministic local-improvement pass), routes pass 1 as
+  one unclipped macro-batch, dispatches each batch in deterministic LPT order (`prev_net_exp_`),
+  and commits/stamps in canonical `todo` order (`PhaseProfile` reports `conflict_graph: {edges, cut,
+  colors}`). Synthetic bus-like board + multi-thread/shuffle determinism tests added in
+  `tests/test_scheduler.cpp`.
+- **Discriminating two-stage experiment (pending execution; no competing local router/timing run
+  while KRT Windows baseline runs on Lee's PC):**
+  - *Stage 1 (functional / chromatic-number / expansion screen):* run `N in {-1, 0, 1, 2, 3, 4}` on
+    `pic_programmer`, `StickHub`, `interf_u`, `coldfire`, `video` with `--profile-nets
+    --max-scratch-mb 8192`. **Go rule:** at least one `N` achieves `0` new KiCad DRC, routed
+    `>= main` on all five demos, total expansions `<= 1.10x` on `video` and `coldfire`, and
+    predicted 8-worker LPT expansion speedup `>= 5.5x` on `video` negotiation. Otherwise stop as a
+    recorded negative with the measured `chi(G_conf)` and cut ratios.
+  - *Stage 2 (PC wall-clock timing, gated on Stage 1 Go + KRT baseline complete):* 3+ interleaved
+    rounds of `tools/ab_bench.py` (`--large-pages --max-scratch-mb 8192`) at `--threads 1` vs `8`
+    and against `main` across all 8 demos and all 21 KRT boards.
+
+**Earlier record (2026-11-22):** Its first experiment was run on 2026-11-22 with item 27 (pull request #63); Lee then parked the item (08:40 UTC: "start the queue first"), and asked for it to be worked on again at 18:15 UTC the same day (below). Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
 
 **Taken up again on 2026-11-22 (Lee, 18:15 UTC; pull request #75,
 `bench/sweeps/2026-11-22_item12-first-pass-at-once/`). The 5x bar is still out of reach, and
