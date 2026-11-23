@@ -88,7 +88,7 @@ def condense(row):
             out["seconds"] = round(row["route_seconds"], 2)
         return out
     sc = row.get("score")
-    for field in ("gap_counts", "gap_excluded", "gap_congestion"):
+    for field in ("gap_counts", "gap_excluded", "gap_congestion", "gap_after_exclusion"):
         if field in row:
             out[field] = row[field]
     rep = row.get("router") or {}
@@ -480,8 +480,8 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
                 causes = " unknown | unknown |"
                 if "gap_counts" in r:
                     counts = r["gap_counts"]
-                    causes = (f" {counts_text(counts, r.get('gap_congestion'))} | "
-                              f"{counts.get('off-board', 0)} / {r.get('gap_excluded', '?')} |")
+                    text = counts_text(counts, r.get("gap_congestion"), r.get("gap_after_exclusion", 0))
+                    causes = f" {text} | {counts.get('off-board', 0)} / {r.get('gap_excluded', '?')} |"
             if "error" in r:
                 block.append(f"| {shown(b)} | {r['error'][:60]} |{causes} | | {time_cell(r)} | | | | |")
                 continue

@@ -107,6 +107,10 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
   Fine pitch and congestion are inferences from the saved search and the nearest neighbouring
   copper pad on the footprint. An off-board endpoint appears in its own column. KiCad's count
   before and after removing off-board pads from their nets gives the number actually excluded.
+  Removing a pad can replace two DRC edges with one on-board edge. The report measures each
+  affected net's change in KiCad, retains the raw endpoints, and lists any additional on-board
+  connections under `additional_on_board_connections` with indeterminate causes. On a capped
+  DRC, `kicad_comparable` is unknown for per-net comparisons.
 
   A router explanation can be attached to at most one edge. An ambiguous assignment, missing
   explanation or an edge KiCad omitted from its capped DRC listing is indeterminate. The JSON

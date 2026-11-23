@@ -44,7 +44,7 @@ class GapReport(unittest.TestCase):
         self.assertEqual(result["connections"][3]["how"], "inferred")
         self.assertEqual(result["connections"][-1]["match"], "KiCad only")
         self.assertEqual(result["router_only_explanations"], [8])
-        self.assertEqual(result["net_count_differences"]["Q"], dict(drc_listed=0, router_missing=1))
+        self.assertEqual(result["net_count_differences"]["Q"], dict(drc_listed=0, kicad_comparable=0, router_missing=1))
         self.assertEqual(result["excluded_connections"], 1)
 
     def test_assignment_uses_both_ends_without_reusing_an_explanation(self):
@@ -85,6 +85,39 @@ class GapReport(unittest.TestCase):
         result = gaps.reconcile({"unrouted_nets": []}, [edge("GND", "via")], {}, {}, 1, 1, {"GND"})
         row, = result["connections"]
         self.assertEqual((row["match"], row["cause"]), ("left to the pour", "indeterminate"))
+
+    def test_native_count_with_an_off_board_ratsnest_vertex_and_a_truncated_sibling(self):
+        try:
+            import pcbnew
+        except ImportError:
+            self.skipTest("requires KiCad's Python")
+        from test_off_board import make_board
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            pcb = make_board(str(folder / "bridge.routed.kicad_pcb"), [
+                ("A", "N", 105, 115, "smd"), ("X", "N", 115, 115, "smd"), ("B", "N", 125, 115, "smd")])
+            board = pcbnew.LoadBoard(pcb)
+            ids = {pad.GetParentFootprint().GetReference(): pad.m_Uuid.AsString() for pad in board.GetPads()}
+            items = [edge("N", ids["A"], ids["X"]), edge("N", ids["X"], ids["B"])]
+            report = dict(connections_off_board=1, unrouted_details=[dict(net="N", missing=1)])
+            for name in ["bridge", "truncated"]:
+                (folder / (name + ".route.json")).write_text(json.dumps(report))
+                (folder / (name + ".routed.drc.json")).write_text(json.dumps(dict(unconnected_items=items)))
+                (folder / (name + ".dsn")).write_text("(unit um)(structure (rule (width 250) (clearance 200)))")
+            (folder / "truncated.routed.kicad_pcb").write_text("(kicad_pcb")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                code = gaps.main([tmp, "--json", str(folder / "report.json")])
+            self.assertEqual(code, 1)
+            result = json.loads((folder / "report.json").read_text())
+            self.assertIn("truncated.routed.kicad_pcb", result["truncated"]["error"])
+            r = result["bridge"]
+            self.assertEqual(r["counts"], {"off-board": 2})
+            self.assertEqual((r["kicad_on_board_open"], r["excluded_connections"]), (1, 1))
+            self.assertEqual(r["net_count_differences"], {})
+            self.assertEqual([e["net"] for e in r["additional_on_board_connections"]], ["N"])
+            self.assertIn("indeterminate 1 after excluding pads", gaps.table([dict(board="bridge", **gaps.summary(r))]))
+            self.assertEqual(r["changed_ratsnest"]["N"], dict(kicad_on_board_open=1, drc_off_board_edges=2,
+                                                              excluded_connections=1))
 
     def test_incomplete_saved_run_keeps_completed_boards_and_signals_failure(self):
         with tempfile.TemporaryDirectory() as tmp:

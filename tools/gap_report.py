@@ -122,7 +122,7 @@ def unique_pairs(candidates):
     return pairs
 
 
-def reconcile(report, items, pads, tight, all_open, on_board_open, pour_nets=()):
+def reconcile(report, items, pads, tight, all_open, on_board_open, pour_nets=(), excluded_by_net=None):
     """KiCad rows and router pad evidence have different units. Join on net and endpoint."""
     explanations = []
     by_key = defaultdict(set)
@@ -186,21 +186,35 @@ def reconcile(report, items, pads, tight, all_open, on_board_open, pour_nets=())
     router_only = [i for i in unmatched if explanations[i]["net"] not in drc_nets] if (
         len(items) == all_open and "" not in drc_nets) else []
     counts = dict(Counter(r["cause"] for r in rows))
-    # Net-level counts also work for older reports with missing counts but no pad explanations.
-    # Compare listed, on-board DRC edges with the router's per-net deficits in both directions.
-    # Before item 36 both sides counted connections to off-board pads.
-    excludes_off = "connections_off_board" in report
-    drc_by_net = Counter(r["net"] for r in rows if "net" in r and not (excludes_off and r["cause"] == "off-board"))
+    # A-X-B with X off board has two touching edges, but excluding X leaves A-B open.
+    # Only the native connectivity delta gives the score's denominator for each net.
+    drc_by_net = Counter(r["net"] for r in rows if "net" in r)
+    touches = Counter(r["net"] for r in rows if r["cause"] == "off-board")
     router_by_net = {rt.plain_net_name(d["net"]): d["missing"] for d in (report.get("unrouted_details") or [])
                      if d.get("missing") is not None}
-    by_net = {n: {"drc_listed": drc_by_net[n], "router_missing": router_by_net.get(n)}
-              for n in sorted(set(drc_by_net) | set(router_by_net))
-              if drc_by_net[n] != router_by_net.get(n, 0)}
+    by_net, rebuilt, additional = {}, {}, []
+    complete = len(items) == all_open and "" not in drc_by_net
+    for net in sorted(set(drc_by_net) | set(router_by_net) | set(excluded_by_net or {})):
+        delta = (excluded_by_net or {}).get(net, 0)
+        measured = excluded_by_net is not None or on_board_open == all_open
+        comparable = drc_by_net[net] if complete else None
+        if comparable is not None and "connections_off_board" in report:
+            comparable = comparable - delta if measured else None
+        if comparable is None or comparable != router_by_net.get(net, 0):
+            by_net[net] = dict(drc_listed=drc_by_net[net], kicad_comparable=comparable,
+                               router_missing=router_by_net.get(net))
+        if complete and measured and touches[net] != delta:
+            rebuilt[net] = dict(kicad_on_board_open=drc_by_net[net] - delta, drc_off_board_edges=touches[net],
+                                excluded_connections=delta)
+            for _ in range(touches[net] - delta):
+                additional.append(dict(net=net, cause="indeterminate", how="unknown", match="after excluding pads"))
     congestion = Counter(explanations[r["explanation"]]["copper_blockers"] for r in rows
                          if r["cause"] == "congestion")
     return dict(connections=rows, explanations=explanations, unmatched_explanations=unmatched,
                 router_only_explanations=router_only,
-                excluded_explanations=excluded, net_count_differences=by_net, counts=counts, congestion_by_blockers={
+                excluded_explanations=excluded, net_count_differences=by_net, changed_ratsnest=rebuilt,
+                additional_on_board_connections=additional,
+                counts=counts, congestion_by_blockers={
                     str(n) if n is not None else "unknown": v for n, v in congestion.items()},
                 drc_listed=len(items), kicad_all_open=all_open, kicad_on_board_open=on_board_open,
                 excluded_connections=all_open - on_board_open,
@@ -219,22 +233,27 @@ def from_artifacts(folder, name, refill=False):
         raise FileNotFoundError(routed)
     pcbnew = rt._pcbnew()
     board = pcbnew.LoadBoard(str(routed))
+    if board is None:
+        raise ValueError(f"KiCad could not load {routed}")
     pour_nets = set()
     if refill and board.Zones():
         pour_nets = {rt.plain_net_name(z.GetNetname()) for z in board.Zones() if not z.GetIsRuleArea() and z.GetNetname()}
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
     pads, tight, off = pad_evidence(pcbnew, board, report, track_space(artifact(".dsn").read_text(encoding="utf-8")))
-    counts = rt.count_without_off_board(board, off)
+    counts = rt.count_without_off_board(board, off, per_net=True)
     return reconcile(report, drc["unconnected_items"], pads, tight,
-                     counts["unconnected_all"], counts["unconnected"], pour_nets)
+                     counts["unconnected_all"], counts["unconnected"], pour_nets, counts["excluded_by_net"])
 
 
 def summary(detail):
-    return dict(gap_counts=detail["counts"], gap_excluded=detail["excluded_connections"],
-                gap_congestion=detail["congestion_by_blockers"])
+    fields = dict(gap_counts=detail["counts"], gap_excluded=detail["excluded_connections"],
+                  gap_congestion=detail["congestion_by_blockers"])
+    if detail.get("additional_on_board_connections"):
+        fields["gap_after_exclusion"] = len(detail["additional_on_board_connections"])
+    return fields
 
 
-def counts_text(counts, congestion=None):
+def counts_text(counts, congestion=None, after_exclusion=0):
     parts = []
     for cause, count in sorted(counts.items()):
         if cause == "off-board":
@@ -243,6 +262,8 @@ def counts_text(counts, congestion=None):
         if cause == "congestion" and congestion:
             text += " (" + ", ".join(f"{v} with {k} blocking nets" for k, v in sorted(congestion.items())) + ")"
         parts.append(text)
+    if after_exclusion:
+        parts.append(f"indeterminate {after_exclusion} after excluding pads")
     return ", ".join(parts) or "none"
 
 
@@ -252,7 +273,8 @@ def table(rows):
     for r in rows:
         if "gap_counts" in r:
             counts = r["gap_counts"]
-            lines.append(f"| {r['board']} | {counts_text(counts, r.get('gap_congestion'))} | {counts.get('off-board', 0)} | "
+            causes = counts_text(counts, r.get("gap_congestion"), r.get("gap_after_exclusion", 0))
+            lines.append(f"| {r['board']} | {causes} | {counts.get('off-board', 0)} | "
                          f"{r.get('gap_excluded', 'unknown')} |")
         elif "gap_error" in r:
             lines.append(f"| {r['board']} | evidence unavailable | unknown | unknown |")

@@ -1118,17 +1118,28 @@ def connection_counts(board_path, refill=False):
     return count_without_off_board(board, off_board_pads(pcbnew, board))
 
 
-def count_without_off_board(board, off):
-    """Count before and after disconnecting these pads in a disposable in-memory board."""
+def count_without_off_board(board, off, per_net=False):
+    """Count before and after disconnecting pads in memory. For a gap report, measure
+    each affected net's contribution separately, including changes to its ratsnest tree."""
     board.BuildConnectivity()
     every = board.GetConnectivity().GetUnconnectedCount(False)
-    if not off:
-        return {"unconnected": every, "unconnected_all": every, "off_board_pads": []}
-    for pad, _ in off:
-        pad.SetNetCode(0)
-    board.BuildConnectivity()
-    return {"unconnected": board.GetConnectivity().GetUnconnectedCount(False), "unconnected_all": every,
-            "off_board_pads": [entry for _, entry in off]}
+    groups = {}
+    for pad, entry in off:
+        net = plain_net_name(entry["net"]) if per_net else ""
+        groups.setdefault(net, []).append(pad)
+    after = every
+    deltas = {}
+    for net, pads in groups.items():
+        for pad in pads:
+            pad.SetNetCode(0)
+        board.BuildConnectivity()
+        remaining = board.GetConnectivity().GetUnconnectedCount(False)
+        deltas[net] = after - remaining
+        after = remaining
+    counts = {"unconnected": after, "unconnected_all": every, "off_board_pads": [entry for _, entry in off]}
+    if per_net:
+        counts["excluded_by_net"] = deltas
+    return counts
 
 
 def unconnected_count(board_path, refill=False, off_board=True):
