@@ -2191,9 +2191,12 @@ TEST_CASE("router: step 09 glasgow_revC terminal-admission fixture distinguishes
     //   1. Import/mapping defect: (keepout "" (polygon L ...) (window (polygon L ...))) loses its
     //      interior window in read_keepout_shapes(), blocking all F.Cu/B.Cu SMD pads and all vias
     //      while allowing through-hole pads to route on In1.Cu/In2.Cu with 0 vias.
-    //   2. Duplicate-pin mapping defect: KiCad 10.0.8 writes explicit @N tokens (U_DUP-EP
-    //      U_DUP-EP@1 U_DUP-EP@2); pads_of() expands the bare token to all three and re-adds the
-    //      @N tokens, inflating connection and no-terminal counts.
+    //   2. Explicit @N duplicate-pin tokens (U_DUP-EP U_DUP-EP@1 U_DUP-EP@2, as KiCad 10.0.8
+    //      writes them): at baseline 9557422, pads_of() expanded the bare token and re-added the
+    //      explicit @N tokens (6 memberships / 2 U_DUP-EP@1 diagnostics for 4 physical pads);
+    //      PR #98 fixes explicit @N binding to 4 unique memberships / 1 diagnostic per blocked SMD
+    //      pad. Assertions below check the membership-to-diagnostic invariant across the #98
+    //      transition while #98's own reader tests lock exact single-membership binding.
     //   3. Genuinely illegal access points: U_RIM-1 inside the border keepout rim (outside the
     //      window), and U_TIGHT-2 flanked by foreign-net GuardRect pads 400 um apart (200 um < 310 um).
     auto make_glasgow_fixture = [](const std::string& keepout_structure) {
@@ -2278,9 +2281,36 @@ TEST_CASE("router: step 09 glasgow_revC terminal-admission fixture distinguishes
         CHECK(count_notes(r, "pad U_PFAR-1 (net N_PITCH_BLOCKED) has no legal grid terminal") == 0);
         CHECK(r.nets[b.net_index("N_PITCH_BLOCKED")].connections_routed == 0);
 
-        // Duplicate-pin deduplication is owned separately by PR #98; whichever count N_DUP_EXPLICIT
-        // carries (>= 4 unique pads), all interior pads have legal terminals and route cleanly.
-        CHECK(b.nets[b.net_index("N_DUP_EXPLICIT")].pads.size() >= 4);
+        // Explicit @N tokens: preserve #95's per-physical-pin binding invariant across the #98
+        // transition (4 unique pads; 6 entries at 9557422 or 4 entries with #98) while asserting
+        // zero interior no-terminal diagnostics and full routing under the repaired keepout window.
+        const int dup_i = b.net_index("N_DUP_EXPLICIT");
+        const auto& dup_pads = b.nets[dup_i].pads;
+        std::vector<int> unique_dup = dup_pads;
+        std::sort(unique_dup.begin(), unique_dup.end());
+        unique_dup.erase(std::unique(unique_dup.begin(), unique_dup.end()), unique_dup.end());
+        CHECK(unique_dup.size() == 4);
+        auto pin_bindings = [&](const char* ref, const char* pin) {
+            int n = 0;
+            for (int pi : dup_pads)
+                if (b.pads[static_cast<std::size_t>(pi)].ref == ref && b.pads[static_cast<std::size_t>(pi)].pin == pin) ++n;
+            return n;
+        };
+        const int ep_n = pin_bindings("U_DUP", "EP");
+        const int ep1_n = pin_bindings("U_DUP", "EP@1");
+        const int ep2_n = pin_bindings("U_DUP", "EP@2");
+        const int jdup_n = pin_bindings("J_DUP", "1");
+        CHECK(ep_n == 1);
+        CHECK((ep1_n == 1 || ep1_n == 2));
+        CHECK(ep2_n == ep1_n);
+        CHECK(jdup_n == 1);
+        CHECK(count_notes(r, "(net N_DUP_EXPLICIT) has no legal grid terminal") == 0);
+        CHECK(count_notes(r, "pad U_DUP-EP (net N_DUP_EXPLICIT) has no legal grid terminal") == 0);
+        CHECK(count_notes(r, "pad U_DUP-EP@1 (net N_DUP_EXPLICIT) has no legal grid terminal") == 0);
+        CHECK(count_notes(r, "pad U_DUP-EP@2 (net N_DUP_EXPLICIT) has no legal grid terminal") == 0);
+        CHECK(count_notes(r, "pad J_DUP-1 (net N_DUP_EXPLICIT) has no legal grid terminal") == 0);
+        CHECK(r.nets[dup_i].connections == static_cast<int>(dup_pads.size()) - 1);
+        CHECK(r.nets[dup_i].connections_routed == r.nets[dup_i].connections);
         CHECK(verify_routes(b, r, o).empty());
 
         // Determinism across thread counts on the hollow keepout board.
@@ -2308,12 +2338,14 @@ TEST_CASE("router: step 09 glasgow_revC terminal-admission fixture distinguishes
         const RouterOptions o = glasgow_opts();
         const RouteResult r = route_board(b, o);
 
-        // Interior-window SMD nets and TH net all route cleanly once the window is respected.
-        for (const char* name : {"N_SMD_FRONT", "N_SMD_BACK", "N_TH_INNER", "N_PITCH_GUARD"}) {
+        // Interior-window SMD nets, TH net, guard net, and explicit @N net all route cleanly once
+        // the window is respected.
+        for (const char* name : {"N_SMD_FRONT", "N_SMD_BACK", "N_TH_INNER", "N_PITCH_GUARD", "N_DUP_EXPLICIT"}) {
             const int ni = b.net_index(name);
             REQUIRE(r.nets[ni].complete());
             CHECK(copper_connected(b, r, ni));
         }
+        CHECK(count_notes(r, "(net N_DUP_EXPLICIT) has no legal grid terminal") == 0);
         // Genuinely illegal pad inside the border keepout rim stays rejected.
         CHECK(count_notes(r, "pad U_RIM-1 (net N_RIM_BLOCKED) has no legal grid terminal") == 1);
         CHECK(count_notes(r, "pad U_RIM2-1 (net N_RIM_BLOCKED) has no legal grid terminal") == 0);
