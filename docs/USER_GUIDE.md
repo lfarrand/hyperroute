@@ -355,8 +355,13 @@ such a rule to the nets that need it.
   give it more (`--max-scratch-mb 16384` lets video have 32 workers). The report's `workers`
   says how many a run had. The routes are the same for any value.
 - **`--first-pass-at-once`** (off by default) routes all the nets of the first negotiation pass
-  across the workers at once. The routes are the same; whether it is faster has not yet been
-  measured on a many-core machine. With it the batch size does not cap the workers.
+  across the workers at once. The routes are the same; on a 16-core PC it gave no
+  measurable gain on any of the 8 KiCad demos (2026-11-22). With it the batch size does not cap the workers.
+- **Experiments on how negotiation converges: `--converge LIST`** (plan item 28; off by
+  default, and each one changes the routes). The list names one or more of `order`,
+  `handoff=N`, `tail-partial=N`, `big-partial=N`, `two-phase`, `spread`, `decay` and `soft-margin`; README.md's
+  option table says what each does. They exist to be measured, not as a recommendation: what
+  each did on the 8 KiCad demos is in [PERFORMANCE.md](PERFORMANCE.md).
 - **Large boards on Windows: `--large-pages`.** The router's big arrays are then asked for in
   large pages, which measured 5 to 10% faster on the three demos where a difference could be
   seen (the two largest among them) and changes no route. Windows grants them only to an

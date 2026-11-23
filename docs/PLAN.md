@@ -657,7 +657,7 @@ item's work can be done on a cloud machine.
 | 25 | Corpus tooling and a synthetic high-voltage stand-in | VM | bench tools, corpus | | done 2026-11-19 |
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
 | 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 | done 2026-11-22 |
-| 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | open |
+| 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | done 2026-11-23 |
 | 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | in progress |
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | done 2026-11-22 |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
@@ -688,7 +688,7 @@ run than a wave has items, take them in the order the wave lists them.
    After them, when a session is free: **24** and **29**.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
    **40**; then **14**.
-3. **Wave 3:** **11**, **28** and **16**. Item 11's opt-in `--global-route` is merged (PR #70,
+3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70,
    open for Lee to close or redirect). Item 30 was measured on Lee's PC on 2026-11-22 and recorded
    as not kept.
 4. **Wave 4:** **15**.
@@ -741,7 +741,6 @@ flowchart LR
   end
   subgraph cores [Lane: cores and negotiation]
     i12[12 snapshot batches]
-    i28[28 convergence]
   end
   subgraph after [Lane: after negotiation]
     i13[13 endgame to clean-up in parallel]
@@ -762,7 +761,6 @@ flowchart LR
     i31[31 multilevel above a size]
     i41[41 every demo complete, held by the gate]
   end
-  i12 --> i28
   i36 --> i38
   i37 --> i38
   i39 --> i14
@@ -798,6 +796,8 @@ and 30 are free of it.
 Item 27 was done on 2026-11-22 (the pool; its step 2 a measured no-go) and is no longer drawn:
 items 12 and 13 are free of it.
 
+Item 28 was done on 2026-11-23 (its tools merged, no candidate kept) and is no longer drawn.
+
 Item 35 was done on 2026-11-21 (`pc/0001` filed in `bench/history/pc/`, `tools/ab_bench.py` added,
 `FULL_BASELINES` moved to the PC series, and the recording pause lifted) and is no longer drawn;
 items 9, 10, 14, 27, 29, 32, 33 and 34 are now unblocked on the PC baseline and harness.
@@ -827,10 +827,10 @@ item 27.
 
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
-| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **24** and **29**; **38** | PC build experiments; tells items 15, 16 and 28 what to build; the cause of every open connection |
+| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **24** and **29**; **38** | PC build experiments; tells items 15 and 16 what to build; the cause of every open connection |
 | input and count | `src/dsn_reader.cpp`, `src/cli.cpp`, `tools/kicad_roundtrip.py`, `tools/bench.py` | **36** and **37** (they meet only in the report and in the benchmark's table: whichever lands second merges round the first) | multichannel_mixer (160/160); one connection of coldfire |
 | search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, open for Lee to close or redirect; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
-| cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12**, then **28** | use of the cores; pic_programmer |
+| cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12** (item 28 done 2026-11-23) | use of the cores |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **39**; **13** and **14** (whichever lands second adapts), then **16** | use of the cores; 11 connections of coldfire and video; interf_u, StickHub |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
 
@@ -3141,9 +3141,41 @@ set is wide, and one where a net fails in its clip. The thread sanitizer job.
 
 ### 28. Convergence of negotiation on the boards that route completely
 
-**Status:** open
+**Status:** done 2026-11-23
 
-**Parked by Lee on 2026-11-22** with item 12, which it follows; nothing of it is built. Each negotiation pass now reports `conflict_nets`, the field this item reads.
+**Un-parked by Lee on 2026-11-22, 18:15 UTC** (parked that morning with item 12, which it follows, with nothing built). Branch `item-28-convergence`, from `main` at `9ecbdb9`: it needs nothing of item 12's code. Each negotiation pass now reports `conflict_nets`, the field this item reads.
+
+**Result (2026-11-23): no candidate kept; done by the second half of its Done when.** PR #77
+brings the record of each pass's conflicts (`--profile-nets`: per net, the vertices, their box
+and a hash of the cells), `tools/convergence.py` to read it, and the candidates as experiments
+behind `--converge` (`two-phase`, `decay`, `spread`, `order`, `soft-margin`, `tail-partial=N`,
+`big-partial=N`, `handoff=N`), all off unless named, with the default sessions byte-identical
+and no cost of the default path shown on Lee's PC
+(`bench/sweeps/2026-11-23_item28-default-path/README.md`). The per-pass record of all 8 demos is
+in [PERFORMANCE.md](PERFORMANCE.md), "Item 28". The screen
+(`bench/sweeps/2026-11-23_item28-screen/README.md`, counts on Lee's PC at `00546dc`) ran 24
+variants, each candidate alone and some in pairs, on all 8 demos:
+- pic_programmer's tail is 2 to 4 large nets (GND, `/pic_sockets/VCC_PIC`, `/DATA-RB7`) rerouted
+  whole each pass; StickHub's `+1V8` and `+3.3V` are in conflict in all 40 passes, in the last
+  five in one small region; interf_u, coldfire and video are not converging when negotiation stops (34, 53 and 187
+  nets in conflict in each of the last five passes).
+- Every variant that halves pic_programmer (`tail-partial=12` and `=16`, `big-partial=8`, two
+  pairs) loses 2 to 9 of StickHub's connections. Every variant that loses nothing (`handoff=2`
+  and `=4`, `tail-partial=4` and `=8`, two pairs) falls short: the best, `tail-partial=8`, is
+  3,247,528 expansions (0.611x of today's 5,311,093; the bar is 2,987,956), with interf_u,
+  coldfire and video byte-identical and StickHub 14% dearer. `order`, `two-phase`, `spread`,
+  `decay`, `soft-margin` and `big-partial` each lose connections on StickHub and interf_u.
+- So each candidate is recorded as not kept, with its figures, and added to `AGENTS.md`'s
+  ruled-out list as a default. Nothing kept changes the default routes, so no DRC was run, no baseline moved
+  and no time was taken. pic_programmer stays where it was; fastroute's 0.54 s is a cloud time
+  (record 0013) and is not compared with the PC's 0.77 s.
+- **A lead, not measured further:** `soft-margin` routes 11 more of coldfire's connections
+  (537/543, 14% fewer expansions) and 34 more of video's (1394/1471, 33% more), but 3 fewer of
+  StickHub's and 2 fewer of interf_u's; its routes were not checked by DRC. Items 39 and 14 may
+  read it as a hypothesis.
+- **Not reached:** a speed-up of pic_programmer. Making `tail-partial` safe on StickHub (it acts
+  there on the pass-limit tail of two nets that never converge) is the open question; it would
+  need a new idea, not a new count.
 
 **Why.** Finding H1 and the gap table: fastroute routes pic_programmer in 0.54 s with no
 violation; we take 4.4 s, 92% of it in 17 negotiation passes on a board where every connection
