@@ -84,6 +84,7 @@ Layers are copper layers, from `corpus.json`.
 - **Four more have ball arrays** on boards meant for planes (`glasgow_revC`, `orangecrab_ext_pll`,
   `ulx3s` and `haasoscope_pro_max_test`, which has ten copper layers). The harness strips pours, as on
   the demos, so their power nets are routed as tracks unless `--keep-pours` names them.
-- No record is filed yet: the first is to be made on Lee's PC (`AGENTS.md`). A first look on a
+- The [first PC record](../../history/krt-boards/0001_2026-11-23_first-krt-baseline-on-windows_9557422.json)
+  at `9557422` scored 2916/4688 with 32 new DRC violations. A first look on a
   cloud machine, a screen, is in `bench/sweeps/2026-11-23_krt-boards-first-look`: 2572 of 4688
   connections, 10 boards complete, and new DRC violations on esp_prog, watchy and ulx3s.
