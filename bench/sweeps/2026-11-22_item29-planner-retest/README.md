@@ -261,7 +261,7 @@ the sessions' expansions match it).
 ## Subsequent PC record
 
 The [archive audit and PC commands](PC_RECORD.md) cover the eight demos and
-21 KRT boards at `9557422`. The [completed run](../2026-11-23_item29-pc/README.md) produced demo record `pc/0007` and documented two KRT DRC gate failures.
+21 KRT boards at `9557422`. The [completed run](../2026-11-23_item29-pc/README.md) produced demo record `pc/0008` and documented two KRT DRC gate failures.
 
 ## Limits of the 22 November run
 

@@ -14,7 +14,7 @@ connections (517 to 533) and video gains 18 (1347 to 1365); the total vias rise 
 to 1648. The pinned planner gate passes at 542/543 router connections on coldfire, 533/534
 by KiCad and 287,855,248 expansions. The final run finished at 22:50:55 UTC. All 348 timing runs agreed with the scored session,
 expansions, searches and router count for their setting. The eight-demo planner run is
-[PC record 0007](../../history/pc/0007_2026-11-23_item-29-escape-planner_9557422.json). The default gate still selects `pc/0006`.
+[PC record 0008](../../history/pc/0008_2026-11-23_item-29-escape-planner_9557422.json). The default gate still selects `pc/0006`.
 The [manual planner gate](https://github.com/lfarrand/hyperroute/actions/runs/45247942555) passed at `07d9e03`. The KRT planner failed its DRC gate;
 its 21 scored rows are archived here. The independent default record is `krt-boards/0001`.
 
