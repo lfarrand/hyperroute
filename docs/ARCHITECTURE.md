@@ -360,20 +360,27 @@ The later passes cannot be done this way: there a net's cost reads the others' r
 `pres_ == 0`), each pass builds the exact cell-level stamp-overlap graph over `todo` by walking
 each net's exact stamped footprint (including the `stamp_segment_by_distance` fallback for
 non-neighbour steps) and aggregating cells with `count_ > 1` per unique net pair using an `O(n)`
-accumulator with a deterministic work bound and cancellation polling. Because each net stamps its
-full clearance exclusion radius `stamp_r`, edges cover every direct router conflict as well as close
-legal parallel tracks separated by `(stamp_r, 2 * stamp_r)` (strictly tighter than 2D bounding
-boxes). `--conflict-color 0` runs greedy load-balanced DSATUR proper coloring (an upper bound on
-`chi`, placing every overlapping pair in different batches); `1` runs a single full-pass control
-batch; `K >= 2` runs bounded min-overlap `K`-coloring (weighted max-`K`-cut with one deterministic
-local-improvement pass) capping batches per pass at `K` (zero-edge passes always run as 1 batch).
-Within each color batch, `run_batch` dispatches nets to `WorkerPool` in deterministic LPT order
-(descending previous-pass expansions `prev_net_exp_`, including measured zeros, fallback
-`pads * hpwl`) while committing search tables and stamping back in canonical `todo` order, so
-sessions and work counts are identical for any `--threads` and any `pool_shuffle`. On cancellation
-mid-batch, unstarted nets keep and restamp their prior routes while `batches`, `batched_nets` and
+accumulator. Every stage of graph construction and coloring (footprint walk, stored cell-net
+records, sorting, run indexing, pair aggregation, DSATUR/K-cut coloring) is accounted against a
+single deterministic work/storage budget with chunked cancellation polling; if the budget is
+exceeded, the pass never emits a partial graph — it records `conflict_graph.fallback = true` (with
+`edges = cut = colors = 0`) and falls back deterministically to disjoint-window batching. Because
+each net stamps its full clearance exclusion radius `stamp_r`, edges cover every direct router
+conflict as well as close legal parallel tracks separated by `(stamp_r, 2 * stamp_r)` (strictly
+tighter than 2D bounding boxes). `--conflict-color 0` runs greedy load-balanced DSATUR proper
+coloring (an upper bound on `chi`, placing every overlapping pair in different batches, with
+isolated vertices handled linearly); `1` runs a single full-pass control batch; `K >= 2` runs
+bounded min-overlap `K`-coloring (weighted max-`K`-cut with one deterministic local-improvement
+pass, capping effective `K` at `min(K, n, max_deg + 1)` so sparse graphs stay bounded even for
+large `K`; zero-edge passes always run as 1 batch). Within each color batch, `run_batch` dispatches
+nets to `WorkerPool` in deterministic LPT order (descending previous-pass expansions
+`prev_net_exp_`, including measured zeros, fallback bounded/saturating `pads * round(hpwl)`), while
+`commit_search_tables()` stable-sorts committed search entries by numeric net ID
+(`src/router_search.cpp`) and `stamp_net(+1)` runs in canonical `todo` order, so sessions and work
+counts are identical for any `--threads` and any `pool_shuffle`. On cancellation mid-batch,
+unstarted nets keep and restamp their prior routes while `batches`, `batched_nets` and
 `--profile-nets` count only started tasks. Each phase records `conflict_graph` (`edges`, `cut`,
-`colors`). Ignored when `--snapshot-batch` is set.
+`colors`, `fallback`). Ignored when `--snapshot-batch` is set.
 
 **How many workers a run has.** The threads asked for, capped by the batch size (not with
 `--first-pass-at-once`: every net of a pass routed at once can be busy, so the batch size is no

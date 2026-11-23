@@ -3,12 +3,24 @@
 # Copyright (C) 2026 Lee Farrand
 """Aggregate and validate Stage 1 GitHub Actions results for plan item 12.
 
-Reads the 6 variant artifact directories (default, cc0, cc1, cc2, cc3, cc4), validates
-functional/tally invariants (KiCad DRC, stopped_early, off-board agreement, determinism,
---profile-nets expansion sums, conflict-graph bounds), computes predicted 8-worker LPT
-makespan speedups from the actual per-batch --profile-nets records, and renders a sensitivity
-table comparing the 5.5x predicted screening heuristic against the canonical 5.0x measured PC
-negotiation target.
+Consumes the real producer schemas emitted by:
+  - tools/bench.py / tools/kicad_roundtrip.py (`stage1-<label>.json` list of rows, inline `router`
+    report + separate `*.route.json`, `score`, `drc`, `new_violations`, `off_board`,
+    `open_not_reported`, `class_width_issues`)
+  - tools/determinism.py (`determinism-<label>.json`: `{"rows": [...], "failures": [...]}`)
+  - `.github/workflows/item12-stage1-screen.yml` (`meta-<label>.json`: provenance, matched options,
+    board/project/DRU hashes and project rules)
+
+Fail-closed contract:
+  - Exit code 1 (`status == "INVALID_EVIDENCE"`): missing/duplicate artifacts or boards, provenance
+    or option/denominator mismatch, timed_out/stopped_early, off-board disagreement, unreported open
+    nets, class-width issues, determinism failures or count mismatches, missing `--profile-nets` or
+    bad tally invariants. Both `--md` and `--json` reports are ALWAYS written before returning 1.
+  - Exit code 0 (`status in ("PASS_ADVANCE", "SCREEN_NO_ADVANCE")`): all evidence is valid and
+    complete; per-candidate scientific triage decisions (`ADVANCE_TO_PC_TIMING` vs `DO_NOT_ADVANCE`)
+    are reported with exact DRC signatures, per-net losses (router `unrouted_details[].missing` and
+    KiCad `drc.unconnected_nets`), expansion ratios, and separate same-candidate (8w vs 1w) vs
+    candidate-vs-default Amdahl sensitivity tables.
 
 Usage:
   python3 summarize_stage1.py --in parts --md stage1-summary.md --json stage1-summary.json
@@ -19,6 +31,7 @@ import glob
 import heapq
 import json
 import os
+import re
 import sys
 
 
@@ -37,9 +50,36 @@ BOARDS = [
     "kit-dev-coldfire-xilinx_5213",
     "video",
 ]
+DETERMINISM_BOARDS = [
+    "pic_programmer",
+    "StickHub",
+    "interf_u",
+]
 SHORT = {
     "kit-dev-coldfire-xilinx_5213": "coldfire",
 }
+_NET_ESCAPES = {
+    "{slash}": "/",
+    "{space}": " ",
+    "{colon}": ":",
+    "{backslash}": "\\",
+    "{dblquote}": '"',
+    "{quote}": "'",
+    "{lt}": "<",
+    "{gt}": ">",
+    "{tab}": "\t",
+    "{return}": "\n",
+    "{brace}": "{",
+}
+_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+SCREENING_HEURISTIC_E8 = 5.5
+CANONICAL_TARGET_WALL = 5.0
+MAX_EXP_RATIO = 1.10
+
+
+def plain_net_name(name):
+    """Normalize KiCad {slash}-style escapes, matching tools/kicad_roundtrip.plain_net_name."""
+    return re.sub(r"\{[a-z]+\}", lambda m: _NET_ESCAPES.get(m.group(0), m.group(0)), str(name))
 
 
 def load_json(path):
@@ -61,13 +101,59 @@ def makespan(xs, workers, lpt=False):
     return max(loads)
 
 
+def router_unrouted_map(router_rep):
+    """{plain_net_name: missing_count} from router report's unrouted_details[]."""
+    out = {}
+    for item in router_rep.get("unrouted_details") or []:
+        if not isinstance(item, dict) or "net" not in item or "missing" not in item:
+            continue
+        name = plain_net_name(item["net"])
+        out[name] = out.get(name, 0) + int(item["missing"])
+    return out
+
+
+def kicad_unconnected_map(drc_obj):
+    """{plain_net_name: open_count} from KiCad DRC's unconnected_nets dict."""
+    out = {}
+    for k, v in (drc_obj.get("unconnected_nets") or {}).items():
+        name = plain_net_name(k)
+        out[name] = out.get(name, 0) + int(v)
+    return out
+
+
+def diff_loss_maps(base_map, cand_map):
+    """Return (lost_nets, gained_nets) dicts where cand has more/fewer missing connections."""
+    lost = {}
+    gained = {}
+    for net in sorted(set(base_map) | set(cand_map)):
+        b = base_map.get(net, 0)
+        c = cand_map.get(net, 0)
+        if c > b:
+            lost[net] = c - b
+        elif c < b:
+            gained[net] = b - c
+    return lost, gained
+
+
 def analyze_route_report(rep, mode):
-    """Extract negotiation totals, conflict-graph stats, 8w LPT makespan, and tally checks."""
-    neg = [p for p in rep.get("phases", []) if p.get("phase", "").startswith("negotiate ")]
-    neg_exp = sum(p.get("expansions", 0) for p in neg)
-    tot_exp = rep.get("expansions", 0)
-    tot_batches = sum(p.get("batches", 0) for p in neg)
-    tot_batched_nets = sum(p.get("batched_nets", 0) for p in neg)
+    """Extract negotiation totals, conflict-graph stats, 8w LPT makespan (separating solo
+    reroutes sequentially from parallel batch work), and strict tally invariants."""
+    errors = []
+    if not isinstance(rep, dict):
+        return None, ["router report is not a JSON object"]
+    phases = rep.get("phases")
+    if not isinstance(phases, list):
+        return None, ["router report missing 'phases' list"]
+
+    neg = [p for p in phases if isinstance(p, dict) and str(p.get("phase", "")).startswith("negotiate ")]
+    if not neg:
+        errors.append("no negotiation phases recorded")
+
+    neg_exp = sum(int(p.get("expansions", 0)) for p in neg)
+    tot_exp = int(rep.get("expansions", 0))
+    tot_batches = sum(int(p.get("batches", 0)) for p in neg)
+    tot_batched_nets = sum(int(p.get("batched_nets", 0)) for p in neg)
+    tot_solo_exp = 0
     span_8_ord = 0
     span_8_lag = 0
     span_8_lpt = 0
@@ -76,82 +162,157 @@ def analyze_route_report(rep, mode):
     sum_cut = 0
     max_edges = 0
     max_colors = 0
+    fallback_passes = 0
     p2_colors = []
-    tally_errors = []
     prev_exp = {}
+    stopped_early = bool(rep.get("stopped_early", False))
 
     for pi, p in enumerate(neg):
-        cg = p.get("conflict_graph") or {}
-        edges = cg.get("edges", 0)
-        cut = cg.get("cut", 0)
-        colors = cg.get("colors", 0)
+        pname = p.get("phase", f"negotiate {pi + 1}")
+        cg = p.get("conflict_graph")
+        if not isinstance(cg, dict):
+            errors.append(f"{pname}: missing conflict_graph object")
+            cg = {}
+        edges = int(cg.get("edges", 0))
+        cut = int(cg.get("cut", 0))
+        colors = int(cg.get("colors", 0))
+        fallback = bool(cg.get("fallback", False))
         sum_edges += edges
         sum_cut += cut
         max_edges = max(max_edges, edges)
         max_colors = max(max_colors, colors)
+        if fallback:
+            fallback_passes += 1
         if pi > 0 and colors > 0:
             p2_colors.append(colors)
-        if mode >= 0:
-            if cut < 0 or cut > edges:
-                tally_errors.append(f"{p['phase']}: invalid cut {cut} vs edges {edges}")
-            if pi > 0 and mode == 0 and cut != edges:
-                tally_errors.append(f"{p['phase']}: DSATUR cut {cut} != edges {edges}")
-            if pi > 0 and mode >= 2 and colors > mode:
-                tally_errors.append(f"{p['phase']}: colors {colors} > K={mode}")
-            if not rep.get("stopped_early") and colors != p.get("batches", 0):
-                tally_errors.append(f"{p['phase']}: colors {colors} != batches {p.get('batches')}")
 
-        cols = p.get("net_columns") or []
-        nets = p.get("nets") or []
-        if cols and nets:
-            ci = {c: i for i, c in enumerate(cols)}
-            by_batch = collections.defaultdict(list)
-            net_exp_sum = 0
-            for row in sorted(nets, key=lambda r: r[ci["order"]]):
-                e = row[ci["expansions"]] + row[ci["solo_expansions"]]
-                nid = row[ci["net"]]
-                win_a = max(1, (row[ci["x1"]] - row[ci["x0"]] + 1) * (row[ci["y1"]] - row[ci["y0"]] + 1))
-                est = prev_exp.get(nid, win_a)
-                net_exp_sum += e
-                by_batch[row[ci["batch"]]].append((row[ci["order"]], nid, e, est))
-            if net_exp_sum != p.get("expansions", 0):
-                tally_errors.append(f"{p['phase']}: sum(net exp)={net_exp_sum} != phase exp={p.get('expansions')}")
-            for g in by_batch.values():
-                g_ord = [e for _, _, e, _ in g]
-                g_lag = [e for _, _, e, _ in sorted(g, key=lambda t: (-t[3], t[0]))]
-                span_8_ord += makespan(g_ord, 8, lpt=False)
-                span_8_lag += makespan(g_lag, 8, lpt=False)
-                span_8_lpt += makespan(g_ord, 8, lpt=True)
-                span_inf += max(g_ord)
-            for row in nets:
-                prev_exp[row[ci["net"]]] = row[ci["expansions"]] + row[ci["solo_expansions"]]
+        if mode < 0:
+            if edges != 0 or cut != 0 or colors != 0 or fallback:
+                errors.append(f"{pname}: default mode had non-zero conflict_graph {cg}")
         else:
-            e = p.get("expansions", 0)
+            if fallback:
+                if edges != 0 or cut != 0 or colors != 0:
+                    errors.append(f"{pname}: fallback pass had non-zero conflict_graph counts {cg}")
+            else:
+                if cut < 0 or cut > edges:
+                    errors.append(f"{pname}: invalid cut {cut} vs edges {edges}")
+                if pi == 0 and (edges != 0 or cut != 0 or (not stopped_early and colors != 1)):
+                    errors.append(f"{pname}: pass 1 expected edges=0 cut=0 colors=1, got {cg}")
+                if pi > 0 and mode == 0 and cut != edges:
+                    errors.append(f"{pname}: DSATUR cut {cut} != edges {edges}")
+                if pi > 0 and mode == 1 and (colors != 1 or cut != 0):
+                    errors.append(f"{pname}: K=1 expected colors=1 cut=0, got {cg}")
+                if pi > 0 and mode >= 2 and colors > mode:
+                    errors.append(f"{pname}: colors {colors} > K={mode}")
+                if not stopped_early and colors != int(p.get("batches", 0)):
+                    errors.append(f"{pname}: colors {colors} != batches {p.get('batches')}")
+
+        cols = p.get("net_columns")
+        nets = p.get("nets")
+        batched_nets = int(p.get("batched_nets", 0))
+        if batched_nets > 0 and (not isinstance(cols, list) or not isinstance(nets, list) or not cols or not nets):
+            errors.append(f"{pname}: missing --profile-nets records (batched_nets={batched_nets})")
+            e = int(p.get("expansions", 0))
             span_8_ord += e
             span_8_lag += e
             span_8_lpt += e
             span_inf += e
+            continue
 
-    return {
+        if cols and nets:
+            required_cols = ("order", "net", "batch", "x0", "y0", "x1", "y1", "expansions", "solo_expansions")
+            missing_cols = [c for c in required_cols if c not in cols]
+            if missing_cols:
+                errors.append(f"{pname}: net_columns missing {missing_cols}")
+                continue
+            ci = {c: i for i, c in enumerate(cols)}
+            if len(nets) != batched_nets:
+                errors.append(f"{pname}: len(nets)={len(nets)} != batched_nets={batched_nets}")
+            by_batch = collections.defaultdict(list)
+            net_exp_sum = 0
+            for row in sorted(nets, key=lambda r: r[ci["order"]]):
+                par_e = int(row[ci["expansions"]])
+                solo_e = int(row[ci["solo_expansions"]])
+                nid = row[ci["net"]]
+                # Note: --profile-nets records search window box, not pads/HPWL; pass-1 fallback
+                # uses window box area as a proxy for the runtime's pads * round(hpwl).
+                win_a = max(1, (row[ci["x1"]] - row[ci["x0"]] + 1) * (row[ci["y1"]] - row[ci["y0"]] + 1))
+                est = prev_exp.get(nid, win_a)
+                net_exp_sum += par_e + solo_e
+                tot_solo_exp += solo_e
+                by_batch[row[ci["batch"]]].append((row[ci["order"]], nid, par_e, solo_e, est))
+            if net_exp_sum != int(p.get("expansions", 0)):
+                errors.append(f"{pname}: sum(net exp)={net_exp_sum} != phase exp={p.get('expansions')}")
+            for g in by_batch.values():
+                # Parallel batch work runs concurrently; deferred solo reroutes run sequentially
+                # on worker 0 after the batch commits.
+                g_par_ord = [par_e for _, _, par_e, _, _ in g]
+                g_par_lag = [par_e for _, _, par_e, _, _ in sorted(g, key=lambda t: (-t[4], t[0]))]
+                g_solo_seq = sum(solo_e for _, _, _, solo_e, _ in g)
+                span_8_ord += makespan(g_par_ord, 8, lpt=False) + g_solo_seq
+                span_8_lag += makespan(g_par_lag, 8, lpt=False) + g_solo_seq
+                span_8_lpt += makespan(g_par_ord, 8, lpt=True) + g_solo_seq
+                span_inf += (max(g_par_ord) if g_par_ord else 0) + g_solo_seq
+            for row in nets:
+                prev_exp[row[ci["net"]]] = int(row[ci["expansions"]]) + int(row[ci["solo_expansions"]])
+
+    pred_8w_ord_raw = (neg_exp / span_8_ord) if span_8_ord else 0.0
+    pred_8w_lag_raw = (neg_exp / span_8_lag) if span_8_lag else 0.0
+    pred_8w_lpt_raw = (neg_exp / span_8_lpt) if span_8_lpt else 0.0
+    pred_inf_raw = (neg_exp / span_inf) if span_inf else 0.0
+    cut_pct_raw = (100.0 * sum_cut / sum_edges) if sum_edges else None
+
+    info = {
         "passes": len(neg),
         "tot_exp": tot_exp,
         "neg_exp": neg_exp,
+        "solo_exp": tot_solo_exp,
         "neg_batches": tot_batches,
         "avg_batch_size": round(tot_batched_nets / tot_batches, 2) if tot_batches else 0.0,
         "cg_edges_sum": sum_edges,
         "cg_cut_sum": sum_cut,
-        "cg_cut_pct": round(100.0 * sum_cut / sum_edges, 1) if sum_edges else None,
+        "cg_cut_pct": round(cut_pct_raw, 1) if cut_pct_raw is not None else None,
         "cg_max_edges": max_edges,
         "cg_max_colors": max_colors,
+        "cg_fallback_passes": fallback_passes,
         "cg_p2_colors": p2_colors,
-        "pred_8w_ord": round(neg_exp / span_8_ord, 2) if span_8_ord else 0.0,
-        "pred_8w_lag": round(neg_exp / span_8_lag, 2) if span_8_lag else 0.0,
-        "pred_8w_lpt": round(neg_exp / span_8_lpt, 2) if span_8_lpt else 0.0,
-        "pred_inf": round(neg_exp / span_inf, 2) if span_inf else 0.0,
-        "stopped_early": bool(rep.get("stopped_early", False)),
+        "pred_8w_ord_raw": pred_8w_ord_raw,
+        "pred_8w_lag_raw": pred_8w_lag_raw,
+        "pred_8w_lpt_raw": pred_8w_lpt_raw,
+        "pred_inf_raw": pred_inf_raw,
+        "pred_8w_ord": round(pred_8w_ord_raw, 2),
+        "pred_8w_lag": round(pred_8w_lag_raw, 2),
+        "pred_8w_lpt": round(pred_8w_lpt_raw, 2),
+        "pred_inf": round(pred_inf_raw, 2),
+        "stopped_early": stopped_early,
         "workers": rep.get("workers"),
-        "tally_errors": tally_errors,
+        "connections": rep.get("connections"),
+        "connections_routed": rep.get("connections_routed"),
+        "searches": rep.get("searches"),
+        "unrouted_map": router_unrouted_map(rep),
     }
+    return info, errors
+
+
+def cross_check_route_reports(inline_rep, file_rep, ctx):
+    """Cross-check inline row['router'] against separate <board>.route.json artifact."""
+    errs = []
+    for key in ("expansions", "searches", "connections", "connections_routed", "stopped_early", "workers"):
+        if inline_rep.get(key) != file_rep.get(key):
+            errs.append(f"{ctx}: inline router.{key}={inline_rep.get(key)} != route.json {file_rep.get(key)}")
+    if router_unrouted_map(inline_rep) != router_unrouted_map(file_rep):
+        errs.append(f"{ctx}: inline router.unrouted_details != route.json unrouted_details")
+    p_in = inline_rep.get("phases") or []
+    p_fl = file_rep.get("phases") or []
+    if len(p_in) != len(p_fl):
+        errs.append(f"{ctx}: inline phases count {len(p_in)} != route.json {len(p_fl)}")
+    else:
+        for a, b in zip(p_in, p_fl):
+            for k in ("phase", "expansions", "batches", "batched_nets", "conflict_graph"):
+                if a.get(k) != b.get(k):
+                    errs.append(f"{ctx}: phase {a.get('phase')} mismatch on {k} between inline and route.json")
+                    break
+    return errs
 
 
 def find_variant_dir(root, label):
@@ -160,200 +321,600 @@ def find_variant_dir(root, label):
         os.path.join(root, label),
         root,
     ):
-        if os.path.isfile(os.path.join(cand, f"stage1-{label}.json")):
+        if os.path.isfile(os.path.join(cand, f"stage1-{label}.json")) or os.path.isfile(
+            os.path.join(cand, f"meta-{label}.json")
+        ):
             return cand
     return None
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--in", dest="indir", required=True, help="Directory holding downloaded variant artifacts")
-    ap.add_argument("--md", help="Write Markdown report here")
-    ap.add_argument("--json", dest="out_json", help="Write combined JSON summary here")
-    args = ap.parse_args()
+def validate_determinism(label, det, bench_rows_by_board):
+    """Validate tools/determinism.py's real schema (`rows[]`, `failures`) and cross-check
+    counts against the matched bench router reports."""
+    errors = []
+    parsed_rows = {}
+    if not isinstance(det, dict):
+        return parsed_rows, [f"{label}: determinism report is not a JSON object"]
+    rows = det.get("rows")
+    failures = det.get("failures")
+    if not isinstance(rows, list) or not isinstance(failures, list):
+        return parsed_rows, [f"{label}: determinism report missing 'rows' or 'failures' list"]
+    if failures:
+        errors.append(f"{label}: determinism failures: {'; '.join(str(x) for x in failures)}")
 
+    seen = []
+    for r in rows:
+        if not isinstance(r, dict) or "board" not in r:
+            errors.append(f"{label}: malformed determinism row {r!r}")
+            continue
+        b = r["board"]
+        seen.append(b)
+        if b in parsed_rows:
+            errors.append(f"{label}: duplicate determinism row for {b}")
+            continue
+        parsed_rows[b] = r
+        if r.get("ok") is not True:
+            errors.append(f"{label}/{SHORT.get(b, b)}: determinism row ok={r.get('ok')!r}")
+        sha = r.get("sha256")
+        if not isinstance(sha, str) or not _SHA256_RE.match(sha):
+            errors.append(f"{label}/{SHORT.get(b, b)}: determinism invalid sha256={sha!r}")
+        for f in ("connections_routed", "expansions", "searches"):
+            if not isinstance(r.get(f), int) or isinstance(r.get(f), bool):
+                errors.append(f"{label}/{SHORT.get(b, b)}: determinism missing int '{f}'")
+        bench_r = (bench_rows_by_board or {}).get(b)
+        bench_rep = bench_r.get("router") if isinstance(bench_r, dict) else None
+        if isinstance(bench_rep, dict):
+            for f in ("connections_routed", "expansions", "searches"):
+                if r.get(f) != bench_rep.get(f):
+                    errors.append(
+                        f"{label}/{SHORT.get(b, b)}: determinism {f}={r.get(f)} != bench router {bench_rep.get(f)}"
+                    )
+
+    expected = set(DETERMINISM_BOARDS)
+    actual = set(parsed_rows)
+    if actual != expected:
+        missing = sorted(expected - actual)
+        extra = sorted(actual - expected)
+        if missing:
+            errors.append(f"{label}: determinism missing boards {missing}")
+        if extra:
+            errors.append(f"{label}: determinism unexpected boards {extra}")
+    return parsed_rows, errors
+
+
+def summarize(indir):
+    """Load, validate, and summarize all Stage 1 variant artifacts. Returns (summary_dict, md_text, exit_code)."""
+    evidence_errors = []
     meta_by_var = {}
     rows_by_var = {}
     det_by_var = {}
+    det_rows_by_var = {}
+    file_rep_by_var = {}
     prof_by_var = {}
 
     for label, mode in VARIANTS:
-        vdir = find_variant_dir(args.indir, label)
+        vdir = find_variant_dir(indir, label)
         if not vdir:
+            evidence_errors.append(f"{label}: missing variant artifact directory")
             continue
+
+        # 1. Provenance metadata
         meta_path = os.path.join(vdir, f"meta-{label}.json")
-        if os.path.isfile(meta_path):
-            meta_by_var[label] = load_json(meta_path)
-        bench_rows = load_json(os.path.join(vdir, f"stage1-{label}.json"))
-        rows_by_var[label] = {r["board"]: r for r in bench_rows}
-        det_path = os.path.join(vdir, f"determinism-{label}.json")
-        if os.path.isfile(det_path):
-            det_by_var[label] = load_json(det_path)
-        prof_by_var[label] = {}
-        for rpath in glob.glob(os.path.join(vdir, "**", "*.route.json"), recursive=True):
+        if not os.path.isfile(meta_path):
+            evidence_errors.append(f"{label}: missing meta-{label}.json")
+        else:
+            try:
+                meta = load_json(meta_path)
+            except (OSError, ValueError) as exc:
+                evidence_errors.append(f"{label}: unreadable meta-{label}.json ({exc})")
+                meta = None
+            if isinstance(meta, dict):
+                meta_by_var[label] = meta
+                if meta.get("label") != label:
+                    evidence_errors.append(f"{label}: meta.label={meta.get('label')!r} != {label!r}")
+                if meta.get("conflict_color") != mode:
+                    evidence_errors.append(f"{label}: meta.conflict_color={meta.get('conflict_color')!r} != {mode}")
+                if not meta.get("checked_out_sha"):
+                    evidence_errors.append(f"{label}: meta.checked_out_sha missing")
+                if not meta.get("kicad_version"):
+                    evidence_errors.append(f"{label}: meta.kicad_version missing")
+                want_opts = ["--profile-nets", "--max-scratch-mb", "8192", "--conflict-color", str(mode)]
+                if meta.get("matched_options") != want_opts:
+                    evidence_errors.append(f"{label}: meta.matched_options={meta.get('matched_options')!r} != {want_opts!r}")
+                if meta.get("determinism_options") != want_opts:
+                    evidence_errors.append(
+                        f"{label}: meta.determinism_options={meta.get('determinism_options')!r} != {want_opts!r}"
+                    )
+                bmeta = meta.get("boards")
+                if not isinstance(bmeta, dict) or set(bmeta) != set(BOARDS):
+                    evidence_errors.append(f"{label}: meta.boards must list exact 5 boards")
+                else:
+                    for b in BOARDS:
+                        bm = bmeta.get(b) or {}
+                        if not isinstance(bm.get("board_sha256"), str) or not _SHA256_RE.match(bm["board_sha256"]):
+                            evidence_errors.append(f"{label}/{SHORT.get(b, b)}: invalid meta board_sha256")
+            else:
+                evidence_errors.append(f"{label}: meta-{label}.json is not a JSON object")
+
+        # 2. Bench results (exact 5 boards, no silent duplicate overwrite)
+        stage_path = os.path.join(vdir, f"stage1-{label}.json")
+        if not os.path.isfile(stage_path):
+            evidence_errors.append(f"{label}: missing stage1-{label}.json")
+        else:
+            try:
+                bench_rows = load_json(stage_path)
+            except (OSError, ValueError) as exc:
+                evidence_errors.append(f"{label}: unreadable stage1-{label}.json ({exc})")
+                bench_rows = None
+            if not isinstance(bench_rows, list):
+                evidence_errors.append(f"{label}: stage1-{label}.json must be a list of board rows")
+            else:
+                by_b = {}
+                for r in bench_rows:
+                    if not isinstance(r, dict) or "board" not in r:
+                        evidence_errors.append(f"{label}: malformed bench row")
+                        continue
+                    b = r["board"]
+                    if b in by_b:
+                        evidence_errors.append(f"{label}: duplicate bench row for board {b}")
+                        continue
+                    by_b[b] = r
+                rows_by_var[label] = by_b
+                missing_b = sorted(set(BOARDS) - set(by_b))
+                extra_b = sorted(set(by_b) - set(BOARDS))
+                if missing_b:
+                    evidence_errors.append(f"{label}: stage1-{label}.json missing boards {missing_b}")
+                if extra_b:
+                    evidence_errors.append(f"{label}: stage1-{label}.json unexpected boards {extra_b}")
+
+        # 3. Separate *.route.json files (detect duplicates, cross-check against inline router)
+        file_rep_by_var[label] = {}
+        route_paths = sorted(glob.glob(os.path.join(vdir, "**", "*.route.json"), recursive=True))
+        for rpath in route_paths:
             bname = os.path.basename(rpath)[:-len(".route.json")]
-            prof_by_var[label][bname] = analyze_route_report(load_json(rpath), mode)
+            if bname in file_rep_by_var[label]:
+                evidence_errors.append(f"{label}: duplicate route.json for board {bname}")
+                continue
+            try:
+                file_rep_by_var[label][bname] = load_json(rpath)
+            except (OSError, ValueError) as exc:
+                evidence_errors.append(f"{label}/{SHORT.get(bname, bname)}: unreadable route.json ({exc})")
+
+        # 4. Determinism report (real producer schema)
+        det_path = os.path.join(vdir, f"determinism-{label}.json")
+        if not os.path.isfile(det_path):
+            evidence_errors.append(f"{label}: missing determinism-{label}.json")
+        else:
+            try:
+                det = load_json(det_path)
+            except (OSError, ValueError) as exc:
+                evidence_errors.append(f"{label}: unreadable determinism-{label}.json ({exc})")
+                det = None
+            if det is not None:
+                det_by_var[label] = det
+                drows, derrs = validate_determinism(label, det, rows_by_var.get(label))
+                det_rows_by_var[label] = drows
+                evidence_errors.extend(derrs)
+
+    # Cross-variant provenance identity check (all 6 variants must test identical code/KiCad/boards)
+    if "default" in meta_by_var:
+        ref_m = meta_by_var["default"]
+        for label, _ in VARIANTS:
+            if label == "default" or label not in meta_by_var:
+                continue
+            m = meta_by_var[label]
+            for field in ("checked_out_sha", "pr_head_sha", "kicad_version", "kicad_packages_sha", "compiler"):
+                if m.get(field) != ref_m.get(field):
+                    evidence_errors.append(
+                        f"{label}: provenance mismatch on {field} ({m.get(field)!r} != default {ref_m.get(field)!r})"
+                    )
+            ref_boards = ref_m.get("boards") or {}
+            cand_boards = m.get("boards") or {}
+            for b in BOARDS:
+                if cand_boards.get(b) != ref_boards.get(b):
+                    evidence_errors.append(f"{label}/{SHORT.get(b, b)}: board hash/project_rules mismatch vs default")
+
+    # Analyze every variant/board row and cross-check inline router vs route.json
+    for label, mode in VARIANTS:
+        prof_by_var[label] = {}
+        for board in BOARDS:
+            short = SHORT.get(board, board)
+            r = (rows_by_var.get(label) or {}).get(board)
+            frep = (file_rep_by_var.get(label) or {}).get(board)
+            if not r:
+                continue
+            if "error" in r:
+                evidence_errors.append(f"{label}/{short}: bench row error: {r['error']}")
+                continue
+            if r.get("timed_out"):
+                evidence_errors.append(f"{label}/{short}: timed_out=true")
+            if r.get("router_exit") not in (0, 2):
+                evidence_errors.append(f"{label}/{short}: unexpected router_exit={r.get('router_exit')!r}")
+            sc = r.get("score")
+            if not isinstance(sc, dict) or not isinstance(sc.get("routed"), int) or not isinstance(sc.get("connections"), int):
+                evidence_errors.append(f"{label}/{short}: missing/malformed score")
+            drc_obj = r.get("drc")
+            if (
+                not isinstance(drc_obj, dict)
+                or not isinstance(drc_obj.get("violations"), int)
+                or not isinstance(drc_obj.get("unconnected"), int)
+                or not isinstance(drc_obj.get("unconnected_nets"), dict)
+            ):
+                evidence_errors.append(f"{label}/{short}: missing/malformed drc object")
+            if not isinstance(r.get("new_violations"), list):
+                evidence_errors.append(f"{label}/{short}: missing new_violations list")
+            ob = r.get("off_board")
+            if not isinstance(ob, dict) or ob.get("router_agrees") is not True:
+                evidence_errors.append(
+                    f"{label}/{short}: off_board.router_agrees={ob.get('router_agrees') if isinstance(ob, dict) else None!r}"
+                )
+            if r.get("open_not_reported"):
+                evidence_errors.append(f"{label}/{short}: open_not_reported={r['open_not_reported']}")
+            if r.get("class_width_issues"):
+                evidence_errors.append(f"{label}/{short}: class_width_issues={r['class_width_issues']}")
+
+            inline_rep = r.get("router")
+            if not isinstance(inline_rep, dict):
+                evidence_errors.append(f"{label}/{short}: missing inline router report")
+                rep_to_use = frep
+            else:
+                rep_to_use = inline_rep
+                if frep is None:
+                    evidence_errors.append(f"{label}/{short}: missing separate {board}.route.json artifact")
+                else:
+                    evidence_errors.extend(cross_check_route_reports(inline_rep, frep, f"{label}/{short}"))
+
+            if rep_to_use is not None:
+                pinfo, perrs = analyze_route_report(rep_to_use, mode)
+                if pinfo is not None:
+                    prof_by_var[label][board] = pinfo
+                    if pinfo["stopped_early"]:
+                        evidence_errors.append(f"{label}/{short}: stopped_early=true")
+                for e in perrs:
+                    evidence_errors.append(f"{label}/{short}: {e}")
 
     base_rows = rows_by_var.get("default", {})
     base_prof = prof_by_var.get("default", {})
 
     summary = {
+        "status": "INVALID_EVIDENCE",
         "meta": meta_by_var,
         "determinism": det_by_var,
         "results": {},
-        "validation_issues": [],
+        "sensitivity_video": {},
+        "candidate_verdicts": {},
+        "evidence_errors": evidence_errors,
     }
 
     md = []
-    md.append("# Item 12 Stage 1 Screen: Exact Copper Conflict-Graph K-Coloring")
+    md.append("# Item 12 Stage 1 Screen: Exact Copper Stamp-Overlap K-Coloring")
     md.append("")
-    md.append("> **Scope note:** This GitHub Actions run is a **5-board functional, chromatic-number, "
-              "and expansion screen** (matched options: `--profile-nets --max-scratch-mb 8192 --conflict-color N`). "
-              "Wall-clock speed verdicts are **not** claimed from a 5-board cloud subset; PC wall-clock timing "
-              "across all 8 demos and all 21 KRT boards runs only after the coordinator grants the PC slot.")
+    md.append(
+        "> **Scope note:** This GitHub Actions run is a **5-board functional, stamp-overlap coloring, "
+        "and expansion screen** (matched options: `--profile-nets --max-scratch-mb 8192 --conflict-color N`). "
+        "Wall-clock speed verdicts are **not** claimed from a 5-board cloud subset; PC wall-clock timing "
+        "across all 8 demos and all 21 KRT boards runs only after the coordinator grants the PC slot."
+    )
     md.append("")
 
     if meta_by_var:
-        sample = next(iter(meta_by_var.values()))
-        md.append(f"- **Commit:** `{sample.get('head_sha', '?')}` (base `{sample.get('base_sha', '?')}`)")
-        md.append(f"- **KiCad:** `{sample.get('kicad_version', '?')}` (`lfarrand/kicad-packages@{sample.get('kicad_packages_sha', '?')}`)")
+        sample = meta_by_var.get("default") or next(iter(meta_by_var.values()))
+        md.append(
+            f"- **Checked-out commit:** `{sample.get('checked_out_sha', '?')}` "
+            f"(PR head `{sample.get('pr_head_sha') or 'n/a'}`, PR base `{sample.get('pr_base_sha') or 'n/a'}`)"
+        )
+        md.append(
+            f"- **KiCad:** `{sample.get('kicad_version', '?')}` "
+            f"(`lfarrand/kicad-packages@{sample.get('kicad_packages_sha', '?')}`)"
+        )
         md.append(f"- **Compiler:** `{sample.get('compiler', '?')}`")
         md.append("")
 
-    # Table 1: Per-board functional & expansion comparison
-    md.append("## 1. Five-Board Functional, Stamp-Overlap Coloring, and Expansion Screen")
+    # Table 1: Per-board functional, per-net preservation, and expansion comparison
+    md.append("## 1. Five-Board Functional, Per-Net Preservation, Stamp-Overlap Coloring, and Expansion Screen")
     md.append("")
-    md.append("| Board | Variant | Routed (KiCad) | Δ Routed | New DRC | Passes | Total Exp | Exp vs Default | Neg Exp Ratio | Avg Batch | Max Colors | Cut % | Pred 8w Lag-LPT | Pred 8w Ora-LPT |")
-    md.append("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    md.append(
+        "| Board | Variant | Routed (KiCad) | Δ KiCad | Δ Router | Lost Nets (Router / KiCad) | New DRC | "
+        "Passes | Total Exp | Exp vs Default | Neg Exp Ratio | Avg Batch | Max Colors | Cut % | Fallback | "
+        "Pred 8w Lag-LPT | Pred 8w Ora-LPT |"
+    )
+    md.append("|---|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
 
     for board in BOARDS:
         short = SHORT.get(board, board)
         b_def = base_rows.get(board)
         p_def = base_prof.get(board)
-        def_routed = (b_def.get("score") or {}).get("routed") if b_def and "error" not in b_def else None
+        def_sc = b_def.get("score") if (isinstance(b_def, dict) and "error" not in b_def) else None
+        def_drc = b_def.get("drc") if (isinstance(b_def, dict) and "error" not in b_def) else None
+        def_routed_k = def_sc.get("routed") if isinstance(def_sc, dict) else None
+        def_conns_k = def_sc.get("connections") if isinstance(def_sc, dict) else None
+        def_routed_r = p_def.get("connections_routed") if p_def else None
+        def_conns_r = p_def.get("connections") if p_def else None
         def_tot_exp = p_def.get("tot_exp") if p_def else None
         def_neg_exp = p_def.get("neg_exp") if p_def else None
+        def_unr_r = p_def.get("unrouted_map", {}) if p_def else {}
+        def_unr_k = kicad_unconnected_map(def_drc) if isinstance(def_drc, dict) else {}
 
         for label, mode in VARIANTS:
             r = (rows_by_var.get(label) or {}).get(board)
             p = (prof_by_var.get(label) or {}).get(board)
             if not r:
-                md.append(f"| {short} | `{label}` | *missing* | | | | | | | | | | | |")
-                summary["validation_issues"].append(f"{label}/{short}: missing bench result")
+                md.append(f"| {short} | `{label}` | *missing* | | | | | | | | | | | | | | |")
                 continue
-            if "error" in r or "score" not in r:
-                err = r.get("error", "no score")
-                md.append(f"| {short} | `{label}` | ERROR: {err[:40]} | | | | | | | | | | | |")
-                summary["validation_issues"].append(f"{label}/{short}: {err}")
+            if "error" in r or not isinstance(r.get("score"), dict) or not isinstance(r.get("drc"), dict):
+                err = r.get("error", "incomplete row")
+                md.append(f"| {short} | `{label}` | ERROR: {str(err)[:35]} | | | | | | | | | | | | | | |")
                 continue
-            sc = r["score"]
-            routed = sc["routed"]
-            conns = sc["connections"]
-            d_routed = (routed - def_routed) if def_routed is not None else 0
-            drc = len(r.get("new_violations", []))
-            if drc > 0:
-                summary["validation_issues"].append(f"{label}/{short}: {drc} new KiCad DRC violations")
-            if (r.get("off_board") or {}).get("router_agrees") is False:
-                summary["validation_issues"].append(f"{label}/{short}: off-board pad disagreement with KiCad")
-            if p and p.get("stopped_early"):
-                summary["validation_issues"].append(f"{label}/{short}: stopped_early=true")
-            if p and p.get("tally_errors"):
-                for e in p["tally_errors"]:
-                    summary["validation_issues"].append(f"{label}/{short}: {e}")
 
-            tot_exp = p["tot_exp"] if p else (r.get("router") or {}).get("expansions", 0)
+            sc = r["score"]
+            drc_obj = r["drc"]
+            routed_k = sc["routed"]
+            conns_k = sc["connections"]
+            routed_r = p["connections_routed"] if p else None
+            conns_r = p["connections"] if p else None
+
+            if label != "default":
+                if def_conns_k is not None and conns_k != def_conns_k:
+                    evidence_errors.append(
+                        f"{label}/{short}: KiCad connection denominator {conns_k} != default {def_conns_k}"
+                    )
+                if def_conns_r is not None and conns_r is not None and conns_r != def_conns_r:
+                    evidence_errors.append(
+                        f"{label}/{short}: router connection denominator {conns_r} != default {def_conns_r}"
+                    )
+
+            d_routed_k = (routed_k - def_routed_k) if def_routed_k is not None else 0
+            d_routed_r = (routed_r - def_routed_r) if (routed_r is not None and def_routed_r is not None) else 0
+            new_viols = r.get("new_violations") or []
+            drc_n = len(new_viols)
+
+            cand_unr_r = p["unrouted_map"] if p else {}
+            cand_unr_k = kicad_unconnected_map(drc_obj)
+            # Detect KiCad's capped unconnected_items list (e.g. 499 cap on heavily unrouted boards).
+            expected_open_k = max(0, conns_k - routed_k)
+            kicad_unc_count = int(drc_obj.get("unconnected", 0))
+            kicad_capped = sum(cand_unr_k.values()) < kicad_unc_count or kicad_unc_count < expected_open_k
+
+            r_lost, r_gained = diff_loss_maps(def_unr_r, cand_unr_r) if label != "default" else ({}, {})
+            k_lost, k_gained = diff_loss_maps(def_unr_k, cand_unr_k) if label != "default" else ({}, {})
+
+            tot_exp = p["tot_exp"] if p else 0
             neg_exp = p["neg_exp"] if p else 0
-            exp_ratio = (tot_exp / def_tot_exp) if (def_tot_exp and tot_exp) else None
-            neg_ratio = (neg_exp / def_neg_exp) if (def_neg_exp and neg_exp) else None
+            exp_ratio_raw = (tot_exp / def_tot_exp) if (def_tot_exp and tot_exp) else None
+            neg_ratio_raw = (neg_exp / def_neg_exp) if (def_neg_exp and neg_exp) else None
             passes = p["passes"] if p else 0
             avg_b = p["avg_batch_size"] if p else 0.0
             max_c = p["cg_max_colors"] if p else 0
+            fb_p = p["cg_fallback_passes"] if p else 0
             cut_pct = f"{p['cg_cut_pct']:.1f}%" if (p and p["cg_cut_pct"] is not None) else "-"
-            pred_lag = p["pred_8w_lag"] if p else 0.0
-            pred_lpt = p["pred_8w_lpt"] if p else 0.0
+            pred_lag_raw = p["pred_8w_lag_raw"] if p else 0.0
+            pred_lpt_raw = p["pred_8w_lpt_raw"] if p else 0.0
+            pred_ord_raw = p["pred_8w_ord_raw"] if p else 0.0
 
             summary["results"].setdefault(label, {})[board] = {
-                "routed": routed,
-                "connections": conns,
-                "delta_routed": d_routed,
-                "new_drc": drc,
+                "routed_kicad": routed_k,
+                "connections_kicad": conns_k,
+                "delta_routed_kicad": d_routed_k,
+                "routed_router": routed_r,
+                "connections_router": conns_r,
+                "delta_routed_router": d_routed_r,
+                "router_lost_nets": r_lost,
+                "router_gained_nets": r_gained,
+                "kicad_lost_nets": k_lost,
+                "kicad_gained_nets": k_gained,
+                "kicad_unconnected_capped": kicad_capped,
+                "new_drc": drc_n,
+                "new_drc_signatures": new_viols,
                 "passes": passes,
                 "tot_exp": tot_exp,
-                "exp_vs_default": round(exp_ratio, 4) if exp_ratio is not None else None,
+                "exp_vs_default_raw": exp_ratio_raw,
+                "exp_vs_default": round(exp_ratio_raw, 4) if exp_ratio_raw is not None else None,
                 "neg_exp": neg_exp,
-                "neg_exp_vs_default": round(neg_ratio, 4) if neg_ratio is not None else None,
+                "solo_exp": p["solo_exp"] if p else 0,
+                "neg_exp_vs_default_raw": neg_ratio_raw,
+                "neg_exp_vs_default": round(neg_ratio_raw, 4) if neg_ratio_raw is not None else None,
                 "avg_batch_size": avg_b,
                 "max_colors": max_c,
+                "cg_fallback_passes": fb_p,
                 "cut_pct": p["cg_cut_pct"] if p else None,
-                "pred_8w_lag": pred_lag,
-                "pred_8w_lpt": pred_lpt,
-                "pred_8w_ord": p["pred_8w_ord"] if p else 0.0,
+                "pred_8w_lag_raw": pred_lag_raw,
+                "pred_8w_lpt_raw": pred_lpt_raw,
+                "pred_8w_ord_raw": pred_ord_raw,
+                "pred_8w_lag": round(pred_lag_raw, 2),
+                "pred_8w_lpt": round(pred_lpt_raw, 2),
+                "pred_8w_ord": round(pred_ord_raw, 2),
             }
 
-            d_str = f"{d_routed:+d}" if label != "default" else "0"
-            er_str = f"{exp_ratio:.3f}x" if exp_ratio is not None else "-"
-            nr_str = f"{neg_ratio:.3f}x" if neg_ratio is not None else "-"
+            dk_str = f"{d_routed_k:+d}" if label != "default" else "0"
+            dr_str = f"{d_routed_r:+d}" if label != "default" else "0"
+            if label == "default":
+                lost_str = "0 / 0" + (" (capped)" if kicad_capped else "")
+            else:
+                lost_str = f"{len(r_lost)} / {len(k_lost)}" + (" (capped)" if kicad_capped else "")
+            er_str = f"{exp_ratio_raw:.3f}x" if exp_ratio_raw is not None else "-"
+            nr_str = f"{neg_ratio_raw:.3f}x" if neg_ratio_raw is not None else "-"
             md.append(
-                f"| {short} | `{label}` | {routed}/{conns} | {d_str} | {drc} | {passes} | "
-                f"{tot_exp:,} | {er_str} | {nr_str} | {avg_b:.1f} | {max_c} | {cut_pct} | {pred_lag:.2f}x | {pred_lpt:.2f}x |"
+                f"| {short} | `{label}` | {routed_k}/{conns_k} | {dk_str} | {dr_str} | {lost_str} | {drc_n} | "
+                f"{passes} | {tot_exp:,} | {er_str} | {nr_str} | {avg_b:.1f} | {max_c} | {cut_pct} | {fb_p} | "
+                f"{pred_lag_raw:.2f}x | {pred_lpt_raw:.2f}x |"
             )
 
-    # Table 2: Sensitivity vs canonical 5.0x measured target on video
+    # Table 2: video Speedup Sensitivity (SEPARATING same-candidate 8w vs 1w from candidate vs default!)
     md.append("")
-    md.append("## 2. `video` Negotiation Speedup Sensitivity vs Canonical `5.0x` Measured Target")
+    md.append("## 2. `video` Negotiation Speedup Sensitivity (Same-Candidate 8w vs 1w, and Candidate vs Default)")
     md.append("")
-    md.append("The **`5.5x` predicted 8-worker lagged-LPT expansion speedup** is a **screening heuristic** "
-              "(computed with an idealized list-scheduler proxy, not a `WorkerPool` simulator) — "
-              "the canonical item 12 target remains **>= 5.0x measured negotiation wall-clock speedup on `video` "
-              "at 8 threads vs 1 thread on Lee's PC** (with total expansions `<= 1.10x`, no fewer routed, `0` new DRC). "
-              "The table below maps each variant's actual `video` predicted 8-worker lagged-LPT speedup (`E_8`) and "
-              "negotiation expansion ratio (`R_neg` vs `default`) to its illustrative Amdahl wall-clock estimate "
-              "`W_8(s) = 1 / (s + R_neg * (1 - s) / E_8)` across assumed serial fractions `s in {0%, 3%, 5%, 8%}`:")
+    md.append(
+        "Item 12's canonical speed bar is **>= 5.0x measured negotiation wall-clock speedup of the same "
+        "candidate at 8 threads vs 1 thread on `video` on Lee's PC** (with total expansions `<= 1.10x`, "
+        "no fewer routed connections, `0` new DRC). The tables below separate the two distinct comparisons "
+        "(using unrounded floats for all threshold checks; deferred solo reroutes are modeled sequentially "
+        "on worker 0 after each parallel batch, and pass-1 lagged-LPT uses search-window area as a proxy "
+        "for the runtime's `pads * round(hpwl)` fallback):"
+    )
     md.append("")
-    md.append("| Variant | `R_neg` vs default | `E_8` (lag-LPT) | Heuristic (`E_8 >= 5.5x`) | Wall `s=0%` | Wall `s=3%` | Wall `s=5%` | Wall `s=8%` | Clears `5.0x` at `s=3%..5%`? |")
-    md.append("|---|---:|---:|---|---:|---:|---:|---:|---|")
+    md.append("### 2a. Same-candidate 8-worker vs 1-worker scaling: `W_same(s) = 1 / (s + (1 - s) / E_8)`")
+    md.append("")
+    md.append("| Variant | `E_8` (lag-LPT) | Heuristic (`E_8 >= 5.5x`) | `W_same` `s=0%` | `W_same` `s=3%` | `W_same` `s=5%` | `W_same` `s=8%` | Same-cand clears `5.0x` at `s=3%..5%`? |")
+    md.append("|---|---:|---|---:|---:|---:|---:|---|")
     for label, _ in VARIANTS:
         v = (summary["results"].get(label) or {}).get("video")
-        if not v or not v.get("pred_8w_lag") or not v.get("neg_exp_vs_default"):
-            md.append(f"| `{label}` | - | - | - | - | - | - | - | - |")
+        if not v or not v.get("pred_8w_lag_raw"):
+            md.append(f"| `{label}` | - | - | - | - | - | - | - |")
             continue
-        e8 = v["pred_8w_lag"]
-        rneg = v["neg_exp_vs_default"]
-        ws = {s: 1.0 / (s + rneg * (1.0 - s) / e8) for s in (0.0, 0.03, 0.05, 0.08)}
-        heur = "yes" if e8 >= 5.5 else "no"
-        clears = "both" if ws[0.05] >= 5.0 else ("s=3% only" if ws[0.03] >= 5.0 else "no")
+        e8 = v["pred_8w_lag_raw"]
+        rneg = v.get("neg_exp_vs_default_raw")
+        ws_same = {s: 1.0 / (s + (1.0 - s) / e8) for s in (0.0, 0.03, 0.05, 0.08)}
+        ws_def = (
+            {s: 1.0 / (s + rneg * (1.0 - s) / e8) for s in (0.0, 0.03, 0.05, 0.08)}
+            if rneg is not None
+            else None
+        )
+        heur = e8 >= SCREENING_HEURISTIC_E8
+        clears = (
+            "both"
+            if ws_same[0.05] >= CANONICAL_TARGET_WALL
+            else ("s=3% only" if ws_same[0.03] >= CANONICAL_TARGET_WALL else "no")
+        )
+        summary["sensitivity_video"][label] = {
+            "e8_lag_raw": e8,
+            "r_neg_vs_default_raw": rneg,
+            "passes_heuristic_5_5x": heur,
+            "same_candidate_8w_vs_1w": {f"s{int(s*100)}": ws_same[s] for s in (0.0, 0.03, 0.05, 0.08)},
+            "candidate_8w_vs_default_1w": (
+                {f"s{int(s*100)}": ws_def[s] for s in (0.0, 0.03, 0.05, 0.08)} if ws_def else None
+            ),
+        }
         md.append(
-            f"| `{label}` | {rneg:.3f}x | {e8:.2f}x | {heur} | "
-            f"{ws[0.0]:.2f}x | {ws[0.03]:.2f}x | {ws[0.05]:.2f}x | {ws[0.08]:.2f}x | {clears} |"
+            f"| `{label}` | {e8:.2f}x | {'yes' if heur else 'no'} | "
+            f"{ws_same[0.0]:.2f}x | {ws_same[0.03]:.2f}x | {ws_same[0.05]:.2f}x | {ws_same[0.08]:.2f}x | {clears} |"
         )
 
-    # Table 3: Determinism & Validation Checks
     md.append("")
-    md.append("## 3. Determinism and Functional/Tally Validation")
+    md.append("### 2b. Candidate 8-worker vs `default` 1-worker net estimate: `W_vs_def(s) = 1 / (s + R_neg * (1 - s) / E_8)`")
+    md.append("")
+    md.append("| Variant | `R_neg` vs default | `E_8` (lag-LPT) | `W_vs_def` `s=0%` | `W_vs_def` `s=3%` | `W_vs_def` `s=5%` | `W_vs_def` `s=8%` |")
+    md.append("|---|---:|---:|---:|---:|---:|---:|")
+    for label, _ in VARIANTS:
+        sv = summary["sensitivity_video"].get(label)
+        if not sv or not sv.get("candidate_8w_vs_default_1w"):
+            md.append(f"| `{label}` | - | - | - | - | - | - |")
+            continue
+        wd = sv["candidate_8w_vs_default_1w"]
+        md.append(
+            f"| `{label}` | {sv['r_neg_vs_default_raw']:.3f}x | {sv['e8_lag_raw']:.2f}x | "
+            f"{wd['s0']:.2f}x | {wd['s3']:.2f}x | {wd['s5']:.2f}x | {wd['s8']:.2f}x |"
+        )
+
+    # Table 3: Determinism results (real producer schema)
+    md.append("")
+    md.append("## 3. Determinism (`pic_programmer`, `StickHub`, `interf_u`, 1 vs 8 workers)")
     md.append("")
     for label, _ in VARIANTS:
+        drows = det_rows_by_var.get(label)
         det = det_by_var.get(label)
         if not det:
-            md.append(f"- `{label}` determinism: *not present*")
-            summary["validation_issues"].append(f"{label}: missing determinism report")
+            md.append(f"- `{label}`: *missing determinism report*")
             continue
-        ok = det.get("ok", False)
         fails = det.get("failures") or []
-        md.append(f"- `{label}` determinism (`pic_programmer`, `StickHub`, `interf_u`): "
-                  f"{'PASS' if ok else 'FAIL: ' + '; '.join(fails)}")
-        if not ok:
-            summary["validation_issues"].append(f"{label}: determinism failed ({'; '.join(fails)})")
+        all_ok = (
+            not fails
+            and drows is not None
+            and set(drows) == set(DETERMINISM_BOARDS)
+            and all(drows[b].get("ok") is True for b in DETERMINISM_BOARDS)
+        )
+        if all_ok:
+            parts = [
+                f"{b}={drows[b]['sha256'][:10]} (routed {drows[b]['connections_routed']}, exp {drows[b]['expansions']:,})"
+                for b in DETERMINISM_BOARDS
+            ]
+            md.append(f"- `{label}`: PASS ({'; '.join(parts)})")
+        else:
+            md.append(f"- `{label}`: FAIL ({'; '.join(str(x) for x in fails) or 'invalid/incomplete rows'})")
 
-    if summary["validation_issues"]:
+    # Section 4: Per-candidate triage verdicts (scientific screen, separate from evidence validity)
+    md.append("")
+    md.append("## 4. Per-Candidate Stage 1 Triage Decision")
+    md.append("")
+    advancing = []
+    for label, _ in VARIANTS:
+        if label == "default":
+            continue
+        reasons = []
+        vres = summary["results"].get(label) or {}
+        if set(vres) != set(BOARDS):
+            reasons.append("incomplete board results")
+        else:
+            for board in BOARDS:
+                short = SHORT.get(board, board)
+                bv = vres[board]
+                if bv["new_drc"] > 0:
+                    sigs = ", ".join(str(s) for s in bv["new_drc_signatures"][:5])
+                    reasons.append(f"{short}: {bv['new_drc']} new KiCad DRC ({sigs})")
+                if bv["delta_routed_kicad"] < 0:
+                    reasons.append(f"{short}: KiCad routed {bv['delta_routed_kicad']:+d} vs default")
+                if bv["delta_routed_router"] < 0:
+                    reasons.append(f"{short}: router routed {bv['delta_routed_router']:+d} vs default")
+                if bv["router_lost_nets"]:
+                    nets_s = ", ".join(f"{k}(+{v})" for k, v in sorted(bv["router_lost_nets"].items())[:6])
+                    reasons.append(f"{short}: router per-net loss on {nets_s}")
+                if bv["kicad_lost_nets"]:
+                    nets_s = ", ".join(f"{k}(+{v})" for k, v in sorted(bv["kicad_lost_nets"].items())[:6])
+                    reasons.append(f"{short}: KiCad per-net loss on {nets_s}")
+                if bv["kicad_unconnected_capped"] and bv["delta_routed_kicad"] <= 0:
+                    reasons.append(f"{short}: KiCad unconnected_nets list capped (cannot confirm per-net preservation)")
+                if bv["cg_fallback_passes"] > 0:
+                    reasons.append(f"{short}: conflict-graph budget fallback on {bv['cg_fallback_passes']} passes")
+            for big in ("video", "kit-dev-coldfire-xilinx_5213"):
+                short = SHORT.get(big, big)
+                er = vres[big]["exp_vs_default_raw"]
+                if er is None or er > MAX_EXP_RATIO:
+                    er_s = f"{er:.4f}x" if er is not None else "n/a"
+                    reasons.append(f"{short}: total expansions {er_s} > {MAX_EXP_RATIO:.2f}x cap")
+            vid_e8 = vres["video"]["pred_8w_lag_raw"]
+            if vid_e8 < SCREENING_HEURISTIC_E8:
+                reasons.append(f"video: predicted 8w lagged-LPT E_8={vid_e8:.3f}x < {SCREENING_HEURISTIC_E8:.1f}x heuristic")
+
+        if evidence_errors:
+            decision = "BLOCKED_INVALID_EVIDENCE"
+        elif not reasons:
+            decision = "ADVANCE_TO_PC_TIMING"
+            advancing.append(label)
+        else:
+            decision = "DO_NOT_ADVANCE"
+        summary["candidate_verdicts"][label] = {"decision": decision, "reasons": reasons}
+        detail = "all Stage 1 functional, per-net, expansion, and heuristic bars cleared" if not reasons else "; ".join(reasons)
+        md.append(f"- `{label}`: **{decision}** — {detail}")
+
+    if evidence_errors:
+        summary["status"] = "INVALID_EVIDENCE"
+        exit_code = 1
         md.append("")
-        md.append("### Issues flagged")
-        for issue in summary["validation_issues"]:
-            md.append(f"- {issue}")
+        md.append("## 5. Evidence / Harness Errors (Fail Closed -> Exit 1)")
+        md.append("")
+        for err in evidence_errors:
+            md.append(f"- {err}")
     else:
+        summary["status"] = "PASS_ADVANCE" if advancing else "SCREEN_NO_ADVANCE"
+        exit_code = 0
         md.append("")
-        md.append("All functional, KiCad DRC, determinism, and `--profile-nets` / `conflict_graph` tally checks passed.")
+        md.append("## 5. Evidence Validation")
+        md.append("")
+        md.append(
+            f"All provenance, option, denominator, KiCad DRC, determinism, inline-vs-file cross-check, "
+            f"and `--profile-nets` / `conflict_graph` tally checks passed. Status: **`{summary['status']}`**."
+        )
 
-    text = "\n".join(md) + "\n"
+    return summary, "\n".join(md) + "\n", exit_code
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--in", dest="indir", required=True, help="Directory holding downloaded variant artifacts")
+    ap.add_argument("--md", help="Write Markdown report here")
+    ap.add_argument("--json", dest="out_json", help="Write combined JSON summary here")
+    args = ap.parse_args(argv)
+
+    summary, text, exit_code = summarize(args.indir)
     print(text)
     if args.md:
         with open(args.md, "w", encoding="utf-8") as f:
@@ -362,7 +923,7 @@ def main():
         with open(args.out_json, "w", encoding="utf-8") as f:
             json.dump(summary, f, indent=2)
             f.write("\n")
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":

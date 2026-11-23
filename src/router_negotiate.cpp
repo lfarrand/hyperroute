@@ -568,14 +568,45 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
     }
 }
 
-GridRouter::ConflictGraph GridRouter::build_conflict_graph(const std::vector<int>& todo) {
+namespace {
+constexpr long long kDefaultConflictGraphBudget = 20'000'000;
+constexpr long long kConflictPollChunk = 4096;
+constexpr long long kMaxWorkEst = 1LL << 50;
+
+long long add_sat(long long a, long long b) {
+    if (b <= 0) return a;
+    return a >= kMaxWorkEst - b ? kMaxWorkEst : a + b;
+}
+}  // namespace
+
+GridRouter::ConflictGraph GridRouter::build_conflict_graph(const std::vector<int>& todo, long long& work_used) {
     ConflictGraph g;
     const std::size_t n = todo.size();
     g.adj.resize(n);
     if (n < 2) return g;
 
-    // RAII guard ensures stamp_mark_ and stamp_touched_ are always restored on normal return,
-    // cancellation, or exception.
+    const long long budget = opt_.conflict_graph_budget > 0 ? opt_.conflict_graph_budget : kDefaultConflictGraphBudget;
+    long long poll_rem = kConflictPollChunk;
+    auto tick = [&](long long steps = 1) -> ConflictGraphStatus {
+        work_used += steps;
+        poll_rem -= steps;
+        if (poll_rem <= 0) {
+            poll_rem = kConflictPollChunk;
+            if (out_of_time()) return ConflictGraphStatus::Aborted;
+        }
+        if (work_used > budget) return ConflictGraphStatus::BudgetExceeded;
+        return ConflictGraphStatus::Ok;
+    };
+    auto fail = [&](ConflictGraphStatus st) -> ConflictGraph {
+        g.status = st;
+        g.adj.assign(n, {});
+        g.edges = 0;
+        return g;
+    };
+
+    // RAII guard restores stamp_mark_ and stamp_touched_ on normal return, cancel, budget exit,
+    // or exception. We push to stamp_touched_ BEFORE setting stamp_mark_[i] so a bad_alloc on
+    // push_back never leaves an untracked mark.
     struct MarkGuard {
         GridRouter& self;
         void clear() {
@@ -587,23 +618,25 @@ GridRouter::ConflictGraph GridRouter::build_conflict_graph(const std::vector<int
 
     // Walk each net's exact stamped footprint and collect only cells where count_[i] > 1
     // (shared by at least two stamped nets; includes both direct conflicts and close legal
-    // parallel lines whose exclusion stamps intersect). Deduplicates cells per net.
+    // parallel lines whose exclusion stamps intersect). Every cell visit and stored record is
+    // charged to `work_used` and polled in bounded chunks.
     std::vector<std::pair<std::size_t, int>> cell_nets;
     for (std::size_t u = 0; u < n; ++u) {
-        if (out_of_time()) {
-            g.aborted = true;
-            g.adj.assign(n, {});
-            g.edges = 0;
-            return g;
-        }
+        if (out_of_time()) return fail(ConflictGraphStatus::Aborted);
         const int net = todo[u];
         const NetPlan& p = plans_[static_cast<std::size_t>(net)];
         const NetState& st = states_[static_cast<std::size_t>(net)];
         if (st.conns.empty()) continue;
+        ConflictGraphStatus visit_st = ConflictGraphStatus::Ok;
         auto visit = [&](std::size_t i) {
+            if (visit_st != ConflictGraphStatus::Ok) return;
+            visit_st = tick(1);
+            if (visit_st != ConflictGraphStatus::Ok) return;
             if (count_[i] <= 1 || stamp_mark_[i] != 0) return;
-            stamp_mark_[i] = 1;
+            visit_st = tick(1);  // charge stored record too
+            if (visit_st != ConflictGraphStatus::Ok) return;
             stamp_touched_.push_back(i);
+            stamp_mark_[i] = 1;
             cell_nets.emplace_back(i, static_cast<int>(u));
         };
         const TrackStampClass& tc_wide = track_stamp_classes_[static_cast<std::size_t>(p.track_stamp_class)];
@@ -613,6 +646,7 @@ GridRouter::ConflictGraph GridRouter::build_conflict_graph(const std::vector<int
         for (const auto& c : st.conns) {
             const std::size_t sz = c.nodes.size();
             for (std::size_t k = 0; k < sz; ++k) {
+                if (visit_st != ConflictGraphStatus::Ok) return fail(visit_st);
                 const int node = c.nodes[k];
                 int l, x, y;
                 decode(node, l, x, y);
@@ -628,6 +662,7 @@ GridRouter::ConflictGraph GridRouter::build_conflict_graph(const std::vector<int
                             if (!interior && (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_)) continue;
                             const std::size_t cc = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(base_c) + o.lin);
                             for (int ll = 0; ll < nl_; ++ll) visit(static_cast<std::size_t>(ll) * layer_cells_ + cc);
+                            if (visit_st != ConflictGraphStatus::Ok) return fail(visit_st);
                         }
                     }
                     nn = node;
@@ -641,6 +676,7 @@ GridRouter::ConflictGraph GridRouter::build_conflict_graph(const std::vector<int
                                               [&](std::size_t i, std::size_t, int, int, bool exact) {
                                                   if (exact) visit(i);
                                               });
+                    if (visit_st != ConflictGraphStatus::Ok) return fail(visit_st);
                     continue;
                 }
                 const int s = (y2 - y + 1) * 3 + (x2 - x + 1);
@@ -651,6 +687,7 @@ GridRouter::ConflictGraph GridRouter::build_conflict_graph(const std::vector<int
                     if (!interior && (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_)) continue;
                     const std::size_t cc = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(base_c) + o.lin);
                     visit(loff + cc);
+                    if (visit_st != ConflictGraphStatus::Ok) return fail(visit_st);
                 }
             }
         }
@@ -658,46 +695,41 @@ GridRouter::ConflictGraph GridRouter::build_conflict_graph(const std::vector<int
     }
     if (cell_nets.size() < 2) return g;
 
-    // Aggregate shared-cell counts per unique pair (u < v) using an O(n) dense accumulator
-    // indexed by per-net cell runs (linear in cell_nets.size(), never storing per-cell pair
-    // duplicates), with a deterministic work bound and deadline polling.
+    if (out_of_time()) return fail(ConflictGraphStatus::Aborted);
+    if (const auto st = tick(static_cast<long long>(cell_nets.size())); st != ConflictGraphStatus::Ok) return fail(st);
     std::sort(cell_nets.begin(), cell_nets.end());
+
+    // Build per-net run index (linear in cell_nets.size()) with chunk polling and budget charge
+    // even for singleton runs (cells shared only with stamped nets outside todo).
     std::vector<std::vector<std::pair<std::size_t, std::size_t>>> net_runs(n);
     for (std::size_t a = 0; a < cell_nets.size();) {
         std::size_t b = a + 1;
         while (b < cell_nets.size() && cell_nets[b].first == cell_nets[a].first) ++b;
+        if (const auto st = tick(static_cast<long long>(b - a)); st != ConflictGraphStatus::Ok) return fail(st);
         if (b - a >= 2) {
             for (std::size_t i = a; i + 1 < b; ++i)
                 net_runs[static_cast<std::size_t>(cell_nets[i].second)].emplace_back(i, b);
         }
         a = b;
     }
-    constexpr long long kMaxPairWork = 20'000'000;
-    long long pair_ops = 0;
-    bool hit_work_cap = false;
+
+    // Aggregate exact shared-cell counts per unique pair (u < v). Exceeding the budget returns
+    // BudgetExceeded rather than emitting a silently truncated partial graph.
     std::vector<long long> acc(n, 0);
     std::vector<int> touched;
-    for (std::size_t u = 0; u < n && !hit_work_cap; ++u) {
-        if (out_of_time()) {
-            g.aborted = true;
-            g.adj.assign(n, {});
-            g.edges = 0;
-            return g;
-        }
+    for (std::size_t u = 0; u < n; ++u) {
+        if (out_of_time()) return fail(ConflictGraphStatus::Aborted);
         for (const auto& [pos, run_end] : net_runs[u]) {
             for (std::size_t j = pos + 1; j < run_end; ++j) {
+                if (const auto st = tick(1); st != ConflictGraphStatus::Ok) return fail(st);
                 const int v = cell_nets[j].second;
                 const std::size_t vi = static_cast<std::size_t>(v);
                 if (acc[vi] == 0) touched.push_back(v);
                 ++acc[vi];
-                if (++pair_ops >= kMaxPairWork) {
-                    hit_work_cap = true;
-                    break;
-                }
             }
-            if (hit_work_cap) break;
         }
         if (touched.empty()) continue;
+        if (const auto st = tick(static_cast<long long>(touched.size())); st != ConflictGraphStatus::Ok) return fail(st);
         std::sort(touched.begin(), touched.end());
         for (int v : touched) {
             const std::size_t vi = static_cast<std::size_t>(v);
@@ -714,20 +746,55 @@ GridRouter::ConflictGraph GridRouter::build_conflict_graph(const std::vector<int
 
 long long GridRouter::net_work_estimate(int net) const {
     const std::size_t ni = static_cast<std::size_t>(net);
-    if (ni < prev_net_exp_.size() && prev_net_exp_[ni] >= 0) return prev_net_exp_[ni];
-    const long long pads = static_cast<long long>(std::max<std::size_t>(1, plans_[ni].terms.size()));
-    const long long span = std::max<long long>(1, static_cast<long long>(std::llround(plans_[ni].hpwl)));
+    if (ni < prev_net_exp_.size() && prev_net_exp_[ni] >= 0) return std::min(prev_net_exp_[ni], kMaxWorkEst);
+    const long long pads =
+        static_cast<long long>(std::min<std::size_t>(1'000'000, std::max<std::size_t>(1, plans_[ni].terms.size())));
+    const double h = plans_[ni].hpwl;
+    const double clamped = (std::isfinite(h) && h > 0.0) ? std::min(h, 1e12) : 1.0;
+    const long long span = std::max<long long>(1, static_cast<long long>(std::llround(clamped)));
+    if (pads > kMaxWorkEst / span) return kMaxWorkEst;
     return pads * span;
 }
 
 std::vector<GridRouter::PassBatch> GridRouter::color_conflict_graph(const std::vector<int>& todo, const ConflictGraph& g,
-                                                                    long long& cut_out, int& colors_out,
-                                                                    bool& aborted_out) const {
+                                                                    long long& work_used, long long& cut_out,
+                                                                    int& colors_out,
+                                                                    ConflictGraphStatus& status_out) const {
     cut_out = 0;
     colors_out = 0;
-    aborted_out = false;
+    status_out = ConflictGraphStatus::Ok;
     const std::size_t n = todo.size();
     if (n == 0) return {};
+
+    const long long budget = opt_.conflict_graph_budget > 0 ? opt_.conflict_graph_budget : kDefaultConflictGraphBudget;
+    long long poll_rem = kConflictPollChunk;
+    auto tick = [&](long long steps = 1) -> ConflictGraphStatus {
+        work_used += steps;
+        poll_rem -= steps;
+        if (poll_rem <= 0) {
+            poll_rem = kConflictPollChunk;
+            if (out_of_time()) return ConflictGraphStatus::Aborted;
+        }
+        if (work_used > budget) return ConflictGraphStatus::BudgetExceeded;
+        return ConflictGraphStatus::Ok;
+    };
+
+    if (pres_ == 0.0f || opt_.conflict_color == 1 || n == 1 || g.edges == 0) {
+        // Free first pass, explicit K=1 control, or zero mutual overlap among todo nets:
+        // every net runs in one macro-batch with LPT dispatch (O(n), never scans adjacency).
+        cut_out = 0;
+        colors_out = 1;
+        std::vector<PassBatch> batches(1);
+        batches[0].nets.reserve(n);
+        batches[0].boxes.reserve(n);
+        batches[0].orders.reserve(n);
+        for (std::size_t k = 0; k < n; ++k) {
+            batches[0].nets.push_back(todo[k]);
+            batches[0].boxes.push_back(net_window(todo[k]));
+            batches[0].orders.push_back(static_cast<int>(k));
+        }
+        return batches;
+    }
 
     static const std::vector<std::pair<int, long long>> kEmptyAdj;
     auto adj_of = [&](std::size_t u) -> const std::vector<std::pair<int, long long>>& {
@@ -735,25 +802,33 @@ std::vector<GridRouter::PassBatch> GridRouter::color_conflict_graph(const std::v
     };
 
     std::vector<long long> work(n, 0), total_w(n, 0);
+    std::size_t max_deg = 0;
     for (std::size_t u = 0; u < n; ++u) {
+        if (const auto st = tick(1 + static_cast<long long>(adj_of(u).size())); st != ConflictGraphStatus::Ok) {
+            status_out = st;
+            return {};
+        }
         work[u] = net_work_estimate(todo[u]);
+        max_deg = std::max(max_deg, adj_of(u).size());
         for (const auto& [v, w] : adj_of(u)) {
             (void)v;
-            total_w[u] += w;
+            total_w[u] = add_sat(total_w[u], w);
         }
     }
 
     std::vector<int> color(n, 0);
     int num_colors = 1;
-    if (pres_ == 0.0f || opt_.conflict_color == 1 || n == 1 || g.edges == 0) {
-        // Free first pass, explicit K=1 control, or zero mutual overlap among todo nets:
-        // every net runs in one macro-batch with LPT dispatch.
-        num_colors = 1;
-    } else if (opt_.conflict_color == 0) {
+    if (opt_.conflict_color == 0) {
         // Greedy load-balanced DSATUR proper coloring (upper bound on chi(G_conf)): every
-        // overlapping pair gets distinct colors.
+        // overlapping pair gets distinct colors. Run DSATUR only on vertices with degree > 0 so
+        // sparse graphs with many isolated vertices stay O(n) instead of O(n^2).
         color.assign(n, -1);
         num_colors = 0;
+        std::vector<std::size_t> active, isolated;
+        active.reserve(n);
+        for (std::size_t i = 0; i < n; ++i)
+            (adj_of(i).empty() ? isolated : active).push_back(i);
+
         std::vector<std::vector<int>> sat(n);
         std::vector<int> color_forbid;
         std::vector<long long> color_work;
@@ -765,17 +840,21 @@ std::vector<GridRouter::PassBatch> GridRouter::color_conflict_graph(const std::v
             if (work[a] != work[b]) return work[a] > work[b];
             return a < b;
         };
-        for (std::size_t step = 1; step <= n; ++step) {
-            if (out_of_time()) {
-                aborted_out = true;
+        for (std::size_t step = 1; step <= active.size(); ++step) {
+            if (const auto st = tick(static_cast<long long>(active.size())); st != ConflictGraphStatus::Ok) {
+                status_out = st;
                 return {};
             }
             std::size_t u = n;
-            for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t i : active) {
                 if (color[i] >= 0) continue;
                 if (u == n || better_vert(i, u)) u = i;
             }
             for (int fc : sat[u]) color_forbid[static_cast<std::size_t>(fc)] = static_cast<int>(step);
+            if (const auto st = tick(std::max<long long>(1, num_colors)); st != ConflictGraphStatus::Ok) {
+                status_out = st;
+                return {};
+            }
             int chosen = -1;
             for (int c = 0; c < num_colors; ++c) {
                 const std::size_t ci = static_cast<std::size_t>(c);
@@ -793,7 +872,8 @@ std::vector<GridRouter::PassBatch> GridRouter::color_conflict_graph(const std::v
                 color_count.push_back(0);
             }
             color[u] = chosen;
-            color_work[static_cast<std::size_t>(chosen)] += work[u];
+            color_work[static_cast<std::size_t>(chosen)] =
+                add_sat(color_work[static_cast<std::size_t>(chosen)], work[u]);
             ++color_count[static_cast<std::size_t>(chosen)];
             for (const auto& [v, w] : adj_of(u)) {
                 (void)w;
@@ -802,9 +882,39 @@ std::vector<GridRouter::PassBatch> GridRouter::color_conflict_graph(const std::v
                 if (std::find(sat[vi].begin(), sat[vi].end(), chosen) == sat[vi].end()) sat[vi].push_back(chosen);
             }
         }
+        // Assign isolated vertices greedily to the lightest existing color (descending work).
+        if (!isolated.empty()) {
+            std::sort(isolated.begin(), isolated.end(),
+                      [&](std::size_t a, std::size_t b) { return work[a] != work[b] ? work[a] > work[b] : a < b; });
+            if (num_colors == 0) {
+                num_colors = 1;
+                color_work.push_back(0);
+                color_count.push_back(0);
+            }
+            for (std::size_t u : isolated) {
+                if (const auto st = tick(num_colors); st != ConflictGraphStatus::Ok) {
+                    status_out = st;
+                    return {};
+                }
+                int chosen = 0;
+                for (int c = 1; c < num_colors; ++c) {
+                    const std::size_t ci = static_cast<std::size_t>(c), bi = static_cast<std::size_t>(chosen);
+                    if (color_work[ci] < color_work[bi] ||
+                        (color_work[ci] == color_work[bi] && color_count[ci] < color_count[bi]))
+                        chosen = c;
+                }
+                color[u] = chosen;
+                color_work[static_cast<std::size_t>(chosen)] =
+                    add_sat(color_work[static_cast<std::size_t>(chosen)], work[u]);
+                ++color_count[static_cast<std::size_t>(chosen)];
+            }
+        }
     } else {
         // Bounded min-overlap K-coloring (weighted max-K-cut) + 1 deterministic local-swap pass.
-        const int K = std::min<int>(opt_.conflict_color, static_cast<int>(n));
+        // At most max_deg + 1 colors are ever needed for a zero-clash coloring, bounding K on
+        // sparse graphs even when the user passes a large --conflict-color value.
+        const int K = std::min<int>(
+            {opt_.conflict_color, static_cast<int>(n), static_cast<int>(std::min<std::size_t>(max_deg + 1, n))});
         std::vector<std::size_t> verts(n);
         for (std::size_t i = 0; i < n; ++i) verts[i] = i;
         std::sort(verts.begin(), verts.end(), [&](std::size_t a, std::size_t b) {
@@ -819,8 +929,8 @@ std::vector<GridRouter::PassBatch> GridRouter::color_conflict_graph(const std::v
         std::vector<long long> clash_w(static_cast<std::size_t>(K), 0);
         std::vector<int> clash_e(static_cast<std::size_t>(K), 0);
         for (std::size_t u : verts) {
-            if (out_of_time()) {
-                aborted_out = true;
+            if (const auto st = tick(K + static_cast<long long>(adj_of(u).size())); st != ConflictGraphStatus::Ok) {
+                status_out = st;
                 return {};
             }
             std::fill(clash_w.begin(), clash_w.end(), 0);
@@ -828,7 +938,7 @@ std::vector<GridRouter::PassBatch> GridRouter::color_conflict_graph(const std::v
             for (const auto& [v, w] : adj_of(u)) {
                 const int cv = color[static_cast<std::size_t>(v)];
                 if (cv >= 0) {
-                    clash_w[static_cast<std::size_t>(cv)] += w;
+                    clash_w[static_cast<std::size_t>(cv)] = add_sat(clash_w[static_cast<std::size_t>(cv)], w);
                     ++clash_e[static_cast<std::size_t>(cv)];
                 }
             }
@@ -843,27 +953,28 @@ std::vector<GridRouter::PassBatch> GridRouter::color_conflict_graph(const std::v
                 if (better) best = c;
             }
             color[u] = best;
-            color_work[static_cast<std::size_t>(best)] += work[u];
+            color_work[static_cast<std::size_t>(best)] = add_sat(color_work[static_cast<std::size_t>(best)], work[u]);
             ++color_count[static_cast<std::size_t>(best)];
         }
         for (std::size_t u : verts) {
-            if (out_of_time()) {
-                aborted_out = true;
+            if (adj_of(u).empty()) continue;  // isolated vertices have 0 clashes in every color
+            if (const auto st = tick(K + static_cast<long long>(adj_of(u).size())); st != ConflictGraphStatus::Ok) {
+                status_out = st;
                 return {};
             }
             std::fill(clash_w.begin(), clash_w.end(), 0);
             std::fill(clash_e.begin(), clash_e.end(), 0);
             for (const auto& [v, w] : adj_of(u)) {
                 const int cv = color[static_cast<std::size_t>(v)];
-                clash_w[static_cast<std::size_t>(cv)] += w;
+                clash_w[static_cast<std::size_t>(cv)] = add_sat(clash_w[static_cast<std::size_t>(cv)], w);
                 ++clash_e[static_cast<std::size_t>(cv)];
             }
             const int cur = color[u];
             int best = cur;
             for (int c = 0; c < K; ++c) {
                 const std::size_t ci = static_cast<std::size_t>(c), bi = static_cast<std::size_t>(best);
-                const long long cw = color_work[ci] - (c == cur ? work[u] : 0);
-                const long long bw = color_work[bi] - (best == cur ? work[u] : 0);
+                const long long cw = color_work[ci] - (c == cur ? std::min(color_work[ci], work[u]) : 0);
+                const long long bw = color_work[bi] - (best == cur ? std::min(color_work[bi], work[u]) : 0);
                 const int cc = color_count[ci] - (c == cur ? 1 : 0);
                 const int bc = color_count[bi] - (best == cur ? 1 : 0);
                 const bool better =
@@ -879,9 +990,9 @@ std::vector<GridRouter::PassBatch> GridRouter::color_conflict_graph(const std::v
                 (clash_w[best_i] < clash_w[cur_i] ||
                  (clash_w[best_i] == clash_w[cur_i] && clash_e[best_i] < clash_e[cur_i]))) {
                 color[u] = best;
-                color_work[cur_i] -= work[u];
+                color_work[cur_i] -= std::min(color_work[cur_i], work[u]);
                 --color_count[cur_i];
-                color_work[best_i] += work[u];
+                color_work[best_i] = add_sat(color_work[best_i], work[u]);
                 ++color_count[best_i];
             }
         }
@@ -914,16 +1025,28 @@ std::vector<GridRouter::PassBatch> GridRouter::color_conflict_graph(const std::v
 
 void GridRouter::route_pass_colored(const std::vector<int>& todo, bool partial) {
     if (todo.empty() || out_of_time()) return;
+    long long work_used = 0;
     ConflictGraph cg;
-    if (pres_ > 0.0f) cg = build_conflict_graph(todo);
+    if (pres_ > 0.0f) cg = build_conflict_graph(todo, work_used);
     else cg.adj.resize(todo.size());
-    if (cg.aborted || out_of_time()) return;  // no stamps changed on abort
+    if (cg.status == ConflictGraphStatus::Aborted || out_of_time()) return;  // no stamps changed on abort
+    if (cg.status == ConflictGraphStatus::BudgetExceeded) {
+        // Explicit, deterministic conservative fallback: disjoint-window batching.
+        phase_open_.conflict_graph_fallback = true;
+        route_pass_disjoint(todo, partial, /*snapshot=*/false);
+        return;
+    }
 
     long long cut = 0;
     int colors = 0;
-    bool aborted = false;
-    const std::vector<PassBatch> batches = color_conflict_graph(todo, cg, cut, colors, aborted);
-    if (aborted || out_of_time()) return;  // no stamps changed on abort
+    ConflictGraphStatus color_st = ConflictGraphStatus::Ok;
+    const std::vector<PassBatch> batches = color_conflict_graph(todo, cg, work_used, cut, colors, color_st);
+    if (color_st == ConflictGraphStatus::Aborted || out_of_time()) return;  // no stamps changed on abort
+    if (color_st == ConflictGraphStatus::BudgetExceeded) {
+        phase_open_.conflict_graph_fallback = true;
+        route_pass_disjoint(todo, partial, /*snapshot=*/false);
+        return;
+    }
 
     phase_open_.conflict_graph_edges = cg.edges;
     phase_open_.conflict_graph_cut = cut;
@@ -944,8 +1067,8 @@ void GridRouter::route_pass_colored(const std::vector<int>& todo, bool partial) 
         std::vector<std::array<int, 4>> old_boxes;
         if (opt_.profile_nets)
             for (int n : batch) old_boxes.push_back(states_[n].conns.empty() ? std::array<int, 4>{0, 0, -1, -1} : box_of(n));
-        // Deterministic LPT worker dispatch: heaviest nets start first on every worker while
-        // search-table commit and stamping stay in canonical order.
+        // Deterministic LPT worker dispatch: heaviest nets start first on every worker.
+        // commit_search_tables() sorts by numeric net ID and stamping follows canonical todo order.
         std::vector<std::size_t> dispatch(batch.size());
         for (std::size_t k = 0; k < batch.size(); ++k) dispatch[k] = k;
         std::sort(dispatch.begin(), dispatch.end(), [&](std::size_t a, std::size_t b) {
@@ -954,7 +1077,7 @@ void GridRouter::route_pass_colored(const std::vector<int>& todo, bool partial) 
         });
         for (int n : batch) stamp_net(n, -1);
         const long long e0 = batch.size() > 1 ? work_now().expansions : 0;
-        run_batch(batch, /*clip_nets=*/false, &dispatch);
+        run_batch(batch, /*clip_nets=*/false, &dispatch, /*track_started=*/true);
         commit_search_tables();
         int started = 0;
         for (std::size_t k = 0; k < batch.size(); ++k) {
@@ -983,6 +1106,7 @@ ConflictGraphProbe probe_conflict_graph(const Board& board, const RouterOptions&
                                         const std::vector<std::vector<std::array<int, 3>>>& net_paths,
                                         int cancel_after_polls) {
     ConflictGraphProbe out;
+    if (net_paths.empty()) return out;
     RouterOptions o = opt;
     std::atomic<bool> armed{false};
     std::atomic<int> polls{0};
@@ -999,7 +1123,7 @@ ConflictGraphProbe probe_conflict_graph(const Board& board, const RouterOptions&
     std::vector<int> todo;
     for (std::size_t i = 0; i < r.plans_.size() && todo.size() < net_paths.size(); ++i)
         if (r.plans_[i].routable) todo.push_back(static_cast<int>(i));
-    if (todo.size() < net_paths.size()) return out;
+    if (todo.size() < net_paths.size() || todo.empty()) return out;
     out.grid_um = r.g_;
     out.stamp_r_um = r.plans_[static_cast<std::size_t>(todo[0])].stamp_r;
     for (std::size_t u = 0; u < todo.size(); ++u) {
@@ -1013,9 +1137,12 @@ ConflictGraphProbe probe_conflict_graph(const Board& board, const RouterOptions&
     std::vector<uint16_t> saved_c(r.count_.begin(), r.count_.end());
     std::vector<uint16_t> saved_cm(r.count_m_.begin(), r.count_m_.end());
     if (cancel_after_polls > 0) armed.store(true, std::memory_order_relaxed);
-    const GridRouter::ConflictGraph cg = r.build_conflict_graph(todo);
+    long long work_used = 0;
+    const GridRouter::ConflictGraph cg = r.build_conflict_graph(todo, work_used);
     out.edges = cg.edges;
-    out.aborted = cg.aborted;
+    out.work_used = work_used;
+    out.aborted = cg.status == GridRouter::ConflictGraphStatus::Aborted;
+    out.budget_exceeded = cg.status == GridRouter::ConflictGraphStatus::BudgetExceeded;
     out.scratch_clean = r.stamp_touched_.empty();
     for (std::size_t i = 0; i < r.stamp_mark_.size() && out.scratch_clean; ++i)
         if (r.stamp_mark_[i] != 0) out.scratch_clean = false;
@@ -1028,16 +1155,19 @@ ConflictGraphProbe probe_conflict_graph(const Board& board, const RouterOptions&
 }
 
 bool probe_work_estimate_zero(const Board& board, const RouterOptions& opt) {
-    // Verify prev_net_exp_ stays empty when conflict_color < 0, and transitions unobserved (-1)
-    // -> positive -> measured 0 (not stale positive) when conflict_color >= 0.
+    // 1. Default mode (-1): neither prev_net_exp_ nor batch_started_ is allocated.
     RouterOptions off = opt;
     off.conflict_color = -1;
     GridRouter r_off(board, detail::with_margin(off), off);
     RouteResult res_off;
     if (!r_off.prepare(res_off)) return false;
     r_off.negotiate(res_off);
-    if (!r_off.prev_net_exp_.empty()) return false;
+    if (!r_off.prev_net_exp_.empty() || !r_off.batch_started_.empty()) return false;
 
+    // 2. Production route_pass_colored path: after a positive-expansion pass, a net whose
+    // reroute starts and takes 0 expansions (e.g. clean seed keeps all connections or all pads
+    // unreachable) overwrites prev_net_exp_ with 0 rather than keeping the stale positive count;
+    // plus boundary clamping of huge HPWL stays representable and saturating.
     RouterOptions on = opt;
     on.conflict_color = 2;
     GridRouter r_on(board, detail::with_margin(on), on);
@@ -1051,24 +1181,30 @@ bool probe_work_estimate_zero(const Board& board, const RouterOptions& opt) {
         }
     if (net < 0) return false;
     r_on.prev_net_exp_.assign(r_on.plans_.size(), -1);
-    const long long initial = r_on.net_work_estimate(net);
-    if (initial <= 0) return false;
-    r_on.prev_net_exp_[static_cast<std::size_t>(net)] = 12345;
-    if (r_on.net_work_estimate(net) != 12345) return false;
-    r_on.prev_net_exp_[static_cast<std::size_t>(net)] = 0;
+    const double saved_hpwl = r_on.plans_[static_cast<std::size_t>(net)].hpwl;
+    r_on.plans_[static_cast<std::size_t>(net)].hpwl = 1e30;  // boundary test: huge HPWL saturates cleanly
+    const long long sat = r_on.net_work_estimate(net);
+    r_on.plans_[static_cast<std::size_t>(net)].hpwl = saved_hpwl;
+    if (sat <= 0 || sat > kMaxWorkEst) return false;
+
+    // Run pass 1 through real route_pass_colored -> positive expansions recorded.
+    r_on.pres_ = 0.0f;
+    r_on.pass_index_ = 0;
+    r_on.route_pass_colored({net}, false);
+    const long long after_p1 = r_on.net_work_estimate(net);
+    if (after_p1 <= 0) return false;
+
+    // Now mark every pad of `net` unreachable so the next real route_pass_colored call starts
+    // the net and spends 0 A* expansions -> must overwrite prev_net_exp_[net] with 0!
+    r_on.states_[static_cast<std::size_t>(net)].unreachable.assign(
+        r_on.plans_[static_cast<std::size_t>(net)].terms.size(), 1);
+    r_on.pres_ = 0.5f;
+    r_on.pass_index_ = 1;
+    r_on.route_pass_colored({net}, false);
     return r_on.net_work_estimate(net) == 0;
 }
 
-void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
-    if (pass_is_free(todo, partial)) {
-        route_pass_at_once(todo);
-        return;
-    }
-    const bool snapshot = snapshot_group() != 0;
-    if (!snapshot && !hard_ && opt_.conflict_color >= 0) {
-        route_pass_colored(todo, partial);
-        return;
-    }
+void GridRouter::route_pass_disjoint(const std::vector<int>& todo, bool partial, bool snapshot) {
     std::vector<char> taken(todo.size(), 0);
     std::size_t first = 0;
     int batch_index = 0;
@@ -1125,6 +1261,19 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
     }
 }
 
+void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
+    if (pass_is_free(todo, partial)) {
+        route_pass_at_once(todo);
+        return;
+    }
+    const bool snapshot = snapshot_group() != 0;
+    if (!snapshot && !hard_ && opt_.conflict_color >= 0) {
+        route_pass_colored(todo, partial);
+        return;
+    }
+    route_pass_disjoint(todo, partial, snapshot);
+}
+
 void GridRouter::batch_clip(int net, int clip[4]) const {
     Box w = net_window(net);
     if (w.empty()) {  // no terminals: nothing will be routed, so don't clip
@@ -1139,11 +1288,11 @@ void GridRouter::batch_clip(int net, int clip[4]) const {
 }
 
 std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip_nets,
-                                        const std::vector<std::size_t>* dispatch) {
+                                        const std::vector<std::size_t>* dispatch, bool track_started) {
     std::vector<char> deferred(batch.size(), 0);
     batch_expansions_.assign(batch.size(), 0);
     batch_read_.assign(batch.size(), {0, 0, -1, -1});
-    batch_started_.assign(batch.size(), 0);
+    if (track_started) batch_started_.assign(batch.size(), 0);
     const bool several = batch.size() > 1;
     const bool clip = several && clip_nets;
     const bool use_dispatch = dispatch != nullptr && dispatch->size() == batch.size();
@@ -1154,7 +1303,7 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip
         if (clip) batch_clip(batch[k], cx.clip);
         const long long e0 = cx.expansions + cx.coarse_expansions;
         cx.read_box[0] = cx.read_box[1] = 0, cx.read_box[2] = cx.read_box[3] = -1;
-        batch_started_[k] = 1;
+        if (track_started) batch_started_[k] = 1;
         route_batch_net(cx, batch, k);
         batch_expansions_[k] = cx.expansions + cx.coarse_expansions - e0;
         batch_read_[k] = {cx.read_box[0], cx.read_box[1], cx.read_box[2], cx.read_box[3]};

@@ -205,6 +205,10 @@ struct RouterOptions {
     // K. Pass 1 (pres_ == 0) routes all nets in one unclipped batch. Output depends on this value,
     // never on the thread count. Ignored when snapshot_batch > 0.
     int conflict_color = -1;
+    // Tests only (no command-line option): unified work/storage budget for build_conflict_graph
+    // and color_conflict_graph (<= 0 uses the default 20,000,000 cap). Exceeding it sets
+    // PhaseProfile::conflict_graph_fallback and falls back deterministically to disjoint batches.
+    long long conflict_graph_budget = 20'000'000;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.
@@ -451,9 +455,10 @@ struct PhaseProfile {
     // Plan item 12 (RouterOptions::conflict_color >= 0): exact cell-level stamp-overlap graph
     // built for this negotiation pass. All 0 when conflict_color < 0 or outside negotiation.
     // Deterministic.
-    long long conflict_graph_edges = 0;  // undirected net pairs sharing >= 1 cell with count_ > 1
-    long long conflict_graph_cut = 0;    // of those, pairs assigned to different color batches
-    int conflict_graph_colors = 0;       // color batches formed for the pass
+    long long conflict_graph_edges = 0;    // undirected net pairs sharing >= 1 cell with count_ > 1
+    long long conflict_graph_cut = 0;      // of those, pairs assigned to different color batches
+    int conflict_graph_colors = 0;         // color batches formed for the pass
+    bool conflict_graph_fallback = false;  // true if work/storage budget exceeded (conservative fallback used)
 };
 
 // One expensive A* search (RouterOptions::profile_searches).

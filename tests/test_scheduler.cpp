@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <atomic>
+#include <cmath>
 #include <condition_variable>
 #include <mutex>
 #include <numeric>
@@ -1196,7 +1197,7 @@ namespace {
 Board bus_board(int width = 8) {
     BoardSpec s;
     s.w = 24000;
-    s.h = 12000;
+    s.h = std::max(12000.0, 3000.0 + (width - 1) * 1100.0);
     s.layers = 2;
     for (int i = 0; i < width; ++i) {
         const std::string a = "L" + std::to_string(i);
@@ -1209,9 +1210,9 @@ Board bus_board(int width = 8) {
     }
     // Two vertical straps crossing every bus lane to create multi-way conflicts.
     s.comps.push_back({"SMD1", "T0", 10000.0, 1200.0});
-    s.comps.push_back({"SMD1", "B0", 10000.0, 10800.0});
+    s.comps.push_back({"SMD1", "B0", 10000.0, s.h - 1200.0});
     s.comps.push_back({"SMD1", "T1", 14000.0, 1200.0});
-    s.comps.push_back({"SMD1", "B1", 14000.0, 10800.0});
+    s.comps.push_back({"SMD1", "B1", 14000.0, s.h - 1200.0});
     s.nets.push_back({"CLK0", {"T0-1", "B0-1"}});
     s.nets.push_back({"CLK1", {"T1-1", "B1-1"}});
     return read_dsn(make_dsn(s));
@@ -1223,14 +1224,23 @@ TEST_CASE("router: conflict-graph K-coloring is deterministic, sound and separat
     const Board bus = bus_board(8);
     const Board dense = dense_board(1);  // 2 layers with vias
 
-    // Off by default: conflict_color == -1 leaves default routing and conflict_graph counts at 0.
+    // Off by default: omitted conflict_color == -1 gives byte-identical session and work as
+    // explicit -1 and leaves all conflict_graph counts at 0 with fallback == false.
     CHECK(opts().conflict_color == -1);
     {
-        const RouteResult def = route_board(bus, opts());
+        RouterOptions def_o = opts();
+        def_o.profile_nets = true;
+        const RouteResult def = route_board(bus, def_o);
+        RouterOptions exp_o = def_o;
+        exp_o.conflict_color = -1;
+        const RouteResult exp_off = route_board(bus, exp_o);
+        CHECK(session(bus, def) == session(bus, exp_off));
+        check_same_work(def, exp_off);
         for (const auto& p : def.phases) {
             CHECK(p.conflict_graph_edges == 0);
             CHECK(p.conflict_graph_cut == 0);
             CHECK(p.conflict_graph_colors == 0);
+            CHECK_FALSE(p.conflict_graph_fallback);
         }
     }
 
@@ -1331,28 +1341,51 @@ TEST_CASE("router: conflict-graph K-coloring is deterministic, sound and separat
         CHECK(r4.expansions == r1.expansions);
     }
 
-    // Deterministic partial-dispatch cancellation during pass 2's reroute batch:
-    // arm cancel via progress callback only AFTER pass 1 finishes, then trigger inside pass 2
-    // so 0 < pool_tasks < planned pass-2 size. Verify occupancy/conflict self-check, copper
-    // connectivity, and that batched_nets / --profile-nets count only started tasks.
+    // Deterministic cancellation during pass 2:
+    // (a) Abort during graph construction (after = 1): zero pool tasks, zero batches, untouched
+    //     pass-1 copper preserved, clean occupancy/conflict self-check.
+    // (b) Strict partial multi-net color-0 batch cancellation for BOTH threads = 1 and
+    //     threads = 4: find the exact single-threaded poll count where color 0 starts its first
+    //     task (binary search over pass-2 polls), then verify 0 < pool_tasks < color0_size and
+    //     batches == 1 with only started tasks counted in batched_nets / --profile-nets and
+    //     unstarted nets restamped cleanly.
     {
+        const Board bus10 = bus_board(10);
         RouterOptions ref_opt = opts();
         ref_opt.conflict_color = 2;
         ref_opt.threads = 1;
         ref_opt.profile_nets = true;
         ref_opt.pool_shuffle = 7;
-        const RouteResult ref = route_board(bus, ref_opt);
-        int pass2_planned = 0;
-        for (const auto& p : ref.phases)
-            if (p.name == "negotiate 2") pass2_planned = p.batched_nets;
-        REQUIRE(pass2_planned >= 4);
 
-        int partial_hits = 0;
-        for (int threads : {1, 4}) {
-            for (int after : {1, 2, 3, 4, 6, 8}) {
+        int total_p2_polls = 0;
+        {
+            RouterOptions count_opt = ref_opt;
+            count_opt.cancel_poll_ms = 0;
+            std::atomic<bool> in_p2{false};
+            count_opt.progress = [&](const Progress& pr) {
+                if (pr.phase == "negotiate" && pr.pass == 1) in_p2.store(true, std::memory_order_relaxed);
+                else if (pr.phase == "negotiate" && pr.pass == 2) in_p2.store(false, std::memory_order_relaxed);
+            };
+            count_opt.cancel = [&]() {
+                if (in_p2.load(std::memory_order_relaxed)) ++total_p2_polls;
+                return false;
+            };
+            const RouteResult ref = route_board(bus10, count_opt);
+            int pass2_planned = 0, pass2_c0 = 0;
+            for (const auto& p : ref.phases) {
+                if (p.name != "negotiate 2") continue;
+                pass2_planned = p.batched_nets;
+                for (const auto& t : p.nets)
+                    if (t.batch == 0) ++pass2_c0;
+            }
+            REQUIRE(pass2_c0 >= 3);
+            REQUIRE(pass2_planned > pass2_c0);
+            REQUIRE(total_p2_polls >= 4);
+
+            auto run_cancel = [&](int threads, int after, bool self_check) {
                 RouterOptions oc = ref_opt;
                 oc.threads = threads;
-                oc.self_check = (threads == 1);
+                oc.self_check = self_check;
                 oc.cancel_poll_ms = 0;
                 std::atomic<bool> armed{false};
                 std::atomic<int> polls{0};
@@ -1363,37 +1396,96 @@ TEST_CASE("router: conflict-graph K-coloring is deterministic, sound and separat
                     if (!armed.load(std::memory_order_relaxed)) return false;
                     return polls.fetch_add(1, std::memory_order_relaxed) >= after;
                 };
-                const RouteResult rc = route_board(bus, oc);
-                INFO("threads=" << threads << " after=" << after);
+                return route_board(bus10, oc);
+            };
+
+            auto pass2_tasks = [](const RouteResult& r) {
+                for (const auto& p : r.phases)
+                    if (p.name == "negotiate 2") return static_cast<int>(p.pool_tasks);
+                return 0;
+            };
+
+            // (a) Explicit cancellation during pass-2 graph construction (after = 1):
+            for (int threads : {1, 4}) {
+                const RouteResult rc = run_cancel(threads, 1, threads == 1);
+                INFO("graph-build cancel threads=" << threads);
                 CHECK(rc.stopped_early);
-                CHECK(verify_routes(bus, rc, opts()).empty());
-                if (oc.self_check) {
+                CHECK(verify_routes(bus10, rc, opts()).empty());
+                if (threads == 1) {
                     CHECK(rc.work.self_check.occupancy == 0);
                     CHECK(rc.work.self_check.conflicts == 0);
                 }
-                for (std::size_t ni = 0; ni < rc.nets.size(); ++ni)
-                    if (rc.nets[ni].complete() && rc.nets[ni].connections > 0)
-                        CHECK(krtest::copper_connected(bus, rc, static_cast<int>(ni)));
-                bool saw_p1 = false;
+                bool saw_p1 = false, saw_p2 = false;
                 for (const auto& p : rc.phases) {
                     if (p.name == "negotiate 1") {
                         saw_p1 = true;
                         CHECK(p.batched_nets == rc.nets_to_route);
-                        CHECK(static_cast<int>(p.pool_tasks) == rc.nets_to_route);
                     } else if (p.name == "negotiate 2") {
+                        saw_p2 = true;
+                        CHECK(p.pool_tasks == 0);
+                        CHECK(p.batches == 0);
+                        CHECK(p.batched_nets == 0);
+                        CHECK(p.nets.empty());
+                        CHECK(p.conflict_graph_edges == 0);
+                        CHECK(p.conflict_graph_colors == 0);
+                        CHECK_FALSE(p.conflict_graph_fallback);
+                    }
+                }
+                CHECK(saw_p1);
+                CHECK(saw_p2);
+            }
+
+            // (b) Binary search on threads = 1 to locate exact poll threshold where color 0 starts
+            // its first worker task (single-threaded build+color precedes WorkerPool::run, so this
+            // poll threshold is identical before dispatch across thread counts).
+            int lo = 1, hi = total_p2_polls + 1;
+            while (lo < hi) {
+                const int mid = lo + (hi - lo) / 2;
+                if (pass2_tasks(run_cancel(1, mid, false)) >= 1) hi = mid;
+                else lo = mid + 1;
+            }
+            const int after_first = lo;
+            REQUIRE(after_first > 1);
+            REQUIRE(after_first <= total_p2_polls);
+
+            for (int threads : {1, 4}) {
+                int partial_color0_hits = 0;
+                for (int delta : {0, 1, 2}) {
+                    const int after = after_first + delta;
+                    const RouteResult rc = run_cancel(threads, after, threads == 1);
+                    INFO("partial-batch cancel threads=" << threads << " after=" << after);
+                    CHECK(rc.stopped_early);
+                    CHECK(verify_routes(bus10, rc, opts()).empty());
+                    if (threads == 1) {
+                        CHECK(rc.work.self_check.occupancy == 0);
+                        CHECK(rc.work.self_check.conflicts == 0);
+                    }
+                    int kept_complete = 0;
+                    for (std::size_t ni = 0; ni < rc.nets.size(); ++ni)
+                        if (rc.nets[ni].complete() && rc.nets[ni].connections > 0) {
+                            CHECK(krtest::copper_connected(bus10, rc, static_cast<int>(ni)));
+                            ++kept_complete;
+                        }
+                    CHECK(kept_complete > 0);
+                    for (const auto& p : rc.phases) {
+                        if (p.name != "negotiate 2") continue;
                         const int ran = static_cast<int>(p.pool_tasks);
                         CHECK(p.batched_nets == ran);
                         CHECK(static_cast<int>(p.nets.size()) == ran);
                         long long sum_exp = 0;
                         for (const auto& t : p.nets) sum_exp += t.expansions;
                         CHECK(sum_exp == p.expansions);
-                        if (ran > 0 && ran < pass2_planned) ++partial_hits;
+                        if (ran > 0 && ran < pass2_c0) {
+                            CHECK(p.batches == 1);
+                            for (const auto& t : p.nets) CHECK(t.batch == 0);
+                            ++partial_color0_hits;
+                        }
                     }
                 }
-                CHECK(saw_p1);
+                INFO("threads=" << threads);
+                CHECK(partial_color0_hits > 0);
             }
         }
-        CHECK(partial_hits > 0);
     }
 }
 
@@ -1498,17 +1590,54 @@ TEST_CASE("router: build_conflict_graph exact weights, long steps, layers, legal
         for (int after : {1, 2}) {
             const auto pc = kr::grid_router::probe_conflict_graph(b, o, {n0, n1, n2, n3}, after);
             CHECK(pc.aborted);
+            CHECK_FALSE(pc.budget_exceeded);
             CHECK(pc.edges == 0);
             CHECK(pc.weighted_edges.empty());
             CHECK(pc.scratch_clean);
             CHECK(pc.maps_unchanged);
         }
+
+        // Exact budget boundary tests (exact - 1, exact, exact + 1, and mid-footprint = 5)
+        // against the independent 4-edge oracle: exceeding budget NEVER returns a partial graph.
+        const long long exact_work = p.work_used;
+        REQUIRE(exact_work > 10);
+        for (long long b_small : {5LL, exact_work - 1}) {
+            RouterOptions ob = o;
+            ob.conflict_graph_budget = b_small;
+            const auto pb = kr::grid_router::probe_conflict_graph(b, ob, {n0, n1, n2, n3});
+            INFO("budget=" << b_small << " exact=" << exact_work);
+            CHECK(pb.budget_exceeded);
+            CHECK_FALSE(pb.aborted);
+            CHECK(pb.edges == 0);
+            CHECK(pb.weighted_edges.empty());
+            CHECK(pb.scratch_clean);
+            CHECK(pb.maps_unchanged);
+        }
+        for (long long b_ok : {exact_work, exact_work + 1}) {
+            RouterOptions ob = o;
+            ob.conflict_graph_budget = b_ok;
+            const auto pb = kr::grid_router::probe_conflict_graph(b, ob, {n0, n1, n2, n3});
+            INFO("budget=" << b_ok << " exact=" << exact_work);
+            CHECK_FALSE(pb.budget_exceeded);
+            CHECK_FALSE(pb.aborted);
+            CHECK(pb.edges == 4);
+            CHECK(pb.weighted_edges == p.weighted_edges);
+            CHECK(pb.scratch_clean);
+            CHECK(pb.maps_unchanged);
+        }
     }
 
     // 3. Legal parallel default-width lines separated by (stamp_r, 2*stamp_r) produce an
     // exclusion-stamp overlap edge with ZERO router conflicts, while wider separation produces
-    // zero edge and crossing produces both overlap edge and router conflicts.
+    // zero edge and crossing produces both overlap edge and router conflicts. Also verify the
+    // exact numeric overlap weights against an independent integer-lattice disk oracle.
     {
+        // Empty input guard: probe_conflict_graph handles empty net_paths cleanly without indexing.
+        const auto empty_p = kr::grid_router::probe_conflict_graph(b, o, {});
+        CHECK(empty_p.edges == 0);
+        CHECK_FALSE(empty_p.aborted);
+        CHECK_FALSE(empty_p.budget_exceeded);
+
         const auto probe0 = kr::grid_router::probe_conflict_graph(b, o, {{{0, 40, 40}}, {{0, 40, 40}}});
         const double sr = probe0.stamp_r_um / probe0.grid_um;
         REQUIRE(sr > 2.0);
@@ -1516,6 +1645,28 @@ TEST_CASE("router: build_conflict_graph exact weights, long steps, layers, legal
         const int dy_far = static_cast<int>(std::ceil(2.0 * sr)) + 2;    // strictly > 2*sr
         REQUIRE(dy_overlap > sr);
         REQUIRE(dy_overlap < 2.0 * sr);
+
+        // Independent lattice-disk enumeration for two identical single-vertex nets and two
+        // single-vertex nets offset by dy_overlap (detects any uniform miscounting).
+        const int r_ceil = static_cast<int>(std::ceil(sr)) + 1;
+        long long exact_disk = 0;
+        long long exact_pair_ov = 0;
+        for (int dy = -r_ceil; dy <= r_ceil + dy_overlap; ++dy) {
+            for (int dx = -r_ceil; dx <= r_ceil; ++dx) {
+                const bool in_a = std::hypot(static_cast<double>(dx), static_cast<double>(dy)) <= sr + 1e-9;
+                const bool in_b = std::hypot(static_cast<double>(dx), static_cast<double>(dy - dy_overlap)) <= sr + 1e-9;
+                if (in_a) ++exact_disk;
+                if (in_a && in_b) ++exact_pair_ov;
+            }
+        }
+        REQUIRE(probe0.weighted_edges.size() == 1);
+        CHECK(std::get<2>(probe0.weighted_edges[0]) == exact_disk);
+
+        const auto probe_off = kr::grid_router::probe_conflict_graph(b, o, {{{0, 40, 40}}, {{0, 40, 40 + dy_overlap}}});
+        REQUIRE(probe_off.weighted_edges.size() == 1);
+        CHECK(std::get<2>(probe_off.weighted_edges[0]) == exact_pair_ov);
+        CHECK(exact_pair_ov > 0);
+        CHECK(exact_pair_ov < exact_disk);
 
         std::vector<std::array<int, 3>> line0, line1_legal_ov, line2_far, line3_cross;
         for (int x = 60; x <= 75; ++x) {
@@ -1543,5 +1694,120 @@ TEST_CASE("router: build_conflict_graph exact weights, long steps, layers, legal
         CHECK(p_cross.net_conflicts[1] > 0);
         CHECK(p_cross.edges == 1);
         CHECK(std::get<2>(p_cross.weighted_edges[0]) > 0);
+    }
+
+    // 4. Single long footprint (> 4096 cell visits) polls cancellation mid-net and restores
+    // stamp_mark_ / stamp_touched_ cleanly via MarkGuard.
+    {
+        std::vector<std::array<int, 3>> long_path;
+        for (int row = 0; row < 4; ++row) {
+            const int y = 25 + row * 12;
+            if (row % 2 == 0) {
+                for (int x = 25; x <= 205; ++x) long_path.push_back({0, x, y});
+            } else {
+                for (int x = 205; x >= 25; --x) long_path.push_back({0, x, y});
+            }
+        }
+        const std::vector<std::array<int, 3>> tiny = {{0, 25, 25}};
+        const auto p_full = kr::grid_router::probe_conflict_graph(b, o, {long_path, tiny});
+        REQUIRE(p_full.work_used > 4096);
+        // Poll 1 is at u = 0 entry; poll 2 fires INSIDE u = 0's footprint walk at chunk 4096.
+        const auto p_mid = kr::grid_router::probe_conflict_graph(b, o, {long_path, tiny}, 2);
+        CHECK(p_mid.aborted);
+        CHECK_FALSE(p_mid.budget_exceeded);
+        CHECK(p_mid.edges == 0);
+        CHECK(p_mid.scratch_clean);
+        CHECK(p_mid.maps_unchanged);
+    }
+}
+
+TEST_CASE("router: conflict-graph budget fallback and sparse large todo bounds",
+          "[router][pool][conflict-color]") {
+    // 1. End-to-end budget exhaustion: explicit conflict_graph_fallback=true, deterministic
+    // conservative disjoint-window fallback across threads, zero partial graph reported.
+    {
+        const Board bus = bus_board(8);
+        RouterOptions o1 = opts();
+        o1.conflict_color = 0;
+        o1.conflict_graph_budget = 10;
+        o1.threads = 1;
+        o1.self_check = true;
+        const RouteResult r1 = route_board(bus, o1);
+        check_sound(bus, r1);
+        CHECK(r1.work.self_check.occupancy == 0);
+        CHECK(r1.work.self_check.conflicts == 0);
+        int fallback_passes = 0;
+        for (const auto& p : r1.phases) {
+            if (!p.conflict_graph_fallback) continue;
+            ++fallback_passes;
+            CHECK(p.conflict_graph_edges == 0);
+            CHECK(p.conflict_graph_cut == 0);
+            CHECK(p.conflict_graph_colors == 0);
+            CHECK(p.batches > 0);
+        }
+        CHECK(fallback_passes >= 1);
+
+        RouterOptions o4 = o1;
+        o4.threads = 4;
+        o4.pool_shuffle = 17;
+        o4.self_check = false;
+        const RouteResult r4 = route_board(bus, o4);
+        CHECK(session(bus, r4) == session(bus, r1));
+        CHECK(r4.expansions == r1.expansions);
+    }
+
+    // 2. Sparse large todo (25 disjoint 1-layer crossing pairs = 50 nets, max_deg = 1):
+    // K = 0 (DSATUR) and K = 100000 (capped to max_deg + 1 = 2) both stay well inside a tight
+    // work budget without falling back and color cleanly into 2 colors.
+    {
+        BoardSpec s;
+        s.w = 56000;
+        s.h = 34000;
+        s.layers = 1;
+        s.with_via = false;
+        int id = 0;
+        for (int gy = 0; gy < 5; ++gy) {
+            for (int gx = 0; gx < 5; ++gx) {
+                const double cx = 5500.0 + gx * 11000.0;
+                const double cy = 4500.0 + gy * 6200.0;
+                const std::string p = "P" + std::to_string(id++);
+                s.comps.push_back({"SMD1", p + "A", cx - 2200.0, cy});
+                s.comps.push_back({"SMD1", p + "B", cx + 2200.0, cy});
+                s.comps.push_back({"SMD1", p + "C", cx, cy - 1800.0});
+                s.comps.push_back({"SMD1", p + "D", cx, cy + 1800.0});
+                s.nets.push_back({p + "H", {p + "A-1", p + "B-1"}});
+                s.nets.push_back({p + "V", {p + "C-1", p + "D-1"}});
+            }
+        }
+        const Board sparse = read_dsn(make_dsn(s));
+        for (int mode : {0, 100000}) {
+            RouterOptions o1 = opts();
+            o1.grid_um = 200.0;
+            o1.conflict_color = mode;
+            o1.conflict_graph_budget = 500'000;  // would blow up if K = 100000 scanned K entries per net
+            o1.max_iterations = 4;
+            o1.threads = 1;
+            const RouteResult r1 = route_board(sparse, o1);
+            INFO("sparse mode=" << mode);
+            check_sound(sparse, r1);
+            bool saw_p2 = false;
+            for (const auto& p : r1.phases) {
+                CHECK_FALSE(p.conflict_graph_fallback);
+                if (p.name == "negotiate 2") {
+                    saw_p2 = true;
+                    CHECK(p.conflict_graph_edges >= 20);
+                    CHECK(p.conflict_graph_colors == 2);
+                    CHECK(p.conflict_graph_cut == p.conflict_graph_edges);
+                }
+            }
+            CHECK(saw_p2);
+
+            RouterOptions o4 = o1;
+            o4.threads = 4;
+            o4.pool_shuffle = 23;
+            const RouteResult r4 = route_board(sparse, o4);
+            CHECK(session(sparse, r4) == session(sparse, r1));
+            CHECK(r4.expansions == r1.expansions);
+        }
     }
 }

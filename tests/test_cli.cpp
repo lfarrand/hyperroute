@@ -668,24 +668,31 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
         CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--first-pass-at-once"));
     }
     // Plan item 12: --conflict-color is off by default, validated, in --help, and writes
-    // conflict_graph counts per phase.
-    CHECK_THAT(report0, ContainsSubstring("\"conflict_graph\": {\"edges\": 0, \"cut\": 0, \"colors\": 0}"));
+    // conflict_graph counts per phase (including fallback flag).
+    CHECK_THAT(report0, ContainsSubstring("\"conflict_graph\": {\"edges\": 0, \"cut\": 0, \"colors\": 0, \"fallback\": false}"));
     {
         Run cc = cli({"--input", dsn, "--output", d.at("cc.ses"), "--report", d.at("cc.json"), "--edge-clearance-um", "300",
                       "--conflict-color", "0"});
         CHECK(cc.code == kExitOk);
         CHECK_THAT(read_file(d.at("cc.json")),
-                   ContainsSubstring("\"conflict_graph\": {\"edges\": 0, \"cut\": 0, \"colors\": 1}"));
+                   ContainsSubstring("\"conflict_graph\": {\"edges\": 0, \"cut\": 0, \"colors\": 1, \"fallback\": false}"));
         CHECK(cli({"--input", dsn, "--output", d.at("cc2.ses"), "--edge-clearance-um", "300", "--conflict-color", "2"}).code ==
               kExitOk);
         CHECK(cli({"--input", dsn, "--output", d.at("ccmax.ses"), "--edge-clearance-um", "300", "--conflict-color", "100000"})
                   .code == kExitOk);
-        CHECK(cli({"--input", dsn, "--output", d.at("ccoff.ses"), "--edge-clearance-um", "300", "--conflict-color", "-1"}).code ==
-              kExitOk);
-        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--conflict-color", "-2"}).code == kExitUsage);
-        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--conflict-color", "100001"}).code == kExitUsage);
-        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--conflict-color", "-0.5"}).code == kExitUsage);
-        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--conflict-color", "1.9"}).code == kExitUsage);
+        // Explicit --conflict-color -1 is byte-identical to omitting the flag.
+        Run ccoff = cli({"--input", dsn, "--output", d.at("ccoff.ses"), "--report", d.at("ccoff.json"),
+                         "--edge-clearance-um", "300", "--conflict-color", "-1"});
+        CHECK(ccoff.code == kExitOk);
+        std::string ccoff_ses = read_file(d.at("ccoff.ses"));
+        for (std::string::size_type at; (at = ccoff_ses.find("ccoff")) != std::string::npos;) ccoff_ses.replace(at, 5, "plain");
+        CHECK(ccoff_ses == a);
+        CHECK_THAT(read_file(d.at("ccoff.json")),
+                   ContainsSubstring("\"conflict_graph\": {\"edges\": 0, \"cut\": 0, \"colors\": 0, \"fallback\": false}"));
+        for (const char* bad : {"-2", "100001", "-0.5", "1.9", "1.0", "1.00000000000000001", "1e2", " 1", "1 "}) {
+            INFO("bad --conflict-color " << bad);
+            CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--conflict-color", bad}).code == kExitUsage);
+        }
         CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--conflict-color"}).code == kExitUsage);
         CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--conflict-color"));
     }

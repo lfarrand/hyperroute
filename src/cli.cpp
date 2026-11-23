@@ -165,6 +165,21 @@ bool to_double(const std::string& s, double& v) {
     return pos == s.size() && std::isfinite(v);
 }
 
+bool to_int_exact(const std::string& s, long long& v) {
+    if (s.empty()) return false;
+    std::size_t start = (s[0] == '-' || s[0] == '+') ? 1 : 0;
+    if (start == s.size()) return false;
+    for (std::size_t i = start; i < s.size(); ++i)
+        if (s[i] < '0' || s[i] > '9') return false;
+    try {
+        std::size_t pos = 0;
+        v = std::stoll(s, &pos, 10);
+        return pos == s.size();
+    } catch (...) {
+        return false;
+    }
+}
+
 // True if two paths name the same file: by identity when both exist, otherwise by
 // normalised absolute spelling (symlinked directories are resolved where possible).
 bool same_file(const fs::path& a, const fs::path& b) {
@@ -346,9 +361,10 @@ std::string phases_json(const Board& board, const RouteResult& res) {
         o << ", \"speculation\": {\"units\": " << p.spec_units << ", \"used\": " << p.spec_used
           << ", \"used_expansions\": " << p.spec_used_expansions << ", \"wasted_expansions\": "
           << p.spec_wasted_expansions << ", \"mismatches\": " << p.spec_mismatches << "}";
-        // Plan item 12: exact copper conflict-graph coloring summary (PhaseProfile).
+        // Plan item 12: exact cell-level stamp-overlap graph coloring summary (PhaseProfile).
         o << ", \"conflict_graph\": {\"edges\": " << p.conflict_graph_edges << ", \"cut\": " << p.conflict_graph_cut
-          << ", \"colors\": " << p.conflict_graph_colors << "}";
+          << ", \"colors\": " << p.conflict_graph_colors << ", \"fallback\": "
+          << (p.conflict_graph_fallback ? "true" : "false") << "}";
         if (!p.nets.empty()) {
             // One array per net, in the columns "net_columns" names (RouterOptions::profile_nets).
             o << ", \"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
@@ -794,12 +810,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--first-pass-at-once") {
             opt.first_pass_at_once = true;
         } else if (a == "--conflict-color") {
-            if (!need(v, -1, 100000)) return kExitUsage;
-            if (std::floor(v) != v) {
-                err << "error: --conflict-color must be an integer\n";
+            long long iv = 0;
+            if (i + 1 >= args.size() || !to_int_exact(args[i + 1], iv)) {
+                err << "error: --conflict-color needs an integer value\n";
                 return kExitUsage;
             }
-            opt.conflict_color = static_cast<int>(v);
+            if (iv < -1 || iv > 100000) {
+                err << "error: --conflict-color must be between -1 and 100000\n";
+                return kExitUsage;
+            }
+            ++i;
+            opt.conflict_color = static_cast<int>(iv);
         } else if (a == "--large-pages") {
             opt.large_pages = true;
         } else if (a == "--speculate") {

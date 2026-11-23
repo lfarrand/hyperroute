@@ -1224,16 +1224,19 @@ private:
     // Plan item 12 (RouterOptions::conflict_color >= 0): build the exact cell-level stamp-overlap
     // graph over `todo` (edges weighted by shared cells with count_ > 1; a superset of direct
     // router conflicts), colour it deterministically into PassBatches, and route each color class
-    // unclipped with LPT dispatch.
+    // unclipped with LPT dispatch. Exceeding the deterministic work/storage budget sets
+    // BudgetExceeded and falls back conservatively to disjoint-window batching.
+    enum class ConflictGraphStatus { Ok, Aborted, BudgetExceeded };
     struct ConflictGraph {
         std::vector<std::vector<std::pair<int, long long>>> adj;  // per todo index: (other, shared_cells)
         long long edges = 0;
-        bool aborted = false;
+        ConflictGraphStatus status = ConflictGraphStatus::Ok;
     };
-    ConflictGraph build_conflict_graph(const std::vector<int>& todo);
+    ConflictGraph build_conflict_graph(const std::vector<int>& todo, long long& work_used);
     long long net_work_estimate(int net) const;
-    std::vector<PassBatch> color_conflict_graph(const std::vector<int>& todo, const ConflictGraph& g, long long& cut_out,
-                                                int& colors_out, bool& aborted_out) const;
+    std::vector<PassBatch> color_conflict_graph(const std::vector<int>& todo, const ConflictGraph& g, long long& work_used,
+                                                long long& cut_out, int& colors_out, ConflictGraphStatus& status_out) const;
+    void route_pass_disjoint(const std::vector<int>& todo, bool partial, bool snapshot);
     void route_pass_colored(const std::vector<int>& todo, bool partial);
     friend struct ConflictGraphProbe;
     friend ConflictGraphProbe probe_conflict_graph(const Board& board, const RouterOptions& opt,
@@ -1271,8 +1274,9 @@ private:
     // clip: confine each net of a batch of several to its own window (disjoint batches).
     // dispatch: optional permutation of 0..batch.size()-1 giving the order tasks are handed to
     // the pool (LPT dispatch); results are still indexed by canonical batch position.
+    // track_started: record per-entry start flags in batch_started_ (only needed by colored passes).
     std::vector<char> run_batch(const std::vector<int>& batch, bool clip = true,
-                                const std::vector<std::size_t>* dispatch = nullptr);
+                                const std::vector<std::size_t>* dispatch = nullptr, bool track_started = false);
 
     // One net's entry in the pass's conflict record (PhaseProfile::conflicts).
     NetConflict conflict_record(int net, std::vector<int> cells) const;
@@ -1584,9 +1588,11 @@ private:
 // scratch/map restoration.
 struct ConflictGraphProbe {
     long long edges = 0;
+    long long work_used = 0;
     std::vector<std::tuple<int, int, long long>> weighted_edges;
     std::vector<int> net_conflicts;
     bool aborted = false;
+    bool budget_exceeded = false;
     bool scratch_clean = true;
     bool maps_unchanged = true;
     double grid_um = 0;

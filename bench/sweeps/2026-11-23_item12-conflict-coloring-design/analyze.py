@@ -1,23 +1,30 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Reproduce the saved-evidence scheduling ceilings and sensitivity tables for plan item 12.
+"""Reproduce the saved-evidence scheduling evaluations and sensitivity tables for plan item 12.
 
 Reads only committed artifacts in the repository (no router runs):
   - bench/profiles/2026-11-22_video-single-thread/video_prof.json
   - bench/profiles/2026-11-22_video-single-thread/video_prof_run.json
+  - bench/sweeps/2026-11-23_item12-conflict-coloring-design/video-coloring-witness.json
   - bench/history/pc/0003..0006
 
 Methodological notes (kept explicit in both stdout and JSON):
   - List-scheduling makespan (`makespan`) models an idealized global least-loaded dispatcher
-    over fixed saved per-net costs; it is a feasible-schedule proxy, not an exact simulation
-    of WorkerPool (which deals Spread + steals) and not a proven universal upper bound.
-  - Greedy DSATUR on `route_old` 2D bounding boxes produces a valid proper coloring (an upper
-    bound on chromatic number `chi`, NOT a minimum coloring or clique witness).
+    over fixed saved per-net costs; it is a feasible-schedule proxy for the specific schedule
+    evaluated, not an exact simulation of WorkerPool (which deals Spread + steals) and not a
+    proven universal upper bound.
+  - A graph critical-path bound (`dag_makespan(..., workers=0)`) applies ONLY to the specific
+    fixed dependency DAG that supplies it (e.g., exact keep-if-unchanged or route-box DAG).
+  - Greedy DSATUR on `route_old` 2D bounding boxes produces one valid proper coloring (an upper
+    bound on chromatic number `chi`, NOT a minimum coloring or universal ceiling across proper
+    colorings). `video-coloring-witness.json` exhibits a verified proper coloring of the same
+    164,140 `route_old` 2D-box overlap edges with ∞-worker span 316,604,996 (1.613069x vs
+    greedy DSATUR's 330,523,729 / 1.545141x).
   - For `K`-class sweeps, three dispatch orders are reported separately:
       1. `8w_todo_inorder`: canonical `todo` order (ascending HPWL) preserved inside each bucket.
       2. `8w_lagged_lpt`: descending previous-pass expansions (`prev_net_exp_`, fallback window
-         box area on pass 1), matching what the runtime actually knows before routing.
+         box area on pass 1 — a proxy for the runtime's `pads * round(hpwl)` fallback).
       3. `8w_oracle_lpt`: descending realized current-pass cost (optimistic oracle reference).
   - Serial fractions `s = 3%` and `s = 5%` are illustrative Amdahl sensitivity parameters, NOT
     measured irreducible negotiation-only CPU fractions (`video_prof_run.json`'s stamp and
@@ -323,6 +330,56 @@ def analyze():
                 "feasible_8w_lpt": round(sum(costs) / s8, 2),
             })
 
+    # Verify committed improved proper coloring witness (`video-coloring-witness.json`) against
+    # every route_old 2D bounding-box overlap edge across passes 2..15.
+    witness_path = os.path.join(HERE, "video-coloring-witness.json")
+    witness_res = None
+    if os.path.isfile(witness_path):
+        with open(witness_path, encoding="utf-8") as wf:
+            witness = json.load(wf)
+        w_phases = {ph["phase"]: ph["color_by_todo_order"] for ph in witness["phases"]}
+        w_edges_checked = 0
+        w_violations = 0
+        w_span8 = 0
+        w_span_inf = 0
+        w_batches = 0
+        for pi, p in enumerate(neg):
+            ci = {c: i for i, c in enumerate(p["net_columns"])}
+            rows = sorted(p["nets"], key=lambda x: x[ci["order"]])
+            costs = [x[ci["expansions"]] + x[ci["solo_expansions"]] for x in rows]
+            cols_w = w_phases[p["phase"]]
+            assert len(cols_w) == len(rows), f"witness length mismatch on {p['phase']}"
+            if pi > 0:
+                rolds = [tuple(x[ci["route_old"]]) for x in rows]
+                for i in range(len(rows)):
+                    for j in range(i + 1, len(rows)):
+                        if box_overlap(rolds[i], rolds[j]):
+                            w_edges_checked += 1
+                            if cols_w[i] == cols_w[j]:
+                                w_violations += 1
+            groups = collections.defaultdict(list)
+            for i, c in enumerate(cols_w):
+                groups[c].append(costs[i])
+            w_batches += len(groups)
+            w_span8 += sum(makespan(g, 8, True) for g in groups.values())
+            w_span_inf += sum(max(g) for g in groups.values())
+        assert w_violations == 0, f"coloring witness had {w_violations} edge violations"
+        assert w_span_inf == witness["span"], f"witness span {w_span_inf} != {witness['span']}"
+        assert neg_exp == witness["work"], f"witness work {neg_exp} != {witness['work']}"
+        witness_res = {
+            "file": "video-coloring-witness.json",
+            "edges_verified": w_edges_checked,
+            "violations": w_violations,
+            "work": neg_exp,
+            "span_8w_lpt": w_span8,
+            "span_inf": w_span_inf,
+            "batches": w_batches,
+            "exp_sp_8w_exact": round(neg_exp / w_span8, 6),
+            "exp_sp_inf_exact": round(neg_exp / w_span_inf, 6),
+            "dsatur_span_inf": dsatur_rbox_span_inf,
+            "dsatur_exp_sp_inf_exact": round(neg_exp / dsatur_rbox_span_inf, 6),
+        }
+
     box_serial_models = [
         {"model": "Current disjoint net_window() batches (actual)", "batches": neg_batches,
          "exp_sp_8w": round(neg_exp / cur_span8, 2), "exp_sp_inf": round(neg_exp / cur_span_inf, 2)},
@@ -330,13 +387,20 @@ def analyze():
          "exp_sp_8w": round(neg_exp / first_at_once_span8, 2), "exp_sp_inf": round(neg_exp / first_at_once_span_inf, 2)},
         {"model": "Ternary Partition Tree (ParaDRo on fixed route_old U route_new)", "batches": None,
          "exp_sp_8w": round(neg_exp / tpt_span8, 2), "exp_sp_inf": round(neg_exp / tpt_span_inf, 2)},
-        {"model": "Exact keep-if-unchanged DAG (read vs route_old U route_new)", "batches": None,
+        {"model": "Exact keep-if-unchanged DAG (critical path on fixed read/route DAG)", "batches": None,
          "exp_sp_8w": round(neg_exp / exact_dag_span8, 2), "exp_sp_inf": round(neg_exp / exact_dag_span_inf, 2)},
-        {"model": "Route-box dependence DAG (route_old U route_new)", "batches": None,
+        {"model": "Route-box dependence DAG (critical path on fixed route_old U route_new)", "batches": None,
          "exp_sp_8w": round(neg_exp / rbox_dag_span8, 2), "exp_sp_inf": round(neg_exp / rbox_dag_span_inf, 2)},
-        {"model": "Greedy DSATUR coloring of route_old 2D bounding boxes (feasible)", "batches": dsatur_rbox_batches,
+        {"model": "Greedy DSATUR proper coloring of route_old 2D boxes (evaluated)", "batches": dsatur_rbox_batches,
          "exp_sp_8w": round(neg_exp / dsatur_rbox_span8, 2), "exp_sp_inf": round(neg_exp / dsatur_rbox_span_inf, 2)},
     ]
+    if witness_res is not None:
+        box_serial_models.append({
+            "model": "Improved proper coloring of route_old 2D boxes (verified witness)",
+            "batches": witness_res["batches"],
+            "exp_sp_8w": round(neg_exp / witness_res["span_8w_lpt"], 2),
+            "exp_sp_inf": round(neg_exp / witness_res["span_inf"], 2),
+        })
 
     # 3. K-class balanced sweep (passes 2..15, pass 1 = 1 batch) comparing:
     #    - canonical todo order inside each bucket (ascending HPWL, NOT descending area!)
@@ -462,8 +526,9 @@ def analyze():
 
     return {
         "methodology": {
-            "list_scheduler": "Feasible list-scheduling makespan on 8 identical workers (not a WorkerPool simulator and not a universal upper bound).",
-            "dsatur_note": "Greedy DSATUR produces a valid proper coloring (upper bound on chi, not optimal coloring or clique witness).",
+            "list_scheduler": "Feasible list-scheduling makespan on 8 identical workers for the specific schedule evaluated (not a WorkerPool simulator and not a universal upper bound).",
+            "dag_bound_note": "Infinite-worker critical-path bounds apply only to the specific fixed dependency DAG supplying them.",
+            "dsatur_note": "Greedy DSATUR produces one valid proper coloring (upper bound on chi, not optimal coloring or universal ceiling); video-coloring-witness.json verifies an improved proper coloring at 1.613069x.",
             "serial_fraction_note": "s=3% and s=5% are illustrative Amdahl sensitivity parameters; video_prof_run.json stamp/conflict timers are whole-run totals across all phases.",
         },
         "video_prof": {
@@ -481,6 +546,7 @@ def analyze():
         },
         "pc_records": pc_records,
         "box_and_serial_models": box_serial_models,
+        "route_old_coloring_witness": witness_res,
         "dsatur_rbox_samples": dsatur_rbox_per_pass,
         "k_color_sensitivity": k_table,
         "hpwl_vs_dispersed": dispersion,
@@ -500,10 +566,14 @@ def main():
     print(f"video_prof_run.json (whole-run totals across all phases): router={vp['video_prof_run_whole_run_seconds']}s, "
           f"stamp={vp['video_prof_run_whole_run_stamp_seconds']}s, conflicts={vp['video_prof_run_whole_run_conflict_seconds']}s")
 
-    print("\nFixed-profile scheduling ceilings for serial-equivalent / box-based models (video negotiation):")
+    print("\nEvaluated fixed-profile schedules and fixed-DAG critical-path bounds (video negotiation):")
     for m in res["box_and_serial_models"]:
         b = str(m["batches"]) if m["batches"] is not None else "-"
-        print(f"  {m['model']:65s} batches={b:>5s}  8w={m['exp_sp_8w']:4.2f}x  inf={m['exp_sp_inf']:4.2f}x")
+        print(f"  {m['model']:68s} batches={b:>5s}  8w={m['exp_sp_8w']:4.2f}x  inf={m['exp_sp_inf']:4.2f}x")
+    if res.get("route_old_coloring_witness"):
+        w = res["route_old_coloring_witness"]
+        print(f"  [witness verified: {w['edges_verified']:,} route_old overlap edges, 0 violations, "
+              f"span_inf={w['span_inf']:,} ({w['exp_sp_inf_exact']:.6f}x) vs DSATUR {w['dsatur_span_inf']:,} ({w['dsatur_exp_sp_inf_exact']:.6f}x)]")
 
     print("\nBalanced K-class sensitivity on video (passes 2..15, pass 1 = 1 batch; illustrative s=3%/5%):")
     print(f"{'K':>3s} {'avg_sz':>7s} {'8w_todo':>8s} {'8w_lag':>7s} {'8w_ora':>7s} {'lag@3%s':>8s} {'lag@5%s':>8s} {'l3%+10e':>8s} {'l5%+10e':>8s}")
