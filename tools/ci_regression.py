@@ -86,7 +86,10 @@ FULL_BASELINES = {
     "StickHub": {"routed": 231, "kicad": 224, "expansions": 6632984, "seconds": 7.7},                     # (233; KiCad 226)
     "multichannel_mixer-unrouted": {"routed": 160, "kicad": 160, "expansions": 5026043, "seconds": 2.6},  # (200)
     "complex_hierarchy": {"routed": 112, "kicad": 112, "expansions": 1020459, "seconds": 1.1},            # (112)
-    "kit-dev-coldfire-xilinx_5213": {"routed": 525, "kicad": 516, "expansions": 192474031, "seconds": 240.2},  # (542; KiCad 534)
+    # Plan item 37 (e5ae357, 2026-11-22) recovered quoted pin "TA-101"-1 (+1 connection: 525 -> 526
+    # router, 516 -> 517 KiCad, 192,474,031 -> 192,475,837 expansions); synced here with pc/0005
+    # (PR #82, which changes zero routes). Cloud seconds stay 240.2.
+    "kit-dev-coldfire-xilinx_5213": {"routed": 526, "kicad": 517, "expansions": 192475837, "seconds": 240.2},  # (543; KiCad 534)
     "video": {"routed": 1360, "kicad": 1347, "expansions": 715031871, "seconds": 631.2},                 # (1471; KiCad 1458)
 }
 BASELINE_SETS = {"default": BASELINES, "escape-planner": PLANNER_BASELINES, "full": FULL_BASELINES}
