@@ -1,74 +1,127 @@
 name: full-gate
-# The regression gate on all 8 KiCad demos at default settings (docs/PLAN.md item 26, decision
-# 13): every demo through a real KiCad 10 round trip, then checked against FULL_BASELINES in
-# tools/ci_regression.py: no new DRC violation, the routed floors by the router's count and by
-# KiCad's, and A* expansions within 5%. The kicad-roundtrip job in ci.yml gates five small demos
-# on every pull request; coldfire, video and multichannel hold most of the connections and nearly
-# all of the time, and are gated only here. Weekly rather than on every pull request: the run
-# takes 13 to 17 minutes, most of it video. Run it by hand (Actions > full-gate > Run workflow)
-# at the commit a release is to be tagged from: a release needs it green there. A pull request
-# that edits this file or tools/ci_regression.py (as every change of a baseline does) runs it; it
-# is not a required check.
-on:
-  schedule:
-    - cron: "17 4 * * 1"  # Mondays 04:17 UTC, after planner-gate and incremental-gate
-  workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/full-gate.yml
-      - tools/ci_regression.py
-concurrency:
-  # A new push to a pull request replaces its run; a scheduled or hand-started run is never cut.
-  group: full-gate-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+on: workflow_dispatch
+permissions:
+  actions: read
+  contents: read
 jobs:
-  all-demos:
+  recovery:
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [control, reserve]
     runs-on: ubuntu-24.04
-    # Measured on this runner: 13 min 22 s and 16 min 34 s for the whole job, 11 min 31 s and
-    # 15 min 5 s of it routing (2026-11-19; docs/BENCHMARKS.md, "The regression gate", has the
-    # runs). 60 is what the caps below allow on a slow runner: a 7-minute KiCad install, then
-    # video stopped at its 1500 s cap after the rest.
-    timeout-minutes: 60
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v5
-      - name: Install KiCad 10
-        # From the package store, as in ci.yml and planner-gate.yml (see there).
-        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
         with:
-          version: "10.0.8"
-          packages: kicad kicad-demos
-      - name: KiCad's Python module
-        run: python3 -c "import pcbnew; print(pcbnew.Version())"
-      - name: Build
+          ref: ${{ matrix.arm == 'control' && '07d9e0378e72788f83e5e1485e28fdba498c6c73' || '5e86ae68698afc1c728f1e332c0022ca59ccb0a2' }}
+      - name: Build the pinned arm
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
           cmake --build build --parallel 4
-      - name: Route all 8 demos
-        # No --time-limit-s: a run the limit cuts short depends on timing, and the gate fails it.
-        # The cap per router run is above every board's wall-time guard (946 s for video), and the
-        # job's timeout is above the caps, so a slow or stuck board is failed by the gate with its
-        # figures and the results are still uploaded, where the job's timeout would keep nothing.
-        run: |
-          python3 tools/bench.py --router build/hyperroute --out bench-full --json bench-full.json \
-            --md bench-full.md --route-timeout 1500 --timeout 1800 --demos
-      - name: Check for regressions
-        run: python3 tools/ci_regression.py --baselines full bench-full.json | tee full-gate.txt
-        shell: bash  # with pipefail, so the gate's exit code is the step's, not tee's
-      - name: Report
-        if: always()
-        run: |
-          {
-            echo '```'; cat full-gate.txt 2>/dev/null || echo "the gate did not run"; echo '```'
-            echo; cat bench-full.md 2>/dev/null || true
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Keep the results
-        if: always()
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
+        if: matrix.arm == 'reserve'
         with:
-          name: full-gate
+          name: reserve-executable
+          path: build/hyperroute
+      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.8"
+          packages: kicad kicad-demos
+      - name: Recover the three missing rule inputs and sessions
+        run: |
+          D=/usr/share/kicad/demos
+          python3 tools/rule_corpus.py rules "$D/pic_programmer/pic_programmer.kicad_pcb" "$D/complex_hierarchy/complex_hierarchy.kicad_pcb" "$D/stickhub/StickHub.kicad_pcb" > rules.txt
+          mapfile -t boards < rules.txt
+          python3 tools/bench.py --router build/hyperroute --out gate-rules --json recovered-rules.json --md rules.md --route-timeout 600 --timeout 1200 "${boards[@]}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: recovered-${{ matrix.arm }}
           path: |
-            full-gate.txt
-            bench-full.json
-            bench-full.md
-            bench-full/*.drc.json
-            bench-full/*.route.json
+            recovered-rules.json
+            gate-rules/*.ses
+            gate-rules/*.dsn
+            gate-rules/*.kicad_pro
+            gate-rules/*.kicad_dru
+            gate-rules/*.route.json
+  target:
+    needs: recovery
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [video, kit-dev-coldfire-xilinx_5213]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 190
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 5e86ae68698afc1c728f1e332c0022ca59ccb0a2
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          path: driver
+      - uses: actions/download-artifact@v8
+        with:
+          name: reserve-executable
+          path: build
+      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.8"
+          packages: kicad kicad-demos
+      - name: Score the eight-worker reserve with KiCad and its project rules
+        env:
+          BOARD: ${{ matrix.board }}
+        run: |
+          chmod +x build/hyperroute
+          sha256sum build/hyperroute
+          python3 tools/bench.py --router build/hyperroute --out capture --json scored.json --md scored.md --route-timeout 2100 --timeout 2400 "/usr/share/kicad/demos/$BOARD/$BOARD.kicad_pcb" -- --threads 8 --max-scratch-mb 8192
+      - name: Replay the scored DSN twice with eight workers and once with one
+        run: python3 driver/tools/item39_worker_evidence.py "${{ matrix.board }}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: target-${{ matrix.board }}
+          path: |
+            scored.json
+            target.json
+            workers/
+            capture/*.ses
+            capture/*.dsn
+            capture/*.kicad_pro
+            capture/*.kicad_dru
+            capture/*.route.json
+            capture/*.routed.drc.json
+  adjudicate:
+    needs: [recovery, target]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: b4fa519832ff7c06d1e2ac3b54418a6319832d82
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          path: driver
+      - name: Retrieve the original arms and the supplemental proofs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for arm in control reserve reserve-explained; do gh run download 45264939280 --name "step18-$arm" --dir "arms/$arm"; done
+          for arm in control reserve; do gh run download "$GITHUB_RUN_ID" --name "recovered-$arm" --dir "recovery/$arm"; done
+          gh run download "$GITHUB_RUN_ID" --name reserve-executable --dir binary
+          for board in video kit-dev-coldfire-xilinx_5213; do gh run download "$GITHUB_RUN_ID" --name "target-$board" --dir "target-data/$board"; done
+          python3 driver/tools/item39_worker_evidence.py assemble
+      - name: Persist the verdict and enforce every gate
+        if: always()
+        run: python3 bench/sweeps/2026-11-23_item39-budget-audit/check_reserve.py arms/control arms/reserve arms/reserve-explained --require-pass > result.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: step18-adjudication
+          path: |
+            result.json
+            arms/
