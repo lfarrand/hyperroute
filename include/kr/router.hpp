@@ -294,8 +294,9 @@ struct UnroutedExplain {
 struct NetRoute {
     std::vector<RoutedWire> wires;
     std::vector<RoutedVia> vias;
-    int connections = 0;          // pin-to-tree connections required
+    int connections = 0;          // pin-to-tree connections required, between pads on the board
     int connections_routed = 0;
+    int connections_off_board = 0;  // left out of `connections`: they end on a pad off the board
     // Of connections_routed, those existing copper already made (incremental routing).
     int connections_existing = 0;
     std::vector<std::string> issues;  // why the net is incomplete, one line per reason (pads listed)
@@ -607,6 +608,13 @@ struct LargePagesReport {
     std::vector<PageArrayReport> arrays;   // by name; empty when not requested
 };
 
+// A pad that is on a net and off the board (plan item 36): not routed and not counted.
+struct OffBoardPad {
+    int pad = -1;                 // index into Board::pads
+    int net = -1;                 // index into Board::nets
+    PadPlace place = PadPlace::Outside;
+};
+
 struct RouteResult {
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
@@ -614,8 +622,13 @@ struct RouteResult {
     int iterations = 0;
     int nets_to_route = 0;        // nets with 2+ pads
     int nets_complete = 0;
+    // Connections between pads on the board. A connection to a pad off the board (plan item
+    // 36) is not attempted and not counted here: connections_off_board says how many were
+    // left out, and off_board_pads names the pads (of every net, selected or not).
     int connections = 0;
     int connections_routed = 0;
+    int connections_off_board = 0;
+    std::vector<OffBoardPad> off_board_pads;
     int nets_dropped_by_verifier = 0;
     int nets_skipped = 0;
     // Incremental routing: connections existing copper already made (part of

@@ -119,7 +119,8 @@ void GridRouter::add_existing_terms(Ctx& cx, int net) {
     p.group.assign(np, -1);
     p.rep.resize(np);
     for (std::size_t k = 0; k < np; ++k) {
-        p.group[k] = existing_.pad_group[static_cast<std::size_t>(bn.pads[k])];
+        // Plan item 36: copper that runs to a pad off the board joins nothing to it.
+        p.group[k] = p.off(k) ? -1 : existing_.pad_group[static_cast<std::size_t>(bn.pads[k])];
         p.rep[k] = static_cast<int>(k);
         for (std::size_t j = 0; j < k; ++j)
             if (p.group[k] >= 0 && p.group[j] == p.group[k]) {
@@ -190,14 +191,18 @@ int GridRouter::routed_count(int net, const std::vector<uint8_t>& connected) con
     }
     // Parts: the tree (if any pad is in it), each group of existing copper outside it, and
     // each lone pad outside it.
-    std::size_t parts = 0;
+    // Pads off the board are no part of the net (plan item 36): they are in no group and are
+    // never in the tree.
+    std::size_t parts = 0, on = 0;
     bool tree = false;
     for (std::size_t k = 0; k < np; ++k) {
+        if (p.off(k)) continue;
+        ++on;
         if (in[k]) tree = true;
         else if (!groups || p.group[k] < 0 || p.rep[k] == static_cast<int>(k)) ++parts;
     }
     if (tree) ++parts;
-    return static_cast<int>(np - parts);
+    return static_cast<int>(on - parts);
 }
 
 }  // namespace kr::grid_router

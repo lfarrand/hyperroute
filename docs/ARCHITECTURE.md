@@ -69,6 +69,18 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 
 ## Router
 
+**Pads off the board** (plan item 36, `Board::pad_place` in `src/board.cpp`). A pad is on the
+board only if every shape of its copper is wholly inside the outer outline and clear of every
+cut-out; one that touches or crosses the outline, lies outside it, or touches or lies in a
+cut-out is off the board (`PadPlace`: `Outside`, `AcrossEdge`, `InCutout`). The test is on the
+pad's shapes, not its centre, and a board with no outline has no pad off it. The reader counts
+a net's connections over its pads on the board (`max(0, n - k - 1)` for `n` pads of which `k`
+are off it), the router gives an off-board pad no terminal, and the result carries
+`connections_off_board` and `off_board_pads`. `tools/kicad_roundtrip.py` makes the same
+judgement from the board file with KiCad's own polygons, takes those pads off their nets in the
+copy it counts, and scores every router's row that way; the gate fails a run in which the two
+name different pads.
+
 **Grid.** Pitch `g` defaults to (narrowest track + smallest clearance)/4, capped so the
 smallest pad contains cell centres. It is then snapped to a divisor of 1.27 mm or 1 mm, with
 an origin offset that puts the most pad centres on grid points. That way the channel between

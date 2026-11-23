@@ -19,6 +19,7 @@ add_executable(kr_tests
   test_speculate.cpp
   test_page_alloc.cpp
   test_class_tests.cpp
+  test_off_board.cpp
   test_convergence.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
@@ -39,6 +40,10 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_video_profile COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_video_profile.py)
   # The workflows install KiCad from the package store, one pinned release, never from the PPA.
   add_test(NAME python_ci_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ci_kicad.py)
+  # Plan item 36 (pads off the board): the benchmark's count, tables, history page and gate. Its
+  # live cases (KiCad's geometry against the router's) run where pcbnew imports and KR_ROUTER is set.
+  add_test(NAME python_off_board COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_off_board.py)
+  set_tests_properties(python_off_board PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # The plugin's live flow also runs when KiCad's Python module is importable by this
   # interpreter; otherwise those cases skip.
   add_test(NAME python_plugin COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin.py)
