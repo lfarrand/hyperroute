@@ -221,6 +221,8 @@ struct NetState {
     bool operator==(const NetState&) const = default;
 };
 
+struct ConflictGraphProbe;
+
 class GridRouter {
 public:
     // The router works on its own copy of the board, so that planned escapes can sit in it as
@@ -1238,7 +1240,6 @@ private:
                                                 long long& cut_out, int& colors_out, ConflictGraphStatus& status_out) const;
     void route_pass_disjoint(const std::vector<int>& todo, bool partial, bool snapshot);
     void route_pass_colored(const std::vector<int>& todo, bool partial);
-    friend struct ConflictGraphProbe;
     friend ConflictGraphProbe probe_conflict_graph(const Board& board, const RouterOptions& opt,
                                                    const std::vector<std::vector<std::array<int, 3>>>& net_paths,
                                                    int cancel_after_polls);
