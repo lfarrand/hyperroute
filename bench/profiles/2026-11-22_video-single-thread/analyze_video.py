@@ -191,6 +191,11 @@ def analyze_profile_nets(path):
         print(f"  {label}: {tb:4d} batches, neg_exp_est={tot_neg/tc:5.2f}x, whole_exp_est={whole/(tc+post):4.2f}x")
 
 
+def _basename(path):
+    """Extract filename from either POSIX or Windows PDB paths on any host OS."""
+    return (path or "").replace("\\", "/").rsplit("/", 1)[-1]
+
+
 def classify_phase(all_names):
     s = " || ".join(all_names)
     if "second_chance" in s:
@@ -218,9 +223,9 @@ def classify_phase(all_names):
 
 def classify_func(leaf_syms, all_syms):
     lnames = [s.get("FunctionName", "") for s in leaf_syms]
-    lfiles = [os.path.basename(s.get("FileName", "")).lower() for s in leaf_syms]
+    lfiles = [_basename(s.get("FileName", "")).lower() for s in leaf_syms]
     anames = [s.get("FunctionName", "") for s in all_syms]
-    afiles = [os.path.basename(s.get("FileName", "")).lower() for s in all_syms]
+    afiles = [_basename(s.get("FileName", "")).lower() for s in all_syms]
     if not leaf_syms:
         if any("WorkerPool" in fn or "condition_variable" in fn or "mutex" in fn for fn in anames):
             return "pool_sync_ext"
@@ -273,9 +278,23 @@ def classify_func(leaf_syms, all_syms):
         return "search_window_core"
     if any("route_connection" in fn or "route_net" in fn for fn in lnames):
         return "route_conn_tree"
-    if any("sort" in fn.lower() or "nth_element" in fn.lower() for fn in lnames[:3]):
-        if any("route_connection" in fn or "route_net" in fn for fn in anames):
-            return "route_conn_sort"
+    if any(
+        any(k in fn.lower() for k in ("sort", "nth_element", "byte_length", "max_element"))
+        or "vector_algorithms" in fl
+        for fn, fl in zip(lnames[:3], lfiles[:3])
+    ):
+        for fn, fl in zip(anames, afiles):
+            if not fl.startswith("router"):
+                continue
+            if "route_connection" in fn or "route_net" in fn:
+                return "route_conn_sort"
+            if "make_corridor" in fn:
+                return "make_corridor"
+            if "edge_blocker" in fn or "exact_ok" in fn:
+                return "obstacle_legality"
+            if "search_window" in fn:
+                return "search_window_core"
+            break
         return "other_sort"
     if any("WorkerPool" in fn or fl == "scheduler.hpp" for fn, fl in zip(lnames, lfiles)):
         return "pool_sync"
@@ -284,6 +303,14 @@ def classify_func(leaf_syms, all_syms):
     if any("form_batch" in fn or "net_window" in fn or "route_pass" in fn for fn in lnames):
         return "batch_driver"
     return "other_in_exe"
+
+
+def find_router_caller(all_syms):
+    for s in all_syms:
+        fl = _basename(s.get("FileName", ""))
+        if fl.lower().startswith("router"):
+            return f"{fl}:{s.get('Line', 0)} ({s.get('FunctionName', '')[:48]})"
+    return "unknown"
 
 
 def analyze_cpu_prof(path, exe=None, sym_exe="llvm-symbolizer"):
@@ -340,16 +367,10 @@ def analyze_cpu_prof(path, exe=None, sym_exe="llvm-symbolizer"):
         if leaf_syms:
             l0 = leaf_syms[0]
             fn0 = l0.get("FunctionName", "")
-            fl0 = os.path.basename(l0.get("FileName", ""))
+            fl0 = _basename(l0.get("FileName", ""))
             hot_lines[f"{fl0}:{l0.get('Line',0)} ({fn0[:48]})"] += cnt
-            if "sort" in fn0.lower() or "vector_algorithms" in fl0.lower() or "Byte_length" in fn0:
-                caller = "unknown"
-                for s in all_syms:
-                    fl = os.path.basename(s.get("FileName", ""))
-                    if fl.startswith("router"):
-                        caller = f"{fl}:{s.get('Line',0)} ({s.get('FunctionName','')[:48]})"
-                        break
-                vec_alg_callers[caller] += cnt
+            if any(k in fn0.lower() for k in ("sort", "byte_length", "max_element")) or "vector_algorithms" in fl0.lower():
+                vec_alg_callers[find_router_caller(all_syms)] += cnt
         else:
             hot_lines[f"external ({fn})"] += cnt
 

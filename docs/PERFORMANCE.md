@@ -1107,16 +1107,18 @@ workers. Raw profiles, the Windows cycle-gated stack/concurrency profiler source
   `3.15%`, `3`: `0.54%`, `4`: `0.41%`; these are per-poll activity shares rather than exact
   wall-time or instantaneous-concurrency shares because each poll covers a variable-length window
   and synchronous stack walks make multi-thread polls slightly longer — `win_video_prof.cpp` now
-  also records per-bucket elapsed microseconds for future runs). By hardware `QueryThreadCycleTime`
-  counters (cumulative and unaffected by poll cadence), the routing thread holds **90.13%** of all
-  CPU cycles (`total/main = 1.109x`). Even inside `negotiate 1..15` (`66.84%` of active CPU
+  also records per-bucket elapsed microseconds for future runs). By recorded `QueryThreadCycleTime`
+  active poll deltas (`> 50k` cycles per live-thread poll in this capture, omitting sub-50k bursts,
+  pre-discovery cycles, and post-last-poll cycles; `win_video_prof.cpp` now records cumulative
+  counters directly for future runs), the routing thread holds **90.13%** of recorded active CPU
+  cycles (`total/main = 1.109x`). Even inside `negotiate 1..15` (`66.84%` of active CPU
   samples), `89.8%` of samples came from 1-active-thread polls; post-negotiation (`second chance`
   `15.76%`, `cleanup` `7.83%`, `endgame` `6.82%`, `static_build` `0.22%`) is `100.0%` in
   1-active-thread polls (`30.6%` of active CPU samples; non-negotiation phases take `41.94 s` /
   `31.8%` of wall time in `video_prof.json`, including `0.50 s` in zero-expansion phases).
 - **Expansion-work speedup estimates (`--profile-nets`, `3,827` net tasks across `2,619` batches):**
   *(uniform cost-per-expansion assumption, not exact wall-time bounds: negotiation averages
-  `176.0 ns/exp` vs `202.8 ns/exp` post-negotiation, and `14.42%` of active CPU sits in
+  `176.0 ns/exp` vs `202.8 ns/exp` post-negotiation, and `13.83%` of active CPU sits in
   non-expansion `route_connection` tree scanning)*
   - Current disjoint `net_window()` batches give **1.0786x** (4w) and **1.0792x** (32w or infinite
     workers) on negotiation expansion work, and **1.0549x** (4w) vs **1.0553x** (32w, a **+0.040%**
@@ -1142,12 +1144,13 @@ workers. Raw profiles, the Windows cycle-gated stack/concurrency profiler source
   - In PR #75's 32-worker `--first-pass-at-once` PC A/B, lazy per-worker `Ctx` allocation/first-touch in
     `negotiate 1` added ~17 s of CPU (`worker_busy_seconds` sum `4.25 s -> 21.38 s`) for a `2.08 s`
     wall saving on pass 1.
-- **Hot-thread active-CPU breakdown (`34,541` samples):** `search_window` core `33.77%`,
-  `RadixHeap` `17.43%`, **`route_connection` `dist_to_pad` + tree scan `14.42%`** (`19.63%` of
+- **Hot-thread active-CPU breakdown (`34,541` samples):** `search_window` core `33.91%`,
+  `RadixHeap` `17.43%`, **`route_connection` `dist_to_pad` + tree scan `13.83%`** (`19.05%` of
   `negotiate`), `via_check` `11.94%` (`src/router_search.cpp:661` is the single hottest line at
   `4.65%`), `CoarseHeuristic` + `FineBackwardHeuristic` `9.31%` (`34.2%` of `second chance`,
-  `28.7%` of `cleanup`, `24.5%` of `endgame`), `FastDiv` `2.30%`, obstacle legality `2.25%`,
-  `stamp_net` `2.19%`. Of `route_connection`'s `14.42%`, **`10.38%`** (plus `0.68%` in
-  `make_corridor`) sits in three `std::max({0.0, ...})` calls (`src/router_search.cpp:2121-2122`,
-  `:1927`), where MSVC's `initializer_list` overload dispatches to a non-inlined library routine
-  (`vector_algorithms.cpp`) — the same hotspot earlier noted on `coldfire`.
+  `28.7%` of `cleanup`, `24.5%` of `endgame`), `FastDiv` `2.30%`, obstacle legality `2.33%`,
+  `stamp_net` `2.19%`. Of `route_connection`'s `13.83%`, **`10.41%`** (plus `0.68%` in
+  `make_corridor`) sits in four `std::max({0.0, ...})` expressions across three lines
+  (`src/router_search.cpp:2121-2122`, `:1927`), where MSVC's `initializer_list` overload dispatches
+  to a non-inlined library routine (`vector_algorithms.cpp`) — the same hotspot earlier noted on
+  `coldfire`.

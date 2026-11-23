@@ -124,7 +124,10 @@ int main(int argc, char** argv) {
                     if (h) {
                         thandles[te.th32ThreadID] = h;
                         ULONG64 cyc = 0;
-                        if (QueryThreadCycleTime(h, &cyc)) last_cycles[te.th32ThreadID] = cyc;
+                        if (QueryThreadCycleTime(h, &cyc)) {
+                            last_cycles[te.th32ThreadID] = cyc;
+                            total_cycles[te.th32ThreadID] = cyc;
+                        }
                     }
                 }
             } while (Thread32Next(snap, &te));
@@ -143,17 +146,18 @@ int main(int argc, char** argv) {
         active_tids.clear();
         dead_tids.clear();
         for (auto& [tid, h] : thandles) {
+            ULONG64 cyc = 0;
+            const bool got_cyc = QueryThreadCycleTime(h, &cyc) != 0;
+            if (got_cyc) total_cycles[tid] = cyc;
             DWORD ec = 0;
             if (!GetExitCodeThread(h, &ec) || ec != STILL_ACTIVE) {
                 dead_tids.push_back(tid);
                 continue;
             }
-            ULONG64 cyc = 0;
-            if (QueryThreadCycleTime(h, &cyc)) {
+            if (got_cyc) {
                 const uint64_t prev = last_cycles[tid];
                 if (cyc > prev + 50000ULL) {  // > ~10 us of real CPU cycles (ignores tiny wait/wake jitter)
                     active_tids.push_back(tid);
-                    total_cycles[tid] += (cyc - prev);
                 }
                 last_cycles[tid] = cyc;
             }
@@ -217,7 +221,11 @@ int main(int argc, char** argv) {
     const double wall_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     DWORD exit_code = 0;
     GetExitCodeProcess(pi.hProcess, &exit_code);
-    for (auto& [tid, h] : thandles) CloseHandle(h);
+    for (auto& [tid, h] : thandles) {
+        ULONG64 cyc = 0;
+        if (QueryThreadCycleTime(h, &cyc)) total_cycles[tid] = cyc;
+        CloseHandle(h);
+    }
     SymCleanup(pi.hProcess);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
