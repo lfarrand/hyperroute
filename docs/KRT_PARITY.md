@@ -10,12 +10,14 @@ for this page, and "KRT does X" means its documentation says so. HyperRoute's co
 
 How the reading was done: KRT's `docs/README.md` and every page it links (34 pages, 1.9 MB).
 Read in the main: the README, the routing architecture, rip-up, net ordering, differential pairs,
-length matching, power nets, plane routing, bus routing, the two fanout guides, the skills page
-and the configuration page's option tables (every option is listed by section below). Read by
-outline and opening only: the utilities page past its tool list and `autoroute.py`, the design
-brief, floorplan intent, placement guide, the six API pages, the release pipeline, contributing,
-the test guides, the movie guide, the Rust module's page and the historical design-rules
-proposal.
+length matching, power nets, plane routing, the skills page and the configuration page's option
+tables. Read in part: bus routing (by a summary), the two fanout guides (their feature lists),
+the bus solver's page (its first 140 lines and two sections) and the utilities page (its tool
+list and `autoroute.py`). Read by outline and opening only: the design brief, floorplan intent,
+placement guide, the six API pages, the release pipeline, contributing, the test guides, the
+movie guide, the Rust module's page and the historical design-rules proposal. Not read: KRT's
+`CLAUDE.md`, its conventions for contributors. A feature described only on a page read by
+outline may be missing from the tables.
 
 Whether KRT is a router we compare against: yes. It is `krt` in `tools/other_routers.py` and one
 of the seven jobs of `.github/workflows/benchmark.yml`, run at its newest commit on every push
@@ -41,7 +43,7 @@ for those features (decision K1, below).
 
 | Feature | KRT | HyperRoute today | Missing |
 |---|---|---|---|
-| Search | A* on a grid, 8 directions, vias, in Rust; a weighted heuristic (2.3 by default); a probe from each end before the full search | A* on a grid, 8 directions, through vias, in C++; an exact heuristic; negotiated congestion (PathFinder) as the core loop; threads; the same output on every machine and thread count | Nothing. KRT lists "no coarse grid assignment" as a limit of its own; HyperRoute has `--global-route` |
+| Search | A* on a grid, 8 directions, vias, in Rust; a weighted heuristic (2.3 by default); a probe from each end before the full search | A* on a grid, 8 directions, through vias, in C++; an octile heuristic made aware of obstacles (plan item 9); negotiated congestion (PathFinder) as the core loop; threads; the same output on every machine and thread count | Nothing. KRT lists "no coarse grid assignment" as a limit of its own; HyperRoute has `--global-route` |
 | When a net fails | One net at a time in an order, then rip-up: the nets on the failed search's frontier are ranked (five rankings), ripped one more at a time up to `--max-ripup`, and re-routed from a queue; a soft cost round a ripped net's old corridor; a history cost | Negotiation over all nets, then an endgame, a second chance and rip-up repair of depth 1 | Nothing that is a feature. Its blocker rankings (`mincut`, `bidir`) are ideas for plan item 14 |
 | Recovery ladder | A net still open is retried in a small window on a finer grid, then narrower down to a fab floor with every narrowing disclosed, then at half the grid with the right to rip | Neck-down to the narrowest class width near a pad; no retry at other sizes | A finer-grid retry for boxed-in nets; stepping width and via down to a declared floor, reported per net |
 | Net order | Maximum planar subset from the order of pads round two chips (the default), inside-out, as given, buses first | Not applicable to negotiation; pin order within a net is Prim's | Nothing as a feature. The crossing count is the same quantity as [LITERATURE.md](LITERATURE.md)'s escape ideas use |
@@ -49,7 +51,7 @@ for those features (decision K1, below).
 | Layer costs and direction | A cost multiplier per layer; a preferred direction per layer | `--layer-direction-cost`; no per-layer multiplier | A per-layer cost (KRT uses it to keep signals off plane layers) |
 | Vias | Through by default; one span of micro, blind or buried vias per route step (`--via-span`) | Through only | Partial-span vias (on the roadmap's "later" list) |
 | Push and shove | No (its own limit) | No | Nothing |
-| Existing copper | Kept unless a net is named to be ripped; locked and protected nets are never ripped; `--preview`, `--undo` | Incremental routing: existing copper joins what it touches and is never moved; `--drop-dangling`; `--reroute-nets` | Reading KiCad's lock on a track; a preview that writes nothing (the IPC plugin commits or cancels) |
+| Existing copper | Kept unless a net is named to be ripped; locked and protected nets are never ripped; `--preview`, `--undo` | Incremental routing: existing copper joins what it touches and is never moved; `--drop-dangling`; `--reroute-nets`; in KiCad the result is one undo step | Reading KiCad's lock on a track; protected nets; a preview that writes nothing |
 | Scope of a run | Net patterns with exclusions; by part; by group (schematic sheet, KiCad group, name prefix, a chip and its capacitors) | `--only-nets`, `--only-parts`, `--skip-net`; the IPC plugin routes a selection | Patterns and exclusions; groups |
 
 ## Rules and manufacturability
@@ -107,7 +109,7 @@ HyperRoute has none of this.
 
 | Feature | KRT | HyperRoute today | Missing |
 |---|---|---|---|
-| Ball arrays | `bga_fanout.py`: channels between balls, dog-bones, under-pad vias for full arrays; pairs escaped together; layers shared out; plane balls dropped to their plane; any angle, either face | The escape planner (`--escape-planner`, off by default) gives fine-pitch surface pins a stub and a through via; no ball array is in the benchmark's 8 demos | A ball-array escape. Three of the copied boards have arrays (`bench/corpus/krt`) |
+| Ball arrays | `bga_fanout.py`: channels between balls, dog-bones, under-pad vias for full arrays; pairs escaped together; layers shared out; plane balls dropped to their plane; any angle, either face | The escape planner (`--escape-planner`, off by default) gives fine-pitch surface pins a stub and a through via; no ball array is in the benchmark's 8 demos | A ball-array escape. Four of the copied boards have arrays (`bench/corpus/krt`) |
 | QFN and QFP | `qfn_fanout.py`: a straight stub and a 45° fan per pad, room shared with a neighbouring chip, an under-pad escape | The escape planner, as above | The fan; via-in-pad |
 | Decoupling capacitors | Moved off fanout vias after a fanout | No: parts are never moved | Needs a writer for part positions |
 | Pin and target swaps | Interchangeable nets re-assigned to targets by the Hungarian method; stubs moved to the other layer before routing to save a via | No | Both; a swap changes pad nets, which a session cannot say |

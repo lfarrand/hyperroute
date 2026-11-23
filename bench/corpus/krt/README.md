@@ -67,7 +67,9 @@ Layers are copper layers, from `corpus.json`.
 - **Five are KRT's feature tests** (`cap_chain` and the four `qfn_*`), of a handful of nets each.
   They exercise things HyperRoute does not do yet (differential pairs, under-pad escapes;
   `docs/KRT_PARITY.md`), so "routed" there says less than it seems.
-- **Three have ball arrays** on boards meant for planes (`glasgow_revC`, `orangecrab_ext_pll`,
-  `ulx3s`), and `haasoscope_pro_max_test` has ten copper layers. The harness strips pours, as on
+- **Four have ball arrays** on boards meant for planes (`glasgow_revC`, `orangecrab_ext_pll`,
+  `ulx3s` and `haasoscope_pro_max_test`, which has ten copper layers). The harness strips pours, as on
   the demos, so their power nets are routed as tracks unless `--keep-pours` names them.
-- No result is recorded yet: the first record is to be made on Lee's PC (`AGENTS.md`).
+- No record is filed yet: the first is to be made on Lee's PC (`AGENTS.md`). A first look on a
+  cloud machine, a screen, is in `bench/sweeps/2026-11-23_krt-boards-first-look`: 1979 of 3905
+  connections, 11 boards complete, and new DRC violations on esp_prog, watchy and ulx3s.

@@ -83,6 +83,13 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   boards are held back for want of a licence (the Allwinner H3 to DDR3 bus bench, four files,
   and `rp2350_fpga_eensy_prePlane`): Lee's to say. The CI comparison still routes the 8 demos
   only.
+  **A first look on a cloud machine (a screen:
+  [bench/sweeps/2026-11-23_krt-boards-first-look](bench/sweeps/2026-11-23_krt-boards-first-look/README.md))
+  found new DRC violations on three of them**, which the 8 demos have never shown: esp_prog (2
+  shorts, 4 clearance), watchy (3 shorts, 3 clearance) and ulx3s (6 solder-mask bridges, 5
+  clearance, 1 hole clearance). glasgow_revC routes 44 of 811 with 967 pads reported as having
+  no legal grid terminal. Neither cause is looked into; no item holds them. In all, 1979 of
+  3905 connections and 11 of 16 boards complete.
 - **The plan to close the completeness gaps (2026-11-22)** is the plan's section 1,
   "2026-11-22: the completeness gaps, cause by cause", with items 36 to 41. Nothing of them is
   built. Each of the 173 open connections has a cause: 40 are pads off the board

@@ -104,8 +104,8 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
 ### The KiCad Routing Tools boards
 
 `bench/corpus/krt` holds 16 boards copied on 2026-11-23 from the `kicad_files` folder of KiCad
-Routing Tools at `61565f3`: nine real designs (three with ball arrays, one of ten copper layers),
-two KiCad demos that are not among our 8, and five of KRT's own feature tests. They are real
+Routing Tools at `61565f3`: eight real designs (four with ball arrays, one of those of ten copper
+layers), two KiCad demos that are not among our 8, and six of KRT's own test boards. They are real
 boards, in a series of their own, `krt-boards`; the demo tables, the gates and the rule "all 8
 demos" do not include them (plan decision 34 and `STATUS.md` hold what is Lee's to decide).
 The folder's [README](../bench/corpus/krt/README.md) has each board's origin and licence, what
@@ -119,7 +119,10 @@ python3 tools/bench.py --router build/hyperroute --boards bench/corpus/krt --rou
 python3 tools/bench_history.py record krt.json --series krt-boards --label "first run" --commit $(git rev-parse --short HEAD)
 ```
 
-No record is filed yet: the first is to be made on Lee's PC.
+No record is filed yet: the first is to be made on Lee's PC. A first look on a cloud machine (a
+screen: [bench/sweeps/2026-11-23_krt-boards-first-look](../bench/sweeps/2026-11-23_krt-boards-first-look/README.md))
+routes 1979 of 3905 connections, 11 boards complete, and finds new DRC violations on esp_prog,
+watchy and ulx3s, which the 8 demos have never shown.
 
 ### The synthetic high-voltage stand-in
 
