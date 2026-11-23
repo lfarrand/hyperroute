@@ -782,7 +782,7 @@ item's work can be done on a cloud machine.
 | 34 | Large pages for the grid's arrays | PC, VM | router grid (allocation), CLI | 35 | done 2026-11-22 |
 | 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | done 2026-11-21 |
 | 36 | Pads off the board are not routed and not counted | CI, VM, PC | router count and report, bench tools, history page, plugin, docs | | done 2026-11-23 |
-| 37 | The DSN reader loses a pin whose part reference is quoted | CI, VM, PC | reader, report, gate baselines | | in progress |
+| 37 | The DSN reader loses a pin whose part reference is quoted | CI, VM, PC | reader, report, gate baselines | | done 2026-11-23 |
 | 38 | The cause of every open connection, in the benchmark's own output | VM | bench tools, history page | 36, 37 | open |
 | 39 | The last passes run out of budget: connections with a clear path left open | VM, PC | router endgame, repair, report, gate baselines | | open |
 | 40 | Paths the search accepts and the conflict count refuses | VM, PC | router search, grid, diagnostics, gate baselines | | open |
@@ -807,8 +807,7 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **32**; and, of the completeness items, **37**, then **38**
-   (item 36 was done on 2026-11-23).
+1. **Wave 1, start at once:** **32** and **38** (items 36 and 37 finished on 2026-11-23).
    After them, when a session is free: **29** (item 24 was done on 2026-11-23).
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
    **40**; then **14**.
@@ -826,7 +825,7 @@ run than a wave has items, take them in the order the wave lists them.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22: start once the speed
 items in flight have their pull requests raised, with the first that makes sense, then through
-the graph): 36 and 37 side by side; 38; 39; 40; 14; 29 and then 15; 41. Each changes the
+the graph): 36 and 37 finished first; next are 38; 39; 40; 14; 29 and then 15; 41. Each changes the
 routes of some demo except 36 and 38, so they land one at a time (`AGENTS.md`, "Working side by
 side"), each with its PC record.
 
@@ -852,9 +851,6 @@ flowchart LR
     i29[29 planner measured again]
     i32[32 PC experiments]
     i38[38 cause of every open connection]
-  end
-  subgraph input [Lane: input and count]
-    i37[37 reader: quoted pin reference]
   end
   subgraph search [Lane: search]
     i11[11 global routing]
@@ -890,11 +886,9 @@ flowchart LR
     i48[48 thermal term in placement]
     i49[49 place, route, verify]
   end
-  i37 --> i38
   i39 --> i14
   i14 --> i15
   i29 --> i15
-  i37 --> i15
   i40 --> i15
   i14 --> i41
   i15 --> i41
@@ -932,7 +926,7 @@ Item 11's opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.c
 variant met every **Done when** bar simultaneously.
 
 **The completeness items (added 2026-11-22)** are 36 to 41 with 14, 15 and 29. Read from the
-left: 36 and 37 start at once and meet in 38; 39 opens the way for 14; 37, 40, 14 and 29 open
+left: 36 and 37 are done, so 38 is free; 39 opens the way for 14; 40, 14 and 29 open
 the way for 15; 41 closes it. Items 39 and 40 depend on nothing: 39 is drawn with the phases
 after negotiation, whose files it changes beside items 13 and 14 (whichever lands second
 adapts, as those two already do), and 40 with the search. Item 41 is drawn under "Later"
@@ -980,7 +974,6 @@ item 27.
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **29**; **38** | PC build experiments; tells items 15 and 16 what to build; the cause of every open connection |
-| input and count | `src/dsn_reader.cpp`, `src/cli.cpp`, `tools/kicad_roundtrip.py`, `tools/bench.py` | **37** (item 36, done 2026-11-23, met it only in the report and in the benchmark's table) | one connection of coldfire (multichannel_mixer reads 160/160 since item 36) |
 | search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, open for Lee to close or redirect; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12** (item 28 done 2026-11-23) | use of the cores |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **39**; **13** and **14** (whichever lands second adapts), then **16** | use of the cores; 11 connections of coldfire and video; interf_u, StickHub |
@@ -4248,7 +4241,7 @@ measurement of speed).**
 
 ### 37. The DSN reader loses a pin whose part reference is quoted
 
-**Status:** in progress
+**Status:** done 2026-11-23
 
 **Why.** One of coldfire's 18 open connections is not a routing failure. KiCad writes the net
 `Net-(BDM_PORT101-P22-Pad26)` as `(pins BDM_PORT101-26 "TA-101"-1)`: the part's reference,
@@ -4284,7 +4277,72 @@ exit status of a net with a missing pin.
 `--escape-planner`, by KiCad's count; the net is in the session; the router's count of open
 connections equals KiCad's on all 8 demos, or each difference is listed with its reason;
 coldfire's expansions within 2% of `main`'s; the other 7 demos byte-identical. The two pads are
-through-hole and 4.9 mm apart, so the connection is expected to route (inferred, not shown).
+through-hole and 4.9 mm apart.
+
+**Result (2026-11-22, PR #78, against `main` `9ecbdb9`; `54edc04`, merged in since, changed no
+source file. The 2-core cloud VM, KiCad 10.0.8; no time here is a measurement of speed).**
+
+- **The cause was the tokenizer, not the split at a hyphen.** `src/sexpr.cpp` ended an atom at
+  the closing quote, so `"TA-101"-1` reached the reader as the two atoms `TA-101` and `-1`. The
+  reader's own split of `REF-PIN` at each hyphen in turn was right and is unchanged.
+- **Three more forms were lost the same way, none of them in the 8 demos.** Read from what
+  KiCad 10.0.8 exports for a copy of ecc83 with its parts and pads renamed
+  (`bench/sweeps/2026-11-22_item37-quoted-pin/`): KiCad quotes a part reference or a pad number
+  that holds a space, a parenthesis, or a hyphen after its first character, each on its own, so
+  it writes `"TA-101"-1`, `P1-"A-1"`, `P1-"B 2"` and `"R 7"-"A-1"`; and it writes a reference
+  that starts with a hyphen or holds a quote bare (`-X--2`, `Q"1-2`). On that board `main`
+  reported 14/14 routed and exit 0 with 6 of KiCad's 20 connections open; this branch routes
+  20/20, KiCad counts 20/20 after importing the session, 0 new DRC.
+- **The fix.** A pin reference with a quoted id is one atom, its ids joined by their hyphen
+  with the quotes dropped, and the atom records which hyphen separates them
+  (`SNode::pin_dash`); the reader uses it, so `"A-B"-1` is part A-B pin 1 and `A-"B-1"` is part
+  A pin B-1. Only that shape is joined: a closing quote followed by a hyphen, and an opening
+  quote that follows a hyphen and closes on the same line at the end of the token. Any other
+  quote inside a bare token stays an ordinary character, which is what `Q"1-2` needs. A bare
+  reference and one quoted as a whole (`"U1-2"`) are split as before.
+- **The session writer needed no change**, shown: a session names nets, layers and via
+  padstacks, never a part or a pin, and it quotes the net's own name as before
+  (`tests/test_ses_writer.cpp`; KiCad's import of both boards above).
+- **A pin that is not found is counted and said on every run.** `Board::pins_not_found` and
+  `Board::connections_not_attempted` (one connection for each such pin of a net; one fewer for
+  a net with no pin found). The command line prints `N more connections not attempted: M pins
+  in the DSN not found` after the summary and a `pin not found: net ...: pin ...` line each on
+  stderr, with or without `-v`; the report has `connections_not_attempted` and
+  `pins_not_found`; and the exit status is 2. Before, it was a warning that only `-v` showed,
+  and a board with every other connection routed exited 0. **It is not an error (exit 1, nothing written):** the rest of the board is still
+  routable and the copper is still legal, and a DSN from another tool with one stray pin should
+  not lose the whole run. **It is more than a warning:** the router's own counts cannot include
+  a connection to a pad it never saw, so without the count and the exit status the board reads
+  as complete. `connections` and `connections_routed` keep their meaning (what the router saw).
+- **The harness names what the router's figures miss.** `tools/kicad_roundtrip.py` reads the
+  nets of KiCad's open connections from the DRC report it already makes (`unconnected_nets`)
+  and each hyperroute row gets `open_not_reported`: those nets less the report's unrouted
+  nets, the nets of its pins not found, and the pour nets the run left alone. `tools/bench.py`
+  prints them as a table when there are any. On `main`'s coldfire result it gives exactly
+  `Net-(BDM_PORT101-P22-Pad26)`; on this branch's, nothing.
+- **The Python reader of Specctra text had the reverse fault.** `tools/session_copper.py` (the
+  IPC plugin's reader) let any quote open a string, so a part called `Q"1`, which KiCad writes
+  bare, swallowed the rest of the network section ("the (network section never closes"). It
+  now reads tokens by the same rules as `src/sexpr.cpp`, with the same cases tested. It never
+  read a pin, so coldfire was not affected. `tools/incremental_check.py` reads the wiring
+  section with regular expressions and no pins: not changed.
+- **coldfire, default settings:** router 526/543 (525/542 on `main`), KiCad 517/534 (516), 0 new
+  DRC, 192,475,837 expansions (192,474,031: +1,806, +0.0009%). The session is `main`'s with
+  three lines added, the net and its one wire; every other line is the same. The router's 17
+  open connections are KiCad's 17, and `open_not_reported` is empty.
+- **coldfire with `--escape-planner`:** router 542/543 (541/542), KiCad 533/534 (532), 0 new
+  DRC, 287,855,248 expansions (287,853,392: +1,856, +0.0006%). `PLANNER_BASELINES` updated.
+- **All seven other sessions are byte-identical.** The saved default sessions from `54edc04`
+  and `e5ae357` match in full, including video and both filename headers. coldfire differs
+  only by the three lines above. The paired files, SHA-256 hashes and board counts are in the
+  [closeout evidence](../bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md).
+- **All eight open counts agree** in PR #78’s KiCad full gate. Video has 111 open by all three
+  counts (router 1360/1471, KiCad 1347/1458, 111 DRC entries). multichannel_mixer had 40
+  open on this build, before item 36 changed how pads off the board are counted.
+- **PC records and gate floors.** `pc/0005` first recorded the corrected coldfire default
+  result. `pc/0006` retained it. `FULL_BASELINES` holds 526/517 and 192,475,837 expansions;
+  `PLANNER_BASELINES` holds 542/533 and 287,855,248. The five-board `BASELINES` has no
+  coldfire row.
 
 ### 38. The cause of every open connection, in the benchmark's own output
 
@@ -4459,81 +4517,6 @@ board), and whether the last connection of StickHub is routable (three other rou
 534/534 and video 1458/1458, with the gate's floors at those totals; or, for each connection
 short of that, its cause and how it was shown, and Lee's decision on the bar for that board
 (decision 33). All 8 demos within the expansions of decision 32.
-
-**Result (2026-11-22, PR #78, against `main` `9ecbdb9`; `54edc04`, merged in since, changed no
-source file. The 2-core cloud VM, KiCad 10.0.8; no time here is a measurement of speed).**
-
-- **The cause was the tokenizer, not the split at a hyphen.** `src/sexpr.cpp` ended an atom at
-  the closing quote, so `"TA-101"-1` reached the reader as the two atoms `TA-101` and `-1`. The
-  reader's own split of `REF-PIN` at each hyphen in turn was right and is unchanged.
-- **Three more forms were lost the same way, none of them in the 8 demos.** Read from what
-  KiCad 10.0.8 exports for a copy of ecc83 with its parts and pads renamed
-  (`bench/sweeps/2026-11-22_item37-quoted-pin/`): KiCad quotes a part reference or a pad number
-  that holds a space, a parenthesis, or a hyphen after its first character, each on its own, so
-  it writes `"TA-101"-1`, `P1-"A-1"`, `P1-"B 2"` and `"R 7"-"A-1"`; and it writes a reference
-  that starts with a hyphen or holds a quote bare (`-X--2`, `Q"1-2`). On that board `main`
-  reported 14/14 routed and exit 0 with 6 of KiCad's 20 connections open; this branch routes
-  20/20, KiCad counts 20/20 after importing the session, 0 new DRC.
-- **The fix.** A pin reference with a quoted id is one atom, its ids joined by their hyphen
-  with the quotes dropped, and the atom records which hyphen separates them
-  (`SNode::pin_dash`); the reader uses it, so `"A-B"-1` is part A-B pin 1 and `A-"B-1"` is part
-  A pin B-1. Only that shape is joined: a closing quote followed by a hyphen, and an opening
-  quote that follows a hyphen and closes on the same line at the end of the token. Any other
-  quote inside a bare token stays an ordinary character, which is what `Q"1-2` needs. A bare
-  reference and one quoted as a whole (`"U1-2"`) are split as before.
-- **The session writer needed no change**, shown: a session names nets, layers and via
-  padstacks, never a part or a pin, and it quotes the net's own name as before
-  (`tests/test_ses_writer.cpp`; KiCad's import of both boards above).
-- **A pin that is not found is counted and said on every run.** `Board::pins_not_found` and
-  `Board::connections_not_attempted` (one connection for each such pin of a net; one fewer for
-  a net with no pin found). The command line prints `N more connections not attempted: M pins
-  in the DSN not found` after the summary and a `pin not found: net ...: pin ...` line each on
-  stderr, with or without `-v`; the report has `connections_not_attempted` and
-  `pins_not_found`; and the exit status is 2. Before, it was a warning that only `-v` showed,
-  and a board with every other connection routed exited 0. **It is not an error (exit 1, nothing written):** the rest of the board is still
-  routable and the copper is still legal, and a DSN from another tool with one stray pin should
-  not lose the whole run. **It is more than a warning:** the router's own counts cannot include
-  a connection to a pad it never saw, so without the count and the exit status the board reads
-  as complete. `connections` and `connections_routed` keep their meaning (what the router saw).
-- **The harness names what the router's figures miss.** `tools/kicad_roundtrip.py` reads the
-  nets of KiCad's open connections from the DRC report it already makes (`unconnected_nets`)
-  and each hyperroute row gets `open_not_reported`: those nets less the report's unrouted
-  nets, the nets of its pins not found, and the pour nets the run left alone. `tools/bench.py`
-  prints them as a table when there are any. On `main`'s coldfire result it gives exactly
-  `Net-(BDM_PORT101-P22-Pad26)`; on this branch's, nothing.
-- **The Python reader of Specctra text had the reverse fault.** `tools/session_copper.py` (the
-  IPC plugin's reader) let any quote open a string, so a part called `Q"1`, which KiCad writes
-  bare, swallowed the rest of the network section ("the (network section never closes"). It
-  now reads tokens by the same rules as `src/sexpr.cpp`, with the same cases tested. It never
-  read a pin, so coldfire was not affected. `tools/incremental_check.py` reads the wiring
-  section with regular expressions and no pins: not changed.
-- **coldfire, default settings:** router 526/543 (525/542 on `main`), KiCad 517/534 (516), 0 new
-  DRC, 192,475,837 expansions (192,474,031: +1,806, +0.0009%). The session is `main`'s with
-  three lines added, the net and its one wire; every other line is the same. The router's 17
-  open connections are KiCad's 17, and `open_not_reported` is empty.
-- **coldfire with `--escape-planner`:** router 542/543 (541/542), KiCad 533/534 (532), 0 new
-  DRC, 287,855,248 expansions (287,853,392: +1,856, +0.0006%). `PLANNER_BASELINES` updated.
-- **The other demos:** ecc83, complex_hierarchy, pic_programmer, StickHub, multichannel_mixer
-  and interf_u give the same session, byte for byte, and the same expansions as `main` built
-  from `9ecbdb9` on the same DSN, and through the benchmark the expansions of the gate's
-  baselines exactly. **video was not routed here** (memory shared with other sessions). Of
-  its DSN's 26,878 tokens none is one the new rules read differently (no pin reference joined
-  across a quote, no bare token holding a quote: `joined_tokens.txt` in the folder above; on
-  coldfire the count is 1, `"TA-101"-1`), so the board the router is given is the same by
-  construction; the full gate's run on PR #78 gives its counts and expansions.
-- **Not done: the PC benchmark record and coldfire's `FULL_BASELINES` line.**
-  `tests/python/test_tools.py` ties `FULL_BASELINES` to the newest default-settings record in
-  `bench/history/pc/`, and a record is made on Lee's PC. The line is left at `pc/0003`'s
-  figures (routed 525, KiCad 516, 192,474,031), which the new result passes: both floors are
-  met and the expansions are inside the 5%. The status stays "in progress" until the record
-  (`pc/0005` or the next free number) is filed and the line reads 526, 517 and 192,475,837.
-- **The router's count of open connections is KiCad's on the 7 demos routed here**
-  (`open_counts.json`): ecc83 0 and 0, interf_u 2 and 2, pic_programmer 0 and 0, StickHub 2 and
-  2, multichannel_mixer 40 and 40, complex_hierarchy 0 and 0, coldfire 17 and 17 (1 and 1 with
-  `--escape-planner`), and no net is open by KiCad's count and missing from a report. (The
-  totals differ where pads overlap, as before: StickHub 233 against KiCad's 226, coldfire 543
-  against 534.) **Open against the Done when: video**, to be read from the full gate's run or
-  the PC record.
 
 ### Phase L: added on 2026-11-23: placement, with thermals
 
