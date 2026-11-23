@@ -717,7 +717,7 @@ NetConflict GridRouter::conflict_record(int net, std::vector<int> cells) const {
     return c;
 }
 
-void GridRouter::negotiate(RouteResult& res) {
+void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     Ctx& cx = ctx_[0];
     // Negotiation gets 70% of the time budget; the endgame needs the rest to reroute
     // conflicting nets instead of just deleting them.
@@ -852,6 +852,7 @@ void GridRouter::negotiate(RouteResult& res) {
     // The penalised second chance and rip-up repair may spend at most this much search
     // work (A* expansions, a deterministic measure) in total, relative to negotiation.
     extra_budget_ = std::max(kExtraWorkFloor, static_cast<long long>(kExtraWorkShare * static_cast<double>(total_expansions())));
+    if (test_budget >= 0) extra_budget_ = test_budget;
     extra_used_ = 0;
     // Endgame (settle_conflicts), then the second chance for incomplete nets.
     hard_ = true;

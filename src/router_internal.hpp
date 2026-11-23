@@ -235,7 +235,8 @@ public:
     GridRouter& operator=(const GridRouter&) = delete;
     ~GridRouter();  // router_speculate.cpp: stops the crew of plan item 13
 
-    RouteResult run();
+    // The internal override exercises real admission boundaries on small test boards.
+    RouteResult run(long long test_budget = -1);
 
 private:
     const Board* input_;  // the board as given: a replica is built from it (plan item 13)
@@ -1262,7 +1263,7 @@ private:
     // the footprint a track of each net claims round its conflicting vertices, the vertices
     // themselves left out, each cell once.
     void spread_history(const std::vector<std::pair<int, std::vector<int>>>& found, float step);
-    void negotiate(RouteResult& res);
+    void negotiate(RouteResult& res, long long test_budget);
 
     // ------------------------------------------------------------- endgame
     // What the endgame and the second chance did, for negotiate()'s notes.

@@ -92,7 +92,7 @@ SelfCheck GridRouter::probe_long_steps() {
     return self_;
 }
 
-RouteResult GridRouter::run() {
+RouteResult GridRouter::run(long long test_budget) {
     auto t0 = std::chrono::steady_clock::now();
     RouteResult res;
     if (!prepare(res)) {
@@ -100,7 +100,7 @@ RouteResult GridRouter::run() {
         res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         return res;
     }
-    negotiate(res);
+    negotiate(res, test_budget);
     phase("export");
     export_result(res);
     // Smooth while the escapes are still fixed copper of the board: pull-tight then can't
@@ -210,7 +210,7 @@ void GridRouter::phase(const std::string& next) {
     phase_open_ = PhaseProfile{};
     phase_is_open_ = !next.empty();
     phase_open_.name = next;
-    if (opt_.profile_budget && (next == "second chance" || next == "repair" || next == "cleanup second chance")) {
+    if (!spec_master_ && opt_.profile_budget && (next == "second chance" || next == "repair" || next == "cleanup second chance")) {
         phase_open_.budget_limit = extra_budget_;
         phase_open_.budget_used_before = extra_used_;
     }
