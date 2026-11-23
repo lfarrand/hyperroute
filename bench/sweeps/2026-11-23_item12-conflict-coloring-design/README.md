@@ -1,10 +1,17 @@
-# Item 12: Saved-Evidence Upper Bounds and Conflict-Graph K-Coloring Experiment
+# Item 12: Saved-Evidence Scheduling Analysis and Stamp-Overlap K-Coloring Experiment
 
 **Date:** 2026-11-23  
 **Base commit:** `origin/main` `9557422`  
-**Decision:** Lee decided item 12 stays open for a materially different deterministic experiment rather than closing as a no-go after PR #75 (`--first-pass-at-once`) and PR #63 (`--snapshot-batch`). `--first-pass-at-once` remains opt-in; the item 12 bars (**>= 5x negotiation speedup at 8 threads on `video`**, **total expansions within +10%**, **no fewer routed connections**, **0 new KiCad DRC**, **deterministic across threads**) stay unchanged unless Lee changes them.
+**Decision:** Lee decided item 12 stays open for a materially different deterministic experiment rather than closing as a no-go after PR #75 (`--first-pass-at-once`) and PR #63 (`--snapshot-batch`). `--first-pass-at-once` remains opt-in; the canonical item 12 bars (**>= 5.0x measured negotiation speedup at 8 threads vs 1 thread on `video` on Lee's PC**, **total expansions within +10%**, **no fewer routed connections**, **0 new KiCad DRC**, **deterministic across threads**) stay unchanged unless Lee changes them.
 
 All figures below are computed strictly from saved repository artifacts via [`analyze.py`](analyze.py) (reproducible with `python bench/sweeps/2026-11-23_item12-conflict-coloring-design/analyze.py`; output saved in [`upper_bounds.json`](upper_bounds.json)). No local router or timing runs were executed while the 21-board KRT Windows baseline was running on Lee's PC.
+
+### Methodological Notes
+
+- **Fixed-profile list-scheduling proxy:** The 8-worker speedup numbers below replay each net's fixed saved cost (`expansions + solo_expansions`) from `video_prof.json` under an idealized global least-loaded list scheduler (`makespan`). That yields a **feasible-schedule expansion speedup estimate** on the fixed profile — not an exact `WorkerPool` simulation (the pool deals tasks `Spread` and steals) and not a proven universal upper bound if a different schedule changes routes or costs.
+- **Greedy DSATUR is an upper bound on chromatic number:** Greedy DSATUR on a graph produces a valid proper coloring, **not** an optimal coloring or a clique witness. In `video` pass 2's `route_old` bounding-box graph (344 nets), moving vertex 144 from color 62 to color 76 remains valid and reduces the ∞-worker color-max sum from `26,222,345` to `26,114,019`.
+- **Illustrative Amdahl serial fractions:** `video_prof_run.json`'s `stamp_seconds` (`3.22 s`) and `conflict_seconds` (`0.72 s`) are **whole-run totals across all phases**, not negotiation-only CPU fractions. The `s = 3%` and `s = 5%` columns below are therefore **illustrative Amdahl sensitivity parameters**, not measured irreducible negotiation serial shares; actual wall-clock scaling is measured on Lee's PC in Stage 2.
+- **Stamp-overlap graph vs direct router conflicts:** `build_conflict_graph()` records pairs of nets in `todo` sharing at least one cell with `count_ > 1` in their exact exclusion stamps (`stamp_r = w/2 + c + w_def/2`). Because exclusion stamps extend to `stamp_r` around each centerline, two **legal** parallel default-width lines separated by `(stamp_r, 2 * stamp_r)` have intersecting stamps (`count_ == 2` between them) and form an overlap edge with zero router conflicts / zero DRC violations. Every direct router conflict is also an overlap edge, so the graph is a strict superset of direct conflicts while remaining far tighter than 2D bounding boxes.
 
 ---
 
@@ -22,49 +29,54 @@ Sources: `bench/profiles/2026-11-22_video-single-thread/video_prof.json` (`--pro
 
 Key properties from `video_prof.json` and `video_prof_run.json`:
 - **15 negotiation passes**, **3,827 net tasks**, **2,619 batches** (average **1.46 nets/batch**).
-- **Pass 1** is only **3.93%** of negotiation expansions (`20.1 M` of `510.7 M`).
-- **Irreducible serial fraction inside negotiation:** in `video_prof_run.json` (`155.38 s` total), `stamp_net` is `3.22 s` (`~2.6%–3.0%` of negotiation CPU) and `conflicts()` is `0.72 s` (`~0.5%–0.7%`). Together with search-table commits and pool barriers (which shrink sharply when batch count drops from 2,619 to ~45–60), the irreducible serial fraction inside negotiation is **`s ≈ 3%–5%`**.
-- **Memory budget requirement:** on `video`, each worker context takes `~0.42 GiB`, so default `--max-scratch-mb 2048` caps `video` at 4 workers (Amdahl ceiling `< 3.6x`). An 8-thread run on `video` requires `--max-scratch-mb >= 4096` (8192 recommended).
+- **Pass 1** is **3.93%** of negotiation expansions (`20.1 M` of `510.7 M`).
+- **Whole-run stamp/conflict timers (`video_prof_run.json`):** `stamp_seconds = 3.22 s`, `conflict_seconds = 0.72 s` out of `155.38 s` total router time across all phases (whole-run, not isolated to negotiation).
+- **Memory budget requirement:** on `video`, each worker context takes `~0.42 GiB`, so default `--max-scratch-mb 2048` caps `video` at 4 workers. An 8-thread run on `video` requires `--max-scratch-mb >= 4096` (`8192` used in Stage 1/2).
 
 ---
 
-## 2. Admissible Upper Bounds: What Cannot Reach 5x
+## 2. Fixed-Profile Scheduling Ceilings for Serial-Equivalent / Box-Based Models
 
-Replaying `video_prof.json` (using each net's exact recorded `expansions + solo_expansions`, `read` box, `route_old` box, and `route_new` box) yields tight **admissible upper bounds** (zero serial overhead, zero extra expansions, optimistic list scheduling):
+Replaying `video_prof.json` (fixed recorded `expansions + solo_expansions`, `read` box, `route_old` box, and `route_new` box):
 
-| Model / Family | Batches (15 passes) | 8-worker exp speedup ceiling | ∞-worker exp speedup ceiling | Can reach 5.0x? |
+| Model / Family (fixed-profile replay) | Batches (15 passes) | 8-worker exp speedup | ∞-worker exp speedup | Plausible for 5.0x? |
 |---|---:|---:|---:|---|
-| Current disjoint `net_window()` batches | 2,619 | **1.08x** | 1.08x | No |
-| `--first-pass-at-once` (PR #75; +1.04x incremental over current) | 2,426 | **1.12x** | 1.12x | No |
-| Oracle Ternary Partition Tree (ParaDRo on `route_old ∪ route_new`) | — | **1.28x** | 1.28x | No |
+| Current disjoint `net_window()` batches (actual) | 2,619 | **1.08x** | 1.08x | No |
+| `--first-pass-at-once` (PR #75; combined with passes 2–15; +1.04x incremental) | 2,426 | **1.12x** | 1.12x | No |
+| Ternary Partition Tree (ParaDRo on fixed `route_old ∪ route_new`) | — | **1.28x** | 1.28x | No |
 | Exact keep-if-unchanged DAG (`read` vs `route_old ∪ route_new`) | — | **1.29x** | 1.29x | No |
-| Oracle route-box dependence DAG (`route_old ∪ route_new`) | — | **1.30x** | 1.30x | No |
-| DSATUR graph coloring of `route_old` 2D bounding boxes | 1,171 | **1.54x** | 1.55x | No |
+| Route-box dependence DAG (`route_old ∪ route_new`) | — | **1.30x** | 1.30x | No |
+| Greedy DSATUR coloring of `route_old` 2D bounding boxes (feasible coloring, 82–87 colors/pass) | 1,171 | **1.54x** | 1.55x | No |
 
-**Conclusion 1:** Every serial-equivalent schedule, every disjoint-window schedule, every recursive spatial bisection (ParaDRo / Ternary Partition Tree), and even optimal 2D route-bounding-box coloring is mathematically capped at **`<= 1.55x`** on `video` negotiation — even with infinite cores and zero serial overhead. On a dense 4-layer board like `video`, 2D bounding boxes of multi-pin nets form a near-clique of size 82–87 on every pass (`dsatur_rbox_samples` in `upper_bounds.json`: 83 colors on pass 2, 87 on pass 3, 82 on pass 8, 84 on pass 15).
+**Takeaway 1:** On `video`'s fixed dependency graph, every serial-equivalent schedule, disjoint-window schedule, recursive spatial bisection (ParaDRo / Ternary Partition Tree), and feasible 2D route-bounding-box coloring lands at **`<= 1.55x`** even with infinite workers and zero serial overhead.
 
 ---
 
-## 3. Required Batch Count `K` and LPT Dispatch to Clear 5.0x
+## 3. Balanced `K`-Class Sensitivity and Lagged-Estimator LPT Dispatch
 
-To identify the **only regime that can clear 5.0x at 8 threads on `video`**, `analyze.py` simulates `K` balanced color classes per pass on passes 2–15 (with pass 1 as 1 free batch), comparing in-order dispatch (`todo` ascending HPWL) against **deterministic LPT dispatch** (heaviest nets dispatched first), and applying Amdahl's law at `s = 3%` and `s = 5%` serial fraction, at both `0%` and `+10%` extra negotiation expansions:
+`analyze.py` replays `K` balanced color classes per pass on passes 2–15 (pass 1 = 1 batch), reporting three distinct dispatch orders separately:
+1. **`8w_todo`**: canonical `todo` order (ascending HPWL) preserved inside each bucket;
+2. **`8w_lag`**: **lagged-estimator LPT** (descending previous-pass expansions, fallback window box area on pass 1 — matching what the router actually knows before routing);
+3. **`8w_ora`**: **oracle LPT** (descending realized current-pass cost, optimistic reference).
 
-| `K` colors (passes 2–15) | Avg nets / batch | 8w exp (in-order) | 8w exp (LPT) | Wall ceiling (`s=3%`, `+0%` exp) | Wall ceiling (`s=5%`, `+0%` exp) | Wall ceiling (`s=3%`, `+10%` exp) | Wall ceiling (`s=5%`, `+10%` exp) |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| **1** | 246.9 | 6.35x | **8.00x** | **6.61x** | **5.92x** | **6.12x** | **5.54x** |
-| **2** | 123.4 | 7.61x | **7.92x** | **6.56x** | **5.88x** | **6.07x** | **5.50x** |
-| **3** | 82.3 | 7.09x | **7.42x** | **6.22x** | **5.62x** | **5.75x** | **5.24x** |
-| **4** | 61.7 | 6.53x | **6.91x** | **5.87x** | **5.33x** | **5.42x** | **4.97x** |
-| 5 | 49.4 | 6.16x | 6.53x | 5.60x | 5.12x | 5.17x | 4.76x |
-| 6 | 41.1 | 5.77x | 6.23x | 5.39x | 4.94x | 4.97x | 4.59x |
-| 8 | 30.9 | 5.38x | 5.69x | 4.99x | 4.61x | 4.60x | 4.28x |
-| 10 | 24.7 | 4.87x | 5.01x | 4.47x | 4.17x | 4.11x | 3.86x |
-| 12 | 20.6 | 4.36x | 4.44x | 4.02x | 3.79x | 3.70x | 3.50x |
-| 16 | 15.4 | 3.67x | 3.69x | 3.42x | 3.26x | 3.14x | 3.00x |
+The right four columns show illustrative Amdahl sensitivity applied to `8w_lag` at assumed serial fractions `s = 3%` and `s = 5%`, with `+0%` and `+10%` negotiation expansion overhead:
 
-**Conclusion 2:**
-1. Clearing **5.0x wall speedup at 8 threads** on `video` requires **`K <= 4` macro-batches per pass** (average **>= 60 nets/batch**; at `K >= 8` even zero-overhead, zero-extra-expansion execution cannot reach 5.0x).
-2. **Deterministic LPT dispatch** is essential in this regime: `todo` is sorted ascending by HPWL, so the heaviest multi-pin nets sit at the tail of every batch. Dispatching in descending previous-pass expansion order raises `K = 1` from `6.35x -> 8.00x` and `K = 4` from `6.53x -> 6.91x` with **zero change to routes**.
+| `K` (passes 2–15) | Avg nets / batch | `8w_todo` (canonical) | `8w_lag` (prev-pass LPT) | `8w_ora` (oracle LPT) | Lagged @ `s=3%`, `+0%`e | Lagged @ `s=5%`, `+0%`e | Lagged @ `s=3%`, `+10%`e | Lagged @ `s=5%`, `+10%`e |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **1** | 246.9 | 6.35x | **7.89x** | 8.00x | **6.54x** | **5.87x** | **6.05x** | **5.48x** |
+| **2** | 123.4 | 5.49x | **7.72x** | 7.92x | **6.42x** | **5.78x** | **5.94x** | **5.39x** |
+| **3** | 82.3 | 5.23x | **7.21x** | 7.42x | **6.08x** | **5.50x** | **5.62x** | **5.13x** |
+| **4** | 61.7 | 5.08x | **6.69x** | 6.91x | **5.71x** | **5.21x** | **5.28x** | 4.85x |
+| **5** | 49.4 | 4.85x | **6.34x** | 6.53x | **5.46x** | **5.00x** | **5.04x** | 4.65x |
+| **6** | 41.1 | 4.73x | **5.95x** | 6.23x | **5.18x** | 4.77x | 4.77x | 4.43x |
+| **8** | 30.9 | 4.34x | **5.51x** | 5.69x | 4.86x | 4.50x | 4.47x | 4.18x |
+| 10 | 24.7 | 3.98x | 4.96x | 5.01x | 4.43x | 4.14x | 4.08x | 3.83x |
+| 12 | 20.6 | 3.67x | 4.40x | 4.44x | 4.00x | 3.76x | 3.67x | 3.48x |
+| 16 | 15.4 | 3.26x | 3.69x | 3.69x | 3.41x | 3.25x | 3.13x | 3.00x |
+
+**Takeaway 2 (matching the exact table, with no universal cutoff claim):**
+1. **Lagged-estimator LPT dispatch is crucial:** Under canonical `todo` order (ascending HPWL), even `K = 2` only reaches `5.49x` and `K = 4` only `5.08x` before serial overhead. Dispatching by descending previous-pass expansions (`8w_lag`) raises `K = 2` from `5.49x -> 7.72x` and `K = 4` from `5.08x -> 6.69x`, recovering `96.8%–98.6%` of the oracle LPT speedup with **zero change to routes**.
+2. **Sensitivity across `K`:** At `s = 0%` (`+0%` exp), `K = 1..8` stay above `5.5x` under lagged LPT (`K = 10` is `4.96x` lagged / `5.01x` oracle). Under illustrative `s = 3%` (`+0%` exp), `K = 1..6` clear `5.0x`; under `s = 5%` (`+0%` exp), `K = 1..5` clear `5.0x`; under `s = 5%` and `+10%` expansion growth, `K = 1..3` clear `5.0x` (`K = 4` is `4.85x`). Stage 1 therefore probes `K = 0` (unbounded greedy DSATUR), `K = 1` (control), and `K = 2, 3, 4` (high-headroom regime).
 
 ---
 
@@ -72,67 +84,72 @@ To identify the **only regime that can clear 5.0x at 8 threads on `video`**, `an
 
 In PR #63 (`bench/sweeps/2026-11-22_item12-snapshot-experiment/`), fixed `--snapshot-batch` groups lost connections (`video` -21 at G=8, `coldfire` -11 at G=8) and `--snapshot-apart` collapsed back to 1.7–2.6 nets/batch (`<= 1.38x`). Two structural causes explain why:
 
-1. **HPWL slicing clusters bus mates into the same batch:** `todo` is ordered by ascending HPWL, so parallel bus nets (which share endpoints and span) have nearly identical HPWL and land in the same consecutive slice. On `video` passes 2–15, HPWL slicing puts colliding route boxes in the same batch at **48.3%–52.0% pair overlap** (`0.141–0.232` mean IoU), whereas conflict/overlap-dispersed `K`-partitioning cuts mean IoU by **2x–3.5x** (`0.067–0.078`):
+1. **HPWL slicing clusters bus mates into the same batch:** `todo` is ordered by ascending HPWL, so parallel bus nets land in the same consecutive slice. On `video` passes 2–15, HPWL slicing puts overlapping route boxes in the same batch at **48.3%–52.0% pair overlap** (`0.141–0.232` mean IoU), whereas overlap-dispersed `K`-partitioning cuts mean IoU by **2x–3.5x** (`0.067–0.078`):
 
-| `K` | Scheme | 8w LPT exp ceiling | Same-batch route-box overlap | Mean pair IoU |
+| `K` | Scheme | `8w_lag` exp estimate | Same-batch route-box overlap | Mean pair IoU |
 |---:|---|---:|---:|---:|
-| 2 | `hpwl_slice` (PR #63) | 7.98x | 48.3% | 0.141 |
-| 2 | `min_iou` dispersion | 7.92x | 37.8% | **0.078** |
-| 3 | `hpwl_slice` (PR #63) | 7.96x | 49.0% | 0.175 |
-| 3 | `min_iou` dispersion | 7.36x | 37.5% | **0.076** |
-| 4 | `hpwl_slice` (PR #63) | 7.85x | 48.3% | 0.174 |
-| 4 | `min_iou` dispersion | 6.95x | 37.3% | **0.074** |
-| 8 | `hpwl_slice` (PR #63) | 7.12x | 52.0% | 0.232 |
-| 8 | `min_iou` dispersion | 5.69x | 36.2% | **0.067** |
+| 2 | `hpwl_slice` (PR #63) | 7.80x | 48.3% | 0.141 |
+| 2 | `min_iou` dispersion | 7.71x | 37.8% | **0.078** |
+| 3 | `hpwl_slice` (PR #63) | 7.70x | 49.0% | 0.175 |
+| 3 | `min_iou` dispersion | 7.15x | 37.5% | **0.076** |
+| 4 | `hpwl_slice` (PR #63) | 7.54x | 48.3% | 0.174 |
+| 4 | `min_iou` dispersion | 6.71x | 37.3% | **0.074** |
+| 8 | `hpwl_slice` (PR #63) | 6.80x | 52.0% | 0.232 |
+| 8 | `min_iou` dispersion | 5.52x | 36.2% | **0.067** |
 
-2. **Vacuum stampede on directly colliding pairs:** `route_pass` unstamps every net in the batch before routing. When two nets that directly share conflicting copper (`count_[cell] > 1`) are unstamped together, both see `count_ == 0` in the vacated channel and stampede back onto the exact same cells.
+2. **Vacuum stampede on overlapping pairs:** `route_pass` unstamps every net in the batch before routing. When directly colliding nets share a batch, both see `count_ == 0` in the vacated channel and stampede back onto the same path.
 
-### Selected Materially Different Deterministic Approach: Exact Copper Conflict-Graph `K`-Coloring + LPT Dispatch (`--conflict-color N`)
+### Selected Materially Different Deterministic Approach: Exact Cell-Level Stamp-Overlap `K`-Coloring + Lagged-LPT Dispatch (`--conflict-color N`)
 
-Instead of 2D bounding boxes (which create 82–87 false-positive cliques per pass) or HPWL slices (which cluster bus mates together), construct the **exact cell-level copper conflict graph** `G_conf = (todo, E_conf)` on every pass after pass 1:
+Instead of 2D bounding boxes or HPWL slices, construct the **exact cell-level stamp-overlap graph** `G_conf = (todo, E_conf)` on every pass after pass 1 (`src/router_negotiate.cpp`):
 
-1. **Exact cell-level conflict graph (`build_conflict_graph`):** Walk each net's exact stamped footprint (`tc.exact` / `vc->exact` / `stamp_segment_by_distance`) and record only cells where `count_[cell] > 1` (deduplicated per net with `stamp_mark_`). Any pair `(u, v)` in `todo` touching the same over-occupied cell gets an edge weighted by their shared conflicting cell count. This has **zero bounding-box false positives**, captures track-track, track-via, via-via, and wide/high-clearance conflicts alike, runs in `O(route vertices)` with no full-grid allocation, and is 100% deterministic.
-2. **Coloring modes (`--conflict-color N`, opt-in, default `-1 = off`):**
-   - `N = 0`: **Exact load-balanced DSATUR coloring** of `G_conf` (100% of conflict edges cut — while `u` routes, every net `v` it directly conflicted with stays stamped in `count_` with full `pres_ * occ` penalty; tie-breaks among conflict-free colors by minimum estimated color work). Tests the true chromatic number `chi(G_conf)` on real PCB boards (which is much smaller than the 82–87 2D bounding-box chromatic number).
+1. **Exact cell-level stamp-overlap graph (`build_conflict_graph`):** Walks each net's exact stamped footprint (using `tc.exact`, `vc->exact`, and the `stamp_segment_by_distance` fallback for non-neighbour steps), records cells where `count_[cell] > 1` (deduplicated per net via RAII-guarded `stamp_mark_`), and aggregates per unique pair `(u < v)` using an `O(n)` dense accumulator with 64-bit counters, a deterministic work cap (`20M` pair touches), and cancellation/deadline polling (no stamps changed on abort). Covers 100% of direct router conflicts plus close legal parallel tracks separated by `(stamp_r, 2 * stamp_r)`, with zero 2D bounding-box false positives.
+2. **Coloring modes (`--conflict-color N`, integer, opt-in, default `-1 = off`):**
+   - `N = 0`: **Greedy load-balanced DSATUR proper coloring** of `G_conf` (upper bound on `chi(G_conf)`, 100% of overlap edges cut — while `u` routes, every net `v` whose stamp overlapped `u`'s stays stamped in `count_` with full `pres_ * occ` penalty).
    - `N = 1`: **Full-pass control** (1 macro-batch per pass with LPT dispatch; reports `G_conf` edge count).
-   - `N = K >= 2` (specifically `K = 2, 3, 4`): **Bounded min-conflict `K`-coloring (weighted max-`K`-cut)** — assigns vertices in descending `(conflict_weight, degree, est_work, -u)` order to the color `c in [0, K)` minimizing `(clash_weight[c], clash_edges[c], color_work[c], color_count[c], c)`, followed by 1 deterministic local-improvement pass that moves vertices only when `(clash_weight, clash_edges)` strictly decreases. Directly probes the `K = 2..4` admissible upper-bound window (`5.3x–6.6x` wall ceiling at 8 threads).
+   - `N = K >= 2` (specifically `K = 2, 3, 4`): **Bounded min-overlap `K`-coloring (weighted max-`K`-cut)** with 1 deterministic local-improvement pass (zero-edge passes always collapse to 1 batch).
 3. **Pass 1 (`pres_ == 0`):** All nets run in 1 unclipped macro-batch with LPT dispatch.
-4. **Deterministic LPT worker dispatch:** Within each color batch, `run_batch` dispatches nets to `WorkerPool` in descending order of previous-pass expansions (`prev_net_exp_`, fallback `pads * hpwl` on pass 1), while `commit_search_tables()` and `stamp_net(+1)` remain in canonical `todo` order — guaranteeing **byte-identical sessions and work counts for any `--threads` and any `pool_shuffle`**.
-5. **Report telemetry (`PhaseProfile` / `--report`):** Each phase reports `conflict_graph: {edges, cut, colors}`, so Stage 1 directly measures `chi(G_conf)` (`N=0`), conflict cut fraction (`cut / edges` for `K=2,3,4`), convergence, and expansion overhead.
+4. **Deterministic lagged-LPT worker dispatch:** Within each color batch, `run_batch` dispatches nets to `WorkerPool` in descending previous-pass expansion order (`prev_net_exp_`, initialized to `-1` only when `conflict_color >= 0`, updated for every started net including measured `0`), while `commit_search_tables()` and `stamp_net(+1)` stay in canonical `todo` order — guaranteeing **byte-identical sessions and work counts for any `--threads` and any `pool_shuffle`**. On mid-batch cancellation, unstarted nets retain and restamp their prior routes while `batches`, `batched_nets`, and `--profile-nets` record only started tasks.
+5. **Report telemetry (`PhaseProfile` / `--report`):** Each phase reports `conflict_graph: {edges, cut, colors}` (64-bit `edges` and `cut`).
 
 ---
 
 ## 5. Discriminating Two-Stage Experiment Specification
 
-### Stage 1: Functional, Chromatic-Number, and Expansion Screen (Zero PC Contention)
+### Stage 1: Functional, Stamp-Overlap Coloring, and Expansion Screen (GitHub Actions)
 
-Run on an isolated cloud/CI host (or on Lee's PC **only after** the KRT baseline finishes):
+Dispatched via the branch/experiment-scoped GitHub Actions workflow `.github/workflows/item12-stage1-screen.yml` (using `tools/bench.py`, `tools/determinism.py --threads 8`, and [`summarize_stage1.py`](summarize_stage1.py) with pinned KiCad `10.0.8` via `lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a`), with zero contention on Lee's PC:
 
-- **Boards:**
-  1. Synthetic bus-like board (already added to `tests/test_scheduler.cpp` for unit/CI checks)
-  2. `pic_programmer`, `StickHub`, `interf_u`, `kit-dev-coldfire-xilinx_5213`, `video` (using `--profile-nets --max-scratch-mb 8192`)
-- **Variants:**
-  - `main` baseline (`--conflict-color -1`)
-  - `--conflict-color 0` (exact DSATUR: measures true `chi(G_conf)` per pass and tests whether `chi(G_conf) <= 4` naturally!)
-  - `--conflict-color 1` (control: full-pass snapshot + LPT)
-  - `--conflict-color 2`, `--conflict-color 3`, `--conflict-color 4` (bounded max-`K`-cut)
-- **Metrics recorded per board and variant:**
-  - KiCad routed connections and new KiCad DRC violations (must be `0`).
-  - Total expansions vs baseline (ratio; bar `<= 1.10x`), negotiation passes, negotiation expansions.
-  - Per-pass `conflict_graph.edges`, `conflict_graph.cut`, `conflict_graph.colors` (and cut ratio `cut / edges`).
-  - 8-worker expansion-work speedup ceiling from `tools/ready_set.py` / makespan over actual batches with LPT dispatch.
-  - Determinism check: byte-identical `.ses` and equal expansions at `--threads 1` vs `--threads 8`.
-- **Explicit Stop / Go Rule after Stage 1:**
-  - **Go to Stage 2** iff at least one setting `N in {0, 1, 2, 3, 4}` simultaneously satisfies:
-    1. `0` new KiCad DRC violations on all tested demos;
-    2. Routed connections `>= main` on `video`, `coldfire`, `interf_u`, `StickHub`, `pic_programmer`;
-    3. Total expansions `<= 1.10x` of `main` on `video` and `coldfire`;
-    4. Predicted 8-worker LPT expansion speedup on `video` negotiation `>= 5.5x` (leaving headroom for 3%–5% serial fraction to clear 5.0x wall time).
-  - **No-Go / Stop** if **no** `N in {0, 1, 2, 3, 4}` meets (1)–(4): record the exact chromatic numbers `chi(G_conf)`, cut ratios, expansion ratios, and routed counts, and report to Lee that exact copper conflict-graph coloring + bounded `K`-cut cannot clear the 5x / +10% bar without relaxing either the bar or the sequential negotiation model (e.g. intra-search parallelism or a lower target).
+- **Boards (5-board functional & expansion subset):**
+  1. Synthetic bus-like board + direct unit probes of `build_conflict_graph` (covered on every push in `tests/test_scheduler.cpp` under ASan+UBSan and TSan)
+  2. `pic_programmer`, `StickHub`, `interf_u`, `kit-dev-coldfire-xilinx_5213`, `video`
+- **Variants (matched options: `--profile-nets --max-scratch-mb 8192 --conflict-color N`):**
+  - `default` (`-1`, control)
+  - `cc0` (`0`, greedy DSATUR proper coloring — measures greedy color count upper bound on `chi(G_conf)`)
+  - `cc1` (`1`, full-pass macro-batch control + LPT)
+  - `cc2` (`2`), `cc3` (`3`), `cc4` (`4`) (bounded min-overlap `K`-coloring)
+- **Saved artifacts per variant:** pinned source/environment metadata (`meta-*.json`), bench counts & KiCad scores (`stage1-*.json`, `stage1-*.md`), full `--profile-nets` per-net & `conflict_graph` reports (`*.route.json`), Specctra sessions (`*.ses`), KiCad DRC reports (`*.drc.json`), and 1-vs-8-worker determinism results (`determinism-*.json`), plus combined summary (`item12-stage1-summary`).
+- **Screening Heuristic vs Canonical Target (`5.5x` predicted vs `5.0x` measured):**
+  - The **canonical item 12 target** is **>= 5.0x measured negotiation wall-clock speedup on `video` at 8 threads vs 1 thread on Lee's PC** (with total expansions `<= 1.10x`, routed counts not lower, `0` new KiCad DRC, deterministic).
+  - **`5.5x` predicted 8-worker lagged-LPT expansion speedup (`E_8`) is a triage / screening heuristic**, not the canonical bar itself. Under Amdahl's law `W_8(s) = 1 / (s + R_neg * (1 - s) / E_8)`, clearing `5.0x` wall-clock depends jointly on `E_8`, the negotiation expansion ratio `R_neg`, and the true serial fraction `s`:
 
-### Stage 2: Wall-Clock Timing on Lee's PC (Gated on Stage 1 Go + KRT Baseline Complete)
+  | `E_8` (lag-LPT proxy) | `R_neg = 1.00x`, `s = 3%` | `R_neg = 1.00x`, `s = 5%` | `R_neg = 1.05x`, `s = 3%` | `R_neg = 1.10x`, `s = 3%` | `R_neg = 1.10x`, `s = 5%` |
+  |---:|---:|---:|---:|---:|---:|
+  | `5.00x` | 4.46x | 4.17x | 4.28x | 4.11x | 3.86x |
+  | `5.50x` *(heuristic)* | 4.85x | 4.49x | 4.65x | 4.46x | 4.17x |
+  | `6.00x` | **5.22x** | 4.80x | **5.01x** | 4.81x | 4.46x |
+  | `6.50x` | **5.58x** | **5.10x** | **5.36x** | **5.15x** | 4.74x |
+  | `7.00x` | **5.93x** | **5.39x** | **5.70x** | **5.48x** | **5.02x** |
+  | `7.50x` | **6.28x** | **5.66x** | **6.03x** | **5.80x** | **5.28x** |
+
+  `summarize_stage1.py` prints the exact sensitivity row (`s in {0%, 3%, 5%, 8%}`) using each variant's measured `R_neg` and `E_8` on `video`.
+- **Stage 1 Triage Discipline (Board-Subset Screen — NOT an All-Board Speed Verdict):**
+  - **Advance to Stage 2 PC timing** (only after the coordinator grants the PC slot) if at least one setting `N in {0, 1, 2, 3, 4}` has `0` new KiCad DRC, routed `>= default` on the screened boards, total expansions `<= 1.10x` on `video` and `coldfire`, and an Amdahl sensitivity profile on `video` plausible to clear the canonical `5.0x` target (triage heuristic `E_8 >= 5.5x`, read alongside the sensitivity table above).
+  - **Scope caveat:** A negative on this 5-board cloud subset is a **screen result** — per `AGENTS.md`, a board subset never establishes a definitive all-board speed verdict. If no variant passes Stage 1, report the exact greedy DSATUR color counts, cut ratios, expansion ratios, routed counts, and sensitivity figures to Lee and the coordinator to decide next steps.
+
+### Stage 2: Wall-Clock Timing on Lee's PC (Only After Coordinator Grants the PC Slot)
 
 Run on Lee's PC (`AMD Ryzen 9 9950X3D2`, Windows 11 Pro, `--large-pages --max-scratch-mb 8192`) with `tools/ab_bench.py`:
 1. Winning `--conflict-color N` at `--threads 1` vs `--threads 8` (3+ interleaved rounds, `--require-identical`) across **all 8 KiCad demos** and **all 21 KRT boards** (`bench/corpus/krt`).
 2. Winning `--conflict-color N` at `--threads 8` vs `main` at `--threads 8` (3+ interleaved rounds) across all 29 boards to verify end-to-end speedup, routed counts, and DRC.
-3. Verify item 12's **Done when**: `video` negotiation `>= 5.0x` faster at 8 threads than at 1, total expansions within `+10%`, routed counts not lower, 0 new DRC, determinism green.
+3. Verify item 12's canonical **Done when**: `video` negotiation `>= 5.0x` faster at 8 threads than at 1, total expansions within `+10%`, routed counts not lower, 0 new DRC, determinism green.

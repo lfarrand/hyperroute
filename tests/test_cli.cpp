@@ -678,9 +678,14 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
                    ContainsSubstring("\"conflict_graph\": {\"edges\": 0, \"cut\": 0, \"colors\": 1}"));
         CHECK(cli({"--input", dsn, "--output", d.at("cc2.ses"), "--edge-clearance-um", "300", "--conflict-color", "2"}).code ==
               kExitOk);
+        CHECK(cli({"--input", dsn, "--output", d.at("ccmax.ses"), "--edge-clearance-um", "300", "--conflict-color", "100000"})
+                  .code == kExitOk);
         CHECK(cli({"--input", dsn, "--output", d.at("ccoff.ses"), "--edge-clearance-um", "300", "--conflict-color", "-1"}).code ==
               kExitOk);
         CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--conflict-color", "-2"}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--conflict-color", "100001"}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--conflict-color", "-0.5"}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--conflict-color", "1.9"}).code == kExitUsage);
         CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--conflict-color"}).code == kExitUsage);
         CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--conflict-color"));
     }

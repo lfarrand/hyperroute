@@ -196,12 +196,13 @@ struct RouterOptions {
     // Does nothing with global_route or snapshot_batch.
     // Off by default until it is timed on the PC.
     bool first_pass_at_once = false;
-    // Plan item 12: exact copper conflict-graph K-coloring with deterministic LPT worker
-    // dispatch. -1 = off (default). 0 = exact load-balanced DSATUR coloring of the cell-level
-    // copper conflict graph (every directly conflicting pair placed in different batches).
-    // 1 = full-pass macro-batch with LPT dispatch. K >= 2 = bounded min-conflict K-coloring
-    // (weighted max-K-cut + 1 local-improvement pass) capping color batches per pass at K.
-    // Pass 1 (pres_ == 0) routes all nets in one unclipped batch. Output depends on this value,
+    // Plan item 12: exact cell-level stamp-overlap graph K-coloring with deterministic LPT worker
+    // dispatch. -1 = off (default). 0 = greedy load-balanced DSATUR coloring of the exact
+    // stamp-overlap graph (pairs in todo sharing at least one cell with count_ > 1; a superset of
+    // direct router conflicts because close legal parallel tracks separated by (stamp_r, 2*stamp_r)
+    // also intersect). 1 = full-pass macro-batch with LPT dispatch. K >= 2 = bounded min-overlap
+    // K-coloring (weighted max-K-cut + 1 local-improvement pass) capping color batches per pass at
+    // K. Pass 1 (pres_ == 0) routes all nets in one unclipped batch. Output depends on this value,
     // never on the thread count. Ignored when snapshot_batch > 0.
     int conflict_color = -1;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
@@ -447,11 +448,12 @@ struct PhaseProfile {
     // Calls a unit made that its log did not hold, or held and were not made. 0 unless the run
     // was stopped early.
     long long spec_mismatches = 0;
-    // Plan item 12 (RouterOptions::conflict_color >= 0): exact copper conflict graph built for
-    // this negotiation pass. All 0 when conflict_color < 0 or outside negotiation. Deterministic.
-    int conflict_graph_edges = 0;   // undirected net pairs sharing at least one cell with count_ > 1
-    int conflict_graph_cut = 0;     // of those, pairs assigned to different color batches
-    int conflict_graph_colors = 0;  // color batches formed for the pass
+    // Plan item 12 (RouterOptions::conflict_color >= 0): exact cell-level stamp-overlap graph
+    // built for this negotiation pass. All 0 when conflict_color < 0 or outside negotiation.
+    // Deterministic.
+    long long conflict_graph_edges = 0;  // undirected net pairs sharing >= 1 cell with count_ > 1
+    long long conflict_graph_cut = 0;    // of those, pairs assigned to different color batches
+    int conflict_graph_colors = 0;       // color batches formed for the pass
 };
 
 // One expensive A* search (RouterOptions::profile_searches).

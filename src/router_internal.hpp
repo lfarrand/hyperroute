@@ -1199,6 +1199,7 @@ private:
     // Per batch entry, written by the worker that routes it: the expansions it took.
     std::vector<long long> batch_expansions_;
     std::vector<std::array<int, 4>> batch_read_;  // and the union of its searches' windows
+    std::vector<char> batch_started_;             // 1 if a worker started this batch entry before stop
     // Plan item 12 (RouterOptions::conflict_color >= 0): deterministic per-net expansion count
     // from the previous pass, used to balance color classes and order LPT worker dispatch.
     std::vector<long long> prev_net_exp_;
@@ -1220,18 +1221,25 @@ private:
         std::vector<Box> boxes;
         std::vector<int> orders;
     };
-    // Plan item 12 (RouterOptions::conflict_color >= 0): build the exact cell-level copper
-    // conflict graph over `todo` (edges weighted by shared cells with count_ > 1), colour it
-    // deterministically into PassBatches, and route each color class unclipped with LPT dispatch.
+    // Plan item 12 (RouterOptions::conflict_color >= 0): build the exact cell-level stamp-overlap
+    // graph over `todo` (edges weighted by shared cells with count_ > 1; a superset of direct
+    // router conflicts), colour it deterministically into PassBatches, and route each color class
+    // unclipped with LPT dispatch.
     struct ConflictGraph {
-        std::vector<std::vector<std::pair<int, int>>> adj;  // per todo index: (other, shared_cells)
-        int edges = 0;
+        std::vector<std::vector<std::pair<int, long long>>> adj;  // per todo index: (other, shared_cells)
+        long long edges = 0;
+        bool aborted = false;
     };
     ConflictGraph build_conflict_graph(const std::vector<int>& todo);
     long long net_work_estimate(int net) const;
-    std::vector<PassBatch> color_conflict_graph(const std::vector<int>& todo, const ConflictGraph& g, int& cut_out,
-                                                int& colors_out) const;
+    std::vector<PassBatch> color_conflict_graph(const std::vector<int>& todo, const ConflictGraph& g, long long& cut_out,
+                                                int& colors_out, bool& aborted_out) const;
     void route_pass_colored(const std::vector<int>& todo, bool partial);
+    friend struct ConflictGraphProbe;
+    friend ConflictGraphProbe probe_conflict_graph(const Board& board, const RouterOptions& opt,
+                                                   const std::vector<std::vector<std::array<int, 3>>>& net_paths,
+                                                   int cancel_after_polls);
+    friend bool probe_work_estimate_zero(const Board& board, const RouterOptions& opt);
     // The next batch of `todo` from `first`, by the rule of the pass under way (disjoint
     // windows, or the experiment's groups); marks its nets taken and moves `first` on.
     // False when no net is left.
@@ -1569,5 +1577,24 @@ private:
 
     RoutedWire make_wire(const std::vector<int>& run, double width, const std::set<int>& keep) const;
 };
+
+// Tests only (router_negotiate.cpp): probe build_conflict_graph directly on synthetic cell paths
+// (each net's path is a sequence of {layer, x, y} cell coordinates) to verify exact edge weights,
+// long-step fallback, multi-layer/triple occupancy, legal-parallel stamp overlap, and cancellation
+// scratch/map restoration.
+struct ConflictGraphProbe {
+    long long edges = 0;
+    std::vector<std::tuple<int, int, long long>> weighted_edges;
+    std::vector<int> net_conflicts;
+    bool aborted = false;
+    bool scratch_clean = true;
+    bool maps_unchanged = true;
+    double grid_um = 0;
+    double stamp_r_um = 0;
+};
+ConflictGraphProbe probe_conflict_graph(const Board& board, const RouterOptions& opt,
+                                        const std::vector<std::vector<std::array<int, 3>>>& net_paths,
+                                        int cancel_after_polls = 0);
+bool probe_work_estimate_zero(const Board& board, const RouterOptions& opt);
 
 }  // namespace kr::grid_router

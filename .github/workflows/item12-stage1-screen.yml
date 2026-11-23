@@ -1,0 +1,153 @@
+name: item12-stage1-screen
+# Branch/experiment-scoped Stage 1 functional, chromatic-number, and expansion screen for
+# plan item 12 (bench/sweeps/2026-11-23_item12-conflict-coloring-design/).
+#
+# Runs default (-1) and --conflict-color 0/1/2/3/4 at matched options across 5 KiCad demos
+# (pic_programmer, StickHub, interf_u, coldfire, video) using tools/bench.py and
+# tools/determinism.py, saving counts, per-net figures (*.route.json), sessions (*.ses), and
+# KiCad DRC reports (*.drc.json). Not a required check and not a wall-clock speed verdict:
+# PC timing across all 8 demos and all 21 KRT boards runs only after the coordinator grants
+# the PC slot.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/item12-stage1-screen.yml
+      - bench/sweeps/2026-11-23_item12-conflict-coloring-design/**
+permissions:
+  contents: read
+concurrency:
+  group: item12-stage1-screen-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  screen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: default
+            color: -1
+          - label: cc0
+            color: 0
+          - label: cc1
+            color: 1
+          - label: cc2
+            color: 2
+          - label: cc3
+            color: 3
+          - label: cc4
+            color: 4
+    name: stage1 (${{ matrix.label }})
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install KiCad 10
+        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.8"
+          packages: kicad kicad-demos
+      - name: Record pinned revisions and environment
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          import pcbnew
+          def out(cmd):
+              return subprocess.check_output(cmd, text=True).strip()
+          meta = {
+              "label": os.environ["LABEL"],
+              "conflict_color": int(os.environ["COLOR"]),
+              "head_sha": out(["git", "rev-parse", "HEAD"]),
+              "base_sha": os.environ.get("BASE_SHA", ""),
+              "ref": os.environ.get("GITHUB_REF", ""),
+              "kicad_version": pcbnew.Version(),
+              "kicad_packages_sha": "ae141b87213936c3b8d472889a5ad0f48c2a652a",
+              "compiler": out(["c++", "--version"]).splitlines()[0],
+              "matched_options": ["--profile-nets", "--max-scratch-mb", "8192", "--conflict-color", os.environ["COLOR"]],
+          }
+          with open(f"meta-{meta['label']}.json", "w", encoding="utf-8") as f:
+              json.dump(meta, f, indent=2)
+              f.write("\n")
+          print(json.dumps(meta, indent=2))
+          PY
+        env:
+          LABEL: ${{ matrix.label }}
+          COLOR: ${{ matrix.color }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+          cmake --build build --parallel 4
+      - name: Route 5-board Stage 1 screen
+        run: |
+          D=/usr/share/kicad/demos
+          python3 tools/bench.py \
+            --router "${{ matrix.label }}=build/hyperroute" \
+            --out "stage1-out/${{ matrix.label }}" \
+            --json "stage1-${{ matrix.label }}.json" \
+            --md "stage1-${{ matrix.label }}.md" \
+            --route-timeout 1500 --timeout 1800 \
+            "$D/pic_programmer/pic_programmer.kicad_pcb" \
+            "$D/stickhub/StickHub.kicad_pcb" \
+            "$D/interf_u/interf_u.kicad_pcb" \
+            "$D/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb" \
+            "$D/video/video.kicad_pcb" \
+            -- --profile-nets --max-scratch-mb 8192 --conflict-color ${{ matrix.color }}
+      - name: Determinism check (3 small demos, 1 vs 8 workers, matched options)
+        if: always()
+        run: |
+          OUT="stage1-out/${{ matrix.label }}"
+          python3 tools/determinism.py \
+            --router build/hyperroute \
+            --threads 8 \
+            --project-rules \
+            --timeout 600 \
+            --json "determinism-${{ matrix.label }}.json" \
+            "$OUT/pic_programmer.dsn" \
+            "$OUT/StickHub.dsn" \
+            "$OUT/interf_u.dsn" \
+            -- --max-scratch-mb 8192 --conflict-color ${{ matrix.color }}
+      - name: Upload variant results (counts, per-net reports, sessions, DRC)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: item12-stage1-${{ matrix.label }}
+          path: |
+            meta-${{ matrix.label }}.json
+            stage1-${{ matrix.label }}.json
+            stage1-${{ matrix.label }}.md
+            determinism-${{ matrix.label }}.json
+            stage1-out/${{ matrix.label }}/*.route.json
+            stage1-out/${{ matrix.label }}/*.ses
+            stage1-out/${{ matrix.label }}/*.drc.json
+          if-no-files-found: warn
+  summarize:
+    needs: screen
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: item12-stage1-*
+          path: parts
+      - name: Summarize and validate Stage 1 screen
+        run: |
+          python3 bench/sweeps/2026-11-23_item12-conflict-coloring-design/summarize_stage1.py \
+            --in parts \
+            --md stage1-summary.md \
+            --json stage1-summary.json
+          cat stage1-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload combined Stage 1 summary
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: item12-stage1-summary
+          path: |
+            stage1-summary.md
+            stage1-summary.json

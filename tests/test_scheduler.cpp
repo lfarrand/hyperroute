@@ -19,6 +19,7 @@
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
+#include "router_internal.hpp"
 #include "scheduler.hpp"
 
 using namespace kr;
@@ -1244,7 +1245,8 @@ TEST_CASE("router: conflict-graph K-coloring is deterministic, sound and separat
         check_sound(bus, r1);
         const std::string ses1 = session(bus, r1);
 
-        int max_edges = 0, max_cut = 0, max_colors = 0;
+        long long max_edges = 0, max_cut = 0;
+        int max_colors = 0;
         bool saw_pass1 = false;
         for (const auto& p : r1.phases) {
             if (p.name.rfind("negotiate ", 0) != 0) {
@@ -1329,16 +1331,217 @@ TEST_CASE("router: conflict-graph K-coloring is deterministic, sound and separat
         CHECK(r4.expansions == r1.expansions);
     }
 
-    // Cancellation mid-pass leaves occupancy maps consistent and routes sound.
-    for (int threads : {1, 4}) {
-        RouterOptions oc = opts();
-        oc.conflict_color = 2;
-        oc.threads = threads;
-        oc.cancel_poll_ms = 0;
-        std::atomic<int> polls{0};
-        oc.cancel = [&] { return polls.fetch_add(1) >= 4; };
-        const RouteResult rc = route_board(bus, oc);
-        CHECK(rc.stopped_early);
-        CHECK(verify_routes(bus, rc, opts()).empty());
+    // Deterministic partial-dispatch cancellation during pass 2's reroute batch:
+    // arm cancel via progress callback only AFTER pass 1 finishes, then trigger inside pass 2
+    // so 0 < pool_tasks < planned pass-2 size. Verify occupancy/conflict self-check, copper
+    // connectivity, and that batched_nets / --profile-nets count only started tasks.
+    {
+        RouterOptions ref_opt = opts();
+        ref_opt.conflict_color = 2;
+        ref_opt.threads = 1;
+        ref_opt.profile_nets = true;
+        ref_opt.pool_shuffle = 7;
+        const RouteResult ref = route_board(bus, ref_opt);
+        int pass2_planned = 0;
+        for (const auto& p : ref.phases)
+            if (p.name == "negotiate 2") pass2_planned = p.batched_nets;
+        REQUIRE(pass2_planned >= 4);
+
+        int partial_hits = 0;
+        for (int threads : {1, 4}) {
+            for (int after : {1, 2, 3, 4, 6, 8}) {
+                RouterOptions oc = ref_opt;
+                oc.threads = threads;
+                oc.self_check = (threads == 1);
+                oc.cancel_poll_ms = 0;
+                std::atomic<bool> armed{false};
+                std::atomic<int> polls{0};
+                oc.progress = [&](const Progress& pr) {
+                    if (pr.phase == "negotiate" && pr.pass == 1) armed.store(true, std::memory_order_relaxed);
+                };
+                oc.cancel = [&]() {
+                    if (!armed.load(std::memory_order_relaxed)) return false;
+                    return polls.fetch_add(1, std::memory_order_relaxed) >= after;
+                };
+                const RouteResult rc = route_board(bus, oc);
+                INFO("threads=" << threads << " after=" << after);
+                CHECK(rc.stopped_early);
+                CHECK(verify_routes(bus, rc, opts()).empty());
+                if (oc.self_check) {
+                    CHECK(rc.work.self_check.occupancy == 0);
+                    CHECK(rc.work.self_check.conflicts == 0);
+                }
+                for (std::size_t ni = 0; ni < rc.nets.size(); ++ni)
+                    if (rc.nets[ni].complete() && rc.nets[ni].connections > 0)
+                        CHECK(krtest::copper_connected(bus, rc, static_cast<int>(ni)));
+                bool saw_p1 = false;
+                for (const auto& p : rc.phases) {
+                    if (p.name == "negotiate 1") {
+                        saw_p1 = true;
+                        CHECK(p.batched_nets == rc.nets_to_route);
+                        CHECK(static_cast<int>(p.pool_tasks) == rc.nets_to_route);
+                    } else if (p.name == "negotiate 2") {
+                        const int ran = static_cast<int>(p.pool_tasks);
+                        CHECK(p.batched_nets == ran);
+                        CHECK(static_cast<int>(p.nets.size()) == ran);
+                        long long sum_exp = 0;
+                        for (const auto& t : p.nets) sum_exp += t.expansions;
+                        CHECK(sum_exp == p.expansions);
+                        if (ran > 0 && ran < pass2_planned) ++partial_hits;
+                    }
+                }
+                CHECK(saw_p1);
+            }
+        }
+        CHECK(partial_hits > 0);
+    }
+}
+
+TEST_CASE("router: conflict-graph K-coloring handles nonempty free pass and zero-edge passes cleanly",
+          "[router][pool][conflict-color]") {
+    // Regression test for review finding on 3c583a0: nonempty first pass (pres_ == 0, zero edges)
+    // must size/guard the conflict graph safely at K = 0, 1, 3 under sanitizers and keep maps
+    // consistent (self_check = true).
+    const Board g = grid_board();  // 13 nets, nonempty pass 1 with few/no conflicts
+    for (int mode : {0, 1, 3}) {
+        RouterOptions o1 = opts();
+        o1.conflict_color = mode;
+        o1.threads = 1;
+        o1.self_check = true;
+        const RouteResult r1 = route_board(g, o1);
+        INFO("grid_board mode=" << mode);
+        check_sound(g, r1);
+        CHECK(r1.work.self_check.occupancy == 0);
+        CHECK(r1.work.self_check.conflicts == 0);
+        bool saw_pass1 = false;
+        for (const auto& p : r1.phases) {
+            if (p.name != "negotiate 1") continue;
+            saw_pass1 = true;
+            CHECK(p.batched_nets == r1.nets_to_route);
+            CHECK(p.batches == 1);
+            CHECK(p.conflict_graph_edges == 0);
+            CHECK(p.conflict_graph_cut == 0);
+            CHECK(p.conflict_graph_colors == 1);
+        }
+        CHECK(saw_pass1);
+
+        RouterOptions o4 = o1;
+        o4.threads = 4;
+        o4.pool_shuffle = 11;
+        o4.self_check = false;
+        const RouteResult r4 = route_board(g, o4);
+        CHECK(session(g, r4) == session(g, r1));
+        CHECK(r4.expansions == r1.expansions);
+    }
+
+    // Opt-in gating of prev_net_exp_ and expensive -> zero-expansion estimator update.
+    CHECK(kr::grid_router::probe_work_estimate_zero(g, opts()));
+}
+
+TEST_CASE("router: build_conflict_graph exact weights, long steps, layers, legal parallels and cancel",
+          "[router][pool][conflict-color]") {
+    // Direct unit tests of build_conflict_graph (review findings 1, 2, 6 on 3c583a0).
+    const Board b = bus_board(6);
+    RouterOptions o = opts();
+    o.grid_um = 100.0;
+
+    // 1. Long horizontal + diagonal segment matches authoritative unit-step footprint exactly.
+    {
+        const std::vector<std::array<int, 3>> sparse = {{0, 30, 30}, {0, 36, 30}, {0, 41, 35}};
+        std::vector<std::array<int, 3>> unit;
+        for (int x = 30; x <= 36; ++x) unit.push_back({0, x, 30});
+        for (int d = 1; d <= 5; ++d) unit.push_back({0, 36 + d, 30 + d});
+        std::vector<std::array<int, 3>> probe_line;
+        for (int x = 31; x <= 42; ++x) probe_line.push_back({0, x, 32});
+        const auto p_sparse = kr::grid_router::probe_conflict_graph(b, o, {sparse, probe_line});
+        const auto p_unit = kr::grid_router::probe_conflict_graph(b, o, {unit, probe_line});
+        CHECK_FALSE(p_sparse.aborted);
+        CHECK(p_sparse.scratch_clean);
+        CHECK(p_sparse.maps_unchanged);
+        CHECK(p_sparse.edges == 1);
+        CHECK(p_sparse.weighted_edges == p_unit.weighted_edges);
+    }
+
+    // 2. Triple occupancy, multiple shared cells, duplicate visits within one net, layer
+    // separation, and a via bridging layers.
+    {
+        // Net 0: layer 0 horizontal with duplicate backtrack (must not double-count shared cells).
+        std::vector<std::array<int, 3>> n0 = {{0, 50, 40}, {0, 51, 40}, {0, 52, 40}, {0, 51, 40}, {0, 52, 40}};
+        // Net 1: identical cells on layer 0 (overlaps Net 0 on every exact stamped cell).
+        std::vector<std::array<int, 3>> n1 = {{0, 50, 40}, {0, 51, 40}, {0, 52, 40}};
+        // Net 2: layer 0 crossing + via to layer 1 at (51, 40) -> triple occupancy on layer 0
+        // and touches layer 1.
+        std::vector<std::array<int, 3>> n2 = {{0, 51, 39}, {0, 51, 40}, {1, 51, 40}, {1, 51, 41}};
+        // Net 3: layer 1 ONLY at (51, 41) -> shares with Net 2's layer-1 segment/via, NOT with
+        // layer-0-only Net 0 or Net 1 (layer separation).
+        std::vector<std::array<int, 3>> n3 = {{1, 51, 41}, {1, 52, 41}};
+        const auto p = kr::grid_router::probe_conflict_graph(b, o, {n0, n1, n2, n3});
+        const auto p_no_dup = kr::grid_router::probe_conflict_graph(b, o, {n1, n1, n2, n3});
+        CHECK_FALSE(p.aborted);
+        CHECK(p.scratch_clean);
+        CHECK(p.maps_unchanged);
+        // Expected edges: (0,1), (0,2), (1,2), (2,3) — NO (0,3) or (1,3)!
+        CHECK(p.edges == 4);
+        CHECK(p.weighted_edges == p_no_dup.weighted_edges);  // duplicate visits inside n0 deduplicated
+        REQUIRE(p.weighted_edges.size() == 4);
+        CHECK(std::get<0>(p.weighted_edges[0]) == 0);
+        CHECK(std::get<1>(p.weighted_edges[0]) == 1);
+        CHECK(std::get<2>(p.weighted_edges[0]) > 0);
+        CHECK(std::get<0>(p.weighted_edges[1]) == 0);
+        CHECK(std::get<1>(p.weighted_edges[1]) == 2);
+        CHECK(std::get<2>(p.weighted_edges[1]) == std::get<2>(p.weighted_edges[2]));  // sym: n0 == n1 footprint
+        CHECK(std::get<0>(p.weighted_edges[3]) == 2);
+        CHECK(std::get<1>(p.weighted_edges[3]) == 3);
+        CHECK(std::get<2>(p.weighted_edges[3]) > 0);
+
+        // Cancel during build_conflict_graph (immediate and mid-scan): clean scratch, untouched maps.
+        for (int after : {1, 2}) {
+            const auto pc = kr::grid_router::probe_conflict_graph(b, o, {n0, n1, n2, n3}, after);
+            CHECK(pc.aborted);
+            CHECK(pc.edges == 0);
+            CHECK(pc.weighted_edges.empty());
+            CHECK(pc.scratch_clean);
+            CHECK(pc.maps_unchanged);
+        }
+    }
+
+    // 3. Legal parallel default-width lines separated by (stamp_r, 2*stamp_r) produce an
+    // exclusion-stamp overlap edge with ZERO router conflicts, while wider separation produces
+    // zero edge and crossing produces both overlap edge and router conflicts.
+    {
+        const auto probe0 = kr::grid_router::probe_conflict_graph(b, o, {{{0, 40, 40}}, {{0, 40, 40}}});
+        const double sr = probe0.stamp_r_um / probe0.grid_um;
+        REQUIRE(sr > 2.0);
+        const int dy_overlap = static_cast<int>(std::floor(sr)) + 1;     // strictly in (sr, 2*sr)
+        const int dy_far = static_cast<int>(std::ceil(2.0 * sr)) + 2;    // strictly > 2*sr
+        REQUIRE(dy_overlap > sr);
+        REQUIRE(dy_overlap < 2.0 * sr);
+
+        std::vector<std::array<int, 3>> line0, line1_legal_ov, line2_far, line3_cross;
+        for (int x = 60; x <= 75; ++x) {
+            line0.push_back({0, x, 40});
+            line1_legal_ov.push_back({0, x, 40 + dy_overlap});
+            line2_far.push_back({0, x, 40 + dy_overlap + dy_far});
+        }
+        for (int y = 34; y <= 46; ++y) line3_cross.push_back({0, 68, y});
+
+        // Legal parallels + far line (all 3 have 0 router conflicts).
+        const auto p_par = kr::grid_router::probe_conflict_graph(b, o, {line0, line1_legal_ov, line2_far});
+        REQUIRE(p_par.net_conflicts.size() == 3);
+        CHECK(p_par.net_conflicts[0] == 0);
+        CHECK(p_par.net_conflicts[1] == 0);
+        CHECK(p_par.net_conflicts[2] == 0);
+        CHECK(p_par.edges == 1);  // only (0, 1) overlap; far net 2 has no edge
+        REQUIRE(p_par.weighted_edges.size() == 1);
+        CHECK(std::get<0>(p_par.weighted_edges[0]) == 0);
+        CHECK(std::get<1>(p_par.weighted_edges[0]) == 1);
+        CHECK(std::get<2>(p_par.weighted_edges[0]) > 0);
+
+        // Crossing line produces actual router conflicts AND overlap edge.
+        const auto p_cross = kr::grid_router::probe_conflict_graph(b, o, {line0, line3_cross});
+        CHECK(p_cross.net_conflicts[0] > 0);
+        CHECK(p_cross.net_conflicts[1] > 0);
+        CHECK(p_cross.edges == 1);
+        CHECK(std::get<2>(p_cross.weighted_edges[0]) > 0);
     }
 }

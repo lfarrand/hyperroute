@@ -2019,43 +2019,53 @@ pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
 expansions within `+10%`, routed counts not lower, 0 new DRC, deterministic) stay unchanged unless
 Lee changes them.
 
-- **Saved-evidence admissible upper bounds (`analyze.py` on `video_prof.json`, 15 passes, 3,827 net
+- **Saved-evidence scheduling analysis (`analyze.py` on `video_prof.json`, 15 passes, 3,827 net
   tasks, `510,705,762` negotiation expansions):**
-  - Every serial-equivalent / box-based family is mathematically capped at `<= 1.55x` on `video`
-    negotiation even with infinite workers and zero serial overhead: current disjoint `net_window()`
-    batches `1.08x` (2,619 batches), `--first-pass-at-once` `1.12x` combined (`+1.04x` incremental),
-    oracle Ternary Partition Tree (ParaDRo) `1.28x`, exact keep-if-unchanged DAG `1.29x`, oracle
-    route-box DAG `1.30x`, and exact DSATUR coloring of `route_old` 2D bounding boxes `1.54x`
-    (82–87 colors/pass, 1,171 batches).
-  - With `s ≈ 3%–5%` irreducible serial fraction inside negotiation (`stamp_net` ~2.6%–3.0%,
-    `conflicts()` ~0.5%–0.7%) and `--max-scratch-mb >= 4096` (8 workers on `video` need ~3.4 GiB),
-    clearing `5.0x` at 8 threads requires **`K <= 4` macro-batches/pass** (avg `>= 60` nets/batch)
-    paired with **deterministic LPT worker dispatch** (raising `K = 1` from `6.35x -> 8.00x` and
-    `K = 4` from `6.53x -> 6.91x` in expansions; wall ceiling `5.33x–6.61x` at `+0%` exp and
-    `4.97x–6.12x` at `+10%` exp). At `K >= 8` even zero-overhead execution cannot clear `5.0x`.
+  - On `video`'s fixed recorded dependency graph, every serial-equivalent / box-based family lands
+    at `<= 1.55x` even with infinite workers and zero serial overhead: current disjoint
+    `net_window()` batches `1.08x` (2,619 batches), `--first-pass-at-once` `1.12x` combined
+    (`+1.04x` incremental), Ternary Partition Tree (ParaDRo) `1.28x`, exact keep-if-unchanged DAG
+    `1.29x`, route-box dependence DAG `1.30x`, and greedy DSATUR proper coloring of `route_old` 2D
+    bounding boxes `1.54x` (82–87 colors/pass, 1,171 batches; feasible coloring / upper bound on
+    `chi`, not optimal coloring or clique witness).
+  - Under an idealized 8-worker list-scheduling proxy (feasible schedule, not a `WorkerPool`
+    simulator or universal bound) with `--max-scratch-mb >= 4096` (8 workers on `video` need ~3.4
+    GiB): lagged previous-pass LPT dispatch lifts `K = 2` from `5.49x` (canonical `todo` order) to
+    `7.72x` and `K = 4` from `5.08x` to `6.69x`. Under illustrative Amdahl serial-fraction
+    sensitivity parameters (`s = 3%` and `s = 5%`, not measured negotiation-only CPU shares, since
+    `video_prof_run.json`'s stamp/conflict timers are whole-run), `K = 1..6` clear `5.0x` at
+    `s = 3%, +0%` exp (`K = 1..5` at `s = 5%, +0%` exp; `K = 1..3` at `s = 5%, +10%` exp; `K = 1..8`
+    stay `>= 5.51x` at `s = 0%`).
   - Why PR #63 `--snapshot-batch` failed: `todo` is sorted by ascending HPWL, so consecutive slices
     cluster parallel bus mates into the same batch (`48.3%–52.0%` route-box overlap, `0.141–0.232`
-    mean IoU vs `0.067–0.078` when dispersed) and unstamp directly colliding pairs together.
-- **Materially different prototype built (opt-in `--conflict-color N`, default `-1` = off,
-  negotiation lane only):** constructs the **exact cell-level copper conflict graph** `G_conf`
-  (`count_[cell] > 1`, zero bounding-box false positives), partitions passes `> 1` via exact
-  load-balanced DSATUR (`N = 0`), full-pass control (`N = 1`), or bounded min-conflict `K`-coloring
-  (`N = K >= 2`, weighted max-`K`-cut + 1 deterministic local-improvement pass), routes pass 1 as
-  one unclipped macro-batch, dispatches each batch in deterministic LPT order (`prev_net_exp_`),
-  and commits/stamps in canonical `todo` order (`PhaseProfile` reports `conflict_graph: {edges, cut,
-  colors}`). Synthetic bus-like board + multi-thread/shuffle determinism tests added in
+    mean IoU vs `0.067–0.078` when dispersed) and unstamp overlapping pairs together.
+- **Materially different prototype built (opt-in `--conflict-color N`, integer, default `-1` = off,
+  negotiation lane only):** constructs the **exact cell-level stamp-overlap graph** `G_conf`
+  (`count_[cell] > 1`, a superset of direct router conflicts since close legal parallel tracks
+  separated by `(stamp_r, 2 * stamp_r)` also intersect, using `O(n)` unique-pair aggregation,
+  64-bit counters, long-step fallback, and cancellation polling), partitions passes `> 1` via greedy
+  load-balanced DSATUR (`N = 0`, upper bound on `chi`), full-pass control (`N = 1`), or bounded
+  min-overlap `K`-coloring (`N = K >= 2`, weighted max-`K`-cut + 1 deterministic local-improvement
+  pass), routes pass 1 and zero-edge passes as one unclipped macro-batch, dispatches each batch in
+  deterministic lagged-LPT order (`prev_net_exp_`, allocated only when opt-in, updated including
+  measured `0`), and commits/stamps in canonical `todo` order (`PhaseProfile` reports
+  `conflict_graph: {edges, cut, colors}`). Synthetic bus-like board, direct `build_conflict_graph`
+  probes (long steps, triple occupancy, layers/vias, legal parallels vs crossing, cancel cleanup),
+  partial-dispatch cancellation, and multi-thread/shuffle determinism tests are in
   `tests/test_scheduler.cpp`.
-- **Discriminating two-stage experiment (pending execution; no competing local router/timing run
-  while KRT Windows baseline runs on Lee's PC):**
-  - *Stage 1 (functional / chromatic-number / expansion screen):* run `N in {-1, 0, 1, 2, 3, 4}` on
-    `pic_programmer`, `StickHub`, `interf_u`, `coldfire`, `video` with `--profile-nets
-    --max-scratch-mb 8192`. **Go rule:** at least one `N` achieves `0` new KiCad DRC, routed
-    `>= main` on all five demos, total expansions `<= 1.10x` on `video` and `coldfire`, and
-    predicted 8-worker LPT expansion speedup `>= 5.5x` on `video` negotiation. Otherwise stop as a
-    recorded negative with the measured `chi(G_conf)` and cut ratios.
-  - *Stage 2 (PC wall-clock timing, gated on Stage 1 Go + KRT baseline complete):* 3+ interleaved
-    rounds of `tools/ab_bench.py` (`--large-pages --max-scratch-mb 8192`) at `--threads 1` vs `8`
-    and against `main` across all 8 demos and all 21 KRT boards.
+- **Discriminating two-stage experiment (Stage 1 dispatched via branch-scoped GitHub Actions
+  workflow `.github/workflows/item12-stage1-screen.yml`; PC timing awaits coordinator PC slot):**
+  - *Stage 1 (5-board functional / stamp-overlap coloring / expansion screen):* runs `default` (`-1`)
+    and `--conflict-color 0,1,2,3,4` at matched options (`--profile-nets --max-scratch-mb 8192`) on
+    `pic_programmer`, `StickHub`, `interf_u`, `coldfire`, `video` via `tools/bench.py` and
+    `tools/determinism.py --threads 8`, saving counts, per-net figures, `.ses` sessions, and KiCad
+    DRC reports. `5.5x` predicted 8-worker lagged-LPT speedup is used only as a **screening
+    heuristic** beside an explicit Amdahl sensitivity table (`s = 0%, 3%, 5%, 8%`) against the
+    **canonical `5.0x` measured PC target**; a 5-board cloud screen is never treated as a definitive
+    all-board speed verdict.
+  - *Stage 2 (PC wall-clock timing, only after Stage 1 triage and coordinator grants the PC slot):*
+    3+ interleaved rounds of `tools/ab_bench.py` (`--large-pages --max-scratch-mb 8192`) at
+    `--threads 1` vs `8` and against `main` across all 8 demos and all 21 KRT boards.
 
 **Earlier record (2026-11-22):** Its first experiment was run on 2026-11-22 with item 27 (pull request #63); Lee then parked the item (08:40 UTC: "start the queue first"), and asked for it to be worked on again at 18:15 UTC the same day (below). Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
 

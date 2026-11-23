@@ -74,9 +74,10 @@ Options:
                          routes and the same work either way: sharing is free in that pass, so no
                          net's search can see another's route
   --conflict-color N     experiment (plan item 12): partition each negotiation pass by coloring the
-                         exact cell-level copper conflict graph and route each color class unclipped
-                         with LPT worker dispatch (default -1 = off; 0 = exact DSATUR; 1 = full-pass
-                         control; K >= 2 = bounded min-conflict K-coloring; changes the routes)
+                         exact cell-level stamp-overlap graph (count_ > 1, superset of direct
+                         conflicts) and route each color class unclipped with LPT worker dispatch
+                         (default -1 = off; 0 = greedy DSATUR; 1 = full-pass control; K >= 2 =
+                         bounded min-overlap K-coloring; integer; changes the routes)
   --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
@@ -794,6 +795,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.first_pass_at_once = true;
         } else if (a == "--conflict-color") {
             if (!need(v, -1, 100000)) return kExitUsage;
+            if (std::floor(v) != v) {
+                err << "error: --conflict-color must be an integer\n";
+                return kExitUsage;
+            }
             opt.conflict_color = static_cast<int>(v);
         } else if (a == "--large-pages") {
             opt.large_pages = true;

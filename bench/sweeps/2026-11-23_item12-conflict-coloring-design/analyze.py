@@ -1,13 +1,27 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Reproduce the saved-evidence admissible upper bounds for plan item 12.
+"""Reproduce the saved-evidence scheduling ceilings and sensitivity tables for plan item 12.
 
 Reads only committed artifacts in the repository (no router runs):
   - bench/profiles/2026-11-22_video-single-thread/video_prof.json
   - bench/profiles/2026-11-22_video-single-thread/video_prof_run.json
   - bench/history/pc/0003..0006
-  - bench/sweeps/2026-11-22_item12-snapshot-experiment/results.json
+
+Methodological notes (kept explicit in both stdout and JSON):
+  - List-scheduling makespan (`makespan`) models an idealized global least-loaded dispatcher
+    over fixed saved per-net costs; it is a feasible-schedule proxy, not an exact simulation
+    of WorkerPool (which deals Spread + steals) and not a proven universal upper bound.
+  - Greedy DSATUR on `route_old` 2D bounding boxes produces a valid proper coloring (an upper
+    bound on chromatic number `chi`, NOT a minimum coloring or clique witness).
+  - For `K`-class sweeps, three dispatch orders are reported separately:
+      1. `8w_todo_inorder`: canonical `todo` order (ascending HPWL) preserved inside each bucket.
+      2. `8w_lagged_lpt`: descending previous-pass expansions (`prev_net_exp_`, fallback window
+         box area on pass 1), matching what the runtime actually knows before routing.
+      3. `8w_oracle_lpt`: descending realized current-pass cost (optimistic oracle reference).
+  - Serial fractions `s = 3%` and `s = 5%` are illustrative Amdahl sensitivity parameters, NOT
+    measured irreducible negotiation-only CPU fractions (`video_prof_run.json`'s stamp and
+    conflict timers are whole-run totals across all phases).
 
 Usage:
   python bench/sweeps/2026-11-23_item12-conflict-coloring-design/analyze.py
@@ -61,6 +75,7 @@ def box_iou(a, b):
 
 
 def makespan(xs, workers, lpt=False):
+    """Feasible list-scheduling makespan on `workers` identical workers (0 = infinite)."""
     if not xs:
         return 0
     if lpt:
@@ -75,7 +90,7 @@ def makespan(xs, workers, lpt=False):
 
 
 def dag_makespan(costs, deps, workers):
-    """Critical-path list-scheduling makespan for a task DAG (or infinite workers if workers==0)."""
+    """Critical-path list-scheduling makespan for a fixed task DAG (0 = infinite workers)."""
     n = len(costs)
     if n == 0:
         return 0
@@ -89,7 +104,6 @@ def dag_makespan(costs, deps, workers):
     for i in range(n):
         for p in deps[i]:
             children[p].append(i)
-    # Bottom-level priority (longest remaining path) for optimistic list scheduling.
     blevel = [0] * n
     for i in range(n - 1, -1, -1):
         blevel[i] = costs[i] + max((blevel[c] for c in children[i]), default=0)
@@ -97,7 +111,7 @@ def dag_makespan(costs, deps, workers):
     for i in range(n):
         if indeg[i] == 0:
             heapq.heappush(ready, (-blevel[i], i))
-    running = []  # (finish_time, task_id)
+    running = []
     now = 0
     done = 0
     while done < n:
@@ -123,11 +137,10 @@ def dag_makespan(costs, deps, workers):
 
 
 def ternary_partition_makespan(indices, boxes, costs, workers, axis=0, min_leaf=8):
-    """Optimistic ParaDRo-style Ternary Partition Tree (left || right, then crossing)."""
+    """ParaDRo-style Ternary Partition Tree makespan on fixed route boxes."""
     if not indices:
         return 0
     if len(indices) <= min_leaf or workers == 1:
-        # Leaf runs sequentially (crossing nets overlap); give optimistic 1-worker cost.
         return sum(costs[i] for i in indices)
     mids = sorted((boxes[i][axis] + boxes[i][axis + 2]) * 0.5 for i in indices)
     cut = mids[len(mids) // 2]
@@ -141,7 +154,6 @@ def ternary_partition_makespan(indices, boxes, costs, workers, axis=0, min_leaf=
         else:
             cross.append(i)
     if not left or not right:
-        # Try other axis once; if still no split, must run sequentially.
         other = 1 - axis
         mids2 = sorted((boxes[i][other] + boxes[i][other + 2]) * 0.5 for i in indices)
         cut2 = mids2[len(mids2) // 2]
@@ -203,23 +215,17 @@ def analyze():
                     "neg_exp": ne,
                     "neg_exp_pct": round(100.0 * ne / r["expansions"], 1),
                     "passes": len(rn),
-                    "stamp_s": round(wk.get("stamp_seconds", 0.0), 2),
-                    "conf_s": round(wk.get("conflict_seconds", 0.0), 2),
+                    "whole_run_stamp_s": round(wk.get("stamp_seconds", 0.0), 2),
+                    "whole_run_conf_s": round(wk.get("conflict_seconds", 0.0), 2),
                 })
 
-    # 2. Exact upper bounds on video negotiation from video_prof.json
-    cur_span8 = 0
-    cur_span_inf = 0
-    first_at_once_span8 = 0
-    first_at_once_span_inf = 0
-    exact_dag_span8 = 0
-    exact_dag_span_inf = 0
-    rbox_dag_span8 = 0
-    rbox_dag_span_inf = 0
-    tpt_span8 = 0
-    tpt_span_inf = 0
-    dsatur_rbox_span8 = 0
-    dsatur_rbox_span_inf = 0
+    # 2. Fixed-profile scheduling ceilings for serial-equivalent / box-based models
+    cur_span8 = cur_span_inf = 0
+    first_at_once_span8 = first_at_once_span_inf = 0
+    exact_dag_span8 = exact_dag_span_inf = 0
+    rbox_dag_span8 = rbox_dag_span_inf = 0
+    tpt_span8 = tpt_span_inf = 0
+    dsatur_rbox_span8 = dsatur_rbox_span_inf = 0
     dsatur_rbox_batches = 0
     dsatur_rbox_per_pass = []
 
@@ -229,7 +235,6 @@ def analyze():
         costs = [x[ci["expansions"]] + x[ci["solo_expansions"]] for x in rows]
         n = len(rows)
 
-        # Current disjoint net_window batches
         by_b = collections.defaultdict(list)
         for x in rows:
             by_b[x[ci["batch"]]].append(x[ci["expansions"]] + x[ci["solo_expansions"]])
@@ -239,17 +244,18 @@ def analyze():
         cur_span_inf += cinf
 
         if pi == 0:
-            # Pass 1 is free (pres == 0): 1 macro-batch
-            first_at_once_span8 += makespan(costs, 8, True)
-            first_at_once_span_inf += max(costs)
-            exact_dag_span8 += makespan(costs, 8, True)
-            exact_dag_span_inf += max(costs)
-            rbox_dag_span8 += makespan(costs, 8, True)
-            rbox_dag_span_inf += max(costs)
-            tpt_span8 += makespan(costs, 8, True)
-            tpt_span_inf += max(costs)
-            dsatur_rbox_span8 += makespan(costs, 8, True)
-            dsatur_rbox_span_inf += max(costs)
+            s8_free = makespan(costs, 8, True)
+            sinf_free = max(costs)
+            first_at_once_span8 += s8_free
+            first_at_once_span_inf += sinf_free
+            exact_dag_span8 += s8_free
+            exact_dag_span_inf += sinf_free
+            rbox_dag_span8 += s8_free
+            rbox_dag_span_inf += sinf_free
+            tpt_span8 += s8_free
+            tpt_span_inf += sinf_free
+            dsatur_rbox_span8 += s8_free
+            dsatur_rbox_span_inf += sinf_free
             dsatur_rbox_batches += 1
             continue
 
@@ -261,7 +267,6 @@ def analyze():
         rnews = [tuple(x[ci["route_new"]]) for x in rows]
         rboxes = [box_union(rolds[i], rnews[i]) for i in range(n)]
 
-        # Exact keep-if-unchanged DAG: i depends on j < i if read[i] overlaps (route_old[j] U route_new[j])
         deps_exact = [[] for _ in range(n)]
         deps_rbox = [[] for _ in range(n)]
         for i in range(n):
@@ -277,11 +282,11 @@ def analyze():
         rbox_dag_span8 += dag_makespan(costs, deps_rbox, 8)
         rbox_dag_span_inf += dag_makespan(costs, deps_rbox, 0)
 
-        # Ternary Partition Tree on oracle route boxes
         tpt_span8 += ternary_partition_makespan(list(range(n)), rboxes, costs, 8, 0)
         tpt_span_inf += ternary_partition_makespan(list(range(n)), rboxes, costs, 0, 0)
 
-        # DSATUR coloring of route_old 2D bounding-box overlap graph
+        # Greedy DSATUR proper coloring of route_old 2D bounding-box overlap graph
+        # (upper bound on chi; feasible coloring, not optimal coloring or clique witness).
         adj = [set() for _ in range(n)]
         for i in range(n):
             for j in range(i + 1, n):
@@ -313,77 +318,104 @@ def analyze():
             dsatur_rbox_per_pass.append({
                 "phase": p["phase"],
                 "nets": n,
-                "colors": nc,
+                "greedy_dsatur_colors": nc,
                 "max_deg": max(deg),
-                "speedup_8w": round(sum(costs) / s8, 2),
+                "feasible_8w_lpt": round(sum(costs) / s8, 2),
             })
 
-    ruled_out = [
-        {"model": "Current disjoint net_window() batches", "batches": neg_batches,
+    box_serial_models = [
+        {"model": "Current disjoint net_window() batches (actual)", "batches": neg_batches,
          "exp_sp_8w": round(neg_exp / cur_span8, 2), "exp_sp_inf": round(neg_exp / cur_span_inf, 2)},
-        {"model": "--first-pass-at-once (PR #75)", "batches": neg_batches - neg[0]["batches"] + 1,
+        {"model": "--first-pass-at-once (PR #75; combined with passes 2..15)", "batches": neg_batches - neg[0]["batches"] + 1,
          "exp_sp_8w": round(neg_exp / first_at_once_span8, 2), "exp_sp_inf": round(neg_exp / first_at_once_span_inf, 2)},
-        {"model": "Oracle Ternary Partition Tree (ParaDRo on route_old U route_new)", "batches": None,
+        {"model": "Ternary Partition Tree (ParaDRo on fixed route_old U route_new)", "batches": None,
          "exp_sp_8w": round(neg_exp / tpt_span8, 2), "exp_sp_inf": round(neg_exp / tpt_span_inf, 2)},
         {"model": "Exact keep-if-unchanged DAG (read vs route_old U route_new)", "batches": None,
          "exp_sp_8w": round(neg_exp / exact_dag_span8, 2), "exp_sp_inf": round(neg_exp / exact_dag_span_inf, 2)},
-        {"model": "Oracle route-box dependence DAG (route_old U route_new)", "batches": None,
+        {"model": "Route-box dependence DAG (route_old U route_new)", "batches": None,
          "exp_sp_8w": round(neg_exp / rbox_dag_span8, 2), "exp_sp_inf": round(neg_exp / rbox_dag_span_inf, 2)},
-        {"model": "DSATUR coloring of route_old 2D bounding boxes", "batches": dsatur_rbox_batches,
+        {"model": "Greedy DSATUR coloring of route_old 2D bounding boxes (feasible)", "batches": dsatur_rbox_batches,
          "exp_sp_8w": round(neg_exp / dsatur_rbox_span8, 2), "exp_sp_inf": round(neg_exp / dsatur_rbox_span_inf, 2)},
     ]
 
-    # 3. Required color-class count K per pass (passes 2..15, pass 1 = 1 batch)
+    # 3. K-class balanced sweep (passes 2..15, pass 1 = 1 batch) comparing:
+    #    - canonical todo order inside each bucket (ascending HPWL, NOT descending area!)
+    #    - lagged-estimator LPT (previous-pass expansion count, matching runtime)
+    #    - oracle current-pass LPT (realized cost, optimistic reference)
+    #    plus illustrative Amdahl sensitivity at s = 3% and s = 5% (NOT measured neg serial share).
     k_table = []
     for K in (1, 2, 3, 4, 5, 6, 8, 10, 12, 16):
-        sp_ord = 0
-        sp_lpt = 0
-        tot_b = 0
+        sp_todo = 0
+        sp_lagged = 0
+        sp_oracle = 0
+        prev_exp = {}
         for pi, p in enumerate(neg):
             ci = {c: i for i, c in enumerate(p["net_columns"])}
             rows = sorted(p["nets"], key=lambda x: x[ci["order"]])
             costs = [x[ci["expansions"]] + x[ci["solo_expansions"]] for x in rows]
+            net_ids = [x[ci["net"]] for x in rows]
+            win_areas = [box_area((x[ci["x0"]], x[ci["y0"]], x[ci["x1"]], x[ci["y1"]])) for x in rows]
+            est = [prev_exp.get(net_ids[i], win_areas[i]) for i in range(len(rows))]
+
             if pi == 0 or K == 1:
-                tot_b += 1
-                sp_ord += makespan(costs, 8, False)
-                sp_lpt += makespan(costs, 8, True)
-                continue
-            k_eff = min(K, len(rows))
-            tot_b += k_eff
-            buckets = [[] for _ in range(k_eff)]
-            boxes = [tuple(x[ci["route_old"]]) for x in rows]
-            for rank, idx in enumerate(sorted(range(len(rows)), key=lambda i: (-box_area(boxes[i]), i))):
-                buckets[rank % k_eff].append(costs[idx])
-            for b in buckets:
-                sp_ord += makespan(b, 8, False)
-                sp_lpt += makespan(b, 8, True)
-        e_ord = neg_exp / sp_ord
-        e_lpt = neg_exp / sp_lpt
+                sp_todo += makespan(costs, 8, lpt=False)
+                lag_ord = sorted(range(len(rows)), key=lambda i: (-est[i], i))
+                sp_lagged += makespan([costs[i] for i in lag_ord], 8, lpt=False)
+                sp_oracle += makespan(costs, 8, lpt=True)
+            else:
+                k_eff = min(K, len(rows))
+                buckets = [[] for _ in range(k_eff)]
+                boxes = [tuple(x[ci["route_old"]]) for x in rows]
+                for rank, idx in enumerate(sorted(range(len(rows)), key=lambda i: (-box_area(boxes[i]), i))):
+                    buckets[rank % k_eff].append(idx)
+                for b in buckets:
+                    # Preserve canonical todo order inside each bucket for in-order baseline.
+                    b_todo = sorted(b)
+                    sp_todo += makespan([costs[i] for i in b_todo], 8, lpt=False)
+                    # Lagged-estimator LPT (what the runtime knows before routing).
+                    b_lag = sorted(b_todo, key=lambda i: (-est[i], i))
+                    sp_lagged += makespan([costs[i] for i in b_lag], 8, lpt=False)
+                    # Oracle current-pass LPT (realized cost).
+                    sp_oracle += makespan([costs[i] for i in b_todo], 8, lpt=True)
+
+            for i in range(len(rows)):
+                prev_exp[net_ids[i]] = costs[i]
+
+        e_todo = neg_exp / sp_todo
+        e_lag = neg_exp / sp_lagged
+        e_ora = neg_exp / sp_oracle
         k_table.append({
             "K": K,
             "avg_batch_size": round(sum(len(p["nets"]) for p in neg[1:]) / (14 * K), 1),
-            "exp_sp_8w_inorder": round(e_ord, 2),
-            "exp_sp_8w_lpt": round(e_lpt, 2),
-            "wall_3pct_s": round(1.0 / (0.03 + 0.97 / e_lpt), 2),
-            "wall_5pct_s": round(1.0 / (0.05 + 0.95 / e_lpt), 2),
-            "wall_3pct_s_10pct_exp": round(1.0 / (0.03 + 1.10 * 0.97 / e_lpt), 2),
-            "wall_5pct_s_10pct_exp": round(1.0 / (0.05 + 1.10 * 0.95 / e_lpt), 2),
+            "exp_sp_8w_todo_inorder": round(e_todo, 2),
+            "exp_sp_8w_lagged_lpt": round(e_lag, 2),
+            "exp_sp_8w_oracle_lpt": round(e_ora, 2),
+            "amdahl_lagged_s3": round(1.0 / (0.03 + 0.97 / e_lag), 2),
+            "amdahl_lagged_s5": round(1.0 / (0.05 + 0.95 / e_lag), 2),
+            "amdahl_lagged_s3_10pct_exp": round(1.0 / (0.03 + 1.10 * 0.97 / e_lag), 2),
+            "amdahl_lagged_s5_10pct_exp": round(1.0 / (0.05 + 1.10 * 0.95 / e_lag), 2),
         })
 
-    # 4. HPWL slicing (PR #63) vs Min-IoU / conflict-dispersed K-partitioning on passes 2..15
+    # 4. HPWL slicing (PR #63) vs Min-IoU dispersion on passes 2..15
     dispersion = []
     for K in (2, 3, 4, 6, 8):
         for scheme in ("hpwl_slice", "min_iou"):
-            ov_pairs = 0
-            tot_pairs = 0
+            ov_pairs = tot_pairs = 0
             iou_sum = 0.0
-            span_lpt = 0
+            span_lag = 0
+            prev_exp = {}
             for pi, p in enumerate(neg):
                 ci = {c: i for i, c in enumerate(p["net_columns"])}
                 rows = sorted(p["nets"], key=lambda x: x[ci["order"]])
                 costs = [x[ci["expansions"]] + x[ci["solo_expansions"]] for x in rows]
+                net_ids = [x[ci["net"]] for x in rows]
+                win_areas = [box_area((x[ci["x0"]], x[ci["y0"]], x[ci["x1"]], x[ci["y1"]])) for x in rows]
+                est = [prev_exp.get(net_ids[i], win_areas[i]) for i in range(len(rows))]
                 if pi == 0:
-                    span_lpt += makespan(costs, 8, True)
+                    lag_ord = sorted(range(len(rows)), key=lambda i: (-est[i], i))
+                    span_lag += makespan([costs[i] for i in lag_ord], 8, lpt=False)
+                    for i in range(len(rows)):
+                        prev_exp[net_ids[i]] = costs[i]
                     continue
                 rolds = [tuple(x[ci["route_old"]]) for x in rows]
                 rnews = [tuple(x[ci["route_new"]]) for x in rows]
@@ -409,22 +441,31 @@ def analyze():
                         )
                         batches[best_b].append(idx)
                 for grp in batches:
-                    span_lpt += makespan([costs[i] for i in grp], 8, True)
-                    for a_i in range(len(grp)):
-                        for b_i in range(a_i + 1, len(grp)):
+                    g_todo = sorted(grp)
+                    g_lag = sorted(g_todo, key=lambda i: (-est[i], i))
+                    span_lag += makespan([costs[i] for i in g_lag], 8, lpt=False)
+                    for a_i in range(len(g_todo)):
+                        for b_i in range(a_i + 1, len(g_todo)):
                             tot_pairs += 1
-                            if box_overlap(rboxes[grp[a_i]], rboxes[grp[b_i]]):
+                            if box_overlap(rboxes[g_todo[a_i]], rboxes[g_todo[b_i]]):
                                 ov_pairs += 1
-                                iou_sum += box_iou(rboxes[grp[a_i]], rboxes[grp[b_i]])
+                                iou_sum += box_iou(rboxes[g_todo[a_i]], rboxes[g_todo[b_i]])
+                for i in range(len(rows)):
+                    prev_exp[net_ids[i]] = costs[i]
             dispersion.append({
                 "K": K,
                 "scheme": scheme,
-                "exp_sp_8w_lpt": round(neg_exp / span_lpt, 2),
+                "exp_sp_8w_lagged_lpt": round(neg_exp / span_lag, 2),
                 "rbox_overlap_pct": round(100.0 * ov_pairs / tot_pairs, 1),
                 "mean_rbox_iou": round(iou_sum / tot_pairs, 3),
             })
 
     return {
+        "methodology": {
+            "list_scheduler": "Feasible list-scheduling makespan on 8 identical workers (not a WorkerPool simulator and not a universal upper bound).",
+            "dsatur_note": "Greedy DSATUR produces a valid proper coloring (upper bound on chi, not optimal coloring or clique witness).",
+            "serial_fraction_note": "s=3% and s=5% are illustrative Amdahl sensitivity parameters; video_prof_run.json stamp/conflict timers are whole-run totals across all phases.",
+        },
         "video_prof": {
             "passes": len(neg),
             "neg_tasks": neg_tasks,
@@ -434,14 +475,14 @@ def analyze():
             "neg_exp": neg_exp,
             "neg_exp_pct": round(100.0 * neg_exp / tot_exp, 1),
             "pass1_exp_pct_of_neg": round(100.0 * neg[0]["expansions"] / neg_exp, 2),
-            "video_prof_run_seconds": round(vpr["seconds"], 2),
-            "video_prof_run_stamp_seconds": round(vpr["work"]["stamp_seconds"], 2),
-            "video_prof_run_conflict_seconds": round(vpr["work"]["conflict_seconds"], 2),
+            "video_prof_run_whole_run_seconds": round(vpr["seconds"], 2),
+            "video_prof_run_whole_run_stamp_seconds": round(vpr["work"]["stamp_seconds"], 2),
+            "video_prof_run_whole_run_conflict_seconds": round(vpr["work"]["conflict_seconds"], 2),
         },
         "pc_records": pc_records,
-        "ruled_out_upper_bounds": ruled_out,
+        "box_and_serial_models": box_serial_models,
         "dsatur_rbox_samples": dsatur_rbox_per_pass,
-        "k_color_ceilings": k_table,
+        "k_color_sensitivity": k_table,
         "hpwl_vs_dispersed": dispersion,
     }
 
@@ -456,30 +497,25 @@ def main():
     print(f"video_prof.json: {vp['passes']} neg passes, {vp['neg_tasks']} net tasks, {vp['neg_batches']} batches "
           f"(avg {vp['avg_batch_size']} nets/batch), neg_exp={vp['neg_exp']:,} ({vp['neg_exp_pct']}% of {vp['tot_exp']:,}), "
           f"pass1={vp['pass1_exp_pct_of_neg']}% of neg")
-    print(f"video_prof_run.json: router={vp['video_prof_run_seconds']}s, stamp={vp['video_prof_run_stamp_seconds']}s, "
-          f"conflicts={vp['video_prof_run_conflict_seconds']}s")
+    print(f"video_prof_run.json (whole-run totals across all phases): router={vp['video_prof_run_whole_run_seconds']}s, "
+          f"stamp={vp['video_prof_run_whole_run_stamp_seconds']}s, conflicts={vp['video_prof_run_whole_run_conflict_seconds']}s")
 
-    print("\nPC records (video & coldfire):")
-    for r in res["pc_records"]:
-        print(f"  pc/{r['record']} {r['board']:28s}: router={r['router_s']:6.2f}s neg={r['neg_s']:6.2f}s "
-              f"({r['neg_s_pct']:4.1f}%) neg_exp={r['neg_exp']:11,d} ({r['neg_exp_pct']:4.1f}%) "
-              f"stamp={r['stamp_s']:.2f}s conf={r['conf_s']:.2f}s")
-
-    print("\nAdmissible upper bounds for serial-equivalent / box-based models (video negotiation):")
-    for m in res["ruled_out_upper_bounds"]:
+    print("\nFixed-profile scheduling ceilings for serial-equivalent / box-based models (video negotiation):")
+    for m in res["box_and_serial_models"]:
         b = str(m["batches"]) if m["batches"] is not None else "-"
         print(f"  {m['model']:65s} batches={b:>5s}  8w={m['exp_sp_8w']:4.2f}x  inf={m['exp_sp_inf']:4.2f}x")
 
-    print("\nRequired color classes K (passes 2..15, pass 1 = 1 batch) on video:")
-    print(f"{'K':>3s} {'avg_sz':>7s} {'8w_ord':>7s} {'8w_lpt':>7s} {'wall@3%s':>9s} {'wall@5%s':>9s} {'w3%+10%e':>9s} {'w5%+10%e':>9s}")
-    for row in res["k_color_ceilings"]:
-        print(f"{row['K']:3d} {row['avg_batch_size']:7.1f} {row['exp_sp_8w_inorder']:6.2f}x {row['exp_sp_8w_lpt']:6.2f}x "
-              f"{row['wall_3pct_s']:8.2f}x {row['wall_5pct_s']:8.2f}x "
-              f"{row['wall_3pct_s_10pct_exp']:8.2f}x {row['wall_5pct_s_10pct_exp']:8.2f}x")
+    print("\nBalanced K-class sensitivity on video (passes 2..15, pass 1 = 1 batch; illustrative s=3%/5%):")
+    print(f"{'K':>3s} {'avg_sz':>7s} {'8w_todo':>8s} {'8w_lag':>7s} {'8w_ora':>7s} {'lag@3%s':>8s} {'lag@5%s':>8s} {'l3%+10e':>8s} {'l5%+10e':>8s}")
+    for row in res["k_color_sensitivity"]:
+        print(f"{row['K']:3d} {row['avg_batch_size']:7.1f} {row['exp_sp_8w_todo_inorder']:7.2f}x "
+              f"{row['exp_sp_8w_lagged_lpt']:6.2f}x {row['exp_sp_8w_oracle_lpt']:6.2f}x "
+              f"{row['amdahl_lagged_s3']:7.2f}x {row['amdahl_lagged_s5']:7.2f}x "
+              f"{row['amdahl_lagged_s3_10pct_exp']:7.2f}x {row['amdahl_lagged_s5_10pct_exp']:7.2f}x")
 
     print("\nSame-batch route-box overlap on video passes 2..15 (HPWL slice vs Min-IoU dispersion):")
     for row in res["hpwl_vs_dispersed"]:
-        print(f"  K={row['K']:2d} {row['scheme']:10s}: 8w_lpt={row['exp_sp_8w_lpt']:4.2f}x  "
+        print(f"  K={row['K']:2d} {row['scheme']:10s}: 8w_lag={row['exp_sp_8w_lagged_lpt']:4.2f}x  "
               f"pair_overlap={row['rbox_overlap_pct']:4.1f}%  mean_IoU={row['mean_rbox_iou']:.3f}")
 
     if args.json:
