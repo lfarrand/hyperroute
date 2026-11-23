@@ -50,7 +50,7 @@ PC, so no time is given here and nothing is filed in `bench/history/`.
    256/544 (10 layers), orangecrab_ext_pll 494/735, ulx3s 259/827 at the limit. They are made for
    planes and package fanout, which HyperRoute does not have
    ([docs/KRT_PARITY.md](../../../docs/KRT_PARITY.md)).
-4. **11 of 16 are complete** by KiCad's count, among them every 2-layer board but none of the
+4. **10 of 16 are complete** by KiCad's count, among them every 2-layer board but none of the
    real 4-layer ones (tigard 261/290, watchy 159/192).
 5. The five feature boards are a handful of connections each (`qfn_underpad_coupling` has none
    left to route once its pour is stripped): they say nothing until the features they test exist.

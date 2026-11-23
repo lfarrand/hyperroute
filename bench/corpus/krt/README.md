@@ -72,4 +72,4 @@ Layers are copper layers, from `corpus.json`.
   the demos, so their power nets are routed as tracks unless `--keep-pours` names them.
 - No record is filed yet: the first is to be made on Lee's PC (`AGENTS.md`). A first look on a
   cloud machine, a screen, is in `bench/sweeps/2026-11-23_krt-boards-first-look`: 1979 of 3905
-  connections, 11 boards complete, and new DRC violations on esp_prog, watchy and ulx3s.
+  connections, 10 boards complete, and new DRC violations on esp_prog, watchy and ulx3s.

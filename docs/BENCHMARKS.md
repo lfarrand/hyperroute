@@ -121,7 +121,7 @@ python3 tools/bench_history.py record krt.json --series krt-boards --label "firs
 
 No record is filed yet: the first is to be made on Lee's PC. A first look on a cloud machine (a
 screen: [bench/sweeps/2026-11-23_krt-boards-first-look](../bench/sweeps/2026-11-23_krt-boards-first-look/README.md))
-routes 1979 of 3905 connections, 11 boards complete, and finds new DRC violations on esp_prog,
+routes 1979 of 3905 connections, 10 boards complete, and finds new DRC violations on esp_prog,
 watchy and ulx3s, which the 8 demos have never shown.
 
 ### The synthetic high-voltage stand-in

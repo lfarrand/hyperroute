@@ -125,6 +125,37 @@ class StoredByteForByte(unittest.TestCase):
         self.assertGreater(lines.index(["bench/corpus/**", "-text"]), lines.index(["*", "text=auto", "eol=lf"]))
 
 
+class FirstLook(unittest.TestCase):
+    """The totals quoted from the first look are those of its stored results (review of #83: the
+    pages said 11 boards complete where results.json has 10)."""
+
+    SWEEP = os.path.join(ROOT, "bench", "sweeps", "2026-11-23_krt-boards-first-look")
+
+    def totals(self):
+        with io.open(os.path.join(self.SWEEP, "results.json"), encoding="utf-8") as f:
+            rows = json.load(f)
+        return (sum(r["routed"] for r in rows), sum(r["connections"] for r in rows),
+                sum(1 for r in rows if r["routed"] == r["connections"]), len(rows))
+
+    def text(self, *parts):
+        with io.open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
+            return " ".join(f.read().split())
+
+    def test_the_results_are_of_the_boards_in_the_folder(self):
+        with io.open(os.path.join(self.SWEEP, "results.json"), encoding="utf-8") as f:
+            self.assertEqual([r["board"] for r in json.load(f)], [b["board"] for b in corpus.load(FOLDER)["boards"]])
+
+    def test_every_page_quotes_the_stored_totals(self):
+        routed, total, complete, boards = self.totals()
+        self.assertEqual((routed, total, complete, boards), (1979, 3905, 10, 16))
+        sweep = self.text("bench", "sweeps", "2026-11-23_krt-boards-first-look", "README.md")
+        self.assertIn(f"**{routed}/{total}**", sweep)
+        self.assertIn(f"**{complete} of {boards} are complete**", sweep)
+        self.assertIn(f"{routed} of {total} connections, {complete} boards complete", self.text("bench", "corpus", "krt", "README.md"))
+        self.assertIn(f"{routed} of {total} connections, {complete} boards complete", self.text("docs", "BENCHMARKS.md"))
+        self.assertIn(f"{routed} of {total} connections and {complete} of {boards} boards complete", self.text("STATUS.md"))
+
+
 class Problems(unittest.TestCase):
     """The checker itself, on folders made here."""
 
