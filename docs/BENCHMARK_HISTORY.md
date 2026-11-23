@@ -804,7 +804,7 @@ Recorded apart from the demos above and never counted in their tables. Times mar
 
 ### First KRT baseline on Windows: 2026-11-23, `9557422`
 
-Windows , 32 logical CPUs, AMD Ryzen 9 9950X3D2 16-Core Processor; Clang 23.1.6 (-O3 -ffp-contract=off); KiCad 10.0.8. Settings: 32 threads, --large-pages, default routing, 1200 s cap per router, pours stripped. 21 KiCad-scored rows. 2916/4688 connections, 10 complete including a 0/0 fixture. All 21 runs finished before the cap. New DRC: esp_prog 6, watchy 6, ulx3s 20. On rp2350_fpga_eensy_prePlane the same 33 normalized off-board U8 pad names occur 33 times in KiCad and 52 times in the router report. HyperRoute alone ran on Lee's PC, one board at a time. One run per board. Executable SHA-256 914ff115f9f834ce68a8869dfa32e9cb18bc250fdac64b4211a26a4cad3d8fbb.
+Windows 11 Pro x64 (build 26300), 32 logical CPUs, AMD Ryzen 9 9950X3D2 16-Core Processor; Clang 23.1.6 (-O3 -ffp-contract=off); KiCad 10.0.8. Settings: 32 threads, --large-pages, default routing, 1200 s cap per router, pours stripped. 21 KiCad-scored rows. 2916/4688 connections, 10 complete including a 0/0 fixture. All 21 runs finished before the cap. New DRC: esp_prog 6, watchy 6, ulx3s 20. On rp2350_fpga_eensy_prePlane the same 33 normalized off-board U8 pad names occur 33 times in KiCad and 52 times in the router report. HyperRoute alone ran on Lee's PC, one board at a time. One run per board. Executable SHA-256 914ff115f9f834ce68a8869dfa32e9cb18bc250fdac64b4211a26a4cad3d8fbb.
 
 Source: KiCad Routing Tools (drandyhaas/KiCadRoutingTools) at 61565f3, 2026-11-22: its kicad_files folder, and awx for the four fb_t2q boards; see README.md beside this file for each board's origin and licence.
 

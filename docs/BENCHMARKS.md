@@ -135,15 +135,24 @@ run per board, router wall time summed to 371.008 s on the in-use PC.
 | ulx3s | 1 short, 8 clearance, 2 hole clearance, 9 solder-mask bridges |
 | Other 18 boards | 0 |
 
-An earlier first look on a cloud machine (a
-screen: [bench/sweeps/2026-11-23_krt-boards-first-look](../bench/sweeps/2026-11-23_krt-boards-first-look/README.md))
-routes 2572 of 4688 connections, 10 boards complete, and finds new DRC violations on esp_prog,
+An earlier cloud screen ([bench/sweeps/2026-11-23_krt-boards-first-look](../bench/sweeps/2026-11-23_krt-boards-first-look/README.md))
+scored 2572 of 4688 connections, 10 boards complete, and found new DRC violations on esp_prog,
 watchy and ulx3s, which the 8 demos have never shown.
 
-On `rp2350_fpga_eensy_prePlane`, KiCad scored 139/227 with zero new violations. The two
-geometry reports list the same 33 normalized off-board U8 pad names. The router lists 52
-occurrences because U8-1 through U8-19 each appear twice, and reports 51 excluded connections.
+The [PR #83 CI artifact](https://github.com/lfarrand/hyperroute/actions/runs/45143482009/artifacts/14804095573)
+scored 2922/4688. All 21 denominators and 20 routed counts agree. On
+`rp2350_fpga_eensy_prePlane`, CI scored 145/227 and the PC scored 139/227 with zero new
+violations. The cause of the six-connection difference is open.
+
+In the Windows run, the two geometry reports list the same 33 normalized off-board U8 pad names.
+The router lists 52 occurrences because U8-1 through U8-19 each appear twice, and reports 51 excluded connections.
 The harness compares pad occurrences, so this row fails its off-board agreement check.
+
+The same Windows executable also routed all eight demos to verify the 29-board starting point.
+Against [pc/0006](../bench/history/pc/0006_2026-11-23_pr-79-plan-item-36-pads-off-the-board-not-counted_8873c92.json), all eight SES files were
+byte-identical. Each DSN differed only in its first line, which names its output path. The
+KiCad scores (2703/2835 in total, 40 off-board connections excluded), router counts, per-board
+expansions and zero new DRC violations all matched. The existing demo record and gate floors apply.
 
 ### The synthetic high-voltage stand-in
 
