@@ -1,0 +1,118 @@
+{
+  "board": "ulx3s",
+  "kicad": "10.0.8",
+  "d9_uuid": "54576c0f-86b5-4e25-8667-63c0707c74c0",
+  "samples": {
+    "planner_on": {
+      "stripped_d9_count": 4,
+      "routed_d9_count": 5,
+      "physical_d9_difference": {
+        "only_left": {},
+        "only_right": {
+          "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1591 mm)\",[[\"PCB_TRACK\",\"+5V\",\"B.Cu\",200000,[[163879700,74700000],[163879700,74900000]]],[\"fixed\",\"54576c0f-86b5-4e25-8667-63c0707c74c0\",\"Polygon [<no net>] of D9 on B.Cu\",165.754,73.4]]]": 1
+        }
+      },
+      "stripped_board_sha256": "003fcf26743725d48fb3d0b93662199b314c640092d0b84f8af22582c2326a90",
+      "stripped_report_sha256": "2575ea419bf59d0f6fabbea1290bba5b7c464ff79f237efaa0f3ae28796d10fa",
+      "routed_board_sha256": "36937f9ae9a3ae0e68479671502af68ae9712f541293fd45b9f05d29619f2bd4",
+      "routed_report_sha256": "d594f5b6e11dcd5f133dc355c9096552d7dba9e3f90566e15add9ad8f2a03577",
+      "ses_sha256": "de1be983e345a0e05a4d3a14f2023e3a0f828812a04b38a5fcd648927e2e6499",
+      "native_violation": {
+        "description": "Clearance violation ( clearance 0.2000 mm; actual 0.1591 mm)",
+        "items": [
+          {
+            "description": "Polygon [<no net>] of D9 on B.Cu",
+            "pos": {
+              "x": 165.754,
+              "y": 73.4
+            },
+            "uuid": "54576c0f-86b5-4e25-8667-63c0707c74c0"
+          },
+          {
+            "description": "Track [+5V] on B.Cu, length 0.2000 mm",
+            "pos": {
+              "x": 163.8797,
+              "y": 74.9
+            },
+            "uuid": "5ef4c723-390f-4407-90ec-12a632434468"
+          }
+        ],
+        "severity": "error",
+        "type": "clearance"
+      },
+      "track": [
+        "PCB_TRACK",
+        "+5V",
+        "B.Cu",
+        200000,
+        [
+          [
+            163879700,
+            74700000
+          ],
+          [
+            163879700,
+            74900000
+          ]
+        ]
+      ],
+      "track_length_nm": 200000.0,
+      "physical_copper_contact": false,
+      "violates_200um": true,
+      "first_colliding_clearance_nm": {
+        "graphic_to_track": 159064,
+        "track_to_graphic": 159064
+      }
+    },
+    "filed_default": {
+      "stripped_d9_count": 4,
+      "routed_d9_count": 4,
+      "physical_d9_difference": {
+        "only_left": {},
+        "only_right": {}
+      },
+      "stripped_board_sha256": "89f4d5f8039f20c5f7b1abc16806492a950eb9aebb4ba86f6ca877e238a1f967",
+      "stripped_report_sha256": "8feed27ef9d109443786b45387f6b28955064328c0e04850d101e699ab0eadbc",
+      "routed_board_sha256": "4b972d29222eb944bdd7e800fe242c09d8e8f09f7740c51a11ff23f50b418e25",
+      "routed_report_sha256": "0ac8c60aeecdb503418a6846ac9b053df9b494e16a387e548d6c1b547e3e4b57",
+      "ses_sha256": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+      "same_track_geometry_count": 0
+    }
+  },
+  "scorer_probe": {
+    "scorer": "6ca5b94706efc58ef3f659f7d34d21098da94611",
+    "source": "constructed equal-count substitution using one measured D9 witness",
+    "before": {
+      "matching_controls": [
+        "windows"
+      ],
+      "differences": {
+        "windows": {}
+      }
+    },
+    "after": {
+      "matching_controls": [],
+      "differences": {
+        "windows": {
+          "physical_only_right": {
+            "only_left": {
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+            },
+            "only_right": {
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1591 mm)\",[[\"PCB_TRACK\",\"+5V\",\"B.Cu\",200000,[[163879700,74700000],[163879700,74900000]]],[\"fixed\",\"54576c0f-86b5-4e25-8667-63c0707c74c0\",\"Polygon [<no net>] of D9 on B.Cu\",165.754,73.4]]]": 1
+            }
+          },
+          "aperture_net_only_right": {
+            "only_left": {
+              "[\"clearance\",\"Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)\",[[\"fixed\",\"21cf6b4c-e743-45c8-845d-22fe3575b9e2\",\"Pad 1 [/power/VBAT] of BAT1 on B.Cu\",172.485,105.87],[\"via\",\"GND\",[169979700,104600000],4,0,2,[[\"F.Cu\",600000],[\"In1.Cu\",600000],[\"In2.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+            },
+            "only_right": {
+              "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1591 mm)\",[[\"PCB_TRACK\",\"+5V\",\"B.Cu\",200000,[[163879700,74700000],[163879700,74900000]]],[\"fixed\",\"54576c0f-86b5-4e25-8667-63c0707c74c0\",\"Polygon [<no net>] of D9 on B.Cu\",165.754,73.4]]]": 1
+            }
+          }
+        }
+      }
+    }
+  },
+  "router_provenance": "95574227d20cfbbda0810b9f8bbf12538c22bdce"
+}
