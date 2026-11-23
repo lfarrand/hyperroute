@@ -1,0 +1,93 @@
+name: Recheck both saved reverse-only captures and admit all 35
+on:
+  push:
+    branches: [evidence/item40-native-recheck]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+env:
+  EVIDENCE: bench/sweeps/2026-11-23_item40-reverse-paths
+  CAPTURE_RUN: '45249188364'
+  CAPTURE_SHA: a88de9a277d85f70eb09094020da0846fa2677ef
+jobs:
+  board:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [video, kit-dev-coldfire-xilinx_5213]
+    env:
+      BOARD: ${{ matrix.board }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch the authenticated raw capture for this board
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/actions/runs/$CAPTURE_RUN" > source-run.json
+          jq -e --arg commit "$CAPTURE_SHA" '.head_sha == $commit and .event == "push"' source-run.json
+          gh api "repos/$REPO/actions/runs/$CAPTURE_RUN/artifacts" > artifacts.json
+          jq -e --arg prefix "historical-$BOARD-" '[.artifacts[] | select((.name|startswith($prefix)) and (.expired|not))] | if length == 1 then .[0] else error("raw capture unavailable; rerun verification after it is published") end' artifacts.json > source-artifact.json
+          artifact=$(jq -r .id source-artifact.json)
+          gh api "repos/$REPO/actions/artifacts/$artifact/zip" > raw.zip
+          expected=$(jq -er '.digest | select(startswith("sha256:")) | split(":")[1]' source-artifact.json)
+          echo "$expected  raw.zip" | sha256sum --check
+          unzip -p raw.zip "$BOARD.tar.xz" > raw.tar.xz
+          mkdir raw
+          python3 -m tarfile -e raw.tar.xz raw --filter data
+      - uses: actions/checkout@v5
+        with:
+          ref: a29d38c58318d6814f2a03d45ea0eb0301c253a4
+          path: historical
+      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.8"
+          packages: kicad kicad-demos
+      - name: Exercise the paired native via regression
+        env:
+          KR_REQUIRE_LIVE: "1"
+        run: /usr/bin/python3 tests/python/test_reverse_path_evidence.py -v
+      - name: Verify original inputs and rejudge the saved search sessions
+        env:
+          PYTHONPATH: ${{ github.workspace }}/historical/tools
+        run: |
+          source_board=$(find /usr/share/kicad/demos -name "$BOARD.kicad_pcb" -print)
+          test -f "$source_board"
+          /usr/bin/python3 "$EVIDENCE/reuse_capture.py" "$source_board" raw capture
+          /usr/bin/python3 "$EVIDENCE/judge.py" "$source_board" capture handoff/evidence
+          cp capture/*.ses capture/*.cases.jsonl capture/*.route.json capture/input-manifest.json handoff/
+          cp -L /usr/share/doc/kicad-demos/copyright handoff/demo-copyright
+          cp source-run.json source-artifact.json handoff/
+          /usr/bin/python3 "$EVIDENCE/recheck.py" "$source_board" handoff/evidence fresh --all handoff/reimports
+          /usr/bin/python3 "$EVIDENCE/audit.py" "$BOARD" handoff handoff/board-verdicts.json
+          tar -C handoff -cJf "$BOARD.tar.xz" .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: board-${{ matrix.board }}
+          path: ${{ matrix.board }}.tar.xz
+          if-no-files-found: error
+  all-35:
+    needs: board
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: board-*
+          path: packages
+          merge-multiple: true
+      - name: Verify both complete board handoffs together
+        run: |
+          for board in video kit-dev-coldfire-xilinx_5213; do
+            mkdir -p "handoffs/$board"
+            python3 -m tarfile -e "packages/$board.tar.xz" "handoffs/$board" --filter data
+          done
+          python3 "$EVIDENCE/aggregate.py" handoffs all-35.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: all-35
+          path: all-35.json
+          if-no-files-found: error
