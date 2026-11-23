@@ -5,7 +5,16 @@ The [case ledger](historical-cases.tsv) identifies all 35 default-settings expla
 at tight-pitch pads. Coldfire has six, all at tight-pitch U102 pads. A row is keyed by board,
 net and pad. Its cause and evidence fields follow the `reverse-only`, `shown` classification
 in [item 38](https://github.com/lfarrand/hyperroute/pull/101). The current-main recount belongs
-to that PR. These 35 rows describe router revision `a29d38c`.
+to that PR. These 35 historical rows describe router revision `a29d38c`.
+
+On 23 November the eight fresh gap reports in [PC record 0007](https://github.com/lfarrand/hyperroute/tree/5e30a6723f2dbe4a10403704068e4a89b1e05bb7/bench/sweeps/2026-11-23_item38-gap-report)
+(executable built from `9557422`, router sources equivalent to `5e8046b`)
+identified the same 29 video and six coldfire pads, and zero reverse-only pads on the other
+six demos. Joining by board, net and pad matched all 35 positions, lengths, via counts,
+forward/reverse counts and blocker lists. Each also matched a KiCad open edge in the fresh
+classification. This compares diagnostic records across revisions. It cannot establish the
+original search geometry. The eight gap files used in this comparison matched the eight in
+the published capture archive (SHA-256 `98372175585b7c57e7e61ecb55ec68e8d13aa9eb4df7381058f0c551ab31d046`).
 
 ## What the archive shows
 

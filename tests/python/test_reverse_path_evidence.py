@@ -85,6 +85,36 @@ class HistoricalPaths(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate reverse-only"):
             judge.cases(dict(unrouted_details=[duplicate]))
 
+    def test_ordered_trace_checks_layer_width_endpoints_and_via_span(self):
+        from geometry import fingerprint, segment, ses_delta, trace_copper
+        base = "(session S (routes (resolution um 10) (network_out (net A COPPER))))"
+        drawn = ("(wire (path top 20 0 0 10 0)) (via V 10 0) "
+                 "(wire (path bottom 31 10 0 20 0 20 10))")
+        trace = [[0, 0, 0, 0, 0, 20, 0], [1, 0, 0, 10, 0, 0, 0],
+                 [1, 0, 1, 10, 0, 31, 0], [2, 0, 1, 20, 0, 31, 0], [2, 1, 1, 20, 10, 0, 0]]
+        row = dict(net="A", layers=["top", "bottom"], via=["V", 0, 1, 500000, 250000],
+                   trace=dict(endpoint_membership=[0, 1, 1, 0], nodes=trace))
+        correct = fingerprint(trace_copper(row, 10))
+
+        def native_like(session):
+            scale, copper = audit.session_copper(base.replace("COPPER", session))
+            return fingerprint(ses_delta(copper, row, scale))
+
+        self.assertEqual(correct, native_like(drawn))
+        for bad in (drawn.replace("top 20", "bottom 20"), drawn.replace("bottom 31", "bottom 30"),
+                    drawn.replace(" 0 0 10 0", " 0 1 10 1"), drawn.replace("via V 10 0", "via V 10 1")):
+            self.assertNotEqual(correct, native_like(bad))
+        other_stack = dict(row, via=["V", 0, 1, 500000, 200000])
+        self.assertNotEqual(correct, fingerprint(trace_copper(other_stack, 10)))
+        # Splitting an imported straight segment preserves the same interval and width.
+        whole, split = Counter(), Counter()
+        segment(whole, "top", 20, (0, 0), (2000, 2000))
+        segment(split, "top", 20, (0, 0), (1000, 1000))
+        segment(split, "top", 20, (2000, 2000), (1000, 1000))
+        self.assertEqual(fingerprint(whole), fingerprint(split))
+        with self.assertRaisesRegex(ValueError, "terminal"):
+            trace_copper(dict(row, trace=dict(nodes=trace, endpoint_membership=[0, 0, 0, 1])), 10)
+
     def test_absent_and_changed_rules_have_distinct_fingerprints(self):
         with tempfile.TemporaryDirectory() as folder:
             board = Path(folder) / "video.kicad_pcb"
