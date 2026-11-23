@@ -181,7 +181,8 @@ void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::
     }
 }
 
-bool GridRouter::clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<uint8_t>& seed_pads, bool need_conflict) const {
+bool GridRouter::clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<uint8_t>& seed_pads, bool need_conflict,
+                            const int* region) const {
     if (plans_[net].fanout) return false;  // independent stubs, not a tree
     const NetState& st = states_[net];
     const auto& terms = plans_[net].terms;
@@ -189,10 +190,16 @@ bool GridRouter::clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<
     std::vector<char> bad(nc, 0);
     std::size_t nbad = 0;
     for (std::size_t i = 0; i < nc; ++i)
-        if (conn_conflicts(net, st.conns[i]) > 0) {
+        const auto& conn = st.conns[i];
+        const bool discard = region ? std::all_of(conn.nodes.begin(), conn.nodes.end(), [&](int n) {
+            const int x = node_x(n), y = node_y(n);
+            return x >= region[0] && y >= region[1] && x <= region[2] && y <= region[3];
+        }) : conn_conflicts(net, conn) > 0;
+        if (discard) {
             bad[i] = 1;
             ++nbad;
         }
+    if (region && nbad == nc) return true;  // all copper is movable, start from a pad
     if ((need_conflict && nbad == 0) || nbad == nc) return false;
     // Union-find over pads [0, np) and connections [np, np + nc): two elements join when
     // they share a grid node (a connection ends exactly on a pad terminal or on the tree).
@@ -231,7 +238,7 @@ bool GridRouter::clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<
     seed_conns.clear();
     for (std::size_t i = 0; i < nc; ++i)
         if (!bad[i] && find(static_cast<int>(np + i)) == root) seed_conns.push_back(st.conns[i]);
-    return true;
+    return !region || seed_conns.size() == nc - nbad;
 }
 
 void GridRouter::seed_state(int net, const NetState& base, const std::vector<Conn>& seed, const std::vector<uint8_t>& pads) {

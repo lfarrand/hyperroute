@@ -130,6 +130,10 @@ struct RouterOptions {
     // least-conflicting path and the nets in its way are rerouted around it (kept only when
     // the board then routes more, conflict-free). 0 = off.
     int repair_rounds = 3;
+    // Experiment after cleanup: replan a small set of blocking nets using leftover repair work.
+    bool region_repair = false;
+    // Optional lower expansion ceiling for the experiment (zero uses the normal allowance).
+    long long region_budget = 0;
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it.
@@ -389,8 +393,8 @@ struct NetConflict {
 
 struct PhaseProfile {
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
-    // "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing",
-    // "finish escapes" or "verify"; phases that did not run are left out.
+    // "second chance", "repair", "region repair", "cleanup", "cleanup second chance", "export",
+    // "smoothing", "finish escapes" or "verify"; phases that did not run are left out.
     std::string name;
     double seconds = 0;               // wall time (informative: machine and thread dependent)
     long long expansions = 0;         // as RouteResult::expansions (coarse ones included)

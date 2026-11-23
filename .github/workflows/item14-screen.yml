@@ -1,0 +1,47 @@
+name: item14 regional functional screen
+on:
+  push:
+    branches: [item-14-region-ripup-fixtures]
+    paths:
+      - '.github/workflows/item14-screen.yml'
+      - 'src/**'
+      - 'include/**'
+      - 'tests/**'
+      - 'bench/sweeps/2026-11-23_item14-region-fixtures/screen*.py'
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.8"
+          packages: kicad kicad-demos
+      - name: Build and run regional oracle
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 4
+          build/tests/kr_tests '[item14]'
+      - name: Replay the control and route both candidate worker counts
+        run: |
+          D=/usr/share/kicad/demos
+          boards=("$D/interf_u/interf_u.kicad_pcb" "$D/stickhub/StickHub.kicad_pcb")
+          for arm in control one four; do
+            opts=(--threads 1)
+            if [[ "$arm" = four ]]; then opts=(--threads 4); fi
+            if [[ "$arm" != control ]]; then opts+=(--region-repair); fi
+            python3 tools/bench.py --router build/hyperroute --out "$arm" --json "$arm.json" \
+              --explain-unrouted --timeout 900 "${boards[@]}" -- "${opts[@]}"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: step24-functional
+          path: |
+            control*
+            one*
+            four*
+          retention-days: 14

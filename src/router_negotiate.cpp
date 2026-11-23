@@ -899,6 +899,11 @@ void GridRouter::negotiate(RouteResult& res) {
         second_chance(cx, order, 2, t);
         check_maps();
     }
+    if (opt_.region_repair && !out_of_time()) {
+        phase("region repair");
+        region_repair_pass(cx, order, res);
+        check_maps();
+    }
     // After clean-up's second chance, so its gains are counted too.
     if (t.penalised_wins > 0)
         note(res, std::to_string(t.penalised_wins) + " incomplete nets gained connections from a whole-board detour after the endgame");

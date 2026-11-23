@@ -269,4 +269,147 @@ bool GridRouter::repair_net(Ctx& cx, int n, int depth, std::vector<int>& locked)
     return true;
 }
 
+
+// A losing trial is a transaction over member states. A connection which crosses the
+// box stays whole as seed copper. Multiple disconnected fixed trees cannot be seeded by
+// route_net_from, so leave that member frozen for this trial.
+bool GridRouter::region_attempt(Ctx& cx, int target, const std::vector<int>& members, const int box[4], bool share) {
+    struct Seed {
+        int net;
+        int before;
+        std::vector<Conn> copper;
+        std::vector<uint8_t> pads;
+        std::vector<uint8_t> joined;
+    };
+    std::vector<Seed> seeds;
+    for (int net : members) {
+        Seed s{net, states_[net].routed, {}, {}, joined_pads(net)};
+        if (!clean_seed(net, s.copper, s.pads, false, box)) {
+            if (net == target) return false;
+            continue;
+        }
+        seeds.push_back(std::move(s));
+    }
+
+    const auto mark = undo_.size();
+    for (const auto& s : seeds) {
+        change_begin(s.net);
+        seed_state(s.net, undo_.back().st, s.copper, s.pads);
+        stamp_net(s.net, +1);
+    }
+    // Only the clipped trials get fresh history. Restore the exact float values, including
+    // on acceptance, so diagnostics and subsequent targets see the original negotiation history.
+    std::vector<std::pair<std::size_t, float>> history;
+    for (int l = 0; l < nl_; ++l)
+        for (int y = box[1]; y <= box[3]; ++y)
+            for (int x = box[0]; x <= box[2]; ++x) {
+                const auto i = idx(l, x, y);
+                if (hist_[i] != 0) {
+                    history.emplace_back(i, hist_[i]);
+                    set_history(i, 0.0f);
+                }
+            }
+    cx.clipped = true;
+    std::copy_n(box, 4, cx.clip);
+    auto place = [&](const Seed& s) {
+        stamp_net(s.net, -1);
+        route_net_from(cx, s.net, s.copper, s.pads);
+        stamp_net(s.net, +1);
+    };
+    hard_ = !share;
+    pres_ = share ? kPenalisedPres : 0;
+    penalised_ = share;
+    for (const auto& s : seeds) {
+        if (cx.region_exhausted() || out_of_time()) break;
+        place(s);
+    }
+    hard_ = true;
+    pres_ = 0;
+    penalised_ = false;
+    if (share) {
+        for (const auto& s : seeds) {
+            if (cx.region_exhausted() || out_of_time()) break;
+            if (conflicts(s.net) > 0) place(s);
+        }
+    }
+    cx.clipped = cx.clip_failed = false;
+    for (auto [i, old] : history) set_history(i, old);
+
+    bool keep = !out_of_time() && !cx.region_exhausted() && clean_since(mark);
+    for (const auto& s : seeds) {
+        if (!keep) break;
+        const auto joined = joined_pads(s.net);
+        keep = states_[s.net].routed >= s.before + (s.net == target ? 1 : 0);
+        for (std::size_t k = 0; keep && k < s.joined.size(); ++k)
+            if (s.joined[k] && !joined[k]) keep = false;
+    }
+    if (keep) undo_.resize(mark);
+    else undo_to(mark);
+    return keep;
+}
+
+void GridRouter::region_repair_pass(Ctx& cx, const std::vector<int>& order, RouteResult& res) {
+    // The ordinary passes, including cleanup second chance, have already spent their work.
+    // Divide only the residue, capped again at the item's 20% overhead. Charge fine and
+    // coarse expansions. No backward heuristic runs in the bounded searches.
+    const auto work = [&] { return cx.expansions + cx.coarse_expansions; };
+    long long allowance = std::min(extra_budget_ - extra_spent(), work_now().expansions / 5);
+    if (opt_.region_budget > 0) allowance = std::min(allowance, opt_.region_budget);
+    std::vector<int> targets;
+    for (int n : order) {
+        if (states_[n].routed < states_[n].connections && !plans_[n].fanout) targets.push_back(n);
+        if (targets.size() == 8) break;
+    }
+    if (allowance <= 0 || targets.empty()) return;
+    const auto start = work(), end = start + allowance;
+    for (std::size_t i = 0; i < targets.size() && !out_of_time(); ++i) {
+        const int target = targets[i];
+        const auto begin = work();
+        const long long quota = (end - begin) / static_cast<long long>(targets.size() - i);
+        if (quota <= 0) continue;
+        int path[4];
+        empty_box(path);
+        cx.region_limit = begin + std::max(1LL, quota / 3);
+        const auto gaps = explain_net(target, path);
+        std::vector<int> blockers;
+        for (const auto& gap : gaps)
+            for (const auto& blocker : gap.blockers)
+                for (int n : order)
+                    if (b_.nets[n].name == blocker.net && !plans_[n].fanout &&
+                        std::find(blockers.begin(), blockers.end(), n) == blockers.end())
+                        blockers.push_back(n);
+        bool won = false;
+        int attempts = 0;
+        std::string moved;
+        if (path[2] >= 0 && blockers.size() <= 6) {
+            for (int trial = 0; trial < 6 && !won && !out_of_time(); ++trial) {
+                const int margin = trial < 3 ? 16 : 96;
+                const int box[4] = {std::max(0, path[0] - margin), std::max(0, path[1] - margin),
+                                    std::min(nx_ - 1, path[2] + margin), std::min(ny_ - 1, path[3] + margin)};
+                if (static_cast<long long>(box[2] - box[0] + 1) * (box[3] - box[1] + 1) * nl_ > 2'000'000) break;
+                std::vector<int> members = blockers;
+                if (trial < 3 && members.size() > 2) members.resize(2);
+                if (trial % 3 == 1) std::reverse(members.begin(), members.end());
+                if (trial % 3 == 2) members.push_back(target);
+                else members.insert(members.begin(), target);
+                cx.region_limit = work() + (begin + quota - work()) / (6 - trial);
+                if (cx.region_exhausted()) continue;
+                ++attempts;
+                won = region_attempt(cx, target, members, box, trial % 3 == 2);
+                if (won) {
+                    for (int n : members) moved += " " + b_.nets[n].name;
+                    const auto lo = center(box[0], box[1]), hi = center(box[2], box[3]);
+                    moved += " box_um " + std::to_string(lo.x) + " " + std::to_string(lo.y)
+                           + " " + std::to_string(hi.x) + " " + std::to_string(hi.y);
+                }
+            }
+        }
+        note(res, "region repair " + b_.nets[target].name + (won ? " accepted" : " unchanged") + ", " +
+                  std::to_string(attempts) + " trials, " + std::to_string(work() - begin) + "/" +
+                  std::to_string(quota) + " expansions, " + std::to_string(blockers.size()) + " blockers" + moved);
+    }
+    cx.region_limit = -1;
+    extra_used_ += work() - start;
+}
+
 }  // namespace kr::grid_router

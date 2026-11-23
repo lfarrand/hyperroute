@@ -404,7 +404,7 @@ std::vector<std::string> GridRouter::unrouted_reasons(int net) const {
     return out;
 }
 
-std::vector<UnroutedExplain> GridRouter::explain_net(int net) {
+std::vector<UnroutedExplain> GridRouter::explain_net(int net, int* path_box) {
     std::vector<UnroutedExplain> out;
     const NetPlan& p = plans_[net];
     const Net& bn = b_.nets[net];
@@ -468,6 +468,14 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net) {
             e.kind = p.fanout ? "plane fan-out" : "static";
             out.push_back(std::move(e));
             continue;
+        }
+        if (path_box) {
+            for (int n : path) {
+                path_box[0] = std::min(path_box[0], node_x(n));
+                path_box[1] = std::min(path_box[1], node_y(n));
+                path_box[2] = std::max(path_box[2], node_x(n));
+                path_box[3] = std::max(path_box[3], node_y(n));
+            }
         }
         e.kind = "blocked by other nets";
         std::vector<uint8_t> narrow(path.size(), 0);

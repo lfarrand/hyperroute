@@ -1103,7 +1103,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     // Obstacle- and congestion-aware backward A* activates in post-negotiation when a search
     // reaches its expansion trigger (and stays off when astar_weight > 1.0).
     const long long active_trigger = opt_.heuristic_trigger >= 0 ? opt_.heuristic_trigger : kHeurTrigger;
-    const bool use_heur = post_neg && opt_.astar_weight <= 1.0 + 1e-9 && opt_.bend_cost >= 0.0 &&
+    const bool use_heur = cx.region_limit < 0 && post_neg && opt_.astar_weight <= 1.0 + 1e-9 && opt_.bend_cost >= 0.0 &&
                           opt_.layer_direction_cost >= 0.0 && opt_.hist_increment >= 0.0;
     const long long s2_trig =
         opt_.heuristic_stage2_trigger >= 0 ? opt_.heuristic_stage2_trigger : (hard_ ? kHeurFineHardTrigger : kHeurFinePenTrigger);
@@ -1302,6 +1302,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
         float gn = nrec.g;
         const float hn = h(l, x, y);
         if (!std::isfinite(hn) || (nrec.flags & kFlagExpanded)) continue;
+        if (cx.region_exhausted()) return false;
         ++cx.expansions;
         // A replica (plan item 13): its unit is no longer wanted, so the search stops. What it
         // leaves behind is thrown away with the unit.
@@ -1973,6 +1974,7 @@ bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_ter
         int c = detail::heap_node(top), L = c / cl, Y = (c % cl) / cnx_, X = c % cnx_;
         float gc = cx.cgcost[c];
         if (detail::heap_f(top) > gc + h(X, Y) + 1e-4f) continue;
+        if (cx.region_exhausted()) return false;
         ++cx.coarse_expansions;
         if (cx.cgoal[c] == cx.cgoal_gen) {
             found = c;
