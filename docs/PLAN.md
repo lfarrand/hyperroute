@@ -2003,7 +2003,11 @@ not met and not yet measured: the item stays in progress.**
   private memory, measured 2026-11-23 at 8 threads:** video 6,465 MB by default against
   `main`'s 2,727 MB (11,940 MB with `--speculate 8`), coldfire 6,878 MB against 1,835 MB; with
   the run-ahead off, `main`'s exactly. In those single runs video was not faster than `main`
-  (160.3 s against 154.5 s, not interleaved), so video's 1.05x wants measuring again. Figures:
+  (160.3 s against 154.5 s, not interleaved), so video's 1.05x wants measuring again.
+  **Measured again, five interleaved rounds against `main` with #82 (`a89feea`), the PC in
+  use:** not resolved on any board by the tool's test; round by round the run-ahead was faster
+  in four of five on video (4% to 6%) and coldfire (7% to 14%), slower in one (4% and 7%), and
+  faster in all five on interf_u. Likely real and small on video; not proved. Figures:
   `bench/sweeps/2026-11-23_item13-pc-threads/README.md`.
 - **What was to be measured (kept for the record; done, above).** The 3x of the **Done when** is a time on the PC at 8 threads
   against 1, on all 8 demos. To run there: this branch at `--threads 1` and `--threads 8`

@@ -110,3 +110,38 @@ in the file) understates it.
   `--speculate 8`; coldfire 47.9 s on `main` and 44.2 s by default. Every one is about 20 s (video)
   slower than the night's interleaved rounds, so the PC was in a different state; whether
   video's 1.05x holds wants the interleaved run again.
+
+## Again after #82, five rounds, to settle video (2026-11-23, 06:57 to 07:45 UTC, at Lee's request)
+
+`main` `a89feea` (with #82's hot-loop fix) against this branch with that `main` merged in
+(`a613913`); video, coldfire and interf_u; `--threads 8 --large-pages`; five interleaved rounds,
+`--require-identical` (`run13b.cmd`; `pc-ab-5-rounds-after-82.json`, `.md`, `.rounds.txt`).
+**The PC was in use:** no router was running at the start, another session's was running when
+this was read, and the spread says so (video on `main` from 136.73 s to 154.78 s, coldfire from
+36.90 s to 49.02 s). Sessions and expansions are the same in all three variants, every round.
+
+| board | `main` | branch, run-ahead on | branch, run-ahead off |
+|---|---|---|---|
+| video | 139.34 [136.73..154.78] | 135.57 [128.47..148.01] | 140.83 [135.02..155.36] |
+| kit-dev-coldfire-xilinx_5213 | 42.68 [36.90..49.02] | 39.76 [37.34..43.76] | 40.90 [36.68..47.67] |
+| interf_u | 9.04 [8.57..11.57] | 8.33 [6.81..9.02] | 9.01 [8.09..10.98] |
+
+`main`'s time over the branch's with the run-ahead on, round by round (each round's three runs
+are minutes apart, so a round's own pair is the fairer comparison on a busy PC):
+
+| board | round 1 | round 2 | round 3 | round 4 | round 5 |
+|---|---|---|---|---|---|
+| video | 1.046x | 0.956x | 1.042x | 1.056x | 1.064x |
+| kit-dev-coldfire-xilinx_5213 | 1.120x | 0.928x | 1.066x | 1.140x | 1.098x |
+| interf_u | 1.283x | 1.260x | 1.189x | 1.130x | 1.063x |
+
+- **Not settled by the tool's test:** it calls all three boards "not resolved", because the
+  spread between rounds is larger than the difference.
+- **What the rounds say:** the run-ahead was faster in four rounds of five on video (by 4% to
+  6%) and on coldfire (by 7% to 14%), slower in round 2 on both (by 4% and 7%), and faster in
+  all five on interf_u (by 6% to 28%). With it off the branch is `main` within the spread.
+- **It costs processor time:** in round 5, video used 157 s of processor time for 128.47 s
+  with the run-ahead and 142 s for 136.73 s on `main`; coldfire 67 s for 37.34 s against 42 s
+  for 41.00 s.
+- **So:** a gain of about 4% to 6% on video is likely and is not proved; coldfire's is larger
+  and as likely. A quiet PC is what would settle it.
