@@ -466,6 +466,31 @@ class Stage1ValidatorTests(unittest.TestCase):
             self.assertIn("cc2/video: invalid board evidence (incomplete KiCad", str(result["evidence_errors"]))
             self.assertEqual(result["candidate_verdicts"]["cc2"]["decision"], "BLOCKED_INVALID_EVIDENCE")
 
+    def test_off_board_inventory_cannot_explain_an_on_board_gap(self):
+        for case, error in (("different_owner", "pad/net inventory"), ("mixed_net", "cannot separate"),
+                            ("zero_excluded", "open_not_reported"), ("different_arm", "baseline differs")):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                def alter(meta, rows, det, vdir):
+                    row = rows[-1]
+                    native_net = "GND" if case in ("different_owner", "different_arm") else "SIG/A"
+                    router_net = "GND" if case == "different_arm" else "SIG{slash}A"
+                    row["off_board"]["pads"] = [{"pad": "U9-1", "net": native_net}]
+                    row["router"]["off_board_pads"] = [{"pad": "U9-1", "net": router_net}]
+                    if case != "different_arm":
+                        row["router"].update(connections_routed=100, unrouted_nets=[], unrouted_details=[])
+                        row["router_exit"] = 0
+                    if case == "mixed_net":
+                        row["off_board"]["connections"] = row["score"]["off_board"] = 2
+                        row["drc"].update(unconnected=3, unconnected_nets={"SIG/A": 3})
+                        row["unrouted_baseline"].update(unconnected=102, unconnected_nets={"SIG/A": 102})
+
+                arms = [v for v, _ in S1.VARIANTS] if case == "mixed_net" else ["cc2"]
+                _write_clean_fixture(tmp, {arm: alter for arm in arms})
+                result, _, rc = S1.summarize(tmp, EXPECTED)
+                self.assertEqual(rc, 1)
+                self.assertIn(error, str(result["evidence_errors"]))
+                self.assertEqual(result["candidate_verdicts"]["cc2"]["decision"], "BLOCKED_INVALID_EVIDENCE")
+
     def test_independent_review_mutations_and_board_identity(self):
         cases = {"unaccounted open": "open_not_reported", "baseline hides short": "baseline differs",
                  "stale total": "sum of phase expansions", "wrong arm": "bench row label",

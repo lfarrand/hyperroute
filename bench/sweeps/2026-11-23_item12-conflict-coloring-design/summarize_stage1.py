@@ -220,7 +220,21 @@ def validate_board_evidence(row, directory, board, det_row, session_hashes, *, k
     agreement = kr.off_board_agreement(off["pads"], router)
     if not agreement["router_agrees"] or any(off[k] != v for k, v in agreement.items()):
         raise ValueError("off-board pad reconciliation failed")
-    unexplained = kr.open_not_reported(row["drc"]["unconnected_nets"], router, row["pour_nets"])
+    native_pads = sorted((kr._pad_key(p["pad"]), p["net"]) for p in off["pads"])
+    router_pads = sorted((kr._pad_key(p["pad"]), kr.plain_net_name(p["net"]))
+                         for p in router["off_board_pads"])
+    if native_pads != router_pads:
+        raise ValueError("off-board pad/net inventory differs between KiCad and router")
+
+    native_opens = row["drc"]["unconnected_nets"]
+    off_nets = {net for _, net in native_pads}
+    opens_on_off_nets = sum(n for net, n in native_opens.items() if net in off_nets)
+    if excluded and opens_on_off_nets != excluded:
+        # Only the board-wide exclusion count is available. On a mixed net it cannot
+        # tell us which native opens the router still needs to explain.
+        raise ValueError("cannot separate excluded and on-board native gaps by net")
+    on_board = {net: n for net, n in native_opens.items() if not excluded or net not in off_nets}
+    unexplained = kr.open_not_reported(on_board, {**router, "off_board_pads": []}, row["pour_nets"])
     if unexplained or row["open_not_reported"] != unexplained:
         raise ValueError(f"open_not_reported disagrees with native/router evidence: {unexplained}")
 
@@ -244,7 +258,7 @@ def validate_board_evidence(row, directory, board, det_row, session_hashes, *, k
         raise ValueError("saved SES differs from the session recorded after scoring")
     if det_row is not None and digest != det_row["sha256"]:
         raise ValueError("saved SES hash differs from determinism report")
-    return stripped_violations, stripped["unconnected"], stripped_open_nets
+    return stripped_violations, stripped["unconnected"], stripped_open_nets, native_pads, excluded
 
 
 def diff_loss_maps(base_map, cand_map):
