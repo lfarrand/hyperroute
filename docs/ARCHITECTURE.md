@@ -327,7 +327,12 @@ What makes a log good: nothing has changed the board since the replica copied it
 keeps a result (a pass that gains, a repair that pays) cancels every unit started ahead of it;
 their searches stop within 1,024 expansions and their work is counted as wasted
 (`spec_wasted_expansions`, not in `expansions`), in the phase that started them: a phase's last
-unit waits for the cancelled ones to stop before the phase closes. A repair unit tests the budget as it goes, so its
+unit waits for the cancelled ones to stop before the phase closes. A crew thread still building
+its replica has taken no unit and is not waited for then. At the end of the run it is: the
+report waits until every crew thread is idle, which a thread that is building is not, and the
+crew is joined before the router goes, so a run that ends during a build waits for the build
+and frees the replica unused (how long is not measured; the plan's item 13 has it as work
+left). A repair unit tests the budget as it goes, so its
 log is taken only if the replica never met the end of the budget and all it spent still fits
 where the budget stands at its turn (spending only grows inside a unit, so then every test
 answered as it would have); a pass of the second chance tests the budget only before it starts,

@@ -1991,7 +1991,9 @@ not met and not yet measured: the item stays in progress.**
   on interf_u may gain nothing, or lose, and only the PC can say.**
 - **Memory.** A replica is a whole router: about one more one-thread run each (coldfire 730 MB
   alone, 1,638 MB with one replica, 2,341 MB with two; video 1,416 MB alone). By default at most 7 replicas and at
-  most 8 GB of them by estimate. Sharing the static maps is the fix and is not built.
+  most 8 GB of them by estimate. Sharing the static maps is the fix and is not built: it is
+  also the condition for the run-ahead being on by default ("What would let it be on by
+  default", below).
 - **Measured on Lee's PC, 2026-11-22 to 23 (three interleaved rounds, `c3523d7` against `main`
   `54edc04`, sessions identical in all five variants): the 3x is not met.** The five phases
   after negotiation together are 1.27x faster at 8 threads than at 1 on coldfire (21.54 s to
@@ -2014,6 +2016,35 @@ not met and not yet measured: the item stays in progress.**
   The figures on this page headed "by default" were measured when it was on by default: read
   them as `--speculate 0`. Figures:
   `bench/sweeps/2026-11-23_item13-pc-threads/README.md`.
+- **What would let it be on by default: sharing the static maps** (added 2026-11-23 at Lee's
+  word; a condition stated, nothing measured or built).
+  - **Why it is off.** Its memory, against what it gains: at 8 threads video peaks at 6,465 MB
+    against `main`'s 2,727 MB and coldfire at 6,878 MB against 1,835 MB, for a gain on the
+    whole run that the five interleaved rounds did not resolve on any board (faster in four
+    rounds of five on video, by 4% to 6%, and on coldfire, by 7% to 14%: above).
+  - **The condition.** A replica is built from the same board and options, so its grid, static
+    maps and terminals are the router's own, held a second time. Sharing them between the
+    router and its replicas is what is expected to remove most of a replica's memory, and so
+    what would let the default be asked of Lee again. The default stays his decision.
+  - **Not measured: how much of a replica the static maps are.** A replica also keeps maps
+    that cannot be shared (its own occupancy and conflict counts, history, repair records and
+    search state). "Most" is an expectation until a replica's bytes are counted array by array
+    on coldfire and video (the report lists the router's own large arrays under
+    `large_pages.arrays`; a replica has the same grid).
+  - **To do, in this order.** Count the bytes. If the static part is the larger, share it: the
+    maps filled when the grid is built are read only, but the caches filled as the run goes
+    would be written by the router's threads and the crew's at once. Their answers depend on
+    the board alone, so sharing changes no route; the writes must be as safe between routers
+    as they are between one router's threads. Then measure on the PC, on all 8 demos, at 8 threads with `--speculate 0`: peak
+    private memory beside `main`'s, and the run's time in interleaved rounds.
+  - **Tests.** Sessions and expansions identical to `main`'s for any `--threads` and
+    `--speculate`, as today; the speculation tests under the thread sanitizer with the caches
+    shared; a replica built and dropped leaves the router's maps as they were.
+  - **Why it might fail.** The static maps may be the smaller part of a replica, and then the
+    memory stays. Lower memory does not make the gain larger: with the endgame and clean-up
+    not built, the whole run's gain may stay unresolved, and the default would still not be
+    earned. The bar (how much more memory than `main` is acceptable by default, and for what
+    gain) is not set: it is Lee's to give.
 - **What was to be measured (kept for the record; done, above).** The 3x of the **Done when** is a time on the PC at 8 threads
   against 1, on all 8 demos. To run there: this branch at `--threads 1` and `--threads 8`
   (three interleaved rounds, `tools/ab_bench.py --require-identical`), the per-phase seconds of
