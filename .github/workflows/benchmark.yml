@@ -100,7 +100,7 @@ jobs:
       contents: read
     env:
       SOURCE_RUN: '45246251063'
-      SCORER: 35ef937fee9eaa9341c6a06c2b8112a89b8684b0
+      SCORER: 42fc5c1fb4d477c9114d0482dbb27f18c74739b4
       SUITE: bench/sweeps/2026-11-23_per-pad-clearance-qualification
     steps:
       - id: checkout
