@@ -48,4 +48,4 @@ Extract the two artifacts to separate directories and run:
 python bench/sweeps/2026-11-23_item39-budget-audit/check_capture.py CONTROL PROFILE > joined.json
 ```
 
-The checker verifies both source pins, classifier pin, full suite, DSN bodies, SES digests, phase counts, charge reconciliation, identical explanations and matched clear pads, and the KiCad scores and new violations. The resulting JSON retains each matched pad's net decisions. A failed or missing board prevents a complete comparison.
+The checker requires successful benchmark completion on both sides for each board (router exit 0 or 2, no timeout or error). A saved session can still be scored after a timeout. It also verifies both source pins, classifier pin, full suite, DSN bodies, SES digests, phase counts, charge reconciliation, agreement with the repair-exhaustion note, legal phase decisions, identical explanations and matched clear pads, and the KiCad scores and new violations. The resulting JSON retains each matched pad's net decisions. A failed or missing board prevents a complete comparison.

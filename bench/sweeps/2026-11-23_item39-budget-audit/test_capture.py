@@ -1,12 +1,15 @@
 """Offline regressions for the pinned capture reader. No router or KiCad installation needed."""
 import copy
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
 import check_capture as audit
 
 
-def unit(net, state, used, spent=0):
-    return {"net": net, "pass": 3, "state": state, "used_before": used, "spent": spent, "inner_denials": 0}
+def unit(net, state, used, spent=0, pass_number=3):
+    return {"net": net, "pass": pass_number, "state": state, "used_before": used, "spent": spent, "inner_denials": 0}
 
 
 def phase(name, before, after, units, expansions):
@@ -17,10 +20,10 @@ def phase(name, before, after, units, expansions):
 class BudgetLedger(unittest.TestCase):
     def setUp(self):
         limit = 65_000_000
-        self.report = dict(phases=[
+        self.report = dict(notes=["rip-up repair stopped at its work budget"], phases=[
             phase("second chance", 0, 10, [unit("GND", "admitted", 0, 10)], 42),
-            phase("repair", 10, limit + 1, [unit("A", "admitted", 10, limit - 9),
-                                           unit("B", "unvisited", limit + 1)], limit - 9),
+            phase("repair", 10, limit + 1, [unit("A", "admitted", 10, limit - 9, 0),
+                                           unit("B", "unvisited", limit + 1, pass_number=0)], limit - 9),
             phase("cleanup second chance", limit + 1, limit + 1, [unit("GND", "denied", limit + 1)], 0),
         ])
 
@@ -53,6 +56,59 @@ class BudgetLedger(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     audit.ledger(report)
 
+    def test_empty_traces_cannot_explain_saved_video_exhaustion(self):
+        sweeps = Path(__file__).resolve().parents[1]
+        saved = sweeps / "2026-11-22_completeness-gaps" / "runs" / "default_video.route.json"
+        report = json.loads(saved.read_text(encoding="utf-8"))
+        for p in report["phases"]:
+            if p["phase"] in audit.PHASES:
+                p["budget"] = dict(limit=65_000_000, used_before=0, used_after=0, units=[])
+        with self.assertRaisesRegex(ValueError, "repair.*exhaustion"):
+            audit.ledger(report)
+
+    def test_exhausted_repair_must_report_its_note(self):
+        self.report["notes"] = []
+        with self.assertRaisesRegex(ValueError, "repair.*exhaustion"):
+            audit.ledger(self.report)
+
+    def test_inner_denial_requires_an_admitted_exhausting_repair(self):
+        self.report["phases"][1]["budget"]["units"][0]["inner_denials"] = 2
+        summary, _ = audit.ledger(self.report)
+        self.assertEqual(summary["repair"]["inner_denials"], 2)
+        report = dict(notes=[], phases=[
+            phase("second chance", 0, 0, [], 0),
+            phase("repair", 0, 10, [unit("GND", "admitted", 0, 10, 0)], 10),
+            phase("cleanup second chance", 10, 10, [], 0),
+        ])
+        report["phases"][1]["budget"]["units"][0]["inner_denials"] = 1
+        with self.assertRaisesRegex(ValueError, "inner denial"):
+            audit.ledger(report)
+
+    def test_exact_limit_and_phase_specific_passes(self):
+        limit = 65_000_000
+        self.report["phases"] = [
+            phase("second chance", 0, limit, [unit("A", "admitted", 0, limit, 2)], limit),
+            phase("repair", limit, limit, [unit("GND", "denied", limit, pass_number=0)], 0),
+            phase("cleanup second chance", limit, limit, [unit("GND", "denied", limit, pass_number=2)], 0),
+        ]
+        summary, _ = audit.ledger(self.report)
+        self.assertEqual(summary["repair"]["remaining"], 0)
+        self.assertEqual(summary["repair"]["overrun"], 0)
+        self.report["phases"][0]["budget"]["units"][0]["inner_denials"] = 1
+        with self.assertRaisesRegex(ValueError, "inner denial"):
+            audit.ledger(self.report)
+
+    def test_phase_specific_unit_fields(self):
+        for i, at, key, value in ((2, 0, "state", "unvisited"), (2, 0, "pass", 99),
+                                  (0, 0, "pass", 1), (1, 0, "pass", -1), (1, 0, "pass", 3),
+                                  (0, 0, "inner_denials", -1), (0, 0, "inner_denials", 1),
+                                  (1, 0, "inner_denials", -1), (1, 1, "inner_denials", 1)):
+            with self.subTest(phase=i, key=key, value=value):
+                report = copy.deepcopy(self.report)
+                report["phases"][i]["budget"]["units"][at][key] = value
+                with self.assertRaises(ValueError):
+                    audit.ledger(report)
+
     def test_only_unique_endpoint_supports_a_pad_join(self):
         detail = dict(explanations=[dict(net="GND", pad="C115-2")], connections=[
             dict(cause="no-blocker", match="endpoint", explanation=0),
@@ -60,6 +116,47 @@ class BudgetLedger(unittest.TestCase):
             dict(cause="off-board", match="off-board endpoint"),
         ], additional_on_board_connections=[dict(net="GND", cause="indeterminate")])
         self.assertEqual(audit.matched_pads(detail), [("GND", "C115-2")])
+
+
+class CaptureCompletion(unittest.TestCase):
+    def test_reject_scored_failed_runs_on_either_side(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folders = [Path(temp) / side for side in ("control", "profile")]
+            names = [Path(b).name for b in audit.DEMOS]
+            for folder, head in zip(folders, audit.HEADS):
+                capture = folder / "capture"
+                capture.mkdir(parents=True)
+                (folder / "router-head.txt").write_text(head)
+                (folder / "classifier-head.txt").write_text(audit.CLASSIFIER)
+                rows = []
+                for name in names:
+                    rows.append(dict(board=name, score={"routed": 1, "connections": 2}, new_violations=[],
+                                     router_exit=2, timed_out=False))
+                    phases = [phase(p, 0, 0, [], 0) for p in audit.PHASES]
+                    if folder == folders[0]:
+                        for p in phases:
+                            del p["budget"]
+                    report = dict(stopped_early=False, connections=2, connections_routed=1, searches=0,
+                                  expansions=0, unrouted_details=[], phases=phases, notes=[])
+                    (capture / (name + ".route.json")).write_text(json.dumps(report))
+                    (capture / (name + ".dsn")).write_bytes(b"header\nbody")
+                    (capture / (name + ".ses")).write_bytes(b"session body")
+                (folder / "bench.json").write_text(json.dumps(rows))
+                gaps = {name: {"connections": [], "explanations": []} for name in names}
+                (folder / "gaps.json").write_text(json.dumps(gaps))
+            self.assertEqual(set(audit.compare(*folders)), set(names))
+            for folder in folders:
+                bench = folder / "bench.json"
+                original = bench.read_bytes()
+                for change in (dict(timed_out=True, router_exit=None), dict(timed_out=True),
+                               dict(router_exit=None), dict(router_exit=1), dict(error="scoring failed")):
+                    with self.subTest(side=folder.name, change=change):
+                        rows = json.loads(original)
+                        next(r for r in rows if r["board"] == "video").update(change)
+                        bench.write_text(json.dumps(rows))
+                        with self.assertRaisesRegex(ValueError, "video.*benchmark"):
+                            audit.compare(*folders)
+                bench.write_bytes(original)
 
 
 if __name__ == "__main__":

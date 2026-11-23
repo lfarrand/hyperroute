@@ -14,6 +14,7 @@ from kicad_roundtrip import plain_net_name
 PHASES = ("second chance", "repair", "cleanup second chance")
 HEADS = ("5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b", "eb5553be3401a28e52433fe64669ee3611ad22ee")
 CLASSIFIER = "3383e1f5ed03a15ef194aa41cfeedc61770a5619"
+REPAIR_EXHAUSTED = "rip-up repair stopped at its work budget"
 
 
 def require(condition, message):
@@ -34,20 +35,32 @@ def ledger(report):
         b = p["budget"]
         limit = b["limit"]
         require(limit == 65_000_000 and b["used_before"] == used, f"{phase}: broken opening balance")
+        repair = phase == "repair"
+        passes = range(3) if repair else (2, 3)  # capture uses the default three repair rounds
+        states = ("admitted", "denied", "unvisited") if repair else ("admitted", "denied")
         counts = Counter()
         inner = 0
         for unit in b["units"]:
             state, spent = unit["state"], unit["spent"]
             require(unit["used_before"] == used and spent >= 0, f"{phase}: discontinuous charge")
-            require(state in ("admitted", "denied", "unvisited"), f"{phase}: unknown admission")
+            require(type(unit["pass"]) is int and unit["pass"] in passes, f"{phase}: invalid pass or round")
+            require(state in states, f"{phase}: invalid unit state")
+            denials = unit["inner_denials"]
+            require(type(denials) is int and denials >= 0, f"{phase}: invalid inner denial count")
+            if denials:
+                require(repair and state == "admitted" and used + spent >= limit,
+                        f"{phase}: inner denial outside an admitted, exhausted repair")
             require((used < limit) == (state == "admitted"), f"{phase}: invalid admission")
-            require(state == "admitted" or (spent == 0 and unit["inner_denials"] == 0),
+            require(state == "admitted" or spent == 0,
                     f"{phase}: unstarted work has a charge")
             counts[state] += 1
-            inner += unit["inner_denials"]
+            inner += denials
             used += spent
             by_net.setdefault(plain_net_name(unit["net"]), {}).setdefault(phase, []).append(unit)
         require(used == b["used_after"], f"{phase}: charge does not reconcile")
+        if repair:
+            require((REPAIR_EXHAUSTED in report["notes"]) == (used >= limit),
+                    "repair: exhaustion note disagrees with closing balance")
         charge = used - b["used_before"]
         require(charge <= p["expansions"], f"{phase}: charge exceeds phase work")
         if phase != "second chance":
@@ -81,6 +94,11 @@ def compare(control, profile):
         rows = load(folder, "bench.json")
         require(set(gap) == names and len(rows) == len(names) and {r["board"] for r in rows} == names,
                 "incomplete demo suite")
+        for row in rows:
+            code = row.get("router_exit")
+            require("error" not in row and row.get("timed_out") is False and type(code) is int and code in (0, 2),
+                    f"{row['board']}: incomplete benchmark run at {head[:7]} "
+                    f"(exit={code}, timed_out={row.get('timed_out')}, error={row.get('error')})")
         gaps.append(gap)
         scores.append({r["board"]: r for r in rows})
     result = {}
@@ -91,7 +109,7 @@ def compare(control, profile):
         require(dsns[0] == dsns[1] and sessions[0] == sessions[1], f"{name}: DSN or SES differs")
         reports = [load(d, name + ".route.json") for d in captures]
         for r in reports:
-            require(not r["stopped_early"], f"{name}: run stopped early")
+            require(r["stopped_early"] is False, f"{name}: run stopped early")
         for key in ("connections", "connections_routed", "searches", "expansions", "unrouted_details"):
             require(reports[0][key] == reports[1][key], f"{name}: changed {key}")
         phase_counts = [[(p["phase"], p["searches"], p["expansions"], p["coarse_expansions"]) for p in r["phases"]]
@@ -101,6 +119,8 @@ def compare(control, profile):
         a, b = (s[name] for s in scores)
         require(a["score"] == b["score"] and a["new_violations"] == b["new_violations"] == [],
                 f"{name}: KiCad score or DRC")
+        require((REPAIR_EXHAUSTED in reports[0]["notes"]) == (REPAIR_EXHAUSTED in reports[1]["notes"]),
+                f"{name}: repair exhaustion changed")
         summary, by_net = ledger(reports[1])
         pads = matched_pads(gaps[1][name])
         require(pads == matched_pads(gaps[0][name]), f"{name}: matched pads changed")
