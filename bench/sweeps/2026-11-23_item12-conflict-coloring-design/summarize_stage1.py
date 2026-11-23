@@ -28,11 +28,16 @@ Usage:
 import argparse
 import collections
 import glob
+import hashlib
+from pathlib import Path
 import heapq
 import json
 import os
 import re
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import kicad_roundtrip as kr
 
 
 VARIANTS = [
@@ -119,6 +124,56 @@ def kicad_unconnected_map(drc_obj):
         name = plain_net_name(k)
         out[name] = out.get(name, 0) + int(v)
     return out
+
+
+def count(obj, key):
+    value = obj[key]
+    if type(value) is not int or value < 0:
+        raise ValueError(f"{key} must be a nonnegative integer")
+    return value
+
+
+def validate_board_evidence(row, directory, board, det_row):
+    """Reconcile each derived record with the independent artifact named by the workflow."""
+    for key, suffix in (("unrouted_baseline", ".unrouted.drc.json"), ("drc", ".routed.drc.json")):
+        filename = board + suffix
+        raw = load_json(directory / filename)
+        violations, opens = raw["violations"], raw["unconnected_items"]
+        if not isinstance(violations, list) or not isinstance(opens, list):
+            raise ValueError(f"{filename}: invalid native DRC lists")
+        summary = row[key]
+        signatures = [kr.violation_signature(v) for v in violations]
+        if (count(summary, "violations") != len(violations)
+                or collections.Counter(summary["signatures"]) != collections.Counter(signatures)
+                or summary["violation_types"] != dict(collections.Counter(v["type"] for v in violations))
+                or count(summary, "unconnected") != len(opens)
+                or summary["unconnected_nets"] != kr.open_nets(opens)):
+            raise ValueError(f"{filename}: native DRC differs from {key}")
+    if collections.Counter(row["new_violations"]) != collections.Counter(
+            kr.new_violations(row["drc"], row["unrouted_baseline"])):
+        raise ValueError("new_violations differs from routed minus baseline DRC signatures")
+
+    score = row["score"]
+    missing = count(score, "connections") - count(score, "routed")
+    excluded = count(row["off_board"], "connections")
+    if (count(score, "unconnected") != missing or count(score, "off_board") != excluded
+            or row["drc"]["unconnected"] != missing + excluded or "" in row["drc"]["unconnected_nets"]):
+        raise ValueError("incomplete KiCad per-net evidence or inconsistent connection denominator")
+    router = row["router"]
+    details = router["unrouted_details"]
+    if not isinstance(details, list) or not isinstance(router["unrouted_nets"], list):
+        raise ValueError("missing router per-net lists")
+    names = [d["net"] for d in details]
+    if (any(not isinstance(n, str) or not n for n in names) or len(set(names)) != len(names)
+            or sorted(names) != sorted(router["unrouted_nets"])
+            or any(count(d, "missing") == 0 for d in details)
+            or sum(d["missing"] for d in details) != count(router, "connections") - count(router, "connections_routed")):
+        raise ValueError("incomplete router unrouted_details")
+    session = (directory / (board + ".ses")).read_bytes()
+    if not session.strip():
+        raise ValueError("empty saved session")
+    if det_row is not None and hashlib.sha256(session).hexdigest() != det_row["sha256"]:
+        raise ValueError("saved SES hash differs from determinism report")
 
 
 def diff_loss_maps(base_map, cand_map):
@@ -210,6 +265,8 @@ def analyze_route_report(rep, mode):
         cols = p.get("net_columns")
         nets = p.get("nets")
         batched_nets = int(p.get("batched_nets", 0))
+        if count(p, "pool_tasks") != count(p, "batched_nets") or count(p, "pool_stolen") > batched_nets:
+            errors.append(f"{pname}: pool task counts disagree with batched_nets={batched_nets}")
         if batched_nets > 0 and (not isinstance(cols, list) or not isinstance(nets, list) or not cols or not nets):
             errors.append(f"{pname}: missing --profile-nets records (batched_nets={batched_nets})")
             e = int(p.get("expansions", 0))
@@ -243,6 +300,10 @@ def analyze_route_report(rep, mode):
                 by_batch[row[ci["batch"]]].append((row[ci["order"]], nid, par_e, solo_e, est))
             if net_exp_sum != int(p.get("expansions", 0)):
                 errors.append(f"{pname}: sum(net exp)={net_exp_sum} != phase exp={p.get('expansions')}")
+            if (set(by_batch) != set(range(count(p, "batches")))
+                    or len({row[ci["net"]] for row in nets}) != len(nets)
+                    or len({row[ci["order"]] for row in nets}) != len(nets)):
+                errors.append(f"{pname}: profile batch, net or order identities disagree with started tasks")
             for g in by_batch.values():
                 # Parallel batch work runs concurrently; deferred solo reroutes run sequentially
                 # on worker 0 after the batch commits.
@@ -296,23 +357,7 @@ def analyze_route_report(rep, mode):
 
 def cross_check_route_reports(inline_rep, file_rep, ctx):
     """Cross-check inline row['router'] against separate <board>.route.json artifact."""
-    errs = []
-    for key in ("expansions", "searches", "connections", "connections_routed", "stopped_early", "workers"):
-        if inline_rep.get(key) != file_rep.get(key):
-            errs.append(f"{ctx}: inline router.{key}={inline_rep.get(key)} != route.json {file_rep.get(key)}")
-    if router_unrouted_map(inline_rep) != router_unrouted_map(file_rep):
-        errs.append(f"{ctx}: inline router.unrouted_details != route.json unrouted_details")
-    p_in = inline_rep.get("phases") or []
-    p_fl = file_rep.get("phases") or []
-    if len(p_in) != len(p_fl):
-        errs.append(f"{ctx}: inline phases count {len(p_in)} != route.json {len(p_fl)}")
-    else:
-        for a, b in zip(p_in, p_fl):
-            for k in ("phase", "expansions", "batches", "batched_nets", "conflict_graph"):
-                if a.get(k) != b.get(k):
-                    errs.append(f"{ctx}: phase {a.get('phase')} mismatch on {k} between inline and route.json")
-                    break
-    return errs
+    return [] if inline_rep == file_rep else [f"{ctx}: inline report differs from route.json"]
 
 
 def find_variant_dir(root, label):
@@ -344,7 +389,7 @@ def validate_determinism(label, det, bench_rows_by_board):
 
     seen = []
     for r in rows:
-        if not isinstance(r, dict) or "board" not in r:
+        if not isinstance(r, dict) or not isinstance(r.get("board"), str):
             errors.append(f"{label}: malformed determinism row {r!r}")
             continue
         b = r["board"]
@@ -385,6 +430,7 @@ def validate_determinism(label, det, bench_rows_by_board):
 def summarize(indir):
     """Load, validate, and summarize all Stage 1 variant artifacts. Returns (summary_dict, md_text, exit_code)."""
     evidence_errors = []
+    dirs = {}
     meta_by_var = {}
     rows_by_var = {}
     det_by_var = {}
@@ -398,6 +444,7 @@ def summarize(indir):
             evidence_errors.append(f"{label}: missing variant artifact directory")
             continue
 
+        dirs[label] = Path(vdir) / "stage1-out" / label
         # 1. Provenance metadata
         meta_path = os.path.join(vdir, f"meta-{label}.json")
         if not os.path.isfile(meta_path):
@@ -430,7 +477,7 @@ def summarize(indir):
                     evidence_errors.append(f"{label}: meta.boards must list exact 5 boards")
                 else:
                     for b in BOARDS:
-                        bm = bmeta.get(b) or {}
+                        bm = bmeta[b] if isinstance(bmeta[b], dict) else {}
                         if not isinstance(bm.get("board_sha256"), str) or not _SHA256_RE.match(bm["board_sha256"]):
                             evidence_errors.append(f"{label}/{SHORT.get(b, b)}: invalid meta board_sha256")
             else:
@@ -451,7 +498,7 @@ def summarize(indir):
             else:
                 by_b = {}
                 for r in bench_rows:
-                    if not isinstance(r, dict) or "board" not in r:
+                    if not isinstance(r, dict) or not isinstance(r.get("board"), str):
                         evidence_errors.append(f"{label}: malformed bench row")
                         continue
                     b = r["board"]
@@ -508,8 +555,8 @@ def summarize(indir):
                     evidence_errors.append(
                         f"{label}: provenance mismatch on {field} ({m.get(field)!r} != default {ref_m.get(field)!r})"
                     )
-            ref_boards = ref_m.get("boards") or {}
-            cand_boards = m.get("boards") or {}
+            ref_boards = ref_m["boards"] if isinstance(ref_m.get("boards"), dict) else {}
+            cand_boards = m["boards"] if isinstance(m.get("boards"), dict) else {}
             for b in BOARDS:
                 if cand_boards.get(b) != ref_boards.get(b):
                     evidence_errors.append(f"{label}/{SHORT.get(b, b)}: board hash/project_rules mismatch vs default")
@@ -526,7 +573,7 @@ def summarize(indir):
             if "error" in r:
                 evidence_errors.append(f"{label}/{short}: bench row error: {r['error']}")
                 continue
-            if r.get("timed_out"):
+            if r.get("timed_out") is not False:
                 evidence_errors.append(f"{label}/{short}: timed_out=true")
             if r.get("router_exit") not in (0, 2):
                 evidence_errors.append(f"{label}/{short}: unexpected router_exit={r.get('router_exit')!r}")
@@ -548,10 +595,10 @@ def summarize(indir):
                 evidence_errors.append(
                     f"{label}/{short}: off_board.router_agrees={ob.get('router_agrees') if isinstance(ob, dict) else None!r}"
                 )
-            if r.get("open_not_reported"):
-                evidence_errors.append(f"{label}/{short}: open_not_reported={r['open_not_reported']}")
-            if r.get("class_width_issues"):
-                evidence_errors.append(f"{label}/{short}: class_width_issues={r['class_width_issues']}")
+            if r.get("open_not_reported") != []:
+                evidence_errors.append(f"{label}/{short}: open_not_reported={r.get('open_not_reported')}")
+            if r.get("class_width_issues") != []:
+                evidence_errors.append(f"{label}/{short}: class_width_issues={r.get('class_width_issues')}")
 
             inline_rep = r.get("router")
             if not isinstance(inline_rep, dict):
@@ -564,8 +611,15 @@ def summarize(indir):
                 else:
                     evidence_errors.extend(cross_check_route_reports(inline_rep, frep, f"{label}/{short}"))
 
-            if rep_to_use is not None:
+            try:
+                validate_board_evidence(r, dirs[label], board, det_rows_by_var.get(label, {}).get(board))
                 pinfo, perrs = analyze_route_report(rep_to_use, mode)
+            except (OSError, KeyError, IndexError, TypeError, ValueError, AttributeError, OverflowError) as exc:
+                evidence_errors.append(f"{label}/{short}: invalid board evidence ({exc})")
+                # Keep every other row available to both reports.
+                rows_by_var[label][board] = {"error": str(exc)}
+                continue
+            else:
                 if pinfo is not None:
                     prof_by_var[label][board] = pinfo
                     if pinfo["stopped_early"]:

@@ -4,10 +4,12 @@
 """Unit tests for plan item 12's Stage 1 validator (`summarize_stage1.py`) using producer-shaped
 fixtures matching tools/bench.py, tools/kicad_roundtrip.py, and tools/determinism.py."""
 import copy
+import hashlib
 import importlib.util
 import json
 import os
 import sys
+from pathlib import Path
 import tempfile
 import unittest
 
@@ -79,6 +81,8 @@ def _make_router_report(mode, board, exp_scale=1.0, unrouted_details=None, solo_
             "expansions": p1_exp,
             "batches": b1_cnt,
             "batched_nets": 16,
+            "pool_tasks": 16,
+            "pool_stolen": 0,
             "conflict_graph": cg1,
             "net_columns": cols,
             "nets": p1_nets,
@@ -88,6 +92,8 @@ def _make_router_report(mode, board, exp_scale=1.0, unrouted_details=None, solo_
             "expansions": p2_exp,
             "batches": b2_cnt,
             "batched_nets": 16,
+            "pool_tasks": 16,
+            "pool_stolen": 0,
             "conflict_graph": cg2,
             "net_columns": cols,
             "nets": p2_nets,
@@ -124,6 +130,8 @@ def _make_bench_row(label, mode, board, exp_scale=1.0, unrouted_details=None, un
         "router_exit": 0 if open_cnt == 0 else 2,
         "route_seconds": 1.23,
         "timed_out": False,
+        "unrouted_baseline": {"violations": 0, "signatures": [], "violation_types": {},
+                              "unconnected": 0, "unconnected_nets": {}},
         "drc": {
             "violations": len(new_violations),
             "violation_types": {},
@@ -133,7 +141,7 @@ def _make_bench_row(label, mode, board, exp_scale=1.0, unrouted_details=None, un
             "report": f"{board}.drc.json",
         },
         "new_violations": new_violations,
-        "score": {"routed": routed, "connections": conns, "percent": round(100.0 * routed / conns, 1), "off_board": 0},
+        "score": {"routed": routed, "connections": conns, "unconnected": open_cnt, "percent": round(100.0 * routed / conns, 1), "off_board": 0},
         "off_board": {"connections": 0, "pads": [], "router_agrees": True},
         "class_width_issues": [],
         "open_not_reported": [],
@@ -182,7 +190,7 @@ def _write_clean_fixture(root, overrides=None):
                 {
                     "board": b,
                     "ok": True,
-                    "sha256": _sha("f"),
+                    "sha256": hashlib.sha256(f"(session {b})".encode()).hexdigest(),
                     "connections_routed": next(r["router"]["connections_routed"] for r in rows if r["board"] == b),
                     "expansions": next(r["router"]["expansions"] for r in rows if r["board"] == b),
                     "searches": next(r["router"]["searches"] for r in rows if r["board"] == b),
@@ -202,6 +210,16 @@ def _write_clean_fixture(root, overrides=None):
         with open(os.path.join(vdir, f"determinism-{label}.json"), "w", encoding="utf-8") as f:
             json.dump(det, f)
         for r in rows:
+            directory = Path(vdir, "stage1-out", label)
+            board = r["board"]
+            (directory / (board + ".ses")).write_bytes(f"(session {board})".encode())
+            for key, suffix in (("unrouted_baseline", ".unrouted.drc.json"), ("drc", ".routed.drc.json")):
+                drc = r[key]
+                native = {"violations": [{"type": sig.split("|")[0], "items": [
+                    {"uuid": item} for item in sig.split("|")[1:]]} for sig in drc["signatures"]],
+                          "unconnected_items": [{"items": [{"description": f"Pad [{net}]"}]}
+                                                for net, n in drc["unconnected_nets"].items() for _ in range(n)]}
+                (directory / (board + suffix)).write_text(json.dumps(native), encoding="utf-8")
             if isinstance(r.get("router"), dict):
                 rpath = os.path.join(vdir, "stage1-out", label, f"{r['board']}.route.json")
                 with open(rpath, "w", encoding="utf-8") as f:
@@ -245,16 +263,17 @@ class Stage1ValidatorTests(unittest.TestCase):
         def mutate_cc3(meta, rows, det, vdir):
             for r in rows:
                 if r["board"] == "interf_u":
-                    r["new_violations"] = ["clearance:F.Cu:NET_A:NET_B"]
+                    r["new_violations"] = ["clearance|NET_A|NET_B"]
+                    r["drc"]["violation_types"] = {"clearance": 1}
                     r["drc"]["violations"] = 1
-                    r["drc"]["signatures"] = ["clearance:F.Cu:NET_A:NET_B"]
+                    r["drc"]["signatures"] = ["clearance|NET_A|NET_B"]
 
         with tempfile.TemporaryDirectory() as d:
             _write_clean_fixture(d, overrides={"cc3": mutate_cc3})
             summary, _, rc = S1.summarize(d)
             self.assertEqual(rc, 0)
             self.assertEqual(summary["candidate_verdicts"]["cc3"]["decision"], "DO_NOT_ADVANCE")
-            self.assertTrue(any("clearance:F.Cu:NET_A:NET_B" in s for s in summary["candidate_verdicts"]["cc3"]["reasons"]))
+            self.assertTrue(any("clearance|NET_A|NET_B" in s for s in summary["candidate_verdicts"]["cc3"]["reasons"]))
 
     def test_determinism_failure_fails_closed_and_writes_reports(self):
         def mutate_cc1(meta, rows, det, vdir):
@@ -319,6 +338,58 @@ class Stage1ValidatorTests(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertTrue(any("connection denominator" in e for e in summary["evidence_errors"]))
 
+    def test_contradictory_or_missing_artifacts_preserve_other_boards_in_reports(self):
+        for fault in ("native DRC", "signature multiplicity", "missing baseline DRC", "missing SES",
+                      "determinism SES", "candidate capped", "default capped", "router detail",
+                      "pool task", "score", "duplicate profile"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
+                _write_clean_fixture(tmp)
+                label = "default" if fault == "default capped" else "cc2"
+                variant = Path(tmp, "item12-stage1-" + label)
+                directory = variant / "stage1-out" / label
+                stage = variant / f"stage1-{label}.json"
+                rows = json.loads(stage.read_text())
+                row = rows[0]
+                board = row["board"]
+                native = directory / (board + ".routed.drc.json")
+                if fault in ("native DRC", "signature multiplicity"):
+                    violation = {"type": "short", "items": [{"uuid": "x"}]}
+                    raw = json.loads(native.read_text())
+                    raw["violations"] = [violation, violation]
+                    native.write_text(json.dumps(raw))
+                    if fault == "signature multiplicity":
+                        row["drc"].update(violations=2, violation_types={"short": 2}, signatures=["short|x"] * 2)
+                        row["new_violations"] = ["short|x"]
+                elif fault == "missing baseline DRC":
+                    (directory / (board + ".unrouted.drc.json")).unlink()
+                elif fault == "missing SES":
+                    (directory / (board + ".ses")).unlink()
+                elif fault == "determinism SES":
+                    (directory / (board + ".ses")).write_bytes(b"(session other)")
+                elif fault.endswith("capped"):
+                    row["score"].update(routed=99, unconnected=1)
+                elif fault == "router detail":
+                    row["router"]["connections_routed"] -= 1
+                elif fault == "pool task":
+                    row["router"]["phases"][0]["pool_tasks"] = 1
+                elif fault == "duplicate profile":
+                    nets = row["router"]["phases"][0]["nets"]
+                    nets[1] = list(nets[0])
+                else:
+                    del row["score"]["connections"]
+                stage.write_text(json.dumps(rows))
+                (directory / (board + ".route.json")).write_text(json.dumps(row["router"]))
+                md, report = Path(tmp, "result.md"), Path(tmp, "result.json")
+                rc = S1.main(["--in", tmp, "--md", str(md), "--json", str(report)])
+                result = json.loads(report.read_text(encoding="utf-8"))
+                self.assertEqual(rc, 1)
+                self.assertEqual(result["status"], "INVALID_EVIDENCE")
+                self.assertIn("StickHub", result["results"][label])
+                self.assertIn("StickHub", md.read_text(encoding="utf-8"))
+                self.assertIn(board, str(result["evidence_errors"]))
+                self.assertTrue(all(v["decision"] == "BLOCKED_INVALID_EVIDENCE"
+                                    for v in result["candidate_verdicts"].values()))
+
     def test_same_candidate_vs_default_metric_and_solo_reroute_separation(self):
         # Verify Finding 7 (P2): same-candidate 8w-vs-1w scaling does NOT multiply by R_neg,
         # while candidate-vs-default DOES include R_neg; and default's solo reroutes run
@@ -358,9 +429,8 @@ class Stage1ValidatorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             _write_clean_fixture(d, overrides={"cc2": cap_cc2})
             summary, _, rc = S1.summarize(d)
-            self.assertEqual(rc, 0)
-            self.assertTrue(summary["results"]["cc2"]["video"]["kicad_unconnected_capped"])
-            self.assertEqual(summary["candidate_verdicts"]["cc2"]["decision"], "DO_NOT_ADVANCE")
+            self.assertEqual(rc, 1)
+            self.assertIn("incomplete KiCad", str(summary["evidence_errors"]))
 
 
 if __name__ == "__main__":
