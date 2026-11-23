@@ -326,6 +326,27 @@ TEST_CASE("DSN: a quoted id fixes the split; a bare or wholly quoted reference t
     }
 }
 
+TEST_CASE("DSN: a bare pin alias resolves even when every image pin has an explicit net", "[dsn][pinref][pin_alias]") {
+    krtest::BoardSpec s;
+    s.extra_library = "    (image COPIES (pin Rect[T]Pad_800x1000_um EP@1 0 0)"
+                      " (pin Rect[T]Pad_800x1000_um EP@2 2000 0))\n";
+    s.comps = {{"COPIES", "J1", 4000, 5000}, {"COPIES", "J2", 12000, 5000}};
+    // J1's copies belong to one net. J2's are split across nets. Neither image has a literal EP.
+    s.nets = {{"Shield", {"J1-EP", "J1-EP@1", "J1-EP@2", "J2-EP@1"}},
+              {"Return", {"J2-EP@2", "J2-EP"}}};
+    const Board b = read_dsn(krtest::make_dsn(s));
+    CHECK(b.pins_not_found.empty());
+    CHECK(b.connections_not_attempted == 0);
+    CHECK(b.warnings.empty());
+    REQUIRE(b.nets.size() == 2);
+    CHECK(b.nets[0].pads == std::vector<int>{0, 1, 2});
+    CHECK(b.nets[1].pads == std::vector<int>{3});
+    CHECK(net_of(b, "J1", "EP@1") == 0);
+    CHECK(net_of(b, "J1", "EP@2") == 0);
+    CHECK(net_of(b, "J2", "EP@1") == 0);
+    CHECK(net_of(b, "J2", "EP@2") == 1);
+}
+
 TEST_CASE("DSN: a pin that is not found is counted, with the connections it costs", "[dsn][pinref]") {
     krtest::BoardSpec s;
     s.comps = {{"THT2", "R1", 5000, 5000}, {"THT2", "R2", 15000, 5000}};
