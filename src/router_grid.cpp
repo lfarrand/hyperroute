@@ -35,10 +35,26 @@ void GridRouter::plan_nets() {
     const bool select = !opt_.only_nets.empty() || !opt_.only_parts.empty();
     const std::set<std::string> parts(opt_.only_parts.begin(), opt_.only_parts.end());
     auto named = [](const std::vector<std::string>& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); };
+    off_board_pads_.clear();
+    pad_place_.assign(b_.pads.size(), PadPlace::OnBoard);
+    for (std::size_t i = 0; i < b_.pads.size(); ++i) pad_place_[i] = b_.pad_place(b_.pads[i]);
     for (std::size_t i = 0; i < b_.nets.size(); ++i) {
         const Net& n = b_.nets[i];
         NetPlan& p = plans_[i];
-        p.routable = n.pads.size() >= 2;
+        // Plan item 36: a pad off the board is not routed and not counted, so a net is its
+        // pads on the board. The copper of an off-board pad stays an obstacle like any other.
+        p.on_board = 0;
+        for (std::size_t k = 0; k < n.pads.size(); ++k) {
+            const PadPlace place = pad_place_[static_cast<std::size_t>(n.pads[k])];
+            if (place == PadPlace::OnBoard) {
+                ++p.on_board;
+                continue;
+            }
+            if (p.off_board.empty()) p.off_board.assign(n.pads.size(), 0);
+            p.off_board[k] = 1;
+            off_board_pads_.push_back({n.pads[k], static_cast<int>(i), place});
+        }
+        p.routable = p.on_board >= 2;
         if (select && !named(opt_.only_nets, n.name) && !named(opt_.reroute_nets, n.name) &&
             std::none_of(n.pads.begin(), n.pads.end(), [&](int pi) { return parts.count(b_.pads[pi].ref) > 0; })) {
             p.not_selected = true;
@@ -54,9 +70,17 @@ void GridRouter::plan_nets() {
         // Routed-to-routed clearance; static obstacles add sx_ back (see routed_margin_um).
         p.c = detail::routed_clearance(b_, static_cast<int>(i), opt_);
         p.via = n.via;
+        // The order nets are routed in (shortest first) is by the box of every pad, those off
+        // the board included, as before plan item 36: by the pads on the board alone
+        // multichannel_mixer's routes change (6 more vias, measured 2026-11-22), and with this
+        // its session is the one main writes.
         Box bb;
         for (int pi : n.pads) bb.add(b_.pads[pi].pos);
         p.hpwl = bb.empty() ? 0 : (bb.x1 - bb.x0) + (bb.y1 - bb.y0);
+        // What the off-board pads take out of the count: the tree's connections to them, or
+        // (plan_fanout, above) their fan-out stubs. Only for a net that is routed at all.
+        if (!p.fanout && !p.not_selected && !named(opt_.skip_nets, n.name) && n.pads.size() >= 2)
+            p.off_board_conns = static_cast<int>(n.pads.size()) - 1 - std::max(0, p.on_board - 1);
         if (p.routable) {
             w_def_ = std::min(w_def_, p.w);
             c_def_ = std::min(c_def_, p.c);
@@ -80,6 +104,10 @@ void GridRouter::plan_fanout(int net, NetPlan& p) const {
             if (cs.layer == -1 || std::find(plane_layers.begin(), plane_layers.end(), cs.layer) != plane_layers.end())
                 on_plane = true;
         if (!on_plane && !b_.pads[n.pads[k]].copper.empty()) {
+            if (p.off(k)) {  // plan item 36: no stub to a pad off the board
+                ++p.off_board_conns;
+                continue;
+            }
             p.fanout_pad[k] = 1;
             ++p.fanout_count;
         }
@@ -107,12 +135,14 @@ void GridRouter::choose_grid(RouteResult& res) {
         // Small pads need cell centres inside them for terminals.
         for (std::size_t i = 0; i < b_.nets.size(); ++i) {
             if (!plans_[i].routable) continue;
-            for (int pi : b_.nets[i].pads)
-                for (const auto& c : b_.pads[pi].copper) {
+            for (std::size_t k = 0; k < b_.nets[i].pads.size(); ++k) {
+                if (plans_[i].off(k)) continue;
+                for (const auto& c : b_.pads[static_cast<std::size_t>(b_.nets[i].pads[k])].copper) {
                     Box bb = c.shape.bbox();
                     double minor = std::min(bb.x1 - bb.x0, bb.y1 - bb.y0);
                     if (minor > 0) g = std::min(g, minor / 2.0);
                 }
+            }
         }
         g = std::max(g, 10.0);
     }
@@ -187,8 +217,9 @@ Vec2 GridRouter::best_offset(double g, int* score) const {
     std::vector<int> hx(bins, 0), hy(bins, 0);
     for (std::size_t i = 0; i < b_.nets.size(); ++i) {
         if (!plans_[i].routable) continue;
-        for (int pi : b_.nets[i].pads) {
-            Vec2 p = b_.pads[pi].pos;
+        for (std::size_t k = 0; k < b_.nets[i].pads.size(); ++k) {
+            if (plans_[i].off(k)) continue;
+            Vec2 p = b_.pads[static_cast<std::size_t>(b_.nets[i].pads[k])].pos;
             double fx = std::fmod(p.x, g), fy = std::fmod(p.y, g);
             if (fx < 0) fx += g;
             if (fy < 0) fy += g;
@@ -588,11 +619,22 @@ void GridRouter::build_terminals(RouteResult& res) {
     Ctx& cx = ctx_[0];
     for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
         NetPlan& p = plans_[ni];
-        if (!p.routable) continue;
         const Net& net = b_.nets[ni];
+        // Plan item 36: said for every net the run would have routed, also one left with
+        // fewer than two pads on the board.
+        if (!p.not_selected && (p.routable || p.off_board_conns > 0))
+            for (std::size_t k = 0; k < net.pads.size(); ++k) {
+                if (!p.off(k)) continue;
+                const Pad& pad = b_.pads[static_cast<std::size_t>(net.pads[k])];
+                note(res, "pad " + pad.ref + "-" + pad.pin + " (net " + net.name + ") is " +
+                              pad_place_text(pad_place_[static_cast<std::size_t>(net.pads[k])]) +
+                              "; not routed, not counted");
+            }
+        if (!p.routable) continue;
         p.terms.assign(net.pads.size(), {});
         p.neck_pad.assign(net.pads.size(), 0);
         for (std::size_t k = 0; k < net.pads.size(); ++k) {
+            if (p.off(k)) continue;  // no terminal: nothing is routed to it
             const Pad& pad = b_.pads[net.pads[k]];
             std::vector<int>& out = p.terms[k];
             auto collect = [&](double width) {
@@ -627,12 +669,9 @@ void GridRouter::build_terminals(RouteResult& res) {
             }
             for (auto& e : escapes_)
                 if (e.net == static_cast<int>(ni) && e.k == static_cast<int>(k)) add_escape_terms(cx, e, p, out);
-            if (out.empty()) {
-                bool outside = !b_.boundaries.empty() && !b_.inside_outline(pad.pos);
-                note(res, "pad " + pad.ref + "-" + pad.pin + " (net " + net.name + ") " +
-                              (outside ? "is outside the board outline; not routed"
-                                       : "has no legal grid terminal; try a finer --grid-um"));
-            }
+            if (out.empty())
+                note(res, "pad " + pad.ref + "-" + pad.pin + " (net " + net.name +
+                              ") has no legal grid terminal; try a finer --grid-um");
         }
         add_existing_terms(cx, static_cast<int>(ni));
     }
@@ -677,6 +716,10 @@ void GridRouter::build_global_graph() {
     global_on_ = false;
     global_graph_ = {};
     global_router_ = {};
+    // A replica (plan item 13) runs units of the second chance and of repair only, which never
+    // consult the global routes: it keeps the option (the coarse grid's size follows it) and
+    // skips the graph.
+    if (spec_master_) return;
     if (!opt_.global_route || cf_ == 0 || cnx_ <= 0 || cny_ <= 0 || nl_ <= 0) return;
 
     const auto t0 = std::chrono::steady_clock::now();

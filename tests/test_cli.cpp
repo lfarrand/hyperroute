@@ -185,12 +185,70 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     CHECK_THAT(read_file(rep), ContainsSubstring("\"nets_skipped\": 1"));
 }
 
+TEST_CASE("cli: pads off the board are not counted, and the summary and the report say so", "[cli][off_board]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "X", 30000, 5000}, {"TP1", "E", 10000, 500},
+               {"TP1", "Y", 30000, 8000}};
+    s.nets = {{"N", {"A-1", "B-1", "X-1"}}, {"M", {"E-1", "Y-1"}}};
+    std::string dsn = d.file("o.dsn", krtest::make_dsn(s));
+    std::string rep = d.at("o.json");
+    Run r = cli({"--input", dsn, "--output", d.at("o.ses"), "--report", rep, "--edge-clearance-um", "300"});
+    INFO(r.err);
+    // Every pad on the board is joined: complete, and exit 0, with what was left out beside it.
+    CHECK(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("routed 1/1 connections (2 off the board, not counted: 3 pads not wholly inside "
+                                        "the outline), 1/1 nets complete"));
+    CHECK_THAT(r.err, ContainsSubstring("note: pad X-1 (net N) is outside the board outline; not routed, not counted"));
+    CHECK_THAT(r.err, !ContainsSubstring("unrouted nets:"));
+    std::string report = read_file(rep);
+    CHECK_THAT(report, ContainsSubstring("\"connections\": 1,"));
+    CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 1,"));
+    CHECK_THAT(report, ContainsSubstring("\"connections_off_board\": 2,"));
+    CHECK_THAT(report, ContainsSubstring("{\"pad\": \"E-1\", \"net\": \"M\", \"why\": \"across the board outline\""));
+    CHECK_THAT(report, ContainsSubstring("{\"pad\": \"X-1\", \"net\": \"N\", \"why\": \"outside the board outline\", "
+                                         "\"x_mm\": 30.000, \"y_mm\": 5.000}"));
+    CHECK_THAT(report, ContainsSubstring("\"unrouted_nets\": []"));
+    CHECK_THAT(report, ContainsSubstring("\"nets_to_route\": 1,"));
+
+    // One pad left, across the outline: the summary says "1 pad".
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "E", 10000, 500}};
+    s.nets = {{"N", {"A-1", "B-1", "E-1"}}};
+    dsn = d.file("e.dsn", krtest::make_dsn(s));
+    r = cli({"--input", dsn, "--output", d.at("e.ses"), "--report", rep, "--edge-clearance-um", "300"});
+    CHECK(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("(1 off the board, not counted: 1 pad not wholly inside the outline)"));
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"why\": \"across the board outline\""));
+
+    // A pad off the board on a net that is not routed (one pad): named, with nothing left out.
+    s.nets = {{"N", {"A-1", "B-1"}}, {"LONE", {"E-1"}}};
+    dsn = d.file("l.dsn", krtest::make_dsn(s));
+    r = cli({"--input", dsn, "--output", d.at("l.ses"), "--report", rep, "--edge-clearance-um", "300"});
+    CHECK(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("routed 1/1 connections (0 off the board, not counted: 1 pad not wholly inside"));
+
+    // No pad off the board: the line and the report are as they were, with empty fields.
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}};
+    s.nets = {{"N", {"A-1", "B-1"}}};
+    dsn = d.file("n.dsn", krtest::make_dsn(s));
+    r = cli({"--input", dsn, "--output", d.at("n.ses"), "--report", rep, "--edge-clearance-um", "300"});
+    CHECK(r.code == kExitOk);
+    CHECK_THAT(r.out, ContainsSubstring("routed 1/1 connections, 1/1 nets complete"));
+    CHECK_THAT(r.out, !ContainsSubstring("off the board"));
+    // (no newline in the expected text: the report is a text file, CRLF on Windows)
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"connections_off_board\": 0,"));
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"off_board_pads\": [],"));
+    CHECK_THAT(cli({"--help"}).out, ContainsSubstring("not wholly inside the board outline is off the board"));
+}
+
 TEST_CASE("cli: partial results exit with code 2 and list unrouted nets", "[cli]") {
     TempDir d;
     krtest::BoardSpec s;
     s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "C", 10000, 5000}};
     s.nets = {{"N\\x", {"A-1", "B-1"}}, {"M", {"C-1", "A-1"}}};
-    s.extra_structure = "    (keepout \"\" (circle signal 2400 17000 5000))\n";
+    // A keepout on each layer by name: on the word "signal" it would be a cut-out of the board,
+    // and the pad in it off the board and not counted (plan item 36).
+    s.extra_structure = "    (keepout \"\" (circle F.Cu 2400 17000 5000))\n    (keepout \"\" (circle B.Cu 2400 17000 5000))\n";
     std::string dsn = d.file("p.dsn", krtest::make_dsn(s));
     std::string rep = d.at("p.json");
     Run r = cli({"--input", dsn, "--output", d.at("p.ses"), "--report", rep, "--edge-clearance-um", "300", "-v"});
@@ -308,7 +366,7 @@ TEST_CASE("cli: --explain-unrouted reports blockers on stderr and in the report"
     s.layers = 1;
     s.with_via = false;
     s.comps = {{"TP1", "A1", 3000, 3000}, {"TP1", "A2", 17000, 7000}, {"TP1", "B1", 3000, 7000}, {"TP1", "B2", 17000, 3000},
-               {"TP1", "OFF", 30000, 5000}, {"TP1", "C1", 1000, 5000}};
+               {"TP1", "OFF", 10000, 9100}, {"TP1", "C1", 1000, 5000}};  // OFF is under the upper keepout
     s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}, {"C", {"C1-1", "OFF-1"}}};
     s.extra_structure =
         "    (keepout \"\" (polygon F.Cu 0  -10 -10 20010 -10 20010 2000 -10 2000))\n"
@@ -323,7 +381,7 @@ TEST_CASE("cli: --explain-unrouted reports blockers on stderr and in the report"
     CHECK_THAT(r.err, ContainsSubstring("blocked by other nets ("));
     CHECK_THAT(r.err, ContainsSubstring("; blockers: "));
     CHECK_THAT(r.err, ContainsSubstring("; lost: "));
-    CHECK_THAT(r.err, ContainsSubstring("C OFF-1 at (30.000, 5.000) mm: no terminal; lost: outside the board outline"));
+    CHECK_THAT(r.err, ContainsSubstring("C OFF-1 at (10.000, 9.100) mm: no terminal; lost: no legal grid terminal"));
     std::string report = read_file(rep);
     CHECK_THAT(report, ContainsSubstring("\"explain\": [{\"pad\": "));
     CHECK_THAT(report, ContainsSubstring("\"kind\": \"blocked by other nets\""));
@@ -479,6 +537,81 @@ TEST_CASE("cli: the report carries the profile; --profile-searches lists searche
     CHECK_THAT(cli({"--help"}).out, ContainsSubstring("--profile-searches N"));
 }
 
+TEST_CASE("cli: --converge takes a list of plan item 28's experiments", "[cli][convergence]") {
+    TempDir d;
+    std::string dsn = d.file("board.dsn", good_dsn());
+    const auto run = [&](const std::string& list) {
+        return cli({"--input", dsn, "--output", d.at("c.ses"), "--edge-clearance-um", "300", "--converge", list});
+    };
+    // Every name alone, and all of them together.
+    for (const char* list : {"order", "handoff=4", "tail-partial=8", "big-partial=8", "two-phase", "spread", "decay",
+                             "soft-margin", "order,handoff=2,tail-partial=3,big-partial=4,two-phase,spread,decay,soft-margin",
+                             "handoff=999999"}) {
+        INFO(list);
+        CHECK(run(list).code == kExitOk);
+    }
+    // What is wrong with a list is said, and nothing is routed.
+    const auto bad = [&](const std::string& list, const std::string& why) {
+        Run r = run(list);
+        INFO(list);
+        CHECK(r.code == kExitUsage);
+        CHECK_THAT(r.err, ContainsSubstring("error: --converge: " + why));
+    };
+    bad("faster", "unknown experiment 'faster' (order, handoff=N, ");
+    bad("", "unknown experiment ''");
+    bad("order,", "unknown experiment ''");
+    bad("order,,decay", "unknown experiment ''");
+    // A review finding: an unknown name with a value is unknown, not "takes no value".
+    bad("foo=1", "unknown experiment 'foo=1'");
+    bad("=3", "unknown experiment '=3'");
+    bad("order=1", "'order' takes no value");
+    bad("soft-margin=", "'soft-margin' takes no value");
+    bad("two-phase=2", "'two-phase' takes no value");
+    bad("spread=x", "'spread' takes no value");
+    bad("decay=0.5", "'decay' takes no value");
+    bad("handoff", "'handoff' needs a count, as in handoff=4");
+    bad("handoff=", "'handoff' needs a count");
+    bad("tail-partial=x", "'tail-partial' needs a count, as in tail-partial=4");
+    bad("big-partial=-2", "'big-partial' needs a count");
+    bad("handoff=1.5", "'handoff' needs a count");
+    bad("handoff=1000000", "'handoff' needs a count");
+    bad("handoff=0", "'handoff' needs a count of at least 1");
+    bad("order,tail-partial=0", "'tail-partial' needs a count of at least 1");
+    Run none = cli({"--input", dsn, "--output", d.at("c.ses"), "--converge"});
+    CHECK(none.code == kExitUsage);
+    CHECK_THAT(none.err, ContainsSubstring("--converge needs a list of experiments"));
+    CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--converge LIST"));
+    // handoff=N at a count the first pass is under: one pass, and a note says so.
+    Run h = cli({"--input", dsn, "--output", d.at("h.ses"), "--report", d.at("h.json"), "--edge-clearance-um", "300",
+                 "--converge", "handoff=999999"});
+    CHECK(h.code == kExitOk);
+    CHECK_THAT(read_file(d.at("h.json")), !ContainsSubstring("\"phase\": \"negotiate 2\""));
+}
+
+TEST_CASE("cli: --profile-nets adds the nets each pass left in conflict", "[cli][profile][convergence]") {
+    TempDir d;
+    // Two nets that must cross on one layer: the first pass leaves both in conflict.
+    krtest::BoardSpec s;
+    s.layers = 1;
+    s.comps = {{"SMD1", "A", 2000, 5000}, {"SMD1", "B", 8000, 5000}, {"SMD1", "C", 5000, 2000}, {"SMD1", "D", 5000, 8000}};
+    s.nets = {{"EW", {"A-1", "B-1"}}, {"NS", {"C-1", "D-1"}}};
+    std::string dsn = d.file("cross.dsn", krtest::make_dsn(s));
+    Run plain = cli({"--input", dsn, "--output", d.at("p.ses"), "--report", d.at("p.json"), "--edge-clearance-um", "300"});
+    Run prof = cli({"--input", dsn, "--output", d.at("q.ses"), "--report", d.at("q.json"), "--edge-clearance-um", "300",
+                    "--profile-nets"});
+    const std::string off = read_file(d.at("p.json")), on = read_file(d.at("q.json"));
+    CHECK_THAT(off, !ContainsSubstring("conflict_columns"));
+    CHECK_THAT(off, !ContainsSubstring("\"conflicts\""));
+    CHECK_THAT(off, ContainsSubstring("\"conflict_nets\": 2"));
+    CHECK_THAT(on, ContainsSubstring("\"conflict_columns\": [\"net\", \"name\", \"vertices\", \"x0\", \"y0\", \"x1\", \"y1\", "
+                                     "\"cells_hash\"], \"conflicts\": [["));
+    // Both nets, by name, each with a hash written as a string.
+    CHECK_THAT(on, ContainsSubstring(", \"EW\", "));
+    CHECK_THAT(on, ContainsSubstring(", \"NS\", "));
+    CHECK_THAT(on, ContainsSubstring("\"], ["));
+    CHECK(plain.code == prof.code);
+}
+
 TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every net of every pass", "[cli][profile][pool]") {
     TempDir d;
     std::string dsn = d.file("board.dsn", good_dsn());
@@ -520,6 +653,32 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-apart", "-2"}).code == kExitUsage);
     CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--snapshot-apart"}).code == kExitUsage);
     CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--snapshot-apart"));
+    // Plan item 12: --first-pass-at-once changes no route, and the first pass says how many
+    // nets it routed in one run of the pool.
+    CHECK_THAT(report0, ContainsSubstring("\"at_once_nets\": 0"));
+    CHECK_THAT(report0, !ContainsSubstring("\"at_once_nets\": 1"));
+    {
+        Run once = cli({"--input", dsn, "--output", d.at("once.ses"), "--report", d.at("once.json"), "--edge-clearance-um", "300",
+                        "--first-pass-at-once"});
+        CHECK(once.code == kExitOk);
+        CHECK_THAT(read_file(d.at("once.json")), ContainsSubstring("\"at_once_nets\": 1"));
+        std::string ses = read_file(d.at("once.ses"));
+        for (std::string::size_type at; (at = ses.find("once")) != std::string::npos;) ses.replace(at, 4, "plain");
+        CHECK(ses == a);
+        CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--first-pass-at-once"));
+    }
+    // Plan item 12: the report says how many workers the run had, and --max-scratch-mb sets
+    // the memory budget that caps them (one worker always fits).
+    CHECK_THAT(report0, ContainsSubstring("\"workers\": 1,"));  // one net: one worker
+    {
+        Run m = cli({"--input", dsn, "--output", d.at("mem.ses"), "--report", d.at("mem.json"), "--edge-clearance-um", "300",
+                     "--max-scratch-mb", "1", "--threads", "8"});
+        CHECK(m.code == kExitOk);
+        CHECK_THAT(read_file(d.at("mem.json")), ContainsSubstring("\"workers\": 1,"));
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--max-scratch-mb", "0"}).code == kExitUsage);
+        CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--max-scratch-mb"}).code == kExitUsage);
+        CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--max-scratch-mb"));
+    }
     // Plan item 34: --large-pages changes no route, and both the report and a note say what
     // the system gave (which is the machine's business: only the shape is checked here).
     CHECK_THAT(report0, ContainsSubstring("\"large_pages\": {\"requested\": false, \"status\": \"off\", \"page_bytes\": 0, "
@@ -537,6 +696,31 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
         CHECK(large == a);
     }
     CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--large-pages"));
+    // Plan item 13: --speculate changes no route; the report says what was started ahead, per
+    // phase, and how many replicas were made (none here: the phases are too short to pay for one).
+    CHECK_THAT(report0, ContainsSubstring("\"speculation\": {\"units\": 0, \"used\": 0, \"used_expansions\": 0, "
+                                          "\"wasted_expansions\": 0, \"mismatches\": 0}"));
+    CHECK_THAT(report0, ContainsSubstring("\"spec_replicas\": 0, \"spec_replica_seconds\": 0"));
+    {
+        Run sp = cli({"--input", dsn, "--output", d.at("large.ses"), "--edge-clearance-um", "300", "--speculate", "3"});
+        CHECK(sp.code == kExitOk);
+        std::string same = read_file(d.at("large.ses"));
+        for (std::string::size_type at; (at = same.find("large")) != std::string::npos;) same.replace(at, 5, "plain");
+        CHECK(same == a);
+    }
+    // 0 asks for the automatic width (the thread count, within the memory set aside); it is
+    // accepted and changes no route. The run-ahead is off unless asked for.
+    {
+        Run automatic = cli({"--input", dsn, "--output", d.at("auto.ses"), "--edge-clearance-um", "300", "--speculate", "0"});
+        CHECK(automatic.code == kExitOk);
+        std::string same = read_file(d.at("auto.ses"));
+        for (std::string::size_type at; (at = same.find("auto")) != std::string::npos;) same.replace(at, 4, "plain");
+        CHECK(same == a);
+    }
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--speculate", "-1"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--speculate", "257"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--speculate"}).code == kExitUsage);
+    CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--speculate"));
     for (const char* opt : {"--snapshot-batch", "--snapshot-halve-every"}) {
         CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), opt, "-1"}).code == kExitUsage);
         CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), opt}).code == kExitUsage);

@@ -68,26 +68,43 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
 }
 
 void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first_pass, EndgameTally& t) {
-    for (int n : order) {
-        NetState& st = states_[n];
-        if (st.routed >= st.connections) continue;
-        std::vector<Conn> seed;
-        std::vector<uint8_t> seed_pads;
-        bool has_seed = clean_seed(n, seed, seed_pads, /*need_conflict=*/false);
-        // Passes 0-1 search without sharing (margin map, bounded window). Passes 2-3 search
-        // the whole board with sharing allowed but priced far above any detour, then keep
-        // the result only if it crosses no other net: the margin map and window of the
-        // no-sharing search can miss a long legal detour that exact accounting accepts.
-        bool kept = false;  // an earlier pass changed the net: its clean part must be recomputed
-        for (int pass = std::max(first_pass, has_seed ? 0 : 1); pass < 4 && st.routed < st.connections; ++pass) {
-            if (out_of_time()) break;
-            if (pass == 2 && kept) {
-                seed.clear();
-                seed_pads.clear();
-                has_seed = clean_seed(n, seed, seed_pads, /*need_conflict=*/false);
-            }
-            if (pass == 2 && !has_seed) continue;
-            if (pass >= 2 && !extra_left()) break;
+    for (std::size_t at = 0; at < order.size(); ++at) second_chance_net(cx, order, at, first_pass, t, -1);
+    spec_finish();  // nothing started ahead outlives the phase
+}
+
+void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::size_t at, int first_pass, EndgameTally& t,
+                                   int only_pass) {
+    const int n = order[at];
+    NetState& st = states_[n];
+    if (st.routed >= st.connections) return;
+    std::vector<Conn> seed;
+    std::vector<uint8_t> seed_pads;
+    bool has_seed = clean_seed(n, seed, seed_pads, /*need_conflict=*/false);
+    // Passes 0-1 search without sharing (margin map, bounded window). Passes 2-3 search
+    // the whole board with sharing allowed but priced far above any detour, then keep
+    // the result only if it crosses no other net: the margin map and window of the
+    // no-sharing search can miss a long legal detour that exact accounting accepts.
+    bool kept = false;  // an earlier pass changed the net: its clean part must be recomputed
+    for (int pass = std::max(first_pass, has_seed ? 0 : 1); pass < 4 && st.routed < st.connections; ++pass) {
+        if (out_of_time()) break;
+        if (pass == 2 && kept) {
+            seed.clear();
+            seed_pads.clear();
+            has_seed = clean_seed(n, seed, seed_pads, /*need_conflict=*/false);
+        }
+        if (pass == 2 && !has_seed) continue;
+        if (only_pass >= 0) {
+            // A replica runs one pass. The budget is the routing thread's to judge, at the
+            // pass's turn.
+            if (pass < only_pass) continue;
+            if (pass > only_pass) break;
+        } else if (pass >= 2 && !extra_left()) {
+            break;
+        }
+        bool kept_now = false;
+        // The pass is a unit of plan item 13: what follows it, if it keeps nothing, may be
+        // tried ahead while it runs (router_speculate.cpp).
+        const auto body = [&] {
             NetState saved = st;
             int obx[4];
             const bool had_box = net_widen_box(n, obx);
@@ -145,9 +162,21 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
                 net_conflicts_[static_cast<std::size_t>(n)] = saved_self_c;
                 for (const auto& [o, prev] : saved_c) net_conflicts_[static_cast<std::size_t>(o)] = prev;
             } else {
-                kept = true;
+                kept_now = true;
                 if (penalised) ++t.penalised_wins;
             }
+        };
+        if (only_pass >= 0) {
+            body();
+        } else {
+            spec_unit(
+                SpecKey{kSpecSecond, n, pass, first_pass},
+                [&](std::vector<SpecKey>& out, std::size_t max) { predict_second(order, at, pass, has_seed, first_pass, out, max); },
+                body);
+        }
+        if (kept_now) {
+            kept = true;
+            spec_drop_all();  // the board changed: nothing started ahead of this holds
         }
     }
 }

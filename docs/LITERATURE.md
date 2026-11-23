@@ -26,6 +26,10 @@ already names and is not ranked itself.
 A fifth round (2026-11-21) read five papers supplied by Lee, two on FPGA routing, two on PCB
 routing and one a duplicate: see "Fifth round" near the end. It is not ranked either.
 
+A first look at placement and board thermals (2026-11-23) is not a round: one web search for
+the plan's items 42 to 49, four sources seen by abstract or project page and none read in
+full. See "Placement and board thermals" near the end.
+
 **No technique on this page has been built, run or measured in HyperRoute, with two exceptions.**
 One is a measurement of a whole router, pcb-routing, on our eight demos (history record 0013).
 The other is the third round's three quick experiments on unmerged builds. Each is marked where
@@ -1330,6 +1334,63 @@ Nothing here changes the order of work or any item's acceptance test.
    also cuts expansions inside the band. It needs two whole Dijkstra passes for each sampled
    search, so it is a study, not a counter to leave in. Item 9's **Done when** does not depend
    on it.
+
+## Placement and board thermals: a first look (2026-11-23)
+
+Lee asked on 2026-11-23 for automatic placement that takes thermals and signal integrity into
+account, and whether the finite element method can be used (the plan's section 1,
+"2026-11-23", and items 42 to 49). This is what one web search found that day. **It is not a
+survey: four sources, each seen by its abstract, its slides' opening or its project page, and
+none read in full. Nothing here was built, run or measured on HyperRoute.** Every figure is the
+source's own, on its own boards. Items 46 and 48 open by reading these properly.
+
+- **Cypress: analytical PCB placement on a GPU** (Zhang, Agnesina, Shbat, Leader, Zhang and
+  Ren, ISPD 2025; <https://www.csl.cornell.edu/~zhiruz/pdfs/cypress-ispd2025.pdf>,
+  **[abstract]**; slides, <https://ispd.cc/ispd2026/slides/2025/protected/3_1_slides.pdf>,
+  **[abstract]**; code, <https://github.com/NVlabs/Cypress>, **[read: the repository's front
+  page]**). Built on DREAMPlace, a placer for chips. Its slides show gradients for wirelength,
+  density and net crossings, a step for position and one for orientation, then legalisation,
+  with the result handed to a router. Its authors report routed track lengths 1 to 19.7 times
+  shorter and run times up to 492.3 times faster, against existing tools that the lines seen
+  do not name, and placement of about 10,000 components in minutes; they also publish a
+  benchmark suite taken from real designs. **For us:** it is the nearest published work to
+  item 46 and the reason an analytical method is proposed there. No thermal term was seen in what was read. The repository's page
+  showed Apache-2.0 on 2026-11-23, and a mirror of it showed BSD-3-Clause; the licence file
+  itself was not read, the input format is not described on the page, and the benchmark's
+  boards were not opened. It runs on a GPU; ours is CPU first (`AGENTS.md`).
+- **Thermal placement by superposition** (a paper in IEEE Transactions on Components and
+  Packaging Technologies, seen as a university's record of it:
+  <https://researchwith.stevens.edu/en/publications/multidisciplinary-placement-optimization-of-heat-generating-elect-4/>,
+  **[abstract]**; its authors, year and title were not taken down, and are to be when it is
+  read). It places heat-generating components on a board under forced convection with a
+  genetic algorithm, optimising junction temperature, wiring density and the length of
+  high-frequency lines together, and predicts temperatures by neural networks and a
+  superposition method much faster than a numerical solver. **For us:** the same pattern as
+  item 48's kernel, in a different cooling regime and with a different optimiser.
+- **A patent that sums precomputed thermal responses** (US 6,389,582, "Thermal driven
+  placement"; <https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6389582>,
+  **[abstract]**). A part's junction temperature is its own plus the contributions of its
+  neighbours, read from thermal response data computed beforehand, so that a placement can be
+  tested against its limits quickly. **For us:** the same pattern again. It is a patent: whether
+  it is in force, and what it claims, were not looked at, and would have to be before item 48
+  is built in a way that resembles it.
+- **A surrogate in place of the thermal simulator, for chiplets** (Zhang, Liang, Xu and Chen,
+  "Fast Thermal-Aware Chiplet Placement Assisted by Surrogate";
+  <https://arxiv.org/abs/2504.03808>, **[abstract]**). Simulated annealing over the placement
+  of chiplets in a 2.5D package, with a radial-basis-function network predicting the peak
+  temperature in place of a simulator. **For us:** a different field (a package, not a board),
+  and a learned surrogate where item 48 proposes an exact superposition that the solver
+  corrects.
+
+**Not searched for:** the finite element method on boards specifically (which open solvers
+exist, and what the commercial tools do); current-carrying capacity of traces and the
+standards for it (item 17 names two and read neither); how the character of a board or a
+region is inferred (item 47 is our proposal with no source behind it); validating a board's
+thermal model without hardware; and placement in the open routers and tools other than what
+pull request #83's page says of KiCad Routing Tools.
+
+**What this changes:** nothing in the order of work. It is the reason items 46 and 48 are
+written the way they are, and each begins by reading its sources in full.
 
 ## A commercial router read as a source: TopoR (2026-11-23)
 
