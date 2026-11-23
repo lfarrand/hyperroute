@@ -114,10 +114,24 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   passes). Its plan text is reconciled with the gap plan (#76, merged): item 37's section is
   that plan's, with this result under it.
 - **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Left `open` for Lee to close as done or redirect because no tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
-- **Items 12 and 28 were parked by Lee on 2026-11-22, 08:40 UTC, and un-parked with item 13 at
-  18:15 UTC.** Item 12's experiment was run with item 27 and ended in a no-go against its bar.
-  Of item 12 this page says nothing newer: its pull request does. Items 28 and 13 are the
-  next bullets.
+- **Items 12, 13 and 28 were parked** (Lee, 2026-11-22, 08:40 UTC) **and asked for again at
+  18:15 UTC**, each in a session of its own (items 13 and 28 have bullets of their own). Item 12's experiment was run with item 27 and ended
+  in a no-go against its bar of 5x. **Item 12 is `in progress` (pull request #75):**
+  `--first-pass-at-once` (off by default) routes the first negotiation pass's nets in one run of
+  the pool with `main`'s sessions and expansions on ten boards at 1 and 2 threads; in expansions
+  it allows at most 1.04x on video's negotiation and 1.38x on `interf_u-rules`' (synthetic
+  rules). Timed on the PC at `96f711b` (three interleaved rounds, 32 threads): nothing
+  resolved on any of the 8 demos, with the scratch budget raised or with the pass at once on
+  top; video's processor time is about its wall time, so workers are not what limits it. Its review (three points: a partly routed batch
+  after a cancel, the repeats of a net routed again alone, the batch size capping the workers)
+  is answered in `8fdec3e`, each with a test. The same pull request found that the scratch budget
+  caps video at 4 workers and coldfire at 9 whatever `--threads` says, and adds
+  `--max-scratch-mb` and the report's `workers`
+  ([bench/sweeps/2026-11-22_item12-first-pass-at-once](bench/sweeps/2026-11-22_item12-first-pass-at-once/README.md)).
+  Measured again after the review's fixes (`93b0080`): the same, no gain. Gemini's profile of
+  video (2026-11-22, `bench/profiles/2026-11-22_video-single-thread/`) gives the reason: batches
+  of nets with disjoint windows allow at most 1.08x on video's negotiation whatever the workers.
+  The 5x bar is not met: the item waits for Lee to close it as a recorded negative or restate it.
 - **Item 28 is done (2026-11-23, PR #77): no candidate kept.** The per-pass conflict record
   (`--profile-nets`), `tools/convergence.py` and the candidates behind `--converge` (all off
   unless named; default sessions byte-identical) are its tools. The screen of 24 variants on the
