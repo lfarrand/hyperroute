@@ -69,3 +69,34 @@ All 48 runs reproduced the scored session and work counts for their board and se
 | video | 186.117 [137.872–196.881] | 399.394 [319.229–407.029] |
 
 [Raw demo timing summary](raw/ab-demos.json.gz) · [Per-run phase counts and timings](raw/ab-demos-runs.jsonl.gz)
+
+## KRT timing at 32 threads
+
+Wall seconds on the PC in use, median [minimum–maximum] over three interleaved rounds.
+All 126 runs reproduced the scored session and work counts for their board and setting.
+
+| Board | Default (s) | Planner (s) |
+|---|---:|---:|
+| cap_chain | 0.050 [0.031–0.054] | 0.047 [0.025–0.054] |
+| esp_prog | 0.257 [0.159–0.352] | 0.215 [0.209–0.258] |
+| fb_t2q_fresh | 25.712 [24.690–29.834] | 25.423 [22.247–26.147] |
+| fb_t2q_human | 21.590 [21.072–23.201] | 21.454 [20.741–24.031] |
+| fb_t2q_pairs | 23.870 [23.783–25.576] | 25.423 [24.798–25.876] |
+| fb_t2q_pairs2 | 28.718 [26.476–30.093] | 26.128 [24.678–28.873] |
+| flat_hierarchy | 1.864 [1.863–1.989] | 1.695 [1.555–1.909] |
+| glasgow_revC | 0.886 [0.785–0.920] | 0.931 [0.917–1.207] |
+| haasoscope_pro_max_test | 34.078 [30.267–34.782] | 75.895 [70.385–86.668] |
+| lvds_converter_dualclk | 0.272 [0.272–0.320] | 0.229 [0.223–0.248] |
+| orangecrab_ext_pll | 43.176 [39.188–45.986] | 33.583 [29.230–33.611] |
+| qfn_csi_underpad_diff | 0.183 [0.172–0.224] | 0.040 [0.038–0.054] |
+| qfn_diffpair_escape | 0.026 [0.021–0.028] | 0.025 [0.022–0.030] |
+| qfn_interior_pads | 0.027 [0.023–0.029] | 0.026 [0.025–0.033] |
+| qfn_underpad_coupling | 0.026 [0.025–0.026] | 0.028 [0.022–0.030] |
+| rp2350_fpga_eensy_prePlane | 10.812 [9.739–11.323] | 15.704 [15.552–17.183] |
+| sonde_u | 0.214 [0.176–0.593] | 0.182 [0.167–0.592] |
+| splitflap_driver | 3.268 [3.031–4.230] | 3.314 [3.144–3.575] |
+| tigard | 8.386 [7.751–9.926] | 2.807 [2.332–2.891] |
+| ulx3s | 85.322 [82.316–88.572] | 86.297 [83.904–93.377] |
+| watchy | 1.738 [1.604–1.787] | 1.073 [1.042–1.260] |
+
+[Raw KRT timing summary](raw/ab-krt.json.gz) · [Per-run phase counts and timings](raw/ab-krt-runs.jsonl.gz)
