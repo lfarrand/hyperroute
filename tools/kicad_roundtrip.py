@@ -1293,7 +1293,8 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     ses = os.path.join(outdir, name + ".ses")
     report = os.path.join(outdir, name + ".route.json")
     routed = os.path.join(outdir, name + ".routed.kicad_pcb")
-    for stale in (ses, report, routed):  # never score a previous run's artifacts
+    gaps = os.path.join(outdir, name + ".gaps.json")
+    for stale in (ses, report, routed, gaps):  # never score a previous run's artifacts
         _remove(stale)
     skip = [arg for net in pour_nets for arg in ("--skip-net", net)]
     kind, cmd = router_command(router, dsn, ses, report, project_rules(board_path) + skip, router_args,
@@ -1351,6 +1352,12 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         # What KiCad counts open and the router's report does not name (plan item 37).
         result["open_not_reported"] = open_not_reported(result["drc"].get("unconnected_nets", {}), result["router"],
                                                         pour_nets)
+        if "--explain-unrouted" in router_args:
+            import gap_report
+            detail = gap_report.from_artifacts(outdir, name, refill)
+            with open(gaps, "w", encoding="utf-8") as f:
+                json.dump(detail, f, indent=2)
+            result["gap_counts"] = detail["counts"]
     return result
 
 
