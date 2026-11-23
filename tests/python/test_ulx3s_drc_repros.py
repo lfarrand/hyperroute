@@ -345,6 +345,24 @@ class LiveKiCadCleanRoomRepros(unittest.TestCase):
             self.assertEqual(dict(by_type), {"clearance": 2, "hole_clearance": 1})
             self.assertTrue(all("pad clearance 0.7000 mm" in v["description"] for v in rtd_drc["violations"]))
 
+    def test_same_track_at_native_pad_clearance_threshold(self):
+        src = os.path.join(REPROS, "pad_clearance_copper_and_hole.kicad_pcb")
+        pad_uuid = "a0000001-0000-4000-8000-000000000013"
+        track_uuid = "a0000001-0000-4000-8000-000000000099"
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "boundary.kicad_pcb")
+            for floor, x, layer, hits in [(0.7, 102.35, "B.Cu", 0), (0.7, 102.36, "B.Cu", 1),
+                                          (0, 102.36, "B.Cu", 0), (0.7, 102.36, "F.Cu", 0)]:
+                with self.subTest(floor=floor, x=x, layer=layer):
+                    # Left pad edge 103.15 mm. A 0.2 mm track at x=102.35 leaves exactly 0.7.
+                    track = (f'(segment (start {x} 104.4) (end {x} 105.6) (width 0.2) '
+                             f'(layer "{layer}") (net 2) (uuid "{track_uuid}"))')
+                    _append_board_items(src, path, track, [("(clearance 0.7)", f"(clearance {floor})")])
+                    report = _run_drc(path, os.path.join(td, "boundary.drc.json"))
+                    pairs = [v for v in report["violations"] if v["type"] == "clearance"
+                             and {item.get("uuid") for item in v["items"]} == {pad_uuid, track_uuid}]
+                    self.assertEqual(len(pairs), hits)
+
     def test_physical_pad_identity_on_rotated_duplicate_pins_and_slot(self):
         src = os.path.join(REPROS, "pad_clearance_copper_and_hole.kicad_pcb")
         extra = """
