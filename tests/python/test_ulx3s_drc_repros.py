@@ -25,6 +25,9 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 SWEEP = os.path.join(ROOT, "bench", "sweeps", "2026-11-23_ulx3s-drc-reduction")
 REPROS = os.path.join(SWEEP, "repros")
 IDENTITIES_PATH = os.path.join(SWEEP, "ulx3s_drc_identities.json")
+# Unmodified clean-room pair from #92, commit d78e16a.
+FIDUCIAL_FIXTURE = os.path.join(ROOT, "bench", "sweeps", "2026-11-23_krt-drc-reproduction", "fixtures",
+                                "case2_per_pad_local_clearance")
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import kicad_roundtrip as kr  # noqa: E402
@@ -410,20 +413,60 @@ class LiveKiCadCleanRoomRepros(unittest.TestCase):
             self.assertIn(f'HR_PAD_V1_{pad.m_Uuid.AsString()} "(275 {net.encode().hex()} '
                           '(circle 0 1000 102500 -112000))"', text)
 
+    def test_esp_prog_no_net_pad_identity(self):
+        board = pcbnew.LoadBoard(os.path.join(ROOT, "bench", "corpus", "krt", "esp_prog.kicad_pcb"))
+        target = "a66154ca-f352-4c46-85cc-f8f40e022877"
+        other = "2d155a1a-f657-42da-b8d5-213c35dcb349"
+        fiducials = {p.m_Uuid.AsString(): p for p in board.GetPads()
+                     if p.GetParentFootprint().GetReference() == "Ref*" and p.GetNumber() == "Fid1"}
+        self.assertEqual(set(fiducials), {target, other})
+        self.assertTrue(all(p.GetNetCode() == 0 for p in fiducials.values()))
+        expected = {
+            f'(constant HR_PAD_V1_{target} "(1016 - (circle 0 1000 141200 -95900))")',
+            f'(constant HR_PAD_V1_{other} "(1016 - (circle 0 1000 118100 -99900))")',
+        }
+        with tempfile.TemporaryDirectory() as td:
+            dsn = os.path.join(td, "esp_prog.dsn")
+            kr.export_dsn(pcbnew, board, dsn)
+            with open(dsn, encoding="utf-8") as f:
+                self.assertEqual({line.strip() for line in f if ' "(1016 ' in line}, expected)
+        # Mutate one floor in memory. A ref/pin or empty-net key would affect both.
+        fiducials[target].SetLocalClearance(0)
+        records = kr.pad_clearance_constants(pcbnew, board)
+        self.assertFalse(any(target in line for line in records))
+        self.assertTrue(any(line.strip() in expected and other in line for line in records))
+
+    def test_case2_no_net_pad_native_witness(self):
+        uuid = "33333333-0001-4000-8000-000000000013"
+        with tempfile.TemporaryDirectory() as td:
+            for suffix, expected in [(".kicad_pcb", {}), (".routed.kicad_pcb", {"clearance": 2, "hole_clearance": 1})]:
+                with self.subTest(suffix=suffix):
+                    copy = os.path.join(td, "control.kicad_pcb")
+                    shutil.copyfile(FIDUCIAL_FIXTURE + suffix, copy)
+                    report = _run_drc(copy, os.path.join(td, "control.drc.json"))
+                    self.assertEqual(Counter(v["type"] for v in report["violations"]), expected)
+                    for v in report["violations"]:
+                        self.assertIn(uuid, {item.get("uuid") for item in v["items"]})
+                        self.assertIn("pad clearance 1.0160 mm", v["description"])
+            dsn = os.path.join(td, "plugin.dsn")
+            kr.export_for_routing(FIDUCIAL_FIXTURE + ".kicad_pcb", dsn)
+            with open(dsn, encoding="utf-8") as f:
+                self.assertIn(f'(constant HR_PAD_V1_{uuid} "(1016 - (circle 0 1000 110000 -97000))")', f.read())
+
     def test_routed_local_floor_round_trip(self):
         router = os.environ.get("KR_ROUTER")
         if not router:
             if os.environ.get("KR_REQUIRE_LIVE") == "1":
                 self.fail("live pad-clearance routing requires KR_ROUTER")
             self.skipTest("requires KR_ROUTER")
-        src = os.path.join(REPROS, "pad_clearance_copper_and_hole.kicad_pcb")
-        with tempfile.TemporaryDirectory() as td:
-            row = kr.run(src, td, router, [], keep_pours=False)
-            self.assertEqual(row.get("error"), None, row.get("router_stderr"))
-            self.assertEqual(row["router_exit"], 0)
-            self.assertEqual(row["router"]["connections_routed"], 1)
-            self.assertEqual(row["new_violations"], [])
-            self.assertEqual(row["drc"]["unconnected"], 0)
+        for src in [os.path.join(REPROS, "pad_clearance_copper_and_hole.kicad_pcb"), FIDUCIAL_FIXTURE + ".kicad_pcb"]:
+            with self.subTest(board=os.path.basename(src)), tempfile.TemporaryDirectory() as td:
+                row = kr.run(src, td, router, [], keep_pours=False)
+                self.assertIsNone(row.get("error"), row.get("router_stderr"))
+                self.assertEqual(row["router_exit"], 0)
+                self.assertEqual(row["router"]["connections_routed"], 1)
+                self.assertEqual(row["new_violations"], [])
+                self.assertEqual(row["drc"]["unconnected"], 0)
 
     def test_nc_jumper_copper_poly_skipped_and_reproduces_clearance_and_short(self):
         src = os.path.join(REPROS, "nc_jumper_copper_short_and_clearance.kicad_pcb")

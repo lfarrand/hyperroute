@@ -1,4 +1,4 @@
-name: Step 15 matched ulx3s functional comparison
+name: Step 15 matched esp_prog and ulx3s functional comparison
 on: workflow_dispatch
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
           if [ "$SIDE" = main ]; then
             git checkout --detach 5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b
           else
-            git checkout --detach 65a7d8225d34730b5e31093f112d57dd381924bb
+            git checkout --detach 8eb85e77bea8d00c4eeea798486ce972e0159a0c
           fi
           if [ "$SIDE" = integrated ]; then
             git -c user.name=CI -c user.email=ci@example.invalid merge --no-ff --no-commit c8a5a892f202bf26f12489586cbedf87724f4e65
@@ -46,15 +46,18 @@ jobs:
         run: |
           build/tests/kr_tests '[pad-floor],[pad-floor-route]'
           if [ "${{ matrix.side }}" = integrated ]; then build/tests/kr_tests '[pin_binding]'; fi
-          /usr/bin/python3 tests/python/test_ulx3s_drc_repros.py
-      - name: Score completed native KiCad round trip
+          /usr/bin/python3 tests/python/test_ulx3s_drc_repros.py -k pad -k local_floor
+      - name: Score completed native KiCad round trips
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           SIDE: ${{ matrix.side }}
-        run: /usr/bin/python3 "$RUNNER_TEMP/pr100_functional.py"
+        run: |
+          rc=0
+          for board in esp_prog ulx3s; do /usr/bin/python3 "$RUNNER_TEMP/pr100_functional.py" "$board" || rc=1; done
+          exit "$rc"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: pr100-ulx3s-${{ matrix.side }}
+          name: pr100-boards-${{ matrix.side }}
           path: evidence/
           retention-days: 30
