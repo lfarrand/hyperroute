@@ -36,6 +36,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_briefs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_briefs.py)
   # The summary script of the micro-optimisation sweep: its table is quoted in docs/PERFORMANCE.md.
   add_test(NAME python_micro_ab_summary COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_micro_ab_summary.py)
+  # Plan item 32 remaining PC experiments prep: manifest, hoist patch, launcher logic (mocked, no router runs).
+  add_test(NAME python_item32_prep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item32_prep.py)
   # The analysis script of the video single-thread profile: its tables are quoted in docs/PERFORMANCE.md.
   add_test(NAME python_video_profile COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_video_profile.py)
   # The workflows install KiCad from the package store, one pinned release, never from the PPA.

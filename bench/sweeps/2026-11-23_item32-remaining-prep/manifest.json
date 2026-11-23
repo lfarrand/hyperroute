@@ -1,0 +1,342 @@
+{
+  "schema": 1,
+  "plan_item": 32,
+  "step": "04",
+  "date": "2026-11-23",
+  "base_commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+  "historical_commits": {
+    "pre42_hypot": "d6629421f5e84c516fb312e59b7beaa4798ccca5",
+    "pr42_sqrt": "ccb96d9c184ce46601b18d1e7eba3ff4d1d72f7e"
+  },
+  "default_work_root": "D:/hr-item32-2026-11-23",
+  "preexisting_credited": {
+    "pc_dir": "D:/hr-item32-2026-11-22",
+    "pr": 69,
+    "commit": "92fd92373213bf14d472b1f5d371cda72d63116c",
+    "repo_dir": "bench/sweeps/2026-11-22_item32-build-experiments",
+    "not_repeated": [
+      "KR_MIMALLOC (mimalloc v3.7.0, 8 demos, Clang 23.1.6)",
+      "KR_LTO (thin LTO / MSVC /LTCG, 8 demos)",
+      "KR_PGO (Clang PGO 3-round 8 demos + 5-round 3 largest demos; MSVC PGO 8 demos; clang-cl PGO build/link smoke on StickHub)",
+      "default-ISA Clang (clang++) vs MSVC on 8 demos (credited from PR #69; refreshed post-#82 on all 29 boards via exp1b-clangcl-isa anchor)"
+    ],
+    "verified_files": [
+      {
+        "pc_file": "D:/hr-item32-2026-11-22/ab1.json",
+        "repo_file": "bench/sweeps/2026-11-22_item32-build-experiments/pc-ab-clang-mimalloc-lto-pgo.json",
+        "sha256": "a49f820bd47766c6099564f3720d1fd4572a99d9943c0a65e468b2b96619bbba"
+      },
+      {
+        "pc_file": "D:/hr-item32-2026-11-22/ab2.json",
+        "repo_file": "bench/sweeps/2026-11-22_item32-build-experiments/pc-ab-clang-vs-msvc.json",
+        "sha256": "953ab8c6616f3394d12541fb33417ee1f960e1989b09b2d7d91ff55538f80caf"
+      },
+      {
+        "pc_file": "D:/hr-item32-2026-11-22/ab3.json",
+        "repo_file": "bench/sweeps/2026-11-22_item32-build-experiments/pc-ab-clang-pgo-5-rounds.json",
+        "sha256": "d13e9bf57805a83a56eb0fce3a1c869335c15d4e15b4b04077e26bfe4e481f0f"
+      }
+    ]
+  },
+  "board_sets": {
+    "demos": {
+      "synthetic": false,
+      "count": 8,
+      "source": "KiCad 10.0.8 bundled demos (tools/bench.py DEMOS)",
+      "boards": [
+        "ecc83-pp",
+        "interf_u",
+        "pic_programmer",
+        "StickHub",
+        "multichannel_mixer-unrouted",
+        "complex_hierarchy",
+        "kit-dev-coldfire-xilinx_5213",
+        "video"
+      ]
+    },
+    "krt": {
+      "synthetic": false,
+      "count": 21,
+      "source": "bench/corpus/krt (KiCad Routing Tools 61565f3)",
+      "boards": [
+        "cap_chain",
+        "esp_prog",
+        "fb_t2q_fresh",
+        "fb_t2q_human",
+        "fb_t2q_pairs",
+        "fb_t2q_pairs2",
+        "flat_hierarchy",
+        "glasgow_revC",
+        "haasoscope_pro_max_test",
+        "lvds_converter_dualclk",
+        "orangecrab_ext_pll",
+        "qfn_csi_underpad_diff",
+        "qfn_diffpair_escape",
+        "qfn_interior_pads",
+        "qfn_underpad_coupling",
+        "rp2350_fpga_eensy_prePlane",
+        "sonde_u",
+        "splitflap_driver",
+        "tigard",
+        "ulx3s",
+        "watchy"
+      ]
+    },
+    "all_29": {
+      "synthetic": false,
+      "count": 29,
+      "source": "8 KiCad 10.0.8 demos + 21 bench/corpus/krt boards (AGENTS.md 29-board rule)",
+      "includes": ["demos", "krt"]
+    },
+    "synthetic_sealed": {
+      "synthetic": true,
+      "count": 1,
+      "source": "SYNTHETIC: tools/rule_corpus.py --sealed on KiCad 10.0.8 stickhub/StickHub.kicad_pcb; not evidence about any real board",
+      "boards": [
+        "StickHub-rules-sealed"
+      ]
+    }
+  },
+  "sources": {
+    "main-9557422": {
+      "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "patch": null
+    },
+    "hoist-9557422": {
+      "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+      "patch": "bench/sweeps/2026-11-23_item32-remaining-prep/hoist-9557422.patch"
+    },
+    "pre42-d662942": {
+      "commit": "d6629421f5e84c516fb312e59b7beaa4798ccca5",
+      "patch": null
+    },
+    "pr42-ccb96d9": {
+      "commit": "ccb96d9c184ce46601b18d1e7eba3ff4d1d72f7e",
+      "patch": null
+    }
+  },
+  "builds": {
+    "msvc-sse2": {
+      "experiment": "exp1_isa",
+      "source": "main-9557422",
+      "toolchain": "msvc",
+      "c_compiler": "cl",
+      "cxx_compiler": "cl",
+      "cxx_flags": "/fp:precise",
+      "werror": true,
+      "description": "MSVC 19.52 default SSE2 (/fp:precise, no FMA contraction)"
+    },
+    "msvc-avx2": {
+      "experiment": "exp1_isa",
+      "source": "main-9557422",
+      "toolchain": "msvc",
+      "c_compiler": "cl",
+      "cxx_compiler": "cl",
+      "cxx_flags": "/fp:precise /arch:AVX2",
+      "werror": true,
+      "description": "MSVC 19.52 /arch:AVX2 (/fp:precise, no FMA contraction)"
+    },
+    "msvc-avx512": {
+      "experiment": "exp1_isa",
+      "source": "main-9557422",
+      "toolchain": "msvc",
+      "c_compiler": "cl",
+      "cxx_compiler": "cl",
+      "cxx_flags": "/fp:precise /arch:AVX512",
+      "werror": true,
+      "description": "MSVC 19.52 /arch:AVX512 (/fp:precise, no FMA contraction)"
+    },
+    "msvc-avx512-vlen256": {
+      "experiment": "exp1_isa",
+      "source": "main-9557422",
+      "toolchain": "msvc",
+      "c_compiler": "cl",
+      "cxx_compiler": "cl",
+      "cxx_flags": "/fp:precise /arch:AVX512 /vlen=256",
+      "werror": true,
+      "description": "MSVC 19.52 /arch:AVX512 /vlen=256 (/fp:precise, no FMA contraction)"
+    },
+    "clangcl-sse2": {
+      "experiment": "exp1_isa",
+      "source": "main-9557422",
+      "toolchain": "clang-cl",
+      "c_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_flags": "/clang:-ffp-contract=off",
+      "werror": true,
+      "description": "clang-cl 23.1.6 default SSE2 (/clang:-ffp-contract=off)"
+    },
+    "clangcl-avx2": {
+      "experiment": "exp1_isa",
+      "source": "main-9557422",
+      "toolchain": "clang-cl",
+      "c_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_flags": "/arch:AVX2 /clang:-ffp-contract=off",
+      "werror": true,
+      "description": "clang-cl 23.1.6 /arch:AVX2 (/clang:-ffp-contract=off)"
+    },
+    "clangcl-avx512": {
+      "experiment": "exp1_isa",
+      "source": "main-9557422",
+      "toolchain": "clang-cl",
+      "c_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_flags": "/arch:AVX512 /clang:-ffp-contract=off",
+      "werror": true,
+      "description": "clang-cl 23.1.6 /arch:AVX512 (/clang:-ffp-contract=off)"
+    },
+    "clangcl-avx512-vlen256": {
+      "experiment": "exp1_isa",
+      "source": "main-9557422",
+      "toolchain": "clang-cl",
+      "c_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_flags": "/arch:AVX512 /vlen=256 /clang:-ffp-contract=off",
+      "werror": true,
+      "description": "clang-cl 23.1.6 /arch:AVX512 /vlen=256 (/clang:-ffp-contract=off)"
+    },
+    "clangcl-znver5": {
+      "experiment": "exp1_isa",
+      "source": "main-9557422",
+      "toolchain": "clang-cl",
+      "c_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
+      "cxx_flags": "/clang:-march=znver5 /clang:-ffp-contract=off",
+      "werror": true,
+      "description": "clang-cl 23.1.6 -march=znver5 (/clang:-ffp-contract=off)"
+    },
+    "clang-base": {
+      "experiment": "exp2_hoist",
+      "source": "main-9557422",
+      "toolchain": "clang++",
+      "c_compiler": "C:/Program Files/LLVM/bin/clang.exe",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang++.exe",
+      "cxx_flags": "-D_CRT_SECURE_NO_WARNINGS",
+      "werror": true,
+      "description": "Clang 23.1.6 (clang++) unmodified main 9557422"
+    },
+    "clang-hoist": {
+      "experiment": "exp2_hoist",
+      "source": "hoist-9557422",
+      "toolchain": "clang++",
+      "c_compiler": "C:/Program Files/LLVM/bin/clang.exe",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang++.exe",
+      "cxx_flags": "-D_CRT_SECURE_NO_WARNINGS",
+      "werror": true,
+      "description": "Clang 23.1.6 (clang++) main 9557422 + hoist-9557422.patch"
+    },
+    "pre42-hypot": {
+      "experiment": "exp3_norm",
+      "source": "pre42-d662942",
+      "toolchain": "clang++",
+      "c_compiler": "C:/Program Files/LLVM/bin/clang.exe",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang++.exe",
+      "cxx_flags": "-D_CRT_SECURE_NO_WARNINGS",
+      "werror": false,
+      "description": "Clang 23.1.6 (clang++) commit d662942 (before #42: std::hypot in norm())"
+    },
+    "pr42-sqrt": {
+      "experiment": "exp3_norm",
+      "source": "pr42-ccb96d9",
+      "toolchain": "clang++",
+      "c_compiler": "C:/Program Files/LLVM/bin/clang.exe",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang++.exe",
+      "cxx_flags": "-D_CRT_SECURE_NO_WARNINGS",
+      "werror": false,
+      "description": "Clang 23.1.6 (clang++) commit ccb96d9 (#42: guarded sqrt in norm() + kZeroGap)"
+    }
+  },
+  "jobs": [
+    {
+      "id": "exp1a-msvc-isa",
+      "experiment": "1. Compiler ISA variants (MSVC)",
+      "board_set": "all_29",
+      "synthetic": false,
+      "variants": [
+        "msvc-sse2",
+        "msvc-avx2",
+        "msvc-avx512",
+        "msvc-avx512-vlen256"
+      ],
+      "rounds": 3,
+      "require_identical": true,
+      "timeout_s": 1800,
+      "router_args": ["--threads", "32", "--large-pages"]
+    },
+    {
+      "id": "exp1b-clangcl-isa",
+      "experiment": "1. Compiler ISA variants (clang-cl vs MSVC SSE2 anchor)",
+      "board_set": "all_29",
+      "synthetic": false,
+      "variants": [
+        "msvc-sse2",
+        "clangcl-sse2",
+        "clangcl-avx2",
+        "clangcl-avx512",
+        "clangcl-avx512-vlen256",
+        "clangcl-znver5"
+      ],
+      "rounds": 3,
+      "require_identical": true,
+      "timeout_s": 1800,
+      "router_args": ["--threads", "32", "--large-pages"]
+    },
+    {
+      "id": "exp2-hoist",
+      "experiment": "2. Hoisting patch ported to main 9557422",
+      "board_set": "all_29",
+      "synthetic": false,
+      "variants": [
+        "clang-base",
+        "clang-hoist"
+      ],
+      "rounds": 3,
+      "require_identical": true,
+      "timeout_s": 1800,
+      "router_args": ["--threads", "32", "--large-pages"]
+    },
+    {
+      "id": "exp3a-norm-sealed",
+      "experiment": "3. Historical #42 norm() A/B — SYNTHETIC StickHub-rules-sealed",
+      "board_set": "synthetic_sealed",
+      "synthetic": true,
+      "variants": [
+        "pre42-hypot",
+        "pr42-sqrt"
+      ],
+      "rounds": 3,
+      "require_identical": true,
+      "timeout_s": 1800,
+      "router_args": ["--threads", "32"]
+    },
+    {
+      "id": "exp3b-norm-demos",
+      "experiment": "3. Historical #42 norm() A/B — 8 KiCad demos",
+      "board_set": "demos",
+      "synthetic": false,
+      "variants": [
+        "pre42-hypot",
+        "pr42-sqrt"
+      ],
+      "rounds": 3,
+      "require_identical": true,
+      "timeout_s": 1800,
+      "router_args": ["--threads", "32"]
+    },
+    {
+      "id": "exp3c-norm-krt",
+      "experiment": "3. Historical #42 norm() A/B — 21 KRT corpus boards",
+      "board_set": "krt",
+      "synthetic": false,
+      "variants": [
+        "pre42-hypot",
+        "pr42-sqrt"
+      ],
+      "rounds": 3,
+      "require_identical": true,
+      "timeout_s": 1800,
+      "router_args": ["--threads", "32"]
+    }
+  ]
+}
