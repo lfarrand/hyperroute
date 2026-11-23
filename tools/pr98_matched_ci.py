@@ -23,7 +23,7 @@ for board in ("rp2350_fpga_eensy_prePlane", "glasgow_revC"):
     workdir = root / "roundtrip" / board
     workdir.mkdir(parents=True, exist_ok=True)
     sides = []
-    for label in ("main", "candidate"):
+    for label in (("main", "previous", "candidate") if board.startswith("rp2350") else ("main", "candidate")):
         checkout = root / (label + "-src")
         binary = evidence / label / "hyperroute"
         extra = ["--large-pages", "--threads", "32"]
@@ -50,8 +50,30 @@ for board in ("rp2350_fpga_eensy_prePlane", "glasgow_revC"):
                    router_routed=report["connections_routed"], router_connections=report["connections"],
                    expansions=report["expansions"], requested_workers=32, actual_workers=report["workers"],
                    large_pages=report["large_pages"], router_exit=result["router_exit"])
+        row["phases"] = [{key: phase[key] for key in ("phase", "expansions", "searches", "coarse_expansions", "parallel_expansions", "repeats")}
+                         for phase in report["phases"]]
+        if sum(p["expansions"] for p in row["phases"]) != row["expansions"]:
+            raise RuntimeError("phase expansions did not reconcile: " + board)
+        if label in ("main", "previous"):
+            old_label = "main" if label == "main" else "candidate"
+            old = json.loads((root / "old-artifact" / old_label / (board+".json")).read_text())
+            for key in ("source", "dsn_sha256", "ses_sha256", "expansions", "kicad_score", "new_violations"):
+                if row[key] != old[key]:
+                    raise RuntimeError(f"historical control differs on {board}/{label}/{key}")
         (evidence / label / (board+".json")).write_text(json.dumps(row, indent=2)+"\n")
         print(board, label, row["kicad_score"], row["new_violations"], flush=True)
         sides.append(row)
-    assert sides[0]["dsn_sha256"] == sides[1]["dsn_sha256"], board+" exported different DSNs"
-    assert sides[0]["argv"][1:] == sides[1]["argv"][1:], board+" router arguments differ"
+    assert all(y["dsn_sha256"] == sides[0]["dsn_sha256"] for y in sides), board+" exported different DSNs"
+    assert all(y["argv"][1:] == sides[0]["argv"][1:] for y in sides), board+" router arguments differ"
+    if len(sides) == 3:
+        counts = [{p["phase"]: p["expansions"] for p in row["phases"]} for row in sides]
+        phase_names = dict.fromkeys(phase for variant in counts for phase in variant)
+        table = ["### RP2350 expansions by phase", "", "| Phase | Main | Prior #98 | Delta | Repaired #98 |", "|---|---:|---:|---:|---:|"]
+        for phase in phase_names:
+            main, previous, candidate = (x.get(phase, 0) for x in counts)
+            table.append(f"| {phase} | {main:,} | {previous:,} | {previous-main:+,} | {candidate:,} |")
+        table.append("")
+        (evidence / "rp2350-phases.md").write_text("\n".join(table))
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+            summary.write("\n".join(table))
+

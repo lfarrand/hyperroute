@@ -2,6 +2,7 @@ name: PR 98 alias correction, Glasgow integration and native controls
 on: workflow_dispatch
 permissions:
   contents: read
+  actions: read
 jobs:
   fixture:
     runs-on: ubuntu-24.04
@@ -61,6 +62,22 @@ jobs:
             git -C "$side-src" rev-parse HEAD 'HEAD^{tree}' > "evidence/$side/source.txt"
           done
           { c++ --version; cmake --version; uname -a; nproc; kicad-cli version; } > evidence/toolchain.txt
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: 14849643427
+          run-id: 45234761860
+          github-token: ${{ github.token }}
+          path: old-artifact
+          merge-multiple: true
+      - name: Verify previous candidate binary and exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git worktree add --detach previous-src c8a5a892f202bf26f12489586cbedf87724f4e65
+          mkdir -p evidence/previous
+          cp old-artifact/candidate/hyperroute evidence/previous/hyperroute
+          chmod +x evidence/previous/hyperroute
+          echo "96bb0fa3e1c1b5fb8e34b54c9568bf040b83543a4246bc78ab9e711fe315ec86  evidence/previous/hyperroute" | sha256sum -c -
       - name: Check common inputs and run the native KiCad round trips
         run: /usr/bin/python3 tools/pr98_matched_ci.py
       - uses: actions/upload-artifact@v7
