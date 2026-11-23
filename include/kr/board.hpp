@@ -39,12 +39,13 @@ struct Keepout {
     // For Kind::Mask: solder-mask clearance in um (>= 0, e.g. pad_to_mask_clearance).
     // Negative for ordinary keepouts, which enforce the routing net's copper clearance.
     double clearance = -1.0;
-    // Optional net index exempted from a Kind::Mask keepout (-1 = blocks every net), used when
-    // a footprint solder-mask opening exposes copper of a single net only.
+    // Explicit net of a copper graphic or the sole net exposed by a mask aperture.
+    // -1 keeps the obstacle closed to every net.
     int allowed_net = -1;
     // Optional obstacle label (e.g. "footprint U2 F.Cu copper graphic") for diagnostics when
     // a pad has no legal grid terminal.
-    std::string name;
+    std::string name{};
+    double via_clearance = -1.0;  // additional mask opening of an untented via
 };
 
 struct ViaPadstack {

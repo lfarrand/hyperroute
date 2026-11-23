@@ -102,9 +102,11 @@ neighbours plus a through via to any other layer.
   copper polygons touching pads) stay ordinary full-clearance `keepout` items with their real
   polygon geometry, while solder-mask openings (`F.Mask`/`B.Mask` mapped to `F.Cu`/`B.Cu`)
   become `Keepout::Kind::Mask` (`StaticItem::Kind::MaskKeepout`) items enforcing KiCad's
-  solder-mask clearance (`pad_to_mask_clearance` plus safety margin, not copper or via-hole
-  clearance) against both tracks and vias, optionally exempting the sole owning net when an
-  opening exposes only one net's pads. When every candidate terminal of a pad is blocked by a
+  mask-to-copper clearance plus the graphic's effective mask expansion and safety margin.
+  An untented via also observes the minimum mask web and its own mask expansion on that face.
+  Native shape contacts across the board determine a single-net aperture exemption. A footprint's
+  explicit bridge permission exempts its mask openings. The board-wide permission applies only
+  within each footprint. Copper graphics retain their explicitly assigned net where one exists. When every candidate terminal of a pad is blocked by a
   named keepout or graphic, `GridRouter::build_terminals` leaves the connection in the
   denominator, leaves it unrouted, and reports the obstructing graphic's label.
 - *Routed tracks and vias* are stamped into an occupancy count at the exact separation

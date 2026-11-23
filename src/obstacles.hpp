@@ -29,7 +29,8 @@ struct StaticItem {
     bool multilayer = false;
     double drill = 0;      // > 0: this item is the drilled hole of an existing via
     Shape shape;
-    std::string name;      // optional obstacle label (e.g. graphic source) for terminal diagnostics
+    double mask_via_clearance = 0;
+    std::string name{};      // optional obstacle label (e.g. graphic source) for terminal diagnostics
 };
 
 // Effective clearance of a net: the board-wide floor, plus the safety margin.

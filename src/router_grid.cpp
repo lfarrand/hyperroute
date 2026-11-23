@@ -409,7 +409,8 @@ void GridRouter::build_static() {
             case StaticItem::Kind::MaskKeepout:
                 r = it.clearance + w_def_ / 2;
                 stamp_static_shape(it.shape, it.layer, r, it.net);
-                if (it.net < 0) stamp_no_via(it.shape, max_dv / 2 + it.clearance + m_);
+                if (it.net < 0 || it.mask_via_clearance > it.clearance)
+                    stamp_no_via(it.shape, max_dv / 2 + std::max(it.mask_via_clearance, it.clearance) + m_, it.net);
                 break;
             case StaticItem::Kind::Pad:
             case StaticItem::Kind::FixedCopper:
@@ -504,13 +505,27 @@ void GridRouter::build_class_tests() {
     }
 }
 
-void GridRouter::stamp_no_via(const Shape& s, double r) {
+bool GridRouter::mask_permits_via(std::size_t cell, int net) const {
+    if (via_mask_owners_.empty()) return true;
+    auto it = via_mask_owners_.find(cell);
+    return it == via_mask_owners_.end() || it->second == net;
+}
+
+void GridRouter::stamp_no_via(const Shape& s, double r, int owner) {
     Box bb = s.bbox().inflated(r);
     int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
     int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
     for (int y = y0; y <= y1; ++y)
-        for (int x = x0; x <= x1; ++x)
-            if (dist_point_shape(center(x, y), s) < r) no_via_[static_cast<std::size_t>(y) * nx_ + x] = 1;
+        for (int x = x0; x <= x1; ++x) {
+            if (dist_point_shape(center(x, y), s) >= r) continue;
+            const std::size_t cell = static_cast<std::size_t>(y) * nx_ + x;
+            if (owner < 0) {
+                no_via_[cell] = 1;
+            } else {
+                auto [it, inserted] = via_mask_owners_.emplace(cell, owner);
+                if (!inserted && it->second != owner) no_via_[cell] = 1;
+            }
+        }
 }
 
 void GridRouter::build_via_classes() {
@@ -542,7 +557,7 @@ void GridRouter::build_via_classes() {
         for (int y = vc.r; y < ny_ - vc.r; ++y)
             for (int x = vc.r; x < nx_ - vc.r; ++x) {
                 std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
-                if (no_via_[c]) continue;
+                if (no_via_[c] || via_mask_owners_.count(c)) continue;
                 bool ok = true;
                 for (int o : vc.lin)
                     if (!free2d[c + o]) {

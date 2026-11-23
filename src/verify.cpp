@@ -50,7 +50,7 @@ detail::StaticChecker::StaticChecker(const Board& b, const RouterOptions& opt)
     sidx_->build(boxes, 2000);
     max_c_ = opt.edge_clearance_um;
     for (std::size_t i = 0; i < b.nets.size(); ++i) max_c_ = std::max(max_c_, net_clearance(b, int(i), opt));
-    for (const auto& s : statics_) max_c_ = std::max(max_c_, s.clearance);
+    for (const auto& s : statics_) max_c_ = std::max({max_c_, s.clearance, s.mask_via_clearance});
     max_c_ = std::max(max_c_, b.default_clearance);
     // Hole rules can reach further than copper clearances.
     double max_drill = 0;
@@ -94,7 +94,7 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
                 break;
             case StaticItem::Kind::MaskKeepout:
                 if (s.net == net && s.net >= 0) return;
-                need = s.clearance;
+                need = via ? std::max(s.clearance, s.mask_via_clearance) : s.clearance;
                 break;
             case StaticItem::Kind::Pad:
             case StaticItem::Kind::FixedCopper:

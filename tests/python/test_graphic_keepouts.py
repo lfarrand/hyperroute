@@ -73,12 +73,13 @@ def _live_missing():
 
 class _Box:
     def __init__(self, x0, y0, x1, y1):
-        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
+        self.x0, self.y0, self.x1, self.y1 = [n * 1000 for n in (x0, y0, x1, y1)]
 
     def GetLeft(self): return self.x0
     def GetRight(self): return self.x1
     def GetTop(self): return self.y0
     def GetBottom(self): return self.y1
+    def Collide(self, other, clearance): return kr._boxes_overlap(self, other, clearance)
     def GetWidth(self): return self.x1 - self.x0
     def GetHeight(self): return self.y1 - self.y0
 
@@ -123,8 +124,11 @@ class _ShapeItem:
             self.TransformShapeToPolygon = self._transform
 
     def GetLayerSet(self): return _LayerSet(self._layers)
+    def GetEffectiveShape(self, layer): return self._box
     def GetBoundingBox(self): return self._box
     def IsVisible(self): return self._visible
+
+    def GetSolderMaskExpansion(self): return self._expansion
 
     def _transform(self, ps, layer, clearance, err, mode):
         if self._polys is None:
@@ -144,6 +148,7 @@ class _Pad:
         self._code = (1 if net_name else 0) if net_code is None else net_code
 
     def GetLayerSet(self): return _LayerSet(self._layers, self._layers)
+    def GetEffectiveShape(self, layer): return self._box
     def GetBoundingBox(self): return self._box
     def GetNetname(self): return self._net
     def GetNetCode(self): return self._code
@@ -176,6 +181,7 @@ class _ZoneOutline:
 
 class _Zone:
     def __init__(self, board):
+        self.m_Uuid = type("Id", (), {"AsString": lambda obj: str(id(obj))})()
         self._board = board
         self._name = ""
         self._layer = 0
@@ -206,13 +212,21 @@ class _Board:
     def __init__(self, drawings=(), footprints=(), mask_exp=50000, mask_to_cu=0, allow_fp_smb=False):
         self._drawings = list(drawings)
         self._footprints = list(footprints)
+        for item in self._drawings:
+            item._expansion = mask_exp
+        for fp in self._footprints:
+            for item in fp.GraphicalItems() + [fp.Reference(), fp.Value()]:
+                item._expansion = mask_exp if fp._local_mask is None else fp._local_mask
         self._zones = []
         self._ds = type("DS", (), {
             "m_SolderMaskExpansion": mask_exp,
+            "m_TentViasFront": True, "m_TentViasBack": True,
+            "m_SolderMaskMinWidth": 0,
             "m_SolderMaskToCopperClearance": mask_to_cu,
             "m_AllowSoldermaskBridgesInFPs": allow_fp_smb,
         })()
 
+    def GetTracks(self): return []
     def GetDrawings(self): return list(self._drawings)
     def GetFootprints(self): return list(self._footprints)
     def GetDesignSettings(self): return self._ds
@@ -353,7 +367,7 @@ class OfflineGraphicKeepouts(unittest.TestCase):
             with open(dsn2, encoding="utf-8") as f:
                 self.assertNotIn("kr_graphic", f.read())
 
-    def test_board_wide_allow_soldermask_bridges_skips_fp_mask_only(self):
+    def test_board_wide_bridge_permission_still_protects_against_routed_tracks(self):
         fp = _Footprint(
             "RP1",
             pads=[_Pad([2], _Box(0, 0, 1000, 1000), "A")],
@@ -361,7 +375,7 @@ class OfflineGraphicKeepouts(unittest.TestCase):
         )
         board = _Board(drawings=[_ShapeItem([1], _Box(5000, 0, 6000, 1000))], footprints=[fp], allow_fp_smb=True)
         entries = kr.graphic_keepouts(_Pcbnew, board)
-        self.assertEqual([(e["kind"], e["ref"]) for e in entries], [("mask", ""), ("copper", "RP1")])
+        self.assertEqual([(e["kind"], e["ref"]) for e in entries], [("mask", ""), ("mask", "RP1"), ("copper", "RP1")])
 
     def test_visible_copper_fp_text_blocks_single_net_mask_exemption(self):
         fp = _Footprint(
@@ -373,7 +387,7 @@ class OfflineGraphicKeepouts(unittest.TestCase):
         board = _Board(footprints=[fp], mask_to_cu=60000, mask_exp=20000)
         entries = kr.graphic_keepouts(_Pcbnew, board)
         mask_entry = next(e for e in entries if e["kind"] == "mask")
-        self.assertEqual(mask_entry["clearance_um"], 60.0)
+        self.assertEqual(mask_entry["clearance_um"], 80.0)
         self.assertIsNone(mask_entry["allowed_net"])
 
 
@@ -461,6 +475,57 @@ def _nc_jumper_fp(ref, x, y, side, net1, net2, with_mask=True, allow_smb=False):
 \t)"""
 
 
+class NativeGraphicExport(unittest.TestCase):
+    def setUp(self):
+        if not HAVE_PCBNEW:
+            if REQUIRE_LIVE:
+                self.fail("KiCad Python is required")
+            self.skipTest("requires KiCad Python")
+
+    def test_exact_mask_exposure_across_footprints_and_existing_tracks(self):
+        # The foreign front pad overlaps the aperture's bounding box at a corner,
+        # but its actual copper is outside the circle. The back pad sits directly below it.
+        body = "\n".join([
+            '(gr_circle (center 100 98) (end 102 98) (stroke (width 0) (type solid)) '
+            '(fill yes) (layer "F.Mask"))',
+            _pad_fp("A1", 100, 98, 1, "A", uid="31"),
+            _pad_fp("B1", 102.3, 100.3, 2, "B", uid="32"),
+            _pad_fp("B2", 100, 98, 2, "B", side="B", uid="33"),
+            '(segment (start 99 99.3) (end 101 99.3) (width 0.25) (layer "F.Cu") (net 2))',
+        ])
+        with tempfile.TemporaryDirectory() as td:
+            source = os.path.join(td, "board.kicad_pcb")
+            with open(source, "w", encoding="utf-8") as f:
+                f.write(_board_shell(["", "A", "B"], body))
+            dsn = os.path.join(td, "ipc.dsn")
+            kr.export_for_routing(source, dsn)
+            with open(dsn, encoding="utf-8") as f:
+                self.assertIn('"kr_graphic|mask|board|F.Mask"', f.read())
+            _, dsn = kr.prepare(source, os.path.join(td, "bench"))
+            with open(dsn, encoding="utf-8") as f:
+                self.assertIn('"kr_graphic|mask|board|F.Mask|net=41"', f.read())
+
+    def test_item_margin_board_clearance_and_untented_via_web(self):
+        body = ('(gr_rect (start 99 97) (end 101 99) (stroke (width 0) (type solid)) '
+                '(fill yes) (layer "F.Mask"))')
+        with tempfile.TemporaryDirectory() as td:
+            source = os.path.join(td, "board.kicad_pcb")
+            with open(source, "w", encoding="utf-8") as f:
+                f.write(_board_shell([""], body))
+            board = pcbnew.LoadBoard(source)
+            ds = board.GetDesignSettings()
+            ds.m_TentViasFront = False
+            ds.m_SolderMaskToCopperClearance = 30000
+            graphic = next(i for i in board.GetDrawings() if i.GetLayer() == pcbnew.F_Mask)
+            graphic.SetLocalSolderMaskMargin(70000)
+            entry, = kr.graphic_keepouts(pcbnew, board)
+            self.assertEqual(entry["clearance_um"], 100)
+            self.assertEqual(entry["via_clearance_um"], 370)
+            ds.m_TentViasFront = True
+            entry, = kr.graphic_keepouts(pcbnew, board)
+            self.assertEqual(entry["via_clearance_um"], 100)
+
+
 class LiveGraphicKeepouts(unittest.TestCase):
     def setUp(self):
         why = _live_missing()
@@ -477,7 +542,7 @@ class LiveGraphicKeepouts(unittest.TestCase):
         res = kr.run(src, out, ROUTER, list(extra_args))
         return src, out, res
 
-    def _assert_no_route_induced_drc(self, base_drc_path, routed_drc_path, pre_existing_uuids):
+    def _assert_no_route_induced_drc(self, base_drc_path, routed_drc_path, pre_existing_uuids, routed_board):
         """Assert zero route-induced violations, checking both directions with multiplicities.
 
         KiCad 10's parallel DRC can pick either symmetric pad of a pre-existing NC jumper for a
@@ -507,9 +572,27 @@ class LiveGraphicKeepouts(unittest.TestCase):
         gained = routed_sigs - base_sigs
         lost = base_sigs - routed_sigs
         self.assertEqual(sum(gained.values()), sum(lost.values()), f"asymmetric DRC diff: gained={gained} lost={lost}")
-        for sig in gained:
-            for uid in sig.split("|")[1:]:
-                self.assertIn(uid, pre_existing_uuids, f"unexpected gained signature: {sig}")
+        # Only the representative pad of this one aperture may change. All copper
+        # clearance and short identities must match exactly, including multiplicity.
+        aperture = "f0000002-0000-4000-8000-000000000014"
+        pads = {"f0000002-0000-4000-8000-000000000015", "f0000002-0000-4000-8000-000000000016"}
+        for sig in gained.keys() | lost.keys():
+            kind, *uids = sig.split("|")
+            self.assertEqual(kind, "solder_mask_bridge", sig)
+            self.assertEqual(len(uids), 2, sig)
+            self.assertIn(aperture, uids)
+            self.assertTrue(pads.intersection(uids), sig)
+        board = pcbnew.LoadBoard(routed_board)
+        for fp in board.GetFootprints():
+            for item in fp.GraphicalItems():
+                if item.m_Uuid.AsString() not in pre_existing_uuids:
+                    continue
+                layer = item.GetLayer()
+                copper = {pcbnew.F_Mask: pcbnew.F_Cu, pcbnew.B_Mask: pcbnew.B_Cu}.get(layer, layer)
+                for track in board.GetTracks():
+                    if track.IsOnLayer(copper):
+                        self.assertFalse(item.GetEffectiveShape(layer).Collide(track.GetEffectiveShape(copper), 0),
+                                         (item.m_Uuid.AsString(), track.GetNetname(), track.GetPosition()))
 
     def test_avoidable_copper_tab_crossing_front_and_back(self):
         # Reuses #92 case1a geometry: F.Cu <no net> tab touching U1-1 (NetA1), with NetB crossing directly
@@ -573,6 +656,7 @@ class LiveGraphicKeepouts(unittest.TestCase):
                 self.assertGreater(res["unrouted_baseline"]["violations"], 0)
                 self._assert_no_route_induced_drc(
                     res["unrouted_baseline"]["report"], res["drc"]["report"], jumper_uuids,
+                    os.path.join(td, f"jumper_{side}_out", f"jumper_{side}.routed.kicad_pcb"),
                 )
                 self.assertEqual(res["score"]["connections"], 2)
                 self.assertEqual(res["score"]["routed"], 2)
@@ -785,7 +869,7 @@ class LiveGraphicKeepouts(unittest.TestCase):
                 "f0000002-0000-4000-8000-000000000015",
                 "f0000002-0000-4000-8000-000000000016",
             }
-            self._assert_no_route_induced_drc(base_drc_path, rtd_drc_path, jumper_uuids)
+            self._assert_no_route_induced_drc(base_drc_path, rtd_drc_path, jumper_uuids, routed)
             with open(rep, encoding="utf-8") as f:
                 rep_data = json.load(f)
             sc, _ = kr.scored(src, routed, False, False, rep_data)

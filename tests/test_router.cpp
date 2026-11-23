@@ -2230,6 +2230,12 @@ TEST_CASE("router: mask keepout uses mask clearance, preserves outer-corner pad 
     // drill dist = 220 um < hole_clearance 260 um (not copper, so mask must not trigger hole clearance).
     ok_via.nets[0].vias.push_back({0, {5870, 5000}});
     CHECK(verify_routes(b, ok_via, o).empty());
+
+    // Opening the via mask changes the required via clearance only.
+    b.keepouts[0].via_clearance = 100;
+    CHECK_FALSE(verify_routes(b, ok_via, o).empty());
+    b.keepouts[0].allowed_net = 0;
+    CHECK(verify_routes(b, ok_via, o).empty());
 }
 
 TEST_CASE("router: single-net mask keepout preserves own-net access and blocks foreign wide/default nets", "[router][keepout]") {

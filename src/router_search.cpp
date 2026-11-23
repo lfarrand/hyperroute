@@ -123,6 +123,7 @@ bool GridRouter::via_ok_ro(const Ctx& cx, int net, int x, int y) const {
     const ViaClass& vc = via_classes_[p.via_class];
     bool ok = vc.free[c] != 0;
     if (!ok) {
+        if (!mask_permits_via(c, net)) return false;
         ok = true;
         for (int l = 0; ok && l < nl_; ++l) ok = static_ok(net, l, x, y, p.via_disk);
     }
@@ -622,7 +623,7 @@ int GridRouter::via_check(Ctx& cx, int net, int x, int y) {
     const ViaClass& vc = via_classes_[p.via_class];
     // vc.free[c] already encodes !no_via_[c] and static-free on all layers for the whole disk.
     bool ok = vc.free[c] != 0;
-    if (!ok && !no_via_[c]) {
+    if (!ok && !no_via_[c] && mask_permits_via(c, net)) {
         ok = true;
         for (int l = 0; ok && l < nl_; ++l) ok = static_ok(net, l, x, y, p.via_disk);
     }

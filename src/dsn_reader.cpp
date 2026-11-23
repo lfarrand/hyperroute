@@ -38,6 +38,7 @@ struct ImageKeepout {
     double clearance = -1.0;
     std::string allowed_net;
     std::string name;
+    double via_clearance = -1.0;
 };
 struct Image {
     std::vector<ImagePin> pins;
@@ -99,7 +100,7 @@ void parse_graphic_keepout_id(const std::string& id, Keepout::Kind& kind, std::s
     const std::string where = (scope.empty() || scope == "board") ? "board" : ("footprint " + scope);
     label = where + " " + layer + " " + gkind + " graphic";
     for (std::size_t i = 3; i < parts.size(); ++i) {
-        if (gkind == "mask" && parts[i].size() > 4 && parts[i].compare(0, 4, "net=") == 0) {
+        if (parts[i].size() > 4 && parts[i].compare(0, 4, "net=") == 0) {
             std::string decoded;
             if (decode_hex_utf8(std::string_view(parts[i]).substr(4), decoded)) allowed_net = std::move(decoded);
         }
@@ -311,9 +312,17 @@ private:
         if (kind == Keepout::Kind::All && !id.empty()) parse_graphic_keepout_id(id, kind, label, allowed_net);
         else label = id;
         double clearance = -1.0;
+        double via_clearance = -1.0;
         if (const SNode* rule = ko.find("rule")) {
             double dummy_w = 0;
             read_rules(rule, dummy_w, clearance);
+            if (kind == Keepout::Kind::Mask) {
+                for (const SNode* c : rule->find_all("clearance")) {
+                    const SNode* type = c->find("type");
+                    if (type && type->atom_at(1) == "via_via")
+                        via_clearance = std::max(via_clearance, num(*c, 1));
+                }
+            }
         }
         if (kind == Keepout::Kind::Mask) clearance = std::max(0.0, clearance);
         for (const auto& item : ko.items) {
@@ -321,7 +330,7 @@ private:
             std::string layer;
             std::vector<Shape> shapes;
             if (!read_shape(item, layer, shapes)) continue;
-            for (auto& s : shapes) out.push_back({kind, layer, std::move(s), clearance, allowed_net, label});
+            for (auto& s : shapes) out.push_back({kind, layer, std::move(s), clearance, allowed_net, label, via_clearance});
         }
     }
 
@@ -333,7 +342,7 @@ private:
         }
         for (int l : layers) {
             const std::size_t idx = board_.keepouts.size();
-            board_.keepouts.push_back({ko.kind, l, s, ko.clearance, -1, ko.name});
+            board_.keepouts.push_back({ko.kind, l, s, ko.clearance, -1, ko.name, ko.via_clearance});
             if (!ko.allowed_net.empty()) keepout_allowed_nets_.push_back({idx, ko.allowed_net});
         }
     }

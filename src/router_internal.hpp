@@ -779,7 +779,9 @@ private:
     // only ever touch existing atomics.
     void allocate_edge_cache();
 
-    void stamp_no_via(const Shape& s, double r);
+    std::unordered_map<std::size_t, int> via_mask_owners_;
+    bool mask_permits_via(std::size_t cell, int net) const;
+    void stamp_no_via(const Shape& s, double r, int owner = -1);
 
     void build_via_classes();
     void build_stamp_tables();

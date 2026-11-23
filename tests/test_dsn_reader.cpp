@@ -516,8 +516,8 @@ TEST_CASE("DSN: graphic copper and solder-mask keepouts parse labels, clearance 
     // UTF-8 hex of "/pwr/GND": 2f7077722f474e44
     s.extra_structure =
         "    (keepout \"kr_graphic|copper|RP1|B.Cu\" (polygon B.Cu 0 5000 4000 6000 4000 6000 6000 5000 6000 5000 4000))\n"
-        "    (keepout \"kr_graphic|copper|board|F.Cu\" (polygon F.Cu 0 7000 4000 8000 4000 8000 6000 7000 6000 7000 4000))\n"
-        "    (keepout \"kr_graphic|mask|RP1|B.Mask\" (polygon B.Cu 0 9000 4000 10000 4000 10000 6000 9000 6000 9000 4000) (rule (clearance 50)))\n"
+        "    (keepout \"kr_graphic|copper|board|F.Cu|net=2f7077722f474e44\" (polygon F.Cu 0 7000 4000 8000 4000 8000 6000 7000 6000 7000 4000))\n"
+        "    (keepout \"kr_graphic|mask|RP1|B.Mask\" (polygon B.Cu 0 9000 4000 10000 4000 10000 6000 9000 6000 9000 4000) (rule (clearance 50) (clearance 120 (type via_via))))\n"
         "    (keepout \"kr_graphic|mask|U1|F.Mask|net=2f7077722f474e44\" (polygon F.Cu 0 11000 4000 12000 4000 12000 6000 11000 6000 11000 4000) (rule (clearance 0)))\n"
         "    (keepout \"kr_graphic|mask|board|F.Mask|net=zzzz\" (polygon signal 0 13000 4000 14000 4000 14000 6000 13000 6000 13000 4000))\n"
         "    (keepout \"kr_graphic|unknown|X|F.Cu\" (polygon F.Cu 0 15000 4000 16000 4000 16000 6000 15000 6000 15000 4000))\n";
@@ -532,10 +532,12 @@ TEST_CASE("DSN: graphic copper and solder-mask keepouts parse labels, clearance 
     // 1: board-level copper graphic
     CHECK(b.keepouts[1].kind == Keepout::Kind::All);
     CHECK(b.keepouts[1].name == "board F.Cu copper graphic");
+    CHECK(b.keepouts[1].allowed_net == b.net_index("/pwr/GND"));
     // 2: multi-net mask graphic -> Keepout::Kind::Mask with 50 um mask clearance
     CHECK(b.keepouts[2].kind == Keepout::Kind::Mask);
     CHECK(b.keepouts[2].layer == 1);
     CHECK(b.keepouts[2].clearance == Approx(50.0));
+    CHECK(b.keepouts[2].via_clearance == Approx(120.0));
     CHECK(b.keepouts[2].allowed_net == -1);
     CHECK(b.keepouts[2].name == "footprint RP1 B.Mask mask graphic");
     // 3: single-net mask graphic -> resolved to net 0 ("/pwr/GND")
