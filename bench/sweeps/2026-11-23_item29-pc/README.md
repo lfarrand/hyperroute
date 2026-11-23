@@ -7,6 +7,9 @@ pages. The KRT off control comes from the same executable in the first KRT PC re
 
 The serial queue runs both settings on the demos and the planner on the KRT corpus. Two
 interleaved comparisons follow on each suite: planner off/on at 32 threads and planner on
-at one/32 threads. Each comparison has three rounds. Results are pending.
+at one/32 threads. Each comparison has three rounds. The fresh demo off control passed the full gate, with 2703/2835 KiCad connections and
+zero new DRC violations across eight boards. Each board agrees with the previous PC control
+on KiCad score, copper, new violations, router work and router routed count. The planner-on
+measurements are in progress.
 
 [Host, executable and control provenance](provenance.json) · [Run commands](../2026-11-22_item29-planner-retest/PC_RECORD.md)
