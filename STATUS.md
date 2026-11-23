@@ -1,7 +1,10 @@
 # HyperRoute: status
 
 **Describes `main` at `92fd923` (#69, plan item 32's build experiments, merged) with the pull request for plan item 37 (#78) on top of it, read on 2026-11-22.** Everything on this page is
-dated and goes stale. Where it disagrees with the repository (the code, the pull-request list,
+dated and goes stale. **Two entries were added on 2026-11-23 against `main` at `94b14aa` (TopoR,
+under "Still needs Lee" and "Findings to keep") without the rest of the page being re-read:
+#71, #72, #74, #78, #80 and #82 have merged since the page was read (the pull-request list,
+2026-11-23) and it does not yet say so.** Where it disagrees with the repository (the code, the pull-request list,
 the CI runs, [docs/PLAN.md](docs/PLAN.md)), the repository is right and this page is fixed in
 the same pull request. The standing rules are in [AGENTS.md](AGENTS.md) and are not repeated
 here.
