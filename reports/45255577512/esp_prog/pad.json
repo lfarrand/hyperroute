@@ -1,0 +1,103 @@
+{
+  "board": "esp_prog",
+  "arm": "pad",
+  "source": "c5988c786f682d9650f0b8e38e1e388d7281de35",
+  "scorer": "c6b6b8353cc2d6bdcb98940241c6db532a6087c0",
+  "version": "10.0.8",
+  "binary_sha": "21c4a46f66f91225ba2c4c84ccf1f2ebb79d99ef7438d4cbd9e01ddfb2d8b405",
+  "board_sha": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+  "dsn_sha": "2cacff47c4a392ead67aaea24058833e8f52158c6c57ab55fe681672afc25222",
+  "ses_sha": "bc2b0a77f2ec9b6a81f7daf56b4f57fca703324ace06ce3572476d90d71257d2",
+  "router": [
+    52,
+    52
+  ],
+  "expansions": 1124719,
+  "samples": {
+    "original": {
+      "score": {
+        "connections": 46,
+        "routed": 46,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "stripped_count": 1,
+      "routed_count": 5,
+      "report_sha": "18f543cf0e9363f668515cac9266d07267c5c69c2589b1f2e5a6d78fd6b810e0",
+      "routed_board_sha": "2d0b5c1e73128549210ffcc4effab5eb919c28d110f8c0c71c2698b3c23c2e62",
+      "copper_sha256": "3d6d2f29e83f05d6128333204f526872de3535748c8bbe83f096302073a5abf0",
+      "shorts": {
+        "[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]": 1,
+        "[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[134800000,97800000],[135000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]": 1
+      },
+      "identities": {
+        "only_left": {},
+        "only_right": {
+          "clearance|119cca18-bc70-4245-b062-ed5ead24f1da|977551d5-4fec-461a-bbe5-47b5f15f9e0c": 1,
+          "clearance|75e7a032-4679-4f6b-bcf3-37f9e52f5f38|977551d5-4fec-461a-bbe5-47b5f15f9e0c": 1,
+          "shorting_items|977551d5-4fec-461a-bbe5-47b5f15f9e0c|b193310e-0c1c-4a79-8531-5c50824cc297": 1,
+          "shorting_items|977551d5-4fec-461a-bbe5-47b5f15f9e0c|f0a07580-d48d-4533-89fd-337e53f44ebb": 1
+        }
+      },
+      "views": {
+        "physical": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59],[\"via\",\"Net-(C1-Pad1)\",[133400000,97000000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59],[\"via\",\"Net-(C1-Pad1)\",[134800000,97800000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+            "[\"shorting_items\",\"Items shorting two nets (nets <no net> and Net-(C1-Pad1))\",[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[134800000,97800000],[135000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1,
+            "[\"shorting_items\",\"Items shorting two nets (nets <no net> and Net-(C1-Pad1))\",[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1
+          }
+        },
+        "aperture_net": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59],[\"via\",\"Net-(C1-Pad1)\",[133400000,97000000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59],[\"via\",\"Net-(C1-Pad1)\",[134800000,97800000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+            "[\"shorting_items\",\"Items shorting two nets (nets <no net> and Net-(C1-Pad1))\",[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[134800000,97800000],[135000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1,
+            "[\"shorting_items\",\"Items shorting two nets (nets <no net> and Net-(C1-Pad1))\",[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1
+          }
+        }
+      },
+      "native_graphic_contacts": {
+        "977551d5-4fec-461a-bbe5-47b5f15f9e0c": {
+          "[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[134800000,97800000],[135000000,97600000]]]": 1,
+          "[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]]": 1,
+          "[\"via\",\"Net-(C1-Pad1)\",[134800000,97800000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]": 1,
+          "[\"via\",\"Net-(C1-Pad1)\",[133400000,97000000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]": 1
+        }
+      },
+      "verdict": {
+        "matching_controls": [],
+        "differences": {
+          "windows": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1,
+                "[\"shorting_items\",\"Items shorting two nets (nets <no net> and Net-(C1-Pad1))\",[[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59],[\"via\",\"Net-(C1-Pad1)\",[134800000,97800000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {
+                "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59],[\"via\",\"Net-(C1-Pad1)\",[134800000,97800000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"shorting_items\",\"Items shorting two nets (nets <no net> and Net-(C1-Pad1))\",[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1
+              }
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1,
+                "[\"shorting_items\",\"Items shorting two nets (nets <no net> and Net-(C1-Pad1))\",[[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59],[\"via\",\"Net-(C1-Pad1)\",[134800000,97800000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1
+              },
+              "only_right": {
+                "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59],[\"via\",\"Net-(C1-Pad1)\",[134800000,97800000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]]]": 1,
+                "[\"shorting_items\",\"Items shorting two nets (nets <no net> and Net-(C1-Pad1))\",[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "review": [
+    "original: unmatched physical identities, counts, aperture/nets or native contacts"
+  ]
+}

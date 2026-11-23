@@ -1,0 +1,112 @@
+{
+  "board": "watchy",
+  "arm": "pad",
+  "source": "c5988c786f682d9650f0b8e38e1e388d7281de35",
+  "scorer": "c6b6b8353cc2d6bdcb98940241c6db532a6087c0",
+  "version": "10.0.8",
+  "binary_sha": "21c4a46f66f91225ba2c4c84ccf1f2ebb79d99ef7438d4cbd9e01ddfb2d8b405",
+  "board_sha": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+  "dsn_sha": "b384165ee07f866a9cd3393b9165ca58c0f3c59ca4e471f37e77a35acd754395",
+  "ses_sha": "b659309a65ddc8f1dce98fc68df3b1ca0db5c4c57bc4a11965b2450c863fafa4",
+  "router": [
+    167,
+    200
+  ],
+  "expansions": 12496711,
+  "samples": {
+    "original": {
+      "score": {
+        "connections": 192,
+        "routed": 159,
+        "unconnected": 33,
+        "percent": 82.81,
+        "off_board": 0
+      },
+      "stripped_count": 219,
+      "routed_count": 225,
+      "report_sha": "e1bad677430f031ffda2dda762ff51275405f0c20ce7bd8a752eae949cdffd8a",
+      "routed_board_sha": "4a0f81bdb340c489613c19096e58f77200b9421156c47d209c78492f7be39cc9",
+      "copper_sha256": "b8e297fe86568972e2005aa6e35a5a1d17126fa45595ce8cfc541fa0515e4580",
+      "shorts": {
+        "[[\"PCB_TRACK\",\"Net-(AE1-FEED)\",\"F.Cu\",200000,[[88500000,79620300],[88500000,80120300]]],[\"fixed\",\"a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80\",\"Polygon [<no net>] of AE1 on F.Cu\",88.975,74.78]]": 1,
+        "[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90400000,79620300],[90400000,79720300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]": 1,
+        "[[\"fixed\",\"a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80\",\"Polygon [<no net>] of AE1 on F.Cu\",88.975,74.78],[\"fixed\",\"d88c0053-23de-4378-b95b-1bc212d9080f\",\"Pad 1 [Net-(AE1-FEED)] of AE1 on F.Cu\",88.725,79.43]]": 1
+      },
+      "identities": {
+        "only_left": {},
+        "only_right": {
+          "clearance|02687a38-49f8-4c61-9dd7-cc0644f1cad7|843e22ef-d095-4b83-a60d-d1593958c352": 1,
+          "clearance|0d72ff6f-7b46-42d3-94de-587869502fd9|a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80": 1,
+          "clearance|843e22ef-d095-4b83-a60d-d1593958c352|9feb457b-921f-43b8-bacd-a35ce44204ee": 1,
+          "clearance|a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80|eb5b92cd-0bd8-4d02-9f7a-505118d2a69f": 1,
+          "shorting_items|843e22ef-d095-4b83-a60d-d1593958c352|db60e2de-9bcc-4981-ae3c-74d734e7b134": 1,
+          "shorting_items|a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80|fc1d1c79-511e-40c5-854d-71b792e43c4b": 1
+        }
+      },
+      "views": {
+        "physical": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[88100000,78820300],[89100000,78820300]]],[\"fixed\",\"a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80\",\"Polygon [<no net>] of AE1 on F.Cu\",88.975,74.78]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90200000,79920300],[90400000,79720300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0250 mm)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[89100000,78820300],[90200000,79920300]]],[\"fixed\",\"a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80\",\"Polygon [<no net>] of AE1 on F.Cu\",88.975,74.78]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1973 mm)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90200000,79920300],[90500000,80220300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]]": 1,
+            "[\"shorting_items\",\"Items shorting two nets (nets <no net> and GND)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90400000,79620300],[90400000,79720300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]]": 1,
+            "[\"shorting_items\",\"Items shorting two nets (nets <no net> and Net-(AE1-FEED))\",[[\"PCB_TRACK\",\"Net-(AE1-FEED)\",\"F.Cu\",200000,[[88500000,79620300],[88500000,80120300]]],[\"fixed\",\"a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80\",\"Polygon [<no net>] of AE1 on F.Cu\",88.975,74.78]]]": 1
+          }
+        },
+        "aperture_net": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[88100000,78820300],[89100000,78820300]]],[\"fixed\",\"a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80\",\"Polygon [<no net>] of AE1 on F.Cu\",88.975,74.78]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90200000,79920300],[90400000,79720300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0250 mm)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[89100000,78820300],[90200000,79920300]]],[\"fixed\",\"a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80\",\"Polygon [<no net>] of AE1 on F.Cu\",88.975,74.78]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1973 mm)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90200000,79920300],[90500000,80220300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]]": 1,
+            "[\"shorting_items\",\"Items shorting two nets (nets <no net> and GND)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90400000,79620300],[90400000,79720300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]]": 1,
+            "[\"shorting_items\",\"Items shorting two nets (nets <no net> and Net-(AE1-FEED))\",[[\"PCB_TRACK\",\"Net-(AE1-FEED)\",\"F.Cu\",200000,[[88500000,79620300],[88500000,80120300]]],[\"fixed\",\"a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80\",\"Polygon [<no net>] of AE1 on F.Cu\",88.975,74.78]]]": 1
+          }
+        }
+      },
+      "native_graphic_contacts": {
+        "a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80": {
+          "[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[88100000,78820300],[89100000,78820300]]]": 1,
+          "[\"PCB_TRACK\",\"Net-(AE1-FEED)\",\"F.Cu\",200000,[[88500000,79620300],[88500000,80120300]]]": 1
+        },
+        "843e22ef-d095-4b83-a60d-d1593958c352": {
+          "[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90200000,79920300],[90400000,79720300]]]": 1,
+          "[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90400000,79620300],[90400000,79720300]]]": 1
+        }
+      },
+      "verdict": {
+        "matching_controls": [],
+        "differences": {
+          "windows": {
+            "physical_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90400000,79620300],[90400000,79720300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]]": 1,
+                "[\"shorting_items\",\"Items shorting two nets (nets <no net> and GND)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90200000,79920300],[90400000,79720300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]]": 1
+              },
+              "only_right": {
+                "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90200000,79920300],[90400000,79720300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]]": 1,
+                "[\"shorting_items\",\"Items shorting two nets (nets <no net> and GND)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90400000,79620300],[90400000,79720300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]]": 1
+              }
+            },
+            "aperture_net_only_right": {
+              "only_left": {
+                "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90400000,79620300],[90400000,79720300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]]": 1,
+                "[\"shorting_items\",\"Items shorting two nets (nets <no net> and GND)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90200000,79920300],[90400000,79720300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]]": 1
+              },
+              "only_right": {
+                "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90200000,79920300],[90400000,79720300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]]": 1,
+                "[\"shorting_items\",\"Items shorting two nets (nets <no net> and GND)\",[[\"PCB_TRACK\",\"GND\",\"F.Cu\",200000,[[90400000,79620300],[90400000,79720300]]],[\"fixed\",\"843e22ef-d095-4b83-a60d-d1593958c352\",\"Polygon [<no net>] of AE1 on F.Cu\",91.275,74.78]]]": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "review": [
+    "original: unmatched physical identities, counts, aperture/nets or native contacts"
+  ]
+}

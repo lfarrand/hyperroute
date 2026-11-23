@@ -1,0 +1,62 @@
+{
+  "board": "esp_prog",
+  "arm": "combined",
+  "source": "2d7ab607fc190c00fbd892c94777bb76ddaa5a28",
+  "scorer": "c6b6b8353cc2d6bdcb98940241c6db532a6087c0",
+  "version": "10.0.8",
+  "binary_sha": "eb8b6c3e4c25174750335cba3810d6e04dfdab13cf8d5e10b1bf46ea84624dd5",
+  "board_sha": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+  "dsn_sha": "fe6b6e24be7e88706a6f4509f666d4ad4bc985103fc70d9620ffab263d7a0f28",
+  "ses_sha": "ceae6593ff407e30e0199bdd5244973403e890453ab52ca31935501978bcf021",
+  "router": [
+    51,
+    52
+  ],
+  "expansions": 1482244,
+  "samples": {
+    "original": {
+      "score": {
+        "connections": 46,
+        "routed": 45,
+        "unconnected": 1,
+        "percent": 97.83,
+        "off_board": 0
+      },
+      "stripped_count": 1,
+      "routed_count": 1,
+      "report_sha": "f1689d2f4267b91bb19d71985ddd5e10f5f1497846019fada0edc310b5a0f66f",
+      "routed_board_sha": "15632c0e20cff1fd4ae1c751f638d7524274c89a1738940c5cafac8e565b23d8",
+      "copper_sha256": "b2cdf17b6fa71aa5d9642d21596d2662a61b92056d969daab291d2c67b312d45",
+      "shorts": {},
+      "identities": {
+        "only_left": {},
+        "only_right": {}
+      },
+      "views": {
+        "physical": {
+          "only_left": {},
+          "only_right": {}
+        },
+        "aperture_net": {
+          "only_left": {},
+          "only_right": {}
+        }
+      },
+      "native_graphic_contacts": {
+        "977551d5-4fec-461a-bbe5-47b5f15f9e0c": {}
+      },
+      "verdict": {
+        "matching_controls": [
+          "windows"
+        ],
+        "differences": {
+          "windows": {}
+        }
+      }
+    }
+  },
+  "review": [
+    "router floor or denominator",
+    "original: native connectivity floor or denominator"
+  ]
+}
