@@ -87,12 +87,14 @@ def ses_delta(copper, row, scale):
     return result
 
 
-def native_copper(pcbnew, board_path, net):
+def native_copper(pcbnew, board_path):
+    """All routed copper, including unnamed nets, and everything else in the native board."""
+    from kicad_roundtrip import sexpr_parse
     board = pcbnew.LoadBoard(str(board_path))
-    result = Counter()
+    by_net = {}
     for t in board.GetTracks():
-        if t.GetNetname() != net:
-            continue
+        net = t.GetNetname()
+        result = by_net.setdefault(net, Counter())
         if t.GetClass() == "PCB_VIA":
             p, top, bottom = t.GetPosition(), t.TopLayer(), t.BottomLayer()
             result["via", board.GetLayerName(top), board.GetLayerName(bottom), t.GetWidth(top),
@@ -100,17 +102,31 @@ def native_copper(pcbnew, board_path, net):
         elif t.GetClass() == "PCB_TRACK":
             a, b = t.GetStart(), t.GetEnd()
             segment(result, board.GetLayerName(t.GetLayer()), t.GetWidth(), (a.x, a.y), (b.x, b.y))
+        elif t.GetClass() == "PCB_ARC":
+            pts = tuple((p.x, p.y) for p in (t.GetStart(), t.GetMid(), t.GetEnd()))
+            result["arc", board.GetLayerName(t.GetLayer()), t.GetWidth(), min(pts, pts[::-1])] += 1
         else:
             raise ValueError(f"unexpected imported {t.GetClass()} on {net}")
-    return result
+    routed = Counter({(net, *k): count for net, items in by_net.items() for k, count in items.items() if count})
+    native, = sexpr_parse(board_path.read_text(encoding="utf-8"))
+    if native[0] != "kicad_pcb":
+        raise ValueError("missing native board")
+    # SES import assigns fresh UUIDs to routes. Their physical copper is compared above.
+    # The rest includes pad stacks, footprint placement, zones, graphics and board rules.
+    static = [node for node in native[1:] if node[0] not in {"segment", "arc", "via"}]
+    return routed, digest(static)
 
 
-def checked_import(before, after, expected):
-    delta = after.copy()
-    delta.subtract(before)
-    if fingerprint(delta) != fingerprint(expected):
-        raise ValueError("native import differs from the candidate geometry")
-    return {"before": fingerprint(before), "after": fingerprint(after), "delta": fingerprint(delta)}
+def checked_import(before, after, expected, net):
+    baseline, static_before = before
+    trial, static_after = after
+    delta = trial.copy()
+    delta.subtract(baseline)
+    named = Counter({(net, *k): v for k, v in expected.items()})
+    if static_before != static_after or fingerprint(delta) != fingerprint(named):
+        raise ValueError("native import differs from the candidate geometry on the complete board")
+    return {"before": fingerprint(baseline), "after": fingerprint(trial), "delta": fingerprint(expected),
+            "board_delta": fingerprint(named), "static_board": static_before}
 
 
 def session_copper(data):

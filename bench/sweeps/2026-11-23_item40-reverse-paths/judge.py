@@ -108,6 +108,7 @@ def judge(source, capture, output):
     base_lines = baseline.read_bytes().decode().splitlines(keepends=True)
     shutil.copyfile(baseline, output / "baseline.ses")
     shutil.copyfile(report, output / "replay.route.json")
+    shutil.copyfile(capture / f"{board}.dsn", output / "routed-input.dsn")
     scorefile = "default_video.json" if board == "video" else "default_7boards.json"
     historical_score = next(r for r in load(HISTORY / "runs" / scorefile) if r["board"] == board)
 
@@ -126,7 +127,7 @@ def judge(source, capture, output):
     control, copper = inspect(baseline, "control")
     control_report_sha = sha(output / "control.drc.json")
     control_ses_sha = sha(baseline)
-    control_by_net = {}
+    native_control = native_copper(pcbnew, capture / "control.kicad_pcb")
     scale, baseline_items = session_copper("".join(base_lines))
     if control["violations"] or control["unconnected"] != historical_score["drc"]["unconnected"]:
         raise ValueError("native control differs from the clean historical session")
@@ -151,9 +152,7 @@ def judge(source, capture, output):
                 ses_delta(trial_items - baseline_items, row, scale)):
             raise ValueError(f"{label}: emitted geometry differs from the searched path")
         drc, stats = inspect(session, label)
-        if net not in control_by_net:
-            control_by_net[net] = native_copper(pcbnew, capture / "control.kicad_pcb", net)
-        imported = checked_import(control_by_net[net], native_copper(pcbnew, capture / f"{label}.kicad_pcb", net), expected)
+        imported = checked_import(native_control, native_copper(pcbnew, capture / f"{label}.kicad_pcb"), expected, net)
         if stats["track_mm"] <= copper["track_mm"] and stats["vias"] <= copper["vias"]:
             raise ValueError(f"{label}: no added copper observed after import")
         result["cases"].append(dict(net=row["net"], pad=row["pad"], cause="reverse-only", how="shown",

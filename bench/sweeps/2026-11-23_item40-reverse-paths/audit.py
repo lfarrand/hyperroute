@@ -1,11 +1,13 @@
 """Verify a full downloaded hosted handoff before admitting any native verdicts."""
 import argparse
+import hashlib
 import math
 import re
 import sys
 from geometry import digest, fingerprint, ses_delta, session_copper, trace_copper
 from pathlib import Path
 
+from recheck import dsn_body, violation_items
 from judge import BOARDS, HISTORY, check_replay, load, native_counts, restore, save, sha
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
@@ -89,6 +91,15 @@ def audit(board, handoff):
     text = baseline.read_bytes().decode("utf-8")
     lines = text.splitlines(keepends=True)
     copper = session_copper(text)
+    staged = evidence / "routed-input.dsn"
+    body = dsn_body(staged, board)
+    body_hash = hashlib.sha256(body).hexdigest()
+    reimports = handoff / "reimports"
+    fresh = reimports / "fresh.dsn"
+    require(sha(staged) == manifest["dsn_sha256"] and dsn_body(fresh, board) == body,
+            "actual routed DSN differs from manifest or independently exported DSN")
+    require({p.name for p in reimports.iterdir() if p.is_dir()} == {Path(v).stem for v in expected.values()},
+            "incomplete independent native re-imports")
     verdicts = []
     for case in record["cases"]:
         net, pad, filename = case["net"], case["pad"], case["file"]
@@ -114,9 +125,24 @@ def audit(board, handoff):
         types, opens = raw_drc(drc, label + ".kicad_pcb")
         require((types, sum(types.values()), opens) ==
                 (case["violation_types"], case["violations"], case["unconnected"]), "wrong trial DRC counts")
+        folder = reimports / label
+        receipt = load(folder / "receipt.json")
+        require(receipt["net"] == net and receipt["pad"] == pad and receipt["trial"] == sha(trial)
+                and receipt["control"] == sha(baseline) and receipt["native_import"] == case["native_import"]
+                and receipt["routed_dsn"] == sha(staged) and receipt["dsn_body"] == body_hash,
+                "independent re-import does not match the captured case")
+        for filename, source, primary, counts, field in (
+            ("control.drc.json", "control.kicad_pcb", control, ({}, record["control_unconnected"]), "control_report"),
+            ("candidate.drc.json", "candidate.kicad_pcb", drc, (types, opens), "candidate_report"),
+        ):
+            independent = folder / filename
+            require(sha(independent) == receipt[field] and raw_drc(independent, source) == counts
+                    and violation_items(load(independent)) == violation_items(load(primary)),
+                    "independent native DRC differs from adjudication")
         verdicts.append(dict(net=net, pad=pad, judgment="refused" if types else "clean",
                              native_error_types=types, open_connections=opens, geometry=geometry,
-                             search_trace_sha256=digest(row), native_geometry=case["native_import"],
+                             independent_receipt_sha256=sha(folder / "receipt.json"),
+                             independent_report_sha256=receipt["candidate_report"], search_trace_sha256=digest(row), native_geometry=case["native_import"],
                              session_sha256=case["sha256"], native_report_sha256=sha(drc),
                              control_session_sha256=record["baseline_ses_sha256"], control_report_sha256=sha(control)))
     return dict(board=board, historical_geometry_association="ambiguous: original vertices unavailable",
