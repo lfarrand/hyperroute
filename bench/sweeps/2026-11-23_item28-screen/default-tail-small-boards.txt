@@ -1,0 +1,180 @@
+﻿pic_programmer: 125/125 routed, 17 passes, 4948442 expansions in negotiation of 5311093 in all
+  pass   nets searches  expansions  exp/search    exp/net  in conflict  top net
+     1     34      173      471811        2727      13877           23   19.8%
+     2     23      157      486728        3100      21162           15   18.7%
+     3     15      141      480459        3408      32031           12   18.9%
+     4     12      135      480067        3556      40006           10   18.4%
+     5     10      116      459850        3964      45985            8   19.1%
+     6      8      110      383272        3484      47909            6   22.8%
+     7      6      121      342066        2827      57011            6   25.2%
+     8      6      106      309447        2919      51574            4   27.6%
+     9      4       87      225926        2597      56482            3   37.8%
+    10      3      100      177901        1779      59300            4   48.0%
+    11      4      103      194218        1886      48554            2   44.1%
+    12      2       76      147160        1936      73580            2   58.1%
+    13      2       82      152311        1857      76156            2   56.1%
+    14      2       82      152316        1858      76158            2   56.1%
+    15      2       76      145253        1911      72626            2   57.8%
+    16      2       26      127805        4916      63902            3   52.3%
+    17      3       92      211852        2303      70617            2   39.5%
+  last 5 passes: 0 nets in conflict in every one, 4 in any; 0 of 11 entries are at the cells of an earlier pass
+  pass 13:
+    /pic_sockets/VCC_PIC       9 vertices in x 673..681 y 135..143, in conflict for 2 passes, 66886 expansions
+    GND                        9 vertices in x 673..681 y 135..143, in conflict for 13 passes, 85425 expansions
+  pass 14:
+    /DATA-RB7                 13 vertices in x 684..690 y 142..152, in conflict for 1 passes
+    GND                       13 vertices in x 683..695 y 145..149, in conflict for 14 passes, 85460 expansions
+  pass 15:
+    /pic_sockets/VCC_PIC       9 vertices in x 689..689 y 146..154, in conflict for 1 passes
+    /DATA-RB7                  9 vertices in x 685..693 y 150..150, in conflict for 2 passes, 61362 expansions
+  pass 16:
+    /pic_sockets/VCC_PIC       6 vertices in x 680..685 y 146..151, in conflict for 2 passes, 66794 expansions
+    /DATA-RB7                  6 vertices in x 680..685 y 146..151, in conflict for 3 passes, 61011 expansions
+    GND                        1 vertices in x 692..692 y 143..143, in conflict for 1 passes
+  pass 17:
+    /CLOCK-RB6                10 vertices in x 673..692 y 131..131, in conflict for 1 passes
+    /DATA-RB7                  9 vertices in x 677..677 y 127..135, in conflict for 4 passes, 61317 expansions
+
+StickHub: 231/233 routed, 40 passes, 5964413 expansions in negotiation of 6632984 in all
+  pass   nets searches  expansions  exp/search    exp/net  in conflict  top net
+     1     45      226      284358        1258       6319           36   32.5%
+     2     36      212      354447        1672       9846           28   26.0%
+     3     28      200      265059        1325       9466           26   37.8%
+     4     26      198      288387        1456      11092           23   36.0%
+     5     23      191      282018        1477      12262           19   40.8%
+     6     19      183      272866        1491      14361           14   37.4%
+     7     14      158      261322        1654      18666           13   38.2%
+     8     13      155      202098        1304      15546           12   48.5%
+     9     12      150      210690        1405      17558           13   51.6%
+    10     13      154      218449        1418      16804           16   51.8%
+    11     16      160      211019        1319      13189           11   49.8%
+    12     11      147      209438        1425      19040           11   52.0%
+    13     11      146      191085        1309      17371           11   50.0%
+    14     11      146      181121        1241      16466           11   53.5%
+    15     11      144      215701        1498      19609           11   48.9%
+    16     11      145      185986        1283      16908            9   52.3%
+    17      9       68      100136        1473      11126            8   51.3%
+    18      8      141      193609        1373      24201            9   51.7%
+    19      9       68      101121        1487      11236            7   48.2%
+    20      7      105      148125        1411      21161            8   69.3%
+    21      8       67       96660        1443      12082            9   50.1%
+    22      9      110      132193        1202      14688            8   74.8%
+    23      8       66      134850        2043      16856           11   49.0%
+    24     11      114      175776        1542      15980            8   57.1%
+    25      8       35       51471        1471       6434            5   36.3%
+    26      5      114      134780        1182      26956            6   73.4%
+    27      6       31       33104        1068       5517            5   56.0%
+    28      5      104      137408        1321      27482            5   76.6%
+    29      5       29       20042         691       4008            4   63.2%
+    30      4      102      122003        1196      30501            4   80.6%
+    31      4       27       15147         561       3787            3   68.2%
+    32      3       25       29554        1182       9851            4   60.2%
+    33      4      102      118959        1166      29740            3   83.3%
+    34      3       25       27968        1119       9323            4   56.1%
+    35      4      100      140088        1401      35022            3   76.6%
+    36      3       25       33089        1324      11030            3   78.9%
+    37      3      100      127435        1274      42478            2   81.1%
+    38      2       23       20022         871      10011            2   84.6%
+    39      2       23       19967         868       9984            2   84.5%
+    40      2       23       16862         733       8431            2   83.5%
+  last 5 passes: 2 nets in conflict in every one, 3 in any; 0 of 11 entries are at the cells of an earlier pass
+  pass 36:
+    +1V8                       5 vertices in x 127..131 y 266..270, in conflict for 36 passes, 3480 expansions
+    +3.3V                     10 vertices in x 52..131 y 266..286, in conflict for 36 passes, 26102 expansions
+    GND                        6 vertices in x 52..78 y 188..286, in conflict for 1 passes
+  pass 37:
+    +1V8                       5 vertices in x 126..130 y 253..257, in conflict for 37 passes, 2792 expansions
+    +3.3V                      6 vertices in x 66..130 y 253..257, in conflict for 37 passes, 21356 expansions
+  pass 38:
+    +1V8                       6 vertices in x 124..129 y 258..262, in conflict for 38 passes, 3080 expansions
+    +3.3V                      5 vertices in x 125..129 y 258..262, in conflict for 38 passes, 16942 expansions
+  pass 39:
+    +1V8                       5 vertices in x 132..136 y 264..268, in conflict for 39 passes, 3094 expansions
+    +3.3V                      5 vertices in x 132..136 y 264..268, in conflict for 39 passes, 16873 expansions
+  pass 40:
+    +1V8                       5 vertices in x 128..132 y 254..258, in conflict for 40 passes, 2783 expansions
+    +3.3V                      5 vertices in x 128..132 y 254..258, in conflict for 40 passes, 14079 expansions
+
+complex_hierarchy: 112/112 routed, 9 passes, 911873 expansions in negotiation of 1020459 in all
+  pass   nets searches  expansions  exp/search    exp/net  in conflict  top net
+     1     50      137      222856        1627       4457           37   35.9%
+     2     37      120      211037        1759       5704           17   31.3%
+     3     17       89      164717        1851       9689            6   44.2%
+     4      6       66      111002        1682      18500            5   55.8%
+     5      5       20       41676        2084       8335            6   48.5%
+     6      6       66      115927        1756      19321            3   53.3%
+     7      3        6       21583        3597       7194            1   65.3%
+     8      1       11       16287        1481      16287            1  100.0%
+     9      1        4        6788        1697       6788            0  100.0%
+  last 5 passes: 0 nets in conflict in every one, 7 in any; 0 of 11 entries are at the cells of an earlier pass
+  pass 5:
+    Net-(R312-Pad2)            7 vertices in x 183..189 y 237..243, in conflict for 5 passes, 7756 expansions
+    Net-(D304-K)               7 vertices in x 370..376 y 182..188, in conflict for 5 passes, 5707 expansions
+    /ampli_ht_horizontal/S_OUT+   9 vertices in x 395..403 y 236..242, in conflict for 5 passes, 7548 expansions
+    -VAA                       9 vertices in x 182..190 y 236..244, in conflict for 1 passes
+    HT                         8 vertices in x 396..403 y 236..243, in conflict for 5 passes, 20213 expansions
+    GND                       11 vertices in x 367..377 y 183..189, in conflict for 1 passes
+  pass 6:
+    Net-(R312-Pad2)            7 vertices in x 133..138 y 215..220, in conflict for 6 passes, 12066 expansions
+    Net-(U301A--)              8 vertices in x 131..138 y 215..220, in conflict for 1 passes
+    /ampli_ht_horizontal/S_OUT+   1 vertices in x 385..385 y 240..240, in conflict for 6 passes, 6844 expansions
+  pass 7:
+    HT                         1 vertices in x 398..398 y 242..242, in conflict for 1 passes
+  pass 8:
+    /ampli_ht_horizontal/S_OUT+   1 vertices in x 385..385 y 241..241, in conflict for 1 passes
+  pass 9:
+
+ecc83-pp: 20/20 routed, 2 passes, 51968 expansions in negotiation of 51968 in all
+  pass   nets searches  expansions  exp/search    exp/net  in conflict  top net
+     1      9       20       30284        1514       3365            6   58.6%
+     2      6       15       21684        1446       3614            0   63.0%
+  last 2 passes: 0 nets in conflict in every one, 6 in any; 0 of 6 entries are at the cells of an earlier pass
+  pass 1:
+    Net-(U1B-K)               11 vertices in x 161..165 y 182..192, in conflict for 1 passes, 781 expansions
+    Net-(P3-P1)               17 vertices in x 54..70 y 173..173, in conflict for 1 passes, 579 expansions
+    Net-(P4-PM)               11 vertices in x 141..146 y 87..97, in conflict for 1 passes, 1455 expansions
+    Net-(U1A-G)                8 vertices in x 139..146 y 90..97, in conflict for 1 passes, 1443 expansions
+    Net-(P1-PM)               13 vertices in x 204..208 y 153..165, in conflict for 1 passes, 5987 expansions
+    GND                       33 vertices in x 57..208 y 157..187, in conflict for 1 passes, 17751 expansions
+  pass 2:
+
+multichannel_mixer-unrouted: 160/200 routed, 10 passes, 3858093 expansions in negotiation of 5026043 in all
+  pass   nets searches  expansions  exp/search    exp/net  in conflict  top net
+     1     79      212      408249        1926       5168           36   33.9%
+     2     36      167      640603        3836      17795           23   24.5%
+     3     23      148      598077        4041      26003           19   28.8%
+     4     19      146      648248        4440      34118           16   24.1%
+     5     16      133      537929        4045      33621           12   26.0%
+     6     12       81      331689        4095      27641           10   21.2%
+     7     10      102      371710        3644      37171            5   37.3%
+     8      5       38      102399        2695      20480            4   46.3%
+     9      4       55      178308        3242      44577            3   77.3%
+    10      3       10       40881        4088      13627            0   42.6%
+  last 5 passes: 0 nets in conflict in every one, 12 in any; 0 of 22 entries are at the cells of an earlier pass
+  pass 6:
+    Net-(C25-Pad1)             1 vertices in x 797..797 y 417..417, in conflict for 3 passes, 7940 expansions
+    Net-(IC2B-IN-)             1 vertices in x 569..569 y 626..626, in conflict for 1 passes
+    Net-(IC4B-IN-)             1 vertices in x 795..795 y 658..658, in conflict for 6 passes, 18522 expansions
+    Net-(IC2A-OUT)             9 vertices in x 569..569 y 680..688, in conflict for 6 passes, 17656 expansions
+    Net-(IC4A-OUT)             5 vertices in x 779..783 y 679..683, in conflict for 6 passes, 35426 expansions
+    Net-(IC5A-OUT)             1 vertices in x 162..162 y 586..586, in conflict for 6 passes, 15595 expansions
+    Net-(C40-Pad1)             1 vertices in x 126..126 y 100..100, in conflict for 1 passes
+    /CH1/OUT                   1 vertices in x 848..848 y 692..692, in conflict for 2 passes, 33192 expansions
+    vbias                     14 vertices in x 565..783 y 679..684, in conflict for 6 passes, 70323 expansions
+    GND                        1 vertices in x 623..623 y 403..403, in conflict for 1 passes
+  pass 7:
+    Net-(C25-Pad1)             1 vertices in x 796..796 y 417..417, in conflict for 4 passes, 7867 expansions
+    Net-(IC4B-IN-)             1 vertices in x 795..795 y 655..655, in conflict for 7 passes, 17615 expansions
+    Net-(IC2A-OUT)             9 vertices in x 564..564 y 682..690, in conflict for 7 passes, 17687 expansions
+    Net-(IC5A-OUT)             2 vertices in x 115..162 y 589..727, in conflict for 7 passes, 15083 expansions
+    vbias                      9 vertices in x 560..568 y 686..686, in conflict for 7 passes, 63832 expansions
+  pass 8:
+    Net-(C25-Pad1)             1 vertices in x 795..795 y 417..417, in conflict for 5 passes, 7909 expansions
+    Net-(IC4B-IN-)             5 vertices in x 789..793 y 647..651, in conflict for 8 passes, 18002 expansions
+    Net-(IC4B-OUT)             5 vertices in x 789..793 y 647..651, in conflict for 1 passes
+    GND                        1 vertices in x 622..622 y 402..402, in conflict for 1 passes
+  pass 9:
+    Net-(C25-Pad1)             1 vertices in x 794..794 y 417..417, in conflict for 6 passes, 8127 expansions
+    Net-(IC5A-OUT)             1 vertices in x 115..115 y 728..728, in conflict for 1 passes
+    Net-(C31-Pad1)             1 vertices in x 786..786 y 100..100, in conflict for 1 passes
+  pass 10:

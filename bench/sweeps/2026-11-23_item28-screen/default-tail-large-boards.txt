@@ -1,0 +1,6 @@
+﻿interf_u: 198/200 routed, 19 passes, 21761753 expansions in negotiation of 57178706 in all
+  last 5 passes: 34 nets in conflict in every one, 50 in any; 0 of 211 entries are at the cells of an earlier pass
+kit-dev-coldfire-xilinx_5213: 526/543 routed, 16 passes, 106811839 expansions in negotiation of 192475837 in all
+  last 5 passes: 53 nets in conflict in every one, 79 in any; 2 of 342 entries are at the cells of an earlier pass
+video: 1360/1471 routed, 15 passes, 510705762 expansions in negotiation of 715031871 in all
+  last 5 passes: 187 nets in conflict in every one, 254 in any; 0 of 1125 entries are at the cells of an earlier pass
