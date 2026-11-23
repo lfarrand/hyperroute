@@ -126,6 +126,38 @@ def dump_if_needed(pcb_path, dump_path):
     print(f"[dump] {dump_path}", flush=True)
 
 
+def run_compare_checked(cmd, out_paths=()):
+    """Remove stale comparison outputs before running compare_routes.py, and remove any partial
+    outputs and raise RuntimeError on a nonzero exit so later stages never consume incomplete
+    or stale comparisons."""
+    for path in out_paths:
+        if os.path.exists(path):
+            os.remove(path)
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        for path in out_paths:
+            if os.path.exists(path):
+                os.remove(path)
+        raise RuntimeError(
+            f"compare_routes failed ({p.returncode}): {(p.stderr or p.stdout).strip()[-400:]}"
+        )
+    return p
+
+
+def run_drc_checked(cmd, report_path):
+    """Remove any stale DRC report before invoking kicad-cli, reject nonzero exits or missing
+    output (matching tools/kicad_roundtrip.py:drc()), and return (returncode, parsed_json)."""
+    if os.path.exists(report_path):
+        os.remove(report_path)
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0 or not os.path.exists(report_path):
+        raise RuntimeError(
+            f"kicad-cli drc failed ({p.returncode}): {(p.stderr or p.stdout).strip()[-400:]}"
+        )
+    with open(report_path, encoding="utf-8") as f:
+        return p.returncode, json.load(f)
+
+
 def stage_compare():
     dumps_dir = os.path.join(OUT_ROOT, "dumps")
     cmp_dir = os.path.join(OUT_ROOT, "compare")
@@ -157,6 +189,8 @@ def stage_compare():
         if not (os.path.exists(da) and os.path.exists(db)):
             print(f"[skip cmp] missing {da} or {db}", flush=True)
             continue
+        md_out = os.path.join(cmp_dir, f"{b}__{ra}_vs_{rb}.md")
+        json_out = os.path.join(cmp_dir, f"{b}__{ra}_vs_{rb}.cmp.json")
         argv = [
             da,
             db,
@@ -165,21 +199,17 @@ def stage_compare():
             "--paths",
             "--vias",
             "--md",
-            os.path.join(cmp_dir, f"{b}__{ra}_vs_{rb}.md"),
+            md_out,
             "--json",
-            os.path.join(cmp_dir, f"{b}__{ra}_vs_{rb}.cmp.json"),
+            json_out,
         ]
         if with_planes:
             argv += ["--planes-from", os.path.join(dumps_dir, f"{b}__orig.routes.json")]
         print(f"[cmp] {b}: {ra} vs {rb}", flush=True)
-        # capture stdout so console stays concise
-        p = subprocess.run(
+        run_compare_checked(
             [KICAD_PY, os.path.join(REPO, "tools", "compare_routes.py"), *argv],
-            capture_output=True,
-            text=True,
+            out_paths=(md_out, json_out),
         )
-        if p.returncode != 0:
-            print(f"  compare returned {p.returncode}: {p.stderr[:300]}", flush=True)
 
 
 def run_margin_drc(routed_pcb, outdir, add_mm=0.01):
@@ -206,13 +236,10 @@ def run_margin_drc(routed_pcb, outdir, add_mm=0.01):
     with open(dst + ".kicad_pro", "w", encoding="utf-8") as f:
         json.dump(pro, f)
     rep = dst + ".drc.json"
-    p = subprocess.run(
+    exit_code, d = run_drc_checked(
         [KICAD_CLI, "pcb", "drc", "--format", "json", "--severity-all", "-o", rep, dst + ".kicad_pcb"],
-        capture_output=True,
-        text=True,
+        rep,
     )
-    with open(rep, encoding="utf-8") as f:
-        d = json.load(f)
     types = {}
     clearance_rows = []
     for v in d.get("violations", []):
@@ -229,7 +256,7 @@ def run_margin_drc(routed_pcb, outdir, add_mm=0.01):
         "classes_before": classes_before,
         "min_clearance_before": min_cl_before,
         "add_mm": add_mm,
-        "exit": p.returncode,
+        "exit": exit_code,
         "types": types,
         "clearance": clearance_rows,
     }

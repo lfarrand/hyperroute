@@ -313,20 +313,55 @@ def _seg_closest(s, t):
     return min(cands)
 
 
-def _poly_project_point(pts, cum, px, py):
+def _poly_project_point_dist(pts, cum, px, py):
+    """Return (dist, s, qx, qy) for the closest point on polyline (pts, cum) to (px, py)."""
     best = None
     for k in range(len(pts) - 1):
-        d, u, _, _ = _point_on_seg(px, py, pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1])
-        cand = (d, cum[k] + u * (cum[k + 1] - cum[k]))
+        d, u, qx, qy = _point_on_seg(px, py, pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1])
+        cand = (d, round(qx, 6), round(qy, 6), cum[k] + u * (cum[k + 1] - cum[k]), qx, qy)
         if best is None or cand < best:
             best = cand
-    return best[1] if best is not None else 0.0
+    return (best[0], best[3], best[4], best[5]) if best is not None else (math.inf, 0.0, 0.0, 0.0)
+
+
+def _poly_project_point(pts, cum, px, py):
+    return _poly_project_point_dist(pts, cum, px, py)[1]
+
+
+def _chords_nearly_parallel(sa, sb):
+    sdx, sdy = sa[2] - sa[0], sa[3] - sa[1]
+    tdx, tdy = sb[2] - sb[0], sb[3] - sb[1]
+    slen, tlen = math.hypot(sdx, sdy), math.hypot(tdx, tdy)
+    return slen > 0.0 and tlen > 0.0 and abs(sdx * tdx + sdy * tdy) > 0.85 * slen * tlen
+
+
+def _dedup_contacts(entries):
+    """Sort contact entries (px, py, qx, qy, s_a, s_b) by world coordinates so ordering is
+    invariant to reversing either track, deduplicate within 1e-5 mm, and return [(s_a, s_b)]."""
+    entries.sort(key=lambda e: (round(e[0], 6), round(e[1], 6), round(e[2], 6), round(e[3], 6)))
+    uniq = []
+    for _, _, _, _, s_a, s_b in entries:
+        if not any(abs(s_a - u[0]) <= 1e-5 and abs(s_b - u[1]) <= 1e-5 for u in uniq):
+            uniq.append((s_a, s_b))
+    return uniq
+
+
+def _has_parallel_overlap(ptsa, ptsb, reach):
+    """True when any nearly-parallel chord pair (|cos| > 0.85, i.e. < ~32 deg, excluding 45/90 deg
+    corners) comes within copper-overlap distance `reach`."""
+    for ia in range(len(ptsa) - 1):
+        sa = (ptsa[ia][0], ptsa[ia][1], ptsa[ia + 1][0], ptsa[ia + 1][1])
+        for ib in range(len(ptsb) - 1):
+            sb = (ptsb[ib][0], ptsb[ib][1], ptsb[ib + 1][0], ptsb[ib + 1][1])
+            if _chords_nearly_parallel(sa, sb) and _seg_closest(sa, sb)[0] <= reach:
+                return True
+    return False
 
 
 def _contacts_s(net, a_name, b_name, cache):
-    """All contact arc-lengths [(s_a, s_b), ...] where linked items a_name and b_name touch
-    (None for non-tracks). Returns every intersection when curved tracks meet multiple times,
-    or the single closest contact when they touch only via copper width."""
+    """All base contact arc-lengths [(s_a, s_b), ...] where linked items a_name and b_name touch
+    (None for non-tracks): every crossing between curved/straight tracks, both overlap endpoints
+    for nearly-parallel width-overlapping tracks, or the single closest contact otherwise."""
     ka, kb = a_name[0], b_name[0]
     if ka == "t" and kb != "t":
         pts, cum = _poly_of(net, a_name, cache)
@@ -337,6 +372,8 @@ def _contacts_s(net, a_name, b_name, cache):
         p = item(net, a_name)
         return [(None, _poly_project_point(pts, cum, p["x"], p["y"]))]
     if ka == "t" and kb == "t":
+        ta, tb = item(net, a_name), item(net, b_name)
+        reach = (ta["width"] + tb["width"]) / 2.0 + 1e-6
         ptsa, cuma = _poly_of(net, a_name, cache)
         ptsb, cumb = _poly_of(net, b_name, cache)
         hits = []
@@ -350,20 +387,59 @@ def _contacts_s(net, a_name, b_name, cache):
                 d, ua, ub = _seg_closest(sa, sb)
                 s_a, s_b = cuma[ia] + ua * la, cumb[ib] + ub * lb
                 px, py = sa[0] + ua * (sa[2] - sa[0]), sa[1] + ua * (sa[3] - sa[1])
+                qx, qy = sb[0] + ub * (sb[2] - sb[0]), sb[1] + ub * (sb[3] - sb[1])
                 if d <= 1e-6:
-                    hits.append((round(px, 6), round(py, 6), s_a, s_b))
-                cand = (d, round(px, 6), round(py, 6), s_a, s_b)
+                    hits.append((px, py, qx, qy, s_a, s_b))
+                if _chords_nearly_parallel(sa, sb):
+                    for ep_u, (ex, ey) in ((0.0, (sa[0], sa[1])), (1.0, (sa[2], sa[3]))):
+                        de, vb, qex, qey = _point_on_seg(ex, ey, *sb)
+                        if de <= reach:
+                            hits.append((ex, ey, qex, qey, cuma[ia] + ep_u * la, cumb[ib] + vb * lb))
+                    for ep_v, (ex, ey) in ((0.0, (sb[0], sb[1])), (1.0, (sb[2], sb[3]))):
+                        de, va, pex, pey = _point_on_seg(ex, ey, *sa)
+                        if de <= reach:
+                            hits.append((pex, pey, ex, ey, cuma[ia] + va * la, cumb[ib] + ep_v * lb))
+                cand = (d, round(px, 6), round(py, 6), round(qx, 6), round(qy, 6), s_a, s_b)
                 if best is None or cand < best:
                     best = cand
         if hits:
-            hits.sort()
-            uniq = []
-            for px, py, s_a, s_b in hits:
-                if not any(abs(s_a - u[0]) <= 1e-5 and abs(s_b - u[1]) <= 1e-5 for u in uniq):
-                    uniq.append((s_a, s_b))
-            return uniq
-        return [(best[3], best[4])] if best is not None else [(0.0, 0.0)]
+            return _dedup_contacts(hits)
+        return [(best[5], best[6])] if best is not None else [(0.0, 0.0)]
     return [(None, None)]
+
+
+def _merge_overlap_projections(net, a_name, b_name, cache, base_pairs, s_list_a, s_list_b):
+    """Project known contact positions on two nearly-parallel width-overlapping tracks across
+    their copper-overlap interval, returning the updated world-coordinate-sorted contact list."""
+    ta, tb = item(net, a_name), item(net, b_name)
+    reach = (ta["width"] + tb["width"]) / 2.0 + 1e-6
+    ptsa, cuma = _poly_of(net, a_name, cache)
+    ptsb, cumb = _poly_of(net, b_name, cache)
+    if not _has_parallel_overlap(ptsa, ptsb, reach):
+        return base_pairs
+    entries = []
+    for s_a, s_b in base_pairs:
+        px, py = _poly_at(ptsa, cuma, s_a)
+        qx, qy = _poly_at(ptsb, cumb, s_b)
+        entries.append((px, py, qx, qy, s_a, s_b))
+    for s_a in s_list_a:
+        px, py = _poly_at(ptsa, cuma, s_a)
+        d, s_b, qx, qy = _poly_project_point_dist(ptsb, cumb, px, py)
+        if d <= reach:
+            entries.append((px, py, qx, qy, s_a, s_b))
+    for s_b in s_list_b:
+        qx, qy = _poly_at(ptsb, cumb, s_b)
+        d, s_a, px, py = _poly_project_point_dist(ptsa, cuma, qx, qy)
+        if d <= reach:
+            entries.append((px, py, qx, qy, s_a, s_b))
+    return _dedup_contacts(entries)
+
+
+def _add_unique_s(vals, s):
+    if any(abs(s - u) <= 1e-5 for u in vals):
+        return False
+    vals.append(s)
+    return True
 
 
 def _path_track_spans(net, path, polys):
@@ -372,6 +448,29 @@ def _path_track_spans(net, path, polys):
     if len(path) < 3:
         return {}
     edges = [_contacts_s(net, path[k], path[k + 1], polys) for k in range(len(path) - 1)]
+    pos_s = {}
+    for k in range(1, len(path) - 1):
+        if path[k][0] == "t":
+            vals = []
+            for _, s_in in edges[k - 1]:
+                _add_unique_s(vals, s_in)
+            for s_out, _ in edges[k]:
+                _add_unique_s(vals, s_out)
+            pos_s[k] = vals
+    tt_steps = [k for k in range(1, len(path) - 2) if path[k][0] == "t" and path[k + 1][0] == "t"]
+    for _ in range(min(8, len(tt_steps))):
+        changed = False
+        for k in tt_steps:
+            merged = _merge_overlap_projections(
+                net, path[k], path[k + 1], polys, edges[k], pos_s[k], pos_s[k + 1]
+            )
+            if len(merged) != len(edges[k]):
+                edges[k] = merged
+                for s_a, s_b in merged:
+                    changed |= _add_unique_s(pos_s[k], s_a)
+                    changed |= _add_unique_s(pos_s[k + 1], s_b)
+        if not changed:
+            break
     scales = {}
     for k in range(1, len(path) - 1):
         if path[k][0] == "t" and path[k] not in scales:
@@ -388,14 +487,18 @@ def _path_track_spans(net, path, polys):
             for i, (_, s_in) in enumerate(edges[k - 1]):
                 step = abs(s_out - s_in) * scales[mid] if mid[0] == "t" else 0.0
                 c = dp[i][0] + step
-                if c < best_cost:
+                if c < best_cost - 1e-12:
                     best_cost, best_i = c, i
             cur.append((best_cost, best_i))
             row_back.append(best_i)
         dp = cur
         back.append(row_back)
     chosen = [0] * len(edges)
-    chosen[-1] = min(range(len(dp)), key=lambda j: dp[j][0])
+    best_end, best_j = math.inf, 0
+    for j, (cost_j, _) in enumerate(dp):
+        if cost_j < best_end - 1e-12:
+            best_end, best_j = cost_j, j
+    chosen[-1] = best_j
     for k in range(len(edges) - 2, -1, -1):
         chosen[k] = back[k][chosen[k + 1]]
     spans = {}
@@ -440,14 +543,30 @@ def copper_path(net, i, j):
     item names starting "p<i>" and ending "p<j>", or None when they are not joined. Other pads
     may lie on it."""
     links = net.get("links", [])
-    polys, raw_s, link_contacts = {}, {}, []
+    polys, track_s, per_link = {}, {}, []
     for a, b in links:
-        for sa, sb in _contacts_s(net, a, b, polys):
-            link_contacts.append((a, b, sa, sb))
+        pairs = _contacts_s(net, a, b, polys)
+        per_link.append((a, b, pairs))
+        for sa, sb in pairs:
             if sa is not None:
-                raw_s.setdefault(a, []).append(sa)
+                _add_unique_s(track_s.setdefault(a, []), sa)
             if sb is not None:
-                raw_s.setdefault(b, []).append(sb)
+                _add_unique_s(track_s.setdefault(b, []), sb)
+    tt_indices = [idx for idx, (a, b, _) in enumerate(per_link) if a[0] == "t" and b[0] == "t"]
+    for _ in range(min(8, len(tt_indices))):
+        changed = False
+        for idx in tt_indices:
+            a, b, pairs = per_link[idx]
+            merged = _merge_overlap_projections(
+                net, a, b, polys, pairs, track_s.get(a, ()), track_s.get(b, ())
+            )
+            if len(merged) != len(pairs):
+                per_link[idx] = (a, b, merged)
+                for sa, sb in merged:
+                    changed |= _add_unique_s(track_s.setdefault(a, []), sa)
+                    changed |= _add_unique_s(track_s.setdefault(b, []), sb)
+        if not changed:
+            break
 
     adj = {}
 
@@ -456,8 +575,8 @@ def copper_path(net, i, j):
         adj.setdefault(v, []).append((u, w, hop))
 
     sorted_s = {}
-    for name, vals in raw_s.items():
-        vals.sort()
+    for name, vals in track_s.items():
+        vals = sorted(vals)
         uniq = [vals[0]]
         for s in vals[1:]:
             if s - uniq[-1] > 1e-9:
@@ -474,8 +593,9 @@ def copper_path(net, i, j):
         best_k = min(range(len(uniq)), key=lambda k: abs(uniq[k] - s))
         return (name, best_k)
 
-    for a, b, sa, sb in link_contacts:
-        add_edge(node_for(a, sa), node_for(b, sb), 0.0, 1)
+    for a, b, pairs in per_link:
+        for sa, sb in pairs:
+            add_edge(node_for(a, sa), node_for(b, sb), 0.0, 1)
 
     for u in adj:
         adj[u].sort()

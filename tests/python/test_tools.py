@@ -4214,6 +4214,51 @@ class CompareRoutes(unittest.TestCase):
                           links=[("p0", "t0"), ("t0", "t1"), ("t1", "p1")])
         self.assertAlmostEqual(cr.path_stats(near_net, cr.copper_path(near_net, 0, 1))["track_mm"], 10.0)
 
+        # Width-overlapping parallel tracks (x=0..100 at y=0 and y=0.15, width=0.2) with pads at
+        # x=6 and x=7: must report 1.0 mm (not 13 or 187 mm), beat a 5 mm detour, ignore unused
+        # tails in blocker checks, and be invariant to reversing both tracks.
+        ovp_pads = [cr_pad("U5", "1", 6, 0), cr_pad("U5", "2", 7, 0.15)]
+        det = [cr_track(6, 0, 6, -2), cr_track(6, -2, 7, -2), cr_track(7, -2, 7, 0.15)]
+        ovp_fwd = cr_net(ovp_pads, [cr_track(0, 0, 100, 0, width=0.2), cr_track(0, 0.15, 100, 0.15, width=0.2)] + det,
+                         links=[("p0", "t0"), ("t0", "t1"), ("t1", "p1"),
+                                ("p0", "t2"), ("t2", "t3"), ("t3", "t4"), ("t4", "p1")])
+        ovp_rev = cr_net(ovp_pads, [cr_track(100, 0, 0, 0, width=0.2), cr_track(100, 0.15, 0, 0.15, width=0.2)] + det,
+                         links=[("p0", "t0"), ("t0", "t1"), ("t1", "p1"),
+                                ("p0", "t2"), ("t2", "t3"), ("t3", "t4"), ("t4", "p1")])
+        pf, pr = cr.copper_path(ovp_fwd, 0, 1), cr.copper_path(ovp_rev, 0, 1)
+        self.assertEqual(pf, ["p0", "t0", "t1", "p1"])
+        self.assertEqual(pr, ["p0", "t0", "t1", "p1"])
+        self.assertAlmostEqual(cr.path_stats(ovp_fwd, pf)["track_mm"], 1.0)
+        self.assertAlmostEqual(cr.path_stats(ovp_rev, pr)["track_mm"], 1.0)
+        ovp_board = {"nets": {
+            "LEFT": cr_net([], [cr_track(2, -1, 2, 1)]),
+            "RIGHT": cr_net([], [cr_track(95, -1, 95, 1)]),
+            "MID": cr_net([], [cr_track(6.5, -1, 6.5, 1)]),
+        }}
+        self.assertEqual(list(cr.nets_on_path(cr.shapes(ovp_fwd, pf), ovp_board, "N", 0.2)), ["MID"])
+        self.assertEqual(list(cr.nets_on_path(cr.shapes(ovp_rev, pr), ovp_board, "N", 0.2)), ["MID"])
+
+        # Partial parallel overlap (0..50 vs 20..100) and 3-track chain overlap stay exact and orientation-invariant.
+        part_pads = [cr_pad("U6", "1", 5, 0), cr_pad("U6", "2", 80, 0.15)]
+        part_fwd = cr_net(part_pads, [cr_track(0, 0, 50, 0, width=0.2), cr_track(20, 0.15, 100, 0.15, width=0.2)],
+                          links=[("p0", "t0"), ("t0", "t1"), ("t1", "p1")])
+        part_rev = cr_net(part_pads, [cr_track(50, 0, 0, 0, width=0.2), cr_track(100, 0.15, 20, 0.15, width=0.2)],
+                          links=[("p0", "t0"), ("t0", "t1"), ("t1", "p1")])
+        self.assertAlmostEqual(cr.path_stats(part_fwd, cr.copper_path(part_fwd, 0, 1))["track_mm"], 75.0)
+        self.assertAlmostEqual(cr.path_stats(part_rev, cr.copper_path(part_rev, 0, 1))["track_mm"], 75.0)
+
+        chain_pads = [cr_pad("U7", "1", 6, 0), cr_pad("U7", "2", 7, 0.30)]
+        chain = cr_net(chain_pads, [cr_track(0, 0, 100, 0, width=0.2), cr_track(100, 0.15, 0, 0.15, width=0.2),
+                                    cr_track(0, 0.30, 100, 0.30, width=0.2)],
+                       links=[("p0", "t0"), ("t0", "t1"), ("t1", "t2"), ("t2", "p1")])
+        self.assertAlmostEqual(cr.path_stats(chain, cr.copper_path(chain, 0, 1))["track_mm"], 1.0)
+
+        # Short 90-degree corner segment (0.15 mm) must NOT be collapsed by width-overlap handling.
+        corner_net = cr_net([cr_pad("U8", "1", 9.85, 0), cr_pad("U8", "2", 10, 5)],
+                            [cr_track(9.85, 0, 10, 0, width=0.2), cr_track(10, 0, 10, 5, width=0.2)],
+                            links=[("p0", "t0"), ("t0", "t1"), ("t1", "p1")])
+        self.assertAlmostEqual(cr.path_stats(corner_net, cr.copper_path(corner_net, 0, 1))["track_mm"], 5.15)
+
     def test_arcs_use_curved_geometry_and_reject_missing_midpoint(self):
         # Review of #81: an arc from (0,0) through (5,5) to (10,0) curves up to y=5, so a track at
         # the straight chord (5,0) is missed while a track at the apex (5,5) is hit.
@@ -4359,6 +4404,36 @@ class CompareRoutes(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 followup.run_hyperroute_checked([sys.executable, "-c", "import sys; sys.exit(64)"], [stale])
             self.assertFalse(os.path.exists(stale))
+
+            # run_compare_checked must remove stale and partial outputs and raise on nonzero exit.
+            cmp_md = os.path.join(d, "cmp.md")
+            cmp_js = os.path.join(d, "cmp.json")
+            for pth in (cmp_md, cmp_js):
+                with open(pth, "w", encoding="utf-8") as f:
+                    f.write("stale")
+            run_study.run_compare_checked([sys.executable, "-c", "import sys; sys.exit(0)"], (cmp_md, cmp_js))
+            self.assertFalse(os.path.exists(cmp_md) or os.path.exists(cmp_js))
+            with self.assertRaises(RuntimeError):
+                run_study.run_compare_checked(
+                    [sys.executable, "-c", f"open({cmp_js!r}, 'w').write('partial'); import sys; sys.exit(1)"],
+                    (cmp_md, cmp_js),
+                )
+            self.assertFalse(os.path.exists(cmp_js))
+
+            # run_drc_checked must remove stale reports and reject nonzero exit or missing report.
+            drc_js = os.path.join(d, "board.drc.json")
+            with open(drc_js, "w", encoding="utf-8") as f:
+                f.write('{"violations": ["stale"]}')
+            with self.assertRaises(RuntimeError):
+                run_study.run_drc_checked([sys.executable, "-c", "import sys; sys.exit(1)"], drc_js)
+            self.assertFalse(os.path.exists(drc_js))
+            with self.assertRaises(RuntimeError):
+                run_study.run_drc_checked([sys.executable, "-c", "import sys; sys.exit(0)"], drc_js)
+            rc, parsed = run_study.run_drc_checked(
+                [sys.executable, "-c", f"open({drc_js!r}, 'w').write('{{\"violations\": []}}')"],
+                drc_js,
+            )
+            self.assertEqual((rc, parsed), (0, {"violations": []}))
 
 
 if __name__ == "__main__":
