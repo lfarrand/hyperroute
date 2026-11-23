@@ -70,6 +70,31 @@ PC, so no time is given here and nothing is filed in `bench/history/`.
 6. The five feature boards are a handful of connections each (`qfn_underpad_coupling` has none
    left to route once its pour is stripped): they say nothing until the features they test exist.
 
+## The first comparison in CI, the same day
+
+Not this folder's run: `.github/workflows/benchmark.yml`, run 45143482009 on pull request #83,
+one shared 2-core runner per router, the same build of HyperRoute, a 1200 s cap a board and no
+limit of our own. Its figures are CI's and its times a shared runner's; the per-board table is
+on that run's summary page.
+
+| Router | Boards with a result | Routed (KiCad) | New DRC violations |
+|---|---|---|---|
+| fastroute | 21 | 3876/4688 (82.7%) | 1682 |
+| HyperRoute | 21 | 2922/4688 (62.3%) | 32 |
+| AutoRoute | 20 | 2596/4688 (55.4%) | 2110 |
+| KiCad Routing Tools | 15 | 1464/4688 (31.2%) | 5436 |
+| Freerouting | 16 | 1331/4688 (28.4%) | 640 |
+| pcb-routing | 13 | 1090/4688 (23.3%) | 0 |
+| tscircuit | none | | |
+
+- HyperRoute's 2922 against this folder's 2572 is ulx3s: 609 of 827 with no limit of 170 s, and
+  20 new violations there. Its other 20 boards have the counts of the table above. Its 32 new
+  violations are on the same three boards: esp_prog 6, watchy 6, ulx3s 20.
+- tscircuit has no result because its runner was shut down 883 s into `fb_t2q_human`, after
+  three boards. The same version on that board on a cloud machine ran to its limit at 1.95 GB
+  at most, so the usual cause, memory, is not reproduced; the cause is not known.
+- No job reached its time limit: the slowest, fastroute's, took just under three hours.
+
 ## Not done
 
 No other router was run on these boards, KRT included. No run on the PC. No cause found for

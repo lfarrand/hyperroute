@@ -298,7 +298,12 @@ What is not yet true of the second suite, and must not be read into it:
   the 15% ns/exp bar (`interf_u` -6.5% / `coldfire` -12.4% unresolved / `video` +2.3% median), and
   byte-identical `FRadixHeap` and `DialRadixHeap<4096>` were unresolved or slower than `RadixHeap`;
   see `bench/profiles/2026-11-22_item30-search-costs/` and
-  `bench/sweeps/2026-11-22_item30-integer-costs/`).
+  `bench/sweeps/2026-11-22_item30-integer-costs/`),
+  and item 28's convergence schedules as defaults (2026-11-23, a screen of counts on all 8 demos on
+  Lee's PC: `two-phase`, `decay`, `spread`, `order`, `soft-margin`, `handoff=N`, `tail-partial=N`,
+  `big-partial=N` and pairs of them; every one that halves pic_programmer's expansions loses
+  StickHub connections, and every one that loses none stays above half, the best `tail-partial=8`
+  at 0.611x; see `bench/sweeps/2026-11-23_item28-screen/`).
 
 ## Environment
 

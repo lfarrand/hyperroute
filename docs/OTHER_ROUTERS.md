@@ -130,9 +130,10 @@ How routers are given:
   capacitor moves, differential pairs and route passes. 21 of the boards KRT ships are in
   `bench/corpus/krt` ([BENCHMARKS.md](BENCHMARKS.md), "The KiCad Routing Tools boards"), and since
   2026-11-23 the comparison on `main` routes them too, as a second suite: one job per router
-  and suite, one table per suite. That suite has not been timed with the other routers; a
-  router stopped by the cap on many of its 21 boards can run past a job's six hours, and is
-  then named in the table as having no result.
+  and suite, one table per suite. Its first run (2026-11-23, run 45143482009) took under three
+  hours, the slowest job being fastroute's on the 21 boards; a router stopped by the cap on
+  many more of them could still run past a job's six hours, and is then named in the table as
+  having no result, as tscircuit was on that run when its runner was shut down.
 - Each router runs with its own defaults apart from the time cap and thread count. In
   particular, **KRT applies its own fab-floor rules** (0.1 mm track and clearance on the demo
   boards) and rewrites the net classes in its output project. Scored against the board's own

@@ -10,6 +10,7 @@
 //   router_negotiate.cpp  stamping, conflicts, the batched negotiation passes
 //   router_endgame.cpp    settling conflicts after negotiation, the second chance
 //   router_repair.cpp     rip-up repair and its undo log
+//   router_speculate.cpp  the second chance and repair tried ahead on copies (plan item 13)
 //   router_escape.cpp     the escape planner
 //   router_cleanup.cpp    clean-up
 //   router_incremental.cpp  existing copper joined into the tree (incremental routing)
@@ -36,6 +37,12 @@
 // - The workers are one pool for the whole run (scheduler.hpp, plan item 27): worker t uses
 //   ctx_[t], and a Ctx other than ctx_[0] gets its full-grid arrays the first time its worker
 //   routes a net (worker_ctx), on that worker's own thread.
+// - Plan item 13 (router_speculate.cpp): in the second chance and in repair, units that follow
+//   the one the routing thread is on are tried ahead, each on a replica: a second GridRouter
+//   with every map of its own, brought to this one's state while no unit runs. A replica reads
+//   this router only while it is being synchronised (nothing here changes then) and through
+//   the cancel flag (atomic). What a replica found is used only by the routing thread, in
+//   order, and only while this router's state is still the one the replica started from.
 #pragma once
 
 #include <algorithm>
@@ -47,12 +54,15 @@
 #include <tuple>
 #include <cmath>
 #include <cstdint>
+#include <deque>
 #include <exception>
+#include <functional>
 #include <limits>
 #include <map>
 #include <numeric>
 #include <queue>
 #include <set>
+#include <shared_mutex>
 #include <sstream>
 #include <unordered_map>
 
@@ -62,6 +72,7 @@
 #include "astar_heap.hpp"
 #include "global_router.hpp"
 #include "heuristic.hpp"
+#include "convergence.hpp"
 #include "reverse_bar.hpp"
 #include "search_memo.hpp"
 #include "page_alloc.hpp"
@@ -185,6 +196,7 @@ struct NetPlan {
 struct Conn {
     std::vector<int> nodes;
     std::vector<uint8_t> narrow;  // per node: inside a neck-down zone (routed at the narrow width)
+    bool operator==(const Conn&) const = default;
 };
 
 struct NetState {
@@ -199,6 +211,7 @@ struct NetState {
     // Per pad: a sharing-allowed search already failed, so the pad is boxed in by
     // static obstacles; don't burn a full-grid search on it again every pass.
     std::vector<uint8_t> unreachable;
+    bool operator==(const NetState&) const = default;
 };
 
 class GridRouter {
@@ -208,13 +221,17 @@ public:
     // o: the options with the safety margin folded in (detail::with_margin); raw: as given,
     // for judging existing copper by the board's own rules.
     GridRouter(const Board& b, const RouterOptions& o, const RouterOptions& raw)
-        : work_(b), b_(work_), opt_(o), raw_opt_(raw) {
+        : input_(&b), work_(b), b_(work_), opt_(o), raw_opt_(raw) {
         pages_.configure(opt_.large_pages);
     }
+    GridRouter(const GridRouter&) = delete;
+    GridRouter& operator=(const GridRouter&) = delete;
+    ~GridRouter();  // router_speculate.cpp: stops the crew of plan item 13
 
     RouteResult run();
 
 private:
+    const Board* input_;  // the board as given: a replica is built from it (plan item 13)
     Board work_;
     const Board& b_;
     RouterOptions opt_;
@@ -506,6 +523,37 @@ private:
             bool found;
         };
         std::vector<Seen> seen_later;
+        // A pass routed at once (route_pass_at_once): the maps a search of the ordinary pass
+        // would have read are those left by the batches before its net's, and they are not
+        // stamped yet when it runs. So the search's identity is finished later, by the routing
+        // thread, from what is kept here: the part of it that does not read the maps, the
+        // window, and what the counts of repeats need.
+        bool keys_later = false;
+        struct Asked {
+            int net;
+            detail::SeqHash pre{0};  // key_prefix: the identity less the maps and the barred cells
+            bool forbid_on;
+            uint32_t forbid_gen;
+            uint64_t forbid_bars;
+            std::array<int, 4> window;
+            long long expansions;
+            bool found;
+        };
+        std::vector<Asked> asked_later;
+        // Plan item 13, a replica's context only (spec_record): a search's identity is kept
+        // unfinished, and its place among the costliest searches undecided, for the routing
+        // thread to settle in the order a run without replicas would have met them.
+        struct SpecSeen {
+            detail::SeqHash pre{0};  // the identity less what only the routing thread knows
+            bool forbid_on = false;
+            uint64_t forbid_bars = 0;
+            int win[4] = {0, 0, 0, 0};
+            bool found = false;
+            long long expansions = 0;
+        };
+        bool spec_record = false;
+        std::vector<SpecSeen> spec_seen;
+        std::vector<SearchRec> spec_top;
         // Plan item 9: post-negotiation backward heuristic scratch (allocated on ctx_[0] only),
         // cache key and frontier re-key buffer.
         detail::CoarseHeuristic heur;
@@ -534,6 +582,10 @@ private:
     static constexpr int kSearchTableBits = 16;
     detail::SearchTable seen_exact_, seen_content_;
     bool hard_ = false;
+    // Plan item 28 (ConvergenceOptions::soft_margin): true during negotiation's passes when the
+    // option is on. Sharing is then priced on the margin map, as the no-sharing phases read it.
+    bool soft_margin_on_ = false;
+    bool margin_map() const { return hard_ || soft_margin_on_; }
     // A penalised search is running (sharing allowed, priced above any detour). Set
     // explicitly: negotiation's own present-congestion factor can grow past kPenalisedPres.
     bool penalised_ = false;
@@ -858,6 +910,18 @@ private:
     // Plan item 23: the identity of a search about to run, and its accounting.
     void search_keys(const Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0,
                      int rx1, int ry1, detail::SearchKey& exact, detail::SearchKey& content) const;
+    // search_keys in two steps (plan item 13). key_prefix hashes what a replica knows as well as
+    // the routing thread does; key_finish adds what only the routing thread has at the search's
+    // turn: the generation of its barred cells and the event stamp of its maps.
+    detail::SeqHash key_prefix(const Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0,
+                               int rx1, int ry1) const;
+    void key_finish(detail::SeqHash pre, int net, bool forbid_on, uint32_t forbid_gen, uint64_t forbid_bars, int rx0, int ry0,
+                    int rx1, int ry1, detail::SearchKey& exact, detail::SearchKey& content) const;
+    // One search's share of the repeats: seen before by its exact identity, by its content.
+    static void count_repeat(SearchRepeats& r, bool seen_exact, bool seen_content, bool found, long long ex);
+    // A finished search meets the tables of identities: counted if seen before, then added.
+    void note_seen(Ctx& cx, const detail::SearchKey& kx, const detail::SearchKey& kc, uint8_t sx, uint8_t sc, bool found,
+                   long long expansions);
     // The writes to the occupancy and history maps, each noted in the change stamp (plan item
     // 23; map 0 count_, 1 count_m_, 2 hist_). The routing thread calls grid_stamp_.flush() once
     // it has finished a run of them, before any search.
@@ -889,9 +953,10 @@ private:
             if (--site_m_nz_[c] == 0) --blk_nz_m_[blk_idx(x, y)];
         }
     }
-    void add_history(std::size_t i) {
+    void add_history(std::size_t i) { add_history(i, static_cast<float>(opt_.hist_increment)); }
+    void add_history(std::size_t i, float step) {
         const float was = hist_[i];
-        const float now = was + static_cast<float>(opt_.hist_increment);
+        const float now = was + step;
         hist_[i] = now;
         const std::size_t c = i % layer_cells_;
         const int x = static_cast<int>(c % nx_), y = static_cast<int>(c / nx_);
@@ -930,7 +995,14 @@ private:
 
     // Route a net's pads as a growing tree (Prim order). With a seed, the tree starts from the
     // given connections and the pads they already join, and only the other pads are routed.
-    void route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads);
+    // Routes the net from a seed (none: afresh). The work is route_net_work; this is where a
+    // replica writes down what it found and where the routing thread takes it up (plan item 13).
+    void route_net_from(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads) {
+        if (replay_ && spec_replay_call(cx, net, seed_conns, seed_pads)) return;
+        if (record_) spec_record_call(cx, net, std::move(seed_conns), std::move(seed_pads));
+        else route_net_work(cx, net, std::move(seed_conns), std::move(seed_pads));
+    }
+    void route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads);
 
     // Plane fan-out: connect each pad that needs it to the nearest legal via site inside one
     // of the net's planes, within plane_fanout_um. The via must sit far enough inside the pour
@@ -964,7 +1036,11 @@ private:
     long long extra_budget_ = 0, extra_used_ = 0;
     long long extra_open_ = -1;  // expansion count when the current budgeted step began, -1 = none
     long long extra_spent() const { return extra_used_ + (extra_open_ >= 0 ? total_expansions() - extra_open_ : 0); }
-    bool extra_left() const { return extra_spent() < extra_budget_; }
+    bool extra_left() const {
+        const bool left = extra_spent() < extra_budget_;
+        if (!left) spec_starved_ = true;  // a replica's unit met the end of the budget (plan item 13)
+        return left;
+    }
     // Bracket a budgeted step: its work counts against the budget while it runs (so a long
     // repair chain stops placing nets once the budget is spent) and after.
     void extra_begin() { extra_open_ = total_expansions(); }
@@ -1060,7 +1136,8 @@ private:
     int conflicts_in(int net, const int bx[4]) const;
 
     bool out_of_time() const {
-        const bool out = (has_deadline_ && std::chrono::steady_clock::now() > deadline_) || cancelled();
+        const bool out = (has_deadline_ && std::chrono::steady_clock::now() > deadline_) || cancelled() ||
+                         (spec_cancel_ && spec_cancel_->load(std::memory_order_relaxed));
         if (out) stopped_early_.store(true, std::memory_order_relaxed);
         return out;
     }
@@ -1124,6 +1201,30 @@ private:
 
     void route_pass(const std::vector<int>& todo, bool partial = false);
 
+    // One batch of a pass: its nets, their windows, and each one's place in the pass's order.
+    struct PassBatch {
+        std::vector<int> nets;
+        std::vector<Box> boxes;
+        std::vector<int> orders;
+    };
+    // The next batch of `todo` from `first`, by the rule of the pass under way (disjoint
+    // windows, or the experiment's groups); marks its nets taken and moves `first` on.
+    // False when no net is left.
+    bool form_batch(const std::vector<int>& todo, std::vector<char>& taken, std::size_t& first, PassBatch& b) const;
+    // RouterOptions::profile_nets: record entry k of batch b.
+    void profile_batch_net(const PassBatch& b, std::size_t k, int batch_index, long long expansions, long long solo_expansions,
+                           bool solo, const std::array<int, 4>& read, const std::array<int, 4>& old_box);
+
+    // Plan item 12, RouterOptions::first_pass_at_once. A pass is free when no net of it can
+    // see another's route: sharing costs nothing (pres_ == 0) and none of its nets holds
+    // copper yet. route_pass_at_once routes such a pass's nets in one run of the pool, each
+    // exactly as its batch would have routed it, then stamps them in batch order: the routes,
+    // the expansions and the report's counts are the ordinary pass's, for any thread count.
+    // The search tables are read and written only after the run, batch by batch
+    // (Ctx::keys_later). A run stopped inside the pass counts and stamps the nets it started.
+    bool pass_is_free(const std::vector<int>& todo, bool partial) const;
+    void route_pass_at_once(const std::vector<int>& todo);
+
     // Search box (in cells) a batched net is confined to: its window less the stamp reach,
     // so everything it stamps or reads stays inside its (disjoint) window.
     void batch_clip(int net, int clip[4]) const;
@@ -1137,6 +1238,12 @@ private:
     // clip: confine each net of a batch of several to its own window (disjoint batches).
     std::vector<char> run_batch(const std::vector<int>& batch, bool clip = true);
 
+    // One net's entry in the pass's conflict record (PhaseProfile::conflicts).
+    NetConflict conflict_record(int net, std::vector<int> cells) const;
+    // Plan item 28 (ConvergenceOptions::history_spread): add `step` of history to every cell of
+    // the footprint a track of each net claims round its conflicting vertices, the vertices
+    // themselves left out, each cell once.
+    void spread_history(const std::vector<std::pair<int, std::vector<int>>>& found, float step);
     void negotiate(RouteResult& res);
 
     // ------------------------------------------------------------- endgame
@@ -1154,6 +1261,10 @@ private:
     // Second chance for incomplete nets now that the board has settled: first extend the
     // net's existing tree, then try routing it afresh.
     void second_chance(Ctx& cx, const std::vector<int>& order, int first_pass, EndgameTally& t);
+    // The second chance of order[at]. only_pass >= 0 (a replica): that pass alone, as the loop
+    // runs it when no earlier pass of the net kept anything.
+    void second_chance_net(Ctx& cx, const std::vector<int>& order, std::size_t at, int first_pass, EndgameTally& t,
+                           int only_pass);
 
     // ------------------------------------------------------------- rip-up repair
     // Undo log: every state change made by a repair is recorded so that a failed attempt,
@@ -1197,6 +1308,11 @@ private:
     // Repair attempt for incomplete net `n` (endgame, hard mode, conflict-free board): kept
     // if the board then routes more connections in total and is still conflict-free.
     bool try_rip_up(Ctx& cx, int n);
+    // try_rip_up would return at once: the net's last attempt failed and no repair since has
+    // changed the board where it worked.
+    bool repair_waits(int n) const;
+    // One round of repair over the nets in order; returns how many it improved.
+    int repair_round(Ctx& cx, const std::vector<int>& order, int round);
     struct RepairBox {
         int box[4] = {0, 0, -1, -1};
         int seq = -1;  // failures: index of the first win after this attempt
@@ -1207,6 +1323,122 @@ private:
     // Route `n` further through the nets in its way, then reroute those around it. Leaves the
     // board conflict-free: either with n improved, or exactly as it was (returns false).
     bool repair_net(Ctx& cx, int n, int depth, std::vector<int>& locked);
+
+    // ------------------------------------------------ plan item 13 (router_speculate.cpp)
+    // The second chance and repair take the incomplete nets one at a time, and most attempts
+    // leave the board as it was. A *unit* is one such attempt: a pass of one net's second
+    // chance, or one net's try_rip_up. The units that will follow the one the routing thread
+    // is on, if nothing changes, are run ahead by a crew of threads, each on a replica (a
+    // second router with maps of its own, brought to this router's state). A replica writes
+    // down what each of its route_net_from calls found. When the routing thread reaches such a
+    // unit it runs the unit's own code as always and takes the answers of route_net_from from
+    // the replica's log: the same stamps, the same conflict checks, the same budget, in the
+    // same order, without the searches. A unit that changes the board cancels every unit
+    // started ahead of it. So the routes, the expansions counted and the budget are those of a
+    // run with no replica, whatever the thread count.
+    //
+    // Threads. The routing thread holds spec_state_mu_ exclusively from the crew's start to
+    // spec_finish, except while it waits in spec_yield or for a unit ahead: only then may a
+    // crew thread hold it shared, which it does while (and only while) it copies this
+    // router's state into its replica. Everything else a crew thread touches is its replica,
+    // its task and the crew's queue (under the crew's mutex).
+    static constexpr int kSpecSecond = 1, kSpecRepair = 2;
+    static constexpr int kSpecMaxWidth = 8;  // units side by side when --speculate is not given
+    struct SpecKey {
+        int kind = 0, net = -1;
+        int pass = 0;  // second chance: the pass; repair: the round
+        int arg = 0;   // second chance: first_pass
+        bool operator==(const SpecKey&) const = default;
+    };
+    // What a route_net_from call reads besides the board and its arguments.
+    struct SpecMode {
+        bool hard = false, penalised = false, want_clean = false, forbid_on = false;
+        float pres = 0;
+        double via_cost = 0;
+        uint64_t forbid_bars = 0;
+        bool operator==(const SpecMode&) const = default;
+    };
+    // The counters of a context that a route_net_from call adds to.
+    static constexpr long long Ctx::* kSpecCounts[] = {
+        &Ctx::expansions,   &Ctx::searches,          &Ctx::corridor_searches,  &Ctx::corridor_hits, &Ctx::coarse_expansions,
+        &Ctx::heur_expansions, &Ctx::exact_checks,   &Ctx::edge_lookups,       &Ctx::edge_misses,   &Ctx::via_checks,
+        &Ctx::class_edge_misses, &Ctx::disk_lookups, &Ctx::disk_misses,        &Ctx::occ_lookups,   &Ctx::occ_misses,
+        &Ctx::self_class_compared, &Ctx::self_class_bad, &Ctx::zone_skips,     &Ctx::free_skips};
+    static constexpr std::size_t kSpecCountN = sizeof(kSpecCounts) / sizeof(kSpecCounts[0]);
+    static constexpr std::size_t kSpecSelfCompared = 15, kSpecSelfBad = 16;  // their places in kSpecCounts
+    struct SpecCall {
+        int net = -1;
+        SpecMode mode;
+        std::vector<Conn> seed;
+        std::vector<uint8_t> pads, unreachable;  // the call's arguments and the net's flags before it
+        NetState after;                          // the net's state when the call returned
+        std::array<long long, kSpecCountN> counts{};
+        SearchRepeats rep;
+        LegalityCounts legality;
+        TargetFailureCounts target_failures;
+        std::vector<Ctx::SpecSeen> seen;
+        std::vector<SearchRec> top;
+        long long work() const { return counts[0] + counts[4]; }  // as PhaseProfile::expansions counts
+    };
+    struct SpecLog {
+        SpecKey key;
+        std::vector<SpecCall> calls;
+        std::size_t next = 0;    // the first call not yet taken
+        long long used = 0;      // budgeted expansions the unit spent (extra_used_)
+        long long work = 0;      // expansions of all its calls
+        bool starved = false;    // it met the end of the budget
+        bool stopped = false;    // it met the time limit or a cancel
+    };
+    // A unit handed to the crew. `cancel` is set by the routing thread and read by the crew;
+    // the rest is the crew's until `done` (set under the crew's mutex), then the routing thread's.
+    struct SpecTask {
+        SpecKey key;
+        SpecLog log;
+        std::atomic<bool> cancel{false};
+        bool done = false;
+    };
+    struct SpecCrew;  // router_speculate.cpp
+    struct SpecCrewDeleter {
+        void operator()(SpecCrew* c) const;
+    };
+    using SpecPredict = std::function<void(std::vector<SpecKey>&, std::size_t)>;
+    const GridRouter* spec_master_ = nullptr;         // set on a replica
+    const std::atomic<bool>* spec_cancel_ = nullptr;  // a replica: its unit is no longer wanted
+    std::shared_mutex spec_state_mu_;
+    bool spec_locked_ = false;                     // the routing thread holds spec_state_mu_
+    std::unique_ptr<SpecCrew, SpecCrewDeleter> spec_crew_;
+    std::deque<std::shared_ptr<SpecTask>> spec_pending_;  // the units ahead, in the order foreseen
+    SpecLog* replay_ = nullptr;         // the routing thread: the log the unit under way takes from
+    SpecLog* record_ = nullptr;         // a replica: the log the unit under way writes
+    mutable bool spec_starved_ = false;
+    long long spec_warm_ = 0;           // expansions units cost before the crew was started
+    int spec_width() const;
+    // Runs the unit `key` (body): from the crew's log of it when there is a good one, and
+    // otherwise itself. Either way the units `predict` names are handed to the crew first.
+    void spec_unit(const SpecKey& key, const SpecPredict& predict, const std::function<void()>& body);
+    std::shared_ptr<SpecTask> spec_take(const SpecKey& key);
+    // The board changed, or a phase ended: nothing started ahead holds any more.
+    void spec_drop_all();
+    // Lets the crew threads that wait to copy this router's state do so; with `until`, also
+    // waits for that task to be done.
+    void spec_yield(const SpecTask* until = nullptr);
+    // No unit ahead is wanted any more and no crew thread will read this router again.
+    void spec_finish();
+    void spec_close_phase();
+    void spec_report(RouteResult& res) const;  // the replicas, and what their own self-checks found
+    void replica_options(RouterOptions& o, RouterOptions& raw) const;
+    std::unique_ptr<GridRouter> make_replica(const RouterOptions& o, const RouterOptions& raw) const;
+    void spec_prepare();
+    bool spec_synced_ = false;  // a replica: it has been brought to the router's state once
+    void spec_sync(const GridRouter& m);
+    SpecLog spec_run(const SpecKey& key);
+    SpecMode spec_mode(const Ctx& cx) const;
+    bool spec_replay_call(Ctx& cx, int net, const std::vector<Conn>& seed, const std::vector<uint8_t>& pads);
+    void spec_record_call(Ctx& cx, int net, std::vector<Conn> seed, std::vector<uint8_t> pads);
+    void predict_second(const std::vector<int>& order, std::size_t at, int pass, bool has_seed, int first_pass,
+                        std::vector<SpecKey>& out, std::size_t max) const;
+    void predict_repair(const std::vector<int>& order, std::size_t at, int round, std::vector<SpecKey>& out,
+                        std::size_t max) const;
 
     // Keep the clean part of a stamped net: drop its conflicting connections and return the
     // largest group of pads that the remaining connections still join, plus those

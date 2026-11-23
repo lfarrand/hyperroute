@@ -129,7 +129,8 @@ board is for (which connectors face the user, which edge); a floorplan intent th
 graded against; part heights from 3D models so that a part may stand under a module; datasheet
 layout templates; tidy reference labels. **Lee, 2026-11-23: placement is for a future phase**
 (decision K2). It is a second product beside a router, and it needs the writer of decision K1 for
-part positions.
+part positions. The plan now holds it as items 42 to 49, placement with thermals, the last step
+of the order of work ([PLAN.md](PLAN.md), decisions 35 to 40).
 
 ## Checking, clean-up and reports
 

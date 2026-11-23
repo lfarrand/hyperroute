@@ -342,50 +342,251 @@ Box GridRouter::route_box(int net) const {
     return b.inflated(reach + opt_.snapshot_apart);
 }
 
-void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
+bool GridRouter::form_batch(const std::vector<int>& todo, std::vector<char>& taken, std::size_t& first, PassBatch& b) const {
     const std::size_t snapshot = snapshot_group();
     const bool apart = snapshot && opt_.snapshot_apart >= 0;
     const std::size_t kBatch = snapshot ? snapshot : static_cast<std::size_t>(std::max(1, opt_.batch_size));
     constexpr std::size_t kLookahead = 256;
+    b.nets.clear(), b.boxes.clear(), b.orders.clear();
+    if (first >= todo.size()) return false;
+    std::vector<Box> tests;  // per entry, what the next candidate is tested against
+    std::size_t scanned = 0;
+    for (std::size_t k = first; k < todo.size() && b.nets.size() < kBatch && scanned < kLookahead; ++k) {
+        if (taken[k]) continue;
+        ++scanned;
+        Box w = net_window(todo[k]);
+        // What must not overlap inside a group: the windows (the default), nothing (a
+        // snapshot group takes the next nets as they come), or the boxes of the routes
+        // the nets hold (snapshot_apart).
+        const Box test = apart ? route_box(todo[k]) : w;
+        bool clear = true;
+        if (!snapshot || apart) {
+            for (const auto& o : tests)
+                if (!(test.x1 < o.x0 || test.x0 > o.x1 || test.y1 < o.y0 || test.y0 > o.y1)) {
+                    clear = false;
+                    break;
+                }
+        }
+        if (!clear) continue;
+        taken[k] = 1;
+        b.nets.push_back(todo[k]);
+        b.boxes.push_back(w);
+        tests.push_back(test);
+        b.orders.push_back(static_cast<int>(k));
+    }
+    while (first < todo.size() && taken[first]) ++first;
+    return true;
+}
+
+void GridRouter::profile_batch_net(const PassBatch& b, std::size_t k, int batch_index, long long expansions,
+                                   long long solo_expansions, bool solo, const std::array<int, 4>& read,
+                                   const std::array<int, 4>& old_box) {
+    const int net = b.nets[k];
+    NetTask t;
+    t.order = b.orders[k];
+    t.net = net;
+    t.batch = batch_index;
+    t.window[0] = b.boxes[k].x0, t.window[1] = b.boxes[k].y0, t.window[2] = b.boxes[k].x1, t.window[3] = b.boxes[k].y1;
+    t.expansions = expansions;
+    t.solo_expansions = solo_expansions;
+    t.solo = solo;
+    t.inside = !t.solo && net_inside_clip(net);
+    t.complete = states_[net].routed >= states_[net].connections;
+    const auto grown = [&](std::array<int, 4> bx, int by, int out[4]) {
+        if (bx[2] < bx[0]) return;
+        out[0] = std::max(0, bx[0] - by), out[1] = std::max(0, bx[1] - by);
+        out[2] = std::min(nx_ - 1, bx[2] + by), out[3] = std::min(ny_ - 1, bx[3] + by);
+    };
+    const int stamp_reach = static_cast<int>(std::ceil(std::max(plans_[net].stamp_r, plans_[net].via_stamp_r) / g_));
+    grown(read, search_read_reach(), t.read);
+    grown(old_box, stamp_reach, t.route_old);
+    grown(states_[net].conns.empty() ? std::array<int, 4>{0, 0, -1, -1} : box_of(net), stamp_reach, t.route_new);
+    phase_open_.nets.push_back(t);
+}
+
+bool GridRouter::pass_is_free(const std::vector<int>& todo, bool partial) const {
+    // What a net's searches read of the other nets is their occupancy, and a search weighs it
+    // by pres_: at 0 (the first pass) it reads none of it. The history is only written between
+    // passes. So no net of such a pass can see another's route, and the pass's nets may all be
+    // routed side by side with the result of routing them batch after batch.
+    //
+    // Left to the ordinary pass: no-sharing passes; passes that keep clean connections; the
+    // experiment's groups (snapshot_apart forms them from routes the pass itself lays); a pass
+    // that starts with copper to rip up, which the ordinary pass does batch by batch; and a
+    // run guided by the global router (plan item 11), with which this has not been checked.
+    if (!opt_.first_pass_at_once || partial || hard_ || pres_ != 0.0f || snapshot_group() != 0 || global_on_) return false;
+    for (int n : todo)
+        if (!states_[n].conns.empty()) return false;
+    return true;
+}
+
+void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
+    // The batches the ordinary pass would form. They depend on the nets' windows alone (the
+    // pads), so they can all be formed before anything is routed.
+    std::vector<PassBatch> batches;
+    std::vector<std::array<std::size_t, 2>> entry;  // every net of the pass: its batch, its place in it
+    {
+        std::vector<char> taken(todo.size(), 0);
+        std::size_t first = 0;
+        PassBatch b;
+        while (form_batch(todo, taken, first, b)) {
+            for (std::size_t k = 0; k < b.nets.size(); ++k) entry.push_back({batches.size(), k});
+            batches.push_back(b);
+        }
+    }
+    // One run of the pool over every net. A net is routed as its batch would have routed it:
+    // clipped to its window when the batch holds several nets, unclipped when it is alone.
+    // No search is looked up in the shared search tables or added to them here: the ordinary
+    // pass does both with the maps as the batches before the net's left them, which are not
+    // stamped yet. Every worker keeps what that needs (Ctx::keys_later) for the loop below.
+    std::vector<long long> expansions(entry.size(), 0);
+    std::vector<std::array<int, 4>> read(entry.size(), {0, 0, -1, -1});
+    std::vector<char> deferred(entry.size(), 0), started(entry.size(), 0);
+    std::vector<int> net_of(entry.size(), 0);
+    for (std::size_t i = 0; i < entry.size(); ++i) net_of[i] = batches[entry[i][0]].nets[entry[i][1]];
+    batch_seeds_.clear();  // no clean seeds in a free pass (route_batch_net)
+    auto one = [&](Ctx& cx, std::size_t i) {
+        const int net = net_of[i];
+        const bool clip = batches[entry[i][0]].nets.size() > 1;
+        cx.clipped = clip;
+        cx.concurrent = cx.keys_later = true;
+        cx.clip_failed = false;
+        if (clip) batch_clip(net, cx.clip);
+        const long long e0 = cx.expansions + cx.coarse_expansions;
+        cx.read_box[0] = cx.read_box[1] = 0, cx.read_box[2] = cx.read_box[3] = -1;
+        started[i] = 1;
+        route_net(cx, net);
+        expansions[i] = cx.expansions + cx.coarse_expansions - e0;
+        read[i] = {cx.read_box[0], cx.read_box[1], cx.read_box[2], cx.read_box[3]};
+        deferred[i] = cx.clip_failed ? 1 : 0;
+        cx.clipped = cx.clip_failed = cx.concurrent = cx.keys_later = false;
+    };
+    const bool shuffled = opt_.pool_shuffle != 0;
+    pool_->run(
+        entry.size(), [&](std::size_t t, std::size_t i) { one(worker_ctx(t), i); }, [&] { return out_of_time(); },
+        shuffled ? WorkerPool::Deal::FirstWorker : WorkerPool::Deal::Spread,
+        shuffled ? opt_.pool_shuffle + 0x9E3779B97F4A7C15ull * static_cast<std::uint64_t>(pool_->tasks_run() + 1) : 0);
+    // The pool asks whether time is out before every net and drops the rest once it is. The
+    // tasks are dealt across the workers, so the nets left out are not the pass's last ones:
+    // a batch can be left with some of its nets routed and some not. Only a net that was
+    // started is counted, stamped or reported below.
+    for (char c : started) phase_open_.at_once_nets += c ? 1 : 0;
+
+    // The searches the workers asked, by net: a net is routed by one worker, so a stable sort
+    // keeps each net's own order, and no order depends on which worker took which net.
+    std::vector<Ctx::Asked> asked;
+    for (auto& c : ctx_) {
+        asked.insert(asked.end(), c.asked_later.begin(), c.asked_later.end());
+        c.asked_later.clear();
+    }
+    std::stable_sort(asked.begin(), asked.end(), [](const Ctx::Asked& a, const Ctx::Asked& b) { return a.net < b.net; });
+    // What the ordinary pass does about the search tables for one batch, with the maps as
+    // they are now (the batches before it stamped, as when the ordinary pass routes it). A
+    // net alone in its batch looks each search up and adds it at once. The nets of a batch of
+    // several look theirs up in the tables as the batch found them and among the net's own
+    // earlier ones, and all are added after the batch, in net order (commit_search_tables).
+    SearchRepeats& rep = ctx_[0].rep;
+    auto commit_batch = [&](const PassBatch& b) {
+        std::vector<int> sorted = b.nets;
+        std::sort(sorted.begin(), sorted.end());
+        const bool several = b.nets.size() > 1;
+        std::vector<Ctx::Seen> later;
+        for (int net : sorted) {
+            const std::size_t own = later.size();
+            auto it = std::lower_bound(asked.begin(), asked.end(), net, [](const Ctx::Asked& e, int n) { return e.net < n; });
+            for (; it != asked.end() && it->net == net; ++it) {
+                detail::SearchKey kx, kc;
+                key_finish(it->pre, net, it->forbid_on, it->forbid_gen, it->forbid_bars, it->window[0], it->window[1],
+                           it->window[2], it->window[3], kx, kc);
+                bool sx = seen_exact_.find(kx) != detail::SearchTable::kUnseen;
+                bool sc = seen_content_.find(kc) != detail::SearchTable::kUnseen;
+                for (std::size_t j = own; j < later.size(); ++j) {
+                    sx = sx || later[j].exact == kx;
+                    sc = sc || later[j].content == kc;
+                }
+                count_repeat(rep, sx, sc, it->found, it->expansions);
+                if (several) {
+                    later.push_back({net, kx, kc, it->found});
+                } else {
+                    seen_exact_.insert(kx, it->found);
+                    seen_content_.insert(kc, it->found);
+                }
+            }
+        }
+        for (const auto& e : later) {
+            seen_exact_.insert(e.exact, e.found);
+            seen_content_.insert(e.content, e.found);
+        }
+    };
+
+    // Then everything the ordinary pass does on the routing thread, batch by batch and in its
+    // order: the tables, the counts, the stamps, and a net that left its window routed again
+    // alone and unclipped.
+    std::size_t i0 = 0;
+    for (std::size_t bi = 0; bi < batches.size(); ++bi) {
+        const PassBatch& b = batches[bi];
+        const std::size_t n = b.nets.size();
+        // The ordinary pass stops forming batches once time is out; a batch none of whose
+        // nets was started is one it would not have formed.
+        int routed = 0;
+        for (std::size_t k = 0; k < n; ++k) routed += started[i0 + k] ? 1 : 0;
+        if (routed == 0) {
+            i0 += n;
+            continue;
+        }
+        commit_batch(b);
+        ++phase_open_.batches;
+        phase_open_.batched_nets += routed;
+        if (n > 1)
+            for (std::size_t k = 0; k < n; ++k) phase_open_.parallel_expansions += expansions[i0 + k];
+        for (std::size_t k = 0; k < n; ++k)
+            if (started[i0 + k] && !deferred[i0 + k]) stamp_net(b.nets[k], +1);
+        std::vector<long long> solo_expansions(n, 0);
+        for (std::size_t k = 0; k < n; ++k) {
+            if (!deferred[i0 + k]) continue;  // set only for a net that was started
+            if (!out_of_time()) {
+                ++phase_open_.solo_reroutes;
+                Ctx& c0 = worker_ctx(0);
+                const long long s0 = c0.expansions + c0.coarse_expansions;
+                c0.read_box[0] = read[i0 + k][0], c0.read_box[1] = read[i0 + k][1];
+                c0.read_box[2] = read[i0 + k][2], c0.read_box[3] = read[i0 + k][3];
+                route_net(c0, b.nets[k]);
+                solo_expansions[k] = c0.expansions + c0.coarse_expansions - s0;
+                read[i0 + k] = {c0.read_box[0], c0.read_box[1], c0.read_box[2], c0.read_box[3]};
+            }
+            stamp_net(b.nets[k], +1);
+        }
+        if (opt_.profile_nets)
+            for (std::size_t k = 0; k < n; ++k)
+                if (started[i0 + k])
+                    profile_batch_net(b, k, static_cast<int>(bi), expansions[i0 + k], solo_expansions[k], deferred[i0 + k] != 0,
+                                      read[i0 + k], {0, 0, -1, -1});
+        i0 += n;
+    }
+}
+
+void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
+    if (pass_is_free(todo, partial)) {
+        route_pass_at_once(todo);
+        return;
+    }
+    const bool snapshot = snapshot_group() != 0;
     std::vector<char> taken(todo.size(), 0);
     std::size_t first = 0;
     int batch_index = 0;
+    PassBatch pb;
     while (first < todo.size()) {
         if (out_of_time()) break;
-        std::vector<int> batch;
-        std::vector<Box> boxes;
-        std::vector<Box> tests;   // per entry, what the next candidate is tested against
-        std::vector<int> orders;  // each batch entry's place in `todo`
-        std::size_t scanned = 0;
-        for (std::size_t k = first; k < todo.size() && batch.size() < kBatch && scanned < kLookahead; ++k) {
-            if (taken[k]) continue;
-            ++scanned;
-            Box w = net_window(todo[k]);
-            // What must not overlap inside a group: the windows (the default), nothing (a
-            // snapshot group takes the next nets as they come), or the boxes of the routes
-            // the nets hold (snapshot_apart).
-            const Box test = apart ? route_box(todo[k]) : w;
-            bool clear = true;
-            if (!snapshot || apart) {
-                for (const auto& o : tests)
-                    if (!(test.x1 < o.x0 || test.x0 > o.x1 || test.y1 < o.y0 || test.y0 > o.y1)) {
-                        clear = false;
-                        break;
-                    }
-            }
-            if (!clear) continue;
-            taken[k] = 1;
-            batch.push_back(todo[k]);
-            boxes.push_back(w);
-            tests.push_back(test);
-            orders.push_back(static_cast<int>(k));
-        }
-        while (first < todo.size() && taken[first]) ++first;
+        form_batch(todo, taken, first, pb);
+        const std::vector<int>& batch = pb.nets;
         // Connection-level negotiation: after the first pass a conflicting net keeps its
         // clean connections (taken while it is still stamped) and reroutes the rest.
         batch_seeds_.assign(batch.size(), {});
-        if (partial)
+        // Plan item 28 (ConvergenceOptions::big_partial): the same for the large nets alone.
+        const int big = pass_index_ > 0 && !hard_ ? opt_.convergence.big_partial : 0;
+        if (partial || big > 0)
             for (std::size_t k = 0; k < batch.size(); ++k) {
+                if (!partial && states_[batch[k]].connections < big) continue;
                 Seed& sd = batch_seeds_[k];
                 sd.ok = clean_seed(batch[k], sd.conns, sd.pads);
             }
@@ -419,30 +620,9 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
             stamp_net(batch[k], +1);
         }
         if (opt_.profile_nets)
-            for (std::size_t k = 0; k < batch.size(); ++k) {
-                NetTask t;
-                t.order = orders[k];
-                t.net = batch[k];
-                t.batch = batch_index;
-                t.window[0] = boxes[k].x0, t.window[1] = boxes[k].y0, t.window[2] = boxes[k].x1, t.window[3] = boxes[k].y1;
-                t.expansions = batch_expansions_[k];
-                t.solo_expansions = solo_expansions[k];
-                t.solo = deferred[k] != 0;
-                t.inside = !t.solo && net_inside_clip(batch[k]);
-                t.complete = states_[batch[k]].routed >= states_[batch[k]].connections;
-                const auto grown = [&](std::array<int, 4> bx, int by, int out[4]) {
-                    if (bx[2] < bx[0]) return;
-                    out[0] = std::max(0, bx[0] - by), out[1] = std::max(0, bx[1] - by);
-                    out[2] = std::min(nx_ - 1, bx[2] + by), out[3] = std::min(ny_ - 1, bx[3] + by);
-                };
-                const int stamp_reach = static_cast<int>(
-                    std::ceil(std::max(plans_[batch[k]].stamp_r, plans_[batch[k]].via_stamp_r) / g_));
-                grown(batch_read_[k], search_read_reach(), t.read);
-                grown(old_boxes[k], stamp_reach, t.route_old);
-                grown(states_[batch[k]].conns.empty() ? std::array<int, 4>{0, 0, -1, -1} : box_of(batch[k]), stamp_reach,
-                      t.route_new);
-                phase_open_.nets.push_back(t);
-            }
+            for (std::size_t k = 0; k < batch.size(); ++k)
+                profile_batch_net(pb, k, batch_index, batch_expansions_[k], solo_expansions[k], deferred[k] != 0,
+                                  batch_read_[k], old_boxes[k]);
         ++batch_index;
     }
 }
@@ -490,6 +670,53 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip
     return deferred;
 }
 
+void GridRouter::spread_history(const std::vector<std::pair<int, std::vector<int>>>& found, float step) {
+    std::vector<std::size_t> vertices, cells;
+    for (const auto& f : found) {
+        const NetPlan& p = plans_[static_cast<std::size_t>(f.first)];
+        // The cells a track standing at a vertex keeps other nets' centre lines out of.
+        const auto& offs = track_stamp_classes_[static_cast<std::size_t>(p.track_stamp_class)].exact[4];
+        for (int n : f.second) {
+            int l, x, y;
+            decode(n, l, x, y);
+            vertices.push_back(static_cast<std::size_t>(n));
+            const std::size_t loff = static_cast<std::size_t>(l) * layer_cells_;
+            for (const auto& o : offs) {
+                const int xx = x + o.dx, yy = y + o.dy;
+                if (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_) continue;
+                cells.push_back(loff + static_cast<std::size_t>(yy) * nx_ + static_cast<std::size_t>(xx));
+            }
+        }
+    }
+    std::sort(vertices.begin(), vertices.end());
+    std::sort(cells.begin(), cells.end());
+    cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
+    for (std::size_t i : cells)
+        if (!std::binary_search(vertices.begin(), vertices.end(), i)) add_history(i, step);
+}
+
+NetConflict GridRouter::conflict_record(int net, std::vector<int> cells) const {
+    NetConflict c;
+    c.net = net;
+    // A via vertex and the track vertex after it can be the same node: count a node once.
+    std::sort(cells.begin(), cells.end());
+    cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
+    c.vertices = static_cast<int>(cells.size());
+    unsigned long long h = 1469598103934665603ull;
+    int x0 = nx_, y0 = ny_, x1 = -1, y1 = -1;
+    for (int n : cells) {
+        const int x = node_x(n), y = node_y(n);
+        x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x), y1 = std::max(y1, y);
+        for (int b = 0; b < 4; ++b) {
+            h ^= (static_cast<unsigned long long>(static_cast<unsigned>(n)) >> (8 * b)) & 0xffu;
+            h *= 1099511628211ull;
+        }
+    }
+    c.box[0] = x0, c.box[1] = y0, c.box[2] = x1, c.box[3] = y1;
+    c.cells_hash = h;
+    return c;
+}
+
 void GridRouter::negotiate(RouteResult& res) {
     Ctx& cx = ctx_[0];
     // Negotiation gets 70% of the time budget; the endgame needs the rest to reroute
@@ -517,20 +744,38 @@ void GridRouter::negotiate(RouteResult& res) {
     int iter = 0;
     std::size_t best_conflicts = std::numeric_limits<std::size_t>::max();
     int since_best = 0;
+    // Plan item 28's experiments (ConvergenceOptions; all off by default).
+    const ConvergenceOptions& cv = opt_.convergence;
+    std::vector<int> streak(cv.conflict_order ? plans_.size() : 0, 0);  // passes in a row in conflict
+    std::size_t prev_conflicts = std::numeric_limits<std::size_t>::max();
+    bool slow_phase = false;  // two_phase: conflicts have stopped falling
+    std::vector<std::pair<int, std::vector<int>>> found;  // each net in conflict, with its conflicting vertices
     for (; iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
         pres_ = iter == 0 ? 0.0f : pres;
         hard_ = false;
+        soft_margin_on_ = cv.soft_margin;
         phase("negotiate " + std::to_string(iter + 1));
         pass_index_ = iter;
-        route_pass(todo, opt_.partial_negotiation && iter > 0);
+        const bool tail = cv.tail_partial > 0 && iter > 0 && todo.size() <= static_cast<std::size_t>(cv.tail_partial);
+        route_pass(todo, (opt_.partial_negotiation || tail) && iter > 0);
+        found.clear();
         std::vector<int> cells;
         std::vector<int> next;
+        long long conflict_vertices = 0;
         for (int n : order) {
             cells.clear();
             if (conflicts(n, &cells) > 0) {
                 next.push_back(n);
-                for (int cell : cells) add_history(static_cast<std::size_t>(cell));
+                conflict_vertices += static_cast<long long>(cells.size());
+                found.emplace_back(n, cells);
             }
+        }
+        // The history step of this pass: hist_increment, unless an experiment changes it.
+        const float step = detail::history_step(opt_.hist_increment, cv.two_phase && slow_phase, cv.history_decay, iter + 1,
+                                                conflict_vertices);
+        for (const auto& f : found) {
+            for (int cell : f.second) add_history(static_cast<std::size_t>(cell), step);
+            if (opt_.profile_nets) phase_open_.conflicts.push_back(conflict_record(f.first, f.second));
         }
         grid_stamp_.flush();
         phase_open_.conflict_nets = static_cast<int>(next.size());
@@ -556,6 +801,23 @@ void GridRouter::negotiate(RouteResult& res) {
             ++iter;
             break;
         }
+        if (cv.endgame_handoff > 0 && !next.empty() && next.size() <= static_cast<std::size_t>(cv.endgame_handoff)) {
+            note(res, "negotiation handed " + std::to_string(next.size()) + " nets in conflict to the endgame after " +
+                          std::to_string(iter + 1) + " passes");
+            ++iter;
+            break;
+        }
+        if (cv.history_spread && since_best > 0 && !next.empty()) {
+            spread_history(found, 0.5f * step * static_cast<float>(since_best));
+            grid_stamp_.flush();
+        }
+        if (cv.two_phase && iter > 0 && next.size() >= prev_conflicts) slow_phase = true;
+        prev_conflicts = next.size();
+        if (cv.conflict_order) {
+            std::vector<uint8_t> in_next(plans_.size(), 0);
+            for (int n : next) in_next[static_cast<std::size_t>(n)] = 1;
+            for (std::size_t n = 0; n < streak.size(); ++n) streak[n] = in_next[n] ? streak[n] + 1 : 0;
+        }
         if (global_on_ && iter == 2 && !next.empty() &&
             iter + 1 < std::max(1, opt_.max_iterations) && !out_of_time()) {
             phase("global replan");
@@ -565,14 +827,21 @@ void GridRouter::negotiate(RouteResult& res) {
             todo = order;
         else
             todo.swap(next);
+        // The nets in conflict longest go first; ties keep the order by size.
+        if (cv.conflict_order)
+            std::stable_sort(todo.begin(), todo.end(), [&](int x, int y) {
+                return streak[static_cast<std::size_t>(x)] > streak[static_cast<std::size_t>(y)];
+            });
         // Cap stops unbounded growth over long runs (lower caps measurably hurt completion).
-        pres = std::min(pres * static_cast<float>(opt_.pres_growth), 1e9f);
+        const double growth = cv.two_phase && slow_phase ? std::sqrt(opt_.pres_growth) : opt_.pres_growth;
+        pres = std::min(pres * static_cast<float>(growth), 1e9f);
         if (out_of_time()) {
             if (!cancelled()) note(res, "time limit reached during negotiation");
             ++iter;
             break;
         }
     }
+    soft_margin_on_ = false;
     global_on_ = false;
     res.iterations = iter;
 
@@ -602,14 +871,7 @@ void GridRouter::negotiate(RouteResult& res) {
         progress("repair");
     }
     for (int round = 0; round < opt_.repair_rounds; ++round) {
-        int gained = 0;
-        for (int n : order) {
-            if (out_of_time() || !extra_left()) break;
-            if (states_[n].routed >= states_[n].connections || plans_[n].fanout) continue;
-            extra_begin();
-            if (try_rip_up(cx, n)) ++gained;
-            extra_end();
-        }
+        const int gained = repair_round(cx, order, round);
         repairs += gained;
         log("repair round " + std::to_string(round + 1) + ": " + std::to_string(gained) + " nets improved, " +
             std::to_string(repair_attempts_) + " attempts, " + std::to_string(repair_reroutes_) + " reroutes, " +

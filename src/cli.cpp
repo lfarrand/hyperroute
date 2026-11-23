@@ -59,21 +59,46 @@ Options:
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
   --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
+  --max-scratch-mb N     memory the worker threads' search state may take, in MiB (default 2048).
+                         Each worker needs 16 bytes per grid cell of every layer and more, so on a
+                         large board this, not --threads, is what limits the workers (the
+                         report's "workers"). The same routes for any value
   --snapshot-batch N     experiment (plan item 12): in negotiation take the nets N at a time in
                          order, whatever their windows, and route each group side by side against
                          the maps as they stand (default 0 = off; changes the routes)
   --snapshot-halve-every P  with --snapshot-batch: halve the group every P passes (default 0 = never)
   --snapshot-apart M     with --snapshot-batch: keep nets whose present routes' boxes, grown by M
                          cells, overlap in different groups (default -1 = off)
+  --first-pass-at-once   route all the nets of the first negotiation pass in one run of the worker
+                         threads instead of batch after batch (plan item 12; default off). The same
+                         routes and the same work either way: sharing is free in that pass, so no
+                         net's search can see another's route
   --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
                          says what was obtained
+  --speculate N          second chance and repair: while one attempt runs, try the N-1 that follow it
+                         on copies of the router, and keep what they found if nothing changed
+                         meanwhile (default 1 = off; 0 = --threads, at most 8, within 8 GB of
+                         copies). The same routes for any N; each copy takes about a one-thread
+                         run's memory
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
   --partial-negotiation  each pass reroutes only the conflicting connections of a net in
                          conflict (default: whole nets; see docs/ARCHITECTURE.md)
+  --converge LIST        experiments (plan item 28): change how negotiation converges; a list,
+                         comma-separated, of: order (after pass 1, the nets in conflict longest
+                         go first), handoff=N (stop negotiating once at most N nets are in
+                         conflict; the endgame settles them), tail-partial=N (a pass of at most N
+                         nets reroutes only their conflicting connections), big-partial=N (so does
+                         a net of at least N connections, in every pass after the first),
+                         two-phase (once
+                         conflicts stop falling, the present cost grows slower and history
+                         faster), spread (after a pass without progress, history also over the
+                         footprint round each conflict), decay (a history step that shrinks with
+                         the pass and the conflict left), soft-margin (sharing priced on the
+                         wider margin map). Default: none; each changes the routes
   --progress             JSON progress lines on stderr: {"progress": phase, "pass": N,
                          "nets_in_conflict": N, "seconds": S}
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
@@ -255,8 +280,45 @@ std::string large_pages_json(const LargePagesReport& lp) {
     return o.str();
 }
 
+// --converge LIST into ConvergenceOptions. Returns what is wrong with the list, or nothing.
+std::string parse_converge(const std::string& list, ConvergenceOptions& cv) {
+    std::size_t at = 0;
+    while (at <= list.size()) {
+        const std::size_t comma = std::min(list.find(',', at), list.size());
+        const std::string item = list.substr(at, comma - at);
+        at = comma + 1;
+        const std::size_t eq = item.find('=');
+        const std::string name = item.substr(0, eq);
+        const bool counted = name == "handoff" || name == "tail-partial" || name == "big-partial";
+        if (counted) {
+            const std::string digits = eq == std::string::npos ? std::string() : item.substr(eq + 1);
+            if (digits.empty() || digits.size() > 6 || digits.find_first_not_of("0123456789") != std::string::npos)
+                return "'" + name + "' needs a count, as in " + name + "=4";
+            const int count = std::stoi(digits);
+            if (count < 1) return "'" + name + "' needs a count of at least 1";
+            (name == "handoff" ? cv.endgame_handoff : name == "tail-partial" ? cv.tail_partial : cv.big_partial) = count;
+        } else if (name != "order" && name != "two-phase" && name != "spread" && name != "decay" && name != "soft-margin") {
+            return "unknown experiment '" + item +
+                   "' (order, handoff=N, tail-partial=N, big-partial=N, two-phase, spread, decay, soft-margin)";
+        } else if (eq != std::string::npos) {
+            return "'" + name + "' takes no value";
+        } else if (name == "order") {
+            cv.conflict_order = true;
+        } else if (name == "two-phase") {
+            cv.two_phase = true;
+        } else if (name == "spread") {
+            cv.history_spread = true;
+        } else if (name == "decay") {
+            cv.history_decay = true;
+        } else {
+            cv.soft_margin = true;
+        }
+    }
+    return std::string();
+}
+
 // Per-phase profile (RouteResult::phases), one object per phase.
-std::string phases_json(const RouteResult& res) {
+std::string phases_json(const Board& board, const RouteResult& res) {
     std::ostringstream o;
     o << "[";
     for (std::size_t i = 0; i < res.phases.size(); ++i) {
@@ -266,12 +328,16 @@ std::string phases_json(const RouteResult& res) {
           << ", \"coarse_expansions\": " << p.coarse_expansions << ", \"batches\": " << p.batches
           << ", \"batched_nets\": " << p.batched_nets << ", \"solo_reroutes\": " << p.solo_reroutes
           << ", \"parallel_expansions\": " << p.parallel_expansions << ", \"repeats\": " << repeats_json(p.repeats)
-          << ", \"conflict_nets\": " << p.conflict_nets
+          << ", \"conflict_nets\": " << p.conflict_nets << ", \"at_once_nets\": " << p.at_once_nets
           << ", \"pool_tasks\": " << p.pool_tasks << ", \"pool_stolen\": " << p.pool_stolen
           << ", \"worker_busy_seconds\": [";
         for (std::size_t t = 0; t < p.worker_busy_seconds.size(); ++t)
             o << (t ? ", " : "") << p.worker_busy_seconds[t];
         o << "]";
+        // Plan item 13: units of the second chance and of repair tried ahead (PhaseProfile).
+        o << ", \"speculation\": {\"units\": " << p.spec_units << ", \"used\": " << p.spec_used
+          << ", \"used_expansions\": " << p.spec_used_expansions << ", \"wasted_expansions\": "
+          << p.spec_wasted_expansions << ", \"mismatches\": " << p.spec_mismatches << "}";
         if (!p.nets.empty()) {
             // One array per net, in the columns "net_columns" names (RouterOptions::profile_nets).
             o << ", \"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
@@ -288,6 +354,20 @@ std::string phases_json(const RouteResult& res) {
                 for (const int* bx : {t.read, t.route_old, t.route_new})
                     o << ", [" << bx[0] << ", " << bx[1] << ", " << bx[2] << ", " << bx[3] << "]";
                 o << "]";
+            }
+            o << "]";
+        }
+        if (!p.conflicts.empty()) {
+            // The nets still in conflict when the pass ended (RouterOptions::profile_nets; plan
+            // item 28), for tools/convergence.py. The hash is a string: it does not fit a double.
+            o << ", \"conflict_columns\": [\"net\", \"name\", \"vertices\", \"x0\", \"y0\", \"x1\", \"y1\", "
+                 "\"cells_hash\"], \"conflicts\": [";
+            for (std::size_t n = 0; n < p.conflicts.size(); ++n) {
+                const NetConflict& c = p.conflicts[n];
+                const std::size_t ni = static_cast<std::size_t>(c.net);
+                o << (n ? ", " : "") << "[" << c.net << ", " << json_str(ni < board.nets.size() ? board.nets[ni].name : std::string())
+                  << ", " << c.vertices << ", " << c.box[0] << ", " << c.box[1] << ", " << c.box[2] << ", " << c.box[3]
+                  << ", \"" << c.cells_hash << "\"]";
             }
             o << "]";
         }
@@ -308,6 +388,7 @@ std::string work_json(const WorkProfile& w) {
       << w.class_occupancy_misses << ", \"class_zone_skips\": " << w.class_zone_skips << ", \"class_free_skips\": "
       << w.class_free_skips
       << ", \"via_checks\": " << w.via_checks
+      << ", \"spec_replicas\": " << w.spec_replicas << ", \"spec_replica_seconds\": " << w.spec_replica_seconds
       << ", \"search_table_capacity\": " << w.search_table_capacity << ", \"search_table_inserts\": " << w.search_table_inserts
       << ", \"search_table_drops\": " << w.search_table_drops
       << ", \"search_table_content_drops\": " << w.search_table_content_drops;
@@ -599,8 +680,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--batch-size") {
             if (!need(v, 1, 4096)) return kExitUsage;
             opt.batch_size = static_cast<int>(v);
+        } else if (a == "--max-scratch-mb") {
+            if (!need(v, 1, 1e7)) return kExitUsage;
+            opt.max_scratch_mb = v;
         } else if (a == "--partial-negotiation") {
             opt.partial_negotiation = true;
+        } else if (a == "--converge") {
+            if (i + 1 >= args.size()) {
+                err << "error: --converge needs a list of experiments\n";
+                return kExitUsage;
+            }
+            const std::string why = parse_converge(args[++i], opt.convergence);
+            if (!why.empty()) {
+                err << "error: --converge: " << why << "\n";
+                return kExitUsage;
+            }
         } else if (a == "--progress") {
             progress = true;
         } else if (a == "--cancel-file") {
@@ -669,8 +763,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a == "--snapshot-halve-every") {
             if (!need(v, 0, 100000)) return kExitUsage;
             opt.snapshot_halve_every = static_cast<int>(v);
+        } else if (a == "--first-pass-at-once") {
+            opt.first_pass_at_once = true;
         } else if (a == "--large-pages") {
             opt.large_pages = true;
+        } else if (a == "--speculate") {
+            if (!need(v, 0, 256)) return kExitUsage;
+            opt.speculate = static_cast<int>(v);
         } else if (a == "--profile-nets") {
             opt.profile_nets = true;
         } else if (a == "--profile-searches") {
@@ -838,7 +937,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"expansions\": " << res.expansions
           << ",\n  \"searches\": " << res.searches
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
-          << ",\n  \"phases\": " << phases_json(res) << ",\n  \"work\": " << work_json(res.work)
+          << ",\n  \"workers\": " << res.workers
+          << ",\n  \"phases\": " << phases_json(board, res) << ",\n  \"work\": " << work_json(res.work)
           << ",\n  \"large_pages\": " << large_pages_json(res.large_pages)
           << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
