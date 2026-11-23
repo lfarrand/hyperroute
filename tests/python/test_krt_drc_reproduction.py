@@ -114,6 +114,23 @@ class MatcherAndClassifier(unittest.TestCase):
         self.assertEqual(c["new_by_uuid"], 3)
         self.assertEqual(c["gone_by_uuid"], 2)
 
+    def test_tracks_and_clearance_reports_must_match_before_calling_a_change_uuid_only(self):
+        old = make_viol("clearance", "Clearance violation (pad clearance 0.7000 mm; actual 0.3500 mm)",
+                        [("old", "Track [A] on B.Cu, length 1.1000 mm", 10, 20)])
+        for key, first, second in (
+            ("item", "1.1000", "0.3000"),
+            ("rule", "pad clearance", "netclass clearance"),
+            ("required", "0.7000", "0.8000"),
+            ("actual", "0.3500", "0.2500"),
+        ):
+            for uuid in ("old", "new"):
+                with self.subTest(change=key, uuid=uuid):
+                    desc = old["description"].replace(first, second)
+                    item = old["items"][0]["description"].replace(first, second)
+                    new = make_viol("clearance", desc, [(uuid, item, 10, 20)])
+                    counts = rep.diff_violation_lists([new], [old])["counts"]
+                    self.assertEqual((counts["new_by_geometry"], counts["gone_by_geometry"]), (1, 1))
+
     def test_diff_exact_uuid_match_not_stolen_by_reordered_duplicate(self):
         # Regression check: if two violations have identical geometry, an earlier UUID-only
         # candidate in `after` must not steal the exact-UUID match belonging to a later entry.

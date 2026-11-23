@@ -11,8 +11,7 @@ remain the responsibility of the KRT PC baseline record.
 ## Verdict
 
 All **32** new DRC violations across the three boards (`esp_prog` 6, `watchy` 6, `ulx3s` 20)
-reduce to **three independent non-router causes**, none of which is a bug in HyperRoute's routing
-algorithm or verifier:
+fall into three groups of physical constraints missing from the routing input at `9557422`.
 
 1. **`fp_copper_polygon_touching_pad_omitted` (15/32: `esp_prog` 4, `watchy` 6, `ulx3s` 5).**
    KiCad's `ExportSpecctraDSN` omits footprint copper polygons (`fp_poly` on `F.Cu`/`B.Cu`), and
@@ -60,7 +59,7 @@ All raw numbers, SHA-256 digests, violation lists and fixture outputs are stored
 | Corpus (`bench/corpus/krt`) | `61565f3` | — | Unmodified `.kicad_pcb` inputs | `esp_prog`, `watchy`, `ulx3s` have no `.kicad_pro` or `.kicad_dru` |
 | Historical first look | `94b14aa` | 10.0.8 | [results.json](../2026-11-23_krt-boards-first-look/results.json) | Cloud screen (`--time-limit-s 170`; `ulx3s` hit limit at 259/827). No `.kicad_pcb`/`.dsn`/`.ses`/`.drc.json` retained |
 | CI benchmark PR #83 | `7d3f5ab` | 10.0.8 | Run `45143482009`, artifact `14804095573` | Retains `rows-krt-boards-hyperroute.json`, `*.unrouted.drc.json`, `*.routed.drc.json`, `*.route.json` (no `.kicad_pcb`/`.dsn`/`.ses`) |
-| CI benchmark latest `main` | `5e1bcc7` | 10.0.8 | Run `45206927500`, artifact `14834149410` | Same retained file set as PR #83; all 21 boards complete without time cap |
+| CI benchmark at `main` commit | `5e1bcc7` | 10.0.8 | Run `45206927500`, artifact `14834149410` | Same retained file set as PR #83; all 21 processes finished within the cap |
 | Sole Windows PC baseline | `9557422` | 10.0.8 | Read-only `D:\hr-krt-9557422-2026-11-23\boards\` | Clang 23.1.6, Ryzen 9 9950X3D2; retains stripped `.kicad_pcb`, `.dsn`, `.ses`, `.routed.kicad_pcb`, `.route.json` and DRC JSONs |
 
 All replay runs (original-board DRC, `.ses` re-imports, repeated DRC runs and synthetic fixture
@@ -126,8 +125,8 @@ Replaying the saved PC baseline geometry directly in KiCad 10.0.8 explains both 
 | `per_pad_local_clearance_dropped_by_dsn` | `esp_prog` 2 (`Ref*` `Fid1`, `1.016 mm`), `ulx3s` 6 (`BAT1` `Pad 1`, `0.700 mm`) | Pad-level `(clearance X)` in `.kicad_pcb` | **DSN export / harness:** KiCad `ExportSpecctraDSN` drops per-pad local clearances; `project_rules()` reads only `.kicad_pro`/`.kicad_dru` (neither exists) |
 | `fp_mask_opening_touching_pad_omitted` | `ulx3s` 9 (`RP1`–`RP3`, `1.2 mm` `B.Mask` `fp_line`) | Mask opening spanning Pads 1 and 2 of jumper footprint | **DSN export / harness + footprint geometry:** omitted by DSN export and skipped by `add_graphic_keepouts()` |
 
-None of the 32 violations is introduced by HyperRoute's A* search, negotiation, verifier or `.ses`
-import.
+The reduced cases reproduce these KiCad violations with hand-placed copper. The DRC evidence
+identifies the missing constraints. A router or verifier change would need its own qualification.
 
 ## Minimal synthetic fixtures and live KiCad verification
 

@@ -130,7 +130,7 @@ def violation_record(v):
     """Canonical structured view of one KiCad DRC violation."""
     items = sorted(
         (normalized_item(it) for it in v.get("items", [])),
-        key=lambda i: (i["description"], i["x_mm"], i["y_mm"], i["uuid"]),
+        key=lambda i: (i["raw_description"], i["x_mm"], i["y_mm"], i["uuid"]),
     )
     metrics = parse_violation_metrics(v)
     return {
@@ -147,11 +147,15 @@ def _items_match(a_items, b_items, tol_mm=0.002):
     if len(a_items) != len(b_items):
         return False
     return all(
-        a["description"] == b["description"]
+        a["raw_description"] == b["raw_description"]
         and abs(a["x_mm"] - b["x_mm"]) <= tol_mm
         and abs(a["y_mm"] - b["y_mm"]) <= tol_mm
         for a, b in zip(a_items, b_items)
     )
+
+
+def _same_report(a, b):
+    return (a["type"], a["severity"], a["metrics"]) == (b["type"], b["severity"], b["metrics"])
 
 
 def _uuid_sets_equal(a_items, b_items):
@@ -211,7 +215,7 @@ def diff_violation_lists(after_raw, before_raw, tol_mm=0.002):
     for a in after:
         hit = None
         for j, b in enumerate(before):
-            if used_before[j] or a["type"] != b["type"]:
+            if used_before[j] or not _same_report(a, b):
                 continue
             if _uuid_sets_equal(a["items"], b["items"]) and _items_match(a["items"], b["items"], tol_mm):
                 hit = j
@@ -226,7 +230,7 @@ def diff_violation_lists(after_raw, before_raw, tol_mm=0.002):
     for a in pending_b:
         hit = None
         for j, b in enumerate(before):
-            if used_before[j] or a["type"] != b["type"]:
+            if used_before[j] or not _same_report(a, b):
                 continue
             if _items_match(a["items"], b["items"], tol_mm):
                 hit = j
@@ -240,7 +244,7 @@ def diff_violation_lists(after_raw, before_raw, tol_mm=0.002):
     for a in pending_c:
         hit = None
         for j, b in enumerate(before):
-            if used_before[j] or not _zero_contact_equivalent(a, b):
+            if used_before[j] or a["severity"] != b["severity"] or not _zero_contact_equivalent(a, b):
                 continue
             if _items_match(a["items"], b["items"], tol_mm):
                 hit = j
