@@ -1,0 +1,21 @@
+name: Find a synthetic rejected-seed fallback for PR 90
+on:
+  push:
+    branches: [evidence/pr90-fallback-fixture]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+      - run: cmake --build build --target hyperroute --parallel 4
+      - run: c++ -std=c++20 -I. .github/probes/pr90-fixture.cpp -o fixture
+      - run: python3 .github/probes/pr90-find.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr90-fallback-fixture
+          path: probe-evidence/
