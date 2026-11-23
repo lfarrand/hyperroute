@@ -1,0 +1,52 @@
+{
+  "run_root": "D:/hr-item29-9557422-20261123-191858",
+  "launch": {
+    "runbook": "ba547696829db9f84b27c6bda4015cf7126c0506",
+    "os": "Microsoft Windows 11 Pro",
+    "competing": 0,
+    "cpu": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+    "logical": 32,
+    "cores": 16,
+    "started": "2026-11-23T19:19:02.1337398Z"
+  },
+  "binary": {
+    "source": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+    "tree": "2c1a73157e028049c33e7ace6d876e9b82d38fcb",
+    "exe": "D:/hr-krt-9557422-2026-11-23/build/hyperroute.exe",
+    "sha256": "914ff115f9f834ce68a8869dfa32e9cb18bc250fdac64b4211a26a4cad3d8fbb",
+    "compiler": "clang version 23.1.6 (https://github.com/llvm/llvm-project 5b10d2d74929eae78912771222c9855af97496f4)",
+    "flags": "FLAGS = -D_CRT_SECURE_NO_WARNINGS -O3 -DNDEBUG -std=c++20 -D_DLL -D_MT -Xclang --dependent-lib=msvcrt -Wall -Wextra -Wpedantic -ffp-contract=off -Werror",
+    "kicad": "10.0.8",
+    "python": "C:/Program Files/KiCad/10.0/bin/python.exe"
+  },
+  "machine_state": "in use",
+  "krt_default": {
+    "path": "D:/hr-krt-9557422-2026-11-23/run.json",
+    "sha256": "2da80c1893360dba65f33fc213230b8122d2c999b93c131ca2e480e3fff68400",
+    "boards": 21,
+    "settings": [
+      "tools/bench.py",
+      "--boards",
+      "bench/corpus/krt",
+      "--router",
+      "hyperroute=D:/hr-krt-9557422-2026-11-23/build/hyperroute.exe",
+      "--route-timeout",
+      "1200",
+      "--out",
+      "D:/hr-krt-9557422-2026-11-23/boards",
+      "--json",
+      "D:/hr-krt-9557422-2026-11-23/run.json",
+      "--md",
+      "D:/hr-krt-9557422-2026-11-23/run.md",
+      "--",
+      "--large-pages",
+      "--threads",
+      "32"
+    ],
+    "history": "0001_2026-11-23_first-krt-baseline-on-windows_9557422.json"
+  },
+  "manual_planner_gate": {
+    "url": "https://github.com/lfarrand/hyperroute/actions/runs/45247942555",
+    "head": "07d9e0378e72788f83e5e1485e28fdba498c6c73"
+  }
+}
