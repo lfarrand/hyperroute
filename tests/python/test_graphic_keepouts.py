@@ -238,6 +238,9 @@ class _Board:
 
 
 class _Pcbnew:
+    class PCB_TEXT:
+        pass
+
     F_Cu = 0
     B_Cu = 2
     F_Mask = 1
@@ -546,6 +549,59 @@ class NativeGraphicExport(unittest.TestCase):
                     label = f'kr_graphic|mask|board|{mask}'
                     self.assertIn(f'"{label}|net=41"', bench)
                     self.assertIn('"' + label + ('|net=41"' if tented else '"'), ipc)
+
+    def test_rotated_mirrored_r27_glyphs_leave_the_review_track_clear(self):
+        # U8 and both hand-placed tracks reproduce the independent R27 review.
+        for side, angle, x, y in [("F", 37, 104.24, 95.89), ("B", -37, 97.84, 98.36)]:
+            with self.subTest(side=side), tempfile.TemporaryDirectory() as td:
+                cu = side + ".Cu"
+                mirror = " mirror" if side == "B" else ""
+                body = (f'(footprint "Synthetic:Offset" (layer "{cu}") (at 100 98 {angle}) '
+                        f'(property "Reference" "U8" (at 0 -3 {angle}) (layer "{side}.SilkS") (hide yes) '
+                        '(effects (font (size 1 1) (thickness 0.15)))) '
+                        f'(property "Custom copper" "R27" (at 2 1 {angle}) (layer "{cu}") '
+                        f'(effects (font (size 1.2 1.2) (thickness 0.22)) (justify left{mirror})))) '
+                        f'(segment (start {x} {y}) (end {x + 0.1:.2f} {y}) (width 0.20) '
+                        f'(layer "{cu}") (net 1))')
+                src = os.path.join(td, "review.kicad_pcb")
+                with open(src, "w", encoding="utf-8") as f:
+                    f.write(_board_shell(["", "SIG"], body))
+                self.assertEqual(kr.drc(src)["signatures"], [])
+                board = pcbnew.LoadBoard(src)
+                fp = next(iter(board.GetFootprints()))
+                field = next(f for f in fp.GetFields() if f.GetName() == "Custom copper")
+                self.assertEqual(field.IsMirrored(), side == "B")
+                native = field.GetEffectiveShape(field.GetLayer())
+                trace = next(iter(board.GetTracks())).GetEffectiveShape(field.GetLayer())
+                self.assertFalse(native.Collide(trace, 210000))  # 0.20 mm rule + 10 µm margin
+                bounds = field.GetBoundingBox()
+                probes = []
+                for px in range(bounds.GetLeft(), bounds.GetRight(), 130000):
+                    for py in range(bounds.GetTop(), bounds.GetBottom(), 130000):
+                        point = pcbnew.VECTOR2I(px, py)
+                        inside = native.Collide(point, 0)
+                        # Keep probes away from the 5 µm polygon approximation band.
+                        if all(native.Collide(pcbnew.VECTOR2I(px + dx, py + dy), 0) == inside
+                               for dx, dy in [(12000, 0), (-12000, 0), (0, 12000), (0, -12000)]):
+                            probes.append((point, inside))
+                self.assertGreater(sum(inside for _, inside in probes), 15)
+                self.assertGreater(sum(not inside for _, inside in probes), 15)
+                for dsn in self._both_exports(src, td):
+                    prefix = f'(keepout "kr_graphic|copper|U8|{cu}" (polygon {cu} 0 '
+                    polygons = []
+                    for line in dsn.splitlines():
+                        if not line.lstrip().startswith(prefix):
+                            continue
+                        coords = line.lstrip()[len(prefix):].split(")", 1)[0].split()
+                        outline = pcbnew.SHAPE_POLY_SET()
+                        outline.NewOutline()
+                        for a, b in zip(coords[::2], coords[1::2]):
+                            outline.Append(round(float(a) * 1000), -round(float(b) * 1000))
+                        polygons.append(outline)
+                    self.assertTrue(polygons)
+                    self.assertFalse(any(poly.Collide(trace, 210000) for poly in polygons))
+                    for point, inside in probes:
+                        self.assertEqual(any(poly.Collide(point, 0) for poly in polygons), inside, str(point))
 
     def test_visible_custom_fields_emit_native_copper_and_mask_outlines_once(self):
         for side in ["F", "B"]:

@@ -677,7 +677,12 @@ def _item_polygons_nm(pcbnew, item, layer, error_nm=GRAPHIC_ARC_NM):
     that do not implement TransformShapeToPolygon."""
     if hasattr(item, "TransformShapeToPolygon"):
         ps = pcbnew.SHAPE_POLY_SET()
-        item.TransformShapeToPolygon(ps, layer, 0, error_nm, pcbnew.ERROR_OUTSIDE)
+        if isinstance(item, pcbnew.PCB_TEXT):
+            # The generic text converter builds a bounding hull around all glyphs.
+            # PCB_FIELD inherits PCB_TEXT. Text boxes retain their own border geometry.
+            item.TransformTextToPolySet(ps, 0, error_nm, pcbnew.ERROR_OUTSIDE)
+        else:
+            item.TransformShapeToPolygon(ps, layer, 0, error_nm, pcbnew.ERROR_OUTSIDE)
         if any(ps.HoleCount(i) for i in range(ps.OutlineCount())):
             ps.Fracture()
         polys = []

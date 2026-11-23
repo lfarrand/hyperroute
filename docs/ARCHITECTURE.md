@@ -106,7 +106,8 @@ neighbours plus a through via to any other layer.
   An untented via also observes the minimum mask web and its own mask expansion on that face.
   Native shape contacts across the board determine a single-net aperture exemption. Exposed
   pads and vias also contribute the minimum mask web on that face. Visible footprint fields,
-  including custom copper and mask text, use their native outlines.
+  including custom copper and mask text, use KiCad’s glyph polygons so the spaces between
+  strokes remain available for routing.
   A footprint's
   explicit bridge permission exempts its mask openings. The board-wide permission applies only
   within each footprint. Copper graphics retain their explicitly assigned net where one exists.
