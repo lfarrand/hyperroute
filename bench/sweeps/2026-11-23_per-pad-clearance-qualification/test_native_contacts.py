@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Regressions for interpreting ulx3s's native reports on equal or changed copper."""
 from copy import deepcopy
+import hashlib
+from io import BytesIO
+from zipfile import ZipFile
 import json
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -9,7 +14,10 @@ import unittest
 import pcbnew as p
 
 from matched_native import classify, connectivity_ok
-from replay_hosted import compare_arms, replay_arm
+from native_inputs import rule_inputs, validate_inputs
+from matched_native import rt
+from retrieve_hosted import unpack
+from replay_hosted import MAIN, PR98, PR100, RUN, TREES, WORKFLOW, check_receipt, compare_arms
 from native_contacts import ULX3S_GRAPHICS, assess, copper, graphic_contacts, key, report_views
 
 
@@ -149,7 +157,108 @@ class TestPhysicalControls(unittest.TestCase):
             directory.mkdir()
             (directory / "workflow-run.txt").write_text("other run")
             with self.assertRaisesRegex(ValueError, "wrong workflow-run"):
-                replay_arm(Path(td), "main")
+                check_receipt(directory, "main")
+
+    def test_stripped_pad_uuid_and_effective_rules_are_authenticated(self):
+        with TemporaryDirectory() as temp:
+            td = Path(temp)
+            source = Path("bench/corpus/krt/esp_prog.kicad_pcb")
+            path, _ = rt.prepare(str(source), str(td))
+            stripped = Path(path)
+            report = td / "esp_prog.unrouted.drc.json"
+            rt.drc(path, str(report))
+            good = validate_inputs("esp_prog", stripped, report, [])
+            self.assertEqual(validate_inputs("esp_prog", stripped, report, [], good), good)
+            # The original producer did not record the stripped byte hashes. A new
+            # receipt also authenticates the exact report bytes, including whitespace.
+            report.write_bytes(report.read_bytes() + b"\n")
+            with self.assertRaisesRegex(ValueError, "stripped_report_sha256"):
+                validate_inputs("esp_prog", stripped, report, [], good)
+            uuid = "a66154ca-f352-4c46-85cc-f8f40e022877"
+            text = stripped.read_text(encoding="utf-8")
+            index = text.rindex("(clearance 1.016)", 0, text.index(uuid))
+            self.assertLess(text.index(uuid) - index, 250)
+            stripped.write_text(text[:index] + text[index:].replace("(clearance 1.016)", "(clearance 0.100)", 1),
+                                encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, uuid):
+                validate_inputs("esp_prog", stripped, report, [])
+            stripped.write_text(text, encoding="utf-8")
+            for ext in (".kicad_pro", ".kicad_dru"):
+                rule = stripped.with_suffix(ext)
+                rule.write_text("untrusted")
+                with self.assertRaisesRegex(ValueError, ext):
+                    validate_inputs("esp_prog", stripped, report, [])
+                rule.unlink()
+            with self.assertRaisesRegex(ValueError, ".kicad_dru"):
+                rule_inputs(stripped, {".kicad_pro": None, ".kicad_dru": "expected-present"})
+
+    def test_incomplete_artifacts_publish_failing_json_and_summary(self):
+        script = Path(__file__).with_name("replay_hosted.py")
+        with TemporaryDirectory() as temp:
+            td = Path(temp)
+            for side in ("alias", "candidate", "integrated"):
+                directory = td / ("pr100-conditional-land-" + side)
+                directory.mkdir()
+                receipt = {"workflow-run": RUN, "workflow-commit": WORKFLOW, "scorer-commit": PR100,
+                           "tested-tree": TREES[side], "checkout": MAIN if side == "alias" else PR100}
+                if side != "candidate":
+                    receipt["integrated-source"] = PR98
+                if side == "candidate":
+                    receipt["tested-tree"] = "wrong"
+                for field, value in receipt.items():
+                    (directory / (field + ".txt")).write_text(value)
+            board = td / "pr100-conditional-land-alias" / "ulx3s"
+            board.mkdir()
+            for stub in ("result.json", "round-trip.json", "ulx3s.route.json", "ulx3s.dsn", "ulx3s.ses",
+                         "ulx3s.kicad_pcb", "ulx3s.unrouted.drc.json", "ulx3s.routed.kicad_pcb",
+                         "ulx3s.routed.drc.json", "reimport-1.kicad_pcb", "reimport-1.drc.json", "reimport-2.kicad_pcb"):
+                (board / stub).touch()
+            output = td / "published" / "result.json"
+            run = subprocess.run([sys.executable, str(script), str(td), str(output)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1)
+            result = json.loads(output.read_text())
+            self.assertEqual(result["status"], "incomplete_evidence")
+            for arm, board_name, filename in (("main", None, "pr100-conditional-land-main"),
+                                              ("candidate", None, "tested-tree.txt"),
+                                              ("alias", "ulx3s", "reimport-2.drc.json")):
+                self.assertTrue(any(e["arm"] == arm and e["board"] == board_name and e["file"].endswith(filename)
+                                    for e in result["evidence_errors"]))
+                self.assertIn(filename, run.stdout)
+            self.assertEqual(run.stdout, output.with_name("summary.txt").read_text())
+            self.assertEqual(result["contrasts"]["main_to_candidate"]["esp_prog"]["unavailable_arms"],
+                             ["main", "candidate"])
+
+    def test_downloaded_archive_is_bound_to_the_original_run_and_digest(self):
+        blob = BytesIO()
+        with ZipFile(blob, "w") as archive:
+            archive.writestr("main.txt", b"receipt")
+        body = blob.getvalue()
+        digest = hashlib.sha256(body).hexdigest()
+        meta = dict(id=42, name="pr100-conditional-land-main", expired=False, digest="sha256:" + digest,
+                    workflow_run={"id": int(RUN), "head_sha": WORKFLOW})
+        with TemporaryDirectory() as td:
+            self.assertEqual(unpack(Path(td), "main", meta, body)["files"]["main.txt"],
+                             hashlib.sha256(b"receipt").hexdigest())
+            for invalid in (dict(meta, expired=True), dict(meta, digest=digest),
+                            dict(meta, name="pr100-conditional-land-candidate"),
+                            dict(meta, workflow_run={"id": 1, "head_sha": WORKFLOW})):
+                with self.assertRaises(ValueError):
+                    unpack(Path(td), "main", invalid, body)
+
+    def test_retrieval_failure_publishes_even_before_native_setup(self):
+        with TemporaryDirectory() as temp:
+            td = Path(temp)
+            (td / "retrieval.log").write_text("HTTP 403 retrieving original four-arm artifacts")
+            output = td / "absent" / "result.json"
+            run = subprocess.run([sys.executable, str(Path(__file__).with_name("replay_status.py")), str(output),
+                                  "--source-run", RUN, "--scorer", PR100, "--logs", str(td),
+                                  "--step", "retrieval", "failure"], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1)
+            doc = json.loads(output.read_text())
+            self.assertEqual(doc["status"], "incomplete_evidence")
+            self.assertEqual(doc["evidence_errors"][-1]["stage"], "retrieval")
+            self.assertIn("HTTP 403", run.stdout)
+            self.assertIn("HTTP 403", output.with_name("summary.txt").read_text())
 
     def test_mask_group_pairs_net_and_aperture_but_keeps_full_track_shape(self):
         mask = dict(uuid="aperture", description="Polygon of RP3 on B.Mask", pos=dict(x=3, y=4))

@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Re-adjudicate the four saved arms of run 45246251063, without routing or importing sessions."""
 import argparse
-import json
 from pathlib import Path
 import subprocess
 
 import pcbnew
-from matched_native import evaluate, read, save
+from matched_native import evaluate, read
+from native_inputs import EvidenceMismatch
+from retrieve_hosted import RUN, WORKFLOW
+from replay_status import problem, publish
 from native_contacts import classify, sha
 
-RUN = "45246251063"
-WORKFLOW = "af2cb6cb45669fcd22b49aa8f6d4ac09cfea4504"
 MAIN = "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b"
 PR100 = "bd89113bc375017f583d52527646d4d97a4b0837"
 PR98 = "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86"
@@ -18,36 +18,54 @@ TREES = {"main": "ce862b714f264751380ea3796f2c4f5a0173ea0a", "alias": "b4590390c
          "candidate": "4c6d77dde4837675fc6f730e4e508c518e06f85a", "integrated": "be4fb6de0108e824cc90a55e93dca9f33d09ce42"}
 
 
-def replay_arm(root, side):
-    folder = root / ("pr100-conditional-land-" + side)
+def check_receipt(folder, side):
+    if not folder.is_dir():
+        raise EvidenceMismatch(folder, "source arm artifact directory missing")
     receipt = {"workflow-run": RUN, "workflow-commit": WORKFLOW, "scorer-commit": PR100, "tested-tree": TREES[side],
                "checkout": MAIN if side in ("main", "alias") else PR100}
     if side in ("alias", "integrated"):
         receipt["integrated-source"] = PR98
     elif (folder / "integrated-source.txt").exists():
-        raise ValueError(f"{side}: unexpected integration receipt")
+        raise EvidenceMismatch(folder / "integrated-source.txt", "unexpected integration receipt")
     for key, expected in receipt.items():
         if (folder / (key + ".txt")).read_text().strip() != expected:
-            raise ValueError(f"{side}: wrong {key} receipt")
-    boards = {}
-    for name in ("ulx3s", "esp_prog"):
-        out = folder / name
-        old = read(out / "result.json")
-        row = read(out / "round-trip.json")
-        expected_samples = {"original", "reimport-1", "reimport-2"} if name == "ulx3s" else {"original"}
-        if set(old["samples"]) != expected_samples or old["side"] != side or old["kicad"] != pcbnew.Version():
-            raise ValueError(f"{side}/{name}: unexpected sample set, arm or KiCad version")
-        if sha(Path("bench/corpus/krt") / (name + ".kicad_pcb")) != old["board_sha256"]:
-            raise ValueError(f"{side}/{name}: wrong source board")
-        if read(out / (name + ".route.json")) != row["router"]:
-            raise ValueError(f"{side}/{name}: route file disagrees with round-trip receipt")
-        result = evaluate(name, side, out, row, saved=old)
-        for k in ("board", "side", "ses_sha256", "dsn_sha256", "router_routed", "router_total", "expansions"):
-            if result[k] != old[k]:
-                raise ValueError(f"{side}/{name}: archived {k} differs")
-        boards[name] = dict(result, original_result_sha256=sha(out / "result.json"),
-                            round_trip_sha256=sha(out / "round-trip.json"), exe_sha256=old["exe_sha256"])
-    return dict(receipt=receipt, boards=boards)
+            raise EvidenceMismatch(folder / (key + ".txt"), f"wrong {key} receipt, expected {expected}")
+    return receipt
+
+
+def replay_board(folder, side, name, archive=None):
+    out = folder / name
+    required = ["result.json", "round-trip.json", name + ".route.json", name + ".dsn", name + ".ses",
+                name + ".kicad_pcb", name + ".unrouted.drc.json", name + ".routed.kicad_pcb", name + ".routed.drc.json"]
+    if name == "ulx3s":
+        required.extend(f"reimport-{i}{ext}" for i in (1, 2) for ext in (".kicad_pcb", ".drc.json"))
+    for filename in required:
+        if not (out / filename).is_file():
+            raise EvidenceMismatch(out / filename, "required native evidence file missing")
+    if archive:
+        for filename in required:
+            if archive["files"].get(name + "/" + filename) != sha(out / filename):
+                raise EvidenceMismatch(out / filename, "file SHA-256 differs from the original GitHub artifact")
+    old = read(out / "result.json")
+    row = read(out / "round-trip.json")
+    expected_samples = {"original", "reimport-1", "reimport-2"} if name == "ulx3s" else {"original"}
+    if set(old["samples"]) != expected_samples or old["side"] != side or old["kicad"] != pcbnew.Version():
+        raise EvidenceMismatch(out / "result.json", "unexpected sample set, arm or KiCad version")
+    if sha(Path("bench/corpus/krt") / (name + ".kicad_pcb")) != old["board_sha256"]:
+        raise EvidenceMismatch(out / "result.json", "source board SHA-256 differs from pinned corpus")
+    if read(out / (name + ".route.json")) != row["router"]:
+        raise EvidenceMismatch(out / (name + ".route.json"), "route file disagrees with round-trip receipt")
+    result = evaluate(name, side, out, row, saved=old)
+    for k in ("board", "side", "ses_sha256", "dsn_sha256", "router_routed", "router_total", "expansions"):
+        if result[k] != old[k]:
+            raise EvidenceMismatch(out / "result.json", f"archived {k} differs from evidence")
+    return dict(result, original_result_sha256=sha(out / "result.json"),
+                round_trip_sha256=sha(out / "round-trip.json"), exe_sha256=old["exe_sha256"],
+                input_provenance={"source": "pinned corpus and project/rule presence and hashes",
+                                  "stripped_board": "trusted native reconstruction, full structure and physical pad definitions",
+                                  "stripped_report": "Windows violation witnesses, settings and airwire count; originating arm airwire counts by net",
+                                  "producer_input_hashes": "verified" if "native_inputs" in old else "absent in legacy receipt"})
+
 
 
 def compare_arms(base, target):
@@ -60,38 +78,80 @@ def compare_arms(base, target):
                 same_ses=target["ses_sha256"] == base["ses_sha256"], samples=samples)
 
 
+def adjudicate(root, scorer, retrieval_error=None, verified_archives=False):
+    result = dict(source_run=RUN, original_workflow=WORKFLOW, scorer_commit=scorer, kicad=pcbnew.Version(),
+                  arms={}, contrasts={}, review=[], evidence_errors=[])
+    errors = result["evidence_errors"]
+    if retrieval_error:
+        errors.append(problem("retrieval", retrieval_error, file="retrieval.log"))
+    if pcbnew.Version() != "10.0.8":
+        errors.append(problem("setup", f"KiCad 10.0.8 required, found {pcbnew.Version()}"))
+        return result
+
+    for side in TREES:
+        folder = root / ("pr100-conditional-land-" + side)
+        archive = None
+        try:
+            receipt = check_receipt(folder, side)
+            if verified_archives:
+                manifest = folder.with_suffix(".json")
+                archive = read(manifest)
+                if (archive["run"], archive["commit"], archive["name"]) != (RUN, WORKFLOW, folder.name):
+                    raise EvidenceMismatch(manifest, "wrong original GitHub artifact receipt")
+                for key in receipt:
+                    file = folder / (key + ".txt")
+                    if sha(file) != archive["files"].get(file.name):
+                        raise EvidenceMismatch(file, "receipt differs from original GitHub artifact")
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            errors.append(problem("receipt", exc, arm=side, file=getattr(exc, "filename", None) or folder))
+            continue
+        boards = {}
+        result["arms"][side] = dict(receipt=receipt, boards=boards,
+                                    github_archive={k: archive[k] for k in ("id", "digest")} if archive else None)
+        for name in ("ulx3s", "esp_prog"):
+            try:
+                boards[name] = replay_board(folder, side, name, archive)
+            # Native loading, receipt parsing and scoring can each fail. This is the
+            # board boundary: record any failure and still evaluate the other inputs.
+            except (Exception, SystemExit) as exc:
+                errors.append(problem("native evidence", exc, arm=side, board=name,
+                                      file=getattr(exc, "filename", None) or folder / name))
+            else:
+                result["review"].extend(f"{side}/{name}: {reason}" for reason in boards[name]["review"])
+    for left, right in (("main", "candidate"), ("alias", "integrated"), ("main", "alias"), ("candidate", "integrated")):
+        label = left + "_to_" + right
+        results = {}
+        result["contrasts"][label] = results
+        for name in ("ulx3s", "esp_prog"):
+            pair = [result["arms"].get(side, {}).get("boards", {}).get(name) for side in (left, right)]
+            if any(b is None for b in pair):
+                results[name] = {"unavailable_arms": [side for side, b in zip((left, right), pair) if b is None]}
+                continue
+            diff = compare_arms(*pair)
+            results[name] = diff
+            if diff["native_routed_delta"] < 0 or diff["router_routed_delta"] < 0:
+                result["review"].append(f"{label}/{name}: connectivity fell")
+            for tag, comparison in diff["samples"].items():
+                result["review"].extend(f"{label}/{name}/{tag}: {reason}" for reason in comparison["review"])
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifacts", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--retrieval-error", type=Path)
+    parser.add_argument("--verified-archives", action="store_true", help="require original GitHub artifact manifests")
     args = parser.parse_args()
-    if pcbnew.Version() != "10.0.8":
-        raise ValueError("KiCad 10.0.8 required")
-    arms = {side: replay_arm(args.artifacts, side) for side in TREES}
-    reasons = [f"{side}/{name}: {reason}" for side, arm in arms.items()
-               for name, result in arm["boards"].items() for reason in result["review"]]
-    contrasts = {}
-    for left, right in (("main", "candidate"), ("alias", "integrated"), ("main", "alias"), ("candidate", "integrated")):
-        label = left + "_to_" + right
-        contrasts[label] = {}
-        for name, target in arms[right]["boards"].items():
-            diff = compare_arms(arms[left]["boards"][name], target)
-            contrasts[label][name] = diff
-            if diff["native_routed_delta"] < 0 or diff["router_routed_delta"] < 0:
-                reasons.append(f"{label}/{name}: connectivity fell")
-            for sample, comparison in diff["samples"].items():
-                reasons.extend(f"{label}/{name}/{sample}: {reason}" for reason in comparison["review"])
-    scorer = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    save(args.output, dict(source_run=RUN, original_workflow=WORKFLOW, scorer_commit=scorer, kicad=pcbnew.Version(),
-                           arms=arms, contrasts=contrasts, review=reasons))
-    for side, arm in arms.items():
-        for name, board in arm["boards"].items():
-            score = board["samples"]["original"]["score"]
-            print(f"{side} {name}: KiCad {score['routed']}/{score['connections']}, "
-                  f"router {board['router_routed']}/{board['router_total']}, expansions {board['expansions']}, "
-                  f"DRC review {board['review']}")
-    print(json.dumps(reasons, indent=2))
-    return int(bool(reasons))
+    scorer = "unavailable"
+    try:
+        scorer = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        message = args.retrieval_error.read_text(errors="replace")[-1600:] if args.retrieval_error else None
+        result = adjudicate(args.artifacts, scorer, message, args.verified_archives)
+    except (Exception, SystemExit) as exc:
+        result = dict(source_run=RUN, original_workflow=WORKFLOW, scorer_commit=scorer, arms={}, contrasts={},
+                      review=[], evidence_errors=[problem("adjudication", exc, file=getattr(exc, "filename", None))])
+    return publish(result, args.output)
 
 
 if __name__ == "__main__":

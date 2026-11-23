@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 import pcbnew
+from native_inputs import EvidenceMismatch, validate_inputs
 from native_contacts import assess, classify, difference, sha, snapshot
 
 # The checked-out variant provides both the executable and its own export/import bridge.
@@ -31,7 +32,10 @@ def connectivity_ok(name, score, router):
 
 
 def read(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise EvidenceMismatch(path, f"invalid JSON: {exc}") from exc
 
 
 def save(path, obj):
@@ -66,25 +70,35 @@ def evaluate(name, side, out, row, saved=None):
     target, other, expected = PADS[name]
     stripped = out / (name + ".kicad_pcb")
     ses = out / (name + ".ses")
-    before = read(out / (name + ".unrouted.drc.json"))["violations"]
+    stripped_report = out / (name + ".unrouted.drc.json")
+    tags = ["original", "reimport-1", "reimport-2"] if name == "ulx3s" else ["original"]
+    paths = {tag: out / ((name + ".routed" if tag == "original" else tag) + ".kicad_pcb") for tag in tags}
+    if saved is None:
+        for tag in tags[1:]:
+            rt.import_ses(str(stripped), str(ses), str(paths[tag]))
+            rt.drc(str(paths[tag]), str(paths[tag].with_suffix(".drc.json")))
+    native_inputs = validate_inputs(name, stripped, stripped_report, paths.values(),
+                                    saved.get("native_inputs") if saved is not None else None)
+    stripped_drc = read(stripped_report)
+    opens = stripped_drc["unconnected_items"]
+    if (len(opens) != row["unrouted_baseline"]["unconnected"]
+            or rt.open_nets(opens) != row["unrouted_baseline"]["unconnected_nets"]):
+        raise EvidenceMismatch(stripped_report, "native airwire counts differ from the originating arm's receipt")
+    before = stripped_drc["violations"]
     before_counts = Counter(map(rt.violation_signature, before))
     baseline_hash = hashlib.sha256(json.dumps(sorted(before_counts.elements()), ensure_ascii=False,
                                               separators=(",", ":")).encode("utf-8")).hexdigest()
     if (baseline_hash != inventory["baseline"]["stripped_signatures_sha256"]
             or before_counts != Counter(row["unrouted_baseline"]["signatures"])):
-        raise ValueError("stripped native signatures differ from controls")
+        raise EvidenceMismatch(stripped_report, "stripped native signatures differ from controls")
     reasons, samples = [], {}
-    for index in range(3 if name == "ulx3s" else 1):
-        tag = "original" if index == 0 else f"reimport-{index}"
-        routed = out / ((name + ".routed" if index == 0 else tag) + ".kicad_pcb")
+    for index, (tag, routed) in enumerate(paths.items()):
         report = routed.with_suffix(".drc.json")
-        if index and saved is None:
-            rt.import_ses(str(stripped), str(ses), str(routed))
-            rt.drc(str(routed), str(report))
+        # Read before native scoring so a missing report identifies its own file.
+        after = read(report)["violations"]
         score = row["score"]
         if index or saved is not None:
             score, _ = rt.scored(str(stripped), str(routed), False, False, row["router"])
-        after = read(report)["violations"]
         remaining = before_counts.copy()
         added = []
         for v in after:
@@ -94,7 +108,7 @@ def evaluate(name, side, out, row, saved=None):
             else:
                 added.append(v)
         if index == 0 and Counter(map(rt.violation_signature, added)) != Counter(row["new_violations"]):
-            raise ValueError("saved original DRC evidence disagrees with the benchmark row")
+            raise EvidenceMismatch(report, "saved original DRC evidence disagrees with the benchmark row")
         def hits(uuid):
             return dict(Counter(v["type"] for v in added if any(i["uuid"] == uuid for i in v["items"])))
         sample = snapshot(before, after, stripped, routed, name)
@@ -117,9 +131,10 @@ def evaluate(name, side, out, row, saved=None):
             original = saved["samples"][tag]
             for field in ("board_sha256", "report_sha256", "score", "new_by_type", "stripped_to_routed"):
                 if record[field] != original[field]:
-                    raise ValueError(f"{name} {tag}: archived {field} differs from paired evidence")
+                    source = routed if field == "board_sha256" else report
+                    raise EvidenceMismatch(source, f"{tag}: archived {field} differs from paired evidence")
         samples[tag] = record
-    return dict(board=name, side=side, ses_sha256=sha(ses), dsn_sha256=sha(out / (name + ".dsn")),
+    return dict(board=name, side=side, native_inputs=native_inputs, ses_sha256=sha(ses), dsn_sha256=sha(out / (name + ".dsn")),
                 router_routed=row["router"]["connections_routed"], router_total=row["router"]["connections"],
                 expansions=row["router"]["expansions"], samples=samples, review=reasons)
 

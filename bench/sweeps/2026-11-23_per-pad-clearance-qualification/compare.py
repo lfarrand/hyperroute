@@ -80,11 +80,15 @@ def compare(board, row):
     physical = None
     if matched:
         from native_contacts import classify, snapshot
+        from native_inputs import validate_inputs
         controls = read(HERE / (name + "-controls.json"))
         if controls["ses_sha256"] != baseline["ses_sha256"]:
             raise ValueError(f"{name}: physical controls are for a different Windows session")
-        sample = snapshot(before, after, dsn.with_suffix(".kicad_pcb"), dsn.with_suffix(".routed.kicad_pcb"), name)
+        stripped, routed = dsn.with_suffix(".kicad_pcb"), dsn.with_suffix(".routed.kicad_pcb")
+        inputs = validate_inputs(name, stripped, Path(row["unrouted_baseline"]["report"]), [routed])
+        sample = snapshot(before, after, stripped, routed, name)
         physical = classify(sample, controls["controls"])
+        physical["native_inputs"] = inputs
         physical["candidate"] = sample
         if ses_matches and not physical["compared_with_controls"]["windows"]["same_routed_copper"]:
             raise ValueError(f"{name}: session matches Windows but native routed copper differs")
