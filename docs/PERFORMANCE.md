@@ -1176,3 +1176,73 @@ workers. Raw profiles, the Windows cycle-gated stack/concurrency profiler source
   (`src/router_search.cpp:2121-2122`, `:1927`), where MSVC's `initializer_list` overload dispatches
   to a non-inlined library routine (`vector_algorithms.cpp`) — the same hotspot earlier noted on
   `coldfire`.
+
+## Item 13: the second chance and repair run ahead on replicas (2026-11-22; counts, then the PC's times)
+
+**Times, on Lee's PC** (`c3523d7` against `main` `54edc04`, Clang 23.1.6, `--large-pages`, three
+interleaved rounds, sessions identical in all five variants; the PC not known to be idle
+throughout). At 8 threads the whole run is 39.66 s against `main`'s 44.02 s on coldfire (1.11x)
+and 126.20 s against 132.56 s on video (1.05x). The five phases after negotiation together are
+1.27x faster at 8 threads than at 1 on coldfire and 1.20x on video, so the item's 3x is not met;
+the second chance alone is 1.88x and 1.46x faster, repair 1.11x on coldfire, and the endgame and
+clean-up (not built) do not move. At 1 thread and with `--speculate 1` the branch is `main`
+within the spread. Tables: `bench/sweeps/2026-11-23_item13-pc-threads/README.md`.
+
+**Peak private memory on the PC at 8 threads** (one run each, `--large-pages`): video 6,465 MB
+by default against `main`'s 2,727 MB, and 11,940 MB with `--speculate 8`; coldfire 6,878 MB
+against 1,835 MB; with `--speculate 1`, `main`'s exactly. **For that memory the run-ahead is
+opt-in since 2026-11-23** (`--speculate 1` is the default; "by default" above is now
+`--speculate 0`).
+
+Nothing here is a time: the cloud machine has two cores shared with other sessions. The times are
+to be taken on the PC ([PLAN.md](PLAN.md), item 13, says which runs).
+
+**Where the work after negotiation is today** (`main` `a29d38c`, one thread, expansions, the cloud
+machine; the same on any machine):
+
+| board | all | negotiation | endgame | second chance | repair | clean-up | second chance after clean-up |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| interf_u | 57,178,706 | 21,761,753 | 2,268,689 | 10,897,051 | 17,325,470 | 4,019,045 | 906,698 |
+| coldfire | 192,474,031 | 106,809,538 | 7,604,042 | 27,660,180 | 33,004,227 | 9,410,344 | 7,985,700 |
+| video | 715,031,871 | 510,705,762 | 58,963,135 | 93,834,759 | 0 | 51,528,215 | 0 |
+
+On video the work budget is gone before repair starts, so repair and the second chance after
+clean-up do nothing there: of the four phases this item names, only the second chance has units
+on video, and the endgame and clean-up (110 M of the 204 M after negotiation) are untouched by
+what is built.
+
+**What the units are made of** (one run with every post-negotiation search logged). coldfire's
+second chance is 31 net attempts of 0.0 M to 6.1 M expansions, 64 whole-board detour searches
+holding 19.6 M of its 27.7 M; its clean-up is 98 attempts of which 42 change the board; its
+endgame 58, nearly all of which change it. That is why the second chance and repair are run
+ahead whole (attempts that mostly change nothing) and the endgame and clean-up are not.
+
+**With `--speculate`** (opt-in since 2026-11-23; these runs were made when it was on by default, which is now `--speculate 0`: with 2 threads, one replica; sessions byte-identical to
+`main`'s and expansions equal on all nine boards routed, video among them at the default width). Units handed to the crew, units taken,
+and the phase's expansions that came from them:
+
+| board | width | phase | units | taken | from units run ahead | of the phase's | wasted by the crew |
+|---|---:|---|---:|---:|---:|---:|---:|
+| interf_u | 2 | second chance | 26 | 21 | 8,399,247 | 10,897,051 | 0 |
+| interf_u | 2 | repair | 15 | 5 | 5,232,499 | 17,325,470 | 1,583,400 |
+| interf_u | 4 | second chance | 34 | 21 | 8,399,247 | 10,897,051 | 475,145 |
+| interf_u | 4 | repair | 33 | 5 | 5,232,499 | 17,325,470 | 13,445,176 |
+| coldfire | 2 | second chance | 59 | 49 | 24,922,295 | 27,660,180 | 28,065 |
+| coldfire | 2 | repair | 35 | 31 | 13,576,772 | 33,004,227 | 337,000 |
+| coldfire | 2 | second chance after clean-up | 17 | 13 | 7,676,584 | 7,985,700 | 47,539 |
+| coldfire | 3 | second chance | 69 | 49 | 24,922,295 | 27,660,180 | 1,700,817 |
+| coldfire | 3 | repair | 37 | 31 | 13,576,772 | 33,004,227 | 3,257,718 |
+| coldfire | 3 | second chance after clean-up | 21 | 13 | 7,676,584 | 7,985,700 | 2,237,918 |
+| video | 2 | second chance | 247 | 190 | 79,467,451 | 93,834,759 | 675,724 |
+
+The units taken are the same at every width; the wasted figure depends on timing. The share from
+units run ahead says how much of a phase the routing thread no longer searches for; it is not a
+speed-up. The routing thread still does every stamp and conflict check of those units, and the
+units it runs itself (the first after each change of the board, the first of each repair round)
+run beside the crew's. On interf_u's repair the crew at width 4 wasted three quarters of what
+the phase costs, because five repairs pay there and each cancels what was started ahead:
+that phase may gain nothing.
+
+**Memory** (peak resident, the cloud machine): interf_u 121 MB alone, 253 MB with one replica,
+362 MB with two; coldfire 730 MB, 1,638 MB and 2,341 MB; video 1,416 MB alone at one thread and
+3,133 MB at two threads with one replica.

@@ -537,6 +537,31 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
         CHECK(large == a);
     }
     CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--large-pages"));
+    // Plan item 13: --speculate changes no route; the report says what was started ahead, per
+    // phase, and how many replicas were made (none here: the phases are too short to pay for one).
+    CHECK_THAT(report0, ContainsSubstring("\"speculation\": {\"units\": 0, \"used\": 0, \"used_expansions\": 0, "
+                                          "\"wasted_expansions\": 0, \"mismatches\": 0}"));
+    CHECK_THAT(report0, ContainsSubstring("\"spec_replicas\": 0, \"spec_replica_seconds\": 0"));
+    {
+        Run sp = cli({"--input", dsn, "--output", d.at("large.ses"), "--edge-clearance-um", "300", "--speculate", "3"});
+        CHECK(sp.code == kExitOk);
+        std::string same = read_file(d.at("large.ses"));
+        for (std::string::size_type at; (at = same.find("large")) != std::string::npos;) same.replace(at, 5, "plain");
+        CHECK(same == a);
+    }
+    // 0 asks for the automatic width (the thread count, within the memory set aside); it is
+    // accepted and changes no route. The run-ahead is off unless asked for.
+    {
+        Run automatic = cli({"--input", dsn, "--output", d.at("auto.ses"), "--edge-clearance-um", "300", "--speculate", "0"});
+        CHECK(automatic.code == kExitOk);
+        std::string same = read_file(d.at("auto.ses"));
+        for (std::string::size_type at; (at = same.find("auto")) != std::string::npos;) same.replace(at, 4, "plain");
+        CHECK(same == a);
+    }
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--speculate", "-1"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--speculate", "257"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), "--speculate"}).code == kExitUsage);
+    CHECK_THAT(cli({"--help"}).out + cli({"--help"}).err, ContainsSubstring("--speculate"));
     for (const char* opt : {"--snapshot-batch", "--snapshot-halve-every"}) {
         CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), opt, "-1"}).code == kExitUsage);
         CHECK(cli({"--input", dsn, "--output", d.at("x.ses"), opt}).code == kExitUsage);
