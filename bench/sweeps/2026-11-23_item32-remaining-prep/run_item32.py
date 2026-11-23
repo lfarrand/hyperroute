@@ -380,6 +380,12 @@ def build_all(manifest, work_root, repo_root=REPO_ROOT, build_ids=None, parallel
         "base_commit": manifest["base_commit"],
         "builds": {},
     }
+    prov_path = os.path.join(work_root, "provenance.json")
+    if os.path.isfile(prov_path):
+        with open(prov_path, encoding="utf-8") as f:
+            prior = json.load(f)
+        if prior["base_commit"] == provenance["base_commit"]:
+            provenance["builds"].update(prior["builds"])
     for bid in selected:
         spec = manifest["builds"][bid]
         bdir = os.path.join(work_root, "builds", bid)
@@ -402,13 +408,12 @@ def build_all(manifest, work_root, repo_root=REPO_ROOT, build_ids=None, parallel
             "cxx_compiler": spec["cxx_compiler"],
             "cxx_flags": spec["cxx_flags"],
             "exe": exe,
-            "sha256": file_sha256(exe) if os.path.isfile(exe) else None,
+            "sha256": file_sha256(exe),
         }
-    prov_path = os.path.join(work_root, "provenance.json")
-    os.makedirs(work_root, exist_ok=True)
-    with open(prov_path, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(provenance, f, indent=2)
-        f.write("\n")
+        with open(prov_path + ".tmp", "w", encoding="utf-8", newline="\n") as f:
+            json.dump(provenance, f, indent=2)
+            f.write("\n")
+        os.replace(prov_path + ".tmp", prov_path)
     return provenance
 
 
@@ -436,6 +441,14 @@ def run_jobs(manifest, work_root, repo_root=REPO_ROOT, job_ids=None, python_exe=
         if dry_run:
             results.append({"id": jid, "dry_run": True, "cmd": cmd})
             continue
+        dsn_dir, _ = input_paths(work_root, job["board_set"])
+        expected = set(resolve_board_set(manifest, job["board_set"]))
+        with os.scandir(dsn_dir) as entries:
+            actual = {os.path.splitext(entry.name)[0] for entry in entries
+                      if entry.is_file() and entry.name.lower().endswith(".dsn")}
+        if actual != expected:
+            raise RuntimeError(f"{jid}: input boards differ from the manifest: "
+                               f"missing {sorted(expected - actual)}, unexpected {sorted(actual - expected)}")
         os.makedirs(os.path.join(work_root, "results"), exist_ok=True)
         out_path = os.path.join(work_root, "results", f"{jid}.out")
         err_path = os.path.join(work_root, "results", f"{jid}.err")

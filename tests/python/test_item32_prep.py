@@ -266,6 +266,13 @@ class TestItem32Prep(unittest.TestCase):
             self.assertTrue(prov["builds"]["clang-hoist"]["sha256"])
             self.assertEqual(len(extracted), 2)
 
+            run_item32.build_all(manifest, work, repo_root=REPO, build_ids=["clang-base"],
+                                 runner=fake_runner, extractor=fake_extractor)
+            with open(os.path.join(work, "provenance.json"), encoding="utf-8") as record:
+                built = json.load(record)["builds"]
+            self.assertEqual(set(built), {"msvc-sse2", "clang-hoist", "clang-base"})
+            self.assertEqual(built["clang-hoist"], prov["builds"]["clang-hoist"])
+
             # Competing router process blocks run_jobs unless dry_run or allow_competing.
             busy_checker = lambda runner=None, windows=None: ['"hyperroute.exe","1234"']
             clear_checker = lambda runner=None, windows=None: []
@@ -277,6 +284,16 @@ class TestItem32Prep(unittest.TestCase):
                                       dry_run=True, runner=fake_runner, process_checker=busy_checker)
             self.assertEqual(len(dry), 1)
             self.assertTrue(dry[0]["dry_run"])
+
+            dsn_dir, _ = run_item32.input_paths(work, "all_29")
+            expected = os.path.join(dsn_dir, "video.dsn")
+            stale = os.path.join(dsn_dir, "obsolete.dsn")
+            os.rename(expected, stale)
+            with self.assertRaisesRegex(RuntimeError, "video.*obsolete"):
+                run_item32.run_jobs(manifest, work, repo_root=REPO, job_ids=["exp2-hoist"],
+                                    runner=fake_runner, process_checker=clear_checker)
+            self.assertFalse(os.path.exists(os.path.join(work, "results", "exp2-hoist.exit")))
+            os.rename(stale, expected)
 
             ran = run_item32.run_jobs(manifest, work, repo_root=REPO, job_ids=["exp2-hoist"],
                                       runner=fake_runner, process_checker=clear_checker)
