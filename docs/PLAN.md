@@ -2974,6 +2974,17 @@ set is wide, and one where a net fails in its clip. The thread sanitizer job.
 
 **Un-parked by Lee on 2026-11-22, 18:15 UTC** (parked that morning with item 12, which it follows, with nothing built). Branch `item-28-convergence`, from `main` at `9ecbdb9`: it needs nothing of item 12's code. Each negotiation pass now reports `conflict_nets`, the field this item reads.
 
+**What is in `main` after PR #77 (2026-11-23), and what is not.** In: the record of each pass's
+conflicts (`--profile-nets`: per net, the vertices, their box and a hash of the cells),
+`tools/convergence.py` to read it, and the candidate changes to the negotiation as experiments
+behind `--converge` (`two-phase`, `decay`, `spread`, `order`, `soft-margin`,
+`tail-partial`, `big-partial`, `handoff`), all off unless named, with the default
+sessions byte-identical (the 8 demos on Lee's PC, three rounds, and no cost of the default
+path shown: `bench/sweeps/2026-11-23_item28-default-path/README.md`). **Not in: any measured
+verdict on any experiment.** The session that built them stopped on a usage limit while
+screening them and committed no result, so the **Do** below is still to do with these tools,
+and item 24's findings (merged separately) feed it.
+
 **Why.** Finding H1 and the gap table: fastroute routes pic_programmer in 0.54 s with no
 violation; we take 4.4 s, 92% of it in 17 negotiation passes on a board where every connection
 routes. StickHub runs to the 40-pass limit. On interf_u, coldfire and video the last pass costs
