@@ -12,7 +12,7 @@ zero new DRC violations across eight boards. Each board agrees with the previous
 on KiCad score, copper, new violations, router work and router routed count. With the planner, KiCad counts 2737/2835 and zero new DRC violations. Coldfire gains 16
 connections (517 to 533) and video gains 18 (1347 to 1365); the total vias rise from 1192
 to 1648. The pinned planner gate passes at 542/543 router connections on coldfire, 533/534
-by KiCad and 287,855,248 expansions. The KRT planner run and timing comparisons are in progress.
+by KiCad and 287,855,248 expansions. The KRT scoring is complete. The timing comparisons are running.
 
 [Default demo gate](demos-off-full-gate.txt) · [Planner demo gate](demos-on-planner-gate.txt)
 
@@ -26,3 +26,14 @@ the FID1 fiducial pad at 0.3492 and 0.2689 mm clearance against its 0.3750 mm mi
 KiCad also reports a rear solder-mask bridge between the pad and each segment. The
 same-build default scores zero new violations. This board fails the KRT planner gate.
 [Four KiCad DRC entries](orangecrab-planner-drc.json).
+
+## KRT scored results
+
+Across the 21 KRT boards, the planner routed 2901/4688 connections against the default's
+2916/4688. KiCad found 40 new violations across the planner runs and 32 across the default
+runs. OrangeCrab exceeds its zero limit by four. On ulx3s the count rises from 20 to 26
+(8 to 10 clearances, 1 to 2 shorts, 2 to 1 hole clearances and 9 to 13 solder-mask bridges).
+KiCad counts 603/827 routed there with the planner against 609/827 by default. The other 19
+boards meet their DRC ceilings. Both settings reproduce the known off-board pad disagreement
+on rp2350_fpga_eensy_prePlane. The KRT planner result is retained as failed evidence.
+[Scored board checks](krt-score-check.json).
