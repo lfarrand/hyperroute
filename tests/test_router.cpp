@@ -2238,6 +2238,52 @@ TEST_CASE("router: mask keepout uses mask clearance, preserves outer-corner pad 
     CHECK(verify_routes(b, ok_via, o).empty());
 }
 
+TEST_CASE("router: mask web uses the selected via diameter at its grid centre", "[router][keepout]") {
+    BoardSpec s;
+    s.w = 12000;
+    s.h = 5200;
+    s.comps = {{"SMD1", "F1", 3500, 2600}, {"SMD1", "B1", 8500, 2600, "back", 0}};
+    s.nets = {{"A", {"F1-1", "B1-1"}}};
+    Board b = read_dsn(make_dsn(s));
+    // An unused library padstack must not close the 2400 um corridor to the 600 um via.
+    b.vias.push_back({"unused", 6000, 300, 0, 1});
+    for (const Shape& shape : {Shape::rect(0, 0, s.w, 1400), Shape::rect(0, 3800, s.w, s.h)})
+        b.keepouts.push_back({Keepout::Kind::Mask, 0, shape, 50, -1, "front mask", 200});
+    bool can_route = true;
+    SECTION("the smaller via fits between the apertures") { REQUIRE(b.nets[0].via == 0); }
+    SECTION("the larger web closes the corridor even to the smaller via") {
+        for (auto& mask : b.keepouts) mask.via_clearance = 1000;
+        can_route = false;
+    }
+    SECTION("the aperture owner may use its own web") {
+        for (auto& mask : b.keepouts) {
+            mask.via_clearance = 1000;
+            mask.allowed_net = 0;
+        }
+    }
+    SECTION("overlapping via webs with different owners close the site") {
+        b.nets.emplace_back();
+        b.nets.back().name = "B";
+        b.keepouts[0].allowed_net = 0;
+        b.keepouts[1].allowed_net = 1;
+        for (auto& mask : b.keepouts) mask.via_clearance = s.h;
+        can_route = false;
+    }
+    RouterOptions o = opts();
+    o.grid_um = 100;
+    o.self_check = true;
+    const RouteResult r = route_board(b, o);
+    REQUIRE(r.connections == 1);
+    CHECK(r.connections_routed == (can_route ? 1 : 0));
+    CHECK(copper_connected(b, r, 0) == can_route);
+    CHECK(verify_routes(b, r, o).empty());
+    CHECK(r.work.self_check.failures() == 0);
+    if (can_route) {
+        REQUIRE_FALSE(r.nets[0].vias.empty());
+        for (const auto& via : r.nets[0].vias) CHECK(via.padstack == 0);
+    }
+}
+
 TEST_CASE("router: single-net mask keepout preserves own-net access and blocks foreign wide/default nets", "[router][keepout]") {
     BoardSpec s;
     s.w = 20000;

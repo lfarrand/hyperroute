@@ -409,8 +409,6 @@ void GridRouter::build_static() {
             case StaticItem::Kind::MaskKeepout:
                 r = it.clearance + w_def_ / 2;
                 stamp_static_shape(it.shape, it.layer, r, it.net);
-                if (it.net < 0 || it.mask_via_clearance > it.clearance)
-                    stamp_no_via(it.shape, max_dv / 2 + std::max(it.mask_via_clearance, it.clearance) + m_, it.net);
                 break;
             case StaticItem::Kind::Pad:
             case StaticItem::Kind::FixedCopper:
@@ -505,13 +503,7 @@ void GridRouter::build_class_tests() {
     }
 }
 
-bool GridRouter::mask_permits_via(std::size_t cell, int net) const {
-    if (via_mask_owners_.empty()) return true;
-    auto it = via_mask_owners_.find(cell);
-    return it == via_mask_owners_.end() || it->second == net;
-}
-
-void GridRouter::stamp_no_via(const Shape& s, double r, int owner) {
+void GridRouter::stamp_no_via(const Shape& s, double r, ViaClass* mask_class, int owner) {
     Box bb = s.bbox().inflated(r);
     int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
     int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
@@ -519,11 +511,13 @@ void GridRouter::stamp_no_via(const Shape& s, double r, int owner) {
         for (int x = x0; x <= x1; ++x) {
             if (dist_point_shape(center(x, y), s) >= r) continue;
             const std::size_t cell = static_cast<std::size_t>(y) * nx_ + x;
-            if (owner < 0) {
+            if (!mask_class) {
                 no_via_[cell] = 1;
-            } else {
-                auto [it, inserted] = via_mask_owners_.emplace(cell, owner);
-                if (!inserted && it->second != owner) no_via_[cell] = 1;
+            } else if (owner < 0) {
+                mask_class->sites[cell] = ViaClass::Site::MaskBlocked;
+            } else if (mask_class->sites[cell] != ViaClass::Site::MaskBlocked) {
+                auto [it, inserted] = mask_class->mask_owners.emplace(cell, owner);
+                if (!inserted && it->second != owner) mask_class->sites[cell] = ViaClass::Site::MaskBlocked;
             }
         }
 }
@@ -535,13 +529,24 @@ void GridRouter::build_via_classes() {
     for (int l = 0; l < nl_; ++l)
         for (std::size_t c = 0; c < layer_cells; ++c)
             if (cell_owner(static_cell_[l * layer_cells + c]) != kCellFree) free2d[c] = 0;
+    std::vector<const StaticItem*> masks;
+    for (const auto& it : items_)
+        if (it.kind == StaticItem::Kind::MaskKeepout) masks.push_back(&it);
     for (auto& p : plans_) {
         if (!p.routable || p.via < 0) continue;
+        const double diameter = b_.vias[p.via].diameter;
         for (std::size_t k = 0; k < via_classes_.size(); ++k)
-            if (via_classes_[k].disk == p.via_disk) p.via_class = static_cast<int>(k);
+            if (via_classes_[k].disk == p.via_disk && (masks.empty() || via_classes_[k].diameter == diameter))
+                p.via_class = static_cast<int>(k);
         if (p.via_class >= 0) continue;
         ViaClass vc;
         vc.disk = p.via_disk;
+        vc.diameter = diameter;
+        vc.sites.assign(layer_cells, ViaClass::Site::CheckStatic);
+        // The emitted via is centred on this grid point. Measure its own radius
+        // against each aperture, including the web required for an untented via.
+        for (const StaticItem* mask : masks)
+            stamp_no_via(mask->shape, diameter / 2 + std::max(mask->clearance, mask->mask_via_clearance), &vc, mask->net);
         for (const auto& o : vc.disk) {
             vc.lin.push_back(o.dy * nx_ + o.dx);
             vc.r = std::max({vc.r, std::abs(o.dx), std::abs(o.dy)});
@@ -553,18 +558,17 @@ void GridRouter::build_via_classes() {
             else
                 vc.spans.push_back({o.dy, o.dx, o.dx});
         }
-        vc.free.assign(layer_cells, 0);
         for (int y = vc.r; y < ny_ - vc.r; ++y)
             for (int x = vc.r; x < nx_ - vc.r; ++x) {
                 std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
-                if (no_via_[c] || via_mask_owners_.count(c)) continue;
+                if (no_via_[c] || vc.sites[c] == ViaClass::Site::MaskBlocked || vc.mask_owners.count(c)) continue;
                 bool ok = true;
                 for (int o : vc.lin)
                     if (!free2d[c + o]) {
                         ok = false;
                         break;
                     }
-                vc.free[c] = ok ? 1 : 0;
+                if (ok) vc.sites[c] = ViaClass::Site::Free;
             }
         p.via_class = static_cast<int>(via_classes_.size());
         via_classes_.push_back(std::move(vc));

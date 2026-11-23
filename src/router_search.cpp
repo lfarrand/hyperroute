@@ -121,9 +121,9 @@ bool GridRouter::via_ok_ro(const Ctx& cx, int net, int x, int y) const {
     if (no_via_[c] || cx.sites[c].own) return false;
     const NetPlan& p = plans_[net];
     const ViaClass& vc = via_classes_[p.via_class];
-    bool ok = vc.free[c] != 0;
+    bool ok = vc.sites[c] == ViaClass::Site::Free;
     if (!ok) {
-        if (!mask_permits_via(c, net)) return false;
+        if (!vc.mask_permits(c, net)) return false;
         ok = true;
         for (int l = 0; ok && l < nl_; ++l) ok = static_ok(net, l, x, y, p.via_disk);
     }
@@ -621,9 +621,9 @@ int GridRouter::via_check(Ctx& cx, int net, int x, int y) {
     ++cx.via_checks;
     const NetPlan& p = plans_[net];
     const ViaClass& vc = via_classes_[p.via_class];
-    // vc.free[c] already encodes !no_via_[c] and static-free on all layers for the whole disk.
-    bool ok = vc.free[c] != 0;
-    if (!ok && !no_via_[c] && mask_permits_via(c, net)) {
+    // Free sites clear the whole disk on every layer and have no mask restriction.
+    bool ok = vc.sites[c] == ViaClass::Site::Free;
+    if (!ok && !no_via_[c] && vc.mask_permits(c, net)) {
         ok = true;
         for (int l = 0; ok && l < nl_; ++l) ok = static_ok(net, l, x, y, p.via_disk);
     }
@@ -1017,7 +1017,7 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
         if (single && !p.has_neck && !cx.forbid_on && !cx.corr_on && kind == 1) {
             const ViaClass& vc = via_classes_[p.via_class];
             const std::size_t c0 = static_cast<std::size_t>(fy0) * nx_ + fx0;
-            if (!cx.sites[c0].own && vc.free[c0] != 0 && cell_track_ok(static_cell_[lbase + c0], u_net)) {
+            if (!cx.sites[c0].own && vc.sites[c0] == ViaClass::Site::Free && cell_track_ok(static_cell_[lbase + c0], u_net)) {
                 const bool check_occ = hard_ || pres_ > 0.0f;
                 if (blk_clean_range(std::max(0, fx0 - vc.r), std::max(0, fy0 - vc.r),
                                     std::min(nx_ - 1, fx0 + vc.r), std::min(ny_ - 1, fy0 + vc.r), check_occ, true))
