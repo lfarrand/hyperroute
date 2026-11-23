@@ -178,9 +178,13 @@ private:
         return false;
     }
 
-    // Layer name -> list of layer indices (empty if unknown). "signal"/"power" mean all.
+    static bool is_all_layers(const std::string& name) {
+        return name == "signal" || name == "power" || name == "pcb";
+    }
+
+    // Layer name -> list of layer indices (empty if unknown). "signal"/"power"/"pcb" mean all.
     std::vector<int> resolve_layers(const std::string& name) const {
-        if (name == "signal" || name == "power" || name == "pcb") return {-1};
+        if (is_all_layers(name)) return {-1};
         int idx = board_.layer_index(name);
         if (idx < 0) return {};
         return {idx};
@@ -237,12 +241,61 @@ private:
     }
 
     void read_keepout_shapes(const SNode& ko, Keepout::Kind kind, std::vector<ImageKeepout>& out) {
+        std::vector<std::pair<std::string, Shape>> outers;
+        std::vector<std::pair<std::string, Shape>> windows;
         for (const auto& item : ko.items) {
             if (!item.is_list) continue;
+            if (item.head() == "window") {
+                for (const auto& w : item.items) {
+                    if (!w.is_list) continue;
+                    std::string wlayer;
+                    std::vector<Shape> wshapes;
+                    if (!read_shape(w, wlayer, wshapes)) {
+                        board_.warnings.push_back("keepout window: unsupported shape '" + w.head() + "' ignored");
+                        continue;
+                    }
+                    if (!is_all_layers(wlayer) && board_.layer_index(wlayer) < 0) {
+                        board_.warnings.push_back("keepout window on unknown layer '" + wlayer + "' ignored");
+                        continue;
+                    }
+                    for (auto& ws : wshapes) windows.emplace_back(wlayer, std::move(ws));
+                }
+                continue;
+            }
             std::string layer;
             std::vector<Shape> shapes;
             if (!read_shape(item, layer, shapes)) continue;
-            for (auto& s : shapes) out.push_back({kind, layer, std::move(s)});
+            for (auto& s : shapes) outers.emplace_back(layer, std::move(s));
+        }
+        if (windows.empty()) {
+            for (auto& [layer, s] : outers) out.push_back({kind, std::move(layer), std::move(s)});
+            return;
+        }
+        // Attach windows matching each outer shape's layer. When an outer shape applies to all
+        // layers ("signal"/"power"/"pcb") while a window targets a specific copper layer, expand
+        // the outer per copper layer so the hole is cut only on the targeted layer(s).
+        for (auto& [layer, s] : outers) {
+            const bool outer_all = is_all_layers(layer);
+            bool has_layer_specific_window = false;
+            if (outer_all) {
+                for (const auto& [wl, ws] : windows)
+                    if (!is_all_layers(wl)) {
+                        has_layer_specific_window = true;
+                        break;
+                    }
+            }
+            if (outer_all && has_layer_specific_window) {
+                for (const auto& bl : board_.layers) {
+                    Shape ls = s;
+                    for (const auto& [wl, ws] : windows)
+                        if (is_all_layers(wl) || wl == bl.name) ls.holes.push_back(ws);
+                    out.push_back({kind, bl.name, std::move(ls)});
+                }
+            } else {
+                for (const auto& [wl, ws] : windows)
+                    if (is_all_layers(wl) || wl == layer) s.holes.push_back(ws);
+                out.push_back({kind, std::move(layer), std::move(s)});
+            }
         }
     }
 
@@ -263,10 +316,12 @@ private:
             std::vector<ImageKeepout> tmp;
             for (const SNode* ko : s.find_all(k)) read_keepout_shapes(*ko, kind, tmp);
             for (auto& ko : tmp) {
-                // A hole in the board: KiCad writes each cut-out of the outline as a keepout
+                // A hole in the board: KiCad writes each cut-out of the outline as a solid keepout
                 // on the layer word "signal" (its rule areas name their copper layer). Pads
-                // are judged against it (Board::pad_place, plan item 36).
-                if (ko.kind == Keepout::Kind::All && ko.layer == "signal") board_.cutouts.push_back(ko.shape);
+                // are judged against it (Board::pad_place, plan item 36). A keepout with (window ...)
+                // holes is a punctured rule area, not a board cut-out.
+                if (ko.kind == Keepout::Kind::All && ko.layer == "signal" && ko.shape.holes.empty())
+                    board_.cutouts.push_back(ko.shape);
                 add_keepout(ko.kind, ko.layer, ko.shape);
             }
         }

@@ -703,21 +703,31 @@ def dsn_token(name):
     return '"' + name.replace('"', "") + '"'
 
 
-def dsn_keepout_line(kind, layer_name, pts_nm):
+def _dsn_polygon_coords(pts_nm):
+    pts = list(pts_nm)
+    if pts[0] != pts[-1]:
+        pts.append(pts[0])
+    return "  ".join("%g %g" % (x / 1000.0, -y / 1000.0) for x, y in pts)
+
+
+def dsn_keepout_line(kind, layer_name, pts_nm, holes_nm=None):
     """One Specctra keepout entry for a polygon given in KiCad nanometres (y down).
 
     kind is "keepout", "wire_keepout" or "via_keepout". KiCad's DSN uses micrometres with
-    y pointing up, so y is negated.
+    y pointing up, so y is negated. Optional `holes_nm` is a sequence of hole polygons, each
+    emitted as a `(window (polygon ...))` cutout.
     """
     if kind not in ("keepout", "wire_keepout", "via_keepout"):
         raise ValueError("unknown keepout kind: " + kind)
     if len(pts_nm) < 3:
         raise ValueError("a keepout polygon needs at least 3 points")
-    pts = list(pts_nm)
-    if pts[0] != pts[-1]:
-        pts.append(pts[0])
-    coords = "  ".join("%g %g" % (x / 1000.0, -y / 1000.0) for x, y in pts)
-    return '    (%s "" (polygon %s 0  %s))' % (kind, dsn_token(layer_name), coords)
+    layer = dsn_token(layer_name)
+    parts = ["(polygon %s 0  %s)" % (layer, _dsn_polygon_coords(pts_nm))]
+    for hole in holes_nm or ():
+        if len(hole) < 3:
+            raise ValueError("a keepout window polygon needs at least 3 points")
+        parts.append("(window (polygon %s 0  %s))" % (layer, _dsn_polygon_coords(hole)))
+    return '    (%s "" %s)' % (kind, " ".join(parts))
 
 
 def inject_structure(dsn_text, lines):
@@ -756,7 +766,14 @@ def partial_rule_area_keepouts(pcbnew, board):
                 chain = outline.Outline(k)
                 pts = [(chain.CPoint(j).x, chain.CPoint(j).y) for j in range(chain.PointCount())]
                 if len(pts) >= 3:
-                    lines.append(dsn_keepout_line(kind, board.GetLayerName(layer), pts))
+                    holes = []
+                    if hasattr(outline, "HoleCount"):
+                        for h in range(outline.HoleCount(k)):
+                            hchain = outline.Hole(k, h)
+                            hpts = [(hchain.CPoint(j).x, hchain.CPoint(j).y) for j in range(hchain.PointCount())]
+                            if len(hpts) >= 3:
+                                holes.append(hpts)
+                    lines.append(dsn_keepout_line(kind, board.GetLayerName(layer), pts, holes))
         board.Delete(zone)
     return lines
 

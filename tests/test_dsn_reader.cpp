@@ -508,3 +508,110 @@ TEST_CASE("rule floors: raise matched nets, never lower, report unused floors", 
     CHECK(b.nets[sig].clearance == 2000);
     CHECK(b.nets[a].clearance == 2500);  // HV: not in Default, already above
 }
+
+TEST_CASE("DSN: keepout (window ...) cutouts preserve shapes, layers, transforms and warnings", "[dsn][keepout]") {
+    krtest::BoardSpec s;
+    s.layers = 4;
+    s.w = 30000;
+    s.h = 20000;
+    s.extra_structure =
+        // Polygon keepout with two windows (polygon + circle) and optional window id.
+        "    (keepout \"\" (polygon F.Cu 0  0 0  30000 0  30000 20000  0 20000  0 0)"
+        " (window (polygon F.Cu 0  2000 2000  12000 2000  12000 18000  2000 18000  2000 2000))"
+        " (window \"c1\" (circle F.Cu 6000 20000 10000)))\n"
+        // via_keepout with rect window listed before outer, plus wire_keepout with path window.
+        "    (via_keepout \"\" (window (rect signal 4000 4000 8000 8000)) (rect signal 1000 1000 11000 11000))\n"
+        "    (wire_keepout \"\" (rect B.Cu 0 0 30000 20000) (window (path B.Cu 2000  5000 5000  15000 5000)))\n"
+        // Multi-layer keepout block: F.Cu window must only cut F.Cu, not B.Cu.
+        "    (keepout \"\" (rect F.Cu 0 0 5000 5000) (rect B.Cu 0 0 5000 5000)"
+        " (window (rect F.Cu 1000 1000 4000 4000)))\n"
+        // All-layer signal keepout with F.Cu-only window expands per layer; signal+signal stays layer -1 and is not a board cutout.
+        "    (keepout \"\" (rect signal 0 0 4000 4000) (window (rect F.Cu 1000 1000 3000 3000)))\n"
+        "    (keepout \"\" (rect signal 10000 0 14000 4000) (window (rect signal 11000 1000 13000 3000)))\n"
+        // Solid signal keepout still counts as a board cutout.
+        "    (keepout \"\" (rect signal 20000 0 22000 2000))\n"
+        // Malformed windows emit warnings without crashing.
+        "    (keepout \"\" (rect F.Cu 0 0 1000 1000)"
+        " (window (polygon Bad.Cu 0  100 100  900 100  900 900))"
+        " (window (qarc F.Cu 100 0 0 1 1 2 2)))\n";
+    // Image keepout with window placed on back side with 90 deg rotation.
+    s.extra_library =
+        "    (image KOIMG (pin Round[A]Pad_1600_um 1 0 0)"
+        " (keepout \"\" (rect F.Cu -2000 -1000 2000 1000) (window (rect F.Cu -1000 -500 1000 500))))\n";
+    s.comps = {{"KOIMG", "K1", 15000, 10000, "back", 90}};
+    s.nets = {{"N", {"K1-1"}}};
+
+    const Board b = read_dsn(krtest::make_dsn(s));
+    CHECK(has_warning(b, "keepout window on unknown layer 'Bad.Cu'"));
+    CHECK(has_warning(b, "keepout window: unsupported shape 'qarc'"));
+
+    // Only the solid signal keepout is a board cutout.
+    REQUIRE(b.cutouts.size() == 1);
+    CHECK(b.cutouts[0].holes.empty());
+
+    // First structure keepout: F.Cu polygon with 2 holes (polygon + circle).
+    REQUIRE(b.keepouts.size() >= 10);
+    const Keepout& k0 = b.keepouts[0];
+    CHECK(k0.kind == Keepout::Kind::All);
+    CHECK(k0.layer == 0);
+    REQUIRE(k0.shape.holes.size() == 2);
+    CHECK(k0.shape.holes[0].kind == Shape::Kind::Polygon);
+    CHECK(k0.shape.holes[1].kind == Shape::Kind::Circle);
+    CHECK(k0.shape.holes[1].r == Approx(3000.0));
+    CHECK_FALSE(point_in_shape({7000, 10000}, k0.shape));
+    CHECK_FALSE(point_in_shape({20000, 10000}, k0.shape));
+    CHECK(point_in_shape({1000, 10000}, k0.shape));
+
+    // Multi-layer block: F.Cu has 1 hole, B.Cu has 0.
+    CHECK(b.keepouts[1].layer == 0);
+    CHECK(b.keepouts[1].shape.holes.size() == 1);
+    CHECK(b.keepouts[2].layer == 3);
+    CHECK(b.keepouts[2].shape.holes.empty());
+
+    // Signal outer + F.Cu-only window expanded to 4 layers: only layer 0 gets the hole.
+    CHECK(b.keepouts[3].layer == 0);
+    CHECK(b.keepouts[3].shape.holes.size() == 1);
+    CHECK(b.keepouts[4].layer == 1);
+    CHECK(b.keepouts[4].shape.holes.empty());
+    CHECK(b.keepouts[5].layer == 2);
+    CHECK(b.keepouts[5].shape.holes.empty());
+    CHECK(b.keepouts[6].layer == 3);
+    CHECK(b.keepouts[6].shape.holes.empty());
+
+    // Signal outer + signal window stays layer -1 with 1 hole.
+    CHECK(b.keepouts[7].layer == -1);
+    CHECK(b.keepouts[7].shape.holes.size() == 1);
+
+    // Via and wire keepouts keep their windows.
+    bool saw_via = false, saw_wire = false;
+    for (const auto& k : b.keepouts) {
+        if (k.kind == Keepout::Kind::Via) {
+            saw_via = true;
+            CHECK(k.layer == -1);
+            REQUIRE(k.shape.holes.size() == 1);
+            CHECK_FALSE(point_in_shape({6000, 6000}, k.shape));
+            CHECK(point_in_shape({2000, 2000}, k.shape));
+        } else if (k.kind == Keepout::Kind::Wire) {
+            saw_wire = true;
+            CHECK(k.layer == 3);
+            REQUIRE(k.shape.holes.size() == 1);
+            CHECK(k.shape.holes[0].kind == Shape::Kind::Capsule);
+            CHECK_FALSE(point_in_shape({10000, 5000}, k.shape));
+            CHECK(point_in_shape({10000, 9000}, k.shape));
+        }
+    }
+    CHECK(saw_via);
+    CHECK(saw_wire);
+
+    // Back-side rotated image keepout flips F.Cu (0) -> B.Cu (3) and transforms both outer and hole:
+    // local [-2000,2000]x[-1000,1000] mirrored+rot90+offset(15000,10000) -> [14000,16000]x[8000,12000];
+    // hole [-1000,1000]x[-500,500] -> [14500,15500]x[9000,11000].
+    const Keepout& img_ko = b.keepouts.back();
+    CHECK(img_ko.kind == Keepout::Kind::All);
+    CHECK(img_ko.layer == 3);
+    REQUIRE(img_ko.shape.holes.size() == 1);
+    CHECK_FALSE(point_in_shape({15000, 10000}, img_ko.shape));
+    CHECK(dist_point_shape({15000, 10000}, img_ko.shape) == Approx(500.0));
+    CHECK(point_in_shape({15000, 11500}, img_ko.shape));
+    CHECK_FALSE(point_in_shape({15000, 12500}, img_ko.shape));
+}

@@ -343,3 +343,111 @@ TEST_CASE("segment_closer_than is dist_segment_shape < limit on a walk of random
     CHECK(closer > 20000);
     CHECK(not_closer > 20000);
 }
+
+TEST_CASE("punctured shapes: point, segment, shape distances and transforms respect holes", "[geometry][keepout]") {
+    // Rectangular frame [0,10000]x[0,10000] with interior window [2000,8000]x[2000,8000].
+    Shape frame = Shape::rect(0, 0, 10000, 10000);
+    frame.holes.push_back(Shape::rect(2000, 2000, 8000, 8000));
+
+    // Point distances: rim, boundary, inside hole, outside outer.
+    CHECK(point_in_shape({1000, 5000}, frame));
+    CHECK(dist_point_shape({1000, 5000}, frame) == 0.0);
+    CHECK(point_in_shape({2000, 5000}, frame));  // on hole rim
+    CHECK(dist_point_shape({2000, 5000}, frame) == 0.0);
+    CHECK_FALSE(point_in_shape({5000, 5000}, frame));
+    CHECK(dist_point_shape({5000, 5000}, frame) == Approx(3000.0));
+    CHECK(dist_point_shape({2500, 5000}, frame) == Approx(500.0));
+    CHECK_FALSE(point_in_shape({-400, 5000}, frame));
+    CHECK(dist_point_shape({-400, 5000}, frame) == Approx(400.0));
+
+    // Segment distances inside hole, crossing rim, outside outer.
+    CHECK(dist_segment_shape({3000, 4000}, {7000, 4000}, frame) == Approx(1000.0));
+    CHECK(dist_segment_shape({3000, 5000}, {1000, 5000}, frame) == 0.0);  // enters rim
+    CHECK(dist_segment_shape({3000, 5000}, {-1000, 5000}, frame) == 0.0);  // crosses rim to outside
+    CHECK(dist_segment_shape({-500, 2000}, {-500, 8000}, frame) == Approx(500.0));
+    CHECK(segment_closer_than({3000, 4000}, {7000, 4000}, frame, 1000.1));
+    CHECK_FALSE(segment_closer_than({3000, 4000}, {7000, 4000}, frame, 1000.0));
+    CHECK(segment_closer_than({3000, 5000}, {1000, 5000}, frame, 1.0));
+    CHECK_FALSE(segment_closer_than({3000, 5000}, {1000, 5000}, frame, 0.0));
+
+    // Non-convex (notched) window like glasgow_revC: segment with both endpoints inside the
+    // window that cuts across the notch into the solid rim has distance 0.
+    Shape notched = Shape::rect(0, 0, 10000, 10000);
+    notched.holes.push_back(Shape::polygon({
+        {1000, 1000}, {4000, 1000}, {4000, 5000}, {6000, 5000},
+        {6000, 1000}, {9000, 1000}, {9000, 9000}, {1000, 9000},
+    }));
+    CHECK_FALSE(point_in_shape({2500, 2500}, notched));
+    CHECK_FALSE(point_in_shape({7500, 2500}, notched));
+    CHECK(point_in_shape({5000, 2500}, notched));  // inside the solid notch
+    CHECK(dist_segment_shape({2500, 2500}, {7500, 2500}, notched) == 0.0);
+    CHECK(segment_closer_than({2500, 2500}, {7500, 2500}, notched, 1.0));
+    CHECK(dist_segment_shape({2500, 7000}, {7500, 7000}, notched) == Approx(1500.0));
+    CHECK(dist_segment_shape({3000, 7000}, {7000, 7000}, notched) == Approx(2000.0));
+
+    // Circle and capsule holes, and hollow circle/capsule outers.
+    Shape ring = Shape::circle({5000, 5000}, 4000);
+    ring.holes.push_back(Shape::circle({5000, 5000}, 2000));
+    CHECK_FALSE(point_in_shape({5000, 5000}, ring));
+    CHECK(dist_point_shape({5000, 5000}, ring) == Approx(2000.0));
+    CHECK(dist_point_shape({6500, 5000}, ring) == Approx(500.0));
+    CHECK(point_in_shape({8000, 5000}, ring));
+    CHECK(dist_segment_shape({4500, 5000}, {6000, 5000}, ring) == Approx(1000.0));
+    CHECK(dist_segment_shape({4500, 5000}, {7500, 5000}, ring) == 0.0);
+
+    Shape slot_ko = Shape::rect(0, 0, 10000, 10000);
+    slot_ko.holes.push_back(Shape::capsule({3000, 5000}, {7000, 5000}, 1500));
+    CHECK(dist_point_shape({5000, 5000}, slot_ko) == Approx(1500.0));
+    CHECK(dist_segment_shape({3500, 5500}, {6500, 5500}, slot_ko) == Approx(1000.0));
+    CHECK(dist_segment_shape({3500, 5500}, {6500, 7000}, slot_ko) == 0.0);
+
+    // Multiple holes in one polygon.
+    Shape two_holes = Shape::rect(0, 0, 20000, 10000);
+    two_holes.holes.push_back(Shape::rect(2000, 2000, 8000, 8000));
+    two_holes.holes.push_back(Shape::rect(12000, 2000, 18000, 8000));
+    CHECK(dist_point_shape({5000, 5000}, two_holes) == Approx(3000.0));
+    CHECK(dist_point_shape({15000, 5000}, two_holes) == Approx(3000.0));
+    CHECK(point_in_shape({10000, 5000}, two_holes));  // bridge between holes
+    CHECK(dist_segment_shape({5000, 5000}, {15000, 5000}, two_holes) == 0.0);
+
+    // dist_shape_shape with solid vs punctured in both argument orders.
+    const Shape c_in = Shape::circle({5000, 5000}, 500);
+    const Shape k_in = Shape::capsule({4000, 5000}, {6000, 5000}, 300);
+    const Shape r_in = Shape::rect(4000, 4000, 6000, 6000);
+    const Shape r_wrap = Shape::rect(-1000, -1000, 11000, 11000);
+    CHECK(dist_shape_shape(c_in, frame) == Approx(2500.0));
+    CHECK(dist_shape_shape(frame, c_in) == Approx(2500.0));
+    CHECK(dist_shape_shape(k_in, frame) == Approx(1700.0));
+    CHECK(dist_shape_shape(frame, k_in) == Approx(1700.0));
+    CHECK(dist_shape_shape(r_in, frame) == Approx(2000.0));
+    CHECK(dist_shape_shape(frame, r_in) == Approx(2000.0));
+    CHECK(dist_shape_shape(r_wrap, frame) == 0.0);
+    CHECK(dist_shape_shape(frame, r_wrap) == 0.0);
+    CHECK(dist_shape_shape(c_in, ring) == Approx(1500.0));
+    CHECK(dist_shape_shape(ring, c_in) == Approx(1500.0));
+    CHECK(dist_shape_shape(r_wrap, ring) == 0.0);
+    CHECK(dist_shape_shape(ring, r_wrap) == 0.0);
+
+    // Two punctured shapes (disjoint, nested inside hole, overlapping).
+    Shape small_frame = Shape::rect(4000, 4000, 6000, 6000);
+    small_frame.holes.push_back(Shape::rect(4500, 4500, 5500, 5500));
+    CHECK(dist_shape_shape(frame, small_frame) == Approx(2000.0));
+    CHECK(dist_shape_shape(frame, frame) == 0.0);
+    Shape inner_ring = Shape::circle({5000, 5000}, 500);
+    inner_ring.holes.push_back(Shape::circle({5000, 5000}, 200));
+    CHECK(dist_shape_shape(ring, inner_ring) == Approx(1500.0));
+    CHECK(dist_shape_shape(inner_ring, ring) == Approx(1500.0));
+
+    // Transform::apply transforms outer and holes together (mirror_x before rotate + offset).
+    Transform xf;
+    xf.offset = {20000, 10000};
+    xf.rot_deg = 90;
+    xf.mirror_x = true;
+    Shape tf = xf.apply(frame);
+    REQUIRE(tf.holes.size() == 1);
+    const Vec2 p_inside = xf.apply(Vec2{5000, 5000});
+    const Vec2 p_rim = xf.apply(Vec2{1000, 5000});
+    CHECK_FALSE(point_in_shape(p_inside, tf));
+    CHECK(dist_point_shape(p_inside, tf) == Approx(3000.0));
+    CHECK(point_in_shape(p_rim, tf));
+}

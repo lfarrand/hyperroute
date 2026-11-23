@@ -75,6 +75,7 @@ Shape Transform::apply(const Shape& s) const {
     out.a = apply(s.a);
     out.b = apply(s.b);
     for (auto& p : out.pts) p = apply(p);
+    for (auto& h : out.holes) h = apply(h);
     return out;
 }
 
@@ -143,7 +144,7 @@ double dist_point_polyline_closed(Vec2 p, const std::vector<Vec2>& poly) {
 // cells are its terminals, and counting them in changes routes (two router tests fail with it).
 bool point_in_shape(Vec2 p, const Shape& s) { return dist_point_shape(p, s) <= 0.0; }
 
-double dist_point_shape(Vec2 p, const Shape& s) {
+static double dist_point_solid(Vec2 p, const Shape& s) {
     switch (s.kind) {
         case Shape::Kind::Circle:
             return std::max(0.0, norm(p - s.a) - s.r);
@@ -157,7 +158,32 @@ double dist_point_shape(Vec2 p, const Shape& s) {
     return 1e300;
 }
 
-double dist_segment_shape(Vec2 a, Vec2 b, const Shape& s) {
+// Distance from point p to the boundary of solid shape h if p lies strictly inside h, else 0.
+static double point_interior_depth(Vec2 p, const Shape& h) {
+    switch (h.kind) {
+        case Shape::Kind::Circle: {
+            const double d = h.r - norm(p - h.a);
+            return d > 0.0 ? d : 0.0;
+        }
+        case Shape::Kind::Capsule: {
+            const double d = h.r - dist_point_segment(p, h.a, h.b);
+            return d > 0.0 ? d : 0.0;
+        }
+        case Shape::Kind::Polygon:
+            if (h.pts.size() < 3 || !point_in_polygon(p, h.pts)) return 0.0;
+            return dist_point_polyline_closed(p, h.pts);
+    }
+    return 0.0;
+}
+
+double dist_point_shape(Vec2 p, const Shape& s) {
+    double d = dist_point_solid(p, s);
+    if (s.holes.empty()) return d;
+    for (const auto& h : s.holes) d = std::max(d, point_interior_depth(p, h));
+    return d;
+}
+
+static double dist_segment_solid(Vec2 a, Vec2 b, const Shape& s) {
     switch (s.kind) {
         case Shape::Kind::Circle:
             return std::max(0.0, dist_point_segment(s.a, a, b) - s.r);
@@ -173,6 +199,48 @@ double dist_segment_shape(Vec2 a, Vec2 b, const Shape& s) {
         }
     }
     return 1e300;
+}
+
+// Distance from segment [a, b] to the boundary of solid shape h if the entire segment lies
+// strictly inside h, else 0. Circles and capsules are convex so the minimum boundary distance
+// over [a, b] is achieved at an endpoint; polygons test both endpoints and every boundary edge.
+static double segment_interior_depth(Vec2 a, Vec2 b, const Shape& h) {
+    switch (h.kind) {
+        case Shape::Kind::Circle: {
+            const double da = h.r - norm(a - h.a);
+            if (da <= 0.0) return 0.0;
+            const double db = h.r - norm(b - h.a);
+            if (db <= 0.0) return 0.0;
+            return std::min(da, db);
+        }
+        case Shape::Kind::Capsule: {
+            const double da = h.r - dist_point_segment(a, h.a, h.b);
+            if (da <= 0.0) return 0.0;
+            const double db = h.r - dist_point_segment(b, h.a, h.b);
+            if (db <= 0.0) return 0.0;
+            return std::min(da, db);
+        }
+        case Shape::Kind::Polygon: {
+            const std::size_t n = h.pts.size();
+            if (n < 3) return 0.0;
+            if (!point_in_polygon(a, h.pts) || !point_in_polygon(b, h.pts)) return 0.0;
+            double best = 1e300;
+            for (std::size_t i = 0; i < n; ++i) {
+                const double d = dist_segment_segment(a, b, h.pts[i], h.pts[(i + 1) % n]);
+                if (d == 0.0) return 0.0;
+                best = std::min(best, d);
+            }
+            return best;
+        }
+    }
+    return 0.0;
+}
+
+double dist_segment_shape(Vec2 a, Vec2 b, const Shape& s) {
+    double d = dist_segment_solid(a, b, s);
+    if (s.holes.empty()) return d;
+    for (const auto& h : s.holes) d = std::max(d, segment_interior_depth(a, b, h));
+    return d;
 }
 
 static double dist_point_segment_sq(Vec2 p, Vec2 a, Vec2 b) {
@@ -204,6 +272,7 @@ static bool sq_closer_than(double d2, double r, double limit, Vec2 a, Vec2 b, co
 
 bool segment_closer_than(Vec2 a, Vec2 b, const Shape& s, double limit) {
     if (!(limit > 0.0)) return false;
+    if (!s.holes.empty()) return dist_segment_shape(a, b, s) < limit;
     switch (s.kind) {
         case Shape::Kind::Circle:
             return sq_closer_than(dist_point_segment_sq(s.a, a, b), s.r, limit, a, b, s);
@@ -230,23 +299,84 @@ bool segment_closer_than(Vec2 a, Vec2 b, const Shape& s, double limit) {
     return false;
 }
 
-double dist_shape_shape(const Shape& s, const Shape& t) {
-    switch (s.kind) {
-        case Shape::Kind::Circle:
-            return std::max(0.0, dist_point_shape(s.a, t) - s.r);
-        case Shape::Kind::Capsule:
-            return std::max(0.0, dist_segment_shape(s.a, s.b, t) - s.r);
+// Check whether any representative boundary point of `src` (that actually belongs to `src`)
+// lies inside `dst`, catching full containment of `src` inside `dst`.
+static bool has_witness_in(const Shape& src, const Shape& dst) {
+    auto test = [&](Vec2 p) { return point_in_shape(p, src) && point_in_shape(p, dst); };
+    auto test_solid = [&](const Shape& sh) {
+        if (sh.kind == Shape::Kind::Polygon) {
+            for (Vec2 p : sh.pts)
+                if (test(p)) return true;
+            return false;
+        }
+        if (test(sh.a) || test(sh.b)) return true;
+        const Vec2 card[] = {{sh.a.x + sh.r, sh.a.y}, {sh.a.x - sh.r, sh.a.y}, {sh.a.x, sh.a.y + sh.r}, {sh.a.x, sh.a.y - sh.r}};
+        for (Vec2 p : card)
+            if (test(p)) return true;
+        return false;
+    };
+    if (test_solid(src)) return true;
+    for (const auto& h : src.holes)
+        if (test_solid(h)) return true;
+    return false;
+}
+
+static double dist_boundary_to_shape(const Shape& comp, const Shape& target) {
+    switch (comp.kind) {
+        case Shape::Kind::Circle: {
+            const double d = dist_point_shape(comp.a, target);
+            return d >= comp.r ? d - comp.r : 1e300;
+        }
+        case Shape::Kind::Capsule: {
+            const double d = dist_segment_shape(comp.a, comp.b, target);
+            return d >= comp.r ? d - comp.r : 1e300;
+        }
         case Shape::Kind::Polygon: {
-            if (t.kind != Shape::Kind::Polygon) return dist_shape_shape(t, s);
-            std::size_t n = s.pts.size();
-            if (n == 0 || t.pts.empty()) return 1e300;
-            if (point_in_shape(s.pts[0], t) || point_in_shape(t.pts[0], s)) return 0.0;
+            const std::size_t n = comp.pts.size();
+            if (n == 0) return 1e300;
             double best = 1e300;
-            for (std::size_t i = 0; i < n; ++i) best = std::min(best, dist_segment_shape(s.pts[i], s.pts[(i + 1) % n], t));
+            for (std::size_t i = 0; i < n; ++i)
+                best = std::min(best, dist_segment_shape(comp.pts[i], comp.pts[(i + 1) % n], target));
             return best;
         }
     }
     return 1e300;
+}
+
+double dist_shape_shape(const Shape& s, const Shape& t) {
+    // Put a solid shape on the left so Circle/Capsule reduce directly to exact point/segment
+    // distance against any punctured shape on the right.
+    if (!s.holes.empty() && t.holes.empty()) return dist_shape_shape(t, s);
+    if (s.holes.empty()) {
+        switch (s.kind) {
+            case Shape::Kind::Circle:
+                return std::max(0.0, dist_point_shape(s.a, t) - s.r);
+            case Shape::Kind::Capsule:
+                return std::max(0.0, dist_segment_shape(s.a, s.b, t) - s.r);
+            case Shape::Kind::Polygon: {
+                if (t.holes.empty() && t.kind != Shape::Kind::Polygon) return dist_shape_shape(t, s);
+                const std::size_t n = s.pts.size();
+                if (n == 0 || (t.kind == Shape::Kind::Polygon && t.pts.empty())) return 1e300;
+                if (point_in_shape(s.pts[0], t)) return 0.0;
+                if (t.holes.empty()) {
+                    if (point_in_shape(t.pts[0], s)) return 0.0;
+                } else {
+                    if (has_witness_in(t, s)) return 0.0;
+                }
+                double best = 1e300;
+                for (std::size_t i = 0; i < n; ++i) best = std::min(best, dist_segment_shape(s.pts[i], s.pts[(i + 1) % n], t));
+                return best;
+            }
+        }
+        return 1e300;
+    }
+    // Both shapes have holes.
+    if ((s.kind == Shape::Kind::Polygon && s.pts.empty()) || (t.kind == Shape::Kind::Polygon && t.pts.empty())) return 1e300;
+    if (has_witness_in(s, t) || has_witness_in(t, s)) return 0.0;
+    double best = std::min(dist_boundary_to_shape(s, t), dist_boundary_to_shape(t, s));
+    for (const auto& h : s.holes) best = std::min(best, dist_boundary_to_shape(h, t));
+    for (const auto& h : t.holes) best = std::min(best, dist_boundary_to_shape(h, s));
+    return best;
 }
 
 }  // namespace kr

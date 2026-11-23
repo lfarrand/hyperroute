@@ -97,7 +97,9 @@ neighbours plus a through via to any other layer.
   moves to or from a terminal are checked exactly.
 - *Keepouts* follow their DSN kind: `keepout` blocks all copper, `wire_keepout` blocks tracks
   only (kept in a separate track-only map, so through vias may pass), and `via_keepout`
-  blocks vias only.
+  blocks vias only. Each kind honours `(window ...)` cutouts (`Shape::holes`) on both
+  structure-level and image-level keepouts: copper and vias are admitted inside a cutout while
+  preserving full obstacle clearance against the rim and any solid region outside it.
 - *Routed tracks and vias* are stamped into an occupancy count at the exact separation
   radius, deduplicated per net. Two segments are closest at an endpoint of one of them, so
   checking every net's vertices against every other net's stamps is complete. A second count
