@@ -7,6 +7,8 @@ import argparse
 import hashlib
 import json
 import shutil
+
+from geometry import checked_import, digest, native_copper, session_copper, trace_copper, ses_delta, fingerprint
 from pathlib import Path
 
 HISTORY = Path(__file__).resolve().parent.parent / "2026-11-22_completeness-gaps"
@@ -32,8 +34,15 @@ def rule_hashes(board):
 
 
 def cases(report):
-    return {(n["net"], e["pad"]): e for n in report["unrouted_details"] for e in n["explain"]
-            if e["conflict_cells"] == 0 and e["reverse_cells"] > 0}
+    selected = {}
+    for n in report["unrouted_details"]:
+        for e in n["explain"]:
+            if e["conflict_cells"] == 0 and e["reverse_cells"] > 0:
+                key = n["net"], e["pad"]
+                if key in selected:
+                    raise ValueError(f"duplicate reverse-only explanation: {key}")
+                selected[key] = e
+    return selected
 
 
 def check_replay(original, replay, board):
@@ -70,6 +79,13 @@ def restore(base, additions):
     return "".join(lines).encode("utf-8")
 
 
+def native_counts(raw):
+    from collections import Counter
+    if not isinstance(raw["violations"], list) or not isinstance(raw["unconnected_items"], list):
+        raise ValueError("incomplete native DRC report")
+    return dict(Counter(v["type"] for v in raw["violations"])), len(raw["unconnected_items"])
+
+
 def judge(source, capture, output):
     import kicad_roundtrip as kr
     import pcbnew
@@ -84,6 +100,7 @@ def judge(source, capture, output):
     if len(index) != len(selected) or {(r["net"], r["pad"]) for r in index} != set(selected):
         raise ValueError("trial index does not cover precisely the original reverse-only cases")
     output.mkdir(parents=True, exist_ok=False)
+    shutil.copyfile(capture / f"{board}.ses.cases.jsonl", output / "traces.jsonl")
     stripped = capture / source.name
     rules = rule_hashes(source)
     if not rules[".kicad_pro"] or rule_hashes(stripped) != rules:
@@ -101,9 +118,16 @@ def judge(source, capture, output):
             raise ValueError(f"{label}: imported board does not have the pinned project rules")
         drc = output / f"{label}.drc.json"
         summary = kr.drc(str(result), str(drc))
+        types, unconnected = native_counts(load(drc))
+        if (types, unconnected) != (summary["violation_types"], summary["unconnected"]):
+            raise ValueError(f"{label}: native counts differ from the reporting harness")
         return summary, kr.copper_stats(str(result))
 
     control, copper = inspect(baseline, "control")
+    control_report_sha = sha(output / "control.drc.json")
+    control_ses_sha = sha(baseline)
+    control_by_net = {}
+    scale, baseline_items = session_copper("".join(base_lines))
     if control["violations"] or control["unconnected"] != historical_score["drc"]["unconnected"]:
         raise ValueError("native control differs from the clean historical session")
     if copper != historical_score["copper"]:
@@ -120,14 +144,31 @@ def judge(source, capture, output):
         additions = inserted_lines(base_lines, trial.decode().splitlines(keepends=True))
         if restore(base_lines, additions) != trial:
             raise ValueError(f"{label}: saved insertions cannot restore the adjudicated session")
+        scale2, trial_items = session_copper(trial.decode("utf-8"))
+        net = row["net"]
+        expected = trace_copper(row, scale)
+        if scale != scale2 or baseline_items - trial_items or fingerprint(expected) != fingerprint(
+                ses_delta(trial_items - baseline_items, row, scale)):
+            raise ValueError(f"{label}: emitted geometry differs from the searched path")
         drc, stats = inspect(session, label)
+        if net not in control_by_net:
+            control_by_net[net] = native_copper(pcbnew, capture / "control.kicad_pcb", net)
+        imported = checked_import(control_by_net[net], native_copper(pcbnew, capture / f"{label}.kicad_pcb", net), expected)
         if stats["track_mm"] <= copper["track_mm"] and stats["vias"] <= copper["vias"]:
             raise ValueError(f"{label}: no added copper observed after import")
         result["cases"].append(dict(net=row["net"], pad=row["pad"], cause="reverse-only", how="shown",
                                     file=row["file"], sha256=sha(session), insertions=additions,
+                                    native_import=imported, trace_sha256=digest(row),
+                                    control_ses_sha256=control_ses_sha, control_drc_sha256=control_report_sha,
+                                    native_drc_sha256=sha(output / f"{label}.drc.json"),
                                     drc_file=f"{label}.drc.json", violations=drc["violations"],
                                     violation_types=drc["violation_types"], unconnected=drc["unconnected"],
                                     copper=stats))
+    inputs = load(capture / "input-manifest.json")
+    for key in ("board", "source_sha256", "dsn_sha256", "rules_sha256"):
+        if result[key] != inputs[key]:
+            raise ValueError(f"input disagrees with pre-route manifest: {key}")
+    result["input_manifest_sha256"] = sha(capture / "input-manifest.json")
     save(output / "judgments.json", result)
 
 

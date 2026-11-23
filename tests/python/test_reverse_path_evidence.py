@@ -1,0 +1,199 @@
+"""Historical item 40 cases and session evidence checks (no routing required)."""
+import copy
+import csv
+import json
+import sys
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+EVIDENCE = ROOT / "bench/sweeps/2026-11-23_item40-reverse-paths"
+sys.path.insert(0, str(EVIDENCE))
+import audit
+import judge
+import recheck
+
+
+class HistoricalPaths(unittest.TestCase):
+    def test_ledger_matches_every_original_explanation_and_geometry_row(self):
+        with (EVIDENCE / "historical-cases.tsv").open(encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
+        self.assertEqual(Counter(r["board"] for r in rows), judge.BOARDS)
+        for board in judge.BOARDS:
+            report = judge.load(judge.HISTORY / "runs" / f"default_{board}.route.json")
+            geometry = judge.load(judge.HISTORY / "causes" / f"{board}.causes.json")
+            by_pad = {(g["net"], g["pad"]): g for g in geometry["pads"]}
+            raw = {(n["net"], e["pad"]): e for n in report["unrouted_details"] for e in n["explain"]
+                   if e["kind"] == "blocked by other nets" and e["conflict_cells"] == 0 and e["reverse_cells"] > 0}
+            selected = [r for r in rows if r["board"] == board]
+            self.assertEqual({(r["net"], r["pad"]) for r in selected}, set(raw))
+            self.assertEqual(len(raw), len(selected))
+            for r in selected:
+                identity = r["net"], r["pad"]
+                with self.subTest(board=board, identity=identity):
+                    e, g = raw[identity], by_pad[identity]
+                    self.assertEqual((r["cause"], r["how"]), ("reverse-only", "shown"))
+                    self.assertEqual([float(r[k]) for k in ("pad_x_mm", "pad_y_mm", "length_mm")],
+                                     [e["x_mm"], e["y_mm"], e["path_mm"]])
+                    self.assertEqual([int(r[k]) for k in ("vias", "forward_cells", "reverse_cells")],
+                                     [e["path_vias"], 0, e["reverse_cells"]])
+                    blockers = [[b["net"], b["cells"], b["reverse_cells"]] for b in e["blockers"]]
+                    self.assertEqual(json.loads(r["blockers_net_forward_reverse"]), blockers)
+                    self.assertEqual((r["footprint"], float(r["pitch_mm"]), float(r["gap_mm"])),
+                                     (g["footprint"], g["pitch_mm"], g["gap_mm"]))
+                    self.assertEqual(r["tight_pitch"] == "yes", g["class"] == "fine-pitch")
+                    self.assertEqual(sum(b[2] for b in blockers), e["reverse_cells"])
+            self.assertEqual(sum(r["tight_pitch"] == "yes" for r in selected), 22 if board == "video" else 6)
+
+    def test_replay_requires_same_diagnostics_and_expansions(self):
+        report = judge.load(judge.HISTORY / "runs/default_video.route.json")
+        self.assertEqual(len(judge.check_replay(report, copy.deepcopy(report), "video")), 29)
+        for field in ("expansions", "searches", "connections_routed"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, field):
+                judge.check_replay(report, dict(report, **{field: report[field] - 1}), "video")
+        moved = copy.deepcopy(report)
+        moved["unrouted_details"][0]["explain"][0]["x_mm"] += 0.1
+        with self.assertRaisesRegex(ValueError, "unrouted_details"):
+            judge.check_replay(report, moved, "video")
+
+    def test_duplicate_lines_and_multiple_inserts_restore_exact_session(self):
+        base = ["(session\n", "  (wire a)\n", "  (via a)\n", ")\n"]
+        trial = [*base[:2], base[1], "  (wire b)\n", base[2], "  (via b)\n", base[3]]
+        insertions = judge.inserted_lines(base, trial)
+        self.assertEqual(judge.restore(base, insertions), "".join(trial).encode())
+        for wrong in (base, trial[1:], [*base[:-1], "(foo)\n", base[-1]]):
+            with self.assertRaises(ValueError):
+                judge.inserted_lines(base, wrong)
+
+    def test_copper_audit_rejects_wrong_net_length_via_or_removed_control(self):
+        base = "(session a (routes (resolution um 10) (network_out (net B (wire (path top 20 0 0 5 5))) NET)))"
+        trial_net = "(net A (wire (path top 20 0 0 10000 0)) (via span 10000 0))"
+        control = audit.session_copper(base.replace("NET", ""))
+        trial = audit.session_copper(base.replace("NET", trial_net))
+        e = dict(path_mm=1.0, path_vias=1)
+        self.assertEqual(audit.check_geometry(control, trial, "A", e), dict(length_mm=1.0, segments=1, vias=1))
+        for identity, fields, message in (("B", e, "candidate net"), ("A", dict(e, path_mm=2.0), "length"),
+                                          ("A", dict(e, path_vias=0), "via count")):
+            with self.assertRaisesRegex(ValueError, message):
+                audit.check_geometry(control, trial, identity, fields)
+        with self.assertRaisesRegex(ValueError, "altered baseline"):
+            audit.check_geometry(trial, control, "A", e)
+        duplicate = dict(net="A", explain=[dict(pad="U1-1", conflict_cells=0, reverse_cells=3)] * 2)
+        with self.assertRaisesRegex(ValueError, "duplicate reverse-only"):
+            judge.cases(dict(unrouted_details=[duplicate]))
+
+    def test_absent_and_changed_rules_have_distinct_fingerprints(self):
+        with tempfile.TemporaryDirectory() as folder:
+            board = Path(folder) / "video.kicad_pcb"
+            self.assertEqual(judge.rule_hashes(board), {".kicad_pro": None, ".kicad_dru": None})
+            board.with_suffix(".kicad_pro").write_bytes(b"original")
+            saved = judge.rule_hashes(board)
+            board.with_suffix(".kicad_pro").write_bytes(b"changed")
+            self.assertNotEqual(saved, judge.rule_hashes(board))
+
+    def test_saved_candidate_is_graded_separately_and_rechecks_without_routing(self):
+        # The KiCad boundary is a fixture here. The hosted demo runs supply the native judgments.
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            capture, source_dir, history = root / "capture", root / "demo", root / "history/runs"
+            for folder in (capture, source_dir, history):
+                folder.mkdir(parents=True)
+            source = source_dir / "video.kicad_pcb"
+            source.write_bytes(b"fixture")
+            source.with_suffix(".kicad_pro").write_bytes(b"project rules")
+            source.with_suffix(".kicad_dru").write_bytes(b"custom rules")
+
+            def prepare(original, destination):
+                target = Path(destination) / "video.kicad_pcb"
+                target.write_bytes(Path(original).read_bytes())
+                for suffix in judge.RULES:
+                    target.with_suffix(suffix).write_bytes(Path(original).with_suffix(suffix).read_bytes())
+                target.with_suffix(".dsn").write_bytes(b"fixture dsn")
+                return str(target), str(target.with_suffix(".dsn"))
+
+            prepare(source, capture)
+            explanation = dict(pad="U1-1", conflict_cells=0, reverse_cells=1, path_mm=1.0, path_vias=0)
+            report = dict.fromkeys(("connections", "connections_routed", "grid_um", "grid_nx", "grid_ny",
+                                    "searches", "expansions", "nets_dropped_by_verifier"), 1)
+            report["unrouted_details"] = [dict(net="A", explain=[explanation])]
+            judge.save(history / "default_video.route.json", report)
+            judge.save(capture / "video.route.json", report)
+            baseline = ("(session fixture\n(routes (resolution um 1) (network_out (net A\n"
+                        "  (wire (path top 20 0 0 1000 0))\n))))\n")
+            added = "  (wire (path top 20 1000 0 2000 0))\n"
+            trial = baseline.replace("))))\n", added + "))))\n")
+            (capture / "video.ses").write_text(baseline, encoding="utf-8")
+            (capture / "trial-1.ses").write_text(trial, encoding="utf-8")
+            index = dict(net="A", pad="U1-1", file="trial-1.ses")
+            (capture / "video.ses.cases.jsonl").write_text(json.dumps(index) + "\n", encoding="utf-8")
+            states = {}
+
+            def import_session(board, session, target):
+                dest = Path(target)
+                states[str(dest)] = added in Path(session).read_text(encoding="utf-8")
+                for suffix in judge.RULES:
+                    dest.with_suffix(suffix).write_bytes(Path(board).with_suffix(suffix).read_bytes())
+
+            def drc(board, target):
+                candidate = states[board]
+                raw = dict(source=Path(board).name, included_severities=["error"], kicad_version="10.0.8",
+                           violations=[dict(type="clearance")] if candidate else [],
+                           unconnected_items=[] if candidate else [{}])
+                judge.save(Path(target), raw)
+                types, unconnected = judge.native_counts(raw)
+                return dict(violations=sum(types.values()), violation_types=types, unconnected=unconnected)
+
+            def copper(board):
+                return dict(track_mm=2.0 if states[board] else 1.0, vias=0)
+
+            judge.save(history / "default_video.json", [dict(board="video", drc=dict(unconnected=1),
+                                                            copper=dict(track_mm=1.0, vias=0))])
+            kicad = SimpleNamespace(prepare=prepare, import_ses=import_session, drc=drc, copper_stats=copper)
+            modules = {"kicad_roundtrip": kicad, "pcbnew": SimpleNamespace(Version=lambda: "fixture")}
+            output = capture / "evidence"
+            with patch.dict(sys.modules, modules), patch.object(judge, "HISTORY", history.parent), \
+                    patch.dict(judge.BOARDS, video=1), patch.object(audit, "HISTORY", history.parent):
+                judge.judge(source, capture, output)
+                record = judge.load(output / "judgments.json")
+                verdict, = audit.audit("video", capture)["cases"]
+                self.assertEqual(verdict["judgment"], "refused")
+                self.assertEqual(verdict["native_report_sha256"], judge.sha(output / "trial-1.drc.json"))
+                self.assertEqual(verdict["control_report_sha256"], judge.sha(output / "control.drc.json"))
+                session = capture / "trial-1.ses"
+                session.rename(capture / "other.ses")
+                with self.assertRaisesRegex(ValueError, "trial files differ"):
+                    audit.audit("video", capture)
+                (capture / "other.ses").rename(session)
+                case, = record["cases"]
+                self.assertEqual((case["net"], case["pad"], case["violations"], case["unconnected"]),
+                                 ("A", "U1-1", 1, 0))
+                recheck.recheck(source, output, "A", "U1-1", root / "recheck")
+                self.assertEqual((root / "recheck/candidate.ses").read_bytes(),
+                                 (capture / "trial-1.ses").read_bytes())
+                with self.assertRaises(FileExistsError):
+                    recheck.recheck(source, output, "A", "U1-1", root / "recheck")
+                case["sha256"] = "0" * 64
+                judge.save(output / "judgments.json", record)
+                with self.assertRaisesRegex(ValueError, "restored trial session differs"):
+                    recheck.recheck(source, output, "A", "U1-1", root / "corrupt")
+                self.assertFalse((root / "corrupt").exists())
+                source.with_suffix(".kicad_dru").write_bytes(b"other custom rules")
+                with self.assertRaisesRegex(ValueError, "custom rules differ"):
+                    recheck.recheck(source, output, "A", "U1-1", root / "wrong-rules")
+
+    def test_native_report_requires_both_error_and_open_lists(self):
+        self.assertEqual(recheck.native_counts(dict(violations=[dict(type="shorting_items")] * 2,
+                                                    unconnected_items=[{}])), ({"shorting_items": 2}, 1))
+        with self.assertRaises(KeyError):
+            recheck.native_counts(dict(unconnected_items=[]))
+        with self.assertRaises(ValueError):
+            recheck.native_counts(dict(violations=None, unconnected_items=[]))
+
+
+if __name__ == "__main__":
+    unittest.main()
