@@ -23,15 +23,25 @@ def violation_items(report):
     return ordered(errors)
 
 
-def dsn_body(path, board_name):
-    header, sep, body = path.read_bytes().partition(b"\n")
+def checked_dsn_header(header, board_name):
     match = re.fullmatch(rb'\(pcb (?:"([^"\r\n]+)"|([^()\s"]+))\r?', header)
-    if not sep or not body or not match:
-        raise ValueError("malformed DSN header or missing body")
+    if not match:
+        raise ValueError("malformed DSN header")
     filename = (match[1] or match[2]).replace(b"\\", b"/").rsplit(b"/", 1)[-1]
     if filename != (board_name + ".dsn").encode("utf-8"):
         raise ValueError("unexpected board name in DSN header")
-    return body
+
+
+def split_dsn(path, board_name):
+    header, sep, body = path.read_bytes().partition(b"\n")
+    checked_dsn_header(header, board_name)
+    if not sep or not body:
+        raise ValueError("missing DSN body")
+    return header, body
+
+
+def dsn_body(path, board_name):
+    return split_dsn(path, board_name)[1]
 
 
 def recheck(source, evidence, net, pad, work):
@@ -66,9 +76,10 @@ def recheck(source, evidence, net, pad, work):
     stripped, fresh_dsn = kr.prepare(str(source), str(work))
     routed_dsn = evidence / "routed-input.dsn"
     fresh = Path(fresh_dsn)
-    if sha(routed_dsn) != record["dsn_sha256"] or dsn_body(routed_dsn, source.stem) != dsn_body(fresh, source.stem):
+    header, body = split_dsn(fresh, source.stem)
+    if sha(routed_dsn) != record["dsn_sha256"] or dsn_body(routed_dsn, source.stem) != body:
         raise ValueError("routed DSN differs from fresh export of source board")
-    body_sha = hashlib.sha256(dsn_body(fresh, source.stem)).hexdigest()
+    body_sha = hashlib.sha256(body).hexdigest()
     session = work / "candidate.ses"
     session.write_bytes(trial)
     for label, ses, expected_types, expected_open, expected_copper in (
@@ -95,7 +106,7 @@ def recheck(source, evidence, net, pad, work):
         raise ValueError("native import differs from saved adjudication")
 
     return dict(net=net, pad=pad, trial=case["sha256"], control=sha(baseline), native_import=imported,
-                routed_dsn=sha(routed_dsn), fresh_dsn=sha(fresh), dsn_body=body_sha,
+                routed_dsn=sha(routed_dsn), fresh_dsn=sha(fresh), fresh_header_hex=header.hex(), dsn_body=body_sha,
                 control_report=sha(work / "control.drc.json"), candidate_report=sha(work / "candidate.drc.json"))
 
 
@@ -113,6 +124,7 @@ def recheck_all(source, evidence, work, receipts):
             shutil.copyfile(folder / filename, dest / filename)
         if i == 0:
             shutil.copyfile(folder / (source.stem + ".dsn"), receipts / "fresh.dsn")
+            save(receipts / "fresh-source.json", {k: case[k] for k in ("file", "net", "pad")})
         save(dest / "receipt.json", receipt)
 
 

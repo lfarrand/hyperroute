@@ -2,6 +2,7 @@
 import copy
 import csv
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -84,6 +85,100 @@ class HistoricalPaths(unittest.TestCase):
         duplicate = dict(net="A", explain=[dict(pad="U1-1", conflict_cells=0, reverse_cells=3)] * 2)
         with self.assertRaisesRegex(ValueError, "duplicate reverse-only"):
             judge.cases(dict(unrouted_details=[duplicate]))
+
+    def test_aggregate_requires_both_complete_boards_and_all_35_archive_keys(self):
+        from unittest.mock import patch
+        import aggregate
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            data = {}
+            for board in judge.BOARDS:
+                report = judge.load(judge.HISTORY / "runs" / f"default_{board}.route.json")
+                rows = [dict(net=net, pad=pad, judgment="clean") for net, pad in judge.cases(report)]
+                data[board] = dict(board=board, cases=rows)
+            with patch.object(aggregate, "audit", side_effect=lambda name, path: data[name]):
+                (root / "video").mkdir()
+                with self.assertRaisesRegex(ValueError, "missing complete board"):
+                    aggregate.aggregate(root)
+                (root / "kit-dev-coldfire-xilinx_5213").mkdir()
+                data["video"]["cases"][0]["judgment"] = "refused"
+                summary = aggregate.aggregate(root)
+                self.assertEqual((summary["count"], summary["clean"], summary["refused"]), (35, 34, 1))
+                data["video"]["cases"][0]["pad"] = "wrong-pad"
+                with self.assertRaisesRegex(ValueError, "historical identities"):
+                    aggregate.aggregate(root)
+                data["video"]["cases"].pop()
+                with self.assertRaisesRegex(ValueError, "incomplete board"):
+                    aggregate.aggregate(root)
+
+    def test_native_bottom_via_land_can_change_a_clearance_verdict(self):
+        try:
+            import pcbnew as k
+        except ImportError:
+            if os.environ.get("KR_REQUIRE_LIVE") == "1":
+                self.fail("native via regression requires pcbnew")
+            self.skipTest("requires KiCad and its Python module")
+        from geometry import checked_import, native_copper, segment
+        from kicad_roundtrip import drc
+
+        def pt(x, y):
+            return k.VECTOR2I(k.FromMM(x), k.FromMM(y))
+
+        def track(board, net, layer, a, b):
+            item = k.PCB_TRACK(board)
+            item.SetLayer(layer)
+            item.SetStart(pt(*a))
+            item.SetEnd(pt(*b))
+            item.SetWidth(k.FromMM(0.25))
+            item.SetNetCode(board.FindNet(net).GetNetCode())
+            board.Add(item)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            board = k.BOARD()
+            board.SetCopperLayerCount(4)
+            for net in ("A", "B"):
+                board.Add(k.NETINFO_ITEM(board, net))
+            corners = [(5, 5), (20, 5), (20, 20), (5, 20), (5, 5)]
+            for start, end in zip(corners, corners[1:]):
+                edge = k.PCB_SHAPE(board)
+                edge.SetShape(k.SHAPE_T_SEGMENT)
+                edge.SetLayer(k.Edge_Cuts)
+                edge.SetStart(pt(*start))
+                edge.SetEnd(pt(*end))
+                edge.SetWidth(k.FromMM(0.05))
+                board.Add(edge)
+            via = k.PCB_VIA(board)
+            via.SetPosition(pt(10, 10))
+            via.SetViaType(k.VIATYPE_THROUGH)
+            via.SetLayerPair(k.F_Cu, k.B_Cu)
+            via.SetWidth(k.FromMM(1.20))
+            via.SetDrill(k.FromMM(0.30))
+            via.SetNetCode(board.FindNet("B").GetNetCode())
+            board.Add(via)
+            track(board, "B", k.F_Cu, (10, 10), (10.5, 10))
+            track(board, "B", k.B_Cu, (10, 10), (10, 8))
+            track(board, "A", k.B_Cu, (8, 10.745), (9, 10.745))
+            control = folder / "control.kicad_pcb"
+            self.assertTrue(k.SaveBoard(str(control), board))
+            self.assertEqual(drc(str(control))["violation_types"], {})
+            base = native_copper(k, control)
+            expected = Counter()
+            segment(expected, "B.Cu", 250000, (9000000, 10745000), (10000000, 10745000))
+            track(board, "A", k.B_Cu, (9, 10.745), (10, 10.745))
+            exact = folder / "exact.kicad_pcb"
+            self.assertTrue(k.SaveBoard(str(exact), board))
+            checked_import(base, native_copper(k, exact), expected, "A")
+            self.assertEqual(drc(str(exact))["violation_types"], {"clearance": 1})
+
+            via.Padstack().SetMode(k.PADSTACK.MODE_FRONT_INNER_BACK)
+            for layer in (k.F_Cu, k.In1_Cu, k.B_Cu):
+                via.SetWidth(layer, k.FromMM(0.60 if layer == k.B_Cu else 1.20))
+            altered = folder / "altered.kicad_pcb"
+            self.assertTrue(k.SaveBoard(str(altered), board))
+            self.assertEqual(drc(str(altered))["violation_types"], {})
+            with self.assertRaisesRegex(ValueError, "complete board"):
+                checked_import(base, native_copper(k, altered), expected, "A")
 
     def test_ordered_trace_checks_layer_width_endpoints_and_via_span(self):
         from geometry import fingerprint, segment, ses_delta, trace_copper
@@ -200,7 +295,8 @@ class HistoricalPaths(unittest.TestCase):
                                            GetStart=lambda: SimpleNamespace(x=a, y=0),
                                            GetEnd=lambda: SimpleNamespace(x=b, y=0))
                 return SimpleNamespace(GetTracks=lambda: [segment(net, a, b) for net, a, b in tracks],
-                                       GetLayerName=lambda layer: "top")
+                                       GetLayerName=lambda layer: "top",
+                                       GetEnabledLayers=lambda: SimpleNamespace(CuStack=lambda: [0]))
 
             native_length = [1_000_000]
             offnet_length = [500_000]
@@ -218,6 +314,23 @@ class HistoricalPaths(unittest.TestCase):
                     audit.audit("video", capture)
                 recheck.recheck_all(source, output, root / "all", capture / "reimports")
                 verdict, = audit.audit("video", capture)["cases"]
+                import reuse_capture
+                with patch.object(reuse_capture, "HISTORY", history.parent):
+                    reuse_capture.reuse(source, capture, root / "reused")
+                for name in ("video.dsn", "trial-1.ses", "video.route.json", "video.ses.cases.jsonl"):
+                    self.assertEqual((root / "reused" / name).read_bytes(), (capture / name).read_bytes())
+                staged = capture / "reimports/fresh.dsn"
+                raw_fresh = staged.read_bytes()
+                staged.write_bytes(b'(pcb "/other/video.dsn"\n' + raw_fresh.split(b"\n", 1)[1])
+                with self.assertRaisesRegex(ValueError, "owner receipt"):
+                    audit.audit("video", capture)
+                staged.write_bytes(raw_fresh)
+                raw_receipt = capture / "reimports/trial-1/receipt.json"
+                valid_receipt = judge.load(raw_receipt)
+                judge.save(raw_receipt, dict(valid_receipt, fresh_dsn="0" * 64))
+                with self.assertRaisesRegex(ValueError, "raw hash differs"):
+                    audit.audit("video", capture)
+                judge.save(raw_receipt, valid_receipt)
                 self.assertEqual(verdict["judgment"], "refused")
                 self.assertEqual(verdict["native_report_sha256"], judge.sha(output / "trial-1.drc.json"))
                 self.assertEqual(verdict["control_report_sha256"], judge.sha(output / "control.drc.json"))

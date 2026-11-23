@@ -56,7 +56,11 @@ KiCad copper across **all nets** against control plus the saved search geometry,
 nanometres. Copper on an unrelated or unnamed net must also match. The rest of the native
 board, including footprint pads, zones and keepouts, is checked separately.
 It checks segment ends, layer and width, and each via position, layer span, diameter and drill.
-Collinear split segments compare as the same physical interval. The judge binds the session,
+Collinear split segments compare as the same physical interval. Each via contributes its
+centered circular land on **every spanned copper layer**, its drill size and start/end layers.
+The native checker rejects unsupported hole shapes, extra drills, conditional annuli, offsets
+and post-machining. The four-layer native regression checks an ordinary through-via and a
+B.Cu-only diameter change that removes the sole native clearance error. The judge binds the session,
 search trace, control and raw DRC report digests when it records a verdict.
 KiCad's native error-level DRC measures the increase in violations. The open count is recorded
 separately, because a clearance-clean path may miss the tree after final smoothing. A drop in
@@ -73,7 +77,10 @@ verdicts. It checks the physical board and the native violation items on each re
 [second review](https://github.com/lfarrand/hyperroute/pull/105#pullrequestreview-6028025503).
 
 The hosted job archives the actual routed DSN, an independent native export, router-created
-sessions, raw native reports from both passes, case receipts, and file hashes. A DSN export
+sessions, raw native reports from both passes, case receipts, and file hashes. Each receipt preserves
+the exact export header and raw digest. The explicitly named owner of the staged fresh DSN
+must match its full file digest, and the other case exports are reconstructed from their own
+headers and the verified common body. A DSN export
 contains its output path in the first `(pcb ...` line. The comparison validates that line and
 its board filename, then requires every subsequent byte to match. Demo
 boards and project files come from the pinned KiCad package. No KRT corpus file is needed.
@@ -110,4 +117,16 @@ following command imports saved copper and runs DRC without starting the router.
 PYTHONPATH="$PWD/tools" /usr/bin/python3 bench/sweeps/2026-11-23_item40-reverse-paths/recheck.py \
   /usr/share/kicad/demos/video/video.kicad_pcb /path/to/evidence /tmp/check-video-u23-3 \
   --net '+5V' --pad U23-3
+```
+
+## Board and population admission
+
+A board audit can admit all 29 video trials or all six coldfire trials. Its output alone describes
+only that board. The [population audit](aggregate.py) reopens both complete handoffs, rechecks
+their native receipts, and requires the exact 35 board/net/pad keys from the historical ledger
+before it writes any combined clean/refused count. Point it at a directory containing the two
+extracted board directories, named `video` and `kit-dev-coldfire-xilinx_5213`.
+
+```sh
+python3 bench/sweeps/2026-11-23_item40-reverse-paths/aggregate.py /path/to/both-boards /tmp/all-35.json
 ```

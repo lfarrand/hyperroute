@@ -27,6 +27,46 @@ def segment(copper, layer, width, a, b):
     copper[(*line, *b)] -= 1
 
 
+def nominal_via(row, x, y):
+    """The historical emitter uses a centered circle of one diameter throughout the span."""
+    _, top, bottom, diameter, drill = row["via"]
+    layers = row["layers"]
+    if not 0 <= top <= bottom < len(layers) or not 0 < drill <= diameter:
+        raise ValueError("invalid emitted via")
+    annuli = tuple((layer, diameter) for layer in layers[top:bottom + 1])
+    return ("via", layers[top], layers[bottom], annuli, drill, layers[top], layers[bottom], x, y)
+
+
+def native_via(pcbnew, board, via, copper_layers):
+    """Read the effective circular land on each copper layer, and the primary drilled span."""
+    name = board.GetLayerName
+    top, bottom = via.TopLayer(), via.BottomLayer()
+    start, end = via.GetPrimaryDrillStartLayer(), via.GetPrimaryDrillEndLayer()
+    stack = via.Padstack()
+    hole = via.GetPrimaryDrillSize()
+    drill = via.GetDrillValue()
+    if (via.GetPrimaryDrillShape() != pcbnew.PAD_DRILL_SHAPE_CIRCLE or hole.x != hole.y
+            or (hole.x > 0 and hole.x != drill) or drill <= 0 or start not in copper_layers or end not in copper_layers
+            or via.GetSecondaryDrillSize() is not None or via.GetTertiaryDrillSize() is not None
+            or stack.UnconnectedLayerMode() != pcbnew.UNCONNECTED_LAYER_MODE_KEEP_ALL):
+        raise ValueError("unsupported via hole or conditional annulus")
+    annuli = []
+    for layer in copper_layers:
+        if not via.IsOnLayer(layer):
+            continue
+        offset, size = stack.Offset(layer), stack.Size(layer)
+        width = via.GetWidth(layer)
+        if (not via.FlashLayer(layer) or via.IsBackdrilledOrPostMachined(layer)
+                or stack.Shape(layer) != pcbnew.PAD_SHAPE_CIRCLE or offset.x or offset.y
+                or size.x != width or size.y != width or width <= 0):
+            raise ValueError("unsupported native via land geometry")
+        annuli.append((name(layer), width))
+    if not annuli or annuli[0][0] != name(top) or annuli[-1][0] != name(bottom):
+        raise ValueError("inconsistent native via layer span")
+    pos = via.GetPosition()
+    return ("via", name(top), name(bottom), tuple(annuli), drill, name(start), name(end), pos.x, pos.y)
+
+
 def trace_copper(row, scale):
     """Build physical primitives directly from the saved ordered search, before SES emission."""
     trace = row["trace"]
@@ -47,8 +87,7 @@ def trace_copper(row, scale):
         if layer != b[2]:
             if (x, y) != tuple(b[3:5]) or dx or dy or width:
                 raise ValueError("displaced layer transition in search trace")
-            _, top, bottom, diameter, drill = row["via"]
-            result["via", layers[top], layers[bottom], diameter, drill, x * unit, -y * unit] += 1
+            result[nominal_via(row, x * unit, -y * unit)] += 1
             start, previous = b, None
             continue
         if width <= 0 or (dx, dy) == (0, 0):
@@ -73,11 +112,9 @@ def ses_delta(copper, row, scale):
             raise ValueError("wrong net in trial copper")
         if primitive[0] == "via":
             _, name, x, y = primitive
-            via, top, bottom, diameter, drill = row["via"]
-            if name != via:
+            if name != row["via"][0]:
                 raise ValueError("wrong via stack in session")
-            layers = row["layers"]
-            result["via", layers[top], layers[bottom], diameter, drill, int(x) * unit, -int(y) * unit] += count
+            result[nominal_via(row, int(x) * unit, -int(y) * unit)] += count
         else:
             _, layer, width, *points = primitive
             coords = [(int(x) * unit, -int(y) * unit) for x, y in zip(points[::2], points[1::2])]
@@ -91,14 +128,13 @@ def native_copper(pcbnew, board_path):
     """All routed copper, including unnamed nets, and everything else in the native board."""
     from kicad_roundtrip import sexpr_parse
     board = pcbnew.LoadBoard(str(board_path))
+    copper_layers = list(board.GetEnabledLayers().CuStack())
     by_net = {}
     for t in board.GetTracks():
         net = t.GetNetname()
         result = by_net.setdefault(net, Counter())
         if t.GetClass() == "PCB_VIA":
-            p, top, bottom = t.GetPosition(), t.TopLayer(), t.BottomLayer()
-            result["via", board.GetLayerName(top), board.GetLayerName(bottom), t.GetWidth(top),
-                   t.GetDrillValue(), p.x, p.y] += 1
+            result[native_via(pcbnew, board, t, copper_layers)] += 1
         elif t.GetClass() == "PCB_TRACK":
             a, b = t.GetStart(), t.GetEnd()
             segment(result, board.GetLayerName(t.GetLayer()), t.GetWidth(), (a.x, a.y), (b.x, b.y))

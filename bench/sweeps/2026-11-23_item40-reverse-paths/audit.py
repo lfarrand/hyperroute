@@ -7,7 +7,7 @@ import sys
 from geometry import digest, fingerprint, ses_delta, session_copper, trace_copper
 from pathlib import Path
 
-from recheck import dsn_body, violation_items
+from recheck import checked_dsn_header, dsn_body, violation_items
 from judge import BOARDS, HISTORY, check_replay, load, native_counts, restore, save, sha
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
@@ -100,6 +100,8 @@ def audit(board, handoff):
             "actual routed DSN differs from manifest or independently exported DSN")
     require({p.name for p in reimports.iterdir() if p.is_dir()} == {Path(v).stem for v in expected.values()},
             "incomplete independent native re-imports")
+    owner = load(reimports / "fresh-source.json")
+    require(owner == {k: record["cases"][0][k] for k in ("file", "net", "pad")}, "wrong staged export owner")
     verdicts = []
     for case in record["cases"]:
         net, pad, filename = case["net"], case["pad"], case["file"]
@@ -127,6 +129,12 @@ def audit(board, handoff):
                 (case["violation_types"], case["violations"], case["unconnected"]), "wrong trial DRC counts")
         folder = reimports / label
         receipt = load(folder / "receipt.json")
+        header = bytes.fromhex(receipt["fresh_header_hex"])
+        checked_dsn_header(header, board)
+        require(hashlib.sha256(header + b"\n" + body).hexdigest() == receipt["fresh_dsn"],
+                "fresh DSN raw hash differs from independent receipt")
+        if filename == owner["file"]:
+            require(sha(fresh) == receipt["fresh_dsn"], "staged fresh DSN raw hash differs from owner receipt")
         require(receipt["net"] == net and receipt["pad"] == pad and receipt["trial"] == sha(trial)
                 and receipt["control"] == sha(baseline) and receipt["native_import"] == case["native_import"]
                 and receipt["routed_dsn"] == sha(staged) and receipt["dsn_body"] == body_hash,
