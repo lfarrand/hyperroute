@@ -35,9 +35,8 @@ and writes the `.kicad_pcb` itself. HyperRoute takes a Specctra DSN and returns 
 does not carry the stackup (needed for impedance, delay and via barrel length), pad-to-die
 lengths, rule areas and their conditions, mask layers, groups, locks, user-layer drawings or
 part courtyards, and a session cannot return a zone, a moved part or a changed pad net. About
-half the rows below need one of those. So the first decision is how HyperRoute gets them: a
-reader and writer for `.kicad_pcb` beside the DSN path, or the IPC plugin as the only way in
-for those features (decision K1, below).
+half the rows below need one of those. **Lee, 2026-11-23: a reader and writer for `.kicad_pcb`,
+beside the DSN path** (decision K1, below). It is the first thing to build from this page.
 
 ## Routing engine
 
@@ -109,7 +108,7 @@ HyperRoute has none of this.
 
 | Feature | KRT | HyperRoute today | Missing |
 |---|---|---|---|
-| Ball arrays | `bga_fanout.py`: channels between balls, dog-bones, under-pad vias for full arrays; pairs escaped together; layers shared out; plane balls dropped to their plane; any angle, either face | The escape planner (`--escape-planner`, off by default) gives fine-pitch surface pins a stub and a through via; no ball array is in the benchmark's 8 demos | A ball-array escape. Four of the copied boards have arrays (`bench/corpus/krt`) |
+| Ball arrays | `bga_fanout.py`: channels between balls, dog-bones, under-pad vias for full arrays; pairs escaped together; layers shared out; plane balls dropped to their plane; any angle, either face | The escape planner (`--escape-planner`, off by default) gives fine-pitch surface pins a stub and a through via; no ball array is in the benchmark's 8 demos | A ball-array escape. Four of the copied real designs have arrays, and the four `fb_t2q_*` boards are a bus between two of them (`bench/corpus/krt`) |
 | QFN and QFP | `qfn_fanout.py`: a straight stub and a 45° fan per pad, room shared with a neighbouring chip, an under-pad escape | The escape planner, as above | The fan; via-in-pad |
 | Decoupling capacitors | Moved off fanout vias after a fanout | No: parts are never moved | Needs a writer for part positions |
 | Pin and target swaps | Interchangeable nets re-assigned to targets by the Hungarian method; stubs moved to the other layer before routing to save a via | No | Both; a swap changes pad nets, which a session cannot say |
@@ -128,8 +127,8 @@ HyperRoute places nothing. KRT: parts sorted into functional groups and annealed
 objective over 12 seeds, the best six judged by a fast route; a design brief stating what the
 board is for (which connectors face the user, which edge); a floorplan intent that a board is
 graded against; part heights from 3D models so that a part may stand under a module; datasheet
-layout templates; tidy reference labels. **Whether placement is part of "all of the features" is
-Lee's to say** (decision K2): it is a second product beside a router, and it needs a writer for
+layout templates; tidy reference labels. **Lee, 2026-11-23: placement is for a future phase**
+(decision K2). It is a second product beside a router, and it needs the writer of decision K1 for
 part positions.
 
 ## Checking, clean-up and reports
@@ -150,8 +149,8 @@ part positions.
 | KiCad plugin | One dialog with tabs: Auto, Route, Advanced, Differential, Fanout, Planes, Log, About; settings kept between sessions | The IPC plugin (route, route a selection, re-route moved parts, explain) and the older SWIG plugin | Tabs for whatever is built from this page |
 | Whole board in one command | `autoroute.py`: reads the board and runs planes, fanouts, capacitor moves, pairs and route passes, each graded, the best kept | One command routes the signal nets | An orchestrator, once there are steps to orchestrate |
 | Plans | A routing chain saved as JSON, replayed headless or loaded in the plugin | No | As above |
-| Agent skills | Eleven Claude Code skills: placement, routing plans, power nets, high-speed nets, pairs by pin function, stackup, plane mapping, failure diagnosis, board review, stress test, 3D movie | None | Lee's to say (decision K3) |
-| Pictures | PNG stills of a board, a power view, movies of a routing run and of a placement, in 2D and 3D | No | Lee's to say (decision K3) |
+| Agent skills | Eleven Claude Code skills: placement, routing plans, power nets, high-speed nets, pairs by pin function, stackup, plane mapping, failure diagnosis, board review, stress test, 3D movie | None | A future phase (decision K3) |
+| Pictures | PNG stills of a board, a power view, movies of a routing run and of a placement, in 2D and 3D | No | A future phase (decision K3) |
 | A library | Its Python modules documented for use as one: parser, writer, net queries, impedance | A C++ library (`kr_core`) with no documented API | Not asked for |
 
 ## What HyperRoute has that KRT's pages do not claim
@@ -161,21 +160,27 @@ as the core; a coarse global route; the same session on every platform and threa
 budgets in expansions; incremental re-routing of moved parts from inside KiCad; a per-pad answer
 to why a connection was left; threads; and no dependency beyond a C++ compiler.
 
-## Decisions for Lee
+## Decisions, all four settled by Lee on 2026-11-23
 
-| | Question | Working assumption |
+| | Question | Lee's answer |
 |---|---|---|
-| K1 | How does HyperRoute get what a DSN cannot carry (stackup, rule areas, mask layers, groups, locks, user-layer drawings) and return what a session cannot (zones, moved parts, swapped nets)? | Through KiCad's IPC API in the plugin, as "new plugin work targets the IPC API" already says; the command line keeps DSN in, session out, and gains a side file for the extra facts. A second reader and writer for `.kicad_pcb` is the alternative: more code, no KiCad needed |
-| K2 | Is placement in scope? | No, until Lee says so: it is a product of its own |
-| K3 | Are the agent skills, the renders and the movies in scope? | No: they are KRT's packaging, not routing |
-| K4 | Where does this sit against "speed on the PC" (plan decision 27) and the completeness items? | After them. Nothing here is in the plan's order of work yet |
+| K1 | How does HyperRoute get what a DSN cannot carry (stackup, rule areas, mask layers, groups, locks, user-layer drawings) and return what a session cannot (zones, moved parts, swapped nets)? | "a `.kicad_pcb` reader and writer sounds more flexible" (than going through the IPC plugin, which was this page's assumption). So: a reader and a writer for `.kicad_pcb` beside the DSN path, needing no KiCad. The DSN path stays; the plugins may use either |
+| K2 | Is placement in scope? | "for a future phase" |
+| K3 | Are the agent skills, the renders and the movies in scope? | "for a future phase" |
+| K4 | Turn the list into plan items now, or after the speed and completeness items? | "after". Nothing here is in the plan's order of work, and "speed on the PC" (plan decision 27) and the completeness items come first |
+
+What K1 leaves open, for the item that builds it: the writer must leave everything it does not
+understand in a board file as it found it; KiCad's file format changes between releases (KRT's
+parser page lists versions 6 to 10 and its differences between 9 and 10); and the IPC plugin
+today exports a DSN, so it either keeps doing so or moves to the new reader.
 
 ## A proposed order, if all of it is wanted
 
-Not plan items: the plan's table, graph and order of work are unchanged until Lee asks for the
-revision. Each line is roughly one item, and the first is the one the rest wait for.
+Not plan items: by Lee's answer to K4 the plan's table, graph and order of work are unchanged
+until the speed and completeness items are done. Each line is roughly one item, and the first is
+the one the rest wait for.
 
-1. Decision K1 and the reader for what the DSN lacks.
+1. A reader and a writer for `.kicad_pcb` (decision K1).
 2. Differential pairs: found by name, routed coupled, vias in pairs. The largest single gap,
    and what `lvds_converter_dualclk` and the `qfn_*` boards of `bench/corpus/krt` test.
 3. Pours and power: plan item 17 widened to creating pours, welding pads and stitching.
@@ -187,4 +192,4 @@ revision. Each line is roughly one item, and the first is the one the rest wait 
 9. Bus detection and corridors.
 10. Impedance from the stackup, and the three audits that follow from it.
 11. A hygiene pass, a single verdict, an orchestrator and the plugin tabs for the above.
-12. Placement, skills and pictures, only if decisions K2 and K3 say so.
+12. A later phase (decisions K2 and K3): placement, agent skills, renders and movies.

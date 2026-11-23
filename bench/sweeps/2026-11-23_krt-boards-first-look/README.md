@@ -1,17 +1,19 @@
 # The KiCad Routing Tools boards: a first look (2026-11-23)
 
-**A screen, not a benchmark record.** One run of each of the 16 boards of
+**A screen, not a benchmark record.** One run of each of the 21 boards of
 [bench/corpus/krt](../../corpus/krt/README.md) on a 2-core cloud machine, to see that the
 harness takes them and what comes out. `AGENTS.md` keeps every time and every record for Lee's
 PC, so no time is given here and nothing is filed in `bench/history/`.
 
 - Router: `main` at `94b14aa`, GCC 13.3, Release, default settings, with `--time-limit-s 170`
   under a 200 s cap. Only ulx3s reached the limit; its counts are what the router had by then
-  and depend on the machine. The other 15 ended on their own, so their counts and expansions
+  and depend on the machine. The other 20 ended on their own, so their counts and expansions
   are the same on any machine.
+- Two runs of the same build: the first 16 boards, then the five added later the same day (the
+  four `fb_t2q_*` and `rp2350_fpga_eensy_prePlane`), from a folder holding only those five.
 - Scored by KiCad 10.0.8 as the demos are: tracks, vias and pours stripped, routed, brought back,
   DRC. The command is the one in the corpus's README, with those limits.
-- 14 of the 16 boards have no project file, so they ran at the harness's defaults, not at
+- 15 of the 21 boards have no project file, so they ran at the harness's defaults, not at
   rules their designers set. Pours are stripped, so the power nets of boards made for planes
   were routed as tracks.
 
@@ -19,6 +21,10 @@ PC, so no time is given here and nothing is filed in `bench/history/`.
 |---|---|---|---|---|---|---|
 | cap_chain | 4/4 | 0 | 0 | 3,252 |  |  |
 | esp_prog | 46/46 | 4 clearance, 2 shorting_items | 17 | 1,011,145 |  |  |
+| fb_t2q_fresh | 111/139 | 0 | 87 | 122,138,940 |  |  |
+| fb_t2q_human | 115/139 | 0 | 105 | 121,745,950 |  |  |
+| fb_t2q_pairs | 111/139 | 0 | 87 | 122,138,940 |  |  |
+| fb_t2q_pairs2 | 111/139 | 0 | 86 | 148,724,984 |  |  |
 | flat_hierarchy | 127/127 | 0 | 14 | 5,959,492 |  |  |
 | glasgow_revC | 44/811 | 0 | 0 | 1,348,095 | 967 |  |
 | haasoscope_pro_max_test | 256/544 | 0 | 78 | 242,664,496 | 47 |  |
@@ -28,12 +34,13 @@ PC, so no time is given here and nothing is filed in `bench/history/`.
 | qfn_diffpair_escape | 1/1 | 0 | 0 | 4 |  |  |
 | qfn_interior_pads | 3/3 | 0 | 0 | 38 |  |  |
 | qfn_underpad_coupling | 0/0 | 0 | 0 | 0 |  |  |
+| rp2350_fpga_eensy_prePlane | 145/227 | 0 | 46 | 27,916,653 | 86 |  |
 | sonde_u | 66/66 | 0 | 4 | 1,036,537 |  |  |
 | splitflap_driver | 201/201 | 0 | 116 | 18,998,709 |  |  |
 | tigard | 261/290 | 0 | 98 | 45,609,269 | 23 |  |
 | ulx3s | 259/827 | 5 clearance, 1 hole_clearance, 6 solder_mask_bridge | 80 | 364,316,265 |  | time limit |
 | watchy | 159/192 | 3 clearance, 3 shorting_items | 56 | 12,496,711 | 34 |  |
-| **all 16** | **1979/3905** | | | | | |
+| **all 21** | **2572/4688** | | | | | |
 
 ## What it shows
 
@@ -45,14 +52,22 @@ PC, so no time is given here and nothing is filed in `bench/history/`.
    a pad the DSN does not describe as KiCad sees it.
 2. **glasgow_revC: 44 of 811**, in 1.3 M expansions. The router reports 967 pads with "no legal
    grid terminal" and completes no net. The board comes with its project (0.2 mm tracks and
-   clearance, 0.5 mm to the edge). Not looked into.
+   clearance, 0.5 mm to the edge). rp2350_fpga_eensy_prePlane reports 86 such pads, and four
+   other boards 23 to 47. Not looked into.
 3. **The boards with ball arrays and many layers are far from complete**: haasoscope_pro_max_test
    256/544 (10 layers), orangecrab_ext_pll 494/735, ulx3s 259/827 at the limit. They are made for
    planes and package fanout, which HyperRoute does not have
    ([docs/KRT_PARITY.md](../../../docs/KRT_PARITY.md)).
-4. **10 of 16 are complete** by KiCad's count, among them every 2-layer board but none of the
-   real 4-layer ones (tigard 261/290, watchy 159/192).
-5. The five feature boards are a handful of connections each (`qfn_underpad_coupling` has none
+4. **10 of 21 are complete** by KiCad's count, among them every 2-layer board but the four of the
+   bus bench, and none of the real 4-layer and 6-layer ones (tigard 261/290, watchy 159/192,
+   rp2350_fpga_eensy_prePlane 145/227).
+5. **The bus bench (`fb_t2q_*`): 111 of 139, and 115 of 139 at `fb_t2q_human`'s rules**, with 86 to
+   105 vias and no new violation. `fb_t2q_fresh` and `fb_t2q_pairs` are one file and give one
+   result, to the expansion. The designer's own copper on `fb_t2q_human` is 119 vias and leaves
+   44 of the bench's connections open, so the two are not compared: copper is only comparable
+   between routings that connect the same things. Nor is this a comparison with the figures of
+   Haas's paper, which are of the bus nets alone, routed after a fanout.
+6. The five feature boards are a handful of connections each (`qfn_underpad_coupling` has none
    left to route once its pour is stripped): they say nothing until the features they test exist.
 
 ## Not done

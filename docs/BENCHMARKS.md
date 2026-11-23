@@ -103,14 +103,18 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
 
 ### The KiCad Routing Tools boards
 
-`bench/corpus/krt` holds 16 boards copied on 2026-11-23 from the `kicad_files` folder of KiCad
-Routing Tools at `61565f3`: eight real designs (four with ball arrays, one of those of ten copper
-layers), two KiCad demos that are not among our 8, and six of KRT's own test boards. They are real
-boards, in a series of their own, `krt-boards`; the demo tables, the gates and the rule "all 8
-demos" do not include them (plan decision 34 and `STATUS.md` hold what is Lee's to decide).
+`bench/corpus/krt` holds 21 boards copied on 2026-11-23 from KiCad Routing Tools at `61565f3`:
+nine real designs (four with ball arrays, one of those of ten copper layers), the four boards of
+its bus bench (an Allwinner H3 and its DDR3, one netlist with different copper), two KiCad demos
+that are not among our 8, and six of KRT's own test boards. **They are the benchmark's second
+suite** (Lee, 2026-11-23: "add all of the new boards to the benchmark"): a routing change is
+benchmarked on them as on the 8 demos, and the comparison on `main` routes them with every
+router (`AGENTS.md`, "The benchmark's boards"). They are real boards, in a series of their own,
+`krt-boards`; the demo tables, the regression gate, the full gate and `FULL_BASELINES` are still
+of the 8 demos only, and no baseline exists for this suite until its first record on the PC.
 The folder's [README](../bench/corpus/krt/README.md) has each board's origin and licence, what
-was left out and why, and what to know before reading a result: 14 of the 16 come with no
-project file, and five exercise features HyperRoute does not have
+was left out and why, and what to know before reading a result: 15 of the 21 come with no
+project file, five have no licence stated, and five exercise features HyperRoute does not have
 ([KRT_PARITY.md](KRT_PARITY.md)).
 
 ```bash
@@ -121,7 +125,7 @@ python3 tools/bench_history.py record krt.json --series krt-boards --label "firs
 
 No record is filed yet: the first is to be made on Lee's PC. A first look on a cloud machine (a
 screen: [bench/sweeps/2026-11-23_krt-boards-first-look](../bench/sweeps/2026-11-23_krt-boards-first-look/README.md))
-routes 1979 of 3905 connections, 10 boards complete, and finds new DRC violations on esp_prog,
+routes 2572 of 4688 connections, 10 boards complete, and finds new DRC violations on esp_prog,
 watchy and ulx3s, which the 8 demos have never shown.
 
 ### The synthetic high-voltage stand-in

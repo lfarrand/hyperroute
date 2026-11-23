@@ -35,6 +35,94 @@
   "violations_before_routing": 1
  },
  {
+  "board": "fb_t2q_fresh",
+  "connections": 139,
+  "routed": 111,
+  "new_violations": {},
+  "vias": 87,
+  "track_mm": 824.3,
+  "route_seconds_cloud": 44.249,
+  "expansions": 122138940,
+  "router_exit": 2,
+  "stopped_by_time_limit": false,
+  "router_connections": 139,
+  "router_connections_routed": 111,
+  "pads_with_no_legal_grid_terminal": 0,
+  "violations_before_routing": 0,
+  "original": {
+   "tracks": 531,
+   "track_mm": 120.1,
+   "vias": 9,
+   "unconnected": 139
+  }
+ },
+ {
+  "board": "fb_t2q_human",
+  "connections": 139,
+  "routed": 115,
+  "new_violations": {},
+  "vias": 105,
+  "track_mm": 931.1,
+  "route_seconds_cloud": 39.008,
+  "expansions": 121745950,
+  "router_exit": 2,
+  "stopped_by_time_limit": false,
+  "router_connections": 139,
+  "router_connections_routed": 115,
+  "pads_with_no_legal_grid_terminal": 0,
+  "violations_before_routing": 0,
+  "original": {
+   "tracks": 1320,
+   "track_mm": 1489.6,
+   "vias": 119,
+   "unconnected": 44
+  }
+ },
+ {
+  "board": "fb_t2q_pairs",
+  "connections": 139,
+  "routed": 111,
+  "new_violations": {},
+  "vias": 87,
+  "track_mm": 824.3,
+  "route_seconds_cloud": 46.988,
+  "expansions": 122138940,
+  "router_exit": 2,
+  "stopped_by_time_limit": false,
+  "router_connections": 139,
+  "router_connections_routed": 111,
+  "pads_with_no_legal_grid_terminal": 0,
+  "violations_before_routing": 0,
+  "original": {
+   "tracks": 531,
+   "track_mm": 120.1,
+   "vias": 9,
+   "unconnected": 139
+  }
+ },
+ {
+  "board": "fb_t2q_pairs2",
+  "connections": 139,
+  "routed": 111,
+  "new_violations": {},
+  "vias": 86,
+  "track_mm": 741.7,
+  "route_seconds_cloud": 49.149,
+  "expansions": 148724984,
+  "router_exit": 2,
+  "stopped_by_time_limit": false,
+  "router_connections": 139,
+  "router_connections_routed": 111,
+  "pads_with_no_legal_grid_terminal": 0,
+  "violations_before_routing": 0,
+  "original": {
+   "tracks": 528,
+   "track_mm": 122.2,
+   "vias": 11,
+   "unconnected": 139
+  }
+ },
+ {
   "board": "flat_hierarchy",
   "connections": 127,
   "routed": 127,
@@ -177,6 +265,28 @@
   "router_connections_routed": 0,
   "pads_with_no_legal_grid_terminal": 0,
   "violations_before_routing": 0
+ },
+ {
+  "board": "rp2350_fpga_eensy_prePlane",
+  "connections": 227,
+  "routed": 145,
+  "new_violations": {},
+  "vias": 46,
+  "track_mm": 386.8,
+  "route_seconds_cloud": 7.769,
+  "expansions": 27916653,
+  "router_exit": 2,
+  "stopped_by_time_limit": false,
+  "router_connections": 322,
+  "router_connections_routed": 239,
+  "pads_with_no_legal_grid_terminal": 86,
+  "violations_before_routing": 104,
+  "original": {
+   "tracks": 904,
+   "track_mm": 846.7,
+   "vias": 70,
+   "unconnected": 116
+  }
  },
  {
   "board": "sonde_u",

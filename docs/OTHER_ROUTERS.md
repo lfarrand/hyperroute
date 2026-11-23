@@ -127,9 +127,12 @@ How routers are given:
 - **What KRT does beyond routing**, feature by feature against HyperRoute, is in
   [KRT_PARITY.md](KRT_PARITY.md) (Lee, 2026-11-23: HyperRoute is to support all of it). The
   benchmark runs KRT's `py_router/autoroute.py`, its whole-board chain: planes, fanouts,
-  capacitor moves, differential pairs and route passes. 16 of the boards KRT ships are in
-  `bench/corpus/krt` as a corpus of their own ([BENCHMARKS.md](BENCHMARKS.md), "The KiCad Routing
-  Tools boards"); the comparison on `main` still routes the 8 demos only.
+  capacitor moves, differential pairs and route passes. 21 of the boards KRT ships are in
+  `bench/corpus/krt` ([BENCHMARKS.md](BENCHMARKS.md), "The KiCad Routing Tools boards"), and since
+  2026-11-23 the comparison on `main` routes them too, as a second suite: one job per router
+  and suite, one table per suite. That suite has not been timed with the other routers; a
+  router stopped by the cap on many of its 21 boards can run past a job's six hours, and is
+  then named in the table as having no result.
 - Each router runs with its own defaults apart from the time cap and thread count. In
   particular, **KRT applies its own fab-floor rules** (0.1 mm track and clearance on the demo
   boards) and rewrites the net classes in its output project. Scored against the board's own

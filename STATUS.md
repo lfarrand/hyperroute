@@ -73,23 +73,28 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 - **Lee's requirement of 2026-11-23: every feature KiCad Routing Tools has.** The list, feature
   by feature against HyperRoute, is [docs/KRT_PARITY.md](docs/KRT_PARITY.md); plan decision 34
-  holds it. Nothing of it is built and nothing of it is a plan item yet. It waits for Lee: four
-  questions (K1 to K4 on that page; the first is how the router gets what a DSN cannot carry),
-  and his word to turn the list into items, which reorders the plan.
-- **16 boards copied from KiCad Routing Tools** (2026-11-23, its `kicad_files` at `61565f3`) are
-  in [bench/corpus/krt](bench/corpus/krt/README.md) as a corpus of their own, series
-  `krt-boards`, each with its origin, licence and sha256. The 8 demos, the gates and the rule
-  "all 8 demos" are unchanged. **No record yet: the first is to be made on the PC.** Five more
-  boards are held back for want of a licence (the Allwinner H3 to DDR3 bus bench, four files,
-  and `rp2350_fpga_eensy_prePlane`): Lee's to say. The CI comparison still routes the 8 demos
-  only.
+  holds it. Nothing of it is built. His four answers the same day: it becomes plan items
+  **after** the speed and completeness items; what a DSN cannot carry comes through **a
+  `.kicad_pcb` reader and writer** beside the DSN path, the first step when the time comes;
+  placement, agent skills and renders are for a future phase.
+- **The benchmark is 29 boards since 2026-11-23** (Lee: "add all of the new boards to the
+  benchmark"): the 8 demos, and 21 boards copied from KiCad Routing Tools at `61565f3` into
+  [bench/corpus/krt](bench/corpus/krt/README.md) (series `krt-boards`), each with its origin,
+  licence and sha256. `AGENTS.md`, "The benchmark's boards", has the rule; the comparison on
+  `main` routes both suites with every router. The gates and `FULL_BASELINES` are still of the 8
+  demos. **Open on the new suite: no record on the PC and so no baseline; the comparison's new
+  jobs have not run yet, and may run past six hours for a slow router.** Five of the 21 have no
+  licence stated (the four `fb_t2q_*` of the Allwinner H3 to DDR3 bus bench, and
+  `rp2350_fpga_eensy_prePlane`): copied on Lee's instruction, to be taken out before the
+  repository is ever public.
   **A first look on a cloud machine (a screen:
   [bench/sweeps/2026-11-23_krt-boards-first-look](bench/sweeps/2026-11-23_krt-boards-first-look/README.md))
   found new DRC violations on three of them**, which the 8 demos have never shown: esp_prog (2
   shorts, 4 clearance), watchy (3 shorts, 3 clearance) and ulx3s (6 solder-mask bridges, 5
   clearance, 1 hole clearance). glasgow_revC routes 44 of 811 with 967 pads reported as having
-  no legal grid terminal. Neither cause is looked into; no item holds them. In all, 1979 of
-  3905 connections and 10 of 16 boards complete.
+  no legal grid terminal. Neither cause is looked into; no item holds them. In all, 2572 of
+  4688 connections and 10 of 21 boards complete; the bus bench routes 111 to 115 of 139.
+
 - **The plan to close the completeness gaps (2026-11-22)** is the plan's section 1,
   "2026-11-22: the completeness gaps, cause by cause", with items 36 to 41. Nothing of them is
   built. Each of the 173 open connections has a cause: 40 are pads off the board
@@ -186,12 +191,9 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   expansions (32: 25% in total is assumed; the one measured price is 12 connections on video
   for 38.6% more); and the bar for a board that cannot be shown completable, which today means
   video and the last connection of StickHub (33).
-- KiCad Routing Tools' features (plan decision 34): K1 to K4 of
-  [docs/KRT_PARITY.md](docs/KRT_PARITY.md), and whether its list becomes plan items now.
-- The boards copied from KiCad Routing Tools: whether the five held back for want of a licence
-  are added; whether the corpus joins the CI comparison (seven more jobs on every push to
-  `main`) and the rule "all 8 demos"; and, before the repository is ever made public, the
-  share-alike and GPL boards in it.
+- The new suite of boards: its first record on the PC; a plan item for the new DRC violations
+  on esp_prog, watchy and ulx3s and for glasgow_revC's terminals; and, before the repository is
+  ever made public, the boards with share-alike, GPL or no licence.
 - Access to the PC from the implementing session. (The "Lock pages in memory" right item 34
   needed was already held by his account; nothing was changed.)
 - How the other routers are run on the PC: as they are, as reviewed and pinned commits, or in a

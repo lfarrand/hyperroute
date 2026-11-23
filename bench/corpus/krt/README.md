@@ -1,10 +1,13 @@
 # The KiCad Routing Tools boards
 
-16 boards copied on 2026-11-23 from the `kicad_files` folder of
+21 boards copied on 2026-11-23 from
 [KiCad Routing Tools](https://github.com/drandyhaas/KiCadRoutingTools) (KRT) at commit `61565f3`
-(version 0.24.2), on Lee's request: the boards KRT ships as its own demos and tests, less the ones
-HyperRoute already benchmarks. They are a corpus (`docs/BENCHMARKS.md`, "A corpus of your own
-boards"), recorded in the series `krt-boards`, apart from the 8 KiCad demos:
+(version 0.24.2), on Lee's request: the boards its `kicad_files` folder ships as demos and
+tests, less the ones HyperRoute already benchmarks, and the four boards of its bus bench (`awx`).
+They are the benchmark's second suite, beside the 8 KiCad demos (Lee, 2026-11-23: "add all of
+the new boards to the benchmark"; `AGENTS.md`, "The benchmark's boards"): a corpus
+(`docs/BENCHMARKS.md`, "A corpus of your own boards"), recorded in the series `krt-boards`,
+and routed by every router in the comparison on `main`:
 
 ```bash
 python3 tools/corpus.py show bench/corpus/krt
@@ -18,13 +21,20 @@ where it came from; the table says what that is and how it is known. `PROVENANCE
 same per file, with each file's sha256, and `tests/python/test_corpus_krt.py` fails if a file
 here is changed, added or removed without it. The files are stored byte for byte
 (`.gitattributes`). **The repository is private today. Before it is made public, read each
-upstream licence and add its text here:** two are share-alike (tigard, orangecrab), one is
-GPL-3.0 (esp_prog), and one was not read at all (ulx3s).
+upstream licence and add its text here, and take out what has none:** two are share-alike
+(tigard, orangecrab), one is GPL-3.0 (esp_prog), one was not read at all (ulx3s), and **five
+have no licence stated at all**: the four `fb_t2q_*` boards, whose source repository shows none,
+and `rp2350_fpga_eensy_prePlane`, whose origin KRT does not give. Those five were first held
+back and were copied on Lee's instruction of 2026-11-23.
 
 | Board | Layers | What it is | From | Licence, and how it is known |
 |---|---|---|---|---|
 | `cap_chain` | 2 | KRT test board: four capacitors in a chain | KRT | MIT (KRT's) |
 | `esp_prog` | 2 | Real design | OLIMEX/ESP-PROG | GPL-3.0, by KRT's stress manifest; not read upstream |
+| `fb_t2q_fresh` | 2 | KRT's bus bench: an Allwinner H3 and its DDR3, both ball arrays, and the bus between them, as KRT's fanout left it; with its project. The same file as `fb_t2q_pairs` | hvwyl/allwinner-h3-ddr3-16x1-kicad, cut down by KRT | None stated: the repository's page shows no licence (read 2026-11-23) |
+| `fb_t2q_human` | 2 | The same bench with its designer's routing of the bus; with its project | as above | None stated, as above |
+| `fb_t2q_pairs` | 2 | The same bench with the differential pairs named; with its project | as above | None stated, as above |
+| `fb_t2q_pairs2` | 2 | The same bench after a second fanout; with its project | as above | None stated, as above |
 | `flat_hierarchy` | 2 | KiCad demo of earlier releases, a serial PIC programmer; with its project | KiCad | KiCad's; the 10.0.8 demo package names GPL v2 for the software and nothing separate for demos |
 | `glasgow_revC` | 4 | Real design with a ball array; with its project | GlasgowEmbedded/glasgow | 0BSD or Apache-2.0, by the repository's two licence files (page read 2026-11-23) |
 | `haasoscope_pro_max_test` | 10 | A cut of a real design: 8 parts, two ball arrays | KRT's author | MIT (KRT's) |
@@ -34,6 +44,7 @@ GPL-3.0 (esp_prog), and one was not read at all (ulx3s).
 | `qfn_diffpair_escape` | 2 | KRT test board: a QFN's differential pair escape | KRT | MIT (KRT's) |
 | `qfn_interior_pads` | 2 | KRT test board: a QFN with interior pads | KRT | MIT (KRT's) |
 | `qfn_underpad_coupling` | 2 | KRT test board: an under-pad escape beside a pair | KRT | MIT (KRT's) |
+| `rp2350_fpga_eensy_prePlane` | 6 | Real design; comes partly routed | not stated by KRT; the title block names "American Embedded" | Unknown: neither origin nor licence is stated |
 | `sonde_u` | 2 | KiCad's "sonde xilinx" demo with its tracks removed | KiCad | KiCad's, as `flat_hierarchy` |
 | `splitflap_driver` | 2 | Real design | probably scottbez1/splitflap; KRT does not say | Apache-2.0 if so, by that repository's README (read 2026-11-23) |
 | `tigard` | 4 | Real design | tigard-tools/tigard | CC-BY-SA 4.0, by the board's title block |
@@ -44,12 +55,6 @@ Layers are copper layers, from `corpus.json`.
 
 ## What was not copied
 
-- **Held for Lee, for want of a licence:** `rp2350_fpga_eensy_prePlane` (KRT states neither where
-  it came from nor a licence; its title block names "American Embedded"), and the four
-  `awx/fb_t2q_*` boards, the Allwinner H3 to DDR3 bus bench of Haas's paper
-  (arXiv:2610.35601), cut from `hvwyl/allwinner-h3-ddr3-16x1-kicad`,
-  whose repository states no licence (page read 2026-11-23). That bench is the only bus between
-  two ball arrays KRT holds. Say the word and they are added.
 - **Already in the 8 demos:** `interf_u_unrouted` and `kit-dev-coldfire-xilinx_5213`.
 - **The same board again:** `interf_u_unrouted_placed` (interf_u with another placement),
   `routed_output` (`haasoscope_pro_max_test` routed) and `lvds_converter_dualclk_gnd`
@@ -62,14 +67,20 @@ Layers are copper layers, from `corpus.json`.
 
 ## What to know before reading a result
 
-- **No project file comes with 14 of the 16**, so they are routed at the harness's defaults, not
-  at rules their designers set. `flat_hierarchy` and `glasgow_revC` have theirs.
+- **No project file comes with 15 of the 21**, so they are routed at the harness's defaults, not
+  at rules their designers set. `flat_hierarchy`, `glasgow_revC` and the four `fb_t2q_*` have
+  theirs.
+- **The four `fb_t2q_*` are one bench**, the Allwinner H3 to DDR3 bus of Haas's paper
+  (arXiv:2610.35601): the same parts, pads and nets with different copper, and `fb_t2q_fresh`
+  and `fb_t2q_pairs` are the same file. The harness strips the copper before routing, so what
+  differs between them is their projects' rules. It is the only bus between two ball arrays here.
+  `fb_t2q_human` comes routed, so its row carries the designer's own tracks and vias beside ours.
 - **Five are KRT's feature tests** (`cap_chain` and the four `qfn_*`), of a handful of nets each.
   They exercise things HyperRoute does not do yet (differential pairs, under-pad escapes;
   `docs/KRT_PARITY.md`), so "routed" there says less than it seems.
-- **Four have ball arrays** on boards meant for planes (`glasgow_revC`, `orangecrab_ext_pll`,
+- **Four more have ball arrays** on boards meant for planes (`glasgow_revC`, `orangecrab_ext_pll`,
   `ulx3s` and `haasoscope_pro_max_test`, which has ten copper layers). The harness strips pours, as on
   the demos, so their power nets are routed as tracks unless `--keep-pours` names them.
 - No record is filed yet: the first is to be made on Lee's PC (`AGENTS.md`). A first look on a
-  cloud machine, a screen, is in `bench/sweeps/2026-11-23_krt-boards-first-look`: 1979 of 3905
+  cloud machine, a screen, is in `bench/sweeps/2026-11-23_krt-boards-first-look`: 2572 of 4688
   connections, 10 boards complete, and new DRC violations on esp_prog, watchy and ulx3s.

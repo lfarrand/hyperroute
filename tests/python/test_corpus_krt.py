@@ -89,13 +89,21 @@ class Provenance(unittest.TestCase):
             rows = dict(re.findall(r"^\| `([^`]+)` \| (\d+) \|", f.read(), flags=re.M))
         self.assertEqual(rows, {b["board"]: str(b["layers"]) for b in corpus.load(FOLDER)["boards"]})
 
-    def test_boards_held_back_are_not_in_the_folder(self):
-        held = [e["file"] for e in provenance()["left_out"]]
-        self.assertTrue(any("rp2350_fpga_eensy_prePlane" in h for h in held))
-        self.assertTrue(any("fb_t2q" in h for h in held))
-        for name in board_files(FOLDER):
-            self.assertNotIn("fb_t2q", name)
-            self.assertNotIn("rp2350", name)
+    def test_boards_with_no_licence_stated_say_so(self):
+        # Five were first held back for want of a licence and copied on Lee's instruction
+        # (2026-11-23). Their record must go on saying that none is stated, and why they are here.
+        none_stated = sorted(e["file"] for e in provenance()["files"]
+                             if e["licence"] in ("none stated upstream", "unknown") and e["file"].endswith(".kicad_pcb"))
+        self.assertEqual(none_stated, ["fb_t2q_fresh.kicad_pcb", "fb_t2q_human.kicad_pcb", "fb_t2q_pairs.kicad_pcb",
+                                       "fb_t2q_pairs2.kicad_pcb", "rp2350_fpga_eensy_prePlane.kicad_pcb"])
+        for e in provenance()["files"]:
+            if e["licence"] in ("none stated upstream", "unknown"):
+                self.assertIn("Lee's instruction", e["basis"], e["file"])
+                self.assertIn("NO ", e["basis"], e["file"])
+        with io.open(os.path.join(FOLDER, "README.md"), encoding="utf-8") as f:
+            text = " ".join(f.read().split())
+        self.assertIn("five have no licence stated at all", text)
+        self.assertFalse(any("HELD" in e["why"] for e in provenance()["left_out"]))
 
 
 class Manifest(unittest.TestCase):
@@ -127,7 +135,7 @@ class StoredByteForByte(unittest.TestCase):
 
 class FirstLook(unittest.TestCase):
     """The totals quoted from the first look are those of its stored results (review of #83: the
-    pages said 11 boards complete where results.json has 10)."""
+    pages said 11 boards complete of 16 where results.json had 10)."""
 
     SWEEP = os.path.join(ROOT, "bench", "sweeps", "2026-11-23_krt-boards-first-look")
 
@@ -147,7 +155,7 @@ class FirstLook(unittest.TestCase):
 
     def test_every_page_quotes_the_stored_totals(self):
         routed, total, complete, boards = self.totals()
-        self.assertEqual((routed, total, complete, boards), (1979, 3905, 10, 16))
+        self.assertEqual((routed, total, complete, boards), (2572, 4688, 10, 21))
         sweep = self.text("bench", "sweeps", "2026-11-23_krt-boards-first-look", "README.md")
         self.assertIn(f"**{routed}/{total}**", sweep)
         self.assertIn(f"**{complete} of {boards} are complete**", sweep)

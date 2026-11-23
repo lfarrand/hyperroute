@@ -130,6 +130,15 @@ class ThisRepository(unittest.TestCase):
         # One router failing to build is a line of the summary: update's exit code is not the step's.
         self.assertRegex(body, r"other_routers\.py update [^\n]*\\\n\s+\| tee update\.txt \|\| echo")
         self.assertIn(" --demos", body)
+        # Two suites (Lee, 2026-11-23): KiCad's 8 demos, and the boards copied from KiCad Routing
+        # Tools, a corpus in the repository. One job per router and suite; one table per suite.
+        self.assertIn("suite: [demos, krt-boards]", body)
+        self.assertIn(" --boards bench/corpus/krt", body)
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, "bench", "corpus", "krt", "corpus.json")))
+        self.assertIn("for suite in demos krt-boards; do", body)
+        self.assertIn("name: benchmark-${{ matrix.suite }}-${{ matrix.router }}", body)
+        self.assertIn('rows-${{ matrix.suite }}-${{ matrix.router }}.json', body)
+        self.assertIn('f="parts/benchmark-$suite-$r/rows-$suite-$r.json"', body)
         self.assertIn("--others ", body)
         self.assertIn("--route-timeout 1200", body)             # the cap of every comparison on record
         self.assertIn("bench.py --merge ", body)                # one table of all of them

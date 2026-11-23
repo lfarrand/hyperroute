@@ -48,8 +48,10 @@ is in [STATUS.md](STATUS.md), not here.
   A change that reaches either through another file still needs the run by hand. When a change moves a board on purpose, update that board's
   `BASELINES` (or `PLANNER_BASELINES`) line in the same pull request and say why in its description.
 - **The benchmark against the other routers**: `.github/workflows/benchmark.yml` runs on every
-  push to `main` (Lee, 2026-11-22): the other routers at their latest, all 8 demos, one job per
-  router side by side, one table on the run's summary page. It is not a required check and gates nothing; its times are a
+  push to `main` (Lee, 2026-11-22): the other routers at their latest, on two suites of boards
+  (Lee, 2026-11-23): all 8 demos, and the 21 boards of `bench/corpus/krt` ("The benchmark's
+  boards", below). One job per router and suite side by side, one table per suite on the run's
+  summary page. It is not a required check and gates nothing; its times are a
   shared runner's. See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md).
 - **The full gate**: `.github/workflows/full-gate.yml` routes all 8 KiCad demos at default
   settings and checks them against `FULL_BASELINES` in `tools/ci_regression.py` (no new DRC
@@ -114,9 +116,11 @@ is in [STATUS.md](STATUS.md), not here.
   the order puts an item before one it depends on, if the lane table and the graph's subgraphs
   disagree or a lane names a file that is not there, or if a brief links to a file that is not
   there.
-- Every routing change is benchmarked on all 8 KiCad demos and recorded:
+- Every routing change is benchmarked on all of the benchmark's boards ("The benchmark's
+  boards", below) and recorded. The 8 KiCad demos:
   `tools/bench_history.py record ... --series pc` writes a file in `bench/history/pc/` and
-  regenerates `docs/BENCHMARK_HISTORY.md`. **Since 2026-11-21 the benchmark is run on Lee's PC**
+  regenerates `docs/BENCHMARK_HISTORY.md`. The 21 boards of `bench/corpus/krt`:
+  `tools/bench.py --boards bench/corpus/krt`, then `record ... --series krt-boards`, on the PC too. **Since 2026-11-21 the benchmark is run on Lee's PC**
   ("Speed is measured on Lee's PC", below), **with `--large-pages` since 2026-11-22** (Lee; it
   changes no route: `docs/BENCHMARKS.md`, "Tracking progress"). Plan item 35 filed the first PC record (`pc/0001`),
   and `tests/python/test_tools.py` now ties `FULL_BASELINES` to the newest default-settings record
@@ -203,9 +207,10 @@ carry), Windows 11 Pro and KiCad 10.0.8.
   link the chat to it, connect a folder, or approve a request that was refused. This holds for
   any need of the PC, not only for timing. While it waits, the session does the work that does
   not need the PC.
-- **A possible speed improvement is tested on all 8 KiCad demos** (Lee, 2026-11-21). A change
-  that does nothing on three boards may pay on the other five, so a subset can rule nothing out.
-  A verdict of any kind (a gain, "no gain", "not resolved") names all 8 boards, each with its
+- **A possible speed improvement is tested on all of the benchmark's boards** (Lee, 2026-11-21,
+  of the 8 KiCad demos; 2026-11-23, of the 21 boards added to them). A change
+  that does nothing on three boards may pay on the others, so a subset can rule nothing out.
+  A verdict of any kind (a gain, "no gain", "not resolved") names every board, each with its
   own figures. A run on fewer boards, or on a cut-down slice of one, is a screen: label it so,
   and let it decide only what to run in full next. This holds for build flags, allocators and
   compilers as much as for changes to the source.
@@ -241,11 +246,40 @@ carry), Windows 11 Pro and KiCad 10.0.8.
 - **Results timed on a cloud machine before this rule are provisional** until measured on the
   PC. A page that quotes one says which machine it came from.
 
+## The benchmark's boards
+
+Lee, 2026-11-23: "add all of the new boards to the benchmark". The benchmark is 29 boards in two
+suites, and "all the boards" in this file means both:
+
+- **The 8 KiCad demos** (`tools/bench.py --demos`), from KiCad's installed demos. The regression
+  gate, the full gate and `FULL_BASELINES` are of these, as before.
+- **The 21 boards of [bench/corpus/krt](bench/corpus/krt/README.md)** (`tools/bench.py --boards
+  bench/corpus/krt`, series `krt-boards`), copied from KiCad Routing Tools. They are other
+  people's files under other licences, some with none stated: the folder's README says which,
+  and `tests/python/test_corpus_krt.py` fails if one is changed, added or removed without its
+  record. Do not edit them.
+
+What is not yet true of the second suite, and must not be read into it:
+
+- **It has no record on the PC and no baselines.** Until the first `krt-boards` record is made
+  there, a change is compared with a run of `main` made beside it, on the same machine.
+- **"Zero new DRC violations on every board" does not hold on it today.** A first look
+  ([bench/sweeps/2026-11-23_krt-boards-first-look](bench/sweeps/2026-11-23_krt-boards-first-look/README.md))
+  found new violations on esp_prog, watchy and ulx3s at `main` `94b14aa`. Until they are fixed
+  the bar on those boards is "no more than `main` has"; on every other board it is zero.
+- Four of the 21 (`fb_t2q_*`) are one bench with different copper on it, and two of those are
+  the same file. The harness strips tracks, so only their projects' rules tell them apart: they
+  count as four boards because Lee asked for all of them, not because they are four tests.
+
 ## Design decisions already made
 
 - CPU first. A GPU backend is built only if the plan's GPU item passes its go/no-go.
 - Specctra DSN in, SES out, with a clean-room reader and writer. Licence AGPL-3.0-or-later;
-  `docs/research/` is excluded from it.
+  `docs/research/` and `bench/corpus/` are excluded from it.
+- A reader and writer for `.kicad_pcb` is to be built beside the DSN path, for what a DSN cannot
+  carry and a session cannot return (Lee, 2026-11-23: it "sounds more flexible" than going
+  through the IPC plugin; [docs/KRT_PARITY.md](docs/KRT_PARITY.md), decision K1). Not built, and
+  not a plan item yet.
 - KiCad custom rules reach the router as floors that only tighten, never loosen.
 - The internal C++ prefix stays `kr` (namespace, `include/kr`, `kr_core`, `KR_*` options).
 - The safety margin is 10 µm against pads, keepouts, pours, existing copper, the edge and holes, and
