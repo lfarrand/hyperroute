@@ -1,0 +1,8 @@
+start 2026-11-23T06:29:40.8844303Z
+main8   video                          exit= wall=154.5s peak_working_set_MB=424 peak_private_MB=2,727
+br8off  video                          exit= wall=154.1s peak_working_set_MB=423 peak_private_MB=2,727
+br8     video                          exit= wall=160.3s peak_working_set_MB=1,212 peak_private_MB=6,465
+br8s8   video                          exit= wall=167.1s peak_working_set_MB=2,431 peak_private_MB=11,940
+main8   kit-dev-coldfire-xilinx_5213   exit= wall=47.9s peak_working_set_MB=210 peak_private_MB=1,835
+br8     kit-dev-coldfire-xilinx_5213   exit= wall=44.2s peak_working_set_MB=1,195 peak_private_MB=6,878
+done 2026-11-23T06:41:48.9624158Z

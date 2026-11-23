@@ -69,6 +69,11 @@ Options:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
                          says what was obtained
+  --speculate N          second chance and repair: while one attempt runs, try the N-1 that follow it
+                         on copies of the router, and keep what they found if nothing changed
+                         meanwhile (default 1 = off; 0 = --threads, at most 8, within 8 GB of
+                         copies). The same routes for any N; each copy takes about a one-thread
+                         run's memory
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
@@ -321,6 +326,10 @@ std::string phases_json(const Board& board, const RouteResult& res) {
         for (std::size_t t = 0; t < p.worker_busy_seconds.size(); ++t)
             o << (t ? ", " : "") << p.worker_busy_seconds[t];
         o << "]";
+        // Plan item 13: units of the second chance and of repair tried ahead (PhaseProfile).
+        o << ", \"speculation\": {\"units\": " << p.spec_units << ", \"used\": " << p.spec_used
+          << ", \"used_expansions\": " << p.spec_used_expansions << ", \"wasted_expansions\": "
+          << p.spec_wasted_expansions << ", \"mismatches\": " << p.spec_mismatches << "}";
         if (!p.nets.empty()) {
             // One array per net, in the columns "net_columns" names (RouterOptions::profile_nets).
             o << ", \"net_columns\": [\"order\", \"net\", \"batch\", \"x0\", \"y0\", \"x1\", \"y1\", "
@@ -371,6 +380,7 @@ std::string work_json(const WorkProfile& w) {
       << w.class_occupancy_misses << ", \"class_zone_skips\": " << w.class_zone_skips << ", \"class_free_skips\": "
       << w.class_free_skips
       << ", \"via_checks\": " << w.via_checks
+      << ", \"spec_replicas\": " << w.spec_replicas << ", \"spec_replica_seconds\": " << w.spec_replica_seconds
       << ", \"search_table_capacity\": " << w.search_table_capacity << ", \"search_table_inserts\": " << w.search_table_inserts
       << ", \"search_table_drops\": " << w.search_table_drops
       << ", \"search_table_content_drops\": " << w.search_table_content_drops;
@@ -744,6 +754,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.snapshot_halve_every = static_cast<int>(v);
         } else if (a == "--large-pages") {
             opt.large_pages = true;
+        } else if (a == "--speculate") {
+            if (!need(v, 0, 256)) return kExitUsage;
+            opt.speculate = static_cast<int>(v);
         } else if (a == "--profile-nets") {
             opt.profile_nets = true;
         } else if (a == "--profile-searches") {

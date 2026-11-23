@@ -2113,6 +2113,11 @@ class Regression(unittest.TestCase):
         self.assertFalse(ci_regression.default_settings(
             dict(self.RECORD, settings="pours stripped, --large-pages, --escape-planner")))
         self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="--large-pages --time-limit-s 60")))
+        # Plan item 13: --speculate N changes no route and no count of work, whatever N.
+        self.assertTrue(ci_regression.default_settings(dict(self.RECORD, settings="--speculate 4")))
+        self.assertTrue(ci_regression.default_settings(
+            dict(self.RECORD, settings="all threads (32), --large-pages, --speculate 8")))
+        self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="--speculate 4, --escape-planner")))
         self.assertFalse(ci_regression.default_settings({"settings": "", "routers": {}}))
         self.assertFalse(ci_regression.default_settings({}))
 

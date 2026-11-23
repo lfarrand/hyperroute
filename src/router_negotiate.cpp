@@ -694,14 +694,7 @@ void GridRouter::negotiate(RouteResult& res) {
         progress("repair");
     }
     for (int round = 0; round < opt_.repair_rounds; ++round) {
-        int gained = 0;
-        for (int n : order) {
-            if (out_of_time() || !extra_left()) break;
-            if (states_[n].routed >= states_[n].connections || plans_[n].fanout) continue;
-            extra_begin();
-            if (try_rip_up(cx, n)) ++gained;
-            extra_end();
-        }
+        const int gained = repair_round(cx, order, round);
         repairs += gained;
         log("repair round " + std::to_string(round + 1) + ": " + std::to_string(gained) + " nets improved, " +
             std::to_string(repair_attempts_) + " attempts, " + std::to_string(repair_reroutes_) + " reroutes, " +
