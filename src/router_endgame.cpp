@@ -189,7 +189,7 @@ bool GridRouter::clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<
     const std::size_t np = terms.size(), nc = st.conns.size();
     std::vector<char> bad(nc, 0);
     std::size_t nbad = 0;
-    for (std::size_t i = 0; i < nc; ++i)
+    for (std::size_t i = 0; i < nc; ++i) {
         const auto& conn = st.conns[i];
         const bool discard = region ? std::all_of(conn.nodes.begin(), conn.nodes.end(), [&](int n) {
             const int x = node_x(n), y = node_y(n);
@@ -199,6 +199,7 @@ bool GridRouter::clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<
             bad[i] = 1;
             ++nbad;
         }
+    }
     if (region && nbad == nc) return true;  // all copper is movable, start from a pad
     if ((need_conflict && nbad == 0) || nbad == nc) return false;
     // Union-find over pads [0, np) and connections [np, np + nc): two elements join when
