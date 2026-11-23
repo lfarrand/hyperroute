@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 EVIDENCE = ROOT / "bench/sweeps/2026-11-23_item40-reverse-paths"
 sys.path.insert(0, str(EVIDENCE))
+import audit
 import judge
 import recheck
 
@@ -66,6 +67,23 @@ class HistoricalPaths(unittest.TestCase):
             with self.assertRaises(ValueError):
                 judge.inserted_lines(base, wrong)
 
+    def test_copper_audit_rejects_wrong_net_length_via_or_removed_control(self):
+        base = "(session a (routes (resolution um 10) (network_out (net B (wire (path top 20 0 0 5 5))) NET)))"
+        trial_net = "(net A (wire (path top 20 0 0 10000 0)) (via span 10000 0))"
+        control = audit.session_copper(base.replace("NET", ""))
+        trial = audit.session_copper(base.replace("NET", trial_net))
+        e = dict(path_mm=1.0, path_vias=1)
+        self.assertEqual(audit.check_geometry(control, trial, "A", e), dict(length_mm=1.0, segments=1, vias=1))
+        for identity, fields, message in (("B", e, "candidate net"), ("A", dict(e, path_mm=2.0), "length"),
+                                          ("A", dict(e, path_vias=0), "via count")):
+            with self.assertRaisesRegex(ValueError, message):
+                audit.check_geometry(control, trial, identity, fields)
+        with self.assertRaisesRegex(ValueError, "altered baseline"):
+            audit.check_geometry(trial, control, "A", e)
+        duplicate = dict(net="A", explain=[dict(pad="U1-1", conflict_cells=0, reverse_cells=3)] * 2)
+        with self.assertRaisesRegex(ValueError, "duplicate reverse-only"):
+            judge.cases(dict(unrouted_details=[duplicate]))
+
     def test_absent_and_changed_rules_have_distinct_fingerprints(self):
         with tempfile.TemporaryDirectory() as folder:
             board = Path(folder) / "video.kicad_pcb"
@@ -99,14 +117,16 @@ class HistoricalPaths(unittest.TestCase):
                 return str(target), str(target.with_suffix(".dsn"))
 
             prepare(source, capture)
-            explanation = dict(pad="U1-1", conflict_cells=0, reverse_cells=1)
+            explanation = dict(pad="U1-1", conflict_cells=0, reverse_cells=1, path_mm=1.0, path_vias=0)
             report = dict.fromkeys(("connections", "connections_routed", "grid_um", "grid_nx", "grid_ny",
                                     "searches", "expansions", "nets_dropped_by_verifier"), 1)
             report["unrouted_details"] = [dict(net="A", explain=[explanation])]
             judge.save(history / "default_video.route.json", report)
             judge.save(capture / "video.route.json", report)
-            baseline = "(session\n  (wire a)\n)\n"
-            trial = baseline.replace(")\n)", ")\n  (wire b)\n)")
+            baseline = ("(session fixture\n(routes (resolution um 1) (network_out (net A\n"
+                        "  (wire (path top 20 0 0 1000 0))\n))))\n")
+            added = "  (wire (path top 20 1000 0 2000 0))\n"
+            trial = baseline.replace("))))\n", added + "))))\n")
             (capture / "video.ses").write_text(baseline, encoding="utf-8")
             (capture / "trial-1.ses").write_text(trial, encoding="utf-8")
             index = dict(net="A", pad="U1-1", file="trial-1.ses")
@@ -115,13 +135,14 @@ class HistoricalPaths(unittest.TestCase):
 
             def import_session(board, session, target):
                 dest = Path(target)
-                states[str(dest)] = "(wire b)" in Path(session).read_text(encoding="utf-8")
+                states[str(dest)] = added in Path(session).read_text(encoding="utf-8")
                 for suffix in judge.RULES:
                     dest.with_suffix(suffix).write_bytes(Path(board).with_suffix(suffix).read_bytes())
 
             def drc(board, target):
                 candidate = states[board]
-                raw = dict(violations=[dict(type="clearance")] if candidate else [],
+                raw = dict(source=Path(board).name, included_severities=["error"], kicad_version="10.0.8",
+                           violations=[dict(type="clearance")] if candidate else [],
                            unconnected_items=[] if candidate else [{}])
                 judge.save(Path(target), raw)
                 types, unconnected = judge.native_counts(raw)
@@ -134,11 +155,20 @@ class HistoricalPaths(unittest.TestCase):
                                                             copper=dict(track_mm=1.0, vias=0))])
             kicad = SimpleNamespace(prepare=prepare, import_ses=import_session, drc=drc, copper_stats=copper)
             modules = {"kicad_roundtrip": kicad, "pcbnew": SimpleNamespace(Version=lambda: "fixture")}
-            output = root / "evidence"
+            output = capture / "evidence"
             with patch.dict(sys.modules, modules), patch.object(judge, "HISTORY", history.parent), \
-                    patch.dict(judge.BOARDS, video=1):
+                    patch.dict(judge.BOARDS, video=1), patch.object(audit, "HISTORY", history.parent):
                 judge.judge(source, capture, output)
                 record = judge.load(output / "judgments.json")
+                verdict, = audit.audit("video", capture)["cases"]
+                self.assertEqual(verdict["judgment"], "refused")
+                self.assertEqual(verdict["native_report_sha256"], judge.sha(output / "trial-1.drc.json"))
+                self.assertEqual(verdict["control_report_sha256"], judge.sha(output / "control.drc.json"))
+                session = capture / "trial-1.ses"
+                session.rename(capture / "other.ses")
+                with self.assertRaisesRegex(ValueError, "trial files differ"):
+                    audit.audit("video", capture)
+                (capture / "other.ses").rename(session)
                 case, = record["cases"]
                 self.assertEqual((case["net"], case["pad"], case["violations"], case["unconnected"]),
                                  ("A", "U1-1", 1, 0))

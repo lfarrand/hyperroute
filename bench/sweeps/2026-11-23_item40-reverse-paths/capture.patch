@@ -2,7 +2,7 @@ diff --git a/include/kr/router.hpp b/include/kr/router.hpp
 index dc5ffe2..f1191d6 100644
 --- a/include/kr/router.hpp
 +++ b/include/kr/router.hpp
-@@ -213,6 +213,8 @@ struct UnroutedExplain {
+@@ -213,5 +213,7 @@ struct UnroutedExplain {
      double path_mm = 0;               // length of the least-conflicting path
      int path_vias = 0;
      double max_history = 0;           // highest negotiation history cost along that path
@@ -10,7 +10,6 @@ index dc5ffe2..f1191d6 100644
 +    std::vector<RoutedVia> trial_vias;
      Vec2 where;                       // first conflicting vertex (or the pad when none)
  };
- 
 diff --git a/src/cli.cpp b/src/cli.cpp
 index 66282f5..45c1a84 100644
 --- a/src/cli.cpp

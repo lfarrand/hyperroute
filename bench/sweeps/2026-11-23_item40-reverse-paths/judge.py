@@ -32,8 +32,15 @@ def rule_hashes(board):
 
 
 def cases(report):
-    return {(n["net"], e["pad"]): e for n in report["unrouted_details"] for e in n["explain"]
-            if e["conflict_cells"] == 0 and e["reverse_cells"] > 0}
+    selected = {}
+    for n in report["unrouted_details"]:
+        for e in n["explain"]:
+            if e["conflict_cells"] == 0 and e["reverse_cells"] > 0:
+                key = n["net"], e["pad"]
+                if key in selected:
+                    raise ValueError(f"duplicate reverse-only explanation: {key}")
+                selected[key] = e
+    return selected
 
 
 def check_replay(original, replay, board):

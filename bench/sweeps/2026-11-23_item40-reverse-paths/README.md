@@ -43,8 +43,9 @@ It checks their digests, baseline copper, baseline opens and zero baseline error
 KiCad's native error-level DRC measures the increase in violations. The open count is recorded
 separately, because a clearance-clean path may miss the tree after final smoothing. A drop in
 board-wide opens measures connectivity across the board. It does not identify every pad in a
-changed connected component. The replay cannot prove byte identity with the lost historical
-candidate. It can provide exact geometry for an independently checkable reconstruction.
+changed connected component. The association to the original geometry is **ambiguous** for
+every row: multiple geometries can share the archived summaries. Each native verdict applies
+to the exact saved reconstruction identified by its session digest.
 
 The hosted job archives the router-created sessions, raw native reports and file hashes. Demo
 boards and project files come from the pinned KiCad package. No KRT corpus file is needed.
@@ -60,6 +61,17 @@ python3 tests/python/test_reverse_path_evidence.py -v
 
 For a completed hosted board artifact, extract its inner `.tar.xz`. Its `evidence/` directory
 contains the baseline SES, the saved trial additions in `judgments.json`, and the raw reports.
+First run the [artifact audit](audit.py) against the extracted top-level directory. A partial
+artifact is diagnostic only. The audit requires the original-size set of distinct cases, files
+and pad identities, checks every restored SES against its independently staged copy, and
+parses the copper by net. For each addition it checks the via count and the wire length
+within the quantization error of the historical SES and the report. Each verdict records
+the digests of its raw native report, session and both control files.
+
+```sh
+python3 bench/sweeps/2026-11-23_item40-reverse-paths/audit.py video /path/to/extracted /tmp/video-verdicts.json
+```
+
 The additions restore the complete adjudicated trial byte for byte. To repeat a single
 judgment, use KiCad 10.0.8, its matching demo package and a new output directory. The
 following command imports saved copper and runs DRC without starting the router.
