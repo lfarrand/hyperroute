@@ -2023,7 +2023,34 @@ not met and not yet measured: the item stays in progress.**
   loop cost nothing.
 - **Left of the item.** The endgame and clean-up (17 M of coldfire's 86 M after negotiation),
   which need the batching by disjoint boxes; sharing the static maps between replicas; the
-  search inside one connection (the MultiQueue hypothesis), not started.
+  search inside one connection (the MultiQueue hypothesis), not started; the wait at the end
+  of a run for a crew thread still building its replica (next).
+- **A crew thread still building its replica at the end of a run is waited for** (added
+  2026-11-23 at Lee's word; read in the code at `ef20375`, not measured, nothing built).
+  - **What happens.** A crew thread builds its replica (`make_replica`, then `spec_prepare`,
+    in `SpecCrew::run`) without asking whether the run is over. The end of a phase does not
+    wait for it (`spec_finish`). The end of the run does: `spec_report` waits until every crew
+    thread is idle, which a thread that is building is not, and `~SpecCrew` joins it. The
+    replica is then freed unused.
+  - **What it costs.** At most the time one replica takes to build (the crew's threads build
+    side by side), once in a run, and only with `--speculate` asked for. A crew starts once
+    the units have cost 2 million expansions, so it is met when the later phases end soon
+    after that. The report gives the build time (`spec_replica_seconds`, summed over the
+    replicas), but the files of the PC's runs
+    (`bench/sweeps/2026-11-23_item13-pc-threads/`) do not hold it: the size of the wait is
+    not known on any board.
+  - **To do.** Measure it first: `--speculate 0` on all 8 demos on the PC, the build seconds
+    and the replicas built beside each run's time. If it shows, let a build be given up when
+    the run is over (the build asks between its stages), and have the report count only the
+    replicas that were finished.
+  - **Tests.** A run made to end while a replica is being built (a `speculate_break` value
+    that holds the build until the run's end is reached, no clock) returns without the build
+    finishing, with the session of a run that starts nothing ahead; the thread sanitizer job.
+  - **Why it may not be worth it, or fail.** Where the later phases are long the replicas are
+    built long before the end, so the wait may be nothing on the boards that use the
+    run-ahead. With the wait gone, how many replicas the report counts depends on timing
+    (routes do not). Sharing the static maps would make a build short and take most of this
+    with it: if that is done first, measure again before building this.
 
 Earlier note from the morning of 2026-11-22: Item 27's measurement says what it is worth: 44% of video's expansions, 48% of coldfire's and 71% of interf_u's are in these phases, so item 12 at its ceiling gives under 2x on a whole run without this item.
 
