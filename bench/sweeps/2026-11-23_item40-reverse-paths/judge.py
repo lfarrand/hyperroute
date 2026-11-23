@@ -8,6 +8,8 @@ import hashlib
 import json
 import shutil
 
+from native_ids import stabilize
+
 from geometry import checked_import, digest, native_copper, session_copper, trace_copper, ses_delta, fingerprint
 from pathlib import Path
 
@@ -117,14 +119,15 @@ def judge(source, capture, output):
         kr.import_ses(str(stripped), str(session), str(result))
         if rule_hashes(result) != rules:
             raise ValueError(f"{label}: imported board does not have the pinned project rules")
+        board_hash = stabilize(result)
         drc = output / f"{label}.drc.json"
         summary = kr.drc(str(result), str(drc))
         types, unconnected = native_counts(load(drc))
         if (types, unconnected) != (summary["violation_types"], summary["unconnected"]):
             raise ValueError(f"{label}: native counts differ from the reporting harness")
-        return summary, kr.copper_stats(str(result))
+        return summary, kr.copper_stats(str(result)), board_hash
 
-    control, copper = inspect(baseline, "control")
+    control, copper, control_board_hash = inspect(baseline, "control")
     control_report_sha = sha(output / "control.drc.json")
     control_ses_sha = sha(baseline)
     native_control = native_copper(pcbnew, capture / "control.kicad_pcb")
@@ -151,13 +154,14 @@ def judge(source, capture, output):
         if scale != scale2 or baseline_items - trial_items or fingerprint(expected) != fingerprint(
                 ses_delta(trial_items - baseline_items, row, scale)):
             raise ValueError(f"{label}: emitted geometry differs from the searched path")
-        drc, stats = inspect(session, label)
+        drc, stats, trial_board_hash = inspect(session, label)
         imported = checked_import(native_control, native_copper(pcbnew, capture / f"{label}.kicad_pcb"), expected, net)
         if stats["track_mm"] <= copper["track_mm"] and stats["vias"] <= copper["vias"]:
             raise ValueError(f"{label}: no added copper observed after import")
         result["cases"].append(dict(net=row["net"], pad=row["pad"], cause="reverse-only", how="shown",
                                     file=row["file"], sha256=sha(session), insertions=additions,
                                     native_import=imported, trace_sha256=digest(row),
+                                    control_native_board_sha256=control_board_hash, trial_native_board_sha256=trial_board_hash,
                                     control_ses_sha256=control_ses_sha, control_drc_sha256=control_report_sha,
                                     native_drc_sha256=sha(output / f"{label}.drc.json"),
                                     drc_file=f"{label}.drc.json", violations=drc["violations"],

@@ -4,6 +4,8 @@ import hashlib
 import json
 import re
 import shutil
+
+from native_ids import stabilize
 from pathlib import Path
 
 from judge import load, native_counts, restore, rule_hashes, sha
@@ -11,14 +13,18 @@ from geometry import checked_import, digest, native_copper, session_copper, trac
 
 
 def violation_items(report):
-    """Re-import assigns fresh item UUIDs. Match the complete error type, rule, location and items."""
+    """Compare rule, severity and identified items; the two nets in a physical short are unordered."""
     def ordered(entries):
         return sorted(json.dumps(entry, sort_keys=True) for entry in entries)
     errors = []
     for violation in report["violations"]:
         signature = dict(violation)
-        signature["items"] = ordered([{k: v for k, v in item.items() if k != "uuid"}
-                                      for item in violation.get("items", [])])
+        signature["items"] = ordered(violation.get("items", []))
+        if violation.get("type") == "shorting_items":
+            detail = re.fullmatch(r"Items shorting two nets \(nets (.+)\)", violation.get("description", ""))
+            if detail and detail[1].count(" and ") == 1:
+                signature["description"] = "Items shorting two nets (nets " + " and ".join(
+                    sorted(detail[1].split(" and "))) + ")"
         errors.append(signature)
     return ordered(errors)
 
@@ -82,6 +88,7 @@ def recheck(source, evidence, net, pad, work):
     body_sha = hashlib.sha256(body).hexdigest()
     session = work / "candidate.ses"
     session.write_bytes(trial)
+    board_hashes = {}
     for label, ses, expected_types, expected_open, expected_copper in (
         ("control", baseline, {}, record["control_unconnected"], record["control_copper"]),
         ("candidate", session, case["violation_types"], case["unconnected"], case["copper"]),
@@ -90,11 +97,16 @@ def recheck(source, evidence, net, pad, work):
         kr.import_ses(stripped, str(ses), str(board))
         if rule_hashes(board) != record["rules_sha256"]:
             raise ValueError(f"{label}: project rules differ")
+        board_hashes[label] = stabilize(board)
+        field = "control_native_board_sha256" if label == "control" else "trial_native_board_sha256"
+        if board_hashes[label] != case[field]:
+            raise ValueError(f"{label}: complete canonical native board hash differs after re-import")
         raw = work / f"{label}.drc.json"
         kr.drc(str(board), str(raw))
         types, unconnected = native_counts(load(raw))
         if (types, unconnected, kr.copper_stats(str(board))) != (expected_types, expected_open, expected_copper):
-            raise ValueError(f"{label}: saved judgment did not reproduce")
+            raise ValueError(f"{case['file']} {label}: expected {expected_types}, {expected_open} opens, {expected_copper}; "
+                             f"native DRC gave {types}, {unconnected} opens, {kr.copper_stats(str(board))}")
         saved_report = control if label == "control" else saved
         if violation_items(load(raw)) != violation_items(load(saved_report)):
             raise ValueError(f"{label}: native violation items differ")
@@ -105,7 +117,7 @@ def recheck(source, evidence, net, pad, work):
     if imported != case["native_import"]:
         raise ValueError("native import differs from saved adjudication")
 
-    return dict(net=net, pad=pad, trial=case["sha256"], control=sha(baseline), native_import=imported,
+    return dict(net=net, pad=pad, trial=case["sha256"], control=sha(baseline), native_import=imported, native_board_sha256=board_hashes,
                 routed_dsn=sha(routed_dsn), fresh_dsn=sha(fresh), fresh_header_hex=header.hex(), dsn_body=body_sha,
                 control_report=sha(work / "control.drc.json"), candidate_report=sha(work / "candidate.drc.json"))
 
@@ -114,18 +126,28 @@ def recheck_all(source, evidence, work, receipts):
     from judge import save
     receipts.mkdir(parents=True, exist_ok=False)
     cases = load(evidence / "judgments.json")["cases"]
+    failures = {}
     for i, case in enumerate(cases):
         label = Path(case["file"]).stem
         folder = work / label
-        receipt = recheck(source, evidence, case["net"], case["pad"], folder)
         dest = receipts / label
         dest.mkdir()
+        try:
+            receipt = recheck(source, evidence, case["net"], case["pad"], folder)
+        except (ValueError, OSError) as error:
+            failures[label] = str(error)
+            for report in folder.glob("*.drc.json"):
+                shutil.copyfile(report, dest / report.name)
+            continue
         for filename in ("control.drc.json", "candidate.drc.json"):
             shutil.copyfile(folder / filename, dest / filename)
         if i == 0:
             shutil.copyfile(folder / (source.stem + ".dsn"), receipts / "fresh.dsn")
             save(receipts / "fresh-source.json", {k: case[k] for k in ("file", "net", "pad")})
         save(dest / "receipt.json", receipt)
+    if failures:
+        save(receipts / "failures.json", failures)
+        raise ValueError(f"independent native rechecks failed: {failures}")
 
 
 if __name__ == "__main__":
