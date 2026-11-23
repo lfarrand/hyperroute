@@ -1413,7 +1413,7 @@ TEST_CASE("router: conflict-graph K-coloring is deterministic, sound and separat
                 CHECK(verify_routes(bus10, rc, opts()).empty());
                 if (threads == 1) {
                     CHECK(rc.work.self_check.occupancy == 0);
-                    CHECK(rc.work.self_check.conflicts == 0);
+                    CHECK(rc.work.self_check.conflict_counts == 0);
                 }
                 bool saw_p1 = false, saw_p2 = false;
                 for (const auto& p : rc.phases) {
@@ -1458,7 +1458,7 @@ TEST_CASE("router: conflict-graph K-coloring is deterministic, sound and separat
                     CHECK(verify_routes(bus10, rc, opts()).empty());
                     if (threads == 1) {
                         CHECK(rc.work.self_check.occupancy == 0);
-                        CHECK(rc.work.self_check.conflicts == 0);
+                        CHECK(rc.work.self_check.conflict_counts == 0);
                     }
                     int kept_complete = 0;
                     for (std::size_t ni = 0; ni < rc.nets.size(); ++ni)
@@ -1504,7 +1504,7 @@ TEST_CASE("router: conflict-graph K-coloring handles nonempty free pass and zero
         INFO("grid_board mode=" << mode);
         check_sound(g, r1);
         CHECK(r1.work.self_check.occupancy == 0);
-        CHECK(r1.work.self_check.conflicts == 0);
+        CHECK(r1.work.self_check.conflict_counts == 0);
         bool saw_pass1 = false;
         for (const auto& p : r1.phases) {
             if (p.name != "negotiate 1") continue;
@@ -1552,6 +1552,36 @@ TEST_CASE("router: build_conflict_graph exact weights, long steps, layers, legal
         CHECK(p_sparse.maps_unchanged);
         CHECK(p_sparse.edges == 1);
         CHECK(p_sparse.weighted_edges == p_unit.weighted_edges);
+    }
+
+    // The diagonal's entire bounding rectangle is visited, including points outside the stamp.
+    // A stop inside that rectangle must unwind before moving on to the second net.
+    {
+        const std::vector<std::vector<std::array<int, 3>>> paths{
+            {{0, 15, 15}, {0, 105, 105}}, {{1, 25, 25}}};
+        const auto entire = kr::grid_router::probe_conflict_graph(b, o, paths);
+        CHECK(entire.work_used >= 91 * 91);
+        const auto stopped = kr::grid_router::probe_conflict_graph(b, o, paths, 2);
+        CHECK(stopped.aborted);
+        CHECK(stopped.work_used == 4096);
+        CHECK(stopped.scratch_clean);
+        CHECK(stopped.maps_unchanged);
+    }
+
+    // Six equal disks produce 414 cell/net records. The eighth cancellation poll falls
+    // inside the deterministic sort, after six net-entry polls and the pre-sort poll.
+    {
+        const std::vector<std::vector<std::array<int, 3>>> disks(6, {{0, 40, 40}});
+        const auto full = kr::grid_router::probe_conflict_graph(b, o, disks);
+        REQUIRE(full.weighted_edges.size() == 15);
+        for (const auto& edge : full.weighted_edges) CHECK(std::get<2>(edge) == 69);
+        CHECK(full.work_used >= 414 * 9 + 69 * 15);  // nine merge passes and every overlapping pair
+        const auto sorted = kr::grid_router::probe_conflict_graph(b, o, disks, 8);
+        CHECK(sorted.aborted);
+        CHECK(sorted.work_used == 4096);
+        CHECK(sorted.weighted_edges.empty());
+        CHECK(sorted.maps_unchanged);
+        CHECK(sorted.scratch_clean);
     }
 
     // 2. Triple occupancy, multiple shared cells, duplicate visits within one net, layer
@@ -1723,9 +1753,58 @@ TEST_CASE("router: build_conflict_graph exact weights, long steps, layers, legal
 
 namespace kr::grid_router {
 struct ConflictScheduleTest {
+    static void saturation_budget(const Board& board, RouterOptions options) {
+        constexpr int n = 96;
+        // In a clique, vertex k gives each remaining neighbour a new color after scanning
+        // its k existing colors. These membership checks alone sum to n choose 3.
+        constexpr long long comparisons = n * (n - 1) * (n - 2) / 6;
+        options.conflict_color = 0;
+        options.conflict_graph_budget = comparisons;
+        options.cancel_poll_ms = 0;
+        GridRouter router(board, detail::with_margin(options), options);
+        RouteResult result;
+        REQUIRE(router.prepare(result));
+        router.pres_ = 0.5f;
+        GridRouter::ConflictGraph graph;
+        graph.adj.resize(n);
+        for (int u = 0; u < n; ++u)
+            for (int v = u + 1; v < n; ++v) {
+                graph.adj[u].emplace_back(v, 1);
+                graph.adj[v].emplace_back(u, 1);
+                ++graph.edges;
+            }
+        // Equal work and geometry for each graph vertex.
+        std::vector<int> todo(n, 0);
+        long long work = 0, cut = 0;
+        int colors = 0;
+        GridRouter::ConflictGraphStatus status{};
+        CHECK(router.color_conflict_graph(todo, graph, work, cut, colors, status).empty());
+        CHECK(status == GridRouter::ConflictGraphStatus::BudgetExceeded);
+        CHECK(work == comparisons);
+        CHECK(cut == 0);
+        CHECK(colors == 0);
+
+        router.opt_.conflict_graph_budget = comparisons * 3;
+        work = 0;
+        CHECK(router.color_conflict_graph(todo, graph, work, cut, colors, status).size() == n);
+        CHECK(work > comparisons);
+        CHECK(cut == graph.edges);
+        CHECK(colors == n);
+        // Cancel mid-coloring after the initial linear adjacency scan.
+        int polls = 0;
+        router.opt_.cancel = [&] { return ++polls == 8; };
+        work = 0;
+        CHECK(router.color_conflict_graph(todo, graph, work, cut, colors, status).empty());
+        CHECK(status == GridRouter::ConflictGraphStatus::Aborted);
+        CHECK(work == 8 * 4096);
+        CHECK(cut == 0);
+        CHECK(colors == 0);
+    }
+
     static void cancel_fallback(const Board& board, RouterOptions options, int allowed) {
         options.conflict_color = 2;
         options.conflict_graph_budget = 1;
+        options.grid_um = 100.0;
         options.profile_nets = true;
         options.self_check = true;
         options.cancel_poll_ms = 0;
@@ -1734,7 +1813,7 @@ struct ConflictScheduleTest {
         REQUIRE(router.prepare(result));
         std::vector<int> todo;
         for (std::size_t i = 0; i < router.plans_.size(); ++i)
-            if (router.plans_[i].routable) todo.push_back(static_cast<int>(i));
+            if (router.plans_[i].routable && board.nets[i].name != "LONG") todo.push_back(static_cast<int>(i));
         router.prev_net_exp_.assign(router.plans_.size(), -1);
         router.pres_ = 0.0f;
         router.route_pass_colored(todo, false);
@@ -1756,6 +1835,7 @@ struct ConflictScheduleTest {
         const auto starts = router.pool_->tasks_run() - before;
         REQUIRE(router.phase_open_.conflict_graph_fallback);
         REQUIRE(router.stopped_early_.load());
+        REQUIRE(router.batch_read_.size() > 1);
         if (options.threads == 1) CHECK(starts == allowed);
         CHECK(starts < static_cast<long long>(todo.size()));
         CHECK(router.phase_open_.batches == (starts > 0 ? 1 : 0));
@@ -1771,6 +1851,11 @@ struct ConflictScheduleTest {
     }
 };
 }  // namespace kr::grid_router
+
+TEST_CASE("router: DSATUR charges saturation membership scans and polls during coloring",
+          "[router][pool][conflict-color]") {
+    kr::grid_router::ConflictScheduleTest::saturation_budget(grid_board(), opts());
+}
 
 TEST_CASE("router: cancelled conflict fallback accounts for starts and restores all stamps",
           "[router][pool][conflict-color]") {
@@ -1797,7 +1882,7 @@ TEST_CASE("router: conflict-graph budget fallback and sparse large todo bounds",
         const RouteResult r1 = route_board(bus, o1);
         check_sound(bus, r1);
         CHECK(r1.work.self_check.occupancy == 0);
-        CHECK(r1.work.self_check.conflicts == 0);
+        CHECK(r1.work.self_check.conflict_counts == 0);
         int fallback_passes = 0;
         for (const auto& p : r1.phases) {
             if (!p.conflict_graph_fallback) continue;

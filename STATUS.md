@@ -182,7 +182,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   small balanced `K`-class macro-batches paired with lagged previous-pass LPT dispatch reach
   `6.69x–7.89x` (`K = 1..4`) under an 8-worker list-scheduling proxy (`5.21x–6.54x` same-candidate
   8w-vs-1w scaling at illustrative `s = 3%–5%` Amdahl sensitivity). An opt-in exact cell-level
-  stamp-overlap `K`-coloring + lagged-LPT prototype (`--conflict-color N`, bounded work/storage cap
+  stamp-overlap `K`-coloring + lagged-LPT prototype (`--conflict-color N`, work limit
   with explicit `conflict_graph.fallback`) and regression tests are in PR #99; Stage 1 (5-board
   functional, per-net preservation, & expansion screen with fail-closed validator) runs in GitHub
   Actions (`.github/workflows/item12-stage1-screen.yml`), and Stage 2 PC timing across all 29

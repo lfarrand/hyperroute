@@ -2048,7 +2048,7 @@ Lee changes them.
   graph** `G_conf` (`count_[cell] > 1`, a superset of direct router conflicts since close legal
   parallel tracks separated by `(stamp_r, 2 * stamp_r)` also intersect, using `O(n)` unique-pair
   aggregation, 64-bit counters, long-step fallback, RAII-safe scratch marks, and a unified
-  work/storage budget with chunked cancellation polling across every build and coloring stage; if
+  work budget with chunked cancellation polling across every build and coloring stage; if
   the budget is exceeded, sets `conflict_graph.fallback = true` and falls back deterministically to
   disjoint-window batching rather than emitting a partial graph). Partitions passes `> 1` via greedy
   load-balanced DSATUR (`N = 0`, upper bound on `chi`, linear on isolated vertices), full-pass

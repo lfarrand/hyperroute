@@ -1186,7 +1186,9 @@ private:
     std::chrono::steady_clock::time_point t_start_ = std::chrono::steady_clock::now();
 
     // Window a net's routing is expected to stay in (pads + search margin + stamp reach), in cells.
-    Box net_window(int net) const;
+    struct NoVisit { void operator()() const {} };
+    template <class Visit = NoVisit>
+    Box net_window(int net, Visit visit = {}) const;
 
     // One sharing-allowed routing pass. Nets are taken in order and grouped into batches
     // whose windows don't overlap; a batch is ripped up, routed concurrently against the
@@ -1229,6 +1231,7 @@ private:
     // unclipped with LPT dispatch. Exceeding the deterministic work/storage budget sets
     // BudgetExceeded and falls back conservatively to disjoint-window batching.
     enum class ConflictGraphStatus { Ok, Aborted, BudgetExceeded };
+    struct ConflictWork;
     struct ConflictGraph {
         std::vector<std::vector<std::pair<int, long long>>> adj;  // per todo index: (other, shared_cells)
         long long edges = 0;
@@ -1526,12 +1529,14 @@ private:
     std::array<int, 4> box_of(int net) const;
     // Stamp one track segment of any length by distance (the general rule the stamp tables are
     // built from): `touch(i, c, x, y, exact)` is called for each cell in reach.
-    template <class F>
-    void stamp_segment_by_distance(int l, int x, int y, int x2, int y2, double rs, double tx, F&& touch) const {
+    template <class F, class Visit = NoVisit>
+    void stamp_segment_by_distance(int l, int x, int y, int x2, int y2, double rs, double tx, F&& touch,
+                                   Visit visit = {}) const {
         const double mc = m_ / g_;
         const int r = static_cast<int>(std::ceil(rs + mc + tx));
         for (int yy = std::max(0, std::min(y, y2) - r); yy <= std::min(ny_ - 1, std::max(y, y2) + r); ++yy)
             for (int xx = std::max(0, std::min(x, x2) - r); xx <= std::min(nx_ - 1, std::max(x, x2) + r); ++xx) {
+                visit();  // charged before every distance test, including cells outside the stamp
                 const double d = dist_point_segment({double(xx), double(yy)}, {double(x), double(y)}, {double(x2), double(y2)});
                 if (d > rs + mc + tx + 1e-9) continue;
                 const std::size_t c = static_cast<std::size_t>(yy) * nx_ + static_cast<std::size_t>(xx);

@@ -362,7 +362,10 @@ each net's exact stamped footprint (including the `stamp_segment_by_distance` fa
 non-neighbour steps) and aggregating cells with `count_ > 1` per unique net pair using an `O(n)`
 accumulator. Every stage of graph construction and coloring (footprint walk, stored cell-net
 records, sorting, run indexing, pair aggregation, DSATUR/K-cut coloring) is accounted against a
-single deterministic work/storage budget with chunked cancellation polling; if the budget is
+single deterministic work budget. Each distance test, merge-sort output, and DSATUR membership
+comparison costs one unit. Graph and coloring loops poll at least every 4,096 units. Memory
+allocation and restoration of outstanding scratch marks on exit can take additional time.
+The router orders every batch for dispatch before unstamping any copper. If the budget is
 exceeded, the pass never emits a partial graph — it records `conflict_graph.fallback = true` (with
 `edges = cut = colors = 0`) and falls back deterministically to disjoint-window batching. Because
 each net stamps its full clearance exclusion radius `stamp_r`, edges cover every direct router
