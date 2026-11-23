@@ -71,7 +71,7 @@ Run 45246251063 pins the original scorer to `bd89113`. Independent review reprod
 
 The shared adjudicator compares signed routed-minus-stripped physical witness counts and mask aperture/net counts to each complete native control. One control must account for the whole candidate profile. For identical copper it allows a different segment witness at the same mask aperture/net, and a measured graphic overlap reported as zero clearance in place of one previously reported short on the exact pair. Replacing a short consumes that occurrence. Changed copper receives full physical comparison. The U2 front-copper polygon is also intersected with native esp_prog tracks/vias, independently of DRC labels. Raw counts in both directions and the reference profiles that cover each sample are preserved.
 
-The artifact-only replay at workflow `233fff22` pins the corrected scorer `d86d4b3` and consumes the four artifacts from run 45246251063. Its route job is skipped in replay mode. The summary and `adjudicated-pr100-run-45246251063` artifact publish the verdict when all four source arms are available. A missing arm, mismatched receipt or missing native file fails the replay. [Hosted adjudication](https://github.com/lfarrand/hyperroute/actions/runs/45249114134) · [Pinned scorer and probe results](https://github.com/lfarrand/hyperroute/tree/d86d4b3ce16f1b9e37cf17cd7e538fc84a9be0cb/bench/sweeps/2026-11-23_per-pad-clearance-qualification)
+Workflow `5c6b9dc` pins scorer `35ef937` and re-adjudicates the original four artifacts from run 45246251063. It verifies each available artifact ZIP against the SHA-256 returned by GitHub, then verifies each consumed file and the presence or absence of its project/rule sidecars. Its route job is skipped. The job summary and `adjudicated-pr100-run-45246251063` artifact contain the verdict even if the download or native setup fails. The earlier `233fff22` workflow used scorer `d86d4b3`, which lacked the stripped-input checks and partial verdict. [Pinned hosted replay](https://github.com/lfarrand/hyperroute/actions/runs/45253869728) · [Earlier replay](https://github.com/lfarrand/hyperroute/actions/runs/45249114134)
 
 The artifact replay checks the pinned source run, both source SHAs and the tree receipt of each arm, original SES/DSN and report/board hashes, and the native connectivity of every saved import. It computes #100 against main and against repaired #98 alone, then compares the #98 effect with and without #100. Each contrast retains per-sample physical differences, routed counts and expansion deltas. Unexpected witnesses or lost connections are reported for attribution. [Artifact replay](replay_hosted.py)
 
@@ -84,6 +84,35 @@ Each arm must use the pinned corpus PCB and the exact project/rule sidecars for 
 The original producer omitted raw stripped-board and stripped-report hashes. The hosted replay authenticates the original GitHub run, workflow commit and SHA-256 of each source artifact ZIP, then checks the extracted input file hashes. New receipts also record stripped-file hashes at production. All 283 ulx3s stripped violation witnesses agree across the Windows and hosted main controls. KiCad's 499-entry truncated airwire list selects different equally near pads across platforms. The cross-platform check covers all violation witnesses, report settings and airwire count. The originating arm supplies the exact report bytes and per-net airwire counts.
 
 An unverified arm or board is excluded from its contrasts. The verdict retains the valid board results, identifies unavailable sides, and exits nonzero with `incomplete_evidence`. Each evidence error names its stage, arm, board and file where applicable. Retrieval and native-stage failures are also published in `result.json` and the job summary. In local four-arm fixtures built from saved Windows controls, changing only the stripped Fid1 pad from 1.016 to 0.100 mm rejected main/esp_prog and preserved seven board results. Combining that mutation with a missing arm, wrong tested tree and withheld re-import report produced four distinct errors and preserved the other two board results. These are replay fixtures, not candidate routing measurements.
+
+To reproduce from the original hosted archives, run these commands from the repository root with KiCad 10.0.8 Python, `kicad-cli` on PATH and GitHub CLI access to Actions. The first command downloads archives and checks their digests. The second writes the numerical and physical verdict. Its exit status is nonzero for incomplete evidence or a review finding.
+
+```powershell
+$qualification = "bench/sweeps/2026-11-23_per-pad-clearance-qualification"
+& "C:/Program Files/KiCad/10.0/bin/python.exe" "$qualification/retrieve_hosted.py" D:/hr-pr100-artifacts
+& "C:/Program Files/KiCad/10.0/bin/python.exe" "$qualification/replay_hosted.py" D:/hr-pr100-artifacts D:/hr-pr100-verdict/result.json --verified-archives
+```
+
+## Four-arm native results
+
+All four GitHub archive digests verified. Scorer `35ef937` processed eight arm/board pairs and sixteen saved native imports with zero input-evidence errors. The verdict is **review required**. Each ulx3s SES was imported three times. All three imports agreed on the table counts within each arm. DRC added/lost counts compare each routed board with its stripped board, counting repeated witnesses. The target is Fid1 on esp_prog and BAT1 on ulx3s. The SES column gives the first 12 hex digits of the byte-level SHA-256. [Full replay result, including archive IDs, digests and signed comparisons](hosted-45246251063.json.gz) · [Native copper comparisons around the reported graphics](hosted-45246251063-local-copper.json)
+
+| Board | Arm | KiCad routed/total | Router routed/total | A* expansions | DRC added/lost | Target reports | SES SHA-256 |
+|---|---|---:|---:|---:|---:|---:|---|
+| esp_prog | main | 46/46 | 52/52 | 1,011,145 | 6/0 | 2 | `a5fae0c20300` |
+| esp_prog | #98 | 46/46 | 46/46 | 1,011,145 | 6/0 | 2 | `a5fae0c20300` |
+| esp_prog | #100 | 46/46 | 52/52 | 1,124,719 | 4/0 | 0 | `bc2b0a77f2ec` |
+| esp_prog | #98 + #100 | 46/46 | 46/46 | 1,124,719 | 4/0 | 0 | `bc2b0a77f2ec` |
+| ulx3s | main | 609/827 | 645/867 | 517,951,907 | 20/0 | 6 | `712fbc3dc452` |
+| ulx3s | #98 | 605/827 | 609/831 | 502,798,015 | 17/0 | 3 | `aad609809d06` |
+| ulx3s | #100 | 609/827 | 645/867 | 517,405,036 | 14/0 | 0 | `cb3ffb102a25` |
+| ulx3s | #98 + #100 | 605/827 | 609/831 | 502,279,285 | 14/0 | 0 | `ef3c3a7db00e` |
+
+**esp_prog.** Adding #100 to either base removes both 1.016 mm fiducial clearance reports, preserves the two connection counts and adds 113,574 expansions. Adding #98 to either base changes the router population from 52/52 to 46/46, with byte-identical SES and unchanged native connectivity. The four F.Cu contacts at U2 polygon `977551d5-4fec-461a-bbe5-47b5f15f9e0c` have the same geometry, nets and multiplicities in all arms. Hosted main calls the 0.2 mm Net-(C1-Pad1) track from (135.0, 97.6) to (138.0, 97.6) mm a short. The Windows control calls that exact pair zero clearance. Standalone #100 reports zero clearance there and calls the existing via at (134.8, 97.8) mm a short. #98 alone labels the long track and the existing via at (133.4, 97.0) mm as shorts. The combined arm labels the via at (134.8, 97.8) mm a short. The strict scorer retains the label differences. Native shape intersections show no additional U2 contact in either #100 comparison.
+
+**ulx3s.** Adding #100 to main removes four BAT1 copper and two hole reports and saves 546,871 expansions. Adding it to #98 removes the remaining two copper and one hole report and saves 518,730 expansions. Both comparisons preserve native and router counts. The two #98 arms already have four fewer native connections and 36 fewer router connections than their corresponding arms without #98. The combined arm fails both original connectivity floors. All four SES files differ.
+
+The exact geometry, nets and multiplicities of the routed copper within the six RP1/RP2/RP3 rear graphic windows match in each incremental #100 comparison. Across imports, KiCad changes short/zero-clearance labels on existing contacts and can select different tracks at the same mask aperture and net. The strict scorer retains these label and mask-witness differences. A genuine geometric difference occurs on #98 alone and persists in the combined arm. At RP1 polygon `8cfecd9d-9572-4079-bdf0-46d8d38c332d`, the intersecting +1V1 B.Cu track changes from the diagonal (147.9797, 94.1)–(151.6797, 97.8) mm to the horizontal (150.7797, 97.8)–(151.6797, 97.8) mm. Both are 0.2 mm wide. The filed Windows 20/0 and the three equal-SES controls remain the reference. The verified results support the pad-floor repair on these two boards. The integrated connectivity loss and the 29-board PC qualification remain open.
 
 ### Orangecrab planner interaction
 
