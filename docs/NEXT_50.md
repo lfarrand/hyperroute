@@ -8,9 +8,16 @@
 
 **After the review.** PR #88 closed item 37 (step 03) at `5e8046b`. PR #87 completed the 29-board starting point (step 02) at `07d9e03`. The Windows run used `9557422`. KiCad scored 2916/4688 on the 21 KRT boards with 32 new DRC violations. All eight demo sessions matched `pc/0006` byte for byte. The plan at `07d9e03` had 22 done items and 27 unfinished. [Item 37 evidence](../bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md) · [Filed KRT record](../bench/history/krt-boards/0001_2026-11-23_first-krt-baseline-on-windows_9557422.json) · [Demo verification](BENCHMARKS.md#a-corpus-of-your-own-boards)
 
-At that commit, the DRC investigations for [esp_prog and watchy](https://github.com/lfarrand/hyperroute/pull/92) and [ulx3s](https://github.com/lfarrand/hyperroute/pull/96) and the [item 38 classification evidence](https://github.com/lfarrand/hyperroute/pull/101) were still under review.
+**Progress through `d9d00429` (#92).** Green marks completed steps 02, 03 and 13. Step 13’s merged KiCad fixtures isolate the footprint-copper and pad-clearance causes on esp_prog and watchy. Step 08 is partial. #92 records all 32 baseline entries, matches both boards’ entries and all 11 ulx3s copper or hole entries across re-imports, and separates UUID-only differences. The remaining mask-entry comparison across ulx3s re-imports uses evidence proposed in #96. Step 14’s ulx3s reductions also remain under review. [Merged reproductions](../bench/sweeps/2026-11-23_krt-drc-reproduction/README.md) · [ulx3s follow-up](https://github.com/lfarrand/hyperroute/pull/96)
 
-**Decisions on 23 November.** Lee selected a different experiment for item 12 and redirected item 11 toward recovering the lost connections. Both stay open. Lee selected the repository root for the private corpus and visible plugin check. Its 21 KRT boards and two generated rule fixtures retain their original provenance. The graph records the decision points as they stood at review time.
+**Open work at that snapshot**
+
+- [#89](https://github.com/lfarrand/hyperroute/pull/89) carries step 01. [#97](https://github.com/lfarrand/hyperroute/pull/97) prepares the step 04 experiments and [#94](https://github.com/lfarrand/hyperroute/pull/94) stages the step 05 editor check. [#99](https://github.com/lfarrand/hyperroute/pull/99) and [#93](https://github.com/lfarrand/hyperroute/pull/93) pursue the experiments Lee selected in steps 06 and 07.
+- [#95](https://github.com/lfarrand/hyperroute/pull/95) traces the step 09 terminal failures. [#91](https://github.com/lfarrand/hyperroute/pull/91) prepares step 10, and [#101](https://github.com/lfarrand/hyperroute/pull/101) proposes the item 38 classifier and record for steps 11–12.
+- [#100](https://github.com/lfarrand/hyperroute/pull/100) and [#104](https://github.com/lfarrand/hyperroute/pull/104) address step 15. [#103](https://github.com/lfarrand/hyperroute/pull/103) addresses step 16. [#106](https://github.com/lfarrand/hyperroute/pull/106) and [#105](https://github.com/lfarrand/hyperroute/pull/105) investigate steps 17 and 19, and [#90](https://github.com/lfarrand/hyperroute/pull/90) instruments step 21.
+- [#98](https://github.com/lfarrand/hyperroute/pull/98) addresses pad accounting. [#102](https://github.com/lfarrand/hyperroute/pull/102) addresses benchmark process cleanup.
+
+**Decisions on 23 November.** Lee selected a different experiment for item 12 and redirected item 11 toward recovering the lost connections. Both stay open. Lee selected inputs for the private corpus and visible plugin check. The 21 KRT boards and two generated rule fixtures retain their separate provenance. The graph records the decision points as they stood at review time.
 
 ## What the merges changed
 

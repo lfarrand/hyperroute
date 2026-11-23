@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Status at `07d9e03` on 2026-11-23, after #87 filed the first KRT Windows record.** The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) describe the earlier review at `9557422` (#86). The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
+**Status at `d9d00429` on 2026-11-23, after #92 merged the esp_prog and watchy DRC reproductions.** The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) retain the earlier review at `9557422` (#86) and identify the steps whose evidence has since merged. The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
 
 The pull request that completes a plan item, or that changes what is open, brings this page up to
 date: the header, "Order of work" and whichever list the change touches.
@@ -36,7 +36,7 @@ are not done.
   other sessions match byte for byte. Router and KiCad open counts agree on all eight demos.
   The default and planner gates carry the new floors.
   [Evidence](bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md).
-- At `07d9e03` the plan has 22 done items (1, 2, 3, 4, 6, 8, 9, 10, 21–28, 30, 33–37), five in progress, 21 open and one blocked. Merging an experiment leaves its acceptance work open where the item says so.
+- At `d9d00429` the plan has 22 done items (1, 2, 3, 4, 6, 8, 9, 10, 21–28, 30, 33–37), five in progress, 21 open and one blocked. Merging an experiment leaves its acceptance work open where the item says so.
 - The latest default demo record is [pc/0006](bench/history/pc/0006_2026-11-23_pr-79-plan-item-36-pads-off-the-board-not-counted_8873c92.json), measured on the PC at `8873c92` with large pages. KiCad counted 2703/2835, with zero new DRC violations and 40 off-board connections excluded. Video has 111 opens, coldfire 17, interf_u two and StickHub two. The other four demos are complete. The opt-in global-routing record `pc/0004` uses the older denominator and its own contemporary default comparator, `pc/0003`.
 - Lee's decisions following that review (2026-11-23): keep item 12 open for a different experiment and redirect item 11 toward recovering the lost connections.
 
@@ -98,7 +98,9 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   first look stopped ulx3s at 170 s; without that limit CI's run has it at 609 of 827 with 20
   new violations, which is the difference between 2572 and 2922.)
 
-- **Evidence under review at this snapshot.** [PR #92](https://github.com/lfarrand/hyperroute/pull/92) investigates the esp_prog and watchy DRC findings. [PR #96](https://github.com/lfarrand/hyperroute/pull/96) isolates the ulx3s findings. Both use the saved Windows reports. [PR #101](https://github.com/lfarrand/hyperroute/pull/101) proposes the item 38 classifier and a separate eight-demo explanation record. All three are outside `main` at `07d9e03`. Item 38 remains open.
+- **Step 13 completed in #92.** Four KiCad fixtures distinguish the missing footprint copper and local clearance on esp_prog and watchy, including the case where a pad lies inside a copper graphic. The two boards each have six new entries in the saved Windows reports. [Reproductions and fault ownership](bench/sweeps/2026-11-23_krt-drc-reproduction/README.md#step-13-culprit-geometry-and-fault-ownership)
+- **Step 08 is partial.** #92 inventories the original, stripped and routed DRC for all three boards and saves all 32 new entries. On re-import, all six entries on each of esp_prog and watchy and all 11 copper or hole entries on ulx3s match by geometry. One ulx3s mask entry disappears and another appears in the saved comparison. The aperture-and-net comparison and further re-imports for ulx3s are under review in [#96](https://github.com/lfarrand/hyperroute/pull/96), along with the step 14 reductions. [Merged identity evidence](bench/sweeps/2026-11-23_krt-drc-reproduction/README.md#step-08-original-vs-stripped-vs-routed-inventory-and-re-import-stability)
+- Item 38 remains open. Its classifier and eight-demo explanation record are proposed in [#101](https://github.com/lfarrand/hyperroute/pull/101).
 
 - **Item 36 (pads off the board are not routed and not counted) merged in #79 on 2026-11-23:**
   a pad not wholly inside the outline (outside it, across it, or in a cut-out) gets no terminal
@@ -261,7 +263,7 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   convention, a user field), and whether the Tests and Done-when lines #49 added stay.
 - Decision 23: the content-keyed memo is not built, and stands unless he accepts a hash.
 - Item 31: where boards well above 1,458 connections come from.
-- Item 5: Lee selected the repository root on 2026-11-23. On his PC it contains 21 third-party KRT boards and two rule fixtures under `rules/`. Preserve their provenance and identify any additional designs with independently known currents before qualifying current inference. Decision 1 already permits committing Lee's boards to the private repository.
+- Item 5 still needs independently known currents to qualify inference on private designs. The 21 third-party KRT boards and two generated rule fixtures retain their separate provenance.
 - Decision 15: real widths and clearances for the stand-in. Whether the ordinary rule corpus's
   high-voltage nets move to nets with the copper gap (it moves the gate's baselines).
 - Decision 4: how many more vias the escape planner may cost to be on by default. Today's figure
