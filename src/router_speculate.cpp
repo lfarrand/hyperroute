@@ -22,6 +22,7 @@ struct GridRouter::SpecCrew {
     struct Slot {
         detail::PageUsage pages;
         bool prepared = false;
+        long long prepare_ns = 0, sync_ns = 0, sync_calls = 0;
     };
     std::vector<Slot> slots;  // outlives replicas, including those retired early
     CrewProfile profile;
@@ -145,10 +146,14 @@ struct GridRouter::SpecCrew {
             replicas[i] = master.make_replica(replica_opt, replica_raw);
             if (!slots.empty()) replicas[i]->pages_.track(slots[i].pages);
             replicas[i]->spec_prepare();
+            const auto prepared_at = slots.empty() ? t0 : std::chrono::steady_clock::now();
             lock.lock();
             build_seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
             ++built;
-            if (!slots.empty()) slots[i].prepared = true;
+            if (!slots.empty()) {
+                slots[i].prepared = true;
+                slots[i].prepare_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(prepared_at - t0).count();
+            }
         } catch (...) {
             if (!lock.owns_lock()) lock.lock();
             give_up(lock, nullptr, i);
@@ -175,7 +180,15 @@ struct GridRouter::SpecCrew {
                     std::shared_lock<std::shared_mutex> state(master.spec_state_mu_);
                     if (!task->cancel.load(std::memory_order_relaxed)) {
                         if (master.opt_.speculate_break == 2) throw std::runtime_error("no copy (test)");
-                        r.spec_sync(master);
+                        if (slots.empty()) {
+                            r.spec_sync(master);
+                        } else {
+                            const auto start = std::chrono::steady_clock::now();
+                            r.spec_sync(master);
+                            const auto elapsed = std::chrono::steady_clock::now() - start;
+                            slots[i].sync_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+                            ++slots[i].sync_calls;
+                        }
                         run_it = true;
                     }
                 } catch (...) {
@@ -371,7 +384,15 @@ void GridRouter::spec_finish() {
     // closes next. A thread still building its replica has taken no unit and is not waited for.
     SpecCrew& c = *spec_crew_;
     std::unique_lock<std::mutex> lock(c.mu);
-    c.master_cv.wait(lock, [&] { return c.busy == 0 && (c.queue.empty() || c.idle == 0); });
+    const auto drained = [&] { return c.busy == 0 && (c.queue.empty() || c.idle == 0); };
+    if (!c.slots.empty() && !drained()) {
+        const auto start = std::chrono::steady_clock::now();
+        c.master_cv.wait(lock, drained);
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        c.profile.phase_drain_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+    } else {
+        c.master_cv.wait(lock, drained);
+    }
 }
 
 void GridRouter::spec_close_phase() {
@@ -401,6 +422,7 @@ void GridRouter::spec_report(RouteResult& res) const {
             const auto elapsed = std::chrono::steady_clock::now() - start;
             profile.final_wait_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
         }
+        profile.phase_drain_ns = c.profile.phase_drain_ns;
         profile.cancelled_queued = c.profile.cancelled_queued;
         profile.cancelled_active = c.profile.cancelled_active;
         profile.discarded_done = c.profile.discarded_done;
@@ -409,6 +431,9 @@ void GridRouter::spec_report(RouteResult& res) const {
             auto& result = profile.replicas.emplace_back();
             const auto& slot = c.slots[i];
             result.prepared = slot.prepared;
+            result.prepare_ns = slot.prepare_ns;
+            result.sync_ns = slot.sync_ns;
+            result.sync_calls = slot.sync_calls;
             result.peak_page_bytes = static_cast<long long>(slot.pages.total.peak);
             for (const auto& [name, bytes] : slot.pages.arrays)
                 result.peak_by_array.emplace_back(name, static_cast<long long>(bytes.peak));

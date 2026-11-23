@@ -460,7 +460,7 @@ std::string work_json(const WorkProfile& w) {
     if (w.crew_profile) {
         const auto& c = *w.crew_profile;
         o << ", \"crew_profile\": {\"final_wait_ns\": " << c.final_wait_ns
-          << ", \"preparing_at_final_wait\": " << c.preparing_at_final_wait
+          << ", \"phase_drain_sum_ns\": " << c.phase_drain_ns << ", \"preparing_at_final_wait\": " << c.preparing_at_final_wait
           << ", \"cancelled_queued\": " << c.cancelled_queued << ", \"cancelled_active\": " << c.cancelled_active
           << ", \"discarded_done\": " << c.discarded_done << ", \"cancel_to_done_sum_ns\": " << c.cancel_to_done_ns
           << ", \"pages_tracked\": " << (c.pages_tracked ? "true" : "false") << ", \"process_peak_private_bytes\": ";
@@ -469,7 +469,8 @@ std::string work_json(const WorkProfile& w) {
         o << ", \"replicas\": [";
         for (std::size_t i = 0; i < c.replicas.size(); ++i) {
             const auto& r = c.replicas[i];
-            o << (i ? ", " : "") << "{\"prepared\": " << (r.prepared ? "true" : "false");
+            o << (i ? ", " : "") << "{\"prepared\": " << (r.prepared ? "true" : "false")
+              << ", \"prepare_ns\": " << r.prepare_ns << ", \"sync_ns\": " << r.sync_ns << ", \"sync_calls\": " << r.sync_calls;
             if (c.pages_tracked) {
                 o << ", \"peak_page_bytes\": " << r.peak_page_bytes << ", \"peak_by_array\": {";
                 for (std::size_t a = 0; a < r.peak_by_array.size(); ++a)

@@ -352,6 +352,8 @@ TEST_CASE("speculation: a crew that cannot build or copy a replica leaves the ro
             o.threads = 2;
             o.speculate = width;
             o.speculate_break = broken;
+            o.profile_residual = true;
+            o.large_pages = true;
             const RouteResult r = route_board(b, o);
             INFO("broken " << broken << " width " << width);
             check_same(b, want, r);
@@ -363,6 +365,15 @@ TEST_CASE("speculation: a crew that cannot build or copy a replica leaves the ro
                 CHECK(t.used > 0);
             } else {
                 CHECK(t.used == 0);
+            }
+            REQUIRE(r.work.crew_profile.has_value());
+            for (const auto& slot : r.work.crew_profile->replicas) {
+                if (broken == 1) {
+                    CHECK_FALSE(slot.prepared);
+                    CHECK(slot.peak_page_bytes == 0);
+                } else if (slot.prepared) {
+                    CHECK(slot.peak_page_bytes > 0);
+                }
             }
             if (broken == 1) CHECK(r.work.spec_replicas == 0);
         }

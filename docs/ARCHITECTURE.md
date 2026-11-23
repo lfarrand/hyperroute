@@ -462,7 +462,11 @@ serial order. The entry records the elapsed nanoseconds and fine plus coarse exp
 each executed seeded or whole-net route call, before the master stamps and checks it.
 For a rejected seed followed by a whole-net route it also records the time between their launches,
 including the stamp, validation and rollback. `tools/endgame_overlap.py` checks ordered selection
-identities and each branch’s expansion count across trace rounds before pooling timings. Outside A*,
+identities and each branch’s expansion count across trace rounds before pooling timings.
+`--profile-residual` adds clean-up eligibility, proposal and rollback records, the master’s
+final wait for the existing speculation crew, and each replica’s prepare/sync costs and
+named page-pool high-water bytes (when large pages are requested). Measurements for
+the existing crew and the modeled whole-board invalidations in clean-up are separate. Outside A*,
 stamping and conflict counting are counted and timed (outermost call only), and exact edge
 checks, cached edge lookups (with their misses, which may vary with the thread count) and via
 checks are counted per worker. `--profile-searches N` keeps

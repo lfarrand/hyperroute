@@ -2246,8 +2246,9 @@ not met and not yet measured: the item stays in progress.**
   whole-net fallback beside the seeded attempt on the same net. Its value depends on
   how often the seed rejects and how much work then overlaps. `--profile-endgame` now
   records each serial choice and the time from seed launch to fallback launch. The linked
-  handoff gives the 29-board PC launch. The endgame capture, clean-up attempt trace and
-  per-replica peak memory measurements are outstanding. Step 21 remains open.
+  handoff gives one 29-board PC launch with `--profile-residual` for endgame, clean-up
+  decisions and rollback, and the existing crew’s page-array peaks, cancellations and
+  final wait. The capture is outstanding. Step 21 remains open.
 - **Left of the item.** The endgame and clean-up (17 M of coldfire's 86 M after negotiation),
   which need the batching by disjoint boxes; sharing the static maps between replicas; the
   search inside one connection (the MultiQueue hypothesis), not started; the wait at the end

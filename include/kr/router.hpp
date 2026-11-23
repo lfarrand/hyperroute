@@ -565,6 +565,7 @@ SelfCheck self_check_long_steps(const Board& board, const RouterOptions& opt);
 
 struct ReplicaMemory {
     bool prepared = false;
+    long long prepare_ns = 0, sync_ns = 0, sync_calls = 0;  // completed prepare and synchronizations
     long long peak_page_bytes = 0;
     std::vector<std::pair<std::string, long long>> peak_by_array;
 };
@@ -572,7 +573,7 @@ struct ReplicaMemory {
 struct CrewProfile {
     bool pages_tracked = false;
     int preparing_at_final_wait = 0;
-    long long final_wait_ns = 0;
+    long long final_wait_ns = 0, phase_drain_ns = 0;
     long long cancelled_queued = 0, cancelled_active = 0, discarded_done = 0, cancel_to_done_ns = 0;
     std::vector<ReplicaMemory> replicas;
     std::optional<std::size_t> process_peak_private_bytes;
