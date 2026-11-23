@@ -1,0 +1,437 @@
+{
+  "historical_archive": {
+    "run": 45238762397,
+    "id": 14852976518,
+    "zip_digest": "sha256:47c1d0e3da876f763dac2a9353f24ad2b1627ba6cfe879ed7bed8f70c07ffec2"
+  },
+  "replay": {
+    "run": 45248493917,
+    "id": 14860042651,
+    "zip_digest": "sha256:5e4ddc479dcc846cadb3d18b4d43b80c5fefd292eabdd3dfa4c7040b1eefafd1",
+    "source": "cf2d5beedaa0305e9ae7b8e31b86bfe6b7f755a6",
+    "kicad": "10.0.8",
+    "source_run": 45238762397,
+    "historical_ses_sha256": "9c0fc9fe7a0863c55aa42b25e747c0c311e3ec72979f7f9ebbe4e11ea32c49c4",
+    "replay_ses_sha256": "9c0fc9fe7a0863c55aa42b25e747c0c311e3ec72979f7f9ebbe4e11ea32c49c4",
+    "score": {
+      "connections": 811,
+      "routed": 657,
+      "unconnected": 154,
+      "percent": 81.01,
+      "off_board": 0
+    },
+    "router_routed": 791,
+    "expansions": 251218556,
+    "searches": 28397,
+    "violations": [
+      {
+        "native_drc": {
+          "description": "Front solder mask aperture bridges items with different nets",
+          "items": [
+            {
+              "description": "Track [/IO_Banks/Z11_N] on F.Cu, length 5.6569 mm",
+              "pos": {
+                "x": 76.4,
+                "y": 87.4
+              },
+              "uuid": "15b34c16-e59a-4470-bc60-54e8d6be53c9"
+            },
+            {
+              "description": "Pad ~ [<no net>] of FID8 on F.Cu",
+              "pos": {
+                "x": 78.6,
+                "y": 90.4
+              },
+              "uuid": "b1ba89ce-7dfb-4149-877c-f2f327f505e7"
+            }
+          ],
+          "severity": "error",
+          "type": "solder_mask_bridge"
+        },
+        "objects": [
+          {
+            "class": "PCB_TRACK",
+            "uuid": "15b34c16-e59a-4470-bc60-54e8d6be53c9",
+            "net": "/IO_Banks/Z11_N",
+            "layer": "F.Cu",
+            "position_nm": [
+              76400000,
+              87400000
+            ],
+            "width_nm": 200000,
+            "start_nm": [
+              76400000,
+              87400000
+            ],
+            "end_nm": [
+              80400000,
+              91400000
+            ],
+            "present_on_source": false
+          },
+          {
+            "class": "PAD",
+            "uuid": "b1ba89ce-7dfb-4149-877c-f2f327f505e7",
+            "net": "",
+            "layer": "F.Cu",
+            "position_nm": [
+              78600000,
+              90400000
+            ],
+            "footprint": "FID8",
+            "number": "~",
+            "present_on_source": true
+          }
+        ]
+      },
+      {
+        "native_drc": {
+          "description": "Clearance violation (pad clearance 0.2500 mm; actual 0.2157 mm)",
+          "items": [
+            {
+              "description": "Track [/IO_Banks/Z11_N] on F.Cu, length 5.6569 mm",
+              "pos": {
+                "x": 76.4,
+                "y": 87.4
+              },
+              "uuid": "15b34c16-e59a-4470-bc60-54e8d6be53c9"
+            },
+            {
+              "description": "Pad ~ [<no net>] of FID8 on F.Cu",
+              "pos": {
+                "x": 78.6,
+                "y": 90.4
+              },
+              "uuid": "b1ba89ce-7dfb-4149-877c-f2f327f505e7"
+            }
+          ],
+          "severity": "error",
+          "type": "clearance"
+        },
+        "objects": [
+          {
+            "class": "PCB_TRACK",
+            "uuid": "15b34c16-e59a-4470-bc60-54e8d6be53c9",
+            "net": "/IO_Banks/Z11_N",
+            "layer": "F.Cu",
+            "position_nm": [
+              76400000,
+              87400000
+            ],
+            "width_nm": 200000,
+            "start_nm": [
+              76400000,
+              87400000
+            ],
+            "end_nm": [
+              80400000,
+              91400000
+            ],
+            "present_on_source": false
+          },
+          {
+            "class": "PAD",
+            "uuid": "b1ba89ce-7dfb-4149-877c-f2f327f505e7",
+            "net": "",
+            "layer": "F.Cu",
+            "position_nm": [
+              78600000,
+              90400000
+            ],
+            "footprint": "FID8",
+            "number": "~",
+            "present_on_source": true
+          }
+        ]
+      }
+    ],
+    "drc_sha256": [
+      "e8308c7c79294fcfe71e0458a226a2a7e1b12bd140600436a9bb53e4cca870d0",
+      "02883bd8173fed26318456605464e494fd186f72fa16e7f653540db3e0ad3627"
+    ]
+  },
+  "glasgow_controls": {
+    "run": 45247482682,
+    "controls": [
+      {
+        "artifact": 14857743476,
+        "zip_digest": "sha256:c3aa7f1ae595574cdab9fbb75f91288d54d5187fa6edc14f6834f31114b76c00",
+        "source": [
+          "a63eca926be1df9dddf3063597b905527a973b09",
+          "a60523a0cc512e02615d374bef321caa2e8e19dc"
+        ],
+        "board_project_and_binary": [
+          "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352  source/bench/corpus/krt/glasgow_revC.kicad_pcb",
+          "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714  source/bench/corpus/krt/glasgow_revC.kicad_pro",
+          "850891d74066f454746b22764867d320eb63cf21ee09affedfb2603411e2db76  build/hyperroute"
+        ],
+        "workflow": "1f299c74e30b7744014cd1b7e5d2a533d224f434",
+        "dsn": "2bf67dbb13ead30a9c6809c126faa4393f08d3720e2af15afcea61abf9d53fce",
+        "ses": "6abf94e1d84f5d76e6d58af312a7780757055bc8eacb6b1e41dd2315b356d1f5",
+        "score": {
+          "connections": 811,
+          "routed": 44,
+          "unconnected": 767,
+          "percent": 5.43,
+          "off_board": 0
+        },
+        "expansions": 1348095,
+        "searches": 1280,
+        "router_routed": 163,
+        "missing_terminal_notes": 967,
+        "tracks_by_layer": {
+          "In1.Cu": 158,
+          "In2.Cu": 12
+        },
+        "vias_by_span": {},
+        "new_native_errors": [],
+        "deterministic_2t_2t_1t": true
+      },
+      {
+        "artifact": 14858836186,
+        "zip_digest": "sha256:0f6b72512797327c22e25b5997ea9dcd4cbbbc5fd7fc15dc21f86037140c56a9",
+        "source": [
+          "23b06be8545568f9b93c338a4311c935632461e6",
+          "21e9d787f3980d5b28c02acb60ecd5a0d0ad1f8f"
+        ],
+        "board_project_and_binary": [
+          "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352  source/bench/corpus/krt/glasgow_revC.kicad_pcb",
+          "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714  source/bench/corpus/krt/glasgow_revC.kicad_pro",
+          "5d4d96c15db1d43bc7d5231b71821aaefabd1ed84e85464c5cbd2883346ebfbb  build/hyperroute"
+        ],
+        "workflow": "1f299c74e30b7744014cd1b7e5d2a533d224f434",
+        "dsn": "2bf67dbb13ead30a9c6809c126faa4393f08d3720e2af15afcea61abf9d53fce",
+        "ses": "9c0fc9fe7a0863c55aa42b25e747c0c311e3ec72979f7f9ebbe4e11ea32c49c4",
+        "score": {
+          "connections": 811,
+          "routed": 657,
+          "unconnected": 154,
+          "percent": 81.01,
+          "off_board": 0
+        },
+        "expansions": 251218556,
+        "searches": 28397,
+        "router_routed": 791,
+        "missing_terminal_notes": 0,
+        "tracks_by_layer": {
+          "F.Cu": 1149,
+          "B.Cu": 422,
+          "In1.Cu": 189,
+          "In2.Cu": 124
+        },
+        "vias_by_span": {
+          "F.Cu to B.Cu": 262
+        },
+        "new_native_errors": [
+          {
+            "description": "Front solder mask aperture bridges items with different nets",
+            "items": [
+              {
+                "description": "Track [/IO_Banks/Z11_N] on F.Cu, length 5.6569 mm",
+                "pos": {
+                  "x": 76.4,
+                  "y": 87.4
+                },
+                "uuid": "cf4276ed-0f0e-4422-8528-cbcf1908efc4"
+              },
+              {
+                "description": "Pad ~ [<no net>] of FID8 on F.Cu",
+                "pos": {
+                  "x": 78.6,
+                  "y": 90.4
+                },
+                "uuid": "b1ba89ce-7dfb-4149-877c-f2f327f505e7"
+              }
+            ],
+            "severity": "error",
+            "type": "solder_mask_bridge"
+          },
+          {
+            "description": "Clearance violation (pad clearance 0.2500 mm; actual 0.2157 mm)",
+            "items": [
+              {
+                "description": "Pad ~ [<no net>] of FID8 on F.Cu",
+                "pos": {
+                  "x": 78.6,
+                  "y": 90.4
+                },
+                "uuid": "b1ba89ce-7dfb-4149-877c-f2f327f505e7"
+              },
+              {
+                "description": "Track [/IO_Banks/Z11_N] on F.Cu, length 5.6569 mm",
+                "pos": {
+                  "x": 76.4,
+                  "y": 87.4
+                },
+                "uuid": "cf4276ed-0f0e-4422-8528-cbcf1908efc4"
+              }
+            ],
+            "severity": "error",
+            "type": "clearance"
+          }
+        ],
+        "deterministic_2t_2t_1t": true
+      },
+      {
+        "artifact": 14858851677,
+        "zip_digest": "sha256:91065b6c5f53f8e011c28d80446b2e6515be589922eae39d9ad126b23539940a",
+        "source": [
+          "61c9129bceff93b065e7470ecae27c67874a1ab6",
+          "ef3ab6b2336b8cb3e1aad10cf99d1b4b3636f88f"
+        ],
+        "board_project_and_binary": [
+          "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352  source/bench/corpus/krt/glasgow_revC.kicad_pcb",
+          "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714  source/bench/corpus/krt/glasgow_revC.kicad_pro",
+          "979682f039d0dcd510ec6bcd0a933d152fd8ad7c736bcab9a109c6276301508c  build/hyperroute"
+        ],
+        "workflow": "1f299c74e30b7744014cd1b7e5d2a533d224f434",
+        "dsn": "2bf67dbb13ead30a9c6809c126faa4393f08d3720e2af15afcea61abf9d53fce",
+        "ses": "9c0fc9fe7a0863c55aa42b25e747c0c311e3ec72979f7f9ebbe4e11ea32c49c4",
+        "score": {
+          "connections": 811,
+          "routed": 657,
+          "unconnected": 154,
+          "percent": 81.01,
+          "off_board": 0
+        },
+        "expansions": 251218556,
+        "searches": 28397,
+        "router_routed": 724,
+        "missing_terminal_notes": 0,
+        "tracks_by_layer": {
+          "F.Cu": 1149,
+          "B.Cu": 422,
+          "In1.Cu": 189,
+          "In2.Cu": 124
+        },
+        "vias_by_span": {
+          "F.Cu to B.Cu": 262
+        },
+        "new_native_errors": [
+          {
+            "description": "Front solder mask aperture bridges items with different nets",
+            "items": [
+              {
+                "description": "Track [/IO_Banks/Z11_N] on F.Cu, length 5.6569 mm",
+                "pos": {
+                  "x": 76.4,
+                  "y": 87.4
+                },
+                "uuid": "85bebc67-8fef-4bf8-ae1b-e08d08b9fb9c"
+              },
+              {
+                "description": "Pad ~ [<no net>] of FID8 on F.Cu",
+                "pos": {
+                  "x": 78.6,
+                  "y": 90.4
+                },
+                "uuid": "b1ba89ce-7dfb-4149-877c-f2f327f505e7"
+              }
+            ],
+            "severity": "error",
+            "type": "solder_mask_bridge"
+          },
+          {
+            "description": "Clearance violation (pad clearance 0.2500 mm; actual 0.2157 mm)",
+            "items": [
+              {
+                "description": "Track [/IO_Banks/Z11_N] on F.Cu, length 5.6569 mm",
+                "pos": {
+                  "x": 76.4,
+                  "y": 87.4
+                },
+                "uuid": "85bebc67-8fef-4bf8-ae1b-e08d08b9fb9c"
+              },
+              {
+                "description": "Pad ~ [<no net>] of FID8 on F.Cu",
+                "pos": {
+                  "x": 78.6,
+                  "y": 90.4
+                },
+                "uuid": "b1ba89ce-7dfb-4149-877c-f2f327f505e7"
+              }
+            ],
+            "severity": "error",
+            "type": "clearance"
+          }
+        ],
+        "deterministic_2t_2t_1t": true
+      }
+    ]
+  },
+  "full_gate": {
+    "run": 45247512761,
+    "source": "23b06be8545568f9b93c338a4311c935632461e6",
+    "id": 14857467757,
+    "zip_digest": "sha256:905260d2b1aded20819a0826be40670604e732407e5ee7c8db8a1f57c58b0862",
+    "demos": [
+      {
+        "board": "ecc83-pp",
+        "routed": 20,
+        "connections": 20,
+        "new_violations": 0,
+        "expansions": 51968
+      },
+      {
+        "board": "interf_u",
+        "routed": 198,
+        "connections": 200,
+        "new_violations": 0,
+        "expansions": 57178706
+      },
+      {
+        "board": "pic_programmer",
+        "routed": 125,
+        "connections": 125,
+        "new_violations": 0,
+        "expansions": 5311093
+      },
+      {
+        "board": "StickHub",
+        "routed": 231,
+        "connections": 233,
+        "new_violations": 0,
+        "expansions": 6632984
+      },
+      {
+        "board": "multichannel_mixer-unrouted",
+        "routed": 160,
+        "connections": 160,
+        "new_violations": 0,
+        "expansions": 4414300
+      },
+      {
+        "board": "complex_hierarchy",
+        "routed": 112,
+        "connections": 112,
+        "new_violations": 0,
+        "expansions": 1020459
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "routed": 526,
+        "connections": 543,
+        "new_violations": 0,
+        "expansions": 192475837
+      },
+      {
+        "board": "video",
+        "routed": 1360,
+        "connections": 1471,
+        "new_violations": 0,
+        "expansions": 715031871
+      }
+    ]
+  },
+  "candidate": {
+    "run": 45265397139,
+    "workflow": "44f08dffa3139021d8c561c1a0e716b2d1655296",
+    "source": "815c83b852a21fbbaa755bfc38fd2cd0f7c1cbfb",
+    "parents": [
+      "23b06be8545568f9b93c338a4311c935632461e6",
+      "3cc3823a179d31fce3f42c53069197dc3d93d932"
+    ],
+    "expected_pad_record": "(constant HR_PAD_V1_b1ba89ce-7dfb-4149-877c-f2f327f505e7 \"(250 - (circle 0 500 78600 -90400))\")",
+    "mechanism": "The physical item is a PAD. PR #100 exports its positive local clearance, while #104 enumerates drawings, graphical items and visible fields."
+  }
+}
