@@ -17,3 +17,12 @@ by KiCad and 287,855,248 expansions. The KRT planner run and timing comparisons 
 [Default demo gate](demos-off-full-gate.txt) · [Planner demo gate](demos-on-planner-gate.txt)
 
 [Host, executable and control provenance](provenance.json) · [Run commands](../2026-11-22_item29-planner-retest/PC_RECORD.md)
+
+## OrangeCrab planner DRC failure
+
+At `9557422`, enabling the planner on `orangecrab_ext_pll` reduced KiCad's routed count
+from 494/735 to 478/735 and introduced four violations. Two B.Cu P3.3V segments pass
+the FID1 fiducial pad at 0.3492 and 0.2689 mm clearance against its 0.3750 mm minimum.
+KiCad also reports a rear solder-mask bridge between the pad and each segment. The
+same-build default scores zero new violations. This board fails the KRT planner gate.
+[Four KiCad DRC entries](orangecrab-planner-drc.json).
