@@ -1,0 +1,351 @@
+{
+  "routes": {
+    "interf_u__hyperroute": {
+      "routed": 198,
+      "connections": 200,
+      "vias": 77,
+      "tracks": 1028,
+      "track_mm": 4862.8,
+      "new_drc": 0,
+      "new_drc_types": {},
+      "grid_um": 158.75,
+      "expansions": 58260888,
+      "wall_s": 12.98
+    },
+    "StickHub__hyperroute": {
+      "routed": 224,
+      "connections": 226,
+      "vias": 65,
+      "tracks": 518,
+      "track_mm": 472.2,
+      "new_drc": 0,
+      "new_drc_types": {},
+      "grid_um": 71.4286,
+      "expansions": 6637516,
+      "wall_s": 5.81
+    },
+    "pic_programmer__hyperroute": {
+      "routed": 125,
+      "connections": 125,
+      "vias": 9,
+      "tracks": 311,
+      "track_mm": 1698.6,
+      "new_drc": 0,
+      "new_drc_types": {},
+      "grid_um": 158.75,
+      "expansions": 5311093,
+      "wall_s": 5.23
+    },
+    "kit-dev-coldfire-xilinx_5213__hyperroute": {
+      "routed": 517,
+      "connections": 534,
+      "vias": 297,
+      "tracks": 1980,
+      "track_mm": 7105.0,
+      "new_drc": 0,
+      "new_drc_types": {},
+      "grid_um": 84.6667,
+      "expansions": 199888791,
+      "wall_s": 58.02
+    },
+    "video__hyperroute": {
+      "routed": 1347,
+      "connections": 1458,
+      "vias": 707,
+      "tracks": 5371,
+      "track_mm": 27336.7,
+      "new_drc": 0,
+      "new_drc_types": {},
+      "grid_um": 90.7143,
+      "expansions": 805686202,
+      "wall_s": 179.53
+    },
+    "multichannel_mixer-unrouted__hyperroute": {
+      "routed": 160,
+      "connections": 200,
+      "vias": 34,
+      "tracks": 396,
+      "track_mm": 1612.1,
+      "new_drc": 0,
+      "new_drc_types": {},
+      "grid_um": 100,
+      "expansions": 5026043,
+      "wall_s": 4.92
+    },
+    "interf_u__pcb-routing": {
+      "routed": 200,
+      "connections": 200,
+      "vias": 84,
+      "tracks": 886,
+      "track_mm": 5120.5,
+      "new_drc": 0,
+      "new_drc_types": {},
+      "grid_um": null,
+      "expansions": null,
+      "wall_s": 32.73
+    },
+    "StickHub__pcb-routing": {
+      "routed": 225,
+      "connections": 226,
+      "vias": 64,
+      "tracks": 954,
+      "track_mm": 1241.0,
+      "new_drc": 0,
+      "new_drc_types": {},
+      "grid_um": null,
+      "expansions": null,
+      "wall_s": 225.92
+    },
+    "pic_programmer__pcb-routing": {
+      "routed": 125,
+      "connections": 125,
+      "vias": 3,
+      "tracks": 327,
+      "track_mm": 1911.2,
+      "new_drc": 0,
+      "new_drc_types": {},
+      "grid_um": null,
+      "expansions": null,
+      "wall_s": 10.7
+    },
+    "multichannel_mixer-unrouted__pcb-routing": {
+      "routed": 160,
+      "connections": 200,
+      "vias": 16,
+      "tracks": 497,
+      "track_mm": 1939.2,
+      "new_drc": 0,
+      "new_drc_types": {},
+      "grid_um": null,
+      "expansions": null,
+      "wall_s": 57.72
+    },
+    "kit-dev-coldfire-xilinx_5213__pcb-routing": {
+      "routed": 527,
+      "connections": 534,
+      "vias": 146,
+      "tracks": 2086,
+      "track_mm": 8920.7,
+      "new_drc": 0,
+      "new_drc_types": {},
+      "grid_um": null,
+      "expansions": null,
+      "wall_s": 228.08
+    },
+    "interf_u__fastroute": {
+      "routed": 200,
+      "connections": 200,
+      "vias": 45,
+      "tracks": 1094,
+      "track_mm": 4961.3,
+      "new_drc": 0,
+      "new_drc_types": {},
+      "grid_um": null,
+      "expansions": null,
+      "wall_s": 11.41
+    },
+    "StickHub__fastroute": {
+      "routed": 225,
+      "connections": 226,
+      "vias": 56,
+      "tracks": 789,
+      "track_mm": 729.6,
+      "new_drc": 109,
+      "new_drc_types": {
+        "track_width": 109
+      },
+      "grid_um": null,
+      "expansions": null,
+      "wall_s": 62.62
+    },
+    "pic_programmer__fastroute": {
+      "routed": 125,
+      "connections": 125,
+      "vias": 0,
+      "tracks": 426,
+      "track_mm": 2103.0,
+      "new_drc": 0,
+      "new_drc_types": {},
+      "grid_um": null,
+      "expansions": null,
+      "wall_s": 4.44
+    },
+    "kit-dev-coldfire-xilinx_5213__fastroute": {
+      "routed": 524,
+      "connections": 534,
+      "vias": 226,
+      "tracks": 2631,
+      "track_mm": 9389.6,
+      "new_drc": 199,
+      "new_drc_types": {
+        "track_width": 199
+      },
+      "grid_um": null,
+      "expansions": null,
+      "wall_s": 570.8
+    },
+    "video__fastroute": {
+      "routed": 1458,
+      "connections": 1458,
+      "vias": 729,
+      "tracks": 8460,
+      "track_mm": 35587.0,
+      "new_drc": 200,
+      "new_drc_types": {
+        "clearance": 1,
+        "track_width": 199
+      },
+      "grid_um": null,
+      "expansions": null,
+      "wall_s": 479.11
+    }
+  },
+  "margin_plus_10um": {
+    "StickHub_fastroute": {
+      "min_clearance_before_mm": 0.15,
+      "classes_before_mm": [
+        [
+          "Default",
+          0.15
+        ]
+      ],
+      "add_mm": 0.01,
+      "types": {
+        "clearance": 89,
+        "track_width": 109,
+        "diff_pair_gap_out_of_range": 8,
+        "lib_footprint_issues": 94
+      },
+      "clearance_total": 89,
+      "clearance_pad_involved": 46,
+      "clearance_track_via_only": 43
+    },
+    "StickHub_pcb-routing": {
+      "min_clearance_before_mm": 0.15,
+      "classes_before_mm": [
+        [
+          "Default",
+          0.15
+        ]
+      ],
+      "add_mm": 0.01,
+      "types": {
+        "clearance": 76,
+        "diff_pair_gap_out_of_range": 20,
+        "lib_footprint_issues": 94
+      },
+      "clearance_total": 76,
+      "clearance_pad_involved": 38,
+      "clearance_track_via_only": 38
+    },
+    "interf_u_fastroute": {
+      "min_clearance_before_mm": 0.0,
+      "classes_before_mm": [
+        [
+          "Default",
+          0.254
+        ],
+        [
+          "Power",
+          0.254
+        ]
+      ],
+      "add_mm": 0.01,
+      "types": {
+        "clearance": 152,
+        "lib_footprint_issues": 25
+      },
+      "clearance_total": 152,
+      "clearance_pad_involved": 55,
+      "clearance_track_via_only": 97
+    },
+    "interf_u_pcb-routing": {
+      "min_clearance_before_mm": 0.0,
+      "classes_before_mm": [
+        [
+          "Default",
+          0.254
+        ],
+        [
+          "Power",
+          0.254
+        ]
+      ],
+      "add_mm": 0.01,
+      "types": {
+        "clearance": 18,
+        "lib_footprint_issues": 25
+      },
+      "clearance_total": 18,
+      "clearance_pad_involved": 14,
+      "clearance_track_via_only": 4
+    },
+    "kit-dev-coldfire-xilinx_5213_fastroute": {
+      "min_clearance_before_mm": 0.1,
+      "classes_before_mm": [
+        [
+          "Default",
+          0.15
+        ],
+        [
+          "POWER",
+          0.15
+        ]
+      ],
+      "add_mm": 0.01,
+      "types": {
+        "clearance": 375,
+        "track_width": 199,
+        "lib_footprint_issues": 13
+      },
+      "clearance_total": 375,
+      "clearance_pad_involved": 44,
+      "clearance_track_via_only": 331
+    },
+    "kit-dev-coldfire-xilinx_5213_pcb-routing": {
+      "min_clearance_before_mm": 0.1,
+      "classes_before_mm": [
+        [
+          "Default",
+          0.15
+        ],
+        [
+          "POWER",
+          0.15
+        ]
+      ],
+      "add_mm": 0.01,
+      "types": {
+        "clearance": 107,
+        "track_dangling": 2,
+        "track_not_centered_on_via": 2,
+        "lib_footprint_issues": 13
+      },
+      "clearance_total": 107,
+      "clearance_pad_involved": 15,
+      "clearance_track_via_only": 92
+    },
+    "video_fastroute": {
+      "min_clearance_before_mm": 0.1,
+      "classes_before_mm": [
+        [
+          "Default",
+          0.2
+        ],
+        [
+          "pwr",
+          0.2
+        ]
+      ],
+      "add_mm": 0.01,
+      "types": {
+        "clearance": 499,
+        "track_width": 199,
+        "lib_footprint_issues": 28
+      },
+      "clearance_total": 499,
+      "clearance_pad_involved": 66,
+      "clearance_track_via_only": 433
+    }
+  }
+}

@@ -338,6 +338,70 @@ FAIL: kit-dev-coldfire-xilinx_5213: 293643806 A* expansions, 11.1% over the base
 FAIL: video: KiCad counts 1347 routed, floor is 1348
 ```
 
+## Plan item 24: differential study against pcb-routing and fastroute (2026-11-23)
+
+Route-by-route, via-by-via, and legality comparison on Lee's PC (`AMD Ryzen 9 9950X3D2`, KiCad
+10.0.8, pours stripped; not a timing benchmark) of HyperRoute (`main` `e5ae357`, after items 9 and
+37) against `pcb-routing` (`21650e7`, `v0.1.0-74-g21650e7`; defaults on four demos,
+`--coarse-first --max-states 60000000` on `coldfire`; explicitly approved under plan decision 28)
+and `fastroute` (`368a815`, `v0.1.14-1-g368a815`, `--max-time=1200`), using
+`tools/compare_routes.py`. Full per-connection tables, legality JSONs, and reproduction scripts:
+[bench/sweeps/2026-11-23_item24-differential-study](../bench/sweeps/2026-11-23_item24-differential-study/README.md).
+
+| board | HyperRoute (`e5ae357`) | `pcb-routing` (`21650e7`) | `fastroute` (`368a815`) |
+|---|---|---|---|
+| `interf_u` | 198/200, 77 vias, 4863 mm, 0 DRC | **200/200**, 84 vias, 5120 mm, 0 DRC | **200/200**, **45 vias**, 4961 mm, 0 DRC |
+| `StickHub` | 224/226, 65 vias, 472 mm, 0 DRC | **225/226**, 64 vias, 1241 mm, 0 DRC | 225/226, 56 vias, 730 mm, 109 `track_width` |
+| `pic_programmer` | 125/125, 9 vias, 1699 mm, 0 DRC | 125/125, 3 vias, 1911 mm, 0 DRC | 125/125, **0 vias**, 2103 mm, 0 DRC |
+| `kit-dev-coldfire-xilinx_5213` | 517/534, 297 vias, 7105 mm, 0 DRC | **527/534**, **146 vias**, 8921 mm, 0 DRC | 524/534, 226 vias, 9390 mm, 199+ `track_width` |
+| `video` | 1347/1458, 707 vias, 27337 mm, 0 DRC | *(refuses board)* | 1458/1458, 729 vias, 35587 mm, 199+ `track_width` + 1 `clearance` |
+| `multichannel_mixer-unrouted` | 160/200, 34 vias, 1612 mm, 0 DRC | 160/200, **16 vias**, 1939 mm, 0 DRC | *(same 40 off-board misses)* |
+
+Key findings feeding items 14, 15, 16, 28, and 41:
+
+- **`interf_u` (2 misses, both 100% legal on our `158.75 µm` grid + margin):** both `/DONE`
+  (`U8-20`–`U9-L11`) and `/MA10` (`U5-23`–`U9-C9`) route cleanly in fixed-grid `T1` (`2/2`, 0
+  existing violations) inside both `pcb-routing`'s and `fastroute`'s boards, and `pcb-routing`'s
+  `/MA10` (`60.1 mm`, 0 vias, `top_copper`) has zero hits even under `+10 µm` margin DRC. Ripping
+  up only `/DONE`'s 2 explain blockers (`/SEL_LPT`, `/PC-A2`) on our own routed board (`E` test)
+  completes `/DONE` cleanly (`199/200`, 0 DRC, `1.89M` exp); `/MA10` stays blocked under a single
+  default-order rip-up because `/OE-`, `/MA0`, and `/CS1-` reclaim `top_copper`, whereas both
+  reference routers move `/OE-` and `/MA0` to `bottom_copper` (item 14 needs multiple fixed net
+  orders). On vias (`77` vs `45` `fastroute`), **`42` vs `9` are on through-hole-only nets**
+  (`signal | mid_route` is `35` vs `36`).
+- **`StickHub` (settles which connection each `225/226` router leaves):** HyperRoute misses `+1V8`
+  (`U1-25`–`U1-28`, `U1-28`–`C13-1`), `pcb-routing` routes both cleanly and misses `/U1D+`
+  (`J2-3`–`U1-19`), and `fastroute` routes both (illegally necking 9 `+1V8` and 11 `+3.3V`
+  segments to `0.1124 mm < 0.15 mm`) and misses `/U5D-` (`J6-2`–`U1-32`). Every one of the 226
+  connections is routed cleanly by at least one clean router. In fixed-grid `T1` (`71.4286 µm`) on
+  `pcb-routing`'s board, HyperRoute routes both missed `+1V8` corner links (`5/7`), leaving only
+  `U1-21` and `C12-1` boxed in where `pcb-routing`'s tracks pass `3.7–9.3 µm` above `0.15 mm`
+  (4 pad hits at `+10 µm` margin). Single-order `E` rip-up regressed to `223/226` (item 14).
+- **`coldfire` (all 17 misses on `e5ae357` and the `297` vs `146` via breakdown):** `pcb-routing`
+  routes all 16 fine-pitch QFP misses (`15` on `U102`, `1` on `U301-46`; 11/15 nets have 0
+  `+10 µm` pad hits, 13/16 pass fixed-grid `84.6667 µm` `T1` directly in at least one reference
+  board, and 14/16 use `<= 1` via onto a single inner layer). The 17th miss (`GND` `U102-56`–`C115-2`)
+  is left open by both HyperRoute and `pcb-routing` (item 39 budget cut; `fastroute` routes it in
+  `3.2 mm`, 0 vias). Conversely, HyperRoute routes 6 of `pcb-routing`'s 7 missed power connections.
+  **Via gap (`297` vs `146`, `+151`):** `signal | mid_route` is **`167` vs `71` (`+96`, 63.6%)**,
+  `plane` (`GND` + `+3.3V` with pours stripped) is **`81` vs `32` (`+49`, 32.5%)**, and
+  `signal | escape` is nearly equal (**`48` vs `43`, `+5`, 3.3%**). HyperRoute trades those extra
+  vias for 20% shorter track (`7105 mm` vs `8921 mm`).
+- **`pic_programmer` (for items 28 and 16):** `8` of HyperRoute's `9` vias are `th_only`
+  (`/CLOCK-RB6` 3, five others 1 each); `fastroute` uses `0` vias (`+24%` track, `65%` on
+  `bottom_layer`) and `pcb-routing` `3`. HyperRoute spends `93.2%` of its expansions (`4.95M` of
+  `5.31M`) oscillating across 17 negotiation passes (`endgame` 47k, `cleanup` 316k).
+- **`video` (111 misses reconciled with `fastroute`'s 1458/1458):** auditing `fastroute`'s copper
+  paths against `video`'s `0.2000 mm` minimum track width shows **40 of the 111 (`36%`: 32
+  fine-pitch, 5 no-blocker, 3 congestion)** rely on illegal sub-0.20 mm neck-down (`0.15 mm` down
+  to `0.10 mm`), and `fastroute` also leaves 1 real clearance violation (`0.147 mm` vs `0.200 mm`).
+  The other **71 of 111 (`64%`: 62 fine-pitch, 5 no-blocker, 4 congestion)** use legal `>= 0.20 mm`
+  widths throughout. On vias (`707` vs `729`), HyperRoute has `+107` more `signal | mid_route`
+  (`462` vs `355`) and `+62` more `plane` (`157` vs `95`), while `fastroute` uses `279` vs `87`
+  `signal | escape` vias.
+- **`multichannel_mixer-unrouted`:** exact 40-connection agreement with `pcb-routing` (all 40 off
+  board; `#76` / decision 30), and `34` vs `16` vias (`signal | mid_route` `16` vs `4`).
+
 ## Plan item 37: a pin reference with a quoted id (2026-11-22)
 
 Not a benchmark record: one net of one board changes, and the record is made on the PC (plan
