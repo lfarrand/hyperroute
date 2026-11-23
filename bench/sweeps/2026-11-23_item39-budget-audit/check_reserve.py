@@ -2,16 +2,87 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from check_capture import CLASSIFIER, ledger, load, matched_pads, plain_net_name, require, session_hash
 from ci_regression import BASELINES, FULL_BASELINES, check
+from kicad_roundtrip import project_rules
 
 HERE = Path(__file__).resolve().parent
 MAIN = "07d9e0378e72788f83e5e1485e28fdba498c6c73"
 TRIAL = "5e86ae68698afc1c728f1e332c0022ca59ccb0a2"
 RESERVES = {"repair": 20_000_000, "cleanup second chance": 16_000_000}
 TARGETS = {"video": 1357, "kit-dev-coldfire-xilinx_5213": 518}
+
+
+WORK_FIELDS = ("expansions", "searches", "connections_routed")
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def complete_run(row):
+    return ("error" not in row and row.get("timed_out") is False
+            and type(row.get("router_exit")) is int and row["router_exit"] in (0, 2)
+            and row["router"].get("stopped_early") is False)
+
+
+def qualification_failures(name, base, trial, same_session):
+    reasons = []
+    if trial["router"]["connections_routed"] < base["router"]["connections_routed"]:
+        reasons.append("router routed count regressed")
+    if trial["class_width_issues"]:
+        reasons.append("class width violations")
+    if trial["off_board"]["router_agrees"] is not True:
+        reasons.append("off-board pad disagreement")
+    if name not in TARGETS and not same_session:
+        reasons.append("non-target session changed")
+    return reasons
+
+
+def determinism_failures(data, expected, scored_dir, *, targets=False):
+    """Bind determinism results to the actual scored inputs, sessions and router work."""
+    rows = data["rows"]
+    require(len(rows) == len(expected) and {row["board"] for row in rows} == set(expected),
+            "incomplete or duplicate determinism boards")
+    require(isinstance(data["failures"], list), "malformed determinism failures")
+    failures = list(data["failures"])
+    if targets:
+        executable = (scored_dir / "router-sha256.txt").read_text().strip()
+        require(re.fullmatch(r"[a-f0-9]{64}", executable) and data["executable_sha256"] == executable
+                and data["router_head"] == TRIAL, "target determinism executable or source differs")
+    for row in rows:
+        name = row["board"]
+        board = expected[name]
+        capture = scored_dir / ("capture" if name in FULL_BASELINES else "gate-rules")
+        work = board["router"]
+        session = digest(capture / (name + ".ses"))
+
+        def matches(run):
+            return (run.get("sha256") == session and all(type(run.get(field)) is int and
+                    run[field] == work[field] for field in WORK_FIELDS))
+
+        if row.get("ok") is not True or not matches(row):
+            failures.append(f"{name}: determinism row failed or differs from scored session/work")
+        if targets:
+            require(row["dsn_sha256"] == digest(capture / (name + ".dsn")), f"{name}: target DSN differs")
+            require(type(row.get("original_workers")) is int and row["original_workers"] == work["workers"]
+                    and row["max_scratch_mb"] == 8192, f"{name}: unexpected original workers or replay scratch cap")
+            if row["supplementary_score"] != board["score"] or row["supplementary_new_violations"]:
+                failures.append(f"{name}: scratch-qualified scoring differs or adds DRC violations")
+            require(row["project_args"] == project_rules(capture / (name + ".dsn")),
+                    f"{name}: replay project options differ from scored project")
+            workers = {"scored": 8, "1t": 1, "8t-a": 8, "8t-b": 8}
+            require(set(row["runs"]) == workers.keys(), f"{name}: missing target worker runs")
+            for tag, count in workers.items():
+                run = row["runs"][tag]
+                if (not matches(run) or type(run.get("workers")) is not int or run["workers"] != count
+                        or run.get("stopped_early") is not False or type(run.get("router_exit")) is not int
+                        or run["router_exit"] != board["router_exit"]):
+                    failures.append(f"{name}/{tag}: worker run failed or differs from scored result")
+    return failures
 
 
 def rows(folder, head):
@@ -21,8 +92,7 @@ def rows(folder, head):
     indexed = {r["board"]: r for r in data}
     require(len(data) == len(indexed) and indexed.keys() == FULL_BASELINES.keys(), f"{folder}: incomplete suite")
     for name, row in indexed.items():
-        require("error" not in row and row.get("timed_out") is False and type(row.get("router_exit")) is int
-                and row["router_exit"] in (0, 2) and row["router"]["stopped_early"] is False,
+        require(complete_run(row),
                 f"{folder}/{name}: incomplete run")
     return indexed
 
@@ -32,7 +102,9 @@ def former_clear_pads(previous, base, trial, detail):
     for edge in detail["connections"]:
         if edge["match"] == "endpoint":
             e = detail["explanations"][edge["explanation"]]
-            matched[(e["net"], e["pad"])] = edge["cause"]
+            key = (e["net"], e["pad"])
+            require(key not in matched, f"duplicate endpoint match: {key}")
+            matched[key] = edge["cause"]
     explained = {(e["net"], e["pad"]) for e in detail["explanations"]}
     deficits = [{plain_net_name(n["net"]): n["missing"] for n in row["router"]["unrouted_details"]}
                 for row in (base, trial)]
@@ -71,7 +143,7 @@ def evaluate(control, reserve, explained):
         require(base["score"]["connections"] == trial["score"]["connections"]
                 and base["router"]["connections"] == trial["router"]["connections"], f"{name}: changed score denominator")
         def routing_work(row):
-            return [(p["phase"], p["searches"], p["expansions"]) for p in row["router"]["phases"] if p["phase"] != "export"]
+            return [(p["phase"], p["searches"], p["expansions"], p["coarse_expansions"]) for p in row["router"]["phases"] if p["phase"] != "export"]
         require(routing_work(trial) == routing_work(expl), f"{name}: reporting changed routing work")
         phases, _ = ledger(expl["router"], reserves=RESERVES)
         detail = gaps[name]
@@ -80,7 +152,7 @@ def evaluate(control, reserve, explained):
         require(len(clear) == detail["counts"].get("no-blocker", 0), f"{name}: unassigned clear pad")
         before, after = base["router"]["expansions"], trial["router"]["expansions"]
         target = TARGETS.get(name, base["score"]["routed"])
-        reasons = []
+        reasons = qualification_failures(name, base, trial, sessions[0] == sessions[1])
         if trial["score"]["routed"] < target:
             reasons.append("KiCad routed floor")
         if after * 100 > before * (110 if name in TARGETS else 100):
@@ -98,6 +170,7 @@ def evaluate(control, reserve, explained):
                              former_clear_pads=former_clear_pads(old[name]["clear_pads"], base, trial, detail),
                              classification=detail["counts"], failed_targets=reasons)
     gates = {}
+    rules = {}
     for label, folder, data in (("control", control, controls), ("reserve", reserve, trials)):
         for filename, baselines in (("regression", BASELINES), ("full", FULL_BASELINES)):
             gate_rows = list(data.values())
@@ -105,19 +178,50 @@ def evaluate(control, reserve, explained):
                 rule_rows = load(folder, "rules.json")
                 require({r["board"] for r in rule_rows} == set(BASELINES) - set(FULL_BASELINES)
                         and len(rule_rows) == 3, f"{label}: incomplete synthetic gate fixtures")
+                rules[label] = {r["board"]: r for r in rule_rows}
+                for row in rule_rows:
+                    require(complete_run(row), f"{label}/{row['board']}: incomplete rule-board run")
                 gate_rows.extend(rule_rows)
             failures = check(gate_rows, baselines)
             recorded = [line[6:] for line in (folder / (filename + ".txt")).read_text().splitlines() if line.startswith("FAIL: ")]
             require(sorted(recorded) == sorted(failures), f"{label}/{filename}: hosted and replayed gate differ")
             gates[label + "_" + filename] = failures
+    gate_failures = [f"{gate}: {reason}" for gate, reasons in gates.items() for reason in reasons]
+    for name, trial in rules["reserve"].items():
+        base = rules["control"][name]
+        inputs = [directory / "gate-rules" / (name + ".dsn") for directory in (control, reserve)]
+        bodies = [path.read_bytes().split(b"\n", 1)[1] for path in inputs]
+        require(bodies[0] and bodies[0] == bodies[1], f"{name}: rule board input differs")
+        sessions = [session_hash(directory / "gate-rules" / (name + ".ses")) for directory in (control, reserve)]
+        if (sessions[0] != sessions[1] or base["score"] != trial["score"]
+                or any(base["router"][k] != trial["router"][k] for k in (*WORK_FIELDS, "connections"))):
+            gate_failures.append(f"{name}: rule board session, score or work changed")
     determinism = load(reserve, "determinism.json")
-    require({row["board"] for row in determinism["rows"]} == set(BASELINES), "incomplete small-demo determinism")
-    return dict(boards=results, gates=gates, determinism=determinism)
+    small = {name: trials[name] for name in BASELINES if name in trials}
+    small.update(rules["reserve"])
+    gate_failures.extend(determinism_failures(determinism, small, reserve))
+    target_runs = load(reserve, "determinism-targets.json")
+    gate_failures.extend(determinism_failures(target_runs, {n: trials[n] for n in TARGETS}, reserve, targets=True))
+    for name, result in results.items():
+        gate_failures.extend(f"{name}: {reason}" for reason in result["failed_targets"])
+    return dict(passed=not gate_failures, blocking_failures=gate_failures, boards=results, gates=gates,
+                determinism=determinism, target_determinism=target_runs)
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("control", "reserve", "explained"):
         parser.add_argument(name, type=Path)
-    args = parser.parse_args()
-    print(json.dumps(evaluate(args.control, args.reserve, args.explained), indent=2))
+    parser.add_argument("--require-pass", action="store_true", help="exit unsuccessfully for a rejected policy")
+    args = parser.parse_args(argv)
+    try:
+        result = evaluate(args.control, args.reserve, args.explained)
+    except (KeyError, OSError, ValueError, IndexError, TypeError) as error:
+        print(json.dumps(dict(passed=False, blocking_failures=[f"incomplete or invalid evidence: {error}"]), indent=2))
+        return 1
+    print(json.dumps(result, indent=2))
+    return int(args.require_pass and not result["passed"])
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
