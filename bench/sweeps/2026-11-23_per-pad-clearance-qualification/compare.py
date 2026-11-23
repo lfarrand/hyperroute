@@ -55,7 +55,12 @@ def compare(board, row):
                     router_routed=router["connections_routed"], router_total=router["connections"],
                     expansions=router["expansions"], drc_before=len(before), drc_after=len(after),
                     new_drc=len(new_items))
+    # File the Windows count verbatim. New minus gone equals routed minus stripped.
+    baseline_gone = baseline["drc_before"] + baseline["new_drc"] - baseline["drc_after"]
+    gone_items = sorted(remaining.elements())
     delta = {key: value - baseline[key] for key, value in measured.items()}
+    measured["gone_drc"] = len(gone_items)
+    delta["gone_drc"] = len(gone_items) - baseline_gone
     body_matches = body_hash == board["candidate_export"]["dsn_body_sha256"]
     ses_matches = ses_hash == baseline["ses_sha256"]
     reasons = []
@@ -63,15 +68,34 @@ def compare(board, row):
         reasons.append("routing options differ from the Windows baseline")
     if not body_matches:
         reasons.append("candidate DSN differs from audited export")
-    if not same_stripped or delta["new_drc"] > 0:
-        reasons.append("stripped DRC changed or new DRC increased")
+    if not same_stripped or delta["new_drc"] > 0 or delta["gone_drc"]:
+        reasons.append("stripped signatures or native multiplicities changed; inspect both directions")
     if delta["kicad_total"] or delta["router_total"] or delta["kicad_routed"] < 0 or delta["router_routed"] < 0:
         reasons.append("connection population changed or routed count fell")
     if not positive_ids and (not ses_matches or any(delta.values())):
         reasons.append("expected unchanged control differs")
     if pad_hits:
         reasons.append("a physical pad with a local floor has a new native violation")
+    physical = None
+    if name == "ulx3s":
+        from native_contacts import assess, snapshot
+        controls = read(HERE / "ulx3s-controls.json")
+        if controls["ses_sha256"] != baseline["ses_sha256"]:
+            raise ValueError("ulx3s controls are for a different Windows session")
+        sample = snapshot(before, after, dsn.with_suffix(".kicad_pcb"), dsn.with_suffix(".routed.kicad_pcb"))
+        physical = assess(sample, controls["controls"])
+        physical["candidate"] = sample
+        references = physical["compared_with_controls"]
+        if ses_matches and not references["windows"]["same_routed_copper"]:
+            raise ValueError("ulx3s: saved session matches Windows but native routed copper differs")
+        if references["windows"]["graphic_contacts"]["only_right"]:
+            reasons.append("new physical copper contact with an RP1/RP3 graphic")
+        if physical["unseen_physical_shorts"]:
+            reasons.append("physical short absent from equal-copper controls, or increased contact multiplicity")
+        if all(any(r["views"]["physical"].values()) for r in references.values()):
+            reasons.append("physical witnesses differ from every equal-copper control; inspect additions and losses")
     return dict(board=name, suite=board["suite"], measured=measured, delta_from_windows_9557422=delta,
+                gone_drc_signatures=gone_items, physical_contact_review=physical,
                 native_stripped_signatures_match=same_stripped, new_drc_signatures=new_items,
                 new_drc_by_type=dict(Counter(s.split("|", 1)[0] for s in new_items)),
                 new_drc_on_positive_pad_uuids=dict(pad_hits), dsn_body_sha256=body_hash,
