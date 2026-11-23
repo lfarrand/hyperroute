@@ -1753,6 +1753,39 @@ TEST_CASE("router: build_conflict_graph exact weights, long steps, layers, legal
 
 namespace kr::grid_router {
 struct ConflictScheduleTest {
+    enum class FirstPassLimit { DuringPreparation, LastDispatchStep, Exact };
+
+    static void first_pass_budget(const Board& board, RouterOptions options, FirstPassLimit limit) {
+        options.conflict_color = 2;
+        options.threads = 1;
+        GridRouter router(board, detail::with_margin(options), options);
+        RouteResult result;
+        REQUIRE(router.prepare(result));
+        std::vector<int> todo;
+        for (std::size_t i = 0; i < router.plans_.size(); ++i)
+            if (router.plans_[i].routable) todo.push_back(static_cast<int>(i));
+        REQUIRE(todo.size() >= 2);
+        router.pres_ = 0.0f;
+        router.prev_net_exp_.assign(router.plans_.size(), -1);
+        long long preparation = 0, cut = 0;
+        int colors = 0;
+        GridRouter::ConflictGraphStatus status{};
+        REQUIRE(router.color_conflict_graph(todo, {}, preparation, cut, colors, status).size() == 1);
+        // Dispatch emits N indices plus N records in every merge pass, even when pressure is zero.
+        long long exact = preparation + static_cast<long long>(todo.size());
+        for (std::size_t width = 1; width < todo.size(); width *= 2)
+            exact += static_cast<long long>(todo.size());
+        const bool fallback = limit != FirstPassLimit::Exact;
+        router.opt_.conflict_graph_budget = limit == FirstPassLimit::DuringPreparation ? preparation - 1
+                                                                                       : exact - (fallback ? 1 : 0);
+        const auto before = router.pool_->tasks_run();
+        router.route_pass(todo, false);
+        CHECK(router.phase_open_.conflict_graph_fallback == fallback);
+        CHECK(router.phase_open_.conflict_graph_colors == (fallback ? 0 : 1));
+        CHECK(router.phase_open_.batched_nets == static_cast<int>(todo.size()));
+        CHECK(router.pool_->tasks_run() - before == static_cast<long long>(todo.size()));
+    }
+
     static void saturation_budget(const Board& board, RouterOptions options) {
         constexpr int n = 96;
         // In a clique, vertex k gives each remaining neighbour a new color after scanning
@@ -1803,7 +1836,7 @@ struct ConflictScheduleTest {
 
     static void cancel_fallback(const Board& board, RouterOptions options, int allowed) {
         options.conflict_color = 2;
-        options.conflict_graph_budget = 1;
+        options.conflict_graph_budget = 20'000'000;
         options.grid_um = 100.0;
         options.profile_nets = true;
         options.self_check = true;
@@ -1822,6 +1855,7 @@ struct ConflictScheduleTest {
         router.phase_open_ = {};
         router.pres_ = 0.5f;
         router.pass_index_ = 1;
+        router.opt_.conflict_graph_budget = 1;
         router.batch_read_.clear();
         std::fill(router.prev_net_exp_.begin(), router.prev_net_exp_.end(), -1);
         std::atomic<int> polls{0};
@@ -1851,6 +1885,14 @@ struct ConflictScheduleTest {
     }
 };
 }  // namespace kr::grid_router
+
+TEST_CASE("router: free first pass shares its preparation and dispatch work budget", "[router][pool][conflict-color]") {
+    const auto board = grid_board();
+    using Probe = kr::grid_router::ConflictScheduleTest;
+    using Limit = Probe::FirstPassLimit;
+    for (auto limit : {Limit::DuringPreparation, Limit::LastDispatchStep, Limit::Exact})
+        Probe::first_pass_budget(board, opts(), limit);
+}
 
 TEST_CASE("router: DSATUR charges saturation membership scans and polls during coloring",
           "[router][pool][conflict-color]") {

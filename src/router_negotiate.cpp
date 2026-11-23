@@ -615,9 +615,9 @@ struct GridRouter::ConflictWork {
     long long& used;
     const long long limit;
 
-    ConflictWork(const GridRouter& owner, long long& count, bool free_pass = false)
-        : router(owner), used(count), limit(free_pass ? std::numeric_limits<long long>::max()
-            : (owner.opt_.conflict_graph_budget > 0 ? owner.opt_.conflict_graph_budget : kDefaultConflictGraphBudget)) {}
+    ConflictWork(const GridRouter& owner, long long& count)
+        : router(owner), used(count), limit(owner.opt_.conflict_graph_budget > 0
+              ? owner.opt_.conflict_graph_budget : kDefaultConflictGraphBudget) {}
 
     void tick() const {
         if (used >= limit) throw ConflictGraphStatus::BudgetExceeded;
@@ -805,13 +805,14 @@ std::vector<GridRouter::PassBatch> GridRouter::color_conflict_graph(const std::v
     const std::size_t n = todo.size();
     if (n == 0) return {};
 
-    const ConflictWork budget{*this, work_used, pres_ == 0.0f};
+    const ConflictWork budget{*this, work_used};
 
     if (pres_ == 0.0f || opt_.conflict_color == 1 || n == 1 || g.edges == 0) {
         // Free first pass, explicit K=1 control, or zero mutual overlap among todo nets:
         // every net runs in one macro-batch with LPT dispatch (O(n), never scans adjacency).
         cut_out = 0;
         colors_out = 1;
+        if (n > static_cast<unsigned long long>(budget.limit - budget.used)) throw ConflictGraphStatus::BudgetExceeded;
         std::vector<PassBatch> batches(1);
         batches[0].nets.reserve(n);
         batches[0].boxes.reserve(n);
@@ -1103,7 +1104,7 @@ void GridRouter::route_pass_colored(const std::vector<int>& todo, bool partial) 
 
     // Prepare every dispatch order before removing copper. A sort that exhausts the
     // remaining budget must fall back with the entire pass still at its original state.
-    const ConflictWork dispatch_work{*this, work_used, pres_ == 0.0f};
+    const ConflictWork dispatch_work{*this, work_used};
     std::vector<std::vector<std::size_t>> dispatches(batches.size());
     try {
         for (std::size_t bi = 0; bi < batches.size(); ++bi) {
