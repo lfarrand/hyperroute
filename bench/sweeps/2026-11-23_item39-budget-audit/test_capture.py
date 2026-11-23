@@ -84,6 +84,23 @@ class BudgetLedger(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "inner denial"):
             audit.ledger(report)
 
+    def test_reserved_balance_does_not_hide_an_overrun_in_the_original_pool(self):
+        limit = 65_000_000
+        phases = [
+            phase("second chance", 0, limit + 1, [unit("A", "admitted", 0, limit + 1)], limit + 1),
+            phase("repair", limit + 1, limit + 11, [unit("B", "admitted", limit + 1, 10, 0)], 10),
+            phase("cleanup second chance", limit + 11, limit + 11, [], 0),
+        ]
+        phases[1]["budget"]["limit"] = limit + 1 + 20_000_000
+        phases[2]["budget"]["limit"] = limit + 11 + 16_000_000
+        report = dict(notes=[], phases=phases)
+        with self.assertRaisesRegex(ValueError, "opening balance"):
+            audit.ledger(report)
+        summary, _ = audit.ledger(report, {"repair": 20_000_000, "cleanup second chance": 16_000_000})
+        self.assertEqual(summary["second chance"]["overrun"], 1)
+        self.assertEqual(summary["repair"]["available"], 20_000_000)
+        self.assertEqual(summary["cleanup second chance"]["available"], 16_000_000)
+
     def test_exact_limit_and_phase_specific_passes(self):
         limit = 65_000_000
         self.report["phases"] = [

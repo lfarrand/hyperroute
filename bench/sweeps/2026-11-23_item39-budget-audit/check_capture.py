@@ -22,7 +22,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def ledger(report):
+def ledger(report, reserves=None):
     used = 0
     summary = {}
     by_net = {}
@@ -34,7 +34,10 @@ def ledger(report):
         require(phase not in summary, f"duplicate phase {phase}")
         b = p["budget"]
         limit = b["limit"]
-        require(limit == 65_000_000 and b["used_before"] == used, f"{phase}: broken opening balance")
+        expected = 65_000_000
+        if reserves and phase in reserves:
+            expected = max(expected, used + reserves[phase])
+        require(limit == expected and b["used_before"] == used, f"{phase}: broken opening balance")
         repair = phase == "repair"
         passes = range(3) if repair else (2, 3)  # capture uses the default three repair rounds
         states = ("admitted", "denied", "unvisited") if repair else ("admitted", "denied")
