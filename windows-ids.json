@@ -1,0 +1,37 @@
+{
+  "esp_prog": {
+    "target_graphics": [
+      "977551d5-4fec-461a-bbe5-47b5f15f9e0c"
+    ],
+    "pad": "a66154ca-f352-4c46-85cc-f8f40e022877",
+    "residual": {
+      "clearance": 2
+    },
+    "corpus_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f"
+  },
+  "watchy": {
+    "target_graphics": [
+      "843e22ef-d095-4b83-a60d-d1593958c352",
+      "a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80"
+    ],
+    "pad": null,
+    "residual": {},
+    "corpus_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc"
+  },
+  "ulx3s": {
+    "target_graphics": [
+      "6e004b07-eea2-4540-96a3-af1dd8c97c78",
+      "8cfecd9d-9572-4079-bdf0-46d8d38c332d",
+      "8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+      "b852323d-c569-441d-abdb-36389f25255e",
+      "ca44994d-471b-443a-8acb-a8702c2172c3",
+      "e722cc8a-e893-416c-bb54-8f33bf5a8bb4"
+    ],
+    "pad": "21cf6b4c-e743-45c8-845d-22fe3575b9e2",
+    "residual": {
+      "clearance": 4,
+      "hole_clearance": 2
+    },
+    "corpus_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5"
+  }
+}

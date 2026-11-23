@@ -1,40 +1,57 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+"""Run the pinned export/router and verify complete native DRC witnesses for this arm."""
+import hashlib
 import json
 import os
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
 
 import pcbnew
-from native_contacts import assess, copper, difference, signed, report_views, sha, snapshot
+from graphics_verdict import adjudicate, geometry_hash, native_contacts_on_graphics
+from native_contacts import copper, difference, key, report_views, sha
 
 root = Path.cwd()
 sys.path.insert(0, str(root / "tools"))
 import kicad_roundtrip as rt
 
-name = os.environ["BOARD"]
+name, arm, source = (os.environ[k] for k in ("BOARD", "ARM", "SOURCE"))
+if subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != source:
+    raise SystemExit("checkout differs from pinned source")
+if pcbnew.Version() != "10.0.8":
+    raise SystemExit("native controls require KiCad 10.0.8")
+
 out = root / "evidence" / name
 src = root / "bench/corpus/krt" / (name + ".kicad_pcb")
 exe = root / "build/hyperroute"
+pc = json.loads(Path(__file__).with_name("windows-views.json").read_text())[name]
+targets = set(pc["target_graphics"])
+if sha(src) != pc["corpus_sha256"]:
+    raise SystemExit("corpus differs from native controls")
 row = rt.run(str(src), str(out), str(exe), ["--large-pages"], keep_pours=False)
 (out / "roundtrip.json").write_text(json.dumps(row, indent=2))
-if row.get("error") or row.get("timed_out") or row["router_exit"] not in (0, 2) or row["router"]["stopped_early"]:
+if row.get("error") or row["timed_out"] or row["router_exit"] not in (0, 2) or row["router"]["stopped_early"]:
     raise SystemExit("incomplete round trip")
 stripped = out / (name + ".kicad_pcb")
 ses = out / (name + ".ses")
 before = json.loads(Path(row["unrouted_baseline"]["report"]).read_text())["violations"]
-controls = json.loads(Path(__file__).with_name("ulx3s-controls.json").read_text())["controls"]
-pc = json.loads(Path(__file__).with_name("windows-views.json").read_text())[name]
-targets = set(pc["target_graphics"])
-pad_id = pc["pad"]
-pad_budget = Counter(pc["residual"])
-floors = {"esp_prog":(46,46,52,52), "watchy":(159,192,167,200), "ulx3s":(609,827,645,867)}
-reasons = []
-samples = {}
-snapshots = {}
-for i in range(3 if name == "ulx3s" else 1):
-    tag = "original" if i == 0 else "reimport-" + str(i)
-    if i == 0:
+left, _ = report_views(before, copper(pcbnew.LoadBoard(str(stripped))))
+before_counts = Counter(map(rt.violation_signature, before))
+if (hashlib.sha256(key(sorted(before_counts.elements())).encode()).hexdigest() != pc["stripped_signatures_sha256"]
+        or hashlib.sha256(key(sorted(left["physical"].items())).encode()).hexdigest() != pc["stripped_physical_sha256"]
+        or before_counts != Counter(row["unrouted_baseline"]["signatures"])):
+    raise SystemExit("stripped native baseline differs from matched controls")
+
+native_floor, native_total, router_floor, router_total = {
+    "esp_prog": (46, 46, 52, 52), "watchy": (159, 192, 167, 200), "ulx3s": (609, 827, 645, 867)
+}[name]
+reasons, samples = [], {}
+if row["router"]["connections"] != router_total or row["router"]["connections_routed"] < router_floor:
+    reasons.append("router floor or denominator")
+for index in range(3 if name == "ulx3s" else 1):
+    tag = "original" if index == 0 else "reimport-" + str(index)
+    if index == 0:
         board = out / (name + ".routed.kicad_pcb")
         report = row["drc"]["report"]
         score = row["score"]
@@ -44,67 +61,29 @@ for i in range(3 if name == "ulx3s" else 1):
         report = rt.drc(str(board))["report"]
         score, _ = rt.scored(str(stripped), str(board), False, False, row["router"])
     after = json.loads(Path(report).read_text())["violations"]
-    left, _ = report_views(before, copper(pcbnew.LoadBoard(str(stripped))))
-    right, _ = report_views(after, copper(pcbnew.LoadBoard(str(board))))
-    sample = dict(score=score, stripped_count=len(before), routed_count=len(after),
-                  report_sha=sha(report), identities=difference(Counter(map(rt.violation_signature,before)),
-                                                               Counter(map(rt.violation_signature,after))),
-                  views={k:difference(left[k], right[k]) for k in left})
-    if name == "ulx3s":
-        snap = snapshot(before, after, stripped, board)
-        sample["windows"] = assess(snap, controls)
-        sample["same_session"] = assess(snap, snapshots)
-        sample["snapshot"] = snap
-        snapshots[tag] = snap
     native = pcbnew.LoadBoard(str(board))
-    routed_geometry = copper(native)
-    contacts = {}
-    for fp in native.GetFootprints():
-        for item in fp.GraphicalItems():
-            uuid = item.m_Uuid.AsString()
-            if uuid not in targets:
-                continue
-            layer = item.GetLayer()
-            side = {pcbnew.B_Mask: pcbnew.B_Cu, pcbnew.F_Mask: pcbnew.F_Cu}.get(layer, layer)
-            shape = item.GetEffectiveShape(layer)
-            contact = Counter()
-            for track in native.GetTracks():
-                if track.IsOnLayer(side) and shape.Collide(track.GetEffectiveShape(side), 0):
-                    contact[json.dumps(routed_geometry[track.m_Uuid.AsString()], separators=(",", ":"))] += 1
-            contacts[uuid] = dict(contact)
-    if set(contacts) != targets:
-        raise RuntimeError("unmatched reference graphics")
-    sample["native_graphic_contacts"] = contacts
-    sample["windows_view_differences"] = {
-        k:difference(signed(pc["views"][k]), signed(view)) for k,view in sample["views"].items()}
-    expected = floors[name]
-    if score["connections"] != expected[1] or score["routed"] < expected[0]:
-        reasons.append(tag + ": KiCad connectivity floor/denominator")
-    if row["router"]["connections"] != expected[3] or row["router"]["connections_routed"] < expected[2]:
-        reasons.append(tag + ": router connectivity floor/denominator")
-    if os.environ["ARM"] != "control":
-        if any(contacts.values()):
-            reasons.append(tag + ": native track/via still contacts target graphic")
-        residual = Counter()
-        for sig,n in sample["identities"]["only_right"].items():
-            kind,*ids = sig.split("|")
-            if os.environ["ARM"] == "graphics" and pad_id in ids and kind in {"clearance","hole_clearance"}:
-                residual[kind] += n
-            else:
-                reasons.append(tag + ": inspect gained identity " + sig)
-        if residual - pad_budget:
-            reasons.append(tag + ": per-pad floor residual exceeds matched control")
-    if snapshots and tag != "original" and any(not v["same_routed_copper"] for v in
-            sample["same_session"]["compared_with_controls"].values()):
-        reasons.append(tag + ": reimport changed conductive geometry")
+    geometry = copper(native)
+    right, shorts = report_views(after, geometry)
+    sample = dict(score=score, stripped_count=len(before), routed_count=len(after), report_sha=sha(report),
+                  routed_board_sha=sha(board), copper_sha256=geometry_hash(geometry), shorts=dict(shorts),
+                  identities=difference(before_counts, Counter(map(rt.violation_signature, after))),
+                  views={k:difference(left[k], right[k]) for k in left},
+                  native_graphic_contacts=native_contacts_on_graphics(native, targets, geometry))
+    if index == 0 and Counter(sample["identities"]["only_right"]) != Counter(row["new_violations"]):
+        raise SystemExit("native gained signatures differ from benchmark row")
+    sample["verdict"] = adjudicate(sample, pc["profiles"], arm, targets, pc["pad"])
+    if not sample["verdict"]["matching_controls"]:
+        reasons.append(tag + ": unmatched physical identities, counts, aperture/nets or native contacts")
+    if index and sample["copper_sha256"] != samples["original"]["copper_sha256"]:
+        reasons.append(tag + ": identical SES produced different copper")
+    if score["connections"] != native_total or score["routed"] < native_floor:
+        reasons.append(tag + ": native connectivity floor or denominator")
     samples[tag] = sample
-result = dict(board=name, source=os.environ["SOURCE"], version=pcbnew.Version(), binary_sha=sha(exe),
-              board_sha=sha(src), dsn_sha=sha(out/(name+".dsn")), ses_sha=sha(ses),
+result = dict(board=name, arm=arm, source=source, scorer=os.environ["GITHUB_SHA"], version=pcbnew.Version(),
+              binary_sha=sha(exe), board_sha=sha(src), dsn_sha=sha(out/(name+".dsn")), ses_sha=sha(ses),
               router=[row["router"]["connections_routed"],row["router"]["connections"]],
               expansions=row["router"]["expansions"],samples=samples,review=reasons)
 (out / "result.json").write_text(json.dumps(result, indent=2))
-print(name, result["router"], row["score"], "gained/lost", [(sum(s["identities"]["only_right"].values()),sum(s["identities"]["only_left"].values())) for s in samples.values()])
-
+print(name, arm, result["router"], row["score"], reasons)
 if reasons:
-    print("Review:", *reasons, sep="\n")
     raise SystemExit(1)

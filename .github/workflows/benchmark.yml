@@ -1,14 +1,5 @@
 name: Footprint graphics native comparison
-on:
-  workflow_dispatch:
-    inputs:
-      source:
-        required: true
-        type: string
-      arm:
-        required: true
-        type: choice
-        options: [control, graphics, combined]
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
@@ -19,37 +10,43 @@ jobs:
       fail-fast: false
       matrix:
         board: [esp_prog, watchy, ulx3s]
+        arm: [control, graphics, pad, combined]
     env:
-      SOURCE: ${{ inputs.source }}
-      ARM: ${{ inputs.arm }}
+      ARM: ${{ matrix.arm }}
       BOARD: ${{ matrix.board }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Select pinned source and physical comparison
+      - name: Select immutable source and physical controls
         run: |
-          test "${#SOURCE}" = 40
-          [[ "$SOURCE" =~ ^[0-9a-f]{40}$ ]]
-          git show HEAD:compare_graphics.py > "$RUNNER_TEMP/compare_graphics.py"
-          git show HEAD:windows-views.json > "$RUNNER_TEMP/windows-views.json"
-          for file in native_contacts.py ulx3s-controls.json; do
-            git show "38125c0eaffea123677fbb98b491b6c40107d2b5:bench/sweeps/2026-11-23_per-pad-clearance-qualification/$file" > "$RUNNER_TEMP/$file"
+          for file in compare_graphics.py graphics_verdict.py test_graphics_verdict.py windows-views.json; do
+            git show "HEAD:$file" > "$RUNNER_TEMP/$file"
           done
-          git checkout --detach "$SOURCE"
-          test "$(git rev-parse HEAD)" = "$SOURCE"
+          pad=c5988c786f682d9650f0b8e38e1e388d7281de35
+          git show "$pad:bench/sweeps/2026-11-23_per-pad-clearance-qualification/native_contacts.py" > "$RUNNER_TEMP/native_contacts.py"
+          case "$ARM" in
+            control) source=07d9e0378e72788f83e5e1485e28fdba498c6c73 ;;
+            graphics) source=d025d5e6bf7ff5aa44236f9f4f3e6ef97fb47e94 ;;
+            pad) source="$pad" ;;
+            combined) source=b75a538f42d6be4cb3b07fb7440b89757a3d4927 ;;
+          esac
+          git checkout --detach "$source"
+          test "$(git rev-parse HEAD)" = "$source"
+          echo "SOURCE=$source" >> "$GITHUB_ENV"
       - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
         with:
           version: '10.0.8'
           packages: kicad
       - run: |
+          /usr/bin/python3 "$RUNNER_TEMP/test_graphics_verdict.py"
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON -DKR_BUILD_TESTS=OFF
           cmake --build build --parallel 4
           /usr/bin/python3 "$RUNNER_TEMP/compare_graphics.py"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: graphics-${{ matrix.board }}-${{ inputs.source }}
+          name: graphics-${{ matrix.board }}-${{ matrix.arm }}-${{ env.SOURCE }}
           path: evidence/
           retention-days: 30
