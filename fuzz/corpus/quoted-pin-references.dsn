@@ -1,0 +1,28 @@
+(pcb q.dsn (parser (string_quote ") (space_in_quoted_tokens on)) (resolution um 10) (unit um)
+  (structure (layer F.Cu (type signal)) (layer B.Cu (type signal))
+    (boundary (path pcb 0  0 0  40000 0  40000 10000  0 10000  0 0))
+    (via "Via[0-1]_600:300_um") (rule (width 250) (clearance 200)))
+  (placement (component THT2 (place "TA-101" 5000 7000 front 0)) (component THT2 (place "R 7" 15000 7000 front 0))
+             (component NEG2 (place -X 25000 7000 front 0)) (component THT2 (place Q"1 35000 7000 front 0))
+             (component ODD2 (place P1 5000 3000 front 0)) (component ODD2 (place "R-7" 15000 3000 front 0)))
+  (library (image THT2 (pin Round[A]Pad_1600_um 1 -2540 0) (pin Round[A]Pad_1600_um 2 2540 0))
+    (image ODD2 (pin Round[A]Pad_1600_um "A-1" -2540 0) (pin Round[A]Pad_1600_um "B 2" 2540 0))
+    (image NEG2 (pin Round[A]Pad_1600_um 1 -2540 0) (pin Round[A]Pad_1600_um -2 2540 0))
+    (padstack Round[A]Pad_1600_um (shape (circle F.Cu 1600)) (shape (circle B.Cu 1600)) (attach off))
+    (padstack "Via[0-1]_600:300_um" (shape (circle F.Cu 600)) (shape (circle B.Cu 600)) (attach off)))
+  (network
+    (net "Net-(P3-P1)"
+      (pins "TA-101"-1 P1-"A-1")
+    )
+    (net GND
+      (pins "TA-101"-2 -X--2 P1-"B 2" Q"1-1)
+    )
+    (net "Net-(P2-P1)"
+      (pins "R 7"-"1" -X-1 "R-7"-"A-1")
+    )
+    (net "Net-(P1-PM)"
+      (pins "R 7"-2 Q"1-2 "R-7"-"B 2" NOPE-"9")
+    )
+    (class kicad_default GND "Net-(P1-PM)" "Net-(P2-P1)" "Net-(P3-P1)"
+      (circuit (use_via "Via[0-1]_600:300_um")) (rule (width 250) (clearance 200))))
+  (wiring))
