@@ -133,7 +133,11 @@ KiCad 10.0.8 connectivity provides the counts above. To repeat the full offline 
 set `TILED_VIDEO_DEMO` to the installed video folder and run
 `python tests/python/test_tiled_video.py` with KiCad's Python. It regenerates the corpus
 twice, compares the files and all pads' positions, nets and classes, checks for off-board
-pads and prepares a DSN for each size. Routing and the crossover measurements remain open.
+pads and prepares a DSN for each size. It compares every exported net's pin multiset with
+the source-derived tile mapping, including KiCad's aliases for duplicate pad numbers.
+It checks the matching project against the pinned project and verifies the DSN class
+memberships, widths, clearances and via padstacks. Routing and the crossover measurements
+remain open.
 
 ### The KiCad Routing Tools boards
 
