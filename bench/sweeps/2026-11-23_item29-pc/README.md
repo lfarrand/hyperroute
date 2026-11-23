@@ -100,3 +100,22 @@ All 126 runs reproduced the scored session and work counts for their board and s
 | watchy | 1.738 [1.604–1.787] | 1.073 [1.042–1.260] |
 
 [Raw KRT timing summary](raw/ab-krt.json.gz) · [Per-run phase counts and timings](raw/ab-krt-runs.jsonl.gz)
+
+## Demo planner timing at one and 32 threads
+
+Wall seconds on the PC in use, median [minimum–maximum] over three interleaved rounds.
+All eight boards produced identical sessions and work counts across both thread counts
+and all three rounds.
+
+| Board | One thread (s) | 32 threads (s) |
+|---|---:|---:|
+| ecc83-pp | 0.052 [0.051–0.053] | 0.054 [0.047–0.057] |
+| interf_u | 19.536 [10.832–24.476] | 17.069 [11.645–21.407] |
+| pic_programmer | 2.292 [1.030–2.514] | 2.196 [1.242–3.381] |
+| StickHub | 2.108 [1.719–3.484] | 2.213 [1.826–3.545] |
+| multichannel_mixer-unrouted | 1.611 [0.945–1.987] | 2.181 [1.349–2.288] |
+| complex_hierarchy | 0.456 [0.324–0.747] | 0.431 [0.309–0.553] |
+| kit-dev-coldfire-xilinx_5213 | 89.598 [76.766–138.103] | 99.606 [93.583–112.563] |
+| video | 652.993 [583.527–734.200] | 707.863 [466.759–764.994] |
+
+[Raw demo thread summary](raw/ab-planner-threads-demos.json.gz) · [Per-run phase counts and timings](raw/ab-planner-threads-demos-runs.jsonl.gz)
