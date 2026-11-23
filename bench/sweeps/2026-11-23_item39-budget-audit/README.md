@@ -1,6 +1,6 @@
 # Item 39, shared expansion budget, 23 November 2026
 
-**Status.** [Step 17 measured the phase and net admissions](step17.md) for all eight demos. The earlier runs below bound the budget charges using only the reports available at the time. A hosted step 18 experiment is testing minimum balances for repair and the final pass. Item 39 stays open.
+**Status.** [Step 17 measured the phase and net admissions](step17.md) for all eight demos. The earlier runs below bound the budget charges using only the reports available at the time. [Step 18 rejected the 20M/16M reserve](step18.md). Video gained five connections and retained seven clear misses, at 5.2471% extra expansions. Item 39 stays open.
 
 ## What the saved runs establish
 
