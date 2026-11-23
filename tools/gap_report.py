@@ -260,7 +260,8 @@ def counts_text(counts, congestion=None, after_exclusion=0):
             continue
         text = f"{cause} {count}"
         if cause == "congestion" and congestion:
-            text += " (" + ", ".join(f"{v} with {k} blocking nets" for k, v in sorted(congestion.items())) + ")"
+            groups = [f"{v} with {k} blocking " + ("net" if k == "1" else "nets") for k, v in sorted(congestion.items())]
+            text += " (" + ", ".join(groups) + ")"
         parts.append(text)
     if after_exclusion:
         parts.append(f"indeterminate {after_exclusion} after excluding pads")
