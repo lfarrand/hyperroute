@@ -1721,6 +1721,68 @@ TEST_CASE("router: build_conflict_graph exact weights, long steps, layers, legal
     }
 }
 
+namespace kr::grid_router {
+struct ConflictScheduleTest {
+    static void cancel_fallback(const Board& board, RouterOptions options, int allowed) {
+        options.conflict_color = 2;
+        options.conflict_graph_budget = 1;
+        options.profile_nets = true;
+        options.self_check = true;
+        options.cancel_poll_ms = 0;
+        GridRouter router(board, detail::with_margin(options), options);
+        RouteResult result;
+        REQUIRE(router.prepare(result));
+        std::vector<int> todo;
+        for (std::size_t i = 0; i < router.plans_.size(); ++i)
+            if (router.plans_[i].routable) todo.push_back(static_cast<int>(i));
+        router.prev_net_exp_.assign(router.plans_.size(), -1);
+        router.pres_ = 0.0f;
+        router.route_pass_colored(todo, false);
+        REQUIRE(std::any_of(router.count_.begin(), router.count_.end(), [](auto n) { return n > 0; }));
+
+        router.phase_open_ = {};
+        router.pres_ = 0.5f;
+        router.pass_index_ = 1;
+        router.batch_read_.clear();
+        std::fill(router.prev_net_exp_.begin(), router.prev_net_exp_.end(), -1);
+        std::atomic<int> polls{0};
+        router.opt_.cancel = [&] {
+            // run_batch initializes the read boxes after the entire batch's copper was removed.
+            return router.phase_open_.conflict_graph_fallback && !router.batch_read_.empty()
+                   && polls.fetch_add(1) >= allowed;
+        };
+        const auto before = router.pool_->tasks_run();
+        router.route_pass_colored(todo, false);
+        const auto starts = router.pool_->tasks_run() - before;
+        REQUIRE(router.phase_open_.conflict_graph_fallback);
+        REQUIRE(router.stopped_early_.load());
+        if (options.threads == 1) CHECK(starts == allowed);
+        CHECK(starts < static_cast<long long>(todo.size()));
+        CHECK(router.phase_open_.batches == (starts > 0 ? 1 : 0));
+        CHECK(router.phase_open_.batched_nets == starts);
+        CHECK(static_cast<long long>(router.phase_open_.nets.size()) == starts);
+        CHECK(std::count_if(router.prev_net_exp_.begin(), router.prev_net_exp_.end(),
+                            [](long long cost) { return cost >= 0; }) == starts);
+        for (const auto& task : router.phase_open_.nets)
+            CHECK(router.prev_net_exp_[task.net] == task.expansions + task.solo_expansions);
+        router.check_maps();  // independently reconstruct exact and margin stamps for all surviving copper
+        CHECK(router.self_.occupancy == 0);
+        CHECK(router.self_.site_maps == 0);
+    }
+};
+}  // namespace kr::grid_router
+
+TEST_CASE("router: cancelled conflict fallback accounts for starts and restores all stamps",
+          "[router][pool][conflict-color]") {
+    const Board board = grid_board();
+    for (int threads : {1, 4})
+        for (int allowed : {0, 1}) {
+            RouterOptions options = opts();
+            options.threads = threads;
+            kr::grid_router::ConflictScheduleTest::cancel_fallback(board, options, allowed);
+        }
+}
+
 TEST_CASE("router: conflict-graph budget fallback and sparse large todo bounds",
           "[router][pool][conflict-color]") {
     // 1. End-to-end budget exhaustion: explicit conflict_graph_fallback=true, deterministic

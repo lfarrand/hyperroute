@@ -1033,7 +1033,7 @@ void GridRouter::route_pass_colored(const std::vector<int>& todo, bool partial) 
     if (cg.status == ConflictGraphStatus::BudgetExceeded) {
         // Explicit, deterministic conservative fallback: disjoint-window batching.
         phase_open_.conflict_graph_fallback = true;
-        route_pass_disjoint(todo, partial, /*snapshot=*/false);
+        route_pass_disjoint(todo, partial, /*snapshot=*/false, /*track_started=*/true);
         return;
     }
 
@@ -1044,7 +1044,7 @@ void GridRouter::route_pass_colored(const std::vector<int>& todo, bool partial) 
     if (color_st == ConflictGraphStatus::Aborted || out_of_time()) return;  // no stamps changed on abort
     if (color_st == ConflictGraphStatus::BudgetExceeded) {
         phase_open_.conflict_graph_fallback = true;
-        route_pass_disjoint(todo, partial, /*snapshot=*/false);
+        route_pass_disjoint(todo, partial, /*snapshot=*/false, /*track_started=*/true);
         return;
     }
 
@@ -1204,7 +1204,7 @@ bool probe_work_estimate_zero(const Board& board, const RouterOptions& opt) {
     return r_on.net_work_estimate(net) == 0;
 }
 
-void GridRouter::route_pass_disjoint(const std::vector<int>& todo, bool partial, bool snapshot) {
+void GridRouter::route_pass_disjoint(const std::vector<int>& todo, bool partial, bool snapshot, bool track_started) {
     std::vector<char> taken(todo.size(), 0);
     std::size_t first = 0;
     int batch_index = 0;
@@ -1230,10 +1230,12 @@ void GridRouter::route_pass_disjoint(const std::vector<int>& todo, bool partial,
             for (int n : batch) old_boxes.push_back(states_[n].conns.empty() ? std::array<int, 4>{0, 0, -1, -1} : box_of(n));
         for (int n : batch) stamp_net(n, -1);
         const long long e0 = batch.size() > 1 ? work_now().expansions : 0;
-        std::vector<char> deferred = run_batch(batch, !snapshot);
+        std::vector<char> deferred = run_batch(batch, !snapshot, nullptr, track_started);
         commit_search_tables();
-        ++phase_open_.batches;
-        phase_open_.batched_nets += static_cast<int>(batch.size());
+        const auto started = track_started ? std::count(batch_started_.begin(), batch_started_.end(), 1)
+                                           : static_cast<std::ptrdiff_t>(batch.size());
+        if (started > 0) ++phase_open_.batches;
+        phase_open_.batched_nets += static_cast<int>(started);
         if (batch.size() > 1) phase_open_.parallel_expansions += work_now().expansions - e0;
         for (std::size_t k = 0; k < batch.size(); ++k)
             if (!deferred[k]) stamp_net(batch[k], +1);
@@ -1253,10 +1255,15 @@ void GridRouter::route_pass_disjoint(const std::vector<int>& todo, bool partial,
             }
             stamp_net(batch[k], +1);
         }
-        if (opt_.profile_nets)
-            for (std::size_t k = 0; k < batch.size(); ++k)
+        for (std::size_t k = 0; k < batch.size(); ++k) {
+            if (track_started) {
+                if (!batch_started_[k]) continue;
+                prev_net_exp_[static_cast<std::size_t>(batch[k])] = batch_expansions_[k] + solo_expansions[k];
+            }
+            if (opt_.profile_nets)
                 profile_batch_net(pb, k, batch_index, batch_expansions_[k], solo_expansions[k], deferred[k] != 0,
                                   batch_read_[k], old_boxes[k]);
+        }
         ++batch_index;
     }
 }

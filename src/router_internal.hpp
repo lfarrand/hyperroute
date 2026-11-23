@@ -1238,7 +1238,8 @@ private:
     long long net_work_estimate(int net) const;
     std::vector<PassBatch> color_conflict_graph(const std::vector<int>& todo, const ConflictGraph& g, long long& work_used,
                                                 long long& cut_out, int& colors_out, ConflictGraphStatus& status_out) const;
-    void route_pass_disjoint(const std::vector<int>& todo, bool partial, bool snapshot);
+    void route_pass_disjoint(const std::vector<int>& todo, bool partial, bool snapshot, bool track_started = false);
+    friend struct ConflictScheduleTest;
     void route_pass_colored(const std::vector<int>& todo, bool partial);
     friend ConflictGraphProbe probe_conflict_graph(const Board& board, const RouterOptions& opt,
                                                    const std::vector<std::vector<std::array<int, 3>>>& net_paths,
