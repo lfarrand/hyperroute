@@ -33,6 +33,7 @@ DEFAULT_PRO = os.path.join(ROOT, "bench", "corpus", "krt", "glasgow_revC.kicad_p
 
 # Representative pads chosen to cover every distinct category on glasgow_revC.
 REPRESENTATIVE_PADS = [
+    ("RN1", "1", "Foreign-pad clearance beyond the legality threshold"),
     ("TP5", "1", "F.Cu SMD test pad inside keepout window (falsely blocked by dropped window)"),
     ("TP12", "1", "B.Cu SMD test pad inside keepout window (falsely blocked by dropped window)"),
     ("U30", "H9", "F.Cu 0.8 mm BGA pad inside keepout window (falsely blocked by dropped window)"),
@@ -387,19 +388,7 @@ def analyze_pcb(pcb_path, pro_path):
     need_ko = need_pad
     need_edge = rules["edge_clearance_um"] + rules["safety_margin_um"] + rules["track_width_um"] / 2.0
 
-    # 2 mm spatial buckets per layer for O(1) foreign-pad queries
-    bucket_um = 2000.0
-    layer_buckets = [{} for _ in range(4)]
-    for idx, p in enumerate(pads):
-        gx0 = math.floor((p["bx0"] - need_pad) / bucket_um)
-        gx1 = math.floor((p["bx1"] + need_pad) / bucket_um)
-        gy0 = math.floor((p["by0"] - need_pad) / bucket_um)
-        gy1 = math.floor((p["by1"] + need_pad) / bucket_um)
-        for l in p["lset"]:
-            bk = layer_buckets[l]
-            for by_i in range(gy0, gy1 + 1):
-                for bx_i in range(gx0, gx1 + 1):
-                    bk.setdefault((bx_i, by_i), []).append(idx)
+    layer_pads = [[pad for pad in pads if layer in pad["lset"]] for layer in range(4)]
 
     def eval_pad(idx):
         """Evaluate a pad on the 100 um grid for both dropped-window and respected-window keepouts."""
@@ -415,10 +404,18 @@ def analyze_pcb(pcb_path, pro_path):
         best_ko = -1.0
         best_fpad = -1.0
         for l in sorted(p["lset"]):
-            bk = layer_buckets[l]
+            # Each box gap bounds the distance from below for every grid point in p.
+            # Sort once per layer; at a point, stop only after an exact nearer pad is known.
+            candidates = []
+            for other in layer_pads[l]:
+                if other is p or (p["net"] and other["net"] == p["net"]):
+                    continue
+                gap = max(0.0, p["bx0"] - other["bx1"], other["bx0"] - p["bx1"],
+                          p["by0"] - other["by1"], other["by0"] - p["by1"])
+                candidates.append((gap, other))
+            candidates.sort(key=lambda pair: pair[0])
             for ky in range(ky0, ky1 + 1):
                 gy = -(ky * g + off_y_up)
-                by_i = math.floor(gy / bucket_um)
                 for kx in range(kx0, kx1 + 1):
                     gx = kx * g + off_x
                     if dist_pt_pad_local(gx, gy, p) > 0.0:
@@ -431,15 +428,11 @@ def analyze_pcb(pcb_path, pro_path):
                     else:
                         d_ko_true = 1e9
                         d_ko_solid = 1e9
-                    d_fpad = 1e9
-                    for oi in bk.get((math.floor(gx / bucket_um), by_i), ()):
-                        op = pads[oi]
-                        if op["net"] == p["net"] and p["net"]:
-                            continue
-                        if (op["bx1"] < gx - need_pad or op["bx0"] > gx + need_pad
-                                or op["by1"] < gy - need_pad or op["by0"] > gy + need_pad):
-                            continue
-                        d_fpad = min(d_fpad, dist_pt_pad_local(gx, gy, op))
+                    d_fpad = math.inf
+                    for lower_bound, other in candidates:
+                        if lower_bound >= d_fpad:
+                            break
+                        d_fpad = min(d_fpad, dist_pt_pad_local(gx, gy, other))
                     ok_ep = d_edge >= need_edge - 1e-6 and d_fpad >= need_pad - 1e-6
                     if ok_ep and d_ko_solid >= need_ko - 1e-6:
                         legal_solid += 1
@@ -448,7 +441,7 @@ def analyze_pcb(pcb_path, pro_path):
                         best_edge = max(best_edge, d_edge)
                         if d_ko_true < 1e8:
                             best_ko = max(best_ko, d_ko_true)
-                        if d_fpad < 1e8:
+                        if math.isfinite(d_fpad):
                             best_fpad = max(best_fpad, d_fpad)
         return {
             "grid_points_inside": pts_in,

@@ -92,6 +92,13 @@ class GlasgowEvidenceAndFixture(unittest.TestCase):
         cf = stored["counterfactual_with_keepout_window"]
         self.assertEqual(cf["legal_unique_routable_pads"], 1105)
         self.assertEqual(cf["failed_unique_routable_pads"], 0)
+        self.assertEqual(cf["tightest_foreign_pad_um"][0],
+                         {"dist_um": 310.1, "pad": "D20-10", "net": "GND"})
+        # Independently measured against all same-layer foreign pads.
+        best = {row["pad"]: row["counterfactual_best_foreign_pad_um"]
+                for row in fresh["representative_pads"]}
+        self.assertEqual(best["RN1-1"], 710.0)
+        self.assertEqual(best["C77-2"], 580.0)
 
     def test_exported_artifact_parser_and_cli_on_synthetic_files(self):
         with tempfile.TemporaryDirectory() as d:
