@@ -756,7 +756,7 @@ item's work can be done on a cloud machine.
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
 | 9 | Obstacle-aware heuristic | VM | router search | 22, 23, 35 | done 2026-11-22 |
 | 10 | Constant-time clearance for wide and high-clearance classes | VM | router grid | 22, 25, 35 | done 2026-11-22 |
-| 11 | Congestion-aware global routing | VM | router | 9 | open |
+| 11 | Congestion-aware global routing | VM | router | 9 | in progress |
 | 12 | Snapshot batches: negotiation that scales with cores | VM, PC | router negotiation | 22, 27 | in progress |
 | 13 | Endgame, second chance, repair and clean-up in parallel | VM, PC | router endgame, repair, clean-up | 23, 27 | in progress |
 | 14 | Region rip-up and re-negotiation | VM | router repair | 23, 35, 39 | open |
@@ -813,7 +813,7 @@ run than a wave has items, take them in the order the wave lists them.
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
    **40**; then **14**.
 3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70,
-   open for Lee to close or redirect). Item 30 was measured on Lee's PC on 2026-11-22 and recorded
+   with connection recovery in progress). Item 30 was measured on Lee's PC on 2026-11-22 and recorded
    as not kept.
 4. **Wave 4:** **15**.
 5. **Wave 5:** **41**, which ends the completeness work.
@@ -928,8 +928,7 @@ here; Phase L's opening has the placement graph drawn alone and still shows it, 
 definition came from.
 
 Item 11's opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.cpp`) and PC record
-`pc/0004` landed in PR #70; the item remains `open` for Lee to close or redirect because no tested
-variant met every **Done when** bar simultaneously.
+`pc/0004` landed in PR #70; Lee chose connection recovery on 2026-11-23. The original **Done when** still applies.
 
 **The completeness items (added 2026-11-22)** are 36 to 41 with 14, 15 and 29. Read from the
 left: 36 and 37 start at once and meet in 38; 39 opens the way for 14; 37, 40, 14 and 29 open
@@ -981,7 +980,7 @@ item 27.
 |---|---|---|---|
 | measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **29**; **38** | PC build experiments; tells items 15 and 16 what to build; the cause of every open connection |
 | input and count | `src/dsn_reader.cpp`, `src/cli.cpp`, `tools/kicad_roundtrip.py`, `tools/bench.py` | **37** (item 36, done 2026-11-23, met it only in the report and in the benchmark's table) | one connection of coldfire (multichannel_mixer reads 160/160 since item 36) |
-| search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, open for Lee to close or redirect; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
+| search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, connection recovery in progress; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12** (item 28 done 2026-11-23) | use of the cores |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **39**; **13** and **14** (whichever lands second adapts), then **16** | use of the cores; 11 connections of coldfire and video; interf_u, StickHub |
 | escape | `src/router_escape.cpp` | **15** | coldfire, video |
@@ -1916,11 +1915,9 @@ allocator it leaves. The item changes output, so it lands after item 35's record
 
 ### 11. Congestion-aware global routing
 
-**Status:** open
+**Status:** in progress
 
-**Status note (2026-11-22):** Opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.cpp`)
-and PC record `pc/0004` landed in PR #70, leaving default routing unchanged. Left `open` for Lee to
-close as done or redirect, because no tested variant met every **Done when** clause simultaneously.
+**Decision (Lee, 2026-11-23).** Recover the connections lost with opt-in `--global-route` while retaining the expansion gains required below. PR #70 and PC record `pc/0004` measured the original trade-off. Test recovery against the item 9 reference and compare default and guided routes on current main.
 
 **Result (2026-11-22, opt-in `--global-route`, pull request #70, PC record `pc/0004`; raw data in
 [bench/sweeps/2026-11-22_item11-global-routing](../bench/sweeps/2026-11-22_item11-global-routing/README.md)).**

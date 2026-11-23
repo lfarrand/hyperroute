@@ -44,7 +44,7 @@ are not done.
 - **The three weekly gates have not run on `main` since #56 changed the router.** They last ran,
   by hand, at `ad5cfd7` on 2026-11-21 and passed (runs 44917389070, 44917391665, 44917393882).
   #56's sessions were compared with `main`'s on all 8 demos (below), which is not the gates.
-- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 21, 22, 23, 24, 25, 26, 27, 30, 33, 34, 35. Item 7 is `in progress` (below); item 11's opt-in `--global-route` landed in PR #70 and remains `open` for Lee to close or redirect.
+- Done plan items: 1, 2, 3, 4, 6, 8, 9, 10, 21, 22, 23, 24, 25, 26, 27, 30, 33, 34, 35. Item 7 is `in progress` (below); item 11's opt-in `--global-route` landed in PR #70 and recovery of the lost connections is in progress (Lee, 2026-11-23).
 - The newest default-settings benchmark record is `pc/0003` (2026-11-22, `f2f00cc`, plan item 10 on top of item 9,
   the first taken with `--large-pages`: 2702/2875 routed, 0 new DRC, the routes and expansions
   of `pc/0002`; 244.2 s total on a busy PC, which is not a comparison with `pc/0002`'s 209.2 s).
@@ -155,7 +155,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   (`FULL_BASELINES` is tied to the newest one, so coldfire's line there is unchanged and still
   passes). Its plan text is reconciled with the gap plan (#76, merged): item 37's section is
   that plan's, with this result under it.
-- **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Left `open` for Lee to close as done or redirect because no tested variant met every **Done when** clause simultaneously (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
+- **Item 11** (`--global-route`, opt-in) landed in PR #70 with PC record `pc/0004` (`bench/sweeps/2026-11-22_item11-global-routing/`): 0 new DRC on all 8 demos, `-40.9%` expansions / `1.36x` faster on `video` (`1342/1458`, `-5`), `-39.6%` / `1.39x` on `pic_programmer` (`125/125`), `-31.6%` total expansions (`1.23x` sum of medians), default routing unchanged. Lee chose connection recovery on 2026-11-23 after every tested variant missed at least one **Done when** clause (`interf_u` lost 3–9 connections across all 8 variants; `video` lost 5 connections at `-40.9%`).
 - **Items 12, 13 and 28 were parked** (Lee, 2026-11-22, 08:40 UTC) **and asked for again at
   18:15 UTC**, each in a session of its own (items 13 and 28 have bullets of their own). Item 12's experiment was run with item 27 and ended
   in a no-go against its bar of 5x. **Item 12 is `in progress` (pull request #75):**
