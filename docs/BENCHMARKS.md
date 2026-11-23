@@ -100,6 +100,41 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
   only comparable between routings that connect the same things. The record keeps `original`
   per board; the history page does not show it.
 
+### Synthetic tiled video inputs (item 31)
+
+Generate the four boards from the locally installed KiCad 10.0.8 `video` demo. Pass the
+folder containing `video.kicad_pcb` and a new output folder outside the checkout:
+
+```sh
+python tools/tiled_video.py /usr/share/kicad/demos/video ../tiled-video-inputs
+```
+
+The generator checks SHA-256 pins for the board and project after normalising line endings
+and refuses an additional custom rule file. The output contains a board and matching project
+per size and a synthetic `corpus.json` for `tools/bench.py --boards`. Only the generator
+and tests are distributed here. Keep generated demo derivatives local. Future records use
+the separate series `synthetic-tiled-video`.
+
+| Copies of video | Columns × rows | Footprints | Unrouted connections |
+|---:|:---:|---:|---:|
+| 2 | 1 × 2 | 378 | 2,916 |
+| 4 | 2 × 2 | 756 | 5,832 |
+| 8 | 2 × 4 | 1,512 | 11,664 |
+| 16 | 4 × 4 | 3,024 | 23,328 |
+
+There is one rectangular outline around the tiles, with 2 mm between adjacent copies of
+video's bounding box. Each tile keeps the footprint and pad geometry, board copper text,
+stackup, and project routing rules. Tracks, vias and the two power pours are stripped.
+References and nets have tile prefixes. On the 32 PCI address nets only, the connector's
+pad joins the controller on the next tile in row-by-row serpentine order, wrapping at the
+last tile. Each address net still has two pads. Power and every other signal stay local.
+
+KiCad 10.0.8 connectivity provides the counts above. To repeat the full offline check,
+set `TILED_VIDEO_DEMO` to the installed video folder and run
+`python tests/python/test_tiled_video.py` with KiCad's Python. It regenerates the corpus
+twice, compares the files and all pads' positions, nets and classes, checks for off-board
+pads and prepares a DSN for each size. Routing and the crossover measurements remain open.
+
 ### The KiCad Routing Tools boards
 
 `bench/corpus/krt` holds 21 boards copied on 2026-11-23 from KiCad Routing Tools at `61565f3`:

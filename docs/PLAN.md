@@ -3672,6 +3672,11 @@ profile or the failing step's figures, and added to the ruled-out list.
 
 **Status:** open
 
+**Input preparation (2026-11-23, roadmap step 34).** The pinned local generator and
+the four synthetic input counts are in [BENCHMARKS.md](BENCHMARKS.md#synthetic-tiled-video-inputs-item-31).
+Only the inputs have been prepared. Routing and measurement wait for the global-guidance
+outcome at roadmap step 7 (item 11) and the ordering after step 30. `N` remains unset.
+
 **Why.** Lee, 2026-11-21: larger boards will be routed than the demos, so multilevel routing is
 not to be ruled out because today's boards are small; it is to be tried by a decision of the form
 "if connections > N" (decision 26). The largest demo has 1,458 connections. Item 11 gives two
