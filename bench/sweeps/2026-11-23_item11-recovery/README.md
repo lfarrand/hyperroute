@@ -17,11 +17,43 @@ On interf_u, eight nets got worse. Each had a missing U9 pad. /PC-A0 and /PC-A9 
 
 The default input for this comparison was the saved underlying pc/0003 run on Lee's PC, `D:\hr-item10-2026-11-22\record4.json` (SHA-256 `e5d1f92f0d57ef4e2dad2f3bd4119360f0dbdcc653af788b38024a7410bd144b`). The guided input was [run_final.json](../2026-11-22_item11-global-routing/run_final.json) (SHA-256 `9835f3c375a2ea9ccd65dda21db03d22140e38ed094d91ed27e5f8d468ab3974`). The CSV compares missing counts by exact board and net name, includes gains and losses, and retains the original pad descriptions.
 
-## Candidate and screen
+## First candidate and screen design
 
 When every fine-grid terminal of the pad or connected pad group projects onto a congested coarse cell, try the ordinary detailed search sequence from the start. This tests whether guiding a legal route near a crowded pad can take away a neighbouring escape. A connection with even one uncongested access cell keeps the original guidance. The existing coarse planner, expansion accounting, replan and default path apply as before.
 
 The CI screen compares default and guided runs on base and candidate, through KiCad 10.0.8, on the eight demos. Each artifact carries the full benchmark JSON, including per-net reasons, routed DRC, and the SES hashes. [compare.py](compare.py) checks both routed counts and eligible denominators against current default, all eight default session hashes and expansion counts, zero new DRC, and the original item 9 ceilings. The video ceiling is 429,019,122 expansions for at least 1347 KiCad connections. Interf_u, StickHub and pic_programmer must reach their item 9 counts within 57,178,706, 6,632,984 and 5,311,093 expansions respectively. The workflow uses CI only for functional measurements. Existing C++ global-route tests check copper connectivity, clearance, fallback and thread determinism.
+
+## Rejected congested-pad fallback
+
+[CI run 45231121920](https://github.com/lfarrand/hyperroute/actions/runs/45231121920) compared `9557422` and `dc38568` on KiCad 10.0.8. The four arms finished. All eight default sessions, expansion counts and both connectivity counts matched. Every arm had zero new KiCad DRC violations on every demo. The comparison rejected the fallback; it has been removed from the router.
+
+| Demo | Main default, KiCad | Main guided, KiCad | Fallback guided, KiCad | Main guided expansions | Fallback guided expansions |
+|---|---:|---:|---:|---:|---:|
+| ecc83-pp | 20/20 | 20/20 | 20/20 | 51,968 | 51,968 |
+| interf_u | 198/200 | 189/200 | 189/200 | 62,259,943 | 62,259,943 |
+| pic_programmer | 125/125 | 125/125 | 125/125 | 3,208,813 | 3,208,813 |
+| StickHub | 224/226 | 224/226 | 224/226 | 6,632,984 | 6,632,984 |
+| multichannel_mixer-unrouted | 160/160 | 160/160 | 160/160 | 3,104,958 | 3,104,958 |
+| complex_hierarchy | 112/112 | 112/112 | 112/112 | 1,363,103 | 1,363,103 |
+| kit-dev-coldfire-xilinx_5213 | 517/534 | 516/534 | 507/534 | 171,606,000 | 188,031,340 |
+| video | 1347/1458 | 1342/1458 | 1337/1458 | 422,821,560 | 439,698,527 |
+
+[All 32 board rows](screen-45231121920/boards.csv) include router counts, eligible denominators, phase counters and session hashes. [The per-net differences](screen-45231121920/nets.csv) include changes in the reported pad reasons even when missing counts match. Both default arms gave the same results. Relative to the incumbent guide, coldfire lost 14 and regained 5 across nets, video lost 66 and regained 61. Interf_u's two guided sessions were byte-identical. The raw archives below were downloaded intact and their SHA-256 hashes matched GitHub's artifact digests.
+
+| Original ZIP | GitHub artifact ID | SHA-256 |
+|---|---:|---|
+| [Reference default](screen-45231121920/item11-reference-default.zip) | 14848823427 | `296f7e5b7b0b3820f5e06420c230f55c9e879fbd40d25dc3efea478dde05f93e` |
+| [Reference guided](screen-45231121920/item11-reference-guided.zip) | 14846418947 | `f9551e0bcf8f87a392c6c35840cb3a6849d0fc0115801d0e424e79b55bc06a6c` |
+| [Candidate default](screen-45231121920/item11-candidate-default.zip) | 14850566554 | `1274b0ace48984ada59d48b63a3ed765028aa38eb681f87e6515084fbd42b85b` |
+| [Candidate guided](screen-45231121920/item11-candidate-guided.zip) | 14849790088 | `1ee913e0e00484e17b0e07af69ec850a5408a09378af2dabb4c27fb700057045` |
+
+## Ordinary first-pass experiment
+
+On interf_u, 3,013 of 3,083 incumbent global-corridor searches found a path. The ordinary first pass ended with 94 conflicting nets and the guided first pass with 100. By pass three those counts were 57 and 78. The difference already exists before the occupancy replan. At handoff the counts were 41 and 70. Coldfire also handed off more conflicts (68 ordinary, 86 guided) as did video (227 ordinary, 256 guided). The reports show where the counts diverge; they do not identify which early route took an individual pad's remaining exit.
+
+[The second CI-only patch](ordinary-first-pass.patch) applies to the incumbent router. It uses ordinary batch windows and ordinary detailed search for exactly the first negotiation pass. Coarse planning is still charged, corridor guidance begins on pass two, and the existing pass-three replan stays in place. No board names or new tuning parameters enter the router. Video's ordinary first pass cost 9,700,277 additional expansions in this screen, exceeding the incumbent's 6,197,562 expansions of headroom. The hypothesis needs downstream savings as well as copper recovery.
+
+CI repeats the four arms. It checks fresh reference counts and sessions against the archived controls, compares exported DSNs across arms, and checks first-pass expansions, searches, batching and residual conflicts for each board. A separate profiled interf_u run must reproduce its ordinary unprofiled result within each arm, including the SES hash. Candidate guided must match the default first-pass per-net work, windows, conflict vertices and cell hashes, and show later corridor use. CI also runs the global-router copper connectivity, clearance and determinism fixtures against the patched binary. The original acceptance comparison runs after these controls. No PC slot is assigned to the rejected fallback.
 
 ## Remaining 29-board validation
 
