@@ -52,6 +52,7 @@ def summarize_sweep(directory):
             or summary["failures"] or summary["differences"]):
         raise ValueError("need a successful trace/off --require-identical comparison")
     results = {}
+    work_by_board = {}
     expected = {(board, r, v) for board in summary["boards"]
                 for r in range(1, summary["rounds"] + 1) for v in ("off", "trace")}
     for row in summary["runs"]:
@@ -60,12 +61,17 @@ def summarize_sweep(directory):
         if key not in expected or row["stopped_early"]:
             raise ValueError(f"unexpected, duplicate or stopped run: {key}")
         expected.remove(key)
+        report = json.loads((directory / f"r{r}_{variant}" / f"{board}.json").read_text(encoding="utf-8"))
+        fields = ("expansions", "searches", "connections_routed", "connections", "stopped_early")
+        if any(row[k] != report[k] for k in fields) or report["seconds"] != row["router_seconds"]:
+            raise ValueError(f"report differs from A/B record: {key}")
+        work = [(p["phase"], p["expansions"], p["searches"]) for p in report["phases"]]
+        if work != work_by_board.setdefault(board, work):
+            raise ValueError(f"phase work differs between runs: {key}")
         if variant == "trace":
-            report = json.loads((directory / f"r{r}_trace" / f"{board}.json").read_text(encoding="utf-8"))
-            if any(row[k] != report[k] for k in ("expansions", "searches", "connections_routed", "connections")
-                   ) or report["seconds"] != row["router_seconds"]:
-                raise ValueError(f"report differs from A/B record: {key}")
             results.setdefault(board, {})[r] = summarize_report(report)
+        elif any("endgame_attempts" in p for p in report["phases"]):
+            raise ValueError(f"off control contains a trace: {key}")
     if expected or not results:
         raise ValueError("incomplete A/B run matrix")
     boards = {}

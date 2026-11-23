@@ -623,6 +623,12 @@ TEST_CASE("cli: --profile-nets adds the nets each pass left in conflict", "[cli]
     CHECK_THAT(on, ContainsSubstring(", \"NS\", "));
     CHECK_THAT(on, ContainsSubstring("\"], ["));
     CHECK(plain.code == prof.code);
+    Run trace = cli({"--input", dsn, "--output", d.at("e.ses"), "--report", d.at("e.json"), "--edge-clearance-um", "300",
+                     "--max-iterations", "1", "--profile-endgame"});
+    REQUIRE((trace.code == kExitOk || trace.code == kExitPartial));
+    const auto endgame = read_file(d.at("e.json"));
+    CHECK_THAT(endgame, ContainsSubstring("\"endgame_attempts\": [{\"net\": "));
+    CHECK_THAT(endgame, ContainsSubstring("\"has_seed\": false, \"seeded\": null, \"whole\": {\"route_ns\": "));
 }
 
 TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every net of every pass", "[cli][profile][pool]") {

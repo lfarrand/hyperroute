@@ -46,7 +46,7 @@ class EndgameOverlap(unittest.TestCase):
                 {"has_seed": True, "seeded": work(3, 1), "whole": None, "kept": "seeded"},
                 {"has_seed": False, "seeded": None, "whole": work(8, 0), "kept": "removed"}]
         return {"stopped_early": False, "phases": [{"phase": "endgame", "endgame_attempts": rows,
-                                                    "expansions": 9, "seconds": 0.01}]}
+                                                    "expansions": 9, "searches": 4, "seconds": 0.01}]}
 
     def test_only_same_selection_overlaps(self):
         result = endgame_overlap.summarize_report(self.report())
@@ -71,6 +71,10 @@ class EndgameOverlap(unittest.TestCase):
             report = dict(self.report(), expansions=17, searches=3, connections=2, connections_routed=2, seconds=1)
             (directory / "r1_trace").mkdir()
             (directory / "r1_trace" / "board.json").write_text(json.dumps(report))
+            off = dict(report, phases=[dict(report["phases"][0])])
+            del off["phases"][0]["endgame_attempts"]
+            (directory / "r1_off").mkdir()
+            (directory / "r1_off" / "board.json").write_text(json.dumps(off))
             runs = [{"board": "board", "round": 1, "variant": v, "stopped_early": False, "expansions": 17,
                      "searches": 3, "connections": 2, "connections_routed": 2, "router_seconds": 1}
                     for v in ("trace", "off")]
