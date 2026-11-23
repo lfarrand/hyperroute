@@ -48,12 +48,29 @@ including layer transitions and neck widths, and writes each candidate into its 
 final session. The ordinary session is the control. The capture worker predates the per-layer
 via fix. Its verdicts are excluded.
 
-The [corrected native verification](https://github.com/lfarrand/hyperroute/actions/runs/45252130856)
+The [corrected native verification](https://github.com/lfarrand/hyperroute/actions/runs/45264714645)
 checks the capture commit and the GitHub artifact digest. It reuses the ordered search records,
 original DSN and per-trial sessions, re-exports and checks the installed demo, and judges each
 case afresh without invoking a router. Its final job requires both board jobs to succeed. If a
 raw artifact is still unavailable when a board job starts, that job can be rerun once the capture
-is published. [Pinned verification workflow](https://github.com/lfarrand/hyperroute/blob/bdb79ea2aae6f31e325b9803206b61739dde6910/.github/workflows/item40-native-recheck.yml).
+is published. [Pinned verification workflow](https://github.com/lfarrand/hyperroute/blob/df41e77bf26d917529d1d0407c8bdc447da1c5fb/.github/workflows/item40-native-recheck.yml).
+
+The raw capture completed both searches and primary DRC passes. Its re-import step failed on
+coldfire's first candidate (score mismatch) and video's third candidate (violation-item mismatch).
+Both failed jobs uploaded complete raw search inputs. The [artifact manifest](raw-capture/sources.json)
+identifies the byte-for-byte GitHub archives for [coldfire](raw-capture/kit-dev-coldfire-xilinx_5213.zip)
+and [video](raw-capture/video.zip). Each includes the demo package copyright notice.
+The old primary DRC counts are diagnostic only.
+
+KiCad assigns new UUIDs to tracks and vias during each session import. The two independent saved
+control files for each demo have different bytes; sorting their native route records and assigning
+IDs derived from their unchanged contents makes the corresponding boards byte-identical.
+[Native ID normalization](native_ids.py) operates only on disposable imported boards. It
+rejects referenced route IDs and collisions, preserves duplicate geometry, and leaves the
+immutable SES, DSN, static native records and project rules untouched. The judge and recheck
+must now obtain the same complete native file hash before comparing native errors. Physical
+item UUIDs and positions must agree; the description of a two-net short can name the same two
+nets in either order. A board can retain diagnostic reports for all cases even if one fails.
 
 [The judge](judge.py) checks the complete archived unrouted details, grid, counts, searches
 and expansions before admitting a replay. It imports the control and each trial separately.
