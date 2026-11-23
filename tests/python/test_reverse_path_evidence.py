@@ -113,13 +113,49 @@ class HistoricalPaths(unittest.TestCase):
 
     def test_shorted_net_order_only_is_interchangeable(self):
         def report(a, b, uid):
-            return dict(violations=[dict(type="shorting_items", severity="error",
+            return dict(coordinate_units="mm", unconnected_items=[], violations=[dict(type="shorting_items", severity="error",
                                          description=f"Items shorting two nets (nets {a} and {b})",
                                          items=[dict(uuid=uid, pos=dict(x=1.0, y=2.0))])])
-        base = recheck.violation_items(report("A", "B", "id1"))
-        self.assertEqual(base, recheck.violation_items(report("B", "A", "id1")))
-        self.assertNotEqual(base, recheck.violation_items(report("A", "C", "id1")))
-        self.assertNotEqual(base, recheck.violation_items(report("B", "A", "id2")))
+        base = recheck.drc_findings(report("A", "B", "id1"))
+        self.assertEqual(base, recheck.drc_findings(report("B", "A", "id1")))
+        self.assertNotEqual(base, recheck.drc_findings(report("A", "C", "id1")))
+        self.assertNotEqual(base, recheck.drc_findings(report("B", "A", "id2")))
+
+    def test_open_items_preserve_endpoint_identity_position_units_and_multiplicity(self):
+        ends = [dict(uuid="a", pos=dict(x=1, y=2)), dict(uuid="b", pos=dict(x=3, y=4))]
+        entry = dict(type="unconnected_items", items=ends)
+        report = dict(coordinate_units="mm", violations=[], unconnected_items=[entry, entry])
+        signature = recheck.drc_findings(report)
+        reversed_entry = dict(entry, items=ends[::-1])
+        self.assertEqual(signature, recheck.drc_findings(dict(report, unconnected_items=[reversed_entry, entry])))
+        for endpoint in (dict(ends[0], uuid="c"), dict(ends[0], pos=dict(x=11, y=2))):
+            changed = dict(entry, items=[endpoint, ends[1]])
+            self.assertNotEqual(signature, recheck.drc_findings(dict(report, unconnected_items=[entry, changed])))
+        self.assertNotEqual(signature, recheck.drc_findings(dict(report, unconnected_items=[entry])))
+        with self.assertRaisesRegex(ValueError, "coordinate units"):
+            recheck.drc_findings(dict(report, coordinate_units="in"))
+
+    def test_native_tool_exit_retains_reports_and_continues(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cases = [dict(file=f"trial-{i}.ses", net=f"N{i}", pad="U1-1") for i in (1, 2)]
+            judge.save(root / "judgments.json", {"cases": cases})
+
+            def run_case(source, evidence, net, pad, folder):
+                folder.mkdir(parents=True)
+                judge.save(folder / "control.drc.json", {"net": net})
+                if net == "N1":
+                    raise SystemExit("KiCad import failed")
+                judge.save(folder / "candidate.drc.json", {"net": net})
+                return {"net": net}
+
+            receipts = root / "receipts"
+            with patch.object(recheck, "recheck", side_effect=run_case), self.assertRaisesRegex(ValueError, "trial-1"):
+                recheck.recheck_all(root / "video.kicad_pcb", root, root / "work", receipts)
+            self.assertEqual(judge.load(receipts / "failures.json"), {"trial-1": "KiCad import failed"})
+            self.assertTrue((receipts / "trial-1/control.drc.json").is_file())
+            self.assertEqual(judge.load(receipts / "trial-2/receipt.json"), {"net": "N2"})
 
     def test_native_identity_is_repeatable_without_changing_copper_or_static_fields(self):
         from native_ids import canonical_board
@@ -302,7 +338,7 @@ class HistoricalPaths(unittest.TestCase):
 
             def drc(board, target):
                 candidate = states[board]
-                raw = dict(source=Path(board).name, included_severities=["error"], kicad_version="10.0.8",
+                raw = dict(source=Path(board).name, coordinate_units="mm", included_severities=["error"], kicad_version="10.0.8",
                            violations=[dict(type="clearance")] if candidate else [],
                            unconnected_items=[] if candidate else [{}])
                 judge.save(Path(target), raw)
@@ -358,6 +394,14 @@ class HistoricalPaths(unittest.TestCase):
                 staged.write_bytes(raw_fresh)
                 raw_receipt = capture / "reimports/trial-1/receipt.json"
                 valid_receipt = judge.load(raw_receipt)
+                for invalid in (None, "", "f" * 63, "z" * 64):
+                    changed = copy.deepcopy(record)
+                    changed["cases"][0].update(control_native_board_sha256=invalid, trial_native_board_sha256=invalid)
+                    judge.save(output / "judgments.json", changed)
+                    judge.save(raw_receipt, dict(valid_receipt, native_board_sha256={"control": invalid, "candidate": invalid}))
+                    with self.assertRaisesRegex(ValueError, "invalid native board SHA-256"):
+                        audit.audit("video", capture)
+                judge.save(output / "judgments.json", record)
                 judge.save(raw_receipt, dict(valid_receipt, fresh_dsn="0" * 64))
                 with self.assertRaisesRegex(ValueError, "raw hash differs"):
                     audit.audit("video", capture)

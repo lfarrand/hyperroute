@@ -12,21 +12,28 @@ from judge import load, native_counts, restore, rule_hashes, sha
 from geometry import checked_import, digest, native_copper, session_copper, trace_copper
 
 
-def violation_items(report):
-    """Compare rule, severity and identified items; the two nets in a physical short are unordered."""
+def drc_findings(report):
+    """Compare complete violations and opens from native millimetre reports."""
+    if report.get("coordinate_units") != "mm":
+        raise ValueError("unexpected native DRC coordinate units")
     def ordered(entries):
         return sorted(json.dumps(entry, sort_keys=True) for entry in entries)
+    def finding(entry):
+        signature = dict(entry)
+        if "items" in entry:
+            signature["items"] = ordered(entry["items"])
+        return signature
+
     errors = []
     for violation in report["violations"]:
-        signature = dict(violation)
-        signature["items"] = ordered(violation.get("items", []))
+        signature = finding(violation)
         if violation.get("type") == "shorting_items":
             detail = re.fullmatch(r"Items shorting two nets \(nets (.+)\)", violation.get("description", ""))
             if detail and detail[1].count(" and ") == 1:
                 signature["description"] = "Items shorting two nets (nets " + " and ".join(
                     sorted(detail[1].split(" and "))) + ")"
         errors.append(signature)
-    return ordered(errors)
+    return ordered(errors), ordered(finding(entry) for entry in report["unconnected_items"])
 
 
 def checked_dsn_header(header, board_name):
@@ -108,8 +115,8 @@ def recheck(source, evidence, net, pad, work):
             raise ValueError(f"{case['file']} {label}: expected {expected_types}, {expected_open} opens, {expected_copper}; "
                              f"native DRC gave {types}, {unconnected} opens, {kr.copper_stats(str(board))}")
         saved_report = control if label == "control" else saved
-        if violation_items(load(raw)) != violation_items(load(saved_report)):
-            raise ValueError(f"{label}: native violation items differ")
+        if drc_findings(load(raw)) != drc_findings(load(saved_report)):
+            raise ValueError(f"{label}: native violation items or unconnected endpoints differ")
         print(f"{label}: {sum(types.values())} DRC errors, {unconnected} opens; {raw}")
 
     imported = checked_import(native_copper(pcbnew, work / "control.kicad_pcb"),
@@ -134,7 +141,7 @@ def recheck_all(source, evidence, work, receipts):
         dest.mkdir()
         try:
             receipt = recheck(source, evidence, case["net"], case["pad"], folder)
-        except (ValueError, OSError) as error:
+        except (ValueError, OSError, SystemExit) as error:
             failures[label] = str(error)
             for report in folder.glob("*.drc.json"):
                 shutil.copyfile(report, dest / report.name)
