@@ -1,4 +1,4 @@
-name: OrangeCrab FID1 causal isolation
+name: OrangeCrab full-floor handoff screen
 on: workflow_dispatch
 permissions:
   contents: read
@@ -53,16 +53,16 @@ jobs:
           } > evidence/provenance.txt
           sha256sum build-pr100/hyperroute src-pr100/bench/corpus/krt/orangecrab_ext_pll.kicad_pcb > evidence/binaries.sha256
           cat evidence/provenance.txt evidence/binaries.sha256
-      - name: Run matched fiducial-floor attribution and full-floor recovery screens
+      - name: Compare earlier handoffs with all native floor records
         run: |
           set -euo pipefail
-          /usr/bin/python3 tools/orangecrab_fid1_isolation.py \
+          /usr/bin/python3 tools/orangecrab_handoff_screen.py \
             --work out --evidence evidence --archived archived-45345672034 --threads 2 --timeout 1800
           cat evidence/fid1-summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: orangecrab-horizon-diag
+          name: orangecrab-full-floor-handoff
           path: evidence/
           retention-days: 30
 
