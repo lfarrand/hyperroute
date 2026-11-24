@@ -1,196 +1,79 @@
-name: benchmark
-# HyperRoute against the other autorouters, on every build of main (Lee, 2026-11-22). It is the
-# comparison docs/OTHER_ROUTERS.md describes, made by the same two tools: tools/other_routers.py
-# fetches and builds the latest of a router (the tip of its default branch; Freerouting at its
-# newest release, which has no build from source here), and tools/bench.py routes the boards
-# with it under the time cap of every comparison on record and scores it with KiCad's own DRC.
-#
-# Two suites of boards (Lee, 2026-11-23: "add all of the new boards to the benchmark"): the 8
-# KiCad demos, and the 21 boards copied from KiCad Routing Tools (bench/corpus/krt, a corpus:
-# each board with the project beside it, where it has one).
-#
-# One job per router and suite, side by side (Lee, 2026-11-22, 17:31 UTC), then one job that
-# joins their results into one table per suite, printed in its log and on the run's summary page
-# with the version each router ran at. The run takes as long as its slowest job, not the sum.
-#
-# It gates nothing and is not a required check: another router's tip can break on any day, and
-# that must not turn main red. A router that fails to fetch or build is named in the summary with
-# the reason and has no rows. Each router runs on its own shared 2- or 4-core runner, so the
-# times rank the routers roughly and say nothing about speed on the PC (AGENTS.md, "Speed is
-# measured on Lee's PC"); two runners are not the same machine. Nothing here is filed in
-# bench/history/.
-#
-# Cost: the last comparison (record 0013, 2026-11-19) took about 110 minutes of routing on the
-# 2-core machine in all, fastroute 44 of them; a router stopped by the cap on the two large
-# boards runs to 40 minutes on those alone. Each job also installs KiCad. The corpus suite has
-# not been timed with the other routers: 21 boards at the cap is past a job's six hours, so a
-# router that is stopped on many of them loses its job, and the table then names it. What a
-# job had routed by then is kept (bench.py writes its rows after every board).
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/benchmark.yml
-# The route jobs fetch, build and run other people's code at its newest version. They get a
-# token that can only read this repository, and the checkout does not leave that token on disk
-# for them to find. The source itself is still in the job's folder: a router run here can read it.
+name: OrangeCrab four-arm isolation
+on: workflow_dispatch
 permissions:
   contents: read
-concurrency:
-  # One run at a time on a branch. On main a newer push waits for the run in progress and
-  # replaces any older one still waiting, so a burst of merges costs two runs, not one each. On
-  # a pull request a new push cancels the run of the commit it supersedes.
-  group: benchmark-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  route:
-    name: route (${{ matrix.router }}, ${{ matrix.suite }})
+  orangecrab-four-arm:
     runs-on: ubuntu-24.04
-    # 8 boards at a 1200 s cap, with the round trip and DRC around each, is under 4 hours. The
-    # corpus has 21 boards: its job gets all a job may have, short of GitHub's own six hours.
-    timeout-minutes: ${{ matrix.suite == 'demos' && 300 || 350 }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # The labels of tools/other_routers.py, and hyperroute itself.
-        router: [hyperroute, freerouting, fastroute, autoroute, krt, pcb-routing, tscircuit]
-        # demos: KiCad's 8. krt-boards: bench/corpus/krt.
-        suite: [demos, krt-boards]
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Install KiCad 10
-        # From the package store, as in ci.yml and full-gate.yml (see there).
-        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+      - uses: actions/checkout@v5
+        with:
+          ref: 95574227d20cfbbda0810b9f8bbf12538c22bdce
+          fetch-depth: 1
+          path: src-control
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 23b06be8545568f9b93c338a4311c935632461e6
+          fetch-depth: 1
+          path: src-pr103
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 3cc3823a179d31fce3f42c53069197dc3d93d932
+          fetch-depth: 1
+          path: src-pr100
+          persist-credentials: false
+      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
         with:
           version: "10.0.8"
-          packages: kicad kicad-demos
-      - name: KiCad's Python module
-        run: /usr/bin/python3 -c "import pcbnew; print(pcbnew.Version())"
-      - name: Java 25 for Freerouting
-        # Freerouting 2.5's jar is class file version 69.
-        if: matrix.router == 'freerouting'
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "25"
-      - name: Python modules for KiCad Routing Tools
-        # Into the system Python: it is the one with pcbnew, which pcb-routing's bridge needs.
-        if: matrix.router == 'krt'
-        run: /usr/bin/python3 -m pip install --break-system-packages numpy scipy shapely
-      - name: Build HyperRoute
-        if: matrix.router == 'hyperroute'
+          packages: kicad
+      - name: Verify pinned sources, trees, board hash and build three binaries
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
-          cmake --build build --parallel 4
-      - name: Fetch and build the router at its latest
-        if: matrix.router != 'hyperroute'
-        # update exits 1 when the router failed to fetch or build and still writes a manifest,
-        # with the reason: that is a line of the summary, not a failed job.
-        run: |
-          if [ -n "${JAVA_HOME:-}" ]; then export KR_JAVA="$JAVA_HOME/bin/java"; fi
-          cargo --version
-          /usr/bin/python3 tools/other_routers.py update "$RUNNER_TEMP/routers" --only "${{ matrix.router }}" 2>&1 \
-            | tee update.txt || echo "other_routers.py update exited ${PIPESTATUS[0]}" | tee -a update.txt
-          cat "$RUNNER_TEMP/routers/routers.json"
-        shell: bash
-      - name: Route the suite's boards
-        # 1200 s per board, as in every comparison on record. bench.py's exit code is not the
-        # step's: a router that fails on a board is a row of the table, not a red build. A router
-        # that did not build has an empty manifest, and bench.py then says there is no router.
-        run: |
-          if [ -n "${JAVA_HOME:-}" ]; then export KR_JAVA="$JAVA_HOME/bin/java"; fi
-          if [ "${{ matrix.router }}" = hyperroute ]; then
-            which=(--router hyperroute=build/hyperroute)
-          else
-            which=(--others "$RUNNER_TEMP/routers/routers.json")
-          fi
-          if [ "${{ matrix.suite }}" = demos ]; then
-            set -- --demos
-          else
-            set -- --boards bench/corpus/krt
-          fi
-          echo "[]" > "rows-${{ matrix.suite }}-${{ matrix.router }}.json"
-          /usr/bin/python3 tools/bench.py "$@" --route-timeout 1200 --out bench-out \
-            --json "rows-${{ matrix.suite }}-${{ matrix.router }}.json" --md table.md "${which[@]}" \
-            || echo "bench.py exited $? for ${{ matrix.router }} on ${{ matrix.suite }}" | tee -a update.txt
-          echo "${{ matrix.router }} (${{ matrix.suite }}): $(nproc) cores, $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-)" > "runner-${{ matrix.suite }}-${{ matrix.router }}.txt"
-        shell: bash
-      - name: This router's table
-        if: always()
-        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test "$(git -C src-control rev-parse HEAD)" = 95574227d20cfbbda0810b9f8bbf12538c22bdce
+          test "$(git -C src-control rev-parse 'HEAD^{tree}')" = 2c1a73157e028049c33e7ace6d876e9b82d38fcb
+          test "$(git -C src-pr103 rev-parse HEAD)" = 23b06be8545568f9b93c338a4311c935632461e6
+          test "$(git -C src-pr103 rev-parse 'HEAD^{tree}')" = 21e9d787f3980d5b28c02acb60ecd5a0d0ad1f8f
+          test "$(git -C src-pr100 rev-parse HEAD)" = 3cc3823a179d31fce3f42c53069197dc3d93d932
+          test "$(git -C src-pr100 rev-parse 'HEAD^{tree}')" = 2ab456e3b5948a9f6cbaece60f85c16f72c1cabf
+          for d in src-control src-pr103 src-pr100; do
+            echo "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec  $d/bench/corpus/krt/orangecrab_ext_pll.kicad_pcb" | sha256sum --check --strict
+            test ! -e "$d/bench/corpus/krt/orangecrab_ext_pll.kicad_pro"
+            test ! -e "$d/bench/corpus/krt/orangecrab_ext_pll.kicad_dru"
+          done
+          cmake -S src-control -B build-control -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON -DKR_BUILD_TESTS=OFF
+          cmake --build build-control --parallel 4
+          cmake -S src-pr103 -B build-pr103 -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON -DKR_BUILD_TESTS=OFF
+          cmake --build build-pr103 --parallel 4
+          cmake -S src-pr100 -B build-pr100 -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON -DKR_BUILD_TESTS=OFF
+          cmake --build build-pr100 --parallel 4
           {
-            echo "### ${{ matrix.router }}, ${{ matrix.suite }}"; echo
-            cat table.md 2>/dev/null || echo "No table."
-            echo; echo '```'; tail -n 20 update.txt 2>/dev/null || true; echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Keep the results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: benchmark-${{ matrix.suite }}-${{ matrix.router }}
-          path: |
-            rows-${{ matrix.suite }}-${{ matrix.router }}.json
-            runner-${{ matrix.suite }}-${{ matrix.router }}.txt
-            update.txt
-            bench-out/**/*.drc.json
-            bench-out/**/*.route.json
-  table:
-    name: results table
-    needs: route
-    if: always()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: benchmark-*
-          path: parts
-      - name: One table of every router, for each suite
-        # hyperroute first; a router with no rows (it did not build, or its job was cut) is named.
+            echo "workflow_commit=$GITHUB_SHA"
+            echo "workflow_run_id=$GITHUB_RUN_ID"
+            echo "kicad_cli=$(kicad-cli version)"
+            echo "pcbnew=$(/usr/bin/python3 -c 'import pcbnew; print(pcbnew.Version())')"
+            echo "compiler=$(c++ --version | head -n1)"
+            echo "cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | xargs)"
+            echo "cores=$(nproc)"
+            echo "flags_check=$(grep -m1 'ffp-contract=off' build-control/CMakeFiles/kr_core.dir/flags.make || true)"
+          } > evidence/provenance.txt
+          sha256sum build-control/hyperroute build-pr103/hyperroute build-pr100/hyperroute \
+            src-control/bench/corpus/krt/orangecrab_ext_pll.kicad_pcb > evidence/binaries.sha256
+          cat evidence/provenance.txt evidence/binaries.sha256
+      - name: Run matched four-arm OrangeCrab isolation and score
         run: |
-          {
-            echo "## HyperRoute against the other routers"
-            echo
-            echo "Commit \`${GITHUB_SHA::7}\`, $(date -u +%Y-%m-%dT%H:%MZ). One runner per router and suite: the times rank them roughly, and are not the PC's."
-            for suite in demos krt-boards; do
-              files=()
-              missing=()
-              for r in hyperroute freerouting fastroute autoroute krt pcb-routing tscircuit; do
-                f="parts/benchmark-$suite-$r/rows-$suite-$r.json"
-                if [ -s "$f" ] && [ "$(tr -d '[:space:]' < "$f")" != "[]" ]; then files+=("$f"); else missing+=("$r"); fi
-              done
-              echo
-              if [ "$suite" = demos ]; then echo "### The 8 KiCad demos"; else echo "### The 21 boards of bench/corpus/krt"; fi
-              echo
-              if [ ${#files[@]} -gt 0 ]; then
-                python3 tools/bench.py --merge "${files[@]}" --md "benchmark-$suite.md" --json "benchmark-$suite.json" > /dev/null
-                cat "benchmark-$suite.md"
-              else
-                echo "No router produced a result."
-              fi
-              echo
-              if [ ${#missing[@]} -gt 0 ]; then
-                echo "**No result from:** ${missing[*]}."
-                for r in "${missing[@]}"; do
-                  echo; echo "$r:"; echo '```'; tail -n 15 "parts/benchmark-$suite-$r/update.txt" 2>/dev/null || echo "its job kept nothing"; echo '```'
-                done
-              fi
-            done
-            echo; echo "### Runners"; echo '```'; cat parts/benchmark-*/runner-*.txt 2>/dev/null || true; echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-        shell: bash
-      - name: Keep the table
+          set -euo pipefail
+          /usr/bin/python3 tools/orangecrab_4arm_isolation.py --work out --evidence evidence --threads 2 --timeout 1800
+          cat evidence/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
         if: always()
-        uses: actions/upload-artifact@v7
         with:
-          name: benchmark
-          path: |
-            benchmark-*.json
-            benchmark-*.md
+          name: orangecrab-4arm-isolation
+          path: evidence/
+          retention-days: 30
