@@ -223,35 +223,36 @@ std::vector<detail::MaskClaim> detail::contested_mask_claims(const Board& b, con
             if (!via && layer >= 0 && ko.layer >= 0 && layer != ko.layer) return false;
             const Box sb = s.bbox();
             if (sb.x1 < box.x0 || sb.x0 > box.x1 || sb.y1 < box.y0 || sb.y0 > box.y1) return false;
-            return dist_shape_shape(s, ko.shape) < (via ? via_reach : reach) - kTol;
+            return too_close(dist_shape_shape(s, ko.shape), via ? via_reach : reach, kTol);
+        };
+        // DSN fixed wires and routed wires can both be a single copper dot.
+        auto wire_contact = [&](const auto& w, Vec2& at) {
+            for (std::size_t k = 0; k < w.pts.size(); ++k) {
+                if (k + 1 == w.pts.size() && k != 0) break;
+                const Vec2 a = w.pts[k], end = w.pts.size() == 1 ? a : w.pts[k + 1];
+                if (touches(w.layer, Shape::capsule(a, end, w.width / 2), false)) {
+                    at = a;
+                    return true;
+                }
+            }
+            return false;
         };
         auto via_radius = [&](int padstack) {
             return padstack >= 0 && padstack < static_cast<int>(b.vias.size()) ? b.vias[padstack].diameter / 2 : 0.0;
         };
         // Existing copper claims first: it cannot be rolled back.
         std::map<int, bool> existing;
-        for (const auto& w : b.fixed_wires)
-            for (std::size_t k = 0; k + 1 < w.pts.size() && w.net >= 0; ++k)
-                if (touches(w.layer, Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2), false)) existing[w.net] = true;
+        for (const auto& w : b.fixed_wires) {
+            Vec2 at;
+            if (w.net >= 0 && wire_contact(w, at)) existing[w.net] = true;
+        }
         for (const auto& v : b.fixed_vias)
             if (v.net >= 0 && touches(-1, Shape::circle(v.pos, via_radius(v.padstack)), true)) existing[v.net] = true;
         std::map<int, Vec2> routed;  // net -> where it first touches
         for (std::size_t ni = 0; ni < r.nets.size() && ni < b.nets.size(); ++ni) {
             const NetRoute& nr = r.nets[ni];
-            bool hit = false;
             Vec2 at;
-            for (const auto& w : nr.wires) {
-                // A one-point wire is a dot; otherwise each segment.
-                const std::size_t segs = w.pts.size() == 1 ? 1 : (w.pts.empty() ? 0 : w.pts.size() - 1);
-                for (std::size_t k = 0; !hit && k < segs; ++k) {
-                    const Vec2 a = w.pts[k], e = w.pts.size() == 1 ? a : w.pts[k + 1];
-                    if (touches(w.layer, Shape::capsule(a, e, w.width / 2), false)) {
-                        hit = true;
-                        at = a;
-                    }
-                }
-                if (hit) break;
-            }
+            bool hit = std::any_of(nr.wires.begin(), nr.wires.end(), [&](const auto& w) { return wire_contact(w, at); });
             for (std::size_t k = 0; !hit && k < nr.vias.size(); ++k)
                 if (touches(-1, Shape::circle(nr.vias[k].pos, via_radius(nr.vias[k].padstack)), true)) {
                     hit = true;

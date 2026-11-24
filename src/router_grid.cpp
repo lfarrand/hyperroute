@@ -327,6 +327,9 @@ bool GridRouter::plan_graphic_access() {
         const int net = static_cast<int>(ni);
         const NetPlan& p = plans_[ni];
         if (!p.routable) continue;
+        const double narrow = opt_.neckdown_um > 0 && b_.nets[ni].min_width <= w_def_ ? w_def_ : p.w;
+        const double copper_clearance = p.c + sx_;
+        const double reach = narrow / 2 + std::max(copper_clearance, max_item_clearance_);
         for (std::size_t k = 0; k < b_.nets[ni].pads.size(); ++k) {
             const Pad& pad = b_.pads[b_.nets[ni].pads[k]];
             if (p.off(k) || pad.copper.size() != 1) continue;
@@ -334,12 +337,17 @@ bool GridRouter::plan_graphic_access() {
             if (cs.layer < 0 || cs.shape.kind != Shape::Kind::Polygon) continue;
             const Box bb = cs.shape.bbox();
             bool near_graphic = false;
-            index_.query(bb, qs, [&](int i) {
+            // The graphic's clearance envelope can cover grid terminals even when its
+            // copper or aperture stops short of the pad. Check the item's own rule
+            // before searching for an off-grid landing.
+            index_.query(bb.inflated(reach), qs, [&](int i) {
                 const auto& it = items_[i];
-                if (it.layer == cs.layer && !it.name.empty() && it.net != net &&
-                    (it.kind == StaticItem::Kind::MaskKeepout || it.kind == StaticItem::Kind::Keepout ||
-                     it.kind == StaticItem::Kind::FixedCopper))
-                    near_graphic = true;
+                if ((it.layer >= 0 && it.layer != cs.layer) || it.name.empty() || it.net == net) return true;
+                const bool mask = it.kind == StaticItem::Kind::MaskKeepout;
+                if (!mask && it.kind != StaticItem::Kind::Keepout && it.kind != StaticItem::Kind::FixedCopper)
+                    return true;
+                const double clearance = mask ? it.clearance : std::max(copper_clearance, it.clearance);
+                near_graphic = dist_shape_shape(cs.shape, it.shape) < narrow / 2 + clearance;
                 return !near_graphic;
             });
             if (!near_graphic) continue;
@@ -348,7 +356,6 @@ bool GridRouter::plan_graphic_access() {
                 })) continue;
             int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
             int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
-            const double narrow = opt_.neckdown_um > 0 && b_.nets[ni].min_width <= w_def_ ? w_def_ : p.w;
             bool has_terminal = false;
             for (int y = y0; y <= y1 && !has_terminal; ++y)
                 for (int x = x0; x <= x1 && !has_terminal; ++x) {
