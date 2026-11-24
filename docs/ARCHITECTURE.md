@@ -101,8 +101,9 @@ neighbours plus a through via to any other layer.
 - *Routed tracks and vias* are stamped into an occupancy count at the exact separation
   radius, deduplicated per net. Two segments are closest at an endpoint of one of them, so
   checking every net's vertices against every other net's stamps is complete. A second count
-  with a grid margin gives a one-sided test that is safe on its own; it is used when routing
-  without sharing.
+  with a grid margin (+m) gives a one-sided test; it is used when routing without sharing. A hit
+  that only a padded disk sees is confirmed against the other net's exact copper (plan item 40,
+  "Endgame" below).
 - Nets in wider or higher-clearance classes check a disk of cells instead of a single cell. The
   disk is padded by 2m to stay safe between cell centres, which is too coarse in tight spots:
   a 0.5 mm power track couldn't pass between 0.1" PGA pins it really fits between. So near
@@ -531,9 +532,23 @@ conflict is kept (a net's conflict count rising counts; conflicts other pairs al
 No-sharing reroutes check the new route's vertices against other nets' stamps; the clash
 check looks the other way, at other nets' vertices near the new route. Where a vertex's
 conflict disk is padded by 2m (m = half a cell diagonal): vias with a real disk, and tracks of
-a wider or higher-clearance class. Those stamps go into the no-sharing margin map 2m wider too,
-otherwise a legal reroute could still count as a clash. On dense random boards this cut clashes
-from 1040 to 0, with or without mixed classes (tested).
+a wider or higher-clearance class. Until plan item 40 those stamps went into the no-sharing
+margin map 2m wider too, so that the forward test was as strict as the padded clash check (on
+dense random boards that cut clashes from 1040 to 0). That made both tests refuse legal copper
+in the 2m rim: KiCad passed 8 of 35 such paths on video and coldfire, each a track 5.6 to 89.4
+µm clear of another net's via that the padded disk still covered.
+
+Since item 40 neither test stops at the padded disk. A hit in the rim, where the centre cell is
+free and only the padded disk sees another net, is confirmed against that net's exact copper
+(`vertex_exact_conflict`, `segment_exact_conflict`: track, via land and drill, at the board's
+clearance, hole clearance and hole-to-hole rules), and the margin map holds only its own +m.
+A diagonal step near another net is also checked exactly as a segment, because a lattice
+vertex can be nearer its middle than either end. The two tests now ask the same exact question
+from both ends, and `RouterOptions::self_check` counts any path or net accepted by the forward test that puts
+another net into conflict (`forward_reverse`). To keep the exact check local, each stamped net
+keeps its vertices sorted by 16 × 16-cell block (`exact_items_`, built by `stamp_net`), and the
+check reads only the blocks round the query; the self-check compares that index with the net's
+copper.
 
 Before step 3 existed, a big net that clashed was deleted outright; on StickHub that cost
 about 100 connections when GND and +3.3V went. Incomplete nets then get a second chance: first
@@ -616,9 +631,13 @@ pad's connection is searched again with the penalised search, against the net's 
 with every net still stamped as it is. Blockers are attributed exactly: a candidate net near
 the path is unstamped, and it blocks the vertices whose occupancy drops. The reverse direction is
 checked too: the path alone is stamped, and each net gets the count of its own vertices it
-would put in conflict (`reverse_cells`). A net that has only those is clear of the path's
-copper, but its padded conflict disk (a wider class, or a via) reaches the path; it is named as
-a blocker all the same.
+would put in conflict (`reverse_cells`). Before plan item 40 a net could have only those: clear
+of the path's copper, but with its padded conflict disk (a wider class, or a via) reaching the
+path (KiCad passed 8 of 35 such paths and refused 27, all 27 for copper that pull-tight moved:
+`bench/sweeps/2026-11-24_item40-check-agreement`). Both directions now confirm such rim hits exactly, so `reverse_cells` without
+`conflict_cells` should not occur, and `self_check` counts it if it does. The diagnostics search
+the board as negotiation left it, before pull-tight straightens wires, so a path they report is
+checked against copper the exported session no longer has.
 
 **Clean-up.** Each net with vias is then rerouted on the settled board, without sharing and with
 vias priced three times higher. The result is kept only if it routes as many connections,
