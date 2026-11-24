@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Status at `d9d00429` on 2026-11-23, after #92 merged the esp_prog and watchy DRC reproductions.** `main` has not moved since. The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) were reviewed on 2026-11-24 against the 21 open pull requests, #89 to #110: they mark each step as merged, complete in a pull request, in progress, or measured with its bar missed. The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
+**Status at `d9d00429` on 2026-11-23, after #92 merged the esp_prog and watchy DRC reproductions.** By 20:40 UTC on 2026-11-24 `main` had moved to `835dee2`: #102, #101, #96 and #95 merged that day. The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) were reviewed on 2026-11-24 against the 21 open pull requests, #89 to #110: they mark each step as merged, complete in a pull request, in progress, or measured with its bar missed. The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
 
 The pull request that completes a plan item, or that changes what is open, brings this page up to
 date: the header, "Order of work" and whichever list the change touches.
@@ -64,7 +64,11 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 ## What is open, and what each waits for
 
-- **Review of 2026-11-24: 21 pull requests are open and none has merged since #92.** The
+- **State at 20:40 UTC on 2026-11-24:** #102, #101, #96 and #95 are merged; roadmap steps 02, 03,
+  08, 09, 11, 12, 13 and 14 are complete on `main`. The
+  [roadmap](docs/NEXT_50.md#state-at-2040-utc-on-24-november) lists the new results (items 40, 12,
+  11 and 16, and the KRT fixes), the landing order and what waits for Lee.
+- **Review of 2026-11-24, earlier that day: 21 pull requests were open and none had merged since #92.** The
   [roadmap's review](docs/NEXT_50.md#review-of-24-november) lists each step's state, what the
   work found and a landing order. Ready for review: #89, #96, #101 and #102. Waiting for Lee:
   item 13 after its missed 3x (late phases 1.264x on coldfire and 0.867x on video at eight
