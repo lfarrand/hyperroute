@@ -123,7 +123,7 @@ neighbours plus a through via to any other layer.
   explicit bridge permission exempts its mask openings. The board-wide permission applies only
   within each footprint. Copper graphics retain their explicitly assigned net where one exists.
   Via sites beside mask openings are checked with the selected via's diameter and
-  the minimum mask web for that face. If a graphic blocks every grid point on
+  the minimum mask web for that face. If a graphic and its clearance block every grid point on
   a single-layer polygon pad, the router tries a straight, full-width stub from
   inside the pad to a neighbouring grid point. Other nets see that stub as fixed
   copper during search. The session includes it only if the route uses it.
