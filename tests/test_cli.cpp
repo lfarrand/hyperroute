@@ -847,6 +847,20 @@ TEST_CASE("cli: --count-target-failures and --pin-order", "[cli][profile]") {
     CHECK(cli({"--input", good, "--output", d.at("ngr.ses"), "--edge-clearance-um", "300", "--global-route",
                "--no-global-route"})
               .code == kExitOk);
+    CHECK_THAT(gr_rep, !ContainsSubstring("\"corridors\": "));  // off by default: default report unchanged
+    Run cp = cli({"--input", good, "--output", d.at("cp.ses"), "--report", d.at("cp.json"), "--edge-clearance-um", "300",
+                  "--profile-corridors"});
+    CHECK(cp.code == kExitOk);
+    const std::string scp = read_file(d.at("cp.ses")), sgr = read_file(d.at("gr.ses"));
+    REQUIRE(scp.find('\n') != std::string::npos);
+    REQUIRE(sgr.find('\n') != std::string::npos);
+    CHECK(scp.substr(scp.find('\n')) == sgr.substr(sgr.find('\n')));
+    const std::string cp_rep = read_file(d.at("cp.json"));
+    CHECK_THAT(cp_rep, ContainsSubstring("\"corridors\": {\"searches\": "));
+    CHECK_THAT(cp_rep, ContainsSubstring("\"strict_corridor\": "));
+    CHECK_THAT(cp_rep, ContainsSubstring("\"confined_domain\": "));
+    CHECK_THAT(cp_rep, ContainsSubstring("\"expanded_footprint\": "));
+    CHECK_THAT(cp_rep, ContainsSubstring("\"path_footprint\": "));
 }
 
 TEST_CASE("cli: incremental options, name lists and the report's existing copper", "[cli][incremental]") {

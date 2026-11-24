@@ -127,6 +127,9 @@ Options:
                          default 0 = off); -v also prints the per-phase profile
   --profile-nets         record every net routed in every negotiation pass in --report (its
                          window, batch and expansions), for tools/ready_set.py; routes the same
+  --profile-corridors    record each negotiation pass's padded search corridors and 8-worker
+                         disjoint-corridor expansion and speed-up bounds in --report (plan item 12);
+                         routes nothing differently
   --count-cost-first     count the legality tests of the A* loop that a cost test placed before
                          them would skip (-v and --report, under work.legality); routes nothing
                          differently
@@ -321,6 +324,39 @@ std::string parse_converge(const std::string& list, ConvergenceOptions& cv) {
 }
 
 // Per-phase profile (RouteResult::phases), one object per phase.
+std::string corridor_domain_json(const CorridorDomainProfile& d) {
+    std::ostringstream o;
+    o << "{\"confined_searches\": " << d.confined_searches << ", \"confined_expansions\": " << d.confined_expansions
+      << ", \"max_cell_expansions\": " << d.max_cell_expansions
+      << ", \"oracle_search_span_8\": " << d.oracle_search_span_8
+      << ", \"oracle_net_span_8\": " << d.oracle_net_span_8
+      << ", \"unordered_span_8\": " << d.unordered_span_8
+      << ", \"unordered_concurrent_expansions\": " << d.unordered_concurrent_expansions
+      << ", \"net_ordered_span_8\": " << d.net_ordered_span_8
+      << ", \"net_ordered_concurrent_expansions\": " << d.net_ordered_concurrent_expansions
+      << ", \"fixed_order_dag_span_8\": " << d.fixed_order_dag_span_8
+      << ", \"fixed_order_dag_concurrent_expansions\": " << d.fixed_order_dag_concurrent_expansions
+      << ", \"fixed_order_batch_span_8\": " << d.fixed_order_batch_span_8
+      << ", \"fixed_order_batch_concurrent_expansions\": " << d.fixed_order_batch_concurrent_expansions << "}";
+    return o.str();
+}
+
+std::string corridors_json(const CorridorPassProfile& c) {
+    std::ostringstream o;
+    o << "{\"searches\": " << c.searches << ", \"expansions\": " << c.expansions
+      << ", \"corridor_searches\": " << c.corridor_searches << ", \"corridor_expansions\": " << c.corridor_expansions
+      << ", \"window_searches\": " << c.window_searches << ", \"window_expansions\": " << c.window_expansions
+      << ", \"full_board_searches\": " << c.full_board_searches
+      << ", \"full_board_expansions\": " << c.full_board_expansions
+      << ", \"max_search_expansions\": " << c.max_search_expansions
+      << ", \"max_net_expansions\": " << c.max_net_expansions
+      << ", \"strict_corridor\": " << corridor_domain_json(c.strict_corridor)
+      << ", \"confined_domain\": " << corridor_domain_json(c.confined_domain)
+      << ", \"expanded_footprint\": " << corridor_domain_json(c.expanded_footprint)
+      << ", \"path_footprint\": " << corridor_domain_json(c.path_footprint) << "}";
+    return o.str();
+}
+
 std::string phases_json(const Board& board, const RouteResult& res) {
     std::ostringstream o;
     o << "[";
@@ -373,6 +409,9 @@ std::string phases_json(const Board& board, const RouteResult& res) {
                   << ", \"" << c.cells_hash << "\"]";
             }
             o << "]";
+        }
+        if (p.corridors.active) {
+            o << ", \"corridors\": " << corridors_json(p.corridors);
         }
         o << "}";
     }
@@ -792,6 +831,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.speculate = static_cast<int>(v);
         } else if (a == "--profile-nets") {
             opt.profile_nets = true;
+        } else if (a == "--profile-corridors") {
+            opt.profile_corridors = true;
         } else if (a == "--profile-searches") {
             if (!need(v, 0, 10000)) return kExitUsage;
             opt.profile_searches = static_cast<int>(v);
