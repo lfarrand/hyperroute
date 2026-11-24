@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -219,4 +220,12 @@ TEST_CASE("via reduce: preserve each pad of a partially routed tree", "[via][ite
     CHECK_FALSE(keeps_joined_pads(before, {1, 0, 1, 1}));
     CHECK(keeps_joined_pads(before, before));
     CHECK(keeps_joined_pads(before, {1, 1, 1, 0}));
+}
+
+TEST_CASE("via reduce: both cache keys distinguish all via search modes", "[via][item16]") {
+    std::set<uint32_t> keys;
+    for (bool forbid : {false, true})
+        for (bool wide : {false, true})
+            for (uint32_t other = 0; other < 32; ++other)
+                CHECK(keys.insert(other | grid_router::via_search_flags(forbid, wide)).second);
 }

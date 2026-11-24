@@ -221,6 +221,12 @@ struct NetState {
     bool operator==(const NetState&) const = default;
 };
 
+// Shared by the heuristic cache and both search keys. Keep these bits clear of the
+// hard, corridor, barred-cell, soft-margin and fine-heuristic flags (bits 0 to 4).
+constexpr uint32_t via_search_flags(bool forbid_vias, bool wide_route) {
+    return (forbid_vias ? 32u : 0u) | (wide_route ? 64u : 0u);
+}
+
 // A whole-net reroute can reach a different set of pads at the same count.
 inline bool keeps_joined_pads(const std::vector<uint8_t>& before, const std::vector<uint8_t>& after) {
     if (before.size() != after.size()) return false;

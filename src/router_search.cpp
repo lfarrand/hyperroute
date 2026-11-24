@@ -789,7 +789,7 @@ GridRouter::Ctx::HCacheKey GridRouter::make_hcache_key(const Ctx& cx, int net, i
     key.stamp_events = grid_stamp_.window(rx0, ry0, rx1, ry1).events;
     key.no_track_layers = cx.no_track_layers;
     key.mode_flags = (hard_ ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u) |
-                     (soft_margin_on_ ? 8u : 0u) | (fine_stage ? 16u : 0u) | (cx.forbid_vias ? 32u : 0u) | (cx.wide_route ? 64u : 0u);
+                     (soft_margin_on_ ? 8u : 0u) | (fine_stage ? 16u : 0u) | via_search_flags(cx.forbid_vias, cx.wide_route);
     key.via_cost_bits = detail::double_bits(via_cost_);
     key.pres_bits = static_cast<uint32_t>(detail::float_bits(pres_));
     return key;
@@ -2307,7 +2307,7 @@ detail::SeqHash GridRouter::key_prefix(const Ctx& cx, int net, const std::vector
     h.add(detail::double_bits(tbox.x1));
     h.add(detail::double_bits(tbox.y1));
     h.add((hard_ ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u) | (soft_margin_on_ ? 8u : 0u) |
-          (cx.forbid_vias ? 32u : 0u) | (cx.wide_route ? 64u : 0u));
+          via_search_flags(cx.forbid_vias, cx.wide_route));
     h.add(detail::float_bits(pres_));
     h.add(detail::double_bits(via_cost_));
     h.add(cx.no_track_layers);
