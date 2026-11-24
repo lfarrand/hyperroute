@@ -1943,6 +1943,48 @@ TEST_CASE("router: via beside a track agrees from both ends at the legal boundar
     }
 }
 
+TEST_CASE("router: two through vias fit only outside their clearance radius", "[router][reverse][selfcheck]") {
+    for (int gap : {750, 800}) {
+        BoardSpec s;
+        s.w = 12000;
+        s.h = 8000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 150;
+        s.extra_library = "    (image PT (pin Tiny 1 0 0))\n"
+                          "    (padstack Tiny (shape (circle F.Cu 60)) (attach off))\n";
+        const double left = 5000, right = left + gap;
+        s.comps = {{"PT", "L1", left, 1500, "front"}, {"PT", "L2", left, 6500, "back"},
+                   {"PT", "R1", right, 1500, "front"}, {"PT", "R2", right, 6500, "back"}};
+        s.nets = {{"L", {"L1-1", "L2-1"}}, {"R", {"R1-1", "R2-1"}}};
+        // All via centres must lie on one row between the two end columns.
+        std::ostringstream ko;
+        ko << "(via_keepout \"\" (rect signal -10 -10 " << left - 498 << " 8010))\n"
+           << "(via_keepout \"\" (rect signal " << right + 498 << " -10 12010 8010))\n"
+           << "(via_keepout \"\" (rect signal -10 -10 12010 3502))\n"
+           << "(via_keepout \"\" (rect signal -10 4498 12010 8010))\n";
+        s.extra_structure = ko.str();
+        const Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        o.grid_um = 50;
+        o.self_check = true;
+        const RouteResult r = route_board(b, o);
+        int complete = 0;
+        for (const char* name : {"L", "R"}) {
+            const int n = b.net_index(name);
+            if (r.nets[n].complete()) {
+                ++complete;
+                CHECK(copper_connected(b, r, n));
+                CHECK(r.nets[n].vias.size() == 1);
+            }
+        }
+        INFO("centre spacing " << gap);
+        CHECK(complete == (gap == 750 ? 1 : 2));  // 600 um diameter + 151 um separation
+        CHECK(verify_routes(b, r, o).empty());
+        CHECK(r.work.self_check.failures() == 0);
+    }
+}
+
 TEST_CASE("router: wider class beside default class agrees from both ends at the legal boundary and one cell inside",
           "[router][reverse][selfcheck]") {
     // Plan item 40: wide class W (400 um width, 350 um clearance -> 351 um routed) beside default
