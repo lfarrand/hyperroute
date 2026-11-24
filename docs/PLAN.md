@@ -2138,8 +2138,8 @@ green.
 **Un-parked by Lee on 2026-11-22, 18:15 UTC** (with items 12, 28, 29 and 15, in parallel where possible). It had been parked that morning with nothing built.
 
 **Built on 2026-11-22: the second chance and repair, with the same routes** (`src/router_speculate.cpp`,
-`--speculate N`; [ARCHITECTURE.md](ARCHITECTURE.md), "Units run ahead on replicas"). **The bar is
-not met and not yet measured: the item stays in progress.**
+`--speculate N`; [ARCHITECTURE.md](ARCHITECTURE.md), "Units run ahead on replicas"). **The [29-board PC qualification](../bench/sweeps/2026-11-24_item13-late-phases/README.md)
+measured the threefold target on 2026-11-24. Both target boards missed it. The feature stays opt-in.**
 
 - **Which phase first.** On today's `main` (`a29d38c`, item 9's heuristic in), counted on the
   cloud machine in expansions: coldfire spends 27.7 M in the second chance, 33.0 M in repair,
@@ -2236,6 +2236,32 @@ not met and not yet measured: the item stays in progress.**
   beside it; then `--speculate 1` against the default at 8 threads to show the mechanism's own
   part, and `--threads 1` against `main` at 1 thread to show the two tests added to the search
   loop cost nothing.
+- **Residual phases, 2026-11-23.** The recovered three-round PC reports give the original
+  three-phase sum (endgame + repair + clean-up) at one and eight threads: 14.024 s and
+  12.995 s on coldfire, 20.632 s and 20.377 s on video (medians at `c3523d7`). Even a
+  zero-cost endgame alone would leave 11.787 s and 10.835 s at eight threads. The
+  [profile and measurement handoff](../bench/profiles/2026-11-23_item13-residual/README.md)
+  records work sizes, discarded expansions and scratch. The bounded candidate is a
+  whole-net fallback beside the seeded attempt on the same net. Its value depends on
+  how often the seed rejects and how much work then overlaps. `--profile-endgame` now
+  records each serial choice and the time from seed launch to fallback launch. The linked
+  handoff gives one 29-board PC launch with `--profile-residual` for endgame, clean-up
+  decisions and rollback, and the existing crew’s page-array peaks, cancellations and
+  final wait. The [2026-11-24 PC capture](../bench/profiles/2026-11-24_item13-residual-pc/README.md)
+  completed all 174 runs. Across 29 boards each round yielded 12 fallback pairs and 344
+  modeled stale clean-up snapshots among 762 adjacent eligible pairs. Even with free replay,
+  the two candidates together could save at most 7.6–8.2% of the measured three-phase time on
+  coldfire and 13.2–16.5% on video under whole-board invalidation. Step 22 does not advance
+  these candidates for the threefold target. Other item 13 parallelism remains open.
+- **Step 23, 2026-11-24.** At `1962cab5`, three rotated one/eight-thread pairs on every
+  board preserved the sessions and logical work. For endgame + repair + clean-up the ratios
+  of median times were 1.264× on coldfire (16.454 s to 13.022 s) and 0.867× on video
+  (27.182 s to 31.367 s). Including both second chances gives 1.242× and 0.956×.
+  At eight requested threads coldfire reported eight workers/seven replicas and video
+  four workers/three replicas. The [PC record](../bench/sweeps/2026-11-24_item13-late-phases/README.md)
+  gives each board’s ranges, scratch and process memory. Roadmap step 26 (item 16) can
+  use this completed measurement dependency; its via, connectivity and time gates still
+  require its own tests.
 - **Left of the item.** The endgame and clean-up (17 M of coldfire's 86 M after negotiation),
   which need the batching by disjoint boxes; sharing the static maps between replicas; the
   search inside one connection (the MultiQueue hypothesis), not started; the wait at the end
@@ -2250,12 +2276,12 @@ not met and not yet measured: the item stays in progress.**
   - **What it costs.** At most the time one replica takes to build (the crew's threads build
     side by side), once in a run, and only with `--speculate` asked for. A crew starts once
     the units have cost 2 million expansions, so it is met when the later phases end soon
-    after that. The report gives the build time (`spec_replica_seconds`, summed over the
-    replicas), but the files of the PC's runs
-    (`bench/sweeps/2026-11-23_item13-pc-threads/`) do not hold it: the size of the wait is
-    not known on any board.
-  - **To do.** Measure it first: `--speculate 0` on all 8 demos on the PC, the build seconds
-    and the replicas built beside each run's time. If it shows, let a build be given up when
+    after that. The recovered PC reports give the summed replica build seconds, but do not
+    time the part of shutdown spent waiting. See the [residual-phase profile](../bench/profiles/2026-11-23_item13-residual/README.md)
+    for all eight demos before #82 and five more rounds on three of them after #82.
+  - **Measured 2026-11-24.** The wait under the crew mutex was zero in 87 traced runs
+    across all 29 boards, including the 13 boards that started a crew. Keep the final-wait
+    counter for larger boards. If a material wait shows, let a build be given up when
     the run is over (the build asks between its stages), and have the report count only the
     replicas that were finished.
   - **Tests.** A run made to end while a replica is being built (a `speculate_break` value
@@ -4391,14 +4417,17 @@ off the board); and the next PC record carries the counts.
 
 **Why.** For 11 open connections the router's own search after the run finds a path that
 conflicts with nothing, in either direction: 10 on video and 1 on coldfire (GND, C115-2).
-`AGENTS.md`, "Traps": with no blocker at all, the router missed a legal path. The cause is the
-work budget (`extra_budget_` in `src/router_negotiate.cpp`: the penalised second chance and
-repair together may spend `max(65M, 10% of negotiation's)` expansions, and the second chance
-after clean-up draws on what is left):
-- **On video, rip-up repair and the second chance after clean-up do not run at all** (shown:
-  both phases report 0 searches and 0 expansions, and the note "rip-up repair stopped at its
-  work budget"). The second chance alone spent 93.8M against a budget of 65M. Video is the only
-  demo where repair never runs; on coldfire it completes 3 nets and on interf_u 5.
+The [verified step 17 capture](../bench/sweeps/2026-11-23_item39-budget-audit/step17.md) reproduced the 11 clear pads on the current router and joined each to its net's phase decisions. Video charged 69,621,487 expansions before repair, left all 85 repair candidates unvisited and denied 85 final units. Coldfire denied GND's seeded pass after cleanup. [Step 18](../bench/sweeps/2026-11-23_item39-budget-audit/step18.md) rejected the 20M repair / 16M final-pass reserve. Coldfire reached 518/534, while video reached 1352/1458 with seven clear misses and exceeded the full gate at +5.2471% expansions. The other six sessions matched and all eight boards had zero new DRC violations. The authenticated supplemental adjudication confirmed synthetic rule-board parity and byte-identical 1-vs-8-worker sessions on coldfire and video under an 8192 MiB scratch cap (matching the default-scratch 2-worker captures) before failing solely on video's strict policy gates.
+
+These are post-route explanations from the 2026-11-22 sweep. The [step 17 budget audit](../bench/sweeps/2026-11-23_item39-budget-audit/README.md)
+bounds what those reports establish and describes the per-net admission trace. The penalised
+second chance, repair and the second chance after clean-up share a pool with a 65M floor or
+10% of the work through negotiation. An admitted attempt can overrun its opening balance.
+- **On video, repair and the final pass recorded zero searches and expansions.** The repair
+  budget note proves the pool was exhausted before repair searched. Second chance recorded
+  93,834,759 phase expansions, including its uncharged passes. Between 65,000,000 and
+  93,834,759 were charged. The historical repair notes record gains on 3 coldfire nets and
+  5 interf_u nets. Several other demos had zero repair searches with budget still available.
 - **On coldfire the second chance after clean-up is cut short.** With the floor raised from
   65M to 400M in a local build (an experiment, not in this plan's pull request), that phase
   goes from 8.0M to 14.9M expansions and routes C115-2: 517/534 by KiCad, 0 new DRC, 3.4% more

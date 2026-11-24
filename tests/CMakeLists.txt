@@ -24,6 +24,7 @@ add_executable(kr_tests
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(kr_tests PRIVATE KR_REJECTED_SEED_DSN="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/rejected-seed.dsn")
 include(Catch)
 catch_discover_tests(kr_tests)
 
@@ -66,4 +67,9 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_incremental PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Steps 08/14 (ulx3s): matched DRC identities and clean-room reproductions (live KiCad checks when available).
   add_test(NAME python_ulx3s_drc_repros COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ulx3s_drc_repros.py)
+  # Check the phase ledger and reserve experiment against malformed and rejected captures.
+  add_test(NAME python_budget_capture COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../bench/sweeps/2026-11-23_item39-budget-audit/test_capture.py)
+  add_test(NAME python_budget_reserve COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../bench/sweeps/2026-11-23_item39-budget-audit/test_reserve.py)
+  # Windows console-window suppression across tools/ and tools/hidden.py (skips off Windows).
+  add_test(NAME python_hidden_windows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hidden_windows.py)
 endif()
