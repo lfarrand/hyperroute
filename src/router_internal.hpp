@@ -1464,11 +1464,12 @@ private:
 
     // Clean-up pass: each net with vias is rerouted on the settled board, without sharing and
     // with vias priced higher. The new routing is kept only if it routes as much, introduces
-    // no conflict, and has fewer vias (or as many and less track). A second pass then removes
-    // a via pair whose stretch can stay on one layer, and reroutes a through-hole-only net at
-    // a higher via cost when that drops vias. Nets are taken in order, so the result is
-    // deterministic.
+    // no conflict, and has fewer vias (or as many and less track). Nets are taken in order, so
+    // the result is deterministic. Via-pair removal and the elevated reroute are
+    // reduce_layer_changes, after clean-up's second chance.
     void cleanup(RouteResult& res, const std::vector<int>& order);
+    // After clean-up's second chance: via-pair removal and the elevated via-cost reroute.
+    void reduce_layer_changes(RouteResult& res, const std::vector<int>& order);
     // Every on-board pad has copper on every signal layer (a through-hole-only net).
     bool through_hole_only(int net) const;
     // The next A-B-A via pair on `net` whose B-run is not shared with another connection.

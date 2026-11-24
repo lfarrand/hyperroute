@@ -255,7 +255,7 @@ void GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>&
     // One via priced at 25 times track so a same-layer detour of modest length wins, without a
     // board-sized cost that would make a net which still needs a via expand a whole layer.
     via_cost_ = saved_via_cost * 25.0;
-    int improved = 0, vias_removed = 0;
+    int considered = 0, improved = 0, vias_removed = 0;
     for (int n : order) {
         if (out_of_time()) break;
         const NetPlan& plan = plans_[n];
@@ -263,7 +263,11 @@ void GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>&
         NetState& st = states_[n];
         const int v0 = via_len(n).first;
         if (v0 == 0 || st.conns.empty() || conflicts(n) > 0) continue;
-        if (!through_hole_only(n) && !has_return_pair(n)) continue;
+        // Through-hole nets and return pairs at any via count, plus other signal nets whose
+        // via count is in the range the item 24 study said collapses to one via or none.
+        const bool few_vias = v0 >= 2 && v0 <= 6;
+        if (!through_hole_only(n) && !has_return_pair(n) && !few_vias) continue;
+        ++considered;
         NetState saved = st;
         int obx[4];
         const bool had_box = net_widen_box(n, obx);
@@ -283,9 +287,17 @@ void GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>&
         vias_removed += v0 - v1;
     }
     via_cost_ = saved_via_cost;
-    if (improved > 0)
-        note(res, "layer-change reroute removed " + std::to_string(vias_removed) + " vias on " + std::to_string(improved) +
-                      " nets");
+    if (considered > 0)
+        note(res, "layer-change reroute considered " + std::to_string(considered) + " nets, removed " +
+                      std::to_string(vias_removed) + " vias on " + std::to_string(improved) + " nets");
+}
+
+void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& order) {
+    // After clean-up's second chance, so a detour that completes a net cannot put a via pair back.
+    if (out_of_time()) return;
+    remove_return_pairs(res, order);
+    if (out_of_time()) return;
+    reroute_layer_changes(res, order);
 }
 
 void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
@@ -321,10 +333,6 @@ void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
     if (improved > 0)
         note(res, "clean-up rerouted " + std::to_string(improved) + " nets, removing " + std::to_string(vias_removed) +
                       " vias");
-    if (out_of_time()) return;
-    remove_return_pairs(res, order);
-    if (out_of_time()) return;
-    reroute_layer_changes(res, order);
 }
 
 }  // namespace kr::grid_router
