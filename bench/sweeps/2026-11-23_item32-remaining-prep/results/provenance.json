@@ -1,0 +1,26 @@
+{
+  "created_utc": "2026-11-23T18:23:55Z",
+  "base_commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+  "builds": {
+    "pre42-hypot": {
+      "source": "pre42-d662942",
+      "commit": "d6629421f5e84c516fb312e59b7beaa4798ccca5",
+      "patch": null,
+      "toolchain": "clang++",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang++.exe",
+      "cxx_flags": "-D_CRT_SECURE_NO_WARNINGS",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\pre42-hypot\\hyperroute.exe",
+      "sha256": "4e21c0561eebee6fa67ebf7d42d2ae0784e845f319d106d9ad7df0dfbd4a4967"
+    },
+    "pr42-sqrt": {
+      "source": "pr42-ccb96d9",
+      "commit": "ccb96d9c184ce46601b18d1e7eba3ff4d1d72f7e",
+      "patch": null,
+      "toolchain": "clang++",
+      "cxx_compiler": "C:/Program Files/LLVM/bin/clang++.exe",
+      "cxx_flags": "-D_CRT_SECURE_NO_WARNINGS",
+      "exe": "D:\\hr-item32-2026-11-23\\builds\\pr42-sqrt\\hyperroute.exe",
+      "sha256": "23cc8c71e9a32af82c50368e45fa61a7162c20b2030ac810c3249e24b8b27a28"
+    }
+  }
+}
