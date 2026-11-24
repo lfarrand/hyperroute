@@ -2591,8 +2591,20 @@ TEST_CASE("verify: claimable mask apertures follow KiCad's one-net claim by face
     v = verify_routes(b, late, o);
     CHECK(names(v, na) == 1);
 
-    // Without the flag the same aperture is closed, as before.
+    // A one-point fixed path is still copper. Put its dot inside the opening,
+    // more than copper clearance away from A's routed track.
+    b.fixed_wires.back().pts = {{10000, 5500}};
+    CHECK(names(verify_routes(b, late, o), na) == 1);
     b.fixed_wires.clear();
+
+    // Zero mask clearance and zero margin still count copper touching the aperture.
+    b.keepouts[0].clearance = 0;
+    o.clearance_margin_um = 0;
+    CHECK(names(verify_routes(b, two, o), na) == 1);
+    short_of.nets[nb].wires[0] = {0, 200, {{8895, 3000}, {8895, 7000}}};  // 5 um gap
+    CHECK(verify_routes(b, short_of, o).empty());
+
+    // Without the flag the same aperture is closed, as before.
     b.keepouts[0].claimable = false;
     CHECK_FALSE(verify_routes(b, one, o).empty());
 }
