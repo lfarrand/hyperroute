@@ -4,6 +4,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cstdlib>
+#include <fstream>
 #include <atomic>
 #include <functional>
 #include <random>
@@ -1304,7 +1306,9 @@ TEST_CASE("router: explain-unrouted attributes a vertex to every net its disk to
     // One layer: a wide net W must cross a channel walled by two thin nets A and B. Its wide
     // conflict disk spans several cells per vertex; a net blocks a vertex when removing it
     // lowers the count of any of those cells, not only the maximum, so every conflicting
-    // vertex is attributed to at least one net and both walls are named.
+    // vertex is attributed to at least one net and both walls are named. Walls beside W's pads
+    // close the way round them: with them open, A goes round W1 legally and W completes, clean
+    // by the verifier and copper_connected() (plan item 40).
     BoardSpec s;
     s.layers = 1;
     s.with_via = false;
@@ -1314,7 +1318,9 @@ TEST_CASE("router: explain-unrouted attributes a vertex to every net its disk to
     s.classes = "    (class wide W (rule (width 1000) (clearance 300)))\n";
     s.extra_structure =
         "    (keepout \"\" (polygon F.Cu 0  -10 -10 20010 -10 20010 2000 -10 2000))\n"
-        "    (keepout \"\" (polygon F.Cu 0  -10 8000 20010 8000 20010 10010 -10 10010))\n";
+        "    (keepout \"\" (polygon F.Cu 0  -10 8000 20010 8000 20010 10010 -10 10010))\n"
+        "    (keepout \"\" (polygon F.Cu 0  -10 -10 2000 -10 2000 10010 -10 10010))\n"
+        "    (keepout \"\" (polygon F.Cu 0  18000 -10 20010 -10 20010 10010 18000 10010))\n";
     Board b = read_dsn(make_dsn(s));
     RouterOptions o = opts();
     o.explain_unrouted = true;
@@ -1322,6 +1328,8 @@ TEST_CASE("router: explain-unrouted attributes a vertex to every net its disk to
     const int w = b.net_index("W");
     REQUIRE(r.nets[b.net_index("A")].complete());
     REQUIRE(r.nets[b.net_index("B")].complete());
+    CHECK(copper_connected(b, r, b.net_index("A")));
+    CHECK(copper_connected(b, r, b.net_index("B")));
     REQUIRE_FALSE(r.nets[w].complete());
     REQUIRE(r.nets[w].explain.size() == 1);
     const UnroutedExplain& e = r.nets[w].explain[0];
@@ -2358,4 +2366,46 @@ TEST_CASE("router: cached exhausted heuristic does not block a reachable sibling
     CHECK(r.connections_routed == 4);  // A (3) + B1-B3 (1); B2 stays sealed behind A
     CHECK_FALSE(r.nets[nb].wires.empty());
     CHECK(verify_routes(b, r, o).empty());
+}
+
+TEST_CASE("router: a board from KR_SELF_CHECK_DSN routes with every self-check clean", "[.][selfcheck-board]") {
+    // Plan item 40, by hand: run one exported board (a demo's DSN, as tools/bench.py writes it)
+    // with RouterOptions::self_check, which the command line does not offer, and print what it
+    // compared. Hidden ([.]): it takes as long as a self-checked run of that board.
+    //   KR_SELF_CHECK_DSN=out/video.dsn kr_tests "[selfcheck-board]"
+    // The rules are the KiCad demos' (tools/kicad_roundtrip.py project_rules: edge 10, minimum
+    // clearance 100, hole clearance 0, hole to hole 250 um). KR_SELF_CHECK_THREADS sets threads.
+    const char* path = std::getenv("KR_SELF_CHECK_DSN");
+    if (!path) SKIP("KR_SELF_CHECK_DSN is not set");
+    std::ifstream f(path, std::ios::binary);
+    REQUIRE(f);
+    std::stringstream text;
+    text << f.rdbuf();
+    Board b = read_dsn(text.str());
+    RouterOptions o;
+    o.edge_clearance_um = 10;
+    o.min_clearance_um = 100;
+    o.hole_clearance_um = 0;
+    o.hole_to_hole_um = 250;
+    o.explain_unrouted = true;
+    o.self_check = true;
+    if (const char* t = std::getenv("KR_SELF_CHECK_THREADS")) o.threads = std::atoi(t);
+    RouteResult r = route_board(b, o);
+    const SelfCheck& s = r.work.self_check;
+    int reverse_only = 0;
+    for (const auto& n : r.nets)
+        for (const auto& e : n.explain) reverse_only += e.conflict_cells == 0 && e.reverse_cells > 0;
+    WARN("routed " << r.connections_routed << "/" << r.connections << ", expansions " << r.expansions << ", self-check runs "
+                   << s.runs << ": conflict_counts " << s.conflict_counts << ", introduced " << s.introduced << ", occupancy "
+                   << s.occupancy << ", site_maps " << s.site_maps << ", net_boxes " << s.net_boxes << ", class_tests "
+                   << s.class_tests << " of " << s.class_compared << ", forward_reverse " << s.forward_reverse
+                   << "; reverse-only explanations " << reverse_only);
+    CHECK(s.failures() == 0);
+    CHECK(reverse_only == 0);
+    CHECK(verify_routes(b, r, o).empty());
+    for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+        if (r.nets[ni].complete()) {
+            INFO("net " << b.nets[ni].name);
+            CHECK(copper_connected(b, r, static_cast<int>(ni)));
+        }
 }

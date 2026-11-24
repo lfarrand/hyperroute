@@ -126,9 +126,9 @@ TEST_CASE("golden: sessions are identical on every platform", "[golden]") {
     rev.max_iterations = 2;
     rev.repair_rounds = 0;
     const Case cases[] = {
-        {"crossing", crossing_board(), golden_opts(), 0x4dbc43df208590ccULL},
-        {"smd-4-layer", smd_board(), golden_opts(), 0x56c052bb760412d7ULL},
-        {"reverse-conflict", reverse_conflict_board(4000), rev, 0xccd9983cb5533c6aULL},
+        {"crossing", crossing_board(), golden_opts(), 0x879af06ac36a1f4bULL},
+        {"smd-4-layer", smd_board(), golden_opts(), 0xee163a97bcf885dcULL},
+        {"reverse-conflict", reverse_conflict_board(4000), rev, 0xd34b10a9b05ee57eULL},
     };
     for (const auto& c : cases) {
         Board b = read_dsn(make_dsn(c.spec));

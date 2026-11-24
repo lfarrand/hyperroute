@@ -394,24 +394,22 @@ TEST_CASE("cli: --explain-unrouted reports blockers on stderr and in the report"
     CHECK_THAT(read_file(rep), !ContainsSubstring("\"explain\""));
 }
 
-TEST_CASE("cli: --explain-unrouted names a net only the reverse check sees", "[cli][explain][reverse]") {
-    // T's least-conflicting path is clean by its own vertices but inside W's wider clearance
-    // (see reverse_conflict_board): the text and the report both name W with its reverse cells.
+TEST_CASE("cli: a path beside a wider net is no longer refused by the reverse check alone", "[cli][explain][reverse]") {
+    // Plan item 40. T's path beside W (see reverse_conflict_board) is clear of W's copper by
+    // the exact rule but lay in the 2m rim of W's padded conflict disk, so before item 40 T was
+    // left open and --explain-unrouted named W by its reverse cells only. The rim is now
+    // confirmed against W's exact copper: both nets route, and nothing is left to explain.
     TempDir d;
     std::string dsn = d.file("rev.dsn", krtest::make_dsn(krtest::reverse_conflict_board(6000)));
     std::string rep = d.at("rev.json");
     Run r = cli({"--input", dsn, "--output", d.at("rev.ses"), "--report", rep, "--edge-clearance-um", "300", "--grid-um", "50",
                  "--max-iterations", "3", "--repair-rounds", "0", "--explain-unrouted"});
     INFO(r.err);
-    CHECK(r.code == kExitPartial);
-    CHECK_THAT(r.err, ContainsSubstring("(0 conflicting vertices on a "));
-    CHECK_THAT(r.err, ContainsSubstring("vertices of other nets in conflict)"));
-    CHECK_THAT(r.err, ContainsSubstring("; blockers: W (0; "));
-    CHECK_THAT(r.err, ContainsSubstring(" of its own)"));
+    CHECK(r.code == 0);
+    CHECK_THAT(r.err, !ContainsSubstring("explained"));
     const std::string report = read_file(rep);
-    CHECK_THAT(report, ContainsSubstring("\"conflict_cells\": 0, \"reverse_cells\": "));
-    CHECK_THAT(report, ContainsSubstring("\"blockers\": [{\"net\": \"W\", \"cells\": 0, \"reverse_cells\": "));
-    CHECK_THAT(report, !ContainsSubstring("\"reverse_cells\": 0}"));
+    CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 3"));
+    CHECK_THAT(report, !ContainsSubstring("\"reverse_cells\""));
 }
 
 TEST_CASE("cli: repair rounds option", "[cli][repair]") {
