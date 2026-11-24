@@ -2409,3 +2409,76 @@ TEST_CASE("router: a board from KR_SELF_CHECK_DSN routes with every self-check c
             CHECK(copper_connected(b, r, static_cast<int>(ni)));
         }
 }
+
+namespace {
+// Plan item 40: a wide track (class W, 600 um) beside a default one (200 um), each held in its
+// own column. The pads are tiny, one terminal each; a wall left of W and one right of T leave
+// each net a single legal column, and the only way either can move is towards the other.
+// Required centre distance: 300 + 100 + 150 clearance = 550 um, plus the routed margin.
+// `wide_wins`: W has three pads (two connections), so the endgame reroutes T; else T has them.
+BoardSpec wide_beside_default(double dx, bool wide_wins) {
+    BoardSpec s;
+    s.w = 8000;
+    s.h = 8000;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 200;
+    s.clearance = 150;
+    s.extra_library = "    (image PT (pin Tiny 1 0 0))\n    (padstack Tiny (shape (circle F.Cu 60)) (attach off))\n";
+    s.classes = "    (class wide W (rule (width 600) (clearance 150)))\n";
+    const double wx = 3000, tx = wx + dx;
+    s.comps = {{"PT", "W1", wx, 2000}, {"PT", "W2", wx, 6000}, {"PT", "T1", tx, 2000}, {"PT", "T2", tx, 6000}};
+    if (wide_wins) {
+        s.comps.push_back({"PT", "W3", wx, 4000});
+        s.nets = {{"W", {"W1-1", "W3-1", "W2-1"}}, {"T", {"T1-1", "T2-1"}}};
+    } else {
+        s.comps.push_back({"PT", "T3", tx, 4000});
+        s.nets = {{"W", {"W1-1", "W2-1"}}, {"T", {"T1-1", "T3-1", "T2-1"}}};
+    }
+    std::ostringstream ko;
+    ko << "    (keepout \"\" (polygon F.Cu 0  -10 -10  " << (wx - 465) << " -10  " << (wx - 465) << " 8010  -10 8010))\n";
+    ko << "    (keepout \"\" (polygon F.Cu 0  " << (tx + 265) << " -10  8010 -10  8010 8010  " << (tx + 265) << " 8010))\n";
+    s.extra_structure = ko.str();
+    return s;
+}
+}  // namespace
+
+TEST_CASE("router: a wider class beside a default track agrees from both ends at the legal boundary and one cell inside",
+          "[router][reverse][selfcheck]") {
+    // Plan item 40, the second cause the plan names (a wider class), beside the via case above.
+    // 600 um (12 cells at 50 um) is legal and lay inside W's old padded disk (550 + 2m = 620.7
+    // um), so before item 40 the reverse test refused it; 550 um (11 cells) is inside the rule.
+    for (bool wide_wins : {false, true}) {
+        CAPTURE(wide_wins);
+        RouterOptions o = opts();
+        o.grid_um = 50;
+        o.self_check = true;
+        o.explain_unrouted = true;
+        {
+            Board b = read_dsn(make_dsn(wide_beside_default(600.0, wide_wins)));
+            RouteResult r = route_board(b, o);
+            const int w = b.net_index("W"), t = b.net_index("T");
+            REQUIRE(r.nets[w].complete());
+            REQUIRE(r.nets[t].complete());
+            CHECK(copper_connected(b, r, w));
+            CHECK(copper_connected(b, r, t));
+            CHECK(verify_routes(b, r, o).empty());
+            CHECK(r.work.self_check.forward_reverse == 0);
+            CHECK(r.work.self_check.failures() == 0);
+        }
+        {
+            Board b = read_dsn(make_dsn(wide_beside_default(550.0, wide_wins)));
+            RouteResult r = route_board(b, o);
+            const int w = b.net_index("W"), t = b.net_index("T");
+            CHECK(r.nets[w].complete() != r.nets[t].complete());
+            if (r.nets[w].complete()) CHECK(copper_connected(b, r, w));
+            if (r.nets[t].complete()) CHECK(copper_connected(b, r, t));
+            const NetRoute& loser = r.nets[w].complete() ? r.nets[t] : r.nets[w];
+            REQUIRE_FALSE(loser.explain.empty());
+            CHECK(loser.explain[0].conflict_cells > 0);  // refused by the forward test, not only the reverse
+            CHECK(verify_routes(b, r, o).empty());
+            CHECK(r.work.self_check.forward_reverse == 0);
+            CHECK(r.work.self_check.failures() == 0);
+        }
+    }
+}
