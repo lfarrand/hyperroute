@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import sys
 
+import corpus
 import kicad_roundtrip as rt
 
 
@@ -269,16 +270,20 @@ def counts_text(counts, congestion=None, after_exclusion=0):
 
 
 def table(rows):
-    lines = ["| board | open by cause (other edges) | DRC edges touching an off-board pad | excluded by KiCad |",
-             "|---|---|---|---|"]
+    lines = ["| board | open by cause (other edges) | DRC edges touching an off-board pad | excluded by KiCad | router |",
+             "|---|---|---|---|---|"]
     for r in rows:
         if "gap_counts" in r:
             counts = r["gap_counts"]
             causes = counts_text(counts, r.get("gap_congestion"), r.get("gap_after_exclusion", 0))
-            lines.append(f"| {r['board']} | {causes} | {counts.get('off-board', 0)} | "
-                         f"{r.get('gap_excluded', 'unknown')} |")
+            values = [causes, counts.get("off-board", 0), r.get("gap_excluded", "unknown")]
         elif "gap_error" in r:
-            lines.append(f"| {r['board']} | evidence unavailable | unknown | unknown |")
+            values = ["evidence unavailable", "unknown", "unknown"]
+        else:
+            continue
+        board = corpus.board_label(r["board"], r.get("synthetic"))
+        cells = [board, *values, r.get("label", "")]
+        lines.append("| " + " | ".join(str(cell).replace("|", "\\|") for cell in cells) + " |")
     return "\n".join(lines) if len(lines) > 2 else ""
 
 

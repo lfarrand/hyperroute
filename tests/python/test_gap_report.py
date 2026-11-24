@@ -119,6 +119,13 @@ class GapReport(unittest.TestCase):
             self.assertEqual(r["changed_ratsnest"]["N"], dict(kicad_on_board_open=1, drc_off_board_edges=2,
                                                               excluded_connections=1))
 
+    def test_run_labels_and_synthetic_board_in_success_and_error_rows(self):
+        rows = [dict(board="A", synthetic=True, label="run|1", gap_counts={}, gap_excluded=0),
+                dict(board="A", synthetic=True, label="run2", gap_error="missing report")]
+        lines = gaps.table(rows).splitlines()
+        self.assertEqual(lines[2], r"| A (synthetic) | none | 0 | 0 | run\|1 |")
+        self.assertEqual(lines[3], "| A (synthetic) | evidence unavailable | unknown | unknown | run2 |")
+
     def test_incomplete_saved_run_keeps_completed_boards_and_signals_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
