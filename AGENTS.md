@@ -385,6 +385,12 @@ When reading the second suite:
 - KiCad's DSN export writes coordinates to about six significant digits: existing copper more than
   100 mm from the origin comes back from a round trip moved by up to 0.5 µm. The session repeats
   the DSN exactly; the shift is KiCad's.
+- On Lee's Windows PC a console program started from a process that has no console opens a
+  Terminal window on his desktop: `ctest` started that way opens one for every test (measured
+  2026-11-24: 12 tests, 12 windows; inside one hidden console, none). An agent's shell often has
+  no console. Start `ctest`, `kr_tests.exe`, `hyperroute.exe`, `kicad-cli` and the benchmark
+  scripts inside one hidden console and read the output from a file:
+  `Start-Process cmd -ArgumentList '/c','<command> > <log> 2>&1' -WindowStyle Hidden -PassThru -Wait`.
 
 ## Every pull request
 
