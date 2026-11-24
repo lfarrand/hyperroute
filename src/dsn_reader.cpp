@@ -39,6 +39,7 @@ struct ImageKeepout {
     std::string allowed_net;
     std::string name;
     double via_clearance = -1.0;
+    bool claimable = false;
 };
 struct Image {
     std::vector<ImagePin> pins;
@@ -65,10 +66,11 @@ bool decode_hex_utf8(std::string_view hex, std::string& out) {
 
 // Parse a graphic keepout id emitted by tools/kicad_roundtrip.py:
 //   "kr_graphic|copper|<scope>|<layer>"
-//   "kr_graphic|mask|<scope>|<layer>[|net=<hex>]"
-// <scope> is "board" or a footprint reference. Leaves kind unchanged for ordinary ids.
+//   "kr_graphic|mask|<scope>|<layer>[|net=<hex>|claim]"
+// <scope> is "board" or a footprint reference. "claim" marks a mask aperture that exposed no
+// net before routing (Keepout::claimable). Leaves kind unchanged for ordinary ids.
 void parse_graphic_keepout_id(const std::string& id, Keepout::Kind& kind, std::string& label,
-                              std::string& allowed_net) {
+                              std::string& allowed_net, bool& claimable) {
     static constexpr std::string_view kPrefix = "kr_graphic|";
     if (id.size() <= kPrefix.size() || id.compare(0, kPrefix.size(), kPrefix) != 0) {
         label = id;
@@ -103,8 +105,12 @@ void parse_graphic_keepout_id(const std::string& id, Keepout::Kind& kind, std::s
         if (parts[i].size() > 4 && parts[i].compare(0, 4, "net=") == 0) {
             std::string decoded;
             if (decode_hex_utf8(std::string_view(parts[i]).substr(4), decoded)) allowed_net = std::move(decoded);
+        } else if (parts[i] == "claim" && gkind == "mask") {
+            claimable = true;
         }
     }
+    // An aperture that exposes a net is that net's, never open to a claim.
+    if (!allowed_net.empty()) claimable = false;
 }
 
 class DsnReader {
@@ -309,7 +315,8 @@ private:
         if (ko.size() > 1 && !ko.items[1].is_list) id = ko.items[1].atom;
         std::string label;
         std::string allowed_net;
-        if (kind == Keepout::Kind::All && !id.empty()) parse_graphic_keepout_id(id, kind, label, allowed_net);
+        bool claimable = false;
+        if (kind == Keepout::Kind::All && !id.empty()) parse_graphic_keepout_id(id, kind, label, allowed_net, claimable);
         else label = id;
         double clearance = -1.0;
         double via_clearance = -1.0;
@@ -330,7 +337,7 @@ private:
             std::string layer;
             std::vector<Shape> shapes;
             if (!read_shape(item, layer, shapes)) continue;
-            for (auto& s : shapes) out.push_back({kind, layer, std::move(s), clearance, allowed_net, label, via_clearance});
+            for (auto& s : shapes) out.push_back({kind, layer, std::move(s), clearance, allowed_net, label, via_clearance, claimable});
         }
     }
 
@@ -342,7 +349,7 @@ private:
         }
         for (int l : layers) {
             const std::size_t idx = board_.keepouts.size();
-            board_.keepouts.push_back({ko.kind, l, s, ko.clearance, -1, ko.name, ko.via_clearance});
+            board_.keepouts.push_back({ko.kind, l, s, ko.clearance, -1, ko.name, ko.via_clearance, ko.claimable});
             if (!ko.allowed_net.empty()) keepout_allowed_nets_.push_back({idx, ko.allowed_net});
         }
     }
