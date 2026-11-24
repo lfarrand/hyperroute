@@ -33,6 +33,7 @@ sys.path.insert(0, str(control / "tools"))
 import kicad_roundtrip as rt
 
 board = control / "bench" / "corpus" / "krt" / (BOARD + ".kicad_pcb")
+project = board.with_suffix(".kicad_pro")
 for name, commit in VARIANTS.items():
     binary = root / (name + "-build") / "hyperroute"
     for threads in (2, 32):
@@ -43,7 +44,7 @@ for name, commit in VARIANTS.items():
             raise RuntimeError((name, threads, result.get("error"), result.get("router_stderr")))
         report = result["router"]
         row = dict(commit=commit, threads=threads, binary_sha256=digest(binary),
-                   board_sha256=digest(board), project_sha256=digest(board.with_suffix(".kicad_pro")),
+                   board_sha256=digest(board), project_sha256=digest(project) if project.exists() else None,
                    dsn_sha256=digest(output / (BOARD + ".dsn")), ses_sha256=digest(output / (BOARD + ".ses")),
                    native=result["score"], new_drc=len(result["new_violations"]),
                    router_routed=report["connections_routed"], router_total=report["connections"],
