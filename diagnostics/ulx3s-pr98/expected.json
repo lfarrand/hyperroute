@@ -1,0 +1,40 @@
+{
+  "main": {
+    "source": "835dee2109128c97838acaf3ea6ce973afe7696f",
+    "dsn_sha256": "bf48f45910564c55850e473b987fcc0ed3df465ee519949fbb30081afce82264",
+    "ses_sha256": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+    "expected": {
+      "connections_routed": 645,
+      "connections": 867,
+      "expansions": 517951907,
+      "searches": 30962,
+      "workers": 32
+    },
+    "saved_phases": [
+      {
+        "expansions": 28772044,
+        "failed_expansions": 7910586
+      }
+    ],
+    "saved_budget_note": []
+  },
+  "candidate": {
+    "source": "437a1483db8d3c2c6579cfbce98e01939ae8f392",
+    "dsn_sha256": "5cc2fa0101832511f97ca2f97715c5127a3897207c3c1d3c519c918350f69649",
+    "ses_sha256": "aad609809d061b3853f7566f31e2f79c179ebf1c7ccf6ebd49fb9bdb954b25bb",
+    "expected": {
+      "connections_routed": 609,
+      "connections": 831,
+      "expansions": 502798015,
+      "searches": 27891,
+      "workers": 32
+    },
+    "saved_phases": [
+      {
+        "expansions": 22172596,
+        "failed_expansions": 4136635
+      }
+    ],
+    "saved_budget_note": []
+  }
+}

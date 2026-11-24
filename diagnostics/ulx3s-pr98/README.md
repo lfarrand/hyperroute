@@ -1,0 +1,7 @@
+# ulx3s binding fix replay
+
+The two compressed inputs are byte-for-byte copies of the control and PR #98 Windows PC exports. Their bodies match and their headers record different output paths. The source board is the unmodified ulx3s corpus board, including its top silkscreen and three logotypes. See the [corpus credits and licence notice](../../bench/corpus/krt/README.md) and the [copyright notices](../../bench/corpus/krt/licences/NOTICES.md). These DSNs stay with the private evidence branch.
+
+The job builds main and the measured candidate with the same read-only instrumentation. It routes the saved inputs sequentially, using the recorded 32 workers and large pages plus the report-only net profile. The saved SES hashes, routed counts, expansions and searches are the acceptance checks for both arms. The workflow claims no timing or fresh native DRC. The saved native findings are in PR #98.
+
+The trace records net order and memberships, per-phase copper and connection state, and post-negotiation attempts and shared repair budget. The summary distinguishes first candidate-only physical overlaps with the saved control paths from actual blocker lists seen during synchronous rip-up. Speculative repair may leave no corresponding blocker callback, but the routing thread still records the attempt and budget. A phase-end overlap can be provisional or incidental. It does not prove a search failed on that exact edge.
