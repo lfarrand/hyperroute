@@ -1,0 +1,1834 @@
+{
+  "provenance_and_integrity": {
+    "protected_control_before_eq_after": true,
+    "protected_control_files_verified": 89,
+    "protected_control_mismatches": [],
+    "zip_sha256": "7a4b3149f912d816621f5ba3e41a3a5e8a818fe3e8d15988d3ad9484c0634d1c",
+    "zip_matches_receipt": true,
+    "zip_internal_sha256sums_mismatches": [],
+    "zip_vs_local_staging_mismatches": [],
+    "dsn_checks": {
+      "esp_prog": {
+        "control_dsn_sha256": "7d74345eb3d871f5e5cd72fd1f01d5ccf3489b69669d4a9170a6dae6b0728e7c",
+        "candidate_dsn_sha256": "e52ec3bbfa54c1a9415e214f8e27ce6c90d6d25512a9032ecec63121b552d356",
+        "hr_pad_v1_count": 15,
+        "control_has_window": false,
+        "candidate_has_window": false,
+        "body_identical_without_hr_pad_v1": true
+      },
+      "ulx3s": {
+        "control_dsn_sha256": "228f15d790cc5ce5524a955b9b9f3f93394dbebfd9451e09deafabdaf68765e2",
+        "candidate_dsn_sha256": "aff0e2136d15515cc0c545269ac95676a4d52f9d9db0b826d45e2baeb1506a96",
+        "hr_pad_v1_count": 4,
+        "control_has_window": false,
+        "candidate_has_window": false,
+        "body_identical_without_hr_pad_v1": true
+      }
+    },
+    "ses_cross_check": {
+      "esp_prog": {
+        "control_ses_sha256": "a5fae0c203001ba91fe6305cd3552abf5ab7b2cb62dd121facb232b55f43695b",
+        "hosted_main_ses_sha256": "a5fae0c203001ba91fe6305cd3552abf5ab7b2cb62dd121facb232b55f43695b",
+        "control_matches_hosted_main": true,
+        "candidate_ses_sha256": "bc2b0a77f2ec9b6a81f7daf56b4f57fca703324ace06ce3572476d90d71257d2",
+        "hosted_pr100_ses_sha256": "bc2b0a77f2ec9b6a81f7daf56b4f57fca703324ace06ce3572476d90d71257d2",
+        "candidate_matches_hosted_pr100": true
+      },
+      "ulx3s": {
+        "control_ses_sha256": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+        "hosted_main_ses_sha256": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+        "control_matches_hosted_main": true,
+        "candidate_ses_sha256": "cb3ffb102a256ad2f743512d61b4865b673aa65dd15717c8174357f8086cc801",
+        "hosted_pr100_ses_sha256": "cb3ffb102a256ad2f743512d61b4865b673aa65dd15717c8174357f8086cc801",
+        "candidate_matches_hosted_pr100": true
+      }
+    }
+  },
+  "counterexample_self_tests": {
+    "all_passed": true,
+    "cases": {
+      "accept_exact_zero_overlap_label_flip": true,
+      "reject_multiplicity_increase_on_same_pair": true,
+      "reject_cross_pair_trade": true,
+      "reject_nonzero_clearance_replacing_short": true,
+      "reject_unmeasured_zero_overlap": true,
+      "reject_cross_aperture_substitution": true,
+      "reject_restored_stripped_mask_witness": true,
+      "reject_mask_match_when_local_copper_changed": true,
+      "accept_same_aperture_signed_match": true
+    }
+  },
+  "esp_prog": {
+    "stripped_drc_identical": true,
+    "stripped_drc_total": {
+      "control": 1,
+      "candidate": 1
+    },
+    "stripped_violations": [
+      {
+        "description": "Clearance violation (pad clearance 0.0508 mm; actual 0.0000 mm)",
+        "items": [
+          {
+            "description": "Pad 2 [Net-(C1-Pad1)] of U2 on F.Cu",
+            "pos": {
+              "x": 132.79,
+              "y": 96.69
+            },
+            "uuid": "6e34de5f-e239-44f9-9f76-e35b6d5e57f0"
+          },
+          {
+            "description": "Polygon [<no net>] of U2 on F.Cu",
+            "pos": {
+              "x": 134.44,
+              "y": 97.59
+            },
+            "uuid": "977551d5-4fec-461a-bbe5-47b5f15f9e0c"
+          }
+        ],
+        "severity": "error",
+        "type": "clearance"
+      }
+    ],
+    "routed_drc_total": {
+      "control": 7,
+      "candidate": 5
+    },
+    "routed_by_type": {
+      "control": {
+        "shorting_items": 2,
+        "clearance": 5
+      },
+      "candidate": {
+        "clearance": 5
+      }
+    },
+    "signed_before": {
+      "only_left": {},
+      "only_right": {
+        "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1,
+        "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_VIA\",\"Net-(C1-Pad1)\",[133400000,97000000],600000,300000,[\"F.Cu\",\"B.Cu\"]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1,
+        "[\"clearance\",\"Clearance violation (pad clearance 1.0160 mm; actual 0.3000 mm)\",[[\"PCB_TRACK\",\"Net-(R4-Pad2)\",\"F.Cu\",200000,[[140300000,95700000],[140300000,97900000]]],[\"fixed\",\"a66154ca-f352-4c46-85cc-f8f40e022877\",\"Pad Fid1 [<no net>] of Ref* on F.Cu\",141.2,95.9]]]": 1,
+        "[\"clearance\",\"Clearance violation (pad clearance 1.0160 mm; actual 0.3220 mm)\",[[\"PCB_TRACK\",\"Net-(R4-Pad2)\",\"F.Cu\",200000,[[139100000,94500000],[140300000,95700000]]],[\"fixed\",\"a66154ca-f352-4c46-85cc-f8f40e022877\",\"Pad Fid1 [<no net>] of Ref* on F.Cu\",141.2,95.9]]]": 1,
+        "[\"shorting_items\",\"Items shorting two nets (nets <no net> and Net-(C1-Pad1))\",[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[134800000,97800000],[135000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1,
+        "[\"shorting_items\",\"Items shorting two nets (nets <no net> and Net-(C1-Pad1))\",[[\"PCB_VIA\",\"Net-(C1-Pad1)\",[134800000,97800000],600000,300000,[\"F.Cu\",\"B.Cu\"]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1
+      }
+    },
+    "signed_after": {
+      "only_left": {},
+      "only_right": {
+        "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[134800000,97800000],[135000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1,
+        "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1,
+        "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_VIA\",\"Net-(C1-Pad1)\",[133400000,97000000],600000,300000,[\"F.Cu\",\"B.Cu\"]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1,
+        "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_VIA\",\"Net-(C1-Pad1)\",[134800000,97800000],600000,300000,[\"F.Cu\",\"B.Cu\"]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]]": 1
+      }
+    },
+    "copper_counts": {
+      "control": 149,
+      "candidate": 146
+    },
+    "copper_changed_nets": [
+      "/+3.3V",
+      "/DCOM",
+      "Net-(R4-Pad2)"
+    ],
+    "net_c1_pad1_completely_unchanged": true,
+    "copper_removed_from_control": [
+      "Track [/+3.3V] B.Cu w=0.200mm (124.8000,97.5000)->(125.0000,97.5000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (125.0000,94.8000)->(125.0000,97.5000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (125.0000,94.8000)->(128.0000,91.8000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (125.0000,97.5000)->(125.0000,101.0000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (125.0000,101.0000)->(125.6000,101.6000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (125.6000,101.6000)->(126.8000,101.6000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (126.8000,101.6000)->(127.9000,100.5000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (127.9000,100.5000)->(133.0000,100.5000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (128.0000,91.8000)->(131.9000,91.8000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (131.9000,91.8000)->(132.8000,92.7000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (134.3000,93.5000)->(134.5000,93.5000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (134.5000,93.5000)->(142.7000,101.7000)",
+      "Track [/+3.3V] F.Cu w=0.200mm (124.8000,97.0000)->(124.8000,97.5000)",
+      "Track [/DCOM] B.Cu w=0.200mm (141.6000,93.8000)->(141.6000,96.6000)",
+      "Track [/DCOM] B.Cu w=0.200mm (141.6000,96.6000)->(142.8000,97.8000)",
+      "Track [Net-(R4-Pad2)] B.Cu w=0.200mm (125.9000,98.9000)->(125.9000,100.7000)",
+      "Track [Net-(R4-Pad2)] B.Cu w=0.200mm (125.9000,98.9000)->(129.9000,94.9000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (125.9000,100.7000)->(125.9000,102.9000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (125.9000,102.9000)->(126.0000,103.0000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (129.9000,94.9000)->(130.9000,94.9000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (130.9000,94.9000)->(132.4000,93.4000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (132.4000,92.5000)->(132.4000,93.4000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (132.4000,92.5000)->(133.1000,91.8000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (133.1000,91.8000)->(136.7000,91.8000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (136.7000,91.8000)->(137.5000,92.6000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (137.5000,92.6000)->(137.5000,93.5000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (137.5000,93.5000)->(138.5000,94.5000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (138.5000,94.5000)->(139.1000,94.5000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (139.1000,94.5000)->(140.3000,95.7000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (140.3000,95.7000)->(140.3000,97.9000)",
+      "Via [/+3.3V] F.Cu-B.Cu 0.60/0.30mm @(124.8000,97.5000)",
+      "Via [/+3.3V] F.Cu-B.Cu 0.60/0.30mm @(133.0000,100.5000)",
+      "Via [Net-(R4-Pad2)] F.Cu-B.Cu 0.60/0.30mm @(125.9000,100.7000)",
+      "Via [Net-(R4-Pad2)] F.Cu-B.Cu 0.60/0.30mm @(129.9000,94.9000)"
+    ],
+    "copper_added_in_candidate": [
+      "Track [/+3.3V] B.Cu w=0.200mm (126.7000,98.1000)->(126.7000,98.7000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (126.7000,98.1000)->(129.7000,95.1000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (126.7000,98.7000)->(128.2000,100.2000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (126.8000,101.6000)->(128.2000,100.2000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (128.2000,100.2000)->(132.6000,100.2000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (132.6000,100.2000)->(132.9000,100.5000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (134.0000,93.8000)->(134.1000,93.8000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (134.1000,93.8000)->(142.0000,101.7000)",
+      "Track [/+3.3V] B.Cu w=0.200mm (142.0000,101.7000)->(142.7000,101.7000)",
+      "Track [/+3.3V] F.Cu w=0.200mm (124.8000,95.7000)->(124.8000,95.8000)",
+      "Track [/+3.3V] F.Cu w=0.200mm (124.8000,95.7000)->(125.4000,95.1000)",
+      "Track [/+3.3V] F.Cu w=0.200mm (125.4000,95.1000)->(129.7000,95.1000)",
+      "Track [/+3.3V] F.Cu w=0.200mm (129.7000,95.1000)->(131.0000,95.1000)",
+      "Track [/+3.3V] F.Cu w=0.200mm (131.0000,95.1000)->(132.8000,93.3000)",
+      "Track [/+3.3V] F.Cu w=0.200mm (132.9000,100.5000)->(133.0000,100.5000)",
+      "Track [/DCOM] B.Cu w=0.200mm (141.7000,93.7000)->(144.5000,96.5000)",
+      "Track [/DCOM] B.Cu w=0.200mm (144.0000,97.8000)->(144.5000,97.3000)",
+      "Track [/DCOM] B.Cu w=0.200mm (144.5000,96.5000)->(144.5000,97.3000)",
+      "Track [Net-(R4-Pad2)] B.Cu w=0.200mm (126.0000,93.8000)->(126.0000,100.7000)",
+      "Track [Net-(R4-Pad2)] B.Cu w=0.200mm (126.0000,93.8000)->(128.0000,91.8000)",
+      "Track [Net-(R4-Pad2)] B.Cu w=0.200mm (128.0000,91.8000)->(134.2000,91.8000)",
+      "Track [Net-(R4-Pad2)] B.Cu w=0.200mm (134.2000,91.8000)->(134.9000,92.5000)",
+      "Track [Net-(R4-Pad2)] B.Cu w=0.200mm (134.9000,92.5000)->(134.9000,93.5000)",
+      "Track [Net-(R4-Pad2)] B.Cu w=0.200mm (134.9000,93.5000)->(139.4000,98.0000)",
+      "Track [Net-(R4-Pad2)] B.Cu w=0.200mm (139.4000,98.0000)->(139.5000,98.0000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (126.0000,100.7000)->(126.0000,103.0000)",
+      "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (139.5000,98.0000)->(140.3000,98.0000)",
+      "Via [/+3.3V] F.Cu-B.Cu 0.60/0.30mm @(129.7000,95.1000)",
+      "Via [/+3.3V] F.Cu-B.Cu 0.60/0.30mm @(132.9000,100.5000)",
+      "Via [Net-(R4-Pad2)] F.Cu-B.Cu 0.60/0.30mm @(126.0000,100.7000)",
+      "Via [Net-(R4-Pad2)] F.Cu-B.Cu 0.60/0.30mm @(139.5000,98.0000)"
+    ],
+    "u2_poly_contacts_lt_200um": {
+      "control": [
+        {
+          "item": "Track [Net-(C1-Pad1)] F.Cu w=0.200mm (134.8000,97.8000)->(135.0000,97.6000)",
+          "gap_nm": 0.0
+        },
+        {
+          "item": "Track [Net-(C1-Pad1)] F.Cu w=0.200mm (135.0000,97.6000)->(138.0000,97.6000)",
+          "gap_nm": 0.0
+        },
+        {
+          "item": "Via [Net-(C1-Pad1)] F.Cu-B.Cu 0.60/0.30mm @(133.4000,97.0000)",
+          "gap_nm": 0.0
+        },
+        {
+          "item": "Via [Net-(C1-Pad1)] F.Cu-B.Cu 0.60/0.30mm @(134.8000,97.8000)",
+          "gap_nm": 0.0
+        }
+      ],
+      "candidate": [
+        {
+          "item": "Track [Net-(C1-Pad1)] F.Cu w=0.200mm (134.8000,97.8000)->(135.0000,97.6000)",
+          "gap_nm": 0.0
+        },
+        {
+          "item": "Track [Net-(C1-Pad1)] F.Cu w=0.200mm (135.0000,97.6000)->(138.0000,97.6000)",
+          "gap_nm": 0.0
+        },
+        {
+          "item": "Via [Net-(C1-Pad1)] F.Cu-B.Cu 0.60/0.30mm @(133.4000,97.0000)",
+          "gap_nm": 0.0
+        },
+        {
+          "item": "Via [Net-(C1-Pad1)] F.Cu-B.Cu 0.60/0.30mm @(134.8000,97.8000)",
+          "gap_nm": 0.0
+        }
+      ],
+      "exact_same_4_contacts": true
+    },
+    "u2_mask_contacts_lt_200um_identical": true,
+    "u2_mask_contacts_count": {
+      "control": 4,
+      "candidate": 4
+    },
+    "u2_nearby_2mm_diff": {
+      "control_count": 26,
+      "candidate_count": 24,
+      "removed": [
+        {
+          "item": "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (129.9000,94.9000)->(130.9000,94.9000)",
+          "gap_nm": 1571540.0
+        },
+        {
+          "item": "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (130.9000,94.9000)->(132.4000,93.4000)",
+          "gap_nm": 1571540.0
+        },
+        {
+          "item": "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (137.5000,93.5000)->(138.5000,94.5000)",
+          "gap_nm": 2006675.7
+        },
+        {
+          "item": "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (138.5000,94.5000)->(139.1000,94.5000)",
+          "gap_nm": 2032132.0
+        },
+        {
+          "item": "Via [Net-(R4-Pad2)] F.Cu-B.Cu 0.60/0.30mm @(129.9000,94.9000)",
+          "gap_nm": 2148739.7
+        }
+      ],
+      "added": [
+        {
+          "item": "Track [/+3.3V] F.Cu w=0.200mm (129.7000,95.1000)->(131.0000,95.1000)",
+          "gap_nm": 1356552.4
+        },
+        {
+          "item": "Track [/+3.3V] F.Cu w=0.200mm (131.0000,95.1000)->(132.8000,93.3000)",
+          "gap_nm": 1356552.4
+        },
+        {
+          "item": "Via [/+3.3V] F.Cu-B.Cu 0.60/0.30mm @(129.7000,95.1000)",
+          "gap_nm": 2231414.3
+        }
+      ]
+    },
+    "u2_strict_site_reconciliation": {
+      "matched_control_indices": [
+        0
+      ],
+      "reconciled": true,
+      "cand_zero_overlap_pairs": {
+        "[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[134800000,97800000],[135000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]": 1,
+        "[[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]": 1,
+        "[[\"PCB_VIA\",\"Net-(C1-Pad1)\",[133400000,97000000],600000,300000,[\"F.Cu\",\"B.Cu\"]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]": 1,
+        "[[\"PCB_VIA\",\"Net-(C1-Pad1)\",[134800000,97800000],600000,300000,[\"F.Cu\",\"B.Cu\"]],[\"fixed\",\"977551d5-4fec-461a-bbe5-47b5f15f9e0c\",\"Polygon [<no net>] of U2 on F.Cu\",134.44,97.59]]": 1
+      },
+      "cand_non_overlap": {}
+    },
+    "positive_floor_pads_min_foreign_gap": {
+      "2d155a1a-f657-42da-b8d5-213c35dcb349": {
+        "ref": "Ref*",
+        "num": "Fid1",
+        "net": "",
+        "layers": [
+          "F.Cu",
+          "F.Mask"
+        ],
+        "floor_nm": 1016000,
+        "control_min_foreign": {
+          "cu_gap_nm": 1820743.7,
+          "hole_gap_nm": null,
+          "item": "Track [GND] F.Cu w=0.200mm (116.6000,98.0000)->(116.7000,97.9000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 1820743.7,
+          "hole_gap_nm": null,
+          "item": "Track [GND] F.Cu w=0.200mm (116.6000,98.0000)->(116.7000,97.9000)"
+        }
+      },
+      "a66154ca-f352-4c46-85cc-f8f40e022877": {
+        "ref": "Ref*",
+        "num": "Fid1",
+        "net": "",
+        "layers": [
+          "F.Cu",
+          "F.Mask"
+        ],
+        "floor_nm": 1016000,
+        "control_min_foreign": {
+          "cu_gap_nm": 300000.0,
+          "hole_gap_nm": null,
+          "item": "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (140.3000,95.7000)->(140.3000,97.9000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 1167767.0,
+          "hole_gap_nm": null,
+          "item": "Track [/U0TXD] F.Cu w=0.200mm (141.7000,97.9000)->(142.6000,97.0000)"
+        }
+      },
+      "021f20be-b6f4-4fa8-a291-aa7de978068f": {
+        "ref": "Q1",
+        "num": "1",
+        "net": "Net-(Q1-Pad1)",
+        "layers": [
+          "F.Cu",
+          "F.Mask",
+          "F.Paste"
+        ],
+        "floor_nm": 50800,
+        "control_min_foreign": {
+          "cu_gap_nm": 349960.0,
+          "hole_gap_nm": null,
+          "item": "Track [/RTS] F.Cu w=0.200mm (136.8000,99.7000)->(138.7000,99.7000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 349960.0,
+          "hole_gap_nm": null,
+          "item": "Track [/RTS] F.Cu w=0.200mm (136.8000,99.7000)->(138.7000,99.7000)"
+        }
+      },
+      "1d648374-bc5e-465c-a964-a415515bdd69": {
+        "ref": "C3",
+        "num": "2",
+        "net": "GND",
+        "layers": [
+          "F.Cu",
+          "F.Mask",
+          "F.Paste"
+        ],
+        "floor_nm": 50800,
+        "control_min_foreign": {
+          "cu_gap_nm": 531000.0,
+          "hole_gap_nm": 681000.0,
+          "item": "Via [/+3.3V] F.Cu-B.Cu 0.60/0.30mm @(133.0000,100.5000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 431000.0,
+          "hole_gap_nm": 581000.0,
+          "item": "Via [/+3.3V] F.Cu-B.Cu 0.60/0.30mm @(132.9000,100.5000)"
+        }
+      },
+      "30cf95b6-d203-4aba-a961-9c3e6bfeff9e": {
+        "ref": "Q2",
+        "num": "1",
+        "net": "Net-(Q2-Pad1)",
+        "layers": [
+          "F.Cu",
+          "F.Mask",
+          "F.Paste"
+        ],
+        "floor_nm": 50800,
+        "control_min_foreign": {
+          "cu_gap_nm": 307440.0,
+          "hole_gap_nm": null,
+          "item": "Track [/RTS] F.Cu w=0.200mm (139.0000,100.0000)->(139.0000,103.1000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 307440.0,
+          "hole_gap_nm": null,
+          "item": "Track [/RTS] F.Cu w=0.200mm (139.0000,100.0000)->(139.0000,103.1000)"
+        }
+      },
+      "4439e5cf-1444-4745-a6c1-78842dac1b34": {
+        "ref": "Q1",
+        "num": "3",
+        "net": "/DCOM",
+        "layers": [
+          "F.Cu",
+          "F.Mask",
+          "F.Paste"
+        ],
+        "floor_nm": 50800,
+        "control_min_foreign": {
+          "cu_gap_nm": 302360.0,
+          "hole_gap_nm": null,
+          "item": "Track [/RTS] F.Cu w=0.200mm (139.0000,100.0000)->(139.0000,103.1000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 302360.0,
+          "hole_gap_nm": null,
+          "item": "Track [/RTS] F.Cu w=0.200mm (139.0000,100.0000)->(139.0000,103.1000)"
+        }
+      },
+      "6e34de5f-e239-44f9-9f76-e35b6d5e57f0": {
+        "ref": "U2",
+        "num": "2",
+        "net": "Net-(C1-Pad1)",
+        "layers": [
+          "F.Cu"
+        ],
+        "floor_nm": 50800,
+        "control_min_foreign": {
+          "cu_gap_nm": 339050.0,
+          "hole_gap_nm": null,
+          "item": "Track [GND] F.Cu w=0.200mm (131.6000,96.0000)->(131.6000,99.8000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 339050.0,
+          "hole_gap_nm": null,
+          "item": "Track [GND] F.Cu w=0.200mm (131.6000,96.0000)->(131.6000,99.8000)"
+        }
+      },
+      "bb3f8234-235f-499f-b6d2-6b609c3aedeb": {
+        "ref": "C1",
+        "num": "2",
+        "net": "GND",
+        "layers": [
+          "F.Cu",
+          "F.Mask",
+          "F.Paste"
+        ],
+        "floor_nm": 50800,
+        "control_min_foreign": {
+          "cu_gap_nm": 228804.7,
+          "hole_gap_nm": null,
+          "item": "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (139.1000,94.5000)->(140.3000,95.7000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 1651000.0,
+          "hole_gap_nm": null,
+          "item": "Track [Net-(C1-Pad1)] F.Cu w=0.200mm (135.0000,97.6000)->(138.0000,97.6000)"
+        }
+      },
+      "c919269f-44c6-4003-8903-606e3fd497c5": {
+        "ref": "Q2",
+        "num": "2",
+        "net": "/RTS",
+        "layers": [
+          "F.Cu",
+          "F.Mask",
+          "F.Paste"
+        ],
+        "floor_nm": 50800,
+        "control_min_foreign": {
+          "cu_gap_nm": 892560.0,
+          "hole_gap_nm": null,
+          "item": "Track [Net-(C4-Pad1)] F.Cu w=0.200mm (135.3000,104.5000)->(136.2000,104.5000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 892560.0,
+          "hole_gap_nm": null,
+          "item": "Track [Net-(C4-Pad1)] F.Cu w=0.200mm (135.3000,104.5000)->(136.2000,104.5000)"
+        }
+      },
+      "c9fe2374-c58b-407e-90b5-0df5c3cd3078": {
+        "ref": "C1",
+        "num": "1",
+        "net": "Net-(C1-Pad1)",
+        "layers": [
+          "F.Cu",
+          "F.Mask",
+          "F.Paste"
+        ],
+        "floor_nm": 50800,
+        "control_min_foreign": {
+          "cu_gap_nm": 511000.0,
+          "hole_gap_nm": 661000.0,
+          "item": "Via [GND] F.Cu-B.Cu 0.60/0.30mm @(138.9000,95.8000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 349733.0,
+          "hole_gap_nm": 499733.0,
+          "item": "Via [Net-(R4-Pad2)] F.Cu-B.Cu 0.60/0.30mm @(139.5000,98.0000)"
+        }
+      },
+      "da51fbcf-8774-4852-961b-f2ad188274e7": {
+        "ref": "U2",
+        "num": "1",
+        "net": "GND",
+        "layers": [
+          "F.Cu",
+          "F.Mask",
+          "F.Paste"
+        ],
+        "floor_nm": 50800,
+        "control_min_foreign": {
+          "cu_gap_nm": 628320.0,
+          "hole_gap_nm": null,
+          "item": "Track [Net-(R4-Pad2)] F.Cu w=0.200mm (130.9000,94.9000)->(132.4000,93.4000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 416188.0,
+          "hole_gap_nm": null,
+          "item": "Track [/+3.3V] F.Cu w=0.200mm (131.0000,95.1000)->(132.8000,93.3000)"
+        }
+      },
+      "dbeea0f7-3ac9-4d44-ab36-4ac4fcdbaabe": {
+        "ref": "U2",
+        "num": "3",
+        "net": "/+3.3V",
+        "layers": [
+          "F.Cu",
+          "F.Mask",
+          "F.Paste"
+        ],
+        "floor_nm": 50800,
+        "control_min_foreign": {
+          "cu_gap_nm": 340000.0,
+          "hole_gap_nm": null,
+          "item": "Track [GND] F.Cu w=0.200mm (131.6000,96.0000)->(131.6000,99.8000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 340000.0,
+          "hole_gap_nm": null,
+          "item": "Track [GND] F.Cu w=0.200mm (131.6000,96.0000)->(131.6000,99.8000)"
+        }
+      },
+      "e2653a60-ec3b-438f-be14-0117b6e8cab1": {
+        "ref": "Q2",
+        "num": "3",
+        "net": "/EN",
+        "layers": [
+          "F.Cu",
+          "F.Mask",
+          "F.Paste"
+        ],
+        "floor_nm": 50800,
+        "control_min_foreign": {
+          "cu_gap_nm": 302360.0,
+          "hole_gap_nm": null,
+          "item": "Track [/RTS] F.Cu w=0.200mm (138.5000,103.6000)->(139.0000,103.1000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 302360.0,
+          "hole_gap_nm": null,
+          "item": "Track [/RTS] F.Cu w=0.200mm (138.5000,103.6000)->(139.0000,103.1000)"
+        }
+      },
+      "e8e0c496-9ab2-499a-8329-6706b727c6ae": {
+        "ref": "C3",
+        "num": "1",
+        "net": "/+3.3V",
+        "layers": [
+          "F.Cu",
+          "F.Mask",
+          "F.Paste"
+        ],
+        "floor_nm": 50800,
+        "control_min_foreign": {
+          "cu_gap_nm": 811104.4,
+          "hole_gap_nm": 961104.4,
+          "item": "Via [/RTS] F.Cu-B.Cu 0.60/0.30mm @(134.8000,99.0000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 811104.4,
+          "hole_gap_nm": 961104.4,
+          "item": "Via [/RTS] F.Cu-B.Cu 0.60/0.30mm @(134.8000,99.0000)"
+        }
+      },
+      "ea771218-fc35-499d-836d-a2e3479bcc16": {
+        "ref": "Q1",
+        "num": "2",
+        "net": "/DTR",
+        "layers": [
+          "F.Cu",
+          "F.Mask",
+          "F.Paste"
+        ],
+        "floor_nm": 50800,
+        "control_min_foreign": {
+          "cu_gap_nm": 295937.4,
+          "hole_gap_nm": null,
+          "item": "Track [/RTS] F.Cu w=0.200mm (138.7000,99.7000)->(139.0000,100.0000)"
+        },
+        "candidate_min_foreign": {
+          "cu_gap_nm": 295937.4,
+          "hole_gap_nm": null,
+          "item": "Track [/RTS] F.Cu w=0.200mm (138.7000,99.7000)->(139.0000,100.0000)"
+        }
+      }
+    },
+    "u2_label_matrix_across_imports": {
+      "windows_control_9557422": {
+        "[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]]": "clearance (0.0000mm) x1",
+        "[\"PCB_VIA\",\"Net-(C1-Pad1)\",[133400000,97000000],600000,300000,[\"F.Cu\",\"B.Cu\"]]": "clearance (0.0000mm) x1",
+        "[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[134800000,97800000],[135000000,97600000]]]": "shorting_items (Items shorting two nets (nets <no net> and Net-(C1-Pad1))) x1",
+        "[\"PCB_VIA\",\"Net-(C1-Pad1)\",[134800000,97800000],600000,300000,[\"F.Cu\",\"B.Cu\"]]": "shorting_items (Items shorting two nets (nets <no net> and Net-(C1-Pad1))) x1"
+      },
+      "windows_candidate_815c83b": {
+        "[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[134800000,97800000],[135000000,97600000]]]": "clearance (0.0000mm) x1",
+        "[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]]": "clearance (0.0000mm) x1",
+        "[\"PCB_VIA\",\"Net-(C1-Pad1)\",[133400000,97000000],600000,300000,[\"F.Cu\",\"B.Cu\"]]": "clearance (0.0000mm) x1",
+        "[\"PCB_VIA\",\"Net-(C1-Pad1)\",[134800000,97800000],600000,300000,[\"F.Cu\",\"B.Cu\"]]": "clearance (0.0000mm) x1"
+      },
+      "hosted_45246251063_main": {
+        "[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[134800000,97800000],[135000000,97600000]]]": "clearance (0.0000mm) x1",
+        "[\"via\",\"Net-(C1-Pad1)\",[133400000,97000000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]": "clearance (0.0000mm) x1",
+        "[\"via\",\"Net-(C1-Pad1)\",[134800000,97800000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]": "clearance (0.0000mm) x1",
+        "[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]]": "shorting_items (Items shorting two nets (nets <no net> and Net-(C1-Pad1))) x1"
+      },
+      "hosted_45246251063_alias": {
+        "[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[134800000,97800000],[135000000,97600000]]]": "clearance (0.0000mm) x1",
+        "[\"via\",\"Net-(C1-Pad1)\",[134800000,97800000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]": "clearance (0.0000mm) x1",
+        "[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]]": "shorting_items (Items shorting two nets (nets <no net> and Net-(C1-Pad1))) x1",
+        "[\"via\",\"Net-(C1-Pad1)\",[133400000,97000000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]": "shorting_items (Items shorting two nets (nets <no net> and Net-(C1-Pad1))) x1"
+      },
+      "hosted_45246251063_candidate": {
+        "[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[134800000,97800000],[135000000,97600000]]]": "clearance (0.0000mm) x1",
+        "[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]]": "clearance (0.0000mm) x1",
+        "[\"via\",\"Net-(C1-Pad1)\",[133400000,97000000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]": "clearance (0.0000mm) x1",
+        "[\"via\",\"Net-(C1-Pad1)\",[134800000,97800000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]": "shorting_items (Items shorting two nets (nets <no net> and Net-(C1-Pad1))) x1"
+      },
+      "hosted_45246251063_integrated": {
+        "[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[134800000,97800000],[135000000,97600000]]]": "clearance (0.0000mm) x1",
+        "[\"PCB_TRACK\",\"Net-(C1-Pad1)\",\"F.Cu\",200000,[[135000000,97600000],[138000000,97600000]]]": "clearance (0.0000mm) x1",
+        "[\"via\",\"Net-(C1-Pad1)\",[133400000,97000000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]": "clearance (0.0000mm) x1",
+        "[\"via\",\"Net-(C1-Pad1)\",[134800000,97800000],4,0,2,[[\"F.Cu\",600000],[\"B.Cu\",600000]],300000]": "shorting_items (Items shorting two nets (nets <no net> and Net-(C1-Pad1))) x1"
+      }
+    }
+  },
+  "ulx3s": {
+    "stripped_drc_identical": true,
+    "stripped_drc_total": {
+      "control": 283,
+      "candidate": 283
+    },
+    "copper_counts": {
+      "control": 1614,
+      "candidate_original": 1614,
+      "candidate_re1_same_copper": true,
+      "candidate_re2_same_copper": true
+    },
+    "copper_changed_nets": [
+      "/usb/ANT_433MHz",
+      "GND"
+    ],
+    "copper_removed_count": 6,
+    "copper_added_count": 6,
+    "copper_removed_from_control": [
+      "Track [/usb/ANT_433MHz] B.Cu w=0.200mm (171.5797,108.3000)->(174.7797,111.5000)",
+      "Track [/usb/ANT_433MHz] In2.Cu w=0.200mm (157.9797,94.7000)->(171.5797,108.3000)",
+      "Track [GND] B.Cu w=0.200mm (168.8797,104.6000)->(169.9797,104.6000)",
+      "Track [GND] F.Cu w=0.200mm (169.9797,104.6000)->(172.4797,104.6000)",
+      "Via [/usb/ANT_433MHz] F.Cu-B.Cu 0.60/0.30mm @(171.5797,108.3000)",
+      "Via [GND] F.Cu-B.Cu 0.60/0.30mm @(169.9797,104.6000)"
+    ],
+    "copper_added_in_candidate": [
+      "Track [/usb/ANT_433MHz] B.Cu w=0.200mm (172.0797,108.8000)->(174.7797,111.5000)",
+      "Track [/usb/ANT_433MHz] In2.Cu w=0.200mm (157.9797,94.7000)->(172.0797,108.8000)",
+      "Track [GND] B.Cu w=0.200mm (168.8797,104.6000)->(169.4797,104.6000)",
+      "Track [GND] F.Cu w=0.200mm (169.4797,104.6000)->(172.4797,104.6000)",
+      "Via [/usb/ANT_433MHz] F.Cu-B.Cu 0.60/0.30mm @(172.0797,108.8000)",
+      "Via [GND] F.Cu-B.Cu 0.60/0.30mm @(169.4797,104.6000)"
+    ],
+    "copper_change_bbox_mm": {
+      "min_x": 157.9797,
+      "max_x": 174.7797,
+      "min_y": 94.7,
+      "max_y": 111.5
+    },
+    "positive_floor_pads_min_foreign_gap": {
+      "21cf6b4c-e743-45c8-845d-22fe3575b9e2": {
+        "ref": "BAT1",
+        "num": "1",
+        "net": "/power/VBAT",
+        "ptype": "smd",
+        "layers": [
+          "B.Cu",
+          "B.Mask",
+          "B.Paste"
+        ],
+        "floor_nm": 700000,
+        "control": {
+          "min_copper_gap": {
+            "gap_nm": 355300.0,
+            "item": "Via [GND] F.Cu-B.Cu 0.60/0.30mm @(169.9797,104.6000)"
+          },
+          "min_hole_gap": {
+            "gap_nm": 505300.0,
+            "item": "Via [GND] F.Cu-B.Cu 0.60/0.30mm @(169.9797,104.6000)"
+          }
+        },
+        "candidate": {
+          "min_copper_gap": {
+            "gap_nm": 855300.0,
+            "item": "Via [GND] F.Cu-B.Cu 0.60/0.30mm @(169.4797,104.6000)"
+          },
+          "min_hole_gap": {
+            "gap_nm": 1005300.0,
+            "item": "Via [GND] F.Cu-B.Cu 0.60/0.30mm @(169.4797,104.6000)"
+          }
+        }
+      },
+      "a2d75067-fbca-4c65-865e-f568533b472c": {
+        "ref": "BAT1",
+        "num": "1",
+        "net": "/power/VBAT",
+        "ptype": "smd",
+        "layers": [
+          "B.Cu",
+          "B.Mask",
+          "B.Paste"
+        ],
+        "floor_nm": 700000,
+        "control": {
+          "min_copper_gap": {
+            "gap_nm": 2003854.8,
+            "item": "Track [/power/FTDI_nSUSPEND] B.Cu w=0.200mm (153.2797,102.7000)->(156.0797,99.9000)"
+          },
+          "min_hole_gap": {
+            "gap_nm": 4070000.0,
+            "item": "Via [/power/FTDI_nSUSPEND] F.Cu-B.Cu 0.60/0.30mm @(156.0797,99.9000)"
+          }
+        },
+        "candidate": {
+          "min_copper_gap": {
+            "gap_nm": 2003854.8,
+            "item": "Track [/power/FTDI_nSUSPEND] B.Cu w=0.200mm (153.2797,102.7000)->(156.0797,99.9000)"
+          },
+          "min_hole_gap": {
+            "gap_nm": 4070000.0,
+            "item": "Via [/power/FTDI_nSUSPEND] F.Cu-B.Cu 0.60/0.30mm @(156.0797,99.9000)"
+          }
+        }
+      },
+      "1c25b3b7-d7c9-45f4-93e5-d09889833f77": {
+        "ref": "AUDIO1",
+        "num": "",
+        "net": "",
+        "ptype": "np_thru_hole",
+        "layers": [
+          "*.Cu",
+          "*.Mask",
+          "F.SilkS"
+        ],
+        "floor_nm": 400000,
+        "control": {
+          "min_copper_gap": {
+            "gap_nm": 472486.7,
+            "item": "Track [GN1] In1.Cu w=0.200mm (124.7797,71.9000)->(127.2797,74.4000)"
+          },
+          "min_hole_gap": {
+            "gap_nm": 778397.3,
+            "item": "Via [/analog/AUDIO_L] F.Cu-B.Cu 0.60/0.30mm @(122.8797,74.4000)"
+          }
+        },
+        "candidate": {
+          "min_copper_gap": {
+            "gap_nm": 472486.7,
+            "item": "Track [GN1] In1.Cu w=0.200mm (124.7797,71.9000)->(127.2797,74.4000)"
+          },
+          "min_hole_gap": {
+            "gap_nm": 778397.3,
+            "item": "Via [/analog/AUDIO_L] F.Cu-B.Cu 0.60/0.30mm @(122.8797,74.4000)"
+          }
+        }
+      },
+      "f733ab8a-507d-4fa6-b8af-cffcae496e00": {
+        "ref": "AUDIO1",
+        "num": "",
+        "net": "",
+        "ptype": "np_thru_hole",
+        "layers": [
+          "*.Cu",
+          "*.Mask",
+          "F.SilkS"
+        ],
+        "floor_nm": 400000,
+        "control": {
+          "min_copper_gap": {
+            "gap_nm": 1070672.4,
+            "item": "Track [/analog/AUDIO_V] B.Cu w=0.200mm (123.4797,68.6000)->(124.1797,68.6000)"
+          },
+          "min_hole_gap": {
+            "gap_nm": 3788300.0,
+            "item": "Via [/analog/AUDIO_V] F.Cu-B.Cu 0.60/0.30mm @(119.6797,66.6000)"
+          }
+        },
+        "candidate": {
+          "min_copper_gap": {
+            "gap_nm": 1070672.4,
+            "item": "Track [/analog/AUDIO_V] B.Cu w=0.200mm (123.4797,68.6000)->(124.1797,68.6000)"
+          },
+          "min_hole_gap": {
+            "gap_nm": 3788300.0,
+            "item": "Via [/analog/AUDIO_V] F.Cu-B.Cu 0.60/0.30mm @(119.6797,66.6000)"
+          }
+        }
+      }
+    },
+    "jumper_geometry_and_5mm_neighborhood": {
+      "RP1_poly": {
+        "uuid": "8cfecd9d-9572-4079-bdf0-46d8d38c332d",
+        "ref": "RP1",
+        "type": "fp_poly",
+        "layer": "B.Cu",
+        "min_dist_to_any_changed_copper_mm": 5.049,
+        "near_5mm_count": {
+          "control": 24,
+          "candidate": 24
+        },
+        "near_5mm_identical": true,
+        "control_hits": [
+          {
+            "item": "Track [+1V1] B.Cu w=0.200mm (147.9797,94.1000)->(151.6797,97.8000)",
+            "gap_nm": 0.0,
+            "net": "+1V1",
+            "kind": "PCB_TRACK"
+          },
+          {
+            "item": "Track [/power/P1V1] B.Cu w=0.200mm (152.9797,96.7000)->(153.6797,96.7000)",
+            "gap_nm": 178028.5,
+            "net": "/power/P1V1",
+            "kind": "PCB_TRACK"
+          }
+        ],
+        "candidate_hits": [
+          {
+            "item": "Track [+1V1] B.Cu w=0.200mm (147.9797,94.1000)->(151.6797,97.8000)",
+            "gap_nm": 0.0,
+            "net": "+1V1",
+            "kind": "PCB_TRACK"
+          },
+          {
+            "item": "Track [/power/P1V1] B.Cu w=0.200mm (152.9797,96.7000)->(153.6797,96.7000)",
+            "gap_nm": 178028.5,
+            "net": "/power/P1V1",
+            "kind": "PCB_TRACK"
+          }
+        ],
+        "hits_identical": true
+      },
+      "RP1_mask": {
+        "uuid": "ca44994d-471b-443a-8acb-a8702c2172c3",
+        "ref": "RP1",
+        "type": "fp_line",
+        "layer": "B.Mask",
+        "min_dist_to_any_changed_copper_mm": 4.999,
+        "near_5mm_count": {
+          "control": 27,
+          "candidate": 27
+        },
+        "near_5mm_identical": true,
+        "control_hits": [
+          {
+            "item": "Track [+1V1] B.Cu w=0.200mm (147.9797,94.1000)->(151.6797,97.8000)",
+            "gap_nm": 0.0,
+            "net": "+1V1",
+            "kind": "PCB_TRACK"
+          },
+          {
+            "item": "Track [/power/P1V1] B.Cu w=0.200mm (152.9797,96.7000)->(153.6797,96.7000)",
+            "gap_nm": 0.0,
+            "net": "/power/P1V1",
+            "kind": "PCB_TRACK"
+          }
+        ],
+        "candidate_hits": [
+          {
+            "item": "Track [+1V1] B.Cu w=0.200mm (147.9797,94.1000)->(151.6797,97.8000)",
+            "gap_nm": 0.0,
+            "net": "+1V1",
+            "kind": "PCB_TRACK"
+          },
+          {
+            "item": "Track [/power/P1V1] B.Cu w=0.200mm (152.9797,96.7000)->(153.6797,96.7000)",
+            "gap_nm": 0.0,
+            "net": "/power/P1V1",
+            "kind": "PCB_TRACK"
+          }
+        ],
+        "hits_identical": true
+      },
+      "RP2_poly": {
+        "uuid": "e722cc8a-e893-416c-bb54-8f33bf5a8bb4",
+        "ref": "RP2",
+        "type": "fp_poly",
+        "layer": "B.Cu",
+        "min_dist_to_any_changed_copper_mm": 49.433,
+        "near_5mm_count": {
+          "control": 35,
+          "candidate": 35
+        },
+        "near_5mm_identical": true,
+        "control_hits": [
+          {
+            "item": "Track [/power/P2V5] B.Cu w=0.200mm (107.0797,80.0000)->(109.1797,80.0000)",
+            "gap_nm": 34776.9,
+            "net": "/power/P2V5",
+            "kind": "PCB_TRACK"
+          }
+        ],
+        "candidate_hits": [
+          {
+            "item": "Track [/power/P2V5] B.Cu w=0.200mm (107.0797,80.0000)->(109.1797,80.0000)",
+            "gap_nm": 34776.9,
+            "net": "/power/P2V5",
+            "kind": "PCB_TRACK"
+          }
+        ],
+        "hits_identical": true
+      },
+      "RP2_mask": {
+        "uuid": "b852323d-c569-441d-abdb-36389f25255e",
+        "ref": "RP2",
+        "type": "fp_line",
+        "layer": "B.Mask",
+        "min_dist_to_any_changed_copper_mm": 49.081,
+        "near_5mm_count": {
+          "control": 39,
+          "candidate": 39
+        },
+        "near_5mm_identical": true,
+        "control_hits": [
+          {
+            "item": "Track [/power/P2V5] B.Cu w=0.200mm (107.0797,80.0000)->(109.1797,80.0000)",
+            "gap_nm": 0.0,
+            "net": "/power/P2V5",
+            "kind": "PCB_TRACK"
+          },
+          {
+            "item": "Track [/power/P2V5] B.Cu w=0.200mm (110.0797,77.7000)->(110.0797,79.0000)",
+            "gap_nm": 0.0,
+            "net": "/power/P2V5",
+            "kind": "PCB_TRACK"
+          }
+        ],
+        "candidate_hits": [
+          {
+            "item": "Track [/power/P2V5] B.Cu w=0.200mm (107.0797,80.0000)->(109.1797,80.0000)",
+            "gap_nm": 0.0,
+            "net": "/power/P2V5",
+            "kind": "PCB_TRACK"
+          },
+          {
+            "item": "Track [/power/P2V5] B.Cu w=0.200mm (110.0797,77.7000)->(110.0797,79.0000)",
+            "gap_nm": 0.0,
+            "net": "/power/P2V5",
+            "kind": "PCB_TRACK"
+          }
+        ],
+        "hits_identical": true
+      },
+      "RP3_poly": {
+        "uuid": "6e004b07-eea2-4540-96a3-af1dd8c97c78",
+        "ref": "RP3",
+        "type": "fp_poly",
+        "layer": "B.Cu",
+        "min_dist_to_any_changed_copper_mm": 17.681,
+        "near_5mm_count": {
+          "control": 49,
+          "candidate": 49
+        },
+        "near_5mm_identical": true,
+        "control_hits": [
+          {
+            "item": "Track [+3V3] B.Cu w=0.200mm (148.3797,78.1000)->(148.9797,78.7000)",
+            "gap_nm": 0.0,
+            "net": "+3V3",
+            "kind": "PCB_TRACK"
+          },
+          {
+            "item": "Track [/power/P3V3] B.Cu w=0.200mm (150.0797,77.8000)->(151.1797,77.8000)",
+            "gap_nm": 4661.9,
+            "net": "/power/P3V3",
+            "kind": "PCB_TRACK"
+          }
+        ],
+        "candidate_hits": [
+          {
+            "item": "Track [+3V3] B.Cu w=0.200mm (148.3797,78.1000)->(148.9797,78.7000)",
+            "gap_nm": 0.0,
+            "net": "+3V3",
+            "kind": "PCB_TRACK"
+          },
+          {
+            "item": "Track [/power/P3V3] B.Cu w=0.200mm (150.0797,77.8000)->(151.1797,77.8000)",
+            "gap_nm": 4661.9,
+            "net": "/power/P3V3",
+            "kind": "PCB_TRACK"
+          }
+        ],
+        "hits_identical": true
+      },
+      "RP3_mask": {
+        "uuid": "8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+        "ref": "RP3",
+        "type": "fp_line",
+        "layer": "B.Mask",
+        "min_dist_to_any_changed_copper_mm": 16.635,
+        "near_5mm_count": {
+          "control": 56,
+          "candidate": 56
+        },
+        "near_5mm_identical": true,
+        "control_hits": [
+          {
+            "item": "Track [+3V3] B.Cu w=0.200mm (148.3797,78.1000)->(148.9797,78.7000)",
+            "gap_nm": 0.0,
+            "net": "+3V3",
+            "kind": "PCB_TRACK"
+          },
+          {
+            "item": "Track [/power/P3V3] B.Cu w=0.200mm (150.0797,77.8000)->(151.1797,77.8000)",
+            "gap_nm": 0.0,
+            "net": "/power/P3V3",
+            "kind": "PCB_TRACK"
+          },
+          {
+            "item": "Via [+3V3] F.Cu-B.Cu 0.60/0.30mm @(150.1797,79.8000)",
+            "gap_nm": 0.0,
+            "net": "+3V3",
+            "kind": "PCB_VIA"
+          },
+          {
+            "item": "Track [/power/P3V3] B.Cu w=0.200mm (149.8797,76.4000)->(149.8797,76.7000)",
+            "gap_nm": 34534.1,
+            "net": "/power/P3V3",
+            "kind": "PCB_TRACK"
+          }
+        ],
+        "candidate_hits": [
+          {
+            "item": "Track [+3V3] B.Cu w=0.200mm (148.3797,78.1000)->(148.9797,78.7000)",
+            "gap_nm": 0.0,
+            "net": "+3V3",
+            "kind": "PCB_TRACK"
+          },
+          {
+            "item": "Track [/power/P3V3] B.Cu w=0.200mm (150.0797,77.8000)->(151.1797,77.8000)",
+            "gap_nm": 0.0,
+            "net": "/power/P3V3",
+            "kind": "PCB_TRACK"
+          },
+          {
+            "item": "Via [+3V3] F.Cu-B.Cu 0.60/0.30mm @(150.1797,79.8000)",
+            "gap_nm": 0.0,
+            "net": "+3V3",
+            "kind": "PCB_VIA"
+          },
+          {
+            "item": "Track [/power/P3V3] B.Cu w=0.200mm (149.8797,76.4000)->(149.8797,76.7000)",
+            "gap_nm": 34534.1,
+            "net": "/power/P3V3",
+            "kind": "PCB_TRACK"
+          }
+        ],
+        "hits_identical": true
+      },
+      "D9_poly": {
+        "uuid": "54576c0f-86b5-4e25-8667-63c0707c74c0",
+        "ref": "D9",
+        "type": "fp_poly",
+        "layer": "B.Cu",
+        "min_dist_to_any_changed_copper_mm": 20.15,
+        "near_5mm_count": {
+          "control": 24,
+          "candidate": 24
+        },
+        "near_5mm_identical": true,
+        "control_hits": [],
+        "candidate_hits": [],
+        "hits_identical": true
+      },
+      "D9_mask": {
+        "uuid": "66a72748-06f7-4187-b880-30f67f2a7638",
+        "ref": "D9",
+        "type": "fp_line",
+        "layer": "B.Mask",
+        "min_dist_to_any_changed_copper_mm": 20.1,
+        "near_5mm_count": {
+          "control": 36,
+          "candidate": 36
+        },
+        "near_5mm_identical": true,
+        "control_hits": [],
+        "candidate_hits": [],
+        "hits_identical": true
+      },
+      "D51_poly": {
+        "uuid": "2b0cc4e1-e8bb-4185-b114-f975cdd5c1bd",
+        "ref": "D51",
+        "type": "fp_poly",
+        "layer": "B.Cu",
+        "min_dist_to_any_changed_copper_mm": 26.601,
+        "near_5mm_count": {
+          "control": 18,
+          "candidate": 18
+        },
+        "near_5mm_identical": true,
+        "control_hits": [],
+        "candidate_hits": [],
+        "hits_identical": true
+      },
+      "D51_mask": {
+        "uuid": "b6f3cecf-55d9-4ebe-aeac-4c33d3ce5674",
+        "ref": "D51",
+        "type": "fp_line",
+        "layer": "B.Mask",
+        "min_dist_to_any_changed_copper_mm": 24.951,
+        "near_5mm_count": {
+          "control": 23,
+          "candidate": 23
+        },
+        "near_5mm_identical": true,
+        "control_hits": [],
+        "candidate_hits": [],
+        "hits_identical": true
+      },
+      "D52_poly": {
+        "uuid": "96883e73-a0ab-45a2-92d7-3de534ce697c",
+        "ref": "D52",
+        "type": "fp_poly",
+        "layer": "B.Cu",
+        "min_dist_to_any_changed_copper_mm": 26.55,
+        "near_5mm_count": {
+          "control": 17,
+          "candidate": 17
+        },
+        "near_5mm_identical": true,
+        "control_hits": [],
+        "candidate_hits": [],
+        "hits_identical": true
+      },
+      "D52_mask": {
+        "uuid": "3baa92f5-f1bf-4395-a6de-6d1adc90ca55",
+        "ref": "D52",
+        "type": "fp_line",
+        "layer": "B.Mask",
+        "min_dist_to_any_changed_copper_mm": 24.9,
+        "near_5mm_count": {
+          "control": 19,
+          "candidate": 19
+        },
+        "near_5mm_identical": true,
+        "control_hits": [],
+        "candidate_hits": [],
+        "hits_identical": true
+      }
+    },
+    "control_imports_summary": {
+      "ctrl_windows": {
+        "total": 303,
+        "by_type": {
+          "clearance": 16,
+          "shorting_items": 5,
+          "hole_clearance": 2,
+          "courtyards_overlap": 63,
+          "copper_edge_clearance": 46,
+          "solder_mask_bridge": 171
+        },
+        "uuid_added": 20,
+        "uuid_gone": 0,
+        "copper_matches_ctrl": true
+      },
+      "ctrl_reimport-1": {
+        "total": 306,
+        "by_type": {
+          "clearance": 16,
+          "shorting_items": 5,
+          "hole_clearance": 2,
+          "courtyards_overlap": 63,
+          "copper_edge_clearance": 46,
+          "solder_mask_bridge": 174
+        },
+        "uuid_added": 24,
+        "uuid_gone": 1,
+        "copper_matches_ctrl": true
+      },
+      "ctrl_reimport-2": {
+        "total": 303,
+        "by_type": {
+          "clearance": 16,
+          "shorting_items": 5,
+          "hole_clearance": 2,
+          "courtyards_overlap": 63,
+          "copper_edge_clearance": 46,
+          "solder_mask_bridge": 171
+        },
+        "uuid_added": 20,
+        "uuid_gone": 0,
+        "copper_matches_ctrl": true
+      },
+      "ctrl_reimport-3": {
+        "total": 306,
+        "by_type": {
+          "clearance": 16,
+          "shorting_items": 5,
+          "hole_clearance": 2,
+          "courtyards_overlap": 63,
+          "copper_edge_clearance": 46,
+          "solder_mask_bridge": 174
+        },
+        "uuid_added": 24,
+        "uuid_gone": 1,
+        "copper_matches_ctrl": true
+      }
+    },
+    "candidate_imports_summary": {
+      "cand_original": {
+        "total": 297,
+        "by_type": {
+          "clearance": 12,
+          "shorting_items": 5,
+          "courtyards_overlap": 63,
+          "copper_edge_clearance": 46,
+          "solder_mask_bridge": 171
+        },
+        "uuid_added": 14,
+        "uuid_gone": 0
+      },
+      "cand_reimport-1": {
+        "total": 300,
+        "by_type": {
+          "shorting_items": 5,
+          "clearance": 12,
+          "courtyards_overlap": 63,
+          "copper_edge_clearance": 46,
+          "solder_mask_bridge": 174
+        },
+        "uuid_added": 18,
+        "uuid_gone": 1
+      },
+      "cand_reimport-2": {
+        "total": 297,
+        "by_type": {
+          "clearance": 12,
+          "shorting_items": 5,
+          "courtyards_overlap": 63,
+          "copper_edge_clearance": 46,
+          "solder_mask_bridge": 171
+        },
+        "uuid_added": 14,
+        "uuid_gone": 0
+      }
+    },
+    "site_reconciliation": {
+      "BAT1_pad1": {
+        "ctrl_distinct_physical_states": [
+          [
+            "ctrl_windows",
+            "ctrl_reimport-1",
+            "ctrl_reimport-2",
+            "ctrl_reimport-3"
+          ]
+        ],
+        "ctrl_distinct_aperture_net_states": [
+          [
+            "ctrl_windows",
+            "ctrl_reimport-1",
+            "ctrl_reimport-2",
+            "ctrl_reimport-3"
+          ]
+        ],
+        "candidate_imports": {
+          "cand_original": {
+            "exact_physical_ctrl_matches": [],
+            "exact_aperture_net_ctrl_matches": []
+          },
+          "cand_reimport-1": {
+            "exact_physical_ctrl_matches": [],
+            "exact_aperture_net_ctrl_matches": []
+          },
+          "cand_reimport-2": {
+            "exact_physical_ctrl_matches": [],
+            "exact_aperture_net_ctrl_matches": []
+          }
+        }
+      },
+      "RP1_copper": {
+        "ctrl_distinct_physical_states": [
+          [
+            "ctrl_windows",
+            "ctrl_reimport-1",
+            "ctrl_reimport-3"
+          ],
+          [
+            "ctrl_reimport-2"
+          ]
+        ],
+        "ctrl_distinct_aperture_net_states": [
+          [
+            "ctrl_windows",
+            "ctrl_reimport-1",
+            "ctrl_reimport-3"
+          ],
+          [
+            "ctrl_reimport-2"
+          ]
+        ],
+        "candidate_imports": {
+          "cand_original": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_reimport-2"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_reimport-2"
+            ]
+          },
+          "cand_reimport-1": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_reimport-2"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_reimport-2"
+            ]
+          },
+          "cand_reimport-2": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-3"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-3"
+            ]
+          }
+        }
+      },
+      "RP1_mask": {
+        "ctrl_distinct_physical_states": [
+          [
+            "ctrl_windows",
+            "ctrl_reimport-1",
+            "ctrl_reimport-2",
+            "ctrl_reimport-3"
+          ]
+        ],
+        "ctrl_distinct_aperture_net_states": [
+          [
+            "ctrl_windows",
+            "ctrl_reimport-1",
+            "ctrl_reimport-2",
+            "ctrl_reimport-3"
+          ]
+        ],
+        "candidate_imports": {
+          "cand_original": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ],
+            "strict_mask_reconcile": {
+              "matched_control_indices": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "reconciled": true
+            }
+          },
+          "cand_reimport-1": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ],
+            "strict_mask_reconcile": {
+              "matched_control_indices": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "reconciled": true
+            }
+          },
+          "cand_reimport-2": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ],
+            "strict_mask_reconcile": {
+              "matched_control_indices": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "reconciled": true
+            }
+          }
+        }
+      },
+      "RP2_copper": {
+        "ctrl_distinct_physical_states": [
+          [
+            "ctrl_windows",
+            "ctrl_reimport-1",
+            "ctrl_reimport-2",
+            "ctrl_reimport-3"
+          ]
+        ],
+        "ctrl_distinct_aperture_net_states": [
+          [
+            "ctrl_windows",
+            "ctrl_reimport-1",
+            "ctrl_reimport-2",
+            "ctrl_reimport-3"
+          ]
+        ],
+        "candidate_imports": {
+          "cand_original": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ]
+          },
+          "cand_reimport-1": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ]
+          },
+          "cand_reimport-2": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ]
+          }
+        }
+      },
+      "RP2_mask": {
+        "ctrl_distinct_physical_states": [
+          [
+            "ctrl_windows",
+            "ctrl_reimport-1",
+            "ctrl_reimport-2"
+          ],
+          [
+            "ctrl_reimport-3"
+          ]
+        ],
+        "ctrl_distinct_aperture_net_states": [
+          [
+            "ctrl_windows",
+            "ctrl_reimport-1",
+            "ctrl_reimport-2",
+            "ctrl_reimport-3"
+          ]
+        ],
+        "candidate_imports": {
+          "cand_original": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ],
+            "strict_mask_reconcile": {
+              "matched_control_indices": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "reconciled": true
+            }
+          },
+          "cand_reimport-1": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_reimport-3"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ],
+            "strict_mask_reconcile": {
+              "matched_control_indices": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "reconciled": true
+            }
+          },
+          "cand_reimport-2": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_reimport-3"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-2",
+              "ctrl_reimport-3"
+            ],
+            "strict_mask_reconcile": {
+              "matched_control_indices": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "reconciled": true
+            }
+          }
+        }
+      },
+      "RP3_copper": {
+        "ctrl_distinct_physical_states": [
+          [
+            "ctrl_windows",
+            "ctrl_reimport-1",
+            "ctrl_reimport-3"
+          ],
+          [
+            "ctrl_reimport-2"
+          ]
+        ],
+        "ctrl_distinct_aperture_net_states": [
+          [
+            "ctrl_windows",
+            "ctrl_reimport-1",
+            "ctrl_reimport-3"
+          ],
+          [
+            "ctrl_reimport-2"
+          ]
+        ],
+        "candidate_imports": {
+          "cand_original": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_reimport-2"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_reimport-2"
+            ]
+          },
+          "cand_reimport-1": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_reimport-2"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_reimport-2"
+            ]
+          },
+          "cand_reimport-2": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-3"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-1",
+              "ctrl_reimport-3"
+            ]
+          }
+        }
+      },
+      "RP3_mask": {
+        "ctrl_distinct_physical_states": [
+          [
+            "ctrl_windows",
+            "ctrl_reimport-2"
+          ],
+          [
+            "ctrl_reimport-1",
+            "ctrl_reimport-3"
+          ]
+        ],
+        "ctrl_distinct_aperture_net_states": [
+          [
+            "ctrl_windows",
+            "ctrl_reimport-2"
+          ],
+          [
+            "ctrl_reimport-1",
+            "ctrl_reimport-3"
+          ]
+        ],
+        "candidate_imports": {
+          "cand_original": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-2"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-2"
+            ],
+            "strict_mask_reconcile": {
+              "matched_control_indices": [
+                0,
+                2
+              ],
+              "reconciled": true
+            }
+          },
+          "cand_reimport-1": {
+            "exact_physical_ctrl_matches": [
+              "ctrl_reimport-1",
+              "ctrl_reimport-3"
+            ],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_reimport-1",
+              "ctrl_reimport-3"
+            ],
+            "strict_mask_reconcile": {
+              "matched_control_indices": [
+                1,
+                3
+              ],
+              "reconciled": true
+            }
+          },
+          "cand_reimport-2": {
+            "exact_physical_ctrl_matches": [],
+            "exact_aperture_net_ctrl_matches": [
+              "ctrl_windows",
+              "ctrl_reimport-2"
+            ],
+            "strict_mask_reconcile": {
+              "matched_control_indices": [
+                0,
+                2
+              ],
+              "reconciled": true
+            }
+          }
+        }
+      }
+    },
+    "pr96_rp3_alt_track_149_8797_76_4_documented": true,
+    "hosted_45246251063_same_ses_candidate_arm": {
+      "original": {
+        "new_by_type": {
+          "solder_mask_bridge": 9,
+          "clearance": 4,
+          "shorting_items": 1
+        },
+        "stripped_to_routed_counts": {
+          "only_left": 0,
+          "only_right": 14
+        },
+        "matching_controls": [],
+        "rp1_copper": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+            "[\"shorting_items\",\"Items shorting two nets (nets <no net> and +1V1)\",[[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1
+          }
+        },
+        "rp3_copper": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1
+          }
+        },
+        "rp2_mask": {
+          "only_left": {},
+          "only_right": {
+            "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[107079700,80000000],[109179700,80000000]]],[\"fixed\",\"b852323d-c569-441d-abdb-36389f25255e\",\"Segment of RP2 on B.Mask\",109.809,79.532]]]": 1
+          }
+        },
+        "rp3_mask": {
+          "only_left": {},
+          "only_right": {
+            "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[149879700,76400000],[149879700,76700000]]],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 3,
+            "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"64be4f23-946d-406a-b4cb-9d48799232f0\",\"Pad 1 [/power/P3V3] of RP3 on B.Cu\",149.472,77.3435],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 2
+          }
+        }
+      },
+      "reimport-1": {
+        "new_by_type": {
+          "solder_mask_bridge": 9,
+          "clearance": 5
+        },
+        "stripped_to_routed_counts": {
+          "only_left": 0,
+          "only_right": 14
+        },
+        "matching_controls": [],
+        "rp1_copper": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1
+          }
+        },
+        "rp3_copper": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1
+          }
+        },
+        "rp2_mask": {
+          "only_left": {},
+          "only_right": {
+            "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[110079700,77700000],[110079700,79000000]]],[\"fixed\",\"b852323d-c569-441d-abdb-36389f25255e\",\"Segment of RP2 on B.Mask\",109.809,79.532]]]": 1
+          }
+        },
+        "rp3_mask": {
+          "only_left": {},
+          "only_right": {
+            "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[149879700,76400000],[149879700,76700000]]],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 3,
+            "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"64be4f23-946d-406a-b4cb-9d48799232f0\",\"Pad 1 [/power/P3V3] of RP3 on B.Cu\",149.472,77.3435],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 2
+          }
+        }
+      },
+      "reimport-2": {
+        "new_by_type": {
+          "solder_mask_bridge": 9,
+          "clearance": 4,
+          "shorting_items": 1
+        },
+        "stripped_to_routed_counts": {
+          "only_left": 0,
+          "only_right": 14
+        },
+        "matching_controls": [],
+        "rp1_copper": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)\",[[\"PCB_TRACK\",\"+1V1\",\"B.Cu\",200000,[[147979700,94100000],[151679700,97800000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1,
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.1780 mm)\",[[\"PCB_TRACK\",\"/power/P1V1\",\"B.Cu\",200000,[[152979700,96700000],[153679700,96700000]]],[\"fixed\",\"8cfecd9d-9572-4079-bdf0-46d8d38c332d\",\"Polygon [<no net>] of RP1 on B.Cu\",151.781,96.961]]]": 1
+          }
+        },
+        "rp3_copper": {
+          "only_left": {},
+          "only_right": {
+            "[\"clearance\",\"Clearance violation ( clearance 0.2000 mm; actual 0.0047 mm)\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1,
+            "[\"shorting_items\",\"Items shorting two nets (nets <no net> and +3V3)\",[[\"PCB_TRACK\",\"+3V3\",\"B.Cu\",200000,[[148379700,78100000],[148979700,78700000]]],[\"fixed\",\"6e004b07-eea2-4540-96a3-af1dd8c97c78\",\"Polygon [<no net>] of RP3 on B.Cu\",148.972,77.911]]]": 1
+          }
+        },
+        "rp2_mask": {
+          "only_left": {},
+          "only_right": {
+            "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P2V5\",\"B.Cu\",200000,[[110079700,77700000],[110079700,79000000]]],[\"fixed\",\"b852323d-c569-441d-abdb-36389f25255e\",\"Segment of RP2 on B.Mask\",109.809,79.532]]]": 1
+          }
+        },
+        "rp3_mask": {
+          "only_left": {},
+          "only_right": {
+            "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"PCB_TRACK\",\"/power/P3V3\",\"B.Cu\",200000,[[150079700,77800000],[151179700,77800000]]],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 3,
+            "[\"solder_mask_bridge\",\"Rear solder mask aperture bridges items with different nets\",[[\"fixed\",\"64be4f23-946d-406a-b4cb-9d48799232f0\",\"Pad 1 [/power/P3V3] of RP3 on B.Cu\",149.472,77.3435],[\"fixed\",\"8e50c73c-3a09-42e0-b53a-c02f4723abaf\",\"Segment of RP3 on B.Mask\",149.472,77.311]]]": 2
+          }
+        }
+      }
+    }
+  }
+}

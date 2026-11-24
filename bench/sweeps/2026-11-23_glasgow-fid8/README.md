@@ -29,7 +29,7 @@ The archive is artifact `14867246023`, 50,729 bytes, SHA-256 `438a1221f400461d9e
 
 ## Windows qualification
 
-The exclusive-slot request in `D:/hr-pc-qualification/pr-103.json` names the exact combined tree and both parents. [qualify.ps1](qualify.ps1) is the staged launcher; [audit-pc.py](audit-pc.py) compares all 29 boards to the retained PC control and checks native connectivity and clearance at FID8. The launcher defaults to displaying the plan. After the coordinator releases the slot, `-Run` builds out of tree with Clang 23.1.6 and runs the eight demos followed by the 21 KRT boards with 32 workers and large pages. It retains separate DRC reports, SES files, work counters and a 2t/2t/1t Glasgow determinism receipt. The full benchmark and its records belong to the actual integration revision. If that revision changes routing inputs, exporter or router code, requalify those changes before filing release baselines.
+The exclusive-slot request in the local qualification queue names the exact combined tree and both parents. [qualify.ps1](qualify.ps1) is the staged launcher; [audit-pc.py](audit-pc.py) compares all 29 boards to the retained PC control and checks native connectivity and clearance at FID8. The launcher defaults to displaying the plan. After the coordinator releases the slot, `-Run` builds out of tree with Clang 23.1.6 and runs the eight demos followed by the 21 KRT boards with 32 workers and large pages. It retains separate DRC reports, SES files, work counters and a 2t/2t/1t Glasgow determinism receipt. The full benchmark and its records belong to the actual integration revision. If that revision changes routing inputs, exporter or router code, requalify those changes before filing release baselines.
 
 ## Windows qualification result
 
@@ -39,7 +39,9 @@ All 29 rows completed and the eight-demo full gate passed. The audit exited 1 on
 
 **Glasgow passed.** KiCad routed 657/811 against the control's 44/811. U30-K1 and J5-3 are connected on `/IO_Banks/Z11_N`. The nearest front copper is a 0.20 mm track from (77.9, 90.6) to (78.4, 91.1) mm, 0.286396 mm from FID8, above the 0.250 mm floor. The stripped and routed native reports both have 74 violations, so there are zero new ones. The router routed 791 connections with 251,204,182 expansions and 28,397 searches. The 2t/2t/1t determinism check passed with SES SHA-256 `1b434336…9a3575`. It is the same digest as the hosted combined run 45265397139.
 
-**Holds**, each against the same board's own control:
+**Manual physical adjudication of the combined capture.** The two Fid1 clearance findings on esp_prog and the four BAT1 copper plus two BAT1 hole findings on ulx3s disappeared. Review of the four U2 contacts and each RP1, RP2 and RP3 copper and mask site accounted for every remaining witness on all saved imports. The manual review clears these two boards for this capture. OrangeCrab connectivity still blocks the combined source. Standalone #103 still produces both Glasgow FID8 errors. [Per-site findings, signed counts and offline replay](physical-adjudication/)
+
+**Original automated findings**
 
 - **esp_prog**: new native DRC fell from 6 (4 clearance, 2 shorting items) to 4 (4 clearance). The SES and copper changed. No item pair is new and no multiplicity rose. The matched native review still finds physical or aperture witnesses beyond every complete control profile.
 - **watchy**: the SES and native copper are identical to the control (copper SHA-256 `0ace7537…`), despite eight 100 µm pad-floor records in the DSN. It has 6 new violations both times, on the same item pairs. KiCad labelled them 4 clearance and 2 shorting in the control and 5 clearance and 1 shorting here.
