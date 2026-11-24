@@ -517,13 +517,20 @@ struct SelfCheck {
                                     // every net (by distance, without the tables) disagrees with
     long long site_maps = 0;        // entries of the 2D via maps and their block counts that
                                     // the occupancy maps do not give
-    long long net_boxes = 0;        // routed nets with a node outside their kept box
+    long long net_boxes = 0;        // routed nets with a node outside their kept box, a stamped
+                                    // flag that is wrong, or an exact-check index (plan item 40)
+                                    // that is not their copper
     // Plan item 10: answers of the three remembered tests of the nets outside the default class
     // (the exact check of a grid edge, the static disk test, the occupancy under a disk) that
     // were compared with the test done afresh, and how many differed.
     long long class_compared = 0;
     long long class_tests = 0;
-    long long failures() const { return conflict_counts + introduced + occupancy + site_maps + net_boxes + class_tests; }
+    // Plan item 40: forward-clean paths or nets whose stamped copper put another net into
+    // conflict (forward/reverse disagreement).
+    long long forward_reverse = 0;
+    long long failures() const {
+        return conflict_counts + introduced + occupancy + site_maps + net_boxes + class_tests + forward_reverse;
+    }
 };
 
 // Tests only. Sets `board` up as route_board does, routes nothing, and stamps one path twice on

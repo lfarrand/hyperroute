@@ -475,6 +475,10 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net) {
             for (std::size_t i = 0; i < path.size(); ++i) narrow[i] = in_neck(cx, path[i]) ? 1 : 0;
         explain_path(net, path, narrow, e);
         explain_reverse(net, path, narrow, e);
+        if (opt_.self_check) {
+            ++self_.runs;
+            if (e.conflict_cells == 0 && e.reverse_cells > 0) ++self_.forward_reverse;
+        }
         out.push_back(std::move(e));
     }
     stamp_net(net, +1);
@@ -489,13 +493,20 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net) {
 void GridRouter::explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow, UnroutedExplain& e) {
     const NetPlan& p = plans_[net];
     std::vector<int> bad;  // path indices of conflicting vertices
-    // Occupancy as the search saw it: the narrow disk inside a neck-down zone.
+    // Occupancy as the search saw it: exact on padded-disk rim hits and diagonal steps.
     auto occ_at = [&](std::size_t k) {
         const int n = path[k];
         const int l = node_l(n), x = node_x(n), y = node_y(n);
-        int occ = occupancy_exact(l, x, y, narrow[k] ? p.neck_disk : p.track_disk);
+        int occ = track_occupancy(net, l, x, y, narrow[k] != 0, /*exact_only=*/true);
         if (k + 1 < path.size() && node_l(path[k + 1]) != l)
-            for (int ll = 0; ll < nl_; ++ll) occ = std::max(occ, occupancy_exact(ll, x, y, p.via_disk));
+            occ = std::max(occ, via_exact_occ(net, x, y));
+        if (occ == 0 && k > 0) {
+            const int a = path[k - 1];
+            const int al = node_l(a), ax = node_x(a), ay = node_y(a);
+            if (al == l && ax != x && ay != y &&
+                segment_exact_conflict(net, l, ax, ay, x, y, (narrow[k - 1] || narrow[k]) ? w_def_ : p.w))
+                occ = 1;
+        }
         return occ;
     };
     for (std::size_t k = 0; k < path.size(); ++k) {
@@ -510,28 +521,8 @@ void GridRouter::explain_path(int net, const std::vector<int>& path, const std::
     }
     e.conflict_cells = static_cast<int>(bad.size());
     if (bad.empty()) return;
-    // Every cell a vertex's conflict disk covers (every layer for a via), not just the
-    // most occupied: two nets touching different cells of one disk both block it, though
-    // removing either leaves the maximum where it was.
-    auto sample = [&](std::size_t k) {
-        std::vector<uint16_t> v;
-        const int n = path[k];
-        const int l = node_l(n), x = node_x(n), y = node_y(n);
-        auto add = [&](int ll, const std::vector<Offset>& disk) {
-            for (const auto& o : disk) {
-                const int xx = x + o.dx, yy = y + o.dy;
-                v.push_back(xx < 0 || yy < 0 || xx >= nx_ || yy >= ny_ ? 0 : count_[idx(ll, xx, yy)]);
-            }
-        };
-        add(l, narrow[k] ? p.neck_disk : p.track_disk);
-        if (k + 1 < path.size() && node_l(path[k + 1]) != l)
-            for (int ll = 0; ll < nl_; ++ll) add(ll, p.via_disk);
-        return v;
-    };
-    std::vector<std::vector<uint16_t>> before;
-    for (int k : bad) before.push_back(sample(static_cast<std::size_t>(k)));
     e.where = center(node_x(path[bad.front()]), node_y(path[bad.front()]));
-    // Candidate blockers: nets with copper near a conflicting vertex.
+    // Candidate blockers: stamped nets with copper within exact reach of a conflicting vertex.
     int bx0 = nx_, by0 = ny_, bx1 = -1, by1 = -1;
     for (int k : bad) {
         bx0 = std::min(bx0, node_x(path[k]));
@@ -539,40 +530,29 @@ void GridRouter::explain_path(int net, const std::vector<int>& path, const std::
         by0 = std::min(by0, node_y(path[k]));
         by1 = std::max(by1, node_y(path[k]));
     }
-    // The diagnosed vertex's own conflict disk (track, neck-down or via) reaches this many
-    // cells beyond it, so a net whose stamp only touches the disk's rim still blocks it.
-    const int own = std::max({disk_reach(p.track_disk), disk_reach(p.via_disk), disk_reach(p.neck_disk)});
-    std::map<int, int> cells;  // net -> vertices it covers
+    const int qbx[4] = {bx0 - exact_reach_cells_ - kExplainReach, by0 - exact_reach_cells_ - kExplainReach,
+                        bx1 + exact_reach_cells_ + kExplainReach, by1 + exact_reach_cells_ + kExplainReach};
+    std::map<int, int> cells;  // net -> conflicting vertices it physically blocks
     for (std::size_t other = 0; other < plans_.size(); ++other) {
-        if (static_cast<int>(other) == net || states_[other].conns.empty()) continue;
-        const NetPlan& q = plans_[other];
-        const int reach =
-            static_cast<int>(std::ceil((std::max(q.stamp_r, q.via_stamp_r) + 2 * m_) / g_)) + own + kExplainReach;
-        bool nearby = false;
-        for (const auto& c : states_[other].conns) {
-            for (int n : c.nodes) {
-                const int x = node_x(n), y = node_y(n);
-                if (x >= bx0 - reach && x <= bx1 + reach && y >= by0 - reach && y <= by1 + reach) {
-                    nearby = true;
-                    break;
-                }
-            }
-            if (nearby) break;
-        }
-        if (!nearby) continue;
-        // The net covers the vertices where removing it lowers the count of any cell of the
-        // disk (a vertex under two nets counts for both).
-        stamp_net(static_cast<int>(other), -1);
+        if (static_cast<int>(other) == net || !net_stamped_[other] || states_[other].conns.empty()) continue;
+        if (!boxes_overlap(net_box_[other].data(), qbx)) continue;
         int covered = 0;
-        for (std::size_t i = 0; i < bad.size(); ++i) {
-            const std::vector<uint16_t> without = sample(static_cast<std::size_t>(bad[i]));
-            for (std::size_t c = 0; c < without.size(); ++c)
-                if (without[c] < before[i][c]) {
-                    ++covered;
-                    break;
-                }
+        for (int k : bad) {
+            const std::size_t ks = static_cast<std::size_t>(k);
+            const int n = path[ks];
+            const int l = node_l(n), x = node_x(n), y = node_y(n);
+            const bool is_via = ks + 1 < path.size() && node_l(path[ks + 1]) != l;
+            bool hit = net_exact_conflict(net, l, x, y, narrow[ks] ? w_def_ : p.w, is_via, /*check_track=*/true, 0.0,
+                                          static_cast<int>(other));
+            if (!hit && ks > 0) {
+                const int a = path[ks - 1];
+                const int al = node_l(a), ax = node_x(a), ay = node_y(a);
+                if (al == l && ax != x && ay != y)
+                    hit = segment_exact_conflict_with(net, l, ax, ay, x, y, (narrow[ks - 1] || narrow[ks]) ? w_def_ : p.w,
+                                                      static_cast<int>(other));
+            }
+            if (hit) ++covered;
         }
-        stamp_net(static_cast<int>(other), +1);
         if (covered > 0) cells[static_cast<int>(other)] = covered;
     }
     for (const auto& [n, c] : cells) e.blockers.push_back({b_.nets[n].name, c, 0});
