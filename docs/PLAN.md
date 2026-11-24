@@ -811,9 +811,9 @@ run than a wave has items, take them in the order the wave lists them.
    After them, when a session is free: **29** (item 24 was done on 2026-11-23).
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
    **40**; then **14**.
-3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70,
-   with connection recovery in progress). Item 30 was measured on Lee's PC on 2026-11-22 and recorded
-   as not kept.
+3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70).
+   The selective-release trial is a recorded no-go (run 45357847830, 2026-11-24); guidance stays opt-in.
+   Item 30 was measured on Lee's PC on 2026-11-22 and recorded as not kept.
 4. **Wave 4:** **15**.
 5. **Wave 5:** **41**, which ends the completeness work.
 6. After the gap is closed: **17** and **31**, and **5** when Lee's boards arrive (it may
@@ -1915,6 +1915,21 @@ allocator it leaves. The item changes output, so it lands after item 35's record
 **Recovery screen (2026-11-23).** The congested-pad fallback left interf_u at 189/200, dropped coldfire from 516 to 507 and video from 1342 to 1337, and exceeded the video expansion ceiling. All eight default sessions matched. The rejected patch has no PC slot. The ordinary-first-pass screen also missed acceptance: interf_u recovered three against incumbent guidance but video fell to 1333 at 510,697,993 expansions. The matched seed shows 63 ordinary versus 82 guided conflicts after pass two on interf_u. The ordinary-second-pass screen ([run 45264515461](https://github.com/lfarrand/hyperroute/actions/runs/45264515461), `026205a`) passed every control and was rejected on routing. Interf_u reached 191/200 at 65,640,510 expansions, coldfire 507/534 and video 1341/1458 at 614,832,195. There were zero new DRC and the default sessions were unchanged. Pass two cut interf_u's conflicts from 86 to 67. Once guidance resumed, all three boards returned to the incumbent's conflict plateau, as with the ordinary first pass. The early-pass hypothesis is rejected and no PC slot is requested. Guided passes three onward produce both the plateau and video's expansion gain, so changing them is a separate trade-off, not a narrow recovery. Item 11 remains in progress.
 
 **Decision (Lee, 2026-11-24, roadmap step 07).** Keep item 11 open for one [bounded selective-release trial](../bench/sweeps/2026-11-23_item11-recovery/selective-release.md). Preserve guided passes one and two; give at most one ordinary retry to a repeatedly conflicted net from pass three. Keep guidance opt-in and all existing acceptance thresholds.
+
+**Selective-release trial (2026-11-24, recorded no-go).** [Run 45357847830](https://github.com/lfarrand/hyperroute/actions/runs/45357847830) attempt 2, head `ef12dcf`, KiCad 10.0.8, protocol unchanged. All five routing jobs succeeded. Defaults matched on all eight demos. The one-thread guided replay matched the two-thread candidate. Grants reconciled, the first two guided passes were unchanged, and every board had zero new DRC. Acceptance rejected the candidate. Raw rows are in [bench/sweeps/2026-11-23_item11-recovery](../bench/sweeps/2026-11-23_item11-recovery/README.md).
+
+| Demo | Default / guided / candidate KiCad | Candidate expansions | Bar | Verdict |
+|---|---|---:|---|---|
+| ecc83-pp | 20 / 20 / 20 of 20 | 51,968 | — | pass |
+| interf_u | 198 / 189 / 192 of 200 | 69,176,686 | 198 within 57,178,706 | fail: 6 short, 11,997,980 over |
+| pic_programmer | 125 / 125 / 125 of 125 | 4,116,745 | 125 within 5,311,093 | pass |
+| StickHub | 224 / 224 / 224 of 226 | 6,632,984 | 224 within 6,632,984 | pass |
+| multichannel_mixer-unrouted | 160 / 160 / 160 of 160 | 3,673,084 | — | pass |
+| complex_hierarchy | 112 / 112 / 112 of 112 | 1,928,999 | — | pass |
+| kit-dev-coldfire-xilinx_5213 | 517 / 516 / 516 of 534 | 172,297,457 | at least default 517 | fail: 1 below default |
+| video | 1347 / 1342 / 1342 of 1458 | 423,804,600 | 1347 within 429,019,122 | fail: 5 short |
+
+Video's session is the guided reference: 15 grants, none kept, 983,040 expansions charged. Interf_u used 16 grants, kept 4, and charged 820,976, then finished at 192/200. Guidance stays opt-in. The 29-board qualification and PC timing are not run for this candidate. Item 11 stays in progress.
 
 **Result (2026-11-22, opt-in `--global-route`, pull request #70, PC record `pc/0004`; raw data in
 [bench/sweeps/2026-11-22_item11-global-routing](../bench/sweeps/2026-11-22_item11-global-routing/README.md)).**

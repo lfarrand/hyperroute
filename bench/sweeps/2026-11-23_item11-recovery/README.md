@@ -119,6 +119,33 @@ Both rejected early-pass variants returned to the incumbent's plateau within a f
 
 **Conclusion.** Restoring ordinary search on one early pass, the first or the second, does not recover item 11's connections. The guided plateau re-forms after the pass-three replan. Another early-pass variant is not justified. A change to guided passes three onward would trade directly against video's expansion target. It is a different hypothesis, not a narrow recovery, and is not screened here. No PC slot is requested for this variant.
 
+## Selective release rejected on the eight demos
+
+[Run 45357847830](https://github.com/lfarrand/hyperroute/actions/runs/45357847830) attempt 2, at head `ef12dcf` with [selective-release.patch](selective-release.patch), is a measured no-go. The rule and the 65,536-by-16 allowance in [selective-release.md](selective-release.md) were not changed after the results. Reference routing is `9557422`. KiCad is 10.0.8. Attempt 1 failed in seconds with no runner and no artifacts. Attempt 2 assigned runners: all five routing jobs succeeded, the patch applied, and `kr_tests "[global]"` passed on the candidate guided build. The archived accounting replay passed. The selective-release controls passed: default arms issued no grants, the first two guided passes matched the reference on every board, each retry reconciled with its phase, and the one-thread guided replay matched the two-thread candidate on sessions, both connectivity counts, expansions and new DRC (workers 1 and 2). The acceptance comparison then rejected interf_u, coldfire and video. This was not a workflow fault. The [manifest](screen-45357847830/manifest.json) records the jobs and the GitHub digests. The five ZIPs below match those digests. [All 32 board rows](screen-45357847830/boards.csv) hold both counts, denominators, expansions, conflicts, new DRC and session hashes. [Per-net changes](screen-45357847830/nets.csv) include gains and losses. The one-thread arm is not a sixth row: it repeats the candidate guided counts and session hashes.
+
+| Demo | Default / guided / candidate KiCad routed | Default / guided / candidate expansions | Item 9 bar | Grants (kept, charged) | Verdict |
+|---|---|---|---|---|---|
+| ecc83-pp | 20 / 20 / 20 of 20 | 51,968 / 51,968 / 51,968 | — | 0 (0, 0) | pass, unchanged |
+| interf_u | 198 / 189 / 192 of 200 | 57,178,706 / 62,259,943 / 69,176,686 | 198 within 57,178,706 | 16 (4, 820,976) | **fail**: 6 short and 11,997,980 over |
+| pic_programmer | 125 / 125 / 125 of 125 | 5,311,093 / 3,208,813 / 4,116,745 | 125 within 5,311,093 | 8 (4, 359,623) | pass |
+| StickHub | 224 / 224 / 224 of 226 | 6,632,984 / 6,632,984 / 6,632,984 | 224 within 6,632,984 | 0 (0, 0) | pass, unchanged |
+| multichannel_mixer-unrouted | 160 / 160 / 160 of 160 | 4,414,300 / 3,104,958 / 3,673,084 | — | 4 (3, 133,679) | pass |
+| complex_hierarchy | 112 / 112 / 112 of 112 | 1,020,459 / 1,363,103 / 1,928,999 | — | 13 (9, 176,552) | pass |
+| kit-dev-coldfire-xilinx_5213 | 517 / 516 / 516 of 534 | 192,475,837 / 171,606,000 / 172,297,457 | at least the default 517 | 16 (2, 1,002,358) | **fail**: 1 below default, same as guided |
+| video | 1347 / 1342 / 1342 of 1458 | 715,031,871 / 422,821,560 / 423,804,600 | 1347 within 429,019,122 | 15 (0, 983,040) | **fail**: 5 short |
+
+Router counts moved with the KiCad counts: interf_u 198 / 189 / 192 of 200, coldfire 526 / 525 / 525 of 543, video 1360 / 1355 / 1355 of 1471. Eligible denominators matched in every arm. All 32 round trips, and the one-thread replay, had zero new DRC violations. Both default arms were identical, including session hashes. Video's candidate session hash equals the guided reference (`3eca77320713e873c7df7f6cbc59803c717d74ddbdde89609ce72d0947f94082`): every retry rolled back, and the 983,040 charged expansions are exactly fifteen full grants. Relative to incumbent guidance, interf_u regained 7 missing connections and lost 4 across 9 nets (KiCad +3). Coldfire regained 10 and lost 10 across 20 nets (KiCad unchanged at 516). Video's missing counts did not change. Pass-two expansions match the guided reference on every board, so the first two guided passes were preserved.
+
+**Conclusion.** One ordinary retry per pass, from pass three, for a net that stayed in conflict under guidance, does not meet the item 9 floors. Interf_u gains three connections against guidance and still finishes 6 short, 11,997,980 expansions over 57,178,706. Video keeps 1342 and spends the discarded-search budget with nothing kept. Coldfire stays one connection below default. Guidance stays opt-in. No 29-board qualification and no PC timing are requested for this candidate.
+
+| Original ZIP | GitHub artifact ID | SHA-256 |
+|---|---:|---|
+| [Reference default](screen-45357847830/item11-reference-default.zip) | 14950557497 | `e1c5f5eab61713087350adc28f9092b0cebe069ddf2d4effb0bce8002b3cea90` |
+| [Reference guided](screen-45357847830/item11-reference-guided.zip) | 14947554806 | `c5bdac05704f770021b8655c3ee2b2f7026fd87bc5bdf8b6891219a17ae8f857` |
+| [Candidate default](screen-45357847830/item11-candidate-default.zip) | 14951095686 | `27475726796cd7dfff7c0c6069d89680323013c8f744ca57780d6eade75e6291` |
+| [Candidate guided](screen-45357847830/item11-candidate-guided.zip) | 14948849938 | `3c656fbf5efc2de7a41236e80f67cd6a08f53b1dc8488d3e1208a3485f06eaec` |
+| [Candidate guided, 1 thread](screen-45357847830/item11-candidate-guided-1t.zip) | 14949307390 | `b9050e0d6950146ab92b65dc1b8ffa1127d14ec491cabd3c419487957eed1f6f` |
+
 | Original ZIP | GitHub artifact ID | SHA-256 |
 |---|---:|---|
 | [Reference default](screen-45264515461/item11-reference-default.zip) | 14868000371 | `39dc28ca1bc0a7bff997d9fd541ebbd80d1247b24b20015c53661f161adf8b11` |
@@ -128,6 +155,6 @@ Both rejected early-pass variants returned to the incumbent's plateau within a f
 
 ## Remaining 29-board validation
 
-No recovery candidate has passed the eight-demo screen, so nothing below has been run. It applies to a future candidate that passes. After the independent PC baseline releases the machine, synchronize with the landing base. On Lee's PC compare the default control, existing guidance and the recovery candidate on the same eight demo and 21 KRT inputs and rules. Record each board's KiCad and router counts and denominators, new DRC identities, expansions, and SES hash. Compare default hashes and repeat the guided session at one and multiple threads. Investigate new DRC on every board; on esp_prog, watchy and ulx3s compare against the contemporaneous main violations individually. Record results for boards that time out or fail import as incomplete.
+No recovery candidate has passed the eight-demo screen, including the selective-release trial above, so nothing below has been run. It applies to a future candidate that passes. After the independent PC baseline releases the machine, synchronize with the landing base. On Lee's PC compare the default control, existing guidance and the recovery candidate on the same eight demo and 21 KRT inputs and rules. Record each board's KiCad and router counts and denominators, new DRC identities, expansions, and SES hash. Compare default hashes and repeat the guided session at one and multiple threads. Investigate new DRC on every board; on esp_prog, watchy and ulx3s compare against the contemporaneous main violations individually. Record results for boards that time out or fail import as incomplete.
 
 For timing, use the same compiler, KiCad, DSNs, thread count and `--large-pages`, interleave at least three runs per variant on the PC, and report each median and range with machine state. File records for both suites after synchronizing main and rerunning the checks. This screen does not supply PC timings or a KRT verdict.
