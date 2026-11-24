@@ -41,7 +41,7 @@ SPAN_KEYS = (
 
 
 def free_pass1_span_8(corr_pass):
-    """8-worker span of Pass 1 when --first-pass-at-once runs all nets without corridor waits."""
+    """Lower bound on the 8-worker span of Pass 1 when --first-pass-at-once runs all nets without corridor waits."""
     exp = int(corr_pass["expansions"])
     if exp <= 0:
         return 0
@@ -81,6 +81,10 @@ def analyse_report(report, board_name=None):
     neg_exp = sum(int(p["expansions"]) for p in neg_phases)
     rest_exp = max(0, total_exp - neg_exp)
     pass1_exp = int(neg_phases[0]["expansions"])
+    # Each expansion outside the largest net can overlap at most one expansion of that net.
+    largest_net = int(neg_phases[0]["corridors"]["max_net_expansions"])
+    solo_min = max(0, largest_net - (pass1_exp - largest_net))
+    pass1_concurrent_upper = pass1_exp - solo_min
     later_exp = neg_exp - pass1_exp
 
     corr_exp = sum(int(p["corridors"]["corridor_expansions"]) for p in neg_phases)
@@ -114,10 +118,10 @@ def analyse_report(report, board_name=None):
             }
             if conc_key is not None:
                 conc = sum(int(d[conc_key]) for d in d_rows)
-                conc_p1_free = pass1_exp + sum(int(d[conc_key]) for d in d_rows[1:])
+                conc_p1_free_upper = pass1_concurrent_upper + sum(int(d[conc_key]) for d in d_rows[1:])
                 entry["concurrent_expansions_8"] = conc
                 entry["concurrent_pct_8"] = pct(conc, neg_exp)
-                entry["concurrent_pct_8_with_free_pass1"] = pct(conc_p1_free, neg_exp)
+                entry["concurrent_pct_8_with_free_pass1_upper_bound"] = pct(conc_p1_free_upper, neg_exp)
             rules[name] = entry
         domains_out[dom] = {
             "confined_searches": conf_srch,

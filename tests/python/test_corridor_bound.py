@@ -132,6 +132,19 @@ class CorridorBoundTests(unittest.TestCase):
         self.assertEqual(cd["rules"]["fixed_order_dag"]["span_8_with_free_pass1"], 410)
         self.assertAlmostEqual(cd["rules"]["fixed_order_dag"]["negotiation_speedup_8_with_free_pass1"], round(1200 / 410, 4))
 
+    def test_free_pass1_concurrency_respects_sequential_net_work(self):
+        rep = _sample_report()
+        for largest, expected in [(800, 0), (650, 300), (400, 800)]:
+            with self.subTest(largest=largest):
+                # With 650 expansions on one net, the other 150 can overlap at
+                # most 150 of its expansions. The remaining 500 must run alone.
+                rep["phases"][1]["corridors"]["max_net_expansions"] = largest
+                summary = ac.analyse_report(rep)
+                rule = summary["domains"]["confined_domain"]["rules"]["fixed_order_dag"]
+                # The second pass contributes 220 scheduled concurrent expansions.
+                self.assertEqual(rule["concurrent_pct_8_with_free_pass1_upper_bound"],
+                                 round(100 * (expected + 220) / 1200, 2))
+
     def test_validation_rejects_missing_or_mismatched_corridors(self):
         with self.assertRaises(ValueError):
             ac.analyse_report({"expansions": 100, "phases": [{"phase": "endgame", "expansions": 100}]})

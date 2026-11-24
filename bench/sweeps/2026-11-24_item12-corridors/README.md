@@ -14,7 +14,7 @@ After PR #75 (`--first-pass-at-once`, capped at `1.04x`–`1.05x` on `video` and
 >
 > **Stop rule:** measure the 8-worker upper bound in A\* expansions across all 8 KiCad demos before building any parallel candidate. If the bound is under **5x** on `kit-dev-coldfire-xilinx_5213` and `video`, record that as the result and stop: do not build the candidate.
 
-**Decision.** The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. The latter leaves 5x open on video. The fixed-order and unordered rows give individual schedules. Determinism alone does not require the original commit order. We stopped before building a whole-domain candidate.
+**Decision.** The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. On video the unordered LPT simulation gives 4.74x for expanded cells. The 5.63x ceiling leaves 5x open with another schedule. The fixed-order DAG figures also describe one list schedule. Determinism alone does not require the original commit order. We stopped before building a whole-domain candidate.
 
 ---
 
@@ -57,10 +57,10 @@ L_max(p) = max_{(x, y)}  sum_{s : (x, y) in Footprint(s)} expansions(s)
 2. **`oracle_net`** (`max(ceil(W_p / 8), L_max(p), N_max(p))`): universal mathematical ceiling when each net's connection searches build its Steiner tree sequentially (`tree` grows pad by pad).
 3. **`unordered`**: greedy Longest-Processing-Time-first (LPT) non-preemptive list schedule on 8 workers subject only to pairwise-disjoint footprints among simultaneously active searches (ignores commit order and intra-net tree order).
 4. **`net_ordered`**: critical-path LPT list schedule on 8 workers keeping each net's own connection searches sequential while allowing arbitrary cross-net reordering whenever active footprints are pairwise disjoint.
-5. **`fixed_order_dag`**: exact dependency-DAG list schedule on 8 workers for Step 3's *"routes disjoint-corridor searches at once and commits in a fixed order"* requirement. Search `j` waits only for earlier searches `i < j` of the same net or whose padded footprint overlaps `j`'s; the simulation lets other searches bypass them.
+5. **`fixed_order_dag`**: a dependency-DAG list schedule on 8 workers for Step 3's *"routes disjoint-corridor searches at once and commits in a fixed order"* requirement. Search `j` waits only for earlier searches `i < j` of the same net or whose padded footprint overlaps `j`'s; the simulation lets other searches bypass them.
 6. **`fixed_order_batch`**: synchronized batches of up to 8 ready searches in commit order (barrier at the end of each batch, matching `run_batch`).
 
-`analyse_corridors.py` also evaluates every bound **with Pass 1 free** (`--first-pass-at-once`, where `pres_ == 0` so Pass 1 needs no corridor disjointness and its 8-worker span is `max(ceil(W_1 / 8), N_max(1))`), plus the whole-run Amdahl bound (`total_expansions / (neg_span_8 + post_neg_expansions)`).
+`analyse_corridors.py` also evaluates every bound **with Pass 1 free** (`--first-pass-at-once`, where `pres_ == 0` so Pass 1 needs no corridor disjointness and a lower bound on its 8-worker span is `max(ceil(W_1 / 8), N_max(1))`), plus the whole-run Amdahl bound (`total_expansions / (neg_span_8 + post_neg_expansions)`).
 
 ---
 
@@ -100,6 +100,8 @@ Values in brackets `[...]` add free Pass 1 (`--first-pass-at-once`). `Conc. % (D
 
 *(Note: on `multichannel_mixer-unrouted` and `ecc83-pp`, `oracle_search` splits multi-pin nets across workers in Pass 1 whereas `free_pass1_span_8` keeps each net's Steiner-tree sequence intact via `max_net_expansions`, which is why `[free P1]` can be slightly tighter than `oracle_search` when one multi-pin power/ground net dominates Pass 1; `oracle_net` is monotonic.)*
 
+The concurrency percentages above use the simulated first pass. In the JSON summaries, `concurrent_pct_8_with_free_pass1_upper_bound` combines scheduled overlap in later passes with an upper bound for the first pass. On ecc83-pp, one net accounts for 17,751 of 30,284 first-pass expansions. The other nets can overlap at most 12,533 of those, leaving at least 5,218 expansions running alone. For the fixed-order DAG schedule in later passes, the upper bound across negotiation is 48.23%.
+
 ### 4.2 Sensitivity across all four footprint definitions (all 8 demos, 8 workers)
 
 To test whether *narrower* corridors could rescue the 5x target without violating `FULL_BASELINES`, the table below compares all four nested footprint definitions on every demo (`DAG` = `fixed_order_dag`, `Unord` = `unordered` LPT, `Oracle` = `oracle_search`, `[free P1]` in brackets):
@@ -116,8 +118,8 @@ To test whether *narrower* corridors could rescue the 5x target without violatin
 | **`video`** | **`1.05x / 2.52x / 2.70x [2.76x]`** | **`1.38x / 4.32x / 4.89x [4.96x]`** | **`1.45x / 4.74x / 5.63x [5.71x]`** | **`1.80x / 6.50x / 8.00x [8.00x]`** |
 
 Three structural conclusions jump straight out of Section 4.2:
-1. **Even `expanded_footprint` (the smallest possible search-preserving corridor around every expanded cell + clearance margin) is strictly below 5.0x on `coldfire` under every model (`4.77x` oracle, `4.89x` free P1, `3.63x` unordered LPT), and below 5.0x on `video` for every non-preemptive 8-worker schedule (`4.74x` unordered LPT, `4.83x` free P1; `4.40x` `net_ordered`).** Any narrower corridor *must* clip A\*'s explored states and alter routes.
-2. **Under fixed commit order (`fixed_order_dag`), EVERY demo is at or below `2.53x` (`2.60x` free P1) even for clairvoyant 1-cell `path_footprint` tubes — and on `coldfire` and `video` fixed-order DAG caps at `1.27x`–`1.38x` (`confined_domain`), `1.31x`–`1.45x` (`expanded_footprint`), and `1.58x`–`1.80x` (`path_footprint`).** Preserving sequential map visibility by committing in a fixed order creates long transitive chains (`A` overlaps `B`, `B` overlaps `C`, ...) across shared routing channels.
+1. For padded expanded cells, the coldfire oracle ceiling is 4.77x (4.89x with free Pass 1). On video the unordered LPT schedule gives 4.74x, or 4.83x with the optimistic free-Pass-1 span. The net-ordered LPT schedule gives 4.40x. The video oracle ceiling of 5.63x leaves the optimal schedule unresolved.
+2. The simulated fixed-order DAG list schedule reaches at most 2.53x across the eight demos even with path tubes (2.60x with the optimistic free-Pass-1 span). For coldfire and video respectively, this schedule gives 1.27x and 1.38x for whole domains, 1.31x and 1.45x for expanded cells, and 1.58x and 1.80x for path tubes. Finding the best fixed-order schedule remains open.
 3. **Bypassing fixed commit order via out-of-order / graph-coloured batches is not free either:** draft PR #99 (`origin/t3/item-12-negotiation-parallelism`) tested five conflict-graph colouring variants that reorder nets into colour classes, and every variant broke the protected `FULL_BASELINES` routed floors.
 
 ---
