@@ -2,6 +2,11 @@
 
 **Status at `d9d00429` on 2026-11-23, after #92 merged the esp_prog and watchy DRC reproductions.** By 20:40 UTC on 2026-11-24 `main` had moved to `835dee2`: #102, #101, #96 and #95 merged that day. The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) were reviewed on 2026-11-24 against the 21 open pull requests, #89 to #110: they mark each step as merged, complete in a pull request, in progress, or measured with its bar missed. The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
 
+**Item 38 update, 2026-11-23, against main at `5e8046b`.** PC record `pc/0007` accounts
+for 132 open on-board connections on the eight demos. KiCad excludes another 40 on
+multichannel. All eight sessions match the plain run, with zero new DRC violations.
+[Saved evidence](bench/sweeps/2026-11-23_item38-gap-report/README.md).
+
 The pull request that completes a plan item, or that changes what is open, brings this page up to
 date: the header, "Order of work" and whichever list the change touches.
 `tests/python/test_briefs.py` fails unless the order below names exactly the plan's items that
@@ -46,8 +51,8 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32** and **38** (36 and 37 are done);
-   after them **29** (24 is done).
+1. Wave 1, start at once: **32** (36, 37 and 38 are done);
+   then **29** (24 is done).
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**.
 3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
@@ -58,7 +63,7 @@ In short:
    **43**, **45** and **46**; **44**; **47** and **48**; and **49**.
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
-flight have their pull requests raised: 36 and 37 are done; next are 38, 39, 40, 14, 29 then 15, 41.
+flight have their pull requests raised: 36, 37 and 38 are done. Next are 39, 40, 14, 29 then 15, and 41.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
