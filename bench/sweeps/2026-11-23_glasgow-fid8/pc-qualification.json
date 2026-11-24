@@ -1,0 +1,948 @@
+{
+  "scope": "Combined #103 + #100 source on Lee's Windows PC; not standalone #103.",
+  "source": "815c83b852a21fbbaa755bfc38fd2cd0f7c1cbfb",
+  "tree": "72ba80a5e9a04e0a730a6df1193a916331c58714",
+  "parents": {
+    "#103": "23b06be8545568f9b93c338a4311c935632461e6",
+    "#100": "3cc3823a179d31fce3f42c53069197dc3d93d932"
+  },
+  "standalone_pr_head": "23b06be8545568f9b93c338a4311c935632461e6",
+  "control": {
+    "commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+    "record": "bench/history/krt-boards/0001_2026-11-23_first-krt-baseline-on-windows_9557422.json",
+    "protected_files_identical_before_and_after": 89
+  },
+  "launcher": {
+    "file": "qualify.ps1",
+    "commit": "e7f0621d567c2252e20ee8c48bcf3ac14a325e51",
+    "executed_copy_identical": true,
+    "audit": "audit-pc.py",
+    "audit_executed_copy_identical": true
+  },
+  "environment": {
+    "compiler": "clang version 23.1.6 (https://github.com/llvm/llvm-project 5b10d2d74929eae78912771222c9855af97496f4)",
+    "kicad": "10.0.8",
+    "cpu": "AMD Ryzen 9 9950X3D2 16-Core Processor         ",
+    "threads": 32,
+    "binary": "2C56080EF43CBA85E905EBACF0EAD7C5BC67C29170AF0FDE73107CBC0C1B235A",
+    "started": "2026-11-23T23:17:11.3234255+00:00"
+  },
+  "capture": "8 demos then 21 KRT, default routing, --large-pages --threads 32, per-router cap 1200s; Windows 11, KiCad 10.0.8, Clang 23.1.6 Release, -ffp-contract=off",
+  "rows": {
+    "demos": 8,
+    "krt": 21
+  },
+  "audit_exit": 1,
+  "full_demo_gate": "pass",
+  "sessions_identical_to_control": 25,
+  "sessions_changed": [
+    "esp_prog",
+    "glasgow_revC",
+    "orangecrab_ext_pll",
+    "ulx3s"
+  ],
+  "glasgow": {
+    "nearest_front_copper": {
+      "gap_nm": 286396.1030678927,
+      "net": "/IO_Banks/Z11_N",
+      "width_nm": 200000,
+      "start_nm": [
+        77900000,
+        90600000
+      ],
+      "end_nm": [
+        78400000,
+        91100000
+      ]
+    },
+    "pins": [
+      "J5-3",
+      "U30-K1"
+    ],
+    "connected": true,
+    "required_gap_nm": 250000,
+    "native_routed": 657,
+    "native_connections": 811,
+    "router_routed": 791,
+    "expansions": 251204182,
+    "native_drc_stripped": {
+      "violations": 74,
+      "unconnected": 499,
+      "types": {
+        "clearance": 1,
+        "copper_edge_clearance": 5,
+        "courtyards_overlap": 68
+      }
+    },
+    "native_drc_routed": {
+      "violations": 74,
+      "unconnected": 154,
+      "types": {
+        "clearance": 1,
+        "copper_edge_clearance": 5,
+        "courtyards_overlap": 68
+      }
+    },
+    "determinism_2t_2t_1t": {
+      "rows": [
+        {
+          "board": "glasgow_revC",
+          "ok": true,
+          "sha256": "1b4343363ddf0bc0dd569e63e0965d87b3a78a2d02a544ff44c2cd897b9a3575",
+          "connections_routed": 791,
+          "expansions": 251204182,
+          "searches": 28397
+        }
+      ],
+      "failures": []
+    },
+    "ses_matches_hosted_combined_run_45265397139": true
+  },
+  "holds": {
+    "esp_prog": {
+      "new_drc_control": {
+        "clearance": 4,
+        "shorting_items": 2
+      },
+      "new_drc_candidate": {
+        "clearance": 4
+      },
+      "identical_native_copper": false,
+      "any_new_pair_or_multiplicity": false,
+      "matched_native_review": [
+        "original: physical or aperture/net witnesses exceed every complete control profile"
+      ]
+    },
+    "watchy": {
+      "new_drc_control": {
+        "clearance": 4,
+        "shorting_items": 2
+      },
+      "new_drc_candidate": {
+        "clearance": 5,
+        "shorting_items": 1
+      },
+      "identical_native_copper": true,
+      "any_new_pair_or_multiplicity": false,
+      "pad_floor_records": 8
+    },
+    "ulx3s": {
+      "new_drc_control": {
+        "clearance": 8,
+        "hole_clearance": 2,
+        "shorting_items": 1,
+        "solder_mask_bridge": 9
+      },
+      "new_drc_candidate": {
+        "clearance": 4,
+        "shorting_items": 1,
+        "solder_mask_bridge": 9
+      },
+      "native_drc_stripped": {
+        "violations": 283,
+        "unconnected": 499,
+        "types": {
+          "clearance": 8,
+          "copper_edge_clearance": 46,
+          "courtyards_overlap": 63,
+          "shorting_items": 4,
+          "solder_mask_bridge": 162
+        }
+      },
+      "imports": {
+        "ulx3s.routed": {
+          "violations": 297,
+          "unconnected": 218,
+          "types": {
+            "clearance": 12,
+            "copper_edge_clearance": 46,
+            "courtyards_overlap": 63,
+            "shorting_items": 5,
+            "solder_mask_bridge": 171
+          },
+          "native_routed": 609,
+          "copper_multiset_sha256": "4b7f6a55e28d1835512e58e6198ae4c8a623a7e33e1f44ac9af90f4372547b47"
+        },
+        "reimport-1": {
+          "violations": 300,
+          "unconnected": 218,
+          "types": {
+            "clearance": 12,
+            "copper_edge_clearance": 46,
+            "courtyards_overlap": 63,
+            "shorting_items": 5,
+            "solder_mask_bridge": 174
+          },
+          "native_routed": 609,
+          "copper_multiset_sha256": "4b7f6a55e28d1835512e58e6198ae4c8a623a7e33e1f44ac9af90f4372547b47"
+        },
+        "reimport-2": {
+          "violations": 297,
+          "unconnected": 218,
+          "types": {
+            "clearance": 12,
+            "copper_edge_clearance": 46,
+            "courtyards_overlap": 63,
+            "shorting_items": 5,
+            "solder_mask_bridge": 171
+          },
+          "native_routed": 609,
+          "copper_multiset_sha256": "4b7f6a55e28d1835512e58e6198ae4c8a623a7e33e1f44ac9af90f4372547b47"
+        }
+      },
+      "matched_native_review": [
+        "reimport-1: physical or aperture/net witnesses exceed every complete control profile",
+        "reimport-2: physical or aperture/net witnesses exceed every complete control profile"
+      ]
+    },
+    "orangecrab_ext_pll": {
+      "native_routed": [
+        494,
+        484
+      ],
+      "router_routed": [
+        518,
+        508
+      ],
+      "expansions": [
+        256191093,
+        202475449
+      ],
+      "attribution_expansions": [
+        256191093,
+        202475449
+      ],
+      "negotiation_iterations": [
+        19,
+        14
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "dsn_same_after_removing_floor_records": true,
+      "added_hr_pad_v1_records": 6,
+      "keepout_windows": 0,
+      "edge_val_bytes": [
+        8836352,
+        8848288
+      ],
+      "ecp5_vref_wires_vias": {
+        "control": [
+          20,
+          8
+        ],
+        "candidate": [
+          0,
+          0
+        ]
+      },
+      "attribution": "orangecrab-attribution/attribution-report.md"
+    }
+  },
+  "boards": [
+    {
+      "board": "ecc83-pp",
+      "suite": "demos",
+      "native_routed": [
+        20,
+        20
+      ],
+      "native_connections": 20,
+      "router_routed": [
+        20,
+        20
+      ],
+      "expansions": [
+        51968,
+        51968
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+    },
+    {
+      "board": "interf_u",
+      "suite": "demos",
+      "native_routed": [
+        198,
+        198
+      ],
+      "native_connections": 200,
+      "router_routed": [
+        198,
+        198
+      ],
+      "expansions": [
+        57178706,
+        57178706
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8"
+    },
+    {
+      "board": "pic_programmer",
+      "suite": "demos",
+      "native_routed": [
+        125,
+        125
+      ],
+      "native_connections": 125,
+      "router_routed": [
+        125,
+        125
+      ],
+      "expansions": [
+        5311093,
+        5311093
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "a637a27bf6527fa014942184573693142809204b5a0778dedd5b7084644c4859"
+    },
+    {
+      "board": "StickHub",
+      "suite": "demos",
+      "native_routed": [
+        224,
+        224
+      ],
+      "native_connections": 226,
+      "router_routed": [
+        231,
+        231
+      ],
+      "expansions": [
+        6632984,
+        6632984
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c"
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "suite": "demos",
+      "native_routed": [
+        160,
+        160
+      ],
+      "native_connections": 160,
+      "router_routed": [
+        160,
+        160
+      ],
+      "expansions": [
+        4414300,
+        4414300
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "6e5743eeaed2d978393b842d3e041e22050582dd84abaa7af3aaf8e7af9bce0a"
+    },
+    {
+      "board": "complex_hierarchy",
+      "suite": "demos",
+      "native_routed": [
+        112,
+        112
+      ],
+      "native_connections": 112,
+      "router_routed": [
+        112,
+        112
+      ],
+      "expansions": [
+        1020459,
+        1020459
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "ea4b76898c094cfaa23265b62944c6fe9a5a42c7216da4203a573114770281f2"
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "suite": "demos",
+      "native_routed": [
+        517,
+        517
+      ],
+      "native_connections": 534,
+      "router_routed": [
+        526,
+        526
+      ],
+      "expansions": [
+        192475837,
+        192475837
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "f9e47e54b8657a2eb37a86915695d374431ce4b28c55857274e52f581cd76f47"
+    },
+    {
+      "board": "video",
+      "suite": "demos",
+      "native_routed": [
+        1347,
+        1347
+      ],
+      "native_connections": 1458,
+      "router_routed": [
+        1360,
+        1360
+      ],
+      "expansions": [
+        715031871,
+        715031871
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+    },
+    {
+      "board": "cap_chain",
+      "suite": "krt",
+      "native_routed": [
+        4,
+        4
+      ],
+      "native_connections": 4,
+      "router_routed": [
+        4,
+        4
+      ],
+      "expansions": [
+        3252,
+        3252
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+    },
+    {
+      "board": "esp_prog",
+      "suite": "krt",
+      "native_routed": [
+        46,
+        46
+      ],
+      "native_connections": 46,
+      "router_routed": [
+        52,
+        52
+      ],
+      "expansions": [
+        1011145,
+        1124719
+      ],
+      "new_drc": [
+        6,
+        4
+      ],
+      "unmatched_physical_signatures": 2,
+      "ses_identical_to_control": false,
+      "candidate_ses_sha256": "bc2b0a77f2ec9b6a81f7daf56b4f57fca703324ace06ce3572476d90d71257d2"
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "suite": "krt",
+      "native_routed": [
+        111,
+        111
+      ],
+      "native_connections": 139,
+      "router_routed": [
+        111,
+        111
+      ],
+      "expansions": [
+        122138940,
+        122138940
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "e138193169812716ed36e74b2e7ffbc4ee50a6a35691876de7243b230147d8ce"
+    },
+    {
+      "board": "fb_t2q_human",
+      "suite": "krt",
+      "native_routed": [
+        115,
+        115
+      ],
+      "native_connections": 139,
+      "router_routed": [
+        115,
+        115
+      ],
+      "expansions": [
+        121745950,
+        121745950
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "cf3c2734223c3e4ffb71648987233a454f77a39b4114e68f5a85b26d5a7c0bd2"
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "suite": "krt",
+      "native_routed": [
+        111,
+        111
+      ],
+      "native_connections": 139,
+      "router_routed": [
+        111,
+        111
+      ],
+      "expansions": [
+        122138940,
+        122138940
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "f78adf6a02742558988700fc61793dbeba1c190035c6992be173d2c2b4d7417a"
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "suite": "krt",
+      "native_routed": [
+        111,
+        111
+      ],
+      "native_connections": 139,
+      "router_routed": [
+        111,
+        111
+      ],
+      "expansions": [
+        148724984,
+        148724984
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "a7ef9c1ba258b2495b81c5b63fefc5f6a35bc04f6f406ca90cb36fbb098e455b"
+    },
+    {
+      "board": "flat_hierarchy",
+      "suite": "krt",
+      "native_routed": [
+        127,
+        127
+      ],
+      "native_connections": 127,
+      "router_routed": [
+        127,
+        127
+      ],
+      "expansions": [
+        5959492,
+        5959492
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "c65ef9c93099fdf83d5cd81219dc56d4b4ba3c691616eec6d10a5138f6562ea4"
+    },
+    {
+      "board": "glasgow_revC",
+      "suite": "krt",
+      "native_routed": [
+        44,
+        657
+      ],
+      "native_connections": 811,
+      "router_routed": [
+        163,
+        791
+      ],
+      "expansions": [
+        1348095,
+        251204182
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": false,
+      "candidate_ses_sha256": "1b4343363ddf0bc0dd569e63e0965d87b3a78a2d02a544ff44c2cd897b9a3575"
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "suite": "krt",
+      "native_routed": [
+        256,
+        256
+      ],
+      "native_connections": 544,
+      "router_routed": [
+        256,
+        256
+      ],
+      "expansions": [
+        242664496,
+        242664496
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "931268f29d737dd7e8b4d703a02f5dafd3bbaf9285331800977b450867a76d1d"
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "suite": "krt",
+      "native_routed": [
+        54,
+        54
+      ],
+      "native_connections": 54,
+      "router_routed": [
+        54,
+        54
+      ],
+      "expansions": [
+        1853340,
+        1853340
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "7844b38a2a668d2862645fdead138d57bea0a5a1f97827bc921142438751a094"
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "suite": "krt",
+      "native_routed": [
+        494,
+        484
+      ],
+      "native_connections": 735,
+      "router_routed": [
+        518,
+        508
+      ],
+      "expansions": [
+        256191093,
+        202475449
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": false,
+      "candidate_ses_sha256": "1ce68e5ea9ae85772aacca913e300b5a7022a7d995b52ff63ca839642b875cd9"
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "suite": "krt",
+      "native_routed": [
+        4,
+        4
+      ],
+      "native_connections": 4,
+      "router_routed": [
+        4,
+        4
+      ],
+      "expansions": [
+        1534125,
+        1534125
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "429c5e8ab6db4916dc9af1e41eebef294e12ba6d8a93f6d3df8f7ccc6dd797c9"
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "suite": "krt",
+      "native_routed": [
+        1,
+        1
+      ],
+      "native_connections": 1,
+      "router_routed": [
+        1,
+        1
+      ],
+      "expansions": [
+        4,
+        4
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+    },
+    {
+      "board": "qfn_interior_pads",
+      "suite": "krt",
+      "native_routed": [
+        3,
+        3
+      ],
+      "native_connections": 3,
+      "router_routed": [
+        3,
+        3
+      ],
+      "expansions": [
+        38,
+        38
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+    },
+    {
+      "board": "qfn_underpad_coupling",
+      "suite": "krt",
+      "native_routed": [
+        0,
+        0
+      ],
+      "native_connections": 0,
+      "router_routed": [
+        0,
+        0
+      ],
+      "expansions": [
+        0,
+        0
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "suite": "krt",
+      "native_routed": [
+        139,
+        139
+      ],
+      "native_connections": 227,
+      "router_routed": [
+        180,
+        180
+      ],
+      "expansions": [
+        65746803,
+        65746803
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "7bdf49f81b195527e4c40f9254e7ffeab4724eb50d0dc35aaaf2ef5d4c435ed5"
+    },
+    {
+      "board": "sonde_u",
+      "suite": "krt",
+      "native_routed": [
+        66,
+        66
+      ],
+      "native_connections": 66,
+      "router_routed": [
+        66,
+        66
+      ],
+      "expansions": [
+        1036537,
+        1036537
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "b8c5bf12bdf669a590d4ec9f8bff406d836ce34df53a9836b7d014d0eeeab07c"
+    },
+    {
+      "board": "splitflap_driver",
+      "suite": "krt",
+      "native_routed": [
+        201,
+        201
+      ],
+      "native_connections": 201,
+      "router_routed": [
+        201,
+        201
+      ],
+      "expansions": [
+        18998709,
+        18998709
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "315567245a6d2982adf1e261fd6110ffcfccb2f1ff054cd18c12fc3b194be6dc"
+    },
+    {
+      "board": "tigard",
+      "suite": "krt",
+      "native_routed": [
+        261,
+        261
+      ],
+      "native_connections": 290,
+      "router_routed": [
+        303,
+        303
+      ],
+      "expansions": [
+        45609269,
+        45609269
+      ],
+      "new_drc": [
+        0,
+        0
+      ],
+      "unmatched_physical_signatures": 0,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "e90a3211b0c8e0d531b22dc8b822149b2da102de1df2349bf5886570cda8f373"
+    },
+    {
+      "board": "ulx3s",
+      "suite": "krt",
+      "native_routed": [
+        609,
+        609
+      ],
+      "native_connections": 827,
+      "router_routed": [
+        645,
+        645
+      ],
+      "expansions": [
+        517951907,
+        517405036
+      ],
+      "new_drc": [
+        20,
+        14
+      ],
+      "unmatched_physical_signatures": 2,
+      "ses_identical_to_control": false,
+      "candidate_ses_sha256": "cb3ffb102a256ad2f743512d61b4865b673aa65dd15717c8174357f8086cc801"
+    },
+    {
+      "board": "watchy",
+      "suite": "krt",
+      "native_routed": [
+        159,
+        159
+      ],
+      "native_connections": 192,
+      "router_routed": [
+        167,
+        167
+      ],
+      "expansions": [
+        12496711,
+        12496711
+      ],
+      "new_drc": [
+        6,
+        6
+      ],
+      "unmatched_physical_signatures": 3,
+      "ses_identical_to_control": true,
+      "candidate_ses_sha256": "b659309a65ddc8f1dce98fc68df3b1ca0db5c4c57bc4a11965b2450c863fafa4"
+    }
+  ],
+  "archive": {
+    "name": "pc-qualification-815c83b.zip",
+    "bytes": 495676,
+    "sha256": "7a4b3149f912d816621f5ba3e41a3a5e8a818fe3e8d15988d3ad9484c0634d1c",
+    "members": 50,
+    "sha256sums_sha256": "243f58b8982ce6aedbaab7f5f3995e8b4ae6afc1357473d582374acb4b790ddb"
+  }
+}
