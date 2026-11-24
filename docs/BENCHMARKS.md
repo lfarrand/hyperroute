@@ -725,9 +725,13 @@ versions are unchanged since record 0006, which stands as the comparison.
 
 ## Escape planner (`--escape-planner`, opt-in)
 
-**Today's figures (plan item 29, 2026-11-22, `main` `a29d38c`, after items 9 and 10).** KiCad's
+**PC record 0008 (item 29, 2026-11-23).** At `9557422` the planner routed 2737/2835 demo connections against 2703/2835 by default, with zero new DRC violations. Vias rose from 1192 to 1648 (+38.3%). On KRT it routed 2901/4688 against 2916/4688. OrangeCrab exceeded its DRC ceiling (4 versus 0), as did ulx3s (26 versus 20). The 29 boards reproduced their planner sessions at one and 32 threads in three rounds. [pc/0008](../bench/history/pc/0008_2026-11-23_item-29-escape-planner_9557422.json) · [29-board PC evidence](../bench/sweeps/2026-11-23_item29-pc/README.md).
+
+**Historical figures (plan item 29, 2026-11-22, `main` `a29d38c`, after items 9 and 10).** KiCad's
 count and DRC (KiCad 10.0.8). Counted on a 2-core cloud machine, which changes none of these
-columns; the seconds are still to be measured on Lee's PC, so the table has no time column.
+columns. The later PC run at `54edc04` measured wall time on all eight demos; on video the
+median rose from 153.89 to 286.16 s, and on coldfire from 51.48 to 62.60 s.
+[Historical PC archive and run commands](../bench/sweeps/2026-11-22_item29-planner-retest/PC_RECORD.md).
 Raw results and the phase split:
 [bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md).
 
@@ -742,7 +746,7 @@ Raw results and the phase split:
 +16 on coldfire and +18 on video with no new violation on any board, for 38% more vias and 1.8x
 the search work. On coldfire the planner used to cut the work (0.81x the default's expansions
 before item 9); since item 9 it costs 1.50x. This is not a benchmark record: the record is made
-on the PC (item 29 stays in progress for it).
+on the PC. The later scored run at `9557422` is `pc/0008`.
 
 **Record 0007's figures (2026-11-18, before items 1, 6, 8, 9 and 10), kept for comparison.**
 KiCad's count and DRC on the routed boards (KiCad 10.0.8, 2-core VM). Only coldfire and video

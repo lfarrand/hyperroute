@@ -10,19 +10,32 @@
 
 **Progress through `d9d00429` (#92).** Green marks completed steps 02, 03 and 13. Step 13’s merged KiCad fixtures isolate the footprint-copper and pad-clearance causes on esp_prog and watchy. Step 08 is partial. #92 records all 32 baseline entries, matches both boards’ entries and all 11 ulx3s copper or hole entries across re-imports, and separates UUID-only differences. The remaining mask-entry comparison across ulx3s re-imports uses evidence proposed in #96. Step 14’s ulx3s reductions also remain under review. [Merged reproductions](../bench/sweeps/2026-11-23_krt-drc-reproduction/README.md) · [ulx3s follow-up](https://github.com/lfarrand/hyperroute/pull/96)
 
-## State at 20:40 UTC on 24 November
+## State at 22:40 UTC on 24 November
 
-**`main` is at `835dee2`.** Four pull requests merged during the day: #102 (benchmark process clean-up), #101 (steps 11 and 12), #96 (steps 08 and 14) and #95 (step 09). `main` requires each pull request to be up to date before it merges, so the rest land one at a time, each after its own CI run.
+**`main` is at `5b5fce3`.** Seven pull requests merged during the day: #102 (benchmark process clean-up), #101 (steps 11 and 12), #96 (steps 08 and 14), #95 (step 09), #111 (step 06), #91 (step 10) and #106 (steps 17 and 18). `main` requires each pull request to be up to date before it merges, so the rest land one at a time, each after its own CI run of 35 to 50 minutes.
 
 | State | Steps | Where |
 |---|---|---|
-| Complete on `main` | 02, 03, 08, 09, 11, 12, 13, 14 | #87, #88, #92, #95, #96, #101 |
-| Evidence complete, waiting to merge | 01 · 10 · 17 · 19 · 21 | [#89](https://github.com/lfarrand/hyperroute/pull/89) · [#91](https://github.com/lfarrand/hyperroute/pull/91) · [#106](https://github.com/lfarrand/hyperroute/pull/106) · [#105](https://github.com/lfarrand/hyperroute/pull/105) · [#90](https://github.com/lfarrand/hyperroute/pull/90) |
-| In progress | 04 · 05 · 15 · 16 · 26 · 32 · 34 | [#97](https://github.com/lfarrand/hyperroute/pull/97) · [#94](https://github.com/lfarrand/hyperroute/pull/94) · [#100](https://github.com/lfarrand/hyperroute/pull/100), [#104](https://github.com/lfarrand/hyperroute/pull/104) · [#103](https://github.com/lfarrand/hyperroute/pull/103), [#98](https://github.com/lfarrand/hyperroute/pull/98) · on [#109](https://github.com/lfarrand/hyperroute/pull/109) · [#108](https://github.com/lfarrand/hyperroute/pull/108) · [#107](https://github.com/lfarrand/hyperroute/pull/107) |
-| Measured, bar missed | 06 · 07 · 18 · 20 · 22, 23 · 24 | [#111](https://github.com/lfarrand/hyperroute/pull/111), [#99](https://github.com/lfarrand/hyperroute/pull/99) · [#93](https://github.com/lfarrand/hyperroute/pull/93) · [#106](https://github.com/lfarrand/hyperroute/pull/106) · [#112](https://github.com/lfarrand/hyperroute/pull/112) · [#90](https://github.com/lfarrand/hyperroute/pull/90) · [#110](https://github.com/lfarrand/hyperroute/pull/110) |
+| Complete on `main` | 02, 03, 08–14, 17 | #87, #88, #91, #92, #95, #96, #101, #106 |
+| Evidence complete, waiting to merge | 01 · 19 · 21 | [#89](https://github.com/lfarrand/hyperroute/pull/89) · [#105](https://github.com/lfarrand/hyperroute/pull/105) · [#90](https://github.com/lfarrand/hyperroute/pull/90) |
+| In progress | 04 · 05 · 15 · 16 · 20 · 26 · 32 · 34 | [#97](https://github.com/lfarrand/hyperroute/pull/97) · [#94](https://github.com/lfarrand/hyperroute/pull/94) · [#100](https://github.com/lfarrand/hyperroute/pull/100), [#104](https://github.com/lfarrand/hyperroute/pull/104) · [#103](https://github.com/lfarrand/hyperroute/pull/103), [#98](https://github.com/lfarrand/hyperroute/pull/98) · [#112](https://github.com/lfarrand/hyperroute/pull/112) · [#113](https://github.com/lfarrand/hyperroute/pull/113) on [#109](https://github.com/lfarrand/hyperroute/pull/109) · [#108](https://github.com/lfarrand/hyperroute/pull/108) · [#107](https://github.com/lfarrand/hyperroute/pull/107) |
+| Measured, bar missed | 06 · 07 · 18 · 22, 23 · 24 | #111 (merged), [#99](https://github.com/lfarrand/hyperroute/pull/99) · [#93](https://github.com/lfarrand/hyperroute/pull/93) · #106 (merged) · [#90](https://github.com/lfarrand/hyperroute/pull/90) · [#110](https://github.com/lfarrand/hyperroute/pull/110) |
 | Not started | 25, 27–31, 33, 35–50 | — |
 
-**New results since the review below**
+**Decisions by Lee on 24 November**
+
+- **[#100](https://github.com/lfarrand/hyperroute/pull/100), step 15:** the ten-connection loss on OrangeCrab is accepted in exchange for the clearance fixes. The loss stays recorded as open follow-up work.
+- **[#112](https://github.com/lfarrand/hyperroute/pull/112), step 20:** both missed bars are accepted as trades: 61.6% more expansions on video for 77 more connections, and one connection fewer on interf_u. Step 20 moves from "bar missed" to "in progress": it still needs #105 merged, both benchmark suites recorded on the PC and its gate rows.
+
+**Since 20:40 UTC**
+
+- **Step 26 (item 16), [#113](https://github.com/lfarrand/hyperroute/pull/113), draft.** After independent review the pass removes 19.0% of the vias on the eight demos (1192 → 965). interf_u has 66 vias against a bar of 48, and seven demos exceed the expansion gate (multichannel by 163%). It does not merge as it is.
+- **Step 16, [#98](https://github.com/lfarrand/hyperroute/pull/98).** Both suites are recorded on the PC. ulx3s routes 605 of 827 against 609, traced to one repair step. #98 is held until the cause is known.
+- **Step 04 (item 32), [#97](https://github.com/lfarrand/hyperroute/pull/97).** A repeat of the first job gave 1.03× with ranges of 15 to 18%, so it decides nothing. The five remaining jobs and one more repeat are set to start at 02:00 UTC on 25 November, when the PC is quiet.
+- **Steps 15 and 16, PC records.** #100, #103 and #104 are being recorded on the PC, one after the other.
+- **[#114](https://github.com/lfarrand/hyperroute/pull/114), no plan item.** The benchmark and check tools now start the router and KiCad with no console window on Windows. It changes no routing code.
+
+**Results up to 20:40 UTC**
 
 - **Step 20 (item 40), [#112](https://github.com/lfarrand/hyperroute/pull/112), draft.** The reverse conflict check read a via's padded disk, about 120 µm wider than the rule the forward search uses. Reading exact copper inside that rim routes coldfire 517 → 532 of 534 and video 1347 → 1424 of 1458, with zero new DRC and no reverse-only gap left on any demo. Two bars are missed: video costs 61.6% more expansions (38 negotiation passes, not 15) and interf_u loses one connection. Independent review found and fixed a real defect: a long track was indexed in its first block only. No PC records yet.
 - **Step 06 (item 12), [#111](https://github.com/lfarrand/hyperroute/pull/111).** The corridor experiment stops before a candidate. If each search reserves its whole padded domain, eight workers reach at most 4.19× on coldfire and 4.89× on video; one simulated fixed-order schedule gives 1.27× and 1.38×. A smaller footprint gives a 5.63× ceiling on video, so item 12 stays open.
@@ -34,9 +47,9 @@
 
 **Changes to the graph:** step 16 is now scheduled after step 15 (#103 needs #100), which replaces their shared-files link.
 
-**Landing order now:** #111, #91, #106, #90, #110, #107, #108, #109, #105, #93, #89, each evidence only; then the output-changing fixes one at a time, each with both benchmark suites recorded on the PC: #100, #103, #98, #104, and later #112 and the step 26 pull request.
+**Landing order now:** #90 and #114 first, then #110, #107, #108, #109, #105, #93 and #89, each evidence or tooling only. The output-changing fixes land one at a time as their PC records are filed: #100, #103 and #104, then #112 after #105. #98 and #113 are held; #94, #97 and #99 wait for the items below.
 
-**Waiting for Lee:** #100's OrangeCrab trade; #112's two trades; items 11, 12, 13, 14 and 39 after their missed bars; whether #99 merges or closes; step 05's visible check; a quiet PC for step 04.
+**Waiting for Lee:** items 11, 12, 13, 14 and 39 after their missed bars; whether #99 merges or closes; #98 once its cause is known; whether #113 is worth more work; step 05's visible check.
 
 ## Review of 24 November
 

@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Status at `d9d00429` on 2026-11-23, after #92 merged the esp_prog and watchy DRC reproductions.** By 20:40 UTC on 2026-11-24 `main` had moved to `835dee2`: #102, #101, #96 and #95 merged that day. The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) were reviewed on 2026-11-24 against the 21 open pull requests, #89 to #110: they mark each step as merged, complete in a pull request, in progress, or measured with its bar missed. The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
+**Status at `d9d00429` on 2026-11-23, after #92 merged the esp_prog and watchy DRC reproductions.** By 22:40 UTC on 2026-11-24 `main` had moved to `5b5fce3`: #102, #101, #96, #95, #111, #91 and #106 merged that day. The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) were reviewed on 2026-11-24 against the 21 open pull requests, #89 to #110: they mark each step as merged, complete in a pull request, in progress, or measured with its bar missed. The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
 
 **Item 38 update, 2026-11-23, against main at `5e8046b`.** PC record `pc/0007` accounts
 for 132 open on-board connections on the eight demos. KiCad excludes another 40 on
@@ -51,8 +51,7 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32** (36, 37 and 38 are done);
-   then **29** (24 is done).
+1. Wave 1, start at once: **32** (24, 29, 36, 37 and 38 are done).
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**.
 3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
@@ -63,16 +62,16 @@ In short:
    **43**, **45** and **46**; **44**; **47** and **48**; and **49**.
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
-flight have their pull requests raised: 36, 37 and 38 are done. Next are 39, 40, 14, 29 then 15, and 41.
+flight have their pull requests raised: 36, 37 and 38 are done. Next are 39, 40, 14, 15 and 41.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
 ## What is open, and what each waits for
 
-- **State at 20:40 UTC on 2026-11-24:** #102, #101, #96 and #95 are merged; roadmap steps 02, 03,
-  08, 09, 11, 12, 13 and 14 are complete on `main`. The
-  [roadmap](docs/NEXT_50.md#state-at-2040-utc-on-24-november) lists the new results (items 40, 12,
-  11 and 16, and the KRT fixes), the landing order and what waits for Lee.
+- **State at 22:40 UTC on 2026-11-24:** #102, #101, #96, #95, #111, #91 and #106 are merged;
+  roadmap steps 02, 03, 08 to 14 and 17 are complete on `main`. Lee accepted the trades on #100
+  and #112 that day. The [roadmap](docs/NEXT_50.md#state-at-2240-utc-on-24-november) lists the
+  new results, the landing order and what waits for Lee.
 - **Review of 2026-11-24, earlier that day: 21 pull requests were open and none had merged since #92.** The
   [roadmap's review](docs/NEXT_50.md#review-of-24-november) lists each step's state, what the
   work found and a landing order. Ready for review: #89, #96, #101 and #102. Waiting for Lee:
@@ -153,7 +152,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   pads blocked by copper (items 29 and 15) and 5 are congestion beside a dense part (item 14).
   The evidence is in
   [bench/sweeps/2026-11-22_completeness-gaps](bench/sweeps/2026-11-22_completeness-gaps/README.md).
-  Item 14 waits for item 39; of item 15’s dependencies, items 14, 29 and 40 remain open.
+  Item 14 waits for item 39; of item 15’s dependencies, items 14 and 40 remain open.
   In that study, with `--escape-planner`, coldfire was 532/534 and video 1365/1458, 0 new DRC on both; on
   video 59 of the 93 pads then open are refused only by the reverse conflict count.
 
@@ -176,6 +175,9 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   video (2026-11-22, `bench/profiles/2026-11-22_video-single-thread/`) gives the reason: batches
   of nets with disjoint windows allow at most 1.08x on video's negotiation whatever the workers.
   The 5x bar was missed. On 2026-11-23 Lee kept item 12 open for a different experiment.
+  On 2026-11-24 `--profile-corridors` (`src/corridor_profile.hpp`,
+  [bench/sweeps/2026-11-24_item12-corridors](bench/sweeps/2026-11-24_item12-corridors/README.md))
+  recorded all eight demos at `d9d00429`. The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. On video the unordered LPT simulation gives 4.74x for expanded cells. The 5.63x ceiling leaves 5x open with another schedule. The fixed-order DAG figures also describe one list schedule. Determinism alone does not require the original commit order. Item 12 stays in progress.
 - **Item 28 is done (2026-11-23, PR #77): no candidate kept.** The per-pass conflict record
   (`--profile-nets`), `tools/convergence.py` and the candidates behind `--converge` (all off
   unless named; default sessions byte-identical) are its tools. The screen of 24 variants on the
@@ -216,22 +218,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   connections are not attempted, and a board with every on-board connection routed is recorded
   as 100% routed.
 
-- **Item 29** (the escape planner measured again) is `in progress` in #72 (Lee asked for it on
-  2026-11-22, 18:15 UTC). **The counts and the PC seconds are in; the PC record waits.** On the PC (`main` `54edc04`,
-  three interleaved rounds, 32 threads, large pages) the planner takes 1.86x the time on video
-  (286.16 s against 153.89 s) and 1.22x on coldfire (62.60 s against 51.48 s); the six smaller
-  boards are within noise. Item 15's bar "video not slower" is not met. On
-  `main` `a29d38c`, all 8 demos, counted on a cloud machine (which changes none of these):
-  2736/2875 with `--escape-planner` against 2702 without, 0 new DRC on all 8; coldfire 516 to
-  532 of 534, 297 to 416 vias, 1.50x the expansions; video 1347 to 1365 of 1458, 707 to 1044
-  vias, 2.01x the expansions; the six smaller boards' sessions identical. Since item 9 the
-  planner no longer saves work on coldfire (it took 0.81x the default's expansions before).
-  Outstanding: the PC benchmark record with the planner on. The planner gate's workflow ran on
-  `main` `54edc04` at 22:02 UTC and passed (run 45075426554). Determinism with the planner on passes on all 8 (2 threads
-  and 1). A screen with `--global-route` added (item 11) loses the planner's gain: coldfire
-  516/534, video 1308/1458. For item 15: not ready to be the default (coldfire 2 short, vias +38.3% against decision
-  4's +15%, video's expansions doubled).
-  [bench/sweeps/2026-11-22_item29-planner-retest](bench/sweeps/2026-11-22_item29-planner-retest/README.md).
+- **Item 29** (PR #91, 2026-11-23) completed the PC measurement. At `9557422` the planner routed 2737/2835 demo connections against 2703/2835 by default, with zero new DRC violations. Vias rose from 1192 to 1648 (+38.3%). On KRT it routed 2901/4688 against 2916/4688. OrangeCrab exceeded its DRC ceiling (4 versus 0), as did ulx3s (26 versus 20). At one and 32 threads all 29 boards reproduced their scored sessions. The planner remains opt-in. [PC measurement and gate results](bench/sweeps/2026-11-23_item29-pc/README.md).
 - **Item 7** (IPC plugin): merged as #31 and #34. Outstanding is the check in KiCad's window on
   the PC; the steps are in the item's section of the plan.
 - **Item 24** (differential study): **done 2026-11-23** (PR #81; `tools/compare_routes.py`,

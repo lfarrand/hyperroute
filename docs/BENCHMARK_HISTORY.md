@@ -926,6 +926,7 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | PR #82 (binary std::max in hot loops) | 2026-11-23 | 01a1f88 | 20/20 | 112/112 | 125/125 | 160/200 | 224/226 | 198/200 | 517/534 | 1347/1458 | 2703/2875 | 171.6 |
 | PR #79, plan item 36: pads off the board not counted | 2026-11-23 | 8873c92 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 224/226 | 198/200 | 517/534 | 1347/1458 | 2703/2835 (40 off-board) | 187.1 |
 | Item 38 explained demo gaps | 2026-11-23 | 9557422 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 224/226 | 198/200 | 517/534 | 1347/1458 | 2703/2835 (40 off-board) | 299.9 |
+| Item 29 escape planner | 2026-11-23 | 9557422 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 224/226 | 198/200 | 533/534 | 1365/1458 | 2737/2835 (40 off-board) | 468.1 |
 
 ### Router time per board (s) (pc)
 
@@ -938,6 +939,51 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | PR #82 (binary std::max in hot loops) | 0.0 | 0.5 | 1.1 | 2.4 | 1.3 | 8.2 | 37.9 | 120.2 |
 | PR #79, plan item 36: pads off the board not counted | 0.1 | 0.3 | 1.1 | 0.9 | 1.7 | 11.0 | 50.1 | 121.9 |
 | Item 38 explained demo gaps | 0.1 | 0.3 | 1.2 | 1.4 | 2.1 | 10.9 | 63.4 | 220.5 |
+| Item 29 escape planner | 0.1 | 0.3 | 1.2 | 1.1 | 1.6 | 13.2 | 59.7 | 391.0 |
+
+### Item 29 escape planner: 2026-11-23, `9557422`
+
+AMD Ryzen 9 9950X3D2 16-Core Processor; Windows 11 Pro, 16 cores / 32 logical CPUs; clang version 23.1.6 (https://github.com/llvm/llvm-project 5b10d2d74929eae78912771222c9855af97496f4); KiCad 10.0.8. Settings: --escape-planner --large-pages --threads 32, pours stripped, 1200 s cap. Scored PC demo run. Eight boards with zero new DRC. HyperRoute alone. Interleaved PC timings and KRT gate failures: bench/sweeps/2026-11-23_item29-pc/.
+
+**hyperroute** (change against Item 38 explained demo gaps)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.1 | -0.1 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.3 | -0.0 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 1.2 | +0.0 | 9 | 1698.6 | 0 |
+| multichannel | 160/160 (40 off-board) | 100.0 | = | 1.1 | -0.3 | 34 | 1612.1 | 0 |
+| StickHub | 224/226 | 99.1 | = | 1.6 | -0.5 | 65 | 472.2 | 0 |
+| interf_u | 198/200 | 99.0 | = | 13.2 | +2.3 | 77 | 4862.8 | 0 |
+| coldfire | 533/534 | 99.8 | +16 | 59.7 | -3.7 | 416 | 8353.8 | 0 |
+| video | 1365/1458 | 93.6 | +18 | 391.0 | +170.5 | 1044 | 30812.3 | 0 |
+| **total** | **2737/2835** (40 off-board) | 96.5 | | 468.1 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 0.3 | 0.0 (0%) | 0.2 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (11%) | 0.0 (0%) | 14% |
+| pic_programmer | 1.2 | 0.1 (0%) | 1.1 (93%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.1 (6%) | 0.0 (0%) | 3% |
+| multichannel | 1.1 | 0.1 (0%) | 0.9 (87%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (13%) | 0.0 (0%) | 20% |
+| StickHub | 1.5 | 0.1 (0%) | 1.3 (90%) | 0.0 (0%) | 0.0 (0%) | 0.0 (4%) | 0.1 (6%) | 0.0 (0%) | 4% |
+| interf_u | 13.1 | 0.1 (0%) | 5.2 (38%) | 0.6 (4%) | 2.4 (21%) | 4.1 (30%) | 0.8 (7%) | 0.0 (0%) | 22% |
+| coldfire | 59.6 | 0.7 (0%) | 42.1 (73%) | 2.1 (4%) | 6.6 (11%) | 3.9 (5%) | 4.2 (7%) | 0.0 (0%) | 4% |
+| video | 390.9 | 1.8 (0%) | 247.2 (77%) | 33.4 (7%) | 78.7 (12%) | 0.0 (0%) | 29.7 (4%) | 0.0 (0%) | 17% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.27 | 0.06 | 0.02 | 2.95 | 98% |
+| complex_hierarchy | 0.57 | 0.31 | 0.06 | 2.73 | 92% |
+| pic_programmer | 0.42 | 1.24 | 0.05 | 2.40 | 70% |
+| multichannel | 0.41 | 1.12 | 0.14 | 3.30 | 77% |
+| StickHub | 0.38 | 1.56 | 0.06 | 1.86 | 60% |
+| interf_u | 0.46 | 13.19 | 0.06 | 2.58 | 19% |
+| coldfire | 0.55 | 59.67 | 0.12 | 2.06 | 4% |
+| video | 1.20 | 391.00 | 0.43 | 3.94 | 1% |
 
 ### Item 38 explained demo gaps: 2026-11-23, `9557422`
 

@@ -401,7 +401,7 @@ their defaults; one run each). "Clean" means no new DRC violation.
 | coldfire | 516/534, 254 s | KRT 534/534, 842 violations; pcb-routing 527 clean with options outside its defaults | pcb-routing 497 s (those options) | items 24, 29, 14, 15; 23, 9, 13 |
 | video | 1347/1458, 694 s | fastroute 1458/1458, 199+ violations | AutoRoute 278 s, 1348 routed, 184 violations | items 24, 11, 15; 23, 9, 27, 12, 13 |
 | all 8 | 2698/2875, 991 s, 8 boards clean | fastroute 2818, 4 boards clean | AutoRoute 622 s, 2459 routed, 1 board clean | |
-| all 8, with `--escape-planner` (item 29, 2026-11-22, `main` `a29d38c`, not record 0013's router: after items 23, 9 and 10) | 2736/2875 against 2702 without it, 8 boards clean; coldfire 532/534, video 1365/1458; seconds not yet measured on the PC | as above | as above | item 15 |
+| all 8, with `--escape-planner` (item 29, `pc/0008`, `9557422`) | 2737/2835 against 2703 without it, all 8 clean; coldfire 533/534, video 1365/1458; median video wall time 399.39 s against 186.12 s | as above | as above | item 15 |
 
 What it comes to:
 - **We are the only router clean on all 8 boards**, and second in total time.
@@ -662,7 +662,7 @@ kept for the record.
 | 1 | Which of Lee's boards form the second corpus, and may they be committed? | Yes to committing, since the repository is private. Item 5 waits for the boards themselves. | The repository is private. | Lee says no: the corpus lives outside the repository and only result tables are committed. |
 | 2 | Where thread scaling is measured. | On Lee's PC, in a session linked to it. **Since 2026-11-20 a session can run commands on Windows itself there** (the desktop app's command tool; the device shell is still a 2-core Linux machine). Read that day: AMD Ryzen 9 9950X3D (the machine reports itself as 9950X3D2: read again 2026-11-21), 16 cores and 32 threads, 126 GB, Windows 11 Pro; KiCad 10.0.8 with its demos; Visual Studio 18 2026; the clone at `D:\github\hyperroute`. The first sweep was run there the same evening (item 22; finding H8). Later sweeps are item 27's third step. | CI and the VM have too few cores. | Lee names another machine, or the tool is not there in the implementing session: then the commands in [PERFORMANCE.md](PERFORMANCE.md), "On Lee's PC", are for Lee. |
 | 3 | Are video 300 s and coldfire 100 s on the 2-core VM the right bar? | Yes. Today: 627 s and 221 s (record 0012); item 22 measured the same routing again at 665 s and 251 s, so read either figure as within about 10%. **Proposal for the PC, not in force until Lee sets it (item 35, 2026-11-21).** Measured, one run, record `pc/0001` (`0acc613`, Clang 23.1.6, the PC in use): video 196.7 s, coldfire 58.3 s, interf_u 8.3 s. Proposed: video 60 s or less, coldfire 18 s or less, interf_u 4 s or less. The proposed figures are the implementing agent's (about 3.3x on video and coldfire and 2x on interf_u, hoped for from items 9, 27, 12 and 13); no measurement shows they can be reached. Until Lee sets figures for the PC, the bars above stand as written, for the machine they name. | They are the only machine every record so far shares. | Lee sets the bar on the PC after item 22 measures it there. |
-| 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). **Today (item 29, 2026-11-22, `main` `a29d38c`):** coldfire 297 to 416 (40% more), video 707 to 1044 (48% more), the 8 demos 1192 to 1648 (38.3% more), so the limit is 1370 and the planner is 278 vias over it; for that it routes 34 more connections (2702 to 2736) with no new violation. | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
+| 4 | How many more vias are acceptable for the escape planner to be on by default (item 15)? | At most 15% more than with it off, on the 8 demos in total. A target, not today's figure: coldfire goes from 273 to 406 (49% more) and video from 705 to 1005 (43% more). **PC record 0008 (item 29, 2026-11-23, `9557422`):** coldfire 297 to 416 (40% more), video 707 to 1044 (48% more), the 8 demos 1192 to 1648 (38.3% more), so the limit is 1370 and the planner is 278 vias over it; for that it routes 34 more connections (2703 to 2737) with no new demo violation. | Vias are what a designer sees first; the item must cut them, not accept them. | Lee gives another limit; the item's target changes. |
 | 5 | **Settled.** Incremental routing before raw speed. | Done as item 6. | | |
 | 6 | The implementing model. | Opus 5.5, named by Lee on 2026-11-20, in several sessions at once (decision 20). | Nothing in the plan depends on the model; the waves of section 4 depend on there being more than one session. | Lee names another. |
 | 7 | **Settled.** coldfire with `--escape-planner` is gated weekly, not on every pull request (item 2). | | | |
@@ -774,7 +774,7 @@ item's work can be done on a cloud machine.
 | 26 | Weekly gate on all 8 demos | CI, Lee | CI, gate baselines | 21 | done 2026-11-19 |
 | 27 | A worker pool with work stealing, and scheduling by dependence | VM, PC | new scheduler, router negotiation, report, bench tool | 22, 35 | done 2026-11-22 |
 | 28 | Convergence of negotiation on the boards that route completely | VM | router negotiation, report | 12 | done 2026-11-23 |
-| 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | in progress |
+| 29 | The escape planner measured again on today's `main` | VM, PC | bench records, docs | 35 | done 2026-11-23 |
 | 30 | Integer (fixed-point) search costs, and the exact savings they allow | VM, PC | router search, heap, negotiation costs, gate baselines | 9 | done 2026-11-22 |
 | 31 | Multilevel routing above a size threshold | VM, PC | router global stage, corpus tools, CLI | 11 | open |
 | 32 | Two build experiments on the PC that change no route: allocator, profile-guided build | PC | build files, docs, bench sweeps | 35 | in progress |
@@ -807,8 +807,7 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **32** (items 36, 37 and 38 finished on 2026-11-23).
-   When a session is free: **29** (item 24 was done on 2026-11-23).
+1. **Wave 1, start at once:** **32** (items 24, 29, 36, 37 and 38 are done).
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
    **40**; then **14**.
 3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70,
@@ -825,7 +824,7 @@ run than a wave has items, take them in the order the wave lists them.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22: start once the speed
 items in flight have their pull requests raised, with the first that makes sense, then through
-the graph): 36, 37 and 38 are done. Next are 39, 40, 14, 29 and then 15, and 41. Each changes the
+the graph): 36, 37 and 38 are done. Next are 39, 40, 14, 15 and 41. Each changes the
 routes of some demo except 36 and 38, so they land one at a time (`AGENTS.md`, "Working side by
 side"), each with its PC record.
 
@@ -848,7 +847,6 @@ table's dependencies among the items not done.
 ```mermaid
 flowchart LR
   subgraph measure [Measure and study: no source file]
-    i29[29 planner measured again]
     i32[32 PC experiments]
   end
   subgraph search [Lane: search]
@@ -887,7 +885,6 @@ flowchart LR
   end
   i39 --> i14
   i14 --> i15
-  i29 --> i15
   i40 --> i15
   i14 --> i41
   i15 --> i41
@@ -971,7 +968,7 @@ item 27.
 
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
-| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **29** | PC build experiments; tells items 15 and 16 what to build |
+| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32** | PC build experiments |
 | search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, open for Lee to close or redirect; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12** (item 28 done 2026-11-23) | use of the cores |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **39**; **13** and **14** (whichever lands second adapts), then **16** | use of the cores; 11 connections of coldfire and video; interf_u, StickHub |
@@ -1006,8 +1003,8 @@ items 23 or 27.
 The longest chains, which set how soon each gap can close:
 - multichannel_mixer 160/160: 36.
 - interf_u 200/200 and StickHub 226/226: 39, then 14.
-- coldfire 534/534: 37 and 39 (518), then 40, 29 and 15.
-- video 1458/1458: 39, 40, 14, 29, 15, then 41; not promised (decision 33).
+- coldfire 534/534: 37 and 39 (518), then 40 and 15.
+- video 1458/1458: 39, 40, 14, 15, then 41; not promised (decision 33).
 - The cores: 27, then 12 and 13 side by side.
 - video 300 s and coldfire 100 s on the 2-core VM: 9, 11.
 - pic_programmer: 27, 12, then 28 (decision 21).
@@ -2004,6 +2001,10 @@ pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
 
 **Status:** in progress
 
+**Disjoint padded-corridor upper-bound experiment (2026-11-24, roadmap step 06; `--profile-corridors`,
+`src/corridor_profile.hpp`, [bench/sweeps/2026-11-24_item12-corridors](../bench/sweeps/2026-11-24_item12-corridors/README.md)):
+whole-domain candidate stopped.** The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. On video the unordered LPT simulation gives 4.74x for expanded cells. The 5.63x ceiling leaves 5x open with another schedule. The fixed-order DAG figures also describe one list schedule. Determinism alone does not require the original commit order. See the sweep for all eight boards. Item 12 remains in progress. Timing is to be measured on the PC.
+
 **Its experiment was run on 2026-11-22 with item 27 (pull request #63); Lee then parked the item** (08:40 UTC: "start the queue first"), and asked for it to be worked on again at 18:15 UTC the same day (below). Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
 
 **Taken up again on 2026-11-22 (Lee, 18:15 UTC; pull request #75,
@@ -2432,7 +2433,9 @@ closes. It now waits for items 14, 29, 37 and 40, and no longer for items 11 and
 - The **Video** pull request's loop (explain, group, fix the largest group) is now items 39 and
   40 for the first two groups, and item 41 for what is left after this item.
 
-**Today's figures (item 29, 2026-11-22, `main` `a29d38c`; counts from a cloud machine; seconds
+**PC update (2026-11-23).** At `9557422` the planner routed 2737/2835 demo connections against 2703/2835 by default, with zero new DRC violations. Vias rose from 1192 to 1648 (+38.3%). On KRT it routed 2901/4688 against 2916/4688. OrangeCrab exceeded its DRC ceiling (4 versus 0), as did ulx3s (26 versus 20). On video the median wall time rose from 186.12 to 399.39 s. The planner stays opt-in. [29-board PC evidence](../bench/sweeps/2026-11-23_item29-pc/README.md).
+
+**Historical figures (item 29, 2026-11-22, `main` `a29d38c`; counts from a cloud machine; seconds
 from the PC at `54edc04`).** The planner routes 16 more on coldfire (516 to 532 of 534) and 18
 more on video (1347 to 1365 of 1458), with 0 new DRC on all 8 and 2736/2875 in total. It adds
 vias (coldfire 297 to 416, video 707 to 1044; 1192 to 1648 on the 8 demos, +38.3% against
@@ -3472,7 +3475,9 @@ video's expansions not higher; or each candidate is recorded as not kept, with i
 
 ### 29. The escape planner measured again on today's `main`
 
-**Status:** in progress
+**Status:** done 2026-11-23
+
+**PC qualification, PR #91.** At `9557422` the planner routed 2737/2835 demo connections against 2703/2835 by default, with zero new DRC violations. Vias rose from 1192 to 1648 (+38.3%). On KRT it routed 2901/4688 against 2916/4688. OrangeCrab exceeded its DRC ceiling (4 versus 0), as did ulx3s (26 versus 20). The two thread counts reproduced the scored sessions and work counts across all three interleaved rounds. The [manual planner gate](https://github.com/lfarrand/hyperroute/actions/runs/45247942555) passed on `main` at `07d9e03`. [pc/0008](../bench/history/pc/0008_2026-11-23_item-29-escape-planner_9557422.json) · [29-board PC evidence](../bench/sweeps/2026-11-23_item29-pc/README.md).
 
 **Why.** Finding H5. With `--escape-planner` the total was 2725/2875 in record 0007, the best
 clean total recorded, but that was before items 1, 6 and 8, and item 15's via and time figures
@@ -3502,8 +3507,7 @@ date from then too. Item 15 waits for items 11 and 14; this measurement need not
 **Done when.** The record and the table exist, item 15 and decision 4 carry today's figures, and
 the planner gate's run is linked; or what could not be run is recorded with the reason.
 
-**Result so far (2026-11-22, `main` `a29d38c`, after items 9 and 10; checked again at `9ecbdb9`): the counts are in, the
-seconds and the record are not. The item stays `in progress`.** Counted on a 2-core cloud
+**Result so far (2026-11-22, `main` `a29d38c`, after items 9 and 10; checked again at `9ecbdb9`): the cloud counts are in. The PC timings below use `54edc04`; the PC archive from that date contains timings only.** Counted on a 2-core cloud
 machine, which changes none of these figures; no time was taken there. Raw results, the phase
 split, the via screen and the commands for the PC: [bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md).
 
@@ -3540,13 +3544,15 @@ split, the via screen and the commands for the PC: [bench/sweeps/2026-11-22_item
   read as one at default settings (`default_settings`, and a planner record filed in `pc/`): no
   tool change was needed.
 
-**What is missing, and why it is not `done`:**
+**PC timing, gates and outstanding record**
 - **The seconds, on Lee's PC: now measured (2026-11-22, `main` `54edc04`, three interleaved
   rounds, `--threads 32 --large-pages`).** video 286.16 s with the planner against 153.89 s
   without (1.86x the time), coldfire 62.60 s against 51.48 s (1.22x); the six smaller boards
   are within noise. Item 15's bar "video not slower than with the planner off" is not met.
-  This no longer keeps the item open; the two points below do.
-- **The benchmark record**, which is made on the PC (`--series pc`), with the planner on.
+  The archive contains all 48 sessions and router reports.
+- **The benchmark record (2026-11-23):** the saved PC A/B run contains no KiCad scoring
+  for those sessions. The scored planner rows came from the cloud run at `a29d38c`.
+  The [PC record audit and commands](../bench/sweeps/2026-11-22_item29-planner-retest/PC_RECORD.md) describe the subsequent 29-board run filed above.
 - **The planner gate's run on `main`: done.** Lee had it started on 2026-11-22 at 22:02 UTC:
   run [45075426554](https://github.com/lfarrand/hyperroute/actions/runs/45075426554) at `main`
   `54edc04`, job `coldfire-escape-planner`, success. (The run before it on `main` was
@@ -3554,8 +3560,9 @@ split, the via screen and the commands for the PC: [bench/sweeps/2026-11-22_item
   before items 9 and 10.)
 - **`tools/other_routers.py update` was not run**: no other router is compared here, and
   decision 28 holds them off the PC.
-- "Seconds per phase" and "which phase holds video's extra time" are answered in expansions
-  only.
+- The [PC phase times](../bench/sweeps/2026-11-22_item29-planner-retest/pc-phase-seconds.csv) cover all eight demos, both settings
+  and all three rounds at `54edc04`. Video negotiation rose from 103.21 to 203.40 s
+  (medians), accounting for most of its 132.27 s increase in median wall time.
 
 ### Phase H: added on 2026-11-21
 
@@ -4384,14 +4391,17 @@ off the board); and the next PC record carries the counts.
 
 **Why.** For 11 open connections the router's own search after the run finds a path that
 conflicts with nothing, in either direction: 10 on video and 1 on coldfire (GND, C115-2).
-`AGENTS.md`, "Traps": with no blocker at all, the router missed a legal path. The cause is the
-work budget (`extra_budget_` in `src/router_negotiate.cpp`: the penalised second chance and
-repair together may spend `max(65M, 10% of negotiation's)` expansions, and the second chance
-after clean-up draws on what is left):
-- **On video, rip-up repair and the second chance after clean-up do not run at all** (shown:
-  both phases report 0 searches and 0 expansions, and the note "rip-up repair stopped at its
-  work budget"). The second chance alone spent 93.8M against a budget of 65M. Video is the only
-  demo where repair never runs; on coldfire it completes 3 nets and on interf_u 5.
+The [verified step 17 capture](../bench/sweeps/2026-11-23_item39-budget-audit/step17.md) reproduced the 11 clear pads on the current router and joined each to its net's phase decisions. Video charged 69,621,487 expansions before repair, left all 85 repair candidates unvisited and denied 85 final units. Coldfire denied GND's seeded pass after cleanup. [Step 18](../bench/sweeps/2026-11-23_item39-budget-audit/step18.md) rejected the 20M repair / 16M final-pass reserve. Coldfire reached 518/534, while video reached 1352/1458 with seven clear misses and exceeded the full gate at +5.2471% expansions. The other six sessions matched and all eight boards had zero new DRC violations. The authenticated supplemental adjudication confirmed synthetic rule-board parity and byte-identical 1-vs-8-worker sessions on coldfire and video under an 8192 MiB scratch cap (matching the default-scratch 2-worker captures) before failing solely on video's strict policy gates.
+
+These are post-route explanations from the 2026-11-22 sweep. The [step 17 budget audit](../bench/sweeps/2026-11-23_item39-budget-audit/README.md)
+bounds what those reports establish and describes the per-net admission trace. The penalised
+second chance, repair and the second chance after clean-up share a pool with a 65M floor or
+10% of the work through negotiation. An admitted attempt can overrun its opening balance.
+- **On video, repair and the final pass recorded zero searches and expansions.** The repair
+  budget note proves the pool was exhausted before repair searched. Second chance recorded
+  93,834,759 phase expansions, including its uncharged passes. Between 65,000,000 and
+  93,834,759 were charged. The historical repair notes record gains on 3 coldfire nets and
+  5 interf_u nets. Several other demos had zero repair searches with budget still available.
 - **On coldfire the second chance after clean-up is cut short.** With the floor raised from
   65M to 400M in a local build (an experiment, not in this plan's pull request), that phase
   goes from 8.0M to 14.9M expansions and routes C115-2: 517/534 by KiCad, 0 new DRC, 3.4% more
