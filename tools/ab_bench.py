@@ -49,7 +49,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bench  # noqa: E402
 import bench_history as bh  # noqa: E402
-from kicad_roundtrip import _signal_group, project_rules, split_command  # noqa: E402
+from kicad_roundtrip import _signal_group, project_rules, split_command, windows_job_process  # noqa: E402
 
 # Fewer good runs of a variant than this and no difference is called faster or slower: one or two
 # runs have no range to speak of (AGENTS.md, "Speed is measured on Lee's PC": three interleaved runs).
@@ -122,9 +122,7 @@ def _win_process_cpu_seconds(proc):
 
 def _terminate_child(proc):
     """Kill `proc` and its isolated process group/tree, then reap it."""
-    if os.name == "nt":
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
-    elif not _signal_group(proc.pid, signal.SIGKILL):
+    if not _signal_group(proc.pid, signal.SIGKILL):
         # The group could not be signalled (gone, or on macOS exited and not yet reaped: the one
         # place that is decided is kicad_roundtrip._signal_group). Kill the process itself.
         try:
@@ -142,22 +140,22 @@ def run_process(cmd, timeout=None):
     returncode is None on timeout. Runs one process at a time, so child CPU accounting is exact."""
     t0 = time.perf_counter()
     if os.name == "nt":
+        proc = None
         try:
-            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                                    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
-        except OSError as e:  # the executable went away or cannot be started: a failed run
+            with windows_job_process(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as (proc, terminate):
+                try:
+                    _, err = proc.communicate(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    terminate()
+                    proc.communicate()
+                    return None, time.perf_counter() - t0, None, "timeout"
+                wall_s = time.perf_counter() - t0
+                cpu_s = _win_process_cpu_seconds(proc)
+                return proc.returncode, wall_s, cpu_s, (err or b"").decode("utf-8", errors="replace")[-400:]
+        except OSError as e:
+            if proc is not None:  # cleanup or I/O error after launch
+                raise
             return NOT_STARTED, time.perf_counter() - t0, None, "could not start: %s" % e
-        try:
-            _, err = proc.communicate(timeout=timeout)
-            wall_s = time.perf_counter() - t0
-            cpu_s = _win_process_cpu_seconds(proc)
-            return proc.returncode, wall_s, cpu_s, (err or b"").decode("utf-8", errors="replace")[-400:]
-        except subprocess.TimeoutExpired:
-            _terminate_child(proc)
-            return None, time.perf_counter() - t0, None, "timeout"
-        except BaseException:
-            _terminate_child(proc)
-            raise
     import resource
     r0 = resource.getrusage(resource.RUSAGE_CHILDREN)
     try:
