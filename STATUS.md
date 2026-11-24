@@ -1,5 +1,10 @@
 # HyperRoute: status
 
+**Item 38 update, 2026-11-23, against main at `5e8046b`.** PC record `pc/0007` accounts
+for 132 open on-board connections on the eight demos. KiCad excludes another 40 on
+multichannel. All eight sessions match the plain run, with zero new DRC violations.
+[Saved evidence](bench/sweeps/2026-11-23_item38-gap-report/README.md).
+
 **Describes `main` at `d765692` (#79, plan item 36, merged) with the pull request for plan item 24 (#81) on top of it, read on 2026-11-23.** Everything on this page is
 dated and goes stale. **Two entries were added on 2026-11-23 against `main` at `94b14aa` (TopoR,
 under "Still needs Lee" and "Findings to keep") without the rest of the page being re-read.**
@@ -68,8 +73,8 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32** and **38** (36 and 37 are done);
-   after them **29** (24 is done).
+1. Wave 1, start at once: **32** (36, 37 and 38 are done);
+   then **29** (24 is done).
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**.
 3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
@@ -80,7 +85,7 @@ In short:
    **43**, **45** and **46**; **44**; **47** and **48**; and **49**.
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
-flight have their pull requests raised: 36 and 37 are done; next are 38, 39, 40, 14, 29 then 15, 41.
+flight have their pull requests raised: 36, 37 and 38 are done. Next are 39, 40, 14, 29 then 15, and 41.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
@@ -172,7 +177,9 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   Measured again after the review's fixes (`93b0080`): the same, no gain. Gemini's profile of
   video (2026-11-22, `bench/profiles/2026-11-22_video-single-thread/`) gives the reason: batches
   of nets with disjoint windows allow at most 1.08x on video's negotiation whatever the workers.
-  The 5x bar is not met: the item waits for Lee to close it as a recorded negative or restate it.
+  On 2026-11-24 `--profile-corridors` (`src/corridor_profile.hpp`,
+  [bench/sweeps/2026-11-24_item12-corridors](bench/sweeps/2026-11-24_item12-corridors/README.md))
+  recorded all eight demos at `d9d00429`. The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. On video the unordered LPT simulation gives 4.74x for expanded cells. The 5.63x ceiling leaves 5x open with another schedule. The fixed-order DAG figures also describe one list schedule. Determinism alone does not require the original commit order. Item 12 stays in progress.
 - **Item 28 is done (2026-11-23, PR #77): no candidate kept.** The per-pass conflict record
   (`--profile-nets`), `tools/convergence.py` and the candidates behind `--converge` (all off
   unless named; default sessions byte-identical) are its tools. The screen of 24 variants on the

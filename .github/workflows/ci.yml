@@ -177,6 +177,7 @@ jobs:
           rc=0
           python3 -m coverage run --source=tools,kicad_plugin tests/python/test_plugin.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_tools.py || rc=1
+          python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_gap_report.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_off_board.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_krt_drc_reproduction.py || rc=1
           python3 -m coverage run -a --source=tools,kicad_plugin tests/python/test_ulx3s_drc_repros.py || rc=1

@@ -783,7 +783,7 @@ item's work can be done on a cloud machine.
 | 35 | The first benchmark record on the PC, and the tools to measure there | PC, VM | bench tools, bench records, gate baselines test, docs | | done 2026-11-21 |
 | 36 | Pads off the board are not routed and not counted | CI, VM, PC | router count and report, bench tools, history page, plugin, docs | | done 2026-11-23 |
 | 37 | The DSN reader loses a pin whose part reference is quoted | CI, VM, PC | reader, report, gate baselines | | done 2026-11-23 |
-| 38 | The cause of every open connection, in the benchmark's own output | VM | bench tools, history page | 36, 37 | open |
+| 38 | The cause of every open connection, in the benchmark's own output | VM | bench tools, history page | 36, 37 | done 2026-11-23 |
 | 39 | The last passes run out of budget: connections with a clear path left open | VM, PC | router endgame, repair, report, gate baselines | | open |
 | 40 | Paths the search accepts and the conflict count refuses | VM, PC | router search, grid, diagnostics, gate baselines | | open |
 | 41 | Every demo complete, or each open connection accounted for; then held by the gate | VM, PC | router, gate baselines, docs | 14, 15, 38 | open |
@@ -807,8 +807,8 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **32** and **38** (items 36 and 37 finished on 2026-11-23).
-   After them, when a session is free: **29** (item 24 was done on 2026-11-23).
+1. **Wave 1, start at once:** **32** (items 36, 37 and 38 finished on 2026-11-23).
+   When a session is free: **29** (item 24 was done on 2026-11-23).
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
    **40**; then **14**.
 3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70,
@@ -825,7 +825,7 @@ run than a wave has items, take them in the order the wave lists them.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22: start once the speed
 items in flight have their pull requests raised, with the first that makes sense, then through
-the graph): 36 and 37 finished first; next are 38; 39; 40; 14; 29 and then 15; 41. Each changes the
+the graph): 36, 37 and 38 are done. Next are 39, 40, 14, 29 and then 15, and 41. Each changes the
 routes of some demo except 36 and 38, so they land one at a time (`AGENTS.md`, "Working side by
 side"), each with its PC record.
 
@@ -850,7 +850,6 @@ flowchart LR
   subgraph measure [Measure and study: no source file]
     i29[29 planner measured again]
     i32[32 PC experiments]
-    i38[38 cause of every open connection]
   end
   subgraph search [Lane: search]
     i11[11 global routing]
@@ -892,7 +891,6 @@ flowchart LR
   i40 --> i15
   i14 --> i41
   i15 --> i41
-  i38 --> i41
   i13 --> i16
   i7 --> i18
   i13 --> i19
@@ -926,7 +924,7 @@ Item 11's opt-in `--global-route` (`src/global_router.hpp`, `src/global_router.c
 variant met every **Done when** bar simultaneously.
 
 **The completeness items (added 2026-11-22)** are 36 to 41 with 14, 15 and 29. Read from the
-left: 36 and 37 are done, so 38 is free; 39 opens the way for 14; 40, 14 and 29 open
+left: 36, 37 and 38 are done. Item 39 opens the way for 14; 40, 14 and 29 open
 the way for 15; 41 closes it. Items 39 and 40 depend on nothing: 39 is drawn with the phases
 after negotiation, whose files it changes beside items 13 and 14 (whichever lands second
 adapts, as those two already do), and 40 with the search. Item 41 is drawn under "Later"
@@ -973,7 +971,7 @@ item 27.
 
 | lane | files | items, in the lane's order | closes |
 |---|---|---|---|
-| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **29**; **38** | PC build experiments; tells items 15 and 16 what to build; the cause of every open connection |
+| measure and study | `tools/`, `docs/`, `bench/`; for item 32 also `CMakeLists.txt` | **32**; **29** | PC build experiments; tells items 15 and 16 what to build |
 | search | `src/router_search.cpp`, `src/global_router.hpp`, `src/global_router.cpp`, the report | **11** (opt-in `--global-route` merged in PR #70, open for Lee to close or redirect; item 9's backward heuristic is in `src/heuristic.hpp`; item 33's three counts are done), then **40** | fewer expansions and a cheaper expansion on every board; 35 connections of coldfire and video |
 | cores and negotiation | a new scheduler file, `src/router_negotiate.cpp` | **12** (item 28 done 2026-11-23) | use of the cores |
 | after negotiation | `src/router_endgame.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp` | **39**; **13** and **14** (whichever lands second adapts), then **16** | use of the cores; 11 connections of coldfire and video; interf_u, StickHub |
@@ -2005,6 +2003,10 @@ pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
 ### 12. Snapshot batches: negotiation that scales with cores
 
 **Status:** in progress
+
+**Disjoint padded-corridor upper-bound experiment (2026-11-24, roadmap step 06; `--profile-corridors`,
+`src/corridor_profile.hpp`, [bench/sweeps/2026-11-24_item12-corridors](../bench/sweeps/2026-11-24_item12-corridors/README.md)):
+whole-domain candidate stopped.** The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. On video the unordered LPT simulation gives 4.74x for expanded cells. The 5.63x ceiling leaves 5x open with another schedule. The fixed-order DAG figures also describe one list schedule. Determinism alone does not require the original commit order. See the sweep for all eight boards. Item 12 remains in progress. Timing is to be measured on the PC.
 
 **Its experiment was run on 2026-11-22 with item 27 (pull request #63); Lee then parked the item** (08:40 UTC: "start the queue first"), and asked for it to be worked on again at 18:15 UTC the same day (below). Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
 
@@ -4336,7 +4338,12 @@ source file. The 2-core cloud VM, KiCad 10.0.8; no time here is a measurement of
 
 ### 38. The cause of every open connection, in the benchmark's own output
 
-**Status:** open
+**Status:** done 2026-11-23
+
+PC record `pc/0007` carries the causes for all eight demos. All 132 on-board edges matched
+a distinct explanation. KiCad excluded 40 multichannel connections, and every session
+matched the preceding plain run byte for byte. See the [replay and raw PC evidence](../bench/sweeps/2026-11-23_item38-gap-report/README.md)
+and the [benchmark instructions](BENCHMARKS.md).
 
 **Why.** The cause tables of 2026-11-22 were made by hand, with scripts kept beside the evidence
 (`bench/sweeps/2026-11-22_completeness-gaps/scripts/`). Every item of this phase, and items 14

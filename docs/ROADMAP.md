@@ -135,6 +135,10 @@ plan is right: speed and incremental routing now come before the remaining compl
   copper gap, its sources are pinned by hash, and `bench.py` can explain what is left unrouted
   and reads each result against the board's own routing.
 
+- **Item 38, benchmark gap reporting (2026-11-23).** Explained runs classify KiCad open connections,
+  retain unmatched evidence from both KiCad and the router, and record the per-board counts.
+  PC record `pc/0007` accounts for all eight demos.
+
 ## Checked, nothing to do
 - Per-layer widths and clearances: KiCad 10's DSN export writes none (only class width and
   clearance, plus `smd_smd` pad-to-pad clearances, which the reader already handles), so
