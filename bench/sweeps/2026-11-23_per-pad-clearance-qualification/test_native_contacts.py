@@ -169,27 +169,36 @@ class TestPhysicalControls(unittest.TestCase):
             stripped = Path(path)
             report = td / "esp_prog.unrouted.drc.json"
             rt.drc(path, str(report))
-            good = validate_inputs("esp_prog", stripped, report, [])
-            self.assertEqual(validate_inputs("esp_prog", stripped, report, [], good), good)
+            def validate(saved=None):
+                return validate_inputs("esp_prog", stripped, report, [], saved, graphic_export=True)
+
+            good = validate()
+            self.assertEqual(validate(good), good)
             # The original producer did not record the stripped byte hashes. A new
             # receipt also authenticates the exact report bytes, including whitespace.
             report.write_bytes(report.read_bytes() + b"\n")
             with self.assertRaisesRegex(ValueError, "stripped_report_sha256"):
-                validate_inputs("esp_prog", stripped, report, [], good)
+                validate(good)
             uuid = "a66154ca-f352-4c46-85cc-f8f40e022877"
             text = stripped.read_text(encoding="utf-8")
+            tagged = rt.TMP_KEEPOUT + ":"
+            self.assertIn(tagged, text)
+            stripped.write_text(text.replace(tagged, tagged + "mismatched-", 1), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "stripped board differs"):
+                validate()
+            stripped.write_text(text, encoding="utf-8")
             index = text.rindex("(clearance 1.016)", 0, text.index(uuid))
             self.assertLess(text.index(uuid) - index, 250)
             stripped.write_text(text[:index] + text[index:].replace("(clearance 1.016)", "(clearance 0.100)", 1),
                                 encoding="utf-8")
             with self.assertRaisesRegex(ValueError, uuid):
-                validate_inputs("esp_prog", stripped, report, [])
+                validate()
             stripped.write_text(text, encoding="utf-8")
             for ext in (".kicad_pro", ".kicad_dru"):
                 rule = stripped.with_suffix(ext)
                 rule.write_text("untrusted")
                 with self.assertRaisesRegex(ValueError, ext):
-                    validate_inputs("esp_prog", stripped, report, [])
+                    validate()
                 rule.unlink()
             with self.assertRaisesRegex(ValueError, ".kicad_dru"):
                 rule_inputs(stripped, {".kicad_pro": None, ".kicad_dru": "expected-present"})

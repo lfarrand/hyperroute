@@ -44,11 +44,16 @@ def board_identity(path):
                 raise EvidenceMismatch(path, f"repeated positive pad UUID {uuid}")
             pads[uuid] = dict(floor_nm=int(Decimal(floor[0][1]) * 1000000),
                               definition=digest([nodes(footprint, "at"), nodes(footprint, "layer"), pad]))
-    # Strip creates temporary keepouts with fresh UUIDs and KiCad writes them in
-    # UUID order. Keep every layer, point and rule. Ignore only these generated IDs.
+    # Strip creates temporary keepouts with fresh UUIDs. Keep every layer, point and rule.
+    # The current exporter also copies the generated UUID into the zone name.
     for zone in nodes(root, "zone"):
-        if nodes(zone, "name") == [["name", rt.TMP_KEEPOUT]] and nodes(zone, "keepout"):
-            zone.remove(nodes(zone, "uuid")[0])
+        names, uuids = nodes(zone, "name"), nodes(zone, "uuid")
+        if not nodes(zone, "keepout") or len(names) != 1 or len(uuids) != 1:
+            continue
+        name = names[0][1]
+        if name == rt.TMP_KEEPOUT or name == rt.TMP_KEEPOUT + ":" + uuids[0][1]:
+            names[0][1] = rt.TMP_KEEPOUT
+            zone.remove(uuids[0])
     return dict(physical_pads=pads, stripped_structure=digest(sorted(digest(node) for node in root[1:])))
 
 
@@ -84,7 +89,7 @@ def check_pads(path, actual, expected):
             raise EvidenceMismatch(path, f"physical pad {uuid}, expected {expected.get(uuid)}, found {actual.get(uuid)}")
 
 
-def validate_inputs(name, stripped, report, routed, saved=None):
+def validate_inputs(name, stripped, report, routed, saved=None, *, graphic_export=False):
     pin = json.loads((HERE / "native-input-controls.json").read_text(encoding="utf-8"))[name]
     source = Path("bench/corpus/krt") / (name + ".kicad_pcb")
     actual_source = sha(source)
@@ -98,7 +103,8 @@ def validate_inputs(name, stripped, report, routed, saved=None):
         identity = board_identity(path)
         check_pads(path, identity["physical_pads"], pin["physical_pads"])
         if path == stripped:
-            if identity["stripped_structure"] != pin["stripped_structure"]:
+            key = "graphic_stripped_structure" if graphic_export else "stripped_structure"
+            if identity["stripped_structure"] != pin[key]:
                 raise EvidenceMismatch(path, f"stripped board differs from the trusted native reconstruction")
             result.update(identity)
     result["stripped_report_profile"] = report_identity(report)
