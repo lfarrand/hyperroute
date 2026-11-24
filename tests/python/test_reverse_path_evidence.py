@@ -135,6 +135,135 @@ class HistoricalPaths(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "coordinate units"):
             recheck.drc_findings(dict(report, coordinate_units="in"))
 
+    def test_open_items_resolve_same_copper_island_and_reject_other_island_or_bogus_track(self):
+        ses = (
+            "(session fixture\n(routes (resolution um 10) (network_out\n"
+            "  (net /UTXD2\n"
+            "    (wire (path B.Cu 200 1288627 -974513 1253913 -939800))\n"
+            "    (wire (path B.Cu 200 1253913 -939800 1220000 -939800))\n"
+            "    (wire (path B.Cu 200 1500000 -900000 1510000 -900000))\n"
+            "  )\n"
+            "  (net +5V\n"
+            "    (wire (path B.Cu 200 1475921 -1115786 1475921 -1141186))\n"
+            "    (via V 1475921 -1115786)\n"
+            "  )\n"
+            ")))\n"
+        )
+        layers = ["top_copper", "In1.Cu", "In2.Cu", "B.Cu"]
+        islands = recheck.copper_islands(audit.session_copper(ses), layers)
+
+        u1 = "1080e3cc-2c79-5fa8-a18d-36bb9d276d11"
+        u2 = "9d480ef7-fb89-5bef-aa0c-067483aec72a"
+        u3 = "7fc606f8-bae6-52c6-bec5-e61c4fce3ff8"
+        u4 = "668802ed-7b36-5763-b691-68f1e77c998f"
+        u_other = "11111111-2222-4333-8444-555555555555"
+
+        pad_utxd2 = dict(description="Pad 29 [/UTXD2] of U102 on top_copper",
+                         pos=dict(x=127.707, y=96.973), uuid="8e778747-f43b-4c6a-99db-2096c8d79543")
+        track_a = dict(description="Track [/UTXD2] on B.Cu, length 3.5560 mm",
+                       pos=dict(x=128.8627, y=97.4513), uuid=u1)
+        track_b = dict(description="Track [/UTXD2] on B.Cu, length 4.9092 mm",
+                       pos=dict(x=125.3913, y=93.98), uuid=u2)
+        track_other_island = dict(description="Track [/UTXD2] on B.Cu, length 1.0000 mm",
+                                  pos=dict(x=150.0, y=90.0), uuid=u_other)
+
+        pad_5v = dict(description="Pad 20 [+5V] of U24 on top_copper",
+                      pos=dict(x=141.28, y=103.29), uuid="740223b0-aeb4-48c4-a415-208be0fcf35b")
+        track_5v = dict(description="Track [+5V] on B.Cu, length 2.5400 mm",
+                        pos=dict(x=147.5921, y=111.5786), uuid=u3)
+        via_5v = dict(description="Via [+5V] on top_copper - B.Cu",
+                      pos=dict(x=147.5921, y=111.5786), uuid=u4)
+
+        def open_report(items_list, violations=None):
+            return dict(
+                coordinate_units="mm",
+                violations=violations or [],
+                unconnected_items=[dict(type="unconnected_items", severity="error",
+                                        description="Missing connection between items", items=pair)
+                                   for pair in items_list],
+            )
+
+        # Same connected island: Track-A vs Track-B and Track vs connected Via compare equal.
+        r1 = open_report([[pad_utxd2, track_a], [pad_5v, track_5v]])
+        r2 = open_report([[pad_utxd2, track_b], [pad_5v, via_5v]])
+        self.assertNotEqual(recheck.drc_findings(r1), recheck.drc_findings(r2))
+        self.assertEqual(recheck.drc_findings(r1, islands), recheck.drc_findings(r2, islands))
+
+        # A track on a different disconnected copper island of the SAME net must differ.
+        r_other = open_report([[pad_utxd2, track_other_island], [pad_5v, track_5v]])
+        self.assertNotEqual(recheck.drc_findings(r1, islands), recheck.drc_findings(r_other, islands))
+
+        # Changing a Pad endpoint UUID or position must still differ.
+        moved_pad = dict(pad_utxd2, pos=dict(x=127.708, y=96.973))
+        renamed_pad = dict(pad_utxd2, uuid="00000000-0000-4000-8000-000000000000")
+        for bad_pad in (moved_pad, renamed_pad):
+            self.assertNotEqual(recheck.drc_findings(r1, islands),
+                                recheck.drc_findings(open_report([[bad_pad, track_a], [pad_5v, track_5v]]), islands))
+
+        # Violations are NEVER canonicalized by copper island, even for tracks on the same island.
+        v1 = [dict(type="clearance", severity="error", description="Clearance violation", items=[track_a])]
+        v2 = [dict(type="clearance", severity="error", description="Clearance violation", items=[track_b])]
+        self.assertNotEqual(recheck.drc_findings(open_report([], v1), islands),
+                            recheck.drc_findings(open_report([], v2), islands))
+
+        # Fabricated position, invalid UUID, malformed pos, non-numeric coord, or extra keys must raise.
+        bogus_pos = dict(track_a, pos=dict(x=1.2345, y=6.789))
+        bogus_via = dict(via_5v, pos=dict(x=1.2345, y=6.789))
+        bad_uuid = dict(track_a, uuid="not-a-uuid")
+        bad_pos = dict(track_a, pos=dict(x=128.8627))
+        bool_pos = dict(track_a, pos=dict(x=True, y=97.4513))
+        extra_key = dict(track_a, extra="tampered")
+        for invalid in (bogus_pos, bogus_via, bad_uuid, bad_pos, bool_pos, extra_key):
+            with self.assertRaises(ValueError):
+                recheck.drc_findings(open_report([[pad_utxd2, invalid]]), islands)
+        with self.assertRaises(ValueError):
+            recheck.copper_islands((3, Counter()), layers)
+
+    def test_archived_verified_capture_passes_full_35_case_audit(self):
+        import aggregate
+        import tarfile
+        import zipfile
+
+        raw_sources = judge.load(EVIDENCE / "raw-capture/sources.json")
+        for board, meta in raw_sources["boards"].items():
+            archive = EVIDENCE / "raw-capture" / f"{board}.zip"
+            self.assertEqual(archive.stat().st_size, meta["bytes"])
+            self.assertEqual(judge.sha(archive), meta["sha256"])
+
+        verified_dir = EVIDENCE / "verified-capture"
+        sources = judge.load(verified_dir / "sources.json")
+        self.assertEqual(sources["raw_capture_run"], raw_sources["run"])
+        self.assertEqual(sources["raw_capture_head"], raw_sources["head"])
+        for key, meta in sources["artifacts"].items():
+            archive = verified_dir / meta["file"]
+            self.assertEqual(archive.stat().st_size, meta["bytes"])
+            self.assertEqual(judge.sha(archive), meta["sha256"])
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for board in judge.BOARDS:
+                board_zip = verified_dir / f"board-{board}.zip"
+                board_dir = root / board
+                board_dir.mkdir()
+                with zipfile.ZipFile(board_zip) as zf:
+                    tar_path = root / f"{board}.tar.xz"
+                    tar_path.write_bytes(zf.read(f"{board}.tar.xz"))
+                with tarfile.open(tar_path) as tf:
+                    tf.extractall(board_dir, filter="data")
+
+            summary = aggregate.aggregate(root)
+            self.assertEqual((summary["count"], summary["clean"], summary["refused"]), (35, 8, 27))
+            by_board = {b["board"]: b for b in summary["boards"]}
+            self.assertEqual(sum(c["judgment"] == "clean" for c in by_board["video"]["cases"]), 7)
+            self.assertEqual(sum(c["judgment"] == "refused" for c in by_board["video"]["cases"]), 22)
+            self.assertEqual(sum(c["judgment"] == "clean" for c in by_board["kit-dev-coldfire-xilinx_5213"]["cases"]), 1)
+            self.assertEqual(sum(c["judgment"] == "refused" for c in by_board["kit-dev-coldfire-xilinx_5213"]["cases"]), 5)
+            committed_path = verified_dir / "all-35.json"
+            committed = judge.load(committed_path)
+            self.assertEqual(summary, committed)
+            with zipfile.ZipFile(verified_dir / "all-35.zip") as zf:
+                self.assertEqual(zf.read("all-35.json"), committed_path.read_bytes())
+
     def test_native_tool_exit_retains_reports_and_continues(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temp:

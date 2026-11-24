@@ -7,7 +7,7 @@ import sys
 from geometry import digest, fingerprint, ses_delta, session_copper, trace_copper
 from pathlib import Path
 
-from recheck import checked_dsn_header, dsn_body, drc_findings
+from recheck import checked_dsn_header, copper_islands, drc_findings, dsn_body
 from judge import BOARDS, HISTORY, check_replay, load, native_counts, restore, save, sha
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
@@ -104,6 +104,7 @@ def audit(board, handoff):
     require(owner == {k: record["cases"][0][k] for k in ("file", "net", "pad")}, "wrong staged export owner")
     verdicts = []
     control_board_hash = record["cases"][0].get("control_native_board_sha256")
+    control_islands_cache = {}
     for case in record["cases"]:
         net, pad, filename = case["net"], case["pad"], case["file"]
         require(re.fullmatch(r"trial-[1-9][0-9]*\.ses", filename), "unexpected session name")
@@ -146,13 +147,18 @@ def audit(board, handoff):
                 and receipt.get("native_board_sha256") == expected_boards
                 and receipt["routed_dsn"] == sha(staged) and receipt["dsn_body"] == body_hash,
                 "independent re-import does not match the captured case")
-        for filename, source, primary, counts, field in (
-            ("control.drc.json", "control.kicad_pcb", control, ({}, record["control_unconnected"]), "control_report"),
-            ("candidate.drc.json", "candidate.kicad_pcb", drc, (types, opens), "candidate_report"),
+        layer_key = tuple(row["layers"])
+        if layer_key not in control_islands_cache:
+            control_islands_cache[layer_key] = copper_islands(copper, row["layers"])
+        trial_islands = copper_islands(replayed, row["layers"])
+        for filename, source, primary, counts, field, islands in (
+            ("control.drc.json", "control.kicad_pcb", control, ({}, record["control_unconnected"]),
+             "control_report", control_islands_cache[layer_key]),
+            ("candidate.drc.json", "candidate.kicad_pcb", drc, (types, opens), "candidate_report", trial_islands),
         ):
             independent = folder / filename
             require(sha(independent) == receipt[field] and raw_drc(independent, source) == counts
-                    and drc_findings(load(independent)) == drc_findings(load(primary)),
+                    and drc_findings(load(independent), islands) == drc_findings(load(primary), islands),
                     "independent native DRC differs from adjudication")
         verdicts.append(dict(net=net, pad=pad, judgment="refused" if types else "clean",
                              native_error_types=types, open_connections=opens, geometry=geometry,
