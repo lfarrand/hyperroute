@@ -2,6 +2,8 @@
 
 All 29 boards completed three rotated rounds at `1962cab5c92e4c61e093983d782da4834d1f986d`. The 174 runs used one executable at eight threads with `--large-pages --speculate 0`. Only the trace variant added `--profile-residual`. Every board had the same session digest, routed count, search count and logical expansions across all six runs. Phase work matched across variants. Ordered endgame calls, per-call expansions and clean-up decisions matched across trace rounds. This measurement did not run a speculative endgame or clean-up worker.
 
+The subsequent [step 23 PC comparison](../../sweeps/2026-11-24_item13-late-phases/README.md) measured the implemented late phases at one and eight threads on these same inputs.
+
 ## What the measurements support
 
 - **Endgame.** Each round recorded 632 selections and 194 seed launches. Twelve seeded attempts reached the whole-net fallback on seven boards. The upper bound sums the smaller of the seed-to-fallback launch interval and the fallback route time for each pair. On coldfire the median saving available was 155.4 ms (115.1–183.9 ms) and on video 165.1 ms (154.0–478.6 ms). These bounds assume free setup, cancellation and replay. Each other board's figures appear below.
