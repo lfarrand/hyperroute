@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         board: [esp_prog, watchy, ulx3s]
-        arm: [graphics, combined]
+        arm: [graphics]
     env:
       ARM: ${{ matrix.arm }}
       BOARD: ${{ matrix.board }}
@@ -28,7 +28,7 @@ jobs:
           git show "$pad:bench/sweeps/2026-11-23_per-pad-clearance-qualification/native_contacts.py" > "$RUNNER_TEMP/native_contacts.py"
           case "$ARM" in
             control) source=07d9e0378e72788f83e5e1485e28fdba498c6c73 ;;
-            graphics) source=5e353a2c2afb1bff91d8685f8d14a79b480ea20f ;;
+            graphics) source=de3d2ebc9156439a3924ea75a00c68e841f0705f ;;
             pad) source="$pad" ;;
             combined) source=b18c9d34a16e05345dcb44b94b150c5c6476dcd9 ;;
           esac
