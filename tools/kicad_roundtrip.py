@@ -28,6 +28,7 @@ other DSN -> SES router, e.g. "/opt/fastroute -de {dsn} -do {ses}", or a templat
 Never modifies BOARD: every output goes to OUTDIR / OUT.
 """
 import codecs
+from concurrent.futures import ThreadPoolExecutor, wait
 import contextlib
 import json
 import os
@@ -156,7 +157,8 @@ def windows_job_process(cmd, **kwargs):
     try:
         # Assign before the first instruction. Assigning after a normal Popen can miss a
         # grandchild permanently, even if its launcher is still alive at timeout.
-        flags = (kwargs.pop("creationflags", 0) or 0) | subprocess.CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW | 0x4  # CREATE_SUSPENDED
+        flags = kwargs.pop("creationflags", 0) | subprocess.CREATE_NEW_PROCESS_GROUP
+        flags |= CREATE_NO_WINDOW | 0x4  # CREATE_SUSPENDED
         assigned = False
         with subprocess.Popen(cmd, creationflags=flags, **kwargs) as proc:
             try:
@@ -186,114 +188,112 @@ def popen_hidden(cmd, **kwargs):
     return subprocess.Popen(cmd, **kwargs)
 
 
-def _forward_stream(src, target):
-    """Stream bytes or lines from `src` to `target` (sys.stdout / sys.stderr) until EOF."""
-    try:
-        buf = getattr(target, "buffer", None) if target is not None else None
-        if buf is not None:
+def _forward_stream(src, target, encoding, errors):
+    """Drain an inherited stream even if the caller has no output handle."""
+    raw = getattr(target, "buffer", None)
+    decoder = codecs.getincrementaldecoder(encoding)(errors)
+    read = getattr(src, "read1", src.read)
+    with src:
+        if target is not None:
             try:
                 target.flush()
-            except OSError:
-                buf = target = None
-        if hasattr(src, "read1"):
-            dec = None
-            while chunk := src.read1(4096):
-                if buf is not None:
-                    try:
-                        buf.write(chunk)
-                        buf.flush()
-                    except OSError:
-                        buf = target = None
-                elif target is not None:
-                    if dec is None:
-                        enc = getattr(target, "encoding", None) or "utf-8"
-                        dec = codecs.getincrementaldecoder(enc)("replace")
-                    try:
-                        target.write(dec.decode(chunk, False))
+            except (ValueError, OSError):
+                target = None
+        while True:
+            data = read(65536)
+            if target is not None:
+                try:
+                    if raw is not None:
+                        raw.write(data)
+                        raw.flush()
+                    else:
+                        target.write(decoder.decode(data, final=not data))
                         target.flush()
-                    except OSError:
-                        target = None
-            if dec is not None and target is not None:
-                tail = dec.decode(b"", True)
-                if tail:
-                    try:
-                        target.write(tail)
-                        target.flush()
-                    except OSError:
-                        pass
-        else:
-            for line in src:
-                if target is not None:
-                    try:
-                        target.write(line)
-                        target.flush()
-                    except OSError:
-                        target = None
-    finally:
-        src.close()
+                except (ValueError, OSError):
+                    target = None
+            if not data:
+                return
+
+
+def _write_input(pipe, data):
+    try:
+        with pipe:
+            if data is not None:
+                pipe.write(data)
+    except BrokenPipeError:
+        pass
+    except OSError as exc:
+        if exc.errno != 22:  # Windows also reports EINVAL when the reader exits.
+            raise
 
 
 def run_hidden(cmd, input=None, capture_output=False, timeout=None, check=False, **kwargs):
-    """subprocess.run without opening a console window on Windows.
-
-    When stdout and stderr are already redirected (or capture_output is set), passes
-    CREATE_NO_WINDOW straight to subprocess.run. When either stream is left unredirected on
-    Windows, CREATE_NO_WINDOW alone would attach the child to its own hidden console and lose
-    what it wrote to the parent's console: pipe any unredirected stream and forward it to
-    sys.stdout / sys.stderr inside windows_job_process instead. POSIX is unchanged.
-    """
+    """Run a command without a desktop window. Forward inherited output as it arrives."""
     if os.name != "nt":
         return subprocess.run(cmd, input=input, capture_output=capture_output, timeout=timeout, check=check, **kwargs)
-    if capture_output or (kwargs.get("stdout") is not None and kwargs.get("stderr") is not None):
-        kwargs["creationflags"] = (kwargs.get("creationflags") or 0) | CREATE_NO_WINDOW
-        return subprocess.run(cmd, input=input, capture_output=capture_output, timeout=timeout, check=check, **kwargs)
+    if capture_output:
+        if kwargs.get("stdout") is not None or kwargs.get("stderr") is not None:
+            raise ValueError("stdout and stderr arguments may not be used with capture_output.")
+        kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if input is not None:
         if kwargs.get("stdin") is not None:
             raise ValueError("stdin and input arguments may not both be used.")
         kwargs["stdin"] = subprocess.PIPE
-    forward_out = kwargs.get("stdout") is None
-    forward_err = kwargs.get("stderr") is None
-    if forward_out:
-        kwargs["stdout"] = subprocess.PIPE
-    if forward_err:
-        kwargs["stderr"] = subprocess.PIPE
-    deadline = None if timeout is None else time.monotonic() + timeout
-    timed_out = False
-    with windows_job_process(cmd, **kwargs) as (proc, terminate):
-        threads = []
-        if forward_out:
-            out_pipe, proc.stdout = proc.stdout, None
-            threads.append(threading.Thread(target=_forward_stream, args=(out_pipe, sys.stdout), daemon=True))
-        if forward_err:
-            err_pipe, proc.stderr = proc.stderr, None
-            threads.append(threading.Thread(target=_forward_stream, args=(err_pipe, sys.stderr), daemon=True))
-        for t in threads:
-            t.start()
+
+    forward = {name for name in ("stdout", "stderr") if kwargs.get(name) is None}
+    for name in forward:
+        kwargs[name] = subprocess.PIPE
+    if forward == {"stdout", "stderr"} and sys.stdout is sys.stderr:
+        kwargs["stderr"] = subprocess.STDOUT
+    with windows_job_process(cmd, **kwargs) as (proc, terminate), ThreadPoolExecutor(max_workers=3) as pool:
+        deadline = None if timeout is None else time.monotonic() + timeout
+        jobs = []
+        captured = {}
         try:
-            rem = None if deadline is None else max(0.0, deadline - time.monotonic())
-            stdout, stderr = proc.communicate(input=input, timeout=rem)
-            for t in threads:
-                rem = None if deadline is None else max(0.01, deadline - time.monotonic())
-                t.join(timeout=rem)
-                if t.is_alive():
-                    raise subprocess.TimeoutExpired(proc.args, timeout, output=stdout, stderr=stderr)
-        except subprocess.TimeoutExpired:
-            terminate()
-            stdout, stderr = proc.communicate()
-            for t in threads:
-                t.join()
-            timed_out = True
-        except BaseException:
-            terminate()
-            proc.wait()
-            for t in threads:
-                t.join()
+            for name in ("stdout", "stderr"):
+                stream = getattr(proc, name)
+                if stream is None:
+                    continue
+                # Keep inherited bytes intact even when another pipe uses text mode.
+                pipe = stream.detach() if proc.text_mode else stream
+                setattr(proc, name, pipe)
+                if name in forward:
+                    target = getattr(sys, name)
+                    encoding = proc.encoding or getattr(target, "encoding", None) or "utf-8"
+                    jobs.append(pool.submit(_forward_stream, pipe, target, encoding, "replace"))
+                else:
+                    captured[name] = pool.submit(pipe.read)
+                    jobs.append(captured[name])
+            if proc.stdin is not None:
+                jobs.append(pool.submit(_write_input, proc.stdin, input))
+            proc.wait(timeout=timeout)
+            if timeout is None and forward:
+                # Inherited output must not keep a finished command alive indefinitely.
+                terminate()
+            remaining = None if deadline is None else max(0, deadline - time.monotonic())
+            if jobs and wait(jobs, timeout=remaining).not_done:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            for job in jobs:
+                job.result()
+        except BaseException as exc:
+            terminate()  # release pipe readers and writers before joining their threads
+            if isinstance(exc, subprocess.TimeoutExpired):
+                for name, job in captured.items():
+                    setattr(exc, name, job.result())
             raise
-    if timed_out:
-        raise subprocess.TimeoutExpired(proc.args, timeout, output=stdout, stderr=stderr)
-    if check and proc.returncode:
-        raise subprocess.CalledProcessError(proc.returncode, proc.args, output=stdout, stderr=stderr)
-    return subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
+
+        def output(name):
+            if name not in captured:
+                return None
+            data = captured[name].result()
+            if proc.text_mode:
+                return data.decode(proc.encoding, proc.errors or "strict").replace("\r\n", "\n").replace("\r", "\n")
+            return data
+
+        done = subprocess.CompletedProcess(cmd, proc.returncode, output("stdout"), output("stderr"))
+        if check:
+            done.check_returncode()
+        return done
 
 
 def run_tree(cmd, timeout, grace=5.0):

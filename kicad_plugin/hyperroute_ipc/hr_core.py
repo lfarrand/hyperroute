@@ -91,10 +91,11 @@ def python_candidates(env, kicad_cli=None, platform=None, executable=None, base_
     return out
 
 
-def export_dsn(board_copy, dsn, candidates, runner=subprocess.run, bridge=None):
+def export_dsn(board_copy, dsn, candidates, runner=None, bridge=None):
     """Export the DSN with the first interpreter that has pcbnew. Returns (pour nets, the
     interpreter used). Raises Problem naming every interpreter tried when none has it, or
     with the exporter's own message when the export fails."""
+    runner = rt.run_hidden if runner is None else runner
     bridge = os.path.join(HERE, "hr_bridge.py") if bridge is None else bridge
     tried = []
     for python in candidates:

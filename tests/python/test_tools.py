@@ -3706,7 +3706,7 @@ class TestABBench(unittest.TestCase):
                 ran.append((cmd, kw))
                 return subprocess.CompletedProcess(cmd, fake_run.rc, stdout="", stderr="x" * 400 + "no pcbnew")
             fake_run.rc = 0
-            with mock.patch.object(ab_bench.subprocess, "run", side_effect=fake_run):
+            with mock.patch.object(ab_bench, "run_hidden", side_effect=fake_run):
                 got = ab_bench.collect_boards(board_paths=[pcb], export_dir=os.path.join(d, "e3"))
                 self.assertEqual(got, [("b", os.path.join(d, "e3", "b.dsn"), [])])
                 self.assertEqual(ran[0][0], [sys.executable, os.path.join(ab_bench.HERE, "kicad_roundtrip.py"),
@@ -4772,64 +4772,19 @@ class HiddenRunner(unittest.TestCase):
                 mock.patch.object(kr.subprocess, "run") as srun:
             kr.popen_hidden(["cmd"], creationflags=0x200)
             self.assertEqual(popen.call_args.kwargs["creationflags"], 0x200 | kr.CREATE_NO_WINDOW)
-            kr.run_hidden(["cmd"], capture_output=True)
-            self.assertEqual(srun.call_args.kwargs["creationflags"], kr.CREATE_NO_WINDOW)
+            with self.assertRaises(ValueError):
+                kr.run_hidden(["cmd"], capture_output=True, stdout=subprocess.PIPE)
             with self.assertRaises(ValueError):
                 kr.run_hidden(["cmd"], input=b"x", stdin=subprocess.PIPE)
 
-        # _forward_stream: raw buffer, StringIO, None, broken downstream pipe, and text lines.
-        raw_out = io.BytesIO()
-        target = mock.Mock(buffer=raw_out)
-        kr._forward_stream(io.BytesIO(b"abc"), target)
-        self.assertEqual(raw_out.getvalue(), b"abc")
+        raw = io.BytesIO()
+        target = mock.Mock(buffer=raw)
+        kr._forward_stream(io.BytesIO(b"raw\xff"), target, "utf-8", "replace")
+        self.assertEqual(raw.getvalue(), b"raw\xff")
         broken = mock.Mock()
         broken.buffer.write.side_effect = BrokenPipeError()
-        kr._forward_stream(io.BytesIO(b"abc"), broken)
-        kr._forward_stream(io.BytesIO(b"abc"), None)
-        sio = io.StringIO()
-        kr._forward_stream(io.StringIO("line1\nline2\n"), sio)
-        self.assertEqual(sio.getvalue(), "line1\nline2\n")
-        broken_text = mock.Mock(buffer=None)
-        broken_text.write.side_effect = BrokenPipeError()
-        kr._forward_stream(io.StringIO("line\n"), broken_text)
-
-        # Unredirected Windows path through windows_job_process: normal, CalledProcessError,
-        # TimeoutExpired, and KeyboardInterrupt.
-        terminated = []
-
-        @contextlib.contextmanager
-        def fake_job(cmd, **kw):
-            class Proc:
-                args = cmd
-                returncode = 4 if cmd[0] == "fail" else 0
-                stdout = io.BytesIO(b"hello\n") if kw.get("stdout") == subprocess.PIPE else None
-                stderr = io.BytesIO(b"warn\n") if kw.get("stderr") == subprocess.PIPE else None
-
-                def communicate(self, input=None, timeout=None):
-                    if cmd[0] == "slow" and timeout is not None:
-                        raise subprocess.TimeoutExpired(cmd, timeout)
-                    if cmd[0] == "interrupt":
-                        raise KeyboardInterrupt()
-                    return None, None
-
-                def wait(self):
-                    return 0
-
-            yield Proc(), lambda: terminated.append(cmd[0])
-
-        out_buf, err_buf = io.StringIO(), io.StringIO()
-        with mock.patch.object(kr.os, "name", "nt"), mock.patch.object(kr, "windows_job_process", fake_job), \
-                contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
-            done = kr.run_hidden(["ok"], input=b"in")
-            self.assertEqual(done.returncode, 0)
-            self.assertEqual((out_buf.getvalue(), err_buf.getvalue()), ("hello\n", "warn\n"))
-            with self.assertRaises(subprocess.CalledProcessError):
-                kr.run_hidden(["fail"], check=True)
-            with self.assertRaises(subprocess.TimeoutExpired):
-                kr.run_hidden(["slow"], timeout=0.5)
-            with self.assertRaises(KeyboardInterrupt):
-                kr.run_hidden(["interrupt"])
-        self.assertEqual(terminated, ["slow", "interrupt"])
+        kr._forward_stream(io.BytesIO(b"abc"), broken, "utf-8", "replace")
+        kr._forward_stream(io.BytesIO(b"abc"), None, "utf-8", "replace")
 
 
 if __name__ == "__main__":

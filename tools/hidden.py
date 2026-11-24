@@ -10,9 +10,11 @@ Usage:
 On Windows, starts COMMAND with CREATE_NO_WINDOW inside a job object and streams its stdout and
 stderr to this process's stdout and stderr. Children COMMAND starts inherit its hidden console,
 so a test runner such as ctest opens no desktop window even when the caller itself has no console.
-On POSIX, runs COMMAND unchanged.
+Use this wrapper for foreground commands. When COMMAND exits, the wrapper stops any remaining
+descendants that could hold its forwarded pipes open. On POSIX, runs COMMAND unchanged.
 """
 import os
+import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,6 +35,14 @@ def main(argv=None):
         if not args:
             print(__doc__, file=sys.stderr)
             return 64
+    if os.name == "nt":
+        path = shutil.which(args[0])
+        if path and path.lower().endswith((".bat", ".cmd")):
+            # Windows runs batch files through cmd.exe, even with shell=False.
+            if any(c in arg for arg in [path, *args[1:]] for c in '"%!^&|<>()\r\n'):
+                print("hidden.py: shell metacharacters in batch arguments are unsupported", file=sys.stderr)
+                return 64
+            args[0] = path
     try:
         return run_hidden(args).returncode
     except KeyboardInterrupt:
