@@ -547,8 +547,9 @@ vertex can be nearer its middle than either end. The two tests now ask the same 
 from both ends, and `RouterOptions::self_check` counts any path or net accepted by the forward test that puts
 another net into conflict (`forward_reverse`). To keep the exact check local, each stamped net
 keeps its vertices sorted by 16 × 16-cell block (`exact_items_`, built by `stamp_net`), and the
-check reads only the blocks round the query; the self-check compares that index with the net's
-copper.
+check reads the blocks round the full query. It also checks any step longer than one cell,
+because its middle can cross the query with both ends outside. The self-check compares the index
+with the net's copper. Pull-tight works on the exported result after the last indexed query.
 
 Before step 3 existed, a big net that clashed was deleted outright; on StickHub that cost
 about 100 connections when GND and +3.3V went. Incomplete nets then get a second chance: first
