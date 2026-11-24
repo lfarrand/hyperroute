@@ -122,7 +122,7 @@
       "toolchain": "msvc",
       "c_compiler": "cl",
       "cxx_compiler": "cl",
-      "cxx_flags": "/fp:precise",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /fp:precise",
       "werror": true,
       "description": "MSVC 19.52 default SSE2 (/fp:precise, no FMA contraction)"
     },
@@ -132,7 +132,7 @@
       "toolchain": "msvc",
       "c_compiler": "cl",
       "cxx_compiler": "cl",
-      "cxx_flags": "/fp:precise /arch:AVX2",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /fp:precise /arch:AVX2",
       "werror": true,
       "description": "MSVC 19.52 /arch:AVX2 (/fp:precise, no FMA contraction)"
     },
@@ -142,7 +142,7 @@
       "toolchain": "msvc",
       "c_compiler": "cl",
       "cxx_compiler": "cl",
-      "cxx_flags": "/fp:precise /arch:AVX512",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /fp:precise /arch:AVX512",
       "werror": true,
       "description": "MSVC 19.52 /arch:AVX512 (/fp:precise, no FMA contraction)"
     },
@@ -152,7 +152,7 @@
       "toolchain": "msvc",
       "c_compiler": "cl",
       "cxx_compiler": "cl",
-      "cxx_flags": "/fp:precise /arch:AVX512 /vlen=256",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /fp:precise /arch:AVX512 /vlen=256",
       "werror": true,
       "description": "MSVC 19.52 /arch:AVX512 /vlen=256 (/fp:precise, no FMA contraction)"
     },
@@ -162,7 +162,7 @@
       "toolchain": "clang-cl",
       "c_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
       "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
-      "cxx_flags": "/clang:-ffp-contract=off",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /clang:-ffp-contract=off",
       "werror": true,
       "description": "clang-cl 23.1.6 default SSE2 (/clang:-ffp-contract=off)"
     },
@@ -172,7 +172,7 @@
       "toolchain": "clang-cl",
       "c_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
       "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
-      "cxx_flags": "/arch:AVX2 /clang:-ffp-contract=off",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /arch:AVX2 /clang:-ffp-contract=off",
       "werror": true,
       "description": "clang-cl 23.1.6 /arch:AVX2 (/clang:-ffp-contract=off)"
     },
@@ -182,7 +182,7 @@
       "toolchain": "clang-cl",
       "c_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
       "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
-      "cxx_flags": "/arch:AVX512 /clang:-ffp-contract=off",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /arch:AVX512 /clang:-ffp-contract=off",
       "werror": true,
       "description": "clang-cl 23.1.6 /arch:AVX512 (/clang:-ffp-contract=off)"
     },
@@ -192,7 +192,7 @@
       "toolchain": "clang-cl",
       "c_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
       "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
-      "cxx_flags": "/arch:AVX512 /vlen=256 /clang:-ffp-contract=off",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /arch:AVX512 /vlen=256 /clang:-ffp-contract=off",
       "werror": true,
       "description": "clang-cl 23.1.6 /arch:AVX512 /vlen=256 (/clang:-ffp-contract=off)"
     },
@@ -202,7 +202,7 @@
       "toolchain": "clang-cl",
       "c_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
       "cxx_compiler": "C:/Program Files/LLVM/bin/clang-cl.exe",
-      "cxx_flags": "/clang:-march=znver5 /clang:-ffp-contract=off",
+      "cxx_flags": "/DWIN32 /D_WINDOWS /EHsc /GR /clang:-march=znver5 /clang:-ffp-contract=off",
       "werror": true,
       "description": "clang-cl 23.1.6 -march=znver5 (/clang:-ffp-contract=off)"
     },
