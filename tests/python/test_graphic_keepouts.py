@@ -753,11 +753,11 @@ class NativeGraphicExport(unittest.TestCase):
             ds.m_SolderMaskToCopperClearance = 30000
             graphic = next(i for i in board.GetDrawings() if i.GetLayer() == pcbnew.F_Mask)
             graphic.SetLocalSolderMaskMargin(70000)
-            entry, = kr.graphic_keepouts(pcbnew, board)
+            entry, = (e for e in kr.graphic_keepouts(pcbnew, board) if e["kind"] == "mask")
             self.assertEqual(entry["clearance_um"], 100)
             self.assertEqual(entry["via_clearance_um"], 370)
             ds.m_TentViasFront = True
-            entry, = kr.graphic_keepouts(pcbnew, board)
+            entry, = (e for e in kr.graphic_keepouts(pcbnew, board) if e["kind"] == "mask")
             self.assertEqual(entry["via_clearance_um"], 100)
 
 
