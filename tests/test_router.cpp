@@ -2245,7 +2245,16 @@ TEST_CASE("router: a graphic leaves a legal pad landing between grid lines", "[r
     s.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "U2", 15000, 5000}};
     s.nets = {{"SIG", {"U1-1", "U2-1"}}};
     Board b = read_dsn(make_dsn(s));
-    b.pads[0].copper[0].shape = Shape::rect(4320, 4500, 5680, 5500);
+    double left = 4320, right = 5680;
+    bool can_route = true;
+    SECTION("graphic overlaps the pad") {}
+    SECTION("graphic ends 10 um before the pad") { left = 5500; }
+    SECTION("disjoint graphic leaves insufficient space for the track") {
+        left = 5500;
+        right = 5645;
+        can_route = false;
+    }
+    b.pads[0].copper[0].shape = Shape::rect(left, 4500, right, 5500);
     // The last grid point on the pad is x=5600. Only x>=5650 clears
     // the mask by the track radius, 50 um clearance and 10 um margin.
     b.keepouts.push_back({Keepout::Kind::Mask, 0, Shape::rect(4000, 3000, 5490, 7000), 50, -1, "U1 mask"});
@@ -2253,9 +2262,9 @@ TEST_CASE("router: a graphic leaves a legal pad landing between grid lines", "[r
     o.grid_um = 100;
     const RouteResult r = route_board(b, o);
     REQUIRE(r.connections == 1);
-    REQUIRE(r.connections_routed == 1);
-    CHECK(has_note(r, "off-grid pad access stubs used: 1"));
-    CHECK(copper_connected(b, r, 0));
+    REQUIRE(r.connections_routed == (can_route ? 1 : 0));
+    CHECK(has_note(r, "off-grid pad access stubs used: 1") == can_route);
+    CHECK(copper_connected(b, r, 0) == can_route);
     CHECK(verify_routes(b, r, o).empty());
     CHECK(r.nets[0].vias.empty());
 }
