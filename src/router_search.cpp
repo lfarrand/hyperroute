@@ -789,7 +789,8 @@ GridRouter::Ctx::HCacheKey GridRouter::make_hcache_key(const Ctx& cx, int net, i
     key.stamp_events = grid_stamp_.window(rx0, ry0, rx1, ry1).events;
     key.no_track_layers = cx.no_track_layers;
     key.mode_flags = (hard_ ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u) |
-                     (soft_margin_on_ ? 8u : 0u) | (fine_stage ? 16u : 0u) | (cx.forbid_vias ? 32u : 0u);
+                     (soft_margin_on_ ? 8u : 0u) | (fine_stage ? 16u : 0u) | (cx.forbid_vias ? 32u : 0u) | (cx.wide_route ? 64u : 0u);
+    key.via_cost_bits = detail::double_bits(via_cost_);
     key.pres_bits = static_cast<uint32_t>(detail::float_bits(pres_));
     return key;
 }
@@ -1670,18 +1671,9 @@ void GridRouter::mark_own_vias(Ctx& cx, int net, const std::vector<int>& path) {
     }
 }
 
-void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads) {
-    NetState& st = states_[net];
+void GridRouter::mark_net_terms(Ctx& cx, int net) {
     const NetPlan& p = plans_[net];
-    st.conns.clear();
-    st.junctions.clear();
-    const auto& terms = p.terms;
-    std::size_t np = terms.size();
-    if (st.unreachable.size() != np) st.unreachable.assign(np, 0);
-    st.connections = std::max(0, p.on_board - 1);  // plan item 36: between pads on the board
-    st.routed = 0;
     clear_flag(cx, cx.marked_terms, kFlagTerm);
-    clear_flag(cx, cx.marked_targets, kFlagTarget);
     clear_own_sites(cx);
     clear_flag(cx, cx.marked_necks, kFlagNeck);
     cx.marks_net = net;
@@ -1693,7 +1685,7 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
         }
     }
     const std::size_t hs_plane = static_cast<std::size_t>(hsx_) * hsy_;
-    for (const auto& t : terms)
+    for (const auto& t : p.terms)
         for (int n : t) {
             set_flag(cx, cx.marked_terms, n, kFlagTerm);
             if (!cx.hterm_sq.empty()) {
@@ -1704,6 +1696,20 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
             }
         }
     if (p.has_neck) mark_neck_zone(cx, net);
+}
+
+void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads) {
+    NetState& st = states_[net];
+    const NetPlan& p = plans_[net];
+    st.conns.clear();
+    st.junctions.clear();
+    const auto& terms = p.terms;
+    std::size_t np = terms.size();
+    if (st.unreachable.size() != np) st.unreachable.assign(np, 0);
+    st.connections = std::max(0, p.on_board - 1);  // plan item 36: between pads on the board
+    st.routed = 0;
+    clear_flag(cx, cx.marked_targets, kFlagTarget);
+    mark_net_terms(cx, net);
     if (p.fanout) {
         route_fanout(cx, net);
         return;
@@ -2301,8 +2307,9 @@ detail::SeqHash GridRouter::key_prefix(const Ctx& cx, int net, const std::vector
     h.add(detail::double_bits(tbox.x1));
     h.add(detail::double_bits(tbox.y1));
     h.add((hard_ ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u) | (soft_margin_on_ ? 8u : 0u) |
-          (cx.forbid_vias ? 32u : 0u));
+          (cx.forbid_vias ? 32u : 0u) | (cx.wide_route ? 64u : 0u));
     h.add(detail::float_bits(pres_));
+    h.add(detail::double_bits(via_cost_));
     h.add(cx.no_track_layers);
     h.add(cx.goal_hash);
     h.add(cx.own_hash);

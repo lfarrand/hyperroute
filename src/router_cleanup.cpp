@@ -129,14 +129,7 @@ void GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& o
         // whole-net pass, which does not need the mask.
         if (nl_ > 32) continue;
         if (states_[n].conns.empty() || conflicts(n) > 0) continue;
-        clear_flag(cx, cx.marked_terms, kFlagTerm);
-        clear_flag(cx, cx.marked_necks, kFlagNeck);
-        clear_own_sites(cx);
-        cx.marks_net = n;
-        cx.hcache_valid = false;
-        for (const auto& t : plan.terms)
-            for (int node : t) set_flag(cx, cx.marked_terms, node, kFlagTerm);
-        if (plan.has_neck) mark_neck_zone(cx, n);
+        mark_net_terms(cx, n);
         const int budget0 = via_len(n).first;
         std::vector<std::array<int, 3>> failed;
         for (int budget = budget0; budget > 0; --budget) {
@@ -148,6 +141,7 @@ void GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& o
             const int entry = src.nodes[i];
             const int exit_n = src.nodes[j + 1];
             const int layer_a = node_l(entry);
+            const auto joined = joined_pads(n);
             NetState saved = states_[n];
             int obx[4];
             const bool had_box = net_widen_box(n, obx);
@@ -228,7 +222,8 @@ void GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& o
             }
             stamp_net(n, +1);
             const int after = via_len(n).first;
-            if (states_[n].routed < saved.routed || after >= before || introduced_conflicts(n, net_conflicts_)) {
+            if (states_[n].routed < saved.routed || after >= before || introduced_conflicts(n, net_conflicts_) ||
+                !keeps_joined_pads(joined, joined_pads(n))) {
                 restore_stamped(n, std::move(saved), saved_c);
                 failed.push_back({ci, entry, exit_n});
                 continue;
@@ -270,6 +265,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
         const bool few_vias = v0 >= 2 && v0 <= 8;
         if (!through_hole_only(n) && !has_return_pair(n) && !few_vias) continue;
         ++considered;
+        const auto joined = joined_pads(n);
         NetState saved = st;
         int obx[4];
         const bool had_box = net_widen_box(n, obx);
@@ -282,7 +278,8 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
         cx.wide_route = false;
         stamp_net(n, +1);
         const int v1 = via_len(n).first;
-        if (st.routed < saved.routed || v1 >= v0 || introduced_conflicts(n, net_conflicts_)) {
+        if (st.routed < saved.routed || v1 >= v0 || introduced_conflicts(n, net_conflicts_) ||
+            !keeps_joined_pads(joined, joined_pads(n))) {
             restore_stamped(n, std::move(saved), saved_c);
             continue;
         }

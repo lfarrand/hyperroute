@@ -221,6 +221,14 @@ struct NetState {
     bool operator==(const NetState&) const = default;
 };
 
+// A whole-net reroute can reach a different set of pads at the same count.
+inline bool keeps_joined_pads(const std::vector<uint8_t>& before, const std::vector<uint8_t>& after) {
+    if (before.size() != after.size()) return false;
+    for (std::size_t k = 0; k < before.size(); ++k)
+        if (before[k] && !after[k]) return false;
+    return true;
+}
+
 class GridRouter {
 public:
     // The router works on its own copy of the board, so that planned escapes can sit in it as
@@ -477,8 +485,7 @@ private:
         bool forbid_vias = false;
         // Item 16 elevated reroute. Skip corridors, which would accept the via path in the
         // current corridor, and grow the search window by the current via cost so a same-layer
-        // detour of that length is visible. Not part of the search memo key: it only changes
-        // the window route_connection passes to search, and those bounds are already keyed.
+        // detour of that length is visible. The search keys include this mode and the via cost.
         bool wide_route = false;
         detail::RadixHeap cheap;
         long long corridor_searches = 0, corridor_hits = 0;
@@ -578,7 +585,7 @@ private:
         std::vector<int> rekey_buf;
         struct HCacheKey {
             int net = -1, rx0 = 0, ry0 = 0, rx1 = 0, ry1 = 0;
-            uint64_t goal_hash = 0, own_hash = 0, corr_hash = 0, forbid_key = 0, stamp_events = 0;
+            uint64_t goal_hash = 0, own_hash = 0, corr_hash = 0, forbid_key = 0, stamp_events = 0, via_cost_bits = 0;
             uint32_t no_track_layers = 0, mode_flags = 0, pres_bits = 0;
             bool operator==(const HCacheKey& o) const = default;
         };
@@ -1020,6 +1027,7 @@ private:
         if (record_) spec_record_call(cx, net, std::move(seed_conns), std::move(seed_pads));
         else route_net_work(cx, net, std::move(seed_conns), std::move(seed_pads));
     }
+    void mark_net_terms(Ctx& cx, int net);
     void route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads);
 
     // Plane fan-out: connect each pad that needs it to the nearest legal via site inside one

@@ -13,11 +13,13 @@
 #include <utility>
 #include <vector>
 
+#include "router_internal.hpp"
 #include "fixtures.hpp"
 #include "obstacles.hpp"
 #include "route_checks.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
+#include "kr/ses_writer.hpp"
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -151,9 +153,12 @@ TEST_CASE("via reduce: a detour that would disconnect a neighbour is rolled back
     s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  20000 -100 24000 -100 24000 27400 20000 27400))\n"
                         "    (keepout \"\" (polygon F.Cu 0  20000 28400 24000 28400 24000 32100 20000 32100))\n";
     Board b = read_dsn(make_dsn(s));
-    const RouterOptions o = opts();
+    RouterOptions o = opts();
+    o.self_check = true;
     RouteResult r = route_board(b, o);
     expect_clean(b, r, o);
+    REQUIRE(r.work.self_check.runs > 0);
+    CHECK(r.work.self_check.failures() == 0);
     const int a = b.net_index("A");
     const int nb = b.net_index("B");
     REQUIRE(a >= 0);
@@ -162,6 +167,12 @@ TEST_CASE("via reduce: a detour that would disconnect a neighbour is rolled back
     REQUIRE(r.nets[static_cast<std::size_t>(nb)].complete());
     CHECK(via_count(r.nets[static_cast<std::size_t>(a)]) == 2);
     CHECK(via_count(r.nets[static_cast<std::size_t>(nb)]) == 0);
+    o.cleanup = false;
+    const auto original = route_board(b, o);
+    std::ostringstream before, after;
+    write_ses(before, b, original, "rollback", "rollback.dsn");
+    write_ses(after, b, r, "rollback", "rollback.dsn");
+    CHECK(after.str() == before.str());
 }
 
 TEST_CASE("via reduce: a long same-layer detour drops a via pair the 3x pass keeps", "[via][item16]") {
@@ -199,4 +210,13 @@ TEST_CASE("via reduce: a long same-layer detour drops a via pair the 3x pass kee
             CHECK(one.nets[0].wires[i].pts[k].y == four.nets[0].wires[i].pts[k].y);
         }
     }
+}
+
+TEST_CASE("via reduce: preserve each pad of a partially routed tree", "[via][item16]") {
+    using grid_router::keeps_joined_pads;
+    const std::vector<uint8_t> before{1, 1, 0, 0};
+    CHECK_FALSE(keeps_joined_pads(before, {1, 0, 1, 0}));
+    CHECK_FALSE(keeps_joined_pads(before, {1, 0, 1, 1}));
+    CHECK(keeps_joined_pads(before, before));
+    CHECK(keeps_joined_pads(before, {1, 1, 1, 0}));
 }

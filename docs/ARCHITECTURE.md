@@ -633,9 +633,9 @@ that still has such a pair, and any other non-fanout net with 2 to 8 vias (the i
 That reroute skips corridors and grows the search window by twice the elevated via cost, so a
 same-layer detour of that length is actually searched. A detour then wins over a layer change; a
 via that is still required has no same-layer path, so the search takes it. The pass runs once.
-Either pass keeps a result
-only when the via count strictly drops, the routed count does not drop, and no conflict is
-introduced; anything else is stamped back. `--no-cleanup` turns all three passes off.
+Both passes check the pads joined to the net's tree before and after the change, including pads
+joined by kept existing copper. Each pass restores the old route if any joined pad leaves the
+tree, the routed count falls, the via count fails to drop, or a new conflict appears. `--no-cleanup` turns all three passes off.
 
 **Plane fan-out.** A net passed to `--skip-net` that has a DSN `plane` (a copper pour KiCad
 exported) isn't routed as a tree. Each of its pads with no copper on one of its pour layers gets
