@@ -27,6 +27,7 @@ other DSN -> SES router, e.g. "/opt/fastroute -de {dsn} -do {ses}", or a templat
 
 Never modifies BOARD: every output goes to OUTDIR / OUT.
 """
+import codecs
 import contextlib
 import json
 import os
@@ -127,15 +128,24 @@ def _resume_windows_child(kernel, pid):
         kernel.CloseHandle(w.HANDLE(snapshot))
 
 
+CREATE_NO_WINDOW = 0x08000000  # Windows CreateProcess flag: hidden console, no desktop window
+
+
 @contextlib.contextmanager
 def windows_job_process(cmd, **kwargs):
     """Keep a job handle even if the launcher exits while a descendant holds an output pipe."""
     import ctypes
     from ctypes import wintypes as w
 
+    terminated = False
+
     def terminate():
+        nonlocal terminated
+        if terminated:
+            return
         if not kernel.TerminateJobObject(job, 1):
             raise ctypes.WinError(ctypes.get_last_error())
+        terminated = True
 
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateJobObjectW.restype = w.HANDLE
@@ -146,7 +156,7 @@ def windows_job_process(cmd, **kwargs):
     try:
         # Assign before the first instruction. Assigning after a normal Popen can miss a
         # grandchild permanently, even if its launcher is still alive at timeout.
-        flags = subprocess.CREATE_NEW_PROCESS_GROUP | 0x4  # CREATE_SUSPENDED
+        flags = (kwargs.pop("creationflags", 0) or 0) | subprocess.CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW | 0x4  # CREATE_SUSPENDED
         assigned = False
         with subprocess.Popen(cmd, creationflags=flags, **kwargs) as proc:
             try:
@@ -167,6 +177,123 @@ def windows_job_process(cmd, **kwargs):
                 raise
     finally:
         kernel.CloseHandle(job)
+
+
+def popen_hidden(cmd, **kwargs):
+    """subprocess.Popen without opening a console window on Windows. POSIX is unchanged."""
+    if os.name == "nt":
+        kwargs["creationflags"] = (kwargs.get("creationflags") or 0) | CREATE_NO_WINDOW
+    return subprocess.Popen(cmd, **kwargs)
+
+
+def _forward_stream(src, target):
+    """Stream bytes or lines from `src` to `target` (sys.stdout / sys.stderr) until EOF."""
+    try:
+        buf = getattr(target, "buffer", None) if target is not None else None
+        if buf is not None:
+            try:
+                target.flush()
+            except OSError:
+                buf = target = None
+        if hasattr(src, "read1"):
+            dec = None
+            while chunk := src.read1(4096):
+                if buf is not None:
+                    try:
+                        buf.write(chunk)
+                        buf.flush()
+                    except OSError:
+                        buf = target = None
+                elif target is not None:
+                    if dec is None:
+                        enc = getattr(target, "encoding", None) or "utf-8"
+                        dec = codecs.getincrementaldecoder(enc)("replace")
+                    try:
+                        target.write(dec.decode(chunk, False))
+                        target.flush()
+                    except OSError:
+                        target = None
+            if dec is not None and target is not None:
+                tail = dec.decode(b"", True)
+                if tail:
+                    try:
+                        target.write(tail)
+                        target.flush()
+                    except OSError:
+                        pass
+        else:
+            for line in src:
+                if target is not None:
+                    try:
+                        target.write(line)
+                        target.flush()
+                    except OSError:
+                        target = None
+    finally:
+        src.close()
+
+
+def run_hidden(cmd, input=None, capture_output=False, timeout=None, check=False, **kwargs):
+    """subprocess.run without opening a console window on Windows.
+
+    When stdout and stderr are already redirected (or capture_output is set), passes
+    CREATE_NO_WINDOW straight to subprocess.run. When either stream is left unredirected on
+    Windows, CREATE_NO_WINDOW alone would attach the child to its own hidden console and lose
+    what it wrote to the parent's console: pipe any unredirected stream and forward it to
+    sys.stdout / sys.stderr inside windows_job_process instead. POSIX is unchanged.
+    """
+    if os.name != "nt":
+        return subprocess.run(cmd, input=input, capture_output=capture_output, timeout=timeout, check=check, **kwargs)
+    if capture_output or (kwargs.get("stdout") is not None and kwargs.get("stderr") is not None):
+        kwargs["creationflags"] = (kwargs.get("creationflags") or 0) | CREATE_NO_WINDOW
+        return subprocess.run(cmd, input=input, capture_output=capture_output, timeout=timeout, check=check, **kwargs)
+    if input is not None:
+        if kwargs.get("stdin") is not None:
+            raise ValueError("stdin and input arguments may not both be used.")
+        kwargs["stdin"] = subprocess.PIPE
+    forward_out = kwargs.get("stdout") is None
+    forward_err = kwargs.get("stderr") is None
+    if forward_out:
+        kwargs["stdout"] = subprocess.PIPE
+    if forward_err:
+        kwargs["stderr"] = subprocess.PIPE
+    deadline = None if timeout is None else time.monotonic() + timeout
+    timed_out = False
+    with windows_job_process(cmd, **kwargs) as (proc, terminate):
+        threads = []
+        if forward_out:
+            out_pipe, proc.stdout = proc.stdout, None
+            threads.append(threading.Thread(target=_forward_stream, args=(out_pipe, sys.stdout), daemon=True))
+        if forward_err:
+            err_pipe, proc.stderr = proc.stderr, None
+            threads.append(threading.Thread(target=_forward_stream, args=(err_pipe, sys.stderr), daemon=True))
+        for t in threads:
+            t.start()
+        try:
+            rem = None if deadline is None else max(0.0, deadline - time.monotonic())
+            stdout, stderr = proc.communicate(input=input, timeout=rem)
+            for t in threads:
+                rem = None if deadline is None else max(0.01, deadline - time.monotonic())
+                t.join(timeout=rem)
+                if t.is_alive():
+                    raise subprocess.TimeoutExpired(proc.args, timeout, output=stdout, stderr=stderr)
+        except subprocess.TimeoutExpired:
+            terminate()
+            stdout, stderr = proc.communicate()
+            for t in threads:
+                t.join()
+            timed_out = True
+        except BaseException:
+            terminate()
+            proc.wait()
+            for t in threads:
+                t.join()
+            raise
+    if timed_out:
+        raise subprocess.TimeoutExpired(proc.args, timeout, output=stdout, stderr=stderr)
+    if check and proc.returncode:
+        raise subprocess.CalledProcessError(proc.returncode, proc.args, output=stdout, stderr=stderr)
+    return subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
 
 
 def run_tree(cmd, timeout, grace=5.0):
@@ -343,8 +470,8 @@ def run_router(cmd, on_progress=None, tick=None, poll_s=0.1):
     thread and tick() is called about every poll_s seconds while the router runs, so a caller
     with a window can keep it alive and see a Cancel between two progress lines."""
     # UTF-8 whatever the locale (net names are UTF-8); a bad byte is replaced, never raised.
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8",
-                            errors="replace")
+    proc = popen_hidden(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8",
+                        errors="replace")
     lines = []
 
     def take(line):
@@ -938,7 +1065,7 @@ def drc(board_path, report=None, refill=False):
     cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", "--output", report]
     if refill:  # pours must be refilled around the new copper before they can be judged
         cmd.append("--refill-zones")
-    proc = subprocess.run(cmd + [board_path], check=False, capture_output=True, text=True)
+    proc = run_hidden(cmd + [board_path], check=False, capture_output=True, text=True)
     # Violations alone do not make kicad-cli fail (no --exit-code-violations), so any
     # nonzero exit or a missing report is a real failure.
     if proc.returncode != 0 or not os.path.exists(report):

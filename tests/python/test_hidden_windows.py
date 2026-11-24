@@ -402,29 +402,31 @@ class OutputAndExitCodeTests(unittest.TestCase):
                 f.write('@echo openjdk version "21.0.4" 1>&2\r\n')
             self.assertEqual(orr.java_version(fake_java), 21)
 
-        # 6. bench_history.kicad_version and kicad_roundtrip.drc (via fake kicad-cli on PATH)
+        # 6. bench_history.kicad_version and kicad_roundtrip.drc (real run_hidden child, never real kicad-cli)
         with tempfile.TemporaryDirectory() as d:
-            fake_cli = os.path.join(d, "kicad-cli.cmd")
-            with open(fake_cli, "w", encoding="ascii") as f:
-                f.write(
-                    '@echo off\r\n'
-                    'if "%1"=="version" (\r\n'
-                    '  echo 10.0.8\r\n'
-                    '  exit /b 0\r\n'
-                    ')\r\n'
-                    f'"{py}" "{os.path.join(d, "fake_drc.py")}" %*\r\n'
-                )
-            with open(os.path.join(d, "fake_drc.py"), "w", encoding="utf-8") as f:
+            fake_cli_py = os.path.join(d, "fake_kicad_cli.py")
+            with open(fake_cli_py, "w", encoding="utf-8") as f:
                 f.write(
                     "import json, sys\n"
                     "args = sys.argv[1:]\n"
+                    "if args == ['version']:\n"
+                    "    print('10.0.8')\n"
+                    "    sys.exit(0)\n"
                     "out = args[args.index('--output') + 1]\n"
                     "if 'bad' in args[-1]:\n"
                     "    sys.stderr.write('drc-bad-board\\n')\n"
                     "    sys.exit(2)\n"
                     "json.dump({'violations': [], 'unconnected_items': []}, open(out, 'w'))\n"
                 )
-            with mock.patch.dict(os.environ, {"PATH": d + os.pathsep + os.environ.get("PATH", "")}):
+            real_run_hidden = kr.run_hidden
+
+            def redirect_kicad_cli(cmd, *a, **kw):
+                if cmd and cmd[0] == "kicad-cli":
+                    cmd = [py, fake_cli_py] + list(cmd[1:])
+                return real_run_hidden(cmd, *a, **kw)
+
+            with mock.patch.object(bh, "run_hidden", side_effect=redirect_kicad_cli), \
+                    mock.patch.object(kr, "run_hidden", side_effect=redirect_kicad_cli):
                 self.assertEqual(bh.kicad_version(), "10.0.8")
                 res = kr.drc(os.path.join(d, "ok.kicad_pcb"))
                 self.assertEqual((res["violations"], res["unconnected"]), (0, 0))
@@ -444,11 +446,13 @@ class OutputAndExitCodeTests(unittest.TestCase):
         # 8. ipc_headless_check.run_action
         with tempfile.TemporaryDirectory() as d:
             fake_plugin = os.path.join(d, "plugin")
+            out_dir = os.path.join(d, "out")
             os.makedirs(fake_plugin)
+            os.makedirs(out_dir)
             with open(os.path.join(fake_plugin, "act.py"), "w", encoding="utf-8") as f:
                 f.write("import sys; print('act-out'); print('act-err', file=sys.stderr); sys.exit(2)\n")
             with mock.patch.object(hc, "PLUGIN", fake_plugin):
-                code, _, text = hc.run_action("act", "ipc:///sock", "router", py, os.path.join(d, "out"))
+                code, _, text = hc.run_action("act", "ipc:///sock", "router", py, out_dir)
             self.assertEqual(code, 2)
             self.assertIn("act-out", text)
             self.assertIn("act-err", text)

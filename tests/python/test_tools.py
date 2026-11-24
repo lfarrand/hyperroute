@@ -25,6 +25,7 @@ import corpus  # noqa: E402
 import other_routers as orr  # noqa: E402
 import ready_set  # noqa: E402
 import convergence  # noqa: E402
+import hidden  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 import ci_regression  # noqa: E402
 import determinism  # noqa: E402
@@ -4729,6 +4730,107 @@ class ConvergenceTest(unittest.TestCase):
             for bad in (["--compare", a], [a, "--last", "0"], []):
                 with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                     convergence.main(bad)
+
+
+class HiddenRunner(unittest.TestCase):
+    def test_hidden_cli_options_and_errors(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(hidden.main([]), 64)
+            self.assertEqual(hidden.main(["--"]), 64)
+            self.assertEqual(hidden.main(["--help"]), 0)
+            self.assertEqual(hidden.main(["-h"]), 0)
+        self.assertIn("Usage:", out.getvalue())
+        self.assertIn("Usage:", err.getvalue())
+        seen = []
+
+        def fake_run(cmd):
+            seen.append(cmd)
+            return subprocess.CompletedProcess(cmd, 9)
+
+        with mock.patch.object(hidden, "run_hidden", side_effect=fake_run):
+            self.assertEqual(hidden.main(["--", "ctest", "--help"]), 9)
+            self.assertEqual(hidden.main(["ctest", "-j", "8"]), 9)
+        self.assertEqual(seen, [["ctest", "--help"], ["ctest", "-j", "8"]])
+        with mock.patch.object(hidden, "run_hidden", side_effect=KeyboardInterrupt):
+            self.assertEqual(hidden.main(["ctest"]), 130)
+        err = io.StringIO()
+        with mock.patch.object(hidden, "run_hidden", side_effect=FileNotFoundError("missing")), \
+                contextlib.redirect_stderr(err):
+            self.assertEqual(hidden.main(["no-such-tool"]), 127)
+        self.assertIn("no-such-tool", err.getvalue())
+
+    def test_popen_and_run_hidden_flags_and_forwarding(self):
+        with mock.patch.object(kr.os, "name", "posix"), mock.patch.object(kr.subprocess, "Popen") as popen, \
+                mock.patch.object(kr.subprocess, "run") as srun:
+            kr.popen_hidden(["cmd"], stdout=subprocess.PIPE)
+            popen.assert_called_once_with(["cmd"], stdout=subprocess.PIPE)
+            kr.run_hidden(["cmd"])
+            srun.assert_called_once_with(["cmd"], input=None, capture_output=False, timeout=None, check=False)
+
+        with mock.patch.object(kr.os, "name", "nt"), mock.patch.object(kr.subprocess, "Popen") as popen, \
+                mock.patch.object(kr.subprocess, "run") as srun:
+            kr.popen_hidden(["cmd"], creationflags=0x200)
+            self.assertEqual(popen.call_args.kwargs["creationflags"], 0x200 | kr.CREATE_NO_WINDOW)
+            kr.run_hidden(["cmd"], capture_output=True)
+            self.assertEqual(srun.call_args.kwargs["creationflags"], kr.CREATE_NO_WINDOW)
+            with self.assertRaises(ValueError):
+                kr.run_hidden(["cmd"], input=b"x", stdin=subprocess.PIPE)
+
+        # _forward_stream: raw buffer, StringIO, None, broken downstream pipe, and text lines.
+        raw_out = io.BytesIO()
+        target = mock.Mock(buffer=raw_out)
+        kr._forward_stream(io.BytesIO(b"abc"), target)
+        self.assertEqual(raw_out.getvalue(), b"abc")
+        broken = mock.Mock()
+        broken.buffer.write.side_effect = BrokenPipeError()
+        kr._forward_stream(io.BytesIO(b"abc"), broken)
+        kr._forward_stream(io.BytesIO(b"abc"), None)
+        sio = io.StringIO()
+        kr._forward_stream(io.StringIO("line1\nline2\n"), sio)
+        self.assertEqual(sio.getvalue(), "line1\nline2\n")
+        broken_text = mock.Mock(buffer=None)
+        broken_text.write.side_effect = BrokenPipeError()
+        kr._forward_stream(io.StringIO("line\n"), broken_text)
+
+        # Unredirected Windows path through windows_job_process: normal, CalledProcessError,
+        # TimeoutExpired, and KeyboardInterrupt.
+        terminated = []
+
+        @contextlib.contextmanager
+        def fake_job(cmd, **kw):
+            class Proc:
+                args = cmd
+                returncode = 4 if cmd[0] == "fail" else 0
+                stdout = io.BytesIO(b"hello\n") if kw.get("stdout") == subprocess.PIPE else None
+                stderr = io.BytesIO(b"warn\n") if kw.get("stderr") == subprocess.PIPE else None
+
+                def communicate(self, input=None, timeout=None):
+                    if cmd[0] == "slow" and timeout is not None:
+                        raise subprocess.TimeoutExpired(cmd, timeout)
+                    if cmd[0] == "interrupt":
+                        raise KeyboardInterrupt()
+                    return None, None
+
+                def wait(self):
+                    return 0
+
+            yield Proc(), lambda: terminated.append(cmd[0])
+
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        with mock.patch.object(kr.os, "name", "nt"), mock.patch.object(kr, "windows_job_process", fake_job), \
+                contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+            done = kr.run_hidden(["ok"], input=b"in")
+            self.assertEqual(done.returncode, 0)
+            self.assertEqual((out_buf.getvalue(), err_buf.getvalue()), ("hello\n", "warn\n"))
+            with self.assertRaises(subprocess.CalledProcessError):
+                kr.run_hidden(["fail"], check=True)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                kr.run_hidden(["slow"], timeout=0.5)
+            with self.assertRaises(KeyboardInterrupt):
+                kr.run_hidden(["interrupt"])
+        self.assertEqual(terminated, ["slow", "interrupt"])
+
 
 if __name__ == "__main__":
     unittest.main()
