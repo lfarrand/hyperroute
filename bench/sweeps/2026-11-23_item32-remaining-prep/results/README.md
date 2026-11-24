@@ -35,6 +35,8 @@
 Files: `exp3a-norm-sealed/` holds `exp3a-norm-sealed.json` (the summary, the same bytes as
 `runs/exp3a-norm-sealed/summary.json` on the PC), `.out`, `.err`, `.exit` and `runs.jsonl`.
 
+SHA-256 of the files as written on the PC (git stores `.out` and `.err` with LF line ends, so their checked-out bytes may differ):
+
 | file | SHA-256 |
 |---|---|
 | `exp3a-norm-sealed.json` | `9443a7e93a5037150604322a79a07dc4791f09af1b27fd754967e6a62cc450dc` |
@@ -48,3 +50,11 @@ Files: `exp3a-norm-sealed/` holds `exp3a-norm-sealed.json` (the summary, the sam
 `exp1a-msvc-isa`, `exp1b-clangcl-isa`, `exp2-hoist`, `exp3b-norm-demos`, `exp3c-norm-krt`. They
 wait for a quiet slot: no reservation held in `D:\hr-pc-qualification` and no other
 `hyperroute.exe`, `kicad-cli.exe`, `cl.exe`, `clang-cl.exe` or `ninja.exe` running.
+
+Checked 2026-11-24 about 19:30 local time: no reservation in `D:\hr-pc-qualification` holds the
+slot, but two other `hyperroute.exe` (PIDs 95916 and 77332, another agent's five-board KRT routing
+comparison) were running, and two `cl.exe` builds a few minutes before. Not quiet, so nothing was
+started. Launch path when it is quiet, one job at a time, each under its own reservation file:
+`bench\sweeps\2026-11-23_item32-remaining-prep\launch_item32.cmd run --job <id>`, after
+`build` (the 11 other routers are not built yet). Write the job's reservation first and release
+it after the `.exit` file appears.
