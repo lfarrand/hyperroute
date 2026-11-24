@@ -6,11 +6,15 @@ import re
 from pathlib import Path
 
 from check_capture import CLASSIFIER, ledger, load, matched_pads, plain_net_name, require, session_hash
-from ci_regression import BASELINES, FULL_BASELINES, check
+from ci_regression import check
 from kicad_roundtrip import project_rules
 
 HERE = Path(__file__).resolve().parent
 MAIN = "07d9e0378e72788f83e5e1485e28fdba498c6c73"
+# Reproduce the gate verdict archived with the step 18 capture.
+GATE_BASELINES = load(HERE, "step18-gate-baselines.json")
+BASELINES = GATE_BASELINES["regression"]
+FULL_BASELINES = GATE_BASELINES["full"]
 TRIAL = "5e86ae68698afc1c728f1e332c0022ca59ccb0a2"
 RESERVES = {"repair": 20_000_000, "cleanup second chance": 16_000_000}
 TARGETS = {"video": 1357, "kit-dev-coldfire-xilinx_5213": 518}
