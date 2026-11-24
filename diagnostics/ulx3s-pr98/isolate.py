@@ -17,6 +17,9 @@ expected = json.loads((tools / "expected.json").read_text())
 src, build = root / "control-src", root / "control-build"
 target = "FTDI_nDTR"
 
+# A seeded power-net tree can exceed csv's default 128 KiB field limit.
+csv.field_size_limit(16 * 1024 * 1024)
+
 
 def call(*args, **kwargs):
     subprocess.run(args, check=True, **kwargs)
