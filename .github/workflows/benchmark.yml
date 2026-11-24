@@ -1,102 +1,67 @@
-name: PR 104 StickHub mask isolation
+name: PR 104 claimable mask apertures
 # Evidence branch only (never merged). Dispatched by hand. Two parts:
 #  fixtures: KiCad 10.0.8's own verdict on hand-placed copper around a footprint mask graphic
 #            that exposes no net before routing (StickHub's LOGO1-4 under U1).
-#  route:    one board per job, routed on matched DSN variants: main's binary and export, PR #104's
-#            binary on main's export, and PR #104's binary on its own export with graphic keepout
-#            lines removed by kind. Every variant is imported, DRC'd and counted by KiCad.
-on: workflow_dispatch
-permissions:
-  contents: read
-jobs:
-  fixtures:
+#  route:
+    # Repaired head c816fac (claimable no-net apertures) against main's binary and export, and
+    # the combined tree 564e345 (c816fac merged into b18c9d3: PR 100's pinned pad floors).
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
-        with:
-          version: "10.0.8"
-          packages: kicad kicad-demos
-      - name: Native mask-aperture fixtures
-        run: |
-          kicad-cli version
-          python3 experiments/pr104/mask_fixtures.py out/fixtures | tee fixtures.txt
-          { echo '### Native fixtures (KiCad 10.0.8)'; echo '```'; cat fixtures.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: fixtures
-          path: out/fixtures
-  route:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        board: [StickHub, StickHub-rules, pic_programmer, pic_programmer-rules]
+        board: [StickHub, StickHub-rules, pic_programmer, pic_programmer-rules, esp_prog, watchy, ulx3s]
     env:
       BASE: 5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b
-      HEAD_SHA: 5e353a2c2afb1bff91d8685f8d14a79b480ea20f
+      HEAD_SHA: c816face0b7b3d8b71703ecc831514060fdae813
+      COMBINED: 564e345900fc53474fffe05cda069006c710a8c5
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: The router and tools here are PR 104's head, unchanged
+      - name: The router and tools here are the repaired head, unchanged
         run: |
           git diff --quiet "$HEAD_SHA" HEAD -- src include tools CMakeLists.txt
+          git fetch -q origin "+refs/heads/evidence/pr104-pr100-graphics-6:refs/remotes/origin/combined"
+          test "$(git rev-parse origin/combined)" = "$COMBINED"
           git worktree add "$RUNNER_TEMP/base" "$BASE"
+          git worktree add "$RUNNER_TEMP/combined" "$COMBINED"
       - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
         with:
           version: "10.0.8"
           packages: kicad kicad-demos
-      - name: Build head and base
+      - name: Build base, head and combined
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
-          cmake --build build --parallel 4
-          cmake -S "$RUNNER_TEMP/base" -B "$RUNNER_TEMP/base/build" -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
-          cmake --build "$RUNNER_TEMP/base/build" --parallel 4
-      - name: Variants
+          for d in . "$RUNNER_TEMP/base" "$RUNNER_TEMP/combined"; do
+            cmake -S "$d" -B "$d/build" -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+            cmake --build "$d/build" --parallel 4
+          done
+      - name: Route and score
         shell: bash
         run: |
           set -euo pipefail
           D=/usr/share/kicad/demos
-          # The same rules command as ci.yml's kicad-roundtrip job.
-          python3 tools/rule_corpus.py rules $D/pic_programmer/pic_programmer.kicad_pcb \
-            $D/complex_hierarchy/complex_hierarchy.kicad_pcb $D/stickhub/StickHub.kicad_pcb > rules.txt
-          case "${{ matrix.board }}" in
+          python3 tools/rule_corpus.py rules $D/pic_programmer/pic_programmer.kicad_pcb             $D/complex_hierarchy/complex_hierarchy.kicad_pcb $D/stickhub/StickHub.kicad_pcb > rules.txt
+          N=${{ matrix.board }}
+          case "$N" in
             StickHub) B=$D/stickhub/StickHub.kicad_pcb ;;
             pic_programmer) B=$D/pic_programmer/pic_programmer.kicad_pcb ;;
-            *) B=$(grep "/${{ matrix.board }}.kicad_pcb$" rules.txt) ;;
+            *-rules) B=$(grep "/$N.kicad_pcb$" rules.txt) ;;
+            *) B=bench/corpus/krt/$N.kicad_pcb ;;
           esac
-          N=${{ matrix.board }}
           O=out/$N
+          C="$RUNNER_TEMP/combined"
           python3 "$RUNNER_TEMP/base/tools/kicad_roundtrip.py" prepare "$B" "$O/base-prep"
           python3 tools/kicad_roundtrip.py prepare "$B" "$O/head-prep"
-          grep -c '"kr_graphic|' "$O/head-prep/$N.dsn" || true
+          python3 "$C/tools/kicad_roundtrip.py" prepare "$B" "$O/combined-prep"
           grep -o '"kr_graphic|[^"]*"' "$O/head-prep/$N.dsn" | sort | uniq -c > "$O/head-graphic-lines.txt" || true
           V="python3 experiments/pr104/variants.py --board $B --out $O"
-          BP="--stripped $O/base-prep/$N.kicad_pcb --dsn $O/base-prep/$N.dsn"
-          HP="--stripped $O/head-prep/$N.kicad_pcb --dsn $O/head-prep/$N.dsn"
-          BT="--tools $RUNNER_TEMP/base/tools"
-          HT="--tools tools"
           run() { echo "## $*"; "$@" | tee -a "$O/summary.jsonl"; }
-          run $V $BT $BP --router "$RUNNER_TEMP/base/build/hyperroute" --name base-bin_base-dsn
-          run $V $BT $BP --router build/hyperroute --name head-bin_base-dsn
-          run $V $HT $HP --router build/hyperroute --name head-bin_head-dsn
-          run $V $HT $HP --router build/hyperroute --name head_no-graphics --drop '.'
-          run $V $HT $HP --router build/hyperroute --name head_no-copper-graphics --drop '^kr_graphic\|copper\|'
-          run $V $HT $HP --router build/hyperroute --name head_no-mask-graphics --drop '^kr_graphic\|mask\|'
-          if [ "${N#StickHub}" != "$N" ]; then
-            run $V $HT $HP --router build/hyperroute --name head_no-logo --drop '^kr_graphic\|mask\|LOGO'
-            run $V $HT $HP --router build/hyperroute --name head_only-logo --keep-only '^kr_graphic\|mask\|LOGO'
-            run $V $HT $HP --router build/hyperroute --name head_no-jp1 --drop '^kr_graphic\|mask\|JP1\|'
-            run $V $HT $HP --router build/hyperroute --name head_no-board-mask --drop '^kr_graphic\|mask\|board\|'
-          fi
-          { echo "### ${N}"; echo '```'; cat "$O/head-graphic-lines.txt"; cut -c1-900 "$O/summary.jsonl"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          run $V --tools "$RUNNER_TEMP/base/tools" --stripped "$O/base-prep/$N.kicad_pcb" --dsn "$O/base-prep/$N.dsn"             --router "$RUNNER_TEMP/base/build/hyperroute" --name base
+          run $V --tools tools --stripped "$O/head-prep/$N.kicad_pcb" --dsn "$O/head-prep/$N.dsn"             --router build/hyperroute --name head-c816fac
+          run $V --tools "$C/tools" --stripped "$O/combined-prep/$N.kicad_pcb" --dsn "$O/combined-prep/$N.dsn"             --router "$C/build/hyperroute" --name combined-564e345
+          { echo "### ${N}"; echo '```'; cat "$O/head-graphic-lines.txt"; cut -c1-1200 "$O/summary.jsonl"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -108,4 +73,5 @@ jobs:
             out/${{ matrix.board }}/*.dsn
             out/${{ matrix.board }}/*.ses
             out/${{ matrix.board }}/*.routed.kicad_pcb
-            out/${{ matrix.board }}/*-prep/*.dsn
+            out/${{ matrix.board }}/*.routed.drc.json
+            out/${{ matrix.board }}/*.unrouted.drc.json
