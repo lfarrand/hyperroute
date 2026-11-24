@@ -183,10 +183,16 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   `6.69x–7.89x` (`K = 1..4`) under an 8-worker list-scheduling proxy (`5.21x–6.54x` same-candidate
   8w-vs-1w scaling at illustrative `s = 3%–5%` Amdahl sensitivity). An opt-in exact cell-level
   stamp-overlap `K`-coloring + lagged-LPT prototype (`--conflict-color N`, work limit
-  with explicit `conflict_graph.fallback`) and regression tests are in PR #99; Stage 1 (5-board
-  functional, per-net preservation, & expansion screen with fail-closed validator) runs in GitHub
-  Actions (`.github/workflows/item12-stage1-screen.yml`), and Stage 2 PC timing across all 29
-  boards awaits the coordinator's PC slot.
+  with explicit `conflict_graph.fallback`) and regression tests are in PR #99. Hosted Stage 1
+  (`run 45281795689`, commit `3679536a`, `.github/workflows/item12-stage1-screen.yml`, required CI
+  `45281795756` 8/8 green) completed with valid evidence (`SCREEN_NO_ADVANCE`, `0` evidence errors,
+  `0` new DRC across all 30 runs, 1-vs-8 determinism PASS on all 6 arms, `default` matching
+  `FULL_BASELINES` on all 5 boards), and **0 of 5 candidate arms (`cc0`–`cc4`) qualified** (every
+  arm failed routed floors on `StickHub` `-3..-7` and `interf_u` `-6..-10`, lost 12–21 nets on
+  `coldfire`, and hit the `20M` conflict-graph budget fallback on `video` passes 2–15; archived in
+  `bench/sweeps/2026-11-23_item12-conflict-coloring-design/stage1-45281795689/stage1-summary.md`).
+  No Stage 2 PC qualification is staged behind #90; `--conflict-color` stays opt-in (`-1`) pending
+  Lee's disposition of item 12 (recommended: close as a recorded negative across PRs #63, #75, #99).
 - **Item 28 is done (2026-11-23, PR #77): no candidate kept.** The per-pass conflict record
   (`--profile-nets`), `tools/convergence.py` and the candidates behind `--converge` (all off
   unless named; default sessions byte-identical) are its tools. The screen of 24 variants on the

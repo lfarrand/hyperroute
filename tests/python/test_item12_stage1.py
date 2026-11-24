@@ -639,6 +639,45 @@ class Stage1ValidatorTests(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("incomplete KiCad", str(summary["evidence_errors"]))
 
+    def test_archived_run_45281795689_reconciles_no_advance_outcome(self):
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import ci_regression
+
+        arch = Path(ROOT, "bench/sweeps/2026-11-23_item12-conflict-coloring-design/stage1-45281795689")
+        manifest = S1.load_json(arch / "manifest.json")
+        ctx = S1.load_json(arch / "run-context.json")
+        summary = S1.load_json(arch / "stage1-summary.json")
+
+        self.assertEqual(manifest["stage1_run"]["run_id"], 45281795689)
+        self.assertEqual(manifest["head_sha"], ctx["checked_out_sha"])
+        self.assertEqual(summary["expected_run"], ctx)
+        self.assertEqual(summary["status"], "SCREEN_NO_ADVANCE")
+        self.assertEqual(summary["evidence_errors"], [])
+        self.assertFalse(manifest["stage1_run"]["pc_qualification_staged"])
+        self.assertEqual(manifest["stage1_run"]["shortlisted_arms"], [])
+
+        for rel, rec in manifest["committed_files"].items():
+            raw = (arch / rel).read_bytes()
+            self.assertEqual(len(raw), rec["bytes"], rel)
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), rec["sha256"], rel)
+
+        for board in S1.BOARDS:
+            row = summary["results"]["default"][board]
+            bl = ci_regression.FULL_BASELINES[board]
+            self.assertEqual(row["routed_kicad"], bl["kicad"], board)
+            self.assertEqual(row["routed_router"], bl["routed"], board)
+            self.assertEqual(row["tot_exp"], bl["expansions"], board)
+            self.assertEqual(row["new_drc"], 0, board)
+
+        for label, _ in S1.VARIANTS:
+            if label == "default":
+                continue
+            verdict = summary["candidate_verdicts"][label]
+            self.assertEqual(verdict["decision"], "DO_NOT_ADVANCE", label)
+            self.assertEqual(manifest["arm_decisions"][label]["decision"], "DO_NOT_ADVANCE", label)
+            self.assertEqual(manifest["arm_decisions"][label]["new_drc_all_boards"], 0, label)
+            self.assertTrue(verdict["reasons"], label)
+
 
 if __name__ == "__main__":
     unittest.main()

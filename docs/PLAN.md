@@ -2064,23 +2064,15 @@ Lee changes them.
   boundaries `exact - 1 / exact / exact + 1`), end-to-end budget fallback, sparse large `todo`,
   strict partial color-0 batch cancellation at 1 and 4 threads, omitted-vs-`-1` equivalence, and
   multi-thread/shuffle determinism tests are in `tests/test_scheduler.cpp` and `tests/test_cli.cpp`.
-- **Discriminating two-stage experiment (Stage 1 dispatched via branch-scoped GitHub Actions
-  workflow `.github/workflows/item12-stage1-screen.yml`; PC timing awaits coordinator PC slot):**
-  - *Stage 1 (5-board functional / stamp-overlap coloring / expansion screen):* runs `default` (`-1`)
-    and `--conflict-color 0,1,2,3,4` at matched options (`--profile-nets --max-scratch-mb 8192`) on
-    `pic_programmer`, `StickHub`, `interf_u`, `coldfire`, `video` via `tools/bench.py` and
-    `tools/determinism.py --threads 8` (same `--profile-nets` option), saving provenance/board
-    hashes, counts, per-net figures, `.ses` sessions, and KiCad DRC reports. `summarize_stage1.py`
-    (tested by `tests/python/test_item12_stage1.py`) fails closed (exit 1) on invalid evidence while
-    preserving reports, compares per-net losses from both router `unrouted_details[].missing` and
-    KiCad `drc.unconnected_nets` (catching swapped-net losses and capped lists), separates
-    same-candidate 8w-vs-1w scaling (`W_same(s) = 1 / (s + (1 - s) / E_8)`) from candidate-vs-default
-    net estimates (`W_vs_def(s) = 1 / (s + R_neg * (1 - s) / E_8)`), models solo reroutes
-    sequentially, and uses unrounded floats for threshold checks. A 5-board cloud screen is never
-    treated as a definitive all-board speed verdict.
-  - *Stage 2 (PC wall-clock timing, only after Stage 1 triage and coordinator grants the PC slot):*
-    3+ interleaved rounds of `tools/ab_bench.py` (`--large-pages --max-scratch-mb 8192`) at
-    `--threads 1` vs `8` and against `main` across all 8 demos and all 21 KRT boards.
+- **Discriminating two-stage experiment — Stage 1 completed (`run 45281795689`, commit `3679536a`, `SCREEN_NO_ADVANCE`; no Stage 2 PC qualification staged):**
+  - *Stage 1 (5-board functional / stamp-overlap coloring / expansion screen, archived in `bench/sweeps/2026-11-23_item12-conflict-coloring-design/stage1-45281795689/`):* ran `default` (`-1`) and `--conflict-color 0,1,2,3,4` with matched `--profile-nets --max-scratch-mb 8192` via `.github/workflows/item12-stage1-screen.yml` (now `workflow_dispatch`-only) and required CI (`run 45281795756`, 8/8 jobs green). Strict `summarize_stage1.py` offline replay on all 9 retained artifacts matched the hosted summary identically (exit `0`, `0` evidence errors, status **`SCREEN_NO_ADVANCE`**): all 6 arms used the same router binary (`91f9bc67...`) and pinned KiCad `10.0.8`, `default` matched `FULL_BASELINES` / `pc/0006` exactly on all 5 boards, all 30 board×arm runs had `0` new KiCad DRC, and all 6 arms passed 1-vs-8 determinism on `pic_programmer`, `StickHub`, and `interf_u`.
+  - *Per-arm decisions (0 of 5 qualified; floors untouched):*
+    - `cc0` (DSATUR, 100% cut): **`DO_NOT_ADVANCE`** — `StickHub` `-3` (`2.353x` exp), `interf_u` `-7` (`1.191x` exp), `coldfire` `+2` aggregate but 12 lost nets and `1.134x` exp (>1.10x cap, max 23 colors, `E_8 = 3.02x`), `video` 14/14 budget fallback (`E_8 = 1.12x`).
+    - `cc1` (full-pass control, 0% cut): **`DO_NOT_ADVANCE`** — `StickHub` `-6` (`3.549x`, 40p), `interf_u` `-8` (`1.507x`, 40p), `coldfire` `-4` (`3.092x`, 40p), `video` 14/14 budget fallback (`E_8 = 1.12x`).
+    - `cc2` (max-2-cut): **`DO_NOT_ADVANCE`** — `StickHub` `-6` (`5.293x`), `interf_u` `-9` (`1.430x`), `coldfire` `-10` (`1.661x`), `video` 14/14 budget fallback (`E_8 = 1.12x`).
+    - `cc3` (max-3-cut): **`DO_NOT_ADVANCE`** — `StickHub` `-7` (`2.198x`), `interf_u` `-6` (`0.883x`), `coldfire` `-7` (`1.286x`), `video` 14/14 budget fallback (`E_8 = 1.12x`).
+    - `cc4` (max-4-cut): **`DO_NOT_ADVANCE`** — `StickHub` `-6` (`1.351x`), `interf_u` `-10` (`1.575x`), `coldfire` `+0` aggregate but 12 lost nets (`1.030x`, `E_8 = 4.57x`), `video` 14/14 budget fallback (`E_8 = 1.12x`).
+  - *Diagnosis & roadmap next action (Step 06):* Workflow success proved valid evidence, not candidate acceptance. Even with `0` fallbacks and `100%` exact prior-overlap cut (`cc0`), unclipped concurrent rerouting lets non-overlapping-prior nets collide in shared free corridors and loses connections on `StickHub`, `interf_u`, and `coldfire`; raising `video`'s `20M` conflict-graph work budget cannot rescue `cc0`–`cc4` because all five arms already failed protected floors on those three boards. **No Stage 2 PC qualification is staged behind #90** (`--conflict-color` stays opt-in `-1`). Item 12 stays `in progress` for Lee's disposition (Step 06): recommended closure as a recorded negative across three tested families (PR #63 snapshot-batch, PR #75 first-pass-at-once, PR #99 stamp-overlap K-coloring), or — only if Lee explicitly redirects again — a spatially clipped/corridor-isolated or intra-net mechanism with `O(route length)` coarse conflict detection.
 
 **Earlier record (2026-11-22):** Its first experiment was run on 2026-11-22 with item 27 (pull request #63); Lee then parked the item (08:40 UTC: "start the queue first"), and asked for it to be worked on again at 18:15 UTC the same day (below). Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
 

@@ -10,14 +10,6 @@ name: item12-stage1-screen
 # the PC slot.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/item12-stage1-screen.yml
-      - bench/sweeps/2026-11-23_item12-conflict-coloring-design/**
-      - src/router_negotiate.cpp
-      - src/router_internal.hpp
-      - src/cli.cpp
-      - include/kr/router.hpp
 permissions:
   contents: read
 concurrency:

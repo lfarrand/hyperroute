@@ -157,9 +157,49 @@ For an offline replay, download the six original arm artifacts into `parts/` and
   - **Advance to Stage 2 PC timing** (only after the coordinator grants the PC slot) if at least one setting `N in {0, 1, 2, 3, 4}` has `0` new KiCad DRC, routed `>= default` on the screened boards, total expansions `<= 1.10x` on `video` and `coldfire`, and an Amdahl sensitivity profile on `video` plausible to clear the canonical `5.0x` target (triage heuristic `E_8 >= 5.5x`, read alongside the sensitivity table above).
   - **Scope caveat:** A negative on this 5-board cloud subset is a **screen result** — per `AGENTS.md`, a board subset never establishes a definitive all-board speed verdict. If no variant passes Stage 1, report the exact greedy DSATUR color counts, cut ratios, expansion ratios, routed counts, and sensitivity figures to Lee and the coordinator to decide next steps.
 
-### Stage 2: Wall-Clock Timing on Lee's PC (Only After Coordinator Grants the PC Slot)
+### Stage 2: Wall-Clock Timing on Lee's PC (Not Staged — 0 of 5 Candidate Arms Qualified in Stage 1)
 
-Run on Lee's PC (`AMD Ryzen 9 9950X3D2`, Windows 11 Pro, `--large-pages --max-scratch-mb 8192`) with `tools/ab_bench.py`:
-1. Winning `--conflict-color N` at `--threads 1` vs `--threads 8` (3+ interleaved rounds, `--require-identical`) across **all 8 KiCad demos** and **all 21 KRT boards** (`bench/corpus/krt`).
-2. Winning `--conflict-color N` at `--threads 8` vs `main` at `--threads 8` (3+ interleaved rounds) across all 29 boards to verify end-to-end speedup, routed counts, and DRC.
-3. Verify item 12's canonical **Done when**: `video` negotiation `>= 5.0x` faster at 8 threads than at 1, total expansions within `+10%`, routed counts not lower, 0 new DRC, determinism green.
+Stage 2 PC timing (`AMD Ryzen 9 9950X3D2`, Windows 11 Pro, `--large-pages --max-scratch-mb 8192`) would only run if at least one candidate arm passed Stage 1 and the coordinator granted a PC slot behind PR #90. Because **all five candidate arms (`cc0`–`cc4`) were rejected as `DO_NOT_ADVANCE`** in Stage 1 (`run 45281795689`), **no Stage 2 PC qualification is staged** and native PC build/routing/timing remains exclusive to #90.
+
+---
+
+## 6. Stage 1 Six-Arm Screen Outcome (`run 45281795689`, commit `3679536a`)
+
+**Workflow / evidence validity vs candidate acceptance:**
+- **Workflow & required CI succeeded:** Hosted six-arm screen [`45281795689`](https://github.com/lfarrand/hyperroute/actions/runs/45281795689) and all eight required CI jobs in [`45281795756`](https://github.com/lfarrand/hyperroute/actions/runs/45281795756) passed on PR head `3679536a3a884af2d3aa4c942f50fa80a4434b51` (base `95574227d20cfbbda0810b9f8bbf12538c22bdce`).
+- **Strict Stage 1 validator passed on genuine retained artifacts:** Replaying `summarize_stage1.py --in parts --context run-context.json` offline against all nine downloaded GitHub Actions artifacts reproduced the hosted [`stage1-45281795689/stage1-summary.md`](stage1-45281795689/stage1-summary.md) and [`stage1-45281795689/stage1-summary.json`](stage1-45281795689/stage1-summary.json) identically, exiting `0` with `0` evidence errors and status **`SCREEN_NO_ADVANCE`**.
+- **Candidate acceptance: 0 of 5 arms qualified.** Workflow success establishes only that the six-arm evidence is complete and reconciled; **every candidate arm (`cc0`, `cc1`, `cc2`, `cc3`, `cc4`) is `DO_NOT_ADVANCE`**.
+
+### 6.1 Provenance, Options, Protected Floors, Native DRC, and Determinism
+
+All six arms ran the identical shared router binary (`sha256: 91f9bc67afe9d507974ef603328105e10bee35cad1fa93afc90968b76f1dba17`, `c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0`), pinned KiCad `10.0.8` (`lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a`), pinned 5-board manifest (`boards_sha256: c2605d1bd07f5ade82f35b978ea513e0b7976f8f590c3da43ae102e02100805d`), and matched options `--profile-nets --max-scratch-mb 8192 --conflict-color N` on both `tools/bench.py` and `tools/determinism.py --threads 8`. Full file hashes and GitHub artifact IDs are recorded in [`stage1-45281795689/manifest.json`](stage1-45281795689/manifest.json) alongside [`stage1-45281795689/run-context.json`](stage1-45281795689/run-context.json), per-arm `meta-*.json`, `determinism-*.json`, and `stage1-*.md`.
+
+- **Protected denominators and floors (never relaxed):** The `default` (`-1`) control arm matched `FULL_BASELINES` / `BASELINES` / `pc/0006` exactly on all 5 boards (`pic_programmer` `125/125` KiCad & router, `5,311,093` exp; `StickHub` `224/226` KiCad / `231/233` router, `6,632,984` exp; `interf_u` `198/200` KiCad & router, `57,178,706` exp; `coldfire` `517/534` KiCad / `526/543` router, `192,475,837` exp; `video` `1347/1458` KiCad / `1360/1471` router, `715,031,871` exp; `0` off-board on all 5).
+- **Native KiCad DRC:** `0` stripped-baseline violations, `0` routed violations, and **`0` new DRC violations** across all 30 board×arm runs.
+- **Determinism (1 vs 8 workers):** **PASS** on all 6 arms (`pic_programmer`, `StickHub`, `interf_u`), with every saved `.ses` SHA-256 matching its determinism digest.
+
+### 6.2 Per-Arm Decisions and Six-Arm Cost Reconciliation
+
+| Arm (`--conflict-color`) | Decision | `pic_programmer` (125/125) | `StickHub` (224/226) | `interf_u` (198/200) | `coldfire` (517/534) | `video` (1347/1458) | New DRC / 1v8 Det |
+|---|---|---|---|---|---|---|---|
+| `default` (`-1`) | **Control verified** | `125/125`, `1.000x` (`5.31M`) | `224/226`, `1.000x` (`6.63M`) | `198/200`, `1.000x` (`57.18M`) | `517/534`, `1.000x` (`192.48M`) | `1347/1458`, `1.000x` (`715.03M`), `E_8=1.08x` | `0` / PASS |
+| `cc0` (`0`, DSATUR 100% cut) | **`DO_NOT_ADVANCE`** | `125/125`, `0.944x`, max 5c | **`-3`** (3 lost), **`2.353x`** (`15.61M`) | **`-7`** (7 lost), **`1.191x`** (`68.12M`) | `+2` agg (**12 lost** / 14 gained), **`1.134x`** (>1.10x), max 23c, `E_8=3.02x` | **`14/14` budget fallback**, `E_8=1.12x` | `0` / PASS |
+| `cc1` (`1`, full-pass 0% cut) | **`DO_NOT_ADVANCE`** | `125/125`, `1.723x` | **`-6`** (5 lost), **`3.549x`** (`23.54M`), 40p | **`-8`** (7 lost), **`1.507x`** (`86.17M`), 40p | **`-4`** (14 lost), **`3.092x`** (`595.18M`), 40p, `E_8=7.98x` | **`14/14` budget fallback**, `E_8=1.12x` | `0` / PASS |
+| `cc2` (`2`, max-2-cut) | **`DO_NOT_ADVANCE`** | `125/125`, `1.375x`, 74.1% cut | **`-6`** (3 lost), **`5.293x`** (`35.11M`) | **`-9`** (8 lost), **`1.430x`** (`81.74M`) | **`-10`** (21 lost), **`1.661x`** (`319.64M`), `E_8=7.03x` | **`14/14` budget fallback**, `E_8=1.12x` | `0` / PASS |
+| `cc3` (`3`, max-3-cut) | **`DO_NOT_ADVANCE`** | `125/125`, `0.765x`, 93.8% cut | **`-7`** (7 lost), **`2.198x`** (`14.58M`) | **`-6`** (7 lost), `0.883x` (`50.47M`) | **`-7`** (16 lost), **`1.286x`** (`247.46M`), `E_8=5.47x` | **`14/14` budget fallback**, `E_8=1.12x` | `0` / PASS |
+| `cc4` (`4`, max-4-cut) | **`DO_NOT_ADVANCE`** | `125/125`, `0.806x`, 98.1% cut | **`-6`** (3 lost), **`1.351x`** (`8.96M`) | **`-10`** (9 lost), **`1.575x`** (`90.07M`) | `+0` agg (**12 lost** / 12 gained), `1.030x` (`198.18M`), `E_8=4.57x` | **`14/14` budget fallback**, `E_8=1.12x` | `0` / PASS |
+
+*(Expansions shown are total router expansions and ratios vs `default`; on `video`, all five candidate arms fell back to disjoint-window batching on passes 2–15, producing the exact `default` session `sha256: 761edb859a2b...` and `715,031,871` expansions with pass 1 alone giving `E_8 = 1.117x`.)*
+
+### 6.3 Evidence Diagnosis and Derived Next Action (Roadmap Step 06 / Plan Item 12)
+
+Two independent empirical findings determine the next action:
+
+1. **Non-fallback boards already falsify unclipped prior-overlap coloring (`cc0`–`cc4`):** On `StickHub`, `interf_u`, and `coldfire` (`0` budget fallbacks across all five arms), even `cc0` (**100% cut** of every exact prior-route stamp-overlap edge) lost connections on `StickHub` (`-3`, `2.353x` exp, post-negotiation `0.67M -> 11.10M`), lost `-7` on `interf_u` (`1.191x` exp), and dropped 12 nets on `coldfire` (`1.134x` exp) while achieving only `E_8 = 1.41x / 2.97x / 3.02x`. Separating pairs whose *prior* routes overlapped does not stop unclipped nets in the same color class from detouring concurrently into the same vacated corridors against a stale map, and re-ordering negotiation disrupts sequential convergence. Lowering `K` to `1..3` raises `E_8` above `5.0x` on `interf_u`/`coldfire` only at severe cost (`coldfire` `-4` to `-10` routed, `1.29x`–`3.09x` exp; `interf_u` `-6` to `-9`; `StickHub` `-6` to `-7`), while `cc4` still loses `-6` on `StickHub`, `-10` on `interf_u`, and 12 nets on `coldfire` with `E_8 = 4.57x < 5.0x`.
+2. **`video`'s `20M` conflict-graph budget fallback is real, but raising the budget cannot qualify `cc0`–`cc4`:** Every pass 2–15 on `video` exceeded `kDefaultConflictGraphBudget = 20,000,000` ticks during exact cell-level stamp walks and merge-sort passes (including `cc1`, where `route_pass_colored()` still called `build_conflict_graph()` for edge telemetry before `color_conflict_graph()` skipped coloring). Even if the budget were raised or graph construction skipped for `cc1`, all five candidate arms have already failed protected routing floors on `StickHub`, `interf_u`, and `coldfire`.
+
+**Derived next action:**
+- **No PC timing slot is requested or staged behind #90.** `--conflict-color` stays opt-in (`default = -1`); default routing, `BASELINES`, and `FULL_BASELINES` are unchanged. `.github/workflows/item12-stage1-screen.yml` is restricted to `workflow_dispatch` only.
+- **Hand Lee the completed three-family negative record under Roadmap Step 06 / Plan Item 12** (PR #63 `--snapshot-batch` / `--snapshot-apart`, PR #75 `--first-pass-at-once`, and PR #99 `--conflict-color 0..4`):
+  - **Recommended:** Close item 12 as a **recorded negative** against the `5.0x` 8-thread negotiation bar (removing or keeping opt-in prototypes per Lee's preference), unblocking the post-item-12 roadmap chain (Step 38 / decision 40) and concentrating speed work on non-coupled levers (late-phase parallelism in item 13 / #90, global-route recovery in item 11 / #93, and single-thread/multilevel/GPU items 32, 31, 19).
+  - **Only if Lee explicitly opens another redirect:** Do not tune `cc0..cc4` or its `20M` budget. Any new negotiation-parallelism design must (a) prevent unclipped concurrent corridor collisions (e.g., clipped/region-isolated search domains or intra-net/per-connection parallelism rather than inter-net stale-map batching) and (b) use `O(route length)` coarse-tile/spatial-hash conflict detection instead of exact per-cell stamp walks so large boards like `video` do not fall back.
