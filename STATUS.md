@@ -177,7 +177,9 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   Measured again after the review's fixes (`93b0080`): the same, no gain. Gemini's profile of
   video (2026-11-22, `bench/profiles/2026-11-22_video-single-thread/`) gives the reason: batches
   of nets with disjoint windows allow at most 1.08x on video's negotiation whatever the workers.
-  The 5x bar is not met: the item waits for Lee to close it as a recorded negative or restate it.
+  On 2026-11-24 `--profile-corridors` (`src/corridor_profile.hpp`,
+  [bench/sweeps/2026-11-24_item12-corridors](bench/sweeps/2026-11-24_item12-corridors/README.md))
+  recorded all eight demos at `d9d00429`. The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. On video the unordered LPT simulation gives 4.74x for expanded cells. The 5.63x ceiling leaves 5x open with another schedule. The fixed-order DAG figures also describe one list schedule. Determinism alone does not require the original commit order. Item 12 stays in progress.
 - **Item 28 is done (2026-11-23, PR #77): no candidate kept.** The per-pass conflict record
   (`--profile-nets`), `tools/convergence.py` and the candidates behind `--converge` (all off
   unless named; default sessions byte-identical) are its tools. The screen of 24 variants on the

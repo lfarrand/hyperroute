@@ -39,6 +39,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_micro_ab_summary COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_micro_ab_summary.py)
   # The analysis script of the video single-thread profile: its tables are quoted in docs/PERFORMANCE.md.
   add_test(NAME python_video_profile COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_video_profile.py)
+  # The analysis script of the plan item 12 disjoint-corridor upper-bound sweep.
+  add_test(NAME python_corridor_bound COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corridor_bound.py)
   # The workflows install KiCad from the package store, one pinned release, never from the PPA.
   add_test(NAME python_ci_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ci_kicad.py)
   # The boards copied from KiCad Routing Tools (bench/corpus/krt) are as they were copied, each with

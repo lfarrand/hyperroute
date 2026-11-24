@@ -170,6 +170,10 @@ struct RouterOptions {
     // batch and its expansions. tools/ready_set.py reads them to say how many nets could run at
     // once under another rule of scheduling. Changes no route.
     bool profile_nets = false;
+    // Plan item 12: record each negotiation pass's search corridors (padded by the net's
+    // clearance margin) and compute the 8-worker disjoint-corridor expansion and speed-up
+    // bounds (PhaseProfile::corridors). Changes no route; off by default.
+    bool profile_corridors = false;
     // Experiment of plan item 12 (snapshot batches). When above 0, a negotiation pass takes
     // its nets this many at a time in their fixed order, whatever their windows, rips the
     // group up, routes its nets side by side and unclipped against the maps as they then
@@ -387,6 +391,47 @@ struct NetConflict {
     unsigned long long cells_hash = 0;
 };
 
+// Plan item 12 (RouterOptions::profile_corridors): one corridor footprint definition's
+// disjoint-corridor expansion and 8-worker span bounds for a negotiation pass. All counts are in
+// A* expansions (fine + coarse) and do not depend on the thread count.
+struct CorridorDomainProfile {
+    long long confined_searches = 0;
+    long long confined_expansions = 0;
+    long long max_cell_expansions = 0;
+    long long oracle_search_span_8 = 0;
+    long long oracle_net_span_8 = 0;
+    long long unordered_span_8 = 0;
+    long long unordered_concurrent_expansions = 0;
+    long long net_ordered_span_8 = 0;
+    long long net_ordered_concurrent_expansions = 0;
+    long long fixed_order_dag_span_8 = 0;
+    long long fixed_order_dag_concurrent_expansions = 0;
+    long long fixed_order_batch_span_8 = 0;
+    long long fixed_order_batch_concurrent_expansions = 0;
+
+    bool operator==(const CorridorDomainProfile&) const = default;
+};
+
+struct CorridorPassProfile {
+    bool active = false;
+    long long searches = 0;
+    long long expansions = 0;
+    long long corridor_searches = 0;
+    long long corridor_expansions = 0;
+    long long window_searches = 0;
+    long long window_expansions = 0;
+    long long full_board_searches = 0;
+    long long full_board_expansions = 0;
+    long long max_search_expansions = 0;
+    long long max_net_expansions = 0;
+    CorridorDomainProfile strict_corridor;
+    CorridorDomainProfile confined_domain;
+    CorridorDomainProfile expanded_footprint;
+    CorridorDomainProfile path_footprint;
+
+    bool operator==(const CorridorPassProfile&) const = default;
+};
+
 struct PhaseProfile {
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
     // "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing",
@@ -439,6 +484,9 @@ struct PhaseProfile {
     // Calls a unit made that its log did not hold, or held and were not made. 0 unless the run
     // was stopped early.
     long long spec_mismatches = 0;
+    // Plan item 12 (RouterOptions::profile_corridors): negotiation passes only; active is false
+    // when the option is off or in non-negotiation phases.
+    CorridorPassProfile corridors;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).

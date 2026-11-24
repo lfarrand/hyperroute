@@ -35,6 +35,7 @@ bool GridRouter::prepare(RouteResult& res) {
     build_terminals(res);
     build_class_tests();
     compute_reach();
+    build_corridor_pad_disks();
     return true;
 }
 
