@@ -1,0 +1,8 @@
+workflow_commit=41a91bcc7434401c7c03250cf80a53398949a223
+workflow_run_id=45345672034
+kicad_cli=10.0.8
+pcbnew=10.0.8
+compiler=c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+cpu=INTEL(R) XEON(R) PLATINUM 8573C
+cores=2
+flags_check=CXX_FLAGS = -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -ffp-contract=off -Werror

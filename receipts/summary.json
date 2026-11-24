@@ -1,0 +1,3033 @@
+{
+  "board": "orangecrab_ext_pll",
+  "corpus_pcb_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+  "workflow_run_id": "45345672034",
+  "workflow_commit": "41a91bcc7434401c7c03250cf80a53398949a223",
+  "threads": 2,
+  "disposition": "pc_reference_mismatch_requires_review",
+  "pc_reference_checks": {
+    "arm_a_vs_pc_control": {
+      "reference": "pc_control_9557422",
+      "exact_match": false,
+      "mismatches": [
+        {
+          "field": "dsn_body_sha256",
+          "actual": "70f20335a5b5ee8bca342b0acca9afdde6a2c11fc7d94dc7c9bb7780fac4f484",
+          "expected": "2e01540e40c80de0ecb1f587434568b4a0bbc5d6523fb280cae996a82279d05b"
+        }
+      ]
+    },
+    "arm_b_vs_pc_control": {
+      "reference": "pc_control_9557422",
+      "exact_match": false,
+      "mismatches": [
+        {
+          "field": "dsn_body_sha256",
+          "actual": "70f20335a5b5ee8bca342b0acca9afdde6a2c11fc7d94dc7c9bb7780fac4f484",
+          "expected": "2e01540e40c80de0ecb1f587434568b4a0bbc5d6523fb280cae996a82279d05b"
+        }
+      ]
+    },
+    "arm_c_vs_pc_candidate": {
+      "reference": "pc_candidate_815c83b",
+      "exact_match": false,
+      "mismatches": [
+        {
+          "field": "dsn_body_sha256",
+          "actual": "659208b559b6fcdb8dd92cc48a9e82295f7ec7833dddd1273a9511a91cd5f779",
+          "expected": "77cb34e11b6802191db7c1a25d9da7019c93060ba09e20281748cbdccab70704"
+        }
+      ]
+    },
+    "arm_d_vs_pc_control": {
+      "reference": "pc_control_9557422",
+      "exact_match": false,
+      "mismatches": [
+        {
+          "field": "dsn_body_sha256",
+          "actual": "70f20335a5b5ee8bca342b0acca9afdde6a2c11fc7d94dc7c9bb7780fac4f484",
+          "expected": "2e01540e40c80de0ecb1f587434568b4a0bbc5d6523fb280cae996a82279d05b"
+        }
+      ]
+    }
+  },
+  "contrasts": {
+    "arm_b_vs_arm_a": {
+      "lhs": "arm_a_control_9557422",
+      "rhs": "arm_b_pr103_23b06be",
+      "identical_ses": true,
+      "diffs": [],
+      "first_negotiation_pass_diff": null,
+      "native_open_delta_by_net": {},
+      "native_open_delta_sum": 0
+    },
+    "arm_c_vs_arm_a": {
+      "lhs": "arm_a_control_9557422",
+      "rhs": "arm_c_pr100_3cc3823",
+      "identical_ses": false,
+      "diffs": [
+        {
+          "field": "native_routed",
+          "lhs": 494,
+          "rhs": 484
+        },
+        {
+          "field": "router_routed",
+          "lhs": 518,
+          "rhs": 508
+        },
+        {
+          "field": "expansions",
+          "lhs": 256191093,
+          "rhs": 202475449
+        },
+        {
+          "field": "iterations",
+          "lhs": 19,
+          "rhs": 14
+        },
+        {
+          "field": "edge_val_bytes",
+          "lhs": 8836352,
+          "rhs": 8848288
+        },
+        {
+          "field": "ecp5_vref_component_sizes",
+          "lhs": [
+            12,
+            1,
+            1,
+            1,
+            1
+          ],
+          "rhs": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "field": "dsn_body_sha256",
+          "lhs": "70f20335a5b5ee8bca342b0acca9afdde6a2c11fc7d94dc7c9bb7780fac4f484",
+          "rhs": "659208b559b6fcdb8dd92cc48a9e82295f7ec7833dddd1273a9511a91cd5f779"
+        },
+        {
+          "field": "ses_sha256",
+          "lhs": "c91ea3a0ba36ef7efd1c6fbd4f42aabf51b2dcfc59a51543abeeaf4a5cb69c16",
+          "rhs": "1ce68e5ea9ae85772aacca913e300b5a7022a7d995b52ff63ca839642b875cd9"
+        }
+      ],
+      "first_negotiation_pass_diff": {
+        "pass": 1,
+        "lhs": {
+          "pass": 1,
+          "expansions": 45886477,
+          "searches": 809,
+          "conflict_nets": 88,
+          "failed": 229,
+          "failed_expansions": 43464913
+        },
+        "rhs": {
+          "pass": 1,
+          "expansions": 45852032,
+          "searches": 809,
+          "conflict_nets": 88,
+          "failed": 229,
+          "failed_expansions": 43431071
+        }
+      },
+      "native_open_delta_by_net": {
+        "/sheetHyperRAM/RAM_VDDQ": 3,
+        "/sheetIO/A0": -1,
+        "/sheetIO/A1": 1,
+        "/sheetIO/A3": 2,
+        "/sheetIO/A4": 2,
+        "/sheetIO/A5": -2,
+        "/sheetIO/_USB_D_N": -1,
+        "/sheetPower/PGOOD_P1.1V": -1,
+        "ADC_CTRL0": -2,
+        "ECP5_VREF": 11,
+        "EN": 1,
+        "FPGA_RESET": -1,
+        "GND": 1,
+        "IO_11": -1,
+        "JTAG_TDO": -1,
+        "JTAG_TMS": -1,
+        "Net-(R32-Pad2)": 1,
+        "P1.1V": 1,
+        "P1.35V": -1,
+        "PUSB_VBUS": 2,
+        "QSPI_D2": -1,
+        "RAM_A1": 1,
+        "RAM_A14": -1,
+        "RAM_A8": -1,
+        "RAM_CK-": 2,
+        "RAM_CKE": -2,
+        "RAM_D7": -1,
+        "RAM_LDQS+": -1,
+        "SD0_CD": -1,
+        "SD0_CLK": 1,
+        "USB_D+": 1
+      },
+      "native_open_delta_sum": 10
+    },
+    "arm_d_vs_arm_a": {
+      "lhs": "arm_a_control_9557422",
+      "rhs": "arm_d_pr100_bin_on_control_dsn",
+      "identical_ses": true,
+      "diffs": [],
+      "first_negotiation_pass_diff": null,
+      "native_open_delta_by_net": {},
+      "native_open_delta_sum": 0
+    },
+    "arm_c_vs_arm_d": {
+      "lhs": "arm_d_pr100_bin_on_control_dsn",
+      "rhs": "arm_c_pr100_3cc3823",
+      "identical_ses": false,
+      "diffs": [
+        {
+          "field": "native_routed",
+          "lhs": 494,
+          "rhs": 484
+        },
+        {
+          "field": "router_routed",
+          "lhs": 518,
+          "rhs": 508
+        },
+        {
+          "field": "expansions",
+          "lhs": 256191093,
+          "rhs": 202475449
+        },
+        {
+          "field": "iterations",
+          "lhs": 19,
+          "rhs": 14
+        },
+        {
+          "field": "edge_val_bytes",
+          "lhs": 8836352,
+          "rhs": 8848288
+        },
+        {
+          "field": "ecp5_vref_component_sizes",
+          "lhs": [
+            12,
+            1,
+            1,
+            1,
+            1
+          ],
+          "rhs": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "field": "dsn_body_sha256",
+          "lhs": "70f20335a5b5ee8bca342b0acca9afdde6a2c11fc7d94dc7c9bb7780fac4f484",
+          "rhs": "659208b559b6fcdb8dd92cc48a9e82295f7ec7833dddd1273a9511a91cd5f779"
+        },
+        {
+          "field": "ses_sha256",
+          "lhs": "c91ea3a0ba36ef7efd1c6fbd4f42aabf51b2dcfc59a51543abeeaf4a5cb69c16",
+          "rhs": "1ce68e5ea9ae85772aacca913e300b5a7022a7d995b52ff63ca839642b875cd9"
+        }
+      ],
+      "first_negotiation_pass_diff": {
+        "pass": 1,
+        "lhs": {
+          "pass": 1,
+          "expansions": 45886477,
+          "searches": 809,
+          "conflict_nets": 88,
+          "failed": 229,
+          "failed_expansions": 43464913
+        },
+        "rhs": {
+          "pass": 1,
+          "expansions": 45852032,
+          "searches": 809,
+          "conflict_nets": 88,
+          "failed": 229,
+          "failed_expansions": 43431071
+        }
+      },
+      "native_open_delta_by_net": {
+        "/sheetHyperRAM/RAM_VDDQ": 3,
+        "/sheetIO/A0": -1,
+        "/sheetIO/A1": 1,
+        "/sheetIO/A3": 2,
+        "/sheetIO/A4": 2,
+        "/sheetIO/A5": -2,
+        "/sheetIO/_USB_D_N": -1,
+        "/sheetPower/PGOOD_P1.1V": -1,
+        "ADC_CTRL0": -2,
+        "ECP5_VREF": 11,
+        "EN": 1,
+        "FPGA_RESET": -1,
+        "GND": 1,
+        "IO_11": -1,
+        "JTAG_TDO": -1,
+        "JTAG_TMS": -1,
+        "Net-(R32-Pad2)": 1,
+        "P1.1V": 1,
+        "P1.35V": -1,
+        "PUSB_VBUS": 2,
+        "QSPI_D2": -1,
+        "RAM_A1": 1,
+        "RAM_A14": -1,
+        "RAM_A8": -1,
+        "RAM_CK-": 2,
+        "RAM_CKE": -2,
+        "RAM_D7": -1,
+        "RAM_LDQS+": -1,
+        "SD0_CD": -1,
+        "SD0_CLK": 1,
+        "USB_D+": 1
+      },
+      "native_open_delta_sum": 10
+    }
+  },
+  "arms": {
+    "arm_a_control_9557422": {
+      "arm": "arm_a_control_9557422",
+      "meta": {
+        "exporter_commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+        "binary_commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+        "binary_sha256": "850891d74066f454746b22764867d320eb63cf21ee09affedfb2603411e2db76",
+        "cmd": [
+          "/usr/bin/python3",
+          "/home/runner/work/hyperroute/hyperroute/src-control/tools/bench.py",
+          "--router",
+          "hyperroute=/home/runner/work/hyperroute/hyperroute/build-control/hyperroute",
+          "--route-timeout",
+          "1800",
+          "--out",
+          "/home/runner/work/hyperroute/hyperroute/out/arm_a_control_9557422",
+          "--json",
+          "/home/runner/work/hyperroute/hyperroute/out/arm_a_control_9557422/bench.json",
+          "--md",
+          "/home/runner/work/hyperroute/hyperroute/out/arm_a_control_9557422/bench.md",
+          "/home/runner/work/hyperroute/hyperroute/src-control/bench/corpus/krt/orangecrab_ext_pll.kicad_pcb",
+          "--",
+          "--large-pages",
+          "--threads",
+          "2"
+        ]
+      },
+      "dsn": {
+        "raw_sha256": "ed2769570b3c2f8be8765df33a69cfb40f54735da73c92ae927d2261938fa17f",
+        "body_sha256": "70f20335a5b5ee8bca342b0acca9afdde6a2c11fc7d94dc7c9bb7780fac4f484",
+        "body_without_hr_pad_v1_sha256": "70f20335a5b5ee8bca342b0acca9afdde6a2c11fc7d94dc7c9bb7780fac4f484",
+        "hr_pad_v1_count": 0,
+        "hr_pad_v1_records": [],
+        "window_count": 0
+      },
+      "native": {
+        "routed": 494,
+        "total": 735,
+        "opens": 241,
+        "opens_by_net": {
+          "/sheetHyperRAM/RAM_VDD": 15,
+          "/sheetHyperRAM/RAM_VDDQ": 4,
+          "/sheetHyperRAM/RAM_ZQ": 1,
+          "/sheetIO/A0": 2,
+          "/sheetIO/A1": 1,
+          "/sheetIO/A2": 1,
+          "/sheetIO/A5": 2,
+          "/sheetIO/_USB_D_N": 1,
+          "/sheetIO/_USB_D_P": 1,
+          "/sheetPower/PGOOD_P1.1V": 3,
+          "/sheetPower/PGOOD_P1.35V": 3,
+          "ADC_CTRL0": 2,
+          "ADC_CTRL1": 1,
+          "ADC_MUX0": 1,
+          "ADC_MUX1": 1,
+          "ADC_MUX2": 1,
+          "ADC_MUX3": 1,
+          "ADC_SENSE_HI": 2,
+          "ADC_SENSE_LO": 3,
+          "ECP5_VREF": 4,
+          "EN": 1,
+          "EXT_PLL+": 1,
+          "EXT_PLL-": 1,
+          "FPGA_RESET": 3,
+          "GND": 13,
+          "IO_0": 1,
+          "IO_1": 1,
+          "IO_10": 1,
+          "IO_11": 1,
+          "IO_12": 1,
+          "IO_13": 1,
+          "IO_5": 1,
+          "IO_6": 1,
+          "IO_9": 1,
+          "IO_A0": 1,
+          "IO_A1": 1,
+          "IO_A2": 1,
+          "IO_A3": 1,
+          "IO_A4": 1,
+          "IO_A5": 1,
+          "IO_MISO": 1,
+          "IO_MOSI": 1,
+          "IO_SCK": 1,
+          "IO_SCL": 1,
+          "IO_SDA": 1,
+          "JTAG_TCK": 2,
+          "JTAG_TDI": 1,
+          "JTAG_TDO": 1,
+          "JTAG_TMS": 1,
+          "LED_B": 1,
+          "LED_G": 1,
+          "LED_R": 1,
+          "Net-(L3-Pad1)": 1,
+          "Net-(R10-Pad2)": 1,
+          "Net-(R15-Pad1)": 1,
+          "Net-(R16-Pad1)": 1,
+          "Net-(R2-Pad1)": 1,
+          "Net-(RN9-Pad1)": 1,
+          "P1.1V": 17,
+          "P1.35V": 13,
+          "P2.5V": 11,
+          "P3.3V": 5,
+          "QSPI_D2": 1,
+          "QSPI_D3": 1,
+          "RAM_A0": 2,
+          "RAM_A1": 1,
+          "RAM_A10": 2,
+          "RAM_A11": 2,
+          "RAM_A12": 2,
+          "RAM_A14": 1,
+          "RAM_A15": 1,
+          "RAM_A2": 2,
+          "RAM_A3": 2,
+          "RAM_A4": 2,
+          "RAM_A5": 2,
+          "RAM_A6": 2,
+          "RAM_A7": 2,
+          "RAM_A8": 2,
+          "RAM_A9": 2,
+          "RAM_BA0": 2,
+          "RAM_BA1": 2,
+          "RAM_BA2": 2,
+          "RAM_CAS#": 1,
+          "RAM_CK+": 2,
+          "RAM_CKE": 2,
+          "RAM_CS#": 2,
+          "RAM_D0": 1,
+          "RAM_D1": 1,
+          "RAM_D10": 1,
+          "RAM_D11": 1,
+          "RAM_D12": 1,
+          "RAM_D13": 1,
+          "RAM_D14": 1,
+          "RAM_D15": 1,
+          "RAM_D2": 1,
+          "RAM_D3": 1,
+          "RAM_D4": 1,
+          "RAM_D5": 1,
+          "RAM_D6": 1,
+          "RAM_D7": 1,
+          "RAM_D8": 1,
+          "RAM_D9": 1,
+          "RAM_LDM": 1,
+          "RAM_LDQS+": 1,
+          "RAM_LDQS-": 1,
+          "RAM_ODT": 1,
+          "RAM_RAS#": 2,
+          "RAM_RESET#": 1,
+          "RAM_UDM": 1,
+          "RAM_UDQS+": 1,
+          "RAM_UDQS-": 1,
+          "RAM_WE#": 2,
+          "SD0_CD": 1,
+          "SD0_CMD": 2,
+          "SD0_DAT0": 1,
+          "SD0_DAT1": 2,
+          "SD0_DAT2": 2,
+          "SD0_DAT3": 1,
+          "SPI_CONFIG_MISO": 1,
+          "SPI_CONFIG_MOSI": 1,
+          "SPI_CONFIG_SCK": 2,
+          "SPI_CONFIG_SS": 2,
+          "USB_D-": 1,
+          "USER_BUTTON": 4,
+          "VSYS": 1,
+          "VTT": 1
+        },
+        "ecp5_vref_opens": 4,
+        "ecp5_vref_component_sizes": [
+          12,
+          1,
+          1,
+          1,
+          1
+        ],
+        "ecp5_vref_group_pads": [
+          "C1-1",
+          "C10-2",
+          "C19-1",
+          "C20-1",
+          "C25-1",
+          "C26-1",
+          "C4-1",
+          "C44-2",
+          "C45-2",
+          "TP28-1",
+          "U3-C15",
+          "U8-6"
+        ],
+        "ecp5_vref_components": [
+          [
+            [
+              "C1-1",
+              "cecc51e9-4d25-41ff-ad23-1666372f4aa8"
+            ],
+            [
+              "C10-2",
+              "b0c85068-a3ca-4c22-97e1-c5e08b8be9dc"
+            ],
+            [
+              "C19-1",
+              "7686188a-3de3-49af-9ec6-cab70c0c3a59"
+            ],
+            [
+              "C20-1",
+              "a5fb2bfd-ff65-4906-bd97-1fbb517527c2"
+            ],
+            [
+              "C25-1",
+              "5a148dff-5254-40f8-829f-2ae41a1a97f0"
+            ],
+            [
+              "C26-1",
+              "fd3da767-27a1-42a9-a2b5-da5b6915ce47"
+            ],
+            [
+              "C4-1",
+              "d09959fe-cc78-4b6f-a05b-76f66ade4fd9"
+            ],
+            [
+              "C44-2",
+              "95ac45bf-4189-40dd-90fe-79be398ef3a6"
+            ],
+            [
+              "C45-2",
+              "e7c3ad70-b02a-4d73-b383-44d45b0b829c"
+            ],
+            [
+              "TP28-1",
+              "5ac3c379-7936-427c-be89-dbc60443340e"
+            ],
+            [
+              "U3-C15",
+              "eca13306-6f87-4e8b-adbf-ade17a5aa44a"
+            ],
+            [
+              "U8-6",
+              "201af3d9-7bc5-48e4-9be3-70dce1cfe41a"
+            ]
+          ],
+          [
+            [
+              "U3-B4",
+              "b73cb74b-945f-4204-871b-8a0d37cb8fe2"
+            ]
+          ],
+          [
+            [
+              "U3-H15",
+              "b62d3b47-cc4c-4bfb-8b98-f68c05630645"
+            ]
+          ],
+          [
+            [
+              "U4-H1",
+              "00d32858-d9fd-43c8-8ed7-30ef1a56b05e"
+            ]
+          ],
+          [
+            [
+              "U4-M8",
+              "d8f94514-a29a-4043-8929-995e9eccdea3"
+            ]
+          ]
+        ]
+      },
+      "router": {
+        "routed": 518,
+        "total": 760,
+        "missing": 242,
+        "nets_complete": 28,
+        "nets_to_route": 154,
+        "nets_dropped_by_verifier": 0,
+        "expansions": 256191093,
+        "searches": 18366,
+        "iterations": 19,
+        "workers": 2,
+        "ecp5_vref_detail": {
+          "net": "ECP5_VREF",
+          "missing": 4,
+          "reasons": [
+            "no room left by other nets' routing: U4-H1 U3-B4",
+            "boxed in: no path even ignoring other nets' routing: U4-M8 U3-H15"
+          ]
+        },
+        "missing_by_net": {
+          "/sheetHyperRAM/RAM_VDDQ": 4,
+          "RAM_D13": 1,
+          "RAM_D15": 1,
+          "RAM_D12": 1,
+          "GND": 13,
+          "/sheetHyperRAM/RAM_VDD": 15,
+          "RAM_LDQS-": 1,
+          "RAM_D14": 1,
+          "RAM_D11": 1,
+          "RAM_D9": 1,
+          "RAM_LDQS+": 1,
+          "RAM_D10": 1,
+          "RAM_UDM": 1,
+          "RAM_D8": 1,
+          "RAM_D0": 1,
+          "RAM_LDM": 1,
+          "RAM_D2": 1,
+          "RAM_UDQS+": 1,
+          "RAM_D1": 1,
+          "RAM_D3": 1,
+          "RAM_D6": 1,
+          "RAM_UDQS-": 1,
+          "ECP5_VREF": 4,
+          "RAM_D4": 1,
+          "RAM_D7": 1,
+          "RAM_D5": 1,
+          "RAM_RAS#": 2,
+          "RAM_CK+": 2,
+          "RAM_ODT": 1,
+          "RAM_CAS#": 1,
+          "RAM_CKE": 2,
+          "RAM_CS#": 2,
+          "RAM_WE#": 2,
+          "RAM_A10": 2,
+          "/sheetHyperRAM/RAM_ZQ": 1,
+          "RAM_BA0": 2,
+          "RAM_BA2": 2,
+          "RAM_A15": 1,
+          "RAM_A3": 2,
+          "RAM_A0": 2,
+          "RAM_A12": 2,
+          "RAM_BA1": 2,
+          "RAM_A5": 2,
+          "RAM_A2": 2,
+          "RAM_A1": 1,
+          "RAM_A4": 2,
+          "RAM_A7": 2,
+          "RAM_A9": 2,
+          "RAM_A11": 2,
+          "RAM_A6": 2,
+          "RAM_RESET#": 1,
+          "RAM_A14": 1,
+          "RAM_A8": 2,
+          "VSYS": 1,
+          "Net-(R10-Pad2)": 1,
+          "P1.35V": 13,
+          "P3.3V": 5,
+          "VTT": 1,
+          "P1.1V": 17,
+          "Net-(R15-Pad1)": 1,
+          "/sheetPower/PGOOD_P1.1V": 3,
+          "EN": 1,
+          "IO_11": 1,
+          "IO_10": 1,
+          "IO_6": 1,
+          "IO_5": 1,
+          "IO_9": 1,
+          "IO_SCL": 1,
+          "IO_SDA": 1,
+          "P2.5V": 11,
+          "ADC_CTRL1": 1,
+          "ADC_MUX2": 1,
+          "ADC_MUX1": 1,
+          "ADC_MUX0": 1,
+          "ADC_CTRL0": 2,
+          "ADC_SENSE_LO": 3,
+          "IO_A4": 1,
+          "ADC_MUX3": 1,
+          "IO_12": 1,
+          "ADC_SENSE_HI": 2,
+          "IO_A3": 1,
+          "SD0_DAT0": 1,
+          "IO_13": 1,
+          "LED_B": 1,
+          "USER_BUTTON": 5,
+          "SD0_CMD": 2,
+          "SD0_DAT1": 2,
+          "LED_R": 1,
+          "SD0_CD": 1,
+          "SD0_DAT2": 2,
+          "IO_A0": 1,
+          "SD0_DAT3": 1,
+          "USB_D-": 1,
+          "LED_G": 1,
+          "EXT_PLL+": 1,
+          "EXT_PLL-": 1,
+          "IO_1": 1,
+          "IO_A1": 1,
+          "IO_A2": 1,
+          "IO_MISO": 1,
+          "IO_MOSI": 1,
+          "IO_0": 1,
+          "QSPI_D3": 1,
+          "IO_SCK": 1,
+          "QSPI_D2": 1,
+          "JTAG_TDI": 1,
+          "FPGA_RESET": 3,
+          "IO_A5": 1,
+          "SPI_CONFIG_MISO": 1,
+          "JTAG_TCK": 2,
+          "SPI_CONFIG_SCK": 2,
+          "SPI_CONFIG_SS": 2,
+          "SPI_CONFIG_MOSI": 1,
+          "JTAG_TMS": 1,
+          "JTAG_TDO": 1,
+          "/sheetIO/A0": 2,
+          "/sheetIO/A1": 1,
+          "/sheetIO/A2": 1,
+          "/sheetIO/A5": 2,
+          "/sheetPower/PGOOD_P1.35V": 3,
+          "Net-(R16-Pad1)": 1,
+          "Net-(L3-Pad1)": 1,
+          "Net-(R2-Pad1)": 1,
+          "/sheetIO/_USB_D_N": 1,
+          "/sheetIO/_USB_D_P": 1,
+          "Net-(RN9-Pad1)": 1
+        },
+        "notes_non_terminal": [
+          "negotiation stopped after 19 passes without progress",
+          "rip-up repair stopped at its work budget",
+          "3 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+          "clean-up rerouted 9 nets, removing 6 vias",
+          "2 incomplete nets gained connections from a whole-board detour after the endgame",
+          "whole-board detours: 6 re-searches after barring cells inside a wider net's clearance",
+          "74 conflicting nets were rerouted without sharing after negotiation (16 kept their clean connections)",
+          "pull-tight straightened 172 wires"
+        ],
+        "no_legal_grid_terminal_count": 33
+      },
+      "static_grid": {
+        "grid_um": 100,
+        "grid_nx": 513,
+        "grid_ny": 234,
+        "edge_val_bytes": 8836352,
+        "kStaticNear_cells": 276136
+      },
+      "phases": {
+        "negotiation": [
+          {
+            "pass": 1,
+            "expansions": 45886477,
+            "searches": 809,
+            "conflict_nets": 88,
+            "failed": 229,
+            "failed_expansions": 43464913
+          },
+          {
+            "pass": 2,
+            "expansions": 5503749,
+            "searches": 539,
+            "conflict_nets": 85,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 3,
+            "expansions": 5383931,
+            "searches": 541,
+            "conflict_nets": 83,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 4,
+            "expansions": 5740229,
+            "searches": 530,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 5,
+            "expansions": 6036902,
+            "searches": 534,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 6,
+            "expansions": 6406408,
+            "searches": 531,
+            "conflict_nets": 83,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 7,
+            "expansions": 7332658,
+            "searches": 525,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 8,
+            "expansions": 6656127,
+            "searches": 516,
+            "conflict_nets": 80,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 9,
+            "expansions": 7333357,
+            "searches": 516,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 10,
+            "expansions": 7626834,
+            "searches": 503,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 11,
+            "expansions": 6990983,
+            "searches": 510,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 12,
+            "expansions": 8044151,
+            "searches": 513,
+            "conflict_nets": 80,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 13,
+            "expansions": 7797665,
+            "searches": 494,
+            "conflict_nets": 79,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 14,
+            "expansions": 7883514,
+            "searches": 501,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 15,
+            "expansions": 7501382,
+            "searches": 498,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 16,
+            "expansions": 7596778,
+            "searches": 509,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 17,
+            "expansions": 6982684,
+            "searches": 511,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 18,
+            "expansions": 6934256,
+            "searches": 515,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 19,
+            "expansions": 8101410,
+            "searches": 511,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          }
+        ],
+        "post": {
+          "setup": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "static build": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "endgame": {
+            "expansions": 683467,
+            "searches": 206,
+            "failed": 125
+          },
+          "second chance": {
+            "expansions": 25048604,
+            "searches": 1238,
+            "failed": 233
+          },
+          "repair": {
+            "expansions": 49310496,
+            "searches": 6322,
+            "failed": 858
+          },
+          "cleanup": {
+            "expansions": 9409031,
+            "searches": 494,
+            "failed": 127
+          },
+          "cleanup second chance": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "export": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "smoothing": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "verify": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          }
+        }
+      },
+      "ses": {
+        "raw_sha256": "c91ea3a0ba36ef7efd1c6fbd4f42aabf51b2dcfc59a51543abeeaf4a5cb69c16",
+        "lf_sha256": "c91ea3a0ba36ef7efd1c6fbd4f42aabf51b2dcfc59a51543abeeaf4a5cb69c16",
+        "bytes": 54977,
+        "nets_with_copper": 53,
+        "wires": 548,
+        "vias": 99,
+        "length_mm": 1180.81,
+        "ecp5_vref_copper": {
+          "wires": 20,
+          "vias": 8,
+          "length_mm": 55.42
+        },
+        "fiducial_gaps_under_385um": 0,
+        "closest_fiducial_copper": {
+          "fid": "FID6",
+          "net": "P3.3V",
+          "kind": "wire",
+          "gap_um": 427.98
+        }
+      },
+      "drc": {
+        "before_count": 205,
+        "after_count": 205,
+        "new_count": 0,
+        "gone_count": 0,
+        "before_types": {
+          "clearance": 148,
+          "copper_edge_clearance": 36,
+          "courtyards_overlap": 16,
+          "drill_out_of_range": 2,
+          "malformed_courtyard": 1,
+          "npth_inside_courtyard": 2
+        },
+        "after_types": {
+          "clearance": 148,
+          "copper_edge_clearance": 36,
+          "courtyards_overlap": 16,
+          "drill_out_of_range": 2,
+          "malformed_courtyard": 1,
+          "npth_inside_courtyard": 2
+        },
+        "new_signatures": [],
+        "gone_signatures": []
+      }
+    },
+    "arm_b_pr103_23b06be": {
+      "arm": "arm_b_pr103_23b06be",
+      "meta": {
+        "exporter_commit": "23b06be8545568f9b93c338a4311c935632461e6",
+        "binary_commit": "23b06be8545568f9b93c338a4311c935632461e6",
+        "binary_sha256": "5d4d96c15db1d43bc7d5231b71821aaefabd1ed84e85464c5cbd2883346ebfbb",
+        "cmd": [
+          "/usr/bin/python3",
+          "/home/runner/work/hyperroute/hyperroute/src-pr103/tools/bench.py",
+          "--router",
+          "hyperroute=/home/runner/work/hyperroute/hyperroute/build-pr103/hyperroute",
+          "--route-timeout",
+          "1800",
+          "--out",
+          "/home/runner/work/hyperroute/hyperroute/out/arm_b_pr103_23b06be",
+          "--json",
+          "/home/runner/work/hyperroute/hyperroute/out/arm_b_pr103_23b06be/bench.json",
+          "--md",
+          "/home/runner/work/hyperroute/hyperroute/out/arm_b_pr103_23b06be/bench.md",
+          "/home/runner/work/hyperroute/hyperroute/src-pr103/bench/corpus/krt/orangecrab_ext_pll.kicad_pcb",
+          "--",
+          "--large-pages",
+          "--threads",
+          "2"
+        ]
+      },
+      "dsn": {
+        "raw_sha256": "cb397f4e6f72309315e9d66c6ea03e0a599f287227575e832628b109d64d4859",
+        "body_sha256": "70f20335a5b5ee8bca342b0acca9afdde6a2c11fc7d94dc7c9bb7780fac4f484",
+        "body_without_hr_pad_v1_sha256": "70f20335a5b5ee8bca342b0acca9afdde6a2c11fc7d94dc7c9bb7780fac4f484",
+        "hr_pad_v1_count": 0,
+        "hr_pad_v1_records": [],
+        "window_count": 0
+      },
+      "native": {
+        "routed": 494,
+        "total": 735,
+        "opens": 241,
+        "opens_by_net": {
+          "/sheetHyperRAM/RAM_VDD": 15,
+          "/sheetHyperRAM/RAM_VDDQ": 4,
+          "/sheetHyperRAM/RAM_ZQ": 1,
+          "/sheetIO/A0": 2,
+          "/sheetIO/A1": 1,
+          "/sheetIO/A2": 1,
+          "/sheetIO/A5": 2,
+          "/sheetIO/_USB_D_N": 1,
+          "/sheetIO/_USB_D_P": 1,
+          "/sheetPower/PGOOD_P1.1V": 3,
+          "/sheetPower/PGOOD_P1.35V": 3,
+          "ADC_CTRL0": 2,
+          "ADC_CTRL1": 1,
+          "ADC_MUX0": 1,
+          "ADC_MUX1": 1,
+          "ADC_MUX2": 1,
+          "ADC_MUX3": 1,
+          "ADC_SENSE_HI": 2,
+          "ADC_SENSE_LO": 3,
+          "ECP5_VREF": 4,
+          "EN": 1,
+          "EXT_PLL+": 1,
+          "EXT_PLL-": 1,
+          "FPGA_RESET": 3,
+          "GND": 13,
+          "IO_0": 1,
+          "IO_1": 1,
+          "IO_10": 1,
+          "IO_11": 1,
+          "IO_12": 1,
+          "IO_13": 1,
+          "IO_5": 1,
+          "IO_6": 1,
+          "IO_9": 1,
+          "IO_A0": 1,
+          "IO_A1": 1,
+          "IO_A2": 1,
+          "IO_A3": 1,
+          "IO_A4": 1,
+          "IO_A5": 1,
+          "IO_MISO": 1,
+          "IO_MOSI": 1,
+          "IO_SCK": 1,
+          "IO_SCL": 1,
+          "IO_SDA": 1,
+          "JTAG_TCK": 2,
+          "JTAG_TDI": 1,
+          "JTAG_TDO": 1,
+          "JTAG_TMS": 1,
+          "LED_B": 1,
+          "LED_G": 1,
+          "LED_R": 1,
+          "Net-(L3-Pad1)": 1,
+          "Net-(R10-Pad2)": 1,
+          "Net-(R15-Pad1)": 1,
+          "Net-(R16-Pad1)": 1,
+          "Net-(R2-Pad1)": 1,
+          "Net-(RN9-Pad1)": 1,
+          "P1.1V": 17,
+          "P1.35V": 13,
+          "P2.5V": 11,
+          "P3.3V": 5,
+          "QSPI_D2": 1,
+          "QSPI_D3": 1,
+          "RAM_A0": 2,
+          "RAM_A1": 1,
+          "RAM_A10": 2,
+          "RAM_A11": 2,
+          "RAM_A12": 2,
+          "RAM_A14": 1,
+          "RAM_A15": 1,
+          "RAM_A2": 2,
+          "RAM_A3": 2,
+          "RAM_A4": 2,
+          "RAM_A5": 2,
+          "RAM_A6": 2,
+          "RAM_A7": 2,
+          "RAM_A8": 2,
+          "RAM_A9": 2,
+          "RAM_BA0": 2,
+          "RAM_BA1": 2,
+          "RAM_BA2": 2,
+          "RAM_CAS#": 1,
+          "RAM_CK+": 2,
+          "RAM_CKE": 2,
+          "RAM_CS#": 2,
+          "RAM_D0": 1,
+          "RAM_D1": 1,
+          "RAM_D10": 1,
+          "RAM_D11": 1,
+          "RAM_D12": 1,
+          "RAM_D13": 1,
+          "RAM_D14": 1,
+          "RAM_D15": 1,
+          "RAM_D2": 1,
+          "RAM_D3": 1,
+          "RAM_D4": 1,
+          "RAM_D5": 1,
+          "RAM_D6": 1,
+          "RAM_D7": 1,
+          "RAM_D8": 1,
+          "RAM_D9": 1,
+          "RAM_LDM": 1,
+          "RAM_LDQS+": 1,
+          "RAM_LDQS-": 1,
+          "RAM_ODT": 1,
+          "RAM_RAS#": 2,
+          "RAM_RESET#": 1,
+          "RAM_UDM": 1,
+          "RAM_UDQS+": 1,
+          "RAM_UDQS-": 1,
+          "RAM_WE#": 2,
+          "SD0_CD": 1,
+          "SD0_CMD": 2,
+          "SD0_DAT0": 1,
+          "SD0_DAT1": 2,
+          "SD0_DAT2": 2,
+          "SD0_DAT3": 1,
+          "SPI_CONFIG_MISO": 1,
+          "SPI_CONFIG_MOSI": 1,
+          "SPI_CONFIG_SCK": 2,
+          "SPI_CONFIG_SS": 2,
+          "USB_D-": 1,
+          "USER_BUTTON": 4,
+          "VSYS": 1,
+          "VTT": 1
+        },
+        "ecp5_vref_opens": 4,
+        "ecp5_vref_component_sizes": [
+          12,
+          1,
+          1,
+          1,
+          1
+        ],
+        "ecp5_vref_group_pads": [
+          "C1-1",
+          "C10-2",
+          "C19-1",
+          "C20-1",
+          "C25-1",
+          "C26-1",
+          "C4-1",
+          "C44-2",
+          "C45-2",
+          "TP28-1",
+          "U3-C15",
+          "U8-6"
+        ],
+        "ecp5_vref_components": [
+          [
+            [
+              "C1-1",
+              "cecc51e9-4d25-41ff-ad23-1666372f4aa8"
+            ],
+            [
+              "C10-2",
+              "b0c85068-a3ca-4c22-97e1-c5e08b8be9dc"
+            ],
+            [
+              "C19-1",
+              "7686188a-3de3-49af-9ec6-cab70c0c3a59"
+            ],
+            [
+              "C20-1",
+              "a5fb2bfd-ff65-4906-bd97-1fbb517527c2"
+            ],
+            [
+              "C25-1",
+              "5a148dff-5254-40f8-829f-2ae41a1a97f0"
+            ],
+            [
+              "C26-1",
+              "fd3da767-27a1-42a9-a2b5-da5b6915ce47"
+            ],
+            [
+              "C4-1",
+              "d09959fe-cc78-4b6f-a05b-76f66ade4fd9"
+            ],
+            [
+              "C44-2",
+              "95ac45bf-4189-40dd-90fe-79be398ef3a6"
+            ],
+            [
+              "C45-2",
+              "e7c3ad70-b02a-4d73-b383-44d45b0b829c"
+            ],
+            [
+              "TP28-1",
+              "5ac3c379-7936-427c-be89-dbc60443340e"
+            ],
+            [
+              "U3-C15",
+              "eca13306-6f87-4e8b-adbf-ade17a5aa44a"
+            ],
+            [
+              "U8-6",
+              "201af3d9-7bc5-48e4-9be3-70dce1cfe41a"
+            ]
+          ],
+          [
+            [
+              "U3-B4",
+              "b73cb74b-945f-4204-871b-8a0d37cb8fe2"
+            ]
+          ],
+          [
+            [
+              "U3-H15",
+              "b62d3b47-cc4c-4bfb-8b98-f68c05630645"
+            ]
+          ],
+          [
+            [
+              "U4-H1",
+              "00d32858-d9fd-43c8-8ed7-30ef1a56b05e"
+            ]
+          ],
+          [
+            [
+              "U4-M8",
+              "d8f94514-a29a-4043-8929-995e9eccdea3"
+            ]
+          ]
+        ]
+      },
+      "router": {
+        "routed": 518,
+        "total": 760,
+        "missing": 242,
+        "nets_complete": 28,
+        "nets_to_route": 154,
+        "nets_dropped_by_verifier": 0,
+        "expansions": 256191093,
+        "searches": 18366,
+        "iterations": 19,
+        "workers": 2,
+        "ecp5_vref_detail": {
+          "net": "ECP5_VREF",
+          "missing": 4,
+          "reasons": [
+            "no room left by other nets' routing: U4-H1 U3-B4",
+            "boxed in: no path even ignoring other nets' routing: U4-M8 U3-H15"
+          ]
+        },
+        "missing_by_net": {
+          "/sheetHyperRAM/RAM_VDDQ": 4,
+          "RAM_D13": 1,
+          "RAM_D15": 1,
+          "RAM_D12": 1,
+          "GND": 13,
+          "/sheetHyperRAM/RAM_VDD": 15,
+          "RAM_LDQS-": 1,
+          "RAM_D14": 1,
+          "RAM_D11": 1,
+          "RAM_D9": 1,
+          "RAM_LDQS+": 1,
+          "RAM_D10": 1,
+          "RAM_UDM": 1,
+          "RAM_D8": 1,
+          "RAM_D0": 1,
+          "RAM_LDM": 1,
+          "RAM_D2": 1,
+          "RAM_UDQS+": 1,
+          "RAM_D1": 1,
+          "RAM_D3": 1,
+          "RAM_D6": 1,
+          "RAM_UDQS-": 1,
+          "ECP5_VREF": 4,
+          "RAM_D4": 1,
+          "RAM_D7": 1,
+          "RAM_D5": 1,
+          "RAM_RAS#": 2,
+          "RAM_CK+": 2,
+          "RAM_ODT": 1,
+          "RAM_CAS#": 1,
+          "RAM_CKE": 2,
+          "RAM_CS#": 2,
+          "RAM_WE#": 2,
+          "RAM_A10": 2,
+          "/sheetHyperRAM/RAM_ZQ": 1,
+          "RAM_BA0": 2,
+          "RAM_BA2": 2,
+          "RAM_A15": 1,
+          "RAM_A3": 2,
+          "RAM_A0": 2,
+          "RAM_A12": 2,
+          "RAM_BA1": 2,
+          "RAM_A5": 2,
+          "RAM_A2": 2,
+          "RAM_A1": 1,
+          "RAM_A4": 2,
+          "RAM_A7": 2,
+          "RAM_A9": 2,
+          "RAM_A11": 2,
+          "RAM_A6": 2,
+          "RAM_RESET#": 1,
+          "RAM_A14": 1,
+          "RAM_A8": 2,
+          "VSYS": 1,
+          "Net-(R10-Pad2)": 1,
+          "P1.35V": 13,
+          "P3.3V": 5,
+          "VTT": 1,
+          "P1.1V": 17,
+          "Net-(R15-Pad1)": 1,
+          "/sheetPower/PGOOD_P1.1V": 3,
+          "EN": 1,
+          "IO_11": 1,
+          "IO_10": 1,
+          "IO_6": 1,
+          "IO_5": 1,
+          "IO_9": 1,
+          "IO_SCL": 1,
+          "IO_SDA": 1,
+          "P2.5V": 11,
+          "ADC_CTRL1": 1,
+          "ADC_MUX2": 1,
+          "ADC_MUX1": 1,
+          "ADC_MUX0": 1,
+          "ADC_CTRL0": 2,
+          "ADC_SENSE_LO": 3,
+          "IO_A4": 1,
+          "ADC_MUX3": 1,
+          "IO_12": 1,
+          "ADC_SENSE_HI": 2,
+          "IO_A3": 1,
+          "SD0_DAT0": 1,
+          "IO_13": 1,
+          "LED_B": 1,
+          "USER_BUTTON": 5,
+          "SD0_CMD": 2,
+          "SD0_DAT1": 2,
+          "LED_R": 1,
+          "SD0_CD": 1,
+          "SD0_DAT2": 2,
+          "IO_A0": 1,
+          "SD0_DAT3": 1,
+          "USB_D-": 1,
+          "LED_G": 1,
+          "EXT_PLL+": 1,
+          "EXT_PLL-": 1,
+          "IO_1": 1,
+          "IO_A1": 1,
+          "IO_A2": 1,
+          "IO_MISO": 1,
+          "IO_MOSI": 1,
+          "IO_0": 1,
+          "QSPI_D3": 1,
+          "IO_SCK": 1,
+          "QSPI_D2": 1,
+          "JTAG_TDI": 1,
+          "FPGA_RESET": 3,
+          "IO_A5": 1,
+          "SPI_CONFIG_MISO": 1,
+          "JTAG_TCK": 2,
+          "SPI_CONFIG_SCK": 2,
+          "SPI_CONFIG_SS": 2,
+          "SPI_CONFIG_MOSI": 1,
+          "JTAG_TMS": 1,
+          "JTAG_TDO": 1,
+          "/sheetIO/A0": 2,
+          "/sheetIO/A1": 1,
+          "/sheetIO/A2": 1,
+          "/sheetIO/A5": 2,
+          "/sheetPower/PGOOD_P1.35V": 3,
+          "Net-(R16-Pad1)": 1,
+          "Net-(L3-Pad1)": 1,
+          "Net-(R2-Pad1)": 1,
+          "/sheetIO/_USB_D_N": 1,
+          "/sheetIO/_USB_D_P": 1,
+          "Net-(RN9-Pad1)": 1
+        },
+        "notes_non_terminal": [
+          "negotiation stopped after 19 passes without progress",
+          "rip-up repair stopped at its work budget",
+          "3 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+          "clean-up rerouted 9 nets, removing 6 vias",
+          "2 incomplete nets gained connections from a whole-board detour after the endgame",
+          "whole-board detours: 6 re-searches after barring cells inside a wider net's clearance",
+          "74 conflicting nets were rerouted without sharing after negotiation (16 kept their clean connections)",
+          "pull-tight straightened 172 wires"
+        ],
+        "no_legal_grid_terminal_count": 33
+      },
+      "static_grid": {
+        "grid_um": 100,
+        "grid_nx": 513,
+        "grid_ny": 234,
+        "edge_val_bytes": 8836352,
+        "kStaticNear_cells": 276136
+      },
+      "phases": {
+        "negotiation": [
+          {
+            "pass": 1,
+            "expansions": 45886477,
+            "searches": 809,
+            "conflict_nets": 88,
+            "failed": 229,
+            "failed_expansions": 43464913
+          },
+          {
+            "pass": 2,
+            "expansions": 5503749,
+            "searches": 539,
+            "conflict_nets": 85,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 3,
+            "expansions": 5383931,
+            "searches": 541,
+            "conflict_nets": 83,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 4,
+            "expansions": 5740229,
+            "searches": 530,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 5,
+            "expansions": 6036902,
+            "searches": 534,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 6,
+            "expansions": 6406408,
+            "searches": 531,
+            "conflict_nets": 83,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 7,
+            "expansions": 7332658,
+            "searches": 525,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 8,
+            "expansions": 6656127,
+            "searches": 516,
+            "conflict_nets": 80,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 9,
+            "expansions": 7333357,
+            "searches": 516,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 10,
+            "expansions": 7626834,
+            "searches": 503,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 11,
+            "expansions": 6990983,
+            "searches": 510,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 12,
+            "expansions": 8044151,
+            "searches": 513,
+            "conflict_nets": 80,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 13,
+            "expansions": 7797665,
+            "searches": 494,
+            "conflict_nets": 79,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 14,
+            "expansions": 7883514,
+            "searches": 501,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 15,
+            "expansions": 7501382,
+            "searches": 498,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 16,
+            "expansions": 7596778,
+            "searches": 509,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 17,
+            "expansions": 6982684,
+            "searches": 511,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 18,
+            "expansions": 6934256,
+            "searches": 515,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 19,
+            "expansions": 8101410,
+            "searches": 511,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          }
+        ],
+        "post": {
+          "setup": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "static build": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "endgame": {
+            "expansions": 683467,
+            "searches": 206,
+            "failed": 125
+          },
+          "second chance": {
+            "expansions": 25048604,
+            "searches": 1238,
+            "failed": 233
+          },
+          "repair": {
+            "expansions": 49310496,
+            "searches": 6322,
+            "failed": 858
+          },
+          "cleanup": {
+            "expansions": 9409031,
+            "searches": 494,
+            "failed": 127
+          },
+          "cleanup second chance": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "export": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "smoothing": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "verify": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          }
+        }
+      },
+      "ses": {
+        "raw_sha256": "c91ea3a0ba36ef7efd1c6fbd4f42aabf51b2dcfc59a51543abeeaf4a5cb69c16",
+        "lf_sha256": "c91ea3a0ba36ef7efd1c6fbd4f42aabf51b2dcfc59a51543abeeaf4a5cb69c16",
+        "bytes": 54977,
+        "nets_with_copper": 53,
+        "wires": 548,
+        "vias": 99,
+        "length_mm": 1180.81,
+        "ecp5_vref_copper": {
+          "wires": 20,
+          "vias": 8,
+          "length_mm": 55.42
+        },
+        "fiducial_gaps_under_385um": 0,
+        "closest_fiducial_copper": {
+          "fid": "FID6",
+          "net": "P3.3V",
+          "kind": "wire",
+          "gap_um": 427.98
+        }
+      },
+      "drc": {
+        "before_count": 205,
+        "after_count": 205,
+        "new_count": 0,
+        "gone_count": 0,
+        "before_types": {
+          "clearance": 148,
+          "copper_edge_clearance": 36,
+          "courtyards_overlap": 16,
+          "drill_out_of_range": 2,
+          "malformed_courtyard": 1,
+          "npth_inside_courtyard": 2
+        },
+        "after_types": {
+          "clearance": 148,
+          "copper_edge_clearance": 36,
+          "courtyards_overlap": 16,
+          "drill_out_of_range": 2,
+          "malformed_courtyard": 1,
+          "npth_inside_courtyard": 2
+        },
+        "new_signatures": [],
+        "gone_signatures": []
+      }
+    },
+    "arm_c_pr100_3cc3823": {
+      "arm": "arm_c_pr100_3cc3823",
+      "meta": {
+        "exporter_commit": "3cc3823a179d31fce3f42c53069197dc3d93d932",
+        "binary_commit": "3cc3823a179d31fce3f42c53069197dc3d93d932",
+        "binary_sha256": "21c4a46f66f91225ba2c4c84ccf1f2ebb79d99ef7438d4cbd9e01ddfb2d8b405",
+        "cmd": [
+          "/usr/bin/python3",
+          "/home/runner/work/hyperroute/hyperroute/src-pr100/tools/bench.py",
+          "--router",
+          "hyperroute=/home/runner/work/hyperroute/hyperroute/build-pr100/hyperroute",
+          "--route-timeout",
+          "1800",
+          "--out",
+          "/home/runner/work/hyperroute/hyperroute/out/arm_c_pr100_3cc3823",
+          "--json",
+          "/home/runner/work/hyperroute/hyperroute/out/arm_c_pr100_3cc3823/bench.json",
+          "--md",
+          "/home/runner/work/hyperroute/hyperroute/out/arm_c_pr100_3cc3823/bench.md",
+          "/home/runner/work/hyperroute/hyperroute/src-pr100/bench/corpus/krt/orangecrab_ext_pll.kicad_pcb",
+          "--",
+          "--large-pages",
+          "--threads",
+          "2"
+        ]
+      },
+      "dsn": {
+        "raw_sha256": "7ed4339b094d38c694fd76031490df93fd313bfde8563e01d3b823a133a64220",
+        "body_sha256": "659208b559b6fcdb8dd92cc48a9e82295f7ec7833dddd1273a9511a91cd5f779",
+        "body_without_hr_pad_v1_sha256": "70f20335a5b5ee8bca342b0acca9afdde6a2c11fc7d94dc7c9bb7780fac4f484",
+        "hr_pad_v1_count": 6,
+        "hr_pad_v1_records": [
+          "(constant HR_PAD_V1_448985f5-8c7f-449c-8c42-b3fbafd36487 \"(375 - (circle 5 750 137427 -97425))\")",
+          "(constant HR_PAD_V1_57bd3116-e66e-45b2-8604-c6a334492074 \"(375 - (circle 5 750 181002 -92525))\")",
+          "(constant HR_PAD_V1_837863fb-a89a-427e-9821-c08cef768d00 \"(375 - (circle 0 750 144527 -94350))\")",
+          "(constant HR_PAD_V1_8f9094e8-2136-44fc-8d54-05aee4bf48e1 \"(375 - (circle 0 750 181902 -109775))\")",
+          "(constant HR_PAD_V1_e8d8baac-cd9f-4029-81a7-58afb4ce330b \"(375 - (circle 5 750 180602 -111100))\")",
+          "(constant HR_PAD_V1_e9f4b5cb-06c5-4bf6-a1a6-5a139d307baf \"(375 - (circle 0 750 180977 -95300))\")"
+        ],
+        "window_count": 0
+      },
+      "native": {
+        "routed": 484,
+        "total": 735,
+        "opens": 251,
+        "opens_by_net": {
+          "/sheetHyperRAM/RAM_VDD": 15,
+          "/sheetHyperRAM/RAM_VDDQ": 7,
+          "/sheetHyperRAM/RAM_ZQ": 1,
+          "/sheetIO/A0": 1,
+          "/sheetIO/A1": 2,
+          "/sheetIO/A2": 1,
+          "/sheetIO/A3": 2,
+          "/sheetIO/A4": 2,
+          "/sheetIO/_USB_D_P": 1,
+          "/sheetPower/PGOOD_P1.1V": 2,
+          "/sheetPower/PGOOD_P1.35V": 3,
+          "ADC_CTRL1": 1,
+          "ADC_MUX0": 1,
+          "ADC_MUX1": 1,
+          "ADC_MUX2": 1,
+          "ADC_MUX3": 1,
+          "ADC_SENSE_HI": 2,
+          "ADC_SENSE_LO": 3,
+          "ECP5_VREF": 15,
+          "EN": 2,
+          "EXT_PLL+": 1,
+          "EXT_PLL-": 1,
+          "FPGA_RESET": 2,
+          "GND": 14,
+          "IO_0": 1,
+          "IO_1": 1,
+          "IO_10": 1,
+          "IO_12": 1,
+          "IO_13": 1,
+          "IO_5": 1,
+          "IO_6": 1,
+          "IO_9": 1,
+          "IO_A0": 1,
+          "IO_A1": 1,
+          "IO_A2": 1,
+          "IO_A3": 1,
+          "IO_A4": 1,
+          "IO_A5": 1,
+          "IO_MISO": 1,
+          "IO_MOSI": 1,
+          "IO_SCK": 1,
+          "IO_SCL": 1,
+          "IO_SDA": 1,
+          "JTAG_TCK": 2,
+          "JTAG_TDI": 1,
+          "LED_B": 1,
+          "LED_G": 1,
+          "LED_R": 1,
+          "Net-(L3-Pad1)": 1,
+          "Net-(R10-Pad2)": 1,
+          "Net-(R15-Pad1)": 1,
+          "Net-(R16-Pad1)": 1,
+          "Net-(R2-Pad1)": 1,
+          "Net-(R32-Pad2)": 1,
+          "Net-(RN9-Pad1)": 1,
+          "P1.1V": 18,
+          "P1.35V": 12,
+          "P2.5V": 11,
+          "P3.3V": 5,
+          "PUSB_VBUS": 2,
+          "QSPI_D3": 1,
+          "RAM_A0": 2,
+          "RAM_A1": 2,
+          "RAM_A10": 2,
+          "RAM_A11": 2,
+          "RAM_A12": 2,
+          "RAM_A15": 1,
+          "RAM_A2": 2,
+          "RAM_A3": 2,
+          "RAM_A4": 2,
+          "RAM_A5": 2,
+          "RAM_A6": 2,
+          "RAM_A7": 2,
+          "RAM_A8": 1,
+          "RAM_A9": 2,
+          "RAM_BA0": 2,
+          "RAM_BA1": 2,
+          "RAM_BA2": 2,
+          "RAM_CAS#": 1,
+          "RAM_CK+": 2,
+          "RAM_CK-": 2,
+          "RAM_CS#": 2,
+          "RAM_D0": 1,
+          "RAM_D1": 1,
+          "RAM_D10": 1,
+          "RAM_D11": 1,
+          "RAM_D12": 1,
+          "RAM_D13": 1,
+          "RAM_D14": 1,
+          "RAM_D15": 1,
+          "RAM_D2": 1,
+          "RAM_D3": 1,
+          "RAM_D4": 1,
+          "RAM_D5": 1,
+          "RAM_D6": 1,
+          "RAM_D8": 1,
+          "RAM_D9": 1,
+          "RAM_LDM": 1,
+          "RAM_LDQS-": 1,
+          "RAM_ODT": 1,
+          "RAM_RAS#": 2,
+          "RAM_RESET#": 1,
+          "RAM_UDM": 1,
+          "RAM_UDQS+": 1,
+          "RAM_UDQS-": 1,
+          "RAM_WE#": 2,
+          "SD0_CLK": 1,
+          "SD0_CMD": 2,
+          "SD0_DAT0": 1,
+          "SD0_DAT1": 2,
+          "SD0_DAT2": 2,
+          "SD0_DAT3": 1,
+          "SPI_CONFIG_MISO": 1,
+          "SPI_CONFIG_MOSI": 1,
+          "SPI_CONFIG_SCK": 2,
+          "SPI_CONFIG_SS": 2,
+          "USB_D+": 1,
+          "USB_D-": 1,
+          "USER_BUTTON": 4,
+          "VSYS": 1,
+          "VTT": 1
+        },
+        "ecp5_vref_opens": 15,
+        "ecp5_vref_component_sizes": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "ecp5_vref_group_pads": [],
+        "ecp5_vref_components": [
+          [
+            [
+              "C1-1",
+              "cecc51e9-4d25-41ff-ad23-1666372f4aa8"
+            ]
+          ],
+          [
+            [
+              "C10-2",
+              "b0c85068-a3ca-4c22-97e1-c5e08b8be9dc"
+            ]
+          ],
+          [
+            [
+              "C19-1",
+              "7686188a-3de3-49af-9ec6-cab70c0c3a59"
+            ]
+          ],
+          [
+            [
+              "C20-1",
+              "a5fb2bfd-ff65-4906-bd97-1fbb517527c2"
+            ]
+          ],
+          [
+            [
+              "C25-1",
+              "5a148dff-5254-40f8-829f-2ae41a1a97f0"
+            ]
+          ],
+          [
+            [
+              "C26-1",
+              "fd3da767-27a1-42a9-a2b5-da5b6915ce47"
+            ]
+          ],
+          [
+            [
+              "C4-1",
+              "d09959fe-cc78-4b6f-a05b-76f66ade4fd9"
+            ]
+          ],
+          [
+            [
+              "C44-2",
+              "95ac45bf-4189-40dd-90fe-79be398ef3a6"
+            ]
+          ],
+          [
+            [
+              "C45-2",
+              "e7c3ad70-b02a-4d73-b383-44d45b0b829c"
+            ]
+          ],
+          [
+            [
+              "TP28-1",
+              "5ac3c379-7936-427c-be89-dbc60443340e"
+            ]
+          ],
+          [
+            [
+              "U3-B4",
+              "b73cb74b-945f-4204-871b-8a0d37cb8fe2"
+            ]
+          ],
+          [
+            [
+              "U3-C15",
+              "eca13306-6f87-4e8b-adbf-ade17a5aa44a"
+            ]
+          ],
+          [
+            [
+              "U3-H15",
+              "b62d3b47-cc4c-4bfb-8b98-f68c05630645"
+            ]
+          ],
+          [
+            [
+              "U4-H1",
+              "00d32858-d9fd-43c8-8ed7-30ef1a56b05e"
+            ]
+          ],
+          [
+            [
+              "U4-M8",
+              "d8f94514-a29a-4043-8929-995e9eccdea3"
+            ]
+          ],
+          [
+            [
+              "U8-6",
+              "201af3d9-7bc5-48e4-9be3-70dce1cfe41a"
+            ]
+          ]
+        ]
+      },
+      "router": {
+        "routed": 508,
+        "total": 760,
+        "missing": 252,
+        "nets_complete": 33,
+        "nets_to_route": 154,
+        "nets_dropped_by_verifier": 0,
+        "expansions": 202475449,
+        "searches": 18770,
+        "iterations": 14,
+        "workers": 2,
+        "ecp5_vref_detail": {
+          "net": "ECP5_VREF",
+          "missing": 15,
+          "reasons": [
+            "boxed in: no path even ignoring other nets' routing: U4-M8 U3-H15",
+            "no room left by other nets' routing: C10-2 U3-B4 U3-C15 U8-6 C1-1 C4-1 C19-1 C20-1 C25-1 C26-1 C44-2 C45-2 TP28-1"
+          ]
+        },
+        "missing_by_net": {
+          "/sheetHyperRAM/RAM_VDDQ": 7,
+          "RAM_D13": 1,
+          "RAM_D15": 1,
+          "RAM_D12": 1,
+          "GND": 14,
+          "/sheetHyperRAM/RAM_VDD": 15,
+          "RAM_LDQS-": 1,
+          "RAM_D14": 1,
+          "RAM_D11": 1,
+          "RAM_D9": 1,
+          "RAM_D10": 1,
+          "RAM_UDM": 1,
+          "RAM_D8": 1,
+          "RAM_D0": 1,
+          "RAM_LDM": 1,
+          "RAM_D2": 1,
+          "RAM_UDQS+": 1,
+          "RAM_D1": 1,
+          "RAM_D3": 1,
+          "RAM_D6": 1,
+          "RAM_UDQS-": 1,
+          "ECP5_VREF": 15,
+          "RAM_D4": 1,
+          "RAM_D5": 1,
+          "RAM_RAS#": 2,
+          "RAM_CK+": 2,
+          "RAM_ODT": 1,
+          "RAM_CAS#": 1,
+          "RAM_CK-": 2,
+          "RAM_CS#": 2,
+          "RAM_WE#": 2,
+          "RAM_A10": 2,
+          "/sheetHyperRAM/RAM_ZQ": 1,
+          "RAM_BA0": 2,
+          "RAM_BA2": 2,
+          "RAM_A15": 1,
+          "RAM_A3": 2,
+          "RAM_A0": 2,
+          "RAM_A12": 2,
+          "RAM_BA1": 2,
+          "RAM_A5": 2,
+          "RAM_A2": 2,
+          "RAM_A1": 2,
+          "RAM_A4": 2,
+          "RAM_A7": 2,
+          "RAM_A9": 2,
+          "RAM_A11": 2,
+          "RAM_A6": 2,
+          "RAM_RESET#": 1,
+          "RAM_A8": 1,
+          "VSYS": 1,
+          "PUSB_VBUS": 2,
+          "Net-(R10-Pad2)": 1,
+          "P1.35V": 12,
+          "P3.3V": 5,
+          "VTT": 1,
+          "P1.1V": 18,
+          "Net-(R15-Pad1)": 1,
+          "/sheetPower/PGOOD_P1.1V": 2,
+          "EN": 2,
+          "IO_10": 1,
+          "IO_6": 1,
+          "IO_5": 1,
+          "IO_9": 1,
+          "IO_SCL": 1,
+          "IO_SDA": 1,
+          "P2.5V": 11,
+          "ADC_CTRL1": 1,
+          "ADC_MUX2": 1,
+          "ADC_MUX1": 1,
+          "ADC_MUX0": 1,
+          "ADC_SENSE_LO": 3,
+          "IO_A4": 1,
+          "ADC_MUX3": 1,
+          "IO_12": 1,
+          "ADC_SENSE_HI": 2,
+          "IO_A3": 1,
+          "SD0_DAT0": 1,
+          "IO_13": 1,
+          "LED_B": 1,
+          "USER_BUTTON": 5,
+          "SD0_CLK": 1,
+          "SD0_CMD": 2,
+          "SD0_DAT1": 2,
+          "LED_R": 1,
+          "SD0_DAT2": 2,
+          "IO_A0": 1,
+          "SD0_DAT3": 1,
+          "USB_D-": 1,
+          "LED_G": 1,
+          "EXT_PLL+": 1,
+          "EXT_PLL-": 1,
+          "IO_1": 1,
+          "USB_D+": 1,
+          "IO_A1": 1,
+          "IO_A2": 1,
+          "IO_MISO": 1,
+          "IO_MOSI": 1,
+          "IO_0": 1,
+          "QSPI_D3": 1,
+          "IO_SCK": 1,
+          "JTAG_TDI": 1,
+          "FPGA_RESET": 2,
+          "IO_A5": 1,
+          "SPI_CONFIG_MISO": 1,
+          "JTAG_TCK": 2,
+          "SPI_CONFIG_SCK": 2,
+          "SPI_CONFIG_SS": 2,
+          "SPI_CONFIG_MOSI": 1,
+          "/sheetIO/A0": 1,
+          "/sheetIO/A1": 2,
+          "/sheetIO/A2": 1,
+          "/sheetIO/A3": 2,
+          "/sheetIO/A4": 2,
+          "/sheetPower/PGOOD_P1.35V": 3,
+          "Net-(R16-Pad1)": 1,
+          "Net-(L3-Pad1)": 1,
+          "Net-(R2-Pad1)": 1,
+          "/sheetIO/_USB_D_P": 1,
+          "Net-(R32-Pad2)": 1,
+          "Net-(RN9-Pad1)": 1
+        },
+        "notes_non_terminal": [
+          "negotiation stopped after 14 passes without progress",
+          "rip-up repair stopped at its work budget",
+          "3 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+          "clean-up rerouted 14 nets, removing 5 vias",
+          "3 incomplete nets gained connections from a whole-board detour after the endgame",
+          "whole-board detours: 6 re-searches after barring cells inside a wider net's clearance",
+          "77 conflicting nets were rerouted without sharing after negotiation (18 kept their clean connections)",
+          "pull-tight straightened 146 wires"
+        ],
+        "no_legal_grid_terminal_count": 33
+      },
+      "static_grid": {
+        "grid_um": 100,
+        "grid_nx": 513,
+        "grid_ny": 234,
+        "edge_val_bytes": 8848288,
+        "kStaticNear_cells": 276509
+      },
+      "phases": {
+        "negotiation": [
+          {
+            "pass": 1,
+            "expansions": 45852032,
+            "searches": 809,
+            "conflict_nets": 88,
+            "failed": 229,
+            "failed_expansions": 43431071
+          },
+          {
+            "pass": 2,
+            "expansions": 5501501,
+            "searches": 539,
+            "conflict_nets": 85,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 3,
+            "expansions": 5375732,
+            "searches": 541,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 4,
+            "expansions": 5785158,
+            "searches": 530,
+            "conflict_nets": 84,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 5,
+            "expansions": 6291891,
+            "searches": 538,
+            "conflict_nets": 84,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 6,
+            "expansions": 6725555,
+            "searches": 519,
+            "conflict_nets": 83,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 7,
+            "expansions": 7157884,
+            "searches": 522,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 8,
+            "expansions": 7313865,
+            "searches": 514,
+            "conflict_nets": 79,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 9,
+            "expansions": 7073340,
+            "searches": 510,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 10,
+            "expansions": 7752009,
+            "searches": 511,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 11,
+            "expansions": 7319192,
+            "searches": 509,
+            "conflict_nets": 83,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 12,
+            "expansions": 7282317,
+            "searches": 507,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 13,
+            "expansions": 6767625,
+            "searches": 512,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 14,
+            "expansions": 7754590,
+            "searches": 514,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          }
+        ],
+        "post": {
+          "setup": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "static build": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "endgame": {
+            "expansions": 947175,
+            "searches": 235,
+            "failed": 139
+          },
+          "second chance": {
+            "expansions": 17518474,
+            "searches": 1208,
+            "failed": 191
+          },
+          "repair": {
+            "expansions": 48936650,
+            "searches": 9303,
+            "failed": 1424
+          },
+          "cleanup": {
+            "expansions": 1120459,
+            "searches": 449,
+            "failed": 81
+          },
+          "cleanup second chance": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "export": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "smoothing": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "verify": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          }
+        }
+      },
+      "ses": {
+        "raw_sha256": "1ce68e5ea9ae85772aacca913e300b5a7022a7d995b52ff63ca839642b875cd9",
+        "lf_sha256": "1ce68e5ea9ae85772aacca913e300b5a7022a7d995b52ff63ca839642b875cd9",
+        "bytes": 51732,
+        "nets_with_copper": 57,
+        "wires": 524,
+        "vias": 91,
+        "length_mm": 1060.4,
+        "ecp5_vref_copper": {
+          "wires": 0,
+          "vias": 0,
+          "length_mm": 0.0
+        },
+        "fiducial_gaps_under_385um": 0,
+        "closest_fiducial_copper": {
+          "fid": "FID2",
+          "net": "GND",
+          "kind": "wire",
+          "gap_um": 425.0
+        }
+      },
+      "drc": {
+        "before_count": 205,
+        "after_count": 205,
+        "new_count": 0,
+        "gone_count": 0,
+        "before_types": {
+          "clearance": 148,
+          "copper_edge_clearance": 36,
+          "courtyards_overlap": 16,
+          "drill_out_of_range": 2,
+          "malformed_courtyard": 1,
+          "npth_inside_courtyard": 2
+        },
+        "after_types": {
+          "clearance": 148,
+          "copper_edge_clearance": 36,
+          "courtyards_overlap": 16,
+          "drill_out_of_range": 2,
+          "malformed_courtyard": 1,
+          "npth_inside_courtyard": 2
+        },
+        "new_signatures": [],
+        "gone_signatures": []
+      }
+    },
+    "arm_d_pr100_bin_on_control_dsn": {
+      "arm": "arm_d_pr100_bin_on_control_dsn",
+      "meta": {
+        "exporter_commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+        "binary_commit": "3cc3823a179d31fce3f42c53069197dc3d93d932",
+        "binary_sha256": "21c4a46f66f91225ba2c4c84ccf1f2ebb79d99ef7438d4cbd9e01ddfb2d8b405",
+        "experimental_control": true,
+        "cmd": [
+          "/home/runner/work/hyperroute/hyperroute/build-pr100/hyperroute",
+          "--input",
+          "/home/runner/work/hyperroute/hyperroute/out/arm_d_pr100_bin_on_control_dsn/orangecrab_ext_pll.dsn",
+          "--output",
+          "/home/runner/work/hyperroute/hyperroute/out/arm_d_pr100_bin_on_control_dsn/orangecrab_ext_pll.ses",
+          "--report",
+          "/home/runner/work/hyperroute/hyperroute/out/arm_d_pr100_bin_on_control_dsn/orangecrab_ext_pll.route.json",
+          "--large-pages",
+          "--threads",
+          "2"
+        ]
+      },
+      "dsn": {
+        "raw_sha256": "ed2769570b3c2f8be8765df33a69cfb40f54735da73c92ae927d2261938fa17f",
+        "body_sha256": "70f20335a5b5ee8bca342b0acca9afdde6a2c11fc7d94dc7c9bb7780fac4f484",
+        "body_without_hr_pad_v1_sha256": "70f20335a5b5ee8bca342b0acca9afdde6a2c11fc7d94dc7c9bb7780fac4f484",
+        "hr_pad_v1_count": 0,
+        "hr_pad_v1_records": [],
+        "window_count": 0
+      },
+      "native": {
+        "routed": 494,
+        "total": 735,
+        "opens": 241,
+        "opens_by_net": {
+          "/sheetHyperRAM/RAM_VDD": 15,
+          "/sheetHyperRAM/RAM_VDDQ": 4,
+          "/sheetHyperRAM/RAM_ZQ": 1,
+          "/sheetIO/A0": 2,
+          "/sheetIO/A1": 1,
+          "/sheetIO/A2": 1,
+          "/sheetIO/A5": 2,
+          "/sheetIO/_USB_D_N": 1,
+          "/sheetIO/_USB_D_P": 1,
+          "/sheetPower/PGOOD_P1.1V": 3,
+          "/sheetPower/PGOOD_P1.35V": 3,
+          "ADC_CTRL0": 2,
+          "ADC_CTRL1": 1,
+          "ADC_MUX0": 1,
+          "ADC_MUX1": 1,
+          "ADC_MUX2": 1,
+          "ADC_MUX3": 1,
+          "ADC_SENSE_HI": 2,
+          "ADC_SENSE_LO": 3,
+          "ECP5_VREF": 4,
+          "EN": 1,
+          "EXT_PLL+": 1,
+          "EXT_PLL-": 1,
+          "FPGA_RESET": 3,
+          "GND": 13,
+          "IO_0": 1,
+          "IO_1": 1,
+          "IO_10": 1,
+          "IO_11": 1,
+          "IO_12": 1,
+          "IO_13": 1,
+          "IO_5": 1,
+          "IO_6": 1,
+          "IO_9": 1,
+          "IO_A0": 1,
+          "IO_A1": 1,
+          "IO_A2": 1,
+          "IO_A3": 1,
+          "IO_A4": 1,
+          "IO_A5": 1,
+          "IO_MISO": 1,
+          "IO_MOSI": 1,
+          "IO_SCK": 1,
+          "IO_SCL": 1,
+          "IO_SDA": 1,
+          "JTAG_TCK": 2,
+          "JTAG_TDI": 1,
+          "JTAG_TDO": 1,
+          "JTAG_TMS": 1,
+          "LED_B": 1,
+          "LED_G": 1,
+          "LED_R": 1,
+          "Net-(L3-Pad1)": 1,
+          "Net-(R10-Pad2)": 1,
+          "Net-(R15-Pad1)": 1,
+          "Net-(R16-Pad1)": 1,
+          "Net-(R2-Pad1)": 1,
+          "Net-(RN9-Pad1)": 1,
+          "P1.1V": 17,
+          "P1.35V": 13,
+          "P2.5V": 11,
+          "P3.3V": 5,
+          "QSPI_D2": 1,
+          "QSPI_D3": 1,
+          "RAM_A0": 2,
+          "RAM_A1": 1,
+          "RAM_A10": 2,
+          "RAM_A11": 2,
+          "RAM_A12": 2,
+          "RAM_A14": 1,
+          "RAM_A15": 1,
+          "RAM_A2": 2,
+          "RAM_A3": 2,
+          "RAM_A4": 2,
+          "RAM_A5": 2,
+          "RAM_A6": 2,
+          "RAM_A7": 2,
+          "RAM_A8": 2,
+          "RAM_A9": 2,
+          "RAM_BA0": 2,
+          "RAM_BA1": 2,
+          "RAM_BA2": 2,
+          "RAM_CAS#": 1,
+          "RAM_CK+": 2,
+          "RAM_CKE": 2,
+          "RAM_CS#": 2,
+          "RAM_D0": 1,
+          "RAM_D1": 1,
+          "RAM_D10": 1,
+          "RAM_D11": 1,
+          "RAM_D12": 1,
+          "RAM_D13": 1,
+          "RAM_D14": 1,
+          "RAM_D15": 1,
+          "RAM_D2": 1,
+          "RAM_D3": 1,
+          "RAM_D4": 1,
+          "RAM_D5": 1,
+          "RAM_D6": 1,
+          "RAM_D7": 1,
+          "RAM_D8": 1,
+          "RAM_D9": 1,
+          "RAM_LDM": 1,
+          "RAM_LDQS+": 1,
+          "RAM_LDQS-": 1,
+          "RAM_ODT": 1,
+          "RAM_RAS#": 2,
+          "RAM_RESET#": 1,
+          "RAM_UDM": 1,
+          "RAM_UDQS+": 1,
+          "RAM_UDQS-": 1,
+          "RAM_WE#": 2,
+          "SD0_CD": 1,
+          "SD0_CMD": 2,
+          "SD0_DAT0": 1,
+          "SD0_DAT1": 2,
+          "SD0_DAT2": 2,
+          "SD0_DAT3": 1,
+          "SPI_CONFIG_MISO": 1,
+          "SPI_CONFIG_MOSI": 1,
+          "SPI_CONFIG_SCK": 2,
+          "SPI_CONFIG_SS": 2,
+          "USB_D-": 1,
+          "USER_BUTTON": 4,
+          "VSYS": 1,
+          "VTT": 1
+        },
+        "ecp5_vref_opens": 4,
+        "ecp5_vref_component_sizes": [
+          12,
+          1,
+          1,
+          1,
+          1
+        ],
+        "ecp5_vref_group_pads": [
+          "C1-1",
+          "C10-2",
+          "C19-1",
+          "C20-1",
+          "C25-1",
+          "C26-1",
+          "C4-1",
+          "C44-2",
+          "C45-2",
+          "TP28-1",
+          "U3-C15",
+          "U8-6"
+        ],
+        "ecp5_vref_components": [
+          [
+            [
+              "C1-1",
+              "cecc51e9-4d25-41ff-ad23-1666372f4aa8"
+            ],
+            [
+              "C10-2",
+              "b0c85068-a3ca-4c22-97e1-c5e08b8be9dc"
+            ],
+            [
+              "C19-1",
+              "7686188a-3de3-49af-9ec6-cab70c0c3a59"
+            ],
+            [
+              "C20-1",
+              "a5fb2bfd-ff65-4906-bd97-1fbb517527c2"
+            ],
+            [
+              "C25-1",
+              "5a148dff-5254-40f8-829f-2ae41a1a97f0"
+            ],
+            [
+              "C26-1",
+              "fd3da767-27a1-42a9-a2b5-da5b6915ce47"
+            ],
+            [
+              "C4-1",
+              "d09959fe-cc78-4b6f-a05b-76f66ade4fd9"
+            ],
+            [
+              "C44-2",
+              "95ac45bf-4189-40dd-90fe-79be398ef3a6"
+            ],
+            [
+              "C45-2",
+              "e7c3ad70-b02a-4d73-b383-44d45b0b829c"
+            ],
+            [
+              "TP28-1",
+              "5ac3c379-7936-427c-be89-dbc60443340e"
+            ],
+            [
+              "U3-C15",
+              "eca13306-6f87-4e8b-adbf-ade17a5aa44a"
+            ],
+            [
+              "U8-6",
+              "201af3d9-7bc5-48e4-9be3-70dce1cfe41a"
+            ]
+          ],
+          [
+            [
+              "U3-B4",
+              "b73cb74b-945f-4204-871b-8a0d37cb8fe2"
+            ]
+          ],
+          [
+            [
+              "U3-H15",
+              "b62d3b47-cc4c-4bfb-8b98-f68c05630645"
+            ]
+          ],
+          [
+            [
+              "U4-H1",
+              "00d32858-d9fd-43c8-8ed7-30ef1a56b05e"
+            ]
+          ],
+          [
+            [
+              "U4-M8",
+              "d8f94514-a29a-4043-8929-995e9eccdea3"
+            ]
+          ]
+        ]
+      },
+      "router": {
+        "routed": 518,
+        "total": 760,
+        "missing": 242,
+        "nets_complete": 28,
+        "nets_to_route": 154,
+        "nets_dropped_by_verifier": 0,
+        "expansions": 256191093,
+        "searches": 18366,
+        "iterations": 19,
+        "workers": 2,
+        "ecp5_vref_detail": {
+          "net": "ECP5_VREF",
+          "missing": 4,
+          "reasons": [
+            "no room left by other nets' routing: U4-H1 U3-B4",
+            "boxed in: no path even ignoring other nets' routing: U4-M8 U3-H15"
+          ]
+        },
+        "missing_by_net": {
+          "/sheetHyperRAM/RAM_VDDQ": 4,
+          "RAM_D13": 1,
+          "RAM_D15": 1,
+          "RAM_D12": 1,
+          "GND": 13,
+          "/sheetHyperRAM/RAM_VDD": 15,
+          "RAM_LDQS-": 1,
+          "RAM_D14": 1,
+          "RAM_D11": 1,
+          "RAM_D9": 1,
+          "RAM_LDQS+": 1,
+          "RAM_D10": 1,
+          "RAM_UDM": 1,
+          "RAM_D8": 1,
+          "RAM_D0": 1,
+          "RAM_LDM": 1,
+          "RAM_D2": 1,
+          "RAM_UDQS+": 1,
+          "RAM_D1": 1,
+          "RAM_D3": 1,
+          "RAM_D6": 1,
+          "RAM_UDQS-": 1,
+          "ECP5_VREF": 4,
+          "RAM_D4": 1,
+          "RAM_D7": 1,
+          "RAM_D5": 1,
+          "RAM_RAS#": 2,
+          "RAM_CK+": 2,
+          "RAM_ODT": 1,
+          "RAM_CAS#": 1,
+          "RAM_CKE": 2,
+          "RAM_CS#": 2,
+          "RAM_WE#": 2,
+          "RAM_A10": 2,
+          "/sheetHyperRAM/RAM_ZQ": 1,
+          "RAM_BA0": 2,
+          "RAM_BA2": 2,
+          "RAM_A15": 1,
+          "RAM_A3": 2,
+          "RAM_A0": 2,
+          "RAM_A12": 2,
+          "RAM_BA1": 2,
+          "RAM_A5": 2,
+          "RAM_A2": 2,
+          "RAM_A1": 1,
+          "RAM_A4": 2,
+          "RAM_A7": 2,
+          "RAM_A9": 2,
+          "RAM_A11": 2,
+          "RAM_A6": 2,
+          "RAM_RESET#": 1,
+          "RAM_A14": 1,
+          "RAM_A8": 2,
+          "VSYS": 1,
+          "Net-(R10-Pad2)": 1,
+          "P1.35V": 13,
+          "P3.3V": 5,
+          "VTT": 1,
+          "P1.1V": 17,
+          "Net-(R15-Pad1)": 1,
+          "/sheetPower/PGOOD_P1.1V": 3,
+          "EN": 1,
+          "IO_11": 1,
+          "IO_10": 1,
+          "IO_6": 1,
+          "IO_5": 1,
+          "IO_9": 1,
+          "IO_SCL": 1,
+          "IO_SDA": 1,
+          "P2.5V": 11,
+          "ADC_CTRL1": 1,
+          "ADC_MUX2": 1,
+          "ADC_MUX1": 1,
+          "ADC_MUX0": 1,
+          "ADC_CTRL0": 2,
+          "ADC_SENSE_LO": 3,
+          "IO_A4": 1,
+          "ADC_MUX3": 1,
+          "IO_12": 1,
+          "ADC_SENSE_HI": 2,
+          "IO_A3": 1,
+          "SD0_DAT0": 1,
+          "IO_13": 1,
+          "LED_B": 1,
+          "USER_BUTTON": 5,
+          "SD0_CMD": 2,
+          "SD0_DAT1": 2,
+          "LED_R": 1,
+          "SD0_CD": 1,
+          "SD0_DAT2": 2,
+          "IO_A0": 1,
+          "SD0_DAT3": 1,
+          "USB_D-": 1,
+          "LED_G": 1,
+          "EXT_PLL+": 1,
+          "EXT_PLL-": 1,
+          "IO_1": 1,
+          "IO_A1": 1,
+          "IO_A2": 1,
+          "IO_MISO": 1,
+          "IO_MOSI": 1,
+          "IO_0": 1,
+          "QSPI_D3": 1,
+          "IO_SCK": 1,
+          "QSPI_D2": 1,
+          "JTAG_TDI": 1,
+          "FPGA_RESET": 3,
+          "IO_A5": 1,
+          "SPI_CONFIG_MISO": 1,
+          "JTAG_TCK": 2,
+          "SPI_CONFIG_SCK": 2,
+          "SPI_CONFIG_SS": 2,
+          "SPI_CONFIG_MOSI": 1,
+          "JTAG_TMS": 1,
+          "JTAG_TDO": 1,
+          "/sheetIO/A0": 2,
+          "/sheetIO/A1": 1,
+          "/sheetIO/A2": 1,
+          "/sheetIO/A5": 2,
+          "/sheetPower/PGOOD_P1.35V": 3,
+          "Net-(R16-Pad1)": 1,
+          "Net-(L3-Pad1)": 1,
+          "Net-(R2-Pad1)": 1,
+          "/sheetIO/_USB_D_N": 1,
+          "/sheetIO/_USB_D_P": 1,
+          "Net-(RN9-Pad1)": 1
+        },
+        "notes_non_terminal": [
+          "negotiation stopped after 19 passes without progress",
+          "rip-up repair stopped at its work budget",
+          "3 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+          "clean-up rerouted 9 nets, removing 6 vias",
+          "2 incomplete nets gained connections from a whole-board detour after the endgame",
+          "whole-board detours: 6 re-searches after barring cells inside a wider net's clearance",
+          "74 conflicting nets were rerouted without sharing after negotiation (16 kept their clean connections)",
+          "pull-tight straightened 172 wires"
+        ],
+        "no_legal_grid_terminal_count": 33
+      },
+      "static_grid": {
+        "grid_um": 100,
+        "grid_nx": 513,
+        "grid_ny": 234,
+        "edge_val_bytes": 8836352,
+        "kStaticNear_cells": 276136
+      },
+      "phases": {
+        "negotiation": [
+          {
+            "pass": 1,
+            "expansions": 45886477,
+            "searches": 809,
+            "conflict_nets": 88,
+            "failed": 229,
+            "failed_expansions": 43464913
+          },
+          {
+            "pass": 2,
+            "expansions": 5503749,
+            "searches": 539,
+            "conflict_nets": 85,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 3,
+            "expansions": 5383931,
+            "searches": 541,
+            "conflict_nets": 83,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 4,
+            "expansions": 5740229,
+            "searches": 530,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 5,
+            "expansions": 6036902,
+            "searches": 534,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 6,
+            "expansions": 6406408,
+            "searches": 531,
+            "conflict_nets": 83,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 7,
+            "expansions": 7332658,
+            "searches": 525,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 8,
+            "expansions": 6656127,
+            "searches": 516,
+            "conflict_nets": 80,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 9,
+            "expansions": 7333357,
+            "searches": 516,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 10,
+            "expansions": 7626834,
+            "searches": 503,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 11,
+            "expansions": 6990983,
+            "searches": 510,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 12,
+            "expansions": 8044151,
+            "searches": 513,
+            "conflict_nets": 80,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 13,
+            "expansions": 7797665,
+            "searches": 494,
+            "conflict_nets": 79,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 14,
+            "expansions": 7883514,
+            "searches": 501,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 15,
+            "expansions": 7501382,
+            "searches": 498,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 16,
+            "expansions": 7596778,
+            "searches": 509,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 17,
+            "expansions": 6982684,
+            "searches": 511,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 18,
+            "expansions": 6934256,
+            "searches": 515,
+            "conflict_nets": 82,
+            "failed": 0,
+            "failed_expansions": 0
+          },
+          {
+            "pass": 19,
+            "expansions": 8101410,
+            "searches": 511,
+            "conflict_nets": 81,
+            "failed": 0,
+            "failed_expansions": 0
+          }
+        ],
+        "post": {
+          "setup": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "static build": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "endgame": {
+            "expansions": 683467,
+            "searches": 206,
+            "failed": 125
+          },
+          "second chance": {
+            "expansions": 25048604,
+            "searches": 1238,
+            "failed": 233
+          },
+          "repair": {
+            "expansions": 49310496,
+            "searches": 6322,
+            "failed": 858
+          },
+          "cleanup": {
+            "expansions": 9409031,
+            "searches": 494,
+            "failed": 127
+          },
+          "cleanup second chance": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "export": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "smoothing": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "verify": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          }
+        }
+      },
+      "ses": {
+        "raw_sha256": "c91ea3a0ba36ef7efd1c6fbd4f42aabf51b2dcfc59a51543abeeaf4a5cb69c16",
+        "lf_sha256": "c91ea3a0ba36ef7efd1c6fbd4f42aabf51b2dcfc59a51543abeeaf4a5cb69c16",
+        "bytes": 54977,
+        "nets_with_copper": 53,
+        "wires": 548,
+        "vias": 99,
+        "length_mm": 1180.81,
+        "ecp5_vref_copper": {
+          "wires": 20,
+          "vias": 8,
+          "length_mm": 55.42
+        },
+        "fiducial_gaps_under_385um": 0,
+        "closest_fiducial_copper": {
+          "fid": "FID6",
+          "net": "P3.3V",
+          "kind": "wire",
+          "gap_um": 427.98
+        }
+      },
+      "drc": {
+        "before_count": 205,
+        "after_count": 205,
+        "new_count": 0,
+        "gone_count": 0,
+        "before_types": {
+          "clearance": 148,
+          "copper_edge_clearance": 36,
+          "courtyards_overlap": 16,
+          "drill_out_of_range": 2,
+          "malformed_courtyard": 1,
+          "npth_inside_courtyard": 2
+        },
+        "after_types": {
+          "clearance": 148,
+          "copper_edge_clearance": 36,
+          "courtyards_overlap": 16,
+          "drill_out_of_range": 2,
+          "malformed_courtyard": 1,
+          "npth_inside_courtyard": 2
+        },
+        "new_signatures": [],
+        "gone_signatures": []
+      }
+    }
+  }
+}
