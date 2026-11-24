@@ -23,7 +23,12 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 for name, commit in VARIANTS.items():
-    call("git", "worktree", "add", "--detach", name + "-src", commit)
+    source = root / (name + "-src")
+    if not source.exists():
+        call("git", "worktree", "add", "--detach", str(source), commit)
+    actual = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
+    if actual != commit:
+        raise RuntimeError(f"{name}: checked out {actual} instead of {commit}")
     call("cmake", "-S", name + "-src", "-B", name + "-build",
          "-DCMAKE_BUILD_TYPE=Release", "-DKR_BUILD_TESTS=OFF", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON")
     call("cmake", "--build", name + "-build", "--target", "hyperroute", "--parallel", "2")

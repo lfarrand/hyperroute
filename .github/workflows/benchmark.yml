@@ -11,6 +11,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 7d3f5ab8ead945a843446f4f0c0ee53bc6a5b35e
+          path: historical-src
+          persist-credentials: false
       - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
         with:
           version: "10.0.8"
