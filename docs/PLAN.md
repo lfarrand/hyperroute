@@ -2008,49 +2008,7 @@ pic_programmer 5,975,912 and 125/125; video routes 1347/1458.
 
 **Disjoint padded-corridor upper-bound experiment (2026-11-24, roadmap step 06; `--profile-corridors`,
 `src/corridor_profile.hpp`, [bench/sweeps/2026-11-24_item12-corridors](../bench/sweeps/2026-11-24_item12-corridors/README.md)):
-a measured no-go against the 5x bar; stop rule fired, candidate not built.** Tested on `origin/main`
-`d9d00429` across all 8 KiCad 10.0.8 demos whether searches confined to separate clearance-padded 2D
-corridors (`r_um = max(0, max(stamp_r, via_stamp_r) - 0.5*w_def) + m`) can supply enough independent
-work for 5x on negotiation at 8 workers (timing to be measured on the PC in its own slot; all bounds
-here are machine-independent A\* expansion counts, with exact `FULL_BASELINES` expansions/routed counts
-and byte-identical `.ses` sessions verified):
-- **On the router's actual clearance-padded search domains (`confined_domain`, covering 100.0% of
-  negotiation expansions on `coldfire` and `video`), every 8-worker bound is under 5.0x on both
-  `coldfire` and `video`:**
-  - `kit-dev-coldfire-xilinx_5213` (`106,811,839` neg exp = `55.5%` of run; `87.7%` explicit coarse
-    corridors): fixed-order batch **`1.16x`** (`1.22x` free Pass 1), fixed-commit-order DAG **`1.27x`**
-    (`1.32x` free Pass 1, `38.5%` concurrent exp), net-ordered LPT **`3.16x`**, unordered 8-worker LPT
-    **`3.35x`** (`3.46x` free Pass 1, `92.1%` concurrent exp), and **exact single-cell mathematical
-    oracle ceiling (`oracle_search`, `sum L_max = 25,502,142`) `4.19x`** (**`4.31x`** even with free
-    Pass 1; whole-run Amdahl **`1.73x`**).
-  - `video` (`510,705,762` neg exp = `71.4%` of run; `79.5%` explicit coarse corridors): fixed-order
-    batch **`1.16x`** (`1.20x` free Pass 1), fixed-commit-order DAG **`1.38x`** (`1.43x` free Pass 1,
-    `48.6%` concurrent exp), net-ordered LPT **`3.91x`**, unordered 8-worker LPT **`4.32x`** (`4.40x`
-    free Pass 1, `97.0%` concurrent exp), and **exact single-cell mathematical oracle ceiling
-    (`sum L_max = 104,541,421`) `4.89x`** (**`4.96x`** even with free Pass 1; whole-run Amdahl
-    **`2.31x`**).
-  - Other 6 demos (`confined_domain`, fixed-order DAG / unordered LPT / 8-worker oracle `[free P1]`):
-    `ecc83-pp` `1.00x / 1.02x / 1.02x [1.33x]`; `StickHub` `1.00x / 1.03x / 1.03x [1.06x]`;
-    `interf_u` `1.11x / 1.61x / 1.64x [1.68x]`; `complex_hierarchy` `1.18x / 1.84x / 1.98x [2.08x]`;
-    `pic_programmer` `1.21x / 2.37x / 2.42x [2.52x]`; `multichannel_mixer-unrouted`
-    `1.60x / 3.31x / 3.45x [3.28x]`.
-- **Explicit coarse corridors alone (`strict_corridor`)** are lower still: `coldfire` `1.15x` DAG /
-  `2.85x` oracle (`3.00x` free P1); `video` `1.05x` DAG / `2.70x` oracle (`2.76x` free P1).
-- **Idealized tighter footprints (`expanded_footprint` and `path_footprint`, plus `--global-route`):**
-  even shrinking every search's corridor to its exact expanded 2D cells + clearance margin
-  (`expanded_footprint`) leaves `coldfire`'s oracle at `4.77x` (`4.89x` free P1), 8-worker unordered
-  LPT at `3.63x` (`coldfire`) and `4.74x` (`video`), and fixed-commit-order DAG at `1.31x` and `1.45x`
-  (`1.58x` and `1.80x` even for clairvoyant 1-cell `path_footprint` tubes). With `--global-route`
-  (which already drops `coldfire` to `525/543` and `video` to `1355/1471`, below `FULL_BASELINES`),
-  `coldfire`'s oracle is still `4.35x` (`4.45x` free P1) and `video`'s fixed-order DAG is `1.49x`.
-- **Why, and what size board could differ:** in Passes 2..N a single fine cell in the QFP breakout /
-  central bus hotspot sits inside padded corridors carrying `20.5%`–`23.9%` of negotiation's expansions
-  (`60.9%`–`97.7%` on `interf_u`, `StickHub` and `ecc83-pp`), capping *every* disjoint-corridor schedule
-  below `5x`, while transitive corridor overlaps under fixed commit order serialize chains down to
-  `1.00x`–`1.60x`. Large multi-island boards with physically separated subsystems could have lower
-  single-cell hotspot share (`sum L_max / W_neg < 12%`); `--profile-corridors` stays in as an opt-in
-  measurement option to test them directly (e.g. item 31's corpus). Item 12 stays `in progress` for Lee
-  to close as a recorded negative or restate.
+whole-domain candidate stopped.** The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. The latter leaves 5x open on video. The fixed-order and unordered rows give individual schedules. Determinism alone does not require the original commit order. See the sweep for all eight boards. Item 12 remains in progress. Timing is to be measured on the PC.
 
 **Its experiment was run on 2026-11-22 with item 27 (pull request #63); Lee then parked the item** (08:40 UTC: "start the queue first"), and asked for it to be worked on again at 18:15 UTC the same day (below). Item 27's measurement gives its ceiling: replayed from one sequential run, groups of 32 nets routed side by side whatever their windows give at most 5.17x on video's negotiation at 8 workers and 3.82x in groups of 8 (`bench/sweeps/2026-11-22_item27-pool-step1/`), if routing nets without sight of each other costs no extra pass. This item's bar is 5x.
 

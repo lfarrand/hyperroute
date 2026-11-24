@@ -461,7 +461,7 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
         }
         started[i] = 1;
         route_net(cx, net);
-        cx.corr_pass_order = -1;
+        if (pass_corr_prof_) cx.corr_pass_order = -1;
         expansions[i] = cx.expansions + cx.coarse_expansions - e0;
         read[i] = {cx.read_box[0], cx.read_box[1], cx.read_box[2], cx.read_box[3]};
         deferred[i] = cx.clip_failed ? 1 : 0;
@@ -562,7 +562,7 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
                     c0.corr_seq = 0;
                 }
                 route_net(c0, b.nets[k]);
-                c0.corr_pass_order = -1;
+                if (pass_corr_prof_) c0.corr_pass_order = -1;
                 solo_expansions[k] = c0.expansions + c0.coarse_expansions - s0;
                 read[i0 + k] = {c0.read_box[0], c0.read_box[1], c0.read_box[2], c0.read_box[3]};
             }
@@ -631,7 +631,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                     c0.corr_seq = 0;
                 }
                 route_batch_net(c0, batch, k);
-                c0.corr_pass_order = -1;
+                if (pass_corr_prof_) c0.corr_pass_order = -1;
                 solo_expansions[k] = c0.expansions + c0.coarse_expansions - s0;
                 batch_read_[k] = {c0.read_box[0], c0.read_box[1], c0.read_box[2], c0.read_box[3]};
             }
@@ -677,7 +677,7 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip
             cx.corr_seq = 0;
         }
         route_batch_net(cx, batch, k);
-        cx.corr_pass_order = -1;
+        if (pass_corr_prof_) cx.corr_pass_order = -1;
         batch_expansions_[k] = cx.expansions + cx.coarse_expansions - e0;
         batch_read_[k] = {cx.read_box[0], cx.read_box[1], cx.read_box[2], cx.read_box[3]};
         deferred[k] = cx.clip_failed ? 1 : 0;

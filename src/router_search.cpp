@@ -695,7 +695,7 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
                 cx.corr_expanded_raw.clear();
                 record_corridor_search(cx, net, {}, {}, false, orig_rx0, orig_ry0, orig_rx1, orig_ry1, cx.corr_pending_coarse);
             }
-            cx.corr_pending_coarse = 0;
+            if (pass_corr_prof_) cx.corr_pending_coarse = 0;
             return false;
         }
     }
@@ -726,7 +726,7 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
         const long long total_ex = (cx.expansions - e0) + (cx.coarse_expansions - ce0) + cx.corr_pending_coarse;
         record_corridor_search(cx, net, sources, path, found, rx0, ry0, rx1, ry1, total_ex);
     }
-    cx.corr_pending_coarse = 0;
+    if (pass_corr_prof_) cx.corr_pending_coarse = 0;
     if (!found && opt_.count_target_failures)
         record_target_failure(cx, net, rx0, ry0, rx1, ry1, (cx.expansions - e0) + (cx.heur_expansions - he0));
     {
@@ -2144,12 +2144,12 @@ bool GridRouter::corridor_search(Ctx& cx, int net, const std::vector<int>& sourc
             record_failed_coarse_corridor(cx, net, cx.coarse_expansions - ce0);
         return false;
     }
-    cx.corr_pending_coarse = cx.coarse_expansions - ce0;
+    if (pass_corr_prof_) cx.corr_pending_coarse = cx.coarse_expansions - ce0;
     cx.corr_on = true;
     const int role = cx.role;
     cx.role = kRoleCorridor;
     bool ok = search(cx, net, sources, tbox, win[0], win[1], win[2], win[3], path);
-    cx.corr_pending_coarse = 0;
+    if (pass_corr_prof_) cx.corr_pending_coarse = 0;
     cx.role = role;
     cx.corr_on = false;
     if (ok) ++cx.corridor_hits;

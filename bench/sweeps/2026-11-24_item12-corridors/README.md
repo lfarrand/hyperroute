@@ -14,26 +14,7 @@ After PR #75 (`--first-pass-at-once`, capped at `1.04x`–`1.05x` on `video` and
 >
 > **Stop rule:** measure the 8-worker upper bound in A\* expansions across all 8 KiCad demos before building any parallel candidate. If the bound is under **5x** on `kit-dev-coldfire-xilinx_5213` and `video`, record that as the result and stop: do not build the candidate.
 
-**Verdict: NO-GO (stop rule triggered; candidate not built).**
-
-On the router's actual clearance-padded search domains (`confined_domain`, which confines **100.0%** of negotiation expansions on both `coldfire` and `video`), even the **universal mathematical oracle ceiling** on 8 workers — allowing arbitrary reordering, splitting a multi-pin net's connection searches across workers, and preempting searches with zero overhead, bounded only by the single busiest fine grid cell in each pass — is **under 5.0x on both boards**:
-
-- **`kit-dev-coldfire-xilinx_5213`**:
-  - Fixed-commit-order batching (`fixed_order_batch`): **`1.16x`** (`1.22x` with free Pass 1; `26.9%` concurrent expansions)
-  - Fixed-commit-order dependency DAG (`fixed_order_dag`): **`1.27x`** (`1.32x` with free Pass 1; `38.5%` concurrent expansions)
-  - Intra-net sequential LPT (`net_ordered`): **`3.16x`** (`3.26x` with free Pass 1; `95.7%` concurrent expansions)
-  - Unordered 8-worker LPT (`unordered`): **`3.35x`** (`3.46x` with free Pass 1; `92.1%` concurrent expansions)
-  - **8-worker mathematical oracle ceiling (`oracle_search`)**: **`4.19x`** (**`4.31x`** even with `--first-pass-at-once`; whole-run Amdahl **`1.73x`** / **`1.74x`**)
-- **`video`**:
-  - Fixed-commit-order batching (`fixed_order_batch`): **`1.16x`** (`1.20x` with free Pass 1; `25.3%` concurrent expansions)
-  - Fixed-commit-order dependency DAG (`fixed_order_dag`): **`1.38x`** (`1.43x` with free Pass 1; `48.6%` concurrent expansions)
-  - Intra-net sequential LPT (`net_ordered`): **`3.91x`** (`3.99x` with free Pass 1; `96.7%` concurrent expansions)
-  - Unordered 8-worker LPT (`unordered`): **`4.32x`** (`4.40x` with free Pass 1; `97.0%` concurrent expansions)
-  - **8-worker mathematical oracle ceiling (`oracle_search`)**: **`4.89x`** (**`4.96x`** even with `--first-pass-at-once`; whole-run Amdahl **`2.31x`** / **`2.33x`**)
-
-On explicit coarse corridors alone (`strict_corridor`, treating local window searches that skip `make_corridor` as un-corridored), the 8-worker oracle ceiling is lower still: **`2.85x`** (`3.00x` free Pass 1; fixed-order DAG **`1.15x`**) on `coldfire` and **`2.70x`** (`2.76x` free Pass 1; fixed-order DAG **`1.05x`**) on `video`.
-
-Even if an ideal oracle pre-shrunk every search's corridor to the **exact 2D cells A\* actually expands** plus its clearance margin (`expanded_footprint`), `coldfire`'s 8-worker mathematical ceiling is still **`4.77x`** (`4.89x` with free Pass 1), non-preemptive 8-worker LPT (`unordered`) is **`3.63x`** on `coldfire` and **`4.74x`** on `video`, and **fixed-commit-order DAG** (required to commit in a fixed order with byte-identical non-stale maps) is **`1.31x`** on `coldfire` and **`1.45x`** on `video` (**`1.58x`** and **`1.80x`** even for zero-slack 1-cell clairvoyant `path_footprint` tubes).
+**Decision.** The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. The latter leaves 5x open on video. The fixed-order and unordered rows give individual schedules. Determinism alone does not require the original commit order. We stopped before building a whole-domain candidate.
 
 ---
 
@@ -41,7 +22,7 @@ Even if an ideal oracle pre-shrunk every search's corridor to the **exact 2D cel
 
 ### 2.1 Clearance-margin dilation
 
-Two concurrent searches `u` and `v` can neither stamp into cells the other reads nor create a shared congestion or clearance-margin interaction when their 2D search domains, each dilated by its net's shared-grid stamp-and-margin reach, are disjoint:
+The model reserves fine grid cells within the following radius.
 
 ```text
 r_um(u) = max(0, max(stamp_r(u), via_stamp_r(u)) - 0.5 * w_def) + soft_extra + m
@@ -49,16 +30,13 @@ r_um(u) = max(0, max(stamp_r(u), via_stamp_r(u)) - 0.5 * w_def) + soft_extra + m
 
 where `stamp_r(u) = 0.5 * (w_u + w_def) + max(c_u, c_def)` and `via_stamp_r(u) = 0.5 * (via_dia(u) + w_def) + max(c_u, c_def)` are `NetPlan`'s exact shared-grid occupancy radii, `m = 10 µm` is the safety margin (`add_count_m`), and `soft_extra` is `sx_` when `--converge soft-margin` is on (`0` by default). On `GridRouter`'s `g_um` grid, `detail::disk_half_widths(r_um(u), g_um)` computes the exact per-`|dy|` horizontal half-width using `std::sqrt(dx^2 + dy^2) * g_um <= r_um + 1e-9`, matching `GridRouter::disk_offsets` across platforms.
 
-Why this dilation is exact for independence on the negotiated grid:
-- Stamping net `u` writes `occ_` within `stamp_r(u)` and `margin_occ_` within `stamp_r(u) + m` of `u`'s vertices.
-- A default-class net `v` reads `occ_` and `margin_occ_` only at its own candidate vertices (`r_um(v) >= 0.5 * w_def + c_def + m > 0`), while a wider/higher-clearance class net `v` reads a disk of radius `max(0, max(r_track(v), r_via(v)))` around its candidate vertices, which is at most `r_um(v) - m`.
-- Whenever `dilate(D_u, r_um(u))` and `dilate(D_v, r_um(v))` share no fine `(x, y)` cell, the Euclidean distance between any cell of `D_u` and any cell of `D_v` exceeds `r_um(u) + r_um(v)`, which strictly exceeds `max(stamp_r(u), via_stamp_r(u)) + m + max_query_r(v)` as well as `u` and `v`'s exact copper-to-copper clearance `0.5 * (w_u + w_v) + max(c_u, c_v) + m`. Thus neither search can read any cell the other stamps, nor place copper within clearance of the other.
+Disjoint sampled disks can overlap in continuous space. Two adjacent cell centres can each have radius 0.6 grid steps and still share no grid cell. Coarse planning, neighbour reads, vias and copper clearance need separate checks before a scheduler can use this test.
 
 Each search's dilated 2D footprint (`detail::Footprint2D`) is stored as canonical sorted non-overlapping row intervals (`RowSpan{y, x0, x1}`) plus an `8x8` fine-cell block bitmask (`tile_bits`) for fast non-rectangular rejection before exact span-merge intersection. Diagonal corridors whose axis-aligned bounding boxes overlap heavily are therefore tested by their true 2D tube geometry, never by bounding box.
 
-### 2.2 Four nested corridor footprint definitions
+### 2.2 Four corridor footprint definitions
 
-Every negotiation search unit records `expansions = fine_expansions + coarse_expansions` (so the sum across all recorded searches in `negotiate p` equals `PhaseProfile::expansions` identically) and builds four nested 2D footprints, from strictest to most optimistic:
+Every negotiation search unit records `expansions = fine_expansions + coarse_expansions` (so the sum across all recorded searches in `negotiate p` equals `PhaseProfile::expansions` identically) and builds four 2D footprints, from strictest to most optimistic:
 
 1. **`strict_corridor`** — explicit coarse corridors (`cx.corr_on`: `make_corridor` with `kCorridorR = 2`, or `global_corridor_search` when `--global-route` is active) clipped to `[rx0..rx1] x [ry0..ry1]` and dilated by `r_um(u)`. Searches that run in a local window without `cx.corr_on` or fall back to the full board are treated as un-corridored (`full_board = true`).
 2. **`confined_domain`** — the router's actual search domain, dilated by `r_um(u)`: `strict_corridor` when `cx.corr_on`, else the search window `[rx0..rx1] x [ry0..ry1]` dilated by `r_um(u)` (`full_board = true` only when the dilated window covers `[0..nx-1] x [0..ny-1]`).
@@ -79,7 +57,7 @@ L_max(p) = max_{(x, y)}  sum_{s : (x, y) in Footprint(s)} expansions(s)
 2. **`oracle_net`** (`max(ceil(W_p / 8), L_max(p), N_max(p))`): universal mathematical ceiling when each net's connection searches build its Steiner tree sequentially (`tree` grows pad by pad).
 3. **`unordered`**: greedy Longest-Processing-Time-first (LPT) non-preemptive list schedule on 8 workers subject only to pairwise-disjoint footprints among simultaneously active searches (ignores commit order and intra-net tree order).
 4. **`net_ordered`**: critical-path LPT list schedule on 8 workers keeping each net's own connection searches sequential while allowing arbitrary cross-net reordering whenever active footprints are pairwise disjoint.
-5. **`fixed_order_dag`**: exact dependency-DAG list schedule on 8 workers for Step 3's *"routes disjoint-corridor searches at once and commits in a fixed order"* requirement. Search `j` waits only for earlier searches `i < j` of the same net or whose padded footprint overlaps `j`'s; non-overlapping searches bypass earlier ones freely and produce the exact sequential map state.
+5. **`fixed_order_dag`**: exact dependency-DAG list schedule on 8 workers for Step 3's *"routes disjoint-corridor searches at once and commits in a fixed order"* requirement. Search `j` waits only for earlier searches `i < j` of the same net or whose padded footprint overlaps `j`'s; the simulation lets other searches bypass them.
 6. **`fixed_order_batch`**: synchronized batches of up to 8 ready searches in commit order (barrier at the end of each batch, matching `run_batch`).
 
 `analyse_corridors.py` also evaluates every bound **with Pass 1 free** (`--first-pass-at-once`, where `pres_ == 0` so Pass 1 needs no corridor disjointness and its 8-worker span is `max(ceil(W_1 / 8), N_max(1))`), plus the whole-run Amdahl bound (`total_expansions / (neg_span_8 + post_neg_expansions)`).
@@ -205,20 +183,13 @@ What if `make_corridor` (`kCorridorR = 2`, 5-coarse-cell width) is replaced by i
 Even with `--global-route`:
 1. `--global-route` already violates `FULL_BASELINES` (`coldfire` `-1`, `video` `-5`, and `interf_u` `-9` per item 11's record `pc/0004`).
 2. `coldfire` remains strictly below `5.0x` under **every** 8-worker schedule (`4.35x` oracle, `4.45x` free Pass 1, `3.19x` unordered LPT, `1.30x` fixed-order DAG), because the QFP breakout bottleneck still concentrates `23.0%` of negotiation expansions on a single cell.
-3. On `video`, any schedule that preserves sequential map visibility by committing in a fixed order (`fixed_order_dag`) is still only **`1.49x`** (`1.55x` with free Pass 1); reaching `6.42x` requires out-of-order corridor colouring without fixed-order barriers, which PR #99 already showed degrades completion further.
+3. On video the simulated fixed-order DAG gives 1.49x (1.55x with free Pass 1). The oracle leaves other schedules open.
 
 ---
 
-## 7. Why today's demos cap below 5x, and what board size could differ
+## 7. Scope
 
-Two distinct mechanisms cap disjoint-padded-corridor parallelism on the 8 KiCad demos:
-
-1. **Spatial hotspot concentration in Passes 2..N (`L_max(p)`):** once Pass 1 (`3.9%`–`5.4%` of negotiation on `video` and `coldfire`) finishes, only nets in conflict are re-routed. On single-subsystem boards dominated by one or a few dense packages (`U1` on `StickHub`, `U9` on `interf_u`, `U102`/`U301` on `coldfire`, and the five shared-bus QFPs on `video`), `20.5%` to `97.7%` of all negotiation expansions have padded corridors covering the *same* bottleneck cell. Whenever one cell sits in `> 20%` of negotiation expansions, **no** disjoint-corridor schedule on any number of workers can reach `5.0x`.
-2. **Transitive overlap chains under fixed commit order (`fixed_order_dag`):** even when two corridors `A` and `C` are disjoint, an intermediate corridor `B` in the pass order (`A < B < C`) that touches both serializes `A -> B -> C` if `C` must see the exact sequential map state. Across all 8 demos, this collapses fixed-commit-order corridor parallelism to **`1.00x`–`1.60x`** (`1.27x` on `coldfire`, `1.38x` on `video`).
-
-**What board size this technique would be for (`AGENTS.md`):** a large multi-region board (`>= 4M–20M+` cells/layer, e.g. a multi-channel carrier or tiled multi-subsystem board such as item 31's corpus) where several dense subsystems sit physically far apart so that simultaneous conflicts split across *separate* local hotspots (`sum L_max / W_neg < 12%`) AND net ordering or region partitioning breaks cross-board transitive chains. `--profile-corridors` stays in the binary (`off` by default, zero impact when off) so that `L_max`, `unordered_span_8`, and `fixed_order_dag_span_8` can be measured directly in one command when larger boards arrive.
-
----
+A larger board with separate routing regions could have less overlap. Measure its per-pass peak cell load. Profiling can require a board-sized scratch array and quadratic pair checks and edges per pass.
 
 ## 8. Files and reproduction
 

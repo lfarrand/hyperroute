@@ -1337,10 +1337,5 @@ geometry (`[...]` adds `--first-pass-at-once`):
 | `kit-dev-coldfire-xilinx_5213` | 16 | `106,811,839` (`55.5%`) | `87.7%` | `100.0%` | `1.27x` `[1.32x]` | `3.35x` `[3.46x]` | **`4.19x`** `[4.31x]` | `4.77x` `[4.89x]` | `1.58x` `[1.64x]` |
 | `video` | 15 | `510,705,762` (`71.4%`) | `79.5%` | `100.0%` | `1.38x` `[1.43x]` | `4.32x` `[4.40x]` | **`4.89x`** `[4.96x]` | `5.63x` `[5.71x]` | `1.80x` `[1.86x]` |
 
-- **Under 5.0x on both `coldfire` and `video`:** a single bottleneck cell lies inside padded search
-  domains carrying `23.9%` of negotiation's expansions on `coldfire` (`25.5M / 106.8M`) and `20.5%` on
-  `video` (`104.5M / 510.7M`), capping *every* disjoint-corridor schedule on 8 workers at `4.19x` and
-  `4.89x` (`4.31x` and `4.96x` with `--first-pass-at-once`), while transitive corridor overlaps under
-  fixed commit order serialize chains to `1.27x` and `1.38x` (`1.58x` and `1.80x` even for 1-cell
-  `path_footprint` tubes). Per-pass tables and the `--global-route` cross-check are in
+The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. The latter leaves 5x open on video. The fixed-order and unordered rows give individual schedules. Determinism alone does not require the original commit order. Per-pass tables and the global-route check follow.
   [bench/sweeps/2026-11-24_item12-corridors/README.md](../bench/sweeps/2026-11-24_item12-corridors/README.md).

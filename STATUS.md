@@ -174,12 +174,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   of nets with disjoint windows allow at most 1.08x on video's negotiation whatever the workers.
   On 2026-11-24 `--profile-corridors` (`src/corridor_profile.hpp`,
   [bench/sweeps/2026-11-24_item12-corridors](bench/sweeps/2026-11-24_item12-corridors/README.md))
-  measured the 8-worker disjoint-padded-corridor upper bound across all 8 demos at `d9d00429`:
-  even the single-cell mathematical oracle is under 5x on both `coldfire` (`4.19x`, `4.31x` with
-  free Pass 1; unordered LPT `3.35x`; fixed-order DAG `1.27x`) and `video` (`4.89x`, `4.96x` with
-  free Pass 1; unordered LPT `4.32x`; fixed-order DAG `1.38x`), so the stop rule fired and no
-  candidate was built.
-  The 5x bar is not met: the item waits for Lee to close it as a recorded negative or restate it.
+  recorded all eight demos at `d9d00429`. The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. The latter leaves 5x open on video. The fixed-order and unordered rows give individual schedules. Determinism alone does not require the original commit order. Item 12 stays in progress.
 - **Item 28 is done (2026-11-23, PR #77): no candidate kept.** The per-pass conflict record
   (`--profile-nets`), `tools/convergence.py` and the candidates behind `--converge` (all off
   unless named; default sessions byte-identical) are its tools. The screen of 24 variants on the

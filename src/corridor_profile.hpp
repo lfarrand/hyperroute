@@ -13,7 +13,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <queue>
+#include <stdexcept>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -266,8 +268,8 @@ inline CorridorDomainProfile analyse_corridor_domain(int nx, int ny, const std::
     // 1. Exact single-fine-cell peak load L_max(p) via 2D row difference sweep.
     {
         long long full_load = 0;
-        std::vector<long long> diff(static_cast<std::size_t>(ny) * static_cast<std::size_t>(nx + 1), 0);
-        bool any_sub = false;
+        const std::size_t stride = static_cast<std::size_t>(nx) + 1;
+        std::vector<long long> diff;
         for (const auto& r : recs) {
             if (r.expansions <= 0) continue;
             const Footprint2D& fp = get_fp(r);
@@ -275,18 +277,18 @@ inline CorridorDomainProfile analyse_corridor_domain(int nx, int ny, const std::
             if (fp.full_board) {
                 full_load += r.expansions;
             } else {
-                any_sub = true;
+                if (diff.empty()) diff.resize(stride * static_cast<std::size_t>(ny));
                 for (const auto& s : fp.spans) {
-                    const std::size_t row = static_cast<std::size_t>(s.y) * static_cast<std::size_t>(nx + 1);
+                    const std::size_t row = static_cast<std::size_t>(s.y) * stride;
                     diff[row + static_cast<std::size_t>(s.x0)] += r.expansions;
                     diff[row + static_cast<std::size_t>(s.x1 + 1)] -= r.expansions;
                 }
             }
         }
         long long max_sub = 0;
-        if (any_sub) {
+        if (!diff.empty()) {
             for (int y = 0; y < ny; ++y) {
-                const std::size_t row = static_cast<std::size_t>(y) * static_cast<std::size_t>(nx + 1);
+                const std::size_t row = static_cast<std::size_t>(y) * stride;
                 long long cur = 0;
                 for (int x = 0; x < nx; ++x) {
                     cur += diff[row + static_cast<std::size_t>(x)];
@@ -297,7 +299,7 @@ inline CorridorDomainProfile analyse_corridor_domain(int nx, int ny, const std::
         out.max_cell_expansions = full_load + max_sub;
     }
 
-    const long long worker_floor = (pass_expansions + static_cast<long long>(kWorkers) - 1) / static_cast<long long>(kWorkers);
+    const long long worker_floor = pass_expansions / 8 + (pass_expansions % 8 != 0);
     out.oracle_search_span_8 = std::max(worker_floor, std::max(out.max_cell_expansions, max_search_exp));
     out.oracle_net_span_8 = std::max(worker_floor, std::max(out.max_cell_expansions, max_net_exp));
 
@@ -532,6 +534,9 @@ inline CorridorPassProfile analyse_corridor_pass(int nx, int ny, std::vector<Cor
     int cur_po = -1;
     long long cur_net_exp = 0;
     for (const auto& r : recs) {
+        // Every load, duration and concurrent-work sum is bounded by this total.
+        if (r.expansions < 0 || r.expansions > std::numeric_limits<long long>::max() - out.expansions)
+            throw std::overflow_error("corridor profile expansion count out of range");
         out.expansions += r.expansions;
         if (r.expansions > out.max_search_expansions) out.max_search_expansions = r.expansions;
         if (r.kind == 0) {

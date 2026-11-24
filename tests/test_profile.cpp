@@ -630,6 +630,22 @@ TEST_CASE("profile: --count-target-failures respects same-path via spacing (revi
     CHECK(tf.over_100k == 0);
 }
 
+TEST_CASE("profile: empty and large corridor pass counts", "[profile][corridors]") {
+    std::vector<detail::CorridorSearchRec> recs;
+    const auto empty = detail::analyse_corridor_pass(1, 1, recs);
+    CHECK(empty.active);
+    CHECK(empty.searches == 0);
+    CHECK(empty.confined_domain == CorridorDomainProfile{});
+
+    recs.resize(1);
+    recs[0].expansions = std::numeric_limits<long long>::max();
+    recs[0].domain_fp = detail::make_full_footprint(1, 1);
+    const auto pass = detail::analyse_corridor_pass(1, 1, recs);
+    CHECK(pass.confined_domain.oracle_search_span_8 == recs[0].expansions);
+    recs.emplace_back().expansions = 1;
+    CHECK_THROWS_AS(detail::analyse_corridor_pass(1, 1, recs), std::overflow_error);
+}
+
 TEST_CASE("profile: corridor_profile separates diagonal tubes with overlapping boxes and obeys span bounds",
           "[profile][corridors]") {
     const int nx = 100, ny = 100;
