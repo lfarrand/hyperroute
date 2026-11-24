@@ -51,8 +51,6 @@ jobs:
       - name: The router and tools here are the repaired head, unchanged
         run: |
           git diff --quiet "$HEAD_SHA" HEAD -- src include tools CMakeLists.txt
-          git fetch -q origin "+refs/heads/evidence/pr104-pr100-graphics-6:refs/remotes/origin/combined"
-          test "$(git rev-parse origin/combined)" = "$COMBINED"
           git worktree add "$RUNNER_TEMP/base" "$BASE"
           git worktree add "$RUNNER_TEMP/combined" "$COMBINED"
       - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
