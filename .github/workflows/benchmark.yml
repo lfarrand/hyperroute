@@ -1,25 +1,25 @@
-name: PR 98 ulx3s repair transaction trace
+name: PR 98 ulx3s pad alias isolation
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
   trace:
     runs-on: ubuntu-24.04
-    timeout-minutes: 85
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Replay both saved inputs at their pinned sources
+      - name: Bisect pad aliases on the pinned ulx3s control
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p evidence
-          python3 diagnostics/ulx3s-pr98/replay.py
+          python3 diagnostics/ulx3s-pr98/isolate.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: pr98-ulx3s-routing-trace
+          name: pr98-ulx3s-alias-isolation
           path: evidence/
           retention-days: 30

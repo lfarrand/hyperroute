@@ -261,3 +261,67 @@ void GridRouter::trace_ulx_detail(const char* step, int n, int mode, int target,
 }
 
 ''' + open_phase)
+
+# Alias isolation runs the control reader for every subset and changes only net membership.
+insert("dsn_reader.cpp", '#include <fstream>', '#include <cstdlib>\n#include <fstream>')
+anchor = "            board_.nets.push_back(std::move(net));"
+insert("dsn_reader.cpp", anchor, r'''
+            if (const char* selection = std::getenv("KR_ULX_ALIAS_SELECTION")) {
+                std::ifstream selected(selection);
+                std::vector<int> remove;
+                for (int id; selected >> id;) remove.push_back(id);
+                std::ofstream catalog("aliases.tsv", std::ios::app);
+                std::vector<int> seen;
+                std::vector<int> kept;
+                for (const int p : net.pads) {
+                    if (std::find(seen.begin(), seen.end(), p) != seen.end()) {
+                        const int id = alias_isolation_id_++;
+                        catalog << id << '\t' << net.name << '\t' << board_.pads[p].ref
+                                << '-' << board_.pads[p].pin << '\n';
+                        if (std::find(remove.begin(), remove.end(), id) != remove.end()) continue;
+                    }
+                    seen.push_back(p);
+                    kept.push_back(p);
+                }
+                net.pads = std::move(kept);
+            }
+''' + anchor)
+insert("dsn_reader.cpp", "    Board board_;", "    Board board_;\n    int alias_isolation_id_ = 0;")
+insert("router_internal.hpp", header, header + """
+    void trace_ulx_first_search(int net, std::size_t pad, const std::vector<int>& src,
+                                const std::vector<int>& tree, bool seeded, bool found) const;
+""".rstrip())
+insert("router.cpp", '#include <iomanip>', '#include <iomanip>\n#include <mutex>')
+insert("router.cpp", open_phase, r'''
+void GridRouter::trace_ulx_first_search(int n, std::size_t pad, const std::vector<int>& src,
+                                       const std::vector<int>& tree, bool seeded, bool found) const {
+    if (spec_master_ || !std::getenv("KR_ULX_ALIAS_SELECTION")) return;
+    static std::mutex lock;
+    const std::lock_guard<std::mutex> guard(lock);
+    std::ofstream out("first-search.tsv", std::ios::app);
+    out << phase_open_.name << '\t' << b_.nets[n].name << '\t' << seeded
+        << '\t' << found << '\t' << pad;
+    if (pad < b_.nets[n].pads.size()) {
+        const auto& p = b_.pads[b_.nets[n].pads[pad]];
+        out << '\t' << p.ref << '-' << p.pin;
+    } else {
+        out << '\t' << "-";
+    }
+    out << '\t';
+    for (int node : src) out << node << ',';
+    out << '\t';
+    for (int node : tree) out << node << ',';
+    out << '\n';
+}
+
+''' + open_phase)
+insert("router_search.cpp",
+       "    std::vector<bool> in_tree(np, false);",
+       "    bool ulx_first_search = true;\n    std::vector<bool> in_tree(np, false);")
+insert("router_search.cpp",
+       "            ok = route_connection(cx, net, src, tree_nodes, path);",
+       "            ok = route_connection(cx, net, src, tree_nodes, path);\n"
+       "            if (ulx_first_search) {\n"
+       "                trace_ulx_first_search(net, best, src, tree_nodes, !seed_pads.empty(), ok);\n"
+       "                ulx_first_search = false;\n"
+       "            }")
