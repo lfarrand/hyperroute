@@ -201,6 +201,8 @@ void GridRouter::choose_grid(RouteResult& res) {
         p.neck_disk = e_neck > 1e-9 ? disk_offsets(e_neck + 2 * m_, g_) : disk_offsets(0, g_);
         if (p.via >= 0) {
             double dv = b_.vias[p.via].diameter, dr = b_.vias[p.via].drill;
+            p.via_dia = dv;
+            p.via_drill = dr;
             // How far this via's copper/hole must stay from foreign copper centre-lines.
             double reach = std::max(dv / 2 + p.c, dr > 0 ? dr / 2 + opt_.hole_clearance_um : 0.0);
             p.via_stamp_r = reach + w_def_ / 2;
@@ -419,14 +421,26 @@ void GridRouter::build_static() {
 
 void GridRouter::compute_reach() {
     double stamp = 0;
+    double max_c = 0, max_w = 0, max_dv = 0, max_dr = 0;
     int disk = 0;
     for (const auto& p : plans_) {
         if (!p.routable) continue;
         stamp = std::max({stamp, p.stamp_r, p.via_stamp_r, p.stamp_r_neck});
+        max_c = std::max(max_c, p.c);
+        max_w = std::max(max_w, p.w);
+        max_dv = std::max(max_dv, p.via_dia);
+        max_dr = std::max(max_dr, p.via_drill);
         for (const auto* d : {&p.track_disk, &p.via_disk, &p.neck_disk})
             for (const auto& o : *d) disk = std::max({disk, std::abs(o.dx), std::abs(o.dy)});
     }
-    reach_cells_ = static_cast<int>(std::ceil((stamp + 3 * m_) / g_)) + disk + 2;
+    const double max_sep = std::max({
+        max_w + max_c,
+        max_dv + max_c,
+        max_dr > 0 ? max_dr * 0.5 + std::max(max_w, max_dv) * 0.5 + opt_.hole_clearance_um : 0.0,
+        max_dr > 0 ? max_dr + opt_.hole_to_hole_um : 0.0,
+    });
+    exact_reach_cells_ = static_cast<int>(std::ceil((max_sep + 2 * m_) / g_)) + 2;
+    reach_cells_ = std::max(static_cast<int>(std::ceil((stamp + 3 * m_) / g_)) + disk + 2, exact_reach_cells_);
 }
 
 void GridRouter::allocate_edge_cache() {
@@ -609,9 +623,11 @@ void GridRouter::build_stamp_tables() {
     };
     for (auto& p : plans_) {
         if (!p.routable) continue;
-        p.track_stamp_class = get_track(p.stamp_r / g_, !p.exact_edges ? 2 * m_ / g_ : 0.0);
-        p.neck_stamp_class = get_track(p.stamp_r_neck / g_, !p.neck_exact_edges ? 2 * m_ / g_ : 0.0);
-        if (p.via >= 0) p.via_stamp_class = get_via(p.via_stamp_r / g_, p.via_padded ? 2 * m_ / g_ : 0.0);
+        // Plan item 40: forward and reverse conflict checks confirm padded-disk rim hits against
+        // exact routed copper geometry, so count_m_ only needs the +m segment margin (no +2m bloat).
+        p.track_stamp_class = get_track(p.stamp_r / g_, 0.0);
+        p.neck_stamp_class = get_track(p.stamp_r_neck / g_, 0.0);
+        if (p.via >= 0) p.via_stamp_class = get_via(p.via_stamp_r / g_, 0.0);
     }
 }
 

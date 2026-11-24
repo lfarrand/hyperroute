@@ -523,7 +523,12 @@ struct SelfCheck {
     // were compared with the test done afresh, and how many differed.
     long long class_compared = 0;
     long long class_tests = 0;
-    long long failures() const { return conflict_counts + introduced + occupancy + site_maps + net_boxes + class_tests; }
+    // Plan item 40: forward-clean paths or nets whose stamped copper put another net into
+    // conflict (forward/reverse disagreement).
+    long long forward_reverse = 0;
+    long long failures() const {
+        return conflict_counts + introduced + occupancy + site_maps + net_boxes + class_tests + forward_reverse;
+    }
 };
 
 // Tests only. Sets `board` up as route_board does, routes nothing, and stamps one path twice on
