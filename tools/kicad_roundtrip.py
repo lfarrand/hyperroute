@@ -841,6 +841,26 @@ def _mask_aperture_nets(pcbnew, mask, mask_layer, cu_layer, copper, clearance, w
     return nets
 
 
+def _mask_has_nearby_fixed_copper(pcbnew, mask, mask_layer, cu_layer, copper, clearance):
+    aperture = mask.GetEffectiveShape(mask_layer)
+    bounds = mask.GetBoundingBox()
+    for item, bbox in copper:
+        reach = clearance
+        if hasattr(item, "CanFlashLayer"):
+            if not item.CanFlashLayer(cu_layer):
+                continue
+            reach = max(reach, item.GetLocalClearance() or 0)
+        if not _boxes_overlap(bbox, bounds, reach):
+            continue
+        if hasattr(item, "CanFlashLayer"):
+            shape = item.GetEffectiveShape(cu_layer, pcbnew.FLASHING_ALWAYS_FLASHED)
+        else:
+            shape = item.GetEffectiveShape(cu_layer)
+        if aperture.Collide(shape, reach):
+            return True
+    return False
+
+
 def graphic_keepouts(pcbnew, board):
     """Collect real-geometry copper and solder-mask graphic obstacles from `board` and its
     footprints.
@@ -857,6 +877,8 @@ def graphic_keepouts(pcbnew, board):
     graphics = list(_graphic_items(pcbnew, board))
     copper = {}
     ds = board.GetDesignSettings()
+    isolated_mask_mode = os.environ.get("KR_DIAGNOSTIC_ISOLATED_MASK")
+    copper_floor = max(ds.m_MinClearance, ds.GetSmallestClearanceValue())
     for item, fp in graphics:
         if hasattr(item, "IsVisible") and not item.IsVisible():
             continue
@@ -900,6 +922,29 @@ def graphic_keepouts(pcbnew, board):
                     # An exposed through-via also has a mask aperture on this face.
                     via_clearance_um = max(reach, max(ds.m_SolderMaskMinWidth, ds.m_SolderMaskToCopperClearance)
                                            + expansion + ds.m_SolderMaskExpansion) / 1000.0
+                if (isolated_mask_mode and claimable and
+                        not _mask_has_nearby_fixed_copper(pcbnew, item, src_layer, cu_layer,
+                                                        copper[cu_layer], copper_floor)):
+                    copper_polys = polys
+                    if isolated_mask_mode == "bbox":
+                        bb = item.GetBoundingBox()
+                        copper_polys = [[(bb.GetLeft(), bb.GetTop()), (bb.GetRight(), bb.GetTop()),
+                                         (bb.GetRight(), bb.GetBottom()), (bb.GetLeft(), bb.GetBottom())]]
+                    entries.append({
+                        "kind": "copper",
+                        "layer": cu_layer,
+                        "layer_name": board.GetLayerName(cu_layer),
+                        "source_layer_name": board.GetLayerName(src_layer),
+                        "ref": ref,
+                        "polygons": copper_polys,
+                        "clearance_um": None,
+                        "via_clearance_um": None,
+                        "allowed_net": None,
+                        "claimable": False,
+                    })
+                    if clearance_um == 0 and via_clearance_um == 0:
+                        continue
+                    claimable = False
             else:
                 clearance_um = via_clearance_um = None
                 claimable = False
