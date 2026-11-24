@@ -259,14 +259,13 @@ suites, and "all the boards" in this file means both:
   and `tests/python/test_corpus_krt.py` fails if one is changed, added or removed without its
   record. Do not edit them.
 
-What is not yet true of the second suite, and must not be read into it:
+When reading the second suite:
 
-- **It has no record on the PC and no baselines.** Until the first `krt-boards` record is made
-  there, a change is compared with a run of `main` made beside it, on the same machine.
-- **"Zero new DRC violations on every board" does not hold on it today.** A first look
-  ([bench/sweeps/2026-11-23_krt-boards-first-look](bench/sweeps/2026-11-23_krt-boards-first-look/README.md))
-  found new violations on esp_prog, watchy and ulx3s at `main` `94b14aa`. Until they are fixed
-  the bar on those boards is "no more than `main` has"; on every other board it is zero.
+- **The PC baseline is in [bench/history/krt-boards](bench/history/krt-boards/).**
+  The demo regression and full-gate baselines still cover the eight demos.
+- The PC record gives the existing new DRC counts for esp_prog, watchy and ulx3s. Until
+  they are fixed the bar on those boards is "no more than `main` has"; on every other board it
+  is zero.
 - Four of the 21 (`fb_t2q_*`) are one bench with different copper on it, and two of those are
   the same file. The harness strips tracks, so only their projects' rules tell them apart: they
   count as four boards because Lee asked for all of them, not because they are four tests.
