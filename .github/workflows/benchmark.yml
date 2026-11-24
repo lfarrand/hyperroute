@@ -1,28 +1,46 @@
-name: Isolated mask copper floor screen
+name: Mask floor eight-demo and combined-ulx3s validation
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  screen:
+  validate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [demos-bbox, pic-glyphs, ulx3s-combined]
     steps:
       - uses: actions/checkout@v5
         with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        if: matrix.arm == 'ulx3s-combined'
+        with:
+          ref: 86f942bf9982632564aa4fd6830554b77dda6264
+          path: combined
           persist-credentials: false
       - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
         with:
           version: "10.0.8"
           packages: kicad kicad-demos
-      - name: Build candidate
+      - name: Prepare and build matching source
+        shell: bash
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+          set -euo pipefail
+          source=.
+          if [[ -d combined ]]; then
+            git diff 18a2d1c HEAD -- tools/kicad_roundtrip.py | git -C combined apply -
+            source=combined
+          fi
+          cmake -S "$source" -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
           cmake --build build --parallel 2
-      - name: Compare exact and bounding copper floors with current export
-        run: /usr/bin/python3 tools/pr104_isolated_mask_screen.py
+      - name: Validate routed output and native DRC
+        run: /usr/bin/python3 tools/pr104_mask_floor_validation.py "${{ matrix.arm }}"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: pr104-isolated-mask-screen
+          name: pr104-mask-floor-${{ matrix.arm }}
           path: evidence
           retention-days: 30

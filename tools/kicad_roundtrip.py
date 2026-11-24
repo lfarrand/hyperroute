@@ -764,7 +764,8 @@ def _item_polygons_nm(pcbnew, item, layer, error_nm=GRAPHIC_ARC_NM):
     arcs) are never cut short, and fractures outlines with holes so hollow graphics are never
     filled in by Specctra polygon keepouts. Falls back to the bounding box only for test stubs
     that do not implement TransformShapeToPolygon."""
-    if hasattr(item, "TransformShapeToPolygon"):
+    text_bbox = os.environ.get("KR_DIAGNOSTIC_COPPER_TEXT_BBOX") and pcbnew.IsCopperLayer(layer) and isinstance(item, pcbnew.PCB_TEXT)
+    if hasattr(item, "TransformShapeToPolygon") and not text_bbox:
         ps = pcbnew.SHAPE_POLY_SET()
         if isinstance(item, pcbnew.PCB_TEXT):
             # The generic text converter builds a bounding hull around all glyphs.
