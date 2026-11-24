@@ -1,0 +1,146 @@
+diff --git a/src/router_internal.hpp b/src/router_internal.hpp
+index a3acabd..8868598 100644
+--- a/src/router_internal.hpp
++++ b/src/router_internal.hpp
+@@ -477,2 +477,4 @@ private:
+         long long global_corridor_searches = 0, global_corridor_hits = 0;
++        long long release_limit = 0;  // absolute fine + coarse work ceiling during a serial release
++        bool release_spent() const { return release_limit && expansions + coarse_expansions >= release_limit; }
+         long long coarse_expansions = 0;  // coarse-grid A* (corridors + heuristic passes)
+@@ -1084,2 +1086,6 @@ private:
+     std::vector<uint8_t> global_congested_;
++    struct ReleaseHistory { int previous = 0, last = 0; bool used = false; };
++    std::vector<ReleaseHistory> release_history_;
++    void selective_release(RouteResult& res, const std::vector<int>& order,
++                           const std::vector<std::pair<int, std::vector<int>>>& previous, int pass, int& grants);
+     bool global_on_ = false;
+diff --git a/src/router_negotiate.cpp b/src/router_negotiate.cpp
+index c6275d9..e75f98c 100644
+--- a/src/router_negotiate.cpp
++++ b/src/router_negotiate.cpp
+@@ -719,2 +719,73 @@ NetConflict GridRouter::conflict_record(int net, std::vector<int> cells) const {
+
++// Test one ordinary whole-net retry after the guided workers have joined.
++void GridRouter::selective_release(RouteResult& res, const std::vector<int>& order,
++                                   const std::vector<std::pair<int, std::vector<int>>>& previous,
++                                   int pass, int& grants) {
++    constexpr long long allowance = 65536;
++    if (pass < 3 || grants == 16 || out_of_time()) return;
++    int selected = -1, rank = 0, previous_visits = 0;
++    for (const auto& entry : previous) {
++        const int net = entry.first;
++        const ReleaseHistory& h = release_history_[net];
++        if (h.used || h.last != pass || h.previous != pass - 1) continue;
++        const int visits = static_cast<int>(entry.second.size());
++        const int score = std::min(visits, conflicts(net));
++        if (opt_.profile_nets && score > 0) {
++            note(res, "selective contender pass=" + std::to_string(pass) + " net=" + std::to_string(net) +
++                      " rank=" + std::to_string(score));
++        }
++        if (score > 0 && (score > rank || (score == rank && net < selected))) {
++            selected = net;
++            rank = score;
++            previous_visits = visits;
++        }
++    }
++    if (selected < 0) return;
++    ++grants;
++    release_history_[selected].used = true;
++    std::vector<int> old_conflicts(plans_.size());
++    long long total_before = 0;
++    for (int net : order) {
++        old_conflicts[net] = conflicts(net);
++        total_before += old_conflicts[net];
++    }
++    Ctx& cx = ctx_[0];
++    NetState saved = states_[selected];
++    const int routed_before = saved.routed;
++    stamp_net(selected, -1);
++    const long long board_start = work_now().expansions;
++    const long long fine = cx.expansions, coarse = cx.coarse_expansions;
++    const long long corridors = cx.global_corridor_searches;
++    cx.release_limit = fine + coarse + allowance;
++    route_net(cx, selected);
++    cx.release_limit = 0;
++    stamp_net(selected, +1);
++    const long long fine_used = cx.expansions - fine, coarse_used = cx.coarse_expansions - coarse;
++    const int routed_after = states_[selected].routed;
++    const int visits_after = conflicts(selected);
++    long long total_after = 0;
++    bool new_conflict = false;
++    for (int net : order) {
++        const int visits = conflicts(net);
++        total_after += visits;
++        if (visits > 0 && old_conflicts[net] == 0) new_conflict = true;
++    }
++    const bool keep = fine_used + coarse_used < allowance && !out_of_time() && !new_conflict &&
++                      routed_after >= routed_before && visits_after < old_conflicts[selected] && total_after < total_before;
++    if (!keep) {
++        stamp_net(selected, -1);
++        states_[selected] = std::move(saved);
++        stamp_net(selected, +1);
++    }
++    std::ostringstream record;
++    record << "selective release pass=" << pass << " net=" << selected << " previous=" << previous_visits
++           << " guided_prev=" << release_history_[selected].previous << " guided_last=" << release_history_[selected].last
++           << " board_charge=" << (work_now().expansions - board_start) << " current=" << old_conflicts[selected] << " after=" << visits_after << " total_before=" << total_before
++           << " total_after=" << total_after << " routed_before=" << routed_before << " routed_after=" << routed_after
++           << " new_conflict=" << new_conflict << " cancelled=" << out_of_time() << " reserved=" << grants * allowance
++           << " fine=" << fine_used << " coarse=" << coarse_used << " corridors=" << (cx.global_corridor_searches - corridors)
++           << " kept=" << keep;
++    note(res, record.str());
++}
++
+ void GridRouter::negotiate(RouteResult& res) {
+@@ -741,3 +812,5 @@ void GridRouter::negotiate(RouteResult& res) {
+         global_on_ = !out_of_time();
++        if (global_on_) release_history_.assign(plans_.size(), {});
+     }
++    int release_grants = 0;
+     float pres = 0.5f;
+@@ -760,2 +833,3 @@ void GridRouter::negotiate(RouteResult& res) {
+         route_pass(todo, (opt_.partial_negotiation || tail) && iter > 0);
++        if (global_on_) selective_release(res, order, found, iter + 1, release_grants);
+         found.clear();
+diff --git a/src/router_search.cpp b/src/router_search.cpp
+index bf9dde7..5891ef6 100644
+--- a/src/router_search.cpp
++++ b/src/router_search.cpp
+@@ -685,2 +685,3 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
+                         std::vector<int>& path) {
++    if (cx.release_spent()) return false;
+     cx.met_edge = false;  // nothing expanded yet (a window the clip leaves empty stays so)
+@@ -716,2 +717,3 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
+     const bool found = search_window(cx, net, sources, tbox, rx0, ry0, rx1, ry1, path);
++    if (!found && cx.release_spent()) return false;  // a capped failure is never memoized
+     if (!found && opt_.count_target_failures)
+@@ -1105,3 +1107,3 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
+     const long long active_trigger = opt_.heuristic_trigger >= 0 ? opt_.heuristic_trigger : kHeurTrigger;
+-    const bool use_heur = post_neg && opt_.astar_weight <= 1.0 + 1e-9 && opt_.bend_cost >= 0.0 &&
++    const bool use_heur = !cx.release_limit && post_neg && opt_.astar_weight <= 1.0 + 1e-9 && opt_.bend_cost >= 0.0 &&
+                           opt_.layer_direction_cost >= 0.0 && opt_.hist_increment >= 0.0;
+@@ -1304,2 +1306,3 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
+         if (!std::isfinite(hn) || (nrec.flags & kFlagExpanded)) continue;
++        if (cx.release_spent()) return false;
+         ++cx.expansions;
+@@ -1975,2 +1978,3 @@ bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_ter
+         if (detail::heap_f(top) > gc + h(X, Y) + 1e-4f) continue;
++        if (cx.release_spent()) return false;
+         ++cx.coarse_expansions;
+@@ -2030,3 +2034,3 @@ bool GridRouter::global_corridor_search(Ctx& cx, int net, const std::vector<int>
+                                         const std::vector<int>& pad_terms, double max_win_cells, std::vector<int>& path) {
+-    if (!global_on_ || cf_ == 0 || static_cast<std::size_t>(net) >= net_to_global_.size()) return false;
++    if (!global_on_ || cx.release_limit || cf_ == 0 || static_cast<std::size_t>(net) >= net_to_global_.size()) return false;
+     const int gi = net_to_global_[static_cast<std::size_t>(net)];
+@@ -2115,3 +2119,10 @@ bool GridRouter::global_corridor_search(Ctx& cx, int net, const std::vector<int>
+     cx.corr_on = false;
+-    if (ok) ++cx.global_corridor_hits;
++    if (ok) {
++        ++cx.global_corridor_hits;
++        auto& h = release_history_[net];  // each worker owns its net during a batch
++        if (h.last != pass_index_ + 1) {
++            h.previous = h.last;
++            h.last = pass_index_ + 1;
++        }
++    }
+     return ok;

@@ -31,8 +31,8 @@ def routing_expansions(plain, explained):
 
 
 def check(root, archive, ordinary_pass=1):
-    if ordinary_pass not in (1, 2):
-        raise ValueError("expected ordinary pass one or two")
+    if ordinary_pass not in (1, 2, "selective"):
+        raise ValueError("unknown guidance fixture")
     reference_arm = "reference-default" if ordinary_pass == 1 else "reference-guided"
     reports = {}
     traces = {}
@@ -99,7 +99,7 @@ def check(root, archive, ordinary_pass=1):
         if not (counts[1] > 0 and counts[2] == counts[1] and counts[3] > counts[2]):
             raise ValueError("interf_u: expected guided/ordinary/guided corridor attempts")
     print(f"Archived controls and input DSNs matched. Candidate pass one matched {reference_arm} "
-          f"on eight demos and on the per-net interf_u trace. Ordinary pass: {ordinary_pass}.")
+          f"on eight demos and on the per-net interf_u trace. Intervention: {ordinary_pass}.")
 
 
 if __name__ == "__main__":
