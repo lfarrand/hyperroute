@@ -183,7 +183,7 @@ def bring_rules(original, copy):
 
 # --- the flow ----------------------------------------------------------------------------
 
-def run(action, live, ui, env, workdir, runner=subprocess.run, poll_s=0.1):
+def run(action, live, ui, env, workdir, runner=None, poll_s=0.1):
     """One action on the open board. Returns the router's exit code (0 or 2). Raises Problem
     for anything the user has to be told; the board is then unchanged."""
     router = rt.find_router(HERE, env)
