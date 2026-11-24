@@ -1,9 +1,81 @@
-name: OrangeCrab four-arm isolation
-on: workflow_dispatch
+name: OrangeCrab hosted evidence
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Which diagnostic to run
+        type: choice
+        default: horizon_diag
+        options: [horizon_diag, four_arm]
 permissions:
   contents: read
+  actions: read
 jobs:
+  orangecrab-horizon-diag:
+    if: inputs.mode == 'horizon_diag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 3cc3823a179d31fce3f42c53069197dc3d93d932
+          fetch-depth: 1
+          path: src-pr100
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: 14898441483
+          run-id: 45345672034
+          github-token: ${{ github.token }}
+          path: archived-45345672034
+          merge-multiple: true
+      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.8"
+          packages: kicad
+      - name: Verify pinned 3cc3823 source, corpus board and build binary
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test "$(git -C src-pr100 rev-parse HEAD)" = 3cc3823a179d31fce3f42c53069197dc3d93d932
+          test "$(git -C src-pr100 rev-parse 'HEAD^{tree}')" = 2ab456e3b5948a9f6cbaece60f85c16f72c1cabf
+          echo "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec  src-pr100/bench/corpus/krt/orangecrab_ext_pll.kicad_pcb" | sha256sum --check --strict
+          test ! -e src-pr100/bench/corpus/krt/orangecrab_ext_pll.kicad_pro
+          test ! -e src-pr100/bench/corpus/krt/orangecrab_ext_pll.kicad_dru
+          cmake -S src-pr100 -B build-pr100 -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON -DKR_BUILD_TESTS=OFF
+          cmake --build build-pr100 --parallel 4
+          {
+            echo "workflow_commit=$GITHUB_SHA"
+            echo "workflow_run_id=$GITHUB_RUN_ID"
+            echo "archived_run_id=45345672034"
+            echo "archived_artifact_id=14898441483"
+            echo "kicad_cli=$(kicad-cli version)"
+            echo "pcbnew=$(/usr/bin/python3 -c 'import pcbnew; print(pcbnew.Version())')"
+            echo "compiler=$(c++ --version | head -n1)"
+            echo "cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | xargs)"
+            echo "cores=$(nproc)"
+            echo "flags_check=$(grep -m1 'ffp-contract=off' build-pr100/CMakeFiles/kr_core.dir/flags.make || true)"
+          } > evidence/provenance.txt
+          sha256sum build-pr100/hyperroute src-pr100/bench/corpus/krt/orangecrab_ext_pll.kicad_pcb > evidence/binaries.sha256
+          cat evidence/provenance.txt evidence/binaries.sha256
+      - name: Run OrangeCrab horizon-19 and first-divergence diagnostic
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 tools/orangecrab_horizon_diag.py \
+            --work out --evidence evidence --archived archived-45345672034 --threads 2 --timeout 1800
+          cat evidence/horizon-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: orangecrab-horizon-diag
+          path: evidence/
+          retention-days: 30
+
   orangecrab-four-arm:
+    if: inputs.mode == 'four_arm'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
