@@ -1,5 +1,10 @@
 # HyperRoute: status
 
+**Item 38 update, 2026-11-23, against main at `5e8046b`.** PC record `pc/0007` accounts
+for 132 open on-board connections on the eight demos. KiCad excludes another 40 on
+multichannel. All eight sessions match the plain run, with zero new DRC violations.
+[Saved evidence](bench/sweeps/2026-11-23_item38-gap-report/README.md).
+
 **Describes `main` at `d765692` (#79, plan item 36, merged) with the pull request for plan item 24 (#81) on top of it, read on 2026-11-23.** Everything on this page is
 dated and goes stale. **Two entries were added on 2026-11-23 against `main` at `94b14aa` (TopoR,
 under "Still needs Lee" and "Findings to keep") without the rest of the page being re-read.**
@@ -68,8 +73,8 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32** and **38** (36 and 37 are done);
-   after them **29** (24 is done).
+1. Wave 1, start at once: **32** (36, 37 and 38 are done);
+   then **29** (24 is done).
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**.
 3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
@@ -80,7 +85,7 @@ In short:
    **43**, **45** and **46**; **44**; **47** and **48**; and **49**.
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
-flight have their pull requests raised: 36 and 37 are done; next are 38, 39, 40, 14, 29 then 15, 41.
+flight have their pull requests raised: 36, 37 and 38 are done. Next are 39, 40, 14, 29 then 15, and 41.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
@@ -97,7 +102,9 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   [bench/corpus/krt](bench/corpus/krt/README.md) (series `krt-boards`), each with its origin,
   licence and sha256. `AGENTS.md`, "The benchmark's boards", has the rule; the comparison on
   `main` routes both suites with every router. The gates and `FULL_BASELINES` are still of the 8
-  demos. **Open on the new suite: no record on the PC and so no baseline.** The comparison's
+  demos. On Lee's PC, the [first KRT record](bench/history/krt-boards/0001_2026-11-23_first-krt-baseline-on-windows_9557422.json)
+  at `9557422` scored **2916/4688, with 32 new violations**, and all 21 runs finished within
+  the 1200 s cap. The [benchmark notes](docs/BENCHMARKS.md) give the RP2350 pad discrepancy. The comparison's
   first run with both suites (run 45143482009, on pull request #83, shared 2-core runners, a
   1200 s cap a board) finished in under three hours, its slowest job fastroute's. On the 21
   boards: fastroute 3876 of 4688 with 1682 new violations, **HyperRoute 2922 with 32**,
@@ -268,9 +275,9 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   expansions (32: 25% in total is assumed; the one measured price is 12 connections on video
   for 38.6% more); and the bar for a board that cannot be shown completable, which today means
   video and the last connection of StickHub (33).
-- The new suite of boards: its first record on the PC; a plan item for the new DRC violations
-  on esp_prog, watchy and ulx3s and for glasgow_revC's terminals; and, before the repository is
-  ever made public, the boards with a reciprocal or share-alike licence or none.
+- The new suite of boards still needs a plan item for the new DRC violations
+  on esp_prog, watchy and ulx3s and for glasgow_revC's terminals. Before the repository is
+  made public, review the boards with a reciprocal or share-alike licence or none.
 - Access to the PC from the implementing session. (The "Lock pages in memory" right item 34
   needed was already held by his account; nothing was changed.)
 - How the other routers are run on the PC: as they are, as reviewed and pinned commits, or in a
