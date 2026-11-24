@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Status at `d9d00429` on 2026-11-23, after #92 merged the esp_prog and watchy DRC reproductions.** The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) retain the earlier review at `9557422` (#86) and identify the steps whose evidence has since merged. The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
+**Status at `d9d00429` on 2026-11-23, after #92 merged the esp_prog and watchy DRC reproductions.** `main` has not moved since. The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) were reviewed on 2026-11-24 against the 21 open pull requests, #89 to #110: they mark each step as merged, complete in a pull request, in progress, or measured with its bar missed. The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
 
 The pull request that completes a plan item, or that changes what is open, brings this page up to
 date: the header, "Order of work" and whichever list the change touches.
@@ -64,6 +64,17 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 ## What is open, and what each waits for
 
+- **Review of 2026-11-24: 21 pull requests are open and none has merged since #92.** The
+  [roadmap's review](docs/NEXT_50.md#review-of-24-november) lists each step's state, what the
+  work found and a landing order. Ready for review: #89, #96, #101 and #102. Waiting for Lee:
+  item 13 after its missed 3x (late phases 1.264x on coldfire and 0.867x on video at eight
+  threads, #90), item 39's reserve (video 1352/1458, five short, and over the 5% ceiling, #106)
+  and item 14 after two candidates rolled back (#110). Waiting for the PC: item 32's timing
+  (#97), item 7's visible check (#94) and a 29-board record each for #98, #100, #103 and #104.
+- **Hosted CI has not run since about 08:14 UTC on 2026-11-24.** The run on #89 at 08:32 ended
+  in three seconds with eight jobs, no runner assigned and no step executed; #90 and #93 report
+  the same. The cause is not confirmed. A red check from that morning says nothing about the
+  pull request it is on.
 - **Lee's requirement of 2026-11-23: every feature KiCad Routing Tools has.** The list, feature
   by feature against HyperRoute, is [docs/KRT_PARITY.md](docs/KRT_PARITY.md); plan decision 34
   holds it. Nothing of it is built. His four answers the same day: it becomes plan items
