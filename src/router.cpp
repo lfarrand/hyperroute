@@ -115,6 +115,9 @@ RouteResult GridRouter::run() {
 
     phase("verify");
     progress("verify");
+    // Before the rollback below removes them: the apertures two nets reached, for route_board().
+    for (const auto& c : detail::contested_mask_claims(b_, res, opt_))
+        res.contested_mask_apertures.push_back({static_cast<int>(c.keepout), c.keep});
     // Safety net: exact verification, dropping offenders until clean.
     int guard = opt_.verify ? static_cast<int>(b_.nets.size()) + 1 : 0;
     while (guard-- > 0) {
@@ -665,9 +668,50 @@ RoutedWire GridRouter::make_wire(const std::vector<int>& run, double width, cons
 
 namespace kr {
 
-RouteResult route_board(const Board& board, const RouterOptions& opt) {
+namespace {
+RouteResult route_once(const Board& board, const RouterOptions& opt) {
     grid_router::GridRouter r(board, detail::with_margin(opt), opt);
     return r.run();
+}
+}  // namespace
+
+RouteResult route_board(const Board& board, const RouterOptions& opt) {
+    RouteResult first = route_once(board, opt);
+    if (first.contested_mask_apertures.empty() || first.stopped_early) return first;
+    // KiCad lets one net claim a solder-mask aperture that exposes no net. Two nets reached
+    // some, and the verifier rolled back every net but the one kept. Route again with each
+    // such aperture given to that net, closed to the others, and keep the pass that routes
+    // more connections (ties: the first). Both passes are deterministic, so the choice is too.
+    Board owned = board;
+    for (const auto& [k, keep] : first.contested_mask_apertures) {
+        owned.keepouts[static_cast<std::size_t>(k)].claimable = false;
+        owned.keepouts[static_cast<std::size_t>(k)].allowed_net = keep;
+    }
+    RouteResult second = route_once(owned, opt);
+    const std::size_t contested = first.contested_mask_apertures.size();
+    const int routed_first = first.connections_routed, routed_second = second.connections_routed;
+    const bool take_second = second.connections_routed > first.connections_routed;
+    // Both passes' work counts, and both passes' phases in run order (the one not kept named
+    // "mask claims, discarded: ..."), so the phase sums still equal the totals.
+    std::vector<PhaseProfile> phases;
+    for (const RouteResult* pass : {&first, &second})
+        for (PhaseProfile ph : pass->phases) {
+            if ((pass == &second) != take_second) ph.name = "mask claims, discarded: " + ph.name;
+            phases.push_back(std::move(ph));
+        }
+    RouteResult best = take_second ? std::move(second) : std::move(first);
+    const RouteResult& other = take_second ? first : second;
+    std::ostringstream ss;
+    ss << "mask claims: " << contested << " aperture(s) reached by two nets; second pass with each given to"
+       << " one net routed " << routed_second << ", first " << routed_first << " (kept the "
+       << (take_second ? "second" : "first") << ")";
+    best.notes.push_back(ss.str());
+    best.expansions += other.expansions;
+    best.searches += other.searches;
+    best.seconds += other.seconds;
+    best.stopped_early = best.stopped_early || other.stopped_early;
+    best.phases = std::move(phases);
+    return best;
 }
 
 SelfCheck self_check_long_steps(const Board& board, const RouterOptions& opt) {

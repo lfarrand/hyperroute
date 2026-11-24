@@ -2482,11 +2482,53 @@ TEST_CASE("router: a second net reaching a claimed mask aperture is rolled back 
     CHECK(r.nets[drop].wires.empty());
     CHECK(r.nets[drop].vias.empty());
     CHECK(has_note(r, "already claimed by net " + b.nets[keep].name));
+    // The second pass, with the aperture given to the net kept, cannot route the other net
+    // either (the back is closed), so the first pass stands, and both passes' work is counted.
+    CHECK(has_note(r, "mask claims: 1 aperture(s) reached by two nets; second pass with each given to one net "
+                      "routed 1, first 1 (kept the first)"));
+    long long phase_sum = 0;
+    for (const auto& ph : r.phases) phase_sum += ph.expansions;
+    CHECK(phase_sum == r.expansions);
+    CHECK(std::any_of(r.phases.begin(), r.phases.end(),
+                      [](const PhaseProfile& ph) { return ph.name.rfind("mask claims, discarded: ", 0) == 0; }));
     CHECK(copper_connected(b, r, keep));
     CHECK(verify_routes(b, r, o).empty());
     const RouteResult again = route_board(b, o);
     CHECK(again.nets[keep].wires.size() == r.nets[keep].wires.size());
     CHECK(again.nets[drop].wires.empty());
+    CHECK(again.expansions == r.expansions);
+}
+
+TEST_CASE("router: when two nets reach one claimable aperture, a second pass gives it to one and reroutes the other", "[router][keepout]") {
+    // The aperture spans the front from the bottom edge to y=4000; above it the front is free.
+    // The back is closed. Both nets take the short way through the aperture in the first pass,
+    // and the verifier keeps A. Given to A, the aperture sends B round its top in the second.
+    BoardSpec s;
+    s.w = 20000;
+    s.h = 6000;
+    s.width = 200;
+    s.clearance = 200;
+    s.comps = {{"SMD1", "U1", 3000, 2000}, {"SMD1", "U2", 17000, 2000},
+               {"SMD1", "U3", 3000, 3000}, {"SMD1", "U4", 17000, 3000}};
+    s.nets = {{"A", {"U1-1", "U2-1"}}, {"B", {"U3-1", "U4-1"}}};
+    s.extra_structure =
+        "    (keepout \"kr_graphic|mask|LOGO1|F.Mask|claim\" (polygon F.Cu 0 9000 -500 11000 -500 11000 4000 9000 4000 9000 -500)"
+        " (rule (clearance 0)))\n"
+        "    (keepout \"\" (polygon B.Cu 0 9000 -500 11000 -500 11000 6500 9000 6500 9000 -500))\n";
+    Board b = read_dsn(make_dsn(s));
+    REQUIRE(b.keepouts.size() == 2);
+    REQUIRE(b.keepouts[0].claimable);
+    RouterOptions o = opts();
+    const RouteResult r = route_board(b, o);
+    CHECK(r.connections_routed == 2);
+    CHECK(r.nets_dropped_by_verifier == 0);
+    CHECK(has_note(r, "(kept the second)"));
+    CHECK(copper_connected(b, r, b.net_index("A")));
+    CHECK(copper_connected(b, r, b.net_index("B")));
+    CHECK(verify_routes(b, r, o).empty());
+    long long phase_sum = 0;
+    for (const auto& ph : r.phases) phase_sum += ph.expansions;
+    CHECK(phase_sum == r.expansions);
 }
 
 TEST_CASE("verify: claimable mask apertures follow KiCad's one-net claim by face, via tenting and existing copper", "[verify][keepout]") {

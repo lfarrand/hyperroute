@@ -207,9 +207,11 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
     return out;
 }
 
-void detail::check_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt, std::vector<Violation>& out) {
+std::vector<detail::MaskClaim> detail::contested_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt) {
     constexpr double kTol = 1e-3;  // 1 nm
-    for (const auto& ko : b.keepouts) {
+    std::vector<MaskClaim> claims;
+    for (std::size_t ki = 0; ki < b.keepouts.size(); ++ki) {
+        const Keepout& ko = b.keepouts[ki];
         if (ko.kind != Keepout::Kind::Mask || !ko.claimable) continue;
         // Copper on the aperture's face within the mask-to-copper reach touches it. A via has
         // copper on every layer; an untented one also has its own opening, which reaches as
@@ -269,11 +271,21 @@ void detail::check_mask_claims(const Board& b, const RouteResult& r, const Route
                 if (keep < 0 || r.nets[net].connections_routed > r.nets[keep].connections_routed) keep = net;
             }
         }
-        for (const auto& [net, at] : routed) {
-            if (net == keep) continue;
+        MaskClaim c{ki, keep, {}};
+        for (const auto& [net, at] : routed)
+            if (net != keep) c.extra.push_back({net, at});
+        if (!c.extra.empty()) claims.push_back(std::move(c));
+    }
+    return claims;
+}
+
+void detail::check_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt, std::vector<Violation>& out) {
+    for (const MaskClaim& c : contested_mask_claims(b, r, opt)) {
+        const Keepout& ko = b.keepouts[c.keepout];
+        for (const auto& [net, at] : c.extra) {
             std::ostringstream ss;
             ss << "solder-mask aperture " << (ko.name.empty() ? std::string("<unnamed>") : ko.name)
-               << " already claimed by net " << b.nets[keep].name;
+               << " already claimed by net " << b.nets[c.keep].name;
             out.push_back({describe(b, ss.str(), net, -1), net, -1, at});
         }
     }
