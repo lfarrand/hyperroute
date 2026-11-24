@@ -2,7 +2,35 @@ name: PR 104 claimable mask apertures
 # Evidence branch only (never merged). Dispatched by hand. Two parts:
 #  fixtures: KiCad 10.0.8's own verdict on hand-placed copper around a footprint mask graphic
 #            that exposes no net before routing (StickHub's LOGO1-4 under U1).
-#  route:
+#  route:    one board per job: main's binary and export, the repaired head's, and the combined
+#            tree's (with PR 100). Every result is imported, DRC'd and counted by KiCad. The
+#            matched variants that isolated StickHub's loss are run 45344645741 (commit 0918fa0).
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.8"
+          packages: kicad kicad-demos
+      - name: Native mask-aperture fixtures
+        run: |
+          kicad-cli version
+          python3 experiments/pr104/mask_fixtures.py out/fixtures | tee fixtures.txt
+          { echo '### Native fixtures (KiCad 10.0.8)'; echo '```'; cat fixtures.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: fixtures
+          path: out/fixtures
+  route:
     # Repaired head c816fac (claimable no-net apertures) against main's binary and export, and
     # the combined tree 564e345 (c816fac merged into b18c9d3: PR 100's pinned pad floors).
     runs-on: ubuntu-24.04
