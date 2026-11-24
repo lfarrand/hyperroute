@@ -628,8 +628,12 @@ second chance, on the same thread and in the same fixed net order, so the detour
 via back. The first removes a via pair that returns to its entry layer: it searches between the
 pair's neighbours on that layer only, with vias forbidden (`Ctx::forbid_vias`, which is part of
 the heuristic key and the search memo key). The second reroutes a through-hole-only net, any net
-that still has such a pair, and any other non-fanout net with 2 to 6 vias, with vias priced 25
-times higher, so a modest same-layer detour wins over a layer change. Either pass keeps a result
+that still has such a pair, and any other non-fanout net with 2 to 8 vias (the item 24 study's
+2-to-6 trunks, plus a 7-via power net such as interf_u VCC), with vias priced 80 times higher.
+That reroute skips corridors and grows the search window by twice the elevated via cost, so a
+same-layer detour of that length is actually searched. A detour then wins over a layer change; a
+via that is still required has no same-layer path, so the search takes it. The pass runs once.
+Either pass keeps a result
 only when the via count strictly drops, the routed count does not drop, and no conflict is
 introduced; anything else is stamped back. `--no-cleanup` turns all three passes off.
 

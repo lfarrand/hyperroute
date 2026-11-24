@@ -249,12 +249,13 @@ void GridRouter::remove_return_pairs(RouteResult& res, const std::vector<int>& o
                       std::to_string(vias_removed) + " vias");
 }
 
-void GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& order) {
+int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& order) {
     Ctx& cx = ctx_[0];
     const double saved_via_cost = via_cost_;
-    // One via priced at 25 times track so a same-layer detour of modest length wins, without a
-    // board-sized cost that would make a net which still needs a via expand a whole layer.
-    via_cost_ = saved_via_cost * 25.0;
+    // One via priced at 80 times track. On the KiCad demos a same-layer path around a part can
+    // be longer than 25 via-lengths, and a via that is still required has no same-layer path,
+    // so the search takes it anyway.
+    via_cost_ = saved_via_cost * 80.0;
     int considered = 0, improved = 0, vias_removed = 0;
     for (int n : order) {
         if (out_of_time()) break;
@@ -263,9 +264,10 @@ void GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>&
         NetState& st = states_[n];
         const int v0 = via_len(n).first;
         if (v0 == 0 || st.conns.empty() || conflicts(n) > 0) continue;
-        // Through-hole nets and return pairs at any via count, plus other signal nets whose
-        // via count is in the range the item 24 study said collapses to one via or none.
-        const bool few_vias = v0 >= 2 && v0 <= 6;
+        // Through-hole nets and return pairs at any via count, plus other signal nets with a
+        // handful of vias. Eight covers the 2-to-6 trunks from the item 24 study and VCC,
+        // which that study left at 7. A power net with dozens of vias stays out.
+        const bool few_vias = v0 >= 2 && v0 <= 8;
         if (!through_hole_only(n) && !has_return_pair(n) && !few_vias) continue;
         ++considered;
         NetState saved = st;
@@ -275,7 +277,9 @@ void GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>&
         std::vector<std::pair<int, int>> saved_c;
         if (had_box) refresh_conflicts_near(n, obx, &saved_c);
         check_conflicts_before(n);
+        cx.wide_route = true;
         route_net(cx, n);
+        cx.wide_route = false;
         stamp_net(n, +1);
         const int v1 = via_len(n).first;
         if (st.routed < saved.routed || v1 >= v0 || introduced_conflicts(n, net_conflicts_)) {
@@ -287,9 +291,11 @@ void GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>&
         vias_removed += v0 - v1;
     }
     via_cost_ = saved_via_cost;
+    cx.wide_route = false;
     if (considered > 0)
         note(res, "layer-change reroute considered " + std::to_string(considered) + " nets, removed " +
                       std::to_string(vias_removed) + " vias on " + std::to_string(improved) + " nets");
+    return vias_removed;
 }
 
 void GridRouter::reduce_layer_changes(RouteResult& res, const std::vector<int>& order) {

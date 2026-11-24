@@ -2167,7 +2167,10 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
             sb.add(Vec2{static_cast<double>(node_x(n)), static_cast<double>(node_y(n))});
         }
     double span = std::max(sb.x1 - sb.x0, sb.y1 - sb.y0);
-    int margin = static_cast<int>(std::max(30.0, 0.5 * span));
+    // wide_route: the elevated via-cost pass. One via is worth via_cost_ cells of track, and a
+    // return pair is worth two, so the window has to show a detour of that length.
+    const int via_room = cx.wide_route ? static_cast<int>(std::ceil(via_cost_ * 2.0)) : 0;
+    int margin = static_cast<int>(std::max(30.0, 0.5 * span)) + via_room;
     int rx0 = std::max(0, static_cast<int>(sb.x0) - margin), rx1 = std::min(nx_ - 1, static_cast<int>(sb.x1) + margin);
     int ry0 = std::max(0, static_cast<int>(sb.y0) - margin), ry1 = std::min(ny_ - 1, static_cast<int>(sb.y1) + margin);
     bool full = rx0 == 0 && ry0 == 0 && rx1 == nx_ - 1 && ry1 == ny_ - 1 && near_tree.size() == tree.size();
@@ -2193,15 +2196,15 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
         Box sb2 = tb;
         sb2.add(pbox);
         double sp2 = std::max(sb2.x1 - sb2.x0, sb2.y1 - sb2.y0);
-        int mg = static_cast<int>(std::max(30.0, 0.5 * sp2));
+        int mg = static_cast<int>(std::max(30.0, 0.5 * sp2)) + via_room;
         int ax0 = std::max(0, int(sb2.x0) - mg), ax1 = std::min(nx_ - 1, int(sb2.x1) + mg);
         int ay0 = std::max(0, int(sb2.y0) - mg), ay1 = std::min(ny_ - 1, int(sb2.y1) + mg);
         for (int attempt = 0; attempt < 32; ++attempt) {
             // Large windows (or active congestion-aware global routes): try the corridor first.
             const double wcells = static_cast<double>(ax1 - ax0 + 1) * (ay1 - ay0 + 1);
             const bool big = wcells > kCorridorFirstCells;
-            bool found = global_on_ && global_corridor_search(cx, net, pad_terms, tb, pad_terms, wcells, path);
-            if (!found && big) found = corridor_search(cx, net, pad_terms, tb, pad_terms, tree, path);
+            bool found = !cx.wide_route && global_on_ && global_corridor_search(cx, net, pad_terms, tb, pad_terms, wcells, path);
+            if (!found && big && !cx.wide_route) found = corridor_search(cx, net, pad_terms, tb, pad_terms, tree, path);
             bool interior = false, window_ran = false;
             if (!found) {
                 cx.role = kRoleWindow;
@@ -2209,7 +2212,7 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
                 window_ran = true;
                 interior = !found && !cx.met_edge;
             }
-            if (!found && !big) found = corridor_search(cx, net, pad_terms, tb, pad_terms, tree, path);
+            if (!found && !big && !cx.wide_route) found = corridor_search(cx, net, pad_terms, tb, pad_terms, tree, path);
             if (!found) {
                 int w[4];
                 fallback_window(sb2, w);
@@ -2239,8 +2242,8 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
     for (int attempt = 0; attempt < 32; ++attempt) {
         const double wcells = static_cast<double>(rx1 - rx0 + 1) * (ry1 - ry0 + 1);
         const bool big = wcells > kCorridorFirstCells;
-        bool found = global_on_ && global_corridor_search(cx, net, tree, pbox, pad_terms, wcells, path);
-        if (!found && big) found = corridor_search(cx, net, near_tree, pbox, pad_terms, near_tree, path);
+        bool found = !cx.wide_route && global_on_ && global_corridor_search(cx, net, tree, pbox, pad_terms, wcells, path);
+        if (!found && big && !cx.wide_route) found = corridor_search(cx, net, near_tree, pbox, pad_terms, near_tree, path);
         bool interior = false, window_ran = false;
         if (!found) {
             cx.role = kRoleWindow;
@@ -2250,7 +2253,7 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
             window_ran = near_tree.size() == tree.size();
             interior = !found && !cx.met_edge && window_ran;
         }
-        if (!found && !full && !big) found = corridor_search(cx, net, tree, pbox, pad_terms, tree, path);
+        if (!found && !full && !big && !cx.wide_route) found = corridor_search(cx, net, tree, pbox, pad_terms, tree, path);
         if (!found && !full) {
             int w[4];
             fallback_window(sb, w);

@@ -475,6 +475,11 @@ private:
         // Plan item 16: pair removal searches on one layer. Via expansion is skipped, and the
         // bit is part of the heuristic and search keys so a later search does not reuse it.
         bool forbid_vias = false;
+        // Item 16 elevated reroute. Skip corridors, which would accept the via path in the
+        // current corridor, and grow the search window by the current via cost so a same-layer
+        // detour of that length is visible. Not part of the search memo key: it only changes
+        // the window route_connection passes to search, and those bounds are already keyed.
+        bool wide_route = false;
         detail::RadixHeap cheap;
         long long corridor_searches = 0, corridor_hits = 0;
         long long global_corridor_searches = 0, global_corridor_hits = 0;
@@ -1478,7 +1483,8 @@ private:
     bool has_return_pair(int net) const;
     void restore_stamped(int net, NetState saved, const std::vector<std::pair<int, int>>& saved_c);
     void remove_return_pairs(RouteResult& res, const std::vector<int>& order);
-    void reroute_layer_changes(RouteResult& res, const std::vector<int>& order);
+    // Returns how many vias the elevated reroute removed.
+    int reroute_layer_changes(RouteResult& res, const std::vector<int>& order);
 
     // Set a net's state to just the given clean connections (from clean_seed): the pads they
     // join count as routed, the rest are left unrouted.
