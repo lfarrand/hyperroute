@@ -395,6 +395,18 @@ void GridRouter::check_maps() const {
         const bool has = !states_[net].conns.empty();
         if ((net_stamped_[net] != 0) != has) ++self_.net_boxes;
         if (!has) continue;
+        // ...and its exact-check index is its copper (plan item 40).
+        {
+            std::vector<ExactItem> fresh;
+            build_exact_items(static_cast<int>(net), fresh);
+            const std::vector<ExactItem>& kept_items = exact_items_[net];
+            bool same = fresh.size() == kept_items.size();
+            for (std::size_t i = 0; same && i < fresh.size(); ++i)
+                same = std::tie(fresh[i].key, fresh[i].x, fresh[i].y, fresh[i].x2, fresh[i].y2, fresh[i].l, fresh[i].flags) ==
+                       std::tie(kept_items[i].key, kept_items[i].x, kept_items[i].y, kept_items[i].x2, kept_items[i].y2,
+                                kept_items[i].l, kept_items[i].flags);
+            if (!same) ++self_.net_boxes;
+        }
         const std::array<int, 4> bx = box_of(static_cast<int>(net)), &kept = net_box_[net];
         if (bx[0] < kept[0] || bx[1] < kept[1] || bx[2] > kept[2] || bx[3] > kept[3]) ++self_.net_boxes;
     }

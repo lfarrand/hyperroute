@@ -382,6 +382,38 @@ private:
     // conflict counts used in the endgame, second chance and clean-up.
     std::vector<std::array<int, 4>> net_box_;
     std::vector<uint8_t> net_stamped_;  // 1 while net's copper is stamped into count_/count_m_
+    // Plan item 40: each stamped net's vertices as the exact checks read them, sorted by a
+    // block of kExactBlock x kExactBlock cells, so an exact check visits only the vertices
+    // near it instead of the whole net. Built by stamp_net(+1), emptied by stamp_net(-1).
+    struct ExactItem {
+        int key;          // block row * exact_bx_ + block column of (x, y)
+        int x, y;         // the vertex
+        int x2, y2;       // the next vertex, when kExactSeg
+        uint8_t l;        // its layer
+        uint8_t flags;    // kExactVia, kExactSeg, kExactNarrow
+    };
+    static constexpr int kExactBlock = 16;
+    static constexpr uint8_t kExactVia = 1, kExactSeg = 2, kExactNarrow = 4;
+    std::vector<std::vector<ExactItem>> exact_items_;
+    int exact_bx_ = 0;  // blocks per row
+    void build_exact_items(int net, std::vector<ExactItem>& out) const;
+    // Calls f on every item of `other` whose vertex lies in the cell box [x0, x1] x [y0, y1]
+    // (and on some just outside it); stops and returns true at the first f that does.
+    template <class F>
+    bool any_exact_item(int other, int x0, int y0, int x1, int y1, F&& f) const {
+        const std::vector<ExactItem>& v = exact_items_[static_cast<std::size_t>(other)];
+        if (v.empty()) return false;
+        const int bx0 = std::max(0, x0) / kExactBlock, bx1 = std::min(nx_ - 1, x1) / kExactBlock;
+        const int by0 = std::max(0, y0) / kExactBlock, by1 = std::min(ny_ - 1, y1) / kExactBlock;
+        if (bx0 > bx1 || by0 > by1) return false;
+        for (int by = by0; by <= by1; ++by) {
+            const int lo = by * exact_bx_ + bx0, hi = by * exact_bx_ + bx1;
+            auto it = std::lower_bound(v.begin(), v.end(), lo, [](const ExactItem& a, int k) { return a.key < k; });
+            for (; it != v.end() && it->key <= hi; ++it)
+                if (f(*it)) return true;
+        }
+        return false;
+    }
     std::vector<int> net_conflicts_;
     double via_cost_ = 10;
     float pres_ = 0;

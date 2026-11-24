@@ -11,6 +11,8 @@ void GridRouter::stamp_net(int net, int delta) {
     const NetState& st = states_[net];
     if (st.conns.empty()) return;
     net_stamped_[static_cast<std::size_t>(net)] = delta > 0 ? 1 : 0;
+    if (delta > 0) build_exact_items(net, exact_items_[static_cast<std::size_t>(net)]);
+    else exact_items_[static_cast<std::size_t>(net)].clear();
     ++map_epoch_;
     Timed timed(stamps_, stamp_seconds_, stamp_depth_);
     auto stamp_exact = [&](std::size_t i, std::size_t c, int x, int y) {
@@ -141,53 +143,69 @@ bool GridRouter::net_exact_conflict(int net, int l, int x, int y, double width, 
     auto too_near = [&](double d, double radii, double need) {
         return d <= radii + need + extra_margin + eps || d - radii <= kZeroGap;
     };
-    for (const auto& c : states_[oi].conns) {
-        const std::size_t sz = c.nodes.size();
-        for (std::size_t j = 0; j < sz; ++j) {
-            const int u = c.nodes[j];
-            int ul, ux, uy;
-            decode(u, ul, ux, uy);
-            if (std::abs(ux - x) > r + 1 || std::abs(uy - y) > r + 1) continue;
-            const bool o_via = j + 1 < sz && node_l(c.nodes[j + 1]) != ul;
-            const Vec2 du{static_cast<double>(ux - x) * g_, static_cast<double>(uy - y) * g_};
-            if (o_via) {
-                const double d = len2(ux - x, uy - y) * g_;
-                if (check_track) {
-                    if (too_near(d, hw + qvd_half, need_c)) return true;
-                    if (qdrill > 0 && too_near(d, hw + qdrill * 0.5, opt_.hole_clearance_um)) return true;
-                }
-                if (is_via) {
-                    if (too_near(d, vd_half + qvd_half, need_c)) return true;
-                    if (vdrill > 0 && too_near(d, vdrill * 0.5 + qvd_half, opt_.hole_clearance_um)) return true;
-                    if (qdrill > 0 && too_near(d, qdrill * 0.5 + vd_half, opt_.hole_clearance_um)) return true;
-                    if (vdrill > 0 && qdrill > 0 && too_near(d, (vdrill + qdrill) * 0.5, opt_.hole_to_hole_um))
-                        return true;
-                }
-            }
-            if (!is_via && (!check_track || ul != l)) continue;
-            const bool has_seg = !o_via && j + 1 < sz;
-            const bool seg_nar = c.narrow[j] || (has_seg && c.narrow[j + 1]);
-            const double qhw = (seg_nar ? w_def_ : q.w) * 0.5;
-            double d;
-            if (has_seg) {
-                int vl, vx, vy;
-                decode(c.nodes[j + 1], vl, vx, vy);
-                (void)vl;
-                const Vec2 dv{static_cast<double>(vx - x) * g_, static_cast<double>(vy - y) * g_};
-                d = dist_point_segment(Vec2{0.0, 0.0}, du, dv);
-            } else {
-                d = len2(ux - x, uy - y) * g_;
-            }
-            if (check_track && ul == l) {
-                if (too_near(d, hw + qhw, need_c)) return true;
+    return any_exact_item(other, x - r - 1, y - r - 1, x + r + 1, y + r + 1, [&](const ExactItem& it) {
+        const int ul = it.l, ux = it.x, uy = it.y;
+        if (std::abs(ux - x) > r + 1 || std::abs(uy - y) > r + 1) return false;
+        const bool o_via = (it.flags & kExactVia) != 0;
+        const Vec2 du{static_cast<double>(ux - x) * g_, static_cast<double>(uy - y) * g_};
+        if (o_via) {
+            const double d = len2(ux - x, uy - y) * g_;
+            if (check_track) {
+                if (too_near(d, hw + qvd_half, need_c)) return true;
+                if (qdrill > 0 && too_near(d, hw + qdrill * 0.5, opt_.hole_clearance_um)) return true;
             }
             if (is_via) {
-                if (too_near(d, vd_half + qhw, need_c)) return true;
-                if (vdrill > 0 && too_near(d, vdrill * 0.5 + qhw, opt_.hole_clearance_um)) return true;
+                if (too_near(d, vd_half + qvd_half, need_c)) return true;
+                if (vdrill > 0 && too_near(d, vdrill * 0.5 + qvd_half, opt_.hole_clearance_um)) return true;
+                if (qdrill > 0 && too_near(d, qdrill * 0.5 + vd_half, opt_.hole_clearance_um)) return true;
+                if (vdrill > 0 && qdrill > 0 && too_near(d, (vdrill + qdrill) * 0.5, opt_.hole_to_hole_um)) return true;
             }
         }
+        if (!is_via && (!check_track || ul != l)) return false;
+        const double qhw = ((it.flags & kExactNarrow) ? w_def_ : q.w) * 0.5;
+        double d;
+        if (it.flags & kExactSeg) {
+            const Vec2 dv{static_cast<double>(it.x2 - x) * g_, static_cast<double>(it.y2 - y) * g_};
+            d = dist_point_segment(Vec2{0.0, 0.0}, du, dv);
+        } else {
+            d = len2(ux - x, uy - y) * g_;
+        }
+        if (check_track && ul == l && too_near(d, hw + qhw, need_c)) return true;
+        if (is_via) {
+            if (too_near(d, vd_half + qhw, need_c)) return true;
+            if (vdrill > 0 && too_near(d, vdrill * 0.5 + qhw, opt_.hole_clearance_um)) return true;
+        }
+        return false;
+    });
+}
+
+void GridRouter::build_exact_items(int net, std::vector<ExactItem>& out) const {
+    // The same reading of a connection as net_exact_conflict made of it directly: a vertex
+    // followed by a change of layer is a via; otherwise it runs to the next vertex, narrow when
+    // either end is in a neck-down zone.
+    out.clear();
+    for (const auto& c : states_[static_cast<std::size_t>(net)].conns) {
+        const std::size_t sz = c.nodes.size();
+        for (std::size_t j = 0; j < sz; ++j) {
+            int ul, ux, uy;
+            decode(c.nodes[j], ul, ux, uy);
+            ExactItem it{(uy / kExactBlock) * exact_bx_ + ux / kExactBlock, ux, uy, ux, uy, static_cast<uint8_t>(ul), 0};
+            const bool o_via = j + 1 < sz && node_l(c.nodes[j + 1]) != ul;
+            const bool has_seg = !o_via && j + 1 < sz;
+            if (o_via) it.flags |= kExactVia;
+            if (has_seg) {
+                int vl;
+                decode(c.nodes[j + 1], vl, it.x2, it.y2);
+                it.flags |= kExactSeg;
+            }
+            if (c.narrow[j] || (has_seg && c.narrow[j + 1])) it.flags |= kExactNarrow;
+            out.push_back(it);
+        }
     }
-    return false;
+    // Sorted by block, then by every field, so the order is a function of the copper alone.
+    std::sort(out.begin(), out.end(), [](const ExactItem& a, const ExactItem& b) {
+        return std::tie(a.key, a.y, a.x, a.l, a.y2, a.x2, a.flags) < std::tie(b.key, b.y, b.x, b.l, b.y2, b.x2, b.flags);
+    });
 }
 
 bool GridRouter::vertex_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
@@ -221,38 +239,26 @@ bool GridRouter::segment_exact_conflict_with(int net, int l, int x0, int y0, int
     auto too_near = [&](double d, double radii, double need) {
         return d <= radii + need + eps || d - radii <= kZeroGap;
     };
-    for (const auto& c : states_[oi].conns) {
-        const std::size_t sz = c.nodes.size();
-        for (std::size_t j = 0; j < sz; ++j) {
-            const int u = c.nodes[j];
-            int ul, ux, uy;
-            decode(u, ul, ux, uy);
-            if (std::abs(ux - x0) > r + 2 || std::abs(uy - y0) > r + 2) continue;
-            const bool o_via = j + 1 < sz && node_l(c.nodes[j + 1]) != ul;
-            const Vec2 du{static_cast<double>(ux - x0) * g_, static_cast<double>(uy - y0) * g_};
-            if (o_via) {
-                const double d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);
-                if (too_near(d, hw + qvd_half, need_c)) return true;
-                if (qdrill > 0 && too_near(d, hw + qdrill * 0.5, opt_.hole_clearance_um)) return true;
-            }
-            if (ul != l) continue;
-            const bool has_seg = !o_via && j + 1 < sz;
-            const bool seg_nar = c.narrow[j] || (has_seg && c.narrow[j + 1]);
-            const double qhw = (seg_nar ? w_def_ : q.w) * 0.5;
-            double d;
-            if (has_seg) {
-                int vl, vx, vy;
-                decode(c.nodes[j + 1], vl, vx, vy);
-                (void)vl;
-                const Vec2 dv{static_cast<double>(vx - x0) * g_, static_cast<double>(vy - y0) * g_};
-                d = dist_segment_segment(Vec2{0.0, 0.0}, seg_b, du, dv);
-            } else {
-                d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);
-            }
-            if (too_near(d, hw + qhw, need_c)) return true;
+    return any_exact_item(other, x0 - r - 2, y0 - r - 2, x0 + r + 2, y0 + r + 2, [&](const ExactItem& it) {
+        const int ul = it.l, ux = it.x, uy = it.y;
+        if (std::abs(ux - x0) > r + 2 || std::abs(uy - y0) > r + 2) return false;
+        const Vec2 du{static_cast<double>(ux - x0) * g_, static_cast<double>(uy - y0) * g_};
+        if (it.flags & kExactVia) {
+            const double d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);
+            if (too_near(d, hw + qvd_half, need_c)) return true;
+            if (qdrill > 0 && too_near(d, hw + qdrill * 0.5, opt_.hole_clearance_um)) return true;
         }
-    }
-    return false;
+        if (ul != l) return false;
+        const double qhw = ((it.flags & kExactNarrow) ? w_def_ : q.w) * 0.5;
+        double d;
+        if (it.flags & kExactSeg) {
+            const Vec2 dv{static_cast<double>(it.x2 - x0) * g_, static_cast<double>(it.y2 - y0) * g_};
+            d = dist_segment_segment(Vec2{0.0, 0.0}, seg_b, du, dv);
+        } else {
+            d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);
+        }
+        return too_near(d, hw + qhw, need_c);
+    });
 }
 
 bool GridRouter::segment_exact_conflict(int net, int l, int x0, int y0, int x1, int y1, double width) const {
