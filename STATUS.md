@@ -97,7 +97,9 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   [bench/corpus/krt](bench/corpus/krt/README.md) (series `krt-boards`), each with its origin,
   licence and sha256. `AGENTS.md`, "The benchmark's boards", has the rule; the comparison on
   `main` routes both suites with every router. The gates and `FULL_BASELINES` are still of the 8
-  demos. **Open on the new suite: no record on the PC and so no baseline.** The comparison's
+  demos. On Lee's PC, the [first KRT record](bench/history/krt-boards/0001_2026-11-23_first-krt-baseline-on-windows_9557422.json)
+  at `9557422` scored **2916/4688, with 32 new violations**, and all 21 runs finished within
+  the 1200 s cap. The [benchmark notes](docs/BENCHMARKS.md) give the RP2350 pad discrepancy. The comparison's
   first run with both suites (run 45143482009, on pull request #83, shared 2-core runners, a
   1200 s cap a board) finished in under three hours, its slowest job fastroute's. On the 21
   boards: fastroute 3876 of 4688 with 1682 new violations, **HyperRoute 2922 with 32**,
@@ -268,9 +270,9 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
   expansions (32: 25% in total is assumed; the one measured price is 12 connections on video
   for 38.6% more); and the bar for a board that cannot be shown completable, which today means
   video and the last connection of StickHub (33).
-- The new suite of boards: its first record on the PC; a plan item for the new DRC violations
-  on esp_prog, watchy and ulx3s and for glasgow_revC's terminals; and, before the repository is
-  ever made public, the boards with a reciprocal or share-alike licence or none.
+- The new suite of boards still needs a plan item for the new DRC violations
+  on esp_prog, watchy and ulx3s and for glasgow_revC's terminals. Before the repository is
+  made public, review the boards with a reciprocal or share-alike licence or none.
 - Access to the PC from the implementing session. (The "Lock pages in memory" right item 34
   needed was already held by his account; nothing was changed.)
 - How the other routers are run on the PC: as they are, as reviewed and pinned commits, or in a
