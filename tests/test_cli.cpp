@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <regex>
 #include <sstream>
 
 #include "fixtures.hpp"
@@ -588,6 +589,50 @@ TEST_CASE("cli: --converge takes a list of plan item 28's experiments", "[cli][c
     CHECK_THAT(read_file(d.at("h.json")), !ContainsSubstring("\"phase\": \"negotiate 2\""));
 }
 
+TEST_CASE("cli: the optional endgame trace distinguishes no choices from profiling off", "[cli][profile]") {
+    TempDir d;
+    const std::string input = d.file("simple.dsn", good_dsn());
+    auto run = [&](bool profile) {
+        std::vector<std::string> args{"--input", input, "--output", d.at("out.ses"), "--report", d.at("out.json")};
+        if (profile) args.push_back("--profile-endgame");
+        REQUIRE(cli(args).code == kExitOk);
+        return read_file(d.at("out.json"));
+    };
+    const auto plain = run(false);
+    CHECK_THAT(plain, !ContainsSubstring("endgame_attempts"));
+    CHECK_THAT(plain, !ContainsSubstring("cleanup_choices"));
+    CHECK_THAT(plain, !ContainsSubstring("crew_profile"));
+    REQUIRE(cli({"--input", input, "--output", d.at("out.ses"), "--report", d.at("out.json"), "--profile-residual"}).code == kExitOk);
+    const auto residual = read_file(d.at("out.json"));
+    CHECK_THAT(residual, ContainsSubstring("\"endgame_attempts\": []"));
+    CHECK_THAT(residual, ContainsSubstring("\"cleanup_choices\": ["));
+    CHECK_THAT(residual, ContainsSubstring("\"outcome\": \"no_vias\""));
+    CHECK_THAT(residual, ContainsSubstring("\"crew_profile\": {\"final_wait_ns\": 0"));
+    CHECK_THAT(residual, ContainsSubstring("\"replicas\": []"));
+    CHECK_THAT(run(true), ContainsSubstring("\"endgame_attempts\": []"));
+}
+
+TEST_CASE("cli: a rejected seed emits both calls and its numeric launch interval", "[cli][profile]") {
+    TempDir d;
+    std::vector<std::string> args{"--input", KR_REJECTED_SEED_DSN, "--output", d.at("out.ses"), "--report", d.at("out.json"),
+                                  "--edge-clearance-um", "300", "--grid-um", "50", "--max-iterations", "1",
+                                  "--repair-rounds", "0", "--threads", "1"};
+    REQUIRE(cli(args).code == kExitOk);
+    const auto session = read_file(d.at("out.ses"));
+    CHECK_THAT(read_file(d.at("out.json")), !ContainsSubstring("endgame_attempts"));
+    args.push_back("--profile-endgame");
+    REQUIRE(cli(args).code == kExitOk);
+    CHECK(read_file(d.at("out.ses")) == session);
+    // Both calls and the interval must come from the same serialized choice.
+    const auto report = read_file(d.at("out.json"));
+    const std::regex pair(R"("net": 0, "has_seed": true, "seeded": \{"route_ns": ([0-9]+), "expansions": [0-9]+\}, )"
+                          R"("whole": \{"route_ns": [0-9]+, "expansions": [0-9]+\}, )"
+                          R"("kept": "whole", "seed_to_fallback_ns": ([0-9]+)\})");
+    std::smatch fields;
+    REQUIRE(std::regex_search(report, fields, pair));
+    CHECK(std::stoll(fields[2].str()) >= std::stoll(fields[1].str()));
+}
+
 TEST_CASE("cli: --profile-nets adds the nets each pass left in conflict", "[cli][profile][convergence]") {
     TempDir d;
     // Two nets that must cross on one layer: the first pass leaves both in conflict.
@@ -610,6 +655,13 @@ TEST_CASE("cli: --profile-nets adds the nets each pass left in conflict", "[cli]
     CHECK_THAT(on, ContainsSubstring(", \"NS\", "));
     CHECK_THAT(on, ContainsSubstring("\"], ["));
     CHECK(plain.code == prof.code);
+    Run trace = cli({"--input", dsn, "--output", d.at("e.ses"), "--report", d.at("e.json"), "--edge-clearance-um", "300",
+                     "--max-iterations", "1", "--profile-endgame"});
+    REQUIRE((trace.code == kExitOk || trace.code == kExitPartial));
+    const auto endgame = read_file(d.at("e.json"));
+    CHECK_THAT(endgame, ContainsSubstring("\"endgame_attempts\": [{\"net\": "));
+    CHECK_THAT(endgame, ContainsSubstring("\"has_seed\": false, \"seeded\": null, \"whole\": {\"route_ns\": "));
+    CHECK_THAT(endgame, ContainsSubstring("\"seed_to_fallback_ns\": null"));
 }
 
 TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every net of every pass", "[cli][profile][pool]") {

@@ -246,6 +246,7 @@ void GridRouter::finish_profile(RouteResult& res) {
         res.work.self_check.class_tests += c.self_class_bad;
     }
     spec_report(res);
+    if (res.work.crew_profile) res.work.crew_profile->process_peak_private_bytes = detail::process_peak_private_bytes();
     std::vector<SearchRec> top;
     for (const auto& c : ctx_) {
         res.work.exact_edge_checks += c.exact_checks;

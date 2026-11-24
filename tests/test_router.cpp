@@ -570,8 +570,80 @@ TEST_CASE("router: endgame keeps a net's clean connections", "[router]") {
         if (n.find("kept their clean connections") != std::string::npos) partial = true;
     for (const auto& n : r.notes) INFO(n);
     CHECK(partial);
+    for (const auto& phase : r.phases) CHECK_FALSE(phase.endgame_attempts.has_value());
+    std::ostringstream baseline;
+    write_ses(baseline, b, r, "s", "s.dsn");
+    for (int threads : {1, 2, 8}) {
+        o.threads = threads;
+        o.profile_endgame = true;
+        const RouteResult traced = route_board(b, o);
+        std::ostringstream session;
+        write_ses(session, b, traced, "s", "s.dsn");
+        CHECK(session.str() == baseline.str());
+        CHECK(traced.expansions == r.expansions);
+        CHECK(traced.searches == r.searches);
+        for (int n : {b.net_index("H"), b.net_index("V")}) CHECK(copper_connected(b, traced, n));
+        auto phase = std::find_if(traced.phases.begin(), traced.phases.end(),
+                                  [](const PhaseProfile& p) { return p.name == "endgame"; });
+        REQUIRE(phase != traced.phases.end());
+        REQUIRE(phase->endgame_attempts.has_value());
+        long long work = 0;
+        bool kept_seed = false;
+        for (const EndgameChoice& choice : *phase->endgame_attempts) {
+            if (choice.seeded) work += choice.seeded->expansions;
+            if (choice.whole) work += choice.whole->expansions;
+            if (choice.seeded && choice.whole) {
+                REQUIRE(choice.seed_to_fallback_ns.has_value());
+                CHECK(*choice.seed_to_fallback_ns >= choice.seeded->route_ns);
+            } else {
+                CHECK_FALSE(choice.seed_to_fallback_ns.has_value());
+            }
+            if (choice.kept == "seeded") {
+                CHECK(choice.has_seed);
+                REQUIRE(choice.seeded.has_value());
+                CHECK_FALSE(choice.whole.has_value());
+                kept_seed = true;
+            }
+        }
+        CHECK(kept_seed);
+        CHECK(work == phase->expansions);
+    }
     CHECK(r.connections_routed == 6);
     CHECK(verify_routes(b, r, opts()).empty());
+}
+
+TEST_CASE("router: a rejected seed launches the whole-net fallback", "[router][endgame]") {
+    // T's first connection runs alongside W. The third pad is across W. Keeping the
+    // first connection fails the post-stamp check, while rebuilding T from scratch succeeds.
+    const Board board = read_dsn(read_file(KR_REJECTED_SEED_DSN));
+    RouterOptions o = opts();
+    o.grid_um = 50;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.threads = 1;
+    o.profile_endgame = true;
+    const auto result = route_board(board, o);
+    REQUIRE_FALSE(result.stopped_early);
+    const auto phase = std::find_if(result.phases.begin(), result.phases.end(),
+                                    [](const PhaseProfile& p) { return p.name == "endgame"; });
+    REQUIRE(phase != result.phases.end());
+    REQUIRE(phase->endgame_attempts.has_value());
+    REQUIRE(phase->endgame_attempts->size() == 1);
+    const auto& pair = phase->endgame_attempts->front();
+    CHECK(pair.net == board.net_index("T"));
+    CHECK(pair.has_seed);
+    REQUIRE(pair.seeded.has_value());
+    REQUIRE(pair.whole.has_value());
+    REQUIRE(pair.seed_to_fallback_ns.has_value());
+    CHECK(*pair.seed_to_fallback_ns >= pair.seeded->route_ns);
+    CHECK(pair.kept == "whole");
+    CHECK(pair.seeded->expansions > 0);
+    CHECK(pair.whole->expansions > 0);
+    CHECK(pair.seeded->expansions + pair.whole->expansions == phase->expansions);
+    CHECK(result.connections_routed == result.connections);
+    CHECK(copper_connected(board, result, board.net_index("T")));
+    CHECK(copper_connected(board, result, board.net_index("W")));
+    CHECK(verify_routes(board, result, o).empty());
 }
 
 TEST_CASE("router: a cancel in the endgame keeps only clean connections", "[router][endgame]") {
@@ -597,7 +669,18 @@ TEST_CASE("router: a cancel in the endgame keeps only clean connections", "[rout
     o.progress = [&](const Progress& p) {
         if (p.phase == "endgame") stop.store(true);
     };
+    o.profile_endgame = true;
     RouteResult r = route_board(b, o);
+    auto phase = std::find_if(r.phases.begin(), r.phases.end(), [](const PhaseProfile& p) { return p.name == "endgame"; });
+    REQUIRE(phase != r.phases.end());
+    REQUIRE(phase->endgame_attempts.has_value());
+    REQUIRE_FALSE(phase->endgame_attempts->empty());
+    for (const EndgameChoice& choice : *phase->endgame_attempts) {
+        CHECK_FALSE(choice.seeded.has_value());
+        CHECK_FALSE(choice.whole.has_value());
+        CHECK_FALSE(choice.seed_to_fallback_ns.has_value());
+        CHECK((choice.kept == "trimmed" || choice.kept == "removed"));
+    }
     for (const auto& n : r.notes) UNSCOPED_INFO(n);
     CHECK(has_note(r, "cancelled"));
     CHECK(has_note(r, "lost only their conflicting connections"));
@@ -638,6 +721,36 @@ TEST_CASE("router: clean-up never makes the routing worse", "[router]") {
         for (const auto& n : on.notes) INFO(n);
         CHECK(on.connections_routed >= off.connections_routed);
         CHECK(vias(on) <= vias(off));
+        o.profile_residual = true;
+        const auto traced = route_board(b, o);
+        std::ostringstream baseline, measured;
+        write_ses(baseline, b, on, "s", "s.dsn");
+        write_ses(measured, b, traced, "s", "s.dsn");
+        CHECK(measured.str() == baseline.str());
+        CHECK(traced.expansions == on.expansions);
+        CHECK(traced.work.stamps == on.work.stamps);
+        CHECK(traced.work.conflict_checks == on.work.conflict_checks);
+        const auto phase = std::find_if(traced.phases.begin(), traced.phases.end(),
+                                        [](const auto& p) { return p.name == "cleanup"; });
+        REQUIRE(phase != traced.phases.end());
+        REQUIRE(phase->cleanup_choices.has_value());
+        CHECK(phase->cleanup_choices->size() == static_cast<std::size_t>(traced.nets_to_route));
+        int commits = 0;
+        long long work = 0;
+        for (const auto& c : *phase->cleanup_choices) {
+            CHECK(c.revision == commits);
+            if (c.outcome == "committed") {
+                ++commits;
+                CHECK(c.proposed_routed >= c.old_routed);
+                CHECK(c.proposed_vias <= c.old_vias);
+                CHECK(c.rollback_ns == 0);
+            }
+            work += c.expansions;
+        }
+        CHECK(work == phase->expansions);
+        if (iters == 1) CHECK(commits > 0);
+        for (std::size_t n = 0; n < traced.nets.size(); ++n)
+            if (traced.nets[n].complete()) CHECK(copper_connected(b, traced, static_cast<int>(n)));
         if (iters == 1) CHECK(vias(on) < vias(off));  // one unpriced pass leaves a via it doesn't need
         CHECK(verify_routes(b, on, opts()).empty());
         UNSCOPED_INFO("iters " << iters << ": vias " << vias(off) << " -> " << vias(on) << ", routed " << off.connections_routed

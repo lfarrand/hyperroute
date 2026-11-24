@@ -1431,6 +1431,8 @@ private:
         SpecKey key;
         SpecLog log;
         std::atomic<bool> cancel{false};
+        bool active = false;  // under crew mutex
+        std::optional<std::chrono::steady_clock::time_point> cancelled_active_at;
         bool done = false;
     };
     struct SpecCrew;  // router_speculate.cpp
