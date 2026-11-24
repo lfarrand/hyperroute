@@ -236,7 +236,8 @@ public:
     GridRouter& operator=(const GridRouter&) = delete;
     ~GridRouter();  // router_speculate.cpp: stops the crew of plan item 13
 
-    RouteResult run();
+    // The internal override exercises real admission boundaries on small test boards.
+    RouteResult run(long long test_budget = -1);
 
 private:
     const Board* input_;  // the board as given: a replica is built from it (plan item 13)
@@ -1063,16 +1064,24 @@ private:
     long long extra_budget_ = 0, extra_used_ = 0;
     long long extra_open_ = -1;  // expansion count when the current budgeted step began, -1 = none
     long long extra_spent() const { return extra_used_ + (extra_open_ >= 0 ? total_expansions() - extra_open_ : 0); }
-    bool extra_left() const {
+    void budget_unit(int net, int pass, PhaseProfile::BudgetUnit::State state) {
+        if (phase_open_.budget_limit >= 0)
+            phase_open_.budget_units.push_back({net, pass, state, extra_used_});
+    }
+    bool extra_left() {
         const bool left = extra_spent() < extra_budget_;
         if (!left) spec_starved_ = true;  // a replica's unit met the end of the budget (plan item 13)
+        if (!left && extra_open_ >= 0 && phase_open_.budget_limit >= 0)
+            ++phase_open_.budget_units.back().inner_denials;
         return left;
     }
     // Bracket a budgeted step: its work counts against the budget while it runs (so a long
     // repair chain stops placing nets once the budget is spent) and after.
     void extra_begin() { extra_open_ = total_expansions(); }
     void extra_end() {
-        extra_used_ = extra_spent();
+        const long long total = extra_spent();
+        if (phase_open_.budget_limit >= 0) phase_open_.budget_units.back().spent = total - extra_used_;
+        extra_used_ = total;
         extra_open_ = -1;
     }
     long long total_expansions() const {
@@ -1271,7 +1280,7 @@ private:
     // the footprint a track of each net claims round its conflicting vertices, the vertices
     // themselves left out, each cell once.
     void spread_history(const std::vector<std::pair<int, std::vector<int>>>& found, float step);
-    void negotiate(RouteResult& res);
+    void negotiate(RouteResult& res, long long test_budget);
 
     // ------------------------------------------------------------- endgame
     // What the endgame and the second chance did, for negotiate()'s notes.

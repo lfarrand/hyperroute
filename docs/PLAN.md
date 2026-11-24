@@ -4391,14 +4391,17 @@ off the board); and the next PC record carries the counts.
 
 **Why.** For 11 open connections the router's own search after the run finds a path that
 conflicts with nothing, in either direction: 10 on video and 1 on coldfire (GND, C115-2).
-`AGENTS.md`, "Traps": with no blocker at all, the router missed a legal path. The cause is the
-work budget (`extra_budget_` in `src/router_negotiate.cpp`: the penalised second chance and
-repair together may spend `max(65M, 10% of negotiation's)` expansions, and the second chance
-after clean-up draws on what is left):
-- **On video, rip-up repair and the second chance after clean-up do not run at all** (shown:
-  both phases report 0 searches and 0 expansions, and the note "rip-up repair stopped at its
-  work budget"). The second chance alone spent 93.8M against a budget of 65M. Video is the only
-  demo where repair never runs; on coldfire it completes 3 nets and on interf_u 5.
+The [verified step 17 capture](../bench/sweeps/2026-11-23_item39-budget-audit/step17.md) reproduced the 11 clear pads on the current router and joined each to its net's phase decisions. Video charged 69,621,487 expansions before repair, left all 85 repair candidates unvisited and denied 85 final units. Coldfire denied GND's seeded pass after cleanup. [Step 18](../bench/sweeps/2026-11-23_item39-budget-audit/step18.md) rejected the 20M repair / 16M final-pass reserve. Coldfire reached 518/534, while video reached 1352/1458 with seven clear misses and exceeded the full gate at +5.2471% expansions. The other six sessions matched and all eight boards had zero new DRC violations. The authenticated supplemental adjudication confirmed synthetic rule-board parity and byte-identical 1-vs-8-worker sessions on coldfire and video under an 8192 MiB scratch cap (matching the default-scratch 2-worker captures) before failing solely on video's strict policy gates.
+
+These are post-route explanations from the 2026-11-22 sweep. The [step 17 budget audit](../bench/sweeps/2026-11-23_item39-budget-audit/README.md)
+bounds what those reports establish and describes the per-net admission trace. The penalised
+second chance, repair and the second chance after clean-up share a pool with a 65M floor or
+10% of the work through negotiation. An admitted attempt can overrun its opening balance.
+- **On video, repair and the final pass recorded zero searches and expansions.** The repair
+  budget note proves the pool was exhausted before repair searched. Second chance recorded
+  93,834,759 phase expansions, including its uncharged passes. Between 65,000,000 and
+  93,834,759 were charged. The historical repair notes record gains on 3 coldfire nets and
+  5 interf_u nets. Several other demos had zero repair searches with budget still available.
 - **On coldfire the second chance after clean-up is cut short.** With the floor raised from
   65M to 400M in a local build (an experiment, not in this plan's pull request), that phase
   goes from 8.0M to 14.9M expansions and routes C115-2: 517/534 by KiCad, 0 new DRC, 3.4% more

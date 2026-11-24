@@ -98,8 +98,12 @@ void GridRouter::second_chance_net(Ctx& cx, const std::vector<int>& order, std::
             // pass's turn.
             if (pass < only_pass) continue;
             if (pass > only_pass) break;
-        } else if (pass >= 2 && !extra_left()) {
-            break;
+        } else if (pass >= 2) {
+            if (!extra_left()) {
+                budget_unit(n, pass, PhaseProfile::BudgetUnit::denied);
+                break;
+            }
+            budget_unit(n, pass, PhaseProfile::BudgetUnit::admitted);
         }
         bool kept_now = false;
         // The pass is a unit of plan item 13: what follows it, if it keeps nothing, may be

@@ -392,6 +392,7 @@ void GridRouter::replica_options(RouterOptions& o, RouterOptions& raw) const {
     for (RouterOptions* p : {&o, &raw}) {
         p->threads = 1;
         p->speculate = 1;
+        p->profile_budget = false;  // admissions and charges belong to the routing thread
         p->verbose = false;
         p->log = nullptr;
         p->progress = nullptr;

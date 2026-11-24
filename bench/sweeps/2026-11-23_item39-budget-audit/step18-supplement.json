@@ -1,0 +1,194 @@
+{
+  "workflow_name": "full-gate",
+  "event": "workflow_dispatch",
+  "run_id": 45271718707,
+  "run_url": "https://github.com/lfarrand/hyperroute/actions/runs/45271718707",
+  "run_conclusion": "failure",
+  "primary_run_id": 45264939280,
+  "head_branch": "evidence/item39-large-workers-and-verdict",
+  "driver_head": "a10b241c7ce2b710759cc91a4c01ffce0ec13599",
+  "scorer_head": "b4fa519832ff7c06d1e2ac3b54418a6319832d82",
+  "control_head": "07d9e0378e72788f83e5e1485e28fdba498c6c73",
+  "reserve_head": "5e86ae68698afc1c728f1e332c0022ca59ccb0a2",
+  "classifier_head": "3383e1f5ed03a15ef194aa41cfeedc61770a5619",
+  "kicad_version": "10.0.8",
+  "runner_os": "ubuntu-24.04",
+  "classification": {
+    "failure_kind": "strict_scorer_rejection",
+    "instrumentation_failures": [],
+    "evidence_defects": [],
+    "determinism_failures": [],
+    "target_determinism_failures": [],
+    "policy_blocking_failures": [
+      "reserve_full: video: 752550139 A* expansions, 5.2% over the baseline 715031871 (allowed 5%)",
+      "video: KiCad routed floor",
+      "video: clear pads remain"
+    ],
+    "adjudicate_exit_code": 1,
+    "adjudicate_command": "python3 bench/sweeps/2026-11-23_item39-budget-audit/check_reserve.py arms/control arms/reserve arms/reserve-explained --require-pass > result.json"
+  },
+  "jobs": [
+    {
+      "name": "recovery (control)",
+      "id": 138032943074,
+      "conclusion": "success"
+    },
+    {
+      "name": "recovery (reserve)",
+      "id": 138032943903,
+      "conclusion": "success"
+    },
+    {
+      "name": "target (kit-dev-coldfire-xilinx_5213)",
+      "id": 138069651301,
+      "conclusion": "success"
+    },
+    {
+      "name": "target (video)",
+      "id": 138069651417,
+      "conclusion": "success"
+    },
+    {
+      "name": "adjudicate",
+      "id": 138086675566,
+      "conclusion": "failure",
+      "failed_step": "Persist the verdict and enforce every gate"
+    }
+  ],
+  "executable": {
+    "artifact_name": "reserve-executable",
+    "artifact_id": 14869411946,
+    "router_head": "5e86ae68698afc1c728f1e332c0022ca59ccb0a2",
+    "binary_sha256": "53a6bbb3df742c9f750f1284105af2f0423972e417fff93a6a8eafbaba725535",
+    "archived_in_repo": false,
+    "reason_not_archived": "Compiled Linux ELF binary; omitted from git while retaining its GitHub artifact and binary SHA-256 receipts."
+  },
+  "result_file": {
+    "path": "step18-result.json",
+    "size_in_bytes": 22670,
+    "sha256": "a06fe81bf2b8490c829c38edfaeeae3cc8b95ea8570ff3ae16cd9c7c2f8a9a05",
+    "offline_replay_byte_identical": true
+  },
+  "artifacts": [
+    {
+      "name": "recovered-control",
+      "id": 14867738546,
+      "size_in_bytes": 102167,
+      "digest": "sha256:725404bab08353e468b06c8def2533b5a07d38560c95b192320a57704838aade",
+      "archived_path": "step18-supplement/recovered-control.zip"
+    },
+    {
+      "name": "reserve-executable",
+      "id": 14869411946,
+      "size_in_bytes": 678296,
+      "digest": "sha256:19c0ba232f24dae81507b390b569db3e270f489777645c67f66a7c3c6a5365bd",
+      "archived_path": null
+    },
+    {
+      "name": "recovered-reserve",
+      "id": 14870002148,
+      "size_in_bytes": 102095,
+      "digest": "sha256:069872b587ac0de18c92078af3bc5ba768778a76aced832dbb161977a495e059",
+      "archived_path": "step18-supplement/recovered-reserve.zip"
+    },
+    {
+      "name": "target-kit-dev-coldfire-xilinx_5213",
+      "id": 14870449644,
+      "size_in_bytes": 134532,
+      "digest": "sha256:00d11fe57306a391966e739df1e527753a690866ddce60b7d828d7e44a58303c",
+      "archived_path": "step18-supplement/target-kit-dev-coldfire-xilinx_5213.zip"
+    },
+    {
+      "name": "target-video",
+      "id": 14871952880,
+      "size_in_bytes": 265552,
+      "digest": "sha256:9481803451fbed79f047e890db083a914f08b51aa7b877996f395e5aa884d9dd",
+      "archived_path": "step18-supplement/target-video.zip"
+    },
+    {
+      "name": "step18-adjudication",
+      "id": 14871807671,
+      "size_in_bytes": 5692770,
+      "digest": "sha256:6f590db1927aa317301578de3e4623887fbccb35fc4cac0f0cb16f5a6d556cc0",
+      "archived_path": null,
+      "reason_not_archived": "Duplicates the three primary ZIPs in step18-primary/ and embeds the Linux ELF binary; its exact result.json is filed as step18-result.json and all remaining unique inputs are archived under step18-supplement/."
+    }
+  ],
+  "recovered_rules": {
+    "StickHub-rules": {
+      "score": {
+        "connections": 226,
+        "routed": 197,
+        "unconnected": 29,
+        "percent": 87.17,
+        "off_board": 0
+      },
+      "new_violations": 0,
+      "workers": 2,
+      "connections_routed": 204,
+      "expansions": 10401143,
+      "searches": 4543,
+      "dsn_body_sha256": "33ff7228eca32898bbfd1efe2ce32a5c552c8360e885609e31556378e13d827f",
+      "ses_body_sha256": "0c45423b632dc8b26dc047f50a6d6df3d3ff867523ad19f7ea5cf015f2ec14ab",
+      "reserve_ses_sha256": "fe1081ae380081f8ea2734f5919dc8188fc84e090bb6a106ff61656c9fe36772",
+      "control_and_reserve_bodies_match": true
+    },
+    "complex_hierarchy-rules": {
+      "score": {
+        "connections": 112,
+        "routed": 112,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "new_violations": 0,
+      "workers": 2,
+      "connections_routed": 112,
+      "expansions": 1443483,
+      "searches": 864,
+      "dsn_body_sha256": "f8e7eb593bab786e404cf2b38d97e17a1f22448725a2ee4443fe4ba4502c3e1c",
+      "ses_body_sha256": "8ace831bc4e5f8eb5ae9800612c607362c17a8d64339bf1b9095c1c4e7a7075b",
+      "reserve_ses_sha256": "1d4e0e38b02d2298131375552749bf57af9003c5987cd859711f9b3e243f1ba6",
+      "control_and_reserve_bodies_match": true
+    },
+    "pic_programmer-rules": {
+      "score": {
+        "connections": 125,
+        "routed": 125,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0
+      },
+      "new_violations": 0,
+      "workers": 2,
+      "connections_routed": 125,
+      "expansions": 5057603,
+      "searches": 1332,
+      "dsn_body_sha256": "7b01fe10853a2f23f622f7394f93385733228a6b46644aae7c7422202b3fbb4a",
+      "ses_body_sha256": "31eb960977d7efea716eb50475391ca6665980bdcfcc43c11b5ea1409a74c043",
+      "reserve_ses_sha256": "d957a1e52e497a5d6ec396903b6c49c07a965b9a66a971df18140e0fb6563dea",
+      "control_and_reserve_bodies_match": true
+    }
+  },
+  "boundaries": {
+    "primary_scratch_cap_mb": 2048,
+    "primary_workers": 2,
+    "supplement_scratch_cap_mb": 8192,
+    "supplement_target_workers": {
+      "scored": 8,
+      "1t": 1,
+      "8t-a": 8,
+      "8t-b": 8
+    },
+    "proved": [
+      "Exact-run strict scorer rejection of the 20M repair / 16M final-pass reserve solely on video (1352/1458 < 1357, 7 clear pads remaining, +5.2471% > 5% full-gate expansion ceiling), with zero instrumentation, determinism, or rule-board defects.",
+      "Control and reserve parity on the three recovered synthetic rule fixtures (StickHub-rules, complex_hierarchy-rules, pic_programmer-rules), matching primary rules.json and small-demo/rule determinism.json.",
+      "Byte-identical full SES files, router work, phase counts, notes, and KiCad scores (0 new DRC) across actual 1-worker and 8-worker runs under --max-scratch-mb 8192 on both kit-dev-coldfire-xilinx_5213 and video, using one pinned Linux Release binary of 5e86ae6, matched DSNs, and matched project rule options, and matching the primary default-scratch 2-worker captures byte-for-byte."
+    ],
+    "not_proved": [
+      "Eight-worker allocation under the default 2048 MiB scratch cap (default scratch caps video below 8 workers and the primary hosted runner defaulted to 2 workers on all demos).",
+      "Eight-worker replay on the control commit (07d9e03) or on the six smaller demos (covered at default 1-vs-2 threads in primary determinism.json).",
+      "Windows or Lee PC cross-platform determinism for the rejected candidate, PC wall-clock speed or thread scaling (hosted ubuntu-24.04 runners oversubscribe 8 worker threads), or 21-board KRT qualification."
+    ]
+  }
+}
