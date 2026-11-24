@@ -457,7 +457,16 @@ batch, its window, its expansions, and whether what it routed stayed inside its 
 which `tools/ready_set.py` replays a pass under another rule of scheduling, and the nets the
 pass left in conflict (`conflicts`: the net, how many of its vertices are in conflict, their
 box, and a hash of the set of them), from which `tools/convergence.py` says how negotiation
-converged (plan item 28). Outside A*,
+converged (plan item 28). `--profile-endgame` adds one entry per selected conflicting net in
+serial order. The entry records the elapsed nanoseconds and fine plus coarse expansions of
+each executed seeded or whole-net route call, before the master stamps and checks it.
+For a rejected seed followed by a whole-net route it also records the time between their launches,
+including the stamp, validation and rollback. `tools/endgame_overlap.py` checks ordered selection
+identities and each branch’s expansion count across trace rounds before pooling timings.
+`--profile-residual` adds clean-up eligibility, proposal and rollback records, the master’s
+final wait for the existing speculation crew, and each replica’s prepare/sync costs and
+named page-pool high-water bytes (when large pages are requested). Measurements for
+the existing crew and the modeled whole-board invalidations in clean-up are separate. Outside A*,
 stamping and conflict counting are counted and timed (outermost call only), and exact edge
 checks, cached edge lookups (with their misses, which may vary with the thread count) and via
 checks are counted per worker. `--profile-searches N` keeps

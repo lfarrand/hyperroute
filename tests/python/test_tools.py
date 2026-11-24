@@ -7,6 +7,7 @@ import io
 import json
 import math
 import os
+from pathlib import Path
 import socket
 import subprocess
 import sys
@@ -25,6 +26,7 @@ import corpus  # noqa: E402
 import other_routers as orr  # noqa: E402
 import ready_set  # noqa: E402
 import convergence  # noqa: E402
+import endgame_overlap  # noqa: E402
 import hidden  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 import ci_regression  # noqa: E402
@@ -35,6 +37,165 @@ import compare_routes as cr  # noqa: E402
 
 def viol(vtype, *uuids):
     return {"type": vtype, "items": [{"uuid": u, "description": "x"} for u in uuids]}
+
+
+class EndgameOverlap(unittest.TestCase):
+    @staticmethod
+    def report():
+        def work(ns, exp):
+            return {"route_ns": ns, "expansions": exp}
+        rows = [{"net": 4, "has_seed": True, "seeded": work(10, 2), "whole": work(6, 3), "kept": "whole",
+                 "seed_to_fallback_ns": 15},
+                {"net": 7, "has_seed": True, "seeded": work(2, 1), "whole": work(7, 2), "kept": "trimmed",
+                 "seed_to_fallback_ns": 5},
+                {"net": 4, "has_seed": True, "seeded": work(3, 1), "whole": None, "kept": "seeded"},
+                {"net": 9, "has_seed": False, "seeded": None, "whole": work(8, 0), "kept": "removed"}]
+        return {"stopped_early": False, "phases": [{"phase": "endgame", "endgame_attempts": rows,
+                                                    "expansions": 9, "searches": 4, "seconds": 0.01}]}
+
+    def test_only_same_selection_overlaps(self):
+        result = endgame_overlap.summarize_report(self.report())
+        self.assertEqual((result["fallback_pairs"], result["ideal_overlap_upper_ns"]), (2, 11))
+        self.assertEqual((result["seed_route_ns"], result["whole_route_ns"]), (15, 21))
+
+    def test_rejected_seed_leaves_the_worker_nine_more_milliseconds(self):
+        report = self.report()
+        phase = report["phases"][0]
+        choice = phase["endgame_attempts"][0]
+        phase.update(endgame_attempts=[choice], expansions=5, seconds=0.020)
+        choice["seeded"]["route_ns"] = 1_000_000
+        choice["whole"]["route_ns"] = 10_000_000
+        choice["seed_to_fallback_ns"] = 10_000_000
+        result = endgame_overlap.summarize_report(report)
+        self.assertEqual(result["route_only_overlap_ns"], 1_000_000)
+        self.assertEqual(result["ideal_overlap_upper_ns"], 10_000_000)
+        del choice["seed_to_fallback_ns"]
+        with self.assertRaisesRegex(ValueError, "launch interval"):
+            endgame_overlap.summarize_report(report)
+
+    def test_cancel_missing_trace_and_work_mismatch(self):
+        report = self.report()
+        with self.assertRaisesRegex(ValueError, "stopped"):
+            endgame_overlap.summarize_report(dict(report, stopped_early=True))
+        report["phases"][0]["expansions"] += 1
+        with self.assertRaisesRegex(ValueError, "sum"):
+            endgame_overlap.summarize_report(report)
+        del report["phases"][0]["endgame_attempts"]
+        with self.assertRaisesRegex(ValueError, "missing"):
+            endgame_overlap.summarize_report(report)
+
+    @staticmethod
+    def write_sweep(directory, reports):
+        runs = []
+        for r, trace in enumerate(reports, 1):
+            trace = dict(trace, expansions=17, searches=7, connections=2, connections_routed=2, seconds=1)
+            off = dict(trace, phases=[dict(trace["phases"][0])])
+            del off["phases"][0]["endgame_attempts"]
+            for variant, report in (("trace", trace), ("off", off)):
+                folder = directory / f"r{r}_{variant}"
+                folder.mkdir(exist_ok=True)
+                (folder / "board.json").write_text(json.dumps(report))
+                runs.append({"board": "board", "round": r, "variant": variant, "stopped_early": False, "expansions": 17,
+                             "searches": 7, "connections": 2, "connections_routed": 2, "router_seconds": 1})
+        summary = {"variants": ["off", "trace"], "require_identical": True, "failures": [], "differences": [],
+                   "rounds": len(reports), "boards": {"board": {}}, "runs": runs}
+        (directory / "summary.json").write_text(json.dumps(summary))
+        return summary
+
+    def test_sweep_requires_both_controls_and_uses_this_rounds_report(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            second = self.report()
+            # The identity stays the same when only the measured durations change.
+            pair = second["phases"][0]["endgame_attempts"][1]
+            pair["seeded"]["route_ns"] = 4
+            pair["whole"]["route_ns"] = 9
+            pair["seed_to_fallback_ns"] = 7
+            summary = self.write_sweep(directory, [self.report(), second])
+            bound = endgame_overlap.summarize_sweep(directory)["board"]["ideal_overlap_upper_ns"]
+            self.assertEqual(bound, {"min": 11, "median": 12, "max": 13})
+            summary["runs"].pop()
+            (directory / "summary.json").write_text(json.dumps(summary))
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                endgame_overlap.summarize_sweep(directory)
+
+    def test_clean_up_counts_observed_rollbacks_and_models_only_successive_eligible_pairs(self):
+        def attempt(net, revision, outcome, expansions):
+            return dict(net=net, revision=revision, outcome=outcome, expansions=expansions,
+                        route_ns=12, rollback_ns=0 if outcome == "committed" else 7, refreshed_conflicts=2,
+                        search_window=[1, 1, 4, 4], old_box=[10, 10, 11, 11], proposed_box=[4, 4, 5, 5])
+        choices = [attempt(2, 0, "committed", 10), dict(net=4, revision=1, outcome="no_vias"),
+                   attempt(1, 1, "no_improvement", 6), attempt(5, 1, "new_conflict", 3)]
+        phase = dict(cleanup_choices=choices, expansions=19, seconds=0.001)
+        totals, signature = endgame_overlap.summarize_cleanup(phase)
+        self.assertEqual((totals["attempts"], totals["commits"], totals["rollbacks"]), (3, 1, 2))
+        self.assertEqual((totals["rollback_ns"], totals["neighbor_counts_restored"]), (14, 4))
+        self.assertEqual(totals["prior_commit_boxes_intersecting_next_eligible_window_pairs"], 1)
+        choices[2]["search_window"] = [0, 0, -1, -1]
+        disjoint, _ = endgame_overlap.summarize_cleanup(phase)
+        self.assertEqual(disjoint["prior_commit_boxes_intersecting_next_eligible_window_pairs"], 0)
+        choices[2]["search_window"] = [1, 1, 4, 4]
+        self.assertEqual(totals["modeled_one_ahead"], {"adjacent_eligible_pairs": 2, "stale_whole_board_snapshots": 1})
+        choices[-1]["rollback_ns"] = 99
+        self.assertEqual(signature, endgame_overlap.summarize_cleanup(phase)[1])
+        choices[-1]["revision"] = 0
+        with self.assertRaisesRegex(ValueError, "revision"):
+            endgame_overlap.summarize_cleanup(phase)
+
+    def test_residual_sweep_requires_clean_up_and_crew_on_each_trace(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            self.write_sweep(directory, [self.report(), self.report()])
+            with self.assertRaisesRegex(ValueError, "residual"):
+                endgame_overlap.summarize_sweep(directory, require_residual=True)
+            for variant in ("trace", "off"):
+                path = directory / f"r1_{variant}" / "board.json"
+                report = json.loads(path.read_text())
+                phase = dict(phase="cleanup", expansions=0, searches=0, seconds=0.002)
+                report["phases"].append(phase)
+                if variant == "trace":
+                    phase["cleanup_choices"] = []
+                    report["work"] = dict(spec_replicas=1, crew_profile=dict(pages_tracked=True, final_wait_ns=20, phase_drain_sum_ns=40,
+                        preparing_at_final_wait=1, cancelled_queued=2, cancelled_active=3, discarded_done=4,
+                        cancel_to_done_sum_ns=100, process_peak_private_bytes=None, replicas=[
+                            dict(prepared=True, prepare_ns=15, sync_ns=20, sync_calls=2,
+                                 peak_page_bytes=1024, peak_by_array={"nodes": 640, "sites": 512})]))
+                path.write_text(json.dumps(report))
+                (directory / f"r2_{variant}" / "board.json").write_text(json.dumps(report))
+            measured = endgame_overlap.summarize_sweep(directory, True)["board"]["rounds"][1]
+            self.assertEqual(measured["cleanup"]["attempts"], 0)
+            self.assertEqual(measured["existing_crew"]["replicas"][0]["peak_page_bytes"], 1024)
+            self.assertEqual(measured["existing_crew"]["final_wait_ns"], 20)
+            path = directory / "r2_trace" / "board.json"
+            report = json.loads(path.read_text())
+            report["phases"][-1]["cleanup_choices"].append(dict(net=3, revision=0, outcome="no_vias"))
+            path.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "ordered clean-up choices differ"):
+                endgame_overlap.summarize_sweep(directory, True)
+
+    def test_same_total_cannot_hide_distinct_attempts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            for change in ("net", "order", "verdict", "work", "seed", "missing net"):
+                with self.subTest(change=change):
+                    second = self.report()
+                    rows = second["phases"][0]["endgame_attempts"]
+                    if change == "net":
+                        rows[0]["net"] = 0
+                    elif change == "order":
+                        rows.reverse()
+                    elif change == "verdict":
+                        rows[1]["kept"] = "whole"
+                    elif change == "work":
+                        rows[0]["seeded"]["expansions"] -= 1
+                        rows[0]["whole"]["expansions"] += 1
+                    elif change == "seed":
+                        rows[-1].update(has_seed=True, seeded={"expansions": 0, "route_ns": 0}, seed_to_fallback_ns=0)
+                    else:
+                        del rows[0]["net"]
+                    self.write_sweep(directory, [self.report(), second])
+                    with self.assertRaisesRegex(ValueError, "attempts differ|selection identity"):
+                        endgame_overlap.summarize_sweep(directory)
 
 
 class ViolationIdentity(unittest.TestCase):

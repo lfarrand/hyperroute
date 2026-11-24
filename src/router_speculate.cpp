@@ -19,6 +19,13 @@ struct GridRouter::SpecCrew {
     std::condition_variable work_cv;    // a unit was queued, or the crew is to stop
     std::condition_variable master_cv;  // something the routing thread may be waiting for changed
     std::deque<std::shared_ptr<SpecTask>> queue;
+    struct Slot {
+        detail::PageUsage pages;
+        bool prepared = false;
+        long long prepare_ns = 0, sync_ns = 0, sync_calls = 0;
+    };
+    std::vector<Slot> slots;  // outlives replicas, including those retired early
+    CrewProfile profile;
     std::vector<std::unique_ptr<GridRouter>> replicas;
     std::vector<std::thread> threads;
     int alive = 0;    // threads that have not given up (a replica that could not be built)
@@ -39,7 +46,7 @@ struct GridRouter::SpecCrew {
     // caller's while the routing thread may be calling it.
     RouterOptions replica_opt, replica_raw;
 
-    SpecCrew(GridRouter& m, int n) : master(m), replicas(static_cast<std::size_t>(n)) {
+    SpecCrew(GridRouter& m, int n) : master(m), slots(m.opt_.profile_residual ? static_cast<std::size_t>(n) : 0), replicas(static_cast<std::size_t>(n)) {
         master.replica_options(replica_opt, replica_raw);
         alive = n;
         // A thread that cannot be started (no memory, no more threads) is one replica fewer,
@@ -64,6 +71,27 @@ struct GridRouter::SpecCrew {
         }
         work_cv.notify_all();
         for (auto& t : threads) t.join();
+    }
+
+    // Both callers hold mu. Classify the first discard of each task by its state at that instant.
+    void discard(SpecTask& task) {
+        if (!slots.empty() && !task.cancel.load(std::memory_order_relaxed)) {
+            if (task.done) ++profile.discarded_done;
+            else if (task.active) {
+                ++profile.cancelled_active;
+                task.cancelled_active_at = std::chrono::steady_clock::now();
+            } else ++profile.cancelled_queued;
+        }
+        task.cancel.store(true, std::memory_order_relaxed);
+        count_waste(task);
+    }
+    void finish_task(SpecTask& task) {
+        if (task.cancelled_active_at) {
+            const auto elapsed = std::chrono::steady_clock::now() - *task.cancelled_active_at;
+            profile.cancel_to_done_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+        }
+        task.active = false;
+        task.done = true;
     }
 
     // A unit that will not be taken: its work, as far as it got, is waste. Under mu.
@@ -98,7 +126,7 @@ struct GridRouter::SpecCrew {
         if (task) {
             task->log = SpecLog{};
             task->log.stopped = true;
-            task->done = true;
+            finish_task(*task);
         }
         if (--alive == 0)
             for (auto& t : queue) {
@@ -116,10 +144,16 @@ struct GridRouter::SpecCrew {
             const auto t0 = std::chrono::steady_clock::now();
             if (master.opt_.speculate_break == 1) throw std::runtime_error("no replica (test)");
             replicas[i] = master.make_replica(replica_opt, replica_raw);
+            if (!slots.empty()) replicas[i]->pages_.track(slots[i].pages);
             replicas[i]->spec_prepare();
+            const auto prepared_at = slots.empty() ? t0 : std::chrono::steady_clock::now();
             lock.lock();
             build_seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
             ++built;
+            if (!slots.empty()) {
+                slots[i].prepared = true;
+                slots[i].prepare_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(prepared_at - t0).count();
+            }
         } catch (...) {
             if (!lock.owns_lock()) lock.lock();
             give_up(lock, nullptr, i);
@@ -135,6 +169,7 @@ struct GridRouter::SpecCrew {
             std::shared_ptr<SpecTask> task = queue.front();
             queue.pop_front();
             ++busy;
+            if (!slots.empty()) task->active = true;
             bool run_it = false;
             if (!task->cancel.load(std::memory_order_relaxed)) {
                 ++syncing;
@@ -145,7 +180,15 @@ struct GridRouter::SpecCrew {
                     std::shared_lock<std::shared_mutex> state(master.spec_state_mu_);
                     if (!task->cancel.load(std::memory_order_relaxed)) {
                         if (master.opt_.speculate_break == 2) throw std::runtime_error("no copy (test)");
-                        r.spec_sync(master);
+                        if (slots.empty()) {
+                            r.spec_sync(master);
+                        } else {
+                            const auto start = std::chrono::steady_clock::now();
+                            r.spec_sync(master);
+                            const auto elapsed = std::chrono::steady_clock::now() - start;
+                            slots[i].sync_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+                            ++slots[i].sync_calls;
+                        }
                         run_it = true;
                     }
                 } catch (...) {
@@ -183,7 +226,7 @@ struct GridRouter::SpecCrew {
                 }
                 task->log = std::move(log);
             }
-            task->done = true;
+            finish_task(*task);
             --busy;
             if (task->cancel.load(std::memory_order_relaxed)) count_waste(*task);
             master_cv.notify_all();
@@ -297,8 +340,7 @@ std::shared_ptr<GridRouter::SpecTask> GridRouter::spec_take(const SpecKey& key) 
     // anything): they are not wanted.
     std::lock_guard<std::mutex> lock(spec_crew_->mu);
     for (; at > 0; --at) {
-        spec_pending_.front()->cancel.store(true, std::memory_order_relaxed);
-        spec_crew_->count_waste(*spec_pending_.front());
+        spec_crew_->discard(*spec_pending_.front());
         spec_pending_.pop_front();
     }
     return spec_pending_.front();
@@ -308,8 +350,7 @@ void GridRouter::spec_drop_all() {
     if (!spec_crew_ || spec_pending_.empty()) return;
     std::lock_guard<std::mutex> lock(spec_crew_->mu);
     for (auto& t : spec_pending_) {
-        t->cancel.store(true, std::memory_order_relaxed);
-        spec_crew_->count_waste(*t);
+        spec_crew_->discard(*t);
     }
     spec_pending_.clear();
 }
@@ -343,7 +384,15 @@ void GridRouter::spec_finish() {
     // closes next. A thread still building its replica has taken no unit and is not waited for.
     SpecCrew& c = *spec_crew_;
     std::unique_lock<std::mutex> lock(c.mu);
-    c.master_cv.wait(lock, [&] { return c.busy == 0 && (c.queue.empty() || c.idle == 0); });
+    const auto drained = [&] { return c.busy == 0 && (c.queue.empty() || c.idle == 0); };
+    if (!c.slots.empty() && !drained()) {
+        const auto start = std::chrono::steady_clock::now();
+        c.master_cv.wait(lock, drained);
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        c.profile.phase_drain_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+    } else {
+        c.master_cv.wait(lock, drained);
+    }
 }
 
 void GridRouter::spec_close_phase() {
@@ -354,12 +403,44 @@ void GridRouter::spec_close_phase() {
 }
 
 void GridRouter::spec_report(RouteResult& res) const {
+    if (opt_.profile_residual) {
+        res.work.crew_profile.emplace();
+        res.work.crew_profile->pages_tracked = opt_.large_pages;
+    }
     if (!spec_crew_) return;
     SpecCrew& c = *spec_crew_;
     // Every unit ahead was cancelled when its phase ended: wait for the crew to come to rest,
     // then its replicas can be read.
     std::unique_lock<std::mutex> lock(c.mu);
-    c.master_cv.wait(lock, [&] { return c.idle == c.alive; });
+    const auto settled = [&] { return c.idle == c.alive; };
+    if (res.work.crew_profile) {
+        auto& profile = *res.work.crew_profile;
+        profile.preparing_at_final_wait = c.alive - c.idle - c.busy;
+        if (!settled()) {
+            const auto start = std::chrono::steady_clock::now();
+            c.master_cv.wait(lock, settled);
+            const auto elapsed = std::chrono::steady_clock::now() - start;
+            profile.final_wait_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+        }
+        profile.phase_drain_ns = c.profile.phase_drain_ns;
+        profile.cancelled_queued = c.profile.cancelled_queued;
+        profile.cancelled_active = c.profile.cancelled_active;
+        profile.discarded_done = c.profile.discarded_done;
+        profile.cancel_to_done_ns = c.profile.cancel_to_done_ns;
+        for (std::size_t i = 0; i < c.threads.size(); ++i) {
+            auto& result = profile.replicas.emplace_back();
+            const auto& slot = c.slots[i];
+            result.prepared = slot.prepared;
+            result.prepare_ns = slot.prepare_ns;
+            result.sync_ns = slot.sync_ns;
+            result.sync_calls = slot.sync_calls;
+            result.peak_page_bytes = static_cast<long long>(slot.pages.total.peak);
+            for (const auto& [name, bytes] : slot.pages.arrays)
+                result.peak_by_array.emplace_back(name, static_cast<long long>(bytes.peak));
+        }
+    } else {
+        c.master_cv.wait(lock, settled);
+    }
     res.work.spec_replicas = c.built;
     res.work.spec_replica_seconds = c.build_seconds;
     SelfCheck& sc = res.work.self_check;
