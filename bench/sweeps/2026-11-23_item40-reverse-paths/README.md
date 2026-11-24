@@ -48,12 +48,107 @@ including layer transitions and neck widths, and writes each candidate into its 
 final session. The ordinary session is the control. The capture worker predates the per-layer
 via fix. Its verdicts are excluded.
 
-The [corrected native verification](https://github.com/lfarrand/hyperroute/actions/runs/45252130856)
-checks the capture commit and the GitHub artifact digest. It reuses the ordered search records,
-original DSN and per-trial sessions, re-exports and checks the installed demo, and judges each
-case afresh without invoking a router. Its final job requires both board jobs to succeed. If a
-raw artifact is still unavailable when a board job starts, that job can be rerun once the capture
-is published. [Pinned verification workflow](https://github.com/lfarrand/hyperroute/blob/bdb79ea2aae6f31e325b9803206b61739dde6910/.github/workflows/item40-native-recheck.yml).
+The [completed verification-only run](https://github.com/lfarrand/hyperroute/actions/runs/45264714645)
+at verifier revision `df41e77` (`evidence/item40-native-recheck`, jobs
+`138008459205` coldfire, `138008459828` video, `138040785130` `all-35`) authenticated the
+capture commit and GitHub artifact digests from `45249188364`, passed the live KiCad 10.0.8
+four-layer via regression (`KR_REQUIRE_LIVE=1`), reused the immutable ordered search records,
+routed DSNs and per-trial sessions without invoking a router, re-exported and checked the
+installed demos, verified byte-identical canonical native `.kicad_pcb` hashes across all 70
+control/candidate re-imports, and passed all three jobs. Its authenticated GitHub archives are
+preserved byte-for-byte in [verified-capture](verified-capture/sources.json)
+([coldfire](verified-capture/board-kit-dev-coldfire-xilinx_5213.zip),
+[video](verified-capture/board-video.zip), [all-35 archive](verified-capture/all-35.zip), and
+[audited aggregate](verified-capture/all-35.json)).
+
+### Verification failure analysis (`45268188457`) and instrumentation repair
+
+A subsequent verification push at `458ff87` ([run 45268188457](https://github.com/lfarrand/hyperroute/actions/runs/45268188457))
+failed in **Step 6 (`Exercise the paired native via regression`)** on both
+`board (video)` (job `138020605296`) and `board (kit-dev-coldfire-xilinx_5213)` (job `138020605619`)
+before Step 7 (`Verify original inputs and rejudge the saved search sessions`) or `all-35`
+(job `138064785202`) ran. Its failure diagnostics artifacts (`diagnostics-video` `14867552454`,
+`diagnostics-kit-dev-coldfire-xilinx_5213` `14869681263`) contain only an empty directory.
+Separating the failure modes shows:
+
+1. **Execution failure (`45268188457`):** commit `458ff87` ported `audit.py` and `recheck.py` from
+   PR commit `5784208` (renaming `violation_items` to `drc_findings` and requiring
+   `coordinate_units == "mm"`) without updating `tests/python/test_reverse_path_evidence.py`,
+   producing `AttributeError: module 'recheck' has no attribute 'violation_items'` and
+   `ValueError: independent native rechecks failed: {'trial-1': 'unexpected native DRC coordinate units'}`.
+2. **Legitimate physical difference (none):** across all 70 primary/independent native DRC pairs
+   (35 controls and 35 candidates) in completed run `45264714645`, every canonical native
+   `.kicad_pcb` SHA-256 matches byte-for-byte (`b2e5219f009bb1df...` on all six coldfire controls,
+   `d32b950a815dbdb3...` on all 29 video controls, 35/35 distinct candidate hashes), every
+   `coordinate_units` is `"mm"`, every violation entry matches identically (`0/70` mismatches),
+   every open-connection count matches (`0/70` mismatches), and every `Pad` / `PTH pad` endpoint
+   matches identically (`0/70` mismatches).
+3. **Over-strict policy rejection (`5784208`'s `drc_findings`):** even on byte-identical
+   `.kicad_pcb` files, KiCad 10.0.8's `kicad-cli pcb drc` chooses different `Track` or `Via`
+   representatives on the same routed copper island across runs when reporting a `Pad`–`Track`/`Via`
+   `unconnected_items` ratline (affecting 4/6 coldfire controls and 4/6 candidates, 9 entries;
+   29/29 video controls and 28/29 candidates, 221 entries). Representative examples from
+   `45264714645`: on identical coldfire `control.kicad_pcb` (`b2e5219f...`), `Pad 29 [/UTXD2]`
+   paired with `Track [/UTXD2] on B.Cu, length 3.5560 mm` (`128.8627, 97.4513`) in primary DRC
+   and `Track [/UTXD2] on B.Cu, length 4.9092 mm` (`125.3913, 93.98`) in independent DRC; on
+   identical video `control.kicad_pcb` (`d32b950a...`), `Pad 20 [+5V]` paired with
+   `Track [+5V] on B.Cu` (`147.5921, 111.5786`) in primary DRC, `Track [+5V] on top_copper`
+   (`147.6829, 111.6693`) in `trial-1` control DRC, and `Via [+5V] on top_copper - B.Cu`
+   (`147.5921, 111.5786`) in `trial-2` control DRC. All 230/230 differing entries (9/9 coldfire,
+   221/221 video) resolve to the exact same connected SES copper island on the same net.
+
+`recheck.py` and `audit.py` now construct deterministic connected copper islands from each
+verified session (`copper_islands`) and resolve only `Track` and `Via` endpoints inside
+`unconnected_items` to their unique verified island anchor while still validating UUID syntax,
+exact item keys, exact `Pad` endpoints, `coordinate_units == "mm"`, multiplicity, and verbatim
+`violations`. Running the repaired `aggregate.py` against the authenticated `45264714645` board
+archives passes all 35 cases (all 6,618 open entries and all 70 violation sets) and reproduces
+`verified-capture/all-35.json` identically.
+
+### Admitted 35-case native classification (diagnostic-matched reconstructions)
+
+Original historical path vertices remain unavailable (`ambiguous: original vertices unavailable`);
+each verdict below applies to the exact diagnostic-matched reconstruction identified by its
+session SHA-256 in [verified-capture/all-35.json](verified-capture/all-35.json):
+
+| Board | Cases | Native clean | Native refused | Tight-pitch (clean / refused) | Non-tight-pitch (clean / refused) | Refused DRC error totals |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `video` | 29 | 7 | 22 | 22 (5 / 17) | 7 (2 / 5) | 42 `clearance`, 38 `shorting_items`, 4 `tracks_crossing` |
+| `kit-dev-coldfire-xilinx_5213` | 6 | 1 | 5 | 6 (1 / 5) | 0 (0 / 0) | 5 `clearance`, 4 `shorting_items` |
+| **Total** | **35** | **8** | **27** | **28 (6 / 22)** | **7 (2 / 5)** | **47 `clearance`, 42 `shorting_items`, 4 `tracks_crossing`** |
+
+- **Native clean reconstructions (8):** on `video`, `+5V` `U23-3`, `/buspci.sch/P_SERR#` `U11-26`,
+  `/TVB2` `U9-63`, `/TVB1` `U9-62`, `/TVG4` `U10-70`, `/BE-3` `U23-35`, and `/ADR6` `U23-39`
+  (each 0 DRC errors, opens 111 to 110); on `kit-dev-coldfire-xilinx_5213`, `/UTXD2` `U102-29`
+  (0 DRC errors, opens 18 to 17).
+- **Native refused reconstructions (27):** on `video`, 22 cases (5 `clearance`-only, 6
+  `shorting_items`-only, 9 `clearance` + `shorting_items`, 1 `shorting_items` + `tracks_crossing`,
+  1 all three; opens 111 to 110 on 21 cases and 111 to 109 on `/TVB3` `U22-95`); on
+  `kit-dev-coldfire-xilinx_5213`, 5 cases (1 `clearance`-only on `/AN4` `U102-54`, 4 `clearance` +
+  `shorting_items`; opens 18 to 17 on all 5).
+- Item 40 remains **open**: these results show that 27 of the 35 reverse-only reconstructions
+  represent real KiCad DRC violations while 8 are clean, guiding the conflict-test fix and routing
+  gates that remain to be built and measured.
+
+The raw capture completed both searches and primary DRC passes. Its re-import step failed on
+coldfire's first candidate (score mismatch) and video's third candidate (violation-item mismatch).
+Both failed jobs uploaded complete raw search inputs. The [artifact manifest](raw-capture/sources.json)
+identifies the byte-for-byte GitHub archives for [coldfire](raw-capture/kit-dev-coldfire-xilinx_5213.zip)
+and [video](raw-capture/video.zip). Each includes the demo package copyright notice.
+The old primary DRC counts are diagnostic only.
+
+KiCad assigns new UUIDs to tracks and vias during each session import. The two independent saved
+control files for each demo have different bytes; sorting their native route records and assigning
+IDs derived from their unchanged contents makes the corresponding boards byte-identical.
+[Native ID normalization](native_ids.py) operates only on disposable imported boards. It
+rejects referenced route IDs and collisions, preserves duplicate geometry, and leaves the
+immutable SES, DSN, static native records and project rules untouched. The judge and recheck
+must now obtain the same complete native file hash before comparing native errors. Physical
+item UUIDs and positions must agree on every violation; the description of a two-net short can
+name the same two nets in either order. Every unconnected entry must also match in millimetre
+units and multiplicity, with exact `Pad` endpoints and verified connected SES copper-island
+anchors for `Track` and `Via` endpoints. All cases share one verified control hash.
+A failed native command is recorded per case and the remaining cases still run.
 
 [The judge](judge.py) checks the complete archived unrouted details, grid, counts, searches
 and expansions before admitting a replay. It imports the control and each trial separately.
@@ -93,7 +188,9 @@ headers and the verified common body. A DSN export
 contains its output path in the first `(pcb ...` line. The comparison validates that line and
 its board filename, then requires every subsequent byte to match. Demo
 boards and project files come from the pinned KiCad package. No KRT corpus file is needed.
-While native reports are pending, both clean and refused counts are unknown. Item 40 remains open.
+The completed `45264714645` handoffs and `all-35.json` (8 clean, 27 refused) are archived in
+[verified-capture](verified-capture/sources.json) and re-audited by `test_reverse_path_evidence.py`.
+Item 40 remains open until its conflict-test fix and routing gates are built and measured.
 
 ## Independent checks
 
