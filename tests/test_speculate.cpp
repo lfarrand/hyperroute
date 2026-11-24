@@ -19,6 +19,7 @@
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
+#include "router_internal.hpp"
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -263,6 +264,123 @@ TEST_CASE("speculation: which units are started and used does not depend on timi
             CHECK(r.phases[p].spec_used_expansions == a.phases[p].spec_used_expansions);
         }
     }
+}
+
+TEST_CASE("the budget profile charges each admitted unit once on the routing thread", "[router][speculate][budget]") {
+    const Board b = crowded_board(0);
+    RouterOptions o = opts();
+    o.threads = 1;
+    const RouteResult plain = route_board(b, o);
+    o.profile_budget = true;
+    const RouteResult serial = route_board(b, o);
+    o.threads = 4;
+    o.speculate = 3;
+    const RouteResult parallel = route_board(b, o);
+    check_sound(b, serial);
+    check_same(b, plain, serial);
+    check_same(b, serial, parallel);
+    REQUIRE(serial.phases.size() == parallel.phases.size());
+    long long used = 0;
+    int phases = 0;
+    for (std::size_t i = 0; i < serial.phases.size(); ++i) {
+        const auto& p = serial.phases[i];
+        CHECK(plain.phases[i].budget_limit == -1);
+        CHECK(plain.phases[i].budget_units.empty());
+        CHECK(p.budget_units == parallel.phases[i].budget_units);
+        if (p.name != "second chance" && p.name != "repair" && p.name != "cleanup second chance") {
+            CHECK(p.budget_limit == -1);
+            continue;
+        }
+        ++phases;
+        CHECK(p.budget_limit == 65'000'000);
+        CHECK(p.budget_used_before == used);
+        for (const auto& u : p.budget_units) {
+            CHECK(u.state == PhaseProfile::BudgetUnit::admitted);
+            CHECK(u.used_before == used);
+            CHECK(u.spent >= 0);
+            used += u.spent;
+        }
+        CHECK(p.budget_used_after == used);
+        const auto charged = used - p.budget_used_before;
+        CHECK(charged <= p.expansions);
+        if (p.name != "second chance") CHECK(charged >= p.expansions - p.coarse_expansions);
+    }
+    CHECK(phases == 3);
+    CHECK(used > 0);
+}
+
+TEST_CASE("a small shared budget denies net passes and stops work inside repair", "[router][speculate][budget]") {
+    using Unit = PhaseProfile::BudgetUnit;
+    const Board b = crowded_board(0);
+    RouterOptions o = opts();
+    o.threads = 1;
+    o.profile_budget = true;
+    auto run = [&](long long limit) {
+        grid_router::GridRouter router(b, detail::with_margin(o), o);
+        return router.run(limit);
+    };
+    auto phase = [](const RouteResult& r, const std::string& name) -> const PhaseProfile& {
+        const auto it = std::find_if(r.phases.begin(), r.phases.end(), [&](const PhaseProfile& p) { return p.name == name; });
+        REQUIRE(it != r.phases.end());
+        return *it;
+    };
+    const auto stopped = run(0);
+    const auto& second = phase(stopped, "second chance");
+    REQUIRE_FALSE(second.budget_units.empty());
+    for (const auto& u : second.budget_units) {
+        CHECK(u.state == Unit::denied);
+        CHECK(u.spent == 0);
+    }
+    const auto& repair = phase(stopped, "repair");
+    CHECK(repair.searches == 0);
+    REQUIRE(std::any_of(repair.budget_units.begin(), repair.budget_units.end(),
+                        [](const auto& u) { return u.state == Unit::unvisited; }));
+    for (const auto& u : repair.budget_units) {
+        CHECK(u.state != Unit::admitted);
+        CHECK(u.inner_denials == 0);
+    }
+    const auto& final = phase(stopped, "cleanup second chance");
+    REQUIRE_FALSE(final.budget_units.empty());
+    CHECK(final.searches == 0);
+    for (const auto& u : final.budget_units) CHECK(u.state == Unit::denied);
+
+    // Let a real repair start with one expansion available. Prefer expensive units,
+    // which tend to have blockers to place. A unit which returns before a nested
+    // budget check cannot witness an inner denial.
+    const auto unrestricted = route_board(b, o);
+    auto candidates = phase(unrestricted, "repair").budget_units;
+    std::stable_sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) { return a.spent > b.spent; });
+    for (const auto& candidate : candidates) {
+        if (candidate.spent <= 1) break;
+        const auto limit = candidate.used_before + 1;
+        const auto serial = run(limit);
+        const auto& r = phase(serial, "repair");
+        const auto witness = std::find_if(r.budget_units.begin(), r.budget_units.end(),
+                                          [](const auto& u) { return u.inner_denials > 0; });
+        if (witness == r.budget_units.end()) continue;
+        REQUIRE(witness->net == candidate.net);
+        CHECK(witness->pass == candidate.pass);
+        CHECK(witness->state == Unit::admitted);
+        CHECK(witness->used_before == candidate.used_before);
+        CHECK(witness->used_before + witness->spent == r.budget_used_after);
+        CHECK(r.budget_used_after >= limit);
+        CHECK(std::find(serial.notes.begin(), serial.notes.end(), "rip-up repair stopped at its work budget") != serial.notes.end());
+        o.threads = 4;
+        o.speculate = 3;
+        const auto parallel = run(limit);
+        check_same(b, serial, parallel);
+        check_sound(b, parallel);
+        CHECK(parallel.work.spec_replicas > 0);
+        for (const auto* name : {"second chance", "repair", "cleanup second chance"}) {
+            const auto& p = phase(parallel, name);
+            CHECK(p.budget_limit == limit);
+            CHECK(p.budget_used_before == phase(serial, name).budget_used_before);
+            CHECK(p.budget_used_after == phase(serial, name).budget_used_after);
+            CHECK(p.budget_units == phase(serial, name).budget_units);
+        }
+        return;
+    }
+    FAIL("the crowded fixture did not reach an inner repair denial");
 }
 
 TEST_CASE("speculation: off unless asked for", "[router][speculate]") {
