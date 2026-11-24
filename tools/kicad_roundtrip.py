@@ -262,16 +262,71 @@ def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     return pour_nets
 
 
+def pad_clearance_constants(pcbnew, board):
+    """Standard Specctra parser constants, one per physical pad with a positive local floor.
+
+    Payload coordinates are in KiCad's DSN units (um, y up). The net is UTF-8 hex so even
+    spaces and quotes survive the outer DSN string. Layer ordinals follow the copper stack.
+    Keep the actual hole of an NPTH or slotted pad even when it has no flashed copper.
+    """
+    def um(nm):
+        return format(nm / 1000, ".3f").rstrip("0").rstrip(".")
+
+    def point(v):
+        return um(v.x) + " " + um(-v.y)
+
+    layers = list(board.GetEnabledLayers().CuStack())
+    records = []
+    for pad in board.GetPads():
+        floor = pad.GetLocalClearance()
+        if floor is None or floor <= 0:
+            continue
+        shapes = []
+        for index, layer in enumerate(layers):
+            # A same-net route can flash a previously unused PTH land. Reserve the
+            # possible land for foreign copper without changing KiCad's padstack.
+            if not pad.CanFlashLayer(layer):
+                continue
+            if pad.GetShape(layer) == pcbnew.PAD_SHAPE_CIRCLE:
+                shapes.append("(circle %d %s %s)" % (index, um(pad.GetSize(layer).x), point(pad.ShapePos(layer))))
+                continue
+            poly = pcbnew.SHAPE_POLY_SET()
+            pad.TransformShapeToPolygon(poly, layer, 0, OFF_BOARD_ARC_NM, pcbnew.ERROR_OUTSIDE)
+            if any(poly.HoleCount(i) for i in range(poly.OutlineCount())):
+                poly.Fracture()
+            for i in range(poly.OutlineCount()):
+                ring = poly.Outline(i)
+                coords = " ".join(point(ring.CPoint(j)) for j in range(ring.PointCount()))
+                shapes.append("(polygon %d 0 %s)" % (index, coords))
+        if pad.HasHole():
+            hole = pad.GetEffectiveHoleShape()
+            seg = hole.GetSeg()
+            shapes.append("(path hole %s %s %s)" % (um(hole.GetWidth()), point(seg.A), point(seg.B)))
+        if shapes:
+            # ExportSpecctraDSN writes a double quote inside a net name as two apostrophes.
+            net = pad.GetNetname().replace('"', "''").encode("utf-8").hex() or "-"
+            records.append('    (constant HR_PAD_V1_%s "(%s %s %s)")' %
+                           (pad.m_Uuid.AsString(), um(floor), net, " ".join(shapes)))
+    return sorted(records)
+
+
 def export_dsn(pcbnew, board, dsn):
     """Export a DSN with partial rule areas (tracks only, or vias only) written as
     wire_keepout/via_keepout instead of KiCad's blanket keepout. Removes those rule areas from
     `board`, so save any copy that should keep them first."""
     partial = partial_rule_area_keepouts(pcbnew, board)
+    pad_floors = pad_clearance_constants(pcbnew, board)
     if not pcbnew.ExportSpecctraDSN(board, dsn):
         raise SystemExit("ExportSpecctraDSN failed")
-    if partial:
+    if partial or pad_floors:
         with open(dsn, encoding="utf-8") as f:
             text = f.read()
+        if pad_floors:
+            # Match a section line, never a substring of the design's filename.
+            text, count = re.subn(r"(?m)^([ \t]*\(parser[ \t]*)$", lambda m: m[1] + "\n" + "\n".join(pad_floors),
+                                  text, count=1)
+            if count != 1:
+                raise ValueError("KiCad DSN has no parser section for pad clearances")
         with open(dsn, "w", encoding="utf-8") as f:
             f.write(inject_structure(text, partial))
 
@@ -1221,16 +1276,31 @@ def connection_counts(board_path, refill=False):
     board = pcbnew.LoadBoard(board_path)
     if refill and board.Zones():
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    return count_without_off_board(board, off_board_pads(pcbnew, board))
+
+
+def count_without_off_board(board, off, per_net=False):
+    """Count before and after disconnecting pads in memory. For a gap report, measure
+    each affected net's contribution separately, including changes to its ratsnest tree."""
     board.BuildConnectivity()
     every = board.GetConnectivity().GetUnconnectedCount(False)
-    off = off_board_pads(pcbnew, board)
-    if not off:
-        return {"unconnected": every, "unconnected_all": every, "off_board_pads": []}
-    for pad, _ in off:
-        pad.SetNetCode(0)
-    board.BuildConnectivity()
-    return {"unconnected": board.GetConnectivity().GetUnconnectedCount(False), "unconnected_all": every,
-            "off_board_pads": [entry for _, entry in off]}
+    groups = {}
+    for pad, entry in off:
+        net = plain_net_name(entry["net"]) if per_net else ""
+        groups.setdefault(net, []).append(pad)
+    after = every
+    deltas = {}
+    for net, pads in groups.items():
+        for pad in pads:
+            pad.SetNetCode(0)
+        board.BuildConnectivity()
+        remaining = board.GetConnectivity().GetUnconnectedCount(False)
+        deltas[net] = after - remaining
+        after = remaining
+    counts = {"unconnected": after, "unconnected_all": every, "off_board_pads": [entry for _, entry in off]}
+    if per_net:
+        counts["excluded_by_net"] = deltas
+    return counts
 
 
 def unconnected_count(board_path, refill=False, off_board=True):
@@ -1399,7 +1469,8 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     ses = os.path.join(outdir, name + ".ses")
     report = os.path.join(outdir, name + ".route.json")
     routed = os.path.join(outdir, name + ".routed.kicad_pcb")
-    for stale in (ses, report, routed):  # never score a previous run's artifacts
+    gaps = os.path.join(outdir, name + ".gaps.json")
+    for stale in (ses, report, routed, gaps, os.path.splitext(routed)[0] + ".drc.json"):
         _remove(stale)
     skip = [arg for net in pour_nets for arg in ("--skip-net", net)]
     kind, cmd = router_command(router, dsn, ses, report, project_rules(board_path) + skip, router_args,
@@ -1457,6 +1528,12 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         # What KiCad counts open and the router's report does not name (plan item 37).
         result["open_not_reported"] = open_not_reported(result["drc"].get("unconnected_nets", {}), result["router"],
                                                         pour_nets)
+        if "--explain-unrouted" in router_args:
+            import gap_report
+            detail = gap_report.from_artifacts(outdir, name, refill)
+            with open(gaps, "w", encoding="utf-8") as f:
+                json.dump(detail, f, indent=2)
+            result.update(gap_report.summary(detail))
     return result
 
 

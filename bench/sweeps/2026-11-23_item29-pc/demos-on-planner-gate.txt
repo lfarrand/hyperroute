@@ -1,0 +1,8 @@
+ecc83-pp             routed 20/20, new violations 0, 51968 expansions, 0.0184341 s
+interf_u             routed 198/200, new violations 0, 57178706 expansions, 13.1405 s
+pic_programmer       routed 125/125, new violations 0, 5311093 expansions, 1.20165 s
+StickHub             routed 231/233, new violations 0, 6632984 expansions, 1.52727 s
+multichannel_mixer-unrouted routed 160/160 (40 off the board, not counted), new violations 0, 4414300 expansions, 1.07601 s
+complex_hierarchy    routed 112/112, new violations 0, 1020459 expansions, 0.275031 s
+kit-dev-coldfire-xilinx_5213 routed 542/543, new violations 0, 287855248 expansions, 59.5628 s
+video                routed 1378/1471, new violations 0, 1433824185 expansions, 390.866 s
