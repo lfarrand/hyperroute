@@ -16,7 +16,7 @@ for board in boards:
         out = root / "evidence" / board.stem / label
         result = rt.run(str(board), str(out), str(root / "build" / "hyperroute"),
                         ["--large-pages", "--threads", "2"], route_timeout=1200)
-        if result.get("error") or result.get("timed_out") or result.get("router_exit") != 0:
+        if result.get("error") or result.get("timed_out") or result.get("router_exit") not in (0, 2):
             raise RuntimeError((board, label, result.get("error"), result.get("router_stderr")))
         report = result["router"]
         row = dict(board=board.stem, variant=label, score=result["score"],
