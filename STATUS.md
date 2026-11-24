@@ -1,5 +1,10 @@
 # HyperRoute: status
 
+**Item 38 update, 2026-11-23, against main at `5e8046b`.** PC record `pc/0007` accounts
+for 132 open on-board connections on the eight demos. KiCad excludes another 40 on
+multichannel. All eight sessions match the plain run, with zero new DRC violations.
+[Saved evidence](bench/sweeps/2026-11-23_item38-gap-report/README.md).
+
 **Describes `main` at `d765692` (#79, plan item 36, merged) with the pull request for plan item 24 (#81) on top of it, read on 2026-11-23.** Everything on this page is
 dated and goes stale. **Two entries were added on 2026-11-23 against `main` at `94b14aa` (TopoR,
 under "Still needs Lee" and "Findings to keep") without the rest of the page being re-read.**
@@ -68,8 +73,8 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32** and **38** (36 and 37 are done);
-   after them **29** (24 is done).
+1. Wave 1, start at once: **32** (36, 37 and 38 are done);
+   then **29** (24 is done).
 2. Wave 2: **12** and **13**; **39** and **40**; then **14**.
 3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
@@ -80,7 +85,7 @@ In short:
    **43**, **45** and **46**; **44**; **47** and **48**; and **49**.
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
-flight have their pull requests raised: 36 and 37 are done; next are 38, 39, 40, 14, 29 then 15, 41.
+flight have their pull requests raised: 36, 37 and 38 are done. Next are 39, 40, 14, 29 then 15, and 41.
 
 Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
 
