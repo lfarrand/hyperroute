@@ -31,8 +31,8 @@ jobs:
           name: fixtures
           path: out/fixtures
   route:
-    # Repaired head c816fac (claimable no-net apertures) against main's binary and export, and
-    # the combined tree 564e345 (c816fac merged into b18c9d3: PR 100's pinned pad floors).
+    # Repaired head 5df8d9e (claimable no-net apertures, second pass) against main's binary and export, and
+    # the combined tree ce25e6b (5df8d9e merged into b18c9d3: PR 100's pinned pad floors).
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
@@ -41,8 +41,8 @@ jobs:
         board: [StickHub, StickHub-rules, pic_programmer, pic_programmer-rules, esp_prog, watchy, ulx3s]
     env:
       BASE: 5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b
-      HEAD_SHA: c816face0b7b3d8b71703ecc831514060fdae813
-      COMBINED: 564e345900fc53474fffe05cda069006c710a8c5
+      HEAD_SHA: 5df8d9ef6beae6c048fd394410f9947337cdee1d
+      COMBINED: ce25e6b3d8bff6154b71fd025aae30bdaacb9876
     steps:
       - uses: actions/checkout@v5
         with:
@@ -85,8 +85,8 @@ jobs:
           V="python3 experiments/pr104/variants.py --board $B --out $O"
           run() { echo "## $*"; "$@" | tee -a "$O/summary.jsonl"; }
           run $V --tools "$RUNNER_TEMP/base/tools" --stripped "$O/base-prep/$N.kicad_pcb" --dsn "$O/base-prep/$N.dsn"             --router "$RUNNER_TEMP/base/build/hyperroute" --name base
-          run $V --tools tools --stripped "$O/head-prep/$N.kicad_pcb" --dsn "$O/head-prep/$N.dsn"             --router build/hyperroute --name head-c816fac
-          run $V --tools "$C/tools" --stripped "$O/combined-prep/$N.kicad_pcb" --dsn "$O/combined-prep/$N.dsn"             --router "$C/build/hyperroute" --name combined-564e345
+          run $V --tools tools --stripped "$O/head-prep/$N.kicad_pcb" --dsn "$O/head-prep/$N.dsn"             --router build/hyperroute --name head-5df8d9e
+          run $V --tools "$C/tools" --stripped "$O/combined-prep/$N.kicad_pcb" --dsn "$O/combined-prep/$N.dsn"             --router "$C/build/hyperroute" --name combined-ce25e6b
           { echo "### ${N}"; echo '```'; cat "$O/head-graphic-lines.txt"; cut -c1-1200 "$O/summary.jsonl"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
