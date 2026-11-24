@@ -1,41 +1,11 @@
-name: PR 98 alias correction, Glasgow integration and native controls
+name: RP2350 historical route attribution
 on: workflow_dispatch
 permissions:
   contents: read
-  actions: read
 jobs:
-  fixture:
+  replay:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v5
-        with:
-          ref: 424b4194b4e9322d6c6de125e7e7226efae7997d
-          path: source
-          persist-credentials: false
-      - name: Build exact combined source
-        working-directory: source
-        run: |
-          git rev-parse HEAD 'HEAD^{tree}'
-          cmake -S . -B ../build -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON
-          cmake --build ../build --parallel 4
-      - name: Run fixture and binding tests
-        run: |
-          build/tests/kr_tests '[keepout],[glasgow],[golden],[pin_binding],[pin_alias]' --rng-seed 95
-          python3 source/tests/python/test_glasgow_trace.py
-      - name: Check exact membership, continuity, clearance and determinism on the archived synthetic DSN
-        run: |
-          c++ -std=c++20 -O2 -ffp-contract=off -Isource/include -Isource/tests -Ibuild/generated tools/pr98_window_assertions.cpp build/libkr_core.a -pthread -o check_fixture
-          board=source/bench/sweeps/2026-11-23_step09-glasgow-terminal-trace/fixture_glasgow_terminals.dsn
-          sha256sum "$board" build/libkr_core.a build/tests/kr_tests check_fixture
-          ./check_fixture "$board"
-
-  compare:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 105
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with:
@@ -45,44 +15,11 @@ jobs:
         with:
           version: "10.0.8"
           packages: kicad
-      - name: Build pinned sources on this runner
-        shell: bash
-        run: |
-          set -euo pipefail
-          git worktree add --detach main-src 95574227d20cfbbda0810b9f8bbf12538c22bdce
-          git worktree add --detach candidate-src 5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86
-          mkdir -p evidence
-          git rev-parse HEAD > evidence/workflow-commit.txt
-          cp tools/pr98_matched_ci.py evidence/
-          for side in main candidate; do
-            mkdir -p "evidence/$side"
-            cmake -S "$side-src" -B "$side-build" -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-            cmake --build "$side-build" --parallel 4
-            cp "$side-build"/{hyperroute,CMakeCache.txt,compile_commands.json} "evidence/$side/"
-            git -C "$side-src" rev-parse HEAD 'HEAD^{tree}' > "evidence/$side/source.txt"
-          done
-          { c++ --version; cmake --version; uname -a; nproc; kicad-cli version; } > evidence/toolchain.txt
-      - uses: actions/download-artifact@v8
-        with:
-          artifact-ids: 14849643427
-          run-id: 45234761860
-          github-token: ${{ github.token }}
-          path: old-artifact
-          merge-multiple: true
-      - name: Verify previous candidate binary and exact source
-        shell: bash
-        run: |
-          set -euo pipefail
-          git worktree add --detach previous-src c8a5a892f202bf26f12489586cbedf87724f4e65
-          mkdir -p evidence/previous
-          cp old-artifact/candidate/hyperroute evidence/previous/hyperroute
-          chmod +x evidence/previous/hyperroute
-          echo "96bb0fa3e1c1b5fb8e34b54c9568bf040b83543a4246bc78ab9e711fe315ec86  evidence/previous/hyperroute" | sha256sum -c -
-      - name: Check common inputs and run the native KiCad round trips
-        run: /usr/bin/python3 tools/pr98_matched_ci.py
+      - name: Build historical sources and compare routes on a common native input
+        run: /usr/bin/python3 tools/pr98_rp2350_history.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: pr98-matched-two-board-functional
+          name: pr98-rp2350-history
           path: evidence
           retention-days: 30
