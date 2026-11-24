@@ -1,0 +1,1510 @@
+{
+ "StickHub": {
+  "rows": [
+   {
+    "name": "base-bin_base-dsn",
+    "router_connections": [
+     231,
+     233
+    ],
+    "expansions": 6632984,
+    "unrouted_nets": [
+     "+1V8"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 224,
+     "unconnected": 2,
+     "percent": 99.12,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|6652f0a1-8bae-4551-80a8-fef7ed05d315": [
+      "VIN"
+     ]
+    },
+    "mask_graphics_multi_net": {}
+   },
+   {
+    "name": "head-bin_base-dsn",
+    "router_connections": [
+     231,
+     233
+    ],
+    "expansions": 6632984,
+    "unrouted_nets": [
+     "+1V8"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 224,
+     "unconnected": 2,
+     "percent": 99.12,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|6652f0a1-8bae-4551-80a8-fef7ed05d315": [
+      "VIN"
+     ]
+    },
+    "mask_graphics_multi_net": {}
+   },
+   {
+    "name": "head-bin_head-dsn",
+    "router_connections": [
+     225,
+     233
+    ],
+    "expansions": 6809718,
+    "unrouted_nets": [
+     "+1V8",
+     "/U2D-",
+     "/U5D-"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 218,
+     "unconnected": 8,
+     "percent": 96.46,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|6652f0a1-8bae-4551-80a8-fef7ed05d315": [
+      "VIN"
+     ]
+    },
+    "mask_graphics_multi_net": {}
+   },
+   {
+    "name": "head_no-graphics",
+    "router_connections": [
+     228,
+     233
+    ],
+    "expansions": 7486355,
+    "unrouted_nets": [
+     "+1V8",
+     "/U1D+",
+     "/U4D-",
+     "/U7D+"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 221,
+     "unconnected": 5,
+     "percent": 97.79,
+     "off_board": 0
+    },
+    "new_violations": [
+     "solder_mask_bridge|0a96d217-13e3-4a93-a260-3a3422679755|3204b177-2de5-4205-a537-0e814178409e"
+    ],
+    "removed_graphic_lines": {
+     "kr_graphic|mask|board|F.Mask": 9,
+     "kr_graphic|mask|LOGO2|B.Mask": 3,
+     "kr_graphic|mask|LOGO1|B.Mask": 2,
+     "kr_graphic|mask|LOGO3|B.Mask": 8,
+     "kr_graphic|mask|LOGO4|B.Mask": 6
+    },
+    "mask_graphic_contacts": {
+     "board|F.Mask|PCB_SHAPE|41448434-8dbb-4c61-bc4a-400ea7760727": [
+      "Net-(D20-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|fb1ad2c9-803e-4059-8005-8747a982c64a": [
+      "+3.3V"
+     ],
+     "board|F.Mask|PCB_SHAPE|febd166f-f7a6-4888-9b94-0834c2867ba0": [
+      "/U4D+"
+     ],
+     "board|F.Mask|PCB_SHAPE|0a96d217-13e3-4a93-a260-3a3422679755": [
+      "/U3D+",
+      "/U4D+"
+     ],
+     "board|F.Mask|PCB_SHAPE|b7429e6b-b0de-4e3a-a654-cbc18fd32ef2": [
+      "+3.3V"
+     ],
+     "LOGO2|B.Mask|PCB_SHAPE|a13e6031-17a5-4097-a29c-84868a3d7d2a": [
+      "+1V8"
+     ],
+     "LOGO1|B.Mask|PCB_SHAPE|609482d6-ba40-4fa0-bc05-6490912c57ef": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|faf21526-4646-47ab-bf91-69d4c2de4955": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|77309f48-286b-4fc5-b854-c4f1f158acfb": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|e221e277-5e78-4b8a-9020-477525996f7c": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|99e5b23e-7e6d-4047-a4b4-0d5f58475813": [
+      "GND"
+     ],
+     "JP1|B.Mask|PCB_SHAPE|6652f0a1-8bae-4551-80a8-fef7ed05d315": [
+      "VIN"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "board|F.Mask|PCB_SHAPE|0a96d217-13e3-4a93-a260-3a3422679755": [
+      "/U3D+",
+      "/U4D+"
+     ]
+    }
+   },
+   {
+    "name": "head_no-copper-graphics",
+    "router_connections": [
+     225,
+     233
+    ],
+    "expansions": 6809718,
+    "unrouted_nets": [
+     "+1V8",
+     "/U2D-",
+     "/U5D-"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 218,
+     "unconnected": 8,
+     "percent": 96.46,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|6652f0a1-8bae-4551-80a8-fef7ed05d315": [
+      "VIN"
+     ]
+    },
+    "mask_graphics_multi_net": {}
+   },
+   {
+    "name": "head_no-mask-graphics",
+    "router_connections": [
+     228,
+     233
+    ],
+    "expansions": 7486355,
+    "unrouted_nets": [
+     "+1V8",
+     "/U1D+",
+     "/U4D-",
+     "/U7D+"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 221,
+     "unconnected": 5,
+     "percent": 97.79,
+     "off_board": 0
+    },
+    "new_violations": [
+     "solder_mask_bridge|0a96d217-13e3-4a93-a260-3a3422679755|305e9ee4-2b6d-40bb-ac7f-9e32ff8b64c6"
+    ],
+    "removed_graphic_lines": {
+     "kr_graphic|mask|board|F.Mask": 9,
+     "kr_graphic|mask|LOGO2|B.Mask": 3,
+     "kr_graphic|mask|LOGO1|B.Mask": 2,
+     "kr_graphic|mask|LOGO3|B.Mask": 8,
+     "kr_graphic|mask|LOGO4|B.Mask": 6
+    },
+    "mask_graphic_contacts": {
+     "board|F.Mask|PCB_SHAPE|41448434-8dbb-4c61-bc4a-400ea7760727": [
+      "Net-(D20-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|fb1ad2c9-803e-4059-8005-8747a982c64a": [
+      "+3.3V"
+     ],
+     "board|F.Mask|PCB_SHAPE|febd166f-f7a6-4888-9b94-0834c2867ba0": [
+      "/U4D+"
+     ],
+     "board|F.Mask|PCB_SHAPE|0a96d217-13e3-4a93-a260-3a3422679755": [
+      "/U3D+",
+      "/U4D+"
+     ],
+     "board|F.Mask|PCB_SHAPE|b7429e6b-b0de-4e3a-a654-cbc18fd32ef2": [
+      "+3.3V"
+     ],
+     "LOGO2|B.Mask|PCB_SHAPE|a13e6031-17a5-4097-a29c-84868a3d7d2a": [
+      "+1V8"
+     ],
+     "LOGO1|B.Mask|PCB_SHAPE|609482d6-ba40-4fa0-bc05-6490912c57ef": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|faf21526-4646-47ab-bf91-69d4c2de4955": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|77309f48-286b-4fc5-b854-c4f1f158acfb": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|e221e277-5e78-4b8a-9020-477525996f7c": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|99e5b23e-7e6d-4047-a4b4-0d5f58475813": [
+      "GND"
+     ],
+     "JP1|B.Mask|PCB_SHAPE|6652f0a1-8bae-4551-80a8-fef7ed05d315": [
+      "VIN"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "board|F.Mask|PCB_SHAPE|0a96d217-13e3-4a93-a260-3a3422679755": [
+      "/U3D+",
+      "/U4D+"
+     ]
+    }
+   },
+   {
+    "name": "head_no-logo",
+    "router_connections": [
+     229,
+     233
+    ],
+    "expansions": 5420530,
+    "unrouted_nets": [
+     "+1V8",
+     "/U3D-",
+     "/U5D+"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 222,
+     "unconnected": 4,
+     "percent": 98.23,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {
+     "kr_graphic|mask|LOGO2|B.Mask": 3,
+     "kr_graphic|mask|LOGO1|B.Mask": 2,
+     "kr_graphic|mask|LOGO3|B.Mask": 8,
+     "kr_graphic|mask|LOGO4|B.Mask": 6
+    },
+    "mask_graphic_contacts": {
+     "LOGO2|B.Mask|PCB_SHAPE|a13e6031-17a5-4097-a29c-84868a3d7d2a": [
+      "+5V"
+     ],
+     "LOGO2|B.Mask|PCB_SHAPE|0df6cec7-7682-4c7d-8408-b5ac96268aba": [
+      "+5V"
+     ],
+     "LOGO2|B.Mask|PCB_SHAPE|aae2d7e9-ea6c-4ad9-8938-18c4ca0d4462": [
+      "+5V"
+     ],
+     "LOGO4|B.Mask|PCB_SHAPE|d0167403-ef1d-40f3-92e2-0a24de7eeb28": [
+      "+5V"
+     ],
+     "LOGO4|B.Mask|PCB_SHAPE|fed62fcb-2ca0-49ce-8ef6-4e226b9c1295": [
+      "+5V"
+     ],
+     "LOGO4|B.Mask|PCB_SHAPE|8dc11238-9309-415f-a397-b2b727241923": [
+      "+5V"
+     ],
+     "LOGO4|B.Mask|PCB_SHAPE|1c8bdf54-30fb-4f6e-b3c8-106647d05dcf": [
+      "+5V"
+     ],
+     "JP1|B.Mask|PCB_SHAPE|6652f0a1-8bae-4551-80a8-fef7ed05d315": [
+      "VIN"
+     ]
+    },
+    "mask_graphics_multi_net": {}
+   },
+   {
+    "name": "head_only-logo",
+    "router_connections": [
+     229,
+     233
+    ],
+    "expansions": 9989992,
+    "unrouted_nets": [
+     "+5V",
+     "/U1D+",
+     "/U2D+",
+     "/U6D-"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 222,
+     "unconnected": 4,
+     "percent": 98.23,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {
+     "kr_graphic|mask|board|F.Mask": 9
+    },
+    "mask_graphic_contacts": {
+     "board|F.Mask|PCB_SHAPE|41448434-8dbb-4c61-bc4a-400ea7760727": [
+      "Net-(D20-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|0bca41c8-eaa4-471e-9526-3d688cfba5d7": [
+      "/U7D+"
+     ],
+     "board|F.Mask|PCB_SHAPE|fb1ad2c9-803e-4059-8005-8747a982c64a": [
+      "+3.3V"
+     ],
+     "board|F.Mask|PCB_SHAPE|b7429e6b-b0de-4e3a-a654-cbc18fd32ef2": [
+      "+3.3V"
+     ],
+     "JP1|B.Mask|PCB_SHAPE|6652f0a1-8bae-4551-80a8-fef7ed05d315": [
+      "VIN"
+     ]
+    },
+    "mask_graphics_multi_net": {}
+   },
+   {
+    "name": "head_no-jp1",
+    "router_connections": [
+     225,
+     233
+    ],
+    "expansions": 6809718,
+    "unrouted_nets": [
+     "+1V8",
+     "/U2D-",
+     "/U5D-"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 218,
+     "unconnected": 8,
+     "percent": 96.46,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|6652f0a1-8bae-4551-80a8-fef7ed05d315": [
+      "VIN"
+     ]
+    },
+    "mask_graphics_multi_net": {}
+   },
+   {
+    "name": "head_no-board-mask",
+    "router_connections": [
+     229,
+     233
+    ],
+    "expansions": 9989992,
+    "unrouted_nets": [
+     "+5V",
+     "/U1D+",
+     "/U2D+",
+     "/U6D-"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 222,
+     "unconnected": 4,
+     "percent": 98.23,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {
+     "kr_graphic|mask|board|F.Mask": 9
+    },
+    "mask_graphic_contacts": {
+     "board|F.Mask|PCB_SHAPE|41448434-8dbb-4c61-bc4a-400ea7760727": [
+      "Net-(D20-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|0bca41c8-eaa4-471e-9526-3d688cfba5d7": [
+      "/U7D+"
+     ],
+     "board|F.Mask|PCB_SHAPE|fb1ad2c9-803e-4059-8005-8747a982c64a": [
+      "+3.3V"
+     ],
+     "board|F.Mask|PCB_SHAPE|b7429e6b-b0de-4e3a-a654-cbc18fd32ef2": [
+      "+3.3V"
+     ],
+     "JP1|B.Mask|PCB_SHAPE|6652f0a1-8bae-4551-80a8-fef7ed05d315": [
+      "VIN"
+     ]
+    },
+    "mask_graphics_multi_net": {}
+   }
+  ],
+  "head_graphic_lines": [
+   "      2 \"kr_graphic|mask|LOGO1|B.Mask\"",
+   "      3 \"kr_graphic|mask|LOGO2|B.Mask\"",
+   "      8 \"kr_graphic|mask|LOGO3|B.Mask\"",
+   "      6 \"kr_graphic|mask|LOGO4|B.Mask\"",
+   "      9 \"kr_graphic|mask|board|F.Mask\"",
+   ""
+  ]
+ },
+ "StickHub-rules": {
+  "rows": [
+   {
+    "name": "base-bin_base-dsn",
+    "router_connections": [
+     204,
+     233
+    ],
+    "expansions": 10401143,
+    "unrouted_nets": [
+     "+5V",
+     "+1V8",
+     "/U4D-",
+     "VIN"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 197,
+     "unconnected": 29,
+     "percent": 87.17,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {},
+    "mask_graphics_multi_net": {}
+   },
+   {
+    "name": "head-bin_base-dsn",
+    "router_connections": [
+     204,
+     233
+    ],
+    "expansions": 10401143,
+    "unrouted_nets": [
+     "+5V",
+     "+1V8",
+     "/U4D-",
+     "VIN"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 197,
+     "unconnected": 29,
+     "percent": 87.17,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {},
+    "mask_graphics_multi_net": {}
+   },
+   {
+    "name": "head-bin_head-dsn",
+    "router_connections": [
+     206,
+     233
+    ],
+    "expansions": 20425691,
+    "unrouted_nets": [
+     "+5V",
+     "+1V8",
+     "/U1D+",
+     "/U2D-",
+     "/U2D+",
+     "/U3D+",
+     "/U5D-",
+     "/U6D+",
+     "/U7D+",
+     "VIN"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 199,
+     "unconnected": 27,
+     "percent": 88.05,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {},
+    "mask_graphics_multi_net": {}
+   },
+   {
+    "name": "head_no-graphics",
+    "router_connections": [
+     207,
+     233
+    ],
+    "expansions": 11685778,
+    "unrouted_nets": [
+     "+5V",
+     "+1V8",
+     "/U4D-",
+     "VIN"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 200,
+     "unconnected": 26,
+     "percent": 88.5,
+     "off_board": 0
+    },
+    "new_violations": [
+     "solder_mask_bridge|77309f48-286b-4fc5-b854-c4f1f158acfb|b2a0005d-d88c-4c6e-9875-73dc255c3d0a",
+     "solder_mask_bridge|77309f48-286b-4fc5-b854-c4f1f158acfb|ab868cac-a681-42ba-95b4-fe85bb5ba252",
+     "solder_mask_bridge|99e5b23e-7e6d-4047-a4b4-0d5f58475813|b2a0005d-d88c-4c6e-9875-73dc255c3d0a",
+     "solder_mask_bridge|0f7c7e2f-7620-4dad-801e-6d856cde2093|99e5b23e-7e6d-4047-a4b4-0d5f58475813",
+     "solder_mask_bridge|5671e3b3-c876-4772-8cc6-77ed5494b33a|609482d6-ba40-4fa0-bc05-6490912c57ef",
+     "solder_mask_bridge|0f7c7e2f-7620-4dad-801e-6d856cde2093|609482d6-ba40-4fa0-bc05-6490912c57ef",
+     "solder_mask_bridge|5671e3b3-c876-4772-8cc6-77ed5494b33a|609482d6-ba40-4fa0-bc05-6490912c57ef",
+     "solder_mask_bridge|0f7c7e2f-7620-4dad-801e-6d856cde2093|609482d6-ba40-4fa0-bc05-6490912c57ef",
+     "solder_mask_bridge|77309f48-286b-4fc5-b854-c4f1f158acfb|b2a0005d-d88c-4c6e-9875-73dc255c3d0a",
+     "solder_mask_bridge|77309f48-286b-4fc5-b854-c4f1f158acfb|ab868cac-a681-42ba-95b4-fe85bb5ba252",
+     "solder_mask_bridge|99e5b23e-7e6d-4047-a4b4-0d5f58475813|b2a0005d-d88c-4c6e-9875-73dc255c3d0a",
+     "solder_mask_bridge|0f7c7e2f-7620-4dad-801e-6d856cde2093|99e5b23e-7e6d-4047-a4b4-0d5f58475813",
+     "solder_mask_bridge|5671e3b3-c876-4772-8cc6-77ed5494b33a|609482d6-ba40-4fa0-bc05-6490912c57ef",
+     "solder_mask_bridge|0f7c7e2f-7620-4dad-801e-6d856cde2093|609482d6-ba40-4fa0-bc05-6490912c57ef",
+     "solder_mask_bridge|0bca41c8-eaa4-471e-9526-3d688cfba5d7|f1678560-39d0-468a-b9eb-76e820fd7b17",
+     "solder_mask_bridge|0a96d217-13e3-4a93-a260-3a3422679755|3065b127-1dc4-4675-bf40-f67bd5544ef9"
+    ],
+    "removed_graphic_lines": {
+     "kr_graphic|mask|board|F.Mask": 9,
+     "kr_graphic|mask|LOGO2|B.Mask": 3,
+     "kr_graphic|mask|LOGO1|B.Mask": 2,
+     "kr_graphic|mask|LOGO3|B.Mask": 8,
+     "kr_graphic|mask|LOGO4|B.Mask": 6
+    },
+    "mask_graphic_contacts": {
+     "board|F.Mask|PCB_SHAPE|41448434-8dbb-4c61-bc4a-400ea7760727": [
+      "/LC"
+     ],
+     "board|F.Mask|PCB_SHAPE|0bca41c8-eaa4-471e-9526-3d688cfba5d7": [
+      "+5V",
+      "/U7D-"
+     ],
+     "board|F.Mask|PCB_SHAPE|fb1ad2c9-803e-4059-8005-8747a982c64a": [
+      "+5V"
+     ],
+     "board|F.Mask|PCB_SHAPE|0a96d217-13e3-4a93-a260-3a3422679755": [
+      "/U3D+",
+      "/U3D-"
+     ],
+     "LOGO2|B.Mask|PCB_SHAPE|a13e6031-17a5-4097-a29c-84868a3d7d2a": [
+      "+3.3V"
+     ],
+     "LOGO2|B.Mask|PCB_SHAPE|0df6cec7-7682-4c7d-8408-b5ac96268aba": [
+      "+3.3V"
+     ],
+     "LOGO2|B.Mask|PCB_SHAPE|aae2d7e9-ea6c-4ad9-8938-18c4ca0d4462": [
+      "+3.3V"
+     ],
+     "LOGO1|B.Mask|PCB_SHAPE|609482d6-ba40-4fa0-bc05-6490912c57ef": [
+      "/U6D-",
+      "GND"
+     ],
+     "LOGO1|B.Mask|PCB_TEXT|d15139aa-de6b-4b31-bebd-5d252bfa950b": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|faf21526-4646-47ab-bf91-69d4c2de4955": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|77309f48-286b-4fc5-b854-c4f1f158acfb": [
+      "/U6D-",
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|3c18bcd8-324f-4269-a44c-f6a133c257fa": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|b50c8723-774e-4793-b8d8-954689182d08": [
+      "/U6D-"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|e221e277-5e78-4b8a-9020-477525996f7c": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|38da273b-5094-4ae6-9229-fa20f9620727": [
+      "/U6D-"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|99e5b23e-7e6d-4047-a4b4-0d5f58475813": [
+      "/U6D-",
+      "GND"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "board|F.Mask|PCB_SHAPE|0bca41c8-eaa4-471e-9526-3d688cfba5d7": [
+      "+5V",
+      "/U7D-"
+     ],
+     "board|F.Mask|PCB_SHAPE|0a96d217-13e3-4a93-a260-3a3422679755": [
+      "/U3D+",
+      "/U3D-"
+     ],
+     "LOGO1|B.Mask|PCB_SHAPE|609482d6-ba40-4fa0-bc05-6490912c57ef": [
+      "/U6D-",
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|77309f48-286b-4fc5-b854-c4f1f158acfb": [
+      "/U6D-",
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|99e5b23e-7e6d-4047-a4b4-0d5f58475813": [
+      "/U6D-",
+      "GND"
+     ]
+    }
+   },
+   {
+    "name": "head_no-copper-graphics",
+    "router_connections": [
+     206,
+     233
+    ],
+    "expansions": 20425691,
+    "unrouted_nets": [
+     "+5V",
+     "+1V8",
+     "/U1D+",
+     "/U2D-",
+     "/U2D+",
+     "/U3D+",
+     "/U5D-",
+     "/U6D+",
+     "/U7D+",
+     "VIN"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 199,
+     "unconnected": 27,
+     "percent": 88.05,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {},
+    "mask_graphics_multi_net": {}
+   },
+   {
+    "name": "head_no-mask-graphics",
+    "router_connections": [
+     207,
+     233
+    ],
+    "expansions": 11685778,
+    "unrouted_nets": [
+     "+5V",
+     "+1V8",
+     "/U4D-",
+     "VIN"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 200,
+     "unconnected": 26,
+     "percent": 88.5,
+     "off_board": 0
+    },
+    "new_violations": [
+     "solder_mask_bridge|3685574a-cb4b-4362-b7f7-bcbf1d291894|77309f48-286b-4fc5-b854-c4f1f158acfb",
+     "solder_mask_bridge|77309f48-286b-4fc5-b854-c4f1f158acfb|b30077c7-0a1f-4fb7-9f84-bdabc00c20ad",
+     "solder_mask_bridge|3685574a-cb4b-4362-b7f7-bcbf1d291894|99e5b23e-7e6d-4047-a4b4-0d5f58475813",
+     "solder_mask_bridge|3b3a6ac8-9199-4a7d-8f84-a725f1696fff|99e5b23e-7e6d-4047-a4b4-0d5f58475813",
+     "solder_mask_bridge|28ea5163-6c85-48fe-aa88-b7d30860f483|609482d6-ba40-4fa0-bc05-6490912c57ef",
+     "solder_mask_bridge|3b3a6ac8-9199-4a7d-8f84-a725f1696fff|609482d6-ba40-4fa0-bc05-6490912c57ef",
+     "solder_mask_bridge|28ea5163-6c85-48fe-aa88-b7d30860f483|609482d6-ba40-4fa0-bc05-6490912c57ef",
+     "solder_mask_bridge|3b3a6ac8-9199-4a7d-8f84-a725f1696fff|609482d6-ba40-4fa0-bc05-6490912c57ef",
+     "solder_mask_bridge|3685574a-cb4b-4362-b7f7-bcbf1d291894|77309f48-286b-4fc5-b854-c4f1f158acfb",
+     "solder_mask_bridge|77309f48-286b-4fc5-b854-c4f1f158acfb|b30077c7-0a1f-4fb7-9f84-bdabc00c20ad",
+     "solder_mask_bridge|3685574a-cb4b-4362-b7f7-bcbf1d291894|99e5b23e-7e6d-4047-a4b4-0d5f58475813",
+     "solder_mask_bridge|3b3a6ac8-9199-4a7d-8f84-a725f1696fff|99e5b23e-7e6d-4047-a4b4-0d5f58475813",
+     "solder_mask_bridge|28ea5163-6c85-48fe-aa88-b7d30860f483|609482d6-ba40-4fa0-bc05-6490912c57ef",
+     "solder_mask_bridge|3b3a6ac8-9199-4a7d-8f84-a725f1696fff|609482d6-ba40-4fa0-bc05-6490912c57ef",
+     "solder_mask_bridge|05985af2-b0c0-453f-842e-4095f9f52e47|0bca41c8-eaa4-471e-9526-3d688cfba5d7",
+     "solder_mask_bridge|0a96d217-13e3-4a93-a260-3a3422679755|dcb97397-a499-4f50-b3c0-5fa022750006"
+    ],
+    "removed_graphic_lines": {
+     "kr_graphic|mask|board|F.Mask": 9,
+     "kr_graphic|mask|LOGO2|B.Mask": 3,
+     "kr_graphic|mask|LOGO1|B.Mask": 2,
+     "kr_graphic|mask|LOGO3|B.Mask": 8,
+     "kr_graphic|mask|LOGO4|B.Mask": 6
+    },
+    "mask_graphic_contacts": {
+     "board|F.Mask|PCB_SHAPE|41448434-8dbb-4c61-bc4a-400ea7760727": [
+      "/LC"
+     ],
+     "board|F.Mask|PCB_SHAPE|0bca41c8-eaa4-471e-9526-3d688cfba5d7": [
+      "+5V",
+      "/U7D-"
+     ],
+     "board|F.Mask|PCB_SHAPE|fb1ad2c9-803e-4059-8005-8747a982c64a": [
+      "+5V"
+     ],
+     "board|F.Mask|PCB_SHAPE|0a96d217-13e3-4a93-a260-3a3422679755": [
+      "/U3D+",
+      "/U3D-"
+     ],
+     "LOGO2|B.Mask|PCB_SHAPE|a13e6031-17a5-4097-a29c-84868a3d7d2a": [
+      "+3.3V"
+     ],
+     "LOGO2|B.Mask|PCB_SHAPE|0df6cec7-7682-4c7d-8408-b5ac96268aba": [
+      "+3.3V"
+     ],
+     "LOGO2|B.Mask|PCB_SHAPE|aae2d7e9-ea6c-4ad9-8938-18c4ca0d4462": [
+      "+3.3V"
+     ],
+     "LOGO1|B.Mask|PCB_SHAPE|609482d6-ba40-4fa0-bc05-6490912c57ef": [
+      "/U6D-",
+      "GND"
+     ],
+     "LOGO1|B.Mask|PCB_TEXT|d15139aa-de6b-4b31-bebd-5d252bfa950b": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|faf21526-4646-47ab-bf91-69d4c2de4955": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|77309f48-286b-4fc5-b854-c4f1f158acfb": [
+      "/U6D-",
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|3c18bcd8-324f-4269-a44c-f6a133c257fa": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|b50c8723-774e-4793-b8d8-954689182d08": [
+      "/U6D-"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|e221e277-5e78-4b8a-9020-477525996f7c": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|38da273b-5094-4ae6-9229-fa20f9620727": [
+      "/U6D-"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|99e5b23e-7e6d-4047-a4b4-0d5f58475813": [
+      "/U6D-",
+      "GND"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "board|F.Mask|PCB_SHAPE|0bca41c8-eaa4-471e-9526-3d688cfba5d7": [
+      "+5V",
+      "/U7D-"
+     ],
+     "board|F.Mask|PCB_SHAPE|0a96d217-13e3-4a93-a260-3a3422679755": [
+      "/U3D+",
+      "/U3D-"
+     ],
+     "LOGO1|B.Mask|PCB_SHAPE|609482d6-ba40-4fa0-bc05-6490912c57ef": [
+      "/U6D-",
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|77309f48-286b-4fc5-b854-c4f1f158acfb": [
+      "/U6D-",
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|99e5b23e-7e6d-4047-a4b4-0d5f58475813": [
+      "/U6D-",
+      "GND"
+     ]
+    }
+   },
+   {
+    "name": "head_no-logo",
+    "router_connections": [
+     220,
+     233
+    ],
+    "expansions": 17602795,
+    "unrouted_nets": [
+     "+5V",
+     "+1V8",
+     "Net-(U2-CAP)",
+     "/U1D-",
+     "/U5D+",
+     "VIN"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 213,
+     "unconnected": 13,
+     "percent": 94.25,
+     "off_board": 0
+    },
+    "new_violations": [
+     "solder_mask_bridge|3863232a-cd18-4e81-badb-de9eb85bd2c4|3c18bcd8-324f-4269-a44c-f6a133c257fa",
+     "solder_mask_bridge|69d7e8a2-9284-45d4-9ee4-b33fe46595e9|99e5b23e-7e6d-4047-a4b4-0d5f58475813",
+     "solder_mask_bridge|3863232a-cd18-4e81-badb-de9eb85bd2c4|99e5b23e-7e6d-4047-a4b4-0d5f58475813"
+    ],
+    "removed_graphic_lines": {
+     "kr_graphic|mask|LOGO2|B.Mask": 3,
+     "kr_graphic|mask|LOGO1|B.Mask": 2,
+     "kr_graphic|mask|LOGO3|B.Mask": 8,
+     "kr_graphic|mask|LOGO4|B.Mask": 6
+    },
+    "mask_graphic_contacts": {
+     "LOGO2|B.Mask|PCB_SHAPE|a13e6031-17a5-4097-a29c-84868a3d7d2a": [
+      "+5V"
+     ],
+     "LOGO1|B.Mask|PCB_SHAPE|609482d6-ba40-4fa0-bc05-6490912c57ef": [
+      "GND"
+     ],
+     "LOGO1|B.Mask|PCB_TEXT|d15139aa-de6b-4b31-bebd-5d252bfa950b": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|faf21526-4646-47ab-bf91-69d4c2de4955": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|77309f48-286b-4fc5-b854-c4f1f158acfb": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|3c18bcd8-324f-4269-a44c-f6a133c257fa": [
+      "/U6D-",
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|e221e277-5e78-4b8a-9020-477525996f7c": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|38da273b-5094-4ae6-9229-fa20f9620727": [
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|99e5b23e-7e6d-4047-a4b4-0d5f58475813": [
+      "/U6D-",
+      "GND"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "LOGO3|B.Mask|PCB_SHAPE|3c18bcd8-324f-4269-a44c-f6a133c257fa": [
+      "/U6D-",
+      "GND"
+     ],
+     "LOGO3|B.Mask|PCB_SHAPE|99e5b23e-7e6d-4047-a4b4-0d5f58475813": [
+      "/U6D-",
+      "GND"
+     ]
+    }
+   },
+   {
+    "name": "head_only-logo",
+    "router_connections": [
+     216,
+     233
+    ],
+    "expansions": 17589825,
+    "unrouted_nets": [
+     "+5V",
+     "+1V8",
+     "/U1D-",
+     "/U3D-",
+     "/U5D-",
+     "/U5D+",
+     "VIN"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 209,
+     "unconnected": 17,
+     "percent": 92.48,
+     "off_board": 0
+    },
+    "new_violations": [
+     "solder_mask_bridge|0a96d217-13e3-4a93-a260-3a3422679755|cee3994b-653f-4a0d-95cf-c8cb0107af08",
+     "solder_mask_bridge|45fd6ace-8f85-4bd3-9aa3-34f80a3dd336|cee3994b-653f-4a0d-95cf-c8cb0107af08",
+     "solder_mask_bridge|38578776-a3d5-4a5f-8469-a734671939d2|fb1ad2c9-803e-4059-8005-8747a982c64a"
+    ],
+    "removed_graphic_lines": {
+     "kr_graphic|mask|board|F.Mask": 9
+    },
+    "mask_graphic_contacts": {
+     "board|F.Mask|PCB_SHAPE|41448434-8dbb-4c61-bc4a-400ea7760727": [
+      "Net-(D20-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|0bca41c8-eaa4-471e-9526-3d688cfba5d7": [
+      "+3.3V"
+     ],
+     "board|F.Mask|PCB_SHAPE|fb1ad2c9-803e-4059-8005-8747a982c64a": [
+      "+5V",
+      "Net-(D15-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|0a96d217-13e3-4a93-a260-3a3422679755": [
+      "+5V",
+      "Net-(D15-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|45fd6ace-8f85-4bd3-9aa3-34f80a3dd336": [
+      "+5V",
+      "Net-(D15-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|b7429e6b-b0de-4e3a-a654-cbc18fd32ef2": [
+      "Net-(D15-1)"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "board|F.Mask|PCB_SHAPE|fb1ad2c9-803e-4059-8005-8747a982c64a": [
+      "+5V",
+      "Net-(D15-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|0a96d217-13e3-4a93-a260-3a3422679755": [
+      "+5V",
+      "Net-(D15-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|45fd6ace-8f85-4bd3-9aa3-34f80a3dd336": [
+      "+5V",
+      "Net-(D15-1)"
+     ]
+    }
+   },
+   {
+    "name": "head_no-jp1",
+    "router_connections": [
+     206,
+     233
+    ],
+    "expansions": 20425691,
+    "unrouted_nets": [
+     "+5V",
+     "+1V8",
+     "/U1D+",
+     "/U2D-",
+     "/U2D+",
+     "/U3D+",
+     "/U5D-",
+     "/U6D+",
+     "/U7D+",
+     "VIN"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 199,
+     "unconnected": 27,
+     "percent": 88.05,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {},
+    "mask_graphics_multi_net": {}
+   },
+   {
+    "name": "head_no-board-mask",
+    "router_connections": [
+     216,
+     233
+    ],
+    "expansions": 17589825,
+    "unrouted_nets": [
+     "+5V",
+     "+1V8",
+     "/U1D-",
+     "/U3D-",
+     "/U5D-",
+     "/U5D+",
+     "VIN"
+    ],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 226,
+     "routed": 209,
+     "unconnected": 17,
+     "percent": 92.48,
+     "off_board": 0
+    },
+    "new_violations": [
+     "solder_mask_bridge|91b755a7-dc1b-4b5e-b2e7-73b6b89fc8e1|fb1ad2c9-803e-4059-8005-8747a982c64a",
+     "solder_mask_bridge|0a96d217-13e3-4a93-a260-3a3422679755|b9ada0f7-ff6d-4d60-80db-f5c60e5bf30a",
+     "solder_mask_bridge|45fd6ace-8f85-4bd3-9aa3-34f80a3dd336|b9ada0f7-ff6d-4d60-80db-f5c60e5bf30a"
+    ],
+    "removed_graphic_lines": {
+     "kr_graphic|mask|board|F.Mask": 9
+    },
+    "mask_graphic_contacts": {
+     "board|F.Mask|PCB_SHAPE|41448434-8dbb-4c61-bc4a-400ea7760727": [
+      "Net-(D20-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|0bca41c8-eaa4-471e-9526-3d688cfba5d7": [
+      "+3.3V"
+     ],
+     "board|F.Mask|PCB_SHAPE|fb1ad2c9-803e-4059-8005-8747a982c64a": [
+      "+5V",
+      "Net-(D15-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|0a96d217-13e3-4a93-a260-3a3422679755": [
+      "+5V",
+      "Net-(D15-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|45fd6ace-8f85-4bd3-9aa3-34f80a3dd336": [
+      "+5V",
+      "Net-(D15-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|b7429e6b-b0de-4e3a-a654-cbc18fd32ef2": [
+      "Net-(D15-1)"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "board|F.Mask|PCB_SHAPE|fb1ad2c9-803e-4059-8005-8747a982c64a": [
+      "+5V",
+      "Net-(D15-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|0a96d217-13e3-4a93-a260-3a3422679755": [
+      "+5V",
+      "Net-(D15-1)"
+     ],
+     "board|F.Mask|PCB_SHAPE|45fd6ace-8f85-4bd3-9aa3-34f80a3dd336": [
+      "+5V",
+      "Net-(D15-1)"
+     ]
+    }
+   }
+  ],
+  "head_graphic_lines": [
+   "      2 \"kr_graphic|mask|LOGO1|B.Mask\"",
+   "      3 \"kr_graphic|mask|LOGO2|B.Mask\"",
+   "      8 \"kr_graphic|mask|LOGO3|B.Mask\"",
+   "      6 \"kr_graphic|mask|LOGO4|B.Mask\"",
+   "      9 \"kr_graphic|mask|board|F.Mask\"",
+   ""
+  ]
+ },
+ "pic_programmer": {
+  "rows": [
+   {
+    "name": "base-bin_base-dsn",
+    "router_connections": [
+     125,
+     125
+    ],
+    "expansions": 5311093,
+    "unrouted_nets": [],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 125,
+     "routed": 125,
+     "unconnected": 0,
+     "percent": 100.0,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    }
+   },
+   {
+    "name": "head-bin_base-dsn",
+    "router_connections": [
+     125,
+     125
+    ],
+    "expansions": 5311093,
+    "unrouted_nets": [],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 125,
+     "routed": 125,
+     "unconnected": 0,
+     "percent": 100.0,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    }
+   },
+   {
+    "name": "head-bin_head-dsn",
+    "router_connections": [
+     125,
+     125
+    ],
+    "expansions": 5759315,
+    "unrouted_nets": [],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 125,
+     "routed": 125,
+     "unconnected": 0,
+     "percent": 100.0,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    }
+   },
+   {
+    "name": "head_no-graphics",
+    "router_connections": [
+     125,
+     125
+    ],
+    "expansions": 5958853,
+    "unrouted_nets": [],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 125,
+     "routed": 125,
+     "unconnected": 0,
+     "percent": 100.0,
+     "off_board": 0
+    },
+    "new_violations": [
+     "shorting_items|e9165638-6b2b-4f04-9462-e4a5ff8ea34e|ffb2e001-925f-4079-8f28-db826347adcf",
+     "clearance|0e77e2ed-1039-40eb-bfe0-6d45e50cd26e|e9165638-6b2b-4f04-9462-e4a5ff8ea34e",
+     "clearance|8e938458-7eca-4e30-9781-9a0c0a94a988|d13ccf6f-5ca1-4475-a86c-aedffdbd6c1b",
+     "clearance|4fe765c9-b540-45b8-aefb-a2acbd865c9b|d5ee9260-67d5-4917-8cdc-2be5ee371c89",
+     "clearance|3c990ac1-a94e-4eab-b8fc-649354d47f72|d13ccf6f-5ca1-4475-a86c-aedffdbd6c1b",
+     "shorting_items|16296d09-e894-45b0-8f80-b052a17e0a89|fd64e62e-d40a-46fb-bce1-98dfa43cacd5",
+     "clearance|5fd5eb5f-3906-4891-b572-35fd939523a3|bff82a8a-5dc8-4455-8eb6-12bc70c80cf5"
+    ],
+    "removed_graphic_lines": {
+     "kr_graphic|copper|board|top_layer": 123,
+     "kr_graphic|copper|board|bottom_layer": 26
+    },
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    }
+   },
+   {
+    "name": "head_no-copper-graphics",
+    "router_connections": [
+     125,
+     125
+    ],
+    "expansions": 5958853,
+    "unrouted_nets": [],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 125,
+     "routed": 125,
+     "unconnected": 0,
+     "percent": 100.0,
+     "off_board": 0
+    },
+    "new_violations": [
+     "shorting_items|e9165638-6b2b-4f04-9462-e4a5ff8ea34e|ee0c28b5-f145-445d-893e-8c662f525589",
+     "shorting_items|d13ccf6f-5ca1-4475-a86c-aedffdbd6c1b|e8d3b2a7-e6cc-4c40-ab60-62a762d808de",
+     "clearance|1d0f4d41-da50-49ff-9b84-91de818c6d40|e9165638-6b2b-4f04-9462-e4a5ff8ea34e",
+     "clearance|9ed83fa0-83e2-48c0-8d87-791195beb1cf|d5ee9260-67d5-4917-8cdc-2be5ee371c89",
+     "clearance|87854243-66f0-4902-b583-99e4e857d6a0|d13ccf6f-5ca1-4475-a86c-aedffdbd6c1b",
+     "shorting_items|16296d09-e894-45b0-8f80-b052a17e0a89|f1c9af5a-4cc1-4862-9167-b50dabe653a7",
+     "shorting_items|bff82a8a-5dc8-4455-8eb6-12bc70c80cf5|caa415dc-ea6d-4962-a0ee-c4894c2065e7"
+    ],
+    "removed_graphic_lines": {
+     "kr_graphic|copper|board|top_layer": 123,
+     "kr_graphic|copper|board|bottom_layer": 26
+    },
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    }
+   },
+   {
+    "name": "head_no-mask-graphics",
+    "router_connections": [
+     125,
+     125
+    ],
+    "expansions": 5759315,
+    "unrouted_nets": [],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 125,
+     "routed": 125,
+     "unconnected": 0,
+     "percent": 100.0,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    }
+   }
+  ],
+  "head_graphic_lines": [
+   "     26 \"kr_graphic|copper|board|bottom_layer\"",
+   "    123 \"kr_graphic|copper|board|top_layer\"",
+   ""
+  ]
+ },
+ "pic_programmer-rules": {
+  "rows": [
+   {
+    "name": "base-bin_base-dsn",
+    "router_connections": [
+     125,
+     125
+    ],
+    "expansions": 5057603,
+    "unrouted_nets": [],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 125,
+     "routed": 125,
+     "unconnected": 0,
+     "percent": 100.0,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    }
+   },
+   {
+    "name": "head-bin_base-dsn",
+    "router_connections": [
+     125,
+     125
+    ],
+    "expansions": 5057603,
+    "unrouted_nets": [],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 125,
+     "routed": 125,
+     "unconnected": 0,
+     "percent": 100.0,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    }
+   },
+   {
+    "name": "head-bin_head-dsn",
+    "router_connections": [
+     125,
+     125
+    ],
+    "expansions": 5795618,
+    "unrouted_nets": [],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 125,
+     "routed": 125,
+     "unconnected": 0,
+     "percent": 100.0,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    }
+   },
+   {
+    "name": "head_no-graphics",
+    "router_connections": [
+     125,
+     125
+    ],
+    "expansions": 6003696,
+    "unrouted_nets": [],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 125,
+     "routed": 125,
+     "unconnected": 0,
+     "percent": 100.0,
+     "off_board": 0
+    },
+    "new_violations": [
+     "clearance|38e276d1-680d-4c64-87ca-9e1ee9028471|e9165638-6b2b-4f04-9462-e4a5ff8ea34e",
+     "clearance|2cd4bf1e-090f-4958-9084-8b23a5fc59cc|e9165638-6b2b-4f04-9462-e4a5ff8ea34e",
+     "clearance|abc51af9-3a18-47fa-9380-2d32bae460a7|d13ccf6f-5ca1-4475-a86c-aedffdbd6c1b",
+     "clearance|92e170a6-7594-42e6-8864-b4b3ef07adb7|d13ccf6f-5ca1-4475-a86c-aedffdbd6c1b",
+     "clearance|3b6d7730-f74a-4da5-a331-aadfc87dcaac|d5ee9260-67d5-4917-8cdc-2be5ee371c89",
+     "clearance|beea3464-75e8-4be6-bde2-adbe7d1b98ba|bff82a8a-5dc8-4455-8eb6-12bc70c80cf5",
+     "clearance|029c4893-07bf-4bf0-9c93-de0bdbd00be9|16296d09-e894-45b0-8f80-b052a17e0a89"
+    ],
+    "removed_graphic_lines": {
+     "kr_graphic|copper|board|top_layer": 123,
+     "kr_graphic|copper|board|bottom_layer": 26
+    },
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    }
+   },
+   {
+    "name": "head_no-copper-graphics",
+    "router_connections": [
+     125,
+     125
+    ],
+    "expansions": 6003696,
+    "unrouted_nets": [],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 125,
+     "routed": 125,
+     "unconnected": 0,
+     "percent": 100.0,
+     "off_board": 0
+    },
+    "new_violations": [
+     "clearance|d5337c2a-2909-42c7-a59c-f9096c276290|e9165638-6b2b-4f04-9462-e4a5ff8ea34e",
+     "clearance|28bb4c6c-1b2c-4597-a93d-fbff92d43fbd|e9165638-6b2b-4f04-9462-e4a5ff8ea34e",
+     "clearance|45510190-47fd-43ed-8428-e20d4d60d83c|d13ccf6f-5ca1-4475-a86c-aedffdbd6c1b",
+     "clearance|2faadf12-650a-4284-a197-a4c6d6f3be90|d5ee9260-67d5-4917-8cdc-2be5ee371c89",
+     "clearance|1479c310-91d6-4996-bc6f-bb8dedde0667|d13ccf6f-5ca1-4475-a86c-aedffdbd6c1b",
+     "shorting_items|16296d09-e894-45b0-8f80-b052a17e0a89|d3bb1f46-a083-458e-b664-6d5594617964",
+     "clearance|293ceb7b-d315-48ef-adfd-f4b3d53f0357|bff82a8a-5dc8-4455-8eb6-12bc70c80cf5"
+    ],
+    "removed_graphic_lines": {
+     "kr_graphic|copper|board|top_layer": 123,
+     "kr_graphic|copper|board|bottom_layer": 26
+    },
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    }
+   },
+   {
+    "name": "head_no-mask-graphics",
+    "router_connections": [
+     125,
+     125
+    ],
+    "expansions": 5795618,
+    "unrouted_nets": [],
+    "nets_dropped_by_verifier": 0,
+    "kicad_score": {
+     "connections": 125,
+     "routed": 125,
+     "unconnected": 0,
+     "percent": 100.0,
+     "off_board": 0
+    },
+    "new_violations": [],
+    "removed_graphic_lines": {},
+    "mask_graphic_contacts": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    },
+    "mask_graphics_multi_net": {
+     "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+      "/pic_sockets/VCC_PIC",
+      "VCC"
+     ]
+    }
+   }
+  ],
+  "head_graphic_lines": [
+   "     26 \"kr_graphic|copper|board|bottom_layer\"",
+   "    123 \"kr_graphic|copper|board|top_layer\"",
+   ""
+  ]
+ }
+}

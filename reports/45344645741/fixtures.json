@@ -1,0 +1,220 @@
+[
+  {
+    "case": "one_net_track",
+    "solder_mask_bridge": 0,
+    "bridge_items": [],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  },
+  {
+    "case": "one_net_two_tracks",
+    "solder_mask_bridge": 0,
+    "bridge_items": [],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  },
+  {
+    "case": "two_nets_same_aperture",
+    "solder_mask_bridge": 1,
+    "bridge_items": [
+      [
+        "Polygon of LOGO1 on B.Mask",
+        "Track [A] on B.Cu, length 5.0000 mm"
+      ]
+    ],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  },
+  {
+    "case": "three_nets_same_aperture",
+    "solder_mask_bridge": 2,
+    "bridge_items": [
+      [
+        "Polygon of LOGO1 on B.Mask",
+        "Track [A] on B.Cu, length 5.0000 mm"
+      ],
+      [
+        "Polygon of LOGO1 on B.Mask",
+        "Track [A] on B.Cu, length 5.0000 mm"
+      ]
+    ],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  },
+  {
+    "case": "two_nets_abutting_apertures",
+    "solder_mask_bridge": 0,
+    "bridge_items": [],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  },
+  {
+    "case": "two_nets_one_crosses_both_apertures",
+    "solder_mask_bridge": 0,
+    "bridge_items": [],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  },
+  {
+    "case": "tented_via_a_plus_track_b",
+    "solder_mask_bridge": 1,
+    "bridge_items": [
+      [
+        "Polygon of LOGO1 on B.Mask",
+        "Via [A] on F.Cu - B.Cu"
+      ]
+    ],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling",
+      "via_dangling"
+    ]
+  },
+  {
+    "case": "tented_via_a_only",
+    "solder_mask_bridge": 0,
+    "bridge_items": [],
+    "other_types": [
+      "lib_footprint_issues",
+      "via_dangling"
+    ]
+  },
+  {
+    "case": "tented_via_a_near_plus_track_b",
+    "solder_mask_bridge": 0,
+    "bridge_items": [],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling",
+      "via_dangling"
+    ]
+  },
+  {
+    "case": "untented_via_a_near_plus_track_b",
+    "solder_mask_bridge": 1,
+    "bridge_items": [
+      [
+        "Polygon of LOGO1 on B.Mask",
+        "Via [A] on F.Cu - B.Cu"
+      ]
+    ],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling",
+      "via_dangling"
+    ]
+  },
+  {
+    "case": "untented_via_a_far_plus_track_b",
+    "solder_mask_bridge": 0,
+    "bridge_items": [],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling",
+      "via_dangling"
+    ]
+  },
+  {
+    "case": "front_aperture_back_tracks_two_nets",
+    "solder_mask_bridge": 0,
+    "bridge_items": [],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  },
+  {
+    "case": "back_aperture_front_tracks_two_nets",
+    "solder_mask_bridge": 0,
+    "bridge_items": [],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  },
+  {
+    "case": "pad_a_within_web_plus_track_b",
+    "solder_mask_bridge": 1,
+    "bridge_items": [
+      [
+        "Polygon of LOGO1 on B.Mask",
+        "Track [B] on B.Cu, length 8.0000 mm"
+      ]
+    ],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  },
+  {
+    "case": "pad_a_beyond_web_plus_track_b",
+    "solder_mask_bridge": 0,
+    "bridge_items": [],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  },
+  {
+    "case": "pad_a_within_web_plus_track_a",
+    "solder_mask_bridge": 0,
+    "bridge_items": [],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  },
+  {
+    "case": "track_b_5um_short_zero_clearance",
+    "solder_mask_bridge": 0,
+    "bridge_items": [],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  },
+  {
+    "case": "track_b_5um_short_50um_clearance",
+    "solder_mask_bridge": 0,
+    "bridge_items": [],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  },
+  {
+    "case": "ring_two_nets_inside_not_touching",
+    "solder_mask_bridge": 0,
+    "bridge_items": [],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  },
+  {
+    "case": "ring_two_nets_crossing_stroke",
+    "solder_mask_bridge": 1,
+    "bridge_items": [
+      [
+        "Circle of LOGOR on B.Mask",
+        "Track [A] on B.Cu, length 4.0000 mm"
+      ]
+    ],
+    "other_types": [
+      "lib_footprint_issues",
+      "track_dangling"
+    ]
+  }
+]
