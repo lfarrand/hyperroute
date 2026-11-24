@@ -554,4 +554,30 @@ TEST_CASE("DSN: graphic copper and solder-mask keepouts parse labels, clearance 
     // 5: unknown graphic kind stays ordinary Keepout::Kind::All
     CHECK(b.keepouts[5].kind == Keepout::Kind::All);
     CHECK(b.keepouts[5].name == "kr_graphic|unknown|X|F.Cu");
+    for (const auto& k : b.keepouts) CHECK_FALSE(k.claimable);
+}
+
+TEST_CASE("DSN: a mask aperture that exposes no net is claimable, never one with a net or on copper", "[dsn][keepout]") {
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "U1", 3000, 5000}, {"SMD1", "U2", 17000, 5000}};
+    s.nets = {{"GND", {"U1-1", "U2-1"}}};
+    // UTF-8 hex of "GND": 474e44
+    s.extra_structure =
+        "    (keepout \"kr_graphic|mask|LOGO1|B.Mask|claim\" (polygon B.Cu 0 9000 4000 10000 4000 10000 6000 9000 6000 9000 4000) (rule (clearance 0)))\n"
+        "    (keepout \"kr_graphic|mask|U1|F.Mask|net=474e44|claim\" (polygon F.Cu 0 11000 4000 12000 4000 12000 6000 11000 6000 11000 4000))\n"
+        "    (keepout \"kr_graphic|copper|LOGO2|F.Cu|claim\" (polygon F.Cu 0 13000 4000 14000 4000 14000 6000 13000 6000 13000 4000))\n"
+        "    (keepout \"kr_graphic|mask|LOGO3|B.Mask|claimed\" (polygon B.Cu 0 15000 4000 16000 4000 16000 6000 15000 6000 15000 4000))\n";
+    Board b = read_dsn(krtest::make_dsn(s));
+    REQUIRE(b.keepouts.size() == 4);
+    CHECK(b.keepouts[0].kind == Keepout::Kind::Mask);
+    CHECK(b.keepouts[0].claimable);
+    CHECK(b.keepouts[0].allowed_net == -1);
+    CHECK(b.keepouts[0].name == "footprint LOGO1 B.Mask mask graphic");
+    // A net already exposed owns the aperture: the flag is ignored.
+    CHECK_FALSE(b.keepouts[1].claimable);
+    CHECK(b.keepouts[1].allowed_net == b.net_index("GND"));
+    // Copper graphics are never claimable; nor is an unknown suffix.
+    CHECK(b.keepouts[2].kind == Keepout::Kind::All);
+    CHECK_FALSE(b.keepouts[2].claimable);
+    CHECK_FALSE(b.keepouts[3].claimable);
 }

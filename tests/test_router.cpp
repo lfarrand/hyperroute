@@ -2398,3 +2398,150 @@ TEST_CASE("router: pad enclosed by <no net> copper graphic stays open with diagn
         for (const auto& w : r.nets[0].wires) CHECK(w.layer == 1);
     }
 }
+
+namespace {
+// A board crossed from x=9000 to 11000 by a solder-mask aperture on each face, over its whole
+// height, so every route from the left pads to the right pads reaches it. With `back_keepout`
+// the back face has an ordinary keepout there instead, so every route crosses the front one.
+BoardSpec mask_wall(const std::string& suffix, std::vector<krtest::NetDef> nets, std::vector<krtest::Comp> comps,
+                    bool back_keepout = false) {
+    BoardSpec s;
+    s.w = 20000;
+    s.h = 6000;
+    s.width = 200;
+    s.clearance = 200;
+    s.comps = std::move(comps);
+    s.nets = std::move(nets);
+    const std::string wall = " 0 9000 -500 11000 -500 11000 6500 9000 6500 9000 -500)";
+    for (const char* face : {"F", "B"}) {
+        if (back_keepout && face[0] == 'B') {
+            s.extra_structure += "    (keepout \"\" (polygon B.Cu" + wall + ")\n";
+            continue;
+        }
+        s.extra_structure += std::string("    (keepout \"kr_graphic|mask|LOGO1|") + face + ".Mask" + suffix +
+                             "\" (polygon " + face + ".Cu" + wall + " (rule (clearance 0)))\n";
+    }
+    return s;
+}
+}  // namespace
+
+TEST_CASE("router: a mask aperture that exposes no net is claimed by the one net that crosses it", "[router][keepout]") {
+    const std::vector<krtest::Comp> comps = {{"SMD1", "U1", 3000, 3000}, {"SMD1", "U2", 17000, 3000}};
+    RouterOptions o = opts();
+    // Before: closed to every net, as PR 104 first exported StickHub's LOGO1-4 under U1.
+    {
+        Board b = read_dsn(make_dsn(mask_wall("", {{"SIG", {"U1-1", "U2-1"}}}, comps)));
+        const RouteResult r = route_board(b, o);
+        CHECK(r.connections_routed == 0);
+    }
+    // After: KiCad lets the first net claim it, so the route crosses it with no violation.
+    Board b = read_dsn(make_dsn(mask_wall("|claim", {{"SIG", {"U1-1", "U2-1"}}}, comps)));
+    REQUIRE(b.keepouts.size() == 2);
+    REQUIRE(b.keepouts[0].claimable);
+    const RouteResult r = route_board(b, o);
+    REQUIRE(r.connections_routed == 1);
+    CHECK(r.nets_dropped_by_verifier == 0);
+    CHECK(copper_connected(b, r, 0));
+    CHECK(verify_routes(b, r, o).empty());
+}
+
+TEST_CASE("router: a second net reaching a claimed mask aperture is rolled back by the verifier", "[router][keepout]") {
+    const std::vector<krtest::Comp> comps = {{"SMD1", "U1", 3000, 2000}, {"SMD1", "U2", 17000, 2000},
+                                     {"SMD1", "U3", 3000, 4000}, {"SMD1", "U4", 17000, 4000}};
+    Board b = read_dsn(make_dsn(mask_wall("|claim", {{"A", {"U1-1", "U2-1"}}, {"B", {"U3-1", "U4-1"}}}, comps, true)));
+    const int na = b.net_index("A"), nb = b.net_index("B");
+    REQUIRE(na >= 0);
+    REQUIRE(nb >= 0);
+    RouterOptions o = opts();
+    const RouteResult r = route_board(b, o);
+    // Both nets must cross the front aperture: KiCad would report a bridge, so one is removed. Equal
+    // connections: the lower net index keeps its claim, on every run.
+    const int keep = std::min(na, nb), drop = std::max(na, nb);
+    CHECK(r.connections_routed == 1);
+    CHECK(r.nets_dropped_by_verifier == 1);
+    CHECK_FALSE(r.nets[keep].wires.empty());
+    CHECK(r.nets[drop].wires.empty());
+    CHECK(r.nets[drop].vias.empty());
+    CHECK(has_note(r, "already claimed by net " + b.nets[keep].name));
+    CHECK(copper_connected(b, r, keep));
+    CHECK(verify_routes(b, r, o).empty());
+    const RouteResult again = route_board(b, o);
+    CHECK(again.nets[keep].wires.size() == r.nets[keep].wires.size());
+    CHECK(again.nets[drop].wires.empty());
+}
+
+TEST_CASE("verify: claimable mask apertures follow KiCad's one-net claim by face, via tenting and existing copper", "[verify][keepout]") {
+    BoardSpec s;
+    s.width = 200;
+    s.clearance = 200;
+    s.comps = {{"SMD1", "U1", 2000, 1500}, {"SMD1", "U2", 18000, 1500},
+               {"SMD1", "U3", 2000, 8500}, {"SMD1", "U4", 18000, 8500}};
+    s.nets = {{"A", {"U1-1", "U2-1"}}, {"B", {"U3-1", "U4-1"}}};
+    // One aperture on F.Cu (layer 0), x 9000..11000, y 4000..6000, 50 um mask clearance.
+    s.extra_structure =
+        "    (keepout \"kr_graphic|mask|LOGO1|F.Mask|claim\" (polygon F.Cu 0 9000 4000 11000 4000 11000 6000 9000 6000 9000 4000)"
+        " (rule (clearance 50)))\n";
+    Board b = read_dsn(make_dsn(s));
+    REQUIRE(b.keepouts.size() == 1);
+    const int na = b.net_index("A"), nb = b.net_index("B");
+    RouterOptions o = opts();
+    auto result = [&]() {
+        RouteResult r;
+        r.nets.resize(b.nets.size());
+        return r;
+    };
+    auto names = [&](const std::vector<Violation>& v, int net) {
+        return std::count_if(v.begin(), v.end(), [&](const Violation& x) { return x.net_a == net; });
+    };
+    // One net, any amount of its copper: legal.
+    RouteResult one = result();
+    one.nets[na].wires.push_back({0, 200, {{9500, 4500}, {12000, 4500}}});
+    one.nets[na].wires.push_back({0, 200, {{8000, 5500}, {12000, 5500}}});
+    CHECK(verify_routes(b, one, o).empty());
+
+    // A second net: the one with fewer routed connections is named, and only it.
+    RouteResult two = result();
+    two.nets[na].wires.push_back({0, 200, {{9500, 4500}, {12000, 4500}}});
+    two.nets[nb].wires.push_back({0, 200, {{8000, 5500}, {12000, 5500}}});
+    two.nets[na].connections_routed = 1;
+    two.nets[nb].connections_routed = 2;
+    auto v = verify_routes(b, two, o);
+    CHECK(names(v, na) == 1);
+    CHECK(names(v, nb) == 0);
+
+    // The other face is not exposed by this aperture.
+    RouteResult face = result();
+    face.nets[na].wires.push_back({0, 200, {{9500, 4500}, {12000, 4500}}});
+    face.nets[nb].wires.push_back({1, 200, {{8000, 5500}, {12000, 5500}}});
+    CHECK(verify_routes(b, face, o).empty());
+
+    // A track 5 um beyond the 50 um mask clearance (+10 um margin) does not claim it.
+    RouteResult short_of = result();
+    short_of.nets[na].wires.push_back({0, 200, {{9500, 4500}, {12000, 4500}}});
+    short_of.nets[nb].wires.push_back({0, 200, {{8835, 3000}, {8835, 7000}}});  // copper edge 8935: 65 um away
+    CHECK(verify_routes(b, short_of, o).empty());
+    short_of.nets[nb].wires[0] = {0, 200, {{8845, 3000}, {8845, 7000}}};      // 55 um: inside 60
+    CHECK(names(verify_routes(b, short_of, o), nb) == 1);
+
+    // A tented via claims only by its copper; an untented one also by its own opening.
+    RouteResult via = result();
+    via.nets[na].wires.push_back({0, 200, {{9500, 4500}, {12000, 4500}}});
+    via.nets[nb].vias.push_back({0, {8600, 5000}});  // r=300: copper edge 8900, 100 um away
+    CHECK(verify_routes(b, via, o).empty());
+    b.keepouts[0].via_clearance = 120;  // untented: the via's opening reaches 130 um
+    CHECK(names(verify_routes(b, via, o), nb) == 1);
+    b.keepouts[0].via_clearance = -1;
+
+    // Existing copper claims first and cannot be rolled back, whatever the counts.
+    b.fixed_wires.push_back({nb, 0, 200, {{8000, 5500}, {12000, 5500}}});
+    RouteResult late = result();
+    late.nets[na].wires.push_back({0, 200, {{9500, 4500}, {12000, 4500}}});
+    late.nets[na].connections_routed = 5;
+    v = verify_routes(b, late, o);
+    CHECK(names(v, na) == 1);
+
+    // Without the flag the same aperture is closed, as before.
+    b.fixed_wires.clear();
+    b.keepouts[0].claimable = false;
+    CHECK_FALSE(verify_routes(b, one, o).empty());
+}

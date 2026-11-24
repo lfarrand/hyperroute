@@ -105,7 +105,14 @@ neighbours plus a through via to any other layer.
   mask-to-copper clearance plus the graphic's effective mask expansion and safety margin.
   An untented via also observes the minimum mask web and its own mask expansion on that face.
   Native shape contacts across the board determine a single-net aperture exemption. Exposed
-  pads and vias also contribute the minimum mask web on that face. Visible footprint fields,
+  pads and vias also contribute the minimum mask web on that face. An aperture that exposes
+  two nets stays closed to all. One that exposes no net (a logo on the mask, such as StickHub's
+  LOGO1-4 under U1) carries `|claim` and becomes `Keepout::claimable`: KiCad 10 lets the first
+  net to reach it claim it and reports a bridge for each other net, each aperture on its own.
+  It is therefore no obstacle while routing, and `detail::check_mask_claims` in the verifier keeps one
+  net per aperture: existing copper's net first, else the net with the most routed connections
+  (ties: the lower index). The verifier's rollback then removes every other net that reaches it.
+  Pull-tight keeps such apertures closed, so straightening never makes a new claim. Visible footprint fields,
   including custom copper and mask text, use KiCad’s glyph polygons so the spaces between
   strokes remain available for routing.
   A footprint's
