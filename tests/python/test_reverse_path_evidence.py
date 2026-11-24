@@ -86,6 +86,18 @@ class HistoricalPaths(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate reverse-only"):
             judge.cases(dict(unrouted_details=[duplicate]))
 
+    def test_diagonal_path_length_reproduces_the_archived_precision(self):
+        from decimal import Decimal
+
+        coordinates = " ".join(f"{i} {i}" for i in range(11))
+        path = f"(net A (wire (path top 20 {coordinates})))"
+        session = "(session a (routes (resolution um 10) (network_out {})))"
+        control = audit.session_copper(session.format(""))
+        trial = audit.session_copper(session.format(path))
+        expected = float(Decimal(2).sqrt() * 10) / 10000
+        measured = audit.check_geometry(control, trial, "A", dict(path_mm=expected, path_vias=0))
+        self.assertEqual(measured["length_mm"], expected)
+
     def test_aggregate_requires_both_complete_boards_and_all_35_archive_keys(self):
         from unittest.mock import patch
         import aggregate

@@ -35,7 +35,7 @@ def check_geometry(control, trial, net, explanation):
         require(int(width) > 0 and len(coordinates) >= 4 and not len(coordinates) % 2, "malformed path")
         points = list(zip(map(int, coordinates[::2]), map(int, coordinates[1::2])))
         segments += len(points) - 1
-        length += sum(math.dist(a, b) for a, b in zip(points, points[1:])) / (scale * 1000)
+        length += math.fsum(math.dist(a, b) for a, b in zip(points, points[1:])) / (scale * 1000)
     # Rounding each endpoint to the SES lattice can perturb a segment by sqrt(2) units.
     # The historical path_mm display independently rounds to the nearest 0.001 mm.
     tolerance = math.sqrt(2) * segments / (scale * 1000) + 0.000500001
