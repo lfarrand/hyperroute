@@ -30,6 +30,7 @@ catch_discover_tests(kr_tests)
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
+  add_test(NAME python_gap_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gap_report.py)
   # Every option documented (usage text, README.md), and the version written only in CMakeLists.txt.
   add_test(NAME python_checks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_checks.py)
   # The agent briefs (AGENTS.md, CLAUDE.md) and docs/PLAN.md: links resolve, item statuses agree.
@@ -38,6 +39,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_micro_ab_summary COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_micro_ab_summary.py)
   # The analysis script of the video single-thread profile: its tables are quoted in docs/PERFORMANCE.md.
   add_test(NAME python_video_profile COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_video_profile.py)
+  # The analysis script of the plan item 12 disjoint-corridor upper-bound sweep.
+  add_test(NAME python_corridor_bound COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corridor_bound.py)
   # The workflows install KiCad from the package store, one pinned release, never from the PPA.
   add_test(NAME python_ci_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ci_kicad.py)
   # The boards copied from KiCad Routing Tools (bench/corpus/krt) are as they were copied, each with
@@ -45,6 +48,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_corpus_krt COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_krt.py)
   # KRT DRC reproduction and reduced cause fixtures (roadmap steps 08/13); live KiCad checks run when available.
   add_test(NAME python_krt_drc_reproduction COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_krt_drc_reproduction.py)
+  # Step 09 (glasgow_revC terminal trace): analyzer, fixture and evidence consistency.
+  add_test(NAME python_glasgow_trace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_glasgow_trace.py)
   # Plan item 36 (pads off the board): the benchmark's count, tables, history page and gate. Its
   # live cases (KiCad's geometry against the router's) run where pcbnew imports and KR_ROUTER is set.
   add_test(NAME python_off_board COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_off_board.py)
@@ -63,4 +68,7 @@ if(Python3_Interpreter_FOUND)
   # run where pcbnew, kicad-cli and KR_ROUTER are available (mandatory when KR_REQUIRE_LIVE=1).
   add_test(NAME python_graphic_keepouts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_graphic_keepouts.py)
   set_tests_properties(python_graphic_keepouts PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+
+  # Steps 08/14 (ulx3s): matched DRC identities and clean-room reproductions (live KiCad checks when available).
+  add_test(NAME python_ulx3s_drc_repros COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ulx3s_drc_repros.py)
 endif()

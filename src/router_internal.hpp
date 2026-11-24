@@ -77,6 +77,7 @@
 #include "search_memo.hpp"
 #include "page_alloc.hpp"
 #include "scheduler.hpp"
+#include "corridor_profile.hpp"
 
 namespace kr::grid_router {
 
@@ -590,6 +591,13 @@ private:
         HCacheKey hcache_key;
         uint64_t hcache_source_hash = 0;
         bool hcache_valid = false;
+        // Plan item 12 (RouterOptions::profile_corridors): worker-local search corridor footprints.
+        int corr_pass_order = -1;
+        int corr_attempt_phase = 0;
+        int corr_seq = 0;
+        long long corr_pending_coarse = 0;
+        std::vector<detail::RowSpan> corr_expanded_raw;
+        std::vector<detail::CorridorSearchRec> corr_recs;
     };
     static constexpr int kRoleOther = 0, kRoleCorridor = 1, kRoleWindow = 2, kRoleFallback = 3, kRoleDetour = 4;
     std::vector<Ctx> ctx_;
@@ -609,6 +617,8 @@ private:
     // A penalised search is running (sharing allowed, priced above any detour). Set
     // explicitly: negotiation's own present-congestion factor can grow past kPenalisedPres.
     bool penalised_ = false;
+    bool pass_corr_prof_ = false;
+    std::vector<std::vector<int>> corr_pad_hw_;
     int reach_cells_ = 0;  // farthest any net's stamp reaches from its copper, in cells (+ margin)
     int threads_ = 1;
     std::unique_ptr<WorkerPool> pool_;  // threads_ workers; made with the contexts
@@ -802,6 +812,13 @@ private:
     bool edge_ok_ro(detail::QueryScratch& qs, int net, int n, int d) const;
     bool via_ok_ro(const Ctx& cx, int net, int x, int y) const;
     void record_target_failure(Ctx& cx, int net, int rx0, int ry0, int rx1, int ry1, long long search_exp) const;
+    void build_corridor_pad_disks();
+    detail::Footprint2D marked_corridor_footprint(const Ctx& cx, int rx0, int ry0, int rx1, int ry1,
+                                                  const std::vector<int>& hw) const;
+    void record_failed_coarse_corridor(Ctx& cx, int net, long long coarse_exp) const;
+    void record_corridor_search(Ctx& cx, int net, const std::vector<int>& sources, const std::vector<int>& path, bool found,
+                                int rx0, int ry0, int rx1, int ry1, long long total_exp) const;
+    void finish_corridor_pass();
 
     // ------------------------------------------------------------ escape planner
     // Fine-pitch parts (pins too close for a track to pass between them) lose pins in the
@@ -1261,7 +1278,7 @@ private:
     // flags the nets that need rerouting alone. Clipping depends only on the batch, never on
     // the thread count, so the output is the same for any number of threads.
     // clip: confine each net of a batch of several to its own window (disjoint batches).
-    std::vector<char> run_batch(const std::vector<int>& batch, bool clip = true);
+    std::vector<char> run_batch(const std::vector<int>& batch, bool clip = true, const std::vector<int>* orders = nullptr);
 
     // One net's entry in the pass's conflict record (PhaseProfile::conflicts).
     NetConflict conflict_record(int net, std::vector<int> cells) const;

@@ -454,8 +454,14 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
         if (clip) batch_clip(net, cx.clip);
         const long long e0 = cx.expansions + cx.coarse_expansions;
         cx.read_box[0] = cx.read_box[1] = 0, cx.read_box[2] = cx.read_box[3] = -1;
+        if (pass_corr_prof_) {
+            cx.corr_pass_order = batches[entry[i][0]].orders[entry[i][1]];
+            cx.corr_attempt_phase = 0;
+            cx.corr_seq = 0;
+        }
         started[i] = 1;
         route_net(cx, net);
+        if (pass_corr_prof_) cx.corr_pass_order = -1;
         expansions[i] = cx.expansions + cx.coarse_expansions - e0;
         read[i] = {cx.read_box[0], cx.read_box[1], cx.read_box[2], cx.read_box[3]};
         deferred[i] = cx.clip_failed ? 1 : 0;
@@ -550,7 +556,13 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
                 const long long s0 = c0.expansions + c0.coarse_expansions;
                 c0.read_box[0] = read[i0 + k][0], c0.read_box[1] = read[i0 + k][1];
                 c0.read_box[2] = read[i0 + k][2], c0.read_box[3] = read[i0 + k][3];
+                if (pass_corr_prof_) {
+                    c0.corr_pass_order = b.orders[k];
+                    c0.corr_attempt_phase = 1;
+                    c0.corr_seq = 0;
+                }
                 route_net(c0, b.nets[k]);
+                if (pass_corr_prof_) c0.corr_pass_order = -1;
                 solo_expansions[k] = c0.expansions + c0.coarse_expansions - s0;
                 read[i0 + k] = {c0.read_box[0], c0.read_box[1], c0.read_box[2], c0.read_box[3]};
             }
@@ -596,7 +608,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
             for (int n : batch) old_boxes.push_back(states_[n].conns.empty() ? std::array<int, 4>{0, 0, -1, -1} : box_of(n));
         for (int n : batch) stamp_net(n, -1);
         const long long e0 = batch.size() > 1 ? work_now().expansions : 0;
-        std::vector<char> deferred = run_batch(batch, !snapshot);
+        std::vector<char> deferred = run_batch(batch, !snapshot, &pb.orders);
         commit_search_tables();
         ++phase_open_.batches;
         phase_open_.batched_nets += static_cast<int>(batch.size());
@@ -613,7 +625,13 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                 const long long s0 = c0.expansions + c0.coarse_expansions;
                 c0.read_box[0] = batch_read_[k][0], c0.read_box[1] = batch_read_[k][1];
                 c0.read_box[2] = batch_read_[k][2], c0.read_box[3] = batch_read_[k][3];
+                if (pass_corr_prof_) {
+                    c0.corr_pass_order = pb.orders[k];
+                    c0.corr_attempt_phase = 1;
+                    c0.corr_seq = 0;
+                }
                 route_batch_net(c0, batch, k);
+                if (pass_corr_prof_) c0.corr_pass_order = -1;
                 solo_expansions[k] = c0.expansions + c0.coarse_expansions - s0;
                 batch_read_[k] = {c0.read_box[0], c0.read_box[1], c0.read_box[2], c0.read_box[3]};
             }
@@ -640,7 +658,7 @@ void GridRouter::batch_clip(int net, int clip[4]) const {
     clip[3] = std::min(ny_ - 1, static_cast<int>(std::floor(w.y1 - reach)));
 }
 
-std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip_nets) {
+std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip_nets, const std::vector<int>* orders) {
     std::vector<char> deferred(batch.size(), 0);
     batch_expansions_.assign(batch.size(), 0);
     batch_read_.assign(batch.size(), {0, 0, -1, -1});
@@ -653,7 +671,13 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip
         if (clip) batch_clip(batch[k], cx.clip);
         const long long e0 = cx.expansions + cx.coarse_expansions;
         cx.read_box[0] = cx.read_box[1] = 0, cx.read_box[2] = cx.read_box[3] = -1;
+        if (pass_corr_prof_) {
+            cx.corr_pass_order = orders ? (*orders)[k] : static_cast<int>(k);
+            cx.corr_attempt_phase = 0;
+            cx.corr_seq = 0;
+        }
         route_batch_net(cx, batch, k);
+        if (pass_corr_prof_) cx.corr_pass_order = -1;
         batch_expansions_[k] = cx.expansions + cx.coarse_expansions - e0;
         batch_read_[k] = {cx.read_box[0], cx.read_box[1], cx.read_box[2], cx.read_box[3]};
         deferred[k] = cx.clip_failed ? 1 : 0;
@@ -717,6 +741,18 @@ NetConflict GridRouter::conflict_record(int net, std::vector<int> cells) const {
     return c;
 }
 
+void GridRouter::finish_corridor_pass() {
+    std::vector<detail::CorridorSearchRec> recs;
+    std::size_t total = 0;
+    for (const auto& c : ctx_) total += c.corr_recs.size();
+    recs.reserve(total);
+    for (auto& c : ctx_) {
+        for (auto& r : c.corr_recs) recs.push_back(std::move(r));
+        c.corr_recs.clear();
+    }
+    phase_open_.corridors = detail::analyse_corridor_pass(nx_, ny_, recs);
+}
+
 void GridRouter::negotiate(RouteResult& res) {
     Ctx& cx = ctx_[0];
     // Negotiation gets 70% of the time budget; the endgame needs the rest to reroute
@@ -757,7 +793,12 @@ void GridRouter::negotiate(RouteResult& res) {
         phase("negotiate " + std::to_string(iter + 1));
         pass_index_ = iter;
         const bool tail = cv.tail_partial > 0 && iter > 0 && todo.size() <= static_cast<std::size_t>(cv.tail_partial);
+        pass_corr_prof_ = opt_.profile_corridors;
         route_pass(todo, (opt_.partial_negotiation || tail) && iter > 0);
+        if (pass_corr_prof_) {
+            finish_corridor_pass();
+            pass_corr_prof_ = false;
+        }
         found.clear();
         std::vector<int> cells;
         std::vector<int> next;
