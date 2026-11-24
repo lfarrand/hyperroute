@@ -1,0 +1,51 @@
+'vswhere.exe' is not recognized as an internal or external command,
+operable program or batch file.
+-- The CXX compiler identification is Clang 23.1.6 with GNU-like command-line
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: C:/Program Files/LLVM/bin/clang++.exe - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Failed
+-- Looking for pthread_create in pthreads
+-- Looking for pthread_create in pthreads - not found
+-- Looking for pthread_create in pthread
+-- Looking for pthread_create in pthread - not found
+-- Check if compiler accepts -pthread
+-- Check if compiler accepts -pthread - no
+-- Found Threads: TRUE
+-- Configuring done (8.7s)
+-- Generating done (0.2s)
+-- Build files have been written to: D:/hr-analysis/orangecrab-815c83b/pass3-win/build-pr100-diag
+[1/25] Building CXX object CMakeFiles/kr_core.dir/src/sexpr.cpp.obj
+[2/25] Building CXX object CMakeFiles/kr_core.dir/src/geometry.cpp.obj
+[3/25] Building CXX object CMakeFiles/kr_core.dir/src/board.cpp.obj
+[4/25] Building CXX object CMakeFiles/kr_core.dir/src/obstacles.cpp.obj
+[5/25] Building CXX object CMakeFiles/kr_core.dir/src/global_router.cpp.obj
+[6/25] Building CXX object CMakeFiles/kr_core.dir/src/dsn_reader.cpp.obj
+[7/25] Building CXX object CMakeFiles/kr_core.dir/src/router.cpp.obj
+[8/25] Building CXX object CMakeFiles/kr_core.dir/src/router_grid.cpp.obj
+[9/25] Building CXX object CMakeFiles/kr_core.dir/src/page_alloc.cpp.obj
+[10/25] Building CXX object CMakeFiles/kr_core.dir/src/router_endgame.cpp.obj
+[11/25] Building CXX object CMakeFiles/kr_core.dir/src/router_repair.cpp.obj
+[12/25] Building CXX object CMakeFiles/kr_core.dir/src/router_search.cpp.obj
+[13/25] Building CXX object CMakeFiles/kr_core.dir/src/router_negotiate.cpp.obj
+[14/25] Building CXX object CMakeFiles/kr_core.dir/src/router_cleanup.cpp.obj
+[15/25] Building CXX object CMakeFiles/kr_core.dir/src/router_escape.cpp.obj
+[16/25] Building CXX object CMakeFiles/kr_core.dir/src/router_speculate.cpp.obj
+[17/25] Building CXX object CMakeFiles/kr_core.dir/src/existing.cpp.obj
+[18/25] Building CXX object CMakeFiles/kr_core.dir/src/verify.cpp.obj
+[19/25] Building CXX object CMakeFiles/kr_core.dir/src/router_incremental.cpp.obj
+[20/25] Building CXX object CMakeFiles/kr_core.dir/src/ses_writer.cpp.obj
+[21/25] Building CXX object CMakeFiles/kr_core.dir/src/smooth.cpp.obj
+[22/25] Building CXX object CMakeFiles/hyperroute.dir/src/main.cpp.obj
+[23/25] Building CXX object CMakeFiles/kr_core.dir/src/cli.cpp.obj
+[24/25] Linking CXX static library kr_core.lib
+[25/25] Linking CXX executable hyperroute.exe
+compiler=clang version 23.1.6 (https://github.com/llvm/llvm-project 5b10d2d74929eae78912771222c9855af97496f4)
+source=3cc3823a179d31fce3f42c53069197dc3d93d932 tree=2ab456e3b5948a9f6cbaece60f85c16f72c1cabf
+flags=FLAGS = -D_CRT_SECURE_NO_WARNINGS -O3 -DNDEBUG -std=c++20 -D_DLL -D_MT -Xclang --dependent-lib=msvcrt -Wall -Wextra -Wpedantic -ffp-contract=off -Werror
+binary_sha256=599390217f3808edffede661cc0ce18b21efd4d514b8f4a7041b5b6f097a9afc
+patch_sha256=30d8017c146670fe3f2fa3e77bf09ed021f19b5a661fdfef30867e0a7aa5f100
+cpu=AMD Ryzen 9 9950X3D2 16-Core Processor         
