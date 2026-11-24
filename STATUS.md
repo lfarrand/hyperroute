@@ -172,6 +172,13 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   Measured again after the review's fixes (`93b0080`): the same, no gain. Gemini's profile of
   video (2026-11-22, `bench/profiles/2026-11-22_video-single-thread/`) gives the reason: batches
   of nets with disjoint windows allow at most 1.08x on video's negotiation whatever the workers.
+  On 2026-11-24 `--profile-corridors` (`src/corridor_profile.hpp`,
+  [bench/sweeps/2026-11-24_item12-corridors](bench/sweeps/2026-11-24_item12-corridors/README.md))
+  measured the 8-worker disjoint-padded-corridor upper bound across all 8 demos at `d9d00429`:
+  even the single-cell mathematical oracle is under 5x on both `coldfire` (`4.19x`, `4.31x` with
+  free Pass 1; unordered LPT `3.35x`; fixed-order DAG `1.27x`) and `video` (`4.89x`, `4.96x` with
+  free Pass 1; unordered LPT `4.32x`; fixed-order DAG `1.38x`), so the stop rule fired and no
+  candidate was built.
   The 5x bar is not met: the item waits for Lee to close it as a recorded negative or restate it.
 - **Item 28 is done (2026-11-23, PR #77): no candidate kept.** The per-pass conflict record
   (`--profile-nets`), `tools/convergence.py` and the candidates behind `--converge` (all off

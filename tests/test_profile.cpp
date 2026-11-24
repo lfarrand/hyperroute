@@ -13,6 +13,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
+#include "../src/corridor_profile.hpp"
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -627,4 +628,212 @@ TEST_CASE("profile: --count-target-failures respects same-path via spacing (revi
     CHECK(tf.failed_searches > 0);
     CHECK(tf.under_1k == tf.failed_searches);
     CHECK(tf.over_100k == 0);
+}
+
+TEST_CASE("profile: corridor_profile separates diagonal tubes with overlapping boxes and obeys span bounds",
+          "[profile][corridors]") {
+    const int nx = 100, ny = 100;
+    const auto hw = detail::disk_half_widths(250.0, 100.0);  // 2-cell Euclidean disk
+    REQUIRE(hw == std::vector<int>{2, 2, 1});
+
+    // Eight parallel diagonal tubes y = x + 12*(k - 4) whose bounding boxes all overlap heavily,
+    // yet whose 2-cell dilated corridors are pairwise disjoint on the 2D grid.
+    std::vector<detail::CorridorSearchRec> recs;
+    for (int k = 0; k < 8; ++k) {
+        std::vector<detail::RowSpan> raw;
+        const int shift = (k - 4) * 12;
+        for (int t = 20; t <= 60; ++t) {
+            const int x = t + shift;
+            const int y = t;
+            if (x >= 5 && x < nx - 5) raw.push_back({y, x, x});
+        }
+        detail::CorridorSearchRec r;
+        r.pass_order = k;
+        r.net = k;
+        r.expansions = 100;
+        r.kind = 0;
+        r.strict_confined = r.domain_confined = r.expanded_confined = r.path_confined = true;
+        r.strict_fp = detail::make_padded_footprint(nx, ny, raw, hw);
+        r.domain_fp = r.strict_fp;
+        r.expanded_fp = r.strict_fp;
+        r.path_fp = r.strict_fp;
+        recs.push_back(std::move(r));
+    }
+    // Check that two adjacent diagonal corridors have overlapping bounding boxes yet disjoint footprints.
+    CHECK(recs[3].strict_fp.bx1 >= recs[4].strict_fp.bx0);
+    CHECK(recs[3].strict_fp.by1 >= recs[4].strict_fp.by0);
+    CHECK_FALSE(detail::footprints_overlap(recs[3].strict_fp, recs[4].strict_fp, (nx + 7) >> 3));
+
+    CorridorPassProfile p = detail::analyse_corridor_pass(nx, ny, recs);
+    CHECK(p.active);
+    CHECK(p.searches == 8);
+    CHECK(p.expansions == 800);
+    CHECK(p.corridor_searches == 8);
+    CHECK(p.corridor_expansions == 800);
+    // All 8 disjoint diagonal searches run side by side on 8 workers: span = 100 (8.0x), all 800 concurrent.
+    const CorridorDomainProfile& d = p.strict_corridor;
+    CHECK(d.confined_searches == 8);
+    CHECK(d.confined_expansions == 800);
+    CHECK(d.max_cell_expansions == 100);
+    CHECK(d.oracle_search_span_8 == 100);
+    CHECK(d.oracle_net_span_8 == 100);
+    CHECK(d.unordered_span_8 == 100);
+    CHECK(d.unordered_concurrent_expansions == 800);
+    CHECK(d.net_ordered_span_8 == 100);
+    CHECK(d.net_ordered_concurrent_expansions == 800);
+    CHECK(d.fixed_order_dag_span_8 == 100);
+    CHECK(d.fixed_order_dag_concurrent_expansions == 800);
+    CHECK(d.fixed_order_batch_span_8 == 100);
+    CHECK(d.fixed_order_batch_concurrent_expansions == 800);
+
+    // Add a full-board search of 300 expansions and a 0-expansion search: nothing can run concurrently with the barrier.
+    detail::CorridorSearchRec full;
+    full.pass_order = 8;
+    full.net = 8;
+    full.expansions = 300;
+    full.kind = 2;
+    full.strict_fp = detail::make_full_footprint(nx, ny);
+    full.domain_fp = full.strict_fp;
+    full.expanded_fp = full.strict_fp;
+    full.path_fp = full.strict_fp;
+    recs.push_back(full);
+    detail::CorridorSearchRec zero;
+    zero.pass_order = 9;
+    zero.net = 9;
+    zero.expansions = 0;
+    zero.kind = 1;
+    recs.push_back(zero);
+
+    CorridorPassProfile p2 = detail::analyse_corridor_pass(nx, ny, recs);
+    CHECK(p2.expansions == 1100);
+    CHECK(p2.strict_corridor.max_cell_expansions == 400);
+    CHECK(p2.strict_corridor.oracle_search_span_8 == 400);
+    CHECK(p2.strict_corridor.unordered_span_8 == 400);
+    CHECK(p2.strict_corridor.unordered_concurrent_expansions == 800);
+    CHECK(p2.strict_corridor.fixed_order_dag_span_8 == 400);
+    CHECK(p2.strict_corridor.fixed_order_batch_span_8 == 400);
+}
+
+TEST_CASE("profile: --profile-corridors leaves routes identical, partitions negotiation expansions, and matches across threads",
+          "[profile][corridors]") {
+    // Large grid (>= 250k cells/layer) with an obstacle wall and deferred batch net so explicit
+    // coarse corridors, sub-board windows, full-board fallbacks and solo reroutes all occur.
+    BoardSpec s;
+    s.w = 40000;
+    s.h = 20000;
+    s.comps = {
+        {"TP1", "A", 4000, 3000},   {"TP1", "B", 36000, 3000},
+        {"TP1", "C", 4000, 17000},  {"TP1", "D", 9000, 17000},
+        {"TP1", "E", 25000, 16000}, {"TP1", "F", 35000, 16000},
+        {"TP1", "G", 6000, 9000},   {"TP1", "H", 34000, 9000},
+    };
+    s.nets = {{"AB", {"A-1", "B-1"}}, {"CD", {"C-1", "D-1"}}, {"EF", {"E-1", "F-1"}}, {"GH", {"G-1", "H-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon signal 0  19500 -100 20500 -100 20500 14000 19500 14000))\n";
+    Board b = read_dsn(make_dsn(s));
+
+    RouterOptions base = opts();
+    base.grid_um = 40;  // ~1000 x 500 = 500k cells/layer -> coarse corridors active
+    base.threads = 1;
+    RouteResult r_off = route_board(b, base);
+    CHECK(verify_routes(b, r_off, base).empty());
+    for (int ni = 0; ni < static_cast<int>(b.nets.size()); ++ni) CHECK(krtest::copper_connected(b, r_off, ni));
+    for (const auto& p : r_off.phases) CHECK_FALSE(p.corridors.active);
+
+    RouterOptions o1 = base;
+    o1.profile_corridors = true;
+    o1.threads = 1;
+    RouteResult r1 = route_board(b, o1);
+
+    RouterOptions o2 = o1;
+    o2.threads = 2;
+    RouteResult r2 = route_board(b, o2);
+
+    RouterOptions o8 = o1;
+    o8.threads = 8;
+    o8.first_pass_at_once = true;
+    RouteResult r8 = route_board(b, o8);
+
+    const std::string ses_off = session_of(b, r_off);
+    CHECK(session_of(b, r1) == ses_off);
+    CHECK(session_of(b, r2) == ses_off);
+    CHECK(session_of(b, r8) == ses_off);
+    CHECK(r1.expansions == r_off.expansions);
+    CHECK(r2.expansions == r_off.expansions);
+    CHECK(r8.expansions == r_off.expansions);
+
+    int neg_passes = 0;
+    for (std::size_t i = 0; i < r1.phases.size(); ++i) {
+        const PhaseProfile& p = r1.phases[i];
+        INFO(p.name);
+        if (p.name.rfind("negotiate ", 0) == 0) {
+            ++neg_passes;
+            CHECK(p.corridors.active);
+            CHECK(p.corridors.expansions == p.expansions);
+            CHECK(p.corridors.corridor_expansions + p.corridors.window_expansions + p.corridors.full_board_expansions ==
+                  p.expansions);
+            for (const CorridorDomainProfile* d : {&p.corridors.strict_corridor, &p.corridors.confined_domain,
+                                                   &p.corridors.expanded_footprint, &p.corridors.path_footprint}) {
+                CHECK(d->oracle_search_span_8 <= d->oracle_net_span_8);
+                CHECK(d->oracle_search_span_8 <= d->unordered_span_8);
+                CHECK(d->oracle_net_span_8 <= d->net_ordered_span_8);
+                CHECK(d->oracle_net_span_8 <= d->fixed_order_dag_span_8);
+                CHECK(d->fixed_order_dag_span_8 <= d->fixed_order_batch_span_8);
+                CHECK(d->unordered_concurrent_expansions <= p.expansions);
+                CHECK(d->fixed_order_dag_concurrent_expansions <= p.expansions);
+            }
+            CHECK(r2.phases[i].corridors == p.corridors);
+            CHECK(r8.phases[i].corridors == p.corridors);
+        } else {
+            CHECK_FALSE(p.corridors.active);
+        }
+    }
+    CHECK(neg_passes == r1.iterations);
+    CHECK(find_phase(r1, "negotiate 1")->corridors.corridor_searches > 0);
+
+    // Also cover clipped solo reroutes and a failed coarse corridor search (a full-height F.Cu/B.Cu
+    // keepout wall blocks AB's clipped coarse corridor in batch 1, forcing a solo reroute around the
+    // top of the wall, while BLOCKED is sealed on both layers so make_corridor fails unclipped too).
+    BoardSpec s2;
+    s2.w = 60000;
+    s2.h = 20000;
+    s2.comps = {
+        {"TP1", "A", 5000, 2000},   {"TP1", "B", 15000, 2000},
+        {"TP1", "C", 40000, 2000},  {"TP1", "D", 50000, 2000},
+        {"TP1", "P", 40000, 16000}, {"TP1", "Q", 55000, 16000},
+    };
+    s2.nets = {{"AB", {"A-1", "B-1"}}, {"CD", {"C-1", "D-1"}}, {"BLOCKED", {"P-1", "Q-1"}}};
+    s2.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  9500 0 10500 0 10500 16000 9500 16000))\n"
+        "    (keepout \"\" (polygon B.Cu 0  9500 0 10500 0 10500 16000 9500 16000))\n"
+        "    (keepout \"\" (polygon F.Cu 0  46500 12000 48500 12000 48500 20000 46500 20000))\n"
+        "    (keepout \"\" (polygon B.Cu 0  46500 12000 48500 12000 48500 20000 46500 20000))\n"
+        "    (keepout \"\" (polygon F.Cu 0  46500 12000 60000 12000 60000 13500 46500 13500))\n"
+        "    (keepout \"\" (polygon B.Cu 0  46500 12000 60000 12000 60000 13500 46500 13500))\n";
+    Board b2 = read_dsn(make_dsn(s2));
+
+    RouterOptions so_off = opts();
+    so_off.grid_um = 40;
+    so_off.threads = 2;
+    RouteResult rs_off = route_board(b2, so_off);
+    CHECK(verify_routes(b2, rs_off, so_off).empty());
+    CHECK(krtest::copper_connected(b2, rs_off, 0));
+    CHECK(krtest::copper_connected(b2, rs_off, 1));
+
+    RouterOptions so_on = so_off;
+    so_on.profile_corridors = true;
+    RouteResult rs_on = route_board(b2, so_on);
+
+    RouterOptions so_p1 = so_on;
+    so_p1.first_pass_at_once = true;
+    RouteResult rs_p1 = route_board(b2, so_p1);
+
+    CHECK(session_of(b2, rs_on) == session_of(b2, rs_off));
+    CHECK(session_of(b2, rs_p1) == session_of(b2, rs_off));
+    const PhaseProfile* sp1 = find_phase(rs_on, "negotiate 1");
+    REQUIRE(sp1);
+    CHECK(sp1->solo_reroutes >= 1);
+    CHECK(sp1->corridors.active);
+    CHECK(sp1->corridors.expansions == sp1->expansions);
+    CHECK(sp1->corridors.full_board_searches >= 1);
+    CHECK(find_phase(rs_p1, "negotiate 1")->corridors == sp1->corridors);
 }

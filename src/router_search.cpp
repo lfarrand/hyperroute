@@ -684,12 +684,20 @@ float GridRouter::node_cost(int n, int occ) const {
 bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1, int ry1,
                         std::vector<int>& path) {
     cx.met_edge = false;  // nothing expanded yet (a window the clip leaves empty stays so)
+    const int orig_rx0 = rx0, orig_ry0 = ry0, orig_rx1 = rx1, orig_ry1 = ry1;
     if (cx.clipped) {
         rx0 = std::max(rx0, cx.clip[0]);
         ry0 = std::max(ry0, cx.clip[1]);
         rx1 = std::min(rx1, cx.clip[2]);
         ry1 = std::min(ry1, cx.clip[3]);
-        if (rx0 > rx1 || ry0 > ry1) return false;
+        if (rx0 > rx1 || ry0 > ry1) {
+            if (pass_corr_prof_ && cx.corr_pass_order >= 0 && cx.corr_on) {
+                cx.corr_expanded_raw.clear();
+                record_corridor_search(cx, net, {}, {}, false, orig_rx0, orig_ry0, orig_rx1, orig_ry1, cx.corr_pending_coarse);
+            }
+            cx.corr_pending_coarse = 0;
+            return false;
+        }
     }
     if (cx.read_box[2] < cx.read_box[0]) {
         cx.read_box[0] = rx0, cx.read_box[1] = ry0, cx.read_box[2] = rx1, cx.read_box[3] = ry1;
@@ -712,8 +720,13 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
             if (sc == detail::SearchTable::kUnseen && e.content == kc) sc = e.found ? detail::SearchTable::kFound : detail::SearchTable::kFailed;
         }
     }
-    const long long e0 = cx.expansions, he0 = cx.heur_expansions;
+    const long long e0 = cx.expansions, he0 = cx.heur_expansions, ce0 = cx.coarse_expansions;
     const bool found = search_window(cx, net, sources, tbox, rx0, ry0, rx1, ry1, path);
+    if (pass_corr_prof_ && cx.corr_pass_order >= 0) {
+        const long long total_ex = (cx.expansions - e0) + (cx.coarse_expansions - ce0) + cx.corr_pending_coarse;
+        record_corridor_search(cx, net, sources, path, found, rx0, ry0, rx1, ry1, total_ex);
+    }
+    cx.corr_pending_coarse = 0;
     if (!found && opt_.count_target_failures)
         record_target_failure(cx, net, rx0, ry0, rx1, ry1, (cx.expansions - e0) + (cx.heur_expansions - he0));
     {
@@ -1063,6 +1076,8 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     }
     const NetPlan& p = plans_[net];
     ++cx.searches;
+    const bool prof_corr = pass_corr_prof_ && cx.corr_pass_order >= 0;
+    if (prof_corr) cx.corr_expanded_raw.clear();
     // The open list, on buffers reused across searches (detail::RadixHeap; pops smallest f,
     // then smallest node).
     detail::RadixHeap& open = cx.heap;
@@ -1303,6 +1318,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
         const float hn = h(l, x, y);
         if (!std::isfinite(hn) || (nrec.flags & kFlagExpanded)) continue;
         ++cx.expansions;
+        if (prof_corr) cx.corr_expanded_raw.push_back({y, x, x});
         // A replica (plan item 13): its unit is no longer wanted, so the search stops. What it
         // leaves behind is thrown away with the unit.
         if (cx.spec_record && (cx.expansions & 1023) == 0 && spec_cancel_ && spec_cancel_->load(std::memory_order_relaxed))
@@ -2122,15 +2138,164 @@ bool GridRouter::corridor_search(Ctx& cx, int net, const std::vector<int>& sourc
     if (cf_ == 0) return false;
     int win[4];
     ++cx.corridor_searches;
-    if (!make_corridor(cx, net, pad_terms, tree, win)) return false;
+    const long long ce0 = cx.coarse_expansions;
+    if (!make_corridor(cx, net, pad_terms, tree, win)) {
+        if (pass_corr_prof_ && cx.corr_pass_order >= 0 && cx.coarse_expansions > ce0)
+            record_failed_coarse_corridor(cx, net, cx.coarse_expansions - ce0);
+        return false;
+    }
+    cx.corr_pending_coarse = cx.coarse_expansions - ce0;
     cx.corr_on = true;
     const int role = cx.role;
     cx.role = kRoleCorridor;
     bool ok = search(cx, net, sources, tbox, win[0], win[1], win[2], win[3], path);
+    cx.corr_pending_coarse = 0;
     cx.role = role;
     cx.corr_on = false;
     if (ok) ++cx.corridor_hits;
     return ok;
+}
+
+void GridRouter::build_corridor_pad_disks() {
+    corr_pad_hw_.clear();
+    if (!opt_.profile_corridors) return;
+    corr_pad_hw_.resize(plans_.size(), {0});
+    const double soft_extra = opt_.convergence.soft_margin ? sx_ : 0.0;
+    for (std::size_t u = 0; u < plans_.size(); ++u) {
+        const NetPlan& p = plans_[u];
+        if (!p.routable) continue;
+        const double r_um = std::max(0.0, std::max(p.stamp_r, p.via_stamp_r) - 0.5 * w_def_) + soft_extra + m_;
+        corr_pad_hw_[u] = detail::disk_half_widths(r_um, g_);
+    }
+}
+
+detail::Footprint2D GridRouter::marked_corridor_footprint(const Ctx& cx, int rx0, int ry0, int rx1, int ry1,
+                                                          const std::vector<int>& hw) const {
+    if (cf_ <= 0 || rx0 > rx1 || ry0 > ry1) return {};
+    const int cy0 = std::max(0, ry0 / cf_);
+    const int cy1 = std::min(cny_ - 1, ry1 / cf_);
+    const int cx0 = std::max(0, rx0 / cf_);
+    const int cx1 = std::min(cnx_ - 1, rx1 / cf_);
+    std::vector<detail::RowSpan> raw;
+    for (int Y = cy0; Y <= cy1; ++Y) {
+        const int fy0 = std::max(ry0, Y * cf_);
+        const int fy1 = std::min(ry1, (Y + 1) * cf_ - 1);
+        if (fy0 > fy1) continue;
+        const std::size_t crow = static_cast<std::size_t>(Y) * static_cast<std::size_t>(cnx_);
+        int X = cx0;
+        while (X <= cx1) {
+            while (X <= cx1 && cx.corr[crow + static_cast<std::size_t>(X)] != cx.corr_gen) ++X;
+            if (X > cx1) break;
+            const int X0 = X;
+            while (X <= cx1 && cx.corr[crow + static_cast<std::size_t>(X)] == cx.corr_gen) ++X;
+            const int X1 = X - 1;
+            const int fx0 = std::max(rx0, X0 * cf_);
+            const int fx1 = std::min(rx1, (X1 + 1) * cf_ - 1);
+            if (fx0 <= fx1) {
+                for (int y = fy0; y <= fy1; ++y) raw.push_back({y, fx0, fx1});
+            }
+        }
+    }
+    return detail::make_padded_footprint(nx_, ny_, raw, hw);
+}
+
+void GridRouter::record_failed_coarse_corridor(Ctx& cx, int net, long long coarse_exp) const {
+    const auto& hw = corr_pad_hw_[static_cast<std::size_t>(net)];
+    int fx0 = 0, fy0 = 0, fx1 = nx_ - 1, fy1 = ny_ - 1;
+    if (cx.clipped) {
+        if (cx.clip[0] > cx.clip[2] || cx.clip[1] > cx.clip[3]) {
+            fx0 = 0, fy0 = 0, fx1 = -1, fy1 = -1;
+        } else {
+            fx0 = std::max(0, (std::max(0, cx.clip[0]) / cf_) * cf_);
+            fy0 = std::max(0, (std::max(0, cx.clip[1]) / cf_) * cf_);
+            fx1 = std::min(nx_ - 1, (std::max(0, cx.clip[2]) / cf_ + 1) * cf_ - 1);
+            fy1 = std::min(ny_ - 1, (std::max(0, cx.clip[3]) / cf_ + 1) * cf_ - 1);
+        }
+    }
+    const bool is_full = fx0 == 0 && fy0 == 0 && fx1 == nx_ - 1 && fy1 == ny_ - 1;
+    const int cl = cnx_ * cny_;
+    std::vector<detail::RowSpan> raw;
+    for (int Y = 0; Y < cny_; ++Y) {
+        const int y0 = Y * cf_;
+        const int y1 = std::min(ny_ - 1, (Y + 1) * cf_ - 1);
+        for (int X = 0; X < cnx_; ++X) {
+            bool any = false;
+            for (int L = 0; L < nl_; ++L) {
+                if (cx.cseen[static_cast<std::size_t>(L * cl + Y * cnx_ + X)] == cx.cseen_gen) {
+                    any = true;
+                    break;
+                }
+            }
+            if (!any) continue;
+            const int x0 = X * cf_;
+            const int x1 = std::min(nx_ - 1, (X + 1) * cf_ - 1);
+            for (int y = y0; y <= y1; ++y) raw.push_back({y, x0, x1});
+        }
+    }
+    detail::CorridorSearchRec rec;
+    rec.pass_order = cx.corr_pass_order;
+    rec.attempt_phase = cx.corr_attempt_phase;
+    rec.seq = cx.corr_seq++;
+    rec.net = net;
+    rec.expansions = coarse_exp;
+    rec.kind = 2;
+    rec.strict_confined = false;
+    rec.strict_fp = detail::make_full_footprint(nx_, ny_);
+    rec.domain_confined = !is_full;
+    rec.domain_fp = detail::make_box_footprint(nx_, ny_, fx0, fy0, fx1, fy1, hw);
+    rec.expanded_fp = raw.empty() ? rec.domain_fp : detail::make_padded_footprint(nx_, ny_, raw, hw);
+    rec.expanded_confined = !rec.expanded_fp.full_board && !rec.expanded_fp.empty();
+    rec.path_fp = rec.expanded_fp;
+    rec.path_confined = rec.expanded_confined;
+    cx.corr_recs.push_back(std::move(rec));
+}
+
+void GridRouter::record_corridor_search(Ctx& cx, int net, const std::vector<int>& sources, const std::vector<int>& path,
+                                        bool found, int rx0, int ry0, int rx1, int ry1, long long total_exp) const {
+    const auto& hw = corr_pad_hw_[static_cast<std::size_t>(net)];
+    detail::CorridorSearchRec rec;
+    rec.pass_order = cx.corr_pass_order;
+    rec.attempt_phase = cx.corr_attempt_phase;
+    rec.seq = cx.corr_seq++;
+    rec.net = net;
+    rec.expansions = total_exp;
+    if (cx.corr_on) {
+        rec.kind = 0;
+        rec.strict_confined = true;
+        rec.domain_confined = true;
+        rec.strict_fp = marked_corridor_footprint(cx, rx0, ry0, rx1, ry1, hw);
+        rec.domain_fp = rec.strict_fp;
+    } else {
+        const bool is_full = rx0 == 0 && ry0 == 0 && rx1 == nx_ - 1 && ry1 == ny_ - 1;
+        rec.kind = is_full ? 2 : 1;
+        rec.strict_confined = false;
+        rec.strict_fp = detail::make_full_footprint(nx_, ny_);
+        rec.domain_confined = !is_full;
+        rec.domain_fp = detail::make_box_footprint(nx_, ny_, rx0, ry0, rx1, ry1, hw);
+    }
+    if (!cx.corr_expanded_raw.empty()) {
+        rec.expanded_fp = detail::make_padded_footprint(nx_, ny_, cx.corr_expanded_raw, hw);
+    } else if (total_exp > 0) {
+        std::vector<detail::RowSpan> sraw;
+        sraw.reserve(sources.size());
+        for (int s : sources) {
+            const int x = node_x(s), y = node_y(s);
+            if (x >= rx0 && x <= rx1 && y >= ry0 && y <= ry1) sraw.push_back({y, x, x});
+        }
+        rec.expanded_fp = sraw.empty() ? rec.domain_fp : detail::make_padded_footprint(nx_, ny_, sraw, hw);
+    }
+    rec.expanded_confined = !rec.expanded_fp.full_board && !rec.expanded_fp.empty();
+    if (found && !path.empty()) {
+        std::vector<detail::RowSpan> praw;
+        praw.reserve(path.size());
+        for (int n : path) praw.push_back({node_y(n), node_x(n), node_x(n)});
+        rec.path_fp = detail::make_padded_footprint(nx_, ny_, praw, hw);
+        rec.path_confined = !rec.path_fp.full_board && !rec.path_fp.empty();
+    } else {
+        rec.path_fp = rec.expanded_fp;
+        rec.path_confined = rec.expanded_confined;
+    }
+    cx.corr_recs.push_back(std::move(rec));
 }
 
 bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree, std::vector<int>& path) {

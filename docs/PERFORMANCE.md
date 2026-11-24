@@ -1316,3 +1316,31 @@ falls short of the halving. The best of those, `tail-partial=8`, takes pic_progr
 and costs StickHub 14% more. `soft-margin` routes 11 more connections on coldfire and 34 more on
 video but 5 fewer on StickHub and interf_u together (no DRC was run on it). Every figure is in
 [bench/sweeps/2026-11-23_item28-screen/README.md](../bench/sweeps/2026-11-23_item28-screen/README.md).
+
+## Item 12: disjoint padded-corridor upper bound on all 8 demos (2026-11-24; counts)
+
+Measured at `origin/main` `d9d00429` with `--profile-corridors` (`src/corridor_profile.hpp`), all 8
+KiCad 10.0.8 demos at default routing settings (timing to be measured on the PC in its own slot; all
+figures here are machine-independent A\* expansion counts, matching `FULL_BASELINES` `pc/0006` on
+every board). Each negotiation search's domain is dilated by its Euclidean clearance-and-margin disk
+`max(0, max(stamp_r, via_stamp_r) - 0.5*w_def) + m`, and evaluated on 8 workers under exact 2D row-span
+geometry (`[...]` adds `--first-pass-at-once`):
+
+| board | passes | neg. expansions (% of run) | explicit corridor % | confined (`corr+win`) % | `confined` fixed-order DAG 8w | `confined` unordered LPT 8w | `confined` oracle 8w | `expanded` oracle 8w | `path` DAG 8w |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `ecc83-pp` | 2 | `51,968` (`100.0%`) | `0.0%` | `63.7%` | `1.00x` `[1.32x]` | `1.02x` `[1.33x]` | `1.02x` `[1.33x]` | `1.70x` `[1.70x]` | `1.60x` `[1.63x]` |
+| `interf_u` | 19 | `21,761,753` (`38.1%`) | `23.9%` | `98.9%` | `1.11x` `[1.15x]` | `1.61x` `[1.65x]` | `1.64x` `[1.68x]` | `2.46x` `[2.49x]` | `2.53x` `[2.60x]` |
+| `pic_programmer` | 17 | `4,948,442` (`93.2%`) | `31.9%` | `100.0%` | `1.21x` `[1.30x]` | `2.37x` `[2.47x]` | `2.42x` `[2.52x]` | `3.23x` `[3.28x]` | `2.08x` `[2.20x]` |
+| `StickHub` | 40 | `5,964,413` (`89.9%`) | `0.0%` | `88.0%` | `1.00x` `[1.04x]` | `1.03x` `[1.06x]` | `1.03x` `[1.06x]` | `2.64x` `[2.65x]` | `1.51x` `[1.54x]` |
+| `multichannel_mixer-unrouted` | 10 | `3,858,093` (`87.4%`) | `71.7%` | `100.0%` | `1.60x` `[1.67x]` | `3.31x` `[3.17x]` | `3.45x` `[3.28x]` | `4.69x` `[4.29x]` | `2.03x` `[2.10x]` |
+| `complex_hierarchy` | 9 | `911,873` (`89.4%`) | `42.4%` | `100.0%` | `1.18x` `[1.35x]` | `1.84x` `[1.98x]` | `1.98x` `[2.08x]` | `3.96x` `[3.34x]` | `1.84x` `[1.91x]` |
+| `kit-dev-coldfire-xilinx_5213` | 16 | `106,811,839` (`55.5%`) | `87.7%` | `100.0%` | `1.27x` `[1.32x]` | `3.35x` `[3.46x]` | **`4.19x`** `[4.31x]` | `4.77x` `[4.89x]` | `1.58x` `[1.64x]` |
+| `video` | 15 | `510,705,762` (`71.4%`) | `79.5%` | `100.0%` | `1.38x` `[1.43x]` | `4.32x` `[4.40x]` | **`4.89x`** `[4.96x]` | `5.63x` `[5.71x]` | `1.80x` `[1.86x]` |
+
+- **Under 5.0x on both `coldfire` and `video`:** a single bottleneck cell lies inside padded search
+  domains carrying `23.9%` of negotiation's expansions on `coldfire` (`25.5M / 106.8M`) and `20.5%` on
+  `video` (`104.5M / 510.7M`), capping *every* disjoint-corridor schedule on 8 workers at `4.19x` and
+  `4.89x` (`4.31x` and `4.96x` with `--first-pass-at-once`), while transitive corridor overlaps under
+  fixed commit order serialize chains to `1.27x` and `1.38x` (`1.58x` and `1.80x` even for 1-cell
+  `path_footprint` tubes). Per-pass tables and the `--global-route` cross-check are in
+  [bench/sweeps/2026-11-24_item12-corridors/README.md](../bench/sweeps/2026-11-24_item12-corridors/README.md).
