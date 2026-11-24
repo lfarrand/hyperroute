@@ -106,10 +106,13 @@ neighbours plus a through via to any other layer.
   An untented via also observes the minimum mask web and its own mask expansion on that face.
   Native shape contacts across the board determine a single-net aperture exemption. Exposed
   pads and vias also contribute the minimum mask web on that face. An aperture that exposes
-  two nets stays closed to all. One that exposes no net (a logo on the mask, such as StickHub's
-  LOGO1-4 under U1) carries `|claim` and becomes `Keepout::claimable`: KiCad 10 lets the first
-  net to reach it claim it and reports a bridge for each other net, each aperture on its own.
-  It is therefore no obstacle while routing, and `detail::check_mask_claims` in the verifier keeps one
+  two nets stays closed to all. An aperture that exposes no net and has no fixed copper within
+  the board's copper clearance on that face reserves its bounding box at copper clearance.
+  A positive mask clearance also preserves the exact aperture as a closed mask obstacle. This
+  keeps the routing space around isolated openings such as the StickHub logos. A netless
+  opening close to fixed copper retains its exact outline and carries `|claim`. KiCad 10 lets
+  the first net claim it and reports a bridge for each other net. That opening is available
+  while routing, and `detail::check_mask_claims` in the verifier keeps one
   net per aperture: existing copper's net first, else the net with the most routed connections
   (ties: the lower index). The verifier's rollback then removes every other net that reaches it.
   When two nets reached one, `route_board` routes once more with each such aperture given to

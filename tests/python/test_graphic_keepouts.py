@@ -210,7 +210,7 @@ class _Zone:
 class _Board:
     LAYER_NAMES = {0: "F.Cu", 2: "B.Cu", 1: "F.Mask", 3: "B.Mask", 5: "F.SilkS", 25: "Edge.Cuts"}
 
-    def __init__(self, drawings=(), footprints=(), mask_exp=50000, mask_to_cu=0, allow_fp_smb=False):
+    def __init__(self, drawings=(), footprints=(), mask_exp=50000, mask_to_cu=0, allow_fp_smb=False, copper_clearance=0):
         self._drawings = list(drawings)
         self._footprints = list(footprints)
         for item in self._drawings:
@@ -220,6 +220,8 @@ class _Board:
                 item._expansion = mask_exp if fp._local_mask is None else fp._local_mask
         self._zones = []
         self._ds = type("DS", (), {
+            "m_MinClearance": copper_clearance,
+            "GetSmallestClearanceValue": lambda self: copper_clearance,
             "m_SolderMaskExpansion": mask_exp,
             "m_TentViasFront": True, "m_TentViasBack": True,
             "m_SolderMaskMinWidth": 0,
@@ -273,6 +275,29 @@ class OfflineGraphicKeepouts(unittest.TestCase):
             kr.dsn_keepout_line("keepout", "F.Cu", pts, name="kr_graphic|copper|U2|F.Cu"),
             '    (keepout "kr_graphic|copper|U2|F.Cu" (polygon F.Cu 0  0 0  1000 0  1000 -500  0 0))',
         )
+
+    def test_isolated_stickhub_logo_uses_a_copper_clearance_bounding_box(self):
+        box = _Box(10, 20, 14, 23)
+        logo = _ShapeItem([3], box, polys=[[(10000, 20000), (14000, 20000), (10000, 23000)]])
+        board = _Board(footprints=[_Footprint("LOGO1", graphics=[logo])],
+                       mask_exp=0, copper_clearance=200000)
+        entry, = kr.graphic_keepouts(_Pcbnew, board)
+        self.assertEqual(kr._graphic_keepout_id(entry), "kr_graphic|copper|LOGO1|B.Mask")
+        self.assertEqual(entry["polygons"], [[(10000, 20000), (14000, 20000), (14000, 23000), (10000, 23000)]])
+        self.assertIsNone(entry["clearance_um"])
+        self.assertFalse(entry["claimable"])
+
+    def test_mask_near_fixed_copper_keeps_exact_outline_and_mask_clearance(self):
+        triangle = [(0, 0), (1000000, 0), (0, 1000000)]
+        aperture = _ShapeItem([3], _Box(0, 0, 1000, 1000), polys=[triangle])
+        # No net is exposed, but a fixed pad on this copper face is 100 µm away.
+        pad = _Pad([2], _Box(1100, 0, 1300, 200), "")
+        board = _Board(drawings=[aperture], footprints=[_Footprint("P1", pads=[pad])],
+                       mask_exp=50000, copper_clearance=200000)
+        entry, = kr.graphic_keepouts(_Pcbnew, board)
+        self.assertEqual(kr._graphic_keepout_id(entry), "kr_graphic|mask|board|B.Mask|claim")
+        self.assertEqual(entry["polygons"], [triangle])
+        self.assertEqual(entry["clearance_um"], 50.0)
 
     def test_copper_and_mask_extraction_semantics(self):
         # 1) Jumper RP1 on B.Cu: pad-touching copper poly + B.Mask line across two nets -> both emitted,
@@ -336,6 +361,7 @@ class OfflineGraphicKeepouts(unittest.TestCase):
         summary = [(e["kind"], e["ref"], e["source_layer_name"], e["clearance_um"], e["allowed_net"]) for e in entries]
         self.assertEqual(summary, [
             ("copper", "", "F.Cu", None, None),
+            ("copper", "", "F.Mask", None, None),
             ("mask", "", "F.Mask", 50.0, None),
             ("copper", "RP1", "B.Cu", None, None),
             ("mask", "RP1", "B.Mask", 50.0, None),
@@ -345,19 +371,19 @@ class OfflineGraphicKeepouts(unittest.TestCase):
             ("mask", "U3", "F.Mask", 50.0, "NET_Y"),
             ("copper", "JP_OK", "B.Cu", None, None),
         ])
-        # Only an aperture exposing no net is claimable (KiCad lets its first net claim it). RP1's
-        # spans two nets and stays closed; one exposing a net belongs to it; copper never is.
+        # The isolated F.Mask opening gets both the copper guard and its own mask clearance.
+        # RP1 spans two nets and stays closed; an opening exposing one net belongs to it.
         self.assertEqual([e["claimable"] for e in entries],
-                         [False, True, False, False, False, False, False, False, False])
-        self.assertEqual(kr._graphic_keepout_id(entries[1]), "kr_graphic|mask|board|F.Mask|claim")
-        self.assertEqual(kr._graphic_keepout_id(entries[3]), "kr_graphic|mask|RP1|B.Mask")
+                         [False] * 10)
+        self.assertEqual(kr._graphic_keepout_id(entries[1]), "kr_graphic|copper|board|F.Mask")
+        self.assertEqual(kr._graphic_keepout_id(entries[4]), "kr_graphic|mask|RP1|B.Mask")
         # Verify single-net hex encodes double-quote as two apostrophes to match ExportSpecctraDSN
-        u1_id = kr._graphic_keepout_id(entries[4])
+        u1_id = kr._graphic_keepout_id(entries[5])
         self.assertEqual(u1_id, "kr_graphic|mask|U1|F.Mask|net=" + "G''ND".encode("utf-8").hex())
 
         # Verify add_graphic_keepouts adds TMP_KEEPOUT zones and export_dsn replaces them with exact DSN lines
-        self.assertEqual(kr.add_graphic_keepouts(_Pcbnew, board), 9)
-        self.assertEqual(len(board.Zones()), 9)
+        self.assertEqual(kr.add_graphic_keepouts(_Pcbnew, board), 10)
+        self.assertEqual(len(board.Zones()), 10)
         with tempfile.TemporaryDirectory() as td:
             dsn = os.path.join(td, "out.dsn")
             kr.export_dsn(_Pcbnew, board, dsn)
@@ -368,7 +394,7 @@ class OfflineGraphicKeepouts(unittest.TestCase):
             self.assertIn('(keepout "kr_graphic|mask|RP1|B.Mask"', text)
             self.assertIn("(rule (clearance 50))", text)
             self.assertIn('(keepout "' + u1_id + '"', text)
-            self.assertIn('(keepout "kr_graphic|mask|board|F.Mask|claim"', text)
+            self.assertIn('(keepout "kr_graphic|mask|board|F.Mask"', text)
             self.assertIn('(keepout "kr_graphic|mask|RP1|B.Mask" ', text)
             self.assertIn("(rule (clearance 80))", text)
             self.assertNotIn("JP_OK|B.Mask", text)
@@ -387,7 +413,7 @@ class OfflineGraphicKeepouts(unittest.TestCase):
         )
         board = _Board(drawings=[_ShapeItem([1], _Box(5000, 0, 6000, 1000))], footprints=[fp], allow_fp_smb=True)
         entries = kr.graphic_keepouts(_Pcbnew, board)
-        self.assertEqual([(e["kind"], e["ref"]) for e in entries], [("mask", ""), ("mask", "RP1"), ("copper", "RP1")])
+        self.assertEqual([(e["kind"], e["ref"]) for e in entries], [("copper", ""), ("mask", ""), ("mask", "RP1"), ("copper", "RP1")])
 
     def test_visible_copper_text_remains_a_separate_no_net_obstacle(self):
         fp = _Footprint(
@@ -1021,7 +1047,7 @@ class LiveGraphicKeepouts(unittest.TestCase):
             self.assertGreaterEqual(res["copper"]["vias"], 1)
 
     def test_no_net_logo_aperture_is_claimed_by_one_net_as_kicad_allows(self):
-        # StickHub's LOGO1-4 under U1: footprints with no pads and only B.Mask graphics. KiCad
+        # A logo has only B.Mask graphics and lies near unnetted copper on that face. KiCad
         # 10.0.8 lets the first net to reach such an aperture claim it and reports a bridge for
         # a second (PR 104 evidence run 45344645741). A no-net F.Cu copper wall closes the front,
         # so every route between the left and right pads crosses the back apertures.
@@ -1037,6 +1063,11 @@ class LiveGraphicKeepouts(unittest.TestCase):
 \t)"""
         wall = ('\t(gr_rect (start 99 90) (end 101 106) (stroke (width 0) (type solid)) (fill yes) (layer "F.Cu")\n'
                 '\t\t(uuid "f5000001-0000-4000-8000-000000000001"))')
+        nearby = [
+            f'\t(gr_rect (start 98.8 {y}) (end 98.9 {y + 0.1}) (stroke (width 0) (type solid)) '
+            f'(fill yes) (layer "B.Cu") (uuid "f5000002-0000-4000-8000-{i:012}"))'
+            for i, y in enumerate((91, 105), 1)
+        ]
         pads_a = [_pad_fp("P1", 93, 94, 1, "NET_A", side="B", uid="71"),
                   _pad_fp("P2", 107, 94, 1, "NET_A", side="B", uid="72")]
         pads_b = [_pad_fp("Q1", 93, 102, 2, "NET_B", side="B", uid="73"),
@@ -1051,7 +1082,7 @@ class LiveGraphicKeepouts(unittest.TestCase):
         ]
         for name, parts, connections, routed in cases:
             with self.subTest(case=name), tempfile.TemporaryDirectory() as td:
-                src, out, res = self._route_board(td, name, _board_shell(["", "NET_A", "NET_B"], "\n".join([wall] + parts)))
+                src, out, res = self._route_board(td, name, _board_shell(["", "NET_A", "NET_B"], "\n".join([wall] + nearby + parts)))
                 with open(os.path.join(out, name + ".dsn"), encoding="utf-8") as f:
                     dsn = f.read()
                 self.assertIn('"kr_graphic|mask|LOGO1|B.Mask|claim"', dsn)

@@ -780,6 +780,10 @@ def _item_polygons_nm(pcbnew, item, layer, error_nm=GRAPHIC_ARC_NM):
             if len(pts) >= 3:
                 polys.append(pts)
         return polys
+    return _box_polygons_nm(item)
+
+
+def _box_polygons_nm(item):
     bb = item.GetBoundingBox()
     if bb.GetWidth() <= 0 and bb.GetHeight() <= 0:
         return []
@@ -841,6 +845,26 @@ def _mask_aperture_nets(pcbnew, mask, mask_layer, cu_layer, copper, clearance, w
     return nets
 
 
+def _mask_has_nearby_fixed_copper(pcbnew, mask, mask_layer, cu_layer, copper, clearance):
+    """Check same-face copper geometry, including copper that has no assigned net."""
+    aperture = mask.GetEffectiveShape(mask_layer)
+    bounds = mask.GetBoundingBox()
+    for item, bbox in copper:
+        reach = clearance
+        is_pad = hasattr(item, "CanFlashLayer")
+        if is_pad:
+            if not item.CanFlashLayer(cu_layer):
+                continue
+            reach = max(reach, item.GetLocalClearance() or 0)
+        if not _boxes_overlap(bbox, bounds, reach):
+            continue
+        shape = (item.GetEffectiveShape(cu_layer, pcbnew.FLASHING_ALWAYS_FLASHED)
+                 if is_pad else item.GetEffectiveShape(cu_layer))
+        if aperture.Collide(shape, reach):
+            return True
+    return False
+
+
 def graphic_keepouts(pcbnew, board):
     """Collect real-geometry copper and solder-mask graphic obstacles from `board` and its
     footprints.
@@ -849,14 +873,15 @@ def graphic_keepouts(pcbnew, board):
       pads) are always preserved with full copper clearance so tracks and vias cannot short or
       violate clearance against them.
     - Solder-mask openings on F.Mask/B.Mask are mapped to F.Cu/B.Cu with KiCad's solder-mask
-      clearance (not copper clearance), skipped for footprints where KiCad allows solder-mask
-      bridges, and exempting the sole owning net when an opening exposes only one net's pads.
+      clearance and exempt the sole owning net. An isolated aperture also reserves its bounding
+      box at copper clearance. Footprints that allow solder-mask bridges skip this handling.
     - Non-copper, non-mask layers (silkscreen, fab, courtyard, paste, user) are ignored."""
     mask_to_cu = {pcbnew.F_Mask: pcbnew.F_Cu, pcbnew.B_Mask: pcbnew.B_Cu}
     entries = []
     graphics = list(_graphic_items(pcbnew, board))
     copper = {}
     ds = board.GetDesignSettings()
+    copper_floor = max(ds.m_MinClearance, ds.GetSmallestClearanceValue())
     for item, fp in graphics:
         if hasattr(item, "IsVisible") and not item.IsVisible():
             continue
@@ -878,6 +903,12 @@ def graphic_keepouts(pcbnew, board):
             polys = _item_polygons_nm(pcbnew, item, src_layer)
             if not polys:
                 continue
+            location = {
+                "layer": cu_layer,
+                "layer_name": board.GetLayerName(cu_layer),
+                "source_layer_name": board.GetLayerName(src_layer),
+                "ref": ref,
+            }
             if kind == "mask":
                 # A footprint's own permission ignores its mask aperture entirely. The board-wide
                 # setting exempts pairs within one footprint only. Routed tracks still count.
@@ -900,23 +931,24 @@ def graphic_keepouts(pcbnew, board):
                     # An exposed through-via also has a mask aperture on this face.
                     via_clearance_um = max(reach, max(ds.m_SolderMaskMinWidth, ds.m_SolderMaskToCopperClearance)
                                            + expansion + ds.m_SolderMaskExpansion) / 1000.0
+                if claimable and not _mask_has_nearby_fixed_copper(
+                        pcbnew, item, src_layer, cu_layer, copper[cu_layer], copper_floor):
+                    # The box preserves the spacing of an isolated legacy keepout. Keep the
+                    # exact mask obstacle too when its track or via clearance can add a floor.
+                    box_polys = _box_polygons_nm(item)
+                    if box_polys:
+                        entries.append(dict(location, kind="copper", polygons=box_polys, clearance_um=None,
+                                            via_clearance_um=None, allowed_net=None, claimable=False))
+                        if clearance_um == 0 and via_clearance_um == 0:
+                            continue
+                        claimable = False
             else:
                 clearance_um = via_clearance_um = None
                 claimable = False
                 # Touching a pad never assigns its net to graphic copper.
                 allowed_net = _net_name(item)
-            entries.append({
-                "kind": kind,
-                "layer": cu_layer,
-                "layer_name": board.GetLayerName(cu_layer),
-                "source_layer_name": board.GetLayerName(src_layer),
-                "ref": ref,
-                "polygons": polys,
-                "clearance_um": clearance_um,
-                "via_clearance_um": via_clearance_um,
-                "allowed_net": allowed_net,
-                "claimable": claimable,
-            })
+            entries.append(dict(location, kind=kind, polygons=polys, clearance_um=clearance_um,
+                                via_clearance_um=via_clearance_um, allowed_net=allowed_net, claimable=claimable))
     return entries
 
 
