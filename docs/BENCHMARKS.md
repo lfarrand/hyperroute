@@ -93,6 +93,41 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
   searches each such connection once more after routing, so the run takes longer; the result is
   the same (checked on one board: synthetic-StickHub-pours-base, 97 of 128 and 1,063,360
   expansions with and without). The full answers are in the `--json` rows under `router`.
+- **Why a KiCad connection is open.** Run
+  `python3 tools/bench.py --demos --router build/hyperroute --explain-unrouted --out bench-out --json run.json`
+  with KiCad's Python. Each board gets a cause table and a `BOARD.gaps.json` file. To read
+  saved outputs without routing again, run
+  `python3 tools/gap_report.py bench-out --json gaps.json` (add `--refill` for a pours-kept run).
+  The history record keeps the counts, including the number of blocking nets for congestion.
+  An empty count means the board was checked. Older records omit the fields.
+
+  The rows are KiCad ratsnest edges. Pad UUIDs in the routed DRC identify their endpoints.
+  A pad named by the reader as missing, an off-board endpoint, a static obstruction, a missing
+  terminal, an explicit limit, and forward or reverse conflict counts are direct evidence.
+  Fine pitch and congestion are inferences from the saved search and the nearest neighbouring
+  copper pad on the footprint. An off-board endpoint appears in its own column. KiCad's count
+  before and after removing off-board pads from their nets gives the number actually excluded.
+  Removing a pad can replace two DRC edges with one on-board edge. The report measures each
+  affected net's change in KiCad, retains the raw endpoints, and lists any additional on-board
+  connections under `additional_on_board_connections` with indeterminate causes. On a capped
+  DRC, `kicad_comparable` is unknown for per-net comparisons.
+
+  A router explanation can be attached to at most one edge. An ambiguous assignment, missing
+  explanation or an edge KiCad omitted from its capped DRC listing is indeterminate. The JSON
+  keeps both the unmatched edges and the unmatched explanations, with per-net count differences.
+  A DRC cap, a shared pad number or different choices of endpoint can leave an explanation
+  unmatched. A board-wide stopping condition alone does not establish the cause at a pad.
+
+  To replay the original 2026-11-22 classification, run
+  `python3 -m unittest discover -s tests/python -p test_gap_report.py`. The saved video
+  explanations give 71 fine pitch, 29 reverse only, 10 clear paths and one congestion.
+  Of the reverse-only pads, 22 met the original fine-pitch rule. Folding these 29 back into
+  the original classes gives 93 fine pitch and eight congestion. Coldfire gives ten fine
+  pitch, six reverse only and one clear path. Its eighteenth connection was on the omitted
+  TA-101 net, diagnosed in a separate reader run. Both interf_u pads were congested.
+  On StickHub the saved per-pad classifier gives one fine pitch and one congestion; the sweep
+  authors grouped both under the same congested corner. Multichannel's 44 off-board pads
+  accounted for 40 open connections. The other three demos were complete.
 - **Against the board's own routing.** For a board that comes routed, each row carries
   `original`: the tracks, vias and track length the file came with, and the connections KiCad
   counts open on it (pours as the file has them filled). The output gets a table of ours beside
@@ -110,7 +145,7 @@ suite** (Lee, 2026-11-23: "add all of the new boards to the benchmark"): a routi
 benchmarked on them as on the 8 demos, and the comparison on `main` routes them with every
 router (`AGENTS.md`, "The benchmark's boards"). They are real boards, in a series of their own,
 `krt-boards`; the demo tables, the regression gate, the full gate and `FULL_BASELINES` are still
-of the 8 demos only, and no baseline exists for this suite until its first record on the PC.
+of the 8 demos only.
 The folder's [README](../bench/corpus/krt/README.md) has each board's origin and licence, what
 was left out and why, and what to know before reading a result: 15 of the 21 come with no
 project file, five have no licence stated, and five exercise features HyperRoute does not have
@@ -118,14 +153,41 @@ project file, five have no licence stated, and five exercise features HyperRoute
 
 ```bash
 python3 tools/bench.py --router build/hyperroute --boards bench/corpus/krt --route-timeout 1200 \
-    --out /tmp/krt-out --json krt.json
+    --out /tmp/krt-out --json krt.json -- --large-pages --threads 32
 python3 tools/bench_history.py record krt.json --series krt-boards --label "first run" --commit $(git rev-parse --short HEAD)
 ```
 
-No record is filed yet: the first is to be made on Lee's PC. A first look on a cloud machine (a
-screen: [bench/sweeps/2026-11-23_krt-boards-first-look](../bench/sweeps/2026-11-23_krt-boards-first-look/README.md))
-routes 2572 of 4688 connections, 10 boards complete, and finds new DRC violations on esp_prog,
+The [first Windows PC record](../bench/history/krt-boards/0001_2026-11-23_first-krt-baseline-on-windows_9557422.json)
+was measured at `9557422` on 2026-11-23 with Clang 23.1.6 and KiCad 10.0.8. KiCad scored
+**2916/4688** in 1,687,153,830 A* expansions. Ten rows had no open connection, including
+`qfn_underpad_coupling` at 0/0. All 21 runs finished within the 1200 s cap. For this single
+run per board, router wall time summed to 371.008 s on the in-use PC.
+
+| Board | New DRC violations against its stripped copy |
+|---|---|
+| esp_prog | 2 shorts, 4 clearance |
+| watchy | 2 shorts, 4 clearance |
+| ulx3s | 1 short, 8 clearance, 2 hole clearance, 9 solder-mask bridges |
+| Other 18 boards | 0 |
+
+An earlier cloud screen ([bench/sweeps/2026-11-23_krt-boards-first-look](../bench/sweeps/2026-11-23_krt-boards-first-look/README.md))
+scored 2572 of 4688 connections, 10 boards complete, and found new DRC violations on esp_prog,
 watchy and ulx3s, which the 8 demos have never shown.
+
+The [PR #83 CI artifact](https://github.com/lfarrand/hyperroute/actions/runs/45143482009/artifacts/14804095573)
+scored 2922/4688. All 21 denominators and 20 routed counts agree. On
+`rp2350_fpga_eensy_prePlane`, CI scored 145/227 and the PC scored 139/227 with zero new
+violations. The cause of the six-connection difference is open.
+
+In the Windows run, the two geometry reports list the same 33 normalized off-board U8 pad names.
+The router lists 52 occurrences because U8-1 through U8-19 each appear twice, and reports 51 excluded connections.
+The harness compares pad occurrences, so this row fails its off-board agreement check.
+
+The same Windows executable also routed all eight demos to verify the 29-board starting point.
+Against [pc/0006](../bench/history/pc/0006_2026-11-23_pr-79-plan-item-36-pads-off-the-board-not-counted_8873c92.json), all eight SES files were
+byte-identical. Each DSN differed only in its first line, which names its output path. The
+KiCad scores (2703/2835 in total, 40 off-board connections excluded), router counts, per-board
+expansions and zero new DRC violations all matched. The existing demo record and gate floors apply.
 
 ### The synthetic high-voltage stand-in
 
@@ -431,8 +493,8 @@ Key findings feeding items 14, 15, 16, 28, and 41:
 
 ## Plan item 37: a pin reference with a quoted id (2026-11-22)
 
-Not a benchmark record: one net of one board changes, and the record is made on the PC (plan
-item 37's result says what is left). Run on the 2-core cloud VM with KiCad 10.0.8, `main`
+One net of coldfire changed. Default PC record `pc/0005` first includes the change; `pc/0006`
+retains it. The original comparison ran on the 2-core cloud VM with KiCad 10.0.8, `main`
 `9ecbdb9` against PR #78, through `tools/kicad_roundtrip.py run` and `tools/bench.py`; the
 files are in
 [bench/sweeps/2026-11-22_item37-quoted-pin](../bench/sweeps/2026-11-22_item37-quoted-pin/README.md).
@@ -450,18 +512,18 @@ No time here measures speed.
   so the router never saw the connection: its 542 was one short, and its report did not list
   the net. It now reads the reference whole. The default session is `main`'s plus three
   lines, that net and its one wire.
-- ecc83, complex_hierarchy, pic_programmer, StickHub, multichannel_mixer and interf_u: the
-  same session byte for byte and the same expansions. video was not routed in the cloud; no
-  token of its DSN is read differently.
+- The saved default sessions at `54edc04` and `e5ae357` match byte for byte on the other seven
+  demos, including video. Their expansion counts also match.
+  [Paired sessions and SHA-256 hashes](../bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md).
 - **The benchmark now says when the router's figures miss a connection.** For each hyperroute
   row `tools/kicad_roundtrip.py` records `open_not_reported`: the nets KiCad counts a
   connection open on that the router's report names neither as unrouted nor as the net of a
   pin it could not find (pour nets a run leaves to their pours aside). `tools/bench.py` prints
   them, with the report's `connections_not_attempted` and `pins_not_found`, as a table under
   the results when a row has any. On `main`'s coldfire result the table has one net, the one
-  above; on PR #78's results for 7 demos it is empty, and the router's open connections equal
-  KiCad's on each. The nets come from the DRC report's list, which KiCad cuts short at about
-  500 (not reached on any routed demo).
+  above; in PR #78's full gate it is empty on all eight demos, and the router's open counts equal
+  KiCad's on each (video 111, coldfire 17). KiCad cuts the DRC list short at about 500 entries;
+  all eight routed demos were below that limit.
 
 ## Plan item 9: obstacle-aware heuristic (2026-11-22)
 
