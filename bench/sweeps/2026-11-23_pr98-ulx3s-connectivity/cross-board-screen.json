@@ -1,0 +1,2132 @@
+{
+  "run": 45281565869,
+  "run_url": "https://github.com/lfarrand/hyperroute/actions/runs/45281565869",
+  "workflow_commit": "b242eb0fac9c9341754ad11104974cd66a251735",
+  "runner": "ubuntu-24.04",
+  "kicad_version": "10.0.8",
+  "kicad_packages_ref": "lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a",
+  "artifacts": {
+    "demos": {
+      "artifact_id": 14869689565,
+      "name": "pr98-order-screen-demos",
+      "job_id": 138067058020,
+      "size_bytes": 19702,
+      "digest": "sha256:fc1f5bf9d9e00a4747f247697ef868dd5eb01037cbd83d62bf3355d4de9971fb"
+    },
+    "controls": {
+      "artifact_id": 14870963377,
+      "name": "pr98-order-screen-controls",
+      "job_id": 138067058654,
+      "size_bytes": 16442,
+      "digest": "sha256:3e9be52a10f839a7ed36b7e40cbdb880c0d3fe05b92f7b208cf7d92e9e3244ef"
+    }
+  },
+  "build_verification": {
+    "compile_commands_sha256": "e00a91c549a8ef01a6295f694b16b37f55e86bca972d7c3f59cc3ddea190c5b9",
+    "compile_commands_translation_units": 23,
+    "compile_commands_identical_across_all_6_suite_arm_builds": true,
+    "arms": {
+      "main": {
+        "commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+        "exe_sha256": "850891d74066f454746b22764867d320eb63cf21ee09affedfb2603411e2db76"
+      },
+      "reader": {
+        "commit": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+        "exe_sha256": "ed63ac125d4ae20de7eb591d363ace282e2a3e79be8b55764ed4771f47f11404",
+        "cpp_files_changed_vs_main": [
+          "src/dsn_reader.cpp"
+        ]
+      },
+      "candidate": {
+        "commit": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+        "exe_sha256": "ca900dbe65fa9817fb49c4c8ac16f0aa946425a2d0ef49bbceff40c8b826ef03",
+        "files_changed_vs_reader": [
+          "src/router_endgame.cpp"
+        ]
+      }
+    }
+  },
+  "ulx3s_reproducibility_vs_run_45255958946": {
+    "main": {
+      "prior_arm": "main",
+      "source_board_sha256_match": true,
+      "dsn_sha256_match": true,
+      "ses_sha256_match": true,
+      "expansions_match": true,
+      "native_match": true,
+      "router_match": true,
+      "added_drc_match": true
+    },
+    "reader": {
+      "prior_arm": "alias",
+      "source_board_sha256_match": true,
+      "dsn_sha256_match": true,
+      "ses_sha256_match": true,
+      "expansions_match": true,
+      "native_match": true,
+      "router_match": true,
+      "added_drc_match": true
+    },
+    "candidate": {
+      "prior_arm": "copper-tie",
+      "source_board_sha256_match": true,
+      "dsn_sha256_match": true,
+      "ses_sha256_match": true,
+      "expansions_match": true,
+      "native_match": true,
+      "router_match": true,
+      "added_drc_match": true
+    }
+  },
+  "boards": {
+    "ecc83-pp": {
+      "suite": "demos",
+      "args": [],
+      "source_board_sha256": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+      "dsn_sha256": "a245b401e9b833de296257a63924db8d6d957e4eb9d6f4b02c013a9d4bb68bc7",
+      "arms": {
+        "main": {
+          "commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+          "router": [
+            20,
+            20
+          ],
+          "native": [
+            20,
+            20
+          ],
+          "unconnected": 0,
+          "off_board": 0,
+          "expansions": 51968,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "protected_gate_failures": {
+            "ci_default": [],
+            "full_gate": []
+          }
+        },
+        "reader": {
+          "commit": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+          "router": [
+            20,
+            20
+          ],
+          "native": [
+            20,
+            20
+          ],
+          "unconnected": 0,
+          "off_board": 0,
+          "expansions": 51968,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "protected_gate_failures": {
+            "ci_default": [],
+            "full_gate": []
+          }
+        },
+        "candidate": {
+          "commit": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+          "router": [
+            20,
+            20
+          ],
+          "native": [
+            20,
+            20
+          ],
+          "unconnected": 0,
+          "off_board": 0,
+          "expansions": 51968,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "protected_gate_failures": {
+            "ci_default": [],
+            "full_gate": []
+          }
+        }
+      },
+      "comparisons": {
+        "reader_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_reader": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        }
+      }
+    },
+    "complex_hierarchy": {
+      "suite": "demos",
+      "args": [],
+      "source_board_sha256": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+      "dsn_sha256": "42edd1dfbb81e43798c7107b6d80829fbe64e29cde26546ba07b6fb0246d0409",
+      "arms": {
+        "main": {
+          "commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+          "router": [
+            112,
+            112
+          ],
+          "native": [
+            112,
+            112
+          ],
+          "unconnected": 0,
+          "off_board": 0,
+          "expansions": 1020459,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "ea4b76898c094cfaa23265b62944c6fe9a5a42c7216da4203a573114770281f2",
+          "protected_gate_failures": {
+            "ci_default": [],
+            "full_gate": []
+          }
+        },
+        "reader": {
+          "commit": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+          "router": [
+            112,
+            112
+          ],
+          "native": [
+            112,
+            112
+          ],
+          "unconnected": 0,
+          "off_board": 0,
+          "expansions": 1020459,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "ea4b76898c094cfaa23265b62944c6fe9a5a42c7216da4203a573114770281f2",
+          "protected_gate_failures": {
+            "ci_default": [],
+            "full_gate": []
+          }
+        },
+        "candidate": {
+          "commit": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+          "router": [
+            112,
+            112
+          ],
+          "native": [
+            112,
+            112
+          ],
+          "unconnected": 0,
+          "off_board": 0,
+          "expansions": 1020459,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "ea4b76898c094cfaa23265b62944c6fe9a5a42c7216da4203a573114770281f2",
+          "protected_gate_failures": {
+            "ci_default": [],
+            "full_gate": []
+          }
+        }
+      },
+      "comparisons": {
+        "reader_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_reader": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        }
+      }
+    },
+    "pic_programmer": {
+      "suite": "demos",
+      "args": [],
+      "source_board_sha256": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "dsn_sha256": "afc045060f8a2634d81f5761cad3543cfb158e3138808a95b2c8348154e04379",
+      "arms": {
+        "main": {
+          "commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+          "router": [
+            125,
+            125
+          ],
+          "native": [
+            125,
+            125
+          ],
+          "unconnected": 0,
+          "off_board": 0,
+          "expansions": 5311093,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "a637a27bf6527fa014942184573693142809204b5a0778dedd5b7084644c4859",
+          "protected_gate_failures": {
+            "ci_default": [],
+            "full_gate": []
+          }
+        },
+        "reader": {
+          "commit": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+          "router": [
+            125,
+            125
+          ],
+          "native": [
+            125,
+            125
+          ],
+          "unconnected": 0,
+          "off_board": 0,
+          "expansions": 5311093,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "a637a27bf6527fa014942184573693142809204b5a0778dedd5b7084644c4859",
+          "protected_gate_failures": {
+            "ci_default": [],
+            "full_gate": []
+          }
+        },
+        "candidate": {
+          "commit": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+          "router": [
+            125,
+            125
+          ],
+          "native": [
+            125,
+            125
+          ],
+          "unconnected": 0,
+          "off_board": 0,
+          "expansions": 5311093,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "a637a27bf6527fa014942184573693142809204b5a0778dedd5b7084644c4859",
+          "protected_gate_failures": {
+            "ci_default": [],
+            "full_gate": []
+          }
+        }
+      },
+      "comparisons": {
+        "reader_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_reader": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        }
+      }
+    },
+    "StickHub": {
+      "suite": "demos",
+      "args": [],
+      "source_board_sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "dsn_sha256": "ffc9ab769758b76524046f780f0159e26bd58967217216bf57d367a8a6b2b816",
+      "arms": {
+        "main": {
+          "commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+          "router": [
+            231,
+            233
+          ],
+          "native": [
+            224,
+            226
+          ],
+          "unconnected": 2,
+          "off_board": 0,
+          "expansions": 6632984,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c",
+          "protected_gate_failures": {
+            "ci_default": [],
+            "full_gate": []
+          }
+        },
+        "reader": {
+          "commit": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+          "router": [
+            224,
+            226
+          ],
+          "native": [
+            224,
+            226
+          ],
+          "unconnected": 2,
+          "off_board": 0,
+          "expansions": 6632984,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c",
+          "protected_gate_failures": {
+            "ci_default": [
+              "router routed 224 < floor 231 (denominator 226)"
+            ],
+            "full_gate": [
+              "router routed 224 < floor 231 (denominator 226)"
+            ]
+          }
+        },
+        "candidate": {
+          "commit": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+          "router": [
+            224,
+            226
+          ],
+          "native": [
+            224,
+            226
+          ],
+          "unconnected": 2,
+          "off_board": 0,
+          "expansions": 6632984,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c",
+          "protected_gate_failures": {
+            "ci_default": [
+              "router routed 224 < floor 231 (denominator 226)"
+            ],
+            "full_gate": [
+              "router routed 224 < floor 231 (denominator 226)"
+            ]
+          }
+        }
+      },
+      "comparisons": {
+        "reader_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": -7,
+          "router_total_delta": -7,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": -7,
+          "router_total_delta": -7,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_reader": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        }
+      }
+    },
+    "StickHub-rules": {
+      "suite": "demos",
+      "args": [],
+      "source_board_sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "dsn_sha256": "167240ee5b3516ae7f47c22aff630dd77fe9d788ac4bf7c0883029745b54360e",
+      "arms": {
+        "main": {
+          "commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+          "router": [
+            204,
+            233
+          ],
+          "native": [
+            197,
+            226
+          ],
+          "unconnected": 29,
+          "off_board": 0,
+          "expansions": 10401143,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "fe1081ae380081f8ea2734f5919dc8188fc84e090bb6a106ff61656c9fe36772",
+          "protected_gate_failures": {
+            "ci_default": []
+          }
+        },
+        "reader": {
+          "commit": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+          "router": [
+            197,
+            226
+          ],
+          "native": [
+            197,
+            226
+          ],
+          "unconnected": 29,
+          "off_board": 0,
+          "expansions": 10401143,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "fe1081ae380081f8ea2734f5919dc8188fc84e090bb6a106ff61656c9fe36772",
+          "protected_gate_failures": {
+            "ci_default": [
+              "router routed 197 < floor 204 (denominator 226)"
+            ]
+          }
+        },
+        "candidate": {
+          "commit": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+          "router": [
+            197,
+            226
+          ],
+          "native": [
+            197,
+            226
+          ],
+          "unconnected": 29,
+          "off_board": 0,
+          "expansions": 10401143,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "fe1081ae380081f8ea2734f5919dc8188fc84e090bb6a106ff61656c9fe36772",
+          "protected_gate_failures": {
+            "ci_default": [
+              "router routed 197 < floor 204 (denominator 226)"
+            ]
+          }
+        }
+      },
+      "comparisons": {
+        "reader_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": -7,
+          "router_total_delta": -7,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": -7,
+          "router_total_delta": -7,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_reader": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        }
+      }
+    },
+    "interf_u": {
+      "suite": "demos",
+      "args": [],
+      "source_board_sha256": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+      "dsn_sha256": "a9f74f61031470d28fac17306adc6fccb19819bf6a50ed922b1ed2a77a20b6fe",
+      "arms": {
+        "main": {
+          "commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+          "router": [
+            198,
+            200
+          ],
+          "native": [
+            198,
+            200
+          ],
+          "unconnected": 2,
+          "off_board": 0,
+          "expansions": 57178706,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8",
+          "protected_gate_failures": {
+            "ci_default": [],
+            "full_gate": []
+          }
+        },
+        "reader": {
+          "commit": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+          "router": [
+            198,
+            200
+          ],
+          "native": [
+            198,
+            200
+          ],
+          "unconnected": 2,
+          "off_board": 0,
+          "expansions": 57178706,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8",
+          "protected_gate_failures": {
+            "ci_default": [],
+            "full_gate": []
+          }
+        },
+        "candidate": {
+          "commit": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+          "router": [
+            197,
+            200
+          ],
+          "native": [
+            197,
+            200
+          ],
+          "unconnected": 3,
+          "off_board": 0,
+          "expansions": 53072477,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "79374313188892d3bf1c12cc05aab6232433c884f8d02bf4e98b971e67d6fe89",
+          "protected_gate_failures": {
+            "ci_default": [
+              "router routed 197 < floor 198 (denominator 200)",
+              "native KiCad routed 197 < floor 198"
+            ],
+            "full_gate": [
+              "router routed 197 < floor 198 (denominator 200)",
+              "native KiCad routed 197 < floor 198"
+            ]
+          }
+        }
+      },
+      "comparisons": {
+        "reader_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_main": {
+          "ses_identical": false,
+          "router_routed_delta": -1,
+          "router_total_delta": 0,
+          "native_routed_delta": -1,
+          "expansions_delta": -4106229,
+          "expansions_delta_pct": -7.1814,
+          "added_drc_delta": 0,
+          "gap_changes": {
+            "/DONE": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/MA15": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/PC-WR": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            }
+          },
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_reader": {
+          "ses_identical": false,
+          "router_routed_delta": -1,
+          "router_total_delta": 0,
+          "native_routed_delta": -1,
+          "expansions_delta": -4106229,
+          "expansions_delta_pct": -7.1814,
+          "added_drc_delta": 0,
+          "gap_changes": {
+            "/DONE": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/MA15": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/PC-WR": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            }
+          },
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        }
+      }
+    },
+    "multichannel_mixer-unrouted": {
+      "suite": "demos",
+      "args": [],
+      "source_board_sha256": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+      "dsn_sha256": "64f427ecce18f2f70ba0e6d10e6254196bacbce5a967654f43b9ff28a425f8a0",
+      "arms": {
+        "main": {
+          "commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+          "router": [
+            160,
+            160
+          ],
+          "native": [
+            160,
+            160
+          ],
+          "unconnected": 0,
+          "off_board": 40,
+          "expansions": 4414300,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "6e5743eeaed2d978393b842d3e041e22050582dd84abaa7af3aaf8e7af9bce0a",
+          "protected_gate_failures": {
+            "full_gate": []
+          }
+        },
+        "reader": {
+          "commit": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+          "router": [
+            160,
+            160
+          ],
+          "native": [
+            160,
+            160
+          ],
+          "unconnected": 0,
+          "off_board": 40,
+          "expansions": 4414300,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "6e5743eeaed2d978393b842d3e041e22050582dd84abaa7af3aaf8e7af9bce0a",
+          "protected_gate_failures": {
+            "full_gate": []
+          }
+        },
+        "candidate": {
+          "commit": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+          "router": [
+            160,
+            160
+          ],
+          "native": [
+            160,
+            160
+          ],
+          "unconnected": 0,
+          "off_board": 40,
+          "expansions": 4414300,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "6e5743eeaed2d978393b842d3e041e22050582dd84abaa7af3aaf8e7af9bce0a",
+          "protected_gate_failures": {
+            "full_gate": []
+          }
+        }
+      },
+      "comparisons": {
+        "reader_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_reader": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        }
+      }
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "suite": "demos",
+      "args": [],
+      "source_board_sha256": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "dsn_sha256": "cd2191efa04d34a2106543694c0adf6bbc6e0859b97412846d6e2a0b338f997a",
+      "arms": {
+        "main": {
+          "commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+          "router": [
+            526,
+            543
+          ],
+          "native": [
+            517,
+            534
+          ],
+          "unconnected": 17,
+          "off_board": 0,
+          "expansions": 192475837,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "f9e47e54b8657a2eb37a86915695d374431ce4b28c55857274e52f581cd76f47",
+          "protected_gate_failures": {
+            "full_gate": []
+          }
+        },
+        "reader": {
+          "commit": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+          "router": [
+            517,
+            534
+          ],
+          "native": [
+            517,
+            534
+          ],
+          "unconnected": 17,
+          "off_board": 0,
+          "expansions": 192475837,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "f9e47e54b8657a2eb37a86915695d374431ce4b28c55857274e52f581cd76f47",
+          "protected_gate_failures": {
+            "full_gate": [
+              "router routed 517 < floor 526 (denominator 534)"
+            ]
+          }
+        },
+        "candidate": {
+          "commit": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+          "router": [
+            519,
+            534
+          ],
+          "native": [
+            519,
+            534
+          ],
+          "unconnected": 15,
+          "off_board": 0,
+          "expansions": 190297630,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "bd57938f2e8bb5fbb44f5a510fc02ebd98fca4181a253b7ac331212cd92a5d73",
+          "protected_gate_failures": {
+            "full_gate": [
+              "router routed 519 < floor 526 (denominator 534)"
+            ]
+          }
+        }
+      },
+      "comparisons": {
+        "reader_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": -9,
+          "router_total_delta": -9,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_main": {
+          "ses_identical": false,
+          "router_routed_delta": -7,
+          "router_total_delta": -9,
+          "native_routed_delta": 2,
+          "expansions_delta": -2178207,
+          "expansions_delta_pct": -1.1317,
+          "added_drc_delta": 0,
+          "gap_changes": {
+            "/AN3": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/DDAT1": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/DTIN0": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/GPT0": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/GPT1": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/IRQ-7": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/PST0": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/PST2": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/PST3": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/PWM7": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/QSPI_CLK": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/QSPI_DIN": {
+              "from": 2,
+              "to": 0,
+              "delta": -2
+            },
+            "/UCTS0": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/URTS1": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/UTXD2": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            }
+          },
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_reader": {
+          "ses_identical": false,
+          "router_routed_delta": 2,
+          "router_total_delta": 0,
+          "native_routed_delta": 2,
+          "expansions_delta": -2178207,
+          "expansions_delta_pct": -1.1317,
+          "added_drc_delta": 0,
+          "gap_changes": {
+            "/AN3": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/DDAT1": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/DTIN0": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/GPT0": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/GPT1": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/IRQ-7": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/PST0": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/PST2": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/PST3": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/PWM7": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/QSPI_CLK": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/QSPI_DIN": {
+              "from": 2,
+              "to": 0,
+              "delta": -2
+            },
+            "/UCTS0": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/URTS1": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/UTXD2": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            }
+          },
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        }
+      }
+    },
+    "video": {
+      "suite": "demos",
+      "args": [],
+      "source_board_sha256": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "dsn_sha256": "d54da6d0bdb075e3744b4c4497de0c44fd07ed631f6a4fe3022d66924f8acd8f",
+      "arms": {
+        "main": {
+          "commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+          "router": [
+            1360,
+            1471
+          ],
+          "native": [
+            1347,
+            1458
+          ],
+          "unconnected": 111,
+          "off_board": 0,
+          "expansions": 715031871,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "protected_gate_failures": {
+            "full_gate": []
+          }
+        },
+        "reader": {
+          "commit": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+          "router": [
+            1347,
+            1458
+          ],
+          "native": [
+            1347,
+            1458
+          ],
+          "unconnected": 111,
+          "off_board": 0,
+          "expansions": 715031871,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+          "protected_gate_failures": {
+            "full_gate": [
+              "router routed 1347 < floor 1360 (denominator 1458)"
+            ]
+          }
+        },
+        "candidate": {
+          "commit": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+          "router": [
+            1355,
+            1458
+          ],
+          "native": [
+            1355,
+            1458
+          ],
+          "unconnected": 103,
+          "off_board": 0,
+          "expansions": 712985441,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "5a3ebe03ddab7461821eb75aa21f4f18dad22513a1d38c577ead70315585a63a",
+          "protected_gate_failures": {
+            "full_gate": [
+              "router routed 1355 < floor 1360 (denominator 1458)"
+            ]
+          }
+        }
+      },
+      "comparisons": {
+        "reader_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": -13,
+          "router_total_delta": -13,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_main": {
+          "ses_identical": false,
+          "router_routed_delta": -5,
+          "router_total_delta": -13,
+          "native_routed_delta": 8,
+          "expansions_delta": -2046430,
+          "expansions_delta_pct": -0.2862,
+          "added_drc_delta": 0,
+          "gap_changes": {
+            "/ADR4": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/BE-3": {
+              "from": 2,
+              "to": 1,
+              "delta": -1
+            },
+            "/BT812_RD-": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/CLKCDA": {
+              "from": 1,
+              "to": 2,
+              "delta": 1
+            },
+            "/DQ1": {
+              "from": 1,
+              "to": 2,
+              "delta": 1
+            },
+            "/DQ24": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/PTRDY-": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/TVB3": {
+              "from": 2,
+              "to": 0,
+              "delta": -2
+            },
+            "/TVG4": {
+              "from": 2,
+              "to": 1,
+              "delta": -1
+            },
+            "/TVR1": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/TVRAM15": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/X_IRQ": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/graphic/CSIO-": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/graphic/HDREFOUT": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/graphic/RESERV1": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            }
+          },
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_reader": {
+          "ses_identical": false,
+          "router_routed_delta": 8,
+          "router_total_delta": 0,
+          "native_routed_delta": 8,
+          "expansions_delta": -2046430,
+          "expansions_delta_pct": -0.2862,
+          "added_drc_delta": 0,
+          "gap_changes": {
+            "/ADR4": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/BE-3": {
+              "from": 2,
+              "to": 1,
+              "delta": -1
+            },
+            "/BT812_RD-": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/CLKCDA": {
+              "from": 1,
+              "to": 2,
+              "delta": 1
+            },
+            "/DQ1": {
+              "from": 1,
+              "to": 2,
+              "delta": 1
+            },
+            "/DQ24": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/PTRDY-": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/TVB3": {
+              "from": 2,
+              "to": 0,
+              "delta": -2
+            },
+            "/TVG4": {
+              "from": 2,
+              "to": 1,
+              "delta": -1
+            },
+            "/TVR1": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/TVRAM15": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/X_IRQ": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/graphic/CSIO-": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/graphic/HDREFOUT": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/graphic/RESERV1": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            }
+          },
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        }
+      }
+    },
+    "esp_prog": {
+      "suite": "controls",
+      "args": [
+        "--large-pages"
+      ],
+      "source_board_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "dsn_sha256": "a104a41e998871ae978695d6088fb2f3687e07036c8098be5795c6b5446a72f6",
+      "arms": {
+        "main": {
+          "commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+          "router": [
+            52,
+            52
+          ],
+          "native": [
+            46,
+            46
+          ],
+          "unconnected": 0,
+          "off_board": 0,
+          "expansions": 1011145,
+          "added_drc": 6,
+          "drc_types": {
+            "clearance": 5,
+            "shorting_items": 1
+          },
+          "ses_sha256": "a5fae0c203001ba91fe6305cd3552abf5ab7b2cb62dd121facb232b55f43695b",
+          "protected_gate_failures": {}
+        },
+        "reader": {
+          "commit": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+          "router": [
+            46,
+            46
+          ],
+          "native": [
+            46,
+            46
+          ],
+          "unconnected": 0,
+          "off_board": 0,
+          "expansions": 1011145,
+          "added_drc": 6,
+          "drc_types": {
+            "clearance": 5,
+            "shorting_items": 1
+          },
+          "ses_sha256": "a5fae0c203001ba91fe6305cd3552abf5ab7b2cb62dd121facb232b55f43695b",
+          "protected_gate_failures": {}
+        },
+        "candidate": {
+          "commit": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+          "router": [
+            46,
+            46
+          ],
+          "native": [
+            46,
+            46
+          ],
+          "unconnected": 0,
+          "off_board": 0,
+          "expansions": 1011145,
+          "added_drc": 6,
+          "drc_types": {
+            "clearance": 5,
+            "shorting_items": 1
+          },
+          "ses_sha256": "a5fae0c203001ba91fe6305cd3552abf5ab7b2cb62dd121facb232b55f43695b",
+          "protected_gate_failures": {}
+        }
+      },
+      "comparisons": {
+        "reader_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": -6,
+          "router_total_delta": -6,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": -6,
+          "router_total_delta": -6,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": false,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 2,
+            "only_in_new_count": 2
+          }
+        },
+        "candidate_vs_reader": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": false,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 2,
+            "only_in_new_count": 2
+          }
+        }
+      }
+    },
+    "glasgow_revC": {
+      "suite": "controls",
+      "args": [
+        "--large-pages"
+      ],
+      "source_board_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "dsn_sha256": "56c3ecb1f4d2c65137ed018a724c2af41822eef7cc1fb6c1f13372a1005157eb",
+      "arms": {
+        "main": {
+          "commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+          "router": [
+            163,
+            946
+          ],
+          "native": [
+            44,
+            811
+          ],
+          "unconnected": 767,
+          "off_board": 0,
+          "expansions": 1348095,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "6abf94e1d84f5d76e6d58af312a7780757055bc8eacb6b1e41dd2315b356d1f5",
+          "protected_gate_failures": {}
+        },
+        "reader": {
+          "commit": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+          "router": [
+            102,
+            879
+          ],
+          "native": [
+            44,
+            811
+          ],
+          "unconnected": 767,
+          "off_board": 0,
+          "expansions": 1348095,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "6abf94e1d84f5d76e6d58af312a7780757055bc8eacb6b1e41dd2315b356d1f5",
+          "protected_gate_failures": {}
+        },
+        "candidate": {
+          "commit": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+          "router": [
+            102,
+            879
+          ],
+          "native": [
+            44,
+            811
+          ],
+          "unconnected": 767,
+          "off_board": 0,
+          "expansions": 1348095,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "6abf94e1d84f5d76e6d58af312a7780757055bc8eacb6b1e41dd2315b356d1f5",
+          "protected_gate_failures": {}
+        }
+      },
+      "comparisons": {
+        "reader_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": -61,
+          "router_total_delta": -67,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": -61,
+          "router_total_delta": -67,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_reader": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 0,
+          "expansions_delta_pct": 0.0,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        }
+      }
+    },
+    "rp2350_fpga_eensy_prePlane": {
+      "suite": "controls",
+      "args": [
+        "--large-pages"
+      ],
+      "source_board_sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+      "dsn_sha256": "2407eb76d2d7a46f55aa0862e2697b451e72d477d75bbef5d115f2f86131c648",
+      "arms": {
+        "main": {
+          "commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+          "router": [
+            180,
+            271
+          ],
+          "native": [
+            139,
+            227
+          ],
+          "unconnected": 88,
+          "off_board": 0,
+          "expansions": 65746803,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "7bdf49f81b195527e4c40f9254e7ffeab4724eb50d0dc35aaaf2ef5d4c435ed5",
+          "protected_gate_failures": {}
+        },
+        "reader": {
+          "commit": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+          "router": [
+            154,
+            241
+          ],
+          "native": [
+            140,
+            227
+          ],
+          "unconnected": 87,
+          "off_board": 0,
+          "expansions": 102799821,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "383eaf5c31d8ff7d68d61e527995c68820737619735ac9ce87b8c9517eb36d70",
+          "protected_gate_failures": {}
+        },
+        "candidate": {
+          "commit": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+          "router": [
+            154,
+            241
+          ],
+          "native": [
+            140,
+            227
+          ],
+          "unconnected": 87,
+          "off_board": 0,
+          "expansions": 102819345,
+          "added_drc": 0,
+          "drc_types": {},
+          "ses_sha256": "383eaf5c31d8ff7d68d61e527995c68820737619735ac9ce87b8c9517eb36d70",
+          "protected_gate_failures": {}
+        }
+      },
+      "comparisons": {
+        "reader_vs_main": {
+          "ses_identical": false,
+          "router_routed_delta": -26,
+          "router_total_delta": -30,
+          "native_routed_delta": 1,
+          "expansions_delta": 37053018,
+          "expansions_delta_pct": 56.3571,
+          "added_drc_delta": 0,
+          "gap_changes": {
+            "/T8F49I2X/PIN.10": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/T8F49I2X/PIN.11": {
+              "from": 2,
+              "to": 0,
+              "delta": -2
+            },
+            "/T8F49I2X/PIN.19": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/T8F49I2X/PIN.6": {
+              "from": 2,
+              "to": 0,
+              "delta": -2
+            },
+            "Net-(U2-GPIOR_35_CSO)": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            }
+          },
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_main": {
+          "ses_identical": false,
+          "router_routed_delta": -26,
+          "router_total_delta": -30,
+          "native_routed_delta": 1,
+          "expansions_delta": 37072542,
+          "expansions_delta_pct": 56.3868,
+          "added_drc_delta": 0,
+          "gap_changes": {
+            "/T8F49I2X/PIN.10": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/T8F49I2X/PIN.11": {
+              "from": 2,
+              "to": 0,
+              "delta": -2
+            },
+            "/T8F49I2X/PIN.19": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/T8F49I2X/PIN.6": {
+              "from": 2,
+              "to": 0,
+              "delta": -2
+            },
+            "Net-(U2-GPIOR_35_CSO)": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            }
+          },
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        },
+        "candidate_vs_reader": {
+          "ses_identical": true,
+          "router_routed_delta": 0,
+          "router_total_delta": 0,
+          "native_routed_delta": 0,
+          "expansions_delta": 19524,
+          "expansions_delta_pct": 0.019,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": true,
+            "physical_item_pairs_match": true,
+            "only_in_base_count": 0,
+            "only_in_new_count": 0
+          }
+        }
+      }
+    },
+    "ulx3s": {
+      "suite": "controls",
+      "args": [
+        "--large-pages"
+      ],
+      "source_board_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "dsn_sha256": "e08ec4b1a91c14f83d8a1e3632b4a5ecd3ceed556d01532d3f1f50a54c5937e1",
+      "arms": {
+        "main": {
+          "commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+          "router": [
+            645,
+            867
+          ],
+          "native": [
+            609,
+            827
+          ],
+          "unconnected": 218,
+          "off_board": 0,
+          "expansions": 517951907,
+          "added_drc": 20,
+          "drc_types": {
+            "clearance": 8,
+            "hole_clearance": 2,
+            "shorting_items": 1,
+            "solder_mask_bridge": 9
+          },
+          "ses_sha256": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+          "protected_gate_failures": {}
+        },
+        "reader": {
+          "commit": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+          "router": [
+            609,
+            831
+          ],
+          "native": [
+            605,
+            827
+          ],
+          "unconnected": 222,
+          "off_board": 0,
+          "expansions": 502798015,
+          "added_drc": 17,
+          "drc_types": {
+            "clearance": 7,
+            "hole_clearance": 1,
+            "solder_mask_bridge": 9
+          },
+          "ses_sha256": "aad609809d061b3853f7566f31e2f79c179ebf1c7ccf6ebd49fb9bdb954b25bb",
+          "protected_gate_failures": {}
+        },
+        "candidate": {
+          "commit": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+          "router": [
+            613,
+            831
+          ],
+          "native": [
+            609,
+            827
+          ],
+          "unconnected": 218,
+          "off_board": 0,
+          "expansions": 510411709,
+          "added_drc": 20,
+          "drc_types": {
+            "clearance": 8,
+            "hole_clearance": 2,
+            "shorting_items": 1,
+            "solder_mask_bridge": 9
+          },
+          "ses_sha256": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+          "protected_gate_failures": {}
+        }
+      },
+      "comparisons": {
+        "reader_vs_main": {
+          "ses_identical": false,
+          "router_routed_delta": -36,
+          "router_total_delta": -36,
+          "native_routed_delta": -4,
+          "expansions_delta": -15153892,
+          "expansions_delta_pct": -2.9257,
+          "added_drc_delta": -3,
+          "gap_changes": {
+            "/flash/FLASH_MOSI": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "/usb/ANT_433MHz": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "FTDI_TXD": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "FTDI_nDTR": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "USB_FTDI_D-": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "WIFI_GPIO26": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            }
+          },
+          "drc_contact_diff": {
+            "exact_match": false,
+            "physical_item_pairs_match": false,
+            "only_in_base_count": 6,
+            "only_in_new_count": 3
+          }
+        },
+        "candidate_vs_main": {
+          "ses_identical": true,
+          "router_routed_delta": -32,
+          "router_total_delta": -36,
+          "native_routed_delta": 0,
+          "expansions_delta": -7540198,
+          "expansions_delta_pct": -1.4558,
+          "added_drc_delta": 0,
+          "gap_changes": {},
+          "drc_contact_diff": {
+            "exact_match": false,
+            "physical_item_pairs_match": false,
+            "only_in_base_count": 4,
+            "only_in_new_count": 4
+          }
+        },
+        "candidate_vs_reader": {
+          "ses_identical": false,
+          "router_routed_delta": 4,
+          "router_total_delta": 0,
+          "native_routed_delta": 4,
+          "expansions_delta": 7613694,
+          "expansions_delta_pct": 1.5143,
+          "added_drc_delta": 3,
+          "gap_changes": {
+            "/flash/FLASH_MOSI": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "/usb/ANT_433MHz": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "FTDI_TXD": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "FTDI_nDTR": {
+              "from": 0,
+              "to": 1,
+              "delta": 1
+            },
+            "USB_FTDI_D-": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            },
+            "WIFI_GPIO26": {
+              "from": 1,
+              "to": 0,
+              "delta": -1
+            }
+          },
+          "drc_contact_diff": {
+            "exact_match": false,
+            "physical_item_pairs_match": false,
+            "only_in_base_count": 5,
+            "only_in_new_count": 8
+          }
+        }
+      }
+    }
+  },
+  "decision": {
+    "promote_candidate_823bb9b": false,
+    "pr98_head_retained": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+    "candidate_branch_retained": "evidence/pr98-copper-tie-candidate",
+    "baselines_modified": false,
+    "reasons": [
+      "Disqualifying protected-check regression on required CI board interf_u: candidate 823bb9b drops native and router routed connections from 198/200 to 197/200 (-1; recovers /DONE, loses /MA15 and /PC-WR), failing both BASELINES and FULL_BASELINES floors while standalone #98 reader 5d0fa82 matches main byte-for-byte.",
+      "Neither StickHub CI floor failure (StickHub 224/226 vs floor 231; StickHub-rules 197/226 vs floor 204) is a routing regression: main, reader, and candidate produce byte-identical SES, identical expansions (6,632,984 and 10,401,143), identical native counts (224/226 and 197/226), and 0 DRC; both failures (and coldfire 517/534 vs 526 and video 1347/1458 vs 1360 in full-gate) are stale router-denominator floors that still count duplicate @-pin memberships.",
+      "On rp2350_fpga_eensy_prePlane, standalone #98 reader 5d0fa82 increases expansions by +56.36% (65,746,803 -> 102,799,821; +1 native 139 -> 140/227, 0 DRC, 5-net gap churn); candidate 823bb9b keeps the identical reader SES and adds another +19,524 expansions (102,819,345, +56.39% vs main).",
+      "Candidate 823bb9b recovers ulx3s to main's byte-identical SES (609/827 native, 613/831 router, 20 DRC, -1.46% expansions) and nets +2 on coldfire and +8 on video (0 DRC, 15-net churn each), but those gains do not justify breaking the protected interf_u native floor."
+    ],
+    "next_steps": [
+      "Keep PR #98 at 5d0fa82 without promoting 823bb9b and without editing BASELINES/FULL_BASELINES yet.",
+      "Retain evidence/pr98-copper-tie-candidate (823bb9b) and evidence/pr98-ulx3s-connectivity history as archived counterfactual evidence.",
+      "If standalone 5d0fa82 or integrated sources (#98 with #100/#103/#104) need broader functional checks on the remaining 17 KRT boards or on rp2350/ulx3s, run hosted GitHub Actions functional checks first; stage any 29-board PC qualification, timing, benchmark record, and synchronized router-floor baseline reconciliation behind PR #90."
+    ]
+  }
+}
