@@ -1,0 +1,205 @@
+{
+  "referenceItems": 57,
+  "candidateItems": 1148,
+  "controlCopperOverlaps": [],
+  "candidateCopperOverlaps": [
+    {
+      "net": "GND",
+      "pairs": 19,
+      "smallestGapUm": -376.39320225002103,
+      "witness": {
+        "vref": {
+          "netName": "ECP5_VREF",
+          "layer": null,
+          "r": 300,
+          "a": [
+            182550,
+            -97950
+          ],
+          "b": [
+            182550,
+            -97950
+          ]
+        },
+        "other": {
+          "netName": "GND",
+          "layer": null,
+          "r": 300,
+          "a": [
+            182750,
+            -98050
+          ],
+          "b": [
+            182750,
+            -98050
+          ]
+        }
+      }
+    },
+    {
+      "net": "IO_11",
+      "pairs": 6,
+      "smallestGapUm": -458.5786437626905,
+      "witness": {
+        "vref": {
+          "netName": "ECP5_VREF",
+          "layer": null,
+          "r": 300,
+          "a": [
+            165450,
+            -99850
+          ],
+          "b": [
+            165450,
+            -99850
+          ]
+        },
+        "other": {
+          "netName": "IO_11",
+          "layer": null,
+          "r": 300,
+          "a": [
+            165350,
+            -99950
+          ],
+          "b": [
+            165350,
+            -99950
+          ]
+        }
+      }
+    },
+    {
+      "net": "P1.35V",
+      "pairs": 2,
+      "smallestGapUm": -200,
+      "witness": {
+        "vref": {
+          "netName": "ECP5_VREF",
+          "layer": "B.Cu",
+          "r": 100,
+          "a": [
+            163750,
+            -103250
+          ],
+          "b": [
+            164650,
+            -102350
+          ]
+        },
+        "other": {
+          "netName": "P1.35V",
+          "layer": "B.Cu",
+          "r": 100,
+          "a": [
+            164150,
+            -102250
+          ],
+          "b": [
+            164150,
+            -104950
+          ]
+        }
+      }
+    },
+    {
+      "net": "P3.3V",
+      "pairs": 1,
+      "smallestGapUm": -200,
+      "witness": {
+        "vref": {
+          "netName": "ECP5_VREF",
+          "layer": "In1.Cu",
+          "r": 100,
+          "a": [
+            169650,
+            -101650
+          ],
+          "b": [
+            165650,
+            -101650
+          ]
+        },
+        "other": {
+          "netName": "P3.3V",
+          "layer": "In1.Cu",
+          "r": 100,
+          "a": [
+            167250,
+            -100750
+          ],
+          "b": [
+            167250,
+            -102550
+          ]
+        }
+      }
+    },
+    {
+      "net": "RAM_CKE",
+      "pairs": 4,
+      "smallestGapUm": -200,
+      "witness": {
+        "vref": {
+          "netName": "ECP5_VREF",
+          "layer": "B.Cu",
+          "r": 100,
+          "a": [
+            170950,
+            -100350
+          ],
+          "b": [
+            169950,
+            -101350
+          ]
+        },
+        "other": {
+          "netName": "RAM_CKE",
+          "layer": "B.Cu",
+          "r": 100,
+          "a": [
+            170450,
+            -100150
+          ],
+          "b": [
+            170450,
+            -101150
+          ]
+        }
+      }
+    },
+    {
+      "net": "RAM_D7",
+      "pairs": 8,
+      "smallestGapUm": -300,
+      "witness": {
+        "vref": {
+          "netName": "ECP5_VREF",
+          "layer": "F.Cu",
+          "r": 100,
+          "a": [
+            164850,
+            -103050
+          ],
+          "b": [
+            165450,
+            -103050
+          ]
+        },
+        "other": {
+          "netName": "RAM_D7",
+          "layer": null,
+          "r": 300,
+          "a": [
+            164950,
+            -102950
+          ],
+          "b": [
+            164950,
+            -102950
+          ]
+        }
+      }
+    }
+  ]
+}
