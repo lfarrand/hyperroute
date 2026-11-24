@@ -265,7 +265,7 @@ Each has a working assumption in the plan's section 3 unless it says otherwise h
 - The new suite of boards still needs a plan item for the new DRC violations
   on esp_prog, watchy and ulx3s and for glasgow_revC's terminals. Before the repository is
   made public, review the boards with a reciprocal or share-alike licence or none.
-- Decision 28 records Lee's approval to install the other routers and run pcb-routing. The standing PC instructions still ask how to execute upstream builds. The first KRT baseline uses HyperRoute alone; before a comparative upstream build, reconcile its execution mode with Lee. Decisions 27 and 29 are already reflected in the order of work and PC record series.
+- Decision 28 records Lee's approval (2026-11-22) to install and run the other routers on the PC, so a comparative run there is not blocked: it names each router's commit and does not run during a HyperRoute timing run. `AGENTS.md`, "Speed is measured on Lee's PC", still words this as an open question and should say it is settled. The first KRT baseline uses HyperRoute alone. Decisions 27 and 29 are already reflected in the order of work and PC record series.
 - The plan's bars on the PC: item 35 proposed PC figures in decisions 3, 18 and 19 against
   `pc/0001` (268.0 s total; video 196.7 s, coldfire 58.3 s, interf_u 8.3 s) and the 1-thread
   spread (video 202.7 s, coldfire 57.9 s); Lee to set his own figures. Each
