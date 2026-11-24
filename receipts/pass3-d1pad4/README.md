@@ -57,3 +57,7 @@ the phases. Nothing that depends on the route differs. No re-run was needed.
 - `outputs.sha256`: sessions, route reports, binary, patch and driver section. The sessions
   and reports themselves stay in `D:\hr-analysis\orangecrab-815c83b\pass3-win\out`.
 - `provenance.txt`, `build.log`, `diag-instrumentation.patch`: how the binary was built.
+  The hashes in `provenance.txt` and `outputs.sha256` are of the files on disk, with CRLF line
+  ends. Git stores text with LF, so the committed patch hashes to
+  `5e0e0daacc53601fa70825caaa2ad63b40f50d57112c760bd9ddc796468d8a03`: the same bytes as
+  `git diff` in the `3cc3823` checkout the binary was built from.
