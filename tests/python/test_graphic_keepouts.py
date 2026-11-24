@@ -152,6 +152,7 @@ class _Pad:
     def GetBoundingBox(self): return self._box
     def GetNetname(self): return self._net
     def GetNetCode(self): return self._code
+    def GetLocalClearance(self): return None
 
 
 class _Footprint:
@@ -232,6 +233,8 @@ class _Board:
     def GetTracks(self): return []
     def GetDrawings(self): return list(self._drawings)
     def GetFootprints(self): return list(self._footprints)
+    def GetPads(self): return [pad for footprint in self._footprints for pad in footprint.Pads()]
+    def GetEnabledLayers(self): return _LayerSet([0, 2])
     def GetDesignSettings(self): return self._ds
     def GetLayerName(self, l): return self.LAYER_NAMES[l]
     def Zones(self): return list(self._zones)
