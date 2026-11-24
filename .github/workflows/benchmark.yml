@@ -1,81 +1,12 @@
-name: OrangeCrab hosted evidence
-on:
-  workflow_dispatch:
-    inputs:
-      mode:
-        description: Which diagnostic to run
-        type: choice
-        default: pass3_d1pad4_diag
-        options: [pass3_d1pad4_diag, horizon_diag, four_arm]
+name: OrangeCrab FID1 causal isolation
+on: workflow_dispatch
 permissions:
   contents: read
   actions: read
 jobs:
-  orangecrab-pass3-d1pad4-diag:
-    if: inputs.mode == 'pass3_d1pad4_diag'
+  orangecrab-fid1-isolation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v5
-        with:
-          ref: 3cc3823a179d31fce3f42c53069197dc3d93d932
-          fetch-depth: 1
-          path: src-pr100
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          artifact-ids: 14898441483
-          run-id: 45345672034
-          github-token: ${{ github.token }}
-          path: archived-45345672034
-          merge-multiple: true
-      - name: Patch pinned 3cc3823 with read-only const diagnostic hooks and build
-        run: |
-          set -euo pipefail
-          mkdir -p evidence
-          test "$(git -C src-pr100 rev-parse HEAD)" = 3cc3823a179d31fce3f42c53069197dc3d93d932
-          test "$(git -C src-pr100 rev-parse 'HEAD^{tree}')" = 2ab456e3b5948a9f6cbaece60f85c16f72c1cabf
-          python3 tools/pass3_diag_patch.py src-pr100
-          git -C src-pr100 diff > evidence/diag-instrumentation.patch
-          cmake -S src-pr100 -B build-pr100-diag -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON -DKR_BUILD_TESTS=OFF
-          cmake --build build-pr100-diag --parallel 4
-          {
-            echo "workflow_commit=$GITHUB_SHA"
-            echo "workflow_run_id=$GITHUB_RUN_ID"
-            echo "archived_run_id=45345672034"
-            echo "archived_artifact_id=14898441483"
-            echo "compiler=$(c++ --version | head -n1)"
-            echo "cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | xargs)"
-            echo "cores=$(nproc)"
-            echo "flags_check=$(grep -m1 'ffp-contract=off' build-pr100-diag/CMakeFiles/kr_core.dir/flags.make || true)"
-          } > evidence/provenance.txt
-          sha256sum build-pr100-diag/hyperroute evidence/diag-instrumentation.patch > evidence/binaries.sha256
-          cat evidence/provenance.txt evidence/binaries.sha256
-      - name: Run invariant Pass-3 Net-(D1-Pad4) geometry & predicate diagnostic
-        run: |
-          set -euo pipefail
-          python3 tools/orangecrab_pass3_d1pad4_diag.py \
-            --binary build-pr100-diag/hyperroute \
-            --archived archived-45345672034 \
-            --work out \
-            --evidence evidence \
-            --threads 2 \
-            --timeout 1800
-          cat evidence/pass3-d1pad4-summary.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: orangecrab-pass3-d1pad4-diag
-          path: evidence/
-          retention-days: 30
-
-  orangecrab-horizon-diag:
-    if: inputs.mode == 'horizon_diag'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
         with:
@@ -122,12 +53,12 @@ jobs:
           } > evidence/provenance.txt
           sha256sum build-pr100/hyperroute src-pr100/bench/corpus/krt/orangecrab_ext_pll.kicad_pcb > evidence/binaries.sha256
           cat evidence/provenance.txt evidence/binaries.sha256
-      - name: Run OrangeCrab horizon-19 and first-divergence diagnostic
+      - name: Run matched fiducial-floor attribution and full-floor recovery screens
         run: |
           set -euo pipefail
-          /usr/bin/python3 tools/orangecrab_horizon_diag.py \
+          /usr/bin/python3 tools/orangecrab_fid1_isolation.py \
             --work out --evidence evidence --archived archived-45345672034 --threads 2 --timeout 1800
-          cat evidence/horizon-summary.md >> "$GITHUB_STEP_SUMMARY"
+          cat evidence/fid1-summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -135,78 +66,3 @@ jobs:
           path: evidence/
           retention-days: 30
 
-  orangecrab-four-arm:
-    if: inputs.mode == 'four_arm'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v5
-        with:
-          ref: 95574227d20cfbbda0810b9f8bbf12538c22bdce
-          fetch-depth: 1
-          path: src-control
-          persist-credentials: false
-      - uses: actions/checkout@v5
-        with:
-          ref: 23b06be8545568f9b93c338a4311c935632461e6
-          fetch-depth: 1
-          path: src-pr103
-          persist-credentials: false
-      - uses: actions/checkout@v5
-        with:
-          ref: 3cc3823a179d31fce3f42c53069197dc3d93d932
-          fetch-depth: 1
-          path: src-pr100
-          persist-credentials: false
-      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
-        with:
-          version: "10.0.8"
-          packages: kicad
-      - name: Verify pinned sources, trees, board hash and build three binaries
-        run: |
-          set -euo pipefail
-          mkdir -p evidence
-          test "$(git -C src-control rev-parse HEAD)" = 95574227d20cfbbda0810b9f8bbf12538c22bdce
-          test "$(git -C src-control rev-parse 'HEAD^{tree}')" = 2c1a73157e028049c33e7ace6d876e9b82d38fcb
-          test "$(git -C src-pr103 rev-parse HEAD)" = 23b06be8545568f9b93c338a4311c935632461e6
-          test "$(git -C src-pr103 rev-parse 'HEAD^{tree}')" = 21e9d787f3980d5b28c02acb60ecd5a0d0ad1f8f
-          test "$(git -C src-pr100 rev-parse HEAD)" = 3cc3823a179d31fce3f42c53069197dc3d93d932
-          test "$(git -C src-pr100 rev-parse 'HEAD^{tree}')" = 2ab456e3b5948a9f6cbaece60f85c16f72c1cabf
-          for d in src-control src-pr103 src-pr100; do
-            echo "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec  $d/bench/corpus/krt/orangecrab_ext_pll.kicad_pcb" | sha256sum --check --strict
-            test ! -e "$d/bench/corpus/krt/orangecrab_ext_pll.kicad_pro"
-            test ! -e "$d/bench/corpus/krt/orangecrab_ext_pll.kicad_dru"
-          done
-          cmake -S src-control -B build-control -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON -DKR_BUILD_TESTS=OFF
-          cmake --build build-control --parallel 4
-          cmake -S src-pr103 -B build-pr103 -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON -DKR_BUILD_TESTS=OFF
-          cmake --build build-pr103 --parallel 4
-          cmake -S src-pr100 -B build-pr100 -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON -DKR_BUILD_TESTS=OFF
-          cmake --build build-pr100 --parallel 4
-          {
-            echo "workflow_commit=$GITHUB_SHA"
-            echo "workflow_run_id=$GITHUB_RUN_ID"
-            echo "kicad_cli=$(kicad-cli version)"
-            echo "pcbnew=$(/usr/bin/python3 -c 'import pcbnew; print(pcbnew.Version())')"
-            echo "compiler=$(c++ --version | head -n1)"
-            echo "cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | xargs)"
-            echo "cores=$(nproc)"
-            echo "flags_check=$(grep -m1 'ffp-contract=off' build-control/CMakeFiles/kr_core.dir/flags.make || true)"
-          } > evidence/provenance.txt
-          sha256sum build-control/hyperroute build-pr103/hyperroute build-pr100/hyperroute \
-            src-control/bench/corpus/krt/orangecrab_ext_pll.kicad_pcb > evidence/binaries.sha256
-          cat evidence/provenance.txt evidence/binaries.sha256
-      - name: Run matched four-arm OrangeCrab isolation and score
-        run: |
-          set -euo pipefail
-          /usr/bin/python3 tools/orangecrab_4arm_isolation.py --work out --evidence evidence --threads 2 --timeout 1800
-          cat evidence/summary.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: orangecrab-4arm-isolation
-          path: evidence/
-          retention-days: 30
