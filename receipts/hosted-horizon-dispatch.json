@@ -1,0 +1,21 @@
+{
+  "experiment": "orangecrab-horizon-19-and-first-divergence-diagnostic",
+  "diagnostic_only": true,
+  "board": "orangecrab_ext_pll",
+  "corpus_pcb_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+  "reused_archived_run_id": 45345672034,
+  "reused_archived_artifact_id": 14898441483,
+  "evidence_branch": "evidence/orangecrab-4arm-isolation",
+  "workflow_commit": "3082059a9bbce0b8636462260dbed582d3bec960",
+  "run_id": 45352864385,
+  "job_id": 138303378971,
+  "run_url": "https://github.com/lfarrand/hyperroute/actions/runs/45352864385",
+  "dispatched_utc": "2026-11-24T08:03:45Z",
+  "binary_commit": "3cc3823a179d31fce3f42c53069197dc3d93d932",
+  "binary_tree": "2ab456e3b5948a9f6cbaece60f85c16f72c1cabf",
+  "arms": [
+    "diag_control_profile (archived Arm A DSN, default + --profile-nets)",
+    "diag_candidate_profile (archived Arm C 6x375um DSN, default + --profile-nets)",
+    "diag_candidate_horizon19 (archived Arm C 6x375um DSN, --stall-iterations 0 --max-iterations 19 --profile-nets)"
+  ]
+}

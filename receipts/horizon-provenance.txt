@@ -1,0 +1,10 @@
+workflow_commit=3082059a9bbce0b8636462260dbed582d3bec960
+workflow_run_id=45352864385
+archived_run_id=45345672034
+archived_artifact_id=14898441483
+kicad_cli=10.0.8
+pcbnew=10.0.8
+compiler=c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+cpu=AMD EPYC 7763 64-Core Processor
+cores=2
+flags_check=CXX_FLAGS = -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -ffp-contract=off -Werror

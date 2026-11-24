@@ -1,0 +1,4403 @@
+{
+  "board": "orangecrab_ext_pll",
+  "diagnostic_note": "Diagnostic only (not a global iteration change); all six 375 um fiducial floors enforced.",
+  "source_commit": "3cc3823a179d31fce3f42c53069197dc3d93d932",
+  "archived_run_id": 45345672034,
+  "archived_artifact_id": 14898441483,
+  "workflow_run_id": "45352864385",
+  "workflow_commit": "3082059a9bbce0b8636462260dbed582d3bec960",
+  "profile_nets_control_ses_identical": true,
+  "profile_nets_candidate_ses_identical": true,
+  "horizon19_passes_1_to_14_identical_to_default_candidate": true,
+  "answers": {
+    "ecp5_vref_recovered_at_horizon19": false,
+    "ecp5_vref_opens_ctrl_cand_h19": [
+      4,
+      15,
+      9
+    ],
+    "ecp5_vref_sizes_ctrl_cand_h19": [
+      [
+        12,
+        1,
+        1,
+        1,
+        1
+      ],
+      [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      [
+        7,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    ],
+    "protected_494_recovered_at_horizon19": false,
+    "native_routed_ctrl_cand_h19": [
+      494,
+      484,
+      478
+    ],
+    "router_routed_ctrl_cand_h19": [
+      518,
+      508,
+      502
+    ],
+    "expansions_ctrl_cand_h19": [
+      256191093,
+      202475449,
+      253799505
+    ],
+    "new_drc_h19": 0
+  },
+  "first_divergence": {
+    "passes_1_to_3": [
+      {
+        "pass": 1,
+        "total_routed_nets_ctrl": 154,
+        "total_routed_nets_cand": 154,
+        "differing_routed_nets_count": 44,
+        "first_differing_net": {
+          "row_index": 0,
+          "order": 0,
+          "net_index": 35,
+          "net_name": "/sheetHyperRAM/RAM_ZQ",
+          "batch_ctrl": 0,
+          "batch_cand": 0,
+          "expansions_ctrl": 47768,
+          "expansions_cand": 47768,
+          "expansions_delta": 0,
+          "solo_exp_ctrl": 485288,
+          "solo_exp_cand": 484917,
+          "complete_ctrl": 0,
+          "complete_cand": 0,
+          "read_grid_ctrl": [
+            0,
+            0,
+            512,
+            233
+          ],
+          "read_grid_cand": [
+            0,
+            0,
+            512,
+            233
+          ],
+          "route_new_grid_ctrl": [
+            0,
+            0,
+            -1,
+            -1
+          ],
+          "route_new_grid_cand": [
+            0,
+            0,
+            -1,
+            -1
+          ],
+          "read_box_fids_ctrl": [
+            "FID1",
+            "FID2",
+            "FID3",
+            "FID4",
+            "FID5",
+            "FID6"
+          ],
+          "read_box_fids_cand": [
+            "FID1",
+            "FID2",
+            "FID3",
+            "FID4",
+            "FID5",
+            "FID6"
+          ],
+          "route_new_box_fids_ctrl": [],
+          "route_new_box_fids_cand": []
+        },
+        "first_10_differing_nets": [
+          {
+            "row_index": 0,
+            "order": 0,
+            "net_index": 35,
+            "net_name": "/sheetHyperRAM/RAM_ZQ",
+            "batch_ctrl": 0,
+            "batch_cand": 0,
+            "expansions_ctrl": 47768,
+            "expansions_cand": 47768,
+            "expansions_delta": 0,
+            "solo_exp_ctrl": 485288,
+            "solo_exp_cand": 484917,
+            "complete_ctrl": 0,
+            "complete_cand": 0,
+            "read_grid_ctrl": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "route_new_grid_cand": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          },
+          {
+            "row_index": 1,
+            "order": 1,
+            "net_index": 113,
+            "net_name": "EXT_PLL-",
+            "batch_ctrl": 0,
+            "batch_cand": 0,
+            "expansions_ctrl": 39568,
+            "expansions_cand": 39568,
+            "expansions_delta": 0,
+            "solo_exp_ctrl": 480778,
+            "solo_exp_cand": 480407,
+            "complete_ctrl": 0,
+            "complete_cand": 0,
+            "read_grid_ctrl": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "route_new_grid_cand": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          },
+          {
+            "row_index": 4,
+            "order": 2,
+            "net_index": 112,
+            "net_name": "EXT_PLL+",
+            "batch_ctrl": 1,
+            "batch_cand": 1,
+            "expansions_ctrl": 41562,
+            "expansions_cand": 41562,
+            "expansions_delta": 0,
+            "solo_exp_ctrl": 482092,
+            "solo_exp_cand": 481721,
+            "complete_ctrl": 0,
+            "complete_cand": 0,
+            "read_grid_ctrl": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "route_new_grid_cand": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          },
+          {
+            "row_index": 10,
+            "order": 13,
+            "net_index": 128,
+            "net_name": "IO_A5",
+            "batch_ctrl": 2,
+            "batch_cand": 2,
+            "expansions_ctrl": 50426,
+            "expansions_cand": 50426,
+            "expansions_delta": 0,
+            "solo_exp_ctrl": 486187,
+            "solo_exp_cand": 485816,
+            "complete_ctrl": 0,
+            "complete_cand": 0,
+            "read_grid_ctrl": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "route_new_grid_cand": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          },
+          {
+            "row_index": 16,
+            "order": 15,
+            "net_index": 159,
+            "net_name": "Net-(D1-Pad4)",
+            "batch_ctrl": 4,
+            "batch_cand": 4,
+            "expansions_ctrl": 2800,
+            "expansions_cand": 2404,
+            "expansions_delta": -396,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              0,
+              128,
+              71,
+              202
+            ],
+            "read_grid_cand": [
+              0,
+              128,
+              71,
+              202
+            ],
+            "route_new_grid_ctrl": [
+              4,
+              158,
+              43,
+              186
+            ],
+            "route_new_grid_cand": [
+              4,
+              158,
+              43,
+              186
+            ],
+            "read_box_fids_ctrl": [
+              "FID1"
+            ],
+            "read_box_fids_cand": [
+              "FID1"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID1"
+            ],
+            "route_new_box_fids_cand": [
+              "FID1"
+            ]
+          },
+          {
+            "row_index": 25,
+            "order": 47,
+            "net_index": 46,
+            "net_name": "RAM_A4",
+            "batch_ctrl": 6,
+            "batch_cand": 6,
+            "expansions_ctrl": 111996,
+            "expansions_cand": 111996,
+            "expansions_delta": 0,
+            "solo_exp_ctrl": 516952,
+            "solo_exp_cand": 516581,
+            "complete_ctrl": 0,
+            "complete_cand": 0,
+            "read_grid_ctrl": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "route_new_grid_cand": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          },
+          {
+            "row_index": 27,
+            "order": 27,
+            "net_index": 133,
+            "net_name": "SPI_CONFIG_SS",
+            "batch_ctrl": 7,
+            "batch_cand": 7,
+            "expansions_ctrl": 118297,
+            "expansions_cand": 118297,
+            "expansions_delta": 0,
+            "solo_exp_ctrl": 978849,
+            "solo_exp_cand": 978107,
+            "complete_ctrl": 0,
+            "complete_cand": 0,
+            "read_grid_ctrl": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "route_new_grid_cand": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          },
+          {
+            "row_index": 29,
+            "order": 28,
+            "net_index": 94,
+            "net_name": "IO_12",
+            "batch_ctrl": 8,
+            "batch_cand": 8,
+            "expansions_ctrl": 56876,
+            "expansions_cand": 56876,
+            "expansions_delta": 0,
+            "solo_exp_ctrl": 492102,
+            "solo_exp_cand": 491730,
+            "complete_ctrl": 0,
+            "complete_cand": 0,
+            "read_grid_ctrl": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "route_new_grid_cand": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          },
+          {
+            "row_index": 32,
+            "order": 29,
+            "net_index": 110,
+            "net_name": "USB_D-",
+            "batch_ctrl": 9,
+            "batch_cand": 9,
+            "expansions_ctrl": 53424,
+            "expansions_cand": 53424,
+            "expansions_delta": 0,
+            "solo_exp_ctrl": 487672,
+            "solo_exp_cand": 487301,
+            "complete_ctrl": 0,
+            "complete_cand": 0,
+            "read_grid_ctrl": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "route_new_grid_cand": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          },
+          {
+            "row_index": 41,
+            "order": 35,
+            "net_index": 99,
+            "net_name": "IO_13",
+            "batch_ctrl": 13,
+            "batch_cand": 13,
+            "expansions_ctrl": 64236,
+            "expansions_cand": 64236,
+            "expansions_delta": 0,
+            "solo_exp_ctrl": 495967,
+            "solo_exp_cand": 495595,
+            "complete_ctrl": 0,
+            "complete_cand": 0,
+            "read_grid_ctrl": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              0,
+              512,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "route_new_grid_cand": [
+              0,
+              0,
+              -1,
+              -1
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2",
+              "FID3",
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          }
+        ],
+        "conflicts_ctrl": 88,
+        "conflicts_cand": 88,
+        "conflicts_only_ctrl": [],
+        "conflicts_only_cand": [],
+        "conflicts_changed_hash_or_box": []
+      },
+      {
+        "pass": 2,
+        "total_routed_nets_ctrl": 88,
+        "total_routed_nets_cand": 88,
+        "differing_routed_nets_count": 14,
+        "first_differing_net": {
+          "row_index": 11,
+          "order": 3,
+          "net_index": 159,
+          "net_name": "Net-(D1-Pad4)",
+          "batch_ctrl": 3,
+          "batch_cand": 3,
+          "expansions_ctrl": 4089,
+          "expansions_cand": 4027,
+          "expansions_delta": -62,
+          "solo_exp_ctrl": 0,
+          "solo_exp_cand": 0,
+          "complete_ctrl": 1,
+          "complete_cand": 1,
+          "read_grid_ctrl": [
+            0,
+            128,
+            71,
+            202
+          ],
+          "read_grid_cand": [
+            0,
+            128,
+            71,
+            202
+          ],
+          "route_new_grid_ctrl": [
+            7,
+            153,
+            43,
+            172
+          ],
+          "route_new_grid_cand": [
+            7,
+            153,
+            43,
+            172
+          ],
+          "read_box_fids_ctrl": [
+            "FID1"
+          ],
+          "read_box_fids_cand": [
+            "FID1"
+          ],
+          "route_new_box_fids_ctrl": [
+            "FID1"
+          ],
+          "route_new_box_fids_cand": [
+            "FID1"
+          ]
+        },
+        "first_10_differing_nets": [
+          {
+            "row_index": 11,
+            "order": 3,
+            "net_index": 159,
+            "net_name": "Net-(D1-Pad4)",
+            "batch_ctrl": 3,
+            "batch_cand": 3,
+            "expansions_ctrl": 4089,
+            "expansions_cand": 4027,
+            "expansions_delta": -62,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              0,
+              128,
+              71,
+              202
+            ],
+            "read_grid_cand": [
+              0,
+              128,
+              71,
+              202
+            ],
+            "route_new_grid_ctrl": [
+              7,
+              153,
+              43,
+              172
+            ],
+            "route_new_grid_cand": [
+              7,
+              153,
+              43,
+              172
+            ],
+            "read_box_fids_ctrl": [
+              "FID1"
+            ],
+            "read_box_fids_cand": [
+              "FID1"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID1"
+            ],
+            "route_new_box_fids_cand": [
+              "FID1"
+            ]
+          },
+          {
+            "row_index": 32,
+            "order": 70,
+            "net_index": 56,
+            "net_name": "VBATT",
+            "batch_ctrl": 14,
+            "batch_cand": 14,
+            "expansions_ctrl": 101597,
+            "expansions_cand": 101549,
+            "expansions_delta": -48,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              0,
+              34,
+              243,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              34,
+              243,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              53,
+              80,
+              169,
+              216
+            ],
+            "route_new_grid_cand": [
+              53,
+              80,
+              169,
+              216
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID2"
+            ],
+            "route_new_box_fids_cand": [
+              "FID2"
+            ]
+          },
+          {
+            "row_index": 45,
+            "order": 41,
+            "net_index": 106,
+            "net_name": "SD0_CD",
+            "batch_ctrl": 27,
+            "batch_cand": 27,
+            "expansions_ctrl": 63752,
+            "expansions_cand": 63741,
+            "expansions_delta": -11,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              34,
+              93,
+              330,
+              233
+            ],
+            "read_grid_cand": [
+              34,
+              93,
+              330,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              105,
+              173,
+              261,
+              210
+            ],
+            "route_new_grid_cand": [
+              105,
+              173,
+              261,
+              210
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID2"
+            ],
+            "route_new_box_fids_cand": [
+              "FID2"
+            ]
+          },
+          {
+            "row_index": 72,
+            "order": 71,
+            "net_index": 109,
+            "net_name": "SD0_DAT3",
+            "batch_ctrl": 54,
+            "batch_cand": 54,
+            "expansions_ctrl": 160769,
+            "expansions_cand": 160596,
+            "expansions_delta": -173,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              0,
+              35,
+              349,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              35,
+              349,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              60,
+              134,
+              257,
+              211
+            ],
+            "route_new_grid_cand": [
+              60,
+              134,
+              257,
+              211
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID2"
+            ],
+            "route_new_box_fids_cand": [
+              "FID2"
+            ]
+          },
+          {
+            "row_index": 73,
+            "order": 73,
+            "net_index": 121,
+            "net_name": "IO_0",
+            "batch_ctrl": 55,
+            "batch_cand": 55,
+            "expansions_ctrl": 261085,
+            "expansions_cand": 260955,
+            "expansions_delta": -130,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              158,
+              0,
+              491,
+              185
+            ],
+            "read_grid_cand": [
+              158,
+              0,
+              491,
+              185
+            ],
+            "route_new_grid_ctrl": [
+              232,
+              12,
+              394,
+              107
+            ],
+            "route_new_grid_cand": [
+              232,
+              12,
+              394,
+              107
+            ],
+            "read_box_fids_ctrl": [
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "read_box_fids_cand": [
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          },
+          {
+            "row_index": 74,
+            "order": 74,
+            "net_index": 114,
+            "net_name": "IO_1",
+            "batch_ctrl": 56,
+            "batch_cand": 56,
+            "expansions_ctrl": 171865,
+            "expansions_cand": 171708,
+            "expansions_delta": -157,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              154,
+              0,
+              512,
+              190
+            ],
+            "read_grid_cand": [
+              154,
+              0,
+              512,
+              190
+            ],
+            "route_new_grid_ctrl": [
+              242,
+              13,
+              420,
+              101
+            ],
+            "route_new_grid_cand": [
+              242,
+              13,
+              420,
+              101
+            ],
+            "read_box_fids_ctrl": [
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "read_box_fids_cand": [
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          },
+          {
+            "row_index": 77,
+            "order": 77,
+            "net_index": 160,
+            "net_name": "/sheetIO/_USB_D_N",
+            "batch_ctrl": 59,
+            "batch_cand": 59,
+            "expansions_ctrl": 85467,
+            "expansions_cand": 85450,
+            "expansions_delta": -17,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              0,
+              22,
+              323,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              22,
+              323,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              23,
+              117,
+              226,
+              206
+            ],
+            "route_new_grid_cand": [
+              23,
+              117,
+              226,
+              206
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ]
+          },
+          {
+            "row_index": 78,
+            "order": 78,
+            "net_index": 161,
+            "net_name": "/sheetIO/_USB_D_P",
+            "batch_ctrl": 60,
+            "batch_cand": 60,
+            "expansions_ctrl": 99766,
+            "expansions_cand": 99716,
+            "expansions_delta": -50,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              0,
+              11,
+              323,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              11,
+              323,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              24,
+              108,
+              226,
+              211
+            ],
+            "route_new_grid_cand": [
+              24,
+              108,
+              226,
+              211
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ]
+          },
+          {
+            "row_index": 79,
+            "order": 79,
+            "net_index": 102,
+            "net_name": "SD0_CLK",
+            "batch_ctrl": 61,
+            "batch_cand": 61,
+            "expansions_ctrl": 132334,
+            "expansions_cand": 132281,
+            "expansions_delta": -53,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              0,
+              0,
+              364,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              0,
+              364,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              60,
+              101,
+              266,
+              193
+            ],
+            "route_new_grid_cand": [
+              60,
+              101,
+              266,
+              193
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          },
+          {
+            "row_index": 83,
+            "order": 83,
+            "net_index": 98,
+            "net_name": "SD0_DAT0",
+            "batch_ctrl": 65,
+            "batch_cand": 65,
+            "expansions_ctrl": 207802,
+            "expansions_cand": 207741,
+            "expansions_delta": -61,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 0,
+            "complete_cand": 0,
+            "read_grid_ctrl": [
+              0,
+              0,
+              371,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              0,
+              371,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              60,
+              73,
+              271,
+              199
+            ],
+            "route_new_grid_cand": [
+              60,
+              73,
+              271,
+              199
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID2"
+            ],
+            "route_new_box_fids_cand": [
+              "FID2"
+            ]
+          }
+        ],
+        "conflicts_ctrl": 85,
+        "conflicts_cand": 85,
+        "conflicts_only_ctrl": [],
+        "conflicts_only_cand": [],
+        "conflicts_changed_hash_or_box": []
+      },
+      {
+        "pass": 3,
+        "total_routed_nets_ctrl": 85,
+        "total_routed_nets_cand": 85,
+        "differing_routed_nets_count": 14,
+        "first_differing_net": {
+          "row_index": 3,
+          "order": 1,
+          "net_index": 159,
+          "net_name": "Net-(D1-Pad4)",
+          "batch_ctrl": 1,
+          "batch_cand": 1,
+          "expansions_ctrl": 4444,
+          "expansions_cand": 4418,
+          "expansions_delta": -26,
+          "solo_exp_ctrl": 0,
+          "solo_exp_cand": 0,
+          "complete_ctrl": 1,
+          "complete_cand": 1,
+          "read_grid_ctrl": [
+            0,
+            128,
+            71,
+            202
+          ],
+          "read_grid_cand": [
+            0,
+            128,
+            71,
+            202
+          ],
+          "route_new_grid_ctrl": [
+            7,
+            155,
+            43,
+            172
+          ],
+          "route_new_grid_cand": [
+            7,
+            153,
+            43,
+            172
+          ],
+          "read_box_fids_ctrl": [
+            "FID1"
+          ],
+          "read_box_fids_cand": [
+            "FID1"
+          ],
+          "route_new_box_fids_ctrl": [
+            "FID1"
+          ],
+          "route_new_box_fids_cand": [
+            "FID1"
+          ]
+        },
+        "first_10_differing_nets": [
+          {
+            "row_index": 3,
+            "order": 1,
+            "net_index": 159,
+            "net_name": "Net-(D1-Pad4)",
+            "batch_ctrl": 1,
+            "batch_cand": 1,
+            "expansions_ctrl": 4444,
+            "expansions_cand": 4418,
+            "expansions_delta": -26,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              0,
+              128,
+              71,
+              202
+            ],
+            "read_grid_cand": [
+              0,
+              128,
+              71,
+              202
+            ],
+            "route_new_grid_ctrl": [
+              7,
+              155,
+              43,
+              172
+            ],
+            "route_new_grid_cand": [
+              7,
+              153,
+              43,
+              172
+            ],
+            "read_box_fids_ctrl": [
+              "FID1"
+            ],
+            "read_box_fids_cand": [
+              "FID1"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID1"
+            ],
+            "route_new_box_fids_cand": [
+              "FID1"
+            ]
+          },
+          {
+            "row_index": 30,
+            "order": 67,
+            "net_index": 56,
+            "net_name": "VBATT",
+            "batch_ctrl": 14,
+            "batch_cand": 14,
+            "expansions_ctrl": 101281,
+            "expansions_cand": 101157,
+            "expansions_delta": -124,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              0,
+              34,
+              243,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              34,
+              243,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              41,
+              72,
+              165,
+              220
+            ],
+            "route_new_grid_cand": [
+              41,
+              72,
+              165,
+              220
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ]
+          },
+          {
+            "row_index": 43,
+            "order": 38,
+            "net_index": 106,
+            "net_name": "SD0_CD",
+            "batch_ctrl": 27,
+            "batch_cand": 27,
+            "expansions_ctrl": 105834,
+            "expansions_cand": 105729,
+            "expansions_delta": -105,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              34,
+              93,
+              331,
+              233
+            ],
+            "read_grid_cand": [
+              34,
+              93,
+              331,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              105,
+              172,
+              262,
+              210
+            ],
+            "route_new_grid_cand": [
+              105,
+              172,
+              262,
+              210
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID2"
+            ],
+            "route_new_box_fids_cand": [
+              "FID2"
+            ]
+          },
+          {
+            "row_index": 69,
+            "order": 68,
+            "net_index": 109,
+            "net_name": "SD0_DAT3",
+            "batch_ctrl": 53,
+            "batch_cand": 53,
+            "expansions_ctrl": 121318,
+            "expansions_cand": 121176,
+            "expansions_delta": -142,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              0,
+              35,
+              349,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              35,
+              349,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              60,
+              134,
+              257,
+              193
+            ],
+            "route_new_grid_cand": [
+              60,
+              134,
+              257,
+              193
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          },
+          {
+            "row_index": 70,
+            "order": 70,
+            "net_index": 121,
+            "net_name": "IO_0",
+            "batch_ctrl": 54,
+            "batch_cand": 54,
+            "expansions_ctrl": 261147,
+            "expansions_cand": 261017,
+            "expansions_delta": -130,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              158,
+              0,
+              491,
+              185
+            ],
+            "read_grid_cand": [
+              158,
+              0,
+              491,
+              185
+            ],
+            "route_new_grid_ctrl": [
+              232,
+              12,
+              394,
+              107
+            ],
+            "route_new_grid_cand": [
+              232,
+              12,
+              394,
+              107
+            ],
+            "read_box_fids_ctrl": [
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "read_box_fids_cand": [
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          },
+          {
+            "row_index": 71,
+            "order": 71,
+            "net_index": 114,
+            "net_name": "IO_1",
+            "batch_ctrl": 55,
+            "batch_cand": 55,
+            "expansions_ctrl": 185578,
+            "expansions_cand": 185466,
+            "expansions_delta": -112,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              154,
+              0,
+              512,
+              190
+            ],
+            "read_grid_cand": [
+              154,
+              0,
+              512,
+              190
+            ],
+            "route_new_grid_ctrl": [
+              242,
+              13,
+              420,
+              101
+            ],
+            "route_new_grid_cand": [
+              242,
+              13,
+              420,
+              101
+            ],
+            "read_box_fids_ctrl": [
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "read_box_fids_cand": [
+              "FID4",
+              "FID5",
+              "FID6"
+            ],
+            "route_new_box_fids_ctrl": [],
+            "route_new_box_fids_cand": []
+          },
+          {
+            "row_index": 74,
+            "order": 74,
+            "net_index": 160,
+            "net_name": "/sheetIO/_USB_D_N",
+            "batch_ctrl": 58,
+            "batch_cand": 58,
+            "expansions_ctrl": 74956,
+            "expansions_cand": 75275,
+            "expansions_delta": 319,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              0,
+              22,
+              323,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              22,
+              323,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              23,
+              117,
+              226,
+              208
+            ],
+            "route_new_grid_cand": [
+              23,
+              117,
+              226,
+              208
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ]
+          },
+          {
+            "row_index": 75,
+            "order": 75,
+            "net_index": 161,
+            "net_name": "/sheetIO/_USB_D_P",
+            "batch_ctrl": 59,
+            "batch_cand": 59,
+            "expansions_ctrl": 104443,
+            "expansions_cand": 104453,
+            "expansions_delta": 10,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              0,
+              11,
+              323,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              11,
+              323,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              24,
+              108,
+              226,
+              211
+            ],
+            "route_new_grid_cand": [
+              24,
+              108,
+              226,
+              211
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ]
+          },
+          {
+            "row_index": 76,
+            "order": 76,
+            "net_index": 102,
+            "net_name": "SD0_CLK",
+            "batch_ctrl": 60,
+            "batch_cand": 60,
+            "expansions_ctrl": 137542,
+            "expansions_cand": 136526,
+            "expansions_delta": -1016,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              0,
+              0,
+              364,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              0,
+              364,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              60,
+              101,
+              267,
+              194
+            ],
+            "route_new_grid_cand": [
+              60,
+              101,
+              267,
+              194
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID2"
+            ],
+            "route_new_box_fids_cand": [
+              "FID2"
+            ]
+          },
+          {
+            "row_index": 77,
+            "order": 77,
+            "net_index": 61,
+            "net_name": "PUSB_VBUS",
+            "batch_ctrl": 61,
+            "batch_cand": 61,
+            "expansions_ctrl": 50921,
+            "expansions_cand": 44352,
+            "expansions_delta": -6569,
+            "solo_exp_ctrl": 0,
+            "solo_exp_cand": 0,
+            "complete_ctrl": 1,
+            "complete_cand": 1,
+            "read_grid_ctrl": [
+              0,
+              16,
+              327,
+              233
+            ],
+            "read_grid_cand": [
+              0,
+              16,
+              327,
+              233
+            ],
+            "route_new_grid_ctrl": [
+              42,
+              113,
+              217,
+              221
+            ],
+            "route_new_grid_cand": [
+              42,
+              113,
+              217,
+              221
+            ],
+            "read_box_fids_ctrl": [
+              "FID1",
+              "FID2"
+            ],
+            "read_box_fids_cand": [
+              "FID1",
+              "FID2"
+            ],
+            "route_new_box_fids_ctrl": [
+              "FID2"
+            ],
+            "route_new_box_fids_cand": [
+              "FID2"
+            ]
+          }
+        ],
+        "conflicts_ctrl": 83,
+        "conflicts_cand": 82,
+        "conflicts_only_ctrl": [
+          "Net-(D1-Pad3)"
+        ],
+        "conflicts_only_cand": [],
+        "conflicts_changed_hash_or_box": [
+          "/sheetIO/_USB_D_P",
+          "GND",
+          "Net-(D1-Pad4)",
+          "PUSB_VBUS",
+          "SD0_DAT3",
+          "VBATT"
+        ]
+      }
+    ],
+    "ecp5_vref_trace_ctrl": [
+      {
+        "pass": 1,
+        "routed": true,
+        "expansions": 40591,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          257,
+          77,
+          489,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 235,
+        "conflict_hash": "4076748508987829751"
+      },
+      {
+        "pass": 2,
+        "routed": true,
+        "expansions": 81282,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          257,
+          77,
+          489,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 189,
+        "conflict_hash": "14310731308251171212"
+      },
+      {
+        "pass": 3,
+        "routed": true,
+        "expansions": 98546,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          257,
+          77,
+          489,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 159,
+        "conflict_hash": "9881875250928571846"
+      },
+      {
+        "pass": 4,
+        "routed": true,
+        "expansions": 128591,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          254,
+          77,
+          489,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 155,
+        "conflict_hash": "15134486375865669626"
+      },
+      {
+        "pass": 5,
+        "routed": true,
+        "expansions": 111278,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          256,
+          77,
+          494,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 112,
+        "conflict_hash": "5161478699501325727"
+      },
+      {
+        "pass": 6,
+        "routed": true,
+        "expansions": 85099,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          256,
+          76,
+          493,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 113,
+        "conflict_hash": "5221029600088812027"
+      },
+      {
+        "pass": 7,
+        "routed": true,
+        "expansions": 110104,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          256,
+          76,
+          492,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 107,
+        "conflict_hash": "4214206857555488551"
+      },
+      {
+        "pass": 8,
+        "routed": true,
+        "expansions": 151329,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          255,
+          75,
+          491,
+          193
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 111,
+        "conflict_hash": "3744257185384322183"
+      },
+      {
+        "pass": 9,
+        "routed": true,
+        "expansions": 158132,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          257,
+          68,
+          502,
+          198
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 85,
+        "conflict_hash": "843355115468182706"
+      },
+      {
+        "pass": 10,
+        "routed": true,
+        "expansions": 110038,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          255,
+          73,
+          511,
+          191
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 100,
+        "conflict_hash": "1678269604114645367"
+      },
+      {
+        "pass": 11,
+        "routed": true,
+        "expansions": 126865,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          256,
+          72,
+          503,
+          191
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 97,
+        "conflict_hash": "17527966832838158475"
+      },
+      {
+        "pass": 12,
+        "routed": true,
+        "expansions": 221641,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          255,
+          72,
+          510,
+          192
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 134,
+        "conflict_hash": "13802055630873079272"
+      },
+      {
+        "pass": 13,
+        "routed": true,
+        "expansions": 145956,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          255,
+          77,
+          489,
+          194
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 121,
+        "conflict_hash": "6394042811561725872"
+      },
+      {
+        "pass": 14,
+        "routed": true,
+        "expansions": 74667,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          255,
+          73,
+          509,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 95,
+        "conflict_hash": "835028640900919013"
+      },
+      {
+        "pass": 15,
+        "routed": true,
+        "expansions": 77601,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          255,
+          66,
+          496,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 83,
+        "conflict_hash": "14186814342726891343"
+      },
+      {
+        "pass": 16,
+        "routed": true,
+        "expansions": 64528,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          255,
+          73,
+          495,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 73,
+        "conflict_hash": "8767899154295715349"
+      },
+      {
+        "pass": 17,
+        "routed": true,
+        "expansions": 81381,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          255,
+          72,
+          505,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 89,
+        "conflict_hash": "3577681385850021368"
+      },
+      {
+        "pass": 18,
+        "routed": true,
+        "expansions": 104790,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          255,
+          54,
+          511,
+          232
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 103,
+        "conflict_hash": "9728991943593933624"
+      },
+      {
+        "pass": 19,
+        "routed": true,
+        "expansions": 140472,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          255,
+          55,
+          507,
+          192
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 75,
+        "conflict_hash": "12754221201061019511"
+      }
+    ],
+    "ecp5_vref_trace_cand": [
+      {
+        "pass": 1,
+        "routed": true,
+        "expansions": 40591,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          257,
+          77,
+          489,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 235,
+        "conflict_hash": "4076748508987829751"
+      },
+      {
+        "pass": 2,
+        "routed": true,
+        "expansions": 81211,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          257,
+          77,
+          489,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 189,
+        "conflict_hash": "14310731308251171212"
+      },
+      {
+        "pass": 3,
+        "routed": true,
+        "expansions": 97951,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          257,
+          77,
+          489,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 159,
+        "conflict_hash": "9881875250928571846"
+      },
+      {
+        "pass": 4,
+        "routed": true,
+        "expansions": 127937,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          254,
+          77,
+          489,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 155,
+        "conflict_hash": "15134486375865669626"
+      },
+      {
+        "pass": 5,
+        "routed": true,
+        "expansions": 110640,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          256,
+          77,
+          494,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 112,
+        "conflict_hash": "5161478699501325727"
+      },
+      {
+        "pass": 6,
+        "routed": true,
+        "expansions": 84217,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          256,
+          76,
+          493,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 113,
+        "conflict_hash": "13563993107790404012"
+      },
+      {
+        "pass": 7,
+        "routed": true,
+        "expansions": 75173,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          256,
+          76,
+          492,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 114,
+        "conflict_hash": "14672156202429340839"
+      },
+      {
+        "pass": 8,
+        "routed": true,
+        "expansions": 97127,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          256,
+          75,
+          491,
+          184
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 97,
+        "conflict_hash": "9324054886411947524"
+      },
+      {
+        "pass": 9,
+        "routed": true,
+        "expansions": 96254,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          256,
+          75,
+          502,
+          210
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 93,
+        "conflict_hash": "15676926604154925437"
+      },
+      {
+        "pass": 10,
+        "routed": true,
+        "expansions": 80915,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          256,
+          74,
+          502,
+          209
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 78,
+        "conflict_hash": "14386992640622722684"
+      },
+      {
+        "pass": 11,
+        "routed": true,
+        "expansions": 71902,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          256,
+          72,
+          491,
+          210
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 94,
+        "conflict_hash": "5945984178873067163"
+      },
+      {
+        "pass": 12,
+        "routed": true,
+        "expansions": 129441,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          255,
+          51,
+          511,
+          193
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 89,
+        "conflict_hash": "18280417156309191150"
+      },
+      {
+        "pass": 13,
+        "routed": true,
+        "expansions": 75640,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          255,
+          77,
+          491,
+          195
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 99,
+        "conflict_hash": "13384312990851861476"
+      },
+      {
+        "pass": 14,
+        "routed": true,
+        "expansions": 136625,
+        "solo_expansions": 0,
+        "complete": 0,
+        "route_new_grid": [
+          256,
+          77,
+          502,
+          198
+        ],
+        "in_conflict": true,
+        "conflict_vertices": 102,
+        "conflict_hash": "4934038263517639640"
+      }
+    ]
+  },
+  "ecp5_vref_trace_horizon19": [
+    {
+      "pass": 1,
+      "routed": true,
+      "expansions": 40591,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 235,
+      "conflict_hash": "4076748508987829751"
+    },
+    {
+      "pass": 2,
+      "routed": true,
+      "expansions": 81211,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 189,
+      "conflict_hash": "14310731308251171212"
+    },
+    {
+      "pass": 3,
+      "routed": true,
+      "expansions": 97951,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 159,
+      "conflict_hash": "9881875250928571846"
+    },
+    {
+      "pass": 4,
+      "routed": true,
+      "expansions": 127937,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 155,
+      "conflict_hash": "15134486375865669626"
+    },
+    {
+      "pass": 5,
+      "routed": true,
+      "expansions": 110640,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 112,
+      "conflict_hash": "5161478699501325727"
+    },
+    {
+      "pass": 6,
+      "routed": true,
+      "expansions": 84217,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 113,
+      "conflict_hash": "13563993107790404012"
+    },
+    {
+      "pass": 7,
+      "routed": true,
+      "expansions": 75173,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 114,
+      "conflict_hash": "14672156202429340839"
+    },
+    {
+      "pass": 8,
+      "routed": true,
+      "expansions": 97127,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 97,
+      "conflict_hash": "9324054886411947524"
+    },
+    {
+      "pass": 9,
+      "routed": true,
+      "expansions": 96254,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 93,
+      "conflict_hash": "15676926604154925437"
+    },
+    {
+      "pass": 10,
+      "routed": true,
+      "expansions": 80915,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 78,
+      "conflict_hash": "14386992640622722684"
+    },
+    {
+      "pass": 11,
+      "routed": true,
+      "expansions": 71902,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 94,
+      "conflict_hash": "5945984178873067163"
+    },
+    {
+      "pass": 12,
+      "routed": true,
+      "expansions": 129441,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 89,
+      "conflict_hash": "18280417156309191150"
+    },
+    {
+      "pass": 13,
+      "routed": true,
+      "expansions": 75640,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 99,
+      "conflict_hash": "13384312990851861476"
+    },
+    {
+      "pass": 14,
+      "routed": true,
+      "expansions": 136625,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 102,
+      "conflict_hash": "4934038263517639640"
+    },
+    {
+      "pass": 15,
+      "routed": true,
+      "expansions": 70056,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 101,
+      "conflict_hash": "1347240661159609013"
+    },
+    {
+      "pass": 16,
+      "routed": true,
+      "expansions": 65656,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 98,
+      "conflict_hash": "11070352502489804849"
+    },
+    {
+      "pass": 17,
+      "routed": true,
+      "expansions": 129530,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 125,
+      "conflict_hash": "5534907475969125289"
+    },
+    {
+      "pass": 18,
+      "routed": true,
+      "expansions": 69359,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 103,
+      "conflict_hash": "13266639376129775581"
+    },
+    {
+      "pass": 19,
+      "routed": true,
+      "expansions": 52191,
+      "complete": 0,
+      "in_conflict": true,
+      "conflict_vertices": 85,
+      "conflict_hash": "12476367444533268231"
+    }
+  ],
+  "horizon19_vs_control_open_deltas": {
+    "/sheetIO/A0": {
+      "ctrl": 2,
+      "h19": 1,
+      "delta": -1
+    },
+    "/sheetIO/A2": {
+      "ctrl": 1,
+      "h19": 2,
+      "delta": 1
+    },
+    "/sheetIO/A3": {
+      "ctrl": 0,
+      "h19": 2,
+      "delta": 2
+    },
+    "/sheetIO/A4": {
+      "ctrl": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "/sheetIO/_USB_D_N": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "/sheetIO/_USB_D_P": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "ADC_CTRL0": {
+      "ctrl": 2,
+      "h19": 0,
+      "delta": -2
+    },
+    "ADC_CTRL1": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "ECP5_VREF": {
+      "ctrl": 4,
+      "h19": 9,
+      "delta": 5
+    },
+    "EN": {
+      "ctrl": 1,
+      "h19": 2,
+      "delta": 1
+    },
+    "FPGA_RESET": {
+      "ctrl": 3,
+      "h19": 1,
+      "delta": -2
+    },
+    "GND": {
+      "ctrl": 13,
+      "h19": 12,
+      "delta": -1
+    },
+    "Net-(R10-Pad2)": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "Net-(R32-Pad2)": {
+      "ctrl": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "P1.1V": {
+      "ctrl": 17,
+      "h19": 22,
+      "delta": 5
+    },
+    "P1.35V": {
+      "ctrl": 13,
+      "h19": 14,
+      "delta": 1
+    },
+    "P3.3V": {
+      "ctrl": 5,
+      "h19": 12,
+      "delta": 7
+    },
+    "RAM_A1": {
+      "ctrl": 1,
+      "h19": 2,
+      "delta": 1
+    },
+    "RAM_A10": {
+      "ctrl": 2,
+      "h19": 0,
+      "delta": -2
+    },
+    "RAM_A12": {
+      "ctrl": 2,
+      "h19": 1,
+      "delta": -1
+    },
+    "RAM_A13": {
+      "ctrl": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "RAM_A14": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "RAM_A9": {
+      "ctrl": 2,
+      "h19": 0,
+      "delta": -2
+    },
+    "RAM_BA2": {
+      "ctrl": 2,
+      "h19": 1,
+      "delta": -1
+    },
+    "RAM_CAS#": {
+      "ctrl": 1,
+      "h19": 2,
+      "delta": 1
+    },
+    "RAM_CK+": {
+      "ctrl": 2,
+      "h19": 1,
+      "delta": -1
+    },
+    "RAM_CK-": {
+      "ctrl": 0,
+      "h19": 2,
+      "delta": 2
+    },
+    "RAM_UDQS-": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "SD0_CD": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "SD0_CLK": {
+      "ctrl": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "SPI_CONFIG_MISO": {
+      "ctrl": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "USB_D+": {
+      "ctrl": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "VTT": {
+      "ctrl": 1,
+      "h19": 7,
+      "delta": 6
+    }
+  },
+  "horizon19_vs_candidate_default_open_deltas": {
+    "/sheetHyperRAM/RAM_VDDQ": {
+      "cand": 7,
+      "h19": 4,
+      "delta": -3
+    },
+    "/sheetIO/A1": {
+      "cand": 2,
+      "h19": 1,
+      "delta": -1
+    },
+    "/sheetIO/A2": {
+      "cand": 1,
+      "h19": 2,
+      "delta": 1
+    },
+    "/sheetIO/A4": {
+      "cand": 2,
+      "h19": 1,
+      "delta": -1
+    },
+    "/sheetIO/A5": {
+      "cand": 0,
+      "h19": 2,
+      "delta": 2
+    },
+    "/sheetIO/_USB_D_P": {
+      "cand": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "/sheetPower/PGOOD_P1.1V": {
+      "cand": 2,
+      "h19": 3,
+      "delta": 1
+    },
+    "ADC_CTRL1": {
+      "cand": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "ECP5_VREF": {
+      "cand": 15,
+      "h19": 9,
+      "delta": -6
+    },
+    "FPGA_RESET": {
+      "cand": 2,
+      "h19": 1,
+      "delta": -1
+    },
+    "GND": {
+      "cand": 14,
+      "h19": 12,
+      "delta": -2
+    },
+    "IO_11": {
+      "cand": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "JTAG_TDO": {
+      "cand": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "JTAG_TMS": {
+      "cand": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "Net-(R10-Pad2)": {
+      "cand": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "P1.1V": {
+      "cand": 18,
+      "h19": 22,
+      "delta": 4
+    },
+    "P1.35V": {
+      "cand": 12,
+      "h19": 14,
+      "delta": 2
+    },
+    "P3.3V": {
+      "cand": 5,
+      "h19": 12,
+      "delta": 7
+    },
+    "PUSB_VBUS": {
+      "cand": 2,
+      "h19": 0,
+      "delta": -2
+    },
+    "QSPI_D2": {
+      "cand": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "RAM_A10": {
+      "cand": 2,
+      "h19": 0,
+      "delta": -2
+    },
+    "RAM_A12": {
+      "cand": 2,
+      "h19": 1,
+      "delta": -1
+    },
+    "RAM_A13": {
+      "cand": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "RAM_A8": {
+      "cand": 1,
+      "h19": 2,
+      "delta": 1
+    },
+    "RAM_A9": {
+      "cand": 2,
+      "h19": 0,
+      "delta": -2
+    },
+    "RAM_BA2": {
+      "cand": 2,
+      "h19": 1,
+      "delta": -1
+    },
+    "RAM_CAS#": {
+      "cand": 1,
+      "h19": 2,
+      "delta": 1
+    },
+    "RAM_CK+": {
+      "cand": 2,
+      "h19": 1,
+      "delta": -1
+    },
+    "RAM_CKE": {
+      "cand": 0,
+      "h19": 2,
+      "delta": 2
+    },
+    "RAM_D7": {
+      "cand": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "RAM_LDQS+": {
+      "cand": 0,
+      "h19": 1,
+      "delta": 1
+    },
+    "RAM_UDQS-": {
+      "cand": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "SPI_CONFIG_MISO": {
+      "cand": 1,
+      "h19": 0,
+      "delta": -1
+    },
+    "VTT": {
+      "cand": 1,
+      "h19": 7,
+      "delta": 6
+    }
+  },
+  "arms": {
+    "diag_control_profile": {
+      "arm": "diag_control_profile",
+      "cmd": [
+        "/home/runner/work/hyperroute/hyperroute/build-pr100/hyperroute",
+        "--input",
+        "/home/runner/work/hyperroute/hyperroute/out/diag_control_profile/orangecrab_ext_pll.dsn",
+        "--output",
+        "/home/runner/work/hyperroute/hyperroute/out/diag_control_profile/orangecrab_ext_pll.ses",
+        "--report",
+        "/home/runner/work/hyperroute/hyperroute/out/diag_control_profile/orangecrab_ext_pll.route.json",
+        "--large-pages",
+        "--threads",
+        "2",
+        "--profile-nets"
+      ],
+      "dsn_body_sha256": "70f20335a5b5ee8bca342b0acca9afdde6a2c11fc7d94dc7c9bb7780fac4f484",
+      "native": {
+        "routed": 494,
+        "total": 735,
+        "opens": 241,
+        "opens_by_net": {
+          "/sheetHyperRAM/RAM_VDD": 15,
+          "/sheetHyperRAM/RAM_VDDQ": 4,
+          "/sheetHyperRAM/RAM_ZQ": 1,
+          "/sheetIO/A0": 2,
+          "/sheetIO/A1": 1,
+          "/sheetIO/A2": 1,
+          "/sheetIO/A5": 2,
+          "/sheetIO/_USB_D_N": 1,
+          "/sheetIO/_USB_D_P": 1,
+          "/sheetPower/PGOOD_P1.1V": 3,
+          "/sheetPower/PGOOD_P1.35V": 3,
+          "ADC_CTRL0": 2,
+          "ADC_CTRL1": 1,
+          "ADC_MUX0": 1,
+          "ADC_MUX1": 1,
+          "ADC_MUX2": 1,
+          "ADC_MUX3": 1,
+          "ADC_SENSE_HI": 2,
+          "ADC_SENSE_LO": 3,
+          "ECP5_VREF": 4,
+          "EN": 1,
+          "EXT_PLL+": 1,
+          "EXT_PLL-": 1,
+          "FPGA_RESET": 3,
+          "GND": 13,
+          "IO_0": 1,
+          "IO_1": 1,
+          "IO_10": 1,
+          "IO_11": 1,
+          "IO_12": 1,
+          "IO_13": 1,
+          "IO_5": 1,
+          "IO_6": 1,
+          "IO_9": 1,
+          "IO_A0": 1,
+          "IO_A1": 1,
+          "IO_A2": 1,
+          "IO_A3": 1,
+          "IO_A4": 1,
+          "IO_A5": 1,
+          "IO_MISO": 1,
+          "IO_MOSI": 1,
+          "IO_SCK": 1,
+          "IO_SCL": 1,
+          "IO_SDA": 1,
+          "JTAG_TCK": 2,
+          "JTAG_TDI": 1,
+          "JTAG_TDO": 1,
+          "JTAG_TMS": 1,
+          "LED_B": 1,
+          "LED_G": 1,
+          "LED_R": 1,
+          "Net-(L3-Pad1)": 1,
+          "Net-(R10-Pad2)": 1,
+          "Net-(R15-Pad1)": 1,
+          "Net-(R16-Pad1)": 1,
+          "Net-(R2-Pad1)": 1,
+          "Net-(RN9-Pad1)": 1,
+          "P1.1V": 17,
+          "P1.35V": 13,
+          "P2.5V": 11,
+          "P3.3V": 5,
+          "QSPI_D2": 1,
+          "QSPI_D3": 1,
+          "RAM_A0": 2,
+          "RAM_A1": 1,
+          "RAM_A10": 2,
+          "RAM_A11": 2,
+          "RAM_A12": 2,
+          "RAM_A14": 1,
+          "RAM_A15": 1,
+          "RAM_A2": 2,
+          "RAM_A3": 2,
+          "RAM_A4": 2,
+          "RAM_A5": 2,
+          "RAM_A6": 2,
+          "RAM_A7": 2,
+          "RAM_A8": 2,
+          "RAM_A9": 2,
+          "RAM_BA0": 2,
+          "RAM_BA1": 2,
+          "RAM_BA2": 2,
+          "RAM_CAS#": 1,
+          "RAM_CK+": 2,
+          "RAM_CKE": 2,
+          "RAM_CS#": 2,
+          "RAM_D0": 1,
+          "RAM_D1": 1,
+          "RAM_D10": 1,
+          "RAM_D11": 1,
+          "RAM_D12": 1,
+          "RAM_D13": 1,
+          "RAM_D14": 1,
+          "RAM_D15": 1,
+          "RAM_D2": 1,
+          "RAM_D3": 1,
+          "RAM_D4": 1,
+          "RAM_D5": 1,
+          "RAM_D6": 1,
+          "RAM_D7": 1,
+          "RAM_D8": 1,
+          "RAM_D9": 1,
+          "RAM_LDM": 1,
+          "RAM_LDQS+": 1,
+          "RAM_LDQS-": 1,
+          "RAM_ODT": 1,
+          "RAM_RAS#": 2,
+          "RAM_RESET#": 1,
+          "RAM_UDM": 1,
+          "RAM_UDQS+": 1,
+          "RAM_UDQS-": 1,
+          "RAM_WE#": 2,
+          "SD0_CD": 1,
+          "SD0_CMD": 2,
+          "SD0_DAT0": 1,
+          "SD0_DAT1": 2,
+          "SD0_DAT2": 2,
+          "SD0_DAT3": 1,
+          "SPI_CONFIG_MISO": 1,
+          "SPI_CONFIG_MOSI": 1,
+          "SPI_CONFIG_SCK": 2,
+          "SPI_CONFIG_SS": 2,
+          "USB_D-": 1,
+          "USER_BUTTON": 4,
+          "VSYS": 1,
+          "VTT": 1
+        },
+        "ecp5_vref_opens": 4,
+        "ecp5_vref_component_sizes": [
+          12,
+          1,
+          1,
+          1,
+          1
+        ],
+        "ecp5_vref_group_pads": [
+          "C1-1",
+          "C10-2",
+          "C19-1",
+          "C20-1",
+          "C25-1",
+          "C26-1",
+          "C4-1",
+          "C44-2",
+          "C45-2",
+          "TP28-1",
+          "U3-C15",
+          "U8-6"
+        ],
+        "ecp5_vref_components": [
+          [
+            [
+              "C1-1",
+              "cecc51e9-4d25-41ff-ad23-1666372f4aa8"
+            ],
+            [
+              "C10-2",
+              "b0c85068-a3ca-4c22-97e1-c5e08b8be9dc"
+            ],
+            [
+              "C19-1",
+              "7686188a-3de3-49af-9ec6-cab70c0c3a59"
+            ],
+            [
+              "C20-1",
+              "a5fb2bfd-ff65-4906-bd97-1fbb517527c2"
+            ],
+            [
+              "C25-1",
+              "5a148dff-5254-40f8-829f-2ae41a1a97f0"
+            ],
+            [
+              "C26-1",
+              "fd3da767-27a1-42a9-a2b5-da5b6915ce47"
+            ],
+            [
+              "C4-1",
+              "d09959fe-cc78-4b6f-a05b-76f66ade4fd9"
+            ],
+            [
+              "C44-2",
+              "95ac45bf-4189-40dd-90fe-79be398ef3a6"
+            ],
+            [
+              "C45-2",
+              "e7c3ad70-b02a-4d73-b383-44d45b0b829c"
+            ],
+            [
+              "TP28-1",
+              "5ac3c379-7936-427c-be89-dbc60443340e"
+            ],
+            [
+              "U3-C15",
+              "eca13306-6f87-4e8b-adbf-ade17a5aa44a"
+            ],
+            [
+              "U8-6",
+              "201af3d9-7bc5-48e4-9be3-70dce1cfe41a"
+            ]
+          ],
+          [
+            [
+              "U3-B4",
+              "b73cb74b-945f-4204-871b-8a0d37cb8fe2"
+            ]
+          ],
+          [
+            [
+              "U3-H15",
+              "b62d3b47-cc4c-4bfb-8b98-f68c05630645"
+            ]
+          ],
+          [
+            [
+              "U4-H1",
+              "00d32858-d9fd-43c8-8ed7-30ef1a56b05e"
+            ]
+          ],
+          [
+            [
+              "U4-M8",
+              "d8f94514-a29a-4043-8929-995e9eccdea3"
+            ]
+          ]
+        ]
+      },
+      "router": {
+        "routed": 518,
+        "total": 760,
+        "missing": 242,
+        "nets_complete": 28,
+        "nets_to_route": 154,
+        "nets_dropped_by_verifier": 0,
+        "expansions": 256191093,
+        "iterations": 19,
+        "notes_non_terminal": [
+          "negotiation stopped after 19 passes without progress",
+          "rip-up repair stopped at its work budget",
+          "3 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+          "clean-up rerouted 9 nets, removing 6 vias",
+          "2 incomplete nets gained connections from a whole-board detour after the endgame",
+          "whole-board detours: 6 re-searches after barring cells inside a wider net's clearance",
+          "74 conflicting nets were rerouted without sharing after negotiation (16 kept their clean connections)",
+          "pull-tight straightened 172 wires"
+        ]
+      },
+      "static_grid": {
+        "edge_val_bytes": 8836352,
+        "kStaticNear_cells": 276136
+      },
+      "phases": {
+        "negotiation": [
+          {
+            "pass": 1,
+            "expansions": 45886477,
+            "searches": 809,
+            "conflict_nets": 88,
+            "failed": 229
+          },
+          {
+            "pass": 2,
+            "expansions": 5503749,
+            "searches": 539,
+            "conflict_nets": 85,
+            "failed": 0
+          },
+          {
+            "pass": 3,
+            "expansions": 5383931,
+            "searches": 541,
+            "conflict_nets": 83,
+            "failed": 0
+          },
+          {
+            "pass": 4,
+            "expansions": 5740229,
+            "searches": 530,
+            "conflict_nets": 81,
+            "failed": 0
+          },
+          {
+            "pass": 5,
+            "expansions": 6036902,
+            "searches": 534,
+            "conflict_nets": 81,
+            "failed": 0
+          },
+          {
+            "pass": 6,
+            "expansions": 6406408,
+            "searches": 531,
+            "conflict_nets": 83,
+            "failed": 0
+          },
+          {
+            "pass": 7,
+            "expansions": 7332658,
+            "searches": 525,
+            "conflict_nets": 81,
+            "failed": 0
+          },
+          {
+            "pass": 8,
+            "expansions": 6656127,
+            "searches": 516,
+            "conflict_nets": 80,
+            "failed": 0
+          },
+          {
+            "pass": 9,
+            "expansions": 7333357,
+            "searches": 516,
+            "conflict_nets": 81,
+            "failed": 0
+          },
+          {
+            "pass": 10,
+            "expansions": 7626834,
+            "searches": 503,
+            "conflict_nets": 82,
+            "failed": 0
+          },
+          {
+            "pass": 11,
+            "expansions": 6990983,
+            "searches": 510,
+            "conflict_nets": 81,
+            "failed": 0
+          },
+          {
+            "pass": 12,
+            "expansions": 8044151,
+            "searches": 513,
+            "conflict_nets": 80,
+            "failed": 0
+          },
+          {
+            "pass": 13,
+            "expansions": 7797665,
+            "searches": 494,
+            "conflict_nets": 79,
+            "failed": 0
+          },
+          {
+            "pass": 14,
+            "expansions": 7883514,
+            "searches": 501,
+            "conflict_nets": 81,
+            "failed": 0
+          },
+          {
+            "pass": 15,
+            "expansions": 7501382,
+            "searches": 498,
+            "conflict_nets": 82,
+            "failed": 0
+          },
+          {
+            "pass": 16,
+            "expansions": 7596778,
+            "searches": 509,
+            "conflict_nets": 82,
+            "failed": 0
+          },
+          {
+            "pass": 17,
+            "expansions": 6982684,
+            "searches": 511,
+            "conflict_nets": 82,
+            "failed": 0
+          },
+          {
+            "pass": 18,
+            "expansions": 6934256,
+            "searches": 515,
+            "conflict_nets": 82,
+            "failed": 0
+          },
+          {
+            "pass": 19,
+            "expansions": 8101410,
+            "searches": 511,
+            "conflict_nets": 81,
+            "failed": 0
+          }
+        ],
+        "post": {
+          "setup": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "static build": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "endgame": {
+            "expansions": 683467,
+            "searches": 206,
+            "failed": 125
+          },
+          "second chance": {
+            "expansions": 25048604,
+            "searches": 1238,
+            "failed": 233
+          },
+          "repair": {
+            "expansions": 49310496,
+            "searches": 6322,
+            "failed": 858
+          },
+          "cleanup": {
+            "expansions": 9409031,
+            "searches": 494,
+            "failed": 127
+          },
+          "cleanup second chance": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "export": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "smoothing": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "verify": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          }
+        }
+      },
+      "ses": {
+        "raw_sha256": "c91ea3a0ba36ef7efd1c6fbd4f42aabf51b2dcfc59a51543abeeaf4a5cb69c16",
+        "bytes": 54977,
+        "nets_with_copper": 53,
+        "wires": 548,
+        "vias": 99,
+        "length_mm": 1180.81,
+        "ecp5_vref_copper": {
+          "wires": 20,
+          "vias": 8,
+          "length_mm": 55.42
+        },
+        "fiducial_gaps_under_385um": 0,
+        "closest_fiducial_copper": {
+          "fid": "FID6",
+          "net": "P3.3V",
+          "kind": "wire",
+          "gap_um": 427.98
+        }
+      },
+      "drc": {
+        "before_count": 205,
+        "after_count": 205,
+        "new_count": 0,
+        "gone_count": 0,
+        "new_signatures": [],
+        "gone_signatures": []
+      }
+    },
+    "diag_candidate_profile": {
+      "arm": "diag_candidate_profile",
+      "cmd": [
+        "/home/runner/work/hyperroute/hyperroute/build-pr100/hyperroute",
+        "--input",
+        "/home/runner/work/hyperroute/hyperroute/out/diag_candidate_profile/orangecrab_ext_pll.dsn",
+        "--output",
+        "/home/runner/work/hyperroute/hyperroute/out/diag_candidate_profile/orangecrab_ext_pll.ses",
+        "--report",
+        "/home/runner/work/hyperroute/hyperroute/out/diag_candidate_profile/orangecrab_ext_pll.route.json",
+        "--large-pages",
+        "--threads",
+        "2",
+        "--profile-nets"
+      ],
+      "dsn_body_sha256": "659208b559b6fcdb8dd92cc48a9e82295f7ec7833dddd1273a9511a91cd5f779",
+      "native": {
+        "routed": 484,
+        "total": 735,
+        "opens": 251,
+        "opens_by_net": {
+          "/sheetHyperRAM/RAM_VDD": 15,
+          "/sheetHyperRAM/RAM_VDDQ": 7,
+          "/sheetHyperRAM/RAM_ZQ": 1,
+          "/sheetIO/A0": 1,
+          "/sheetIO/A1": 2,
+          "/sheetIO/A2": 1,
+          "/sheetIO/A3": 2,
+          "/sheetIO/A4": 2,
+          "/sheetIO/_USB_D_P": 1,
+          "/sheetPower/PGOOD_P1.1V": 2,
+          "/sheetPower/PGOOD_P1.35V": 3,
+          "ADC_CTRL1": 1,
+          "ADC_MUX0": 1,
+          "ADC_MUX1": 1,
+          "ADC_MUX2": 1,
+          "ADC_MUX3": 1,
+          "ADC_SENSE_HI": 2,
+          "ADC_SENSE_LO": 3,
+          "ECP5_VREF": 15,
+          "EN": 2,
+          "EXT_PLL+": 1,
+          "EXT_PLL-": 1,
+          "FPGA_RESET": 2,
+          "GND": 14,
+          "IO_0": 1,
+          "IO_1": 1,
+          "IO_10": 1,
+          "IO_12": 1,
+          "IO_13": 1,
+          "IO_5": 1,
+          "IO_6": 1,
+          "IO_9": 1,
+          "IO_A0": 1,
+          "IO_A1": 1,
+          "IO_A2": 1,
+          "IO_A3": 1,
+          "IO_A4": 1,
+          "IO_A5": 1,
+          "IO_MISO": 1,
+          "IO_MOSI": 1,
+          "IO_SCK": 1,
+          "IO_SCL": 1,
+          "IO_SDA": 1,
+          "JTAG_TCK": 2,
+          "JTAG_TDI": 1,
+          "LED_B": 1,
+          "LED_G": 1,
+          "LED_R": 1,
+          "Net-(L3-Pad1)": 1,
+          "Net-(R10-Pad2)": 1,
+          "Net-(R15-Pad1)": 1,
+          "Net-(R16-Pad1)": 1,
+          "Net-(R2-Pad1)": 1,
+          "Net-(R32-Pad2)": 1,
+          "Net-(RN9-Pad1)": 1,
+          "P1.1V": 18,
+          "P1.35V": 12,
+          "P2.5V": 11,
+          "P3.3V": 5,
+          "PUSB_VBUS": 2,
+          "QSPI_D3": 1,
+          "RAM_A0": 2,
+          "RAM_A1": 2,
+          "RAM_A10": 2,
+          "RAM_A11": 2,
+          "RAM_A12": 2,
+          "RAM_A15": 1,
+          "RAM_A2": 2,
+          "RAM_A3": 2,
+          "RAM_A4": 2,
+          "RAM_A5": 2,
+          "RAM_A6": 2,
+          "RAM_A7": 2,
+          "RAM_A8": 1,
+          "RAM_A9": 2,
+          "RAM_BA0": 2,
+          "RAM_BA1": 2,
+          "RAM_BA2": 2,
+          "RAM_CAS#": 1,
+          "RAM_CK+": 2,
+          "RAM_CK-": 2,
+          "RAM_CS#": 2,
+          "RAM_D0": 1,
+          "RAM_D1": 1,
+          "RAM_D10": 1,
+          "RAM_D11": 1,
+          "RAM_D12": 1,
+          "RAM_D13": 1,
+          "RAM_D14": 1,
+          "RAM_D15": 1,
+          "RAM_D2": 1,
+          "RAM_D3": 1,
+          "RAM_D4": 1,
+          "RAM_D5": 1,
+          "RAM_D6": 1,
+          "RAM_D8": 1,
+          "RAM_D9": 1,
+          "RAM_LDM": 1,
+          "RAM_LDQS-": 1,
+          "RAM_ODT": 1,
+          "RAM_RAS#": 2,
+          "RAM_RESET#": 1,
+          "RAM_UDM": 1,
+          "RAM_UDQS+": 1,
+          "RAM_UDQS-": 1,
+          "RAM_WE#": 2,
+          "SD0_CLK": 1,
+          "SD0_CMD": 2,
+          "SD0_DAT0": 1,
+          "SD0_DAT1": 2,
+          "SD0_DAT2": 2,
+          "SD0_DAT3": 1,
+          "SPI_CONFIG_MISO": 1,
+          "SPI_CONFIG_MOSI": 1,
+          "SPI_CONFIG_SCK": 2,
+          "SPI_CONFIG_SS": 2,
+          "USB_D+": 1,
+          "USB_D-": 1,
+          "USER_BUTTON": 4,
+          "VSYS": 1,
+          "VTT": 1
+        },
+        "ecp5_vref_opens": 15,
+        "ecp5_vref_component_sizes": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "ecp5_vref_group_pads": [],
+        "ecp5_vref_components": [
+          [
+            [
+              "C1-1",
+              "cecc51e9-4d25-41ff-ad23-1666372f4aa8"
+            ]
+          ],
+          [
+            [
+              "C10-2",
+              "b0c85068-a3ca-4c22-97e1-c5e08b8be9dc"
+            ]
+          ],
+          [
+            [
+              "C19-1",
+              "7686188a-3de3-49af-9ec6-cab70c0c3a59"
+            ]
+          ],
+          [
+            [
+              "C20-1",
+              "a5fb2bfd-ff65-4906-bd97-1fbb517527c2"
+            ]
+          ],
+          [
+            [
+              "C25-1",
+              "5a148dff-5254-40f8-829f-2ae41a1a97f0"
+            ]
+          ],
+          [
+            [
+              "C26-1",
+              "fd3da767-27a1-42a9-a2b5-da5b6915ce47"
+            ]
+          ],
+          [
+            [
+              "C4-1",
+              "d09959fe-cc78-4b6f-a05b-76f66ade4fd9"
+            ]
+          ],
+          [
+            [
+              "C44-2",
+              "95ac45bf-4189-40dd-90fe-79be398ef3a6"
+            ]
+          ],
+          [
+            [
+              "C45-2",
+              "e7c3ad70-b02a-4d73-b383-44d45b0b829c"
+            ]
+          ],
+          [
+            [
+              "TP28-1",
+              "5ac3c379-7936-427c-be89-dbc60443340e"
+            ]
+          ],
+          [
+            [
+              "U3-B4",
+              "b73cb74b-945f-4204-871b-8a0d37cb8fe2"
+            ]
+          ],
+          [
+            [
+              "U3-C15",
+              "eca13306-6f87-4e8b-adbf-ade17a5aa44a"
+            ]
+          ],
+          [
+            [
+              "U3-H15",
+              "b62d3b47-cc4c-4bfb-8b98-f68c05630645"
+            ]
+          ],
+          [
+            [
+              "U4-H1",
+              "00d32858-d9fd-43c8-8ed7-30ef1a56b05e"
+            ]
+          ],
+          [
+            [
+              "U4-M8",
+              "d8f94514-a29a-4043-8929-995e9eccdea3"
+            ]
+          ],
+          [
+            [
+              "U8-6",
+              "201af3d9-7bc5-48e4-9be3-70dce1cfe41a"
+            ]
+          ]
+        ]
+      },
+      "router": {
+        "routed": 508,
+        "total": 760,
+        "missing": 252,
+        "nets_complete": 33,
+        "nets_to_route": 154,
+        "nets_dropped_by_verifier": 0,
+        "expansions": 202475449,
+        "iterations": 14,
+        "notes_non_terminal": [
+          "negotiation stopped after 14 passes without progress",
+          "rip-up repair stopped at its work budget",
+          "3 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+          "clean-up rerouted 14 nets, removing 5 vias",
+          "3 incomplete nets gained connections from a whole-board detour after the endgame",
+          "whole-board detours: 6 re-searches after barring cells inside a wider net's clearance",
+          "77 conflicting nets were rerouted without sharing after negotiation (18 kept their clean connections)",
+          "pull-tight straightened 146 wires"
+        ]
+      },
+      "static_grid": {
+        "edge_val_bytes": 8848288,
+        "kStaticNear_cells": 276509
+      },
+      "phases": {
+        "negotiation": [
+          {
+            "pass": 1,
+            "expansions": 45852032,
+            "searches": 809,
+            "conflict_nets": 88,
+            "failed": 229
+          },
+          {
+            "pass": 2,
+            "expansions": 5501501,
+            "searches": 539,
+            "conflict_nets": 85,
+            "failed": 0
+          },
+          {
+            "pass": 3,
+            "expansions": 5375732,
+            "searches": 541,
+            "conflict_nets": 82,
+            "failed": 0
+          },
+          {
+            "pass": 4,
+            "expansions": 5785158,
+            "searches": 530,
+            "conflict_nets": 84,
+            "failed": 0
+          },
+          {
+            "pass": 5,
+            "expansions": 6291891,
+            "searches": 538,
+            "conflict_nets": 84,
+            "failed": 0
+          },
+          {
+            "pass": 6,
+            "expansions": 6725555,
+            "searches": 519,
+            "conflict_nets": 83,
+            "failed": 0
+          },
+          {
+            "pass": 7,
+            "expansions": 7157884,
+            "searches": 522,
+            "conflict_nets": 82,
+            "failed": 0
+          },
+          {
+            "pass": 8,
+            "expansions": 7313865,
+            "searches": 514,
+            "conflict_nets": 79,
+            "failed": 0
+          },
+          {
+            "pass": 9,
+            "expansions": 7073340,
+            "searches": 510,
+            "conflict_nets": 82,
+            "failed": 0
+          },
+          {
+            "pass": 10,
+            "expansions": 7752009,
+            "searches": 511,
+            "conflict_nets": 81,
+            "failed": 0
+          },
+          {
+            "pass": 11,
+            "expansions": 7319192,
+            "searches": 509,
+            "conflict_nets": 83,
+            "failed": 0
+          },
+          {
+            "pass": 12,
+            "expansions": 7282317,
+            "searches": 507,
+            "conflict_nets": 81,
+            "failed": 0
+          },
+          {
+            "pass": 13,
+            "expansions": 6767625,
+            "searches": 512,
+            "conflict_nets": 81,
+            "failed": 0
+          },
+          {
+            "pass": 14,
+            "expansions": 7754590,
+            "searches": 514,
+            "conflict_nets": 81,
+            "failed": 0
+          }
+        ],
+        "post": {
+          "setup": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "static build": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "endgame": {
+            "expansions": 947175,
+            "searches": 235,
+            "failed": 139
+          },
+          "second chance": {
+            "expansions": 17518474,
+            "searches": 1208,
+            "failed": 191
+          },
+          "repair": {
+            "expansions": 48936650,
+            "searches": 9303,
+            "failed": 1424
+          },
+          "cleanup": {
+            "expansions": 1120459,
+            "searches": 449,
+            "failed": 81
+          },
+          "cleanup second chance": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "export": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "smoothing": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "verify": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          }
+        }
+      },
+      "ses": {
+        "raw_sha256": "1ce68e5ea9ae85772aacca913e300b5a7022a7d995b52ff63ca839642b875cd9",
+        "bytes": 51732,
+        "nets_with_copper": 57,
+        "wires": 524,
+        "vias": 91,
+        "length_mm": 1060.4,
+        "ecp5_vref_copper": {
+          "wires": 0,
+          "vias": 0,
+          "length_mm": 0.0
+        },
+        "fiducial_gaps_under_385um": 0,
+        "closest_fiducial_copper": {
+          "fid": "FID2",
+          "net": "GND",
+          "kind": "wire",
+          "gap_um": 425.0
+        }
+      },
+      "drc": {
+        "before_count": 205,
+        "after_count": 205,
+        "new_count": 0,
+        "gone_count": 0,
+        "new_signatures": [],
+        "gone_signatures": []
+      }
+    },
+    "diag_candidate_horizon19": {
+      "arm": "diag_candidate_horizon19",
+      "cmd": [
+        "/home/runner/work/hyperroute/hyperroute/build-pr100/hyperroute",
+        "--input",
+        "/home/runner/work/hyperroute/hyperroute/out/diag_candidate_horizon19/orangecrab_ext_pll.dsn",
+        "--output",
+        "/home/runner/work/hyperroute/hyperroute/out/diag_candidate_horizon19/orangecrab_ext_pll.ses",
+        "--report",
+        "/home/runner/work/hyperroute/hyperroute/out/diag_candidate_horizon19/orangecrab_ext_pll.route.json",
+        "--large-pages",
+        "--threads",
+        "2",
+        "--stall-iterations",
+        "0",
+        "--max-iterations",
+        "19",
+        "--profile-nets"
+      ],
+      "dsn_body_sha256": "659208b559b6fcdb8dd92cc48a9e82295f7ec7833dddd1273a9511a91cd5f779",
+      "native": {
+        "routed": 478,
+        "total": 735,
+        "opens": 257,
+        "opens_by_net": {
+          "/sheetHyperRAM/RAM_VDD": 15,
+          "/sheetHyperRAM/RAM_VDDQ": 4,
+          "/sheetHyperRAM/RAM_ZQ": 1,
+          "/sheetIO/A0": 1,
+          "/sheetIO/A1": 1,
+          "/sheetIO/A2": 2,
+          "/sheetIO/A3": 2,
+          "/sheetIO/A4": 1,
+          "/sheetIO/A5": 2,
+          "/sheetPower/PGOOD_P1.1V": 3,
+          "/sheetPower/PGOOD_P1.35V": 3,
+          "ADC_MUX0": 1,
+          "ADC_MUX1": 1,
+          "ADC_MUX2": 1,
+          "ADC_MUX3": 1,
+          "ADC_SENSE_HI": 2,
+          "ADC_SENSE_LO": 3,
+          "ECP5_VREF": 9,
+          "EN": 2,
+          "EXT_PLL+": 1,
+          "EXT_PLL-": 1,
+          "FPGA_RESET": 1,
+          "GND": 12,
+          "IO_0": 1,
+          "IO_1": 1,
+          "IO_10": 1,
+          "IO_11": 1,
+          "IO_12": 1,
+          "IO_13": 1,
+          "IO_5": 1,
+          "IO_6": 1,
+          "IO_9": 1,
+          "IO_A0": 1,
+          "IO_A1": 1,
+          "IO_A2": 1,
+          "IO_A3": 1,
+          "IO_A4": 1,
+          "IO_A5": 1,
+          "IO_MISO": 1,
+          "IO_MOSI": 1,
+          "IO_SCK": 1,
+          "IO_SCL": 1,
+          "IO_SDA": 1,
+          "JTAG_TCK": 2,
+          "JTAG_TDI": 1,
+          "JTAG_TDO": 1,
+          "JTAG_TMS": 1,
+          "LED_B": 1,
+          "LED_G": 1,
+          "LED_R": 1,
+          "Net-(L3-Pad1)": 1,
+          "Net-(R15-Pad1)": 1,
+          "Net-(R16-Pad1)": 1,
+          "Net-(R2-Pad1)": 1,
+          "Net-(R32-Pad2)": 1,
+          "Net-(RN9-Pad1)": 1,
+          "P1.1V": 22,
+          "P1.35V": 14,
+          "P2.5V": 11,
+          "P3.3V": 12,
+          "QSPI_D2": 1,
+          "QSPI_D3": 1,
+          "RAM_A0": 2,
+          "RAM_A1": 2,
+          "RAM_A11": 2,
+          "RAM_A12": 1,
+          "RAM_A13": 1,
+          "RAM_A15": 1,
+          "RAM_A2": 2,
+          "RAM_A3": 2,
+          "RAM_A4": 2,
+          "RAM_A5": 2,
+          "RAM_A6": 2,
+          "RAM_A7": 2,
+          "RAM_A8": 2,
+          "RAM_BA0": 2,
+          "RAM_BA1": 2,
+          "RAM_BA2": 1,
+          "RAM_CAS#": 2,
+          "RAM_CK+": 1,
+          "RAM_CK-": 2,
+          "RAM_CKE": 2,
+          "RAM_CS#": 2,
+          "RAM_D0": 1,
+          "RAM_D1": 1,
+          "RAM_D10": 1,
+          "RAM_D11": 1,
+          "RAM_D12": 1,
+          "RAM_D13": 1,
+          "RAM_D14": 1,
+          "RAM_D15": 1,
+          "RAM_D2": 1,
+          "RAM_D3": 1,
+          "RAM_D4": 1,
+          "RAM_D5": 1,
+          "RAM_D6": 1,
+          "RAM_D7": 1,
+          "RAM_D8": 1,
+          "RAM_D9": 1,
+          "RAM_LDM": 1,
+          "RAM_LDQS+": 1,
+          "RAM_LDQS-": 1,
+          "RAM_ODT": 1,
+          "RAM_RAS#": 2,
+          "RAM_RESET#": 1,
+          "RAM_UDM": 1,
+          "RAM_UDQS+": 1,
+          "RAM_WE#": 2,
+          "SD0_CLK": 1,
+          "SD0_CMD": 2,
+          "SD0_DAT0": 1,
+          "SD0_DAT1": 2,
+          "SD0_DAT2": 2,
+          "SD0_DAT3": 1,
+          "SPI_CONFIG_MOSI": 1,
+          "SPI_CONFIG_SCK": 2,
+          "SPI_CONFIG_SS": 2,
+          "USB_D+": 1,
+          "USB_D-": 1,
+          "USER_BUTTON": 4,
+          "VSYS": 1,
+          "VTT": 7
+        },
+        "ecp5_vref_opens": 9,
+        "ecp5_vref_component_sizes": [
+          7,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "ecp5_vref_group_pads": [
+          "C1-1",
+          "C10-2",
+          "C19-1",
+          "C4-1",
+          "C45-2",
+          "TP28-1",
+          "U8-6"
+        ],
+        "ecp5_vref_components": [
+          [
+            [
+              "C1-1",
+              "cecc51e9-4d25-41ff-ad23-1666372f4aa8"
+            ],
+            [
+              "C10-2",
+              "b0c85068-a3ca-4c22-97e1-c5e08b8be9dc"
+            ],
+            [
+              "C19-1",
+              "7686188a-3de3-49af-9ec6-cab70c0c3a59"
+            ],
+            [
+              "C4-1",
+              "d09959fe-cc78-4b6f-a05b-76f66ade4fd9"
+            ],
+            [
+              "C45-2",
+              "e7c3ad70-b02a-4d73-b383-44d45b0b829c"
+            ],
+            [
+              "TP28-1",
+              "5ac3c379-7936-427c-be89-dbc60443340e"
+            ],
+            [
+              "U8-6",
+              "201af3d9-7bc5-48e4-9be3-70dce1cfe41a"
+            ]
+          ],
+          [
+            [
+              "C20-1",
+              "a5fb2bfd-ff65-4906-bd97-1fbb517527c2"
+            ]
+          ],
+          [
+            [
+              "C25-1",
+              "5a148dff-5254-40f8-829f-2ae41a1a97f0"
+            ]
+          ],
+          [
+            [
+              "C26-1",
+              "fd3da767-27a1-42a9-a2b5-da5b6915ce47"
+            ]
+          ],
+          [
+            [
+              "C44-2",
+              "95ac45bf-4189-40dd-90fe-79be398ef3a6"
+            ]
+          ],
+          [
+            [
+              "U3-B4",
+              "b73cb74b-945f-4204-871b-8a0d37cb8fe2"
+            ]
+          ],
+          [
+            [
+              "U3-C15",
+              "eca13306-6f87-4e8b-adbf-ade17a5aa44a"
+            ]
+          ],
+          [
+            [
+              "U3-H15",
+              "b62d3b47-cc4c-4bfb-8b98-f68c05630645"
+            ]
+          ],
+          [
+            [
+              "U4-H1",
+              "00d32858-d9fd-43c8-8ed7-30ef1a56b05e"
+            ]
+          ],
+          [
+            [
+              "U4-M8",
+              "d8f94514-a29a-4043-8929-995e9eccdea3"
+            ]
+          ]
+        ]
+      },
+      "router": {
+        "routed": 502,
+        "total": 760,
+        "missing": 258,
+        "nets_complete": 32,
+        "nets_to_route": 154,
+        "nets_dropped_by_verifier": 0,
+        "expansions": 253799505,
+        "iterations": 19,
+        "notes_non_terminal": [
+          "rip-up repair stopped at its work budget",
+          "2 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+          "clean-up rerouted 12 nets, removing 5 vias",
+          "1 incomplete nets gained connections from a whole-board detour after the endgame",
+          "whole-board detours: 5 re-searches after barring cells inside a wider net's clearance",
+          "75 conflicting nets were rerouted without sharing after negotiation (18 kept their clean connections)",
+          "pull-tight straightened 156 wires"
+        ]
+      },
+      "static_grid": {
+        "edge_val_bytes": 8848288,
+        "kStaticNear_cells": 276509
+      },
+      "phases": {
+        "negotiation": [
+          {
+            "pass": 1,
+            "expansions": 45852032,
+            "searches": 809,
+            "conflict_nets": 88,
+            "failed": 229
+          },
+          {
+            "pass": 2,
+            "expansions": 5501501,
+            "searches": 539,
+            "conflict_nets": 85,
+            "failed": 0
+          },
+          {
+            "pass": 3,
+            "expansions": 5375732,
+            "searches": 541,
+            "conflict_nets": 82,
+            "failed": 0
+          },
+          {
+            "pass": 4,
+            "expansions": 5785158,
+            "searches": 530,
+            "conflict_nets": 84,
+            "failed": 0
+          },
+          {
+            "pass": 5,
+            "expansions": 6291891,
+            "searches": 538,
+            "conflict_nets": 84,
+            "failed": 0
+          },
+          {
+            "pass": 6,
+            "expansions": 6725555,
+            "searches": 519,
+            "conflict_nets": 83,
+            "failed": 0
+          },
+          {
+            "pass": 7,
+            "expansions": 7157884,
+            "searches": 522,
+            "conflict_nets": 82,
+            "failed": 0
+          },
+          {
+            "pass": 8,
+            "expansions": 7313865,
+            "searches": 514,
+            "conflict_nets": 79,
+            "failed": 0
+          },
+          {
+            "pass": 9,
+            "expansions": 7073340,
+            "searches": 510,
+            "conflict_nets": 82,
+            "failed": 0
+          },
+          {
+            "pass": 10,
+            "expansions": 7752009,
+            "searches": 511,
+            "conflict_nets": 81,
+            "failed": 0
+          },
+          {
+            "pass": 11,
+            "expansions": 7319192,
+            "searches": 509,
+            "conflict_nets": 83,
+            "failed": 0
+          },
+          {
+            "pass": 12,
+            "expansions": 7282317,
+            "searches": 507,
+            "conflict_nets": 81,
+            "failed": 0
+          },
+          {
+            "pass": 13,
+            "expansions": 6767625,
+            "searches": 512,
+            "conflict_nets": 81,
+            "failed": 0
+          },
+          {
+            "pass": 14,
+            "expansions": 7754590,
+            "searches": 514,
+            "conflict_nets": 81,
+            "failed": 0
+          },
+          {
+            "pass": 15,
+            "expansions": 7803244,
+            "searches": 507,
+            "conflict_nets": 80,
+            "failed": 0
+          },
+          {
+            "pass": 16,
+            "expansions": 7184407,
+            "searches": 507,
+            "conflict_nets": 81,
+            "failed": 0
+          },
+          {
+            "pass": 17,
+            "expansions": 7463849,
+            "searches": 515,
+            "conflict_nets": 79,
+            "failed": 0
+          },
+          {
+            "pass": 18,
+            "expansions": 7307912,
+            "searches": 507,
+            "conflict_nets": 80,
+            "failed": 0
+          },
+          {
+            "pass": 19,
+            "expansions": 6825715,
+            "searches": 504,
+            "conflict_nets": 79,
+            "failed": 0
+          }
+        ],
+        "post": {
+          "setup": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "static build": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "endgame": {
+            "expansions": 1970750,
+            "searches": 210,
+            "failed": 148
+          },
+          "second chance": {
+            "expansions": 25912164,
+            "searches": 1279,
+            "failed": 222
+          },
+          "repair": {
+            "expansions": 47631805,
+            "searches": 4282,
+            "failed": 668
+          },
+          "cleanup": {
+            "expansions": 7746968,
+            "searches": 466,
+            "failed": 110
+          },
+          "cleanup second chance": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "export": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "smoothing": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          },
+          "verify": {
+            "expansions": 0,
+            "searches": 0,
+            "failed": 0
+          }
+        }
+      },
+      "ses": {
+        "raw_sha256": "d90e434e3df2c3754008a329d03d35973bfbd623b28e427e32be3d9315dcd38b",
+        "bytes": 53755,
+        "nets_with_copper": 58,
+        "wires": 535,
+        "vias": 99,
+        "length_mm": 1139.92,
+        "ecp5_vref_copper": {
+          "wires": 9,
+          "vias": 4,
+          "length_mm": 52.92
+        },
+        "fiducial_gaps_under_385um": 0,
+        "closest_fiducial_copper": {
+          "fid": "FID2",
+          "net": "P3.3V",
+          "kind": "wire",
+          "gap_um": 389.79
+        }
+      },
+      "drc": {
+        "before_count": 205,
+        "after_count": 205,
+        "new_count": 0,
+        "gone_count": 0,
+        "new_signatures": [],
+        "gone_signatures": []
+      }
+    }
+  }
+}
