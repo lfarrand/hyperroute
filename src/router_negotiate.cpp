@@ -145,7 +145,6 @@ bool GridRouter::net_exact_conflict(int net, int l, int x, int y, double width, 
     };
     return any_exact_item(other, x - r - 1, y - r - 1, x + r + 1, y + r + 1, [&](const ExactItem& it) {
         const int ul = it.l, ux = it.x, uy = it.y;
-        if (std::abs(ux - x) > r + 1 || std::abs(uy - y) > r + 1) return false;
         const bool o_via = (it.flags & kExactVia) != 0;
         const Vec2 du{static_cast<double>(ux - x) * g_, static_cast<double>(uy - y) * g_};
         if (o_via) {
@@ -197,6 +196,7 @@ void GridRouter::build_exact_items(int net, std::vector<ExactItem>& out) const {
                 int vl;
                 decode(c.nodes[j + 1], vl, it.x2, it.y2);
                 it.flags |= kExactSeg;
+                if (std::abs(it.x2 - ux) > 1 || std::abs(it.y2 - uy) > 1) it.key = -1;
             }
             if (c.narrow[j] || (has_seg && c.narrow[j + 1])) it.flags |= kExactNarrow;
             out.push_back(it);
@@ -239,9 +239,8 @@ bool GridRouter::segment_exact_conflict_with(int net, int l, int x0, int y0, int
     auto too_near = [&](double d, double radii, double need) {
         return d <= radii + need + eps || d - radii <= kZeroGap;
     };
-    return any_exact_item(other, x0 - r - 2, y0 - r - 2, x0 + r + 2, y0 + r + 2, [&](const ExactItem& it) {
+    return any_exact_item(other, qbx[0] - 1, qbx[1] - 1, qbx[2] + 1, qbx[3] + 1, [&](const ExactItem& it) {
         const int ul = it.l, ux = it.x, uy = it.y;
-        if (std::abs(ux - x0) > r + 2 || std::abs(uy - y0) > r + 2) return false;
         const Vec2 du{static_cast<double>(ux - x0) * g_, static_cast<double>(uy - y0) * g_};
         if (it.flags & kExactVia) {
             const double d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);

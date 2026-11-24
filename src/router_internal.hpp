@@ -386,7 +386,7 @@ private:
     // block of kExactBlock x kExactBlock cells, so an exact check visits only the vertices
     // near it instead of the whole net. Built by stamp_net(+1), emptied by stamp_net(-1).
     struct ExactItem {
-        int key;          // block row * exact_bx_ + block column of (x, y)
+        int key;          // block row * exact_bx_ + block column of (x, y), or -1 for a long step
         int x, y;         // the vertex
         int x2, y2;       // the next vertex, when kExactSeg
         uint8_t l;        // its layer
@@ -403,6 +403,11 @@ private:
     bool any_exact_item(int other, int x0, int y0, int x1, int y1, F&& f) const {
         const std::vector<ExactItem>& v = exact_items_[static_cast<std::size_t>(other)];
         if (v.empty()) return false;
+        // Long steps can cross the query box with both ends outside. Their key sorts first.
+        for (const auto& item : v) {
+            if (item.key >= 0) break;
+            if (f(item)) return true;
+        }
         const int bx0 = std::max(0, x0) / kExactBlock, bx1 = std::min(nx_ - 1, x1) / kExactBlock;
         const int by0 = std::max(0, y0) / kExactBlock, by1 = std::min(ny_ - 1, y1) / kExactBlock;
         if (bx0 > bx1 || by0 > by1) return false;

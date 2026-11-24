@@ -2207,6 +2207,9 @@ TEST_CASE("router: a path step longer than one cell is stamped as its unit steps
         s.comps.push_back({"SMD1", "A", 2000.0, 2000.0});
         s.comps.push_back({"SMD1", "B", 14000.0, 10000.0});
         s.nets.push_back({"N0", {"A-1", "B-1"}});
+        s.comps.push_back({"SMD1", "C", 4000.0, 4000.0});
+        s.comps.push_back({"SMD1", "D", 11000.0, 8000.0});
+        s.nets.push_back({"N1", {"C-1", "D-1"}});
         if (variant >= 2) s.classes = "    (class wide N0 (rule (width 400) (clearance 300)))\n";
         const Board b = read_dsn(make_dsn(s));
         INFO("variant " << variant);

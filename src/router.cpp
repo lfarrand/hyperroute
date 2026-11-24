@@ -89,6 +89,21 @@ SelfCheck GridRouter::probe_long_steps() {
         cells += ue[i] != 0;
     }
     if (cells == 0) ++self_.occupancy;  // the path stamped nothing: the probe proved nothing
+    // Query the middle of a sparse segment with both starts outside the search radius.
+    const int other = net == 0 ? 1 : 0;
+    if (static_cast<std::size_t>(other) < plans_.size() && plans_[other].routable) {
+        Conn across;
+        const int x = nx_ / 2, y = ny_ / 2;
+        across.nodes = {static_cast<int>(idx(0, 1, y)), static_cast<int>(idx(0, nx_ - 2, y))};
+        across.narrow.assign(2, 0);
+        st.conns.assign(1, across);
+        stamp_net(net, +1);
+        const double w = plans_[other].w;
+        self_.occupancy += !net_exact_conflict(other, 0, x, y, w, false, true, 0, net);
+        self_.occupancy += !segment_exact_conflict_with(other, 0, x, 1, x, ny_ - 2, w, net);
+        stamp_net(net, -1);
+        st.conns.clear();
+    }
     return self_;
 }
 
