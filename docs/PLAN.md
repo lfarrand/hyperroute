@@ -2520,6 +2520,16 @@ designer sees first.
 **Done when.** interf_u at or under 48 vias; total vias on the 8 demos down at least 10%; nothing
 lost; 0 new DRC; time up by no more than 5%.
 
+**Measured 2026-11-24, still open.** Via-pair removal and one elevated reroute (80× via cost,
+corridors skipped, window opened to the detour, non-fanout nets with 2 to 8 vias) run after
+clean-up's second chance. Against the local parent of `91b202d`, the eight demos go from 1169
+vias to 917 (down 21.6%). Routed count does not fall on any demo (video 1349/1471 to 1353/1471).
+0 new DRC. Thread 1 and thread 4 sessions match once the session-name line is ignored. interf_u
+is 66 vias, not at or under 48: the pass removed 11 there (77 to 66), and a second pass removed
+nothing further, so the vias that remain are blocked by nets this pass does not move. `VCC` is
+still 7. Pull-tight across junctions, sliding parallel segments, and same-layer daisy-chaining
+of power pads are not this step. Timing to be measured on the PC in its own slot.
+
 ### 17. Pours and power nets
 
 **Status:** open
