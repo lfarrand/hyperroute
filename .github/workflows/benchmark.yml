@@ -1,4 +1,4 @@
-name: PR 98 ulx3s routing and repair trace
+name: PR 98 ulx3s repair transaction trace
 on: workflow_dispatch
 permissions:
   contents: read

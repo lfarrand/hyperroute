@@ -149,3 +149,115 @@ void GridRouter::trace_ulx_blockers(int n, const std::vector<int>& blockers) con
 ''' + open_phase)
 line = "    bool ok = static_cast<int>(blockers.size()) <= kRepairMaxBlockers;"
 insert("router_repair.cpp", line, "    trace_ulx_blockers(n, blockers);\n" + line)
+
+# Capture first-touch counts even when a nested trial restores its undo entries.
+insert("router_internal.hpp", header, header + """
+    std::vector<int> ulx_before_;
+    std::vector<int> ulx_trial_counts_;
+    long long ulx_trial_total_ = 0;
+    void trace_ulx_transaction(int n, int round, bool kept, long long base);
+    void trace_ulx_detail(const char* step, int n, int mode, int target, int routed,
+                          const char* reason) const;
+""".rstrip())
+insert("router_repair.cpp", "    undo_.push_back({net, states_[net]});",
+       "    if (!ulx_before_.empty() && ulx_before_[net] < 0) ulx_before_[net] = states_[net].routed;\n"
+       "    undo_.push_back({net, states_[net]});")
+insert("router_repair.cpp", "        bool won = false;",
+       "        const long long base = total_routed();\n"
+       "        ulx_before_.assign(states_.size(), -1);\n"
+       "        ulx_trial_counts_.clear();\n"
+       "        ulx_trial_total_ = base;\n"
+       "        bool won = false;")
+insert("router_repair.cpp", "        if (won) {",
+       "        trace_ulx_transaction(n, round, won, base);\n"
+       "        ulx_before_.clear();\n"
+       "        if (won) {")
+insert("router_repair.cpp", "    if (total_routed() > base && clean_since(mark)) {",
+       "    if (!ulx_before_.empty()) {\n"
+       "        ulx_trial_total_ = total_routed();\n"
+       "        for (const auto& state : states_) ulx_trial_counts_.push_back(state.routed);\n"
+       "    }\n"
+       "    if (total_routed() > base && clean_since(mark)) {")
+insert("router_repair.cpp", "        if (out_of_time() || !extra_left()) break;\n        const std::size_t mk",
+       "        const bool stopped = out_of_time();\n"
+       "        if (stopped || !extra_left()) {\n"
+       "            trace_ulx_detail(\"placement\", b, mode, target, states_[b].routed,\n"
+       "                             stopped ? \"stop\" : \"work-limit\");\n"
+       "            break;\n"
+       "        }\n"
+       "        const std::size_t mk")
+insert("router_repair.cpp", "        if (!reroute(cx, b, mode)) continue;",
+       "        if (!reroute(cx, b, mode)) {\n"
+       "            trace_ulx_detail(\"placement\", b, mode, target, states_[b].routed, \"seed-unavailable\");\n"
+       "            continue;\n"
+       "        }")
+insert("router_repair.cpp", "        if (clean && r > best_routed) {",
+       "        trace_ulx_detail(\"placement\", b, mode, target, r,\n"
+       "                         !clean ? \"conflict\" : r < target ? \"short-of-target\" : \"clean\");\n"
+       "        if (clean && r > best_routed) {")
+insert("router_repair.cpp", "    if (states_[n].routed <= routed0) {",
+       "    if (states_[n].routed <= routed0) {\n"
+       "        trace_ulx_detail(\"repair-reject\", n, depth, routed0, states_[n].routed,\n"
+       "                         extra_spent() >= extra_budget_ ? \"work-limit\" : \"no-gain-found\");")
+insert("router_repair.cpp", "    if (!ok) {\n        undo_to(m0);",
+       "    if (!ok) {\n"
+       "        trace_ulx_detail(\"repair-reject\", n, depth, kRepairMaxBlockers,\n"
+       "                         static_cast<int>(blockers.size()),\n"
+       "                         static_cast<int>(blockers.size()) > kRepairMaxBlockers ? \"blocker-limit\" : \"locked-blocker\");\n"
+       "        undo_to(m0);")
+insert("router_repair.cpp", "    if (!clean_since(m0)) {",
+       "    if (!clean_since(m0)) {\n"
+       "        trace_ulx_detail(\"repair-reject\", n, depth, routed0, states_[n].routed, \"conflict-after-restore\");")
+old = """    for (std::size_t i = 0; i < blockers.size(); ++i)
+        if (states_[blockers[i]].routed < target[i] && depth > 0 && !out_of_time() && extra_left())
+            repair_net(cx, blockers[i], depth - 1, locked);"""
+new = """    for (std::size_t i = 0; i < blockers.size(); ++i) {
+        const int b = blockers[i];
+        if (states_[b].routed >= target[i]) continue;
+        const bool stopped = depth > 0 && out_of_time();
+        const bool can_retry = depth > 0 && !stopped && extra_left();
+        const char* reason = depth <= 0 ? "depth-limit" : stopped ? "stop" :
+                             can_retry ? "retry" : "work-limit";
+        trace_ulx_detail("blocker-recovery", b, depth, target[i], states_[b].routed, reason);
+        if (can_retry) repair_net(cx, b, depth - 1, locked);
+    }"""
+insert("router_repair.cpp", old, new)
+insert("router_endgame.cpp", "        if (pass == 2 && !has_seed) continue;",
+       "        if (pass == 2 && !has_seed) {\n"
+       "            if (first_pass == 2) trace_ulx_detail(\"cleanup-pass\", n, pass, st.connections, st.routed, \"seed-unavailable\");\n"
+       "            continue;\n"
+       "        }")
+insert("router_endgame.cpp", "        } else if (pass >= 2 && !extra_left()) {\n            break;",
+       "        } else if (pass >= 2 && !extra_left()) {\n"
+       "            if (first_pass == 2) trace_ulx_detail(\"cleanup-pass\", n, pass, st.connections, st.routed, \"work-limit\");\n"
+       "            break;")
+insert("router_endgame.cpp", "            if (st.routed <= saved.routed || introduced_conflicts(n, net_conflicts_)) {",
+       "            const bool gained = st.routed > saved.routed;\n"
+       "            const bool conflict = gained && introduced_conflicts(n, net_conflicts_);\n"
+       "            if (first_pass == 2) trace_ulx_detail(\"cleanup-pass\", n, pass, st.connections, st.routed,\n"
+       "                conflict ? \"conflict\" : gained ? \"clean\" : extra_spent() >= extra_budget_ ? \"work-limit\" : \"no-gain-found\");\n"
+       "            if (!gained || conflict) {")
+insert("router.cpp", open_phase, r'''
+void GridRouter::trace_ulx_transaction(int n, int round, bool kept, long long base) {
+    const char* log = std::getenv("KR_ULX_TRACE");
+    if (!log) return;
+    std::ofstream out(log, std::ios::app);
+    out << "transaction\t" << round << '\t' << b_.nets[n].name << '\t' << kept
+        << '\t' << base << '\t' << ulx_trial_total_ << '\t' << total_routed()
+        << '\t' << extra_spent() << '\t' << extra_budget_ << '\n';
+    for (std::size_t i = 0; i < ulx_before_.size(); ++i)
+        if (ulx_before_[i] >= 0)
+            out << "touched\t" << b_.nets[i].name << '\t' << ulx_before_[i]
+                << '\t' << ulx_trial_counts_[i] << '\t' << states_[i].routed << '\t' << states_[i].connections << '\n';
+}
+
+void GridRouter::trace_ulx_detail(const char* step, int n, int mode, int target, int routed,
+                                  const char* reason) const {
+    const char* log = std::getenv("KR_ULX_TRACE");
+    if (spec_master_ || !log || (ulx_before_.empty() && !trace_ulx_target(b_.nets[n].name))) return;
+    std::ofstream out(log, std::ios::app);
+    out << "detail\t" << step << '\t' << b_.nets[n].name << '\t' << mode << '\t' << target
+        << '\t' << routed << '\t' << reason << '\t' << extra_spent() << '\n';
+}
+
+''' + open_phase)

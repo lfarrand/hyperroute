@@ -43,7 +43,7 @@ def trace(path):
                                       "budget_before_after_limit": list(map(int, v[7:10]))})
             elif kind == "blockers":
                 blockers[v[1]].append({"phase": v[0], "nets": v[2:]})
-            elif kind != "endphase":
+            elif kind not in ("endphase", "transaction", "touched", "detail"):
                 raise RuntimeError(f"Unexpected trace row {kind}")
     return phases, attempts, order, blockers
 

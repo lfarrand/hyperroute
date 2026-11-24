@@ -50,6 +50,7 @@ for arm, data in expected.items():
         raise RuntimeError(f"{arm}: routing failed with exit code {routed.returncode}")
 
 call(sys.executable, str(tools / "analyze.py"), str(evidence), str(expected_file))
+call(sys.executable, str(tools / "transactions.py"), str(evidence))
 if destination := os.environ.get("GITHUB_STEP_SUMMARY"):
     with open(destination, "a", encoding="utf-8") as output:
         output.write((evidence / "summary.md").read_text(encoding="utf-8"))
