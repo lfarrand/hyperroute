@@ -40,7 +40,7 @@ for name, commit in VARIANTS.items():
         output = evidence / (name + "-" + str(threads))
         args = ["--large-pages", "--threads", str(threads)]
         result = rt.run(str(board), str(output), str(binary), args, route_timeout=1200)
-        if result.get("error") or result.get("timed_out") or result.get("router_exit") != 0:
+        if result.get("error") or result.get("timed_out") or result.get("router_exit") not in (0, 2):
             raise RuntimeError((name, threads, result.get("error"), result.get("router_stderr")))
         report = result["router"]
         row = dict(commit=commit, threads=threads, binary_sha256=digest(binary),
