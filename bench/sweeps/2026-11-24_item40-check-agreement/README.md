@@ -74,7 +74,7 @@ choice between the extra 9 connections and the expansions is Lee's.
 ## Determinism
 
 Coldfire: identical session (apart from its file name) and identical expansions at 1, 2 and 4
-threads; video: identical session in two runs at 2 threads (4 threads: see the report).
+threads; video: identical session and expansions in two runs at 2 threads and one at 4.
 
 ## The 35 historical cases on head
 
