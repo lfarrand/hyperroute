@@ -84,8 +84,50 @@ On interf_u the candidate exactly reproduced the ordinary first pass's net recor
 
 The [next CI-only experiment](ordinary-second-pass.patch) preserves the incumbent guided seed, uses ordinary windows and detailed search on **pass two only**, and resumes the incumbent guide on pass three. This tests guidance on the first reroute with a positive occupancy penalty while retaining the cheaper guided seed. The fixture requires an incumbent-identical first-pass trace, positive cumulative global corridor attempts in pass one, an unchanged count through pass two and an increase in pass three. The four-arm comparison retains all eight boards and the original item 9 thresholds. Neither rejected variant receives a PC slot. The 21 KRT boards remain outside these two screens.
 
+## Ordinary second pass rejected on the eight demos
+
+[Run 45264515461](https://github.com/lfarrand/hyperroute/actions/runs/45264515461) at `026205a` (candidate patch [ordinary-second-pass.patch](ordinary-second-pass.patch); reference `9557422`; KiCad 10.0.8) was not an infrastructure or fixture failure. All four routing jobs succeeded, the patch applied, and the patched `kr_tests "[global]"` passed (85 assertions in 6 test cases). The archived accounting replay passed. The pinned-control step also passed: both reference arms reproduced the archived counts, expansions and SES hashes from run 45231121920, all four arms routed byte-identical DSNs, and candidate pass one matched incumbent guidance on all eight demos and the interf_u per-net trace. The interf_u notes show corridor attempts of 198 through pass one, 198 through pass two and 350 through pass three. Guidance was off for exactly pass two. Only the unchanged acceptance comparison failed. It rejected the candidate on interf_u, coldfire and video. The [manifest](screen-45264515461/manifest.json) records the commits, job URLs, step outcomes and artifact digests.
+
+The four ZIPs below were downloaded through the GitHub API. Their SHA-256 hashes match GitHub's digests. Offline, `first_pass_controls.py` and `compare.py` give the hosted verdicts on these files. [tabulate.py](tabulate.py) wrote [all 32 board rows](screen-45264515461/boards.csv), [per-net differences](screen-45264515461/nets.csv) and [interf_u conflicts for passes one to three](screen-45264515461/interf_u-early-conflicts.csv). Run on the 45243961347 ZIPs, it reproduces that screen's `nets.csv` and conflict CSV byte for byte, and its `boards.csv` in every shared column.
+
+| Demo | Main default / guided / candidate KiCad routed | Main default / guided / candidate expansions | Item 9 floor and ceiling | Verdict |
+|---|---|---:|---|---|
+| ecc83-pp | 20 / 20 / 20 of 20 | 51,968 / 51,968 / 51,968 | — | pass |
+| interf_u | 198 / 189 / 191 of 200 | 57,178,706 / 62,259,943 / 65,640,510 | 198 within 57,178,706 | **fail**: 7 short and 8,461,804 over |
+| pic_programmer | 125 / 125 / 125 of 125 | 5,311,093 / 3,208,813 / 3,898,669 | 125 within 5,311,093 | pass |
+| StickHub | 224 / 224 / 224 of 226 | 6,632,984 / 6,632,984 / 6,632,984 | 224 within 6,632,984 | pass (unchanged) |
+| multichannel_mixer-unrouted | 160 / 160 / 160 of 160 | 4,414,300 / 3,104,958 / 3,594,031 | — | pass |
+| complex_hierarchy | 112 / 112 / 112 of 112 | 1,020,459 / 1,363,103 / 1,529,991 | — | pass |
+| kit-dev-coldfire-xilinx_5213 | 517 / 516 / 507 of 534 | 192,475,837 / 171,606,000 / 146,124,460 | at least main default | **fail**: 10 below default, 9 below guided |
+| video | 1347 / 1342 / 1341 of 1458 | 715,031,871 / 422,821,560 / 614,832,195 | 1347 within 429,019,122 | **fail**: 6 short and 185,813,073 over |
+
+Eligible denominators matched in every arm. Router counts moved with KiCad counts on every board. All 32 round trips had zero new DRC violations. Both default arms produced identical sessions, counts, expansions and conflict traces. Relative to incumbent guidance, the candidate lost 7 connections and regained 9 on interf_u, lost 17 and regained 8 on coldfire, and lost 59 and regained 58 on video (12, 25 and 101 nets changed).
+
+### Where the hypothesis failed
+
+Pass two did what the experiment asked. Interf_u's conflicts after pass two fell from 86 (incumbent guidance) to 67, near ordinary routing's 63. Sixty of those 67 nets were also conflicts in the ordinary route, and 7 had cells identical to it. When guidance resumed on pass three, conflicts rose to 75, against 57 ordinary. Negotiation then stopped without progress after 8 passes with 67 conflicts. Incumbent guidance hands off 70 after 19 passes; ordinary routing hands off 41.
+
+The conflict counts per negotiation pass ("R" is the pass-three replan) show the same convergence on all three rejected boards. The ordinary-first-pass rows are from run 45243961347:
+
+| Demo | Ordinary (default) | Incumbent guidance | Ordinary pass one | Ordinary pass two |
+|---|---|---|---|---|
+| interf_u | 94 63 57 … 41 (19 passes) | 100 86 78 R … 70 (19) | 94 82 74 R … 69 (15) | 100 **67** 75 R 72 67 67 67 67 (8) |
+| coldfire | 177 126 100 … 68 (16) | 183 135 123 R … 86 (21) | 177 133 122 R … 84 (25) | 183 **118** 119 R … 86 (14) |
+| video | 344 306 282 … 227 (15) | 348 311 302 R … 256 (17) | 344 315 305 R … 258 (24) | 348 314 303 R … 255 (29) |
+
+Both rejected early-pass variants returned to the incumbent's plateau within a few guided passes, whichever pass they changed. That points at guided passes three onward for the lost connections. They are also where the expansion gain is. Of video's negotiation expansions, passes three onward cost 448,518,576 ordinary, 190,161,449 under incumbent guidance and 341,851,147 here. Work after negotiation costs about 204–220 million in every arm, which leaves negotiation about 210 million under the 429,019,122 ceiling. On interf_u, stopping early moved work into repair (45,896,243 against 31,361,129 for incumbent guidance), so the candidate exceeded the ceiling that ordinary routing exactly meets.
+
+**Conclusion.** Restoring ordinary search on one early pass, the first or the second, does not recover item 11's connections. The guided plateau re-forms after the pass-three replan. Another early-pass variant is not justified. A change to guided passes three onward would trade directly against video's expansion target. It is a different hypothesis, not a narrow recovery, and is not screened here. No PC slot is requested for this variant.
+
+| Original ZIP | GitHub artifact ID | SHA-256 |
+|---|---:|---|
+| [Reference default](screen-45264515461/item11-reference-default.zip) | 14868000371 | `39dc28ca1bc0a7bff997d9fd541ebbd80d1247b24b20015c53661f161adf8b11` |
+| [Reference guided](screen-45264515461/item11-reference-guided.zip) | 14868336046 | `9a7b9b594f9c7c984330fe263c04a8a7b61e806dfd430dd680549361d309f73b` |
+| [Candidate default](screen-45264515461/item11-candidate-default.zip) | 14868225600 | `ac3ca69d2ab036b20d942720331054f535c5f79991d607ba3b7e727df6229092` |
+| [Candidate guided](screen-45264515461/item11-candidate-guided.zip) | 14868365533 | `d2e2a9a4bc453c520419688f839acb3060e316d36ec0a00ed6c1f0c0d7cb739d` |
+
 ## Remaining 29-board validation
 
-After the independent PC baseline releases the machine, synchronize with the landing base. On Lee's PC compare the default control, existing guidance and the recovery candidate on the same eight demo and 21 KRT inputs and rules. Record each board's KiCad and router counts and denominators, new DRC identities, expansions, and SES hash. Compare default hashes and repeat the guided session at one and multiple threads. Investigate new DRC on every board; on esp_prog, watchy and ulx3s compare against the contemporaneous main violations individually. Record results for boards that time out or fail import as incomplete.
+No recovery candidate has passed the eight-demo screen, so nothing below has been run. It applies to a future candidate that passes. After the independent PC baseline releases the machine, synchronize with the landing base. On Lee's PC compare the default control, existing guidance and the recovery candidate on the same eight demo and 21 KRT inputs and rules. Record each board's KiCad and router counts and denominators, new DRC identities, expansions, and SES hash. Compare default hashes and repeat the guided session at one and multiple threads. Investigate new DRC on every board; on esp_prog, watchy and ulx3s compare against the contemporaneous main violations individually. Record results for boards that time out or fail import as incomplete.
 
 For timing, use the same compiler, KiCad, DSNs, thread count and `--large-pages`, interleave at least three runs per variant on the PC, and report each median and range with machine state. File records for both suites after synchronizing main and rerunning the checks. This screen does not supply PC timings or a KRT verdict.
