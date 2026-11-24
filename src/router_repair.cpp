@@ -141,8 +141,22 @@ int GridRouter::repair_round(Ctx& cx, const std::vector<int>& order, int round) 
     int gained = 0;
     for (std::size_t at = 0; at < order.size(); ++at) {
         const int n = order[at];
-        if (out_of_time() || !extra_left()) break;
+        if (out_of_time()) break;
+        if (!extra_left()) {
+            // The real loop stops here, before testing eligibility. Report the incomplete
+            // non-fanout nets left in this round, without predicting their searches.
+            if (phase_open_.budget_limit >= 0) {
+                for (std::size_t i = at; i < order.size(); ++i) {
+                    const int pending = order[i];
+                    if (states_[pending].routed < states_[pending].connections && !plans_[pending].fanout)
+                        budget_unit(pending, round, i == at ? PhaseProfile::BudgetUnit::denied
+                                                            : PhaseProfile::BudgetUnit::unvisited);
+                }
+            }
+            break;
+        }
         if (states_[n].routed >= states_[n].connections || plans_[n].fanout) continue;
+        budget_unit(n, round, PhaseProfile::BudgetUnit::admitted);
         bool won = false;
         // One net's attempt is a unit of plan item 13 (router_speculate.cpp).
         spec_unit(
