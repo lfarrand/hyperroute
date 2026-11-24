@@ -112,6 +112,10 @@ neighbours plus a through via to any other layer.
   It is therefore no obstacle while routing, and `detail::check_mask_claims` in the verifier keeps one
   net per aperture: existing copper's net first, else the net with the most routed connections
   (ties: the lower index). The verifier's rollback then removes every other net that reaches it.
+  When two nets reached one, `route_board` routes once more with each such aperture given to
+  the net kept (`RouteResult::contested_mask_apertures`), closed to the others, and keeps the
+  pass that routes more connections (ties: the first). The work of both passes is counted, and
+  the phases of the pass not kept are named `mask claims, discarded: ...`.
   Pull-tight keeps such apertures closed, so straightening never makes a new claim. Visible footprint fields,
   including custom copper and mask text, use KiCad’s glyph polygons so the spaces between
   strokes remain available for routing.
