@@ -71,10 +71,10 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   threads, #90), item 39's reserve (video 1352/1458, five short, and over the 5% ceiling, #106)
   and item 14 after two candidates rolled back (#110). Waiting for the PC: item 32's timing
   (#97), item 7's visible check (#94) and a 29-board record each for #98, #100, #103 and #104.
-- **Hosted CI has not run since about 08:14 UTC on 2026-11-24.** The run on #89 at 08:32 ended
-  in three seconds with eight jobs, no runner assigned and no step executed; #90 and #93 report
-  the same. The cause is not confirmed. A red check from that morning says nothing about the
-  pull request it is on.
+- **Hosted CI assigned no runner from about 08:14 UTC on 2026-11-24 until some time before
+  17:37 UTC.** The run on #89 at 08:32 ended in three seconds with eight jobs, no runner
+  assigned and no step executed; #90 and #93 report the same. The cause is not known. A red
+  check from that window says nothing about the pull request it is on: re-run it.
 - **Lee's requirement of 2026-11-23: every feature KiCad Routing Tools has.** The list, feature
   by feature against HyperRoute, is [docs/KRT_PARITY.md](docs/KRT_PARITY.md); plan decision 34
   holds it. Nothing of it is built. His four answers the same day: it becomes plan items

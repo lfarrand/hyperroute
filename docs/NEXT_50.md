@@ -44,7 +44,7 @@
 
 **What is holding work up**
 
-- **Hosted CI has not run since about 08:14 UTC on 24 November.** The run on #89 at 08:32 ended in three seconds: eight jobs, no runner assigned, no step executed. #90 and #93 report the same of theirs. The runs on #100, #104 and #105 in the same hour also failed and were not inspected. This looks like the account and not the code, and it is not confirmed. Until it is fixed, a red check on these pull requests says nothing about them, and step 07's screen cannot run.
+- **Hosted CI assigned no runner from about 08:14 UTC on 24 November until some time before 17:37 UTC**, when a run on #89 got runners for all eight jobs. The run on #89 at 08:32 ended in three seconds: eight jobs, no runner assigned, no step executed. #90 and #93 report the same of theirs. The runs on #100, #104 and #105 in the same hour also failed and were not inspected. The cause is not known. A red check from that window says nothing about its pull request: re-run it. Step 07's screen is one of those runs.
 - **The PC is one queue.** Waiting for it: the timing for step 04 (#97), the visible check for step 05 (#94, which also needs Lee at the screen), and a 29-board record each for #98, #100, #103 and #104.
 - **Stacks.** #103 is on #95, #100 is on #96, #105 reads the record in #101, and step 26's router change waits for #90.
 - **Lee's decisions.** Item 13 after the missed 3× (steps 22, 23); item 39's reserve (step 18); item 14 (step 25).
