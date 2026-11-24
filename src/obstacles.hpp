@@ -64,6 +64,15 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
 // track or via of a net claims first.
 void check_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt, std::vector<Violation>& out);
 
+// A claimable aperture more than one net reaches: the net kept (as above) and the others, each
+// with where it first reaches the aperture. Apertures one net or none reaches are left out.
+struct MaskClaim {
+    std::size_t keepout = 0;  // index in Board::keepouts
+    int keep = -1;
+    std::vector<std::pair<int, Vec2>> extra;
+};
+std::vector<MaskClaim> contested_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt);
+
 // Straighten routed wires in place (see smooth.cpp); returns the number of wires changed.
 // Options must already include the safety margin.
 int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt);
