@@ -1048,6 +1048,10 @@ cache-latency and memory-bandwidth bound rather than floating-point ALU bound.
 
 
 
+## Item 29 on the PC, 2026-11-23
+
+At `9557422`, median video wall time was 186.12 s off and 399.39 s on. The full per-board medians, ranges, phase seconds and thread comparisons cover eight demos and 21 KRT boards in the [29-board PC evidence](../bench/sweeps/2026-11-23_item29-pc/README.md).
+
 ## Item 29: what the escape planner costs on today's `main` (2026-11-22; counts, then the PC's times)
 
 **Times, on Lee's PC** (`main` `54edc04`, Clang 23.1.6, `--threads 32 --large-pages`, three
@@ -1059,10 +1063,10 @@ files: `bench/sweeps/2026-11-22_item29-planner-retest/pc-ab-planner-vs-default.*
 
 `main` `a29d38c` (after items 9 and 10), all 8 demos at default settings and with
 `--escape-planner`, KiCad 10.0.8. **Counted on a 2-core cloud machine: expansions, routed
-connections, vias and sessions do not depend on the machine, and no time was taken.** The
-seconds are still to be measured on Lee's PC; the commands are in
-[bench/sweeps/2026-11-22_item29-planner-retest](../bench/sweeps/2026-11-22_item29-planner-retest/README.md),
-with the raw results. The default run reproduces record `pc/0003` exactly on all 8 boards.
+connections, vias and sessions do not depend on the machine, and no time was taken.** The archived PC phase times put video's negotiation at a median
+103.21 s off and 203.40 s on. All three rounds per board and setting are in
+[pc-phase-seconds.csv](../bench/sweeps/2026-11-22_item29-planner-retest/pc-phase-seconds.csv). The cloud counts and raw results are in the
+[item 29 sweep](../bench/sweeps/2026-11-22_item29-planner-retest/README.md). The default run reproduces record `pc/0003` exactly on all 8 boards.
 
 | board | KiCad routed, off | planner | new DRC, planner | vias, off | planner | expansions, off | planner | planner / off |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
