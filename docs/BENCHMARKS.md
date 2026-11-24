@@ -93,6 +93,41 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
   searches each such connection once more after routing, so the run takes longer; the result is
   the same (checked on one board: synthetic-StickHub-pours-base, 97 of 128 and 1,063,360
   expansions with and without). The full answers are in the `--json` rows under `router`.
+- **Why a KiCad connection is open.** Run
+  `python3 tools/bench.py --demos --router build/hyperroute --explain-unrouted --out bench-out --json run.json`
+  with KiCad's Python. Each board gets a cause table and a `BOARD.gaps.json` file. To read
+  saved outputs without routing again, run
+  `python3 tools/gap_report.py bench-out --json gaps.json` (add `--refill` for a pours-kept run).
+  The history record keeps the counts, including the number of blocking nets for congestion.
+  An empty count means the board was checked. Older records omit the fields.
+
+  The rows are KiCad ratsnest edges. Pad UUIDs in the routed DRC identify their endpoints.
+  A pad named by the reader as missing, an off-board endpoint, a static obstruction, a missing
+  terminal, an explicit limit, and forward or reverse conflict counts are direct evidence.
+  Fine pitch and congestion are inferences from the saved search and the nearest neighbouring
+  copper pad on the footprint. An off-board endpoint appears in its own column. KiCad's count
+  before and after removing off-board pads from their nets gives the number actually excluded.
+  Removing a pad can replace two DRC edges with one on-board edge. The report measures each
+  affected net's change in KiCad, retains the raw endpoints, and lists any additional on-board
+  connections under `additional_on_board_connections` with indeterminate causes. On a capped
+  DRC, `kicad_comparable` is unknown for per-net comparisons.
+
+  A router explanation can be attached to at most one edge. An ambiguous assignment, missing
+  explanation or an edge KiCad omitted from its capped DRC listing is indeterminate. The JSON
+  keeps both the unmatched edges and the unmatched explanations, with per-net count differences.
+  A DRC cap, a shared pad number or different choices of endpoint can leave an explanation
+  unmatched. A board-wide stopping condition alone does not establish the cause at a pad.
+
+  To replay the original 2026-11-22 classification, run
+  `python3 -m unittest discover -s tests/python -p test_gap_report.py`. The saved video
+  explanations give 71 fine pitch, 29 reverse only, 10 clear paths and one congestion.
+  Of the reverse-only pads, 22 met the original fine-pitch rule. Folding these 29 back into
+  the original classes gives 93 fine pitch and eight congestion. Coldfire gives ten fine
+  pitch, six reverse only and one clear path. Its eighteenth connection was on the omitted
+  TA-101 net, diagnosed in a separate reader run. Both interf_u pads were congested.
+  On StickHub the saved per-pad classifier gives one fine pitch and one congestion; the sweep
+  authors grouped both under the same congested corner. Multichannel's 44 off-board pads
+  accounted for 40 open connections. The other three demos were complete.
 - **Against the board's own routing.** For a board that comes routed, each row carries
   `original`: the tracks, vias and track length the file came with, and the connections KiCad
   counts open on it (pours as the file has them filled). The output gets a table of ours beside

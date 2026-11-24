@@ -27,6 +27,7 @@ other DSN -> SES router, e.g. "/opt/fastroute -de {dsn} -do {ses}", or a templat
 
 Never modifies BOARD: every output goes to OUTDIR / OUT.
 """
+import contextlib
 import json
 import os
 import queue
@@ -78,11 +79,94 @@ def _signal_group(pgid, sig):
         return False
 
 
-def _kill_tree(proc, sig):
-    if os.name == "nt":
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
-        return
-    _signal_group(proc.pid, sig)
+def _resume_windows_child(kernel, pid):
+    """Popen closes the primary thread handle. Reopen it while the child is still suspended."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    class ThreadEntry(ctypes.Structure):
+        _fields_ = [("size", w.DWORD), ("usage", w.DWORD), ("tid", w.DWORD),
+                    ("pid", w.DWORD), ("base_priority", w.LONG), ("delta_priority", w.LONG),
+                    ("flags", w.DWORD)]
+
+    kernel.CreateToolhelp32Snapshot.restype = w.HANDLE
+    kernel.OpenThread.restype = w.HANDLE
+    snapshot = kernel.CreateToolhelp32Snapshot(0x4, 0)  # TH32CS_SNAPTHREAD
+    if snapshot == w.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        entry = ThreadEntry()
+        entry.size = ctypes.sizeof(entry)
+        more = kernel.Thread32First(w.HANDLE(snapshot), ctypes.byref(entry))
+        tid = None
+        while more:
+            if entry.pid == pid:
+                if tid is not None:
+                    raise OSError("suspended child has more than one thread")
+                tid = entry.tid
+            entry.size = ctypes.sizeof(entry)
+            more = kernel.Thread32Next(w.HANDLE(snapshot), ctypes.byref(entry))
+        error = ctypes.get_last_error()
+        if error != 18:  # ERROR_NO_MORE_FILES
+            raise ctypes.WinError(error)
+        if tid is None:
+            raise OSError("suspended child's primary thread disappeared")
+        thread = kernel.OpenThread(0x0802, False, tid)  # QUERY_LIMITED_INFORMATION | SUSPEND_RESUME
+        if not thread:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            # A thread ID can be reused between the snapshot and OpenThread.
+            kernel.GetProcessIdOfThread.restype = w.DWORD
+            if kernel.GetProcessIdOfThread(w.HANDLE(thread)) != pid:
+                raise OSError("primary thread no longer belongs to the suspended child")
+            if kernel.ResumeThread(w.HANDLE(thread)) == -1:
+                raise ctypes.WinError(ctypes.get_last_error())
+        finally:
+            kernel.CloseHandle(w.HANDLE(thread))
+    finally:
+        kernel.CloseHandle(w.HANDLE(snapshot))
+
+
+@contextlib.contextmanager
+def windows_job_process(cmd, **kwargs):
+    """Keep a job handle even if the launcher exits while a descendant holds an output pipe."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    def terminate():
+        if not kernel.TerminateJobObject(job, 1):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.restype = w.HANDLE
+    job = w.HANDLE(kernel.CreateJobObjectW(None, None))
+    if not job:
+        raise ctypes.WinError(ctypes.get_last_error())
+
+    try:
+        # Assign before the first instruction. Assigning after a normal Popen can miss a
+        # grandchild permanently, even if its launcher is still alive at timeout.
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP | 0x4  # CREATE_SUSPENDED
+        assigned = False
+        with subprocess.Popen(cmd, creationflags=flags, **kwargs) as proc:
+            try:
+                assigned = kernel.AssignProcessToJobObject(job, w.HANDLE(int(proc._handle)))
+                if not assigned:
+                    raise ctypes.WinError(ctypes.get_last_error())
+                _resume_windows_child(kernel, proc.pid)
+                yield proc, terminate
+            except BaseException:
+                # ResumeThread may already have let the launcher spawn descendants, even
+                # if an interrupt prevented _resume_windows_child from returning.
+                if assigned:
+                    terminate()
+                else:
+                    proc.kill()
+                # Popen.__exit__ only waits briefly when unwinding KeyboardInterrupt.
+                proc.wait()
+                raise
+    finally:
+        kernel.CloseHandle(job)
 
 
 def run_tree(cmd, timeout, grace=5.0):
@@ -94,22 +178,27 @@ def run_tree(cmd, timeout, grace=5.0):
     """
     kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True}
     if os.name == "nt":
-        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    else:
-        kwargs["start_new_session"] = True
-    proc = subprocess.Popen(cmd, **kwargs)
+        with windows_job_process(cmd, **kwargs) as (proc, terminate):
+            try:
+                out, err = proc.communicate(timeout=timeout)
+                return proc.returncode, out, err
+            except subprocess.TimeoutExpired:
+                terminate()
+                out, err = proc.communicate()
+                return None, out, err
+    proc = subprocess.Popen(cmd, start_new_session=True, **kwargs)
     _CHILDREN.add(proc.pid)
     try:
         out, err = proc.communicate(timeout=timeout)
         return proc.returncode, out, err
     except subprocess.TimeoutExpired:
-        if os.name != "nt" and grace > 0:
-            _kill_tree(proc, signal.SIGTERM)
+        if grace > 0:
+            _signal_group(proc.pid, signal.SIGTERM)
             try:
                 proc.wait(timeout=grace)
             except subprocess.TimeoutExpired:
                 pass
-        _kill_tree(proc, signal.SIGKILL if os.name != "nt" else None)
+        _signal_group(proc.pid, signal.SIGKILL)
         out, err = proc.communicate()
         return None, out, err
     finally:
@@ -120,7 +209,7 @@ def install_cleanup_handler():
     """On SIGTERM (e.g. bench.py's whole-board timeout) or SIGINT (Ctrl-C), kill the process
     groups run_tree has started, which live in sessions of their own and would otherwise
     outlive this process."""
-    if os.name == "nt":  # taskkill /T already takes the whole tree
+    if os.name == "nt":  # terminating the outer job also terminates its nested jobs
         return
 
     def handler(signum, frame):
@@ -1115,16 +1204,31 @@ def connection_counts(board_path, refill=False):
     board = pcbnew.LoadBoard(board_path)
     if refill and board.Zones():
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    return count_without_off_board(board, off_board_pads(pcbnew, board))
+
+
+def count_without_off_board(board, off, per_net=False):
+    """Count before and after disconnecting pads in memory. For a gap report, measure
+    each affected net's contribution separately, including changes to its ratsnest tree."""
     board.BuildConnectivity()
     every = board.GetConnectivity().GetUnconnectedCount(False)
-    off = off_board_pads(pcbnew, board)
-    if not off:
-        return {"unconnected": every, "unconnected_all": every, "off_board_pads": []}
-    for pad, _ in off:
-        pad.SetNetCode(0)
-    board.BuildConnectivity()
-    return {"unconnected": board.GetConnectivity().GetUnconnectedCount(False), "unconnected_all": every,
-            "off_board_pads": [entry for _, entry in off]}
+    groups = {}
+    for pad, entry in off:
+        net = plain_net_name(entry["net"]) if per_net else ""
+        groups.setdefault(net, []).append(pad)
+    after = every
+    deltas = {}
+    for net, pads in groups.items():
+        for pad in pads:
+            pad.SetNetCode(0)
+        board.BuildConnectivity()
+        remaining = board.GetConnectivity().GetUnconnectedCount(False)
+        deltas[net] = after - remaining
+        after = remaining
+    counts = {"unconnected": after, "unconnected_all": every, "off_board_pads": [entry for _, entry in off]}
+    if per_net:
+        counts["excluded_by_net"] = deltas
+    return counts
 
 
 def unconnected_count(board_path, refill=False, off_board=True):
@@ -1293,7 +1397,8 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     ses = os.path.join(outdir, name + ".ses")
     report = os.path.join(outdir, name + ".route.json")
     routed = os.path.join(outdir, name + ".routed.kicad_pcb")
-    for stale in (ses, report, routed):  # never score a previous run's artifacts
+    gaps = os.path.join(outdir, name + ".gaps.json")
+    for stale in (ses, report, routed, gaps, os.path.splitext(routed)[0] + ".drc.json"):
         _remove(stale)
     skip = [arg for net in pour_nets for arg in ("--skip-net", net)]
     kind, cmd = router_command(router, dsn, ses, report, project_rules(board_path) + skip, router_args,
@@ -1351,6 +1456,12 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         # What KiCad counts open and the router's report does not name (plan item 37).
         result["open_not_reported"] = open_not_reported(result["drc"].get("unconnected_nets", {}), result["router"],
                                                         pour_nets)
+        if "--explain-unrouted" in router_args:
+            import gap_report
+            detail = gap_report.from_artifacts(outdir, name, refill)
+            with open(gaps, "w", encoding="utf-8") as f:
+                json.dump(detail, f, indent=2)
+            result.update(gap_report.summary(detail))
     return result
 
 

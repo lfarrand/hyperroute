@@ -7,6 +7,7 @@ import io
 import json
 import math
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -915,6 +916,132 @@ class Table(unittest.TestCase):
 
 
 class ProcessTree(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows job assignment")
+    def test_assignment_failure_kills_the_unassigned_child(self):
+        import ctypes
+        kernel = mock.Mock()
+        kernel.CreateJobObjectW.return_value = 1
+        kernel.AssignProcessToJobObject.return_value = 0
+        with mock.patch.object(ctypes, "WinDLL", return_value=kernel), \
+                mock.patch.object(subprocess, "Popen") as popen, self.assertRaises(OSError):
+            proc = popen.return_value.__enter__.return_value
+            proc._handle = 2
+            kr.run_tree(["router"], timeout=1)
+        proc.kill.assert_called_once_with()
+        proc.wait.assert_called_once_with()
+        kernel.TerminateJobObject.assert_not_called()
+        kernel.CloseHandle.assert_called_once()
+
+    @unittest.skipUnless(os.name == "nt", "Windows suspended process startup")
+    def test_setup_failure_reaps_the_suspended_child(self):
+        real_popen = subprocess.Popen
+        started = []
+
+        def capture(*args, **kwargs):
+            proc = real_popen(*args, **kwargs)
+            started.append(proc)
+            return proc
+
+        with mock.patch.object(kr.subprocess, "Popen", side_effect=capture), \
+                mock.patch.object(kr, "_resume_windows_child", side_effect=OSError("cannot resume")):
+            with self.assertRaisesRegex(OSError, "cannot resume"):
+                kr.run_tree([sys.executable, "-c", "pass"], timeout=1)
+        self.assertEqual(len(started), 1)
+        self.assertIsNotNone(started[0].returncode)
+
+    @unittest.skipUnless(os.name == "nt", "Windows suspended process startup")
+    def test_interrupt_after_resume_kills_grandchild(self):
+        resume = kr._resume_windows_child
+        for runner in (bench.run_tree, ab_bench.run_process):
+            with self.subTest(runner=runner), socket.socket() as listener, contextlib.ExitStack() as stack:
+                listener.bind(("127.0.0.1", 0))
+                listener.listen()
+                listener.settimeout(8)
+                grandchild = (
+                    f"import socket; s = socket.create_connection({listener.getsockname()!r}, timeout=15); "
+                    "s.sendall(b'R'); s.recv(1); s.sendall(b'A')"
+                )
+                child = (f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {grandchild!r}]); "
+                         "time.sleep(15)")
+                peer = None
+                launched = []
+                popen = subprocess.Popen
+
+                def capture(*args, **kwargs):
+                    proc = popen(*args, **kwargs)
+                    # Exercise the case where Popen has used its short interrupt wait.
+                    proc._sigint_wait_secs = 0
+                    launched.append(proc)
+                    return proc
+
+                def interrupt(kernel, pid):
+                    nonlocal peer
+                    resume(kernel, pid)
+                    peer = stack.enter_context(listener.accept()[0])
+                    peer.settimeout(8)
+                    self.assertEqual(peer.recv(1), b"R")
+                    raise KeyboardInterrupt()
+
+                start = time.monotonic()
+                with mock.patch.object(subprocess, "Popen", capture), \
+                        mock.patch.object(kr, "_resume_windows_child", interrupt), self.assertRaises(KeyboardInterrupt):
+                    runner([sys.executable, "-c", child], timeout=1)
+                self.assertLess(time.monotonic() - start, 10)
+                self.assertIsNotNone(launched[0].returncode, "launcher was not reaped")
+                try:
+                    peer.sendall(b"?")
+                    answer = peer.recv(1)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    answer = b""
+                self.assertEqual(answer, b"", "grandchild answered after interrupted startup")
+
+    def test_timeout_with_exited_launcher_and_inherited_pipe(self):
+        # Wait for both facts that trigger the race before starting the real timeout:
+        # the launcher is gone and its grandchild is alive with a copy of stderr.
+        for runner in (bench.run_tree, ab_bench.run_process):
+            with self.subTest(runner=runner), socket.socket() as listener, contextlib.ExitStack() as stack:
+                listener.bind(("127.0.0.1", 0))
+                listener.listen()
+                listener.settimeout(8)
+                marker = os.path.join(stack.enter_context(tempfile.TemporaryDirectory()), "alive")
+                grandchild = (
+                    "import socket\n"
+                    f"s = socket.create_connection(('127.0.0.1', {listener.getsockname()[1]}))\n"
+                    "s.sendall(b'R')\n"
+                    "s.settimeout(5)\n"
+                    "try: s.recv(1)\n"
+                    "except TimeoutError: pass\n"
+                    f"open({marker!r}, 'w').close()\n"  # survived the probe or the watchdog
+                    "s.sendall(b'A')\n"
+                )
+                child = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {grandchild!r}])"
+                communicate = subprocess.Popen.communicate
+                peer = None
+
+                def after_exit(proc, *args, **kwargs):
+                    nonlocal peer
+                    if peer is None:
+                        peer = stack.enter_context(listener.accept()[0])
+                        peer.settimeout(8)
+                        self.assertEqual(peer.recv(1), b"R")
+                        self.assertEqual(proc.wait(timeout=8), 0)
+                    return communicate(proc, *args, **kwargs)
+
+                with mock.patch.object(subprocess.Popen, "communicate", after_exit):
+                    start = time.monotonic()
+                    result = runner([sys.executable, "-c", child], timeout=1)
+                self.assertIsNone(result[0])
+                self.assertLess(time.monotonic() - start, 10)
+                # A killed process closes the connection. A survivor answers, even if the
+                # harness blocked draining stderr until the watchdog let the grandchild exit.
+                try:
+                    peer.sendall(b"?")
+                    answer = peer.recv(1)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    answer = b""
+                self.assertEqual(answer, b"", "grandchild answered after the timeout")
+                self.assertFalse(os.path.exists(marker), "grandchild survived the timeout")
+
     def test_timeout_kills_grandchildren(self):
         with tempfile.TemporaryDirectory() as d:
             marker = os.path.join(d, "alive")
@@ -928,7 +1055,7 @@ class ProcessTree(unittest.TestCase):
             time.sleep(4)
             self.assertFalse(os.path.exists(marker), "grandchild survived the timeout")
 
-    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
+    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses job objects")
     def test_a_group_that_cannot_be_signalled_is_treated_as_gone(self):
         """macOS answers EPERM, not ESRCH, for a group whose members have all exited and are
         not yet reaped. Seen on the macOS runner in test_timeout_kills_grandchildren: the
@@ -942,7 +1069,7 @@ class ProcessTree(unittest.TestCase):
             with self.assertRaises(OSError):
                 kr._signal_group(4321, kr.signal.SIGKILL)
 
-    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
+    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses job objects")
     def test_timeout_returns_when_the_kill_after_the_grace_period_is_refused(self):
         """run_tree as a whole: SIGTERM is delivered, the child exits within the grace period,
         and the SIGKILL that follows is refused as macOS refuses it. The timeout must still be
@@ -966,7 +1093,7 @@ class ProcessTree(unittest.TestCase):
         self.assertLess(time.time() - t0, 10)
         self.assertEqual(kr._CHILDREN, set())
 
-    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
+    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses job objects")
     def test_cleanup_handler_survives_a_refused_kill(self):
         """The signal handler kills every group still registered; one refusal must not stop it
         from reaching the others or from exiting."""
@@ -990,7 +1117,6 @@ class ProcessTree(unittest.TestCase):
         self.assertEqual(sorted(killed), [111, 222, 333])
         leave.assert_called_once_with(128 + kr.signal.SIGTERM)
 
-    @unittest.skipIf(os.name == "nt", "POSIX process groups; Windows uses taskkill /T")
     def test_outer_timeout_kills_a_nested_router_group(self):
         """bench.py's whole-board timeout must also stop the router that kicad_roundtrip started
         in a session of its own."""
@@ -3263,13 +3389,6 @@ class TestABBench(unittest.TestCase):
             ab_bench._terminate_child(p)
             helper.assert_called_once_with(4242, 9)
             self.assertEqual(p.calls, ["kill", "communicate"])
-        # Windows: the whole tree by taskkill, then reaped.
-        with mock.patch.object(ab_bench.os, "name", "nt"), \
-                mock.patch.object(ab_bench.subprocess, "run") as run:
-            p = Proc()
-            ab_bench._terminate_child(p)
-            run.assert_called_once_with(["taskkill", "/T", "/F", "/PID", "4242"], capture_output=True)
-            self.assertEqual(p.calls, ["communicate"])
 
     def test_windows_branch_with_the_system_stood_in_for(self):
         """The Windows half of run_process and its processor-time call, run on any system with
@@ -3325,26 +3444,31 @@ class TestABBench(unittest.TestCase):
             def wait(self):
                 pass
 
-        def popen(cmd, **kw):
+        terminate = mock.Mock()
+
+        @contextlib.contextmanager
+        def job_process(cmd, **kw):
             if cmd[0] == "absent":
-                raise FileNotFoundError(2, "no such file", cmd[0])
-            return FakePopen(cmd, **kw)
+                raise PermissionError("access denied")
+            try:
+                yield FakePopen(cmd, **kw), terminate
+            except BaseException:
+                terminate()
+                raise
+
         with mock.patch.object(ab_bench.os, "name", "nt"), \
-                mock.patch.object(ab_bench.subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200, create=True), \
-                mock.patch.object(ab_bench.subprocess, "Popen", side_effect=popen), \
-                mock.patch.object(ab_bench.subprocess, "run") as taskkill, \
+                mock.patch.object(ab_bench, "windows_job_process", job_process), \
                 mock.patch.object(ab_bench, "_win_process_cpu_seconds", return_value=1.5):
             rc, wall, cpu, err = ab_bench.run_process(["router"], timeout=5)
             self.assertEqual((rc, cpu, err), (2, 1.5, "said"))
             self.assertGreaterEqual(wall, 0.0)
-            self.assertEqual(FakePopen.made[-1].kw["creationflags"], 0x200)  # its own group: Ctrl-C is ours
-            taskkill.assert_not_called()
+            terminate.assert_not_called()
             rc, _, cpu, err = ab_bench.run_process(["slow"], timeout=5)
             self.assertEqual((rc, cpu, err), (None, None, "timeout"))
-            taskkill.assert_called_once_with(["taskkill", "/T", "/F", "/PID", "99"], capture_output=True)
+            terminate.assert_called_once_with()
             with self.assertRaises(KeyboardInterrupt):
                 ab_bench.run_process(["interrupted"], timeout=5)
-            self.assertEqual(taskkill.call_count, 2)
+            self.assertEqual(terminate.call_count, 2)
             rc, _, cpu, err = ab_bench.run_process(["absent"], timeout=5)
             self.assertEqual((rc, cpu), (ab_bench.NOT_STARTED, None))
             self.assertTrue(err.startswith("could not start: "))
