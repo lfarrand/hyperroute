@@ -11,14 +11,19 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
     for (int n : order)
         if (!states_[n].conns.empty()) net_conflicts_[static_cast<std::size_t>(n)] = conflicts(n);
     for (int guard = 0; guard < 4 * static_cast<int>(order.size()) + 4; ++guard) {
-        int worst = -1, wc = 0, wconn = 0;
+        int worst = -1, wc = 0;
+        std::size_t fewest_clean = 0;
         for (int n : order) {
             int c = net_conflicts_[static_cast<std::size_t>(n)];
             if (c == 0) continue;
-            int conn = states_[n].connections;
-            if (worst < 0 || conn < wconn || (conn == wconn && c > wc)) {
+            // Prefer the net with less clean routed copper to preserve. A repeated
+            // pad reference adds no branch and cannot change this priority.
+            std::size_t clean = 0;
+            for (const Conn& branch : states_[n].conns)
+                clean += conn_conflicts(n, branch) == 0;
+            if (worst < 0 || clean < fewest_clean || (clean == fewest_clean && c > wc)) {
                 wc = c;
-                wconn = conn;
+                fewest_clean = clean;
                 worst = n;
             }
         }
