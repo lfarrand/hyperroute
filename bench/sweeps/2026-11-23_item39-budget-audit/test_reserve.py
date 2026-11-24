@@ -1,12 +1,15 @@
 """Exercise the step 18 policy decision with the determinism producer's report format."""
 from contextlib import redirect_stdout
 import copy
+import hashlib
 import io
 import json
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
 import check_reserve as score
 
@@ -94,6 +97,96 @@ class ReserveGate(unittest.TestCase):
             with redirect_stdout(stream):
                 self.assertEqual(score.main(args), 1)
             self.assertFalse(json.loads(stream.getvalue())["passed"])
+
+    def test_filed_primary_and_supplement_archives_reproduce_exact_strict_rejection(self):
+        primary_meta = json.loads((score.HERE / "step18-primary.json").read_text(encoding="utf-8"))
+        supp_meta = json.loads((score.HERE / "step18-supplement.json").read_text(encoding="utf-8"))
+        expected_result_path = score.HERE / supp_meta["result_file"]["path"]
+        expected_bytes = expected_result_path.read_text(encoding="utf-8").encode("utf-8")
+        self.assertEqual(len(expected_bytes), supp_meta["result_file"]["size_in_bytes"])
+        self.assertEqual(hashlib.sha256(expected_bytes).hexdigest(), supp_meta["result_file"]["sha256"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            arms = root / "arms"
+            for entry in primary_meta["artifacts"]:
+                archive = score.HERE / "step18-primary" / (entry["name"] + ".zip")
+                self.assertEqual(archive.stat().st_size, entry["size_in_bytes"])
+                self.assertEqual("sha256:" + score.digest(archive), entry["digest"])
+                arm_name = entry["name"].removeprefix("step18-")
+                with zipfile.ZipFile(archive) as zf:
+                    zf.extractall(arms / arm_name)
+
+            supp_root = root / "supp"
+            for entry in supp_meta["artifacts"]:
+                rel = entry["archived_path"]
+                if rel is None:
+                    continue
+                archive = score.HERE / rel
+                self.assertEqual(archive.stat().st_size, entry["size_in_bytes"])
+                self.assertEqual("sha256:" + score.digest(archive), entry["digest"])
+                with zipfile.ZipFile(archive) as zf:
+                    zf.extractall(supp_root / entry["name"])
+
+            for arm in ("control", "reserve"):
+                folder = arms / arm
+                rec_dir = supp_root / f"recovered-{arm}"
+                old = {r["board"]: r for r in json.loads((folder / "rules.json").read_text(encoding="utf-8"))}
+                rec = {r["board"]: r for r in json.loads((rec_dir / "recovered-rules.json").read_text(encoding="utf-8"))}
+                self.assertEqual(old.keys(), rec.keys())
+                for name, row in rec.items():
+                    ref = old[name]
+                    for key in ("score", "new_violations", "class_width_issues", "off_board", "router_exit"):
+                        self.assertEqual(row[key], ref[key])
+                    for key in (*score.WORK_FIELDS, "connections", "unrouted_details"):
+                        self.assertEqual(row["router"][key], ref["router"][key])
+                shutil.copytree(rec_dir / "gate-rules", folder / "gate-rules")
+
+            reserve = arms / "reserve"
+            exe_sha = supp_meta["executable"]["binary_sha256"]
+            (reserve / "router-sha256.txt").write_text(exe_sha + "\n", encoding="utf-8")
+            baseline = {r["board"]: r for r in json.loads((reserve / "bench.json").read_text(encoding="utf-8"))}
+            rows = []
+            for name in ("kit-dev-coldfire-xilinx_5213", "video"):
+                raw = supp_root / f"target-{name}"
+                block = json.loads((raw / "target.json").read_text(encoding="utf-8"))
+                self.assertEqual(block["executable_sha256"], exe_sha)
+                self.assertEqual(block["router_head"], score.TRIAL)
+                self.assertEqual(block["failures"], [])
+                for ext in (".dsn", ".ses"):
+                    self.assertEqual(
+                        score.digest(raw / "capture" / (name + ext)),
+                        score.digest(reserve / "capture" / (name + ext)),
+                    )
+                for ext in (".kicad_pro", ".kicad_dru"):
+                    sidecar = raw / "capture" / (name + ext)
+                    if sidecar.is_file():
+                        shutil.copy2(sidecar, reserve / "capture" / sidecar.name)
+                fresh, = json.loads((raw / "scored.json").read_text(encoding="utf-8"))
+                orig = baseline[name]
+                for key in ("score", "new_violations", "class_width_issues", "off_board", "router_exit"):
+                    self.assertEqual(fresh[key], orig[key])
+                for key in (*score.WORK_FIELDS, "connections", "unrouted_details"):
+                    self.assertEqual(fresh["router"][key], orig["router"][key])
+                row = dict(block["row"], original_workers=orig["router"]["workers"])
+                rows.append(row)
+            (reserve / "determinism-targets.json").write_text(
+                json.dumps(dict(rows=rows, failures=[], executable_sha256=exe_sha, router_head=score.TRIAL), indent=2)
+                + "\n",
+                encoding="utf-8",
+            )
+
+            stream = io.StringIO()
+            with redirect_stdout(stream):
+                code = score.main([str(arms / "control"), str(reserve), str(arms / "reserve-explained"), "--require-pass"])
+            self.assertEqual(code, 1)
+            replayed_bytes = stream.getvalue().encode("utf-8")
+            self.assertEqual(replayed_bytes, expected_bytes)
+            parsed = json.loads(replayed_bytes.decode("utf-8"))
+            self.assertFalse(parsed["passed"])
+            self.assertEqual(parsed["determinism"]["failures"], [])
+            self.assertEqual(parsed["target_determinism"]["failures"], [])
+            self.assertEqual(parsed["blocking_failures"], supp_meta["classification"]["policy_blocking_failures"])
 
 
 if __name__ == "__main__":

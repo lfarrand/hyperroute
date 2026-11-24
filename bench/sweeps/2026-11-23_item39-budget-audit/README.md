@@ -1,6 +1,6 @@
 # Item 39, shared expansion budget, 23 November 2026
 
-**Status.** [Step 17 measured the phase and net admissions](step17.md) for all eight demos. The earlier runs below bound the budget charges using only the reports available at the time. [Step 18 rejected the 20M/16M reserve](step18.md). Video gained five connections and retained seven clear misses, at 5.2471% extra expansions. Item 39 stays open.
+**Status.** [Step 17 measured the phase and net admissions](step17.md) for all eight demos. The earlier runs below bound the budget charges using only the reports available at the time. [Step 18 rejected the 20M/16M reserve](step18.md): video gained five connections and retained seven clear misses at 5.2471% extra expansions, while the authenticated supplemental adjudication verified synthetic rule-board parity and 1-vs-8-worker determinism under an 8192 MiB scratch cap on coldfire and video with zero instrumentation defects. Item 39 stays open.
 
 ## What the saved runs establish
 
