@@ -55,7 +55,16 @@ double static_extra_margin(const Board& b, const RouterOptions& opt);
 // smaller routed margin); net_clearance() applies to everything else.
 double routed_clearance(const Board& b, int net, const RouterOptions& opt);
 
-std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt);
+// A claimable mask aperture (Keepout::claimable) blocks nothing while routing: any one net may
+// cross it, and verify_routes_raw() keeps one net per aperture. With `claimable_masks` they
+// are included as closed MaskKeepouts, for passes that must not add a new claim (pull_tight).
+std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt, bool claimable_masks = false);
+
+// Routed nets reaching each claimable mask aperture beyond its first claimant, as violations
+// naming only the extra net (net_b = -1), so the verifier's rollback removes it. The claimant
+// kept is the net with the most routed connections (ties: the lower net index); an existing
+// track or via of a net claims first.
+void check_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt, std::vector<Violation>& out);
 
 // Straighten routed wires in place (see smooth.cpp); returns the number of wires changed.
 // Options must already include the safety margin.

@@ -34,7 +34,7 @@ RouterOptions with_margin(const RouterOptions& opt) {
     return o;
 }
 
-std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt) {
+std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt, bool claimable_masks) {
     std::vector<StaticItem> items;
     int nl = static_cast<int>(b.layers.size());
     for (const auto& pad : b.pads) {
@@ -77,6 +77,7 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
         }
     }
     for (const auto& ko : b.keepouts) {
+        if (ko.kind == Keepout::Kind::Mask && ko.claimable && !claimable_masks) continue;
         StaticItem it;
         it.kind = ko.kind == Keepout::Kind::Via    ? StaticItem::Kind::ViaKeepout
                   : ko.kind == Keepout::Kind::Wire ? StaticItem::Kind::WireKeepout

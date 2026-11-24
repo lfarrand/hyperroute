@@ -347,6 +347,12 @@ class OfflineGraphicKeepouts(unittest.TestCase):
             ("mask", "U3", "F.Mask", 50.0, "NET_Y"),
             ("copper", "JP_OK", "B.Cu", None, None),
         ])
+        # Only an aperture exposing no net is claimable (KiCad lets its first net claim it). RP1's
+        # spans two nets and stays closed; one exposing a net belongs to it; copper never is.
+        self.assertEqual([e["claimable"] for e in entries],
+                         [False, True, False, False, False, False, False, False, False])
+        self.assertEqual(kr._graphic_keepout_id(entries[1]), "kr_graphic|mask|board|F.Mask|claim")
+        self.assertEqual(kr._graphic_keepout_id(entries[3]), "kr_graphic|mask|RP1|B.Mask")
         # Verify single-net hex encodes double-quote as two apostrophes to match ExportSpecctraDSN
         u1_id = kr._graphic_keepout_id(entries[4])
         self.assertEqual(u1_id, "kr_graphic|mask|U1|F.Mask|net=" + "G''ND".encode("utf-8").hex())
@@ -364,6 +370,8 @@ class OfflineGraphicKeepouts(unittest.TestCase):
             self.assertIn('(keepout "kr_graphic|mask|RP1|B.Mask"', text)
             self.assertIn("(rule (clearance 50))", text)
             self.assertIn('(keepout "' + u1_id + '"', text)
+            self.assertIn('(keepout "kr_graphic|mask|board|F.Mask|claim"', text)
+            self.assertIn('(keepout "kr_graphic|mask|RP1|B.Mask" ', text)
             self.assertIn("(rule (clearance 80))", text)
             self.assertNotIn("JP_OK|B.Mask", text)
             self.assertIn("JP_OK|B.Cu", text)
@@ -1007,6 +1015,48 @@ class LiveGraphicKeepouts(unittest.TestCase):
             self.assertEqual(res["score"]["routed"], 1)
             self.assertEqual(res["score"]["unconnected"], 0)
             self.assertGreaterEqual(res["copper"]["vias"], 1)
+
+    def test_no_net_logo_aperture_is_claimed_by_one_net_as_kicad_allows(self):
+        # StickHub's LOGO1-4 under U1: footprints with no pads and only B.Mask graphics. KiCad
+        # 10.0.8 lets the first net to reach such an aperture claim it and reports a bridge for
+        # a second (PR 104 evidence run 45344645741). A no-net F.Cu copper wall closes the front,
+        # so every route between the left and right pads crosses the back apertures.
+        def logo(ref, y0, y1, uid):
+            return f"""\t(footprint "Synthetic:Logo" (layer "B.Cu") (at 100 98)
+\t\t(uuid "f5000001-0000-4000-8000-0000000000{uid}0")
+\t\t(property "Reference" "{ref}" (at 0 0 0) (layer "B.Fab") (hide yes)
+\t\t\t(uuid "f5000001-0000-4000-8000-0000000000{uid}1") (effects (font (size 1 1) (thickness 0.15))))
+\t\t(attr board_only exclude_from_pos_files exclude_from_bom)
+\t\t(fp_poly (pts (xy -1 {y0}) (xy 1 {y0}) (xy 1 {y1}) (xy -1 {y1}))
+\t\t\t(stroke (width 0) (type solid)) (fill yes) (layer "B.Mask")
+\t\t\t(uuid "f5000001-0000-4000-8000-0000000000{uid}2"))
+\t)"""
+        wall = ('\t(gr_rect (start 99 90) (end 101 106) (stroke (width 0) (type solid)) (fill yes) (layer "F.Cu")\n'
+                '\t\t(uuid "f5000001-0000-4000-8000-000000000001"))')
+        pads_a = [_pad_fp("P1", 93, 94, 1, "NET_A", side="B", uid="71"),
+                  _pad_fp("P2", 107, 94, 1, "NET_A", side="B", uid="72")]
+        pads_b = [_pad_fp("Q1", 93, 102, 2, "NET_B", side="B", uid="73"),
+                  _pad_fp("Q2", 107, 102, 2, "NET_B", side="B", uid="74")]
+        cases = [
+            # One net crosses one aperture: routed, as KiCad allows (it was left open before).
+            ("one_net", [logo("LOGO1", -9, 9, "1")] + pads_a, 1, 1),
+            # Two nets must cross one aperture: one is rolled back, never a bridge.
+            ("two_nets_one_logo", [logo("LOGO1", -9, 9, "1")] + pads_a + pads_b, 2, 1),
+            # Abutting apertures are separate claims: one net each, both routed.
+            ("two_nets_two_logos", [logo("LOGO1", -9, 0, "1"), logo("LOGO2", 0, 9, "2")] + pads_a + pads_b, 2, 2),
+        ]
+        for name, parts, connections, routed in cases:
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as td:
+                src, out, res = self._route_board(td, name, _board_shell(["", "NET_A", "NET_B"], "\n".join([wall] + parts)))
+                with open(os.path.join(out, name + ".dsn"), encoding="utf-8") as f:
+                    dsn = f.read()
+                self.assertIn('"kr_graphic|mask|LOGO1|B.Mask|claim"', dsn)
+                self.assertEqual(res["new_violations"], [], res)
+                self.assertEqual(res["score"]["connections"], connections)
+                self.assertEqual(res["score"]["routed"], routed, res["router"]["notes"])
+                if routed < connections:
+                    self.assertTrue(any("already claimed by net" in n for n in res["router"]["notes"]),
+                                    res["router"]["notes"])
 
     def test_irrelevant_layers_produce_zero_keepouts(self):
         irrelevant = ("F.SilkS", "B.SilkS", "F.Fab", "B.Fab", "F.CrtYd", "B.CrtYd", "F.Paste", "B.Paste", "Dwgs.User")

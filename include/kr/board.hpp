@@ -56,6 +56,10 @@ struct Keepout {
     // a pad has no legal grid terminal.
     std::string name{};
     double via_clearance = -1.0;  // additional mask opening of an untented via
+    // Kind::Mask only: the aperture exposed no net before routing. KiCad lets one net claim it
+    // and reports a solder-mask bridge for every other net that reaches it, so routing may
+    // cross it and the verifier keeps one net per aperture.
+    bool claimable = false;
 };
 
 struct ViaPadstack {

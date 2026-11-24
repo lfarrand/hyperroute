@@ -768,8 +768,10 @@ def _mask_copper(board, graphics, layer):
     return [(item, item.GetBoundingBox()) for item in items if layer in item.GetLayerSet().Seq()]
 
 
-def _single_net_mask_owner(pcbnew, mask, mask_layer, cu_layer, copper, clearance, web):
-    """A bounding box selects candidates. KiCad's copper shapes decide exposure."""
+def _mask_aperture_nets(pcbnew, mask, mask_layer, cu_layer, copper, clearance, web):
+    """Nets a mask aperture exposes before routing: an empty set, one net, or two (the first two
+    found; more are not counted). A bounding box selects candidates. KiCad's copper shapes
+    decide exposure."""
     aperture = mask.GetEffectiveShape(mask_layer)
     bounds = mask.GetBoundingBox()
     nets = set()
@@ -801,8 +803,8 @@ def _single_net_mask_owner(pcbnew, mask, mask_layer, cu_layer, copper, clearance
             continue
         nets.add(net)
         if len(nets) > 1:
-            return None
-    return next(iter(nets), None)
+            break
+    return nets
 
 
 def graphic_keepouts(pcbnew, board):
@@ -849,9 +851,14 @@ def graphic_keepouts(pcbnew, board):
                 reach = max(0, ds.m_SolderMaskToCopperClearance + expansion)
                 if cu_layer not in copper:
                     copper[cu_layer] = _mask_copper(board, graphics, cu_layer)
-                allowed_net = _single_net_mask_owner(pcbnew, item, src_layer, cu_layer, copper[cu_layer],
-                                                     ds.m_SolderMaskToCopperClearance + expansion,
-                                                     ds.m_SolderMaskMinWidth + expansion)
+                exposed = _mask_aperture_nets(pcbnew, item, src_layer, cu_layer, copper[cu_layer],
+                                              ds.m_SolderMaskToCopperClearance + expansion,
+                                              ds.m_SolderMaskMinWidth + expansion)
+                allowed_net = next(iter(exposed)) if len(exposed) == 1 else None
+                # KiCad 10 lets the first net to reach an aperture that exposes no net claim
+                # it; only a second net bridges (drc_test_provider_solder_mask.cpp,
+                # checkMaskAperture). One that already exposes two nets stays closed.
+                claimable = not exposed
                 clearance_um = reach / 1000.0
                 via_clearance_um = clearance_um
                 tented = ds.m_TentViasFront if cu_layer == pcbnew.F_Cu else ds.m_TentViasBack
@@ -861,6 +868,7 @@ def graphic_keepouts(pcbnew, board):
                                            + expansion + ds.m_SolderMaskExpansion) / 1000.0
             else:
                 clearance_um = via_clearance_um = None
+                claimable = False
                 # Touching a pad never assigns its net to graphic copper.
                 allowed_net = _net_name(item)
             entries.append({
@@ -873,6 +881,7 @@ def graphic_keepouts(pcbnew, board):
                 "clearance_um": clearance_um,
                 "via_clearance_um": via_clearance_um,
                 "allowed_net": allowed_net,
+                "claimable": claimable,
             })
     return entries
 
@@ -885,6 +894,8 @@ def _graphic_keepout_id(entry):
         # Match ExportSpecctraDSN's double-quote escaping so board_.net_index resolves it.
         net_hex = entry["allowed_net"].replace('"', "''").encode("utf-8").hex()
         label += "|net=" + net_hex
+    elif entry.get("claimable"):
+        label += "|claim"
     return label
 
 

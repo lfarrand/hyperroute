@@ -2,7 +2,9 @@
 // Copyright (C) 2026 Lee Farrand
 // Exact clearance verifier for routed copper. Independent of the grid model so it
 // can catch router bugs; KiCad's DRC remains the final authority.
+#include <algorithm>
 #include <cmath>
+#include <map>
 #include <sstream>
 
 #include "kr/router.hpp"
@@ -201,7 +203,80 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
             }
         });
     }
+    check_mask_claims(b, r, opt, out);
     return out;
+}
+
+void detail::check_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt, std::vector<Violation>& out) {
+    constexpr double kTol = 1e-3;  // 1 nm
+    for (const auto& ko : b.keepouts) {
+        if (ko.kind != Keepout::Kind::Mask || !ko.claimable) continue;
+        // Copper on the aperture's face within the mask-to-copper reach touches it. A via has
+        // copper on every layer; an untented one also has its own opening, which reaches as
+        // far as the mask web (Keepout::via_clearance).
+        const double reach = std::max(0.0, ko.clearance) + opt.clearance_margin_um;
+        const double via_reach = std::max(reach, ko.via_clearance + opt.clearance_margin_um);
+        const Box box = ko.shape.bbox().inflated(via_reach + 1);
+        auto touches = [&](int layer, const Shape& s, bool via) {
+            if (!via && layer >= 0 && ko.layer >= 0 && layer != ko.layer) return false;
+            const Box sb = s.bbox();
+            if (sb.x1 < box.x0 || sb.x0 > box.x1 || sb.y1 < box.y0 || sb.y0 > box.y1) return false;
+            return dist_shape_shape(s, ko.shape) < (via ? via_reach : reach) - kTol;
+        };
+        auto via_radius = [&](int padstack) {
+            return padstack >= 0 && padstack < static_cast<int>(b.vias.size()) ? b.vias[padstack].diameter / 2 : 0.0;
+        };
+        // Existing copper claims first: it cannot be rolled back.
+        std::map<int, bool> existing;
+        for (const auto& w : b.fixed_wires)
+            for (std::size_t k = 0; k + 1 < w.pts.size() && w.net >= 0; ++k)
+                if (touches(w.layer, Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2), false)) existing[w.net] = true;
+        for (const auto& v : b.fixed_vias)
+            if (v.net >= 0 && touches(-1, Shape::circle(v.pos, via_radius(v.padstack)), true)) existing[v.net] = true;
+        std::map<int, Vec2> routed;  // net -> where it first touches
+        for (std::size_t ni = 0; ni < r.nets.size() && ni < b.nets.size(); ++ni) {
+            const NetRoute& nr = r.nets[ni];
+            bool hit = false;
+            Vec2 at;
+            for (const auto& w : nr.wires) {
+                // A one-point wire is a dot; otherwise each segment.
+                const std::size_t segs = w.pts.size() == 1 ? 1 : (w.pts.empty() ? 0 : w.pts.size() - 1);
+                for (std::size_t k = 0; !hit && k < segs; ++k) {
+                    const Vec2 a = w.pts[k], e = w.pts.size() == 1 ? a : w.pts[k + 1];
+                    if (touches(w.layer, Shape::capsule(a, e, w.width / 2), false)) {
+                        hit = true;
+                        at = a;
+                    }
+                }
+                if (hit) break;
+            }
+            for (std::size_t k = 0; !hit && k < nr.vias.size(); ++k)
+                if (touches(-1, Shape::circle(nr.vias[k].pos, via_radius(nr.vias[k].padstack)), true)) {
+                    hit = true;
+                    at = nr.vias[k].pos;
+                }
+            if (hit) routed.emplace(static_cast<int>(ni), at);
+        }
+        if (routed.size() + existing.size() < 2) continue;
+        // The claimant kept: existing copper's net, else the routed net with the most routed
+        // connections (ties: the lower index). Both orders are fixed, so the outcome is too.
+        int keep = -1;
+        if (!existing.empty()) {
+            keep = existing.begin()->first;
+        } else {
+            for (const auto& entry : routed) {
+                const int net = entry.first;
+                if (keep < 0 || r.nets[net].connections_routed > r.nets[keep].connections_routed) keep = net;
+            }
+        }
+        for (const auto& [net, at] : routed) {
+            if (net == keep) continue;
+            std::ostringstream ss;
+            ss << "solder-mask aperture " << (ko.name.empty() ? std::string("<unnamed>") : ko.name)
+               << " already claimed by net " << b.nets[keep].name;
+            out.push_back({describe(b, ss.str(), net, -1), net, -1, at});
+        }
+    }
 }
 
 }  // namespace kr

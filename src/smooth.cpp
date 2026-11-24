@@ -94,7 +94,8 @@ std::pair<long long, long long> key(Vec2 p) { return {std::llround(p.x * 1000), 
 
 int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt) {
     // Everything the wires must keep clear of.
-    auto statics = build_static_items(b, opt);
+    // Claimable apertures stay closed here: straightening never makes a new claim.
+    auto statics = build_static_items(b, opt, true);
     SpatialIndex sidx;
     Box area;
     {
