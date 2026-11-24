@@ -622,8 +622,14 @@ a blocker all the same.
 
 **Clean-up.** Each net with vias is then rerouted on the settled board, without sharing and with
 vias priced three times higher. The result is kept only if it routes as many connections,
-introduces no conflict, and has fewer vias, or as many vias and less track. Nets go in a fixed
-order on one thread, so the output stays deterministic. `--no-cleanup` turns it off.
+introduces no conflict, and has fewer vias, or as many vias and less track. Two further passes
+then run on that same thread, in the same fixed net order. The first removes a via pair that
+returns to its entry layer: it searches between the pair's neighbours on that layer only, with
+vias forbidden (`Ctx::forbid_vias`, which is part of the heuristic key and the search memo key).
+The second reroutes a through-hole-only net, and any net that still has such a pair, with vias
+priced 25 times higher, so a modest same-layer detour wins over a layer change. Either pass
+keeps a result only when the via count strictly drops, the routed count does not drop, and no
+conflict is introduced; anything else is stamped back. `--no-cleanup` turns all three passes off.
 
 **Plane fan-out.** A net passed to `--skip-net` that has a DSN `plane` (a copper pour KiCad
 exported) isn't routed as a tree. Each of its pads with no copper on one of its pour layers gets

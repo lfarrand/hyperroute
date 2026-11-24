@@ -255,7 +255,7 @@ void GridRouter::record_target_failure(Ctx& cx, int net, int rx0, int ry0, int r
                 if (++reached > kTargetFloodCap) break;
             }
         }
-        if (reached <= kTargetFloodCap && p.via >= 0 && nl_ > 1 && !cur_via && via_ok_ro(cx, net, x, y) &&
+        if (!cx.forbid_vias && reached <= kTargetFloodCap && p.via >= 0 && nl_ > 1 && !cur_via && via_ok_ro(cx, net, x, y) &&
             !flood_via_near(static_cast<int>(cur), x, y)) {
             const uint8_t vf = cx.nodes[v].flags;
             const bool term_v = (vf & kFlagTerm) != 0;
@@ -789,7 +789,7 @@ GridRouter::Ctx::HCacheKey GridRouter::make_hcache_key(const Ctx& cx, int net, i
     key.stamp_events = grid_stamp_.window(rx0, ry0, rx1, ry1).events;
     key.no_track_layers = cx.no_track_layers;
     key.mode_flags = (hard_ ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u) |
-                     (soft_margin_on_ ? 8u : 0u) | (fine_stage ? 16u : 0u);
+                     (soft_margin_on_ ? 8u : 0u) | (fine_stage ? 16u : 0u) | (cx.forbid_vias ? 32u : 0u);
     key.pres_bits = static_cast<uint32_t>(detail::float_bits(pres_));
     return key;
 }
@@ -928,7 +928,8 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
             return vc_f * (occ == 0 ? ht : ht * (1.0f + pres * static_cast<float>(occ)));
         };
         long long hexp = 0;
-        const bool ok = cx.fheur.build(cx.marked_goals, sources, rx0, ry0, rx1, ry1, cx.no_track_layers, p.via >= 0,
+        const bool ok = cx.fheur.build(cx.marked_goals, sources, rx0, ry0, rx1, ry1, cx.no_track_layers,
+                                       !cx.forbid_vias && p.via >= 0,
                                        kHeurCapMult, kHeurCapAdd, dir_step_, decode_fn, node_pass_cost, track_edge_ok,
                                        node_via_cost, hexp, kHeurFineMaxExp);
         cx.coarse_expansions += hexp;
@@ -1043,7 +1044,8 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
     };
 
     long long hexp = 0;
-    const bool ok = cx.heur.build(cx.marked_goals, sources, rx0, ry0, rx1, ry1, cx.no_track_layers, p.via >= 0,
+    const bool ok = cx.heur.build(cx.marked_goals, sources, rx0, ry0, rx1, ry1, cx.no_track_layers,
+                                  !cx.forbid_vias && p.via >= 0,
                                   kHeurCapMult, kHeurCapAdd, decode_fn, eval_sq, eval_via, hexp, &dir_step_);
     cx.coarse_expansions += hexp;
     cx.heur_expansions += hexp;
@@ -1538,7 +1540,7 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                 }
             }
         }
-        if (p.via >= 0 && nl_ > 1 && pd != kDirVia && !cx.sites[static_cast<std::size_t>(y) * nx_ + x].own) {
+        if (!cx.forbid_vias && p.via >= 0 && nl_ > 1 && pd != kDirVia && !cx.sites[static_cast<std::size_t>(y) * nx_ + x].own) {
             // Cost-first (and for default class, static/hard-occupancy) check on destination
             // layers before via_check() and recent_via_near().
             bool any_cand = false;
@@ -2295,7 +2297,8 @@ detail::SeqHash GridRouter::key_prefix(const Ctx& cx, int net, const std::vector
     h.add(detail::double_bits(tbox.y0));
     h.add(detail::double_bits(tbox.x1));
     h.add(detail::double_bits(tbox.y1));
-    h.add((hard_ ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u) | (soft_margin_on_ ? 8u : 0u));
+    h.add((hard_ ? 1u : 0u) | (cx.corr_on ? 2u : 0u) | (cx.forbid_on ? 4u : 0u) | (soft_margin_on_ ? 8u : 0u) |
+          (cx.forbid_vias ? 32u : 0u));
     h.add(detail::float_bits(pres_));
     h.add(cx.no_track_layers);
     h.add(cx.goal_hash);

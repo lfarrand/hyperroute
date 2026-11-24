@@ -21,9 +21,13 @@ add_executable(kr_tests
   test_class_tests.cpp
   test_off_board.cpp
   test_convergence.cpp
+  test_via_reduce.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+# Forward slashes: a Windows CMAKE_SOURCE_DIR in a C string would treat \t and \b as escapes.
+file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}" KR_SOURCE_DIR_CMAKE)
+target_compile_definitions(kr_tests PRIVATE "KR_SOURCE_DIR=\"${KR_SOURCE_DIR_CMAKE}\"")
 include(Catch)
 catch_discover_tests(kr_tests)
 
