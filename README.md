@@ -207,6 +207,10 @@ python3 tools/other_routers.py update ~/routers     # Freerouting, fastroute, Au
 python3 tools/bench.py --demos --route-timeout 1200 --router build/hyperroute --others ~/routers/routers.json
 ```
 
+To see why KiCad still counts connections open, give the benchmark `--explain-unrouted` before
+the router's `--`. It writes a cause table and one `BOARD.gaps.json` per board. Run
+`python3 tools/gap_report.py bench-out --json gaps.json` to inspect the saved outputs again.
+
 Your own boards, as a corpus: put the KiCad projects in a folder and route them all, each with
 its own project's rules, scored the same way:
 
