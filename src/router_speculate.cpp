@@ -438,7 +438,6 @@ void GridRouter::spec_sync(const GridRouter& m) {
     }
     undo_.clear();
     net_box_ = m.net_box_;
-    net_stamped_ = m.net_stamped_;
     net_conflicts_ = m.net_conflicts_;
     repair_fail_ = m.repair_fail_;
     repair_wins_ = m.repair_wins_;
