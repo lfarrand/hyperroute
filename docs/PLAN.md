@@ -2248,7 +2248,12 @@ not met and not yet measured: the item stays in progress.**
   records each serial choice and the time from seed launch to fallback launch. The linked
   handoff gives one 29-board PC launch with `--profile-residual` for endgame, clean-up
   decisions and rollback, and the existing crew’s page-array peaks, cancellations and
-  final wait. The capture is outstanding. Step 21 remains open.
+  final wait. The [2026-11-24 PC capture](../bench/profiles/2026-11-24_item13-residual-pc/README.md)
+  completed all 174 runs. Across 29 boards each round yielded 12 fallback pairs and 344
+  modeled stale clean-up snapshots among 762 adjacent eligible pairs. Even with free replay,
+  the two candidates together could save at most 7.6–8.2% of the measured three-phase time on
+  coldfire and 13.2–16.5% on video under whole-board invalidation. Step 22 does not advance
+  these candidates for the threefold target. Other item 13 parallelism remains open.
 - **Left of the item.** The endgame and clean-up (17 M of coldfire's 86 M after negotiation),
   which need the batching by disjoint boxes; sharing the static maps between replicas; the
   search inside one connection (the MultiQueue hypothesis), not started; the wait at the end
@@ -2266,9 +2271,9 @@ not met and not yet measured: the item stays in progress.**
     after that. The recovered PC reports give the summed replica build seconds, but do not
     time the part of shutdown spent waiting. See the [residual-phase profile](../bench/profiles/2026-11-23_item13-residual/README.md)
     for all eight demos before #82 and five more rounds on three of them after #82.
-  - **To do.** Measure the exposed wait itself on the PC, from arrival at the final crew
-    wait to return, recording which replicas are still building when the master arrives.
-    If it shows, let a build be given up when
+  - **Measured 2026-11-24.** The wait under the crew mutex was zero in 87 traced runs
+    across all 29 boards, including the 13 boards that started a crew. Keep the final-wait
+    counter for larger boards. If a material wait shows, let a build be given up when
     the run is over (the build asks between its stages), and have the report count only the
     replicas that were finished.
   - **Tests.** A run made to end while a replica is being built (a `speculate_break` value

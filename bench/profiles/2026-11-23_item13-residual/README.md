@@ -1,5 +1,7 @@
 # Item 13: how much work remains in endgame and clean-up
 
+The [completed 2026-11-24 PC capture](../2026-11-24_item13-residual-pc/README.md) contains all 174 reports, the recovery record and the step 22 decision.
+
 **Decision, 2026-11-23.** Keep step 22 conditional. On video, endgame and clean-up together took 54.0% of the five post-negotiation phases with #73's run-ahead enabled. On coldfire, even eliminating *both* phases would leave a median 9.711 s of repair, against a 4.675 s target for all three. The profiles identify worthwhile work to trace on video. They do not identify two expensive endgame attempts that can be run together and replayed in serial order. No router change was trialled in this study.
 
 ## Which runs are these?
@@ -162,4 +164,4 @@ The summarizer checks the order, decisions, geometry and expansion counts before
 
 With `--large-pages`, each started slot keeps its own peak simultaneous requested bytes for allocations tracked by its page pool, including fallback to ordinary pages and work on replicas subsequently retired. Each named array has an independent peak. Their peaks can occur at different times and must not be added to estimate simultaneous usage. This omits small untracked blocks, non-pool allocations (including the board copy, heaps, net state and replay logs), page rounding and other runtime overhead. `process_peak_private_bytes` is Windows' process-wide peak commit charge observed after the final crew wait, or null if unavailable. It cannot be apportioned to workers. With no crew the replica list is empty; with page tracking off the per-replica byte fields are absent.
 
-**Decision still open.** Use the raw reports and per-round results in `overlap.json` to compare possible endgame savings against all three target phases, and to decide which clean-up candidates merit a trial. Existing crew costs describe an implemented worker on other phases. Actual costs for a new endgame or clean-up replica, its cancellations and its net speed-up still require a prototype and a fresh PC comparison.
+**Decision criteria at staging.** Use the raw reports and per-round results in `overlap.json` to compare possible endgame savings against all three target phases, and to decide which clean-up candidates merit a trial. Existing crew costs describe an implemented worker on other phases. Actual costs for a new endgame or clean-up replica, its cancellations and its net speed-up still require a prototype and a fresh PC comparison.
