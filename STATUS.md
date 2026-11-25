@@ -1,6 +1,8 @@
 # HyperRoute: status
 
-**Status at 13:15 UTC on 25 November 2026.** `main` is at `4b6d8c1` (#104). Eighteen PRs have merged since #92. Eight remain open. #98 passed hosted equivalence on all 29 boards, then stopped in Windows unit tests before making new PC records. Lee accepted the three revised tests for #112, and #93 removed its experiment workflow. The [50-step roadmap](docs/NEXT_50.md) and [dependency graph](docs/NEXT_50.html) show the remaining gates and work that can proceed in parallel. The [plan](docs/PLAN.md) gives the acceptance criteria and the [standing rules](AGENTS.md) govern the work.
+**Raw speed review, 25 November 2026.** Start with repeatable PC timings. The [speed graph](docs/NEXT_50.html) shows the dependencies. The [review](docs/NEXT_50.md) accounts for all 50 earlier steps, including the Windows records since filed on #98.
+
+**Status at 13:15 UTC on 25 November 2026.** `main` is at `4b6d8c1` (#104). Eighteen PRs have merged since #92. Eight remain open. #98 passed hosted equivalence on all 29 boards, then stopped in Windows unit tests before making new PC records. Lee accepted the three revised tests for #112, and #93 removed its experiment workflow. The [50-step review](docs/NEXT_50.md#historical-review-of-the-50-step-plan) records the remaining gates. The [plan](docs/PLAN.md) gives the acceptance criteria and the [standing rules](AGENTS.md) govern the work.
 
 **Item 38 update, 2026-11-23, against main at `5e8046b`.** PC record `pc/0007` accounts
 for 132 open on-board connections on the eight demos. KiCad excludes another 40 on
@@ -72,7 +74,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   roadmap steps 02, 03, 08 to 15, 17, 19 and 21 are complete on `main`, the first two KRT fixes of
   steps 15 and 16 (#100 and #103) are on `main`, and the first private board of step 31 is
   recorded. Lee accepted the trades on #100 and #112 on 2026-11-24 and on #104 on 2026-11-25. The
-  [roadmap](docs/NEXT_50.md#state-at-1150-utc-on-25-november) lists the results, the landing
+  [roadmap](docs/NEXT_50.md#state-at-1315-utc-on-25-november) lists the results, the landing
   order and what waits for Lee.
 - **Review of 2026-11-24, earlier that day: 21 pull requests were open and none had merged since #92.** The
   [roadmap's review](docs/NEXT_50.md#review-of-24-november) lists each step's state, what the
