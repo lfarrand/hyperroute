@@ -1,0 +1,42 @@
+# Whole-route native GPU screen on StudyPC and the MacBook Pro
+
+The opt-in C++ router sends frozen destination prices to the native GPU while CPU A* continues. Both machines ran the same current KiCad exports and project rules at one routing worker. The CPU control selected the scalar path in the same executable. Each timed interval included process start, device initialization, routing, synchronization and output. Both machines were available for normal use. All 36 timed sessions, routing counts, searches and expansions matched their paired scalar controls across machines. [Build and reproduction](../../../../experiments/native_gpu/README.md)
+
+| Board | StudyPC CPU, s | RX 9070 XT HIP, s | M5 Max CPU, s | M5 Max Metal, s |
+|---|---:|---:|---:|---:|
+| video | 120.668 [120.365–121.583] | 120.997 [119.970–122.260] | 108.498 [106.507–108.957] | 108.372 [108.319–109.406] |
+| StickHub | 1.233 [1.212–1.251] | 1.557 [1.533–1.575] | 1.017 [1.015–1.039] | 1.058 [1.058–1.081] |
+| ecc83-pp | 0.039 [0.038–0.039] | 0.366 [0.346–0.368] | 0.012 [0.012–0.013] | 0.044 [0.043–0.240] |
+
+Each cell gives the median and full range of three interleaved trials. The Mac harness resumed after five completed trials and revalidated those rows. Both GPU arms took longer on the two smaller boards. On video both machines' GPU and CPU ranges overlap. The original Vulkan via-occupancy comparison exercised a different operation and older archived inputs. [HIP trials](hip-timed.jsonl) · [Metal trials](metal-timed.jsonl) · [Original 51-trial comparison](../dynamic-vias/mac-transfer.md)
+
+StudyPC used the Ryzen 9 9950X3D2, RX 9070 XT (gfx1201), Windows 11 build 26300, Radeon driver 32.0.32029.2010, Clang 23.1.6 and the existing TheRock prefix at C:/TheRock/build (10.2.0, HIP 7.16.26363-b2099a6b87). Its HIP module imports amdhip64_7.dll. The Mac used the 18-core CPU and 40-core GPU M5 Max, 128 GB, macOS 27.2.1 and Apple Clang 21.0.0. Large pages were requested on both machines and supported on Windows. The ROCm and Metal routing code was built from the sources in 259936c. [Windows build and input hashes](hip-settings.json) · [Mac build and input hashes](metal-settings.json)
+
+## Route checks
+
+Six dispatches per device matched the CPU bit for bit. During three additional complete HIP verification routes, every consumed GPU price was checked in the live router. Video consumed 37,956,451 prices from 7,135 batches, StickHub consumed 34,118, and ecc83-pp consumed zero in that verification run. KiCad 10.0.8 imported all three HIP and all three scalar sessions on the exact stripped input boards. Their connectivity, track length, via count and DRC metrics matched. Video connected 1,347/1,458 with 707 vias, StickHub 224/226 with 65 vias, and ecc83-pp 20/20 with zero vias. Each had zero new DRC errors. [Live verification rows](hip-verify.jsonl) · [KiCad metrics and input hashes](hip-kicad.json)
+
+## Where video spends its time
+
+Across the three StudyPC HIP runs, negotiation occupied 65.4–65.7% of whole-process time. The medians were 79.476 s for negotiation, 21.308 s for second chance, 9.697 s for cleanup and 9.598 s for endgame. Subtracting the entire measured negotiation phase from each run still leaves 41.277–42.328 s, above the 40.223 s target from the paired CPU median. The next profile therefore includes search costs during both negotiation and the later recovery phases. [Phase times for all 12 video runs](video-phase-samples.json)
+
+## Profiling native GPU work
+
+The separately instrumented builds routed the current video DSN to the scalar reference session with identical searches and expansions. The host clock covered initialization, packing, submission and polling. Device intervals cover every 32nd submission. A result can be consumed many times, and both the CPU and device can work concurrently.
+
+| Complete video profile | HIP, staged | HIP, mapped host memory | Metal, shared buffers |
+|---|---:|---:|---:|
+| Initialization (ms) | 337.3 | 308.0 | 69.6 |
+| Window packing (ms) | 177.0 | 202.1 | 152.9 |
+| Submission (ms) | 65.8 | 59.5 | 133.1 |
+| Completion checks (ms) | 19.2 | 16.5 | 3.8 |
+| Batches submitted | 7,151 | 8,149 | 6,826 |
+| Windows observing a ready batch | 2,740 | 4,245 | 2,512 |
+| GPU prices consumed | 39,207,882 | 49,934,191 | 37,039,336 |
+| Sampled device submissions | 224 | 255 | 214 |
+
+Over the 224 staged HIP samples, stream events measured 19.23 ms for uploads, 19.68 ms for kernels and 19.98 ms for downloads in total. In the mapped build the GPU read and wrote coherent host memory directly; it spent 4.51 ms between kernel events over 255 samples. Interconnect access is included in that interval. Metal command buffers accumulated 2.43 ms across 214 samples. Sampled intervals include event or command-buffer overhead. On StudyPC the mapped build published results in 52.1% of submitted windows versus 38.3% with staging. The complete unprofiled routes measure whether this translates into a speedup. [Staged HIP profile](hip-profile-staged.json) · [Mapped HIP profile](hip-profile-mapped.json) · [Metal profile](metal-profile.json)
+
+During a separate 45-second stack sample of the profiled Metal route (10 ms requested interval), 4,000 of 4,047 main-thread samples were within negotiation. The process-wide leaf counts included 1,725 in the main search-window function, 1,080 in radix-heap pop, 464 in via checks, and 12 in GPU window preparation. Idle system threads are present in the raw collapsed counts. The search-window and heap samples motivated an opt-in experiment on the controlling CPU thread. It handles two-key radix buckets directly and combines the membership-bit writes while redistributing larger buckets. The order of keys, including duplicates and lower-than-last insertions, is preserved.
+
+On StudyPC, seven shuffled rounds compared the two C++ replays on the same saved windows. Each invocation warmed up, timed the second pass over the loaded data and checked both passes against the production trace, boundary flag and path. On the 30 first-pass windows, baseline median was 0.819 ms [0.801–0.892] and the new refill was 0.810 ms [0.777–0.830]. On 160 congested windows the medians were 11.865 ms [10.491–12.424] and 10.750 ms [10.001–12.766]. Both ranges overlap. The opt-in whole-router comparison uses the same HIP path in both builds. [All replay samples and input hashes](pc-refill-replay.json) · [Replay driver](refill_replay.py)

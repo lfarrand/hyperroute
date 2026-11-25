@@ -61,7 +61,10 @@ struct Metal {
         @autoreleasepool {
             work = [queue commandBuffer];
             auto enc = [work computeCommandEncoder];
-            if (!enc) return false;
+            if (!enc) {
+                work = nil; // No command was committed for the destructor to wait on.
+                return false;
+            }
             [enc setComputePipelineState:pipeline];
             [enc setBuffer:input offset:0 atIndex:0];
             [enc setBuffer:output offset:0 atIndex:1];

@@ -112,5 +112,119 @@
       "smoothing": 0.0646006,
       "verify": 0.0063517
     }
+  },
+  {
+    "engine": "metal",
+    "round": 1,
+    "mode": "metal",
+    "wall_s": 109.40593824999814,
+    "phase_seconds": {
+      "setup": 0.000721833,
+      "static build": 0.335777,
+      "negotiation": 74.91921000000002,
+      "endgame": 8.14574,
+      "second chance": 17.7273,
+      "repair": 5.708e-06,
+      "cleanup": 8.20767,
+      "cleanup second chance": 0.00556346,
+      "export": 0.00810258,
+      "smoothing": 0.0286289,
+      "verify": 0.00378512
+    }
+  },
+  {
+    "engine": "metal",
+    "round": 1,
+    "mode": "cpu",
+    "wall_s": 106.50747045799653,
+    "phase_seconds": {
+      "setup": 0.000656333,
+      "static build": 0.294028,
+      "negotiation": 72.10589,
+      "endgame": 8.11721,
+      "second chance": 17.6772,
+      "repair": 6.375e-06,
+      "cleanup": 8.24708,
+      "cleanup second chance": 0.00558775,
+      "export": 0.00829333,
+      "smoothing": 0.0281097,
+      "verify": 0.003832
+    }
+  },
+  {
+    "engine": "metal",
+    "round": 2,
+    "mode": "cpu",
+    "wall_s": 108.95740762499918,
+    "phase_seconds": {
+      "setup": 0.000668542,
+      "static build": 0.294853,
+      "negotiation": 74.21299,
+      "endgame": 8.25796,
+      "second chance": 17.8521,
+      "repair": 5.292e-06,
+      "cleanup": 8.27048,
+      "cleanup second chance": 0.00551237,
+      "export": 0.00816,
+      "smoothing": 0.0294189,
+      "verify": 0.00405771
+    }
+  },
+  {
+    "engine": "metal",
+    "round": 2,
+    "mode": "metal",
+    "wall_s": 108.31910162499844,
+    "phase_seconds": {
+      "setup": 0.00068775,
+      "static build": 0.33039,
+      "negotiation": 73.79695,
+      "endgame": 8.18389,
+      "second chance": 17.6908,
+      "repair": 6.417e-06,
+      "cleanup": 8.24732,
+      "cleanup second chance": 0.00563671,
+      "export": 0.00812667,
+      "smoothing": 0.0285656,
+      "verify": 0.00387967
+    }
+  },
+  {
+    "engine": "metal",
+    "round": 3,
+    "mode": "metal",
+    "wall_s": 108.3724600409987,
+    "phase_seconds": {
+      "setup": 0.000667541,
+      "static build": 0.327444,
+      "negotiation": 73.78814,
+      "endgame": 8.20597,
+      "second chance": 17.7671,
+      "repair": 5.375e-06,
+      "cleanup": 8.21408,
+      "cleanup second chance": 0.00549492,
+      "export": 0.00818512,
+      "smoothing": 0.0287123,
+      "verify": 0.00381925
+    }
+  },
+  {
+    "engine": "metal",
+    "round": 3,
+    "mode": "cpu",
+    "wall_s": 108.49806099999842,
+    "phase_seconds": {
+      "setup": 0.000654875,
+      "static build": 0.297568,
+      "negotiation": 73.85093,
+      "endgame": 8.22569,
+      "second chance": 17.7758,
+      "repair": 6.417e-06,
+      "cleanup": 8.27984,
+      "cleanup second chance": 0.00565454,
+      "export": 0.00827925,
+      "smoothing": 0.0285291,
+      "verify": 0.00402308
+    }
   }
 ]
