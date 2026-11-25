@@ -1,0 +1,11 @@
+# Dynamic via occupancy during routing
+
+The router checks whether a via disk would overlap copper already in the occupancy map. The map changes as nets are ripped up and restamped. This experiment caches the exact disk maximum per via class during negotiation and a separate occupied bit during hard routing. The normal CPU loop still handles soft-margin multiplicity. Each change to an input tile invalidates the neighbouring output tiles within reach of the largest disk. The probe runs on one worker with speculation disabled.
+
+Three alternatives share the same original router and project rules. The first remembers individual CPU answers. The second gathers a tile and its halo and computes the answers for all 256 sites on the CPU. The third sends that same batch to the GPU. Batches flush after 96 distinct pending tiles or 4,096 misses within a class and occupancy mode. In verification mode every cache hit is compared against the scalar production loop.
+
+## Complete video correctness check
+
+On Apple Silicon the CPU tile implementation served 144,354,733 of 225,637,078 eligible queries from the cache (64.0%). It filled 980,958 tiles across 20,008 flushes. Verification found zero mismatches. The complete route had 37,011 searches, 715,031,871 expansions and 1,347 of 1,458 connections. Its canonical session hash matched the earlier KiCad 10.0.8 import with zero new violations. This checks the invalidation scheme independently of GPU execution. [Verification record](cpu-verify.json) · [KiCad import](../native-via/kicad.json)
+
+To reproduce, apply `integrate.py` to a clean isolated copy of `cf53e5e` with the neighbouring `native-via` directory present. Compile `glslc -O dynamic-vias/dilate.comp -o dilate.spv` and build the isolated router with Vulkan in Release. From the directory holding the shader and `build/hyperroute.exe`, run `python dynamic-vias/route_ab.py <repo> <StudyPC-input-capture> routes ecc83-pp StickHub video`. Keep `route_checkpoint.py` in the parent of the script directory. The driver runs a GPU verification route followed by three rotated rounds of the scalar, memoized, CPU-tile and GPU-tile routes. Add `--resume` to recover verified, completed trials from that directory.
