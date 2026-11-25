@@ -692,7 +692,7 @@ kept for the record.
 | 31 | What "100% routed" is measured on for coldfire and video: the benchmark's boards with the pours stripped, as today, or with the designers' planes kept? | As today: pours stripped, every net routed as tracks, all four layers open. | Every record is made that way. The designers made 112 (coldfire) and 218 (video) of their connections with planes, but keeping the pours is not easier for us today (`--keep-pours`: coldfire 444/478, StickHub 97/128, interf_u 141/164 with 4 new violations, 2026-11-22), and pours are item 17. | Lee wants the boards measured as their designers laid them out: item 17 moves ahead of item 15, and the bars of items 15 and 41 are restated on the kept-pour counts. |
 | 32 | What may completion cost in work? | Each item of phase K names its own bound, in expansions, on the boards it changes (2% to 10%). In total, at default settings, the 8 demos take no more than 25% more expansions than record `pc/0003` (982.7M) once items 39, 40 and 14 are in. The escape planner's cost is judged apart, under decision 4. Where an item cannot hold its bound, it records what each connection costs and asks. | Lee's priority is speed on the PC (decision 27), and he has asked for completion as well. The one measured price so far is high: 12 connections on video for 38.6% more expansions, by the crudest means (item 39). | Lee gives a figure, or says that a complete board is worth any cost on that board. |
 | 33 | The bar for a board that cannot be shown to be completable. | 100% stays the target on all five. Item 41 ends either there or with each open connection's cause and how it was shown, and Lee then says whether that board's bar is restated. Nothing is called unroutable because no other router routes it. | No router routes video completely with no violation, and none reaches 226 on StickHub; neither fact shows that it cannot be done. | Lee sets a bar per board now (for example video at the best clean count any router reaches). |
-| 34 | **Settled by Lee, 2026-11-23.** "Hyper Route should support all of the features that KiCadRoutingTools does." What that takes, in what order, and how the router is given what a DSN cannot carry. | [KRT_PARITY.md](KRT_PARITY.md) is the list, feature by feature, with a proposed order of twelve steps. His four answers the same day: the list becomes plan items **after** the speed and completeness items ("after"), so the table, the graph and the order of work below are unchanged; what a DSN cannot carry comes through **a `.kicad_pcb` reader and writer** beside the DSN path ("sounds more flexible" than the IPC plugin), which is the first step when the time comes; placement, the agent skills and the renders are "for a future phase". The same day he added the boards copied from KRT to the benchmark (`AGENTS.md`, "The benchmark's boards"). | The gap is most of a toolchain (differential pairs, length matching, pours, package fanout, fab floors, placement), and about half of it needs facts the DSN does not hold. | Lee asks for the plan revision earlier. |
+| 34 | **Settled by Lee, 2026-11-23.** "Hyper Route should support all of the features that KiCadRoutingTools does." What that takes, in what order, and how the router is given what a DSN cannot carry. | [KRT_PARITY.md](KRT_PARITY.md) is the list, feature by feature, with a proposed order of twelve steps. His four answers the same day: the list becomes plan items **after** the speed and completeness items ("after"), as originally recorded. The subsequent research items 55–60 schedule the escape and pair subset after those priorities; what a DSN cannot carry comes through **a `.kicad_pcb` reader and writer** beside the DSN path ("sounds more flexible" than the IPC plugin), which is the first step when the time comes; placement, the agent skills and the renders are "for a future phase". The same day he added the boards copied from KRT to the benchmark (`AGENTS.md`, "The benchmark's boards"). | The gap is most of a toolchain (differential pairs, length matching, pours, package fanout, fab floors, placement), and about half of it needs facts the DSN does not hold. | Lee asks for the plan revision earlier. |
 | 35 | **Settled by Lee, 2026-11-23.** Which parts does placement move? | His words, 08:41 UTC: "If components are off board (outside the board outline), then they should be placed from scratch. Any components that are already within the board outline should be considered as already placed and shouldn't be moved by default, although there should be a program option or argument to override this and allow a full placement from scratch." Three readings he agreed to at 08:59 UTC ("yes I agree with this"): **the test is on pads**, by item 36's one definition, so a part is on the board when every pad is, and a connector whose body overhangs the edge with its pads inside counts as placed; **a footprint locked in KiCad stays where it is even under the override**; **a board with no outline is refused by placement**, since it has no inside. Placement is "an option" (his word, 08:36 UTC); that it is off by default, so that with it off nothing changes, is our reading. The option's names are not chosen (item 42 proposes them). | His decision. It matches the completion rule (decision 30). | Lee says otherwise. |
 | 36 | **Settled by Lee, 2026-11-23.** Power stage or dense digital? | Both: "I want to design a general solution, so they can be both. The program will need to infer which one a board is at run-time and choose an appropriate path" (08:42 UTC). Asked whether that is one label per board or per region and per net: "inference per region and per net as above" (08:45 UTC). So a region is a cluster of connected parts, each region and net is given its character from the evidence the board carries, and the two paths are two sets of weights and constraints inside one placer. A board of one kind is the case with one region. How regions are found is not decided (item 47). | Many boards are both: a converter has a power stage, a gate drive and a controller. | Lee wants one label per board after all, or names a third kind (analogue, radio) with rules of its own. |
 | 37 | **Settled by Lee, 2026-11-23.** What does placement minimise? | "yes I accept weighted wirelength with hard constraints" (08:56 UTC), in place of "absolute minimum trace length by maximum packing" as first worded. Wirelength weighted per net is one term among several (density, the thermal term, routability). A placement that breaks a hard constraint is rejected however short its traces, and each hard constraint has a check of its own, reported apart from the score. **Not settled:** the weights; which rules are hard and which are penalties; where a rule comes from when the board's design rules do not hold it (access for assembly and rework is one). Item 46 names a first list of hard constraints as a proposal. | Close packing costs room to route, works against the thermal aim, and is bounded by rules that are not preferences (creepage, courtyards). In a power stage the thing to make small is the area of the switching loop, not total length. | Lee names the weights or the list. |
@@ -795,6 +795,19 @@ item's work can be done on a cloud machine.
 | 47 | Regions and nets: power or digital inferred, and the weights and constraints of each | VM, PC | placer, new inference, corpus labels, docs | 44, 46 | open |
 | 48 | The thermal term in placement: each part's heat superposed, corrected by the solver | VM, PC | placer, solver, docs | 44, 45, 46 | open |
 | 49 | Place, route, verify: the loop over real copper, and width from current and copper weight | VM, PC | placer, router, solver, CLI, docs | 17, 47, 48 | open |
+| 50 | Score whole nets and independent pad connections | CI | KiCad scorer, regression tests |  | open |
+| 51 | Resume interrupted paired benchmark runs | CI, PC | benchmark harness, artifact receipts |  | open |
+| 52 | Explain changed connectivity at the affected pads | CI, VM | diagnostics, native comparison, visual reports | 50 | open |
+| 53 | Repair an open connection inside a witnessed neighbourhood | VM, PC | repair, candidate generation, tests | 14, 52 | open |
+| 54 | Test on a held-out native KiCad corpus | CI, VM, PC | corpus manifests, benchmark tools | 50 | open |
+| 55 | Test directional escape lanes and ordered bus fan-outs | VM, PC | escape planner, stress fixtures | 15, 54 | open |
+| 56 | Carry pair and stackup intent through native KiCad I/O | CI, VM | board model, native KiCad I/O, report |  | open |
+| 57 | Route coupled differential pairs and paired vias | VM, PC | pair routing, native geometry, verifier | 56 | open |
+| 58 | Report differential delay and signed skew | CI, VM | electrical-length model, pair report | 57 | open |
+| 59 | Validate meander geometries with offline field solutions | VM | signal-integrity fixtures and reference data | 56 | open |
+| 60 | Tune skew locally against impedance and area budgets | VM, PC | pair tuning, cleanup, verifier | 58, 59 | open |
+| 61 | Score placement alternatives by actually routing them | VM, PC | placement evaluation, corpus tooling | 46, 50, 54 | open |
+| 62 | Verify board explanations and schematic intent against native facts | CI, VM | importer, diagnostics, future plugin | 50, 52, 56 | open |
 
 ### Order of work
 
@@ -807,20 +820,22 @@ from this list.
 Since 2026-11-21, evening, the priority is speed on the PC (decision 27). Where fewer sessions
 run than a wave has items, take them in the order the wave lists them.
 
-1. **Wave 1, start at once:** **32** (items 24, 29, 36, 37 and 38 are done).
+1. **Wave 1, start at once:** **32**; alongside it **50** and **51** on saved evidence (items 24, 29, 36, 37 and 38 are done).
 2. **Wave 2, as each one's dependencies merge:** **12** and **13** (the cores); **39** and
-   **40**; then **14**.
+   **40**; then **14**. Evidence tools **52** and **54** can proceed once item 50 lands.
 3. **Wave 3:** **11** and **16** (item 28 done 2026-11-23, nothing kept). Item 11's opt-in `--global-route` is merged (PR #70,
    open for Lee to close or redirect). Item 30 was measured on Lee's PC on 2026-11-22 and recorded
    as not kept.
 4. **Wave 4:** **15**.
-5. **Wave 5:** **41**, which ends the completeness work.
+5. **Wave 5:** **41**, which ends the completeness work. Try bounded local repair **53** after items 14 and 52.
 6. After the gap is closed: **17** and **31**, and **5** when Lee's boards arrive (it may
    reorder what is left). Item 31 opens with a measurement that can end it.
 7. Then: **18**, **19**, **20**.
-8. A later phase, placement with thermals (Lee, 2026-11-23; decision 40): **42** first; then
+8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
+   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** verifies board explanations.
+9. A later phase, placement with thermals (Lee, 2026-11-23; decision 40): **42** first; then
    **43**, **45** and **46** side by side; **44** after 43; **47** and **48**; and **49**, which
-   closes it.
+   closes it. Evaluate the placement alternatives in **61**.
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22: start once the speed
 items in flight have their pull requests raised, with the first that makes sense, then through
@@ -882,6 +897,19 @@ flowchart LR
     i47[47 regions: power or digital]
     i48[48 thermal term in placement]
     i49[49 place, route, verify]
+    i50["50 Score whole nets and independent pad connections"]
+    i51["51 Resume interrupted paired benchmark runs"]
+    i52["52 Explain changed connectivity at the affected pads"]
+    i53["53 Repair an open connection inside a witnessed neighbourhood"]
+    i54["54 Test on a held-out native KiCad corpus"]
+    i55["55 Test directional escape lanes and ordered bus fan-outs"]
+    i56["56 Carry pair and stackup intent through native KiCad I/O"]
+    i57["57 Route coupled differential pairs and paired vias"]
+    i58["58 Report differential delay and signed skew"]
+    i59["59 Validate meander geometries with offline field solutions"]
+    i60["60 Tune skew locally against impedance and area budgets"]
+    i61["61 Score placement alternatives by actually routing them"]
+    i62["62 Verify board explanations and schematic intent against native facts"]
   end
   i39 --> i14
   i14 --> i15
@@ -905,6 +933,23 @@ flowchart LR
   i17 --> i49
   i47 --> i49
   i48 --> i49
+  i50 --> i52
+  i14 --> i53
+  i52 --> i53
+  i50 --> i54
+  i15 --> i55
+  i54 --> i55
+  i56 --> i57
+  i57 --> i58
+  i56 --> i59
+  i58 --> i60
+  i59 --> i60
+  i46 --> i61
+  i50 --> i61
+  i54 --> i61
+  i50 --> i62
+  i52 --> i62
+  i56 --> i62
 ```
 
 **The placement items (added 2026-11-23)** are 42 to 49, drawn under "Later": every file they
@@ -5119,6 +5164,140 @@ routed count, vias and length are given beside the designer's placement and besi
 without thermals. The two-copper-weight test shows widths following thickness. The report
 says that every temperature is simulated. The time on Lee's PC is recorded. **"Optimum" is not
 claimed:** the result is compared, not proved best.
+
+### Phase M: routing research and validation
+
+The placement experiment stays in the placement phase. Each routing experiment uses the existing native DRC, per-board connectivity and determinism gates. Measure search work separately from wall time.
+
+### 50. Score whole nets and independent pad connections
+
+**Status:** open
+
+Replay saved boards with fixed physical pad identities and separate denominators for DRC-clean complete nets and independent clean connections. Count a missing or timed-out session against both denominators and report its execution status separately. Retain the native per-board gates, opens, shorts, via count and wire length. Add CopperBench-style assertions for the intended edit, permitted copper changes and expected refusal.
+
+**Done when.** Reconcile every score against KiCad pad groups on the 29 boards. Fixtures cover partial multi-pad nets, an ambiguous nested pad alias in both net orders, an unchanged neighbouring net and missing output. Publish false accepts and false refusals.
+
+[OmniRouting](https://www.omnieda.com/routing/) and [CopperBench](https://github.com/copperheadhq/copperbench)
+
+### 51. Resume interrupted paired benchmark runs
+
+**Status:** open
+
+Checkpoint each board and arm atomically. Key reuse on board, rules, DSN, executable, options, worker count, KiCad build and verification mode. Preserve incomplete attempts and rerun the full interrupted pair.
+
+**Done when.** Interrupt between arms, restart, and compare the resulting ledger and sessions with an uninterrupted run. Changing a rule must invalidate the cached pair. Timing and determinism trials always execute fresh.
+
+[Copperhead artifact workflow](https://copperhead.sh/blog/from-brief-to-gerbers/)
+
+### 52. Explain changed connectivity at the affected pads
+
+**Status:** open
+
+Report newly split and joined native pad groups by net, layer and location. Link a changed group to the earliest observed differing pass, selected path and blocker when the trace supports it. Display per-layer congestion and via transitions. Keep design intent and accepted floor changes distinct from measured output.
+
+**Done when.** Recover both gains and losses on an equal-total corpus comparison. A report leads to the native witnesses and distinguishes a proved blocker from an unobserved cause. Golden cases cover missing and ambiguous evidence.
+
+[Physical review findings](https://docs.copperhead.sh/reference/schematic-legibility/) and [verification guardrails](https://docs.copperhead.sh/concepts/guardrails/)
+
+### 53. Repair an open connection inside a witnessed neighbourhood
+
+**Status:** open
+
+Try a small deterministic set of legal approaches around the affected pads and actual blockers before a whole-net search. Include shifting an adjacent bend, a bounded pair reroute and a soft reservation for a future landing. Charge every discarded candidate to the same work allowance.
+
+**Done when.** Generate the native-verified StickHub repair and reject its blocked companion. Record candidate generation, rejection reason, new connections per expansion and cost when none are recovered. Compare both arms on all 29 boards under existing gates.
+
+[Copperhead drafting engine](https://docs.copperhead.sh/reference/schematic-drafting/)
+
+### 54. Test on a held-out native KiCad corpus
+
+**Status:** open
+
+Select licensed PCBWorld samples stratified by density, layer count and pad access. Use the synthetic generators for controlled difficulty and reserve disjoint real boards for evaluation. Deduplicate geometries against both training/tuning boards and the existing suites. Consider OmniRouting data only after verifying availability and permissions.
+
+**Done when.** Publish source revisions, checksums, rules, strata and exclusions. On frozen placements, reproduce whole-board clean pass, partial clean connectivity, vias, wire length, missing outputs and work. Preserve the 8-demo and 21-KRT gates.
+
+[PCBWorld](https://arxiv.org/abs/2607.05915) and [OmniRouting data card](https://huggingface.co/datasets/OmniEDA/OmniRouting)
+
+### 55. Test directional escape lanes and ordered bus fan-outs
+
+**Status:** open
+
+On a regular BGA or connector region, generate candidate lanes with directional layers, explicit via sites and ordered bus exits. Include an irregular control and a large parameterized backplane. Respect permitted via spans and return-plane information. Leave ordinary routing available outside the region.
+
+**Done when.** Compare escaped pads, inversions, vias, DRC, route length and expansions against the existing planner. A separate arm may choose a channel topology before embedding traces on the grid; score the via cost as well as success on dense boards. Score all 29 boards and both stress cases separately; measure any speed claim on the PC. Record the speed/via trade even when the fast variant loses.
+
+[OrthoRoute](https://github.com/bbenchoff/OrthoRoute), [bus routing notes](https://x.com/0x50484244/status/2110189303418769839) and [tscircuit comparison](https://x.com/seveibar/status/2109061224436736442)
+
+### 56. Carry pair and stackup intent through native KiCad I/O
+
+**Status:** open
+
+Implement the part of K1 needed by differential pairs: explicit P/N identities, endpoints, widths and gaps, stackup, reference layers, permitted transitions and available package delay or length. Preserve unrelated board content on read/write. Represent missing data and explicit user budgets.
+
+**Done when.** Round-trip native fixtures and cross-check pin, layer and rule identities in KiCad. Refuse an unsupported or ambiguous electrical estimate with a specific reason. Keep ordinary DSN/SES routing available.
+
+[KRT parity decisions](KRT_PARITY.md#differential-pairs)
+
+### 57. Route coupled differential pairs and paired vias
+
+**Status:** open
+
+Route both members together through pin escapes, bends and legal layer changes. Check polarity, via span, return-path provision where known, pair gap and endpoints. Preserve coupled geometry across subsequent repairs.
+
+**Done when.** Native reimport verifies correct P/N pad groups, gap, connectivity and zero new DRC on positive and impossible fixtures. Verify the actual pair definitions on lvds_converter_dualclk and qfn_diffpair_escape before using them. Check determinism and the protected corpus.
+
+[HyperRoute pair requirements](KRT_PARITY.md#differential-pairs)
+
+### 58. Report differential delay and signed skew
+
+**Status:** open
+
+Use routed segment lengths, per-layer propagation and available via and package delay. Track signed mismatch along the pair, including cancellation at opposing bends. Show the user’s edge rate, skew budget, model assumptions and uncertainty.
+
+**Done when.** Fixtures distinguish opposite-turn cancellation, unequal launches, an in-budget pair and missing stackup. A report flags the affected bend and distinguishes a geometric estimate from calibrated delay.
+
+[Differential-pair study](https://copperhead.sh/research/diffpair-meanders/)
+
+### 59. Validate meander geometries with offline field solutions
+
+**Status:** open
+
+Use the published geometry, four-port data and solver inputs for broad, sparse, dense, remote and untuned cases. Check mesh convergence, reciprocity, passivity, mode conversion, differential return loss, impedance and edge-rate-dependent delay. Add an independent stackup and via/launch cases.
+
+**Done when.** Reproduce the published geometry ranking and its numerical uncertainty before fitting a cheap selection model. Withhold hardware accuracy claims until de-embedded coupon measurements support them. Keep solver work outside A*.
+
+[Study files and results](https://github.com/copperheadhq/copperhead-research/tree/main/diffpair-meanders)
+
+### 60. Tune skew locally against impedance and area budgets
+
+**Status:** open
+
+Try no change, local sparse excursions and a broad trombone on the earlier-arriving member. Use dense and remote corrections as controls. Choose a legal shape meeting the specified skew and impedance limits within available area; preserve it through cleanup.
+
+**Done when.** Leave in-budget pairs untouched. Demonstrate when sparse tuning meets the same budget in less area and when only the broad shape meets skew. Check final reimport, uncertainty, mode conversion, native DRC, deterministic sessions and the 29-board regression suite.
+
+[Copperhead meander paper](https://copperhead.sh/research/diffpair-meanders.pdf)
+
+### 61. Score placement alternatives by actually routing them
+
+**Status:** open
+
+Use licensed OmniLayout-style placement cases to compare proxy wire length and congestion with achieved routing. Freeze schematic, outline, rules and allowed component moves. Keep fixed-placement router trials as controls.
+
+**Done when.** For each placement, publish moved parts, clean net and pad scores, vias, lengths and routing work. Distinguish gains from placement changes from gains at fixed placement and report cases where the proxy ranks them incorrectly.
+
+[OmniLayout](https://www.omnieda.com/)
+
+### 62. Verify board explanations and schematic intent against native facts
+
+**Status:** open
+
+Use PCB-Bench-style image questions for layer and location, PCB-QA-style questions for connectivity and component identity, and HWE-Bench-style upstream schematic cases for electrical intent. Give each question an independent expected answer or refusal. Anchor any inferred intent to an authoritative netlist; plain-language explanations cannot override native rules.
+
+**Done when.** Produce replayable positive and negative cases including conflicting labels, missing reference planes and a visually plausible disconnected route. Score identity and factual correctness separately from routing quality.
+
+[PCB-Bench](https://github.com/digailab/PCB-Bench), [PCB-QA](https://arxiv.org/abs/2606.23704) and [HWE-Bench](https://arxiv.org/abs/2603.18102)
 
 ## 5. Findings for later stages, and left out on purpose
 

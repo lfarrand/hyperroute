@@ -168,7 +168,7 @@ to why a connection was left; threads; and no dependency beyond a C++ compiler.
 | K1 | How does HyperRoute get what a DSN cannot carry (stackup, rule areas, mask layers, groups, locks, user-layer drawings) and return what a session cannot (zones, moved parts, swapped nets)? | "a `.kicad_pcb` reader and writer sounds more flexible" (than going through the IPC plugin, which was this page's assumption). So: a reader and a writer for `.kicad_pcb` beside the DSN path, needing no KiCad. The DSN path stays; the plugins may use either |
 | K2 | Is placement in scope? | "for a future phase" |
 | K3 | Are the agent skills, the renders and the movies in scope? | "for a future phase" |
-| K4 | Turn the list into plan items now, or after the speed and completeness items? | "after". Nothing here is in the plan's order of work, and "speed on the PC" (plan decision 27) and the completeness items come first |
+| K4 | Turn the list into plan items now, or after the speed and completeness items? | "after". The original list was deferred. Items 55–60 now cover the researched escape and pair work; "speed on the PC" (plan decision 27) and the completeness items come first |
 
 What K1 leaves open, for the item that builds it: the writer must leave everything it does not
 understand in a board file as it found it; KiCad's file format changes between releases (KRT's
@@ -177,9 +177,7 @@ today exports a DSN, so it either keeps doing so or moves to the new reader.
 
 ## A proposed order, if all of it is wanted
 
-Not plan items: by Lee's answer to K4 the plan's table, graph and order of work are unchanged
-until the speed and completeness items are done. Each line is roughly one item, and the first is
-the one the rest wait for.
+This is the original parity sequence. The [research follow-ups](PLAN.md#phase-m-routing-research-and-validation) now schedule the native pair data, coupled routing, delay and tuning work. K4 keeps implementation behind the current speed and completeness work. The remaining entries retain their earlier status.
 
 1. A reader and a writer for `.kicad_pcb` (decision K1).
 2. Differential pairs: found by name, routed coupled, vias in pairs. The largest single gap,

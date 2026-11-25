@@ -10,6 +10,8 @@
 
 **Progress through `d9d00429` (#92).** Green marks completed steps 02, 03 and 13. Step 13’s merged KiCad fixtures isolate the footprint-copper and pad-clearance causes on esp_prog and watchy. Step 08 is partial. #92 records all 32 baseline entries, matches both boards’ entries and all 11 ulx3s copper or hole entries across re-imports, and separates UUID-only differences. The remaining mask-entry comparison across ulx3s re-imports uses evidence proposed in #96. Step 14’s ulx3s reductions also remain under review. [Merged reproductions](../bench/sweeps/2026-11-23_krt-drc-reproduction/README.md) · [ulx3s follow-up](https://github.com/lfarrand/hyperroute/pull/96)
 
+The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
+
 ## State at 14:53 UTC on 25 November
 
 **Step 16 is complete on the Glasgow board.** Lee merged [#98](https://github.com/lfarrand/hyperroute/pull/98) at [cf53e5e](https://github.com/lfarrand/hyperroute/commit/cf53e5e58609e2e37e61d959d45d0cd3b08024d1). Glasgow retained 657/811 native connections, up from 44/811 before the keepout repair. All 29 Windows sessions and expansion counts matched the hosted comparison. KiCad counted 6,229/7,523 connections with zero route-induced DRC findings. Serial CTest passed 349/349. The filed records are pc/0013 and krt-boards/0006. Their times cannot establish a speed difference. [29-board comparison](https://github.com/lfarrand/hyperroute/actions/runs/45608189591) · [Required checks](https://github.com/lfarrand/hyperroute/actions/runs/45626667476)
