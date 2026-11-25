@@ -802,6 +802,115 @@ Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8
 
 Recorded apart from the demos above and never counted in their tables. Times marked (limit) are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not a failure to route. (cap) and (timeout) are runs the harness stopped.
 
+### PR 98 explicit pad binding on KRT boards after graphics fixes: 2026-11-25, `b9ea331`
+
+Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); Clang 23.1.6 (llvm 5b10d2d74929), Release, -ffp-contract=off; KiCad 10.0.8. Settings: --large-pages. HyperRoute alone, 32 workers. Lee's desktop session was open. These times are unsuitable for speed comparisons: this PC showed two speed levels on 2026-11-25, about 1.28x apart, with cause unestablished. The hidden-console wrapper requested ES_CONTINUOUS | ES_SYSTEM_REQUIRED for the capture, with power settings unchanged. The active scheme set sleep after 120 min AC / 10 min DC and display off after 15 min AC / 3 min DC. Windows System log, Microsoft-Windows-Kernel-Power event 42, returned zero events between 2026-11-25T13:23:43.1504866Z and 2026-11-25T13:42:13.9371555Z. Session SHA-256 and expansions matched hosted run 45608189591 on all 29 boards, with zero route-induced DRC. Base 4b6d8c1. Reuse the cross-router comparison from main run 45263895051. Supersedes PR 98's pre-integration qualification. KiCad ulx3s stays at 608/827 on this base; settlement order remains sensitive (605, 607 and 609 in prior variants). RP2350 gains one connection and uses 37,053,018 more expansions.
+
+Source: KiCad Routing Tools (drandyhaas/KiCadRoutingTools) at 61565f3, 2026-11-22: its kicad_files folder, and awx for the four fb_t2q boards; see README.md beside this file for each board's origin and licence.
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| cap_chain | 2 |  |  |  |  | none | none |
+| esp_prog | 2 |  |  |  |  | none | none |
+| fb_t2q_fresh | 2 | Default 0.1/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_human | 2 | Default 0.254/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_pairs | 2 | Default 0.1/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_pairs2 | 2 | Default 0.1/0.1, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.1 | 0.254 | none | none |
+| flat_hierarchy | 2 | Default 0.2/0.2, Wide 0.5/0.4 |  | 0.4 | 0.5 | 1 (GND), stripped | none |
+| glasgow_revC | 4 | Default 0.2/0.2 |  | 0.2 | 0.2 | none | none |
+| haasoscope_pro_max_test | 10 |  |  |  |  | none | none |
+| lvds_converter_dualclk | 2 |  |  |  |  | none | none |
+| orangecrab_ext_pll | 6 |  |  |  |  | none | none |
+| qfn_csi_underpad_diff | 4 |  |  |  |  | none | none |
+| qfn_diffpair_escape | 2 |  |  |  |  | none | none |
+| qfn_interior_pads | 2 |  |  |  |  | none | none |
+| qfn_underpad_coupling | 2 |  |  |  |  | none | none |
+| rp2350_fpga_eensy_prePlane | 6 |  |  |  |  | none | none |
+| sonde_u | 2 |  |  |  |  | 1 (GND), stripped | none |
+| splitflap_driver | 2 |  |  |  |  | none | none |
+| tigard | 4 |  |  |  |  | none | none |
+| ulx3s | 4 |  |  |  |  | none | none |
+| watchy | 4 |  |  |  |  | none | none |
+
+**hyperroute** (change against PR 104 KRT fix Windows krt)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| cap_chain | 4/4 | 100.0 | = | 0.2 | +0.1 | 0 | 26.9 | 0 |
+| esp_prog | 45/46 | 97.8 | = | 0.5 | +0.2 | 18 | 236.4 | 0 |
+| fb_t2q_fresh | 111/139 | 79.9 | = | 24.2 | +6.4 | 87 | 824.3 | 0 |
+| fb_t2q_human | 115/139 | 82.7 | = | 21.7 | +5.5 | 105 | 931.1 | 0 |
+| fb_t2q_pairs | 111/139 | 79.9 | = | 23.6 | +6.1 | 87 | 824.3 | 0 |
+| fb_t2q_pairs2 | 111/139 | 79.9 | = | 27.4 | +6.6 | 86 | 741.7 | 0 |
+| flat_hierarchy | 127/127 | 100.0 | = | 2.1 | +0.5 | 10 | 1697.5 | 0 |
+| glasgow_revC | 657/811 | 81.0 | = | 47.7 | +12.1 | 262 | 2753.7 | 0 |
+| haasoscope_pro_max_test | 256/544 | 47.1 | = | 37.7 | +11.0 | 78 | 1483.9 | 0 |
+| lvds_converter_dualclk | 54/54 | 100.0 | = | 0.5 | +0.2 | 21 | 399.5 | 0 |
+| orangecrab_ext_pll | 493/735 | 67.1 | = | 36.8 | +9.5 | 114 | 1223.8 | 0 |
+| qfn_csi_underpad_diff | 4/4 | 100.0 | = | 0.4 | +0.1 | 3 | 74.6 | 0 |
+| qfn_diffpair_escape | 1/1 | 100.0 | = | 0.3 | +0.2 | 0 | 0.3 | 0 |
+| qfn_interior_pads | 3/3 | 100.0 | = | 0.2 | +0.1 | 0 | 1.4 | 0 |
+| qfn_underpad_coupling | 0/0 |  | = | 0.3 | +0.2 | 0 | 0.0 | 0 |
+| rp2350_fpga_eensy_prePlane | 140/227 | 61.7 | +1 | 16.7 | +5.4 | 41 | 389.2 | 0 |
+| sonde_u | 66/66 | 100.0 | = | 0.5 | +0.1 | 4 | 515.3 | 0 |
+| splitflap_driver | 201/201 | 100.0 | = | 3.2 | +0.1 | 116 | 2363.3 | 0 |
+| tigard | 261/290 | 90.0 | = | 8.1 | +0.4 | 98 | 1387.9 | 0 |
+| ulx3s | 608/827 | 73.5 | = | 87.3 | +0.9 | 198 | 3061.3 | 0 |
+| watchy | 157/192 | 81.8 | = | 1.8 | +0.1 | 59 | 537.7 | 0 |
+| **total** | **3525/4688** | 75.2 | | 341.3 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| cap_chain | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| esp_prog | 0.2 | 0.0 (0%) | 0.2 (86%) | 0.0 (0%) | 0.0 (2%) | 0.0 (0%) | 0.0 (11%) | 0.0 (0%) | 3% |
+| fb_t2q_fresh | 23.9 | 0.0 (0%) | 7.7 (39%) | 0.9 (5%) | 2.0 (9%) | 12.9 (46%) | 0.4 (2%) | 0.0 (0%) | 0% |
+| fb_t2q_human | 21.5 | 0.0 (0%) | 7.3 (37%) | 1.2 (7%) | 2.9 (15%) | 9.5 (39%) | 0.5 (2%) | 0.0 (0%) | 0% |
+| fb_t2q_pairs | 23.4 | 0.0 (0%) | 7.7 (39%) | 0.8 (5%) | 1.9 (9%) | 12.6 (46%) | 0.3 (2%) | 0.0 (0%) | 0% |
+| fb_t2q_pairs2 | 27.2 | 0.0 (0%) | 8.1 (33%) | 1.0 (4%) | 2.7 (10%) | 10.8 (36%) | 4.4 (17%) | 0.0 (0%) | 0% |
+| flat_hierarchy | 1.9 | 0.4 (0%) | 1.3 (87%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.2 (13%) | 0.0 (0%) | 5% |
+| glasgow_revC | 47.5 | 0.2 (0%) | 29.5 (68%) | 1.0 (2%) | 5.6 (10%) | 10.4 (19%) | 0.7 (1%) | 0.0 (0%) | 12% |
+| haasoscope_pro_max_test | 37.2 | 0.1 (0%) | 25.2 (76%) | 0.1 (0%) | 2.6 (5%) | 8.7 (18%) | 0.5 (1%) | 0.0 (0%) | 7% |
+| lvds_converter_dualclk | 0.3 | 0.0 (0%) | 0.2 (88%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (12%) | 0.0 (0%) | 2% |
+| orangecrab_ext_pll | 36.5 | 0.0 (0%) | 22.2 (67%) | 0.5 (1%) | 3.3 (7%) | 10.1 (23%) | 0.3 (1%) | 0.0 (0%) | 6% |
+| qfn_csi_underpad_diff | 0.2 | 0.0 (0%) | 0.1 (51%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (49%) | 0.0 (0%) | 0% |
+| qfn_diffpair_escape | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| qfn_interior_pads | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| qfn_underpad_coupling | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |  |
+| rp2350_fpga_eensy_prePlane | 16.4 | 0.0 (0%) | 3.2 (21%) | 0.1 (0%) | 0.8 (4%) | 12.2 (73%) | 0.1 (1%) | 0.0 (0%) | 5% |
+| sonde_u | 0.2 | 0.1 (0%) | 0.1 (93%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (7%) | 0.0 (0%) | 26% |
+| splitflap_driver | 3.0 | 0.1 (0%) | 2.6 (93%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.2 (6%) | 0.0 (0%) | 24% |
+| tigard | 7.9 | 0.0 (0%) | 4.2 (61%) | 0.1 (0%) | 1.0 (11%) | 2.3 (25%) | 0.3 (3%) | 0.0 (0%) | 3% |
+| ulx3s | 87.0 | 0.1 (0%) | 71.4 (91%) | 0.2 (0%) | 2.6 (2%) | 11.0 (5%) | 1.8 (2%) | 0.0 (0%) | 3% |
+| watchy | 1.6 | 0.0 (0%) | 1.0 (76%) | 0.0 (1%) | 0.2 (11%) | 0.1 (6%) | 0.1 (7%) | 0.0 (0%) | 11% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| cap_chain | 0.17 | 0.24 | 0.01 | 2.06 | 90% |
+| esp_prog | 0.20 | 0.48 | 0.02 | 2.14 | 83% |
+| fb_t2q_fresh | 0.24 | 24.18 | 0.05 | 2.09 | 9% |
+| fb_t2q_human | 0.28 | 21.67 | 0.04 | 2.14 | 10% |
+| fb_t2q_pairs | 0.23 | 23.65 | 0.04 | 2.20 | 9% |
+| fb_t2q_pairs2 | 0.23 | 27.38 | 0.05 | 2.13 | 8% |
+| flat_hierarchy | 0.52 | 2.13 | 0.07 | 2.19 | 57% |
+| glasgow_revC | 0.73 | 47.72 | 0.16 | 2.33 | 6% |
+| haasoscope_pro_max_test | 0.22 | 37.71 | 0.08 | 2.55 | 7% |
+| lvds_converter_dualclk | 0.22 | 0.52 | 0.02 | 2.23 | 83% |
+| orangecrab_ext_pll | 0.40 | 36.81 | 0.09 | 2.42 | 7% |
+| qfn_csi_underpad_diff | 0.19 | 0.42 | 0.01 | 2.08 | 84% |
+| qfn_diffpair_escape | 0.20 | 0.30 | 0.01 | 2.08 | 88% |
+| qfn_interior_pads | 0.19 | 0.24 | 0.01 | 2.17 | 91% |
+| qfn_underpad_coupling | 0.24 | 0.28 | 0.01 | 1.73 | 88% |
+| rp2350_fpga_eensy_prePlane | 0.27 | 16.67 | 0.04 | 2.06 | 12% |
+| sonde_u | 0.35 | 0.46 | 0.03 | 2.09 | 84% |
+| splitflap_driver | 0.24 | 3.21 | 0.06 | 7.17 | 70% |
+| tigard | 0.30 | 8.09 | 0.07 | 2.15 | 24% |
+| ulx3s | 0.48 | 87.30 | 0.15 | 2.72 | 4% |
+| watchy | 0.39 | 1.80 | 0.05 | 2.04 | 58% |
+
 ### PR 104 KRT fix Windows krt: 2026-11-24, `ada1be4`
 
 Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); Clang 23.1.6 (llvm 5b10d2d74929), Release, -ffp-contract=off; KiCad 10.0.8. Settings: --large-pages. HyperRoute alone, 32 workers. Lee was using the PC, including occasional MPS DRC jobs. Integration base b93d915. Reuse the cross-router comparison from main run 45263895051. No other router was built or run. PC/0009 and KRT/0002 belong to the held PR 98. This qualification holds when the KRT changes land in order #100, #103, then #104. Foreign Docker containers at suite start: 0.
@@ -1050,31 +1159,31 @@ Source: KiCad Routing Tools (drandyhaas/KiCadRoutingTools) at 61565f3, 2026-11-2
 | ulx3s | 4 |  |  |  |  | none | none |
 | watchy | 4 |  |  |  |  | none | none |
 
-**hyperroute** (change against First KRT baseline on Windows)
+**hyperroute** (change against PR 98 explicit pad binding on KRT boards)
 
 | board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
 |---|---|---|---|---|---|---|---|---|
-| cap_chain | 4/4 | 100.0 | = | 0.1 | -0.1 | 0 | 26.9 | 0 |
-| esp_prog | 46/46 | 100.0 | = | 0.3 | +0.1 | 17 | 241.5 | 4 (shorting_items 1, clearance 3) |
-| fb_t2q_fresh | 111/139 | 79.9 | = | 23.9 | -4.1 | 87 | 824.3 | 0 |
-| fb_t2q_human | 115/139 | 82.7 | = | 22.4 | -2.0 | 105 | 931.1 | 0 |
-| fb_t2q_pairs | 111/139 | 79.9 | = | 24.8 | -1.6 | 87 | 824.3 | 0 |
-| fb_t2q_pairs2 | 111/139 | 79.9 | = | 27.7 | -4.8 | 86 | 741.7 | 0 |
-| flat_hierarchy | 127/127 | 100.0 | = | 1.8 | -1.2 | 14 | 1697.4 | 0 |
-| glasgow_revC | 44/811 | 5.4 | = | 0.7 | -1.1 | 0 | 372.3 | 0 |
-| haasoscope_pro_max_test | 256/544 | 47.1 | = | 36.6 | -5.3 | 78 | 1483.9 | 0 |
-| lvds_converter_dualclk | 54/54 | 100.0 | = | 0.4 | +0.0 | 21 | 399.5 | 0 |
-| orangecrab_ext_pll | 484/735 | 65.9 | -10 | 35.6 | -16.3 | 91 | 1060.4 | 0 |
-| qfn_csi_underpad_diff | 4/4 | 100.0 | = | 0.3 | -0.0 | 3 | 74.6 | 0 |
+| cap_chain | 4/4 | 100.0 | = | 0.1 | -0.0 | 0 | 26.9 | 0 |
+| esp_prog | 46/46 | 100.0 | = | 0.3 | -0.0 | 17 | 241.5 | 4 (shorting_items 1, clearance 3) |
+| fb_t2q_fresh | 111/139 | 79.9 | = | 23.9 | -3.6 | 87 | 824.3 | 0 |
+| fb_t2q_human | 115/139 | 82.7 | = | 22.4 | -2.5 | 105 | 931.1 | 0 |
+| fb_t2q_pairs | 111/139 | 79.9 | = | 24.8 | -3.0 | 87 | 824.3 | 0 |
+| fb_t2q_pairs2 | 111/139 | 79.9 | = | 27.7 | -5.3 | 86 | 741.7 | 0 |
+| flat_hierarchy | 127/127 | 100.0 | = | 1.8 | -0.9 | 14 | 1697.4 | 0 |
+| glasgow_revC | 44/811 | 5.4 | = | 0.7 | -2.7 | 0 | 372.3 | 0 |
+| haasoscope_pro_max_test | 256/544 | 47.1 | = | 36.6 | -3.8 | 78 | 1483.9 | 0 |
+| lvds_converter_dualclk | 54/54 | 100.0 | = | 0.4 | -0.0 | 21 | 399.5 | 0 |
+| orangecrab_ext_pll | 484/735 | 65.9 | -10 | 35.6 | -13.8 | 91 | 1060.4 | 0 |
+| qfn_csi_underpad_diff | 4/4 | 100.0 | = | 0.3 | +0.0 | 3 | 74.6 | 0 |
 | qfn_diffpair_escape | 1/1 | 100.0 | = | 0.1 | -0.1 | 0 | 0.3 | 0 |
-| qfn_interior_pads | 3/3 | 100.0 | = | 0.1 | +0.1 | 0 | 1.4 | 0 |
-| qfn_underpad_coupling | 0/0 |  | = | 0.1 | +0.1 | 0 | 0.0 | 0 |
-| rp2350_fpga_eensy_prePlane | 139/227 | 61.2 | = | 10.5 | -4.4 | 39 | 382.9 | 0 |
-| sonde_u | 66/66 | 100.0 | = | 0.3 | -0.4 | 4 | 515.3 | 0 |
-| splitflap_driver | 201/201 | 100.0 | = | 3.0 | -2.6 | 116 | 2363.3 | 0 |
-| tigard | 261/290 | 90.0 | = | 7.8 | -3.8 | 98 | 1387.9 | 0 |
-| ulx3s | 609/827 | 73.6 | = | 84.4 | -39.3 | 217 | 3147.7 | 18 (shorting_items 2, clearance 3, solder_mask_bridge 13) |
-| watchy | 159/192 | 82.8 | = | 1.9 | -1.2 | 56 | 541.1 | 6 (clearance 3, shorting_items 3) |
+| qfn_interior_pads | 3/3 | 100.0 | = | 0.1 | -0.0 | 0 | 1.4 | 0 |
+| qfn_underpad_coupling | 0/0 |  | = | 0.1 | -0.0 | 0 | 0.0 | 0 |
+| rp2350_fpga_eensy_prePlane | 139/227 | 61.2 | -1 | 10.5 | -8.0 | 39 | 382.9 | 0 |
+| sonde_u | 66/66 | 100.0 | = | 0.3 | -0.0 | 4 | 515.3 | 0 |
+| splitflap_driver | 201/201 | 100.0 | = | 3.0 | +0.3 | 116 | 2363.3 | 0 |
+| tigard | 261/290 | 90.0 | = | 7.8 | -1.3 | 98 | 1387.9 | 0 |
+| ulx3s | 609/827 | 73.6 | +4 | 84.4 | +5.9 | 217 | 3147.7 | 18 (shorting_items 2, clearance 3, solder_mask_bridge 13) |
+| watchy | 159/192 | 82.8 | = | 1.9 | -1.8 | 56 | 541.1 | 6 (clearance 3, shorting_items 3) |
 | **total** | **2906/4688** | 62.0 | | 282.8 | | | | 28 |
 
 Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
@@ -1128,6 +1237,115 @@ Round trip: KiCad's DSN export, the router (process wall time), the session impo
 | tigard | 0.25 | 7.80 | 0.06 | 1.90 | 22% |
 | ulx3s | 0.36 | 84.38 | 0.12 | 2.36 | 3% |
 | watchy | 0.24 | 1.91 | 0.05 | 1.76 | 52% |
+
+### PR 98 explicit pad binding on KRT boards: 2026-11-24, `437a148`
+
+Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); Clang 23.1.6 (llvm 5b10d2d74929), Release, -ffp-contract=off; KiCad 10.0.8. Settings: --large-pages. HyperRoute alone, 32 requested workers. Reuse the last completed cross-router comparison on main, GitHub Actions run 45263895051. No other router was built or run. Control 835dee2.
+
+Source: KiCad Routing Tools (drandyhaas/KiCadRoutingTools) at 61565f3, 2026-11-22: its kicad_files folder, and awx for the four fb_t2q boards; see README.md beside this file for each board's origin and licence.
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| cap_chain | 2 |  |  |  |  | none | none |
+| esp_prog | 2 |  |  |  |  | none | none |
+| fb_t2q_fresh | 2 | Default 0.1/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_human | 2 | Default 0.254/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_pairs | 2 | Default 0.1/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_pairs2 | 2 | Default 0.1/0.1, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.1 | 0.254 | none | none |
+| flat_hierarchy | 2 | Default 0.2/0.2, Wide 0.5/0.4 |  | 0.4 | 0.5 | 1 (GND), stripped | none |
+| glasgow_revC | 4 | Default 0.2/0.2 |  | 0.2 | 0.2 | none | none |
+| haasoscope_pro_max_test | 10 |  |  |  |  | none | none |
+| lvds_converter_dualclk | 2 |  |  |  |  | none | none |
+| orangecrab_ext_pll | 6 |  |  |  |  | none | none |
+| qfn_csi_underpad_diff | 4 |  |  |  |  | none | none |
+| qfn_diffpair_escape | 2 |  |  |  |  | none | none |
+| qfn_interior_pads | 2 |  |  |  |  | none | none |
+| qfn_underpad_coupling | 2 |  |  |  |  | none | none |
+| rp2350_fpga_eensy_prePlane | 6 |  |  |  |  | none | none |
+| sonde_u | 2 |  |  |  |  | 1 (GND), stripped | none |
+| splitflap_driver | 2 |  |  |  |  | none | none |
+| tigard | 4 |  |  |  |  | none | none |
+| ulx3s | 4 |  |  |  |  | none | none |
+| watchy | 4 |  |  |  |  | none | none |
+
+**hyperroute** (change against First KRT baseline on Windows)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| cap_chain | 4/4 | 100.0 | = | 0.2 | -0.1 | 0 | 26.9 | 0 |
+| esp_prog | 46/46 | 100.0 | = | 0.3 | +0.1 | 17 | 241.3 | 6 (clearance 6) |
+| fb_t2q_fresh | 111/139 | 79.9 | = | 27.4 | -0.5 | 87 | 824.3 | 0 |
+| fb_t2q_human | 115/139 | 82.7 | = | 24.9 | +0.6 | 105 | 931.1 | 0 |
+| fb_t2q_pairs | 111/139 | 79.9 | = | 27.7 | +1.4 | 87 | 824.3 | 0 |
+| fb_t2q_pairs2 | 111/139 | 79.9 | = | 33.0 | +0.6 | 86 | 741.7 | 0 |
+| flat_hierarchy | 127/127 | 100.0 | = | 2.7 | -0.4 | 14 | 1697.4 | 0 |
+| glasgow_revC | 44/811 | 5.4 | = | 3.4 | +1.5 | 0 | 372.3 | 0 |
+| haasoscope_pro_max_test | 256/544 | 47.1 | = | 40.4 | -1.5 | 78 | 1483.9 | 0 |
+| lvds_converter_dualclk | 54/54 | 100.0 | = | 0.4 | +0.0 | 21 | 399.5 | 0 |
+| orangecrab_ext_pll | 494/735 | 67.2 | = | 49.5 | -2.5 | 99 | 1180.8 | 0 |
+| qfn_csi_underpad_diff | 4/4 | 100.0 | = | 0.3 | -0.0 | 3 | 74.6 | 0 |
+| qfn_diffpair_escape | 1/1 | 100.0 | = | 0.2 | -0.0 | 0 | 0.3 | 0 |
+| qfn_interior_pads | 3/3 | 100.0 | = | 0.1 | +0.1 | 0 | 1.4 | 0 |
+| qfn_underpad_coupling | 0/0 |  | = | 0.1 | +0.1 | 0 | 0.0 | 0 |
+| rp2350_fpga_eensy_prePlane | 140/227 | 61.7 | +1 | 18.5 | +3.6 | 41 | 389.2 | 0 |
+| sonde_u | 66/66 | 100.0 | = | 0.3 | -0.4 | 4 | 515.3 | 0 |
+| splitflap_driver | 201/201 | 100.0 | = | 2.7 | -2.9 | 116 | 2363.3 | 0 |
+| tigard | 261/290 | 90.0 | = | 9.1 | -2.5 | 98 | 1387.9 | 0 |
+| ulx3s | 605/827 | 73.2 | -4 | 78.5 | -45.2 | 206 | 2964.9 | 17 (clearance 6, shorting_items 1, hole_clearance 1, solder_mask_bridge 9) |
+| watchy | 159/192 | 82.8 | = | 3.8 | +0.6 | 56 | 541.1 | 6 (shorting_items 1, clearance 5) |
+| **total** | **2913/4688** | 62.1 | | 323.4 | | | | 29 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| cap_chain | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| esp_prog | 0.2 | 0.0 (0%) | 0.1 (90%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (10%) | 0.0 (0%) | 3% |
+| fb_t2q_fresh | 27.3 | 0.0 (0%) | 8.5 (39%) | 1.0 (5%) | 2.3 (9%) | 15.0 (46%) | 0.4 (2%) | 0.0 (0%) | 0% |
+| fb_t2q_human | 24.7 | 0.0 (0%) | 8.3 (37%) | 1.5 (7%) | 3.6 (15%) | 10.8 (39%) | 0.6 (2%) | 0.0 (0%) | 0% |
+| fb_t2q_pairs | 27.6 | 0.0 (0%) | 8.7 (39%) | 1.0 (5%) | 2.3 (9%) | 15.1 (46%) | 0.4 (2%) | 0.0 (0%) | 0% |
+| fb_t2q_pairs2 | 32.9 | 0.0 (0%) | 9.4 (33%) | 1.3 (4%) | 3.3 (10%) | 13.4 (36%) | 5.3 (17%) | 0.0 (0%) | 0% |
+| flat_hierarchy | 2.5 | 0.3 (0%) | 1.9 (87%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.3 (13%) | 0.0 (0%) | 5% |
+| glasgow_revC | 3.1 | 0.1 (0%) | 2.8 (71%) | 0.0 (0%) | 0.2 (29%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 12% |
+| haasoscope_pro_max_test | 40.2 | 0.2 (0%) | 25.7 (76%) | 0.2 (0%) | 3.0 (5%) | 10.7 (18%) | 0.4 (1%) | 0.0 (0%) | 7% |
+| lvds_converter_dualclk | 0.3 | 0.0 (0%) | 0.2 (88%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (12%) | 0.0 (0%) | 2% |
+| orangecrab_ext_pll | 49.2 | 0.1 (0%) | 30.9 (67%) | 0.2 (0%) | 5.5 (10%) | 10.9 (19%) | 1.6 (4%) | 0.0 (0%) | 6% |
+| qfn_csi_underpad_diff | 0.2 | 0.0 (0%) | 0.1 (51%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (49%) | 0.0 (0%) | 0% |
+| qfn_diffpair_escape | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| qfn_interior_pads | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| qfn_underpad_coupling | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |  |
+| rp2350_fpga_eensy_prePlane | 18.3 | 0.0 (0%) | 3.7 (21%) | 0.1 (0%) | 0.9 (4%) | 13.4 (73%) | 0.1 (1%) | 0.0 (0%) | 5% |
+| sonde_u | 0.2 | 0.0 (0%) | 0.1 (93%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (7%) | 0.0 (0%) | 26% |
+| splitflap_driver | 2.6 | 0.0 (0%) | 2.3 (93%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.2 (6%) | 0.0 (0%) | 24% |
+| tigard | 8.9 | 0.0 (0%) | 5.1 (61%) | 0.1 (0%) | 1.0 (11%) | 2.4 (25%) | 0.3 (3%) | 0.0 (0%) | 3% |
+| ulx3s | 78.3 | 0.1 (0%) | 61.8 (90%) | 0.4 (0%) | 5.2 (4%) | 9.7 (4%) | 1.2 (1%) | 0.0 (0%) | 2% |
+| watchy | 3.5 | 0.0 (0%) | 1.9 (63%) | 0.0 (0%) | 0.6 (18%) | 0.0 (0%) | 0.9 (20%) | 0.0 (0%) | 11% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| cap_chain | 0.19 | 0.17 | 0.01 | 2.10 | 93% |
+| esp_prog | 0.19 | 0.30 | 0.02 | 2.10 | 89% |
+| fb_t2q_fresh | 0.24 | 27.44 | 0.07 | 2.48 | 9% |
+| fb_t2q_human | 0.30 | 24.90 | 0.06 | 2.09 | 9% |
+| fb_t2q_pairs | 0.25 | 27.73 | 0.06 | 2.36 | 9% |
+| fb_t2q_pairs2 | 0.27 | 33.00 | 0.06 | 2.35 | 8% |
+| flat_hierarchy | 0.40 | 2.70 | 0.07 | 2.43 | 52% |
+| glasgow_revC | 0.45 | 3.35 | 0.17 | 2.92 | 51% |
+| haasoscope_pro_max_test | 0.31 | 40.41 | 0.10 | 2.75 | 7% |
+| lvds_converter_dualclk | 0.21 | 0.41 | 0.03 | 2.56 | 87% |
+| orangecrab_ext_pll | 0.40 | 49.45 | 0.10 | 2.60 | 6% |
+| qfn_csi_underpad_diff | 0.18 | 0.31 | 0.02 | 2.44 | 89% |
+| qfn_diffpair_escape | 0.16 | 0.16 | 0.01 | 2.38 | 94% |
+| qfn_interior_pads | 0.17 | 0.13 | 0.01 | 2.10 | 95% |
+| qfn_underpad_coupling | 0.15 | 0.15 | 0.01 | 2.05 | 94% |
+| rp2350_fpga_eensy_prePlane | 0.37 | 18.47 | 0.05 | 2.08 | 12% |
+| sonde_u | 0.21 | 0.32 | 0.04 | 2.49 | 90% |
+| splitflap_driver | 0.21 | 2.71 | 0.07 | 2.10 | 47% |
+| tigard | 0.28 | 9.09 | 0.07 | 2.14 | 22% |
+| ulx3s | 0.26 | 78.45 | 0.30 | 6.89 | 9% |
+| watchy | 0.44 | 3.76 | 0.09 | 3.34 | 51% |
 
 ### First KRT baseline on Windows: 2026-11-23, `9557422`
 
@@ -1254,9 +1472,11 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | PR #79, plan item 36: pads off the board not counted | 2026-11-23 | 8873c92 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 224/226 | 198/200 | 517/534 | 1347/1458 | 2703/2835 (40 off-board) | 187.1 |
 | Item 38 explained demo gaps | 2026-11-23 | 9557422 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 224/226 | 198/200 | 517/534 | 1347/1458 | 2703/2835 (40 off-board) | 299.9 |
 | Item 29 escape planner | 2026-11-23 | 9557422 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 224/226 | 198/200 | 533/534 | 1365/1458 | 2737/2835 (40 off-board) | 468.1 |
+| PR 98 explicit pad binding on Windows | 2026-11-24 | 437a148 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 224/226 | 198/200 | 517/534 | 1347/1458 | 2703/2835 (40 off-board) | 266.4 |
 | PR 100 KRT fix Windows demos | 2026-11-24 | 623c74d | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 224/226 | 198/200 | 517/534 | 1347/1458 | 2703/2835 (40 off-board) | 224.9 |
 | PR 103 KRT fix Windows demos | 2026-11-24 | b93d915 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 224/226 | 198/200 | 517/534 | 1347/1458 | 2703/2835 (40 off-board) | 220.9 |
 | PR 104 KRT fix Windows demos | 2026-11-24 | ada1be4 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 224/226 | 198/200 | 518/534 | 1347/1458 | 2704/2835 (40 off-board) | 154.3 |
+| PR 98 explicit pad binding on Windows after graphics fixes | 2026-11-25 | b9ea331 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 224/226 | 198/200 | 518/534 | 1347/1458 | 2704/2835 (40 off-board) | 213.6 |
 
 ### Router time per board (s) (pc)
 
@@ -1270,9 +1490,55 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | PR #79, plan item 36: pads off the board not counted | 0.1 | 0.3 | 1.1 | 0.9 | 1.7 | 11.0 | 50.1 | 121.9 |
 | Item 38 explained demo gaps | 0.1 | 0.3 | 1.2 | 1.4 | 2.1 | 10.9 | 63.4 | 220.5 |
 | Item 29 escape planner | 0.1 | 0.3 | 1.2 | 1.1 | 1.6 | 13.2 | 59.7 | 391.0 |
+| PR 98 explicit pad binding on Windows | 0.1 | 0.9 | 1.4 | 3.2 | 2.0 | 12.8 | 61.0 | 185.1 |
 | PR 100 KRT fix Windows demos | 0.1 | 0.4 | 1.2 | 0.9 | 1.9 | 11.0 | 50.2 | 159.1 |
 | PR 103 KRT fix Windows demos | 0.1 | 0.3 | 1.1 | 0.8 | 1.7 | 10.4 | 51.0 | 155.4 |
 | PR 104 KRT fix Windows demos | 0.1 | 0.3 | 1.0 | 0.7 | 1.2 | 7.9 | 32.6 | 110.5 |
+| PR 98 explicit pad binding on Windows after graphics fixes | 0.2 | 0.5 | 1.4 | 1.0 | 1.7 | 10.6 | 45.5 | 152.7 |
+
+### PR 98 explicit pad binding on Windows after graphics fixes: 2026-11-25, `b9ea331`
+
+Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); Clang 23.1.6 (llvm 5b10d2d74929), Release, -ffp-contract=off; KiCad 10.0.8. Settings: --large-pages. HyperRoute alone, 32 workers. Lee's desktop session was open. These times are unsuitable for speed comparisons: this PC showed two speed levels on 2026-11-25, about 1.28x apart, with cause unestablished. The hidden-console wrapper requested ES_CONTINUOUS | ES_SYSTEM_REQUIRED for the capture, with power settings unchanged. The active scheme set sleep after 120 min AC / 10 min DC and display off after 15 min AC / 3 min DC. Windows System log, Microsoft-Windows-Kernel-Power event 42, returned zero events between 2026-11-25T13:23:43.1504866Z and 2026-11-25T13:42:13.9371555Z. Session SHA-256 and expansions matched hosted run 45608189591 on all 29 boards, with zero route-induced DRC. Base 4b6d8c1. Reuse the cross-router comparison from main run 45263895051. Supersedes PR 98's pre-integration qualification.
+
+**hyperroute** (change against PR 104 KRT fix Windows demos)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.2 | +0.1 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.5 | +0.2 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 1.4 | +0.4 | 7 | 1739.9 | 0 |
+| multichannel | 160/160 (40 off-board) | 100.0 | = | 1.0 | +0.3 | 34 | 1612.1 | 0 |
+| StickHub | 224/226 | 99.1 | = | 1.7 | +0.5 | 65 | 472.2 | 0 |
+| interf_u | 198/200 | 99.0 | = | 10.6 | +2.6 | 77 | 4862.8 | 0 |
+| coldfire | 518/534 | 97.0 | = | 45.5 | +12.9 | 284 | 6999.5 | 0 |
+| video | 1347/1458 | 92.4 | = | 152.7 | +42.2 | 707 | 27336.7 | 0 |
+| **total** | **2704/2835** (40 off-board) | 95.4 | | 213.6 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 0.3 | 0.1 (0%) | 0.2 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (11%) | 0.0 (0%) | 14% |
+| pic_programmer | 1.2 | 0.2 (0%) | 0.9 (92%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (8%) | 0.0 (0%) | 2% |
+| multichannel | 0.7 | 0.1 (0%) | 0.6 (87%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (13%) | 0.0 (0%) | 20% |
+| StickHub | 1.5 | 0.0 (0%) | 1.3 (90%) | 0.0 (0%) | 0.0 (0%) | 0.1 (4%) | 0.1 (6%) | 0.0 (0%) | 4% |
+| interf_u | 10.3 | 0.1 (0%) | 3.5 (38%) | 0.4 (4%) | 2.0 (21%) | 3.6 (30%) | 0.7 (7%) | 0.0 (0%) | 22% |
+| coldfire | 45.2 | 0.3 (0%) | 21.6 (54%) | 1.1 (3%) | 7.2 (14%) | 12.0 (22%) | 3.0 (7%) | 0.0 (0%) | 8% |
+| video | 152.4 | 0.6 (0%) | 96.8 (71%) | 13.0 (8%) | 29.0 (13%) | 0.0 (0%) | 12.9 (7%) | 0.0 (0%) | 23% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.83 | 0.23 | 0.01 | 2.01 | 93% |
+| complex_hierarchy | 0.41 | 0.51 | 0.03 | 1.89 | 82% |
+| pic_programmer | 0.50 | 1.42 | 0.05 | 2.05 | 65% |
+| multichannel | 0.36 | 0.96 | 0.08 | 2.10 | 73% |
+| StickHub | 0.50 | 1.74 | 0.05 | 2.08 | 60% |
+| interf_u | 0.36 | 10.57 | 0.06 | 2.20 | 20% |
+| coldfire | 0.69 | 45.49 | 0.10 | 2.34 | 6% |
+| video | 1.28 | 152.67 | 0.25 | 2.47 | 3% |
 
 ### PR 104 KRT fix Windows demos: 2026-11-24, `ada1be4`
 
@@ -1366,18 +1632,18 @@ Round trip: KiCad's DSN export, the router (process wall time), the session impo
 
 Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); Clang 23.1.6 (llvm 5b10d2d74929), Release, -ffp-contract=off; KiCad 10.0.8. Settings: --large-pages. HyperRoute alone, 32 workers. Lee was using the PC, including occasional MPS DRC jobs. Integration base 5ea5196. Reuse the cross-router comparison from main run 45263895051. No other router was built or run. PC/0009 and KRT/0002 belong to the held PR 98. Lee accepted the ten routed OrangeCrab connections traded for clearance fixes on 2026-11-24. Repeated the first capture after Docker drained. All routed counts, expansions and SES bytes match. KiCad reported 14 then 18 route-induced ulx3s findings on identical imported tracks and vias; both meet the saved main ceiling of 20. Foreign Docker containers at suite start: 0.
 
-**hyperroute** (change against Item 29 escape planner)
+**hyperroute** (change against PR 98 explicit pad binding on Windows)
 
 | board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
 |---|---|---|---|---|---|---|---|---|
-| ecc83-pp | 20/20 | 100.0 | = | 0.1 | +0.1 | 0 | 206.0 | 0 |
-| complex_hierarchy | 112/112 | 100.0 | = | 0.4 | +0.1 | 3 | 1142.8 | 0 |
-| pic_programmer | 125/125 | 100.0 | = | 1.2 | -0.0 | 9 | 1698.6 | 0 |
-| multichannel | 160/160 (40 off-board) | 100.0 | = | 0.9 | -0.2 | 34 | 1612.1 | 0 |
-| StickHub | 224/226 | 99.1 | = | 1.9 | +0.3 | 65 | 472.2 | 0 |
-| interf_u | 198/200 | 99.0 | = | 11.0 | -2.2 | 77 | 4862.8 | 0 |
-| coldfire | 517/534 | 96.8 | -16 | 50.2 | -9.4 | 297 | 7105.0 | 0 |
-| video | 1347/1458 | 92.4 | -18 | 159.1 | -231.9 | 707 | 27336.7 | 0 |
+| ecc83-pp | 20/20 | 100.0 | = | 0.1 | +0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.4 | -0.5 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 1.2 | -0.1 | 9 | 1698.6 | 0 |
+| multichannel | 160/160 (40 off-board) | 100.0 | = | 0.9 | -2.3 | 34 | 1612.1 | 0 |
+| StickHub | 224/226 | 99.1 | = | 1.9 | -0.1 | 65 | 472.2 | 0 |
+| interf_u | 198/200 | 99.0 | = | 11.0 | -1.8 | 77 | 4862.8 | 0 |
+| coldfire | 517/534 | 96.8 | = | 50.2 | -10.8 | 297 | 7105.0 | 0 |
+| video | 1347/1458 | 92.4 | = | 159.1 | -26.0 | 707 | 27336.7 | 0 |
 | **total** | **2703/2835** (40 off-board) | 95.3 | | 224.9 | | | | 0 |
 
 Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
@@ -1405,6 +1671,50 @@ Round trip: KiCad's DSN export, the router (process wall time), the session impo
 | interf_u | 0.31 | 10.96 | 0.05 | 1.95 | 17% |
 | coldfire | 0.57 | 50.23 | 0.12 | 2.08 | 5% |
 | video | 1.35 | 159.13 | 0.24 | 2.24 | 2% |
+
+### PR 98 explicit pad binding on Windows: 2026-11-24, `437a148`
+
+Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); Clang 23.1.6 (llvm 5b10d2d74929), Release, -ffp-contract=off; KiCad 10.0.8. Settings: --large-pages. HyperRoute alone, 32 requested workers. Reuse the last completed cross-router comparison on main, GitHub Actions run 45263895051. No other router was built or run. Control 835dee2. Number 0008 is reserved by the existing planner record in PR 91.
+
+**hyperroute** (change against Item 29 escape planner)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.1 | +0.1 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.9 | +0.6 | 3 | 1142.8 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 1.4 | +0.1 | 9 | 1698.6 | 0 |
+| multichannel | 160/160 (40 off-board) | 100.0 | = | 3.2 | +2.1 | 34 | 1612.1 | 0 |
+| StickHub | 224/226 | 99.1 | = | 2.0 | +0.4 | 65 | 472.2 | 0 |
+| interf_u | 198/200 | 99.0 | = | 12.8 | -0.4 | 77 | 4862.8 | 0 |
+| coldfire | 517/534 | 96.8 | -16 | 61.0 | +1.3 | 297 | 7105.0 | 0 |
+| video | 1347/1458 | 92.4 | -18 | 185.1 | -205.9 | 707 | 27336.7 | 0 |
+| **total** | **2703/2835** (40 off-board) | 95.3 | | 266.4 | | | | 0 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| complex_hierarchy | 0.5 | 0.0 (0%) | 0.4 (89%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (11%) | 0.0 (0%) | 14% |
+| pic_programmer | 1.2 | 0.1 (0%) | 1.1 (93%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.1 (6%) | 0.0 (0%) | 3% |
+| multichannel | 3.0 | 0.1 (0%) | 2.8 (87%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (13%) | 0.0 (0%) | 20% |
+| StickHub | 1.8 | 0.0 (0%) | 1.6 (90%) | 0.0 (0%) | 0.0 (0%) | 0.1 (4%) | 0.1 (6%) | 0.0 (0%) | 4% |
+| interf_u | 12.6 | 0.1 (0%) | 4.7 (38%) | 0.5 (4%) | 2.4 (21%) | 4.1 (30%) | 0.8 (7%) | 0.0 (0%) | 22% |
+| coldfire | 60.8 | 0.5 (0%) | 28.8 (55%) | 2.2 (4%) | 13.4 (19%) | 13.0 (17%) | 2.9 (5%) | 0.0 (0%) | 8% |
+| video | 184.9 | 1.3 (0%) | 119.1 (71%) | 16.1 (8%) | 33.6 (13%) | 0.0 (0%) | 14.7 (7%) | 0.0 (0%) | 23% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.20 | 0.15 | 0.01 | 2.06 | 94% |
+| complex_hierarchy | 0.46 | 0.88 | 0.04 | 2.05 | 74% |
+| pic_programmer | 0.36 | 1.38 | 0.05 | 2.25 | 66% |
+| multichannel | 0.42 | 3.20 | 0.10 | 2.44 | 48% |
+| StickHub | 0.42 | 1.97 | 0.07 | 2.38 | 59% |
+| interf_u | 0.36 | 12.76 | 0.06 | 2.36 | 18% |
+| coldfire | 0.59 | 60.98 | 0.16 | 2.92 | 6% |
+| video | 1.53 | 185.08 | 0.27 | 2.47 | 2% |
 
 ### Item 29 escape planner: 2026-11-23, `9557422`
 
