@@ -1,0 +1,1469 @@
+{
+  "native_float": {
+    "shader_sha256": "addef2dde7ba6b8c885af4e3794cd0fab8f9172c902359eafde51a4359c20e46",
+    "tested": 160,
+    "fallbacks": 11,
+    "mismatches": 18
+  },
+  "explicit_addition": {
+    "shader_sha256": "615d9eb464866079886a8a8ea47a3a7fe61380a5eb0d8fe8ebe94ea8860cb053",
+    "tested": 160,
+    "fallbacks": 11,
+    "mismatches": 0
+  },
+  "adapter": {
+    "vendor": "",
+    "architecture": "",
+    "device": "Apple M5 Max",
+    "description": "",
+    "stackgroup_min_size": 4,
+    "stackgroup_max_size": 128,
+    "vendor_id": 0,
+    "device_id": 0,
+    "adapter_type": "IntegratedGPU",
+    "backend_type": "Metal"
+  },
+  "wgpu_version": "0.31.1",
+  "windows": [
+    {
+      "file": "w-1.bin",
+      "sha256": "a909be3a060a77b2f243d273f1e8f9fc61a2784e4edff66a9dd894a19d2738a7",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-10.bin",
+      "sha256": "aaa52173628462aa37519596acb7aa384c85af29d07ee17dbf8bcc57f9020742",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-100.bin",
+      "sha256": "fb6dadad8632e12184b5a4d17cda2e7ef5e401cfeccde802ebe97ae191565652",
+      "fallback": true,
+      "float_state": null,
+      "float_path": null,
+      "strict_state": null,
+      "strict_path": null
+    },
+    {
+      "file": "w-101.bin",
+      "sha256": "87b7c794b72eef840a7a3051e2dbf90b17f6e4576185a1f2c63b35f68649989c",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-102.bin",
+      "sha256": "49e154fd7b560fd696d9c4ba0a6dd4768bc8050c216852189e3c5a1ea7f0c347",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-103.bin",
+      "sha256": "dd9f3b8040cd000d88edf531de7cfca1f59c42e73362f6be9f7d723e710cc2b9",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-104.bin",
+      "sha256": "63c8612e4e7fcfa6c988d6f66a615258d8ec6dd89e40159742acea39ed8d8789",
+      "fallback": true,
+      "float_state": null,
+      "float_path": null,
+      "strict_state": null,
+      "strict_path": null
+    },
+    {
+      "file": "w-105.bin",
+      "sha256": "7ca6d5657bf71fdc03517edbdd10864fe707db3ff5151db73b84a827d06935b1",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-106.bin",
+      "sha256": "fc2554d03e981770ba5ea99598ef16dd394ed2fbec4c94750f4fa1f5be3eac48",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-107.bin",
+      "sha256": "eb095cd0af618c7b5b884927f7d35e9b60d358c3d50fd0b4150ceacfa34f1f7f",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-108.bin",
+      "sha256": "68279df9adb8d645f9e2906168be819df8f8ed54089c0cc7314455d9a2ecb105",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-109.bin",
+      "sha256": "0850a3a74b58be02e71405b2166d10c29aabe624e0cafe811dc77e448e112098",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-11.bin",
+      "sha256": "e54c212ad17e7804c5ac0f95e2c6a64ab312edf0bbdd7f80b5740788d1b0ea4e",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-110.bin",
+      "sha256": "2a48f260b4b32493d40c54ee20e9e519d33c53122816578805a73e466c554435",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-111.bin",
+      "sha256": "76d3b0b2d1fce47f0580a93cef6d0aae846beae9a1f1859ca811e6b4067c25c7",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-112.bin",
+      "sha256": "633bdfac73e9422089d395011b78a57073e468c79d4370a65284c483cf697b93",
+      "fallback": true,
+      "float_state": null,
+      "float_path": null,
+      "strict_state": null,
+      "strict_path": null
+    },
+    {
+      "file": "w-113.bin",
+      "sha256": "f01ecc9dfbf821fc1e44912f122802e0a3639fac28ae0ec8aa4487a5826cce86",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-114.bin",
+      "sha256": "6af08e139543d10869f56e070987ba49eb63baeb70bd2d435728770ef3005bcc",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-115.bin",
+      "sha256": "f068c7bb0d212b7f8e2a001a098a1f311a29993f87e941310e05290b182ca2e7",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-116.bin",
+      "sha256": "53c9e0be0171d2292034b80006610e26b5783d63b0050e274199a570aa14d076",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-117.bin",
+      "sha256": "fee0a16e6fcf9355df8aaca36d8534266feffb2a0242e43ac36301915d6ccc1d",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-118.bin",
+      "sha256": "c0286a2b6ed511f735cd806da87b12b5e6684aff172e69532ae72c97fc8e57b4",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-119.bin",
+      "sha256": "31418c2a7e1c7d7fc09530de5539a6c5bafced2b3e26000c2f7ecf6be69da153",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-12.bin",
+      "sha256": "26775f0c6efc6ad0980b0e90dcb4b57c968ad720c5ddb581c31e955ee878ce4a",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-120.bin",
+      "sha256": "65dae23854c8d2cd5be02c42c3d75730cfe8fbbfefa9b19c38f778b9ee489230",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-121.bin",
+      "sha256": "8fe83fe8aa30226c03eaffb45c538d464d517b83740dfdf6d94b25e160ad75ca",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-122.bin",
+      "sha256": "c265c192e6f65b7254e2ed6c7eba187a508562d7b1c27fb4bd5d307613c927d1",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-123.bin",
+      "sha256": "c5aa35e78e1b72f8b34e333fb0c02ffe8ef6081bfe132f3c8b1126beeafd563a",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-124.bin",
+      "sha256": "5da77def787e58796cdc8b9583e84f83dcde1dfc294cf9ff43597d42c8a58121",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-125.bin",
+      "sha256": "63546a7891f69f5c2409411f7e342a5e66b9ab98d8a0eb868319ba0b8196122d",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-126.bin",
+      "sha256": "9fe24c9609df571819b41353154b4d992b4687cde179804ea81a85898ffaa6a2",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-127.bin",
+      "sha256": "2fd057c34bef8d31030147e8628008aeeb0505dfc54e215c814bfe92dae7adfb",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-128.bin",
+      "sha256": "b5e86348269545ea0ddf2e59f993caf3941ba7affd807ebfc352b0f6cb359d11",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-129.bin",
+      "sha256": "3648845800389dcd1576506c56810b86ccad01118a8dfe9fa0e3b0e31683f4f2",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-13.bin",
+      "sha256": "a894eb8a5ae5ddcc568c1b8036154243ffceb52f59af7d61365efb4328b77cd7",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-130.bin",
+      "sha256": "8cd96d8da68625692e94248703e10fafaf10ee5b681ac66bdc0063615cd2dcfc",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-131.bin",
+      "sha256": "4b72a5f9c423f700215fe520c7926fc93896da46bba728ab5f7616b023c1e581",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-132.bin",
+      "sha256": "c0cab05729993ed84ee0b14b78e67b0a0209239120e42d86b44025659a03679f",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-133.bin",
+      "sha256": "e810ba08b51c4bc9ababb8a89e76210e189470094488a0de69de72a0cbd993ae",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-134.bin",
+      "sha256": "4d3066fac52882c4944490828ec4ef43b37abd5af6ec9082a5e63e2e7d5d9347",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-135.bin",
+      "sha256": "5743c89489de0cfb206c2f6649490a92f5181724a68ab18d0ed497e34263ab7d",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-136.bin",
+      "sha256": "08a2657cee45c147bd7d3bbe3f65e7ae072cdd20a58f3afd46208371937cbece",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-137.bin",
+      "sha256": "d53718f6e46b368c99d77b550c92a4a650de8d7b576ceb19746c7d5f206b9868",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-138.bin",
+      "sha256": "a89edf7a9f6ae525827079ab33140e8db08592421c9343e5c1adf83f03d5bedf",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-139.bin",
+      "sha256": "e9b55fe6eb7aba20c8900b01776f25737f49cf17b0655ab48312c72d8c134caf",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-14.bin",
+      "sha256": "1aa8f8dd2a3816ac12516e2d2951d89847404d7ba1f7c56abbea3cf63f18a64c",
+      "fallback": true,
+      "float_state": null,
+      "float_path": null,
+      "strict_state": null,
+      "strict_path": null
+    },
+    {
+      "file": "w-140.bin",
+      "sha256": "7be720706ee5f13a636630b07f167dd2e48f0634e8a155dca289912c08e87935",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-141.bin",
+      "sha256": "b0dcee0314991831213e26dec266fcf07d70d066cbea3965712fdb6dfce4e1aa",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-142.bin",
+      "sha256": "abab86269b9e95ae47444ddc87c3f42c8f526975741bb1e8d89044d960280661",
+      "fallback": true,
+      "float_state": null,
+      "float_path": null,
+      "strict_state": null,
+      "strict_path": null
+    },
+    {
+      "file": "w-143.bin",
+      "sha256": "dca700f35b702769ac0c5931b982a4393adbe4b203945ac8d9249561d1bd4e50",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-144.bin",
+      "sha256": "3904b88fbbab27143a006c6bb060e202e5b0422422fd267ec2b073d303553c03",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-145.bin",
+      "sha256": "8837b0442c699983dd1052af1b57495a1a5564632e66a4f05bab2966374a54c9",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-146.bin",
+      "sha256": "0043c75ae71362cd9b65bc2e6fb83cbadc43ae90de24889f011819ba704ba5a8",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-147.bin",
+      "sha256": "65f15df0e264615263be445770807099caeea1f5d935e559cd01a86abb24ee5f",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-148.bin",
+      "sha256": "084200d0bf594b43a9dc0b9fc1f9112709a8eb15d684d9338e29e0cb3e0765d1",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-149.bin",
+      "sha256": "c208daac484c75b9f28af319b03fa85fab5ca0c7376841dffcae8f69499fbd88",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-15.bin",
+      "sha256": "490f0dd7bfa1d6e9bb8972176e4b0ef067a4852c08a361ea6a73bd0b9a9cea8b",
+      "fallback": true,
+      "float_state": null,
+      "float_path": null,
+      "strict_state": null,
+      "strict_path": null
+    },
+    {
+      "file": "w-150.bin",
+      "sha256": "779320e8dd6e829b3e57dda992dd674b656cb99eece1e3fa13d9b3aa2cc52a87",
+      "fallback": true,
+      "float_state": null,
+      "float_path": null,
+      "strict_state": null,
+      "strict_path": null
+    },
+    {
+      "file": "w-151.bin",
+      "sha256": "d1b4acbae6b92463d7636442222c62b02d56cd7e1bba08603cc34b7e2a10e826",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-152.bin",
+      "sha256": "7440a15dfb1959bc7c48cb1ea8e65be7e11a24187b8adf9b4c64b5b8efa1b847",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-153.bin",
+      "sha256": "e66e3fcbbfcaa6507595134e5fe4b580fff5d5ea58bee3e09f70c8fa8bc533e6",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-154.bin",
+      "sha256": "822997eced061ce3d393ab5b1b1225c674dc56393f6db7a6b9c24ea558b7c09d",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-155.bin",
+      "sha256": "cafd5fd5a9b7508381680d114ba490fdd70d94b74d0dc4e91a87bbdbec5e3ebe",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-156.bin",
+      "sha256": "f851ce7f1acf54e3349139ce10dda3db17cb3102b38c7f6d3e00e906044730e7",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-157.bin",
+      "sha256": "c17b30a347b0b23589ecb357f17e40f783d6b552c142a251bab3ddcdf40a8f71",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-158.bin",
+      "sha256": "b5177aad30fa770893fd2b2b42186ea792a888083ec76b14f54558e824db0a3e",
+      "fallback": true,
+      "float_state": null,
+      "float_path": null,
+      "strict_state": null,
+      "strict_path": null
+    },
+    {
+      "file": "w-159.bin",
+      "sha256": "101012f160872c53c2a8ec6a88e5603d57497dabae7d97f7cfedb0bb3c8ff814",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-16.bin",
+      "sha256": "f2522b6cfe148c9f4dd24fbd7aae40b6846d677dc9f1d4403df03b99b83121f8",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-160.bin",
+      "sha256": "d7cd87102c49387ad5b0176a09d3fb09f94d86783d126e0be6d326cc7570a7d9",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-17.bin",
+      "sha256": "491ccd89e834eda310aeb155a0eaa1bf584aaef990c55589a7e39099ef92d743",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-18.bin",
+      "sha256": "a38fb25ddd3dc6455d665594e8d43cba1e51b5b1f144a007d82fe5247f80cd58",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-19.bin",
+      "sha256": "87355986c059fa6b7c6cf3b26224581be5495f6d9c559e8ebce8800804f93498",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-2.bin",
+      "sha256": "1097b76816d317b5d8335815b7f09b4079809972e56f3fe8b1bd9cdb543caea9",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-20.bin",
+      "sha256": "8b5d09aa940998d38abf10ce363f0bdc3dff8299efa86906377022dc0561f807",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-21.bin",
+      "sha256": "b1571a113a8a5aa4866d2834b46f4f7bda6e55d6dd5f1b9197e05a939ca93c7f",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-22.bin",
+      "sha256": "fbe2209366a6a24c770b4ae73813be243a701a8ed4ee0d4219f6275446947b93",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-23.bin",
+      "sha256": "e77ba7604f2f006dd585b309e6a381c0944d708e9bb398da72266a52d1e551d0",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-24.bin",
+      "sha256": "99164d9278c8b8f1c1fd26571562cc94802c80afcba8db0395fdc525bcca5cf6",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-25.bin",
+      "sha256": "a27c706844e73048ee0e41c9487ff2863521b1cc68e8ba01de4dccf5a0bd5a24",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-26.bin",
+      "sha256": "dd615a1c4ffc89129300e7dfed4d7a0e78955722a550f5b1ffb7ee19733a468c",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-27.bin",
+      "sha256": "10283b38f6dd5e9bca4682952cb73bc1ab41cf518ca8e15d5aa50695fb85e4b9",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-28.bin",
+      "sha256": "c5631f3febabb3a1d15dca28ad8d13257a3c8cc7afa8418f8da72cdd5e61f2ec",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-29.bin",
+      "sha256": "de1266af34460576b1682f1edbe0adb2d3dd997ce1fe9b69e04165ac50939cc4",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-3.bin",
+      "sha256": "f98334e96ac690dc407ce7cff6e6e0e058b61c2d3e1cae0939e54fafd004f7dd",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-30.bin",
+      "sha256": "eaedc7213809f0dc0f79513c8957033a8d115345a28251df0e75e39e5f73e05b",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-31.bin",
+      "sha256": "b3a94dbf73b5233f4d5ea391fc054b5dc6a0b9cc14176d267ec447760d5d9f8a",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-32.bin",
+      "sha256": "9daf12246ef36c0be3ea45494fa2d78e0c1d4a410c07908346af414defa7fcf8",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-33.bin",
+      "sha256": "cb889b0c98467653b1c060b4ee544135a8de81dc738188750b49b0c6f4c6e227",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-34.bin",
+      "sha256": "6acee64a9c23e1430eb4c4f4b372a625cf476ddd1fb9ca1ab7c3ca49c2c4292d",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-35.bin",
+      "sha256": "6fde4f4194e6a5c93ac5505c8d57e9bb00957738f06b270b5a7ac2b83143faac",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-36.bin",
+      "sha256": "d507ace7e15c875544c4a4f150933177d4e897d6a309ab6c6ffed46dc8e25d27",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-37.bin",
+      "sha256": "96ada3657e7aa10101f1c6cff72a6ef4349db72e45411dc779347463b1414e43",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-38.bin",
+      "sha256": "56e4cdd42ded7407a4462861677b2a6f6debe0aea58a64198d1fc1e41ce41aa0",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-39.bin",
+      "sha256": "af07f67ee8d72b9ebfdeb311bad2d6eb81a6c7b82d42e199704914af704d12ee",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-4.bin",
+      "sha256": "c81fa537dfd290dfb355f63ffada7d913878012191fb4fa974f577ab94ef3eec",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-40.bin",
+      "sha256": "adaa10f5f8d3b5c5dab97a4995b7509e05a988d5aa567c3bf35db8f30ebf95d1",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-41.bin",
+      "sha256": "d4767cae06f9df5dd4626c3e08af130e7d762156d8da31ad027d0accbe7be119",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-42.bin",
+      "sha256": "1ae50952565b9d27ec30c2d40eda980419eaa0fa6e98e100d85ab79000a718b5",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-43.bin",
+      "sha256": "0a7b945f24a84dcc8015db5babd38b871e4c3ca6a7e6958a07aee8605c0c2d74",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-44.bin",
+      "sha256": "6f70e78918abbdf06e049b3b233d27bde05e9b0c7bd9ff69d921e69aed509b8d",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-45.bin",
+      "sha256": "5c7451f37e24d3eff795bfb1ced67ab1c6b550a7709a69ed7901baefdc6ce848",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-46.bin",
+      "sha256": "5dea28457855b6573da2c67fe0f9f1aac2e0277102727c16cef05a3d69a66846",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-47.bin",
+      "sha256": "240447fc8ccc0e7e4452dcaf0fba7dbb5339746328307fcd80aa99fbda55f5d8",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-48.bin",
+      "sha256": "7c91cbe59238e6b058c1405313de524150d7e0d5a36c0dba191512d97ec1fe60",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-49.bin",
+      "sha256": "07b54933196f07eb38b70724131aebe661fd769ba39471c57d524c0c8099c0ea",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-5.bin",
+      "sha256": "1da839a91bf962a13f783cd11f3ada2d62d96f7eb38ceeb72526ee5518fbeaea",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-50.bin",
+      "sha256": "b465c5a814d7f0487d06a1c14f9b883499bfffea311d2a8c55f66d08f32e08ab",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-51.bin",
+      "sha256": "9bdb1dacb118b5db1c6781c9857ab600d6e032375b7c7ef29af504bf794573ec",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-52.bin",
+      "sha256": "1919e69b5513420ad115a0b0e82e241338f50bfacbba89bea871875fc0403375",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-53.bin",
+      "sha256": "29a2cba8978b99d55ce874a98029c5e7f2937dbfda1cd2a4785159c53ab3369d",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-54.bin",
+      "sha256": "adc1deb4b268f9501e07aa13ddde066a05e4a54836eeff81a882c541dd291277",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-55.bin",
+      "sha256": "56402f73bfed8612083c939ae2efe1bd9883a93caf874d42a1daf24b9634aa4d",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-56.bin",
+      "sha256": "32d21c8a83fac1eba084ce3eeaae8a1678a9187bed9c71b7698e42d571128902",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-57.bin",
+      "sha256": "7fc76e99f5ea2d5acc88bf101f903e47507d21500c9a644f3f052e6a4ee1ac82",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-58.bin",
+      "sha256": "6520a5fca208c4a4015f2e8a857664ed4a4d7e797697f8b3ea37755f45946eb2",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-59.bin",
+      "sha256": "92da989f0301de60ecb23380a0d96d2f72fe19ce6aa0e1ff22a2ec5cae8ba28e",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-6.bin",
+      "sha256": "4e9ec686babb7d99153c1ad8a26a26f7d42dd30f8ad59ad801d0689a216ab258",
+      "fallback": false,
+      "float_state": false,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-60.bin",
+      "sha256": "7964957e32335dfcfa53039d6ab26768d744ce2fb470c1e157182adbbd1003ad",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-61.bin",
+      "sha256": "1bf866a065cf77f549c44e1c261ed12eaea1b0bec1e7cd5107f3a9e2befc243f",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-62.bin",
+      "sha256": "2589b99d8b257b4b646980032e72476386d0d1bd96b4eb6828f5bd7e347556fc",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-63.bin",
+      "sha256": "be443f824344fdd2973ec8064e06985cee273dacbc10e12575cbaa8df12b4cd8",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-64.bin",
+      "sha256": "08582d45751ef137824c39e334c441bc8b06bcf6e1b1e11464efc000e8337779",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-65.bin",
+      "sha256": "8424c47479036956ca0a809756e2c6a37ed468fc6e1b0760131220fb3d4bfd6d",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-66.bin",
+      "sha256": "2a282dde8a286daa7d7639ecbdf3919f357eb4b149613115041748e331912d54",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-67.bin",
+      "sha256": "6a71e0e0d3e73fae7a85bbd3615186e23be7c1ce4ed9155f93a4b1fc0009b90c",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-68.bin",
+      "sha256": "fd1f4c758e242b9a7bf9103c7c10b4ed4c01947534752e45ae4ee367668c7612",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-69.bin",
+      "sha256": "fd5223cd4f81c800b155be466e9defdc04bd038bfcb2eecd7c86eb374125a593",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-7.bin",
+      "sha256": "5eda41efa73f98cefdfef3736250291125e112cbe5639b75676ee7808ccceab8",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-70.bin",
+      "sha256": "327325755415a97a10f0e7df6fc8a1360ce4b62fe548c2b2004d1d9626886ea3",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-71.bin",
+      "sha256": "830dfec477b8a6d60115fecdbf6d911fc97cb37e44ab890d33fc4baed4a46af5",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-72.bin",
+      "sha256": "2bac82bbe4ac740ea38986ea78f9b9638f3d6f07d3b8af6ef24801a68a3702ea",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-73.bin",
+      "sha256": "0ca06ac20c2c14b5308acaf6a011cf41996394eba1e7456cfc585f2b896056e3",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-74.bin",
+      "sha256": "635494b341fb262dc023b764ff6df398530332c5e0ce04f927c52f3a834cbc36",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-75.bin",
+      "sha256": "9af940eb5ca0c3f2c7f77d081d012e431dab7387029166b560dc1d46b274cef7",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-76.bin",
+      "sha256": "d755da6a9d27cc20a1515513c251181faed4f5a5c99735fc1eb98a06a5b6705d",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-77.bin",
+      "sha256": "0838d94f06739ef57531994f273fec1aa06353d0b54a7ef360b5eb05ada8bf69",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-78.bin",
+      "sha256": "ef851edc67733293fc469aef166a014b148747ca29d350f7a14a93a34f8f3481",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-79.bin",
+      "sha256": "74ec630f0d5f090c3d6bbc4e1c5e614de3821cfd319dfd72ede9fa0040d30bef",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-8.bin",
+      "sha256": "71387c4e1d099d8b0700faafbf832a406a0b8cc2ec6bf337ee7ce141d7e555da",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-80.bin",
+      "sha256": "e6ff9274284b4df1f9b65225d116bebeb18e51575850a1bc2877bec844c075b8",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-81.bin",
+      "sha256": "8bac2bdb759a62b1f43f39ddb7360f510679d0d93ef6467bbfa23212f4909107",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-82.bin",
+      "sha256": "366549254c47acc8429e13502b37cf6f8a328514f2ac98e8b6d762e465a9a899",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-83.bin",
+      "sha256": "8069a2a5851789b9cf758357296e8f2679e0e8c63f64f2ab9bb84b2c440b1e8f",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-84.bin",
+      "sha256": "d5b82eb7e1279d19753678409cd62d3defb2e8b3ff1ae12e41eb6ac4fd566aeb",
+      "fallback": true,
+      "float_state": null,
+      "float_path": null,
+      "strict_state": null,
+      "strict_path": null
+    },
+    {
+      "file": "w-85.bin",
+      "sha256": "fda5309221e2dda70693d16e0b06ff46bd57bb01f7cb64032902f47501bddecb",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-86.bin",
+      "sha256": "be855b6b966928218adde353a1215a4d52c78c68687d91921b80448827fd78af",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-87.bin",
+      "sha256": "c723a422a4ba1e6ca67c31a4f634f23ef31d6b3b005f6fccd11ed7441b7c2241",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-88.bin",
+      "sha256": "f130cd089c1f8a7a75fdd7ad22d0b8fbbd4da640d2937d02c1291c5c13a3c402",
+      "fallback": true,
+      "float_state": null,
+      "float_path": null,
+      "strict_state": null,
+      "strict_path": null
+    },
+    {
+      "file": "w-89.bin",
+      "sha256": "0adfd67e429f8abec8b113969d7f9eb78c181995bbdc88e0f82431bed9aaeed5",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-9.bin",
+      "sha256": "ebe580e60bcee176dca36d18ca2adc6980539a6d0425856a505f5da07fd07a1c",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-90.bin",
+      "sha256": "87bf081c23784c60131e033103a15cc5e324206f3cae69d0e153d9517e89787d",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-91.bin",
+      "sha256": "d609790ad0f6e84e5b678dd910cce9fb93a1b721c504f86f7e4bfc9075134434",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-92.bin",
+      "sha256": "5c4e058d6043d10db54e86821ae2054cd75cec4e0b99303a7a524a2d175f0d1e",
+      "fallback": true,
+      "float_state": null,
+      "float_path": null,
+      "strict_state": null,
+      "strict_path": null
+    },
+    {
+      "file": "w-93.bin",
+      "sha256": "050be7492ab94fb158070775e16f545eeba6be27975e1d1100d444c6eb7ef432",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-94.bin",
+      "sha256": "6bceb5299b73cfe6c245bea2ddf8da9a5a5bfd88c4d800dda8d36be7f9f8e5e6",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-95.bin",
+      "sha256": "edd3bc9cec7061c478773cd399261ec643d3ace4937670eff1d80669c1a4d0e6",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-96.bin",
+      "sha256": "188d0bf6f853260b739f474d1cc1c32757104ce1e5d35139611d2fed72d0d760",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-97.bin",
+      "sha256": "fcce4d386ee91bbd76b907096cf72fd368793afebeaeb4221867605523bfd217",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-98.bin",
+      "sha256": "2fa7da1dc8ab72a489fc2da61804970994dfd04d194d5760b2df41c200237a85",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    },
+    {
+      "file": "w-99.bin",
+      "sha256": "fad4f0abfe55c0cb79cabf6dd3e2c77a7d83e18c7618e060d313ccf0ee259b8c",
+      "fallback": false,
+      "float_state": true,
+      "float_path": true,
+      "strict_state": true,
+      "strict_path": true
+    }
+  ]
+}

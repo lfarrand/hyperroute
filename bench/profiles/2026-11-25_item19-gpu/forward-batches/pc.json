@@ -1,0 +1,112 @@
+{
+  "adapter": {
+    "vendor": "AMD proprietary driver",
+    "architecture": "",
+    "device": "AMD Radeon RX 9070 XT",
+    "description": "26.11.2 (LLPC)",
+    "stackgroup_min_size": 4,
+    "stackgroup_max_size": 128,
+    "vendor_id": 4098,
+    "device_id": 30032,
+    "adapter_type": "DiscreteGPU",
+    "backend_type": "Vulkan"
+  },
+  "setup_ms": 576.2377000064589,
+  "queries": 30,
+  "group_sizes": [
+    5,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "expansions": 14431,
+  "samples": [
+    {
+      "round": 0,
+      "order": [
+        "cpu",
+        "original",
+        "aggregate"
+      ],
+      "cpu": 1.0505,
+      "original": 369.0813000430353,
+      "aggregate": 72.15599999472033
+    },
+    {
+      "round": 1,
+      "order": [
+        "original",
+        "aggregate",
+        "cpu"
+      ],
+      "original": 228.54470001766458,
+      "aggregate": 57.36510000133421,
+      "cpu": 1.1856
+    },
+    {
+      "round": 2,
+      "order": [
+        "aggregate",
+        "cpu",
+        "original"
+      ],
+      "aggregate": 56.51749999378808,
+      "cpu": 1.301,
+      "original": 195.79750002594665
+    },
+    {
+      "round": 3,
+      "order": [
+        "cpu",
+        "original",
+        "aggregate"
+      ],
+      "cpu": 1.2286,
+      "original": 194.06299998809118,
+      "aggregate": 52.57450000499375
+    },
+    {
+      "round": 4,
+      "order": [
+        "original",
+        "aggregate",
+        "cpu"
+      ],
+      "original": 194.69379998918157,
+      "aggregate": 52.19889999716543,
+      "cpu": 1.19
+    },
+    {
+      "round": 5,
+      "order": [
+        "aggregate",
+        "cpu",
+        "original"
+      ],
+      "aggregate": 53.314000004320405,
+      "cpu": 1.0165,
+      "original": 191.3848000112921
+    }
+  ]
+}

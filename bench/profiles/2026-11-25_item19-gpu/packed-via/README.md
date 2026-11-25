@@ -39,3 +39,15 @@ All 33 via classes from the 29 boards matched the original byte-oriented CPU sca
 On video, packing reduced the median scan from 94.49 ms to 16.09 ms on the CPU. The packed GPU scan took 14.01 ms. With device startup and the rest of preparation included, the packed CPU took 199.25 ms and the packed GPU took 204.41 ms. On flat_hierarchy, the GPU's 7.84 ms warm scan also beat the packed CPU's 10.78 ms, while the packed CPU completed preparation in 63.89 ms against 112.37 ms on the GPU. Most of the original scan improvement on these boards is available through the data representation alone.
 
 Run `python integrate.py <separate-cf53e5e-source>` with native-via adjacent, compile `glslc -O packed.comp -o packed.spv`, and build the instrumented source tree in Release in `build`. From the directory containing `packed.spv` and `build/hyperroute.exe`, run `python stages.py <PC-input-capture> <new-results-directory>`. For whole routes, `routes.py <repo> <PC-input-capture> <new-results-directory> ecc83-pp StickHub video` rotates the same three variants and verifies work counts and session hashes for every run.
+
+## Complete routes on three boards
+
+Three rotated rounds of all three variants. Each session hash matched the KiCad-checked session for that board. Expansions, searches and routed counts agreed. Process wall seconds, median and range, include setup. [Raw runs](pc-routes.jsonl)
+
+| Board | Scalar CPU s | Packed CPU s | Packed GPU s |
+|---|---:|---:|---:|
+| ecc83-pp | 0.166 [0.159–0.173] | 0.165 [0.165–0.170] | 0.287 [0.285–0.292] |
+| StickHub | 1.347 [1.297–1.363] | 1.354 [1.290–1.360] | 1.459 [1.419–1.468] |
+| video | 118.114 [117.203–121.366] | 117.079 [116.698–117.456] | 117.805 [117.085–117.885] |
+
+The ranges overlap for all three video pairs, including scalar CPU versus packed GPU. The packed GPU remained slower on both smaller boards.

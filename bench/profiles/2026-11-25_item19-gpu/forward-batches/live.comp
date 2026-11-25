@@ -9,6 +9,34 @@ const ivec2 ds[8]=ivec2[8](ivec2(1,0),ivec2(1,1),ivec2(0,1),ivec2(-1,1),
                             ivec2(-1,0),ivec2(-1,-1),ivec2(0,-1),ivec2(1,-1));
 bool weighted(){return a.v[0]==0x46574432u;}
 uint graph_at(uint graph,uint node){return graph+(weighted()?4u:2u)*node;}
+// Round a sum of nonnegative binary32 costs without permitting the driver to fuse
+// a preceding product with it or to regroup the two additions around a bend.
+uint jam(uint value,uint shift) {
+    if(shift==0u)return value;
+    if(shift>=32u)return uint(value!=0u);
+    return (value>>shift)|uint((value & ((1u<<shift)-1u))!=0u);
+}
+float add_cost(float x,float y){
+#ifdef KR_FORWARD_STRICT
+    uint a=floatBitsToUint(x),b=floatBitsToUint(y);
+    uint hi=max(a,b),lo=min(a,b);
+    if(lo==0u || hi==inf)return uintBitsToFloat(hi);
+    uint eh=hi>>23,el=lo>>23;
+    uint mh=(hi&0x7fffffu)|(eh!=0u?0x800000u:0u);
+    uint ml=(lo&0x7fffffu)|(el!=0u?0x800000u:0u);
+    uint e=max(eh,1u);
+    uint sum=(mh<<3)+jam(ml<<3,e-max(el,1u));
+    if((sum&0x8000000u)!=0u){sum=jam(sum,1u);e++;}
+    uint m=sum>>3,tail=sum&7u;
+    if(tail>4u || (tail==4u && (m&1u)!=0u))m++;
+    if(m==0x1000000u){m>>=1;e++;}
+    uint bits=e>=255u?inf:((m<0x800000u?0u:e)<<23)|(m&0x7fffffu);
+    return uintBitsToFloat(bits);
+#else
+    precise float result=x+y;
+    return result;
+#endif
+}
 uint state(uint c){return p.nodes+5*c;}
 uvec2 get_key(uint i){return uvec2(a.v[p.heap+2*i],a.v[p.heap+2*i+1]);}
 void store_key(uint i,uvec2 k){a.v[p.heap+2*i]=k.x;a.v[p.heap+2*i+1]=k.y;}
@@ -41,7 +69,7 @@ void improve(inout uint size,inout bool valid,uint graph,uint from,uint dest,flo
     if(a.v[i+4]!=0u){if(since<a.v[i+3])valid=false;a.v[i+4]=0u;}
     else a.v[i+3]=since;
     a.v[i]=floatBitsToUint(g);a.v[i+1]=from;a.v[i+2]=dir;
-    precise float f=g+uintBitsToFloat(a.v[graph_at(graph,dest)+1]);
+    precise float f=add_cost(g,uintBitsToFloat(a.v[graph_at(graph,dest)+1]));
     push(size,uvec2(floatBitsToUint(f),dest));
 }
 void main(){
@@ -73,8 +101,8 @@ void main(){
         for(uint d=0;d<8u;d++)if((bits&(1u<<d))!=0u){
             uint dest=uint(int(c)+ds[d].y*int(w)+ds[d].x);
             precise float cost=weighted()?uintBitsToFloat(a.v[graph_at(graph,dest)+2u]):1.0;
-            precise float edge=uintBitsToFloat(a.v[81u+8u*l+d])*cost+uintBitsToFloat(a.v[9u+8u*min(dir,8u)+d]);
-            precise float ng=g+edge;
+            precise float edge=add_cost(uintBitsToFloat(a.v[81u+8u*l+d])*cost,uintBitsToFloat(a.v[9u+8u*min(dir,8u)+d]));
+            precise float ng=add_cost(g,edge);
             improve(size,valid,graph,c,dest,ng,d,min(255u,since+1u));
         }
         if(dir!=8u && (bits&1024u)!=0u){
@@ -90,7 +118,7 @@ void main(){
             if(!near)for(uint ll=0u;ll<nl;ll++)if(ll!=l){
                 uint dest=ll*plane+c%plane;
                 precise float cost=weighted()?uintBitsToFloat(a.v[graph_at(graph,dest)+3u]):1.0;
-                precise float ng=g+uintBitsToFloat(a.v[6])*cost;
+                precise float ng=add_cost(g,uintBitsToFloat(a.v[6])*cost);
                 if((a.v[graph_at(graph,dest)]&512u)!=0u)improve(size,valid,graph,c,dest,ng,8u,0u);
             }
         }

@@ -16,6 +16,7 @@ p.add_argument("capture",type=Path)
 p.add_argument("out",type=Path)
 p.add_argument("boards",nargs="+")
 p.add_argument("--rounds",type=int,default=3)
+p.add_argument("--shader",type=Path,default=Path("forward.spv"))
 args=p.parse_args()
 sys.path.insert(0,str(args.repo/"tools"))
 from ab_bench import session_hash
@@ -29,7 +30,7 @@ for rnd in range(args.rounds+1):
         arms=["verify"] if rnd==0 else ["cpu","gpu"] if rnd%2 else ["gpu","cpu"]
         for arm in arms:
             env={k:v for k,v in os.environ.items() if not k.startswith("HR_FORWARD_")}
-            if arm!="cpu":env.update(HR_FORWARD_SHADER=str(Path("forward.spv").resolve()),HR_FORWARD_WEIGHTED="1")
+            if arm!="cpu":env.update(HR_FORWARD_SHADER=str(args.shader.resolve()),HR_FORWARD_WEIGHTED="1")
             if arm=="verify":env["HR_FORWARD_VERIFY"]="1"
             label=args.out/f"{name}-{rnd}-{arm}"
             cmd=[Path("build/hyperroute.exe").resolve(),"--input",dsn,"--output",label.with_suffix(".ses"),"--report",
