@@ -10,7 +10,10 @@ def recover(directory, manifest, hash_key, session_hash, resume):
     log = directory / "runs.jsonl"
     if not log.exists():
         return expected, completed
-    for line in log.read_text().splitlines():
+    # A newline commits a row. A killed writer can leave just a prefix of its last row.
+    raw = log.read_bytes()
+    committed = raw[:raw.rfind(b"\n") + 1]
+    for line in committed.splitlines():
         row = json.loads(line)
         board, round_number, mode = key = (row["board"], row["round"], row["mode"])
         stem = directory / f"{board}-{round_number}-{mode}"
@@ -23,4 +26,7 @@ def recover(directory, manifest, hash_key, session_hash, resume):
                 or key in completed):
             raise ValueError(f"Inconsistent completed trial {key}")
         completed.add(key)
+    if len(committed) != len(raw):
+        with log.open("r+b") as handle:
+            handle.truncate(len(committed))
     return expected, completed
