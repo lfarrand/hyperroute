@@ -43,6 +43,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import corpus  # noqa: E402
 from gap_report import counts_text  # noqa: E402
+from kicad_roundtrip import run_hidden  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 HISTORY = os.path.join(ROOT, "bench", "history")
@@ -245,7 +246,7 @@ def machine_description():
 
 def kicad_version():
     try:
-        return subprocess.run(["kicad-cli", "version"], capture_output=True, text=True, timeout=60).stdout.strip() or None
+        return run_hidden(["kicad-cli", "version"], capture_output=True, text=True, timeout=60).stdout.strip() or None
     except (OSError, subprocess.SubprocessError):
         return None
 

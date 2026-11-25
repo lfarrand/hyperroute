@@ -10,30 +10,35 @@
 
 **Progress through `d9d00429` (#92).** Green marks completed steps 02, 03 and 13. Step 13’s merged KiCad fixtures isolate the footprint-copper and pad-clearance causes on esp_prog and watchy. Step 08 is partial. #92 records all 32 baseline entries, matches both boards’ entries and all 11 ulx3s copper or hole entries across re-imports, and separates UUID-only differences. The remaining mask-entry comparison across ulx3s re-imports uses evidence proposed in #96. Step 14’s ulx3s reductions also remain under review. [Merged reproductions](../bench/sweeps/2026-11-23_krt-drc-reproduction/README.md) · [ulx3s follow-up](https://github.com/lfarrand/hyperroute/pull/96)
 
-## State at 22:40 UTC on 24 November
+## State at 01:55 UTC on 25 November
 
-**`main` is at `5b5fce3`.** Seven pull requests merged during the day: #102 (benchmark process clean-up), #101 (steps 11 and 12), #96 (steps 08 and 14), #95 (step 09), #111 (step 06), #91 (step 10) and #106 (steps 17 and 18). `main` requires each pull request to be up to date before it merges, so the rest land one at a time, each after its own CI run of 35 to 50 minutes.
+**`main` is at `9feae3d`.** Ten pull requests have merged since the review: #102, #101, #96, #95, #111, #91, #106, #90 and #114 on 24 November, and #115 on 25 November. `main` requires each pull request to be up to date before it merges, so the rest land one at a time, each after its own CI run of 35 to 50 minutes.
 
 | State | Steps | Where |
 |---|---|---|
-| Complete on `main` | 02, 03, 08–14, 17 | #87, #88, #91, #92, #95, #96, #101, #106 |
-| Evidence complete, waiting to merge | 01 · 19 · 21 | [#89](https://github.com/lfarrand/hyperroute/pull/89) · [#105](https://github.com/lfarrand/hyperroute/pull/105) · [#90](https://github.com/lfarrand/hyperroute/pull/90) |
-| In progress | 04 · 05 · 15 · 16 · 20 · 26 · 32 · 34 | [#97](https://github.com/lfarrand/hyperroute/pull/97) · [#94](https://github.com/lfarrand/hyperroute/pull/94) · [#100](https://github.com/lfarrand/hyperroute/pull/100), [#104](https://github.com/lfarrand/hyperroute/pull/104) · [#103](https://github.com/lfarrand/hyperroute/pull/103), [#98](https://github.com/lfarrand/hyperroute/pull/98) · [#112](https://github.com/lfarrand/hyperroute/pull/112) · [#113](https://github.com/lfarrand/hyperroute/pull/113) on [#109](https://github.com/lfarrand/hyperroute/pull/109) · [#108](https://github.com/lfarrand/hyperroute/pull/108) · [#107](https://github.com/lfarrand/hyperroute/pull/107) |
-| Measured, bar missed | 06 · 07 · 18 · 22, 23 · 24 | #111 (merged), [#99](https://github.com/lfarrand/hyperroute/pull/99) · [#93](https://github.com/lfarrand/hyperroute/pull/93) · #106 (merged) · [#90](https://github.com/lfarrand/hyperroute/pull/90) · [#110](https://github.com/lfarrand/hyperroute/pull/110) |
-| Not started | 25, 27–31, 33, 35–50 | — |
+| Complete on `main` | 02, 03, 08–14, 17, 21 | #87, #88, #90, #91, #92, #95, #96, #101, #106 |
+| Evidence complete, waiting to merge | 01 · 19 | [#89](https://github.com/lfarrand/hyperroute/pull/89) · [#105](https://github.com/lfarrand/hyperroute/pull/105) |
+| In progress | 04 · 05 · 15 · 16 · 20 · 26 · 31 · 32 · 34 | [#97](https://github.com/lfarrand/hyperroute/pull/97) · [#94](https://github.com/lfarrand/hyperroute/pull/94) · [#100](https://github.com/lfarrand/hyperroute/pull/100), [#104](https://github.com/lfarrand/hyperroute/pull/104) · [#103](https://github.com/lfarrand/hyperroute/pull/103), [#98](https://github.com/lfarrand/hyperroute/pull/98) · [#112](https://github.com/lfarrand/hyperroute/pull/112) · [#113](https://github.com/lfarrand/hyperroute/pull/113) on [#109](https://github.com/lfarrand/hyperroute/pull/109) · #115 (merged; first board) · [#108](https://github.com/lfarrand/hyperroute/pull/108) · [#107](https://github.com/lfarrand/hyperroute/pull/107) |
+| Measured, bar missed | 06 · 07 · 18 · 22, 23 · 24 | #111 (merged), [#99](https://github.com/lfarrand/hyperroute/pull/99) · [#93](https://github.com/lfarrand/hyperroute/pull/93) · #106 (merged) · #90 (merged) · [#110](https://github.com/lfarrand/hyperroute/pull/110) |
+| Not started | 25, 27–30, 33, 35–50 | — |
 
 **Decisions by Lee on 24 November**
 
 - **[#100](https://github.com/lfarrand/hyperroute/pull/100), step 15:** the ten-connection loss on OrangeCrab is accepted in exchange for the clearance fixes. The loss stays recorded as open follow-up work.
-- **[#112](https://github.com/lfarrand/hyperroute/pull/112), step 20:** both missed bars are accepted as trades: 61.6% more expansions on video for 77 more connections, and one connection fewer on interf_u. Step 20 moves from "bar missed" to "in progress": it still needs #105 merged, both benchmark suites recorded on the PC and its gate rows.
+- **[#112](https://github.com/lfarrand/hyperroute/pull/112), step 20:** both missed bars are accepted as trades: 61.6% more expansions on video for 77 more connections, and one connection fewer on interf_u. It still needs #105 merged, both benchmark suites recorded on the PC and its gate rows.
 
-**Since 20:40 UTC**
+**Since 20:40 UTC on 24 November**
 
+- **Steps 15 and 16, PC records.** #100, #103 and #104 each have both suites recorded on the PC (`pc/0010` to `pc/0012`, `krt-boards/0003` to `krt-boards/0005`). Lee was using the PC, so their times are not from a quiet machine.
+- **Step 15, [#100](https://github.com/lfarrand/hyperroute/pull/100): on hold.** A repeat matched all 29 sessions. After its merge with `main`, the hosted coverage tests took about three times their usual time in two attempts, while `main`'s own code ran at normal speed. Cost per expansion is being measured on one hosted runner. #100 and #103 do not merge until that is settled.
+- **Step 16, [#103](https://github.com/lfarrand/hyperroute/pull/103).** Glasgow goes from 44 to 657 of 811 connections with zero new DRC. The other 28 sessions match #100 byte for byte. It lands after #100.
+- **Step 15, [#104](https://github.com/lfarrand/hyperroute/pull/104): a decision for Lee.** Against #103 it gains nine connections on OrangeCrab and one on coldfire, and loses one on esp_prog, one on ulx3s and two on watchy. Route-induced DRC goes to zero on all 29 boards. All eight checks pass.
+- **Step 16, [#98](https://github.com/lfarrand/hyperroute/pull/98): a decision for Lee.** One duplicate pad reference changes the order in which the endgame settles connections. On `main` with #100 and #103, #98 costs four connections on ulx3s (609 to 605 of 827). With #104 also present it costs none (608 both ways) and gains one on the RP2350 board. A changed settlement order was tried and failed its bar (607). Recommended: land #98 after #104, with new PC records.
+- **ulx3s DRC counts.** KiCad reported 14, 18 and 19 findings on identical copper in different runs. A move of up to five findings on that board is KiCad's choice of witness, not a change in the routing.
+- **Step 31 (item 5), #115, merged.** The first of Lee's private boards has a trial record, in aggregate figures only. With an 1,800 s limit one variant leaves 309 of 1,421 connections open with zero DRC findings, and the other leaves 247 open with 144 dangling findings; the project's control router leaves 103. Every run misses the board's rule. Each run was made once, on a loaded PC. Item 5 stays open.
 - **Step 26 (item 16), [#113](https://github.com/lfarrand/hyperroute/pull/113), draft.** After independent review the pass removes 19.0% of the vias on the eight demos (1192 → 965). interf_u has 66 vias against a bar of 48, and seven demos exceed the expansion gate (multichannel by 163%). It does not merge as it is.
-- **Step 16, [#98](https://github.com/lfarrand/hyperroute/pull/98).** Both suites are recorded on the PC. ulx3s routes 605 of 827 against 609, traced to one repair step. #98 is held until the cause is known.
-- **Step 04 (item 32), [#97](https://github.com/lfarrand/hyperroute/pull/97).** A repeat of the first job gave 1.03× with ranges of 15 to 18%, so it decides nothing. The five remaining jobs and one more repeat are set to start at 02:00 UTC on 25 November, when the PC is quiet.
-- **Steps 15 and 16, PC records.** #100, #103 and #104 are being recorded on the PC, one after the other.
-- **[#114](https://github.com/lfarrand/hyperroute/pull/114), no plan item.** The benchmark and check tools now start the router and KiCad with no console window on Windows. It changes no routing code.
+- **Step 04 (item 32), [#97](https://github.com/lfarrand/hyperroute/pull/97).** A repeat of the first job gave 1.03× with ranges of 15 to 18%, so it decides nothing. The five remaining jobs and one more repeat start at 02:00 UTC on 25 November, on a quiet PC.
+- **#114, merged, no plan item.** The benchmark and check tools, and the KiCad plugin's export, now start their child programs with no console window on Windows. It changes no routing code.
 
 **Results up to 20:40 UTC**
 
@@ -47,9 +52,9 @@
 
 **Changes to the graph:** step 16 is now scheduled after step 15 (#103 needs #100), which replaces their shared-files link.
 
-**Landing order now:** #90 and #114 first, then #110, #107, #108, #109, #105, #93 and #89, each evidence or tooling only. The output-changing fixes land one at a time as their PC records are filed: #100, #103 and #104, then #112 after #105. #98 and #113 are held; #94, #97 and #99 wait for the items below.
+**Landing order now:** #110, #107, #108, #109, #105, #93 and #89, each evidence only. #100 and then #103 go to the front when the hold on #100 is lifted. #104 and then #98 follow if Lee accepts them, and #112 after #105 with its PC records. #113 is held; #94, #97 and #99 wait for the items below.
 
-**Waiting for Lee:** items 11, 12, 13, 14 and 39 after their missed bars; whether #99 merges or closes; #98 once its cause is known; whether #113 is worth more work; step 05's visible check.
+**Waiting for Lee:** the trade on #104; whether #98 lands after #104; items 11, 12, 13, 14 and 39 after their missed bars; whether #99 merges or closes; whether #113 is worth more work; step 05's visible check; the remaining private boards and the corpus decision for item 5.
 
 ## Review of 24 November
 

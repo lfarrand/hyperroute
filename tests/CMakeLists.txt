@@ -24,6 +24,7 @@ add_executable(kr_tests
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(kr_tests PRIVATE KR_REJECTED_SEED_DSN="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/rejected-seed.dsn")
 include(Catch)
 catch_discover_tests(kr_tests)
 
@@ -69,4 +70,6 @@ if(Python3_Interpreter_FOUND)
   # Check the phase ledger and reserve experiment against malformed and rejected captures.
   add_test(NAME python_budget_capture COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../bench/sweeps/2026-11-23_item39-budget-audit/test_capture.py)
   add_test(NAME python_budget_reserve COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../bench/sweeps/2026-11-23_item39-budget-audit/test_reserve.py)
+  # Windows console-window suppression across tools/ and tools/hidden.py (skips off Windows).
+  add_test(NAME python_hidden_windows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hidden_windows.py)
 endif()

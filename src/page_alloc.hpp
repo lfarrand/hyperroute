@@ -22,6 +22,7 @@
 #include <map>
 #include <mutex>
 #include <new>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -49,6 +50,16 @@ struct PageStats {
     std::size_t bytes = 0, large_bytes = 0;  // sums over arrays
 };
 
+// Optional accounting owned by one replica's crew slot, through retirement and teardown.
+struct PageUsage {
+    struct Bytes { std::size_t live = 0, peak = 0; };
+    Bytes total;
+    std::map<std::string, Bytes, std::less<>> arrays;
+};
+
+// Windows private commit high-water mark for the current process, at the time of the query.
+std::optional<std::size_t> process_peak_private_bytes();
+
 class PagePool {
 public:
     PagePool() = default;
@@ -69,6 +80,7 @@ public:
     void deallocate(void* p, std::size_t bytes) noexcept;
 
     PageStats stats() const;
+    void track(PageUsage& usage) { usage_ = &usage; }  // before allocations; owner outlives this pool
 
     // The large page size of this system, 0 when it has none (or the platform is not handled).
     static std::size_t system_page_bytes();
@@ -82,6 +94,7 @@ private:
     void* map_large(std::size_t mapped);
     static void unmap_large(void* p, std::size_t mapped) noexcept;
 
+    PageUsage* usage_ = nullptr;
     bool on_ = false;
     bool refuse_ = false;
     bool usable_ = false;       // on, and a request can succeed

@@ -27,6 +27,8 @@ other DSN -> SES router, e.g. "/opt/fastroute -de {dsn} -do {ses}", or a templat
 
 Never modifies BOARD: every output goes to OUTDIR / OUT.
 """
+import codecs
+from concurrent.futures import ThreadPoolExecutor, wait
 import contextlib
 import json
 import os
@@ -127,15 +129,24 @@ def _resume_windows_child(kernel, pid):
         kernel.CloseHandle(w.HANDLE(snapshot))
 
 
+CREATE_NO_WINDOW = 0x08000000  # Windows CreateProcess flag: hidden console, no desktop window
+
+
 @contextlib.contextmanager
 def windows_job_process(cmd, **kwargs):
     """Keep a job handle even if the launcher exits while a descendant holds an output pipe."""
     import ctypes
     from ctypes import wintypes as w
 
+    terminated = False
+
     def terminate():
+        nonlocal terminated
+        if terminated:
+            return
         if not kernel.TerminateJobObject(job, 1):
             raise ctypes.WinError(ctypes.get_last_error())
+        terminated = True
 
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateJobObjectW.restype = w.HANDLE
@@ -146,7 +157,8 @@ def windows_job_process(cmd, **kwargs):
     try:
         # Assign before the first instruction. Assigning after a normal Popen can miss a
         # grandchild permanently, even if its launcher is still alive at timeout.
-        flags = subprocess.CREATE_NEW_PROCESS_GROUP | 0x4  # CREATE_SUSPENDED
+        flags = kwargs.pop("creationflags", 0) | subprocess.CREATE_NEW_PROCESS_GROUP
+        flags |= CREATE_NO_WINDOW | 0x4  # CREATE_SUSPENDED
         assigned = False
         with subprocess.Popen(cmd, creationflags=flags, **kwargs) as proc:
             try:
@@ -167,6 +179,121 @@ def windows_job_process(cmd, **kwargs):
                 raise
     finally:
         kernel.CloseHandle(job)
+
+
+def popen_hidden(cmd, **kwargs):
+    """subprocess.Popen without opening a console window on Windows. POSIX is unchanged."""
+    if os.name == "nt":
+        kwargs["creationflags"] = (kwargs.get("creationflags") or 0) | CREATE_NO_WINDOW
+    return subprocess.Popen(cmd, **kwargs)
+
+
+def _forward_stream(src, target, encoding, errors):
+    """Drain an inherited stream even if the caller has no output handle."""
+    raw = getattr(target, "buffer", None)
+    decoder = codecs.getincrementaldecoder(encoding)(errors)
+    read = getattr(src, "read1", src.read)
+    with src:
+        if target is not None:
+            try:
+                target.flush()
+            except (ValueError, OSError):
+                target = None
+        while True:
+            data = read(65536)
+            if target is not None:
+                try:
+                    if raw is not None:
+                        raw.write(data)
+                        raw.flush()
+                    else:
+                        target.write(decoder.decode(data, final=not data))
+                        target.flush()
+                except (ValueError, OSError):
+                    target = None
+            if not data:
+                return
+
+
+def _write_input(pipe, data):
+    try:
+        with pipe:
+            if data is not None:
+                pipe.write(data)
+    except BrokenPipeError:
+        pass
+    except OSError as exc:
+        if exc.errno != 22:  # Windows also reports EINVAL when the reader exits.
+            raise
+
+
+def run_hidden(cmd, input=None, capture_output=False, timeout=None, check=False, **kwargs):
+    """Run a command without a desktop window. Forward inherited output as it arrives."""
+    if os.name != "nt":
+        return subprocess.run(cmd, input=input, capture_output=capture_output, timeout=timeout, check=check, **kwargs)
+    if capture_output:
+        if kwargs.get("stdout") is not None or kwargs.get("stderr") is not None:
+            raise ValueError("stdout and stderr arguments may not be used with capture_output.")
+        kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if input is not None:
+        if kwargs.get("stdin") is not None:
+            raise ValueError("stdin and input arguments may not both be used.")
+        kwargs["stdin"] = subprocess.PIPE
+
+    forward = {name for name in ("stdout", "stderr") if kwargs.get(name) is None}
+    for name in forward:
+        kwargs[name] = subprocess.PIPE
+    if forward == {"stdout", "stderr"} and sys.stdout is sys.stderr:
+        kwargs["stderr"] = subprocess.STDOUT
+    with windows_job_process(cmd, **kwargs) as (proc, terminate), ThreadPoolExecutor(max_workers=3) as pool:
+        deadline = None if timeout is None else time.monotonic() + timeout
+        jobs = []
+        captured = {}
+        try:
+            for name in ("stdout", "stderr"):
+                stream = getattr(proc, name)
+                if stream is None:
+                    continue
+                # Keep inherited bytes intact even when another pipe uses text mode.
+                pipe = stream.detach() if proc.text_mode else stream
+                setattr(proc, name, pipe)
+                if name in forward:
+                    target = getattr(sys, name)
+                    encoding = proc.encoding or getattr(target, "encoding", None) or "utf-8"
+                    jobs.append(pool.submit(_forward_stream, pipe, target, encoding, "replace"))
+                else:
+                    captured[name] = pool.submit(pipe.read)
+                    jobs.append(captured[name])
+            if proc.stdin is not None:
+                jobs.append(pool.submit(_write_input, proc.stdin, input))
+            proc.wait(timeout=timeout)
+            if timeout is None and forward:
+                # Inherited output must not keep a finished command alive indefinitely.
+                terminate()
+            remaining = None if deadline is None else max(0, deadline - time.monotonic())
+            if jobs and wait(jobs, timeout=remaining).not_done:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            for job in jobs:
+                job.result()
+        except BaseException as exc:
+            terminate()  # release pipe readers and writers before joining their threads
+            if isinstance(exc, subprocess.TimeoutExpired):
+                for name, job in captured.items():
+                    setattr(exc, name, job.result())
+            raise
+
+        def output(name):
+            if name not in captured:
+                return None
+            data = captured[name].result()
+            if proc.text_mode:
+                return data.decode(proc.encoding, proc.errors or "strict").replace("\r\n", "\n").replace("\r", "\n")
+            return data
+
+        done = subprocess.CompletedProcess(cmd, proc.returncode, output("stdout"), output("stderr"))
+        if check:
+            done.check_returncode()
+        return done
 
 
 def run_tree(cmd, timeout, grace=5.0):
@@ -343,8 +470,8 @@ def run_router(cmd, on_progress=None, tick=None, poll_s=0.1):
     thread and tick() is called about every poll_s seconds while the router runs, so a caller
     with a window can keep it alive and see a Cancel between two progress lines."""
     # UTF-8 whatever the locale (net names are UTF-8); a bad byte is replaced, never raised.
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8",
-                            errors="replace")
+    proc = popen_hidden(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8",
+                        errors="replace")
     lines = []
 
     def take(line):
@@ -938,7 +1065,7 @@ def drc(board_path, report=None, refill=False):
     cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", "--output", report]
     if refill:  # pours must be refilled around the new copper before they can be judged
         cmd.append("--refill-zones")
-    proc = subprocess.run(cmd + [board_path], check=False, capture_output=True, text=True)
+    proc = run_hidden(cmd + [board_path], check=False, capture_output=True, text=True)
     # Violations alone do not make kicad-cli fail (no --exit-code-violations), so any
     # nonzero exit or a missing report is a real failure.
     if proc.returncode != 0 or not os.path.exists(report):
