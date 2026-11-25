@@ -18,7 +18,7 @@ The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-valida
 
 [#117](https://github.com/lfarrand/hyperroute/pull/117) merged into `main` at `eda4c9d`. CI now checks that each pair of StickHub GND pads connected in the 0.15 mm reference remains connected after KiCad refills the pours. On the two saved boards, the 0.15 mm case passed across 87 GND pads and the 0.30 mm case lost 478 connected pairs. Ordinary DRC reported zero violations in both cases.
 
-This gives step 33 a regression fixture. Its checks on Lee’s boards still depend on steps 31 and 32 for current and copper requirements. The merge order remains #112, #93, then #89. #112 awaits Lee’s decision on the measured connectivity and search-work trade.
+This gives step 33 a regression fixture. Its checks on Lee’s boards still depend on steps 31 and 32 for current and copper requirements. The merge order remains #112, #93, then #89. #112 remains on hold. Lee accepted the original routing trades and fixture changes. The [KiCad gate on `359b866`](https://github.com/lfarrand/hyperroute/actions/runs/45639094662/job/139292440608) still fails. A 29-board trial of a track penalty reduced search work on pic_programmer but lost two more connections on interf_u. The penalty remains diagnostic. Qualification still needs records on the landing base, supported gate rows, independent review and passing CI.
 
 ## State at 14:53 UTC on 25 November
 
