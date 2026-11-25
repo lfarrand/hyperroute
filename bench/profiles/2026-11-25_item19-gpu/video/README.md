@@ -25,3 +25,15 @@ python bench.py "$env:TEMP/video-cpu.exe" pc.json path/to/window-8.bin path/to/w
 ```
 
 To recapture, run `python instrument.py <isolated-source-copy>` on CPU source at `cf53e5e`, then configure and build Release. Run from an empty output directory with the DSN hash above, `--threads 1 --large-pages --edge-clearance-um 10.0 --min-clearance-um 100.0 --hole-clearance-um 0.0 --hole-to-hole-um 250.0` and the usual input/output arguments. The hook adds observation counters and enumerates snapshot costs after the selected builds. The headerless census columns are call, net index, phase, x0, y0, width, height, layers, expansions, build result and exhausted flag. Snapshot words are little endian uint32, with binary32 costs written as bits. The first ten words are width, height, layers, no-track mask, via enabled, expansions, build result, exhausted flag, trace hash and stopping priority. Eight direction costs per layer follow, then four words per cell (pass cost, via cost, eight direction bits plus source and goal flags, expected lookup).
+
+## A parallel frontier and reconstruction of the cutoff
+
+The second screen relaxes all currently active cells in parallel. Each cheaper positive binary32 distance queues its destination once for the next generation. At convergence, the host ranks finite cells by final distance plus the source-box heuristic, breaking ties by node ID. It applies the source cutoff or expansion budget to that static ordering, then returns every lookup. This replaces serial settlement with a hypothesis about which prefix the CPU actually visited. The experiment checks that hypothesis against the original live capture after each replay. [Shader](frontier.wgsl) · [Host reconstruction](frontier.py) · [PC evidence](pc-frontier.json)
+
+| Call | Reconstructed lookups different | CPU ms, median [range] | Parallel GPU + host ms, median [range] |
+|---|---:|---:|---:|
+| 8 | 0 | 4.38 [4.32–4.53] | 22.51 [21.78–24.40] |
+| 38 | 0 | 2.16 [1.81–2.37] | 29.95 [28.66–30.31] |
+| 12 | 2,066,975 | 22.02 [21.25–22.54] | 182.09 [179.07–185.08] |
+
+Same PC, input boundaries and five rotated measured rounds after warm-up. The GPU + host column includes readback and the host's classification (median 7.37, 8.15 and 53.63 ms). On call 12 both algorithms counted 250,000 expansions, but ranked final distances yielded stop-key bits 1149985808 against the live CPU's 1149962223. A count of uniquely ranked final distances cannot in general reconstruct the history of an ordered search, which can reopen a node. The exact cause of this window's offset has not been isolated. Returning this approximate field to the router would change its observable heuristic. Reproduce with the command above, replacing `bench.py` with `frontier.py`.
