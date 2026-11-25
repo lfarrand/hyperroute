@@ -1,0 +1,144 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-11-23T18:54:20",
+    "ignored_checks": [
+        {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+        },
+        {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+        },
+        {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+        },
+        {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+        },
+        {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning"
+    ],
+    "kicad_version": "10.0.8",
+    "schematic_parity": [],
+    "source": "foreign.kicad_pcb",
+    "unconnected_items": [
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Pad 1 [NET_SIG] of TP1 on B.Cu",
+                    "pos": {
+                        "x": 98.0,
+                        "y": 105.0
+                    },
+                    "uuid": "a0000001-0000-4000-8000-000000000023"
+                },
+                {
+                    "description": "Pad 1 [NET_SIG] of TP2 on F.Cu",
+                    "pos": {
+                        "x": 102.5,
+                        "y": 112.0
+                    },
+                    "uuid": "a0000001-0000-4000-8000-000000000033"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        },
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Pad 1 [NET_SIG] of TP2 on F.Cu",
+                    "pos": {
+                        "x": 102.5,
+                        "y": 112.0
+                    },
+                    "uuid": "a0000001-0000-4000-8000-000000000033"
+                },
+                {
+                    "description": "Track [NET_SIG] on In1.Cu, length 6.0000 mm",
+                    "pos": {
+                        "x": 107.0,
+                        "y": 102.0
+                    },
+                    "uuid": "b0000001-0000-4000-8000-000000000002"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        }
+    ],
+    "violations": [
+        {
+            "description": "Track has unconnected end",
+            "items": [
+                {
+                    "description": "Track [NET_SIG] on In1.Cu, length 6.0000 mm",
+                    "pos": {
+                        "x": 107.0,
+                        "y": 102.0
+                    },
+                    "uuid": "b0000001-0000-4000-8000-000000000002"
+                }
+            ],
+            "severity": "warning",
+            "type": "track_dangling"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'cleanroom'",
+            "items": [
+                {
+                    "description": "Footprint J1",
+                    "pos": {
+                        "x": 105.0,
+                        "y": 105.0
+                    },
+                    "uuid": "a0000001-0000-4000-8000-000000000010"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'cleanroom'",
+            "items": [
+                {
+                    "description": "Footprint TP1",
+                    "pos": {
+                        "x": 98.0,
+                        "y": 105.0
+                    },
+                    "uuid": "a0000001-0000-4000-8000-000000000020"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'cleanroom'",
+            "items": [
+                {
+                    "description": "Footprint TP2",
+                    "pos": {
+                        "x": 102.5,
+                        "y": 112.0
+                    },
+                    "uuid": "a0000001-0000-4000-8000-000000000030"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        }
+    ]
+}

@@ -292,8 +292,9 @@ class LiveFixtures(unittest.TestCase):
         res = rep.verify_fixtures()
 
         c1a = res["case1a_fp_copper_poly_crossing"]
-        self.assertEqual(c1a["tmp_keepouts_added"], 0)
-        self.assertFalse(c1a["dsn_has_keepout"])
+        self.assertEqual(c1a["tmp_keepouts_added"], 1)
+        self.assertTrue(c1a["dsn_has_keepout"])
+        self.assertEqual(c1a["dsn_keepouts"], ['"kr_graphic|copper|U1|F.Cu"'])
         self.assertEqual(c1a["new_by_cause"], {"fp_copper_polygon_touching_pad_omitted": 2})
         # Re-importing the exact same .ses produces identical geometry with fresh UUIDs
         reimp = c1a["reimport_check"]["counts"]
@@ -306,8 +307,9 @@ class LiveFixtures(unittest.TestCase):
         )
 
         c1b = res["case1b_pad_enclosed_fp_copper_poly"]
-        self.assertEqual(c1b["tmp_keepouts_added"], 0)
-        self.assertFalse(c1b["dsn_has_keepout"])
+        self.assertEqual(c1b["tmp_keepouts_added"], 1)
+        self.assertTrue(c1b["dsn_has_keepout"])
+        self.assertEqual(c1b["dsn_keepouts"], ['"kr_graphic|copper|AE1|F.Cu"'])
         self.assertEqual(c1b["new_by_cause"], {"fp_copper_polygon_touching_pad_omitted": 1})
 
         c2 = res["case2_per_pad_local_clearance"]
@@ -317,8 +319,9 @@ class LiveFixtures(unittest.TestCase):
         self.assertEqual(c2["new_types"], ["clearance", "clearance", "hole_clearance"])
 
         c3 = res["case3_fp_mask_opening_touching_pad"]
-        self.assertEqual(c3["tmp_keepouts_added"], 0)
-        self.assertFalse(c3["dsn_has_keepout"])
+        self.assertEqual(c3["tmp_keepouts_added"], 1)
+        self.assertTrue(c3["dsn_has_keepout"])
+        self.assertEqual(c3["dsn_keepouts"], ['"kr_graphic|mask|JP1|B.Mask"'])
         self.assertGreaterEqual(c3["new_by_cause"].get("fp_mask_opening_touching_pad_omitted", 0), 1)
         self.assertTrue(all(t == "solder_mask_bridge" for t in c3["new_types"]))
 

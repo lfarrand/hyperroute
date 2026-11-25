@@ -1,0 +1,20 @@
+(session f4_smd_same_layer_bounce.ses
+  (base_design f4_smd_same_layer_bounce.dsn)
+  (routes
+    (resolution um 10)
+    (parser
+      (host_cad "item16-prep")
+    )
+    (library_out
+    )
+    (network_out
+      (net N_BLK
+        (wire (path F.Cu 2500  1125000 -965000  1125000 -995000))
+      )
+      (net N_SMD
+        (wire (path F.Cu 2500  1035000 -980000  1085000 -980000))
+        (wire (path B.Cu 2500  1085000 -980000  1165000 -980000))
+      )
+    )
+  )
+)

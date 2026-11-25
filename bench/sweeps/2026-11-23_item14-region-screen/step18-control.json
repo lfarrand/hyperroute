@@ -1,0 +1,29 @@
+{
+  "step18_sha256": "80e7caccd6bd224352701f040c73e2035389eaabe43994f705e26af1646e9b39",
+  "boards": {
+    "interf_u": {
+      "ses_sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8",
+      "dsn_body_sha256": "21562ef53e584ee2187ba337b866a7ba253e53c721922c2dd9b3c1b0494a3d26",
+      "expansions": 57178706,
+      "score": {
+        "connections": 200,
+        "routed": 198,
+        "unconnected": 2,
+        "percent": 99,
+        "off_board": 0
+      }
+    },
+    "StickHub": {
+      "ses_sha256": "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c",
+      "dsn_body_sha256": "09c95286a05c80c5e754a815b231317fc6f581dc8318b4c361e96956593f9256",
+      "expansions": 6632984,
+      "score": {
+        "connections": 226,
+        "routed": 224,
+        "unconnected": 2,
+        "percent": 99.12,
+        "off_board": 0
+      }
+    }
+  }
+}

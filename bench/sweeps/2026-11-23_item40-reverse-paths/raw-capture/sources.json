@@ -1,0 +1,18 @@
+{
+  "run": 45249188364,
+  "head": "a88de9a277d85f70eb09094020da0846fa2677ef",
+  "boards": {
+    "kit-dev-coldfire-xilinx_5213": {
+      "artifact_id": 14860256796,
+      "artifact_name": "historical-kit-dev-coldfire-xilinx_5213-failure",
+      "sha256": "73e3c9800f02529e0829709272a99033d7075d9636a62ab0ebd400235ccb2e70",
+      "bytes": 54156
+    },
+    "video": {
+      "artifact_id": 14859529817,
+      "artifact_name": "historical-video-failure",
+      "sha256": "5766846743fca509eef5585809c56f958b7ebfa94f24fea1f6155e8ddc595c2d",
+      "bytes": 175977
+    }
+  }
+}

@@ -313,6 +313,92 @@ void GridRouter::stamp_wire_block(const Shape& s, int layer, double r) {
         }
 }
 
+// A graphic can leave a legal part of an SMD pad between grid lines. Reserve one
+// straight approach on that face before stamping obstacles. Other nets see the
+// complete stub as fixed copper. Only a stub reached by a routed path is emitted.
+bool GridRouter::plan_graphic_access() {
+    if (std::none_of(b_.keepouts.begin(), b_.keepouts.end(), [](const Keepout& k) { return !k.name.empty(); }))
+        return false;
+
+    const std::size_t first = escapes_.size();
+    detail::QueryScratch qs;
+    std::unique_ptr<detail::StaticChecker> checker;
+    for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        const int net = static_cast<int>(ni);
+        const NetPlan& p = plans_[ni];
+        if (!p.routable) continue;
+        const double narrow = opt_.neckdown_um > 0 && b_.nets[ni].min_width <= w_def_ ? w_def_ : p.w;
+        const double copper_clearance = p.c + sx_;
+        const double reach = narrow / 2 + std::max(copper_clearance, max_item_clearance_);
+        for (std::size_t k = 0; k < b_.nets[ni].pads.size(); ++k) {
+            const Pad& pad = b_.pads[b_.nets[ni].pads[k]];
+            if (p.off(k) || pad.copper.size() != 1) continue;
+            const auto& cs = pad.copper.front();
+            if (cs.layer < 0 || cs.shape.kind != Shape::Kind::Polygon) continue;
+            const Box bb = cs.shape.bbox();
+            bool near_graphic = false;
+            // The graphic's clearance envelope can cover grid terminals even when its
+            // copper or aperture stops short of the pad. Check the item's own rule
+            // before searching for an off-grid landing.
+            index_.query(bb.inflated(reach), qs, [&](int i) {
+                const auto& it = items_[i];
+                if ((it.layer >= 0 && it.layer != cs.layer) || it.name.empty() || it.net == net) return true;
+                const bool mask = it.kind == StaticItem::Kind::MaskKeepout;
+                if (!mask && it.kind != StaticItem::Kind::Keepout && it.kind != StaticItem::Kind::FixedCopper)
+                    return true;
+                const double clearance = mask ? it.clearance : std::max(copper_clearance, it.clearance);
+                near_graphic = dist_shape_shape(cs.shape, it.shape) < narrow / 2 + clearance;
+                return !near_graphic;
+            });
+            if (!near_graphic) continue;
+            if (std::any_of(escapes_.begin(), escapes_.end(), [&](const Escape& e) {
+                    return e.net == net && e.k == static_cast<int>(k);
+                })) continue;
+            int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
+            int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
+            bool has_terminal = false;
+            for (int y = y0; y <= y1 && !has_terminal; ++y)
+                for (int x = x0; x <= x1 && !has_terminal; ++x) {
+                    Vec2 q = center(x, y);
+                    has_terminal = point_in_shape(q, cs.shape) && exact_ok_ro(qs, net, cs.layer, q, q, narrow);
+                }
+            if (has_terminal) continue;
+
+            Escape access;
+            // Leave room for DSN/SES coordinate rounding at the landed end.
+            const double inset = std::max(opt_.clearance_margin_um, 2.0 / b_.units_per_um());
+            for (int y = y0; y <= y1 && access.pts.empty(); ++y)
+                for (int x = x0; x <= x1 && access.pts.empty(); ++x) {
+                    const Vec2 grid = center(x, y);
+                    const double gap = dist_point_shape(grid, cs.shape);
+                    if (gap <= 0 || gap > g_ * kSqrt2 || !exact_ok_ro(qs, net, cs.layer, grid, grid, p.w)) continue;
+                    for (int step = 1; step <= 8 && access.pts.empty(); ++step)
+                        for (int dir = 0; dir < 8; ++dir) {
+                            const double delta = g_ * step / 8;
+                            const Vec2 tip{grid.x + kDx[dir] * delta, grid.y + kDy[dir] * delta};
+                            if (!point_in_shape(tip, cs.shape) || dist_point_polyline_closed(tip, cs.shape.pts) < inset) continue;
+                            const Shape wire = Shape::capsule(grid, tip, p.w / 2);
+                            if (!checker) checker = std::make_unique<detail::StaticChecker>(b_, opt_);
+                            if (!checker->clear(net, cs.layer, false, wire, 0)) continue;
+                            access.net = net;
+                            access.k = static_cast<int>(k);
+                            access.layer = cs.layer;
+                            access.width = p.w;
+                            access.to = grid;
+                            access.pts = {tip, grid};
+                            access.cells = {{x, y}};
+                            break;
+                        }
+                }
+            if (access.pts.empty()) continue;
+            work_.fixed_wires.push_back({net, cs.layer, p.w, access.pts});
+            escapes_.push_back(std::move(access));
+            checker.reset();  // the next candidate must clear this new wire too
+        }
+    }
+    return escapes_.size() != first;
+}
+
 void GridRouter::build_static() {
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
     layer_cells_ = layer_cells;
@@ -352,13 +438,19 @@ void GridRouter::build_static() {
     edge_slot_.assign(layer_cells * nl_, -1);
     edge_val_ = detail::PageVec<std::atomic<int32_t>>(paged<std::atomic<int32_t>>("edge_val"));
     no_via_.assign(layer_cells, 0);
-    items_ = detail::build_static_items(b_, opt_);
-    max_item_clearance_ = c_def_ + sx_;
-    for (const auto& it : items_) max_item_clearance_ = std::max(max_item_clearance_, it.clearance);
-    std::vector<Box> boxes;
-    boxes.reserve(items_.size());
-    for (const auto& it : items_) boxes.push_back(it.shape.bbox());
-    index_.build(boxes, 2000);
+    auto index_static = [&]() {
+        items_ = detail::build_static_items(b_, opt_);
+        max_item_clearance_ = c_def_ + sx_;
+        std::vector<Box> boxes;
+        boxes.reserve(items_.size());
+        for (const auto& it : items_) {
+            max_item_clearance_ = std::max(max_item_clearance_, it.clearance);
+            boxes.push_back(it.shape.bbox());
+        }
+        index_.build(boxes, 2000);
+    };
+    index_static();
+    if (plan_graphic_access()) index_static();
 
     // Board outline: cells outside are blocked (scanline, even-odd).
     if (!b_.boundaries.empty()) {
@@ -387,7 +479,11 @@ void GridRouter::build_static() {
         }
     }
     double max_dv = 0;
-    for (const auto& v : b_.vias) max_dv = std::max(max_dv, v.diameter);
+    double max_drill = 0;
+    for (const auto& v : b_.vias) {
+        max_dv = std::max(max_dv, v.diameter);
+        max_drill = std::max(max_drill, v.drill);
+    }
     for (const auto& it : items_) {
         double r = 0;
         switch (it.kind) {
@@ -406,12 +502,20 @@ void GridRouter::build_static() {
             case StaticItem::Kind::WireKeepout:
                 stamp_wire_block(it.shape, it.layer, c_def_ + sx_ + w_def_ / 2);
                 break;
+            case StaticItem::Kind::MaskKeepout:
+                r = it.clearance + w_def_ / 2;
+                stamp_static_shape(it.shape, it.layer, r, it.net);
+                break;
             case StaticItem::Kind::Pad:
             case StaticItem::Kind::FixedCopper:
                 r = std::max(it.clearance, c_def_ + sx_) + w_def_ / 2;
                 stamp_static_shape(it.shape, it.layer, r, it.net);
                 // Never drill a via through a multi-layer pad or existing via.
-                if (it.multilayer) stamp_no_via(it.shape, max_dv / 2 + m_);
+                if (it.pad_hole) {
+                    stamp_no_via(it.shape, std::max(max_dv / 2, max_drill / 2 + opt_.hole_to_hole_um) + m_);
+                } else if (it.multilayer) {
+                    stamp_no_via(it.shape, max_dv / 2 + m_);
+                }
                 break;
         }
     }
@@ -499,13 +603,23 @@ void GridRouter::build_class_tests() {
     }
 }
 
-void GridRouter::stamp_no_via(const Shape& s, double r) {
+void GridRouter::stamp_no_via(const Shape& s, double r, ViaClass* mask_class, int owner) {
     Box bb = s.bbox().inflated(r);
     int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
     int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
     for (int y = y0; y <= y1; ++y)
-        for (int x = x0; x <= x1; ++x)
-            if (dist_point_shape(center(x, y), s) < r) no_via_[static_cast<std::size_t>(y) * nx_ + x] = 1;
+        for (int x = x0; x <= x1; ++x) {
+            if (dist_point_shape(center(x, y), s) >= r) continue;
+            const std::size_t cell = static_cast<std::size_t>(y) * nx_ + x;
+            if (!mask_class) {
+                no_via_[cell] = 1;
+            } else if (owner < 0) {
+                mask_class->sites[cell] = ViaClass::Site::MaskBlocked;
+            } else if (mask_class->sites[cell] != ViaClass::Site::MaskBlocked) {
+                auto [it, inserted] = mask_class->mask_owners.emplace(cell, owner);
+                if (!inserted && it->second != owner) mask_class->sites[cell] = ViaClass::Site::MaskBlocked;
+            }
+        }
 }
 
 void GridRouter::build_via_classes() {
@@ -515,13 +629,24 @@ void GridRouter::build_via_classes() {
     for (int l = 0; l < nl_; ++l)
         for (std::size_t c = 0; c < layer_cells; ++c)
             if (cell_owner(static_cell_[l * layer_cells + c]) != kCellFree) free2d[c] = 0;
+    std::vector<const StaticItem*> masks;
+    for (const auto& it : items_)
+        if (it.kind == StaticItem::Kind::MaskKeepout) masks.push_back(&it);
     for (auto& p : plans_) {
         if (!p.routable || p.via < 0) continue;
+        const double diameter = b_.vias[p.via].diameter;
         for (std::size_t k = 0; k < via_classes_.size(); ++k)
-            if (via_classes_[k].disk == p.via_disk) p.via_class = static_cast<int>(k);
+            if (via_classes_[k].disk == p.via_disk && (masks.empty() || via_classes_[k].diameter == diameter))
+                p.via_class = static_cast<int>(k);
         if (p.via_class >= 0) continue;
         ViaClass vc;
         vc.disk = p.via_disk;
+        vc.diameter = diameter;
+        vc.sites.assign(layer_cells, ViaClass::Site::CheckStatic);
+        // The emitted via is centred on this grid point. Measure its own radius
+        // against each aperture, including the web required for an untented via.
+        for (const StaticItem* mask : masks)
+            stamp_no_via(mask->shape, diameter / 2 + std::max(mask->clearance, mask->mask_via_clearance), &vc, mask->net);
         for (const auto& o : vc.disk) {
             vc.lin.push_back(o.dy * nx_ + o.dx);
             vc.r = std::max({vc.r, std::abs(o.dx), std::abs(o.dy)});
@@ -533,18 +658,17 @@ void GridRouter::build_via_classes() {
             else
                 vc.spans.push_back({o.dy, o.dx, o.dx});
         }
-        vc.free.assign(layer_cells, 0);
         for (int y = vc.r; y < ny_ - vc.r; ++y)
             for (int x = vc.r; x < nx_ - vc.r; ++x) {
                 std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
-                if (no_via_[c]) continue;
+                if (no_via_[c] || vc.sites[c] == ViaClass::Site::MaskBlocked || vc.mask_owners.count(c)) continue;
                 bool ok = true;
                 for (int o : vc.lin)
                     if (!free2d[c + o]) {
                         ok = false;
                         break;
                     }
-                vc.free[c] = ok ? 1 : 0;
+                if (ok) vc.sites[c] = ViaClass::Site::Free;
             }
         p.via_class = static_cast<int>(via_classes_.size());
         via_classes_.push_back(std::move(vc));
@@ -616,6 +740,8 @@ void GridRouter::build_stamp_tables() {
 }
 
 void GridRouter::build_terminals(RouteResult& res) {
+    const bool named_obstacles = std::any_of(b_.keepouts.begin(), b_.keepouts.end(),
+                                             [](const Keepout& ko) { return !ko.name.empty(); });
     Ctx& cx = ctx_[0];
     for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
         NetPlan& p = plans_[ni];
@@ -669,12 +795,72 @@ void GridRouter::build_terminals(RouteResult& res) {
             }
             for (auto& e : escapes_)
                 if (e.net == static_cast<int>(ni) && e.k == static_cast<int>(k)) add_escape_terms(cx, e, p, out);
-            if (out.empty())
-                note(res, "pad " + pad.ref + "-" + pad.pin + " (net " + net.name +
-                              ") has no legal grid terminal; try a finer --grid-um");
+            if (out.empty()) {
+                std::string blk;
+                if (named_obstacles) blk = terminal_blocker(cx, static_cast<int>(ni), pad, p.neck_pad[k] ? w_def_ : p.w);
+                if (!blk.empty()) {
+                    if (p.term_blocker.empty()) p.term_blocker.resize(net.pads.size());
+                    p.term_blocker[k] = blk;
+                    note(res, "pad " + pad.ref + "-" + pad.pin + " (net " + net.name +
+                                  ") has no legal grid terminal; obstructed by " + blk);
+                } else {
+                    note(res, "pad " + pad.ref + "-" + pad.pin + " (net " + net.name +
+                                  ") has no legal grid terminal; try a finer --grid-um");
+                }
+            }
         }
         add_existing_terms(cx, static_cast<int>(ni));
     }
+}
+
+std::string GridRouter::terminal_blocker(Ctx& cx, int net, const Pad& pad, double width) const {
+    const NetPlan& p = plans_[net];
+    const double w = width > 0 ? width : p.w;
+    const double reach = std::max({p.c + sx_, opt_.edge_clearance_um, c_def_ + sx_, max_item_clearance_}) + w / 2 + 2 * g_;
+    std::set<std::string> names;
+    auto check_point = [&](int layer, Vec2 pt) {
+        Box qq{pt.x - reach, pt.y - reach, pt.x + reach, pt.y + reach};
+        index_.query(qq, cx.qs, [&](int i) {
+            const StaticItem& it = items_[i];
+            if (it.name.empty()) return;
+            if (it.layer >= 0 && it.layer != layer) return;
+            if (it.kind == StaticItem::Kind::ViaKeepout) return;
+            if (it.kind == StaticItem::Kind::MaskKeepout && it.net == net) return;
+            if (it.kind != StaticItem::Kind::Keepout && it.kind != StaticItem::Kind::WireKeepout &&
+                it.kind != StaticItem::Kind::MaskKeepout)
+                return;
+            const double need = it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w / 2 : p.c + sx_ + w / 2;
+            const Box& ib = index_.box(i);
+            if (ib.x1 < pt.x - need || ib.x0 > pt.x + need || ib.y1 < pt.y - need || ib.y0 > pt.y + need) return;
+            if (segment_closer_than(pt, pt, it.shape, need - 1e-6)) names.insert(it.name);
+        });
+    };
+    for (int l = 0; l < nl_; ++l) {
+        Box bb;
+        for (const auto& cs : pad.copper)
+            if (cs.layer == -1 || cs.layer == l) bb.add(cs.shape.bbox());
+        if (bb.empty()) continue;
+        int tested = 0;
+        int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
+        int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) {
+                Vec2 pt = center(x, y);
+                bool inside = false;
+                for (const auto& cs : pad.copper)
+                    if ((cs.layer == -1 || cs.layer == l) && point_in_shape(pt, cs.shape)) inside = true;
+                if (!inside) continue;
+                ++tested;
+                check_point(l, pt);
+            }
+        if (tested == 0) check_point(l, pad.pos);
+    }
+    std::string joined;
+    for (const auto& nm : names) {
+        if (!joined.empty()) joined += ", ";
+        joined += nm;
+    }
+    return joined;
 }
 
 void GridRouter::build_dir_steps() {
@@ -870,7 +1056,7 @@ void GridRouter::build_global_graph() {
                     const std::size_t c = row + x;
                     if (no_via_[c]) continue;
                     if (vc_def >= 0) {
-                        if (via_classes_[static_cast<std::size_t>(vc_def)].free[c]) ++free_via;
+                        if (via_classes_[static_cast<std::size_t>(vc_def)].sites[c] == ViaClass::Site::Free) ++free_via;
                     } else {
                         bool ok = true;
                         for (int l = 0; l < nl_; ++l)

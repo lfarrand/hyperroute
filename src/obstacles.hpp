@@ -18,14 +18,21 @@ namespace kr::detail {
 
 struct StaticItem {
     // Keepout: no copper at all. WireKeepout: no tracks (vias may pass). ViaKeepout: no vias.
-    enum class Kind { Pad, Keepout, FixedCopper, Edge, ViaKeepout, WireKeepout };
+    // MaskKeepout: solder-mask opening on an outer layer; enforces mask clearance (not copper
+    // or via-hole clearance) against tracks and vias, optionally exempting `net` when only
+    // pads of that single net are exposed in the opening.
+    enum class Kind { Pad, Keepout, FixedCopper, Edge, ViaKeepout, WireKeepout, MaskKeepout };
     Kind kind = Kind::Pad;
     int layer = -1;        // -1 = all layers
-    int net = -1;          // owning net, -1 = none (blocks every net)
-    double clearance = 0;  // clearance of the owning net (0 for edge/keepout)
+    int net = -1;          // owning/allowed net, -1 = none (blocks every net)
+    double clearance = 0;  // clearance of the owning net or MaskKeepout (0 for edge/ordinary keepout)
     bool multilayer = false;
     double drill = 0;      // > 0: this item is the drilled hole of an existing via
     Shape shape;
+    double mask_via_clearance = 0;
+    std::string name{};      // optional obstacle label (e.g. graphic source) for terminal diagnostics
+    double pad_floor = 0;  // local floor including static margin, zero when absent
+    bool pad_hole = false; // shape is the bore of an overridden pad, possibly a slot
 };
 
 // Effective clearance of a net: the board-wide floor, plus the safety margin.
@@ -48,7 +55,25 @@ double static_extra_margin(const Board& b, const RouterOptions& opt);
 // smaller routed margin); net_clearance() applies to everything else.
 double routed_clearance(const Board& b, int net, const RouterOptions& opt);
 
-std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt);
+// A claimable mask aperture (Keepout::claimable) blocks nothing while routing: any one net may
+// cross it, and verify_routes_raw() keeps one net per aperture. With `claimable_masks` they
+// are included as closed MaskKeepouts, for passes that must not add a new claim (pull_tight).
+std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt, bool claimable_masks = false);
+
+// Routed nets reaching each claimable mask aperture beyond its first claimant, as violations
+// naming only the extra net (net_b = -1), so the verifier's rollback removes it. The claimant
+// kept is the net with the most routed connections (ties: the lower net index); an existing
+// track or via of a net claims first.
+void check_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt, std::vector<Violation>& out);
+
+// A claimable aperture more than one net reaches: the net kept (as above) and the others, each
+// with where it first reaches the aperture. Apertures one net or none reaches are left out.
+struct MaskClaim {
+    std::size_t keepout = 0;  // index in Board::keepouts
+    int keep = -1;
+    std::vector<std::pair<int, Vec2>> extra;
+};
+std::vector<MaskClaim> contested_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt);
 
 // Straighten routed wires in place (see smooth.cpp); returns the number of wires changed.
 // Options must already include the safety margin.
