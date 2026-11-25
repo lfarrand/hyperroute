@@ -12,3 +12,14 @@ Build the existing forward replay with `-DHR_RECORD_QUEUE -std=c++20 -O3 -ffp-co
 | Congested | 552,614 | 268,104 | `4874db537583907baa10aac749d26dee2bb4cebfbb2bb26b1465fdacc11ba8cd` |
 
 On StudyPC, compile `wave.hip` with TheRock's AMD Clang, `-x hip --offload-arch=gfx1201 -std=c++20 -O3 -ffp-contract=off`, the router's `src` include directory and the HIP runtime library. Run `python screen.py queue.exe first_pass.hrq first-pass.jsonl`, then repeat for the congested set. Round zero warms each variant. Seven shuffled rounds time the production CPU radix heap, one GPU lane with a binary heap, and 32 cooperating GPU lanes. The harness loads each trace and allocates scratch once. Each GPU measurement covers launch, the kernel, synchronization, and readback of one verification status per window.
+
+## First StudyPC screen
+
+Every pop matched in every warm-up and measured replay. The RX 9070 XT used TheRock at `C:/TheRock/build`, targeting gfx1201. The PC was available for normal use. Times are milliseconds per complete resident trace set, median [range] of seven shuffled rounds.
+
+| Video windows | CPU radix heap | One Radeon lane per window | 32 cooperating lanes per window |
+|---|---:|---:|---:|
+| 30 first-pass | 0.428 [0.403–0.531] | 22.615 [17.865–27.539] | 14.201 [12.982–16.851] |
+| 160 congested | 4.674 [4.510–4.916] | 52.156 [44.938–64.450] | 39.854 [34.845–48.690] |
+
+Cooperation improved both GPU medians. The GPU ranges separated on the first-pass trace and overlapped on the congested trace. The CPU was faster on both. The first version kept all lane heaps in device global memory. Replaying the same deal on the host found that the largest individual lane heap reached 203 entries on the first-pass set and 223 on the congested set. The follow-up `--local-memory` screen keeps the first 32 or 256 entries per lane in on-chip shared memory, with global overflow. This uses 8 or 64 KiB per block. [First-pass trials](rx9070xt-first_pass.jsonl) · [Congested trials](rx9070xt-congested.jsonl)

@@ -67,12 +67,23 @@ Trace load(const char* file) {
     return t;
 }
 
-template<unsigned lanes>
+template<unsigned lanes, unsigned local_slots>
+__device__ __forceinline__ Key& entry(Key* global, Key* local, Index slot) {
+    if constexpr (local_slots > 0)
+        if (slot < local_slots) return local[slot * lanes];
+    return global[slot * lanes];
+}
+
+template<unsigned lanes, unsigned local_slots = 0>
 __global__ void replay(const Window* windows, const Pop* pops, const Key* pushes,
                        Key* scratch, Index* mismatch) {
     const unsigned lane = threadIdx.x;
     const Window w = windows[blockIdx.x];
+    extern __shared__ Key local[];
     Key* heap = scratch + w.scratch + lane;
+    Key* near_heap = local;
+    if constexpr (local_slots > 0) near_heap += lane;
+    auto at = [&](Index slot) -> Key& { return entry<lanes, local_slots>(heap, near_heap, slot); };
     Index size = 0, start = w.first_push;
     for (Index i = w.first_pop; i < w.end_pop; ++i) {
         const Index end = pops[i].end;
@@ -82,15 +93,15 @@ __global__ void replay(const Window* windows, const Pop* pops, const Key* pushes
             Index slot = size++;
             while (slot) {
                 const Index parent = (slot - 1) / 2;
-                const Key up = heap[parent * lanes];
+                const Key up = at(parent);
                 if (up <= k) break;
-                heap[slot * lanes] = up;
+                at(slot) = up;
                 slot = parent;
             }
-            heap[slot * lanes] = k;
+            at(slot) = k;
         }
         start = end;
-        const Key top = size ? heap[0] : ~Key{0};
+        const Key top = size ? at(0) : ~Key{0};
         Key best = top;
         unsigned winner = lane;
         for (unsigned delta = lanes / 2; delta; delta /= 2) {
@@ -106,16 +117,16 @@ __global__ void replay(const Window* windows, const Pop* pops, const Key* pushes
             return;
         }
         if (lane == winner) {
-            const Key last = heap[(--size) * lanes];
+            const Key last = at(--size);
             Index slot = 0;
             while (slot < size / 2) {
                 Index child = 2 * slot + 1;
-                if (child + 1 < size && heap[(child + 1) * lanes] < heap[child * lanes]) ++child;
-                if (last <= heap[child * lanes]) break;
-                heap[slot * lanes] = heap[child * lanes];
+                if (child + 1 < size && at(child + 1) < at(child)) ++child;
+                if (last <= at(child)) break;
+                at(slot) = at(child);
                 slot = child;
             }
-            heap[slot * lanes] = last;
+            at(slot) = last;
         }
     }
     if (!lane) mismatch[blockIdx.x] = 0;
@@ -130,7 +141,7 @@ template<class T> struct Buffer {
     explicit Buffer(const std::vector<T>& v) : Buffer(v.size()) {
         require(hipMemcpy(ptr, v.data(), v.size() * sizeof(T), hipMemcpyHostToDevice));
     }
-    ~Buffer() { hipFree(ptr); }
+    ~Buffer() { (void)hipFree(ptr); }
     Buffer(const Buffer&) = delete;
     Buffer& operator=(const Buffer&) = delete;
 };
@@ -174,6 +185,10 @@ int main(int argc, char** argv) {
                 const dim3 blocks(static_cast<unsigned>(t.windows.size()));
                 if (mode == "wave") {
                     replay<32><<<blocks, 32>>>(windows.ptr, pops.ptr, pushes.ptr, scratch.ptr, mismatch.ptr);
+                } else if (mode == "local32") {
+                    replay<32, 32><<<blocks, 32, 32 * 32 * sizeof(Key)>>>(windows.ptr, pops.ptr, pushes.ptr, scratch.ptr, mismatch.ptr);
+                } else if (mode == "local256") {
+                    replay<32, 256><<<blocks, 32, 32 * 256 * sizeof(Key)>>>(windows.ptr, pops.ptr, pushes.ptr, scratch.ptr, mismatch.ptr);
                 } else if (mode == "lane") {
                     replay<1><<<blocks, 1>>>(windows.ptr, pops.ptr, pushes.ptr, scratch.ptr, mismatch.ptr);
                 } else throw std::runtime_error("unknown replay mode");

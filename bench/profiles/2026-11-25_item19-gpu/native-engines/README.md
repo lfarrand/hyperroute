@@ -73,3 +73,15 @@ The M5 Max ran the corrected binary on the same three current exports. Each cell
 | video | 106.354 [106.088–106.477] | 106.484 [106.459–106.754] |
 
 KiCad 10.0.8 independently imported all three corrected Metal sessions and all three mapped HIP sessions against the exact stripped boards. Every board's DRC, connectivity and copper metrics matched the scalar import, including zero new violations. [Metal trials](metal-strict-timed.jsonl) · [Mac binaries and inputs](metal-strict-settings.json) · [Metal imports](metal-strict-kicad.json) · [Mapped HIP imports](hip-mapped-kicad.json)
+
+## Whole-route heap refill on staged HIP
+
+Both builds ran the same HIP cost engine with one worker and large pages. Three interleaved rounds used the same three DSNs and project rules. Reopening all 18 sessions and reports reproduced the scalar hashes, searches, expansion counts and connections. Each video run performed 715,034,267 expansions. The PC was in normal use. Times are whole-process seconds from the Windows A/B harness.
+
+| Board | Original heap median [range] | Refill median [range] |
+|---|---:|---:|
+| ecc83-pp | 0.478 [0.471–0.480] | 0.498 [0.494–0.501] |
+| StickHub | 1.659 [1.646–1.761] | 1.693 [1.667–1.720] |
+| video | 122.827 [121.957–123.820] | 123.465 [120.383–124.174] |
+
+The video and StickHub ranges overlap. Refill took longer on ecc83-pp. The congested-window replay improvement did not resolve into a whole-route video gain. [Every trial, including phase counters](hip-heap-timed.jsonl.gz)

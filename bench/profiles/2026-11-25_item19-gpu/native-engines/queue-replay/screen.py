@@ -17,6 +17,8 @@ def main():
     parser.add_argument("executable", type=Path)
     parser.add_argument("trace", type=Path)
     parser.add_argument("journal", type=Path)
+    parser.add_argument("--local-memory", action="store_true",
+                        help="compare the CPU and wave controls with 32 and 256 on-chip entries per lane")
     args = parser.parse_args()
     if args.journal.exists():
         parser.error("choose a new journal for an independent screen")
@@ -33,6 +35,8 @@ def main():
                       file=log, flush=True)
                 for rnd in range(8):
                     order = ["cpu", "lane", "wave"]
+                    if args.local_memory:
+                        order = ["cpu", "wave", "local32", "local256"]
                     if rnd:
                         rng.shuffle(order)
                     for mode in order:
