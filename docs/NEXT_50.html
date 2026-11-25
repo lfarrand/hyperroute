@@ -1,56 +1,1775 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HyperRoute · Raw routing speed</title>
-<style>
-:root { color-scheme: light dark; font-family: var(--font-sans, "Inter", system-ui, sans-serif); }
-body { margin: 0; color: var(--foreground, CanvasText); }
-main { max-width: 52rem; margin: auto; }
-h1 { font-size: 1.4rem; margin: .4rem 0; }
-p { line-height: 1.45; }
-.tracks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1.2rem; }
-h2 { font-size: 1rem; font-weight: 550; margin: 0 0 .7rem; }
-details { border: 1px solid var(--border, GrayText); border-radius: var(--radius, .45rem); padding: .65rem; }
-details p { margin: .5rem 0 0; }
-summary { cursor: pointer; font-weight: 550; line-height: 1.4; }
-small { display: block; margin-bottom: .25rem; font-weight: 400; }
-.edge { padding: .4rem 0; text-align: center; color: var(--foreground, CanvasText); }
-.fork { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
-.gate { border-top: 2px solid var(--primary, currentColor); }
-@media (max-width: 540px) { .tracks { grid-template-columns: 1fr; } .fork { grid-template-columns: 1fr 1fr; } }
-</style>
-</head>
-<body>
-<main id="all">
-<h1>HyperRoute raw routing speed</h1>
-<p>Start both tracks on the same revision. Select a task for its test.</p>
-<div class="tracks">
-<section aria-labelledby="timing">
-<h2 id="timing">PC timing</h2>
-<details id="S1"><summary><small>S1 · Start here</small>Make timings repeatable</summary>
-<p>Repeat a long board on one binary for 30 minutes. Log clocks, cores, sleep and load. Confirm the operating condition in a second block. Proposed spread limit per block is 5%.</p></details>
-<div class="edge" aria-hidden="true">↓</div>
-<details id="S2" data-needs="S1"><summary><small>S2 · Needs S1</small>Finish the build comparisons</summary>
-<p>Repeat the two unresolved comparisons from #97. Test clang-cl ISA on 29 boards and the norm change on 21 KRT boards. Use matching demo evidence to complete the norm comparison.</p></details>
-</section>
-<section aria-labelledby="search">
-<h2 id="search">CPU cost per route</h2>
-<details id="S3"><summary><small>S3 · Start here</small>Profile the current router</summary>
-<p>Sample video, coldfire and a heavy KRT board. Rank functions by active CPU samples. Record phase work and peak memory. Take the more costly candidate first.</p></details>
-<div class="edge" aria-hidden="true">↙ &nbsp; ↘</div>
-<div class="fork">
-<details id="S4" data-needs="S3"><summary><small>S4 · Needs S3</small>Cut repeated tree scans</summary>
-<p>Try saving each pad distance on the first scan. Check the cut-off, selected nodes, node order and memory cost.</p></details>
-<details id="S5" data-needs="S3"><summary><small>S5 · Needs S3</small>Cut heap refill work</summary>
-<p>Try keeping each bucket minimum. Replay the same keys and compare every pop, including ties and keys below the last pop.</p></details>
-</div>
-</section>
-</div>
-<div class="edge">↓ &nbsp; As each candidate is ready &nbsp; ↓</div>
-<details class="gate" id="S6" data-needs="S1" data-any="S2 S4 S5"><summary><small>S6 · S1 plus any one of S2, S4 or S5</small>Qualify the gain on all 29 boards</summary>
-<p>Run at least three interleaved trials per arm. Compare median router time and ranges. Require matching session bytes, expansions and connectivity, with zero new design-rule violations. Check combined winners again.</p></details>
-</main>
-</body>
-</html>
+<!-- Generated SVG layouts. NEXT_50.md defines the steps and dependencies.
+The original external Graphviz script and version were not recorded. To update
+a layout, use the embedded views for node membership and arc for labelled
+edges. Render each view with dot -Tsvg, retaining node and edge IDs for choose().
+Keep the embedded rows and progress text in sync with NEXT_50.md. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HyperRoute · 50-step dependency graph</title><style>:root{color-scheme:light dark;--hr-panel:var(--card,#18212b);--hr-txt:var(--foreground,#eaf0f6);--hr-muted:var(--muted-foreground,#aab7c5);--hr-border:var(--border,#425365);--hr-accent:var(--primary,#a6caff);font-family:var(--font-sans,"Segoe UI",Arial,sans-serif)}*{box-sizing:border-box}body{margin:0;color:var(--hr-txt);font-size:14px;line-height:1.45}main{max-width:1480px;margin:0 auto}h1{font-size:clamp(22px,3vw,34px);margin:0 0 4px;line-height:1.15}p{margin:4px 0 10px}button,select{font:inherit;color:inherit;background:var(--hr-panel);border:1px solid var(--hr-border);border-radius:6px;padding:4px 8px;cursor:pointer}button[aria-pressed=true]{font-weight:650;color:var(--hr-accent);border-color:var(--hr-accent)}button:focus-visible,select:focus-visible{outline:2px solid var(--hr-accent);outline-offset:2px}nav,.controls,.legend,.chips{display:flex;flex-wrap:wrap;align-items:center;gap:5px}nav{margin:12px 0 6px}.controls{font-size:12px;margin:6px 0}.controls select{max-width:min(100%,320px)}#counts{margin-left:auto;color:var(--hr-muted)}.legend{gap:4px 14px;font-size:12px;color:var(--hr-muted);margin:8px 0}.legend span{white-space:nowrap}.legend b{vertical-align:middle;display:inline-block;width:13px;height:13px;border:1.5px solid;border-radius:4px;margin-right:4px}.surface{background:#141b23;border-radius:var(--radius,10px);padding:16px;overflow:auto;max-height:590px;scrollbar-color:#586578 #161b24}.surface svg{display:block;max-width:none}.cluster text{font-family:Arial,sans-serif;font-weight:700}.node{cursor:pointer}.node text{pointer-events:none}.edge,.node{transition:opacity .12s}.dim{opacity:.17}.node[data-progress="complete"] path{fill:#213e33;stroke:#81cba5}.node[data-progress="review"] path{fill:#1b332c;stroke:#81cba5;stroke-dasharray:5 3}.node[data-progress="partial"] path{fill:#4c3d16;stroke:#e6ce77}.node[data-progress="missed"] path{fill:#4a2530;stroke:#f09aa8}.node.sel path,.sel polygon{stroke:#fff;stroke-width:3}.node:focus-visible path{stroke:white;stroke-width:3}.detail{padding:12px 0 2px;border-bottom:1px solid var(--hr-border)}h2{font-size:18px;margin:0 0 4px}.meta{font-size:12px;color:var(--hr-muted)}.chips{margin:5px 0;font-size:12px}.chips b{margin-right:2px}.chips button{padding:1px 6px}.foot{font-size:12px;color:var(--hr-muted);margin:8px 0}a{color:var(--hr-accent)}@media(prefers-color-scheme:light){:root{--hr-panel:var(--card,#f3f5f7);--hr-txt:var(--foreground,#17283a);--hr-muted:var(--muted-foreground,#4b5d70);--hr-border:var(--border,#91a2b2);--hr-accent:var(--primary,#194e93)}}@media(max-width:480px){.surface{padding:8px}.controls select{max-width:200px}#counts{margin-left:0}.legend{gap:3px 9px}}</style></head><body><main><h1>HyperRoute dependency map</h1><p class="meta">50 work steps planned at main 9557422 · Reviewed 24 November 2026, updated 25 November 17:34 UTC at main eda4c9d · Fourteen steps are complete on main, one more has its evidence in an open pull request, seven are in progress and six measured a missed bar. <a href="../STATUS.md">Project status</a> · <a href="PLAN.md#phase-m-routing-research-and-validation">Research items 50–62</a></p><section aria-label="Current dependencies"><h2>Current dependencies</h2><p><strong>Step 16 · #98</strong> &nbsp;#98 merged · PC results matched on all 29 boards · Glasgow retained 657/811</p><p><strong>Step 20 · #112</strong> &nbsp;Original trades and fixtures accepted · <a href="https://github.com/lfarrand/hyperroute/actions/runs/45639094662/job/139292440608">KiCad gate failed</a> · Final-base records and review pending</p><p><strong>Step 24 · item 14</strong> &nbsp;Old control routes 6/6 → Reproduce a new stall → Next regional repair trial</p><p><strong>Step 07 · #93</strong> &nbsp;Trial rejected → Workflow removed → Finish evidence PR checks</p></section><nav id="nav" aria-label="Graph views"></nav><div class="controls"><label for="jump">Find a step</label><select id="jump"><option value="">Select from all 50</option><option value="1">01 · Refresh the project status</option><option value="2">02 · Record the 29-board starting point</option><option value="3">03 · Close the quoted-pin evidence gap</option><option value="4">04 · Finish the PC build experiments</option><option value="5">05 · Prove the plugin edit loop</option><option value="6">06 · Decide the negotiation experiment</option><option value="7">07 · Decide the global router’s scope</option><option value="8">08 · Reproduce KRT DRC identities</option><option value="9">09 · Trace the missing Glasgow terminals</option><option value="10">10 · File the planner-on PC record</option><option value="11">11 · Classify each open connection</option><option value="12">12 · Put causes in the benchmark record</option><option value="13">13 · Isolate shorts on esp_prog and watchy</option><option value="14">14 · Isolate the ulx3s violations</option><option value="15">15 · Fix and guard confirmed KRT violations</option><option value="16">16 · Recover legal Glasgow pad access</option><option value="17">17 · Count work each repair phase receives</option><option value="18">18 · Give starved phases a bounded budget</option><option value="19">19 · Adjudicate reverse-only paths in KiCad</option><option value="20">20 · Make search and conflict checks agree</option><option value="21">21 · Profile the remaining serial phases</option><option value="22">22 · Trial deterministic endgame work</option><option value="23">23 · Qualify late-phase parallelism</option><option value="24">24 · Try bounded regional rip-up</option><option value="25">25 · Decide the regional-repair result</option><option value="26">26 · Reduce unnecessary layer changes</option><option value="27">27 · Improve access to fine-pitch pads</option><option value="28">28 · Decide the planner default</option><option value="29">29 · Account for every remaining demo gap</option><option value="30">30 · Raise the proven routing floors</option><option value="31">31 · Admit Lee’s board corpus</option><option value="32">32 · Choose copper from design current</option><option value="33">33 · Verify power copper after refill</option><option value="34">34 · Measure where two levels stop scaling</option><option value="35">35 · Make the multilevel go/no-go call</option><option value="36">36 · Remove SWIG from the harness path</option><option value="37">37 · Test one GPU kernel end to end</option><option value="38">38 · Turn KRT parity into costed items</option><option value="39">39 · Qualify the v0.2 release candidate</option><option value="40">40 · Hand the verified tag to Lee</option><option value="41">41 · Build the shared native board I/O</option><option value="42">42 · Round-trip placement without moving parts</option><option value="43">43 · Fetch and cache part data in the run</option><option value="44">44 · Infer branch currents and part power</option><option value="45">45 · Verify the thermal and DC solver</option><option value="46">46 · Place parts with hard constraints</option><option value="47">47 · Test power and digital region weights</option><option value="48">48 · Check thermal placement rankings</option><option value="49">49 · Close the place–route–solve loop</option><option value="50">50 · Qualify the integrated workflow</option></select><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit graph</button><span id="counts"></span></div><div class="legend"><span><b style="background:#213e33;border-color:#81cba5;border-style:solid"></b>Completed on main</span><span><b style="background:#1b332c;border-color:#81cba5;border-style:dashed"></b>Evidence complete in an open PR</span><span><b style="background:#4c3d16;border-color:#e6ce77;border-style:solid"></b>In progress in an open PR</span><span><b style="background:#4a2530;border-color:#f09aa8;border-style:solid"></b>Measured, bar missed: decision due</span><span><b style="background:#17364a;border-color:#80bce3;border-style:solid"></b>Can start</span><span><b style="background:#252b45;border-color:#99a9ec;border-style:solid"></b>Planned</span><span><b style="background:#473520;border-color:#eab77d;border-style:solid"></b>External input or decision</span><span><b style="background:#302b45;border-color:#bdadeb;border-style:solid"></b>Proposed addition</span><span><b style="background:#252e36;border-color:#93a5b6;border-style:solid"></b>Deferred</span></div><div class="surface" id="graph" role="region" aria-label="Dependency graph" tabindex="0"></div><p class="foot">Solid arrow: prerequisite &nbsp; · &nbsp; Dotted gold arrow: scheduled after &nbsp; · &nbsp; Dashed line: shared files &nbsp; · &nbsp; Grey open arrow: informs. Scroll to pan. Smaller views show only links within the view.</p><section id="details" class="detail" aria-live="polite"></section></main><template id="v-first"><svg width="792pt" height="317pt"
+ viewBox="0.00 0.00 792.00 317.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(12.96 303.58)">
+<title>roadmap</title>
+<g id="clust1" class="cluster">
+<title>cluster_0</title>
+<polygon fill="none" stroke="none" points="8,-8 8,-220 184.31,-220 184.31,-8 8,-8"/>
+<text xml:space="preserve" text-anchor="middle" x="96.16" y="-202.5" font-family="Arial Bold" font-size="15.00" fill="#d5dfec">Start now</text>
+</g>
+<g id="clust2" class="cluster">
+<title>cluster_1</title>
+<polygon fill="none" stroke="none" points="204.31,-90 204.31,-256 381.99,-256 381.99,-90 204.31,-90"/>
+<text xml:space="preserve" text-anchor="middle" x="293.15" y="-238.5" font-family="Arial Bold" font-size="15.00" fill="#d5dfec">Then</text>
+</g>
+<g id="clust3" class="cluster">
+<title>cluster_2</title>
+<polygon fill="none" stroke="none" points="401.99,-90 401.99,-210 757.98,-210 757.98,-90 401.99,-90"/>
+<text xml:space="preserve" text-anchor="middle" x="579.99" y="-192.5" font-family="Arial Bold" font-size="15.00" fill="#d5dfec">After that</text>
+</g>
+<g id="s2" class="node">
+<title>s2</title>
+<g id="a_s2"><a xlink:title="Record the 29&#45;board starting point">
+<path fill="#17364a" stroke="#80bce3" stroke-width="1.35" d="M157.77,-93.84C157.77,-93.84 34.54,-93.84 34.54,-93.84 29.26,-93.84 23.98,-88.56 23.98,-83.28 23.98,-83.28 23.98,-72.72 23.98,-72.72 23.98,-67.44 29.26,-62.16 34.54,-62.16 34.54,-62.16 157.77,-62.16 157.77,-62.16 163.05,-62.16 168.33,-67.44 168.33,-72.72 168.33,-72.72 168.33,-83.28 168.33,-83.28 168.33,-88.56 163.05,-93.84 157.77,-93.84"/>
+<text xml:space="preserve" text-anchor="middle" x="96.16" y="-74.4" font-family="Arial" font-size="12.00" fill="#f1f5f9">02  29&#45;board baseline</text>
+</a>
+</g>
+</g>
+<g id="s15" class="node">
+<title>s15</title>
+<g id="a_s15"><a xlink:title="Fix and guard confirmed KRT violations">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M544.41,-175.84C544.41,-175.84 420.55,-175.84 420.55,-175.84 415.27,-175.84 409.99,-170.56 409.99,-165.28 409.99,-165.28 409.99,-154.72 409.99,-154.72 409.99,-149.44 415.27,-144.16 420.55,-144.16 420.55,-144.16 544.41,-144.16 544.41,-144.16 549.69,-144.16 554.97,-149.44 554.97,-154.72 554.97,-154.72 554.97,-165.28 554.97,-165.28 554.97,-170.56 549.69,-175.84 544.41,-175.84"/>
+<text xml:space="preserve" text-anchor="middle" x="482.48" y="-156.4" font-family="Arial" font-size="12.00" fill="#f1f5f9">15  Fix KRT violations</text>
+</a>
+</g>
+</g>
+<g id="e2_15_needs" class="edge">
+<title>s2&#45;&gt;s15</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M168.97,-88.98C174.73,-92.11 179.98,-96.06 184.31,-101 230.95,-154.25 151.21,-212.2 204.31,-259 263.56,-311.22 309,-289.13 381.99,-259 418.78,-243.82 449.12,-207.71 466.27,-183.56"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="468.24,-185.01 470.2,-177.86 464.21,-182.23 468.24,-185.01"/>
+</g>
+<g id="s16" class="node">
+<title>s16</title>
+<g id="a_s16"><a xlink:title="Recover legal Glasgow pad access">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M739.42,-129.84C739.42,-129.84 601.53,-129.84 601.53,-129.84 596.25,-129.84 590.97,-124.56 590.97,-119.28 590.97,-119.28 590.97,-108.72 590.97,-108.72 590.97,-103.44 596.25,-98.16 601.53,-98.16 601.53,-98.16 739.42,-98.16 739.42,-98.16 744.7,-98.16 749.98,-103.44 749.98,-108.72 749.98,-108.72 749.98,-119.28 749.98,-119.28 749.98,-124.56 744.7,-129.84 739.42,-129.84"/>
+<text xml:space="preserve" text-anchor="middle" x="670.47" y="-110.4" font-family="Arial" font-size="12.00" fill="#f1f5f9">16  Glasgow pad access</text>
+</a>
+</g>
+</g>
+<g id="e2_16_needs" class="edge">
+<title>s2&#45;&gt;s16</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M168.79,-76.29C259.13,-74.98 419.08,-75.54 554.97,-91 565.78,-92.23 577.09,-93.95 588.21,-95.91"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="587.74,-98.32 595.07,-97.16 588.62,-93.5 587.74,-98.32"/>
+</g>
+<g id="s3" class="node">
+<title>s3</title>
+<g id="a_s3"><a xlink:title="Close the quoted&#45;pin evidence gap">
+<path fill="#17364a" stroke="#80bce3" stroke-width="1.35" d="M154.77,-139.84C154.77,-139.84 37.55,-139.84 37.55,-139.84 32.27,-139.84 26.99,-134.56 26.99,-129.28 26.99,-129.28 26.99,-118.72 26.99,-118.72 26.99,-113.44 32.27,-108.16 37.55,-108.16 37.55,-108.16 154.77,-108.16 154.77,-108.16 160.05,-108.16 165.33,-113.44 165.33,-118.72 165.33,-118.72 165.33,-129.28 165.33,-129.28 165.33,-134.56 160.05,-139.84 154.77,-139.84"/>
+<text xml:space="preserve" text-anchor="middle" x="96.16" y="-120.4" font-family="Arial" font-size="12.00" fill="#f1f5f9">03  Quoted&#45;pin proof</text>
+</a>
+</g>
+</g>
+<g id="s11" class="node">
+<title>s11</title>
+<g id="a_s11"><a xlink:title="Classify each open connection">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M345.75,-129.84C345.75,-129.84 240.56,-129.84 240.56,-129.84 235.28,-129.84 230,-124.56 230,-119.28 230,-119.28 230,-108.72 230,-108.72 230,-103.44 235.28,-98.16 240.56,-98.16 240.56,-98.16 345.75,-98.16 345.75,-98.16 351.03,-98.16 356.31,-103.44 356.31,-108.72 356.31,-108.72 356.31,-119.28 356.31,-119.28 356.31,-124.56 351.03,-129.84 345.75,-129.84"/>
+<text xml:space="preserve" text-anchor="middle" x="293.15" y="-110.4" font-family="Arial" font-size="12.00" fill="#f1f5f9">11  Classify opens</text>
+</a>
+</g>
+</g>
+<g id="e3_11_needs" class="edge">
+<title>s3&#45;&gt;s11</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M165.91,-120.47C183.72,-119.56 202.93,-118.58 220.87,-117.66"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="220.65,-120.12 227.52,-117.31 220.4,-115.23 220.65,-120.12"/>
+</g>
+<g id="s8" class="node">
+<title>s8</title>
+<g id="a_s8"><a xlink:title="Reproduce KRT DRC identities">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M165.75,-185.84C165.75,-185.84 26.56,-185.84 26.56,-185.84 21.28,-185.84 16,-180.56 16,-175.28 16,-175.28 16,-164.72 16,-164.72 16,-159.44 21.28,-154.16 26.56,-154.16 26.56,-154.16 165.75,-154.16 165.75,-154.16 171.03,-154.16 176.31,-159.44 176.31,-164.72 176.31,-164.72 176.31,-175.28 176.31,-175.28 176.31,-180.56 171.03,-185.84 165.75,-185.84"/>
+<text xml:space="preserve" text-anchor="middle" x="96.16" y="-166.4" font-family="Arial" font-size="12.00" fill="#f1f5f9">08  KRT DRC signatures</text>
+</a>
+</g>
+</g>
+<g id="s13" class="node">
+<title>s13</title>
+<g id="a_s13"><a xlink:title="Isolate shorts on esp_prog and watchy">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M363.43,-175.84C363.43,-175.84 222.87,-175.84 222.87,-175.84 217.59,-175.84 212.31,-170.56 212.31,-165.28 212.31,-165.28 212.31,-154.72 212.31,-154.72 212.31,-149.44 217.59,-144.16 222.87,-144.16 222.87,-144.16 363.43,-144.16 363.43,-144.16 368.71,-144.16 373.99,-149.44 373.99,-154.72 373.99,-154.72 373.99,-165.28 373.99,-165.28 373.99,-170.56 368.71,-175.84 363.43,-175.84"/>
+<text xml:space="preserve" text-anchor="middle" x="293.15" y="-156.4" font-family="Arial" font-size="12.00" fill="#f1f5f9">13  Shorts on two boards</text>
+</a>
+</g>
+</g>
+<g id="e8_13_needs" class="edge">
+<title>s8&#45;&gt;s13</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M176.75,-165.92C185.35,-165.48 194.14,-165.03 202.84,-164.58"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="202.96,-167.03 209.83,-164.22 202.71,-162.13 202.96,-167.03"/>
+</g>
+<g id="s14" class="node">
+<title>s14</title>
+<g id="a_s14"><a xlink:title="Isolate the ulx3s violations">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M352.75,-221.84C352.75,-221.84 233.56,-221.84 233.56,-221.84 228.28,-221.84 223,-216.56 223,-211.28 223,-211.28 223,-200.72 223,-200.72 223,-195.44 228.28,-190.16 233.56,-190.16 233.56,-190.16 352.75,-190.16 352.75,-190.16 358.03,-190.16 363.31,-195.44 363.31,-200.72 363.31,-200.72 363.31,-211.28 363.31,-211.28 363.31,-216.56 358.03,-221.84 352.75,-221.84"/>
+<text xml:space="preserve" text-anchor="middle" x="293.15" y="-202.4" font-family="Arial" font-size="12.00" fill="#f1f5f9">14  ulx3s DRC cases</text>
+</a>
+</g>
+</g>
+<g id="e8_14_needs" class="edge">
+<title>s8&#45;&gt;s14</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M176.75,-184.69C188.95,-186.95 201.54,-189.27 213.72,-191.52"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="213.17,-193.91 220.5,-192.77 214.06,-189.09 213.17,-193.91"/>
+</g>
+<g id="s9" class="node">
+<title>s9</title>
+<g id="a_s9"><a xlink:title="Trace the missing Glasgow terminals">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M159.77,-47.84C159.77,-47.84 32.55,-47.84 32.55,-47.84 27.27,-47.84 21.99,-42.56 21.99,-37.28 21.99,-37.28 21.99,-26.72 21.99,-26.72 21.99,-21.44 27.27,-16.16 32.55,-16.16 32.55,-16.16 159.77,-16.16 159.77,-16.16 165.05,-16.16 170.33,-21.44 170.33,-26.72 170.33,-26.72 170.33,-37.28 170.33,-37.28 170.33,-42.56 165.05,-47.84 159.77,-47.84"/>
+<text xml:space="preserve" text-anchor="middle" x="96.16" y="-28.4" font-family="Arial" font-size="12.00" fill="#f1f5f9">09  Glasgow pad trace</text>
+</a>
+</g>
+</g>
+<g id="e9_16_needs" class="edge">
+<title>s9&#45;&gt;s16</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M170.87,-34C261.99,-37.63 421.38,-47.79 554.97,-76 576.3,-80.51 599.22,-87.63 618.9,-94.5"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="618.07,-96.8 625.49,-96.84 619.71,-92.19 618.07,-96.8"/>
+</g>
+<g id="s12" class="node">
+<title>s12</title>
+<g id="a_s12"><a xlink:title="Put causes in the benchmark record">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M536.08,-129.84C536.08,-129.84 428.88,-129.84 428.88,-129.84 423.6,-129.84 418.32,-124.56 418.32,-119.28 418.32,-119.28 418.32,-108.72 418.32,-108.72 418.32,-103.44 423.6,-98.16 428.88,-98.16 428.88,-98.16 536.08,-98.16 536.08,-98.16 541.36,-98.16 546.64,-103.44 546.64,-108.72 546.64,-108.72 546.64,-119.28 546.64,-119.28 546.64,-124.56 541.36,-129.84 536.08,-129.84"/>
+<text xml:space="preserve" text-anchor="middle" x="482.48" y="-110.4" font-family="Arial" font-size="12.00" fill="#f1f5f9">12  Record causes</text>
+</a>
+</g>
+</g>
+<g id="e11_12_needs" class="edge">
+<title>s11&#45;&gt;s12</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M356.79,-114C373.55,-114 391.8,-114 409.04,-114"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="408.9,-116.45 415.9,-114 408.9,-111.55 408.9,-116.45"/>
+</g>
+<g id="e13_15_needs" class="edge">
+<title>s13&#45;&gt;s15</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M374.41,-160C383.04,-160 391.81,-160 400.45,-160"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="400.33,-162.45 407.33,-160 400.33,-157.55 400.33,-162.45"/>
+</g>
+<g id="e14_15_needs" class="edge">
+<title>s14&#45;&gt;s15</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M361.26,-189.52C375.74,-185.97 391.14,-182.18 405.92,-178.56"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="406.34,-180.98 412.55,-176.93 405.17,-176.22 406.34,-180.98"/>
+</g>
+<g id="e15_16_order" class="edge">
+<title>s15&#45;&gt;s16</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M550.1,-143.52C564.48,-139.97 579.78,-136.18 594.45,-132.56"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="594.81,-134.99 601.02,-130.93 593.64,-130.23 594.81,-134.99"/>
+</g>
+</g>
+</svg>
+</template><template id="v-demos"><svg width="1806pt" height="186pt"
+ viewBox="0.00 0.00 1806.00 186.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(12.96 172.8)">
+<title>roadmap</title>
+<g id="s3" class="node">
+<title>s3</title>
+<g id="a_s3"><a xlink:title="Close the quoted&#45;pin evidence gap">
+<path fill="#17364a" stroke="#80bce3" stroke-width="1.35" d="M127.78,-126.68C127.78,-126.68 10.56,-126.68 10.56,-126.68 5.28,-126.68 0,-121.4 0,-116.12 0,-116.12 0,-105.56 0,-105.56 0,-100.28 5.28,-95 10.56,-95 10.56,-95 127.78,-95 127.78,-95 133.06,-95 138.34,-100.28 138.34,-105.56 138.34,-105.56 138.34,-116.12 138.34,-116.12 138.34,-121.4 133.06,-126.68 127.78,-126.68"/>
+<text xml:space="preserve" text-anchor="middle" x="69.17" y="-107.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">03  Quoted&#45;pin proof</text>
+</a>
+</g>
+</g>
+<g id="s11" class="node">
+<title>s11</title>
+<g id="a_s11"><a xlink:title="Classify each open connection">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M290.1,-96.68C290.1,-96.68 184.9,-96.68 184.9,-96.68 179.62,-96.68 174.34,-91.4 174.34,-86.12 174.34,-86.12 174.34,-75.56 174.34,-75.56 174.34,-70.28 179.62,-65 184.9,-65 184.9,-65 290.1,-65 290.1,-65 295.38,-65 300.66,-70.28 300.66,-75.56 300.66,-75.56 300.66,-86.12 300.66,-86.12 300.66,-91.4 295.38,-96.68 290.1,-96.68"/>
+<text xml:space="preserve" text-anchor="middle" x="237.5" y="-77.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">11  Classify opens</text>
+</a>
+</g>
+</g>
+<g id="e3_11_needs" class="edge">
+<title>s3&#45;&gt;s11</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M138.78,-98.46C147.51,-96.89 156.45,-95.28 165.22,-93.7"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="165.45,-96.15 171.9,-92.49 164.58,-91.32 165.45,-96.15"/>
+</g>
+<g id="s27" class="node">
+<title>s27</title>
+<g id="a_s27"><a xlink:title="Improve access to fine&#45;pitch pads">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M1222.14,-107.68C1222.14,-107.68 1101.6,-107.68 1101.6,-107.68 1096.32,-107.68 1091.04,-102.4 1091.04,-97.12 1091.04,-97.12 1091.04,-86.56 1091.04,-86.56 1091.04,-81.28 1096.32,-76 1101.6,-76 1101.6,-76 1222.14,-76 1222.14,-76 1227.42,-76 1232.7,-81.28 1232.7,-86.56 1232.7,-86.56 1232.7,-97.12 1232.7,-97.12 1232.7,-102.4 1227.42,-107.68 1222.14,-107.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1161.87" y="-88.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">27  Fine&#45;pitch access</text>
+</a>
+</g>
+</g>
+<g id="e3_27_needs" class="edge">
+<title>s3&#45;&gt;s27</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M138.83,-126.34C208.48,-140.7 319.59,-159.84 416.85,-159.84 416.85,-159.84 416.85,-159.84 797.21,-159.84 904.61,-159.84 1026.85,-130.83 1098.73,-110.71"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1099.2,-113.12 1105.27,-108.86 1097.87,-108.4 1099.2,-113.12"/>
+</g>
+<g id="s10" class="node">
+<title>s10</title>
+<g id="a_s10"><a xlink:title="File the planner&#45;on PC record">
+<path fill="#17364a" stroke="#80bce3" stroke-width="1.35" d="M1038.15,-107.68C1038.15,-107.68 912.28,-107.68 912.28,-107.68 907,-107.68 901.72,-102.4 901.72,-97.12 901.72,-97.12 901.72,-86.56 901.72,-86.56 901.72,-81.28 907,-76 912.28,-76 912.28,-76 1038.15,-76 1038.15,-76 1043.43,-76 1048.71,-81.28 1048.71,-86.56 1048.71,-86.56 1048.71,-97.12 1048.71,-97.12 1048.71,-102.4 1043.43,-107.68 1038.15,-107.68"/>
+<text xml:space="preserve" text-anchor="middle" x="975.22" y="-88.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">10  Planner PC record</text>
+</a>
+</g>
+</g>
+<g id="e10_27_needs" class="edge">
+<title>s10&#45;&gt;s27</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1049.2,-91.84C1059.83,-91.84 1070.82,-91.84 1081.57,-91.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1081.49,-94.29 1088.49,-91.84 1081.49,-89.39 1081.49,-94.29"/>
+</g>
+<g id="s12" class="node">
+<title>s12</title>
+<g id="a_s12"><a xlink:title="Put causes in the benchmark record">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M849.82,-115.68C849.82,-115.68 742.61,-115.68 742.61,-115.68 737.33,-115.68 732.05,-110.4 732.05,-105.12 732.05,-105.12 732.05,-94.56 732.05,-94.56 732.05,-89.28 737.33,-84 742.61,-84 742.61,-84 849.82,-84 849.82,-84 855.1,-84 860.38,-89.28 860.38,-94.56 860.38,-94.56 860.38,-105.12 860.38,-105.12 860.38,-110.4 855.1,-115.68 849.82,-115.68"/>
+<text xml:space="preserve" text-anchor="middle" x="796.21" y="-96.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">12  Record causes</text>
+</a>
+</g>
+</g>
+<g id="e11_12_needs" class="edge">
+<title>s11&#45;&gt;s12</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M301.07,-83.47C312.89,-83.94 325.16,-84.42 336.66,-84.84 473.01,-89.85 632.2,-94.87 722.61,-97.65"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="722.3,-100.09 729.37,-97.85 722.45,-95.19 722.3,-100.09"/>
+</g>
+<g id="s17" class="node">
+<title>s17</title>
+<g id="a_s17"><a xlink:title="Count work each repair phase receives">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M488.47,-31.68C488.47,-31.68 347.22,-31.68 347.22,-31.68 341.94,-31.68 336.66,-26.4 336.66,-21.12 336.66,-21.12 336.66,-10.56 336.66,-10.56 336.66,-5.28 341.94,0 347.22,0 347.22,0 488.47,0 488.47,0 493.75,0 499.03,-5.28 499.03,-10.56 499.03,-10.56 499.03,-21.12 499.03,-21.12 499.03,-26.4 493.75,-31.68 488.47,-31.68"/>
+<text xml:space="preserve" text-anchor="middle" x="417.85" y="-12.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">17  Count phase budgets</text>
+</a>
+</g>
+</g>
+<g id="e11_17_needs" class="edge">
+<title>s11&#45;&gt;s17</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M273.97,-64.39C292.45,-56.15 315.53,-46.36 336.66,-38.84 340.37,-37.52 344.19,-36.22 348.07,-34.96"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="348.73,-37.32 354.65,-32.86 347.24,-32.65 348.73,-37.32"/>
+</g>
+<g id="s19" class="node">
+<title>s19</title>
+<g id="a_s19"><a xlink:title="Adjudicate reverse&#45;only paths in KiCad">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M483.79,-77.68C483.79,-77.68 351.9,-77.68 351.9,-77.68 346.62,-77.68 341.34,-72.4 341.34,-67.12 341.34,-67.12 341.34,-56.56 341.34,-56.56 341.34,-51.28 346.62,-46 351.9,-46 351.9,-46 483.79,-46 483.79,-46 489.07,-46 494.35,-51.28 494.35,-56.56 494.35,-56.56 494.35,-67.12 494.35,-67.12 494.35,-72.4 489.07,-77.68 483.79,-77.68"/>
+<text xml:space="preserve" text-anchor="middle" x="417.85" y="-58.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">19  Test disputed paths</text>
+</a>
+</g>
+</g>
+<g id="e11_19_needs" class="edge">
+<title>s11&#45;&gt;s19</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M301.13,-74.17C311.17,-73.1 321.7,-71.98 332.14,-70.86"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="332.16,-73.33 338.86,-70.15 331.64,-68.45 332.16,-73.33"/>
+</g>
+<g id="e12_10_order" class="edge">
+<title>s12&#45;&gt;s10</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M860.62,-96.97C870.92,-96.51 881.73,-96.02 892.4,-95.54"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="892.39,-97.99 899.28,-95.23 892.17,-93.1 892.39,-97.99"/>
+</g>
+<g id="s29" class="node">
+<title>s29</title>
+<g id="a_s29"><a xlink:title="Account for every remaining demo gap">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M1581.83,-126.68C1581.83,-126.68 1452.6,-126.68 1452.6,-126.68 1447.32,-126.68 1442.04,-121.4 1442.04,-116.12 1442.04,-116.12 1442.04,-105.56 1442.04,-105.56 1442.04,-100.28 1447.32,-95 1452.6,-95 1452.6,-95 1581.83,-95 1581.83,-95 1587.11,-95 1592.39,-100.28 1592.39,-105.56 1592.39,-105.56 1592.39,-116.12 1592.39,-116.12 1592.39,-121.4 1587.11,-126.68 1581.83,-126.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1517.21" y="-107.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">29  Explain demo gaps</text>
+</a>
+</g>
+</g>
+<g id="e12_29_needs" class="edge">
+<title>s12&#45;&gt;s29</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M860.96,-110.86C872.92,-112.52 885.34,-113.97 897.05,-114.84 1122.64,-131.69 1179.86,-118.94 1406.04,-114.84 1414.65,-114.68 1423.64,-114.46 1432.61,-114.19"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1432.59,-116.65 1439.51,-113.98 1432.44,-111.75 1432.59,-116.65"/>
+</g>
+<g id="s15" class="node">
+<title>s15</title>
+<g id="a_s15"><a xlink:title="Fix and guard confirmed KRT violations">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M1223.8,-61.68C1223.8,-61.68 1099.94,-61.68 1099.94,-61.68 1094.66,-61.68 1089.38,-56.4 1089.38,-51.12 1089.38,-51.12 1089.38,-40.56 1089.38,-40.56 1089.38,-35.28 1094.66,-30 1099.94,-30 1099.94,-30 1223.8,-30 1223.8,-30 1229.08,-30 1234.36,-35.28 1234.36,-40.56 1234.36,-40.56 1234.36,-51.12 1234.36,-51.12 1234.36,-56.4 1229.08,-61.68 1223.8,-61.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1161.87" y="-42.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">15  Fix KRT violations</text>
+</a>
+</g>
+</g>
+<g id="s28" class="node">
+<title>s28</title>
+<g id="a_s28"><a xlink:title="Decide the planner default">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M1395.48,-107.68C1395.48,-107.68 1280.92,-107.68 1280.92,-107.68 1275.64,-107.68 1270.36,-102.4 1270.36,-97.12 1270.36,-97.12 1270.36,-86.56 1270.36,-86.56 1270.36,-81.28 1275.64,-76 1280.92,-76 1280.92,-76 1395.48,-76 1395.48,-76 1400.76,-76 1406.04,-81.28 1406.04,-86.56 1406.04,-86.56 1406.04,-97.12 1406.04,-97.12 1406.04,-102.4 1400.76,-107.68 1395.48,-107.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1338.2" y="-88.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">28  Planner default?</text>
+</a>
+</g>
+</g>
+<g id="e15_28_needs" class="edge">
+<title>s15&#45;&gt;s28</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1225.31,-62.32C1238.66,-65.84 1252.86,-69.58 1266.49,-73.18"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1265.53,-75.46 1272.92,-74.88 1266.78,-70.72 1265.53,-75.46"/>
+</g>
+<g id="s18" class="node">
+<title>s18</title>
+<g id="a_s18"><a xlink:title="Give starved phases a bounded budget">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M684.82,-31.68C684.82,-31.68 545.59,-31.68 545.59,-31.68 540.31,-31.68 535.03,-26.4 535.03,-21.12 535.03,-21.12 535.03,-10.56 535.03,-10.56 535.03,-5.28 540.31,0 545.59,0 545.59,0 684.82,0 684.82,0 690.1,0 695.38,-5.28 695.38,-10.56 695.38,-10.56 695.38,-21.12 695.38,-21.12 695.38,-26.4 690.1,-31.68 684.82,-31.68"/>
+<text xml:space="preserve" text-anchor="middle" x="615.21" y="-12.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">18  Fund starved phases</text>
+</a>
+</g>
+</g>
+<g id="e17_18_needs" class="edge">
+<title>s17&#45;&gt;s18</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M499.44,-15.84C508.02,-15.84 516.78,-15.84 525.45,-15.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="525.39,-18.29 532.39,-15.84 525.39,-13.39 525.39,-18.29"/>
+</g>
+<g id="s24" class="node">
+<title>s24</title>
+<g id="a_s24"><a xlink:title="Try bounded regional rip&#45;up">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M850.49,-31.68C850.49,-31.68 741.94,-31.68 741.94,-31.68 736.66,-31.68 731.38,-26.4 731.38,-21.12 731.38,-21.12 731.38,-10.56 731.38,-10.56 731.38,-5.28 736.66,0 741.94,0 741.94,0 850.49,0 850.49,0 855.77,0 861.05,-5.28 861.05,-10.56 861.05,-10.56 861.05,-21.12 861.05,-21.12 861.05,-26.4 855.77,-31.68 850.49,-31.68"/>
+<text xml:space="preserve" text-anchor="middle" x="796.21" y="-12.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">24  Regional rip&#45;up</text>
+</a>
+</g>
+</g>
+<g id="e18_24_needs" class="edge">
+<title>s18&#45;&gt;s24</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M696.03,-15.84C704.68,-15.84 713.45,-15.84 722.01,-15.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="721.81,-18.29 728.81,-15.84 721.81,-13.39 721.81,-18.29"/>
+</g>
+<g id="s20" class="node">
+<title>s20</title>
+<g id="a_s20"><a xlink:title="Make search and conflict checks agree">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M682.81,-77.68C682.81,-77.68 547.6,-77.68 547.6,-77.68 542.32,-77.68 537.04,-72.4 537.04,-67.12 537.04,-67.12 537.04,-56.56 537.04,-56.56 537.04,-51.28 542.32,-46 547.6,-46 547.6,-46 682.81,-46 682.81,-46 688.09,-46 693.37,-51.28 693.37,-56.56 693.37,-56.56 693.37,-67.12 693.37,-67.12 693.37,-72.4 688.09,-77.68 682.81,-77.68"/>
+<text xml:space="preserve" text-anchor="middle" x="615.21" y="-58.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">20  Align conflict checks</text>
+</a>
+</g>
+</g>
+<g id="e19_20_needs" class="edge">
+<title>s19&#45;&gt;s20</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M494.94,-61.84C505.57,-61.84 516.56,-61.84 527.37,-61.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="527.35,-64.29 534.35,-61.84 527.35,-59.39 527.35,-64.29"/>
+</g>
+<g id="e20_27_needs" class="edge">
+<title>s20&#45;&gt;s27</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M693.89,-58.54C781.53,-55.87 928.18,-54.58 1053.38,-68.84 1063.6,-70 1074.29,-71.7 1084.78,-73.65"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1084.2,-76.03 1091.54,-74.95 1085.13,-71.22 1084.2,-76.03"/>
+</g>
+<g id="s25" class="node">
+<title>s25</title>
+<g id="a_s25"><a xlink:title="Decide the regional&#45;repair result">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M1042.82,-31.68C1042.82,-31.68 907.61,-31.68 907.61,-31.68 902.33,-31.68 897.05,-26.4 897.05,-21.12 897.05,-21.12 897.05,-10.56 897.05,-10.56 897.05,-5.28 902.33,0 907.61,0 907.61,0 1042.82,0 1042.82,0 1048.1,0 1053.38,-5.28 1053.38,-10.56 1053.38,-10.56 1053.38,-21.12 1053.38,-21.12 1053.38,-26.4 1048.1,-31.68 1042.82,-31.68"/>
+<text xml:space="preserve" text-anchor="middle" x="975.22" y="-12.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">25  Qualify region repair</text>
+</a>
+</g>
+</g>
+<g id="e24_25_needs" class="edge">
+<title>s24&#45;&gt;s25</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M861.62,-15.84C870.14,-15.84 878.99,-15.84 887.81,-15.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="887.57,-18.29 894.57,-15.84 887.57,-13.39 887.57,-18.29"/>
+</g>
+<g id="e25_27_needs" class="edge">
+<title>s25&#45;&gt;s27</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1029.79,-32.32C1037.86,-35.44 1045.96,-38.97 1053.38,-42.84 1070.88,-51.97 1071.77,-59.93 1089.38,-68.84 1091.56,-69.94 1093.81,-71.01 1096.1,-72.04"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1094.73,-74.12 1102.13,-74.58 1096.63,-69.6 1094.73,-74.12"/>
+</g>
+<g id="e27_28_needs" class="edge">
+<title>s27&#45;&gt;s28</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1233.27,-91.84C1242.44,-91.84 1251.86,-91.84 1261.12,-91.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1260.88,-94.29 1267.88,-91.84 1260.88,-89.39 1260.88,-94.29"/>
+</g>
+<g id="e28_29_needs" class="edge">
+<title>s28&#45;&gt;s29</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1406.63,-99.08C1415.2,-100 1424.05,-100.95 1432.84,-101.89"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1432.34,-104.3 1439.56,-102.61 1432.86,-99.43 1432.34,-104.3"/>
+</g>
+<g id="s30" class="node">
+<title>s30</title>
+<g id="a_s30"><a xlink:title="Raise the proven routing floors">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M1769.49,-126.68C1769.49,-126.68 1638.95,-126.68 1638.95,-126.68 1633.67,-126.68 1628.39,-121.4 1628.39,-116.12 1628.39,-116.12 1628.39,-105.56 1628.39,-105.56 1628.39,-100.28 1633.67,-95 1638.95,-95 1638.95,-95 1769.49,-95 1769.49,-95 1774.77,-95 1780.05,-100.28 1780.05,-105.56 1780.05,-105.56 1780.05,-116.12 1780.05,-116.12 1780.05,-121.4 1774.77,-126.68 1769.49,-126.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1704.22" y="-107.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">30  Raise routing floors</text>
+</a>
+</g>
+</g>
+<g id="e29_30_needs" class="edge">
+<title>s29&#45;&gt;s30</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1592.93,-110.84C1601.49,-110.84 1610.26,-110.84 1618.93,-110.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1618.88,-113.29 1625.88,-110.84 1618.88,-108.39 1618.88,-113.29"/>
+</g>
+</g>
+</svg>
+</template><template id="v-speed"><svg width="1115pt" height="311pt"
+ viewBox="0.00 0.00 1115.00 311.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(12.96 297.64)">
+<title>roadmap</title>
+<g id="s4" class="node">
+<title>s4</title>
+<g id="a_s4"><a xlink:title="Finish the PC build experiments">
+<path fill="#17364a" stroke="#80bce3" stroke-width="1.35" d="M131.78,-31.68C131.78,-31.68 30.59,-31.68 30.59,-31.68 25.31,-31.68 20.03,-26.4 20.03,-21.12 20.03,-21.12 20.03,-10.56 20.03,-10.56 20.03,-5.28 25.31,0 30.59,0 30.59,0 131.78,0 131.78,0 137.06,0 142.34,-5.28 142.34,-10.56 142.34,-10.56 142.34,-21.12 142.34,-21.12 142.34,-26.4 137.06,-31.68 131.78,-31.68"/>
+<text xml:space="preserve" text-anchor="middle" x="81.19" y="-12.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">04  PC build tests</text>
+</a>
+</g>
+</g>
+<g id="s6" class="node">
+<title>s6</title>
+<g id="a_s6"><a xlink:title="Decide the negotiation experiment">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M148.8,-77.68C148.8,-77.68 13.57,-77.68 13.57,-77.68 8.29,-77.68 3.01,-72.4 3.01,-67.12 3.01,-67.12 3.01,-56.56 3.01,-56.56 3.01,-51.28 8.29,-46 13.57,-46 13.57,-46 148.8,-46 148.8,-46 154.08,-46 159.36,-51.28 159.36,-56.56 159.36,-56.56 159.36,-67.12 159.36,-67.12 159.36,-72.4 154.08,-77.68 148.8,-77.68"/>
+<text xml:space="preserve" text-anchor="middle" x="81.19" y="-58.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">06  Negotiation decision</text>
+</a>
+</g>
+</g>
+<g id="s7" class="node">
+<title>s7</title>
+<g id="a_s7"><a xlink:title="Decide the global router’s scope">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M151.13,-123.68C151.13,-123.68 11.24,-123.68 11.24,-123.68 5.96,-123.68 0.68,-118.4 0.68,-113.12 0.68,-113.12 0.68,-102.56 0.68,-102.56 0.68,-97.28 5.96,-92 11.24,-92 11.24,-92 151.13,-92 151.13,-92 156.41,-92 161.69,-97.28 161.69,-102.56 161.69,-102.56 161.69,-113.12 161.69,-113.12 161.69,-118.4 156.41,-123.68 151.13,-123.68"/>
+<text xml:space="preserve" text-anchor="middle" x="81.19" y="-104.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">07  Global route decision</text>
+</a>
+</g>
+</g>
+<g id="s34" class="node">
+<title>s34</title>
+<g id="a_s34"><a xlink:title="Measure where two levels stop scaling">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M331.15,-123.68C331.15,-123.68 225.95,-123.68 225.95,-123.68 220.67,-123.68 215.39,-118.4 215.39,-113.12 215.39,-113.12 215.39,-102.56 215.39,-102.56 215.39,-97.28 220.67,-92 225.95,-92 225.95,-92 331.15,-92 331.15,-92 336.43,-92 341.71,-97.28 341.71,-102.56 341.71,-102.56 341.71,-113.12 341.71,-113.12 341.71,-118.4 336.43,-123.68 331.15,-123.68"/>
+<text xml:space="preserve" text-anchor="middle" x="278.55" y="-104.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">34  Measure scale</text>
+</a>
+</g>
+</g>
+<g id="e7_34_needs" class="edge">
+<title>s7&#45;&gt;s34</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M162.21,-107.84C176.78,-107.84 191.9,-107.84 206.2,-107.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="205.94,-110.29 212.94,-107.84 205.94,-105.39 205.94,-110.29"/>
+</g>
+<g id="s10" class="node">
+<title>s10</title>
+<g id="a_s10"><a xlink:title="File the planner&#45;on PC record">
+<path fill="#17364a" stroke="#80bce3" stroke-width="1.35" d="M723.16,-284.68C723.16,-284.68 597.29,-284.68 597.29,-284.68 592.01,-284.68 586.73,-279.4 586.73,-274.12 586.73,-274.12 586.73,-263.56 586.73,-263.56 586.73,-258.28 592.01,-253 597.29,-253 597.29,-253 723.16,-253 723.16,-253 728.44,-253 733.72,-258.28 733.72,-263.56 733.72,-263.56 733.72,-274.12 733.72,-274.12 733.72,-279.4 728.44,-284.68 723.16,-284.68"/>
+<text xml:space="preserve" text-anchor="middle" x="660.23" y="-265.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">10  Planner PC record</text>
+</a>
+</g>
+</g>
+<g id="s27" class="node">
+<title>s27</title>
+<g id="a_s27"><a xlink:title="Improve access to fine&#45;pitch pads">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M906.48,-261.68C906.48,-261.68 785.95,-261.68 785.95,-261.68 780.67,-261.68 775.39,-256.4 775.39,-251.12 775.39,-251.12 775.39,-240.56 775.39,-240.56 775.39,-235.28 780.67,-230 785.95,-230 785.95,-230 906.48,-230 906.48,-230 911.76,-230 917.04,-235.28 917.04,-240.56 917.04,-240.56 917.04,-251.12 917.04,-251.12 917.04,-256.4 911.76,-261.68 906.48,-261.68"/>
+<text xml:space="preserve" text-anchor="middle" x="846.21" y="-242.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">27  Fine&#45;pitch access</text>
+</a>
+</g>
+</g>
+<g id="e10_27_needs" class="edge">
+<title>s10&#45;&gt;s27</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M734.21,-259.72C744.63,-258.41 755.4,-257.07 765.93,-255.75"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="766.05,-258.2 772.69,-254.91 765.44,-253.34 766.05,-258.2"/>
+</g>
+<g id="s17" class="node">
+<title>s17</title>
+<g id="a_s17"><a xlink:title="Count work each repair phase receives">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M151.81,-238.68C151.81,-238.68 10.56,-238.68 10.56,-238.68 5.28,-238.68 0,-233.4 0,-228.12 0,-228.12 0,-217.56 0,-217.56 0,-212.28 5.28,-207 10.56,-207 10.56,-207 151.81,-207 151.81,-207 157.09,-207 162.37,-212.28 162.37,-217.56 162.37,-217.56 162.37,-228.12 162.37,-228.12 162.37,-233.4 157.09,-238.68 151.81,-238.68"/>
+<text xml:space="preserve" text-anchor="middle" x="81.19" y="-219.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">17  Count phase budgets</text>
+</a>
+</g>
+</g>
+<g id="s18" class="node">
+<title>s18</title>
+<g id="a_s18"><a xlink:title="Give starved phases a bounded budget">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M348.16,-238.68C348.16,-238.68 208.93,-238.68 208.93,-238.68 203.65,-238.68 198.37,-233.4 198.37,-228.12 198.37,-228.12 198.37,-217.56 198.37,-217.56 198.37,-212.28 203.65,-207 208.93,-207 208.93,-207 348.16,-207 348.16,-207 353.44,-207 358.72,-212.28 358.72,-217.56 358.72,-217.56 358.72,-228.12 358.72,-228.12 358.72,-233.4 353.44,-238.68 348.16,-238.68"/>
+<text xml:space="preserve" text-anchor="middle" x="278.55" y="-219.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">18  Fund starved phases</text>
+</a>
+</g>
+</g>
+<g id="e17_18_needs" class="edge">
+<title>s17&#45;&gt;s18</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M162.77,-222.84C171.36,-222.84 180.12,-222.84 188.79,-222.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="188.73,-225.29 195.73,-222.84 188.73,-220.39 188.73,-225.29"/>
+</g>
+<g id="s21" class="node">
+<title>s21</title>
+<g id="a_s21"><a xlink:title="Profile the remaining serial phases">
+<path fill="#17364a" stroke="#80bce3" stroke-width="1.35" d="M142.11,-169.68C142.11,-169.68 20.26,-169.68 20.26,-169.68 14.98,-169.68 9.7,-164.4 9.7,-159.12 9.7,-159.12 9.7,-148.56 9.7,-148.56 9.7,-143.28 14.98,-138 20.26,-138 20.26,-138 142.11,-138 142.11,-138 147.39,-138 152.67,-143.28 152.67,-148.56 152.67,-148.56 152.67,-159.12 152.67,-159.12 152.67,-164.4 147.39,-169.68 142.11,-169.68"/>
+<text xml:space="preserve" text-anchor="middle" x="81.19" y="-150.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">21  Profile serial work</text>
+</a>
+</g>
+</g>
+<g id="e17_21_lane" class="edge">
+<title>s17&#45;&gt;s21</title>
+<path fill="none" stroke="#927eab" stroke-width="1.35" stroke-dasharray="5,2" d="M81.19,-206.42C81.19,-194.37 81.19,-182.33 81.19,-170.28"/>
+</g>
+<g id="s22" class="node">
+<title>s22</title>
+<g id="a_s22"><a xlink:title="Trial deterministic endgame work">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M329.15,-169.68C329.15,-169.68 227.95,-169.68 227.95,-169.68 222.67,-169.68 217.39,-164.4 217.39,-159.12 217.39,-159.12 217.39,-148.56 217.39,-148.56 217.39,-143.28 222.67,-138 227.95,-138 227.95,-138 329.15,-138 329.15,-138 334.43,-138 339.71,-143.28 339.71,-148.56 339.71,-148.56 339.71,-159.12 339.71,-159.12 339.71,-164.4 334.43,-169.68 329.15,-169.68"/>
+<text xml:space="preserve" text-anchor="middle" x="278.55" y="-150.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">22  Endgame trial</text>
+</a>
+</g>
+</g>
+<g id="e18_22_lane" class="edge">
+<title>s18&#45;&gt;s22</title>
+<path fill="none" stroke="#927eab" stroke-width="1.35" stroke-dasharray="5,2" d="M278.55,-206.42C278.55,-194.37 278.55,-182.33 278.55,-170.28"/>
+</g>
+<g id="s24" class="node">
+<title>s24</title>
+<g id="a_s24"><a xlink:title="Try bounded regional rip&#45;up">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M524.16,-238.68C524.16,-238.68 415.62,-238.68 415.62,-238.68 410.34,-238.68 405.06,-233.4 405.06,-228.12 405.06,-228.12 405.06,-217.56 405.06,-217.56 405.06,-212.28 410.34,-207 415.62,-207 415.62,-207 524.16,-207 524.16,-207 529.44,-207 534.72,-212.28 534.72,-217.56 534.72,-217.56 534.72,-228.12 534.72,-228.12 534.72,-233.4 529.44,-238.68 524.16,-238.68"/>
+<text xml:space="preserve" text-anchor="middle" x="469.89" y="-219.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">24  Regional rip&#45;up</text>
+</a>
+</g>
+</g>
+<g id="e18_24_needs" class="edge">
+<title>s18&#45;&gt;s24</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M359.3,-222.84C371.3,-222.84 383.63,-222.84 395.49,-222.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="395.41,-225.29 402.41,-222.84 395.41,-220.39 395.41,-225.29"/>
+</g>
+<g id="e21_22_needs" class="edge">
+<title>s21&#45;&gt;s22</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M153.27,-153.84C171.18,-153.84 190.37,-153.84 208.2,-153.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="207.78,-156.29 214.78,-153.84 207.78,-151.39 207.78,-156.29"/>
+</g>
+<g id="s23" class="node">
+<title>s23</title>
+<g id="a_s23"><a xlink:title="Qualify late&#45;phase parallelism">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M534.5,-169.68C534.5,-169.68 405.28,-169.68 405.28,-169.68 400,-169.68 394.72,-164.4 394.72,-159.12 394.72,-159.12 394.72,-148.56 394.72,-148.56 394.72,-143.28 400,-138 405.28,-138 405.28,-138 534.5,-138 534.5,-138 539.78,-138 545.06,-143.28 545.06,-148.56 545.06,-148.56 545.06,-159.12 545.06,-159.12 545.06,-164.4 539.78,-169.68 534.5,-169.68"/>
+<text xml:space="preserve" text-anchor="middle" x="469.89" y="-150.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">23  Qualify late phases</text>
+</a>
+</g>
+</g>
+<g id="e22_23_needs" class="edge">
+<title>s22&#45;&gt;s23</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M340.24,-153.84C354.62,-153.84 370.2,-153.84 385.39,-153.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="385.24,-156.29 392.24,-153.84 385.24,-151.39 385.24,-156.29"/>
+</g>
+<g id="e23_24_lane" class="edge">
+<title>s23&#45;&gt;s24</title>
+<path fill="none" stroke="#927eab" stroke-width="1.35" stroke-dasharray="5,2" d="M469.89,-170.28C469.89,-182.33 469.89,-194.37 469.89,-206.42"/>
+</g>
+<g id="s26" class="node">
+<title>s26</title>
+<g id="a_s26"><a xlink:title="Reduce unnecessary layer changes">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M728.83,-192.68C728.83,-192.68 591.62,-192.68 591.62,-192.68 586.34,-192.68 581.06,-187.4 581.06,-182.12 581.06,-182.12 581.06,-171.56 581.06,-171.56 581.06,-166.28 586.34,-161 591.62,-161 591.62,-161 728.83,-161 728.83,-161 734.11,-161 739.39,-166.28 739.39,-171.56 739.39,-171.56 739.39,-182.12 739.39,-182.12 739.39,-187.4 734.11,-192.68 728.83,-192.68"/>
+<text xml:space="preserve" text-anchor="middle" x="660.23" y="-173.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">26  Remove excess vias</text>
+</a>
+</g>
+</g>
+<g id="e23_26_needs" class="edge">
+<title>s23&#45;&gt;s26</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M545.6,-162.96C554.22,-164.02 563.08,-165.1 571.85,-166.17"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="571.32,-168.57 578.56,-166.99 571.91,-163.71 571.32,-168.57"/>
+</g>
+<g id="s37" class="node">
+<title>s37</title>
+<g id="a_s37"><a xlink:title="Test one GPU kernel end to end">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M712.16,-146.68C712.16,-146.68 608.29,-146.68 608.29,-146.68 603.01,-146.68 597.73,-141.4 597.73,-136.12 597.73,-136.12 597.73,-125.56 597.73,-125.56 597.73,-120.28 603.01,-115 608.29,-115 608.29,-115 712.16,-115 712.16,-115 717.44,-115 722.72,-120.28 722.72,-125.56 722.72,-125.56 722.72,-136.12 722.72,-136.12 722.72,-141.4 717.44,-146.68 712.16,-146.68"/>
+<text xml:space="preserve" text-anchor="middle" x="660.23" y="-127.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">37  GPU go/no&#45;go</text>
+</a>
+</g>
+</g>
+<g id="e23_37_needs" class="edge">
+<title>s23&#45;&gt;s37</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M545.6,-144.72C559.8,-142.98 574.62,-141.17 588.69,-139.45"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="588.66,-141.93 595.31,-138.65 588.06,-137.06 588.66,-141.93"/>
+</g>
+<g id="s25" class="node">
+<title>s25</title>
+<g id="a_s25"><a xlink:title="Decide the regional&#45;repair result">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M727.83,-238.68C727.83,-238.68 592.62,-238.68 592.62,-238.68 587.34,-238.68 582.06,-233.4 582.06,-228.12 582.06,-228.12 582.06,-217.56 582.06,-217.56 582.06,-212.28 587.34,-207 592.62,-207 592.62,-207 727.83,-207 727.83,-207 733.11,-207 738.39,-212.28 738.39,-217.56 738.39,-217.56 738.39,-228.12 738.39,-228.12 738.39,-233.4 733.11,-238.68 727.83,-238.68"/>
+<text xml:space="preserve" text-anchor="middle" x="660.23" y="-219.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">25  Qualify region repair</text>
+</a>
+</g>
+</g>
+<g id="e24_25_needs" class="edge">
+<title>s24&#45;&gt;s25</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M535.18,-222.84C547.3,-222.84 560.16,-222.84 572.83,-222.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="572.51,-225.29 579.51,-222.84 572.51,-220.39 572.51,-225.29"/>
+</g>
+<g id="e25_27_needs" class="edge">
+<title>s25&#45;&gt;s27</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M738.99,-232.56C747.89,-233.67 756.97,-234.81 765.89,-235.92"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="765.47,-238.34 772.72,-236.78 766.07,-233.48 765.47,-238.34"/>
+</g>
+<g id="s28" class="node">
+<title>s28</title>
+<g id="a_s28"><a xlink:title="Decide the planner default">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M1078.16,-261.68C1078.16,-261.68 963.6,-261.68 963.6,-261.68 958.32,-261.68 953.04,-256.4 953.04,-251.12 953.04,-251.12 953.04,-240.56 953.04,-240.56 953.04,-235.28 958.32,-230 963.6,-230 963.6,-230 1078.16,-230 1078.16,-230 1083.44,-230 1088.72,-235.28 1088.72,-240.56 1088.72,-240.56 1088.72,-251.12 1088.72,-251.12 1088.72,-256.4 1083.44,-261.68 1078.16,-261.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1020.88" y="-242.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">28  Planner default?</text>
+</a>
+</g>
+</g>
+<g id="e27_28_needs" class="edge">
+<title>s27&#45;&gt;s28</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M917.44,-245.84C926.04,-245.84 934.85,-245.84 943.53,-245.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="943.46,-248.29 950.46,-245.84 943.46,-243.39 943.46,-248.29"/>
+</g>
+<g id="s35" class="node">
+<title>s35</title>
+<g id="a_s35"><a xlink:title="Make the multilevel go/no&#45;go call">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M514.49,-123.68C514.49,-123.68 425.3,-123.68 425.3,-123.68 420.02,-123.68 414.74,-118.4 414.74,-113.12 414.74,-113.12 414.74,-102.56 414.74,-102.56 414.74,-97.28 420.02,-92 425.3,-92 425.3,-92 514.49,-92 514.49,-92 519.77,-92 525.05,-97.28 525.05,-102.56 525.05,-102.56 525.05,-113.12 525.05,-113.12 525.05,-118.4 519.77,-123.68 514.49,-123.68"/>
+<text xml:space="preserve" text-anchor="middle" x="469.89" y="-104.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">35  Third level?</text>
+</a>
+</g>
+</g>
+<g id="e34_35_needs" class="edge">
+<title>s34&#45;&gt;s35</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M342.33,-107.84C362.59,-107.84 385.05,-107.84 405.36,-107.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="405.17,-110.29 412.17,-107.84 405.17,-105.39 405.17,-110.29"/>
+</g>
+</g>
+</svg>
+</template><template id="v-release"><svg width="709pt" height="288pt"
+ viewBox="0.00 0.00 709.00 288.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(12.96 274.64)">
+<title>roadmap</title>
+<g id="s5" class="node">
+<title>s5</title>
+<g id="a_s5"><a xlink:title="Prove the plugin edit loop">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M135.12,-261.68C135.12,-261.68 25.9,-261.68 25.9,-261.68 20.62,-261.68 15.34,-256.4 15.34,-251.12 15.34,-251.12 15.34,-240.56 15.34,-240.56 15.34,-235.28 20.62,-230 25.9,-230 25.9,-230 135.12,-230 135.12,-230 140.4,-230 145.68,-235.28 145.68,-240.56 145.68,-240.56 145.68,-251.12 145.68,-251.12 145.68,-256.4 140.4,-261.68 135.12,-261.68"/>
+<text xml:space="preserve" text-anchor="middle" x="80.51" y="-242.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">05  Plugin edit loop</text>
+</a>
+</g>
+</g>
+<g id="s36" class="node">
+<title>s36</title>
+<g id="a_s36"><a xlink:title="Remove SWIG from the harness path">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M344.46,-261.68C344.46,-261.68 214.59,-261.68 214.59,-261.68 209.31,-261.68 204.03,-256.4 204.03,-251.12 204.03,-251.12 204.03,-240.56 204.03,-240.56 204.03,-235.28 209.31,-230 214.59,-230 214.59,-230 344.46,-230 344.46,-230 349.74,-230 355.02,-235.28 355.02,-240.56 355.02,-240.56 355.02,-251.12 355.02,-251.12 355.02,-256.4 349.74,-261.68 344.46,-261.68"/>
+<text xml:space="preserve" text-anchor="middle" x="279.52" y="-242.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">36  SWIG&#45;free harness</text>
+</a>
+</g>
+</g>
+<g id="e5_36_needs" class="edge">
+<title>s5&#45;&gt;s36</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M146.29,-245.84C161.72,-245.84 178.4,-245.84 194.54,-245.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="194.4,-248.29 201.4,-245.84 194.4,-243.39 194.4,-248.29"/>
+</g>
+<g id="s7" class="node">
+<title>s7</title>
+<g id="a_s7"><a xlink:title="Decide the global router’s scope">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M150.46,-42.68C150.46,-42.68 10.56,-42.68 10.56,-42.68 5.28,-42.68 0,-37.4 0,-32.12 0,-32.12 0,-21.56 0,-21.56 0,-16.28 5.28,-11 10.56,-11 10.56,-11 150.46,-11 150.46,-11 155.74,-11 161.02,-16.28 161.02,-21.56 161.02,-21.56 161.02,-32.12 161.02,-32.12 161.02,-37.4 155.74,-42.68 150.46,-42.68"/>
+<text xml:space="preserve" text-anchor="middle" x="80.51" y="-23.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">07  Global route decision</text>
+</a>
+</g>
+</g>
+<g id="s34" class="node">
+<title>s34</title>
+<g id="a_s34"><a xlink:title="Measure where two levels stop scaling">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M332.12,-31.68C332.12,-31.68 226.93,-31.68 226.93,-31.68 221.65,-31.68 216.37,-26.4 216.37,-21.12 216.37,-21.12 216.37,-10.56 216.37,-10.56 216.37,-5.28 221.65,0 226.93,0 226.93,0 332.12,0 332.12,0 337.4,0 342.68,-5.28 342.68,-10.56 342.68,-10.56 342.68,-21.12 342.68,-21.12 342.68,-26.4 337.4,-31.68 332.12,-31.68"/>
+<text xml:space="preserve" text-anchor="middle" x="279.52" y="-12.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">34  Measure scale</text>
+</a>
+</g>
+</g>
+<g id="e7_34_needs" class="edge">
+<title>s7&#45;&gt;s34</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M161.64,-22.37C176.78,-21.52 192.52,-20.64 207.36,-19.81"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="207.09,-22.28 213.94,-19.45 206.82,-17.39 207.09,-22.28"/>
+</g>
+<g id="s38" class="node">
+<title>s38</title>
+<g id="a_s38"><a xlink:title="Turn KRT parity into costed items">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M340.13,-77.68C340.13,-77.68 218.92,-77.68 218.92,-77.68 213.64,-77.68 208.36,-72.4 208.36,-67.12 208.36,-67.12 208.36,-56.56 208.36,-56.56 208.36,-51.28 213.64,-46 218.92,-46 218.92,-46 340.13,-46 340.13,-46 345.41,-46 350.69,-51.28 350.69,-56.56 350.69,-56.56 350.69,-67.12 350.69,-67.12 350.69,-72.4 345.41,-77.68 340.13,-77.68"/>
+<text xml:space="preserve" text-anchor="middle" x="279.52" y="-58.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">38  Scope KRT parity</text>
+</a>
+</g>
+</g>
+<g id="e7_38_order" class="edge">
+<title>s7&#45;&gt;s38</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M161.64,-41.08C173.99,-43.27 186.73,-45.53 199.06,-47.72"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="198.62,-50.13 205.94,-48.95 199.48,-45.31 198.62,-50.13"/>
+</g>
+<g id="s23" class="node">
+<title>s23</title>
+<g id="a_s23"><a xlink:title="Qualify late&#45;phase parallelism">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M145.12,-88.68C145.12,-88.68 15.9,-88.68 15.9,-88.68 10.62,-88.68 5.34,-83.4 5.34,-78.12 5.34,-78.12 5.34,-67.56 5.34,-67.56 5.34,-62.28 10.62,-57 15.9,-57 15.9,-57 145.12,-57 145.12,-57 150.4,-57 155.68,-62.28 155.68,-67.56 155.68,-67.56 155.68,-78.12 155.68,-78.12 155.68,-83.4 150.4,-88.68 145.12,-88.68"/>
+<text xml:space="preserve" text-anchor="middle" x="80.51" y="-69.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">23  Qualify late phases</text>
+</a>
+</g>
+</g>
+<g id="s37" class="node">
+<title>s37</title>
+<g id="a_s37"><a xlink:title="Test one GPU kernel end to end">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M331.46,-123.68C331.46,-123.68 227.59,-123.68 227.59,-123.68 222.31,-123.68 217.03,-118.4 217.03,-113.12 217.03,-113.12 217.03,-102.56 217.03,-102.56 217.03,-97.28 222.31,-92 227.59,-92 227.59,-92 331.46,-92 331.46,-92 336.74,-92 342.02,-97.28 342.02,-102.56 342.02,-102.56 342.02,-113.12 342.02,-113.12 342.02,-118.4 336.74,-123.68 331.46,-123.68"/>
+<text xml:space="preserve" text-anchor="middle" x="279.52" y="-104.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">37  GPU go/no&#45;go</text>
+</a>
+</g>
+</g>
+<g id="e23_37_needs" class="edge">
+<title>s23&#45;&gt;s37</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M156.27,-86.12C173.24,-89.14 191.2,-92.33 207.98,-95.31"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="207.31,-97.68 214.63,-96.49 208.16,-92.85 207.31,-97.68"/>
+</g>
+<g id="e23_38_order" class="edge">
+<title>s23&#45;&gt;s38</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M156.27,-68.67C170.25,-67.89 184.9,-67.07 199.01,-66.28"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="198.82,-68.74 205.67,-65.91 198.55,-63.85 198.82,-68.74"/>
+</g>
+<g id="s30" class="node">
+<title>s30</title>
+<g id="a_s30"><a xlink:title="Raise the proven routing floors">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M145.78,-146.68C145.78,-146.68 15.24,-146.68 15.24,-146.68 9.96,-146.68 4.68,-141.4 4.68,-136.12 4.68,-136.12 4.68,-125.56 4.68,-125.56 4.68,-120.28 9.96,-115 15.24,-115 15.24,-115 145.78,-115 145.78,-115 151.06,-115 156.34,-120.28 156.34,-125.56 156.34,-125.56 156.34,-136.12 156.34,-136.12 156.34,-141.4 151.06,-146.68 145.78,-146.68"/>
+<text xml:space="preserve" text-anchor="middle" x="80.51" y="-127.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">30  Raise routing floors</text>
+</a>
+</g>
+</g>
+<g id="s31" class="node">
+<title>s31</title>
+<g id="a_s31"><a xlink:title="Admit Lee’s board corpus">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M347.81,-215.68C347.81,-215.68 211.24,-215.68 211.24,-215.68 205.96,-215.68 200.68,-210.4 200.68,-205.12 200.68,-205.12 200.68,-194.56 200.68,-194.56 200.68,-189.28 205.96,-184 211.24,-184 211.24,-184 347.81,-184 347.81,-184 353.09,-184 358.37,-189.28 358.37,-194.56 358.37,-194.56 358.37,-205.12 358.37,-205.12 358.37,-210.4 353.09,-215.68 347.81,-215.68"/>
+<text xml:space="preserve" text-anchor="middle" x="279.52" y="-196.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">31  Lee’s board corpus</text>
+</a>
+</g>
+</g>
+<g id="e30_31_order" class="edge">
+<title>s30&#45;&gt;s31</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M119.9,-147.29C142.2,-156.55 170.96,-168 197.02,-176.84 200.99,-178.19 205.08,-179.52 209.23,-180.82"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="208.41,-183.13 215.82,-182.85 209.85,-178.45 208.41,-183.13"/>
+</g>
+<g id="s32" class="node">
+<title>s32</title>
+<g id="a_s32"><a xlink:title="Choose copper from design current">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M351.47,-169.68C351.47,-169.68 207.58,-169.68 207.58,-169.68 202.3,-169.68 197.02,-164.4 197.02,-159.12 197.02,-159.12 197.02,-148.56 197.02,-148.56 197.02,-143.28 202.3,-138 207.58,-138 207.58,-138 351.47,-138 351.47,-138 356.75,-138 362.03,-143.28 362.03,-148.56 362.03,-148.56 362.03,-159.12 362.03,-159.12 362.03,-164.4 356.75,-169.68 351.47,-169.68"/>
+<text xml:space="preserve" text-anchor="middle" x="279.52" y="-150.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">32  Current&#45;based copper</text>
+</a>
+</g>
+</g>
+<g id="e30_32_order" class="edge">
+<title>s30&#45;&gt;s32</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M156.84,-139.63C166.83,-140.8 177.17,-142.01 187.4,-143.2"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="187.08,-145.63 194.32,-144.01 187.65,-140.76 187.08,-145.63"/>
+</g>
+<g id="e30_34_order" class="edge">
+<title>s30&#45;&gt;s34</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M131.28,-114.36C141.8,-109.44 152.33,-103.32 161.02,-95.84 183.72,-76.28 173.01,-56.76 197.02,-38.84 200.38,-36.33 204,-34.1 207.78,-32.11"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="208.61,-34.43 213.89,-29.23 206.52,-30 208.61,-34.43"/>
+</g>
+<g id="e30_36_order" class="edge">
+<title>s30&#45;&gt;s36</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M97.62,-147.2C118.68,-167.7 157.55,-202.6 197.02,-222.84 199.23,-223.97 201.5,-225.05 203.81,-226.09"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="202.54,-228.22 209.95,-228.64 204.43,-223.69 202.54,-228.22"/>
+</g>
+<g id="e30_37_order" class="edge">
+<title>s30&#45;&gt;s37</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M156.84,-122.05C173.58,-120.09 191.27,-118.03 207.82,-116.09"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="207.66,-118.58 214.33,-115.33 207.09,-113.71 207.66,-118.58"/>
+</g>
+<g id="e30_38_order" class="edge">
+<title>s30&#45;&gt;s38</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M119.9,-114.39C142.2,-105.13 170.96,-93.68 197.02,-84.84 200.99,-83.49 205.08,-82.16 209.23,-80.86"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="209.85,-83.23 215.82,-78.83 208.41,-78.55 209.85,-83.23"/>
+</g>
+<g id="s33" class="node">
+<title>s33</title>
+<g id="a_s33"><a xlink:title="Verify power copper after refill">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M503.78,-180.68C503.78,-180.68 420.61,-180.68 420.61,-180.68 415.33,-180.68 410.05,-175.4 410.05,-170.12 410.05,-170.12 410.05,-159.56 410.05,-159.56 410.05,-154.28 415.33,-149 420.61,-149 420.61,-149 503.78,-149 503.78,-149 509.06,-149 514.34,-154.28 514.34,-159.56 514.34,-159.56 514.34,-170.12 514.34,-170.12 514.34,-175.4 509.06,-180.68 503.78,-180.68"/>
+<text xml:space="preserve" text-anchor="middle" x="462.19" y="-161.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">33  Verify refill</text>
+</a>
+</g>
+</g>
+<g id="e31_33_needs" class="edge">
+<title>s31&#45;&gt;s33</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M358.98,-184.64C373.04,-181.92 387.49,-179.12 400.94,-176.51"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="401.21,-178.96 407.61,-175.22 400.28,-174.15 401.21,-178.96"/>
+</g>
+<g id="e32_33_needs" class="edge">
+<title>s32&#45;&gt;s33</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M362.67,-158.84C375.49,-159.62 388.54,-160.42 400.77,-161.16"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="400.33,-163.59 407.47,-161.57 400.63,-158.7 400.33,-163.59"/>
+</g>
+<g id="s35" class="node">
+<title>s35</title>
+<g id="a_s35"><a xlink:title="Make the multilevel go/no&#45;go call">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M506.79,-31.68C506.79,-31.68 417.6,-31.68 417.6,-31.68 412.32,-31.68 407.04,-26.4 407.04,-21.12 407.04,-21.12 407.04,-10.56 407.04,-10.56 407.04,-5.28 412.32,0 417.6,0 417.6,0 506.79,0 506.79,0 512.07,0 517.35,-5.28 517.35,-10.56 517.35,-10.56 517.35,-21.12 517.35,-21.12 517.35,-26.4 512.07,-31.68 506.79,-31.68"/>
+<text xml:space="preserve" text-anchor="middle" x="462.19" y="-12.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">35  Third level?</text>
+</a>
+</g>
+</g>
+<g id="e34_35_needs" class="edge">
+<title>s34&#45;&gt;s35</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M343.21,-15.84C360.9,-15.84 380.16,-15.84 397.89,-15.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="397.41,-18.29 404.41,-15.84 397.41,-13.39 397.41,-18.29"/>
+</g>
+<g id="s39" class="node">
+<title>s39</title>
+<g id="a_s39"><a xlink:title="Qualify the v0.2 release candidate">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M515.79,-249.68C515.79,-249.68 408.59,-249.68 408.59,-249.68 403.31,-249.68 398.03,-244.4 398.03,-239.12 398.03,-239.12 398.03,-228.56 398.03,-228.56 398.03,-223.28 403.31,-218 408.59,-218 408.59,-218 515.79,-218 515.79,-218 521.07,-218 526.35,-223.28 526.35,-228.56 526.35,-228.56 526.35,-239.12 526.35,-239.12 526.35,-244.4 521.07,-249.68 515.79,-249.68"/>
+<text xml:space="preserve" text-anchor="middle" x="462.19" y="-230.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">39  Qualify release</text>
+</a>
+</g>
+</g>
+<g id="e36_39_needs" class="edge">
+<title>s36&#45;&gt;s39</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M355.58,-240.86C366.48,-240.13 377.7,-239.39 388.55,-238.66"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="388.71,-241.11 395.54,-238.2 388.39,-236.22 388.71,-241.11"/>
+</g>
+<g id="e37_39_needs" class="edge">
+<title>s37&#45;&gt;s39</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M342.47,-120.01C349.44,-122.89 356.14,-126.44 362.03,-130.84 386.04,-148.76 377.56,-165.96 398.03,-187.84 406.54,-196.93 417.06,-205.41 427.05,-212.55"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="425.38,-214.37 432.53,-216.34 428.17,-210.34 425.38,-214.37"/>
+</g>
+<g id="s40" class="node">
+<title>s40</title>
+<g id="a_s40"><a xlink:title="Hand the verified tag to Lee">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M672.13,-249.68C672.13,-249.68 572.91,-249.68 572.91,-249.68 567.63,-249.68 562.35,-244.4 562.35,-239.12 562.35,-239.12 562.35,-228.56 562.35,-228.56 562.35,-223.28 567.63,-218 572.91,-218 572.91,-218 672.13,-218 672.13,-218 677.41,-218 682.69,-223.28 682.69,-228.56 682.69,-228.56 682.69,-239.12 682.69,-239.12 682.69,-244.4 677.41,-249.68 672.13,-249.68"/>
+<text xml:space="preserve" text-anchor="middle" x="622.52" y="-230.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">40  Lee tags v0.2</text>
+</a>
+</g>
+</g>
+<g id="e39_40_needs" class="edge">
+<title>s39&#45;&gt;s40</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M526.68,-233.84C535.3,-233.84 544.18,-233.84 552.88,-233.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="552.83,-236.29 559.83,-233.84 552.83,-231.39 552.83,-236.29"/>
+</g>
+</g>
+</svg>
+</template><template id="v-place"><svg width="1437pt" height="172pt"
+ viewBox="0.00 0.00 1437.00 172.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(12.96 158.64)">
+<title>roadmap</title>
+<g id="s33" class="node">
+<title>s33</title>
+<g id="a_s33"><a xlink:title="Verify power copper after refill">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M287.74,-145.68C287.74,-145.68 204.56,-145.68 204.56,-145.68 199.28,-145.68 194,-140.4 194,-135.12 194,-135.12 194,-124.56 194,-124.56 194,-119.28 199.28,-114 204.56,-114 204.56,-114 287.74,-114 287.74,-114 293.02,-114 298.3,-119.28 298.3,-124.56 298.3,-124.56 298.3,-135.12 298.3,-135.12 298.3,-140.4 293.02,-145.68 287.74,-145.68"/>
+<text xml:space="preserve" text-anchor="middle" x="246.15" y="-126.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">33  Verify refill</text>
+</a>
+</g>
+</g>
+<g id="s42" class="node">
+<title>s42</title>
+<g id="a_s42"><a xlink:title="Round&#45;trip placement without moving parts">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M498.43,-88.68C498.43,-88.68 360.54,-88.68 360.54,-88.68 355.26,-88.68 349.98,-83.4 349.98,-78.12 349.98,-78.12 349.98,-67.56 349.98,-67.56 349.98,-62.28 355.26,-57 360.54,-57 360.54,-57 498.43,-57 498.43,-57 503.71,-57 508.99,-62.28 508.99,-67.56 508.99,-67.56 508.99,-78.12 508.99,-78.12 508.99,-83.4 503.71,-88.68 498.43,-88.68"/>
+<text xml:space="preserve" text-anchor="middle" x="429.48" y="-69.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">42  Placement round trip</text>
+</a>
+</g>
+</g>
+<g id="e33_42_order" class="edge">
+<title>s33&#45;&gt;s42</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M298.63,-113.66C320.17,-106.89 345.36,-98.97 367.8,-91.92"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="368.35,-94.31 374.3,-89.87 366.89,-89.63 368.35,-94.31"/>
+</g>
+<g id="s49" class="node">
+<title>s49</title>
+<g id="a_s49"><a xlink:title="Close the place–route–solve loop">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M1219.76,-96.68C1219.76,-96.68 1087.21,-96.68 1087.21,-96.68 1081.93,-96.68 1076.65,-91.4 1076.65,-86.12 1076.65,-86.12 1076.65,-75.56 1076.65,-75.56 1076.65,-70.28 1081.93,-65 1087.21,-65 1087.21,-65 1219.76,-65 1219.76,-65 1225.04,-65 1230.32,-70.28 1230.32,-75.56 1230.32,-75.56 1230.32,-86.12 1230.32,-86.12 1230.32,-91.4 1225.04,-96.68 1219.76,-96.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1153.49" y="-77.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">49  Place–route–solve</text>
+</a>
+</g>
+</g>
+<g id="e33_49_needs" class="edge">
+<title>s33&#45;&gt;s49</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M298.94,-130.77C369.48,-131.95 499.69,-133.84 610.82,-133.84 610.82,-133.84 610.82,-133.84 790.16,-133.84 888.52,-133.84 1000.32,-114.48 1073.4,-99.17"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1073.78,-101.59 1080.12,-97.74 1072.76,-96.8 1073.78,-101.59"/>
+</g>
+<g id="s35" class="node">
+<title>s35</title>
+<g id="a_s35"><a xlink:title="Make the multilevel go/no&#45;go call">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M290.75,-46.68C290.75,-46.68 201.55,-46.68 201.55,-46.68 196.27,-46.68 190.99,-41.4 190.99,-36.12 190.99,-36.12 190.99,-25.56 190.99,-25.56 190.99,-20.28 196.27,-15 201.55,-15 201.55,-15 290.75,-15 290.75,-15 296.03,-15 301.31,-20.28 301.31,-25.56 301.31,-25.56 301.31,-36.12 301.31,-36.12 301.31,-41.4 296.03,-46.68 290.75,-46.68"/>
+<text xml:space="preserve" text-anchor="middle" x="246.15" y="-27.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">35  Third level?</text>
+</a>
+</g>
+</g>
+<g id="e35_42_order" class="edge">
+<title>s35&#45;&gt;s42</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M301.56,-43.44C316.34,-46.87 332.67,-50.65 348.55,-54.33"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="347.96,-56.7 355.33,-55.9 349.06,-51.93 347.96,-56.7"/>
+</g>
+<g id="s38" class="node">
+<title>s38</title>
+<g id="a_s38"><a xlink:title="Turn KRT parity into costed items">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M131.76,-115.68C131.76,-115.68 10.56,-115.68 10.56,-115.68 5.28,-115.68 0,-110.4 0,-105.12 0,-105.12 0,-94.56 0,-94.56 0,-89.28 5.28,-84 10.56,-84 10.56,-84 131.76,-84 131.76,-84 137.04,-84 142.32,-89.28 142.32,-94.56 142.32,-94.56 142.32,-105.12 142.32,-105.12 142.32,-110.4 137.04,-115.68 131.76,-115.68"/>
+<text xml:space="preserve" text-anchor="middle" x="71.16" y="-96.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">38  Scope KRT parity</text>
+</a>
+</g>
+</g>
+<g id="s41" class="node">
+<title>s41</title>
+<g id="a_s41"><a xlink:title="Build the shared native board I/O">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M303.42,-92.68C303.42,-92.68 188.88,-92.68 188.88,-92.68 183.6,-92.68 178.32,-87.4 178.32,-82.12 178.32,-82.12 178.32,-71.56 178.32,-71.56 178.32,-66.28 183.6,-61 188.88,-61 188.88,-61 303.42,-61 303.42,-61 308.7,-61 313.98,-66.28 313.98,-71.56 313.98,-71.56 313.98,-82.12 313.98,-82.12 313.98,-87.4 308.7,-92.68 303.42,-92.68"/>
+<text xml:space="preserve" text-anchor="middle" x="246.15" y="-73.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">41  Native board I/O</text>
+</a>
+</g>
+</g>
+<g id="e38_41_needs" class="edge">
+<title>s38&#45;&gt;s41</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M142.52,-90.49C151.22,-89.33 160.15,-88.14 168.93,-86.97"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="169.01,-89.44 175.62,-86.08 168.36,-84.58 169.01,-89.44"/>
+</g>
+<g id="s40" class="node">
+<title>s40</title>
+<g id="a_s40"><a xlink:title="Hand the verified tag to Lee">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M120.77,-69.68C120.77,-69.68 21.55,-69.68 21.55,-69.68 16.27,-69.68 10.99,-64.4 10.99,-59.12 10.99,-59.12 10.99,-48.56 10.99,-48.56 10.99,-43.28 16.27,-38 21.55,-38 21.55,-38 120.77,-38 120.77,-38 126.05,-38 131.33,-43.28 131.33,-48.56 131.33,-48.56 131.33,-59.12 131.33,-59.12 131.33,-64.4 126.05,-69.68 120.77,-69.68"/>
+<text xml:space="preserve" text-anchor="middle" x="71.16" y="-50.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">40  Lee tags v0.2</text>
+</a>
+</g>
+</g>
+<g id="e40_41_order" class="edge">
+<title>s40&#45;&gt;s41</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M131.69,-61.76C143.76,-63.36 156.61,-65.07 169.16,-66.74"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="168.5,-69.12 175.76,-67.61 169.15,-64.26 168.5,-69.12"/>
+</g>
+<g id="e41_42_needs" class="edge">
+<title>s41&#45;&gt;s42</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M314.41,-75.36C322.96,-75.17 331.8,-74.97 340.6,-74.78"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="340.39,-77.23 347.34,-74.63 340.29,-72.34 340.39,-77.23"/>
+</g>
+<g id="s43" class="node">
+<title>s43</title>
+<g id="a_s43"><a xlink:title="Fetch and cache part data in the run">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M668.1,-33.68C668.1,-33.68 555.55,-33.68 555.55,-33.68 550.27,-33.68 544.99,-28.4 544.99,-23.12 544.99,-23.12 544.99,-12.56 544.99,-12.56 544.99,-7.28 550.27,-2 555.55,-2 555.55,-2 668.1,-2 668.1,-2 673.38,-2 678.66,-7.28 678.66,-12.56 678.66,-12.56 678.66,-23.12 678.66,-23.12 678.66,-28.4 673.38,-33.68 668.1,-33.68"/>
+<text xml:space="preserve" text-anchor="middle" x="611.82" y="-14.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">43  Cache part data</text>
+</a>
+</g>
+</g>
+<g id="e42_43_needs" class="edge">
+<title>s42&#45;&gt;s43</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M484.59,-56.34C504.65,-50.22 527.57,-43.23 548.31,-36.9"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="548.82,-39.31 554.8,-34.93 547.39,-34.62 548.82,-39.31"/>
+</g>
+<g id="s45" class="node">
+<title>s45</title>
+<g id="a_s45"><a xlink:title="Verify the thermal and DC solver">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M661.41,-111.68C661.41,-111.68 562.23,-111.68 562.23,-111.68 556.95,-111.68 551.67,-106.4 551.67,-101.12 551.67,-101.12 551.67,-90.56 551.67,-90.56 551.67,-85.28 556.95,-80 562.23,-80 562.23,-80 661.41,-80 661.41,-80 666.69,-80 671.97,-85.28 671.97,-90.56 671.97,-90.56 671.97,-101.12 671.97,-101.12 671.97,-106.4 666.69,-111.68 661.41,-111.68"/>
+<text xml:space="preserve" text-anchor="middle" x="611.82" y="-92.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">45  Verify solvers</text>
+</a>
+</g>
+</g>
+<g id="e42_45_needs" class="edge">
+<title>s42&#45;&gt;s45</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M509.58,-82.93C520.45,-84.31 531.54,-85.73 542.2,-87.09"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="541.76,-89.5 549.01,-87.96 542.38,-84.64 541.76,-89.5"/>
+</g>
+<g id="s46" class="node">
+<title>s46</title>
+<g id="a_s46"><a xlink:title="Place parts with hard constraints">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M853.11,-77.68C853.11,-77.68 725.22,-77.68 725.22,-77.68 719.94,-77.68 714.66,-72.4 714.66,-67.12 714.66,-67.12 714.66,-56.56 714.66,-56.56 714.66,-51.28 719.94,-46 725.22,-46 725.22,-46 853.11,-46 853.11,-46 858.39,-46 863.67,-51.28 863.67,-56.56 863.67,-56.56 863.67,-67.12 863.67,-67.12 863.67,-72.4 858.39,-77.68 853.11,-77.68"/>
+<text xml:space="preserve" text-anchor="middle" x="789.16" y="-58.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">46  Constrained placer</text>
+</a>
+</g>
+</g>
+<g id="e42_46_needs" class="edge">
+<title>s42&#45;&gt;s46</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M509.42,-70.41C567.44,-68.63 646.12,-66.21 705.09,-64.39"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="705.04,-66.85 711.97,-64.18 704.89,-61.95 705.04,-66.85"/>
+</g>
+<g id="s44" class="node">
+<title>s44</title>
+<g id="a_s44"><a xlink:title="Infer branch currents and part power">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M835.09,-31.68C835.09,-31.68 743.23,-31.68 743.23,-31.68 737.95,-31.68 732.67,-26.4 732.67,-21.12 732.67,-21.12 732.67,-10.56 732.67,-10.56 732.67,-5.28 737.95,0 743.23,0 743.23,0 835.09,0 835.09,0 840.37,0 845.65,-5.28 845.65,-10.56 845.65,-10.56 845.65,-21.12 845.65,-21.12 845.65,-26.4 840.37,-31.68 835.09,-31.68"/>
+<text xml:space="preserve" text-anchor="middle" x="789.16" y="-12.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">44  Infer current</text>
+</a>
+</g>
+</g>
+<g id="e43_44_needs" class="edge">
+<title>s43&#45;&gt;s44</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M679.11,-17.08C693.57,-16.92 708.85,-16.74 723.25,-16.58"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="723.07,-19.03 730.05,-16.5 723.02,-14.13 723.07,-19.03"/>
+</g>
+<g id="s47" class="node">
+<title>s47</title>
+<g id="a_s47"><a xlink:title="Test power and digital region weights">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M1024.76,-50.68C1024.76,-50.68 915.55,-50.68 915.55,-50.68 910.27,-50.68 904.99,-45.4 904.99,-40.12 904.99,-40.12 904.99,-29.56 904.99,-29.56 904.99,-24.28 910.27,-19 915.55,-19 915.55,-19 1024.76,-19 1024.76,-19 1030.04,-19 1035.32,-24.28 1035.32,-29.56 1035.32,-29.56 1035.32,-40.12 1035.32,-40.12 1035.32,-45.4 1030.04,-50.68 1024.76,-50.68"/>
+<text xml:space="preserve" text-anchor="middle" x="970.16" y="-31.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">47  Region weights</text>
+</a>
+</g>
+</g>
+<g id="e44_47_needs" class="edge">
+<title>s44&#45;&gt;s47</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M846.31,-21.8C862.02,-23.47 879.34,-25.31 895.89,-27.06"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="895.21,-29.45 902.43,-27.76 895.73,-24.58 895.21,-29.45"/>
+</g>
+<g id="s48" class="node">
+<title>s48</title>
+<g id="a_s48"><a xlink:title="Check thermal placement rankings">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M1030.09,-96.68C1030.09,-96.68 910.23,-96.68 910.23,-96.68 904.95,-96.68 899.67,-91.4 899.67,-86.12 899.67,-86.12 899.67,-75.56 899.67,-75.56 899.67,-70.28 904.95,-65 910.23,-65 910.23,-65 1030.09,-65 1030.09,-65 1035.37,-65 1040.65,-70.28 1040.65,-75.56 1040.65,-75.56 1040.65,-86.12 1040.65,-86.12 1040.65,-91.4 1035.37,-96.68 1030.09,-96.68"/>
+<text xml:space="preserve" text-anchor="middle" x="970.16" y="-77.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">48  Thermal rankings</text>
+</a>
+</g>
+</g>
+<g id="e44_48_needs" class="edge">
+<title>s44&#45;&gt;s48</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M845.94,-32.11C851.98,-34.22 857.99,-36.48 863.67,-38.84 880.37,-45.79 883.02,-50.75 899.67,-57.84 902.44,-59.02 905.3,-60.18 908.19,-61.31"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="907.12,-63.53 914.54,-63.7 908.85,-58.94 907.12,-63.53"/>
+</g>
+<g id="e45_48_needs" class="edge">
+<title>s45&#45;&gt;s48</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M672.47,-93.33C732.29,-90.81 824.74,-86.92 890.53,-84.15"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="890.29,-86.61 897.18,-83.87 890.08,-81.72 890.29,-86.61"/>
+</g>
+<g id="e46_47_needs" class="edge">
+<title>s46&#45;&gt;s47</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M864.26,-50.66C874.7,-49.09 885.44,-47.47 895.87,-45.9"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="895.96,-48.36 902.52,-44.89 895.23,-43.51 895.96,-48.36"/>
+</g>
+<g id="e46_48_needs" class="edge">
+<title>s46&#45;&gt;s48</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M864.26,-69.71C872.83,-70.61 881.58,-71.54 890.21,-72.46"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="889.89,-74.89 897.11,-73.19 890.41,-70.02 889.89,-74.89"/>
+</g>
+<g id="e47_49_needs" class="edge">
+<title>s47&#45;&gt;s49</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1035.85,-51.25C1049.75,-54.78 1064.54,-58.53 1078.75,-62.13"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1078.14,-64.51 1085.53,-63.85 1079.35,-59.76 1078.14,-64.51"/>
+</g>
+<g id="e48_49_needs" class="edge">
+<title>s48&#45;&gt;s49</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1041.26,-80.84C1049.77,-80.84 1058.53,-80.84 1067.23,-80.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1067.21,-83.29 1074.21,-80.84 1067.21,-78.39 1067.21,-83.29"/>
+</g>
+<g id="s50" class="node">
+<title>s50</title>
+<g id="a_s50"><a xlink:title="Qualify the integrated workflow">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M1400.09,-96.68C1400.09,-96.68 1276.88,-96.68 1276.88,-96.68 1271.6,-96.68 1266.32,-91.4 1266.32,-86.12 1266.32,-86.12 1266.32,-75.56 1266.32,-75.56 1266.32,-70.28 1271.6,-65 1276.88,-65 1276.88,-65 1400.09,-65 1400.09,-65 1405.37,-65 1410.65,-70.28 1410.65,-75.56 1410.65,-75.56 1410.65,-86.12 1410.65,-86.12 1410.65,-91.4 1405.37,-96.68 1400.09,-96.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1338.49" y="-77.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">50  Qualify placement</text>
+</a>
+</g>
+</g>
+<g id="e49_50_needs" class="edge">
+<title>s49&#45;&gt;s50</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1230.77,-80.84C1239.36,-80.84 1248.13,-80.84 1256.77,-80.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1256.68,-83.29 1263.68,-80.84 1256.68,-78.39 1256.68,-83.29"/>
+</g>
+</g>
+</svg>
+</template><template id="v-all"><svg width="3673pt" height="624pt"
+ viewBox="0.00 0.00 3673.00 624.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(12.96 610.64)">
+<title>roadmap</title>
+<g id="s1" class="node">
+<title>s1</title>
+<g id="a_s1"><a xlink:title="Refresh the project status">
+<path fill="#17364a" stroke="#80bce3" stroke-width="1.35" d="M121.44,-313.68C121.44,-313.68 16.91,-313.68 16.91,-313.68 11.63,-313.68 6.35,-308.4 6.35,-303.12 6.35,-303.12 6.35,-292.56 6.35,-292.56 6.35,-287.28 11.63,-282 16.91,-282 16.91,-282 121.44,-282 121.44,-282 126.72,-282 132,-287.28 132,-292.56 132,-292.56 132,-303.12 132,-303.12 132,-308.4 126.72,-313.68 121.44,-313.68"/>
+<text xml:space="preserve" text-anchor="middle" x="69.17" y="-294.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">01  Refresh status</text>
+</a>
+</g>
+</g>
+<g id="s3" class="node">
+<title>s3</title>
+<g id="a_s3"><a xlink:title="Close the quoted&#45;pin evidence gap">
+<path fill="#17364a" stroke="#80bce3" stroke-width="1.35" d="M127.78,-359.68C127.78,-359.68 10.56,-359.68 10.56,-359.68 5.28,-359.68 0,-354.4 0,-349.12 0,-349.12 0,-338.56 0,-338.56 0,-333.28 5.28,-328 10.56,-328 10.56,-328 127.78,-328 127.78,-328 133.06,-328 138.34,-333.28 138.34,-338.56 138.34,-338.56 138.34,-349.12 138.34,-349.12 138.34,-354.4 133.06,-359.68 127.78,-359.68"/>
+<text xml:space="preserve" text-anchor="middle" x="69.17" y="-340.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">03  Quoted&#45;pin proof</text>
+</a>
+</g>
+</g>
+<g id="e1_3_informs" class="edge">
+<title>s1&#45;&gt;s3</title>
+<path fill="none" stroke="#80909c" stroke-width="1.35" stroke-dasharray="1,5" d="M69.17,-314.01C69.17,-315.7 69.17,-317.39 69.17,-319.08"/>
+<polygon fill="#80909c" stroke="#80909c" stroke-width="1.35" points="69.17,-325.88 66.02,-318.88 69,-324.03 69,-318.88 69.17,-318.88 69.35,-318.88 69.35,-324.03 72.32,-318.88 69.17,-325.88"/>
+</g>
+<g id="s2" class="node">
+<title>s2</title>
+<g id="a_s2"><a xlink:title="Record the 29&#45;board starting point">
+<path fill="#17364a" stroke="#80bce3" stroke-width="1.35" d="M1070.15,-597.68C1070.15,-597.68 946.92,-597.68 946.92,-597.68 941.64,-597.68 936.36,-592.4 936.36,-587.12 936.36,-587.12 936.36,-576.56 936.36,-576.56 936.36,-571.28 941.64,-566 946.92,-566 946.92,-566 1070.15,-566 1070.15,-566 1075.43,-566 1080.71,-571.28 1080.71,-576.56 1080.71,-576.56 1080.71,-587.12 1080.71,-587.12 1080.71,-592.4 1075.43,-597.68 1070.15,-597.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1008.54" y="-578.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">02  29&#45;board baseline</text>
+</a>
+</g>
+</g>
+<g id="s15" class="node">
+<title>s15</title>
+<g id="a_s15"><a xlink:title="Fix and guard confirmed KRT violations">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M1261.47,-513.68C1261.47,-513.68 1137.62,-513.68 1137.62,-513.68 1132.34,-513.68 1127.06,-508.4 1127.06,-503.12 1127.06,-503.12 1127.06,-492.56 1127.06,-492.56 1127.06,-487.28 1132.34,-482 1137.62,-482 1137.62,-482 1261.47,-482 1261.47,-482 1266.75,-482 1272.03,-487.28 1272.03,-492.56 1272.03,-492.56 1272.03,-503.12 1272.03,-503.12 1272.03,-508.4 1266.75,-513.68 1261.47,-513.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1199.55" y="-494.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">15  Fix KRT violations</text>
+</a>
+</g>
+</g>
+<g id="e2_15_needs" class="edge">
+<title>s2&#45;&gt;s15</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1076.89,-565.34C1081.23,-563.4 1085.43,-561.24 1089.38,-558.84 1109.25,-546.75 1105.65,-533.17 1125.38,-520.84 1126.82,-519.94 1128.3,-519.07 1129.8,-518.24"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1130.6,-520.58 1135.74,-515.24 1128.39,-516.21 1130.6,-520.58"/>
+</g>
+<g id="s16" class="node">
+<title>s16</title>
+<g id="a_s16"><a xlink:title="Recover legal Glasgow pad access">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M1458.16,-559.68C1458.16,-559.68 1320.28,-559.68 1320.28,-559.68 1315,-559.68 1309.72,-554.4 1309.72,-549.12 1309.72,-549.12 1309.72,-538.56 1309.72,-538.56 1309.72,-533.28 1315,-528 1320.28,-528 1320.28,-528 1458.16,-528 1458.16,-528 1463.44,-528 1468.72,-533.28 1468.72,-538.56 1468.72,-538.56 1468.72,-549.12 1468.72,-549.12 1468.72,-554.4 1463.44,-559.68 1458.16,-559.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1389.22" y="-540.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">16  Glasgow pad access</text>
+</a>
+</g>
+</g>
+<g id="e2_16_needs" class="edge">
+<title>s2&#45;&gt;s16</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1081.27,-580.51C1134.55,-578.85 1208.9,-575.15 1273.72,-566.84 1283.93,-565.53 1294.6,-563.84 1305.13,-561.96"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1305.49,-564.39 1311.93,-560.71 1304.61,-559.57 1305.49,-564.39"/>
+</g>
+<g id="s11" class="node">
+<title>s11</title>
+<g id="a_s11"><a xlink:title="Classify each open connection">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M290.1,-402.68C290.1,-402.68 184.9,-402.68 184.9,-402.68 179.62,-402.68 174.34,-397.4 174.34,-392.12 174.34,-392.12 174.34,-381.56 174.34,-381.56 174.34,-376.28 179.62,-371 184.9,-371 184.9,-371 290.1,-371 290.1,-371 295.38,-371 300.66,-376.28 300.66,-381.56 300.66,-381.56 300.66,-392.12 300.66,-392.12 300.66,-397.4 295.38,-402.68 290.1,-402.68"/>
+<text xml:space="preserve" text-anchor="middle" x="237.5" y="-383.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">11  Classify opens</text>
+</a>
+</g>
+</g>
+<g id="e3_11_needs" class="edge">
+<title>s3&#45;&gt;s11</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M134,-360.34C144.24,-362.99 154.89,-365.74 165.28,-368.43"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="164.57,-370.77 171.96,-370.15 165.8,-366.03 164.57,-370.77"/>
+</g>
+<g id="s27" class="node">
+<title>s27</title>
+<g id="a_s27"><a xlink:title="Improve access to fine&#45;pitch pads">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M1259.81,-421.68C1259.81,-421.68 1139.28,-421.68 1139.28,-421.68 1134,-421.68 1128.72,-416.4 1128.72,-411.12 1128.72,-411.12 1128.72,-400.56 1128.72,-400.56 1128.72,-395.28 1134,-390 1139.28,-390 1139.28,-390 1259.81,-390 1259.81,-390 1265.09,-390 1270.37,-395.28 1270.37,-400.56 1270.37,-400.56 1270.37,-411.12 1270.37,-411.12 1270.37,-416.4 1265.09,-421.68 1259.81,-421.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1199.55" y="-402.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">27  Fine&#45;pitch access</text>
+</a>
+</g>
+</g>
+<g id="e3_27_needs" class="edge">
+<title>s3&#45;&gt;s27</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M138.91,-329.92C208.62,-317.03 319.78,-299.84 416.85,-299.84 416.85,-299.84 416.85,-299.84 812.54,-299.84 937.19,-299.84 971.67,-303.82 1089.38,-344.84 1117.31,-354.58 1146.44,-371.23 1167.58,-384.68"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1166.06,-386.62 1173.27,-388.36 1168.72,-382.5 1166.06,-386.62"/>
+</g>
+<g id="s4" class="node">
+<title>s4</title>
+<g id="a_s4"><a xlink:title="Finish the PC build experiments">
+<path fill="#17364a" stroke="#80bce3" stroke-width="1.35" d="M2011.84,-31.68C2011.84,-31.68 1910.65,-31.68 1910.65,-31.68 1905.37,-31.68 1900.09,-26.4 1900.09,-21.12 1900.09,-21.12 1900.09,-10.56 1900.09,-10.56 1900.09,-5.28 1905.37,0 1910.65,0 1910.65,0 2011.84,0 2011.84,0 2017.12,0 2022.4,-5.28 2022.4,-10.56 2022.4,-10.56 2022.4,-21.12 2022.4,-21.12 2022.4,-26.4 2017.12,-31.68 2011.84,-31.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1961.25" y="-12.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">04  PC build tests</text>
+</a>
+</g>
+</g>
+<g id="s38" class="node">
+<title>s38</title>
+<g id="a_s38"><a xlink:title="Turn KRT parity into costed items">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M2211.51,-153.68C2211.51,-153.68 2090.31,-153.68 2090.31,-153.68 2085.03,-153.68 2079.75,-148.4 2079.75,-143.12 2079.75,-143.12 2079.75,-132.56 2079.75,-132.56 2079.75,-127.28 2085.03,-122 2090.31,-122 2090.31,-122 2211.51,-122 2211.51,-122 2216.79,-122 2222.07,-127.28 2222.07,-132.56 2222.07,-132.56 2222.07,-143.12 2222.07,-143.12 2222.07,-148.4 2216.79,-153.68 2211.51,-153.68"/>
+<text xml:space="preserve" text-anchor="middle" x="2150.91" y="-134.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">38  Scope KRT parity</text>
+</a>
+</g>
+</g>
+<g id="e4_38_order" class="edge">
+<title>s4&#45;&gt;s38</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M2022.77,-29.39C2030.05,-32.04 2037.22,-35.16 2043.75,-38.84 2078.98,-58.67 2111.74,-92.52 2131.29,-115.03"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="2129.19,-116.34 2135.6,-120.07 2132.92,-113.16 2129.19,-116.34"/>
+</g>
+<g id="s5" class="node">
+<title>s5</title>
+<g id="a_s5"><a xlink:title="Prove the plugin edit loop">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M1821.52,-313.68C1821.52,-313.68 1712.29,-313.68 1712.29,-313.68 1707.01,-313.68 1701.73,-308.4 1701.73,-303.12 1701.73,-303.12 1701.73,-292.56 1701.73,-292.56 1701.73,-287.28 1707.01,-282 1712.29,-282 1712.29,-282 1821.52,-282 1821.52,-282 1826.8,-282 1832.08,-287.28 1832.08,-292.56 1832.08,-292.56 1832.08,-303.12 1832.08,-303.12 1832.08,-308.4 1826.8,-313.68 1821.52,-313.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1766.91" y="-294.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">05  Plugin edit loop</text>
+</a>
+</g>
+</g>
+<g id="s36" class="node">
+<title>s36</title>
+<g id="a_s36"><a xlink:title="Remove SWIG from the harness path">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M2026.18,-381.68C2026.18,-381.68 1896.31,-381.68 1896.31,-381.68 1891.03,-381.68 1885.75,-376.4 1885.75,-371.12 1885.75,-371.12 1885.75,-360.56 1885.75,-360.56 1885.75,-355.28 1891.03,-350 1896.31,-350 1896.31,-350 2026.18,-350 2026.18,-350 2031.46,-350 2036.74,-355.28 2036.74,-360.56 2036.74,-360.56 2036.74,-371.12 2036.74,-371.12 2036.74,-376.4 2031.46,-381.68 2026.18,-381.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1961.25" y="-362.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">36  SWIG&#45;free harness</text>
+</a>
+</g>
+</g>
+<g id="e5_36_needs" class="edge">
+<title>s5&#45;&gt;s36</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1805.47,-314.3C1826.75,-323.32 1853.99,-334.35 1878.74,-342.84 1882.62,-344.17 1886.62,-345.49 1890.68,-346.77"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1889.68,-349.03 1897.09,-348.76 1891.13,-344.35 1889.68,-349.03"/>
+</g>
+<g id="s6" class="node">
+<title>s6</title>
+<g id="a_s6"><a xlink:title="Decide the negotiation experiment">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M2028.86,-153.68C2028.86,-153.68 1893.63,-153.68 1893.63,-153.68 1888.35,-153.68 1883.07,-148.4 1883.07,-143.12 1883.07,-143.12 1883.07,-132.56 1883.07,-132.56 1883.07,-127.28 1888.35,-122 1893.63,-122 1893.63,-122 2028.86,-122 2028.86,-122 2034.14,-122 2039.42,-127.28 2039.42,-132.56 2039.42,-132.56 2039.42,-143.12 2039.42,-143.12 2039.42,-148.4 2034.14,-153.68 2028.86,-153.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1961.25" y="-134.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">06  Negotiation decision</text>
+</a>
+</g>
+</g>
+<g id="e6_38_order" class="edge">
+<title>s6&#45;&gt;s38</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M2039.93,-137.84C2049.99,-137.84 2060.31,-137.84 2070.4,-137.84"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="2070.15,-140.29 2077.15,-137.84 2070.15,-135.39 2070.15,-140.29"/>
+</g>
+<g id="s7" class="node">
+<title>s7</title>
+<g id="a_s7"><a xlink:title="Decide the global router’s scope">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M2031.19,-289.68C2031.19,-289.68 1891.3,-289.68 1891.3,-289.68 1886.02,-289.68 1880.74,-284.4 1880.74,-279.12 1880.74,-279.12 1880.74,-268.56 1880.74,-268.56 1880.74,-263.28 1886.02,-258 1891.3,-258 1891.3,-258 2031.19,-258 2031.19,-258 2036.47,-258 2041.75,-263.28 2041.75,-268.56 2041.75,-268.56 2041.75,-279.12 2041.75,-279.12 2041.75,-284.4 2036.47,-289.68 2031.19,-289.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1961.25" y="-270.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">07  Global route decision</text>
+</a>
+</g>
+</g>
+<g id="s34" class="node">
+<title>s34</title>
+<g id="a_s34"><a xlink:title="Measure where two levels stop scaling">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M2203.51,-381.68C2203.51,-381.68 2098.31,-381.68 2098.31,-381.68 2093.03,-381.68 2087.75,-376.4 2087.75,-371.12 2087.75,-371.12 2087.75,-360.56 2087.75,-360.56 2087.75,-355.28 2093.03,-350 2098.31,-350 2098.31,-350 2203.51,-350 2203.51,-350 2208.79,-350 2214.07,-355.28 2214.07,-360.56 2214.07,-360.56 2214.07,-371.12 2214.07,-371.12 2214.07,-376.4 2208.79,-381.68 2203.51,-381.68"/>
+<text xml:space="preserve" text-anchor="middle" x="2150.91" y="-362.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">34  Measure scale</text>
+</a>
+</g>
+</g>
+<g id="e7_34_needs" class="edge">
+<title>s7&#45;&gt;s34</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2032.09,-290.22C2036.17,-292.19 2040.09,-294.38 2043.75,-296.84 2065.31,-311.3 2058.5,-327.93 2079.75,-342.84 2080.83,-343.6 2081.94,-344.33 2083.07,-345.05"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="2081.75,-347.11 2089.05,-348.42 2084.16,-342.84 2081.75,-347.11"/>
+</g>
+<g id="e7_38_order" class="edge">
+<title>s7&#45;&gt;s38</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M2022.94,-257.39C2030.2,-254.37 2037.31,-250.87 2043.75,-246.84 2080.28,-223.98 2113.36,-185.99 2132.56,-161.44"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="2134.49,-162.95 2136.81,-155.91 2130.6,-159.96 2134.49,-162.95"/>
+</g>
+<g id="s8" class="node">
+<title>s8</title>
+<g id="a_s8"><a xlink:title="Reproduce KRT DRC identities">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M881.14,-528.68C881.14,-528.68 741.94,-528.68 741.94,-528.68 736.66,-528.68 731.38,-523.4 731.38,-518.12 731.38,-518.12 731.38,-507.56 731.38,-507.56 731.38,-502.28 736.66,-497 741.94,-497 741.94,-497 881.14,-497 881.14,-497 886.42,-497 891.7,-502.28 891.7,-507.56 891.7,-507.56 891.7,-518.12 891.7,-518.12 891.7,-523.4 886.42,-528.68 881.14,-528.68"/>
+<text xml:space="preserve" text-anchor="middle" x="811.54" y="-509.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">08  KRT DRC signatures</text>
+</a>
+</g>
+</g>
+<g id="s13" class="node">
+<title>s13</title>
+<g id="a_s13"><a xlink:title="Isolate shorts on esp_prog and watchy">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M1078.82,-505.68C1078.82,-505.68 938.26,-505.68 938.26,-505.68 932.98,-505.68 927.7,-500.4 927.7,-495.12 927.7,-495.12 927.7,-484.56 927.7,-484.56 927.7,-479.28 932.98,-474 938.26,-474 938.26,-474 1078.82,-474 1078.82,-474 1084.1,-474 1089.38,-479.28 1089.38,-484.56 1089.38,-484.56 1089.38,-495.12 1089.38,-495.12 1089.38,-500.4 1084.1,-505.68 1078.82,-505.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1008.54" y="-486.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">13  Shorts on two boards</text>
+</a>
+</g>
+</g>
+<g id="e8_13_needs" class="edge">
+<title>s8&#45;&gt;s13</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M892.13,-503.45C900.82,-502.43 909.71,-501.38 918.5,-500.34"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="918.56,-502.8 925.22,-499.55 917.98,-497.94 918.56,-502.8"/>
+</g>
+<g id="s14" class="node">
+<title>s14</title>
+<g id="a_s14"><a xlink:title="Isolate the ulx3s violations">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M1068.13,-551.68C1068.13,-551.68 948.94,-551.68 948.94,-551.68 943.66,-551.68 938.38,-546.4 938.38,-541.12 938.38,-541.12 938.38,-530.56 938.38,-530.56 938.38,-525.28 943.66,-520 948.94,-520 948.94,-520 1068.13,-520 1068.13,-520 1073.41,-520 1078.69,-525.28 1078.69,-530.56 1078.69,-530.56 1078.69,-541.12 1078.69,-541.12 1078.69,-546.4 1073.41,-551.68 1068.13,-551.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1008.54" y="-532.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">14  ulx3s DRC cases</text>
+</a>
+</g>
+</g>
+<g id="e8_14_needs" class="edge">
+<title>s8&#45;&gt;s14</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M892.13,-522.23C904.34,-523.67 916.93,-525.15 929.1,-526.59"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="928.62,-529 935.86,-527.39 929.19,-524.13 928.62,-529"/>
+</g>
+<g id="s9" class="node">
+<title>s9</title>
+<g id="a_s9"><a xlink:title="Trace the missing Glasgow terminals">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M1263.16,-559.68C1263.16,-559.68 1135.94,-559.68 1135.94,-559.68 1130.66,-559.68 1125.38,-554.4 1125.38,-549.12 1125.38,-549.12 1125.38,-538.56 1125.38,-538.56 1125.38,-533.28 1130.66,-528 1135.94,-528 1135.94,-528 1263.16,-528 1263.16,-528 1268.44,-528 1273.72,-533.28 1273.72,-538.56 1273.72,-538.56 1273.72,-549.12 1273.72,-549.12 1273.72,-554.4 1268.44,-559.68 1263.16,-559.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1199.55" y="-540.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">09  Glasgow pad trace</text>
+</a>
+</g>
+</g>
+<g id="e9_16_needs" class="edge">
+<title>s9&#45;&gt;s16</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1274.18,-543.84C1282.72,-543.84 1291.49,-543.84 1300.19,-543.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1300.18,-546.29 1307.18,-543.84 1300.18,-541.39 1300.18,-546.29"/>
+</g>
+<g id="s10" class="node">
+<title>s10</title>
+<g id="a_s10"><a xlink:title="File the planner&#45;on PC record">
+<path fill="#17364a" stroke="#80bce3" stroke-width="1.35" d="M1071.48,-383.68C1071.48,-383.68 945.6,-383.68 945.6,-383.68 940.32,-383.68 935.04,-378.4 935.04,-373.12 935.04,-373.12 935.04,-362.56 935.04,-362.56 935.04,-357.28 940.32,-352 945.6,-352 945.6,-352 1071.48,-352 1071.48,-352 1076.76,-352 1082.04,-357.28 1082.04,-362.56 1082.04,-362.56 1082.04,-373.12 1082.04,-373.12 1082.04,-378.4 1076.76,-383.68 1071.48,-383.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1008.54" y="-364.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">10  Planner PC record</text>
+</a>
+</g>
+</g>
+<g id="e10_27_needs" class="edge">
+<title>s10&#45;&gt;s27</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1082.61,-382.53C1094.65,-384.95 1107.18,-387.47 1119.36,-389.92"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1118.8,-392.31 1126.15,-391.28 1119.77,-387.5 1118.8,-392.31"/>
+</g>
+<g id="s12" class="node">
+<title>s12</title>
+<g id="a_s12"><a xlink:title="Put causes in the benchmark record">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M865.14,-383.68C865.14,-383.68 757.94,-383.68 757.94,-383.68 752.66,-383.68 747.38,-378.4 747.38,-373.12 747.38,-373.12 747.38,-362.56 747.38,-362.56 747.38,-357.28 752.66,-352 757.94,-352 757.94,-352 865.14,-352 865.14,-352 870.42,-352 875.7,-357.28 875.7,-362.56 875.7,-362.56 875.7,-373.12 875.7,-373.12 875.7,-378.4 870.42,-383.68 865.14,-383.68"/>
+<text xml:space="preserve" text-anchor="middle" x="811.54" y="-364.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">12  Record causes</text>
+</a>
+</g>
+</g>
+<g id="e11_12_needs" class="edge">
+<title>s11&#45;&gt;s12</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M301.07,-384.21C312.89,-383.73 325.16,-383.26 336.66,-382.84 478.9,-377.69 645.2,-372.65 738.15,-369.93"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="737.95,-372.38 744.87,-369.73 737.8,-367.49 737.95,-372.38"/>
+</g>
+<g id="s17" class="node">
+<title>s17</title>
+<g id="a_s17"><a xlink:title="Count work each repair phase receives">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M488.47,-421.68C488.47,-421.68 347.22,-421.68 347.22,-421.68 341.94,-421.68 336.66,-416.4 336.66,-411.12 336.66,-411.12 336.66,-400.56 336.66,-400.56 336.66,-395.28 341.94,-390 347.22,-390 347.22,-390 488.47,-390 488.47,-390 493.75,-390 499.03,-395.28 499.03,-400.56 499.03,-400.56 499.03,-411.12 499.03,-411.12 499.03,-416.4 493.75,-421.68 488.47,-421.68"/>
+<text xml:space="preserve" text-anchor="middle" x="417.85" y="-402.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">17  Count phase budgets</text>
+</a>
+</g>
+</g>
+<g id="e11_17_needs" class="edge">
+<title>s11&#45;&gt;s17</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M301.13,-393.51C309.63,-394.42 318.5,-395.36 327.36,-396.31"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="326.96,-398.73 334.18,-397.03 327.48,-393.86 326.96,-398.73"/>
+</g>
+<g id="s19" class="node">
+<title>s19</title>
+<g id="a_s19"><a xlink:title="Adjudicate reverse&#45;only paths in KiCad">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M483.79,-467.68C483.79,-467.68 351.9,-467.68 351.9,-467.68 346.62,-467.68 341.34,-462.4 341.34,-457.12 341.34,-457.12 341.34,-446.56 341.34,-446.56 341.34,-441.28 346.62,-436 351.9,-436 351.9,-436 483.79,-436 483.79,-436 489.07,-436 494.35,-441.28 494.35,-446.56 494.35,-446.56 494.35,-457.12 494.35,-457.12 494.35,-462.4 489.07,-467.68 483.79,-467.68"/>
+<text xml:space="preserve" text-anchor="middle" x="417.85" y="-448.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">19  Test disputed paths</text>
+</a>
+</g>
+</g>
+<g id="e11_19_needs" class="edge">
+<title>s11&#45;&gt;s19</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M273.97,-403.29C292.45,-411.53 315.53,-421.32 336.66,-428.84 340.37,-430.16 344.19,-431.46 348.07,-432.72"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="347.24,-435.03 354.65,-434.82 348.73,-430.36 347.24,-435.03"/>
+</g>
+<g id="e12_10_order" class="edge">
+<title>s12&#45;&gt;s10</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M876.12,-367.84C892.02,-367.84 909.29,-367.84 925.93,-367.84"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="925.52,-370.29 932.52,-367.84 925.52,-365.39 925.52,-370.29"/>
+</g>
+<g id="s29" class="node">
+<title>s29</title>
+<g id="a_s29"><a xlink:title="Account for every remaining demo gap">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M1644.51,-419.68C1644.51,-419.68 1515.28,-419.68 1515.28,-419.68 1510,-419.68 1504.72,-414.4 1504.72,-409.12 1504.72,-409.12 1504.72,-398.56 1504.72,-398.56 1504.72,-393.28 1510,-388 1515.28,-388 1515.28,-388 1644.51,-388 1644.51,-388 1649.79,-388 1655.07,-393.28 1655.07,-398.56 1655.07,-398.56 1655.07,-409.12 1655.07,-409.12 1655.07,-414.4 1649.79,-419.68 1644.51,-419.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1579.9" y="-400.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">29  Explain demo gaps</text>
+</a>
+</g>
+</g>
+<g id="e12_29_needs" class="edge">
+<title>s12&#45;&gt;s29</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M876.16,-352.81C892.83,-349.51 910.86,-346.51 927.7,-344.84 1131.51,-324.69 1371.49,-362.24 1495.43,-386.18"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1494.8,-388.55 1502.14,-387.49 1495.74,-383.74 1494.8,-388.55"/>
+</g>
+<g id="e13_15_needs" class="edge">
+<title>s13&#45;&gt;s15</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1089.97,-493.24C1099.18,-493.63 1108.58,-494.03 1117.79,-494.42"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1117.43,-496.86 1124.52,-494.71 1117.63,-491.96 1117.43,-496.86"/>
+</g>
+<g id="e14_15_needs" class="edge">
+<title>s14&#45;&gt;s15</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1079.11,-521.85C1091.68,-519.32 1104.89,-516.67 1117.75,-514.08"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1118.2,-516.49 1124.58,-512.71 1117.24,-511.69 1118.2,-516.49"/>
+</g>
+<g id="e15_16_order" class="edge">
+<title>s15&#45;&gt;s16</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M1267.77,-514.32C1282.28,-517.87 1297.71,-521.66 1312.52,-525.28"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="1311.78,-527.63 1319.17,-526.91 1312.95,-522.87 1311.78,-527.63"/>
+</g>
+<g id="s28" class="node">
+<title>s28</title>
+<g id="a_s28"><a xlink:title="Decide the planner default">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M1446.5,-421.68C1446.5,-421.68 1331.94,-421.68 1331.94,-421.68 1326.66,-421.68 1321.38,-416.4 1321.38,-411.12 1321.38,-411.12 1321.38,-400.56 1321.38,-400.56 1321.38,-395.28 1326.66,-390 1331.94,-390 1331.94,-390 1446.5,-390 1446.5,-390 1451.78,-390 1457.06,-395.28 1457.06,-400.56 1457.06,-400.56 1457.06,-411.12 1457.06,-411.12 1457.06,-416.4 1451.78,-421.68 1446.5,-421.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1389.22" y="-402.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">28  Planner default?</text>
+</a>
+</g>
+</g>
+<g id="e15_28_needs" class="edge">
+<title>s15&#45;&gt;s28</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1234.1,-481.39C1265.63,-465.94 1312.9,-442.76 1346.77,-426.16"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1347.6,-428.48 1352.81,-423.2 1345.44,-424.08 1347.6,-428.48"/>
+</g>
+<g id="e15_38_informs" class="edge">
+<title>s15&#45;&gt;s38</title>
+<path fill="none" stroke="#80909c" stroke-width="1.35" stroke-dasharray="1,5" d="M1219.33,-481.56C1234.57,-468.01 1256.3,-447.93 1273.72,-428.84 1291.21,-409.66 1287.07,-395.54 1309.72,-382.84 1517.71,-266.15 1646.68,-456.64 1842.74,-320.84 1871.5,-300.92 1851.62,-272.94 1878.74,-250.84 1937.76,-202.74 1974.15,-235.71 2043.75,-204.84 2071.55,-192.51 2100.59,-173.71 2121.25,-159.17"/>
+<polygon fill="#80909c" stroke="#80909c" stroke-width="1.35" points="2126.86,-155.17 2122.99,-161.8 2125.45,-156.39 2121.26,-159.38 2121.16,-159.23 2121.06,-159.09 2125.25,-156.1 2119.33,-156.67 2126.86,-155.17"/>
+</g>
+<g id="e16_38_informs" class="edge">
+<title>s16&#45;&gt;s38</title>
+<path fill="none" stroke="#80909c" stroke-width="1.35" stroke-dasharray="1,5" d="M1401.15,-527.58C1428.32,-487.26 1497.25,-385.6 1504.72,-380.84 1633.42,-298.88 1725.44,-418.41 1842.74,-320.84 1877.77,-291.7 1845.75,-256.27 1878.74,-224.84 1906.64,-198.25 2001.14,-171.78 2070.77,-155.14"/>
+<polygon fill="#80909c" stroke="#80909c" stroke-width="1.35" points="2077.53,-153.54 2071.44,-158.22 2075.76,-154.14 2070.76,-155.33 2070.72,-155.16 2070.68,-154.99 2075.68,-153.8 2069.99,-152.09 2077.53,-153.54"/>
+</g>
+<g id="s18" class="node">
+<title>s18</title>
+<g id="a_s18"><a xlink:title="Give starved phases a bounded budget">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M684.82,-421.68C684.82,-421.68 545.59,-421.68 545.59,-421.68 540.31,-421.68 535.03,-416.4 535.03,-411.12 535.03,-411.12 535.03,-400.56 535.03,-400.56 535.03,-395.28 540.31,-390 545.59,-390 545.59,-390 684.82,-390 684.82,-390 690.1,-390 695.38,-395.28 695.38,-400.56 695.38,-400.56 695.38,-411.12 695.38,-411.12 695.38,-416.4 690.1,-421.68 684.82,-421.68"/>
+<text xml:space="preserve" text-anchor="middle" x="615.21" y="-402.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">18  Fund starved phases</text>
+</a>
+</g>
+</g>
+<g id="e17_18_needs" class="edge">
+<title>s17&#45;&gt;s18</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M499.44,-405.84C508.02,-405.84 516.78,-405.84 525.45,-405.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="525.39,-408.29 532.39,-405.84 525.39,-403.39 525.39,-408.29"/>
+</g>
+<g id="s21" class="node">
+<title>s21</title>
+<g id="a_s21"><a xlink:title="Profile the remaining serial phases">
+<path fill="#17364a" stroke="#80bce3" stroke-width="1.35" d="M1450.15,-115.68C1450.15,-115.68 1328.29,-115.68 1328.29,-115.68 1323.01,-115.68 1317.73,-110.4 1317.73,-105.12 1317.73,-105.12 1317.73,-94.56 1317.73,-94.56 1317.73,-89.28 1323.01,-84 1328.29,-84 1328.29,-84 1450.15,-84 1450.15,-84 1455.43,-84 1460.71,-89.28 1460.71,-94.56 1460.71,-94.56 1460.71,-105.12 1460.71,-105.12 1460.71,-110.4 1455.43,-115.68 1450.15,-115.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1389.22" y="-96.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">21  Profile serial work</text>
+</a>
+</g>
+</g>
+<g id="e17_21_lane" class="edge">
+<title>s17&#45;&gt;s21</title>
+<path fill="none" stroke="#927eab" stroke-width="1.35" stroke-dasharray="5,2" d="M444.51,-389.41C496.58,-356.78 619.19,-283.48 731.38,-242.84 937.67,-168.11 1195.21,-126.02 1317.47,-108.93"/>
+</g>
+<g id="s22" class="node">
+<title>s22</title>
+<g id="a_s22"><a xlink:title="Trial deterministic endgame work">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M1630.5,-115.68C1630.5,-115.68 1529.3,-115.68 1529.3,-115.68 1524.02,-115.68 1518.74,-110.4 1518.74,-105.12 1518.74,-105.12 1518.74,-94.56 1518.74,-94.56 1518.74,-89.28 1524.02,-84 1529.3,-84 1529.3,-84 1630.5,-84 1630.5,-84 1635.78,-84 1641.06,-89.28 1641.06,-94.56 1641.06,-94.56 1641.06,-105.12 1641.06,-105.12 1641.06,-110.4 1635.78,-115.68 1630.5,-115.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1579.9" y="-96.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">22  Endgame trial</text>
+</a>
+</g>
+</g>
+<g id="e18_22_lane" class="edge">
+<title>s18&#45;&gt;s22</title>
+<path fill="none" stroke="#927eab" stroke-width="1.35" stroke-dasharray="5,2" d="M643.37,-389.4C666.24,-376.07 700.13,-357.48 731.38,-344.84 1016.97,-229.37 1376.93,-144.11 1518.13,-112.87"/>
+</g>
+<g id="s24" class="node">
+<title>s24</title>
+<g id="a_s24"><a xlink:title="Try bounded regional rip&#45;up">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M865.81,-429.68C865.81,-429.68 757.27,-429.68 757.27,-429.68 751.99,-429.68 746.71,-424.4 746.71,-419.12 746.71,-419.12 746.71,-408.56 746.71,-408.56 746.71,-403.28 751.99,-398 757.27,-398 757.27,-398 865.81,-398 865.81,-398 871.09,-398 876.37,-403.28 876.37,-408.56 876.37,-408.56 876.37,-419.12 876.37,-419.12 876.37,-424.4 871.09,-429.68 865.81,-429.68"/>
+<text xml:space="preserve" text-anchor="middle" x="811.54" y="-410.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">24  Regional rip&#45;up</text>
+</a>
+</g>
+</g>
+<g id="e18_24_needs" class="edge">
+<title>s18&#45;&gt;s24</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M695.81,-409.12C709.57,-409.68 723.81,-410.27 737.39,-410.83"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="737.06,-413.27 744.16,-411.11 737.27,-408.37 737.06,-413.27"/>
+</g>
+<g id="s20" class="node">
+<title>s20</title>
+<g id="a_s20"><a xlink:title="Make search and conflict checks agree">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M682.81,-467.68C682.81,-467.68 547.6,-467.68 547.6,-467.68 542.32,-467.68 537.04,-462.4 537.04,-457.12 537.04,-457.12 537.04,-446.56 537.04,-446.56 537.04,-441.28 542.32,-436 547.6,-436 547.6,-436 682.81,-436 682.81,-436 688.09,-436 693.37,-441.28 693.37,-446.56 693.37,-446.56 693.37,-457.12 693.37,-457.12 693.37,-462.4 688.09,-467.68 682.81,-467.68"/>
+<text xml:space="preserve" text-anchor="middle" x="615.21" y="-448.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">20  Align conflict checks</text>
+</a>
+</g>
+</g>
+<g id="e19_20_needs" class="edge">
+<title>s19&#45;&gt;s20</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M494.94,-451.84C505.57,-451.84 516.56,-451.84 527.37,-451.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="527.35,-454.29 534.35,-451.84 527.35,-449.39 527.35,-454.29"/>
+</g>
+<g id="e20_27_needs" class="edge">
+<title>s20&#45;&gt;s27</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M693.78,-455.16C787.96,-457.87 951.31,-458.3 1089.38,-436.84 1106.62,-434.16 1125,-429.62 1141.66,-424.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1142.22,-427.23 1148.24,-422.9 1140.84,-422.53 1142.22,-427.23"/>
+</g>
+<g id="e21_22_needs" class="edge">
+<title>s21&#45;&gt;s22</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1461.28,-99.84C1477.06,-99.84 1493.76,-99.84 1509.47,-99.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1509.04,-102.29 1516.04,-99.84 1509.04,-97.39 1509.04,-102.29"/>
+</g>
+<g id="s23" class="node">
+<title>s23</title>
+<g id="a_s23"><a xlink:title="Qualify late&#45;phase parallelism">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M1831.52,-115.68C1831.52,-115.68 1702.29,-115.68 1702.29,-115.68 1697.01,-115.68 1691.73,-110.4 1691.73,-105.12 1691.73,-105.12 1691.73,-94.56 1691.73,-94.56 1691.73,-89.28 1697.01,-84 1702.29,-84 1702.29,-84 1831.52,-84 1831.52,-84 1836.8,-84 1842.08,-89.28 1842.08,-94.56 1842.08,-94.56 1842.08,-105.12 1842.08,-105.12 1842.08,-110.4 1836.8,-115.68 1831.52,-115.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1766.91" y="-96.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">23  Qualify late phases</text>
+</a>
+</g>
+</g>
+<g id="e22_23_needs" class="edge">
+<title>s22&#45;&gt;s23</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1641.73,-99.84C1654.69,-99.84 1668.59,-99.84 1682.24,-99.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1682.11,-102.29 1689.11,-99.84 1682.11,-97.39 1682.11,-102.29"/>
+</g>
+<g id="e23_24_lane" class="edge">
+<title>s23&#45;&gt;s24</title>
+<path fill="none" stroke="#927eab" stroke-width="1.35" stroke-dasharray="5,2" d="M1704.03,-83.34C1614.65,-62.45 1445.26,-34.04 1309.72,-76.84 1111.94,-139.29 1078.13,-202.07 927.7,-344.84 908.87,-362.71 913.2,-376.29 891.7,-390.84 887.07,-393.97 882.02,-396.68 876.78,-399.02"/>
+</g>
+<g id="s26" class="node">
+<title>s26</title>
+<g id="a_s26"><a xlink:title="Reduce unnecessary layer changes">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M2029.85,-77.68C2029.85,-77.68 1892.64,-77.68 1892.64,-77.68 1887.36,-77.68 1882.08,-72.4 1882.08,-67.12 1882.08,-67.12 1882.08,-56.56 1882.08,-56.56 1882.08,-51.28 1887.36,-46 1892.64,-46 1892.64,-46 2029.85,-46 2029.85,-46 2035.13,-46 2040.41,-51.28 2040.41,-56.56 2040.41,-56.56 2040.41,-67.12 2040.41,-67.12 2040.41,-72.4 2035.13,-77.68 2029.85,-77.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1961.25" y="-58.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">26  Remove excess vias</text>
+</a>
+</g>
+</g>
+<g id="e23_26_needs" class="edge">
+<title>s23&#45;&gt;s26</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1842.54,-85.09C1852.43,-83.14 1862.63,-81.13 1872.7,-79.14"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1873.12,-81.55 1879.51,-77.79 1872.17,-76.74 1873.12,-81.55"/>
+</g>
+<g id="s37" class="node">
+<title>s37</title>
+<g id="a_s37"><a xlink:title="Test one GPU kernel end to end">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M2013.18,-335.68C2013.18,-335.68 1909.31,-335.68 1909.31,-335.68 1904.03,-335.68 1898.75,-330.4 1898.75,-325.12 1898.75,-325.12 1898.75,-314.56 1898.75,-314.56 1898.75,-309.28 1904.03,-304 1909.31,-304 1909.31,-304 2013.18,-304 2013.18,-304 2018.46,-304 2023.74,-309.28 2023.74,-314.56 2023.74,-314.56 2023.74,-325.12 2023.74,-325.12 2023.74,-330.4 2018.46,-335.68 2013.18,-335.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1961.25" y="-316.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">37  GPU go/no&#45;go</text>
+</a>
+</g>
+</g>
+<g id="e23_37_needs" class="edge">
+<title>s23&#45;&gt;s37</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1772.39,-116.18C1783.61,-153.97 1816.6,-247.94 1878.74,-296.84 1882.26,-299.61 1886.1,-302.05 1890.12,-304.19"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1888.85,-306.3 1896.23,-307.08 1890.95,-301.87 1888.85,-306.3"/>
+</g>
+<g id="e23_38_order" class="edge">
+<title>s23&#45;&gt;s38</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M1842.55,-100.69C1898.22,-102.11 1976.02,-105.72 2043.75,-114.84 2053.29,-116.12 2063.25,-117.81 2073.08,-119.69"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="2072.32,-122.04 2079.66,-120.99 2073.27,-117.23 2072.32,-122.04"/>
+</g>
+<g id="s25" class="node">
+<title>s25</title>
+<g id="a_s25"><a xlink:title="Decide the regional&#45;repair result">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M1076.15,-429.68C1076.15,-429.68 940.93,-429.68 940.93,-429.68 935.65,-429.68 930.37,-424.4 930.37,-419.12 930.37,-419.12 930.37,-408.56 930.37,-408.56 930.37,-403.28 935.65,-398 940.93,-398 940.93,-398 1076.15,-398 1076.15,-398 1081.43,-398 1086.71,-403.28 1086.71,-408.56 1086.71,-408.56 1086.71,-419.12 1086.71,-419.12 1086.71,-424.4 1081.43,-429.68 1076.15,-429.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1008.54" y="-410.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">25  Qualify region repair</text>
+</a>
+</g>
+</g>
+<g id="e24_25_needs" class="edge">
+<title>s24&#45;&gt;s25</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M876.93,-413.84C891.12,-413.84 906.37,-413.84 921.26,-413.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="920.94,-416.29 927.94,-413.84 920.94,-411.39 920.94,-416.29"/>
+</g>
+<g id="e25_27_needs" class="edge">
+<title>s25&#45;&gt;s27</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1087.23,-410.55C1097.81,-410.1 1108.68,-409.64 1119.29,-409.19"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1119.19,-411.65 1126.08,-408.91 1118.99,-406.76 1119.19,-411.65"/>
+</g>
+<g id="e26_38_order" class="edge">
+<title>s26&#45;&gt;s38</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M2014.74,-78.26C2024.45,-81.57 2034.46,-85.17 2043.75,-88.84 2065.56,-97.45 2089.3,-108.27 2108.79,-117.55"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="2107.65,-119.72 2115.02,-120.53 2109.77,-115.3 2107.65,-119.72"/>
+</g>
+<g id="e27_28_needs" class="edge">
+<title>s27&#45;&gt;s28</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1270.96,-405.84C1284.36,-405.84 1298.43,-405.84 1312,-405.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1311.79,-408.29 1318.79,-405.84 1311.79,-403.39 1311.79,-408.29"/>
+</g>
+<g id="e28_29_needs" class="edge">
+<title>s28&#45;&gt;s29</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1457.54,-405.13C1469.83,-405 1482.8,-404.86 1495.5,-404.72"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1495.22,-407.18 1502.19,-404.65 1495.16,-402.28 1495.22,-407.18"/>
+</g>
+<g id="s30" class="node">
+<title>s30</title>
+<g id="a_s30"><a xlink:title="Raise the proven routing floors">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M1832.18,-419.68C1832.18,-419.68 1701.63,-419.68 1701.63,-419.68 1696.35,-419.68 1691.07,-414.4 1691.07,-409.12 1691.07,-409.12 1691.07,-398.56 1691.07,-398.56 1691.07,-393.28 1696.35,-388 1701.63,-388 1701.63,-388 1832.18,-388 1832.18,-388 1837.46,-388 1842.74,-393.28 1842.74,-398.56 1842.74,-398.56 1842.74,-409.12 1842.74,-409.12 1842.74,-414.4 1837.46,-419.68 1832.18,-419.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1766.91" y="-400.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">30  Raise routing floors</text>
+</a>
+</g>
+</g>
+<g id="e29_30_needs" class="edge">
+<title>s29&#45;&gt;s30</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M1655.61,-403.84C1664.17,-403.84 1672.94,-403.84 1681.62,-403.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="1681.57,-406.29 1688.57,-403.84 1681.57,-401.39 1681.57,-406.29"/>
+</g>
+<g id="s31" class="node">
+<title>s31</title>
+<g id="a_s31"><a xlink:title="Admit Lee’s board corpus">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M2029.53,-457.68C2029.53,-457.68 1892.96,-457.68 1892.96,-457.68 1887.68,-457.68 1882.4,-452.4 1882.4,-447.12 1882.4,-447.12 1882.4,-436.56 1882.4,-436.56 1882.4,-431.28 1887.68,-426 1892.96,-426 1892.96,-426 2029.53,-426 2029.53,-426 2034.81,-426 2040.09,-431.28 2040.09,-436.56 2040.09,-436.56 2040.09,-447.12 2040.09,-447.12 2040.09,-452.4 2034.81,-457.68 2029.53,-457.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1961.25" y="-438.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">31  Lee’s board corpus</text>
+</a>
+</g>
+</g>
+<g id="e30_31_order" class="edge">
+<title>s30&#45;&gt;s31</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M1843.37,-418.75C1853.14,-420.68 1863.21,-422.67 1873.14,-424.63"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="1872.48,-427 1879.83,-425.95 1873.43,-422.19 1872.48,-427"/>
+</g>
+<g id="s32" class="node">
+<title>s32</title>
+<g id="a_s32"><a xlink:title="Choose copper from design current">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M2033.19,-503.68C2033.19,-503.68 1889.3,-503.68 1889.3,-503.68 1884.02,-503.68 1878.74,-498.4 1878.74,-493.12 1878.74,-493.12 1878.74,-482.56 1878.74,-482.56 1878.74,-477.28 1884.02,-472 1889.3,-472 1889.3,-472 2033.19,-472 2033.19,-472 2038.47,-472 2043.75,-477.28 2043.75,-482.56 2043.75,-482.56 2043.75,-493.12 2043.75,-493.12 2043.75,-498.4 2038.47,-503.68 2033.19,-503.68"/>
+<text xml:space="preserve" text-anchor="middle" x="1961.25" y="-484.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">32  Current&#45;based copper</text>
+</a>
+</g>
+</g>
+<g id="e30_32_order" class="edge">
+<title>s30&#45;&gt;s32</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M1793.5,-420.13C1815.44,-433.55 1848.26,-452.34 1878.74,-464.84 1881.77,-466.08 1884.9,-467.29 1888.08,-468.44"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="1887.23,-470.75 1894.65,-470.73 1888.84,-466.12 1887.23,-470.75"/>
+</g>
+<g id="e30_34_order" class="edge">
+<title>s30&#45;&gt;s34</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M1843.14,-402.97C1898.77,-401.55 1976.26,-397.93 2043.75,-388.84 2055.07,-387.32 2066.98,-385.23 2078.56,-382.92"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="2078.96,-385.34 2085.33,-381.54 2077.98,-380.54 2078.96,-385.34"/>
+</g>
+<g id="e30_36_order" class="edge">
+<title>s30&#45;&gt;s36</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M1843.37,-388.93C1854.25,-386.78 1865.5,-384.56 1876.53,-382.38"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="1876.92,-384.8 1883.31,-381.04 1875.97,-379.99 1876.92,-384.8"/>
+</g>
+<g id="e30_37_order" class="edge">
+<title>s30&#45;&gt;s37</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M1821.89,-387.41C1829.12,-384.34 1836.27,-380.82 1842.74,-376.84 1861.48,-365.31 1859.6,-353.7 1878.74,-342.84 1882.38,-340.77 1886.23,-338.88 1890.18,-337.15"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="1890.95,-339.48 1896.52,-334.59 1889.12,-334.94 1890.95,-339.48"/>
+</g>
+<g id="e30_38_order" class="edge">
+<title>s30&#45;&gt;s38</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M1785.06,-387.45C1801.21,-371.44 1825.43,-345.91 1842.74,-320.84 1862.62,-292.05 1853.03,-274.57 1878.74,-250.84 1932.77,-200.98 2011.94,-171.44 2070.8,-155.15"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="2071.25,-157.56 2077.36,-153.37 2069.97,-152.83 2071.25,-157.56"/>
+</g>
+<g id="s33" class="node">
+<title>s33</title>
+<g id="a_s33"><a xlink:title="Verify power copper after refill">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M2523.83,-457.68C2523.83,-457.68 2440.65,-457.68 2440.65,-457.68 2435.37,-457.68 2430.09,-452.4 2430.09,-447.12 2430.09,-447.12 2430.09,-436.56 2430.09,-436.56 2430.09,-431.28 2435.37,-426 2440.65,-426 2440.65,-426 2523.83,-426 2523.83,-426 2529.11,-426 2534.39,-431.28 2534.39,-436.56 2534.39,-436.56 2534.39,-447.12 2534.39,-447.12 2534.39,-452.4 2529.11,-457.68 2523.83,-457.68"/>
+<text xml:space="preserve" text-anchor="middle" x="2482.24" y="-438.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">33  Verify refill</text>
+</a>
+</g>
+</g>
+<g id="e31_33_needs" class="edge">
+<title>s31&#45;&gt;s33</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2040.51,-441.84C2144.61,-441.84 2326.45,-441.84 2420.71,-441.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="2420.51,-444.29 2427.51,-441.84 2420.51,-439.39 2420.51,-444.29"/>
+</g>
+<g id="e32_33_needs" class="edge">
+<title>s32&#45;&gt;s33</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2044.42,-481.48C2128.4,-474.85 2262.56,-463.91 2378.41,-452.84 2392.04,-451.54 2406.68,-450.03 2420.52,-448.57"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="2420.75,-451.01 2427.45,-447.83 2420.22,-446.13 2420.75,-451.01"/>
+</g>
+<g id="s42" class="node">
+<title>s42</title>
+<g id="a_s42"><a xlink:title="Round&#45;trip placement without moving parts">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M2734.52,-381.68C2734.52,-381.68 2596.63,-381.68 2596.63,-381.68 2591.35,-381.68 2586.07,-376.4 2586.07,-371.12 2586.07,-371.12 2586.07,-360.56 2586.07,-360.56 2586.07,-355.28 2591.35,-350 2596.63,-350 2596.63,-350 2734.52,-350 2734.52,-350 2739.8,-350 2745.08,-355.28 2745.08,-360.56 2745.08,-360.56 2745.08,-371.12 2745.08,-371.12 2745.08,-376.4 2739.8,-381.68 2734.52,-381.68"/>
+<text xml:space="preserve" text-anchor="middle" x="2665.57" y="-362.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">42  Placement round trip</text>
+</a>
+</g>
+</g>
+<g id="e33_42_order" class="edge">
+<title>s33&#45;&gt;s42</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M2522.59,-425.35C2550.39,-413.7 2587.79,-398.02 2617.23,-385.68"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="2617.91,-388.05 2623.42,-383.09 2616.01,-383.53 2617.91,-388.05"/>
+</g>
+<g id="s49" class="node">
+<title>s49</title>
+<g id="a_s49"><a xlink:title="Close the place–route–solve loop">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M3455.85,-404.68C3455.85,-404.68 3323.3,-404.68 3323.3,-404.68 3318.02,-404.68 3312.74,-399.4 3312.74,-394.12 3312.74,-394.12 3312.74,-383.56 3312.74,-383.56 3312.74,-378.28 3318.02,-373 3323.3,-373 3323.3,-373 3455.85,-373 3455.85,-373 3461.13,-373 3466.41,-378.28 3466.41,-383.56 3466.41,-383.56 3466.41,-394.12 3466.41,-394.12 3466.41,-399.4 3461.13,-404.68 3455.85,-404.68"/>
+<text xml:space="preserve" text-anchor="middle" x="3389.57" y="-385.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">49  Place–route–solve</text>
+</a>
+</g>
+</g>
+<g id="e33_49_needs" class="edge">
+<title>s33&#45;&gt;s49</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2535.03,-441.84C2605.57,-441.84 2735.79,-441.84 2846.91,-441.84 2846.91,-441.84 2846.91,-441.84 3026.25,-441.84 3124.61,-441.84 3236.41,-422.48 3309.49,-407.17"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="3309.87,-409.59 3316.21,-405.74 3308.85,-404.8 3309.87,-409.59"/>
+</g>
+<g id="s35" class="node">
+<title>s35</title>
+<g id="a_s35"><a xlink:title="Make the multilevel go/no&#45;go call">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M2362.84,-381.68C2362.84,-381.68 2273.65,-381.68 2273.65,-381.68 2268.37,-381.68 2263.09,-376.4 2263.09,-371.12 2263.09,-371.12 2263.09,-360.56 2263.09,-360.56 2263.09,-355.28 2268.37,-350 2273.65,-350 2273.65,-350 2362.84,-350 2362.84,-350 2368.12,-350 2373.4,-355.28 2373.4,-360.56 2373.4,-360.56 2373.4,-371.12 2373.4,-371.12 2373.4,-376.4 2368.12,-381.68 2362.84,-381.68"/>
+<text xml:space="preserve" text-anchor="middle" x="2318.24" y="-362.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">35  Third level?</text>
+</a>
+</g>
+</g>
+<g id="e34_35_needs" class="edge">
+<title>s34&#45;&gt;s35</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2214.42,-365.84C2227.27,-365.84 2240.82,-365.84 2253.7,-365.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="2253.46,-368.29 2260.46,-365.84 2253.46,-363.39 2253.46,-368.29"/>
+</g>
+<g id="e35_42_order" class="edge">
+<title>s35&#45;&gt;s42</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M2373.96,-365.84C2428.45,-365.84 2512.97,-365.84 2576.83,-365.84"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="2576.66,-368.29 2583.66,-365.84 2576.66,-363.39 2576.66,-368.29"/>
+</g>
+<g id="s39" class="node">
+<title>s39</title>
+<g id="a_s39"><a xlink:title="Qualify the v0.2 release candidate">
+<path fill="#252b45" stroke="#99a9ec" stroke-width="1.35" d="M2204.51,-335.68C2204.51,-335.68 2097.31,-335.68 2097.31,-335.68 2092.03,-335.68 2086.75,-330.4 2086.75,-325.12 2086.75,-325.12 2086.75,-314.56 2086.75,-314.56 2086.75,-309.28 2092.03,-304 2097.31,-304 2097.31,-304 2204.51,-304 2204.51,-304 2209.79,-304 2215.07,-309.28 2215.07,-314.56 2215.07,-314.56 2215.07,-325.12 2215.07,-325.12 2215.07,-330.4 2209.79,-335.68 2204.51,-335.68"/>
+<text xml:space="preserve" text-anchor="middle" x="2150.91" y="-316.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">39  Qualify release</text>
+</a>
+</g>
+</g>
+<g id="e36_39_needs" class="edge">
+<title>s36&#45;&gt;s39</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2029.47,-349.36C2045.09,-345.53 2061.78,-341.44 2077.6,-337.56"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="2078.1,-339.97 2084.31,-335.92 2076.93,-335.21 2078.1,-339.97"/>
+</g>
+<g id="e37_39_needs" class="edge">
+<title>s37&#45;&gt;s39</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2024.21,-319.84C2041.13,-319.84 2059.6,-319.84 2077.06,-319.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="2077.04,-322.29 2084.04,-319.84 2077.04,-317.39 2077.04,-322.29"/>
+</g>
+<g id="s41" class="node">
+<title>s41</title>
+<g id="a_s41"><a xlink:title="Build the shared native board I/O">
+<path fill="#302b45" stroke="#bdadeb" stroke-width="1.35" d="M2539.51,-335.68C2539.51,-335.68 2424.97,-335.68 2424.97,-335.68 2419.69,-335.68 2414.41,-330.4 2414.41,-325.12 2414.41,-325.12 2414.41,-314.56 2414.41,-314.56 2414.41,-309.28 2419.69,-304 2424.97,-304 2424.97,-304 2539.51,-304 2539.51,-304 2544.79,-304 2550.07,-309.28 2550.07,-314.56 2550.07,-314.56 2550.07,-325.12 2550.07,-325.12 2550.07,-330.4 2544.79,-335.68 2539.51,-335.68"/>
+<text xml:space="preserve" text-anchor="middle" x="2482.24" y="-316.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">41  Native board I/O</text>
+</a>
+</g>
+</g>
+<g id="e38_41_needs" class="edge">
+<title>s38&#45;&gt;s41</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2181.72,-154.31C2241.97,-187.61 2378.11,-262.85 2444.05,-299.29"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="2442.64,-301.31 2449.95,-302.55 2445.01,-297.02 2442.64,-301.31"/>
+</g>
+<g id="s40" class="node">
+<title>s40</title>
+<g id="a_s40"><a xlink:title="Hand the verified tag to Lee">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M2367.85,-335.68C2367.85,-335.68 2268.63,-335.68 2268.63,-335.68 2263.35,-335.68 2258.07,-330.4 2258.07,-325.12 2258.07,-325.12 2258.07,-314.56 2258.07,-314.56 2258.07,-309.28 2263.35,-304 2268.63,-304 2268.63,-304 2367.85,-304 2367.85,-304 2373.13,-304 2378.41,-309.28 2378.41,-314.56 2378.41,-314.56 2378.41,-325.12 2378.41,-325.12 2378.41,-330.4 2373.13,-335.68 2367.85,-335.68"/>
+<text xml:space="preserve" text-anchor="middle" x="2318.24" y="-316.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">40  Lee tags v0.2</text>
+</a>
+</g>
+</g>
+<g id="e39_40_needs" class="edge">
+<title>s39&#45;&gt;s40</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2215.36,-319.84C2226.28,-319.84 2237.68,-319.84 2248.73,-319.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="2248.45,-322.29 2255.45,-319.84 2248.45,-317.39 2248.45,-322.29"/>
+</g>
+<g id="e40_41_order" class="edge">
+<title>s40&#45;&gt;s41</title>
+<path fill="none" stroke="#bd9f71" stroke-width="1.35" stroke-dasharray="1,5" d="M2378.64,-319.84C2387.24,-319.84 2396.2,-319.84 2405.07,-319.84"/>
+<polygon fill="#bd9f71" stroke="#bd9f71" stroke-width="1.35" points="2404.86,-322.29 2411.86,-319.84 2404.86,-317.39 2404.86,-322.29"/>
+</g>
+<g id="e41_42_needs" class="edge">
+<title>s41&#45;&gt;s42</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2548.19,-336.32C2562.08,-339.84 2576.84,-343.58 2591.02,-347.18"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="2590.4,-349.55 2597.79,-348.9 2591.6,-344.8 2590.4,-349.55"/>
+</g>
+<g id="s43" class="node">
+<title>s43</title>
+<g id="a_s43"><a xlink:title="Fetch and cache part data in the run">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M2904.19,-341.68C2904.19,-341.68 2791.64,-341.68 2791.64,-341.68 2786.36,-341.68 2781.08,-336.4 2781.08,-331.12 2781.08,-331.12 2781.08,-320.56 2781.08,-320.56 2781.08,-315.28 2786.36,-310 2791.64,-310 2791.64,-310 2904.19,-310 2904.19,-310 2909.47,-310 2914.75,-315.28 2914.75,-320.56 2914.75,-320.56 2914.75,-331.12 2914.75,-331.12 2914.75,-336.4 2909.47,-341.68 2904.19,-341.68"/>
+<text xml:space="preserve" text-anchor="middle" x="2847.91" y="-322.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">43  Cache part data</text>
+</a>
+</g>
+</g>
+<g id="e42_43_needs" class="edge">
+<title>s42&#45;&gt;s43</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2740.96,-349.34C2751.2,-347.07 2761.71,-344.74 2771.95,-342.47"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="2772.18,-344.92 2778.49,-341.02 2771.12,-340.14 2772.18,-344.92"/>
+</g>
+<g id="s45" class="node">
+<title>s45</title>
+<g id="a_s45"><a xlink:title="Verify the thermal and DC solver">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M2897.5,-419.68C2897.5,-419.68 2798.32,-419.68 2798.32,-419.68 2793.04,-419.68 2787.76,-414.4 2787.76,-409.12 2787.76,-409.12 2787.76,-398.56 2787.76,-398.56 2787.76,-393.28 2793.04,-388 2798.32,-388 2798.32,-388 2897.5,-388 2897.5,-388 2902.78,-388 2908.06,-393.28 2908.06,-398.56 2908.06,-398.56 2908.06,-409.12 2908.06,-409.12 2908.06,-414.4 2902.78,-419.68 2897.5,-419.68"/>
+<text xml:space="preserve" text-anchor="middle" x="2847.91" y="-400.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">45  Verify solvers</text>
+</a>
+</g>
+</g>
+<g id="e42_45_needs" class="edge">
+<title>s42&#45;&gt;s45</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2744.89,-382.34C2756.06,-384.7 2767.48,-387.1 2778.45,-389.41"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="2777.78,-391.78 2785.14,-390.82 2778.79,-386.98 2777.78,-391.78"/>
+</g>
+<g id="s46" class="node">
+<title>s46</title>
+<g id="a_s46"><a xlink:title="Place parts with hard constraints">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M3089.19,-385.68C3089.19,-385.68 2961.31,-385.68 2961.31,-385.68 2956.03,-385.68 2950.75,-380.4 2950.75,-375.12 2950.75,-375.12 2950.75,-364.56 2950.75,-364.56 2950.75,-359.28 2956.03,-354 2961.31,-354 2961.31,-354 3089.19,-354 3089.19,-354 3094.47,-354 3099.75,-359.28 3099.75,-364.56 3099.75,-364.56 3099.75,-375.12 3099.75,-375.12 3099.75,-380.4 3094.47,-385.68 3089.19,-385.68"/>
+<text xml:space="preserve" text-anchor="middle" x="3025.25" y="-366.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">46  Constrained placer</text>
+</a>
+</g>
+</g>
+<g id="e42_46_needs" class="edge">
+<title>s42&#45;&gt;s46</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2745.51,-366.72C2803.53,-367.37 2882.2,-368.25 2941.18,-368.91"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="2941.03,-371.36 2948.05,-368.99 2941.08,-366.46 2941.03,-371.36"/>
+</g>
+<g id="s44" class="node">
+<title>s44</title>
+<g id="a_s44"><a xlink:title="Infer branch currents and part power">
+<path fill="#473520" stroke="#eab77d" stroke-width="1.35" d="M3071.18,-339.68C3071.18,-339.68 2979.32,-339.68 2979.32,-339.68 2974.04,-339.68 2968.76,-334.4 2968.76,-329.12 2968.76,-329.12 2968.76,-318.56 2968.76,-318.56 2968.76,-313.28 2974.04,-308 2979.32,-308 2979.32,-308 3071.18,-308 3071.18,-308 3076.46,-308 3081.74,-313.28 3081.74,-318.56 3081.74,-318.56 3081.74,-329.12 3081.74,-329.12 3081.74,-334.4 3076.46,-339.68 3071.18,-339.68"/>
+<text xml:space="preserve" text-anchor="middle" x="3025.25" y="-320.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">44  Infer current</text>
+</a>
+</g>
+</g>
+<g id="e43_44_needs" class="edge">
+<title>s43&#45;&gt;s44</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2915.2,-325.08C2929.66,-324.92 2944.94,-324.74 2959.34,-324.58"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="2959.16,-327.03 2966.13,-324.5 2959.11,-322.13 2959.16,-327.03"/>
+</g>
+<g id="s47" class="node">
+<title>s47</title>
+<g id="a_s47"><a xlink:title="Test power and digital region weights">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M3260.85,-358.68C3260.85,-358.68 3151.64,-358.68 3151.64,-358.68 3146.36,-358.68 3141.08,-353.4 3141.08,-348.12 3141.08,-348.12 3141.08,-337.56 3141.08,-337.56 3141.08,-332.28 3146.36,-327 3151.64,-327 3151.64,-327 3260.85,-327 3260.85,-327 3266.13,-327 3271.41,-332.28 3271.41,-337.56 3271.41,-337.56 3271.41,-348.12 3271.41,-348.12 3271.41,-353.4 3266.13,-358.68 3260.85,-358.68"/>
+<text xml:space="preserve" text-anchor="middle" x="3206.25" y="-339.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">47  Region weights</text>
+</a>
+</g>
+</g>
+<g id="e44_47_needs" class="edge">
+<title>s44&#45;&gt;s47</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M3082.4,-329.8C3098.11,-331.47 3115.43,-333.31 3131.98,-335.06"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="3131.3,-337.45 3138.52,-335.76 3131.82,-332.58 3131.3,-337.45"/>
+</g>
+<g id="s48" class="node">
+<title>s48</title>
+<g id="a_s48"><a xlink:title="Check thermal placement rankings">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M3266.18,-404.68C3266.18,-404.68 3146.31,-404.68 3146.31,-404.68 3141.03,-404.68 3135.75,-399.4 3135.75,-394.12 3135.75,-394.12 3135.75,-383.56 3135.75,-383.56 3135.75,-378.28 3141.03,-373 3146.31,-373 3146.31,-373 3266.18,-373 3266.18,-373 3271.46,-373 3276.74,-378.28 3276.74,-383.56 3276.74,-383.56 3276.74,-394.12 3276.74,-394.12 3276.74,-399.4 3271.46,-404.68 3266.18,-404.68"/>
+<text xml:space="preserve" text-anchor="middle" x="3206.25" y="-385.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">48  Thermal rankings</text>
+</a>
+</g>
+</g>
+<g id="e44_48_needs" class="edge">
+<title>s44&#45;&gt;s48</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M3082.02,-340.11C3088.07,-342.22 3094.08,-344.48 3099.75,-346.84 3116.46,-353.79 3119.11,-358.75 3135.75,-365.84 3138.53,-367.02 3141.38,-368.18 3144.28,-369.31"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="3143.21,-371.53 3150.63,-371.7 3144.94,-366.94 3143.21,-371.53"/>
+</g>
+<g id="e45_48_needs" class="edge">
+<title>s45&#45;&gt;s48</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M2908.55,-401.33C2968.38,-398.81 3060.83,-394.92 3126.61,-392.15"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="3126.38,-394.61 3133.27,-391.87 3126.17,-389.72 3126.38,-394.61"/>
+</g>
+<g id="e46_47_needs" class="edge">
+<title>s46&#45;&gt;s47</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M3100.35,-358.66C3110.79,-357.09 3121.52,-355.47 3131.95,-353.9"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="3132.05,-356.36 3138.61,-352.89 3131.32,-351.51 3132.05,-356.36"/>
+</g>
+<g id="e46_48_needs" class="edge">
+<title>s46&#45;&gt;s48</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M3100.35,-377.71C3108.91,-378.61 3117.67,-379.54 3126.3,-380.46"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="3125.98,-382.89 3133.2,-381.19 3126.5,-378.02 3125.98,-382.89"/>
+</g>
+<g id="e47_49_needs" class="edge">
+<title>s47&#45;&gt;s49</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M3271.94,-359.25C3285.84,-362.78 3300.63,-366.53 3314.84,-370.13"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="3314.23,-372.51 3321.62,-371.85 3315.44,-367.76 3314.23,-372.51"/>
+</g>
+<g id="e48_49_needs" class="edge">
+<title>s48&#45;&gt;s49</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M3277.35,-388.84C3285.86,-388.84 3294.62,-388.84 3303.31,-388.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="3303.29,-391.29 3310.29,-388.84 3303.29,-386.39 3303.29,-391.29"/>
+</g>
+<g id="s50" class="node">
+<title>s50</title>
+<g id="a_s50"><a xlink:title="Qualify the integrated workflow">
+<path fill="#252e36" stroke="#93a5b6" stroke-width="1.35" d="M3636.18,-404.68C3636.18,-404.68 3512.97,-404.68 3512.97,-404.68 3507.69,-404.68 3502.41,-399.4 3502.41,-394.12 3502.41,-394.12 3502.41,-383.56 3502.41,-383.56 3502.41,-378.28 3507.69,-373 3512.97,-373 3512.97,-373 3636.18,-373 3636.18,-373 3641.46,-373 3646.74,-378.28 3646.74,-383.56 3646.74,-383.56 3646.74,-394.12 3646.74,-394.12 3646.74,-399.4 3641.46,-404.68 3636.18,-404.68"/>
+<text xml:space="preserve" text-anchor="middle" x="3574.57" y="-385.24" font-family="Arial" font-size="12.00" fill="#f1f5f9">50  Qualify placement</text>
+</a>
+</g>
+</g>
+<g id="e49_50_needs" class="edge">
+<title>s49&#45;&gt;s50</title>
+<path fill="none" stroke="#8496ae" stroke-width="1.35" d="M3466.86,-388.84C3475.45,-388.84 3484.22,-388.84 3492.86,-388.84"/>
+<polygon fill="#8496ae" stroke="#8496ae" stroke-width="1.35" points="3492.77,-391.29 3499.77,-388.84 3492.77,-386.39 3492.77,-391.29"/>
+</g>
+</g>
+</svg>
+</template><script>(function init(d){const {rows,views,states,types,arc}=d;const $=id=>document.getElementById(id);let view='first',selected=0,scale=1,fit=false;const ns=i=>String(i).padStart(2,'0');
+function choose(i,jump=false){selected=i;if(jump&&i&&!views.find(v=>v[0]===view)[2].includes(i)){const g=i<=10?'first':i<=20?'demos':i<=30?'speed':i<=40?'release':'place';view=views.find(v=>v[0]===g)[2].includes(i)?g:'all';mount()}$('jump').value=i||'';const r=rows[i-1];$('details').replaceChildren();if(i){const add=(tag,t,cls)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.textContent=t;$('details').append(e);return e};add('p','Step '+ns(i)+'  ·  '+r[1]+'  ·  '+states[d.progress[i]?.[0] || types[i-1]],'meta');add('h2',r[0]);add('p',r[4]);if(d.progress[i])add('p',d.progress[i][1]);for(const [label,ids] of [['Needs',r[2]],['Scheduled after',r[3]],['Unlocks or precedes',arc.filter(e=>e[0]===i&&['order','needs'].includes(e[2])).map(e=>e[1])],['Shared files',arc.filter(e=>e[2]==='lane'&&(e[0]===i||e[1]===i)).map(e=>e[0]===i?e[1]:e[0])]]){if(!ids.length)continue;const bar=add('div','','chips');const b=document.createElement('b');b.textContent=label;bar.append(b);for(const a of ids){const btn=document.createElement('button');btn.textContent=ns(a)+' '+d.short[a-1];btn.onclick=()=>choose(a,true);bar.append(btn)}}}else{$('details').textContent='Select a step to see its deliverable, prerequisites and what it unlocks.'}
+const related=new Set([i]);for(const [a,b] of arc)if(a===i||b===i){related.add(a);related.add(b)}for(const e of $('graph').querySelectorAll('.node')){const id=+e.id.slice(1);e.classList.toggle('sel',id===i);e.classList.toggle('dim',!!i&&!related.has(id));e.setAttribute('aria-pressed',String(id===i))}for(const e of $('graph').querySelectorAll('.edge')){const [a,b]=e.id.slice(1).split('_', 2).map(Number);e.classList.toggle('dim',!!i&&a!==i&&b!==i)}
+if(jump&&i){const el=$('graph').querySelector('#s'+i);if(el){const sc=$('graph'),a=el.getBoundingClientRect(),b=sc.getBoundingClientRect();if(a.left<b.left||a.right>b.right)sc.scrollLeft+=a.left-b.left-(b.width-a.width)/2;if(a.top<b.top||a.bottom>b.bottom)sc.scrollTop+=a.top-b.top-(b.height-a.height)/2;}}}
+function size(){const svg=$('graph').querySelector('svg'),v=svg.viewBox.baseVal,w=v.width;const room=$('graph').clientWidth-32;const k=fit?Math.min(room/w,535/v.height,1.4):scale;svg.style.width=Math.round(w*k)+'px';svg.style.height=Math.round(v.height*k)+'px';$('fit').setAttribute('aria-pressed',String(fit))}
+function mount(){const sc=$('graph');sc.replaceChildren($('v-'+view).content.cloneNode(true));sc.scrollTop=sc.scrollLeft=0;for(const e of sc.querySelectorAll('.node')){const i=+e.id.slice(1);e.setAttribute('tabindex','0');e.setAttribute('role','button');const status=d.progress[i]?.[0];if(status)e.dataset.progress=status;e.setAttribute('aria-label','Step '+i+' '+rows[i-1][0]+', '+states[status||types[i-1]]);e.onclick=()=>choose(selected===i?0:i);e.onkeydown=k=>{if(k.key==='Enter'||k.key===' '){k.preventDefault();e.onclick()}}}for(const b of $('nav').children)b.setAttribute('aria-pressed',String(b.value===view));$('counts').textContent=views.find(v=>v[0]===view)[2].length+' of 50 steps';size()}
+for(const [k,t] of views){const b=document.createElement('button');b.textContent=t;b.value=k;b.onclick=()=>{view=k;selected=0;scale=1;fit=k==='all';mount();choose(0)};$('nav').append(b)}
+$('jump').onchange=e=>choose(+e.target.value,true);$('plus').onclick=()=>{const v=$('graph').querySelector('svg');scale=Math.min(2.5,v.getBoundingClientRect().width/v.viewBox.baseVal.width*1.35);fit=false;size()};$('minus').onclick=()=>{const v=$('graph').querySelector('svg');scale=Math.max(.14,v.getBoundingClientRect().width/v.viewBox.baseVal.width/1.35);fit=false;size()};$('fit').onclick=()=>{fit=!fit;scale=1;size()};window.addEventListener('resize',size);if(location.hash==='#all'){view='all';fit=true}mount();const id=Number(location.hash.replace('#s',''));choose(id>=1&&id<=50?id:0,true);
+})({"rows":[["Refresh the project status","Briefs",[],[],"Reconcile STATUS.md and the date-sensitive parts of PLAN.md against the merge log, PC records and Actions. Correct the old pc/0003 headline, merged-PR wording, misplaced item 37 evidence and the wording about decision 28. Preserve all unresolved acceptance criteria."],["Record the 29-board starting point","PC baseline",[],[],"Run default HyperRoute on Lee’s PC at one named main commit with KiCad 10.0.8 and --large-pages. File the first krt-boards record, reference or refresh the eight-demo PC record as appropriate, and retain board-level counts, DRC identities, caps, expansions and settings. No competitor build is needed for this baseline. Save the DSNs and SES files needed for later byte comparisons."],["Close the quoted-pin evidence gap","Item 37",[],[],"Audit PR #78 against pc/0005, pc/0006 and the existing planner results. Verify the formerly missing coldfire net in the session, ≥517/534 default and ≥533/534 planner, the 2% expansion bound and all eight router–KiCad reconciliations. Supply any missing seven-board byte comparisons, especially video, before marking the item done."],["Finish the PC build experiments","Item 32",[],[],"Run the remaining instruction-set comparisons, the hoisting patch and the original norm() A/B. Credit the default-ISA clang-cl/MSVC comparison already measured. Include the labelled synthetic sealed board for norm(); reject any changed session. Publish per-board medians and ranges under the current 29-board rule."],["Prove the plugin edit loop","Item 7",[],[],"On one of Lee’s boards in the visible KiCad 10 editor, move a part, choose Re-route selected parts, time to a reviewable board and undo once. Record the board, edit, time and restored copper. The item requires under 10 seconds and one undo. A suitable board and GUI access are external inputs."],["Decide the negotiation experiment","Item 12",[],[],"On 24 November Lee kept item 12 open after all five conflict-coloring variants missed protected routing floors. Test whether searches confined to separate corridors, including their clearance margins, can supply enough independent work for the 5× target. Check the eight-worker upper bound before timing a candidate."],["Decide the global router’s scope","Item 11",[],[],"On 24 November Lee kept item 11 open for another bounded experiment. From pass three, give nets with recurring conflicts one ordinary search within a fixed expansion allowance. Preserve the routed floors and work ceilings across all eight demos. Guidance stays opt-in."],["Reproduce KRT DRC identities","Proposed · KRT",[],[],"Collect original-board, stripped-board and routed-board DRC at comparable settings for esp_prog, watchy and ulx3s. Match by location, rule, nets and geometry across re-imports. Save signatures for confirmed new violations and classify any UUID-only differences separately."],["Trace the missing Glasgow terminals","Proposed · KRT",[],[],"Trace a representative set of glasgow_revC’s 967 reported pads from KiCad geometry through DSN, the grid and terminal admission. Re-run the historical 44/811 case at matched settings and count each rejection reason. Produce a small fixture that distinguishes import, mapping and a genuinely blocked access point."],["File the planner-on PC record","Item 29",[],[12],"File the outstanding opt-in planner record, keeping default and planner settings distinct. Use current-main on/off comparisons for claims across both suites. Carry forward the recorded PC timing and link a matching planner gate when updating item 15 and decision 4. Use the same DSNs and run each variant alone."],["Classify each open connection","Item 38",[3],[],"Implement gap_report against saved --explain-unrouted output. Distinguish off-board exclusions, missing pins, clear paths, reverse-only conflicts, dense congestion and fine-pitch access. Reproduce the historical classifier counts on its original inputs and retain a reason for every unmatched net."],["Put causes in the benchmark record","Item 38",[11],[],"Write the per-board cause table from bench.py into the history record. Reconcile both directions of the router-versus-KiCad count and show excluded pads separately. One command must produce the eight-demo table from a current PC run."],["Isolate shorts on esp_prog and watchy","Proposed · KRT",[8],[],"Reduce each distinct short or clearance signature to a small board. Verify whether the same fault explains both boards and whether it is introduced by route generation, import, or scoring. Keep a KiCad check for every independently confirmed cause."],["Isolate the ulx3s violations","Proposed · KRT",[8],[],"Split mask bridges, copper clearance and hole clearance. Reproduce at identified coordinates with the project rules intact. Compare the capped screen with the 1,200-second run so a change in routed copper cannot masquerade as a change in checking."],["Fix and guard confirmed KRT violations","Proposed · KRT",[2,13,14],[],"Fix each confirmed cause in its owning layer. For a scoring error, demonstrate the physical DRC result before changing the score. Retain small regressions and compare the 21 boards by signature. Report the residual on each affected board; zero is the objective. Keep the eight-demo DRC gate green."],["Recover legal Glasgow pad access","Proposed · KRT",[2,9],[15],"If the trace proves a defect, correct the responsible geometry or terminal rule and test the reduced board. Publish before/after pad rejections, routed count and DRC for glasgow_revC plus the other boards. If the access is genuinely illegal, document the geometry and preserve the rule."],["Count work each repair phase receives","Item 39",[11],[],"Report requested, granted, spent and exhausted A* expansions for second chance, repair and the final pass. Identify the phase and net behind each clear-path miss. Show which phases never run on video and which are cut short on coldfire."],["Give starved phases a bounded budget","Item 39",[17],[],"Test independent expansion budgets against the current baseline. Target zero no-blocker misses, video ≥1357/1458 and coldfire ≥518/534 with item 37. Hold each big board to +10% expansions and the other six to no increase, or give Lee the measured cost per recovered connection."],["Adjudicate reverse-only paths in KiCad","Item 40",[11],[],"Write the 35 historical disputed paths into individually checkable boards. Compare forward and reverse tests with KiCad DRC and record clean versus refused for each path. Recount the class on current main so the historical sample keeps its meaning."],["Make search and conflict checks agree","Item 40",[19],[],"Fix the check contradicted by the physical DRC evidence and add a self_check invariant and fixture for each discrepancy. Require no lost routes on video/coldfire and at most +5% expansions there. Explain every residual reverse-only case by count and cause."],["Profile the remaining serial phases","Item 13",[],[],"Use #73’s opt-in second-chance and repair results as the starting point. Measure endgame and clean-up separately, along with worker scratch, cancelled work and the serial share. Select candidate work units that preserve deterministic commit order."],["Trial deterministic endgame work","Item 13",[21],[],"Prototype the qualifying endgame work units on replicas. Replay accepted work in stable order; test cancellation, contested resources and 1/2/8-thread session and expansion equality. If the profile rules out the prototype, file the bound and the reason."],["Qualify late-phase parallelism","Item 13",[22],[],"Evaluate the remaining clean-up work, then measure combined late phases at 1 and 8 threads on the PC. Report coldfire and video against 3×, all-board results and memory. Preserve the opt-in setting unless the agreed criteria and a default change are approved."],["Try bounded regional rip-up","Item 14",[18],[],"Use item 24’s net-level comparisons to build fixtures for interf_u and the +1V8/+3.3V corner on StickHub. Re-negotiate only a bounded region, roll back every losing attempt and track net connectivity as well as clearance."],["Decide the regional-repair result","Item 14",[24],[],"Two bounded candidates in #110 rolled back every trial, so this is now a choice for Lee: fund a third candidate that reconnects several outside trees in the StickHub corner and keeps every neighbour’s connections on interf_u, or record the remaining nets with their geometry and close the item short. The bars are unchanged: interf_u 200/200 and StickHub 226/226, no new DRC and ≤20% extra expansions on each, compared on all 29 boards before a routing change lands."],["Reduce unnecessary layer changes","Item 16",[23],[],"Start with single-layer rerouting on through-hole-only nets and via-pair removal on signal trunks, as item 24 recommends. Check copper_connected() after each pass. Target interf_u ≤48 vias, eight-demo vias down ≥10%, no lost connections and PC time up ≤5%."],["Improve access to fine-pitch pads","Item 15",[3,10,20,25],[],"Use the remaining coldfire/video pad map after regional repair and conflict fixes. Compare legal escapes, unused vias and downstream layer changes; remove or revise a fanout only if connectivity survives. Keep separate data for planner on/off and global routing."],["Decide the planner default","Item 15",[15,27],[],"Run both suites, the manual planner gate and determinism. Promote only with coldfire 534/534, video no slower, ≤15% extra vias across the demos and clean DRC on every board of both suites: the PC record in #91 adds violations on OrangeCrab and ulx3s, so the step 15 fixes come first. Pursue video 1458/1458 at its target. Otherwise record the missed bars and retain opt-in."],["Account for every remaining demo gap","Item 41",[12,28],[],"At default settings, compare KiCad’s opens with the cause ledger. For each residual, either add a reproducing fixture and a fix or document physical evidence and the board-specific decision Lee must make. Keep pours stripped for comparison under the current decision 31 assumption."],["Raise the proven routing floors","Item 41",[29],[],"Update BASELINES and FULL_BASELINES from the new PC record. Target 200/200, 226/226, 160/160, 534/534 and 1458/1458 on the five named demos. Record any alternate floor Lee accepts and the expansion cost under decision 32. Re-run the full gate on the result."],["Admit Lee’s board corpus","Item 5",[],[30],"When Lee supplies the boards and applicable project rules, record provenance, hash inputs and baseline each round-trip. Require clean DRC and map every gap to an item. The synthetic rules corpus and the 21 KRT boards serve separate purposes."],["Choose copper from design current","Item 17",[],[30],"Agree the current inputs, copper-weight/width rule, trace-versus-pour choice and pour bottleneck check. Use supplied per-connection currents while the future inference item is queued. Implement width, via and pour decisions with an explicit path for unknown current."],["Verify power copper after refill","Item 17",[31,32],[],"On Lee’s boards, refill in KiCad and check isolated pads, narrowest routed copper, vias and pour bottlenecks against specified currents. Require zero new DRC and no undersized connection. Keep per-connection reports so a later inference result can be audited. The StickHub demo now has a GND pad-pair regression after refill (#117). The private-board current and bottleneck checks still require steps 31 and 32."],["Measure where two levels stop scaling","Item 31",[7],[30],"Build the 2×/4×/8×/16× tiled corpus, read the multilevel sources and measure the existing two-level stage on Lee’s PC. Record per-size work, route quality and time. Set a candidate crossover only where the evidence supports one."],["Make the multilevel go/no-go call","Item 31",[34],[],"Only if the table warrants it, prototype a third level above the measured threshold. Require identical sessions below it and ≥25% faster on the largest board with no loss or new DRC. Otherwise record the no-go and leave the threshold unset."],["Remove SWIG from the harness path","Item 18",[5],[30],"Port export, import, DRC and scoring to the supported path. Run the gate and benchmark on KiCad 10 and a current nightly without importing pcbnew. Require identical KiCad 10 results with the existing harness and report any nightly gap."],["Test one GPU kernel end to end","Item 19",[23],[30],"Select one kernel from the post-CPU profile; compare against CPU reference windows. Include setup, host/device transfers and deterministic output. Continue only for a ≥3× end-to-end improvement on video on Lee’s PC; record a measured no-go otherwise."],["Turn KRT parity into costed items","Decision K4",[],[4,6,7,23,26,30],"After the speed and completeness work, turn KRT_PARITY into scoped items. Put native board I/O first; map pairs, matching, via spans, rules, pours, bus guidance and audits to representative boards. Use the KRT defect findings to choose fixtures. Keep TopoR ideas as hypotheses and leave agent skills and renders in the future phase."],["Qualify the v0.2 release candidate","Item 20",[36,37],[],"Build the six release archives and install the packaged plugin on clean Windows/KiCad 10. Verify changelog, bundled README, version and benchmark comparison. Record green full-gate and release dry-run links for the exact same candidate SHA; review the five KRT files without stated licences before any public distribution."],["Hand the verified tag to Lee","Item 20",[39],[],"Give Lee the verified SHA, both gate links and archive evidence. Lee decides when to tag v0.2.0. Record the actual tag and release assets before closing item 20."],["Build the shared native board I/O","K1 · proposed",[38],[40],"Read and write .kicad_pcb beside DSN/SES. Preserve unknown content, locks, groups and untouched geometry; round-trip representative files through KiCad. This is the shared prerequisite for placement and parity features. Schedule it here to avoid a second placement-only parser."],["Round-trip placement without moving parts","Item 42",[41],[33,35],"Decision 40 holds placement until every earlier plan item is closed, including any redirect. On all eight demos, check that KiCad opens the output with unchanged DRC and unconnected counts, --place off yields identical sessions, and only the mixer has the 19 parts holding the 44 off-board pads."],["Fetch and cache part data in the run","Item 43",[42],[],"Verify provider terms and limits, then query pcbparts.dev and Zenode in-run and record provenance, maxima versus typical values and cost. Every demo’s second run must reproduce the first with zero calls. Audit 50 values; more than two wrong or any typical-as-maximum error holds item 44."],["Infer branch currents and part power","Item 44",[43],[],"Attach derivations and uncertainty to every inferred current and power. Compare against independent current data on ≥3 boards, list any underestimate, report excess margin and pass the figures to the item 17 interface. Keep route output unchanged when input data is absent."],["Verify the thermal and DC solver","Item 45",[42],[],"Compare with closed-form solutions and an independent solver. Seek ≤2% error on the finest grid, ≤0.1% heat imbalance and explanations for differences >5%. Report mesh refinement, material assumptions and PC cost; label demo loads synthetic and temperatures simulated."],["Place parts with hard constraints","Item 46",[42],[],"Implement missing/all modes and evaluate the result by routing it. In missing mode place the mixer’s 19 parts legally and compare against the proposed 195/200 target. On eight labelled synthetic cases test ≥98% of designer-placement routability and routed length within 15% (proposed bars)."],["Test power and digital region weights","Item 47",[44,46],[],"Label a board set independently and compare inferred classes against the proposed 90% agreement threshold. Measure loop area, decoupling distance, hard constraints and routed count against uniform weights per board. Keep uniform weights wherever the change fails."],["Check thermal placement rankings","Item 48",[44,45,46],[],"Compare 20 candidate placements per board against the full solver; proposed rank correlation ≥0.9. Test the synthetic inductor/capacitor case, record predicted temperature-rise and length changes, and reproduce the ordinary placer when all powers are zero."],["Close the place–route–solve loop","Item 49",[33,47,48],[],"Re-route placed parts, solve on the actual routed copper, and feed current/thermal results back through a bounded deterministic iteration. Test that changing copper thickness changes required widths and that every accepted iteration respects hard constraints."],["Qualify the integrated workflow","Item 49",[49],[],"Run the mixer in missing mode and at least one power board with independent currents. Compare against the designer and the nonthermal placer for routability, vias, length and PC time. Require clean DRC and solver-checked current capacity, report every temperature as simulated and record unresolved limits."]],"views":[["first","First evidence",[2,3,8,9,11,12,13,14,15,16]],["demos","Demo completion",[3,10,11,12,15,17,18,19,20,24,25,27,28,29,30]],["speed","CPU and quality",[4,6,7,10,17,18,21,22,23,24,25,26,27,28,34,35,37]],["release","Through release",[5,7,23,30,31,32,33,34,35,36,37,38,39,40]],["place","Placement",[33,35,38,40,41,42,43,44,45,46,47,48,49,50]],["all","All 50",[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50]]],"states":{"ready":"Can start","work":"Planned","input":"External input or decision","proposed":"Proposed addition","deferred":"Deferred","complete":"Completed on main","review":"Evidence complete in an open PR","partial":"In progress in an open PR","missed":"Measured, bar missed: decision due"},"types":["ready","ready","ready","ready","input","input","input","proposed","proposed","ready","work","work","proposed","proposed","proposed","proposed","work","work","work","work","ready","work","work","work","input","work","work","work","work","work","input","work","work","work","work","work","work","work","work","input","proposed","deferred","deferred","input","deferred","deferred","deferred","deferred","deferred","deferred"],"short":["Refresh status","29-board baseline","Quoted-pin proof","PC build tests","Plugin edit loop","Negotiation decision","Global route decision","KRT DRC signatures","Glasgow pad trace","Planner PC record","Classify opens","Record causes","Shorts on two boards","ulx3s DRC cases","Fix KRT violations","Glasgow pad access","Count phase budgets","Fund starved phases","Test disputed paths","Align conflict checks","Profile serial work","Endgame trial","Qualify late phases","Regional rip-up","Qualify region repair","Remove excess vias","Fine-pitch access","Planner default?","Explain demo gaps","Raise routing floors","Lee’s board corpus","Current-based copper","Verify refill","Measure scale","Third level?","SWIG-free harness","GPU go/no-go","Scope KRT parity","Qualify release","Lee tags v0.2","Native board I/O","Placement round trip","Cache part data","Infer current","Verify solvers","Constrained placer","Region weights","Thermal rankings","Place–route–solve","Qualify placement"],"arc":[[3,11,"needs"],[11,12,"needs"],[8,13,"needs"],[8,14,"needs"],[2,15,"needs"],[13,15,"needs"],[14,15,"needs"],[2,16,"needs"],[9,16,"needs"],[11,17,"needs"],[17,18,"needs"],[11,19,"needs"],[19,20,"needs"],[21,22,"needs"],[22,23,"needs"],[18,24,"needs"],[24,25,"needs"],[23,26,"needs"],[3,27,"needs"],[10,27,"needs"],[20,27,"needs"],[25,27,"needs"],[27,28,"needs"],[12,29,"needs"],[28,29,"needs"],[29,30,"needs"],[31,33,"needs"],[32,33,"needs"],[7,34,"needs"],[34,35,"needs"],[5,36,"needs"],[23,37,"needs"],[36,39,"needs"],[37,39,"needs"],[39,40,"needs"],[38,41,"needs"],[41,42,"needs"],[42,43,"needs"],[43,44,"needs"],[42,45,"needs"],[42,46,"needs"],[44,47,"needs"],[46,47,"needs"],[44,48,"needs"],[45,48,"needs"],[46,48,"needs"],[33,49,"needs"],[47,49,"needs"],[48,49,"needs"],[49,50,"needs"],[15,28,"needs"],[30,31,"order"],[30,32,"order"],[30,34,"order"],[30,36,"order"],[30,37,"order"],[4,38,"order"],[6,38,"order"],[7,38,"order"],[23,38,"order"],[26,38,"order"],[30,38,"order"],[40,41,"order"],[33,42,"order"],[35,42,"order"],[12,10,"order"],[15,16,"order"],[17,21,"lane"],[18,22,"lane"],[23,24,"lane"],[1,3,"informs"],[15,38,"informs"],[16,38,"informs"]],"progress":{"1":["review","#89 (ready for review) carries the status refresh and this graph."],"2":["complete","The 29-board starting point was filed in #87."],"3":["complete","Item 37 closed in #88."],"4":["partial","#97 (draft): the timing run ended on 25 November with every job filed, and every job gave identical sessions in all arms. exp3b-norm-demos (repeat) gives 1.02× to 1.05× on five qualified demos. exp2-hoist shows no gain, and the four MSVC builds are at most 2% apart. exp1b-clangcl-isa (0 of 29 boards qualified) and exp3c-norm-krt (1 of 21) need a repeat: the PC slept once and ran the same router at two speeds about 1.28× apart, cause unknown."],"5":["partial","#94 (draft) rehearsed the flow over IPC on a public KRT board. The visible toolbar re-route, its timing and the single Undo are still to do on Lee’s PC."],"6":["missed","#111 is merged. It measures the corridor experiment Lee chose. If each search reserves its whole padded domain, eight workers reach at most 4.19× on coldfire and 4.89× on video, so no candidate was built. A smaller footprint gives a 5.63× ceiling on video, so item 12 stays open. #99 holds the earlier colouring screen: none of five arms advanced."],"7":["missed","The selective-release screen missed its connectivity floors on interf_u (192/200), coldfire (516/534) and video (1,342/1,458), with zero new DRC. Guidance stays opt-in. The screen workflow was removed at Lee’s request. The evidence PR can finish CI independently of the PC queue."],"8":["complete","#92 and #96 are merged: all 32 baseline entries, and mask identities compared across three re-imports of ulx3s."],"9":["complete","#95 is merged. All 967 notes and the 44/811 count come from two DSN reader defects: a keepout’s (window …) cutout is dropped, and explicit @N pin tokens are counted twice. None of the 1,105 routable pads is genuinely blocked."],"10":["complete","#91 is merged with pc/0008. The planner gains 34 demo connections (2737/2835) with zero new DRC, at 1648 vias against 1192 and 399 s against 186 s on video. On KRT it routes 2901 against 2916 and adds violations on OrangeCrab (four) and ulx3s."],"11":["complete","#101 is merged: tools/gap_report.py. In pc/0007 the 132 open demo edges are 82 fine pitch, 35 reverse only, 11 with no blocker and four congestion."],"12":["complete","#101 is merged: the cause table is in the record (pc/0007), with the 40 off-board exclusions shown separately."],"13":["complete","The esp_prog and watchy reductions and KiCad checks landed in #92."],"14":["complete","#96 is merged: the BAT1 pad and hole clearance and the RP1–RP3 jumper copper and mask causes, as three KiCad boards."],"15":["complete","#100 and #104 are merged. Route-induced DRC is zero on all 29 boards. #100 costs ten connections on OrangeCrab and #104 gains nine of them back, gains one on coldfire and loses four on three boards (esp_prog, ulx3s, watchy); Lee accepted both trades. A hosted run showed all 29 sessions unchanged by #104’s merge with main. The four lost connections stay open follow-up work."],"16":["complete","Glasgow retained 657/811 native connections with zero new DRC findings on the merged source. Across all 29 boards the PC reproduced both hosted runs. A synthetic follow-up found that nets naming K and K@1 can both claim an unlisted K@1@1 pad."],"17":["complete","#106 is merged. It attributes every clear-path pad to a phase with --profile-budget. Video spends 69.6M expansions in second chance and leaves 85 repair candidates unvisited. Coldfire’s final pass denies four units."],"18":["missed","#106 is merged. It rejects the 20M repair and 16M final-pass reserve as a default. Coldfire reached 518/534 at +3.58% expansions with no clear miss. Video reached 1352/1458, five short of 1357, above the 5% ceiling with seven clear misses left."],"19":["complete","#105 is merged. It checks all 35 paths in KiCad as diagnostic-matched reconstructions: 8 clean and 27 refused. The replay reproduces its archive exactly. The routing change moved to #112."],"20":["partial","Lee accepted the video and interf_u trades and both fixture changes. Test #313 now expects 6/6. Tests #66 and #148 cover a legal seed at 740 µm and a whole-net route at 760 µm. The old refused-seed fallback remains unproved. #112 still needs final-base PC records, gate rows, independent review and green CI. The KiCad gate failed on 359b866. The track penalty trial remains diagnostic."],"21":["complete","#90 is merged: --profile-endgame and --profile-residual, with a 174-run capture of all 29 boards on the PC and matching sessions."],"22":["missed","#90 is merged. It files the bound in place of a prototype: both one-ahead candidates fall short of 3× on coldfire and video under whole-board invalidation."],"23":["missed","#90 is merged. It measured one against eight threads on all 29 boards. Endgame, repair and clean-up together reached 1.264× on coldfire and 0.867× on video against the 3× target. The option stays opt-in."],"24":["missed","Both bounded candidates in #110 rolled back on the four open edges. With #112 the StickHub control reaches 6/6. Further item 14 work needs a new reproducible stall. Lee accepted the 6/6 control for #112."],"26":["partial","#113 (draft, on top of #109, which is merged) removes 19.0% of the vias on the eight demos (1192 → 965) after independent review. interf_u has 66 vias against a bar of 48, and seven demos exceed the expansion gate (multichannel by 163%). It does not merge as it is."],"31":["partial","#115 is merged: the first of Lee’s private boards has a trial record, in aggregate figures only. With an 1,800 s limit one variant leaves 309 of 1,421 connections open with zero DRC findings, and the other 247 open with 144 dangling findings; the project’s control router leaves 103. Every run misses the board’s rule. Each run was made once, on a loaded PC. The remaining boards wait for Lee."],"32":["partial","#108 is merged. It specifies the supplied-current and copper evidence contract. Nothing is implemented."],"34":["partial","#107 is merged. It generates pinned 2×, 4×, 8× and 16× tiled video boards, 2,916 to 23,328 connections. No routing or timing has run."]}});</script></body></html>

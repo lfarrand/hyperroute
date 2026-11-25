@@ -277,8 +277,7 @@ When reading the second suite:
   `docs/research/` and `bench/corpus/` are excluded from it.
 - A reader and writer for `.kicad_pcb` is to be built beside the DSN path, for what a DSN cannot
   carry and a session cannot return (Lee, 2026-11-23: it "sounds more flexible" than going
-  through the IPC plugin; [docs/KRT_PARITY.md](docs/KRT_PARITY.md), decision K1). Not built, and
-  not a plan item yet.
+  through the IPC plugin; [docs/KRT_PARITY.md](docs/KRT_PARITY.md), decision K1). Plan item 56 covers the native data needed for pairs; the wider file-format work remains open.
 - KiCad custom rules reach the router as floors that only tighten, never loosen.
 - The internal C++ prefix stays `kr` (namespace, `include/kr`, `kr_core`, `KR_*` options).
 - The safety margin is 10 µm against pads, keepouts, pours, existing copper, the edge and holes, and

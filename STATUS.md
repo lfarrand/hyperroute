@@ -1,8 +1,8 @@
 # HyperRoute: status
 
-**Raw speed review, 25 November 2026.** Start with repeatable PC timings. The [speed graph](docs/NEXT_50.html) shows the dependencies. The [review](docs/NEXT_50.md) accounts for all 50 earlier steps, including the Windows records since filed on #98.
+**Raw speed review, 25 November 2026.** Start with repeatable PC timings. The [speed graph](docs/RAW_SPEED.html) shows the dependencies. The [review](docs/NEXT_50.md) accounts for all 50 earlier steps, including the Windows records since filed on #98.
 
-**Status at 14:53 UTC on 25 November 2026.** Lee merged #98 at `cf53e5e`. All 29 PC results match the hosted comparison and Glasgow retains 657/811 native connections. Post-merge review found a nested pad alias that can belong to two nets. #112 is next for qualification on this base. The [roadmap update](docs/NEXT_50.md#state-at-1453-utc-on-25-november) gives the result and reproduction. The [dependency graph](docs/NEXT_50.html) shows outstanding work and the [plan](docs/PLAN.md) gives the acceptance criteria under the [standing rules](AGENTS.md).
+**Status at 17:34 UTC on 25 November 2026.** Main at `eda4c9d` includes the StickHub ground-connectivity check after zone refill (#117). Glasgow retains the filed #98 result of 657/811 native connections. The nested pad alias found in review is a separate follow-up. #112 remains a draft after its [KiCad gate failed](https://github.com/lfarrand/hyperroute/actions/runs/45639094662/job/139292440608). The [roadmap update](docs/NEXT_50.md#state-at-1734-utc-on-25-november) records the refill evidence. The [dependency graph](docs/NEXT_50.html) and [numbered plan](docs/PLAN.md) give the prerequisites and acceptance criteria under the [standing rules](AGENTS.md).
 
 **Item 38 update, 2026-11-23, against main at `5e8046b`.** PC record `pc/0007` accounts
 for 132 open on-board connections on the eight demos. KiCad excludes another 40 on
@@ -53,15 +53,17 @@ The plan's section 4 has the list with its reasons, the dependency graph and the
 the revision of 2026-11-21, evening, the priority is **speed on the PC** (Lee; plan decision 27).
 In short:
 
-1. Wave 1, start at once: **32** (24, 29, 36, 37 and 38 are done).
-2. Wave 2: **12** and **13**; **39** and **40**; then **14**.
+1. Wave 1, start at once: **32**; alongside it **50** and **51** on saved evidence (24, 29, 36, 37 and 38 are done).
+2. Wave 2: **12** and **13**; **39** and **40**; then **14**. Evidence tools **52** and **54** can proceed once item 50 lands.
 3. Wave 3: **11**, **16**.
 4. Wave 4: **15**.
-5. Wave 5: **41**.
+5. Wave 5: **41** and the bounded local repair experiment **53**.
 6. After the gap is closed: **17**, **31**, and **5** when Lee's boards arrive.
 7. Then: **18**, **19**, **20**.
-8. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
-   **43**, **45** and **46**; **44**; **47** and **48**; and **49**.
+8. After the current speed and completion work, test directional lanes and ordered fan-outs in **55**.
+   For differential pairs, take **56**, **57**, **58**, **59** and **60**. Item **62** verifies board explanations.
+9. A later phase, placement with thermals (Lee, 2026-11-23; plan decision 40): **42**; then
+   **43**, **45** and **46**; **44**; **47** and **48**; and **49**. Evaluate placement alternatives in **61**.
 
 The completeness items (Lee, 2026-11-22), in the order to take them once the speed items in
 flight have their pull requests raised: 36, 37 and 38 are done. Next are 39, 40, 14, 15 and 41.
@@ -89,7 +91,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   check from that window says nothing about the pull request it is on: re-run it.
 - **Lee's requirement of 2026-11-23: every feature KiCad Routing Tools has.** The list, feature
   by feature against HyperRoute, is [docs/KRT_PARITY.md](docs/KRT_PARITY.md); plan decision 34
-  holds it. Nothing of it is built. His four answers the same day: it becomes plan items
+  holds it. [Plan items 55–60](docs/PLAN.md#phase-m-routing-research-and-validation) schedule the researched package-escape and pair work. The wider parity sequence comes
   **after** the speed and completeness items; what a DSN cannot carry comes through **a
   `.kicad_pcb` reader and writer** beside the DSN path, the first step when the time comes;
   placement, agent skills and renders are for a future phase.

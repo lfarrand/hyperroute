@@ -1,10 +1,10 @@
 # HyperRoute raw routing speed
 
-[Open the speed dependency graph](NEXT_50.html). The target is elapsed router time on the same input, with the same result. Report KiCad export, import and scoring time separately. This is a speed work queue. The numbered project plan still tracks work on connectivity, rules, placement and release.
+[Open the speed dependency graph](RAW_SPEED.html). The target is elapsed router time on the same input, with the same result. Report KiCad export, import and scoring time separately. This is a speed work queue. The numbered project plan still tracks work on connectivity, rules, placement and release.
 
 ## What the evidence supports
 
-Review on 25 November 2026. The source baseline is `main` at `cf53e5e`. The prior 50-step graph is at `bd14d9b` on the roadmap branch. Its step numbers differ from plan item numbers. [Source baseline](https://github.com/lfarrand/hyperroute/commit/cf53e5e) · [Prior graph and review](https://github.com/lfarrand/hyperroute/blob/bd14d9b/docs/NEXT_50.md)
+Review on 25 November 2026. The source baseline is `main` at `cf53e5e`. The [50-step graph](NEXT_50.html) remains available. Its step numbers differ from plan item numbers. [Source baseline](https://github.com/lfarrand/hyperroute/commit/cf53e5e) · [Prior graph and review](https://github.com/lfarrand/hyperroute/blob/bd14d9b/docs/NEXT_50.md)
 
 - **Exact CPU changes have paid off.** Replacing one costly form of `std::max` in two hot loops cut the eight-demo sum of median router times from 200.54 s to 171.42 s on Windows. All 48 runs had matching session hashes and expansion counts for each board. The earlier CPU profile predates this fix. Use it to choose what to measure again. [Raw Windows A/B](../bench/sweeps/2026-11-23_dist-to-pad-max/ab_win.json) · [Earlier video CPU samples](../bench/profiles/2026-11-22_video-single-thread/video_cpu_prof.json)
 - **More workers can cost time.** At eight threads, the late phases ran at 1.264× single-thread speed on coldfire and 0.867× on video. The whole-domain corridor model tops out at 4.19× and 4.89× respectively, below the 5× negotiation target. The two ceilings measure expansion work. [Late-phase PC runs](../bench/sweeps/2026-11-24_item13-late-phases/boards.csv) · [Corridor counts](../bench/sweeps/2026-11-24_item12-corridors/summary_default.json)
@@ -31,8 +31,8 @@ Each old step occurs in one row. A completed experiment that missed its target c
 
 | Old steps | Disposition in the speed graph |
 |---|---|
-| 02, 03, 08–15, 17, 19, 21 | **13 steps complete on main.** Removed the two baseline and closeout tasks, the KRT defect and gap studies, their step 15 fixes, and the phase and reverse-path audits. Their data remains available below. |
-| 01 | Roadmap evidence is on open #89. Documentation reconciliation stays outside router timing. |
+| 02, 03, 08–15, 17, 19, 21 | **13 steps complete in this group.** Removed the two baseline and closeout tasks, the KRT defect and gap studies, their step 15 fixes, and the phase and reverse-path audits. Their data remains available below. |
+| 01 | The roadmap landed in #89 at `af8e792`. Documentation reconciliation stays outside router timing. |
 | 04 | Five demos qualified on the repeated norm comparison. Every build arm produced matching routes. S1 and S2 cover the unresolved comparisons. Allocator and PGO trials already have a verdict. |
 | 06, 07, 18, 22, 23, 24 | The tested conflict colouring (#99), selective global guidance (#93), budget reserve (#106), one-ahead designs (#90) and two regional repairs (#110) missed their targets. The merged corridor study (#111) rules out the whole-domain candidate. A different parallel design needs evidence that it can meet the original target before implementation. |
 | 05, 16, 20, 26 | Open PRs cover the visible Undo check (#94), search/conflict agreement (#112) and via reduction (#113). Step 16 merged in #98. Use its PC records when pinning S3. [Merged change](https://github.com/lfarrand/hyperroute/pull/98) |
@@ -44,15 +44,25 @@ Each old step occurs in one row. A completed experiment that missed its target c
 
 ## Historical review of the 50-step plan
 
+[Open the live dashboard instructions](DEVELOPMENT_DASHBOARD.md) for searchable plan items, both dependency graphs and current CI.
+
 **Review of `main` at `9557422`, 23 November 2026, 17:21 UTC.** Local and remote heads matched. The checkout was clean at inspection and the open-PR list was empty. The plan table at that commit had **49 items: 21 done, six in progress, 21 open and one blocked**. The 50 numbers below are work steps across the 28 unfinished items and proposed follow-ups. Multiple steps can land in one plan-item PR. [Reviewed commit](https://github.com/lfarrand/hyperroute/commit/95574227d20cfbbda0810b9f8bbf12538c22bdce) · [Plan and lanes](PLAN.md#4-the-items)
 
 **Starting priorities at that review were the PC baseline, the KRT shorts and item 37’s evidence.** The plan queued the first 21-board KRT record alongside checks on the saved esp_prog and watchy violations and coldfire’s quoted-pin fix. Item 32’s build matrix could be prepared while the baseline ran.
 
-[Original 50-step graph at the reviewed revision](https://github.com/lfarrand/hyperroute/blob/bd14d9be392ac8a0dc2666e40bed137ba8457f3d/docs/NEXT_50.html). Selecting a node reveals its prerequisites, downstream steps and completion test. Step numbers, project item numbers and PR numbers are separate.
+[Open the complete 50-step graph](NEXT_50.html#all) or [start with the first evidence chain](NEXT_50.html). Selecting a node reveals its prerequisites, downstream steps and completion test. Step numbers, project item numbers and PR numbers are separate.
 
 **After the review.** PR #88 closed item 37 (step 03) at `5e8046b`. PR #87 completed the 29-board starting point (step 02) at `07d9e03`. The Windows run used `9557422`. KiCad scored 2916/4688 on the 21 KRT boards with 32 new DRC violations. All eight demo sessions matched `pc/0006` byte for byte. The plan at `07d9e03` had 22 done items and 27 unfinished. [Item 37 evidence](../bench/sweeps/2026-11-22_item37-quoted-pin/closeout/README.md) · [Filed KRT record](../bench/history/krt-boards/0001_2026-11-23_first-krt-baseline-on-windows_9557422.json) · [Demo verification](BENCHMARKS.md#a-corpus-of-your-own-boards)
 
 **Progress through `d9d00429` (#92).** Green marks completed steps 02, 03 and 13. Step 13’s merged KiCad fixtures isolate the footprint-copper and pad-clearance causes on esp_prog and watchy. Step 08 is partial. #92 records all 32 baseline entries, matches both boards’ entries and all 11 ulx3s copper or hole entries across re-imports, and separates UUID-only differences. The remaining mask-entry comparison across ulx3s re-imports uses evidence proposed in #96. Step 14’s ulx3s reductions also remain under review. [Merged reproductions](../bench/sweeps/2026-11-23_krt-drc-reproduction/README.md) · [ulx3s follow-up](https://github.com/lfarrand/hyperroute/pull/96)
+
+The [routing research items 50–62](PLAN.md#phase-m-routing-research-and-validation) extend the numbered plan. The steps below retain their original roadmap numbering.
+
+## State at 17:34 UTC on 25 November
+
+[#117](https://github.com/lfarrand/hyperroute/pull/117) merged into `main` at `eda4c9d`. CI now checks that each pair of StickHub GND pads connected in the 0.15 mm reference remains connected after KiCad refills the pours. On the two saved boards, the 0.15 mm case passed across 87 GND pads and the 0.30 mm case lost 478 connected pairs. Ordinary DRC reported zero violations in both cases.
+
+This gives step 33 a regression fixture. Its checks on Lee’s boards still depend on steps 31 and 32 for current and copper requirements. The merge order remains #112, #93, then #89. #112 remains on hold. Lee accepted the original routing trades and fixture changes. The [KiCad gate on `359b866`](https://github.com/lfarrand/hyperroute/actions/runs/45639094662/job/139292440608) still fails. A 29-board trial of a track penalty reduced search work on pic_programmer but lost two more connections on interf_u. The penalty remains diagnostic. Qualification still needs records on the landing base, supported gate rows, independent review and passing CI.
 
 ## State at 14:53 UTC on 25 November
 
@@ -117,7 +127,7 @@ Of 50 steps, 14 are complete on main, one has evidence awaiting merge, seven are
 
 ## Review of 24 November
 
-**`main` has not moved since `d9d00429` (#92).** All the work since then is in 21 open pull requests, #89 to #110, and none has merged. Twenty-six of the 50 steps now have work: three complete on `main`, 10 with their evidence complete in a pull request, nine in progress and four that measured a missed bar. The [original graph](https://github.com/lfarrand/hyperroute/blob/bd14d9be392ac8a0dc2666e40bed137ba8457f3d/docs/NEXT_50.html) colours each. The figures below are the pull requests' own; this review re-ran nothing.
+**`main` has not moved since `d9d00429` (#92).** All the work since then is in 21 open pull requests, #89 to #110, and none has merged. Twenty-six of the 50 steps now have work: three complete on `main`, 10 with their evidence complete in a pull request, nine in progress and four that measured a missed bar. The [graph](NEXT_50.html#all) colours each. The figures below are the pull requests' own; this review re-ran nothing.
 
 | State | Steps | Where |
 |---|---|---|

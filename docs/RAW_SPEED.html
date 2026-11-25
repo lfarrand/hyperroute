@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HyperRoute · Raw routing speed</title>
+<style>
+:root { color-scheme: light dark; font-family: var(--font-sans, "Inter", system-ui, sans-serif); }
+body { margin: 0; color: var(--foreground, CanvasText); }
+main { max-width: 52rem; margin: auto; }
+h1 { font-size: 1.4rem; margin: .4rem 0; }
+p { line-height: 1.45; }
+.tracks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1.2rem; }
+h2 { font-size: 1rem; font-weight: 550; margin: 0 0 .7rem; }
+details { border: 1px solid var(--border, GrayText); border-radius: var(--radius, .45rem); padding: .65rem; }
+details p { margin: .5rem 0 0; }
+summary { cursor: pointer; font-weight: 550; line-height: 1.4; }
+small { display: block; margin-bottom: .25rem; font-weight: 400; }
+.edge { padding: .4rem 0; text-align: center; color: var(--foreground, CanvasText); }
+.fork { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
+.gate { border-top: 2px solid var(--primary, currentColor); }
+@media (max-width: 540px) { .tracks { grid-template-columns: 1fr; } .fork { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<main id="all">
+<h1>HyperRoute raw routing speed</h1>
+<p>Start both tracks on the same revision. Select a task for its test.</p>
+<div class="tracks">
+<section aria-labelledby="timing">
+<h2 id="timing">PC timing</h2>
+<details id="S1"><summary><small>S1 · Start here</small>Make timings repeatable</summary>
+<p>Repeat a long board on one binary for 30 minutes. Log clocks, cores, sleep and load. Confirm the operating condition in a second block. Proposed spread limit per block is 5%.</p></details>
+<div class="edge" aria-hidden="true">↓</div>
+<details id="S2" data-needs="S1"><summary><small>S2 · Needs S1</small>Finish the build comparisons</summary>
+<p>Repeat the two unresolved comparisons from #97. Test clang-cl ISA on 29 boards and the norm change on 21 KRT boards. Use matching demo evidence to complete the norm comparison.</p></details>
+</section>
+<section aria-labelledby="search">
+<h2 id="search">CPU cost per route</h2>
+<details id="S3"><summary><small>S3 · Start here</small>Profile the current router</summary>
+<p>Sample video, coldfire and a heavy KRT board. Rank functions by active CPU samples. Record phase work and peak memory. Take the more costly candidate first.</p></details>
+<div class="edge" aria-hidden="true">↙ &nbsp; ↘</div>
+<div class="fork">
+<details id="S4" data-needs="S3"><summary><small>S4 · Needs S3</small>Cut repeated tree scans</summary>
+<p>Try saving each pad distance on the first scan. Check the cut-off, selected nodes, node order and memory cost.</p></details>
+<details id="S5" data-needs="S3"><summary><small>S5 · Needs S3</small>Cut heap refill work</summary>
+<p>Try keeping each bucket minimum. Replay the same keys and compare every pop, including ties and keys below the last pop.</p></details>
+</div>
+</section>
+</div>
+<div class="edge">↓ &nbsp; As each candidate is ready &nbsp; ↓</div>
+<details class="gate" id="S6" data-needs="S1" data-any="S2 S4 S5"><summary><small>S6 · S1 plus any one of S2, S4 or S5</small>Qualify the gain on all 29 boards</summary>
+<p>Run at least three interleaved trials per arm. Compare median router time and ranges. Require matching session bytes, expansions and connectivity, with zero new design-rule violations. Check combined winners again.</p></details>
+</main>
+</body>
+</html>
