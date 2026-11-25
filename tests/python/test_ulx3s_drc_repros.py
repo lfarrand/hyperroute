@@ -611,13 +611,14 @@ class LiveKiCadCleanRoomRepros(unittest.TestCase):
             self.assertEqual((row["score"]["routed"], row["score"]["connections"]), (2, 2))
             self.assertEqual(row["new_violations"], [])
 
-    def test_nc_jumper_copper_poly_skipped_and_reproduces_clearance_and_short(self):
+    def test_nc_jumper_copper_poly_export_and_native_clearance_and_short(self):
         src = os.path.join(REPROS, "nc_jumper_copper_short_and_clearance.kicad_pcb")
         with tempfile.TemporaryDirectory() as td:
             _, dsn = kr.prepare(src, td)
             with open(dsn, encoding="utf-8") as f:
                 dsn_text = f.read()
-            self.assertNotIn("(keepout ", dsn_text)
+            self.assertEqual(re.findall(r'\(keepout ("[^"]*"|[^()\s]+)', dsn_text),
+                             ['"kr_graphic|copper|JP1|B.Cu"'])
 
             # Copy to temp dir so kicad-cli never writes a .kicad_prl sidecar into the repository.
             base_pcb = os.path.join(td, "base.kicad_pcb")
@@ -648,7 +649,8 @@ class LiveKiCadCleanRoomRepros(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             _, dsn = kr.prepare(src, td)
             with open(dsn, encoding="utf-8") as f:
-                self.assertNotIn("(keepout ", f.read())
+                keepouts = re.findall(r'\(keepout ("[^"]*"|[^()\s]+)', f.read())
+            self.assertEqual(sorted(keepouts), ['"kr_graphic|copper|JP2|B.Cu"', '"kr_graphic|mask|JP2|B.Mask"'])
 
             # Copy to temp dir so kicad-cli never writes a .kicad_prl sidecar into the repository.
             base_pcb = os.path.join(td, "base.kicad_pcb")

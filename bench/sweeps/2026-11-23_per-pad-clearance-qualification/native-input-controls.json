@@ -63,6 +63,7 @@
       }
     },
     "stripped_structure": "7cc898aecaf6a73e9b71aaaca8af72f4e967461c03f0a3c7a3a5db127c249b35",
+    "graphic_stripped_structure": "90a09512e0617153df325cc90b33baeee16469e5704ba64c20b97f0c970b31b5",
     "source_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
     "project_rules": {
       ".kicad_pro": null,
