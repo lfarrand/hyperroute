@@ -3,9 +3,9 @@
 from pathlib import Path
 import sys
 import subprocess
-subprocess.run([sys.executable,Path(__file__).with_name("live.py"),sys.argv[1]],check=True)
+subprocess.run([sys.executable,Path(__file__).with_name("live.py"),sys.argv[1],"--capture-only"],check=True)
 src=Path(sys.argv[1])/'src'
-p=src/'forward_live.inc';s=p.read_text()
+p=src/'forward_live.inc';s=p.read_text().replace('const char* shader=std::getenv("HR_FORWARD_SHADER");\n', "")
 a=s.index('const bool weighted=')
 b=s.index('auto local=',a)
 s=s[:a]+'''static int samples=0;

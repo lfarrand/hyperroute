@@ -54,3 +54,20 @@ The dominance screen still inspected 28.6 million frontier entries across the co
 | 160 congested | 28,648,852 | 7,050,563 | 2,280,648 | 14,693 |
 
 Compared with dominance alone, the waiting list removed 75.4% of frontier visits on congested windows and required 7.0% more sequential generations. Every recovered path hash still matched the preceding GPU variant, every cost matched independent directional Dijkstra, and every recovered path passed the captured spacing check. The StudyPC timing screen includes this trade-off. [First-pass rows](apple-first-parked.json) · [Congested rows](apple-weighted-parked.json)
+
+## Accepting the GPU paths during a complete video route
+
+A separate one-worker build at `cf53e5e` offered the first 160 eligible successful searches in negotiation passes 2 and 3 of a current KiCad 10.0.8 video export to the Apple GPU. Each request was captured from the live routing state. The CPU search ran to completion first so both arms charged its actual expansions and kept its boundary flag. A persistent Python process ran the compact directional solver with dominance and the waiting list, checked its cost against independent C++ Dijkstra, then checked endpoints, moves and recent-via spacing. The probe accepted a changed, cycle-free path only after those checks. This setup measures the consequences of changing copper; the file exchange, CPU control and oracle are verification work.
+
+| Complete video, same newly exported DSN | Scalar | GPU paths accepted |
+|---|---:|---:|
+| KiCad connected / possible | 1,347 / 1,458 | 1,337 / 1,458 |
+| New KiCad DRC errors | 0 | 0 |
+| Expansions | 715,034,267 | 943,577,116 |
+| Fine and coarse search calls reported | 37,011 | 50,677 |
+| Track length (mm) | 27,336.7 | 26,769.7 |
+| Vias | 707 | 712 |
+
+The GPU proposed the same path in 146 live windows and supplied 14 different paths that were used immediately. All 160 passed the cost and spacing checks. The changed early paths ultimately left ten more connections unrouted, even though each local cost was at least as good. This acceptance rule misses both the routed floor and the identical-session gate on video. [Every decision and GPU path](live-video-decisions.jsonl) · [Exact input and session hashes, complete-route metrics and KiCad checks](live-video-quality.json)
+
+Apply `integrate.py <isolated-source>` here and build the resulting router. Run `python live_candidates.py <directional-oracle> <new-work-directory> <router> --input <absolute-video-dsn> --output video.ses --report video.json --threads 1 --large-pages` with the same project rules as the scalar run. The driver enables the probe and logs each successful window's candidate. Without the driver the probe defaults to normal CPU routing.

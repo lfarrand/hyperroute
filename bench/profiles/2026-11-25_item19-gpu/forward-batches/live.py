@@ -5,6 +5,7 @@ import sys
 
 here=Path(__file__).resolve().parent
 root=Path(sys.argv[1])
+capture_only = "--capture-only" in sys.argv[2:]
 src=root/"src"
 p=src/"router_search.cpp"
 s=p.read_text()
@@ -23,7 +24,9 @@ part=part.replace(needle,needle+"\n            compare_gpu(true);")
 needle="    }\n    return false;\n}\n\n"
 assert part.count(needle)==1
 part=part.replace(needle,"    }\n    compare_gpu(false);\n    return false;\n}\n\n")
-p.write_text('#include "forward_vk.hpp"\n'+s[:a]+part+s[b:])
+headers = ("#include <bit>\n#include <cstdlib>\n#include <fstream>\n#include <iostream>\n"
+           if capture_only else '#include "forward_vk.hpp"\n')
+p.write_text(headers+s[:a]+part+s[b:])
 p=src/"router_internal.hpp"
 s=p.read_text().replace("    void allocate_edge_cache();","""    void allocate_edge_cache();
     uint64_t forward_calls_ = 0, forward_done_ = 0, forward_expansions_ = 0;
@@ -102,6 +105,9 @@ auto compare_gpu=[&](bool found) {
 };
 '''
 (src/"forward_live.inc").write_text(head+data+tail)
+
+if capture_only:
+    sys.exit(0)
 
 # Reuse the native via prototype's single-buffer Vulkan program. The shader initializes its own scratch.
 s=(here.parent/"native-via/via_gpu.hpp").read_text()
