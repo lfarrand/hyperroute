@@ -243,7 +243,8 @@ void GridRouter::add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<in
     std::vector<int> add;
     const auto [vx, vy] = e.cells.back();
     for (int l = 0; l < nl_; ++l)
-        if (exact_ok(cx, e.net, l, e.to, e.to, w)) add.push_back(static_cast<int>(idx(l, vx, vy)));
+        if ((e.dia > 0 || l == e.layer) && exact_ok(cx, e.net, l, e.to, e.to, w))
+            add.push_back(static_cast<int>(idx(l, vx, vy)));
     const Pad& pad = b_.pads[b_.nets[e.net].pads[static_cast<std::size_t>(e.k)]];
     // The cells follow the grid, the stub runs from the pad's (maybe off-grid) copper: a cell
     // is a terminal only if its centre is on the stub's copper, so a path ending there joins it.
@@ -268,8 +269,9 @@ void GridRouter::add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<in
 }
 
 void GridRouter::finish_escapes(RouteResult& res) {
-    int used = 0;
+    int used = 0, via_escapes = 0, pad_stubs = 0;
     for (auto& e : escapes_) {
+        if (e.dia > 0) ++via_escapes;
         if (e.nodes.empty() || states_[e.net].routed == 0) continue;
         // Any node of a path, not only its ends: a path between two other pads that runs
         // through the escape's terminals is how the tree reached this pad.
@@ -298,13 +300,18 @@ void GridRouter::finish_escapes(RouteResult& res) {
                 }
         }
         if (!e.used) continue;
-        ++used;
         res.nets[e.net].wires.push_back({e.layer, e.width, e.pts});
-        res.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
+        if (e.dia > 0) {
+            ++used;
+            res.nets[e.net].vias.push_back({plans_[e.net].via, e.to});
+        } else {
+            ++pad_stubs;
+        }
     }
     work_.fixed_wires.resize(base_wires_);
     work_.fixed_vias.resize(base_vias_);
-    if (!escapes_.empty()) note(res, "escape planner: " + std::to_string(used) + " escapes used");
+    if (via_escapes) note(res, "escape planner: " + std::to_string(used) + " escapes used");
+    if (pad_stubs) note(res, "off-grid pad access stubs used: " + std::to_string(pad_stubs));
 }
 
 }  // namespace kr::grid_router

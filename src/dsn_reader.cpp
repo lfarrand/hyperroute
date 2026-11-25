@@ -37,11 +37,83 @@ struct ImageKeepout {
     Keepout::Kind kind;
     std::string layer;
     Shape shape;
+    double clearance = -1.0;
+    std::string allowed_net;
+    std::string name;
+    double via_clearance = -1.0;
+    bool claimable = false;
 };
 struct Image {
     std::vector<ImagePin> pins;
     std::vector<ImageKeepout> keepouts;
 };
+
+bool decode_hex_utf8(std::string_view hex, std::string& out) {
+    if (hex.empty() || (hex.size() & 1u) != 0) return false;
+    auto nibble = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    out.clear();
+    out.reserve(hex.size() / 2);
+    for (std::size_t i = 0; i < hex.size(); i += 2) {
+        int hi = nibble(hex[i]), lo = nibble(hex[i + 1]);
+        if (hi < 0 || lo < 0) return false;
+        out.push_back(static_cast<char>((hi << 4) | lo));
+    }
+    return true;
+}
+
+// Parse a graphic keepout id emitted by tools/kicad_roundtrip.py:
+//   "kr_graphic|copper|<scope>|<layer>"
+//   "kr_graphic|mask|<scope>|<layer>[|net=<hex>|claim]"
+// <scope> is "board" or a footprint reference. "claim" marks a mask aperture that exposed no
+// net before routing (Keepout::claimable). Leaves kind unchanged for ordinary ids.
+void parse_graphic_keepout_id(const std::string& id, Keepout::Kind& kind, std::string& label,
+                              std::string& allowed_net, bool& claimable) {
+    static constexpr std::string_view kPrefix = "kr_graphic|";
+    if (id.size() <= kPrefix.size() || id.compare(0, kPrefix.size(), kPrefix) != 0) {
+        label = id;
+        return;
+    }
+    std::vector<std::string> parts;
+    std::size_t pos = kPrefix.size();
+    while (pos <= id.size()) {
+        std::size_t bar = id.find('|', pos);
+        if (bar == std::string::npos) {
+            parts.push_back(id.substr(pos));
+            break;
+        }
+        parts.push_back(id.substr(pos, bar - pos));
+        pos = bar + 1;
+    }
+    if (parts.size() < 3) {
+        label = id;
+        return;
+    }
+    const std::string& gkind = parts[0];
+    const std::string& scope = parts[1];
+    const std::string& layer = parts[2];
+    if (gkind != "copper" && gkind != "mask") {
+        label = id;
+        return;
+    }
+    if (gkind == "mask") kind = Keepout::Kind::Mask;
+    const std::string where = (scope.empty() || scope == "board") ? "board" : ("footprint " + scope);
+    label = where + " " + layer + " " + gkind + " graphic";
+    for (std::size_t i = 3; i < parts.size(); ++i) {
+        if (parts[i].size() > 4 && parts[i].compare(0, 4, "net=") == 0) {
+            std::string decoded;
+            if (decode_hex_utf8(std::string_view(parts[i]).substr(4), decoded)) allowed_net = std::move(decoded);
+        } else if (parts[i] == "claim" && gkind == "mask") {
+            claimable = true;
+        }
+    }
+    // An aperture that exposes a net is that net's, never open to a claim.
+    if (!allowed_net.empty()) claimable = false;
+}
 
 class DsnReader {
 public:
@@ -63,6 +135,7 @@ public:
         read_vias(*structure);
         if (const SNode* pl = root_.find("placement")) read_placement(*pl);
         if (const SNode* nw = root_.find("network")) read_network(*nw);
+        resolve_keepout_nets();
         if (const SNode* wiring = root_.find("wiring")) read_wiring(*wiring);
         if (const SNode* parser = root_.find("parser")) read_pad_clearances(*parser);
         read_planes(*structure);  // needs the nets
@@ -77,6 +150,7 @@ private:
     std::map<std::string, Image> images_;
     std::vector<std::string> structure_vias_;
     std::map<std::string, std::size_t> ref_first_pad_;  // ref -> first pad index
+    std::vector<std::pair<std::size_t, std::string>> keepout_allowed_nets_;
 
     double num(const SNode& n, std::size_t i) const { return n.number_at(i) * scale_; }
 
@@ -325,6 +399,27 @@ private:
     }
 
     void read_keepout_shapes(const SNode& ko, Keepout::Kind kind, std::vector<ImageKeepout>& out) {
+        std::string id;
+        if (ko.size() > 1 && !ko.items[1].is_list) id = ko.items[1].atom;
+        std::string label;
+        std::string allowed_net;
+        bool claimable = false;
+        if (kind == Keepout::Kind::All && !id.empty()) parse_graphic_keepout_id(id, kind, label, allowed_net, claimable);
+        else label = id;
+        double clearance = -1.0;
+        double via_clearance = -1.0;
+        if (const SNode* rule = ko.find("rule")) {
+            double dummy_w = 0;
+            read_rules(rule, dummy_w, clearance);
+            if (kind == Keepout::Kind::Mask) {
+                for (const SNode* c : rule->find_all("clearance")) {
+                    const SNode* type = c->find("type");
+                    if (type && type->atom_at(1) == "via_via")
+                        via_clearance = std::max(via_clearance, num(*c, 1));
+                }
+            }
+        }
+        if (kind == Keepout::Kind::Mask) clearance = std::max(0.0, clearance);
         std::vector<std::pair<std::string, Shape>> outers;
         struct WindowEntry {
             std::vector<int> layers;
@@ -358,7 +453,7 @@ private:
             for (auto& s : shapes) outers.emplace_back(layer, std::move(s));
         }
         if (!ko.find("window")) {
-            for (auto& [layer, s] : outers) out.push_back({kind, std::move(layer), std::move(s)});
+            for (auto& [layer, s] : outers) out.push_back({kind, std::move(layer), std::move(s), clearance, allowed_net, label, via_clearance, claimable});
             return;
         }
         // Resolve outer and window layer sets independently by layer type ("pcb" = all copper,
@@ -370,7 +465,7 @@ private:
             bool known = false;
             const std::vector<int> olayers = resolve_layer_set(layer, known);
             if (!known) {
-                out.push_back({kind, std::move(layer), std::move(s)});
+                out.push_back({kind, std::move(layer), std::move(s), clearance, allowed_net, label, via_clearance, claimable});
                 continue;
             }
             if (olayers.empty()) continue;
@@ -388,24 +483,36 @@ private:
                 for (std::size_t wi : per_layer[0]) s.holes.push_back(windows[wi].shape);
                 // A syntactically windowed rule area is never a board-outline cutout, even
                 // when no window matches this stack. "pcb" preserves the all-layer span.
-                out.push_back({kind, "pcb", std::move(s)});
+                out.push_back({kind, "pcb", std::move(s), clearance, allowed_net, label, via_clearance, claimable});
             } else {
                 for (std::size_t k = 0; k < olayers.size(); ++k) {
                     Shape ls = s;
                     for (std::size_t wi : per_layer[k]) ls.holes.push_back(windows[wi].shape);
-                    out.push_back({kind, board_.layers[static_cast<std::size_t>(olayers[k])].name, std::move(ls)});
+                    out.push_back({kind, board_.layers[static_cast<std::size_t>(olayers[k])].name, std::move(ls), clearance, allowed_net, label, via_clearance, claimable});
                 }
             }
         }
     }
 
-    void add_keepout(Keepout::Kind kind, const std::string& layer, const Shape& s) {
-        auto layers = resolve_layers(layer);
+    void add_keepout(const ImageKeepout& ko, const Shape& s, int layer_override = -2) {
+        auto layers = layer_override == -2 ? resolve_layers(ko.layer) : std::vector<int>{layer_override};
         if (layers.empty()) {
-            board_.warnings.push_back("keepout on unknown layer '" + layer + "' ignored");
+            board_.warnings.push_back("keepout on unknown layer '" + ko.layer + "' ignored");
             return;
         }
-        for (int l : layers) board_.keepouts.push_back({kind, l, s});
+        for (int l : layers) {
+            const std::size_t idx = board_.keepouts.size();
+            board_.keepouts.push_back({ko.kind, l, s, ko.clearance, -1, ko.name, ko.via_clearance, ko.claimable});
+            if (!ko.allowed_net.empty()) keepout_allowed_nets_.push_back({idx, ko.allowed_net});
+        }
+    }
+
+    void resolve_keepout_nets() {
+        for (const auto& [idx, net_name] : keepout_allowed_nets_) {
+            if (idx >= board_.keepouts.size()) continue;
+            int ni = board_.net_index(net_name);
+            if (ni >= 0) board_.keepouts[idx].allowed_net = ni;
+        }
     }
 
     void read_structure_keepouts(const SNode& s) {
@@ -422,7 +529,7 @@ private:
                 // holes is a punctured rule area, not a board cut-out.
                 if (ko.kind == Keepout::Kind::All && ko.layer == "signal" && ko.shape.holes.empty())
                     board_.cutouts.push_back(ko.shape);
-                add_keepout(ko.kind, ko.layer, ko.shape);
+                add_keepout(ko, ko.shape);
             }
         }
     }
@@ -580,7 +687,7 @@ private:
                     Shape s = xf.apply(ko.shape);
                     for (int l : resolve_layers(ko.layer)) {
                         int ll = (back && l >= 0) ? nl - 1 - l : l;
-                        board_.keepouts.push_back({ko.kind, ll, s});
+                        add_keepout(ko, s, ll);
                     }
                 }
             }

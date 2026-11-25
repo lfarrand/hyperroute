@@ -113,7 +113,17 @@ struct ViaClass {
     std::vector<int> lin;          // disk as linear offsets within one layer
     std::vector<RowSpan> spans;    // contiguous horizontal spans of disk for 2D site scans
     int r = 0;                     // max |dx|, |dy|
-    std::vector<uint8_t> free;     // per (x,y): 1 = disk clear of all static items on all layers
+    enum class Site : uint8_t { CheckStatic, Free, MaskBlocked };
+    std::vector<Site> sites;       // per (x,y), shared by nets with the same via class
+    double diameter = 0;
+    // Only sites with a single possible owner need a net number.
+    std::unordered_map<std::size_t, int> mask_owners;
+    bool mask_permits(std::size_t cell, int net) const {
+        if (sites[cell] == Site::MaskBlocked) return false;
+        if (mask_owners.empty()) return true;
+        auto it = mask_owners.find(cell);
+        return it == mask_owners.end() || it->second == net;
+    }
 };
 
 // Precomputed cell offset for stamp_net(): relative (dx, dy) and linear offset dy * nx_ + dx.
@@ -176,6 +186,9 @@ struct NetPlan {
     bool neck_exact_edges = false;
     std::vector<Offset> neck_disk;
     std::vector<std::vector<int>> terms;  // per net pad: terminal node indices
+    // Per net pad: label of obstructing static keepout/graphic when terms[k] is empty; empty
+    // when every pad has legal terminals or none was blocked by a named keepout.
+    std::vector<std::string> term_blocker;
     double hpwl = 0;
     // Plane fan-out: a skipped net with a copper pour only gets a short stub and a via into
     // the pour from each pad that isn't on a pour layer (fanout_pad), not a routed tree.
@@ -787,7 +800,7 @@ private:
     // only ever touch existing atomics.
     void allocate_edge_cache();
 
-    void stamp_no_via(const Shape& s, double r);
+    void stamp_no_via(const Shape& s, double r, ViaClass* mask_class = nullptr, int owner = -1);
 
     void build_via_classes();
     void build_stamp_tables();
@@ -823,7 +836,7 @@ private:
         Vec2 from, to;               // pad centre, via centre
         std::vector<Vec2> pts;       // the stub: pad centre, an optional knee, via centre
         std::vector<std::pair<int, int>> cells;  // grid cells of the stub after the pad's, ending at the via
-        double width = 0, dia = 0, drill = 0;
+        double width = 0, dia = 0, drill = 0;  // dia == 0 for a same-face pad access stub
         int px = 0, py = 0;          // the pad's grid cell
         std::vector<int> nodes;      // terminal nodes added for it (not the pad's own)
         bool used = false;
@@ -837,6 +850,7 @@ private:
     bool escape_clear(const Escape& c) const;
 
     void plan_escapes(RouteResult& res);
+    bool plan_graphic_access();
 
     // The escape's via (every layer) and stub (its pad's layer) as extra terminals of its pad.
     void add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<int>& out);
@@ -846,6 +860,7 @@ private:
     void finish_escapes(RouteResult& res);
 
     void build_terminals(RouteResult& res);
+    std::string terminal_blocker(Ctx& cx, int net, const Pad& pad, double width) const;
 
     // ------------------------------------------------------------ incremental routing
     // (router_incremental.cpp)

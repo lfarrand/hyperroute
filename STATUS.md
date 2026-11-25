@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Status at `d9d00429` on 2026-11-23, after #92 merged the esp_prog and watchy DRC reproductions.** By 11:20 UTC on 2026-11-25 `main` had moved to `54018ae`: #102, #101, #96, #95, #111, #91, #106, #90 and #114 merged on 2026-11-24, and #115, #100, #103, #110, #107, #108, #109 and #105 on 2026-11-25. The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) were reviewed on 2026-11-24 against the 21 open pull requests, #89 to #110: they mark each step as merged, complete in a pull request, in progress, or measured with its bar missed. The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
+**Status at `d9d00429` on 2026-11-23, after #92 merged the esp_prog and watchy DRC reproductions.** By 11:55 UTC on 2026-11-25 `main` had moved to `4b6d8c1`: #102, #101, #96, #95, #111, #91, #106, #90 and #114 merged on 2026-11-24, and #115, #100, #103, #110, #107, #108, #109, #105 and #104 on 2026-11-25. The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) were reviewed on 2026-11-24 against the 21 open pull requests, #89 to #110: they mark each step as merged, complete in a pull request, in progress, or measured with its bar missed. The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
 
 **Item 38 update, 2026-11-23, against main at `5e8046b`.** PC record `pc/0007` accounts
 for 132 open on-board connections on the eight demos. KiCad excludes another 40 on
@@ -69,10 +69,10 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 ## What is open, and what each waits for
 
 - **State at 04:15 UTC on 2026-11-25:** thirteen pull requests have merged since the review;
-  roadmap steps 02, 03, 08 to 14, 17, 19 and 21 are complete on `main`, the first two KRT fixes of
+  roadmap steps 02, 03, 08 to 15, 17, 19 and 21 are complete on `main`, the first two KRT fixes of
   steps 15 and 16 (#100 and #103) are on `main`, and the first private board of step 31 is
   recorded. Lee accepted the trades on #100 and #112 on 2026-11-24 and on #104 on 2026-11-25. The
-  [roadmap](docs/NEXT_50.md#state-at-1120-utc-on-25-november) lists the results, the landing
+  [roadmap](docs/NEXT_50.md#state-at-1155-utc-on-25-november) lists the results, the landing
   order and what waits for Lee.
 - **Review of 2026-11-24, earlier that day: 21 pull requests were open and none had merged since #92.** The
   [roadmap's review](docs/NEXT_50.md#review-of-24-november) lists each step's state, what the

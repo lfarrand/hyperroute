@@ -439,13 +439,16 @@ def pad_clearance_constants(pcbnew, board):
 
 def export_dsn(pcbnew, board, dsn):
     """Export a DSN with partial rule areas (tracks only, or vias only) written as
-    wire_keepout/via_keepout instead of KiCad's blanket keepout. Removes those rule areas from
-    `board`, so save any copy that should keep them first."""
+    wire_keepout/via_keepout and graphic keepouts written with real polygon outlines and
+    mask-clearance rules instead of KiCad's unnamed blanket keepouts. Removes those rule areas
+    from `board`, so save any copy that should keep them first."""
     partial = partial_rule_area_keepouts(pcbnew, board)
     pad_floors = pad_clearance_constants(pcbnew, board)
+    graphics = graphic_keepout_dsn_lines(pcbnew, board)
     if not pcbnew.ExportSpecctraDSN(board, dsn):
         raise SystemExit("ExportSpecctraDSN failed")
-    if partial or pad_floors:
+    extra = partial + graphics
+    if extra or pad_floors:
         with open(dsn, encoding="utf-8") as f:
             text = f.read()
         if pad_floors:
@@ -455,7 +458,7 @@ def export_dsn(pcbnew, board, dsn):
             if count != 1:
                 raise ValueError("KiCad DSN has no parser section for pad clearances")
         with open(dsn, "w", encoding="utf-8") as f:
-            f.write(inject_structure(text, partial))
+            f.write(inject_structure(text, extra))
 
 
 def prepare(board_path, outdir, keep_pours=False):
@@ -500,7 +503,7 @@ def apply_session(pcbnew, board, ses, refill=True):
     if not pcbnew.ImportSpecctraSES(board, ses):
         raise RuntimeError("ImportSpecctraSES failed")
     for zone in list(board.Zones()):
-        if zone.GetZoneName() == TMP_KEEPOUT:
+        if _temporary_graphic_zone(zone):
             board.Delete(zone)
     if refill:
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
@@ -912,59 +915,287 @@ def _pro_rules(pro):
     return args
 
 
+GRAPHIC_ARC_NM = 5000  # conservative outside polygon approximation for curved copper/mask graphics
+
+
 def _graphic_items(pcbnew, board):
-    """Yield (item, footprint-or-None) for graphics on copper or solder-mask layers."""
+    """Yield (item, footprint-or-None) for drawings and visible footprint graphics/text."""
     for item in board.GetDrawings():
         yield item, None
     for fp in board.GetFootprints():
         for item in fp.GraphicalItems():
             yield item, fp
-        for text in (fp.Reference(), fp.Value()):
-            if text.IsVisible():
-                yield text, fp
+        for field in fp.GetFields():  # includes Reference, Value and user-defined fields
+            if field.IsVisible():
+                yield field, fp
+
+
+def _clean_label_part(text):
+    return re.sub(r'[|\r\n"]+', "_", str(text or "")).strip()
+
+
+def _boxes_overlap(a, b, inflate_nm=0):
+    return not (a.GetRight() + inflate_nm < b.GetLeft() or b.GetRight() + inflate_nm < a.GetLeft()
+                or a.GetBottom() + inflate_nm < b.GetTop() or b.GetBottom() + inflate_nm < a.GetTop())
+
+
+def _item_polygons_nm(pcbnew, item, layer, error_nm=GRAPHIC_ARC_NM):
+    """Exact polygon outlines (in KiCad nm, y down) of a copper or solder-mask graphic item.
+
+    Uses KiCad's TransformShapeToPolygon with ERROR_OUTSIDE so curved shapes (capsules, circles,
+    arcs) are never cut short, and fractures outlines with holes so hollow graphics are never
+    filled in by Specctra polygon keepouts. Falls back to the bounding box only for test stubs
+    that do not implement TransformShapeToPolygon."""
+    if hasattr(item, "TransformShapeToPolygon"):
+        ps = pcbnew.SHAPE_POLY_SET()
+        if isinstance(item, pcbnew.PCB_TEXT):
+            # The generic text converter builds a bounding hull around all glyphs.
+            # PCB_FIELD inherits PCB_TEXT. Text boxes retain their own border geometry.
+            item.TransformTextToPolySet(ps, 0, error_nm, pcbnew.ERROR_OUTSIDE)
+        else:
+            item.TransformShapeToPolygon(ps, layer, 0, error_nm, pcbnew.ERROR_OUTSIDE)
+        if any(ps.HoleCount(i) for i in range(ps.OutlineCount())):
+            ps.Fracture()
+        polys = []
+        for i in range(ps.OutlineCount()):
+            pts = _ring(ps.Outline(i))
+            if len(pts) >= 3:
+                polys.append(pts)
+        return polys
+    return _box_polygons_nm(item)
+
+
+def _box_polygons_nm(item):
+    bb = item.GetBoundingBox()
+    if bb.GetWidth() <= 0 and bb.GetHeight() <= 0:
+        return []
+    return [[(bb.GetLeft(), bb.GetTop()), (bb.GetRight(), bb.GetTop()),
+             (bb.GetRight(), bb.GetBottom()), (bb.GetLeft(), bb.GetBottom())]]
+
+
+def _net_name(item):
+    if hasattr(item, "GetNetCode") and item.GetNetCode() > 0:
+        return item.GetNetname() or None
+    return None
+
+
+def _mask_copper(board, graphics, layer):
+    """Collect fixed copper on this face, including copper retained by the IPC export."""
+    items = [pad for fp in board.GetFootprints() for pad in fp.Pads()]
+    items.extend(item for item, _ in graphics if not hasattr(item, "IsVisible") or item.IsVisible())
+    items.extend(board.GetTracks())
+    items.extend(zone for zone in board.Zones() if not zone.GetIsRuleArea())
+    return [(item, item.GetBoundingBox()) for item in items if layer in item.GetLayerSet().Seq()]
+
+
+def _mask_aperture_nets(pcbnew, mask, mask_layer, cu_layer, copper, clearance, web):
+    """Nets a mask aperture exposes before routing: an empty set, one net, or two (the first two
+    found; more are not counted). A bounding box selects candidates. KiCad's copper shapes
+    decide exposure."""
+    aperture = mask.GetEffectiveShape(mask_layer)
+    bounds = mask.GetBoundingBox()
+    nets = set()
+    for item, bbox in copper:
+        # Bare copper only needs copper-to-aperture clearance. An item with an
+        # opening on this same face can also bridge across the minimum mask web.
+        reach = max(0, clearance)
+        if mask_layer in item.GetLayerSet().Seq():
+            margin = 0
+            if hasattr(item, "CanFlashLayer"):
+                margin = item.GetSolderMaskExpansion(cu_layer)
+            elif hasattr(item, "GetSolderMaskExpansion"):
+                margin = item.GetSolderMaskExpansion()
+            reach = max(reach, max(clearance, web) + margin)
+        if not _boxes_overlap(bbox, bounds, reach):
+            continue
+        # KiCad cannot form a mask bridge with net zero. A no-net copper shape
+        # remains a separate electrical obstacle on its native copper layer.
+        net = _net_name(item)
+        if net is None:
+            continue
+        if hasattr(item, "CanFlashLayer"):
+            if not item.CanFlashLayer(cu_layer):
+                continue
+            shape = item.GetEffectiveShape(cu_layer, pcbnew.FLASHING_ALWAYS_FLASHED)
+        else:
+            shape = item.GetEffectiveShape(cu_layer)
+        if not aperture.Collide(shape, reach):
+            continue
+        nets.add(net)
+        if len(nets) > 1:
+            break
+    return nets
+
+
+def _mask_has_nearby_fixed_copper(pcbnew, mask, mask_layer, cu_layer, copper, clearance):
+    """Check same-face copper geometry, including copper that has no assigned net."""
+    aperture = mask.GetEffectiveShape(mask_layer)
+    bounds = mask.GetBoundingBox()
+    for item, bbox in copper:
+        reach = clearance
+        is_pad = hasattr(item, "CanFlashLayer")
+        if is_pad:
+            if not item.CanFlashLayer(cu_layer):
+                continue
+            reach = max(reach, item.GetLocalClearance() or 0)
+        if not _boxes_overlap(bbox, bounds, reach):
+            continue
+        shape = (item.GetEffectiveShape(cu_layer, pcbnew.FLASHING_ALWAYS_FLASHED)
+                 if is_pad else item.GetEffectiveShape(cu_layer))
+        if aperture.Collide(shape, reach):
+            return True
+    return False
+
+
+def graphic_keepouts(pcbnew, board):
+    """Collect real-geometry copper and solder-mask graphic obstacles from `board` and its
+    footprints.
+
+    - Copper graphics on any copper layer (including <no net> footprint copper polygons touching
+      pads) are always preserved with full copper clearance so tracks and vias cannot short or
+      violate clearance against them.
+    - Solder-mask openings on F.Mask/B.Mask are mapped to F.Cu/B.Cu with KiCad's solder-mask
+      clearance and exempt the sole owning net. An isolated aperture also reserves its bounding
+      box at copper clearance. Footprints that allow solder-mask bridges skip this handling.
+    - Non-copper, non-mask layers (silkscreen, fab, courtyard, paste, user) are ignored."""
+    mask_to_cu = {pcbnew.F_Mask: pcbnew.F_Cu, pcbnew.B_Mask: pcbnew.B_Cu}
+    entries = []
+    graphics = list(_graphic_items(pcbnew, board))
+    copper = {}
+    ds = board.GetDesignSettings()
+    copper_floor = max(ds.m_MinClearance, ds.GetSmallestClearanceValue())
+    for item, fp in graphics:
+        if hasattr(item, "IsVisible") and not item.IsVisible():
+            continue
+        ref = fp.GetReference() if fp is not None else ""
+        seen_keys = set()
+        for src_layer in item.GetLayerSet().Seq():
+            if pcbnew.IsCopperLayer(src_layer):
+                kind, cu_layer = "copper", src_layer
+            elif src_layer in mask_to_cu:
+                if fp is not None and fp.AllowSolderMaskBridges():
+                    continue
+                kind, cu_layer = "mask", mask_to_cu[src_layer]
+            else:
+                continue
+            key = (kind, cu_layer, src_layer)
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            polys = _item_polygons_nm(pcbnew, item, src_layer)
+            if not polys:
+                continue
+            location = {
+                "layer": cu_layer,
+                "layer_name": board.GetLayerName(cu_layer),
+                "source_layer_name": board.GetLayerName(src_layer),
+                "ref": ref,
+            }
+            if kind == "mask":
+                # A footprint's own permission ignores its mask aperture entirely. The board-wide
+                # setting exempts pairs within one footprint only. Routed tracks still count.
+                expansion = item.GetSolderMaskExpansion() if hasattr(item, "GetSolderMaskExpansion") else 0
+                reach = max(0, ds.m_SolderMaskToCopperClearance + expansion)
+                if cu_layer not in copper:
+                    copper[cu_layer] = _mask_copper(board, graphics, cu_layer)
+                exposed = _mask_aperture_nets(pcbnew, item, src_layer, cu_layer, copper[cu_layer],
+                                              ds.m_SolderMaskToCopperClearance + expansion,
+                                              ds.m_SolderMaskMinWidth + expansion)
+                allowed_net = next(iter(exposed)) if len(exposed) == 1 else None
+                # KiCad 10 lets the first net to reach an aperture that exposes no net claim
+                # it; only a second net bridges (drc_test_provider_solder_mask.cpp,
+                # checkMaskAperture). One that already exposes two nets stays closed.
+                claimable = not exposed
+                clearance_um = reach / 1000.0
+                via_clearance_um = clearance_um
+                tented = ds.m_TentViasFront if cu_layer == pcbnew.F_Cu else ds.m_TentViasBack
+                if not tented:
+                    # An exposed through-via also has a mask aperture on this face.
+                    via_clearance_um = max(reach, max(ds.m_SolderMaskMinWidth, ds.m_SolderMaskToCopperClearance)
+                                           + expansion + ds.m_SolderMaskExpansion) / 1000.0
+                if claimable and not _mask_has_nearby_fixed_copper(
+                        pcbnew, item, src_layer, cu_layer, copper[cu_layer], copper_floor):
+                    # The box preserves the spacing of an isolated legacy keepout. Keep the
+                    # exact mask obstacle too when its track or via clearance can add a floor.
+                    box_polys = _box_polygons_nm(item)
+                    if box_polys:
+                        entries.append(dict(location, kind="copper", polygons=box_polys, clearance_um=None,
+                                            via_clearance_um=None, allowed_net=None, claimable=False))
+                        if clearance_um == 0 and via_clearance_um == 0:
+                            continue
+                        claimable = False
+            else:
+                clearance_um = via_clearance_um = None
+                claimable = False
+                # Touching a pad never assigns its net to graphic copper.
+                allowed_net = _net_name(item)
+            entries.append(dict(location, kind=kind, polygons=polys, clearance_um=clearance_um,
+                                via_clearance_um=via_clearance_um, allowed_net=allowed_net, claimable=claimable))
+    return entries
+
+
+def _graphic_keepout_id(entry):
+    scope = _clean_label_part(entry["ref"]) if entry["ref"] else "board"
+    src_layer = _clean_label_part(entry["source_layer_name"])
+    label = "kr_graphic|%s|%s|%s" % (entry["kind"], scope, src_layer)
+    if entry.get("allowed_net"):
+        # Match ExportSpecctraDSN's double-quote escaping so board_.net_index resolves it.
+        net_hex = entry["allowed_net"].replace('"', "''").encode("utf-8").hex()
+        label += "|net=" + net_hex
+    elif entry.get("claimable"):
+        label += "|claim"
+    return label
 
 
 def add_graphic_keepouts(pcbnew, board):
     """KiCad's DSN export omits copper text/graphics and solder-mask openings.
 
-    Represent each as a temporary keepout rule area (its bounding box) on the matching
-    copper layer so the router avoids it; import_ses() removes them again. Graphics that
-    touch a pad of their own footprint are skipped (they are usually part of that pad).
-    Returns the number of keepouts added.
+    Represent each graphic's real polygon geometry as a temporary keepout rule area on the
+    matching copper layer (and inject named/mask-clearance Specctra keepouts in export_dsn);
+    import_ses() removes temporary keepouts again. Returns the number of keepout polygons added.
     """
-    mask_to_cu = {pcbnew.F_Mask: pcbnew.F_Cu, pcbnew.B_Mask: pcbnew.B_Cu}
     added = 0
-    for item, fp in list(_graphic_items(pcbnew, board)):
-        layers = []
-        for layer in item.GetLayerSet().Seq():
-            if pcbnew.IsCopperLayer(layer):
-                layers.append(layer)
-            elif layer in mask_to_cu:
-                layers.append(mask_to_cu[layer])
-        if not layers:
-            continue
-        bb = item.GetBoundingBox()
-        if bb.GetWidth() <= 0 and bb.GetHeight() <= 0:
-            continue
-        if fp is not None and any(pad.GetBoundingBox().Intersects(bb) for pad in fp.Pads()):
-            continue
-        for layer in set(layers):
+    for entry in graphic_keepouts(pcbnew, board):
+        for pts in entry["polygons"]:
             zone = pcbnew.ZONE(board)
             zone.SetIsRuleArea(True)
             zone.SetDoNotAllowTracks(True)
             zone.SetDoNotAllowVias(True)
             zone.SetDoNotAllowPads(False)
             zone.SetDoNotAllowFootprints(False)
-            zone.SetLayer(layer)
-            zone.SetZoneName(TMP_KEEPOUT)
+            zone.SetLayer(entry["layer"])
+            zone.SetZoneName(TMP_KEEPOUT + ":" + zone.m_Uuid.AsString())
             outline = zone.Outline()
             outline.NewOutline()
-            for x, y in ((bb.GetLeft(), bb.GetTop()), (bb.GetRight(), bb.GetTop()),
-                         (bb.GetRight(), bb.GetBottom()), (bb.GetLeft(), bb.GetBottom())):
+            for x, y in pts:
                 outline.Append(int(x), int(y))
             board.Add(zone)
             added += 1
     return added
+
+
+def _temporary_graphic_zone(zone):
+    name = zone.GetZoneName()
+    return name.startswith(TMP_KEEPOUT + ":") and name == TMP_KEEPOUT + ":" + zone.m_Uuid.AsString()
+
+
+def graphic_keepout_dsn_lines(pcbnew, board):
+    """Replace TMP_KEEPOUT rule areas on `board` with exact Specctra keepout lines that preserve
+    graphic labels, real polygon outlines, solder-mask clearances and single-net mask ownership."""
+    removed = False
+    for zone in list(board.Zones()):
+        if _temporary_graphic_zone(zone):
+            board.Delete(zone)
+            removed = True
+    if not removed:
+        return []
+    lines = []
+    for entry in graphic_keepouts(pcbnew, board):
+        name = _graphic_keepout_id(entry)
+        for pts in entry["polygons"]:
+            lines.append(dsn_keepout_line("keepout", entry["layer_name"], pts, name=name,
+                                          clearance_um=entry["clearance_um"], via_clearance_um=entry["via_clearance_um"]))
+    return lines
 
 
 def dsn_token(name):
@@ -974,44 +1205,52 @@ def dsn_token(name):
     return '"' + name.replace('"', "") + '"'
 
 
-def _dsn_polygon_coords(pts_nm):
+def _dsn_polygon_coords(pts_nm, precise=False):
     pts = list(pts_nm)
     if pts[0] != pts[-1]:
         pts.append(pts[0])
-    return "  ".join("%g %g" % (x / 1000.0, -y / 1000.0) for x, y in pts)
+    fmt = "%.12g %.12g" if precise else "%g %g"
+    return "  ".join(fmt % (x / 1000.0, -y / 1000.0) for x, y in pts)
 
 
-def dsn_keepout_line(kind, layer_name, pts_nm, holes_nm=None):
+def dsn_keepout_line(kind, layer_name, pts_nm, holes_nm=None, *, name="", clearance_um=None, via_clearance_um=None):
     """One Specctra keepout entry for a polygon given in KiCad nanometres (y down).
 
     kind is "keepout", "wire_keepout" or "via_keepout". KiCad's DSN uses micrometres with
     y pointing up, so y is negated. Optional `holes_nm` is a sequence of hole polygons, each
-    emitted as a `(window (polygon ...))` cutout.
+    emitted as a `(window (polygon ...))` cutout. A named graphic can carry mask clearance rules.
     """
     if kind not in ("keepout", "wire_keepout", "via_keepout"):
         raise ValueError("unknown keepout kind: " + kind)
     if len(pts_nm) < 3:
         raise ValueError("a keepout polygon needs at least 3 points")
     layer = dsn_token(layer_name)
-    parts = ["(polygon %s 0  %s)" % (layer, _dsn_polygon_coords(pts_nm))]
+    parts = ["(polygon %s 0  %s)" % (layer, _dsn_polygon_coords(pts_nm, precise=bool(name)))]
     for hole in holes_nm or ():
         if len(hole) < 3:
             raise ValueError("a keepout window polygon needs at least 3 points")
         parts.append("(window (polygon %s 0  %s))" % (layer, _dsn_polygon_coords(hole)))
-    return '    (%s "" %s)' % (kind, " ".join(parts))
+    name_tok = dsn_token(name) if name else '""'
+    rule = ""
+    if clearance_um is not None:
+        via = ""
+        if via_clearance_um is not None and via_clearance_um > clearance_um:
+            via = " (clearance %.12g (type via_via))" % via_clearance_um
+        rule = " (rule (clearance %.12g)%s)" % (clearance_um, via)
+    return "    (%s %s %s%s)" % (kind, name_tok, " ".join(parts), rule)
 
 
 def inject_structure(dsn_text, lines):
     """Insert lines into the DSN's (structure ...) section, right after its opening line."""
     if not lines:
         return dsn_text
-    i = dsn_text.find("(structure")
-    if i < 0:
+    # KiCad puts the opening on its own line. A quoted board filename may also
+    # contain "(structure" on the first line of the file.
+    opening = re.search(r"(?m)^[ \t]*\(structure[ \t]*\r?\n", dsn_text)
+    if opening is None:
         raise ValueError("DSN has no structure section")
-    eol = dsn_text.find("\n", i)
-    if eol < 0:
-        raise ValueError("DSN structure section is not followed by a newline")
-    return dsn_text[:eol + 1] + "\n".join(lines) + "\n" + dsn_text[eol + 1:]
+    i = opening.end()
+    return dsn_text[:i] + "\n".join(lines) + "\n" + dsn_text[i:]
 
 
 def partial_rule_area_keepouts(pcbnew, board):
@@ -1023,7 +1262,7 @@ def partial_rule_area_keepouts(pcbnew, board):
     """
     lines = []
     for zone in list(board.Zones()):
-        if not zone.GetIsRuleArea() or zone.GetZoneName() == TMP_KEEPOUT:
+        if not zone.GetIsRuleArea() or _temporary_graphic_zone(zone):
             continue
         tracks, vias = zone.GetDoNotAllowTracks(), zone.GetDoNotAllowVias()
         if tracks == vias:
@@ -1057,7 +1296,7 @@ def import_ses(board_path, ses_path, out_path):
     if not pcbnew.ImportSpecctraSES(board, ses_path):
         raise SystemExit("ImportSpecctraSES failed")
     for zone in list(board.Zones()):
-        if zone.GetZoneName() == TMP_KEEPOUT:
+        if _temporary_graphic_zone(zone):
             board.Delete(zone)
     if not pcbnew.SaveBoard(out_path, board):
         raise SystemExit("SaveBoard failed")
@@ -1572,7 +1811,7 @@ def finish_routed_board(stripped, routed):
     pcbnew = _pcbnew()
     board = pcbnew.LoadBoard(routed)
     for zone in list(board.Zones()):
-        if zone.GetZoneName() == TMP_KEEPOUT:
+        if _temporary_graphic_zone(zone):
             board.Delete(zone)
     if not pcbnew.SaveBoard(routed, board):
         raise SystemExit("SaveBoard failed")
