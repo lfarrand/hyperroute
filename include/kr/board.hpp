@@ -31,6 +31,16 @@ struct Pad {
     bool on_layer(int layer) const;
 };
 
+// Extra clearance of a physical KiCad pad. Geometry is already placed, so duplicate pin
+// numbers, offsets and unnumbered NPTH slots do not depend on terminal matching.
+struct PadClearance {
+    std::string uuid;
+    int net = -1;
+    double floor = 0;
+    std::vector<LayerShape> copper;
+    std::vector<Shape> holes;
+};
+
 struct Keepout {
     enum class Kind { All, Via, Wire };
     Kind kind = Kind::All;
@@ -128,6 +138,7 @@ struct Board {
     std::vector<Keepout> keepouts;
     std::vector<ViaPadstack> vias;
     std::vector<Pad> pads;
+    std::vector<PadClearance> pad_clearances;
     std::vector<Net> nets;
     std::vector<FixedWire> fixed_wires;
     std::vector<FixedVia> fixed_vias;

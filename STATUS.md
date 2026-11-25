@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Status at `d9d00429` on 2026-11-23, after #92 merged the esp_prog and watchy DRC reproductions.** By 01:55 UTC on 2026-11-25 `main` had moved to `9feae3d`: #102, #101, #96, #95, #111, #91, #106, #90 and #114 merged on 2026-11-24, and #115 on 2026-11-25. The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) were reviewed on 2026-11-24 against the 21 open pull requests, #89 to #110: they mark each step as merged, complete in a pull request, in progress, or measured with its bar missed. The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
+**Status at `d9d00429` on 2026-11-23, after #92 merged the esp_prog and watchy DRC reproductions.** By 04:15 UTC on 2026-11-25 `main` had moved to `02bfa7c`: #102, #101, #96, #95, #111, #91, #106, #90 and #114 merged on 2026-11-24, and #115, #100, #103 and #110 on 2026-11-25. The [50-step roadmap](docs/NEXT_50.md) and its [dependency graph](docs/NEXT_50.html) were reviewed on 2026-11-24 against the 21 open pull requests, #89 to #110: they mark each step as merged, complete in a pull request, in progress, or measured with its bar missed. The [plan](docs/PLAN.md) gives each item's acceptance criteria and the [standing rules](AGENTS.md) govern its work.
 
 **Item 38 update, 2026-11-23, against main at `5e8046b`.** PC record `pc/0007` accounts
 for 132 open on-board connections on the eight demos. KiCad excludes another 40 on
@@ -68,10 +68,11 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 
 ## What is open, and what each waits for
 
-- **State at 01:55 UTC on 2026-11-25:** ten pull requests have merged since the review; roadmap
-  steps 02, 03, 08 to 14, 17 and 21 are complete on `main`, and the first private board of step 31
-  is recorded. Lee accepted the trades on #100 and #112 on 2026-11-24. The
-  [roadmap](docs/NEXT_50.md#state-at-0155-utc-on-25-november) lists the results, the landing
+- **State at 04:15 UTC on 2026-11-25:** thirteen pull requests have merged since the review;
+  roadmap steps 02, 03, 08 to 14, 17 and 21 are complete on `main`, the first two KRT fixes of
+  steps 15 and 16 (#100 and #103) are on `main`, and the first private board of step 31 is
+  recorded. Lee accepted the trades on #100 and #112 on 2026-11-24. The
+  [roadmap](docs/NEXT_50.md#state-at-0415-utc-on-25-november) lists the results, the landing
   order and what waits for Lee.
 - **Review of 2026-11-24, earlier that day: 21 pull requests were open and none had merged since #92.** The
   [roadmap's review](docs/NEXT_50.md#review-of-24-november) lists each step's state, what the
@@ -153,6 +154,8 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   pads blocked by copper (items 29 and 15) and 5 are congestion beside a dense part (item 14).
   The evidence is in
   [bench/sweeps/2026-11-22_completeness-gaps](bench/sweeps/2026-11-22_completeness-gaps/README.md).
+  The [step 24 hosted trials](bench/sweeps/2026-11-23_item14-region-screen/step24.md)
+  left the four interf_u and StickHub edges open under the original budget.
   Item 14 waits for item 39; of item 15’s dependencies, items 14 and 40 remain open.
   In that study, with `--escape-planner`, coldfire was 532/534 and video 1365/1458, 0 new DRC on both; on
   video 59 of the 93 pads then open are refused only by the reverse conflict count.

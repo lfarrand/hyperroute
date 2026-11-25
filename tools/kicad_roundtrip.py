@@ -389,16 +389,71 @@ def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     return pour_nets
 
 
+def pad_clearance_constants(pcbnew, board):
+    """Standard Specctra parser constants, one per physical pad with a positive local floor.
+
+    Payload coordinates are in KiCad's DSN units (um, y up). The net is UTF-8 hex so even
+    spaces and quotes survive the outer DSN string. Layer ordinals follow the copper stack.
+    Keep the actual hole of an NPTH or slotted pad even when it has no flashed copper.
+    """
+    def um(nm):
+        return format(nm / 1000, ".3f").rstrip("0").rstrip(".")
+
+    def point(v):
+        return um(v.x) + " " + um(-v.y)
+
+    layers = list(board.GetEnabledLayers().CuStack())
+    records = []
+    for pad in board.GetPads():
+        floor = pad.GetLocalClearance()
+        if floor is None or floor <= 0:
+            continue
+        shapes = []
+        for index, layer in enumerate(layers):
+            # A same-net route can flash a previously unused PTH land. Reserve the
+            # possible land for foreign copper without changing KiCad's padstack.
+            if not pad.CanFlashLayer(layer):
+                continue
+            if pad.GetShape(layer) == pcbnew.PAD_SHAPE_CIRCLE:
+                shapes.append("(circle %d %s %s)" % (index, um(pad.GetSize(layer).x), point(pad.ShapePos(layer))))
+                continue
+            poly = pcbnew.SHAPE_POLY_SET()
+            pad.TransformShapeToPolygon(poly, layer, 0, OFF_BOARD_ARC_NM, pcbnew.ERROR_OUTSIDE)
+            if any(poly.HoleCount(i) for i in range(poly.OutlineCount())):
+                poly.Fracture()
+            for i in range(poly.OutlineCount()):
+                ring = poly.Outline(i)
+                coords = " ".join(point(ring.CPoint(j)) for j in range(ring.PointCount()))
+                shapes.append("(polygon %d 0 %s)" % (index, coords))
+        if pad.HasHole():
+            hole = pad.GetEffectiveHoleShape()
+            seg = hole.GetSeg()
+            shapes.append("(path hole %s %s %s)" % (um(hole.GetWidth()), point(seg.A), point(seg.B)))
+        if shapes:
+            # ExportSpecctraDSN writes a double quote inside a net name as two apostrophes.
+            net = pad.GetNetname().replace('"', "''").encode("utf-8").hex() or "-"
+            records.append('    (constant HR_PAD_V1_%s "(%s %s %s)")' %
+                           (pad.m_Uuid.AsString(), um(floor), net, " ".join(shapes)))
+    return sorted(records)
+
+
 def export_dsn(pcbnew, board, dsn):
     """Export a DSN with partial rule areas (tracks only, or vias only) written as
     wire_keepout/via_keepout instead of KiCad's blanket keepout. Removes those rule areas from
     `board`, so save any copy that should keep them first."""
     partial = partial_rule_area_keepouts(pcbnew, board)
+    pad_floors = pad_clearance_constants(pcbnew, board)
     if not pcbnew.ExportSpecctraDSN(board, dsn):
         raise SystemExit("ExportSpecctraDSN failed")
-    if partial:
+    if partial or pad_floors:
         with open(dsn, encoding="utf-8") as f:
             text = f.read()
+        if pad_floors:
+            # Match a section line, never a substring of the design's filename.
+            text, count = re.subn(r"(?m)^([ \t]*\(parser[ \t]*)$", lambda m: m[1] + "\n" + "\n".join(pad_floors),
+                                  text, count=1)
+            if count != 1:
+                raise ValueError("KiCad DSN has no parser section for pad clearances")
         with open(dsn, "w", encoding="utf-8") as f:
             f.write(inject_structure(text, partial))
 
@@ -919,21 +974,31 @@ def dsn_token(name):
     return '"' + name.replace('"', "") + '"'
 
 
-def dsn_keepout_line(kind, layer_name, pts_nm):
+def _dsn_polygon_coords(pts_nm):
+    pts = list(pts_nm)
+    if pts[0] != pts[-1]:
+        pts.append(pts[0])
+    return "  ".join("%g %g" % (x / 1000.0, -y / 1000.0) for x, y in pts)
+
+
+def dsn_keepout_line(kind, layer_name, pts_nm, holes_nm=None):
     """One Specctra keepout entry for a polygon given in KiCad nanometres (y down).
 
     kind is "keepout", "wire_keepout" or "via_keepout". KiCad's DSN uses micrometres with
-    y pointing up, so y is negated.
+    y pointing up, so y is negated. Optional `holes_nm` is a sequence of hole polygons, each
+    emitted as a `(window (polygon ...))` cutout.
     """
     if kind not in ("keepout", "wire_keepout", "via_keepout"):
         raise ValueError("unknown keepout kind: " + kind)
     if len(pts_nm) < 3:
         raise ValueError("a keepout polygon needs at least 3 points")
-    pts = list(pts_nm)
-    if pts[0] != pts[-1]:
-        pts.append(pts[0])
-    coords = "  ".join("%g %g" % (x / 1000.0, -y / 1000.0) for x, y in pts)
-    return '    (%s "" (polygon %s 0  %s))' % (kind, dsn_token(layer_name), coords)
+    layer = dsn_token(layer_name)
+    parts = ["(polygon %s 0  %s)" % (layer, _dsn_polygon_coords(pts_nm))]
+    for hole in holes_nm or ():
+        if len(hole) < 3:
+            raise ValueError("a keepout window polygon needs at least 3 points")
+        parts.append("(window (polygon %s 0  %s))" % (layer, _dsn_polygon_coords(hole)))
+    return '    (%s "" %s)' % (kind, " ".join(parts))
 
 
 def inject_structure(dsn_text, lines):
@@ -972,7 +1037,14 @@ def partial_rule_area_keepouts(pcbnew, board):
                 chain = outline.Outline(k)
                 pts = [(chain.CPoint(j).x, chain.CPoint(j).y) for j in range(chain.PointCount())]
                 if len(pts) >= 3:
-                    lines.append(dsn_keepout_line(kind, board.GetLayerName(layer), pts))
+                    holes = []
+                    if hasattr(outline, "HoleCount"):
+                        for h in range(outline.HoleCount(k)):
+                            hchain = outline.Hole(k, h)
+                            hpts = [(hchain.CPoint(j).x, hchain.CPoint(j).y) for j in range(hchain.PointCount())]
+                            if len(hpts) >= 3:
+                                holes.append(hpts)
+                    lines.append(dsn_keepout_line(kind, board.GetLayerName(layer), pts, holes))
         board.Delete(zone)
     return lines
 

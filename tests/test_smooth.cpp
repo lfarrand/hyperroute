@@ -427,3 +427,26 @@ TEST_CASE("pull-tight: existing copper far from the board does not size the inde
         }
     }
 }
+
+TEST_CASE("pull-tight: respects concave notch of a keepout (window ...) while straightening inside it", "[smooth][keepout]") {
+    BoardSpec s = spec();
+    s.w = 20000;
+    s.h = 12000;
+    // Frame keepout with a notch rising into y=[0,6500] between x=[6000,8000].
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  0 0  20000 0  20000 12000  0 12000  0 0)"
+        " (window (polygon F.Cu 0  1000 1000  6000 1000  6000 6500  8000 6500"
+        "  8000 1000  19000 1000  19000 11000  1000 11000  1000 1000)))\n";
+    Fixture f(s);
+    // Detour over the notch with an unnecessary staircase on top: pull-tight can smooth the top
+    // staircase, but must stay clear of the notch and pass exact verification.
+    RoutedWire w0 = wire({{2000, 5000}, {4000, 5000}, {4000, 9000}, {6000, 9000},
+                          {7000, 10000}, {9000, 10000}, {10000, 9000}, {12000, 5000}});
+    f.r.nets[f.n].wires.push_back(w0);
+    REQUIRE(verify_routes(f.b, f.r, opts()).empty());
+    detail::pull_tight(f.b, f.r, detail::with_margin(opts()));
+    const auto& w = f.r.nets[f.n].wires[0];
+    CHECK(length(w) <= length(w0) + 1e-9);
+    CHECK(verify_routes(f.b, f.r, opts()).empty());
+    CHECK(krtest::copper_connected(f.b, f.r, f.n));
+}

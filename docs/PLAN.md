@@ -2378,6 +2378,9 @@ record 0012 has the same routing at 627 s and 221 s. Routed today: coldfire 516/
 
 **Status:** open
 
+The [step 24 hosted screens](../bench/sweeps/2026-11-23_item14-region-screen/step24.md)
+compare bounded regional trials on the four filed open edges against the unchanged step 18 budget.
+
 **Read first (2026-11-21, pull request #58).** `touches()` rejects by `net_box_`, which only `stamp_net(net, +1)` rewrites, and repair leaves `net_conflicts_` alone on the ground that it keeps a change only when no net is in conflict. A region rip-up that keeps a state with conflicts in it breaks that ground: recount there, and run the item's tests with `RouterOptions::self_check` on.
 
 **Revised 2026-11-22 (section 1, "the completeness gaps").** interf_u has two connections left
