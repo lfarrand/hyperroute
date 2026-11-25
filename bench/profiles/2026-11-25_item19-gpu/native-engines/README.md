@@ -61,3 +61,15 @@ The unprofiled executable rotated all three modes over three rounds at one worke
 Mapped HIP supplied 48.2–50.1 million consumed prices on video, up from 36.1–37.6 million with staging. All three timing ranges overlapped. Both HIP modes took longer than CPU on each smaller board. An additional mapped HIP route with live verification checked all 48,815,387 consumed video prices. Its route and work matched the same KiCad-checked scalar reference. The 337 ms staged initialization profile motivates testing deferred device startup on short routes. [All timed rows](hip-memory-timed.jsonl) · [Binaries and inputs](hip-memory-settings.json) · [Mapped verification](hip-mapped-verify.jsonl)
 
 A separate native HIP probe replays the exact priority-queue operations from these 190 windows. It tests sharing each pop across 32 Radeon lanes while keeping the CPU's priority and node order. [Cooperative queue experiment](queue-replay/README.md)
+
+## Corrected Metal timings on the MacBook Pro
+
+The M5 Max ran the corrected binary on the same three current exports. Each cell gives the median and range in seconds over three interleaved trials. All 18 saved sessions and reports reproduced the scalar references. The two video ranges overlap. Both smaller boards took longer with Metal. StudyPC and Mac timings measure complete processes on their respective hosts.
+
+| Board | M5 Max CPU | M5 Max Metal |
+|---|---:|---:|
+| ecc83-pp | 0.012 [0.012–0.013] | 0.028 [0.027–0.052] |
+| StickHub | 0.989 [0.985–0.989] | 1.014 [1.008–1.018] |
+| video | 106.354 [106.088–106.477] | 106.484 [106.459–106.754] |
+
+KiCad 10.0.8 independently imported all three corrected Metal sessions and all three mapped HIP sessions against the exact stripped boards. Every board's DRC, connectivity and copper metrics matched the scalar import, including zero new violations. [Metal trials](metal-strict-timed.jsonl) · [Mac binaries and inputs](metal-strict-settings.json) · [Metal imports](metal-strict-kicad.json) · [Mapped HIP imports](hip-mapped-kicad.json)
