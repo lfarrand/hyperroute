@@ -5,6 +5,8 @@
 #include "kr/dsn_reader.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <fstream>
 #include <map>
 #include <set>
@@ -62,6 +64,7 @@ public:
         if (const SNode* pl = root_.find("placement")) read_placement(*pl);
         if (const SNode* nw = root_.find("network")) read_network(*nw);
         if (const SNode* wiring = root_.find("wiring")) read_wiring(*wiring);
+        if (const SNode* parser = root_.find("parser")) read_pad_clearances(*parser);
         read_planes(*structure);  // needs the nets
         return std::move(board_);
     }
@@ -109,6 +112,61 @@ private:
             pts.push_back({x * scale_, y * scale_});
         }
         return pts;
+    }
+
+    // The KiCad bridge writes optional standard parser constants. Use placed native
+    // shapes, never a pin number as a physical-pad key (duplicate and empty numbers exist).
+    void read_pad_clearances(const SNode& parser) {
+        constexpr std::string_view prefix = "HR_PAD_V1_";
+        // KiCad stores each physical length in a signed 32-bit count of nanometres.
+        constexpr double max_length = std::numeric_limits<std::int32_t>::max() / 1000.0;
+        for (const SNode* entry : parser.find_all("constant")) {
+            if (entry->size() < 2 || !entry->atom_at(1).starts_with(prefix)) continue;
+            PadClearance pad;
+            pad.uuid = entry->atom_at(1).substr(prefix.size());
+            const auto data = parse_sexpr(entry->atom_at(2));
+            pad.floor = num(data, 0);
+            if (pad.uuid.empty() || data.size() < 3 || !(pad.floor > 0 && pad.floor <= max_length))
+                throw ParseError("invalid local pad clearance", entry->line);
+            const auto& hex = data.atom_at(1);
+            if (hex != "-") {
+                constexpr std::string_view digits = "0123456789abcdef";
+                std::string net_name;
+                if (hex.empty() || hex.size() % 2) throw ParseError("invalid pad net encoding", entry->line);
+                for (std::size_t i = 0; i < hex.size(); i += 2) {
+                    auto hi = digits.find(hex[i]), lo = digits.find(hex[i + 1]);
+                    if (hi == digits.npos || lo == digits.npos) throw ParseError("invalid pad net encoding", entry->line);
+                    net_name += static_cast<char>(hi * 16 + lo);
+                }
+                pad.net = board_.net_index(net_name);
+                if (pad.net < 0) throw ParseError("local pad clearance names unknown net " + net_name, entry->line);
+            }
+            for (std::size_t i = 2; i < data.size(); ++i) {
+                const auto& item = data.items[i];
+                bool hole = item.head() == "path" && item.atom_at(1) == "hole" && item.size() == 7;
+                bool circle = item.head() == "circle" && item.size() == 5;
+                bool poly = item.head() == "polygon" && item.size() >= 9 && item.size() % 2 == 1;
+                if (!(hole || circle || poly)) throw ParseError("invalid local pad shape", entry->line);
+                // read_shape also accepts partial paths in standard DSNs. Require a complete
+                // numeric record here: dropping a coordinate could silently shrink a floor.
+                for (std::size_t j = 2; j < item.size(); ++j) item.number_at(j);
+                if (poly ? item.number_at(2) != 0 : item.number_at(2) <= 0)
+                    throw ParseError("invalid local pad aperture", entry->line);
+                std::string layer;
+                std::vector<Shape> shapes;
+                if (!read_shape(item, layer, shapes) || shapes.size() != 1)
+                    throw ParseError("invalid local pad geometry", entry->line);
+                if (hole) {
+                    pad.holes.push_back(std::move(shapes.front()));
+                } else {
+                    double ordinal = item.number_at(1);
+                    if (!(ordinal >= 0 && ordinal < board_.layers.size() && ordinal == static_cast<int>(ordinal)))
+                        throw ParseError("invalid local pad copper layer", entry->line);
+                    pad.copper.push_back({static_cast<int>(ordinal), std::move(shapes.front())});
+                }
+            }
+            board_.pad_clearances.push_back(std::move(pad));
+        }
     }
 
     void read_boundary(const SNode& s) {
@@ -178,7 +236,37 @@ private:
         return false;
     }
 
-    // Layer name -> list of layer indices (empty if unknown). "signal"/"power" mean all.
+    // Resolve a keepout or keepout-window layer name to concrete copper layer indices per
+    // Specctra's reserved layer names: "pcb" = all layers, "signal" = signal-type layers,
+    // "power" = power-type layers, otherwise a single named layer (`known = false` if absent).
+    std::vector<int> resolve_layer_set(const std::string& name, bool& known) const {
+        known = true;
+        std::vector<int> out;
+        if (name == "pcb") {
+            for (int i = 0; i < static_cast<int>(board_.layers.size()); ++i) out.push_back(i);
+            return out;
+        }
+        if (name == "signal") {
+            for (int i = 0; i < static_cast<int>(board_.layers.size()); ++i)
+                if (!board_.layers[static_cast<std::size_t>(i)].power) out.push_back(i);
+            return out;
+        }
+        if (name == "power") {
+            for (int i = 0; i < static_cast<int>(board_.layers.size()); ++i)
+                if (board_.layers[static_cast<std::size_t>(i)].power) out.push_back(i);
+            return out;
+        }
+        const int idx = board_.layer_index(name);
+        if (idx < 0) {
+            known = false;
+            return out;
+        }
+        out.push_back(idx);
+        return out;
+    }
+
+    // Layer name -> list of layer indices (empty if unknown). "signal"/"power"/"pcb" mean all
+    // for pads, vias and solid keepouts.
     std::vector<int> resolve_layers(const std::string& name) const {
         if (name == "signal" || name == "power" || name == "pcb") return {-1};
         int idx = board_.layer_index(name);
@@ -237,12 +325,77 @@ private:
     }
 
     void read_keepout_shapes(const SNode& ko, Keepout::Kind kind, std::vector<ImageKeepout>& out) {
+        std::vector<std::pair<std::string, Shape>> outers;
+        struct WindowEntry {
+            std::vector<int> layers;
+            Shape shape;
+        };
+        std::vector<WindowEntry> windows;
         for (const auto& item : ko.items) {
             if (!item.is_list) continue;
+            if (item.head() == "window") {
+                for (const auto& w : item.items) {
+                    if (!w.is_list) continue;
+                    std::string wlayer;
+                    std::vector<Shape> wshapes;
+                    if (!read_shape(w, wlayer, wshapes)) {
+                        board_.warnings.push_back("keepout window: unsupported shape '" + w.head() + "' ignored");
+                        continue;
+                    }
+                    bool known = false;
+                    std::vector<int> wlayers = resolve_layer_set(wlayer, known);
+                    if (!known) {
+                        board_.warnings.push_back("keepout window on unknown layer '" + wlayer + "' ignored");
+                        continue;
+                    }
+                    for (auto& ws : wshapes) windows.push_back({wlayers, std::move(ws)});
+                }
+                continue;
+            }
             std::string layer;
             std::vector<Shape> shapes;
             if (!read_shape(item, layer, shapes)) continue;
-            for (auto& s : shapes) out.push_back({kind, layer, std::move(s)});
+            for (auto& s : shapes) outers.emplace_back(layer, std::move(s));
+        }
+        if (!ko.find("window")) {
+            for (auto& [layer, s] : outers) out.push_back({kind, std::move(layer), std::move(s)});
+            return;
+        }
+        // Resolve outer and window layer sets independently by layer type ("pcb" = all copper,
+        // "signal" = signal layers, "power" = power layers, named = that single layer) and
+        // intersect them per layer before subtracting any window.
+        auto has_layer = [](const std::vector<int>& ls, int l) { return std::find(ls.begin(), ls.end(), l) != ls.end(); };
+        const std::size_t nl = board_.layers.size();
+        for (auto& [layer, s] : outers) {
+            bool known = false;
+            const std::vector<int> olayers = resolve_layer_set(layer, known);
+            if (!known) {
+                out.push_back({kind, std::move(layer), std::move(s)});
+                continue;
+            }
+            if (olayers.empty()) continue;
+            // Collect per-layer matching window indices.
+            std::vector<std::vector<std::size_t>> per_layer(olayers.size());
+            for (std::size_t k = 0; k < olayers.size(); ++k)
+                for (std::size_t wi = 0; wi < windows.size(); ++wi)
+                    if (has_layer(windows[wi].layers, olayers[k])) per_layer[k].push_back(wi);
+            // If the outer targets every copper layer with an identical window set on all layers,
+            // preserve a single all-layer keepout entry; otherwise emit one entry per targeted layer.
+            bool uniform_all = (olayers.size() == nl);
+            for (std::size_t k = 1; uniform_all && k < per_layer.size(); ++k)
+                if (per_layer[k] != per_layer[0]) uniform_all = false;
+            if (uniform_all && (layer == "signal" || layer == "power" || layer == "pcb")) {
+                for (std::size_t wi : per_layer[0]) s.holes.push_back(windows[wi].shape);
+                // A syntactically windowed rule area is never a board-outline cutout, even
+                // when no window matches this stack. "pcb" preserves the all-layer span.
+                out.push_back({kind, "pcb", std::move(s)});
+            } else {
+                for (std::size_t k = 0; k < olayers.size(); ++k) {
+                    Shape ls = s;
+                    for (std::size_t wi : per_layer[k]) ls.holes.push_back(windows[wi].shape);
+                    out.push_back({kind, board_.layers[static_cast<std::size_t>(olayers[k])].name, std::move(ls)});
+                }
+            }
         }
     }
 
@@ -263,10 +416,12 @@ private:
             std::vector<ImageKeepout> tmp;
             for (const SNode* ko : s.find_all(k)) read_keepout_shapes(*ko, kind, tmp);
             for (auto& ko : tmp) {
-                // A hole in the board: KiCad writes each cut-out of the outline as a keepout
+                // A hole in the board: KiCad writes each cut-out of the outline as a solid keepout
                 // on the layer word "signal" (its rule areas name their copper layer). Pads
-                // are judged against it (Board::pad_place, plan item 36).
-                if (ko.kind == Keepout::Kind::All && ko.layer == "signal") board_.cutouts.push_back(ko.shape);
+                // are judged against it (Board::pad_place, plan item 36). A keepout with (window ...)
+                // holes is a punctured rule area, not a board cut-out.
+                if (ko.kind == Keepout::Kind::All && ko.layer == "signal" && ko.shape.holes.empty())
+                    board_.cutouts.push_back(ko.shape);
                 add_keepout(ko.kind, ko.layer, ko.shape);
             }
         }
