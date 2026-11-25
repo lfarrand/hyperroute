@@ -94,3 +94,30 @@ Each fixture with its reroute set and with every net, at the default `stall_iter
 Every stall main shows is at the StickHub corner, and the merged head has none. The real-board
 case the control mirrors (`e_tests.json` `plus3v3`) needs the board HyperRoute routed in that
 study, which is not in the repository; it was not run.
+
+## The rejected-seed tests on this branch (needs Lee)
+
+The old router test "a rejected seed launches the whole-net fallback" and its CLI twin needed the
+endgame to refuse a legal seed. On this branch they are replaced by two cases on the fixture with
+only W's class clearance changed, values measured in the sweep above:
+
+| Case | W clearance | Asserted |
+|---|---:|---|
+| a legal seed is kept | 740 µm | seed tried and kept, no whole-net call, no launch interval, phase expansions equal the seed's, 5/5, T and W copper-connected, `verify_routes` empty |
+| with no clean seed, the whole net is routed | 760 µm | no seed, the whole net routed and kept, phase expansions equal the whole net's, 5/5, T and W copper-connected, `verify_routes` empty |
+
+760 µm is the first value of the sweep above the 750 µm gap, so the same first connection breaks
+the rule; 780 µm gives the same result. The CLI test asserts the same two choices in the report,
+5/5 routed and no net dropped by the verifier, and that `--profile-endgame` leaves the session
+unchanged. On this fixture the report can no longer show both calls with a launch interval
+(`seed_to_fallback_ns`); the code that writes them stays. Both cases were measured with the
+command line on `0782394`; the tests themselves were not run on the PC (it is reserved), only by
+hosted CI.
+
+**The refused-seed branch.** `settle_conflicts` (`src/router_endgame.cpp`, the `attempt` lambda
+at line 66 and the whole-net call at line 79) undoes a seeded result when `introduced_conflicts`
+finds a conflict, then routes the whole net. In the endgame the search is hard, and on this branch
+it refuses every cell that check would count, so the reading above says the branch is not reached;
+a failed reroute leaves a pad open instead. This is not proved. The cheapest evidence: a counter
+of the times a seeded attempt is undone, written to the report and read once over the 29 boards
+during the PC record run. Proposed, not implemented.

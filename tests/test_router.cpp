@@ -633,35 +633,85 @@ TEST_CASE("router: endgame keeps a net's clean connections", "[router]") {
     CHECK(verify_routes(b, r, opts()).empty());
 }
 
-TEST_CASE("router: a rejected seed launches the whole-net fallback", "[router][endgame]") {
-    // T's first connection runs alongside W. The third pad is across W. Keeping the
-    // first connection fails the post-stamp check, while rebuilding T from scratch succeeds.
-    const Board board = read_dsn(read_file(KR_REJECTED_SEED_DSN));
+namespace {
+// tests/fixtures/rejected-seed.dsn with W's class clearance (720 um there) set to `clearance_um`.
+// T's first connection runs 1000 um centre to centre from W (750 um copper gap).
+Board seed_board(int clearance_um) {
+    std::string dsn = read_file(KR_REJECTED_SEED_DSN);
+    const std::string old_rule = "(rule (width 250) (clearance 720)))";
+    const auto at = dsn.find(old_rule);
+    REQUIRE(at != std::string::npos);
+    dsn.replace(at, old_rule.size(), "(rule (width 250) (clearance " + std::to_string(clearance_um) + ")))");
+    return read_dsn(dsn);
+}
+RouteResult route_seed_board(const Board& board, const RouterOptions& o) {
+    const RouteResult result = route_board(board, o);
+    REQUIRE_FALSE(result.stopped_early);
+    return result;
+}
+RouterOptions seed_opts() {
     RouterOptions o = opts();
     o.grid_um = 50;
     o.max_iterations = 1;
     o.repair_rounds = 0;
     o.threads = 1;
     o.profile_endgame = true;
-    const auto result = route_board(board, o);
-    REQUIRE_FALSE(result.stopped_early);
+    return o;
+}
+const PhaseProfile& endgame_phase(const RouteResult& result) {
     const auto phase = std::find_if(result.phases.begin(), result.phases.end(),
                                     [](const PhaseProfile& p) { return p.name == "endgame"; });
     REQUIRE(phase != result.phases.end());
     REQUIRE(phase->endgame_attempts.has_value());
     REQUIRE(phase->endgame_attempts->size() == 1);
-    const auto& pair = phase->endgame_attempts->front();
+    return *phase;
+}
+}  // namespace
+
+// Plan item 40 made the search and the conflict check agree, so the endgame no longer refuses a
+// seed the search found legal; the case these two tests replace ("a rejected seed launches the
+// whole-net fallback") needed that disagreement. Evidence:
+// bench/sweeps/2026-11-24_item40-check-agreement/merge-main-tests.md
+TEST_CASE("router: a legal seed is kept", "[router][endgame]") {
+    // W's clearance 740 um: T's first connection keeps a 750 um copper gap from W (measured on
+    // the session), so it is legal. The endgame keeps it and routes only the third pad.
+    const Board board = seed_board(740);
+    const RouterOptions o = seed_opts();
+    const RouteResult result = route_seed_board(board, o);
+    const PhaseProfile& phase = endgame_phase(result);
+    const auto& pair = phase.endgame_attempts->front();
     CHECK(pair.net == board.net_index("T"));
     CHECK(pair.has_seed);
     REQUIRE(pair.seeded.has_value());
-    REQUIRE(pair.whole.has_value());
-    REQUIRE(pair.seed_to_fallback_ns.has_value());
-    CHECK(*pair.seed_to_fallback_ns >= pair.seeded->route_ns);
-    CHECK(pair.kept == "whole");
+    CHECK_FALSE(pair.whole.has_value());
+    CHECK_FALSE(pair.seed_to_fallback_ns.has_value());
+    CHECK(pair.kept == "seeded");
     CHECK(pair.seeded->expansions > 0);
-    CHECK(pair.whole->expansions > 0);
-    CHECK(pair.seeded->expansions + pair.whole->expansions == phase->expansions);
+    CHECK(pair.seeded->expansions == phase.expansions);
     CHECK(result.connections_routed == result.connections);
+    CHECK(copper_connected(board, result, board.net_index("T")));
+    CHECK(copper_connected(board, result, board.net_index("W")));
+    CHECK(verify_routes(board, result, o).empty());
+}
+
+TEST_CASE("router: with no clean seed, the whole net is routed", "[router][endgame]") {
+    // W's clearance 760 um, the first value above the 750 um gap: the same first connection
+    // now breaks the rule, so T has no clean connection to keep and is routed as a whole net.
+    const Board board = seed_board(760);
+    const RouterOptions o = seed_opts();
+    const RouteResult result = route_seed_board(board, o);
+    const PhaseProfile& phase = endgame_phase(result);
+    const auto& pair = phase.endgame_attempts->front();
+    CHECK(pair.net == board.net_index("T"));
+    CHECK_FALSE(pair.has_seed);
+    CHECK_FALSE(pair.seeded.has_value());
+    REQUIRE(pair.whole.has_value());
+    CHECK_FALSE(pair.seed_to_fallback_ns.has_value());
+    CHECK(pair.kept == "whole");
+    CHECK(pair.whole->expansions > 0);
+    CHECK(pair.whole->expansions == phase.expansions);
+    CHECK(result.connections == 5);
+    CHECK(result.connections_routed == 5);
     CHECK(copper_connected(board, result, board.net_index("T")));
     CHECK(copper_connected(board, result, board.net_index("W")));
     CHECK(verify_routes(board, result, o).empty());
