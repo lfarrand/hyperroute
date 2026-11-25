@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**Status at 13:15 UTC on 25 November 2026.** `main` is at `4b6d8c1` (#104). Eighteen PRs have merged since #92. Eight remain open. #98 passed hosted equivalence on all 29 boards, then stopped in Windows unit tests before making new PC records. Lee accepted the three revised tests for #112, and #93 removed its experiment workflow. The [50-step roadmap](docs/NEXT_50.md) and [dependency graph](docs/NEXT_50.html) show the remaining gates and work that can proceed in parallel. The [plan](docs/PLAN.md) gives the acceptance criteria and the [standing rules](AGENTS.md) govern the work.
+**Status at 14:53 UTC on 25 November 2026.** Lee merged #98 at `cf53e5e`. All 29 PC results match the hosted comparison and Glasgow retains 657/811 native connections. Post-merge review found a nested pad alias that can belong to two nets. #112 is next for qualification on this base. The [roadmap update](docs/NEXT_50.md#state-at-1453-utc-on-25-november) gives the result and reproduction. The [dependency graph](docs/NEXT_50.html) shows outstanding work and the [plan](docs/PLAN.md) gives the acceptance criteria under the [standing rules](AGENTS.md).
 
 **Item 38 update, 2026-11-23, against main at `5e8046b`.** PC record `pc/0007` accounts
 for 132 open on-board connections on the eight demos. KiCad excludes another 40 on

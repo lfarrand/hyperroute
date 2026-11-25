@@ -10,6 +10,16 @@
 
 **Progress through `d9d00429` (#92).** Green marks completed steps 02, 03 and 13. Step 13’s merged KiCad fixtures isolate the footprint-copper and pad-clearance causes on esp_prog and watchy. Step 08 is partial. #92 records all 32 baseline entries, matches both boards’ entries and all 11 ulx3s copper or hole entries across re-imports, and separates UUID-only differences. The remaining mask-entry comparison across ulx3s re-imports uses evidence proposed in #96. Step 14’s ulx3s reductions also remain under review. [Merged reproductions](../bench/sweeps/2026-11-23_krt-drc-reproduction/README.md) · [ulx3s follow-up](https://github.com/lfarrand/hyperroute/pull/96)
 
+## State at 14:53 UTC on 25 November
+
+**Step 16 is complete on the Glasgow board.** Lee merged [#98](https://github.com/lfarrand/hyperroute/pull/98) at [cf53e5e](https://github.com/lfarrand/hyperroute/commit/cf53e5e58609e2e37e61d959d45d0cd3b08024d1). Glasgow retained 657/811 native connections, up from 44/811 before the keepout repair. All 29 Windows sessions and expansion counts matched the hosted comparison. KiCad counted 6,229/7,523 connections with zero route-induced DRC findings. Serial CTest passed 349/349. The filed records are pc/0013 and krt-boards/0006. Their times cannot establish a speed difference. [29-board comparison](https://github.com/lfarrand/hyperroute/actions/runs/45608189591) · [Required checks](https://github.com/lfarrand/hyperroute/actions/runs/45626667476)
+
+**Reader follow-up.** Independent review reproduced a pad assigned to two nets on the merged tree. When different nets name `K` and `K@1`, both can claim an unlisted physical pad named `K@1@1`. Reversing net order reproduces the defect. A regression should cover both orders and verify that the reader assigns a single owner or rejects the ambiguity before routing. The review verified the two benchmark records and all five changed gate rows.
+
+**Remaining dependencies.** #112 is next for integration and qualification on the new main. Lee accepted the fixture changes and the original routing trades. The revised branch still needs both PC records, supported gate rows, independent review and passing CI. #93 removed its screen workflow and must refresh against main before landing. #89 lands last.
+
+Of 50 steps, 14 are complete on main, one has evidence awaiting merge, seven are in progress, six missed their targets, and 22 have yet to start.
+
 ## State at 13:15 UTC on 25 November
 
 **`main` is at `4b6d8c1`.** Eighteen pull requests have merged since the review: #102, #101, #96, #95, #111, #91, #106, #90 and #114 on 24 November, and #115, #100, #103, #110, #107, #108, #109, #105 and #104 on 25 November. `main` requires each pull request to be up to date before it merges, so the rest land one at a time, each after its own CI run. That run takes 35 to 80 minutes: its coverage job takes 16 to 64 minutes for the same code, by runner.
