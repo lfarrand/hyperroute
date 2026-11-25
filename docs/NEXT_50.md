@@ -1,5 +1,7 @@
 # HyperRoute · the next 50 steps
 
+[Open the live dashboard instructions](DEVELOPMENT_DASHBOARD.md) for searchable plan items, both dependency graphs and current CI.
+
 **Review of `main` at `9557422`, 23 November 2026, 17:21 UTC.** Local and remote heads matched. The checkout was clean at inspection and the open-PR list was empty. The plan table at that commit had **49 items: 21 done, six in progress, 21 open and one blocked**. The 50 numbers below are work steps across the 28 unfinished items and proposed follow-ups. Multiple steps can land in one plan-item PR. [Reviewed commit](https://github.com/lfarrand/hyperroute/commit/95574227d20cfbbda0810b9f8bbf12538c22bdce) · [Plan and lanes](PLAN.md#4-the-items)
 
 **Starting priorities at that review were the PC baseline, the KRT shorts and item 37’s evidence.** The plan queued the first 21-board KRT record alongside checks on the saved esp_prog and watchy violations and coldfire’s quoted-pin fix. Item 32’s build matrix could be prepared while the baseline ran.
