@@ -3,6 +3,9 @@
 // The router's driver: run() and its phases, the profile, export and --explain-unrouted.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#ifdef KR_NATIVE_GPU
+#include <iostream>
+#endif
 
 namespace kr::grid_router {
 
@@ -224,6 +227,10 @@ void GridRouter::phase(const std::string& next) {
 }
 
 void GridRouter::finish_profile(RouteResult& res) {
+#ifdef KR_NATIVE_GPU
+    std::cerr << "native GPU prices " << gpu_prices_.submitted << " batches, "
+              << gpu_prices_.consumed << " consumed\n";
+#endif
     phase("");
     res.phases = phases_;
     res.workers = threads_;

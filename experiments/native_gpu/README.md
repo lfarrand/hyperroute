@@ -1,0 +1,38 @@
+# Native GPU engines for HyperRoute
+
+Configure HyperRoute with `KR_NATIVE_GPU=ON` to build the experimental C++ router. It loads a native GPU module beside its executable. The router, device dispatch, buffer management and kernels run without Python or Vulkan. The AMD engine uses HIP compiled by ROCm's AMD Clang. The Apple engine uses Metal through Objective-C++. The NVIDIA engine compiles the same kernel source with nvcc. The Intel engine submits a SPIR-V compute kernel through the oneAPI Level Zero driver.
+
+## Build and run
+
+On an Apple Silicon Mac with the command line developer tools installed, run:
+
+```sh
+cmake -S . -B ../hr-native -DCMAKE_BUILD_TYPE=Release -DKR_NATIVE_GPU=ON -DKR_GPU_ENGINES=metal
+cmake --build ../hr-native --config Release --parallel
+../hr-native/hr_gpu_check metal
+../hr-native/hyperroute --input board.dsn --output board.ses --threads 1
+```
+
+On StudyPC, from an x64 Visual Studio developer shell with Ninja on PATH:
+
+```powershell
+$env:Path = "C:\TheRock\build\bin;" + $env:Path
+cmake -S . -B ..\hr-native -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_NATIVE_GPU=ON -DKR_GPU_ENGINES=hip -DKR_ROCM_ROOT=C:/TheRock/build -DKR_HIP_ARCHITECTURES=gfx1201
+cmake --build ..\hr-native --parallel
+..\hr-native\hr_gpu_check.exe hip
+..\hr-native\hyperroute.exe --input board.dsn --output board.ses --threads 1
+```
+
+`KR_GPU_ENGINES` defaults to `auto` and builds available SDKs. To require particular modules, quote a semicolon-separated list such as `"-DKR_GPU_ENGINES=hip;cuda;level-zero"`. Set `KR_HIP_ARCHITECTURES` to the target AMD architectures when packaging away from the target machine. Its default is `native`. CUDA uses CMake's `CMAKE_CUDA_ARCHITECTURES`. Level Zero needs its loader and headers plus the Khronos `spirv-as` assembler at build time. GPU drivers and vendor runtimes are required on the machine that runs the module. The HIP binary uses the AMD runtime supplied with the matching ROCm or TheRock installation. [TheRock](https://github.com/ROCm/TheRock)
+
+The default runtime selection probes the installed modules and prefers a discrete GPU. Between equally preferred devices from different vendors the probe order is Metal, HIP, CUDA, Level Zero. Set `HR_GPU_ENGINE` to `hip`, `metal`, `cuda`, `level-zero` or `cpu` to force one path. Explicit selection reports a missing driver or device. Automatic selection uses the CPU when no module can open a GPU and reverts to the CPU after a device submission or polling failure. The router prints the selected device, submitted batches and GPU prices consumed. Set `HR_GPU_VERIFY=1` to compare every consumed price against the live CPU calculation.
+
+## What executes on the device
+
+Each lane prices a single destination from its frozen history and congestion count. A batch contains 256–65,536 cells in a complete bounded search window. The first routing worker submits whole rows, then continues A*. It checks completion every 64 eligible expansions, applies ready prices by direct indexing, and uses CPU prices while a batch is pending. A new window can only consume its own completed work. The device never changes the heap, route budgets or copper legality. GPU arithmetic keeps the scalar binary32 operation order.
+
+The Metal engine keeps two shared buffers and its compute pipeline. HIP and CUDA retain pinned host memory, device memory, a nonblocking stream and a completion event. Level Zero retains its allocations, module, kernel, command queue, command list and fence. The 65,536-cell payload uses 512 KiB input and 256 KiB output. A discrete GPU has a host staging copy as well. The common interface makes one call per submission or poll, outside the per-edge price lookup.
+
+`hr_gpu_check <engine>` checks six dispatches on actual hardware, including partial workgroups and reuse after a full-capacity batch. `bench.py` is an external measurement harness. It runs three interleaved CPU/device pairs on selected archived DSNs, verifies the complete sessions and expansion counts, and includes process launch and device initialization in its times. Use the normal HyperRoute CLI in applications.
+
+The 3× identical-video release decision remains open. The native build is an experiment on this branch.

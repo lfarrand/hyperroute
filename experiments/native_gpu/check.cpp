@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "engine.hpp"
+#include <bit>
+#include <chrono>
+#include <iostream>
+#include <stdexcept>
+#include <thread>
+#include <vector>
+
+int main(int argc, char** argv) {
+    try {
+        auto engine=kr::gpu::Engine::open(argc>1 ? argv[1] : "auto");
+        if (!engine) throw std::runtime_error("hardware GPU required by this check");
+        for (unsigned n : {1u, 63u, 256u, 257u, kr::gpu::Engine::capacity, 17u}) {
+            const float pressure=std::bit_cast<float>(0x3e99999au);
+            std::vector<float> expected(n);
+            for (unsigned i=0; i<n; ++i) {
+                auto& c=engine->input()[i];
+                c.history=static_cast<float>((i*479u)%7937u)*0.013f;
+                c.occupancy=i%4==0 ? 0u : ((i*17u+7u)&65535u);
+                const float h=1.0f+c.history;
+                expected[i]=c.occupancy==0 ? h : h*(1.0f+pressure*static_cast<float>(c.occupancy));
+            }
+            engine->submit(n,pressure);
+            const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(30);
+            while (!engine->ready()) {
+                if (std::chrono::steady_clock::now()>deadline) throw std::runtime_error("device timeout");
+                std::this_thread::yield();
+            }
+            for (unsigned i=0;i<n;++i) {
+                if (std::bit_cast<unsigned>(expected[i])!=std::bit_cast<unsigned>(engine->output()[i]))
+                    throw std::runtime_error("binary32 mismatch at cell "+std::to_string(i));
+            }
+        }
+        std::cout<<"All six native GPU batches matched the CPU bit for bit on "<<engine->device()<<"\n";
+    } catch(const std::exception& e) {std::cerr<<e.what()<<"\n";return 1;}
+}

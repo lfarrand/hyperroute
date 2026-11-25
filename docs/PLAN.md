@@ -2689,7 +2689,10 @@ to 13 have made several times faster. The decision rule is fixed in advance.
 **Do.**
 - From the profile after phase C, pick what would move: wavefront expansion within a window, many
   independent connections at once, or the distance fields of items 9 and 10.
-- One kernel, on Vulkan compute or wgpu, so it covers the AMD card on Windows and Apple Silicon.
+- The initial replay used Vulkan compute and wgpu. At Lee's request (2026-11-25), the
+  experimental C++ build selects HIP/ROCm on AMD (TheRock on StudyPC), Metal on Apple,
+  CUDA on NVIDIA and oneAPI Level Zero on Intel. The first integrated operation prepares
+  destination prices. [Native engine build and hardware checks](../experiments/native_gpu/README.md).
 - The GPU result must be bit-identical to the CPU's (integer or fixed-point costs).
 - Count transfer and setup time.
 

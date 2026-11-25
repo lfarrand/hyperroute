@@ -486,6 +486,9 @@ int GridRouter::class_occupancy(Ctx& cx, int l, int x, int y, int which, const s
 }
 
 void GridRouter::allocate() {
+#ifdef KR_NATIVE_GPU
+    gpu_prices_.open();
+#endif
     std::size_t n = static_cast<std::size_t>(nl_) * nx_ * ny_;
     std::size_t layer_cells = static_cast<std::size_t>(nx_) * ny_;
     layer_cells_ = layer_cells;
@@ -1159,6 +1162,14 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
     const auto& cnt = margin_map() ? count_m_ : count_;
     const bool count_dom = opt_.count_cost_first;
     const bool hist_nonneg = opt_.hist_increment >= 0.0;
+#ifdef KR_NATIVE_GPU
+    // All workers read frozen maps. Only worker zero owns the native queue.
+    bool gpu_pending = &cx == &ctx_[0] && single && !p.has_neck && !count_dom && hist_nonneg &&
+        pres_ >= 0 && !cx.spec_record && gpu_prices_.begin(rx0, ry0, rx1, ry1, nl_, nx_, ny_,
+                                                          hist_.data(), cnt.data(), pres_);
+    const float* gpu_prices = nullptr;
+    unsigned gpu_poll = 0;
+#endif
     const float vc_f = static_cast<float>(via_cost_);
     const int via_steps = p.via >= 0 ? static_cast<int>(std::ceil(p.via_spacing / g_)) + 2 : 0;
     bool via_cache_valid = true;
@@ -1331,6 +1342,12 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
         const float hn = h(l, x, y);
         if (!std::isfinite(hn) || (nrec.flags & kFlagExpanded)) continue;
         ++cx.expansions;
+#ifdef KR_NATIVE_GPU
+        if (gpu_pending && (gpu_poll++ & 63u) == 0) {
+            gpu_prices = gpu_prices_.poll();
+            gpu_pending = gpu_prices == nullptr;
+        }
+#endif
         if (prof_corr) cx.corr_expanded_raw.push_back({y, x, x});
         // A replica (plan item 13): its unit is no longer wanted, so the search stops. What it
         // leaves behind is thrown away with the unit.
@@ -1399,8 +1416,24 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                     }
                     const int occ = static_cast<int>(cnt_arr[nb]);
                     if (hard && occ > 0) continue;
-                    const float h_term = 1.0f + hist_arr[nb];
-                    const float nc = occ == 0 ? h_term : h_term * (1.0f + pres * static_cast<float>(occ));
+                    float nc;
+#ifdef KR_NATIVE_GPU
+                    if (gpu_prices) {
+                        const auto index = (l * (ry1 - ry0 + 1) + (yy - ry0)) * (rx1 - rx0 + 1) + (xx - rx0);
+                        nc = gpu_prices[index];
+                        ++gpu_prices_.consumed;
+                        if (gpu_prices_.verify || self_check) {
+                            const float h_term = 1.0f + hist_arr[nb];
+                            const float ref = occ == 0 ? h_term : h_term * (1.0f + pres * static_cast<float>(occ));
+                            if (std::bit_cast<uint32_t>(nc) != std::bit_cast<uint32_t>(ref))
+                                throw std::runtime_error("native GPU cell price differs from CPU");
+                        }
+                    } else
+#endif
+                    {
+                        const float h_term = 1.0f + hist_arr[nb];
+                        nc = occ == 0 ? h_term : h_term * (1.0f + pres * static_cast<float>(occ));
+                    }
                     const float ng = gn + (step * nc + bend);
                     if (!seen) {
                         const float hv = h(l, xx, yy);
