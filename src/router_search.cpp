@@ -1426,7 +1426,12 @@ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources
                             const float h_term = 1.0f + hist_arr[nb];
                             const float ref = occ == 0 ? h_term : h_term * (1.0f + pres * static_cast<float>(occ));
                             if (std::bit_cast<uint32_t>(nc) != std::bit_cast<uint32_t>(ref))
-                                throw std::runtime_error("native GPU cell price differs from CPU");
+                                throw std::runtime_error("native GPU cell price differs from CPU: history_bits=" +
+                                    std::to_string(std::bit_cast<uint32_t>(hist_arr[nb])) +
+                                    " occupancy=" + std::to_string(occ) +
+                                    " pressure_bits=" + std::to_string(std::bit_cast<uint32_t>(pres)) +
+                                    " expected_bits=" + std::to_string(std::bit_cast<uint32_t>(ref)) +
+                                    " actual_bits=" + std::to_string(std::bit_cast<uint32_t>(nc)));
                         }
                     } else
 #endif

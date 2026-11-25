@@ -12,7 +12,7 @@ int main(int argc, char** argv) {
         auto engine=kr::gpu::Engine::open(argc>1 ? argv[1] : "auto");
         if (!engine) throw std::runtime_error("hardware GPU required by this check");
         for (unsigned n : {1u, 63u, 256u, 257u, kr::gpu::Engine::capacity, 17u}) {
-            const float pressure=std::bit_cast<float>(0x3e99999au);
+            const float pressure=std::bit_cast<float>(n == 1 ? 0x3f59999au : 0x3e99999au);
             std::vector<float> expected(n);
             for (unsigned i=0; i<n; ++i) {
                 auto& c=engine->input()[i];
@@ -20,6 +20,11 @@ int main(int argc, char** argv) {
                 c.occupancy=i%4==0 ? 0u : ((i*17u+7u)&65535u);
                 const float h=1.0f+c.history;
                 expected[i]=c.occupancy==0 ? h : h*(1.0f+pressure*static_cast<float>(c.occupancy));
+            }
+            if (n == 1) {
+                // Captured from video. Fusing pressure*9+1 raises the result by one ULP.
+                engine->input()[0] = {0.0f, 9};
+                expected[0] = std::bit_cast<float>(0x410a6666u);
             }
             engine->submit(n,pressure);
             const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(30);

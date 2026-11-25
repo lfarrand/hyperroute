@@ -12,6 +12,7 @@ struct Cell { float history; uint occupancy; };
 kernel void prices(device const Cell* cells [[buffer(0)]], device float* out [[buffer(1)]],
                    constant float& pressure [[buffer(2)]], constant uint& n [[buffer(3)]],
                    uint i [[thread_position_in_grid]]) {
+    #pragma clang fp contract(off)
     if (i >= n) return;
     const float base = 1.0f + cells[i].history;
     const uint occ = cells[i].occupancy;
