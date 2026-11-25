@@ -190,6 +190,9 @@ void GridRouter::phase(const std::string& next) {
     const auto now = std::chrono::steady_clock::now();
     const WorkSnap w = work_now();
     if (phase_is_open_) {
+#ifdef KR_NATIVE_GPU_PROFILE
+        gpu_prices_.report_phase(phase_open_.name);
+#endif
         if (phase_open_.budget_limit >= 0) phase_open_.budget_used_after = extra_used_;
         phase_open_.seconds = std::chrono::duration<double>(now - phase_t0_).count();
         phase_open_.expansions = w.expansions - phase_w0_.expansions;

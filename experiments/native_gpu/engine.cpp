@@ -106,15 +106,43 @@ void Prices::open() {
     const char* choice = std::getenv("HR_GPU_ENGINE");
     verify=std::getenv("HR_GPU_VERIFY")!=nullptr;
     allow_fallback_=!choice || std::string_view(choice)=="auto";
+#ifdef KR_NATIVE_GPU_PROFILE
+    const auto start = HostProfile::Clock::now();
+#endif
     engine_ = Engine::open(choice ? choice : "auto");
+#ifdef KR_NATIVE_GPU_PROFILE
+    profile_.open += HostProfile::Clock::now() - start;
+#endif
+}
+bool Prices::ready() {
+#ifdef KR_NATIVE_GPU_PROFILE
+    const auto start = HostProfile::Clock::now();
+#endif
+    const bool result = engine_->ready();
+#ifdef KR_NATIVE_GPU_PROFILE
+    profile_.poll += HostProfile::Clock::now() - start;
+    ++profile_.polls;
+#endif
+    return result;
 }
 bool Prices::begin(int x0, int y0, int x1, int y1, int layers, int nx, int ny,
                    const float* history, const std::uint16_t* occupancy, float pressure) {
     const auto count = static_cast<std::uint64_t>(x1-x0+1) * (y1-y0+1) * layers;
     if (!engine_ || count < 256 || count > Engine::capacity) return false;
     try {
-        if (!engine_->ready()) return false;
+#ifdef KR_NATIVE_GPU_PROFILE
+        ++profile_.eligible;
+#endif
+        if (!ready()) {
+#ifdef KR_NATIVE_GPU_PROFILE
+            ++profile_.busy;
+#endif
+            return false;
+        }
     } catch (const std::runtime_error& e) { failed(e); return false; }
+#ifdef KR_NATIVE_GPU_PROFILE
+    const auto pack_start = HostProfile::Clock::now();
+#endif
     Cell* dest = engine_->input();
     for (int l=0; l<layers; ++l) {
         for (int y=y0; y<=y1; ++y) {
@@ -122,8 +150,16 @@ bool Prices::begin(int x0, int y0, int x1, int y1, int layers, int nx, int ny,
             for (int x=x0; x<=x1; ++x, ++pos) *dest++ = {history[pos], occupancy[pos]};
         }
     }
+#ifdef KR_NATIVE_GPU_PROFILE
+    const auto submit_start = HostProfile::Clock::now();
+    profile_.pack += submit_start - pack_start;
+    profile_.cells += count;
+#endif
     try { engine_->submit(static_cast<unsigned>(count), pressure); }
     catch (const std::runtime_error& e) { failed(e); return false; }
+#ifdef KR_NATIVE_GPU_PROFILE
+    profile_.submit += HostProfile::Clock::now() - submit_start;
+#endif
     ++submitted;
     return true;
 }
@@ -133,7 +169,31 @@ void Prices::failed(const std::runtime_error& error) {
     engine_.reset();
 }
 const float* Prices::poll() {
-    try { return engine_ && engine_->ready() ? engine_->output() : nullptr; }
+    try {
+        if (!engine_ || !ready()) return nullptr;
+#ifdef KR_NATIVE_GPU_PROFILE
+        ++profile_.ready_windows;
+#endif
+        return engine_->output();
+    }
     catch (const std::runtime_error& e) { failed(e); return nullptr; }
 }
+#ifdef KR_NATIVE_GPU_PROFILE
+void Prices::report_phase(std::string_view phase) {
+    if (!engine_) return;
+    const auto ms = [](HostProfile::Duration value) {
+        return std::chrono::duration<double, std::milli>(value).count();
+    };
+    std::cerr << "native GPU phase " << phase << " | open_ms=" << ms(profile_.open)
+              << " pack_ms=" << ms(profile_.pack) << " submit_ms=" << ms(profile_.submit)
+              << " poll_ms=" << ms(profile_.poll) << " polls=" << profile_.polls
+              << " eligible=" << profile_.eligible << " busy=" << profile_.busy
+              << " batches=" << submitted - profile_.previous_submitted << " cells=" << profile_.cells
+              << " ready_windows=" << profile_.ready_windows
+              << " consumed=" << consumed - profile_.previous_consumed << '\n';
+    profile_ = {};
+    profile_.previous_submitted = submitted;
+    profile_.previous_consumed = consumed;
+}
+#endif
 }

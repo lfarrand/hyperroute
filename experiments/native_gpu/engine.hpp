@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "driver.hpp"
+#ifdef KR_NATIVE_GPU_PROFILE
+#include "profile.hpp"
+#endif
 #include <cstddef>
 #include <memory>
 #include <string_view>
@@ -37,9 +40,16 @@ public:
     const float* poll();
     std::uint64_t submitted{}, consumed{};
     bool verify{};
+#ifdef KR_NATIVE_GPU_PROFILE
+    void report_phase(std::string_view phase);
+#endif
 private:
     std::unique_ptr<Engine> engine_;
     bool allow_fallback_{};
+    bool ready();
+#ifdef KR_NATIVE_GPU_PROFILE
+    HostProfile profile_;
+#endif
     void failed(const std::runtime_error& error);
 };
 }

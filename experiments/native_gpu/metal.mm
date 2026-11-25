@@ -24,6 +24,17 @@ struct Metal {
     id<MTLCommandQueue> queue;
     id<MTLCommandBuffer> work;
     id<MTLBuffer> input, output;
+#ifdef KR_NATIVE_GPU_PROFILE
+    unsigned launches{}, samples{};
+    bool sample_pending{};
+    double kernel_ms{};
+    void collect_sample() {
+        if (!sample_pending || work.status != MTLCommandBufferStatusCompleted) return;
+        kernel_ms += 1000.0 * (work.GPUEndTime - work.GPUStartTime);
+        ++samples;
+        sample_pending = false;
+    }
+#endif
     void init(unsigned capacity, Queue& result) {
         @autoreleasepool {
             device = MTLCreateSystemDefaultDevice();
@@ -60,15 +71,27 @@ struct Metal {
             [enc dispatchThreadgroups:MTLSizeMake((n+width-1)/width,1,1)
                 threadsPerThreadgroup:MTLSizeMake(width,1,1)];
             [enc endEncoding];
+#ifdef KR_NATIVE_GPU_PROFILE
+            sample_pending = launches++ % 32 == 0;
+#endif
             [work commit];
             return true;
         }
     }
     int poll() {
         const auto status = work.status;
+#ifdef KR_NATIVE_GPU_PROFILE
+        if (status == MTLCommandBufferStatusCompleted) collect_sample();
+#endif
         return status == MTLCommandBufferStatusError ? -1 : int(status == MTLCommandBufferStatusCompleted);
     }
-    ~Metal() { [work waitUntilCompleted]; }
+    ~Metal() {
+        [work waitUntilCompleted];
+#ifdef KR_NATIVE_GPU_PROFILE
+        collect_sample();
+        std::fprintf(stderr,"native Metal device launches=%u samples=%u command_ms=%.6f\n",launches,samples,kernel_ms);
+#endif
+    }
 };
 }
 extern "C" HR_GPU_EXPORT bool hr_open_gpu_v1(unsigned n, kr::gpu::Queue* q, char* error, unsigned size) noexcept {

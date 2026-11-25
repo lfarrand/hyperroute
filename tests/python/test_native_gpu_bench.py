@@ -47,6 +47,8 @@ class NativeScreen(unittest.TestCase):
         output = "native GPU prices 0 batches, 0 consumed"
         if env["HR_GPU_ENGINE"] == "hip":
             output = "HyperRoute GPU hip on test device\nnative GPU prices 2 batches, 12 consumed"
+            if env.get("HR_GPU_HIP_MAPPED") == "1":
+                output = output.replace("test device", "test device (mapped host memory)")
         return subprocess.CompletedProcess(args, 2, stderr=output)
 
     def screen(self, *extra, route=None, boards=("one", "two")):
@@ -69,6 +71,14 @@ class NativeScreen(unittest.TestCase):
         (self.out / "one-1-cpu.ses").write_bytes(b"different copper\n")
         with self.assertRaisesRegex(ValueError, "Inconsistent completed trial"):
             self.screen("--resume")
+
+    def test_mapped_experiment_rotates_all_three_arms(self):
+        self.assertEqual(self.screen("--compare-hip-memory", boards=("one",)), 9)
+        rows = list(map(json.loads, (self.out / "runs.jsonl").read_text().splitlines()))
+        self.assertEqual([r["mode"] for r in rows],
+                         ["hip", "hip-mapped", "cpu", "hip-mapped", "cpu", "hip", "cpu", "hip", "hip-mapped"])
+        with self.assertRaisesRegex(ValueError, "settings differ"):
+            self.screen("--resume", boards=("one",))
 
     def test_rejects_unavailable_driver(self):
         def missing(args, **kwargs):

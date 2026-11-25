@@ -42,3 +42,7 @@ python experiments/native_gpu/bench.py ..\hr-native\hyperroute.exe .\inputs .\hi
 ```
 
 The 3× identical-video release decision remains open. The native build is an experiment on this branch.
+
+The experimental HIP mapped-memory mode sets `HR_GPU_HIP_MAPPED=1`. The kernel accesses coherent pinned host buffers through their device addresses. A system-scope completion event makes the output available to the CPU. On a discrete card each GPU memory access still crosses the host interconnect. Use `--compare-hip-memory` with the HIP benchmark command to rotate scalar CPU, staged HIP and mapped HIP within each round.
+
+For phase profiling, configure a separate build directory with `-DKR_NATIVE_GPU_PROFILE=ON` alongside `-DKR_NATIVE_GPU=ON`. The router writes per-phase host times for device initialization, window packing, submission and completion checks, plus cells offered, polls and consumed prices. The HIP module records stream-event intervals around the upload, kernel and download on every 32nd submission starting with the first. The Metal module samples completed command-buffer GPU duration at the same interval. Host and device intervals can overlap. Use the ordinary Release build for wall-time comparisons.
