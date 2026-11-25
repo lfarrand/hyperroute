@@ -49,7 +49,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bench  # noqa: E402
 import bench_history as bh  # noqa: E402
-from kicad_roundtrip import _signal_group, project_rules, split_command, windows_job_process  # noqa: E402
+from kicad_roundtrip import _signal_group, project_rules, run_hidden, split_command, windows_job_process  # noqa: E402
 
 # Fewer good runs of a variant than this and no difference is called faster or slower: one or two
 # runs have no range to speak of (AGENTS.md, "Speed is measured on Lee's PC": three interleaved runs).
@@ -404,7 +404,7 @@ def collect_boards(dsn_dir=None, board_paths=(), demos=False, rules_json=None, e
                 dsn = exporter(p, export_dir)
             else:
                 rt = os.path.join(HERE, "kicad_roundtrip.py")
-                r = subprocess.run([sys.executable, rt, "prepare", p, export_dir], capture_output=True, text=True)
+                r = run_hidden([sys.executable, rt, "prepare", p, export_dir], capture_output=True, text=True)
                 if r.returncode != 0:
                     raise RuntimeError(f"prepare failed on {p}: {(r.stderr or r.stdout)[-300:]}")
                 dsn = os.path.join(export_dir, stem + ".dsn")

@@ -31,11 +31,35 @@ struct Pad {
     bool on_layer(int layer) const;
 };
 
+// Extra clearance of a physical KiCad pad. Geometry is already placed, so duplicate pin
+// numbers, offsets and unnumbered NPTH slots do not depend on terminal matching.
+struct PadClearance {
+    std::string uuid;
+    int net = -1;
+    double floor = 0;
+    std::vector<LayerShape> copper;
+    std::vector<Shape> holes;
+};
+
 struct Keepout {
-    enum class Kind { All, Via, Wire };
+    enum class Kind { All, Via, Wire, Mask };
     Kind kind = Kind::All;
-    int layer = -1;       // -1 = all layers
+    int layer = -1;            // -1 = all layers
     Shape shape;
+    // For Kind::Mask: solder-mask clearance in um (>= 0, e.g. pad_to_mask_clearance).
+    // Negative for ordinary keepouts, which enforce the routing net's copper clearance.
+    double clearance = -1.0;
+    // Explicit net of a copper graphic or the sole net exposed by a mask aperture.
+    // -1 keeps the obstacle closed to every net.
+    int allowed_net = -1;
+    // Optional obstacle label (e.g. "footprint U2 F.Cu copper graphic") for diagnostics when
+    // a pad has no legal grid terminal.
+    std::string name{};
+    double via_clearance = -1.0;  // additional mask opening of an untented via
+    // Kind::Mask only: the aperture exposed no net before routing. KiCad lets one net claim it
+    // and reports a solder-mask bridge for every other net that reaches it, so routing may
+    // cross it and the verifier keeps one net per aperture.
+    bool claimable = false;
 };
 
 struct ViaPadstack {
@@ -128,6 +152,7 @@ struct Board {
     std::vector<Keepout> keepouts;
     std::vector<ViaPadstack> vias;
     std::vector<Pad> pads;
+    std::vector<PadClearance> pad_clearances;
     std::vector<Net> nets;
     std::vector<FixedWire> fixed_wires;
     std::vector<FixedVia> fixed_vias;

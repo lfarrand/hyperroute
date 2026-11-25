@@ -1,0 +1,2982 @@
+{
+  "input": "video.dsn",
+  "output": "video.ses",
+  "connections": 1471,
+  "connections_routed": 1360,
+  "nets_to_route": 371,
+  "nets_complete": 286,
+  "grid_um": 90.7143,
+  "grid_nx": 3445,
+  "grid_ny": 1181,
+  "iterations": 15,
+  "nets_dropped_by_verifier": 0,
+  "nets_skipped": 0,
+  "connections_existing": 0,
+  "nets_not_selected": 0,
+  "connections_off_board": 0,
+  "off_board_pads": [],
+  "removed_copper": [],
+  "existing_violations": [],
+  "expansions": 715031871,
+  "searches": 37011,
+  "stopped_early": false,
+  "workers": 8,
+  "phases": [
+    {
+      "phase": "setup",
+      "expansions": 0,
+      "searches": 0,
+      "coarse_expansions": 0,
+      "batches": 0,
+      "batched_nets": 0,
+      "solo_reroutes": 0,
+      "parallel_expansions": 0,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": -1,
+      "at_once_nets": 0,
+      "pool_tasks": 0,
+      "pool_stolen": 0,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      }
+    },
+    {
+      "phase": "static build",
+      "expansions": 0,
+      "searches": 0,
+      "coarse_expansions": 0,
+      "batches": 0,
+      "batched_nets": 0,
+      "solo_reroutes": 0,
+      "parallel_expansions": 0,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": -1,
+      "at_once_nets": 0,
+      "pool_tasks": 0,
+      "pool_stolen": 0,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      }
+    },
+    {
+      "phase": "negotiate 1",
+      "expansions": 20046706,
+      "searches": 2346,
+      "coarse_expansions": 847643,
+      "batches": 194,
+      "batched_nets": 371,
+      "solo_reroutes": 0,
+      "parallel_expansions": 4088874,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 344,
+      "at_once_nets": 0,
+      "pool_tasks": 371,
+      "pool_stolen": 27,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1458,
+        "expansions": 20046706,
+        "corridor_searches": 888,
+        "corridor_expansions": 17716687,
+        "window_searches": 570,
+        "window_expansions": 2330019,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 567023,
+        "max_net_expansions": 656958,
+        "strict_corridor": {
+          "confined_searches": 888,
+          "confined_expansions": 17716687,
+          "max_cell_expansions": 6296318,
+          "oracle_search_span_8": 6296318,
+          "oracle_net_span_8": 6296318,
+          "unordered_span_8": 6997084,
+          "unordered_concurrent_expansions": 16644552,
+          "net_ordered_span_8": 12627298,
+          "net_ordered_concurrent_expansions": 11955742,
+          "fixed_order_dag_span_8": 19230623,
+          "fixed_order_dag_concurrent_expansions": 1572410,
+          "fixed_order_batch_span_8": 19456246,
+          "fixed_order_batch_concurrent_expansions": 1139749
+        },
+        "confined_domain": {
+          "confined_searches": 1458,
+          "confined_expansions": 20046706,
+          "max_cell_expansions": 4005989,
+          "oracle_search_span_8": 4005989,
+          "oracle_net_span_8": 4005989,
+          "unordered_span_8": 4683755,
+          "unordered_concurrent_expansions": 19145053,
+          "net_ordered_span_8": 5021623,
+          "net_ordered_concurrent_expansions": 19724615,
+          "fixed_order_dag_span_8": 15042766,
+          "fixed_order_dag_concurrent_expansions": 8286505,
+          "fixed_order_batch_span_8": 17361078,
+          "fixed_order_batch_concurrent_expansions": 4690414
+        },
+        "expanded_footprint": {
+          "confined_searches": 1458,
+          "confined_expansions": 20046706,
+          "max_cell_expansions": 3733187,
+          "oracle_search_span_8": 3733187,
+          "oracle_net_span_8": 3733187,
+          "unordered_span_8": 4472280,
+          "unordered_concurrent_expansions": 19193915,
+          "net_ordered_span_8": 4861164,
+          "net_ordered_concurrent_expansions": 19602120,
+          "fixed_order_dag_span_8": 13912635,
+          "fixed_order_dag_concurrent_expansions": 9678903,
+          "fixed_order_batch_span_8": 16807932,
+          "fixed_order_batch_concurrent_expansions": 5292562
+        },
+        "path_footprint": {
+          "confined_searches": 1458,
+          "confined_expansions": 20046706,
+          "max_cell_expansions": 2115819,
+          "oracle_search_span_8": 2505839,
+          "oracle_net_span_8": 2505839,
+          "unordered_span_8": 3488732,
+          "unordered_concurrent_expansions": 19109653,
+          "net_ordered_span_8": 3844063,
+          "net_ordered_concurrent_expansions": 19617352,
+          "fixed_order_dag_span_8": 11415354,
+          "fixed_order_dag_concurrent_expansions": 13882239,
+          "fixed_order_batch_span_8": 16486030,
+          "fixed_order_batch_concurrent_expansions": 5789023
+        }
+      }
+    },
+    {
+      "phase": "negotiate 2",
+      "expansions": 42140480,
+      "searches": 2313,
+      "coarse_expansions": 851735,
+      "batches": 194,
+      "batched_nets": 344,
+      "solo_reroutes": 0,
+      "parallel_expansions": 8422300,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 306,
+      "at_once_nets": 0,
+      "pool_tasks": 344,
+      "pool_stolen": 10,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1425,
+        "expansions": 42140480,
+        "corridor_searches": 888,
+        "corridor_expansions": 36734945,
+        "window_searches": 537,
+        "window_expansions": 5405535,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 570430,
+        "max_net_expansions": 991380,
+        "strict_corridor": {
+          "confined_searches": 888,
+          "confined_expansions": 36734945,
+          "max_cell_expansions": 12459782,
+          "oracle_search_span_8": 12459782,
+          "oracle_net_span_8": 12459782,
+          "unordered_span_8": 13353186,
+          "unordered_concurrent_expansions": 36170834,
+          "net_ordered_span_8": 23884525,
+          "net_ordered_concurrent_expansions": 28446165,
+          "fixed_order_dag_span_8": 39814555,
+          "fixed_order_dag_concurrent_expansions": 4429585,
+          "fixed_order_batch_span_8": 40363610,
+          "fixed_order_batch_concurrent_expansions": 3356723
+        },
+        "confined_domain": {
+          "confined_searches": 1425,
+          "confined_expansions": 42140480,
+          "max_cell_expansions": 7310998,
+          "oracle_search_span_8": 7310998,
+          "oracle_net_span_8": 7310998,
+          "unordered_span_8": 8349738,
+          "unordered_concurrent_expansions": 41867377,
+          "net_ordered_span_8": 9215444,
+          "net_ordered_concurrent_expansions": 41431095,
+          "fixed_order_dag_span_8": 31677399,
+          "fixed_order_dag_concurrent_expansions": 17702420,
+          "fixed_order_batch_span_8": 35751691,
+          "fixed_order_batch_concurrent_expansions": 11443470
+        },
+        "expanded_footprint": {
+          "confined_searches": 1425,
+          "confined_expansions": 42140480,
+          "max_cell_expansions": 7025127,
+          "oracle_search_span_8": 7025127,
+          "oracle_net_span_8": 7025127,
+          "unordered_span_8": 8159344,
+          "unordered_concurrent_expansions": 41654930,
+          "net_ordered_span_8": 8241425,
+          "net_ordered_concurrent_expansions": 42106226,
+          "fixed_order_dag_span_8": 29922089,
+          "fixed_order_dag_concurrent_expansions": 18989645,
+          "fixed_order_batch_span_8": 34227927,
+          "fixed_order_batch_concurrent_expansions": 13294974
+        },
+        "path_footprint": {
+          "confined_searches": 1425,
+          "confined_expansions": 42140480,
+          "max_cell_expansions": 3961522,
+          "oracle_search_span_8": 5267560,
+          "oracle_net_span_8": 5267560,
+          "unordered_span_8": 5901454,
+          "unordered_concurrent_expansions": 41957143,
+          "net_ordered_span_8": 6620437,
+          "net_ordered_concurrent_expansions": 41842410,
+          "fixed_order_dag_span_8": 24336295,
+          "fixed_order_dag_concurrent_expansions": 27398296,
+          "fixed_order_batch_span_8": 31883571,
+          "fixed_order_batch_concurrent_expansions": 16645086
+        }
+      }
+    },
+    {
+      "phase": "negotiate 3",
+      "expansions": 39479879,
+      "searches": 2260,
+      "coarse_expansions": 857288,
+      "batches": 189,
+      "batched_nets": 306,
+      "solo_reroutes": 0,
+      "parallel_expansions": 8150241,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 282,
+      "at_once_nets": 0,
+      "pool_tasks": 306,
+      "pool_stolen": 7,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1375,
+        "expansions": 39479879,
+        "corridor_searches": 885,
+        "corridor_expansions": 34396279,
+        "window_searches": 490,
+        "window_expansions": 5083600,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 577983,
+        "max_net_expansions": 1022169,
+        "strict_corridor": {
+          "confined_searches": 885,
+          "confined_expansions": 34396279,
+          "max_cell_expansions": 11699440,
+          "oracle_search_span_8": 11699440,
+          "oracle_net_span_8": 11699440,
+          "unordered_span_8": 12774065,
+          "unordered_concurrent_expansions": 33724149,
+          "net_ordered_span_8": 22331238,
+          "net_ordered_concurrent_expansions": 26581403,
+          "fixed_order_dag_span_8": 37411488,
+          "fixed_order_dag_concurrent_expansions": 3920252,
+          "fixed_order_batch_span_8": 37863692,
+          "fixed_order_batch_concurrent_expansions": 3031811
+        },
+        "confined_domain": {
+          "confined_searches": 1375,
+          "confined_expansions": 39479879,
+          "max_cell_expansions": 6716083,
+          "oracle_search_span_8": 6716083,
+          "oracle_net_span_8": 6716083,
+          "unordered_span_8": 7593659,
+          "unordered_concurrent_expansions": 39389096,
+          "net_ordered_span_8": 8679729,
+          "net_ordered_concurrent_expansions": 38282617,
+          "fixed_order_dag_span_8": 29484477,
+          "fixed_order_dag_concurrent_expansions": 16961010,
+          "fixed_order_batch_span_8": 33771899,
+          "fixed_order_batch_concurrent_expansions": 10147564
+        },
+        "expanded_footprint": {
+          "confined_searches": 1375,
+          "confined_expansions": 39479879,
+          "max_cell_expansions": 6618349,
+          "oracle_search_span_8": 6618349,
+          "oracle_net_span_8": 6618349,
+          "unordered_span_8": 7532236,
+          "unordered_concurrent_expansions": 39206699,
+          "net_ordered_span_8": 7844784,
+          "net_ordered_concurrent_expansions": 39065905,
+          "fixed_order_dag_span_8": 28005783,
+          "fixed_order_dag_concurrent_expansions": 18130844,
+          "fixed_order_batch_span_8": 32016170,
+          "fixed_order_batch_concurrent_expansions": 12446081
+        },
+        "path_footprint": {
+          "confined_searches": 1375,
+          "confined_expansions": 39479879,
+          "max_cell_expansions": 3677923,
+          "oracle_search_span_8": 4934985,
+          "oracle_net_span_8": 4934985,
+          "unordered_span_8": 5892438,
+          "unordered_concurrent_expansions": 38893037,
+          "net_ordered_span_8": 6390065,
+          "net_ordered_concurrent_expansions": 39156320,
+          "fixed_order_dag_span_8": 22697385,
+          "fixed_order_dag_concurrent_expansions": 26342528,
+          "fixed_order_batch_span_8": 29580828,
+          "fixed_order_batch_concurrent_expansions": 16061842
+        }
+      }
+    },
+    {
+      "phase": "negotiate 4",
+      "expansions": 36508062,
+      "searches": 2198,
+      "coarse_expansions": 858173,
+      "batches": 184,
+      "batched_nets": 282,
+      "solo_reroutes": 0,
+      "parallel_expansions": 6859314,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 265,
+      "at_once_nets": 0,
+      "pool_tasks": 282,
+      "pool_stolen": 5,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1327,
+        "expansions": 36508062,
+        "corridor_searches": 871,
+        "corridor_expansions": 31683315,
+        "window_searches": 456,
+        "window_expansions": 4824747,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 581536,
+        "max_net_expansions": 1250869,
+        "strict_corridor": {
+          "confined_searches": 871,
+          "confined_expansions": 31683315,
+          "max_cell_expansions": 10986343,
+          "oracle_search_span_8": 10986343,
+          "oracle_net_span_8": 10986343,
+          "unordered_span_8": 12196636,
+          "unordered_concurrent_expansions": 30863427,
+          "net_ordered_span_8": 21093556,
+          "net_ordered_concurrent_expansions": 24145029,
+          "fixed_order_dag_span_8": 34804454,
+          "fixed_order_dag_concurrent_expansions": 3300884,
+          "fixed_order_batch_span_8": 35268052,
+          "fixed_order_batch_concurrent_expansions": 2373688
+        },
+        "confined_domain": {
+          "confined_searches": 1327,
+          "confined_expansions": 36508062,
+          "max_cell_expansions": 6236033,
+          "oracle_search_span_8": 6236033,
+          "oracle_net_span_8": 6236033,
+          "unordered_span_8": 7741841,
+          "unordered_concurrent_expansions": 35987106,
+          "net_ordered_span_8": 8268892,
+          "net_ordered_concurrent_expansions": 36282694,
+          "fixed_order_dag_span_8": 27580049,
+          "fixed_order_dag_concurrent_expansions": 15396377,
+          "fixed_order_batch_span_8": 31691499,
+          "fixed_order_batch_concurrent_expansions": 8642778
+        },
+        "expanded_footprint": {
+          "confined_searches": 1327,
+          "confined_expansions": 36508062,
+          "max_cell_expansions": 6037035,
+          "oracle_search_span_8": 6037035,
+          "oracle_net_span_8": 6037035,
+          "unordered_span_8": 7160347,
+          "unordered_concurrent_expansions": 36010948,
+          "net_ordered_span_8": 8068805,
+          "net_ordered_concurrent_expansions": 36018267,
+          "fixed_order_dag_span_8": 26531129,
+          "fixed_order_dag_concurrent_expansions": 16111836,
+          "fixed_order_batch_span_8": 30246657,
+          "fixed_order_batch_concurrent_expansions": 10501381
+        },
+        "path_footprint": {
+          "confined_searches": 1327,
+          "confined_expansions": 36508062,
+          "max_cell_expansions": 3423291,
+          "oracle_search_span_8": 4563508,
+          "oracle_net_span_8": 4563508,
+          "unordered_span_8": 6077475,
+          "unordered_concurrent_expansions": 35069749,
+          "net_ordered_span_8": 6046814,
+          "net_ordered_concurrent_expansions": 35728863,
+          "fixed_order_dag_span_8": 21381027,
+          "fixed_order_dag_concurrent_expansions": 24035141,
+          "fixed_order_batch_span_8": 27422800,
+          "fixed_order_batch_concurrent_expansions": 14871236
+        }
+      }
+    },
+    {
+      "phase": "negotiate 5",
+      "expansions": 35563865,
+      "searches": 2176,
+      "coarse_expansions": 856467,
+      "batches": 178,
+      "batched_nets": 265,
+      "solo_reroutes": 0,
+      "parallel_expansions": 7110184,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 241,
+      "at_once_nets": 0,
+      "pool_tasks": 265,
+      "pool_stolen": 4,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1309,
+        "expansions": 35563865,
+        "corridor_searches": 867,
+        "corridor_expansions": 30285376,
+        "window_searches": 442,
+        "window_expansions": 5278489,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 558100,
+        "max_net_expansions": 1779736,
+        "strict_corridor": {
+          "confined_searches": 867,
+          "confined_expansions": 30285376,
+          "max_cell_expansions": 11292943,
+          "oracle_search_span_8": 11292943,
+          "oracle_net_span_8": 11292943,
+          "unordered_span_8": 12445702,
+          "unordered_concurrent_expansions": 29349132,
+          "net_ordered_span_8": 21359125,
+          "net_ordered_concurrent_expansions": 22221917,
+          "fixed_order_dag_span_8": 33903974,
+          "fixed_order_dag_concurrent_expansions": 3215965,
+          "fixed_order_batch_span_8": 34366143,
+          "fixed_order_batch_concurrent_expansions": 2294597
+        },
+        "confined_domain": {
+          "confined_searches": 1309,
+          "confined_expansions": 35563865,
+          "max_cell_expansions": 6203675,
+          "oracle_search_span_8": 6203675,
+          "oracle_net_span_8": 6203675,
+          "unordered_span_8": 7485948,
+          "unordered_concurrent_expansions": 35208363,
+          "net_ordered_span_8": 8342578,
+          "net_ordered_concurrent_expansions": 34885015,
+          "fixed_order_dag_span_8": 26815757,
+          "fixed_order_dag_concurrent_expansions": 15282234,
+          "fixed_order_batch_span_8": 30915248,
+          "fixed_order_batch_concurrent_expansions": 8478368
+        },
+        "expanded_footprint": {
+          "confined_searches": 1309,
+          "confined_expansions": 35563865,
+          "max_cell_expansions": 6022883,
+          "oracle_search_span_8": 6022883,
+          "oracle_net_span_8": 6022883,
+          "unordered_span_8": 7534104,
+          "unordered_concurrent_expansions": 34488563,
+          "net_ordered_span_8": 7958158,
+          "net_ordered_concurrent_expansions": 34861018,
+          "fixed_order_dag_span_8": 25744525,
+          "fixed_order_dag_concurrent_expansions": 16299700,
+          "fixed_order_batch_span_8": 29803799,
+          "fixed_order_batch_concurrent_expansions": 9959725
+        },
+        "path_footprint": {
+          "confined_searches": 1309,
+          "confined_expansions": 35563865,
+          "max_cell_expansions": 3803942,
+          "oracle_search_span_8": 4445484,
+          "oracle_net_span_8": 4445484,
+          "unordered_span_8": 5697376,
+          "unordered_concurrent_expansions": 34185917,
+          "net_ordered_span_8": 6187655,
+          "net_ordered_concurrent_expansions": 34773764,
+          "fixed_order_dag_span_8": 20535442,
+          "fixed_order_dag_concurrent_expansions": 23944865,
+          "fixed_order_batch_span_8": 27070044,
+          "fixed_order_batch_concurrent_expansions": 14231399
+        }
+      }
+    },
+    {
+      "phase": "negotiate 6",
+      "expansions": 33766018,
+      "searches": 2146,
+      "coarse_expansions": 794282,
+      "batches": 174,
+      "batched_nets": 241,
+      "solo_reroutes": 0,
+      "parallel_expansions": 7182597,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 231,
+      "at_once_nets": 0,
+      "pool_tasks": 241,
+      "pool_stolen": 3,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1282,
+        "expansions": 33766018,
+        "corridor_searches": 864,
+        "corridor_expansions": 27386401,
+        "window_searches": 418,
+        "window_expansions": 6379617,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 534525,
+        "max_net_expansions": 2220521,
+        "strict_corridor": {
+          "confined_searches": 864,
+          "confined_expansions": 27386401,
+          "max_cell_expansions": 12418919,
+          "oracle_search_span_8": 12418919,
+          "oracle_net_span_8": 12418919,
+          "unordered_span_8": 13496345,
+          "unordered_concurrent_expansions": 25630859,
+          "net_ordered_span_8": 21437051,
+          "net_ordered_concurrent_expansions": 20114227,
+          "fixed_order_dag_span_8": 32406389,
+          "fixed_order_dag_concurrent_expansions": 2646167,
+          "fixed_order_batch_span_8": 32777257,
+          "fixed_order_batch_concurrent_expansions": 1904431
+        },
+        "confined_domain": {
+          "confined_searches": 1282,
+          "confined_expansions": 33766018,
+          "max_cell_expansions": 6101428,
+          "oracle_search_span_8": 6101428,
+          "oracle_net_span_8": 6101428,
+          "unordered_span_8": 7988275,
+          "unordered_concurrent_expansions": 32619499,
+          "net_ordered_span_8": 8911616,
+          "net_ordered_concurrent_expansions": 32852008,
+          "fixed_order_dag_span_8": 25241437,
+          "fixed_order_dag_concurrent_expansions": 15142917,
+          "fixed_order_batch_span_8": 29741308,
+          "fixed_order_batch_concurrent_expansions": 7348962
+        },
+        "expanded_footprint": {
+          "confined_searches": 1282,
+          "confined_expansions": 33766018,
+          "max_cell_expansions": 6043925,
+          "oracle_search_span_8": 6043925,
+          "oracle_net_span_8": 6043925,
+          "unordered_span_8": 7554142,
+          "unordered_concurrent_expansions": 32400732,
+          "net_ordered_span_8": 8284677,
+          "net_ordered_concurrent_expansions": 32407154,
+          "fixed_order_dag_span_8": 24325666,
+          "fixed_order_dag_concurrent_expansions": 15950923,
+          "fixed_order_batch_span_8": 28701388,
+          "fixed_order_batch_concurrent_expansions": 8963464
+        },
+        "path_footprint": {
+          "confined_searches": 1282,
+          "confined_expansions": 33766018,
+          "max_cell_expansions": 3677121,
+          "oracle_search_span_8": 4220753,
+          "oracle_net_span_8": 4220753,
+          "unordered_span_8": 5798752,
+          "unordered_concurrent_expansions": 32700214,
+          "net_ordered_span_8": 5980772,
+          "net_ordered_concurrent_expansions": 33067809,
+          "fixed_order_dag_span_8": 19678651,
+          "fixed_order_dag_concurrent_expansions": 22179376,
+          "fixed_order_batch_span_8": 25953226,
+          "fixed_order_batch_concurrent_expansions": 13059548
+        }
+      }
+    },
+    {
+      "phase": "negotiate 7",
+      "expansions": 33545236,
+      "searches": 2094,
+      "coarse_expansions": 791590,
+      "batches": 166,
+      "batched_nets": 231,
+      "solo_reroutes": 0,
+      "parallel_expansions": 7925300,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 229,
+      "at_once_nets": 0,
+      "pool_tasks": 231,
+      "pool_stolen": 9,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1248,
+        "expansions": 33545236,
+        "corridor_searches": 846,
+        "corridor_expansions": 25839517,
+        "window_searches": 402,
+        "window_expansions": 7705719,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 858283,
+        "max_net_expansions": 2592267,
+        "strict_corridor": {
+          "confined_searches": 846,
+          "confined_expansions": 25839517,
+          "max_cell_expansions": 13337766,
+          "oracle_search_span_8": 13337766,
+          "oracle_net_span_8": 13337766,
+          "unordered_span_8": 14511909,
+          "unordered_concurrent_expansions": 24235705,
+          "net_ordered_span_8": 21728246,
+          "net_ordered_concurrent_expansions": 19125784,
+          "fixed_order_dag_span_8": 32199243,
+          "fixed_order_dag_concurrent_expansions": 2627893,
+          "fixed_order_batch_span_8": 32584689,
+          "fixed_order_batch_concurrent_expansions": 1857001
+        },
+        "confined_domain": {
+          "confined_searches": 1248,
+          "confined_expansions": 33545236,
+          "max_cell_expansions": 6434739,
+          "oracle_search_span_8": 6434739,
+          "oracle_net_span_8": 6434739,
+          "unordered_span_8": 7504622,
+          "unordered_concurrent_expansions": 33417907,
+          "net_ordered_span_8": 9095847,
+          "net_ordered_concurrent_expansions": 32286160,
+          "fixed_order_dag_span_8": 24065463,
+          "fixed_order_dag_concurrent_expansions": 16732956,
+          "fixed_order_batch_span_8": 29030315,
+          "fixed_order_batch_concurrent_expansions": 8215042
+        },
+        "expanded_footprint": {
+          "confined_searches": 1248,
+          "confined_expansions": 33545236,
+          "max_cell_expansions": 5590753,
+          "oracle_search_span_8": 5590753,
+          "oracle_net_span_8": 5590753,
+          "unordered_span_8": 6678718,
+          "unordered_concurrent_expansions": 33273397,
+          "net_ordered_span_8": 8069141,
+          "net_ordered_concurrent_expansions": 32371010,
+          "fixed_order_dag_span_8": 23027984,
+          "fixed_order_dag_concurrent_expansions": 18084005,
+          "fixed_order_batch_span_8": 27930161,
+          "fixed_order_batch_concurrent_expansions": 9811020
+        },
+        "path_footprint": {
+          "confined_searches": 1248,
+          "confined_expansions": 33545236,
+          "max_cell_expansions": 3566850,
+          "oracle_search_span_8": 4193155,
+          "oracle_net_span_8": 4193155,
+          "unordered_span_8": 5429857,
+          "unordered_concurrent_expansions": 32810891,
+          "net_ordered_span_8": 6091541,
+          "net_ordered_concurrent_expansions": 32581601,
+          "fixed_order_dag_span_8": 19191994,
+          "fixed_order_dag_concurrent_expansions": 22767928,
+          "fixed_order_batch_span_8": 25618087,
+          "fixed_order_batch_concurrent_expansions": 13193030
+        }
+      }
+    },
+    {
+      "phase": "negotiate 8",
+      "expansions": 33093466,
+      "searches": 2081,
+      "coarse_expansions": 823446,
+      "batches": 165,
+      "batched_nets": 229,
+      "solo_reroutes": 0,
+      "parallel_expansions": 8015717,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 227,
+      "at_once_nets": 0,
+      "pool_tasks": 229,
+      "pool_stolen": 3,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1239,
+        "expansions": 33093466,
+        "corridor_searches": 842,
+        "corridor_expansions": 25909215,
+        "window_searches": 397,
+        "window_expansions": 7184251,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 528718,
+        "max_net_expansions": 1630014,
+        "strict_corridor": {
+          "confined_searches": 842,
+          "confined_expansions": 25909215,
+          "max_cell_expansions": 12683860,
+          "oracle_search_span_8": 12683860,
+          "oracle_net_span_8": 12683860,
+          "unordered_span_8": 13899100,
+          "unordered_concurrent_expansions": 24519590,
+          "net_ordered_span_8": 20757832,
+          "net_ordered_concurrent_expansions": 19864558,
+          "fixed_order_dag_span_8": 31756725,
+          "fixed_order_dag_concurrent_expansions": 2557562,
+          "fixed_order_batch_span_8": 32132947,
+          "fixed_order_batch_concurrent_expansions": 1805118
+        },
+        "confined_domain": {
+          "confined_searches": 1239,
+          "confined_expansions": 33093466,
+          "max_cell_expansions": 7106493,
+          "oracle_search_span_8": 7106493,
+          "oracle_net_span_8": 7106493,
+          "unordered_span_8": 7727094,
+          "unordered_concurrent_expansions": 31988663,
+          "net_ordered_span_8": 8505728,
+          "net_ordered_concurrent_expansions": 32142955,
+          "fixed_order_dag_span_8": 23795491,
+          "fixed_order_dag_concurrent_expansions": 16463975,
+          "fixed_order_batch_span_8": 28609918,
+          "fixed_order_batch_concurrent_expansions": 8301495
+        },
+        "expanded_footprint": {
+          "confined_searches": 1239,
+          "confined_expansions": 33093466,
+          "max_cell_expansions": 6057956,
+          "oracle_search_span_8": 6057956,
+          "oracle_net_span_8": 6057956,
+          "unordered_span_8": 7014144,
+          "unordered_concurrent_expansions": 32442129,
+          "net_ordered_span_8": 7459379,
+          "net_ordered_concurrent_expansions": 31688947,
+          "fixed_order_dag_span_8": 23064834,
+          "fixed_order_dag_concurrent_expansions": 17274045,
+          "fixed_order_batch_span_8": 28321275,
+          "fixed_order_batch_concurrent_expansions": 8251449
+        },
+        "path_footprint": {
+          "confined_searches": 1239,
+          "confined_expansions": 33093466,
+          "max_cell_expansions": 3148465,
+          "oracle_search_span_8": 4136684,
+          "oracle_net_span_8": 4136684,
+          "unordered_span_8": 5078066,
+          "unordered_concurrent_expansions": 32462506,
+          "net_ordered_span_8": 5286749,
+          "net_ordered_concurrent_expansions": 32578684,
+          "fixed_order_dag_span_8": 18347823,
+          "fixed_order_dag_concurrent_expansions": 23177539,
+          "fixed_order_batch_span_8": 25362877,
+          "fixed_order_batch_concurrent_expansions": 12926789
+        }
+      }
+    },
+    {
+      "phase": "negotiate 9",
+      "expansions": 32611433,
+      "searches": 2094,
+      "coarse_expansions": 819629,
+      "batches": 167,
+      "batched_nets": 227,
+      "solo_reroutes": 0,
+      "parallel_expansions": 7776301,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 213,
+      "at_once_nets": 0,
+      "pool_tasks": 227,
+      "pool_stolen": 4,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1240,
+        "expansions": 32611433,
+        "corridor_searches": 854,
+        "corridor_expansions": 25999694,
+        "window_searches": 386,
+        "window_expansions": 6611739,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 527545,
+        "max_net_expansions": 1521518,
+        "strict_corridor": {
+          "confined_searches": 854,
+          "confined_expansions": 25999694,
+          "max_cell_expansions": 12306727,
+          "oracle_search_span_8": 12306727,
+          "oracle_net_span_8": 12306727,
+          "unordered_span_8": 13190360,
+          "unordered_concurrent_expansions": 24957670,
+          "net_ordered_span_8": 19424076,
+          "net_ordered_concurrent_expansions": 20864187,
+          "fixed_order_dag_span_8": 31336565,
+          "fixed_order_dag_concurrent_expansions": 2494186,
+          "fixed_order_batch_span_8": 31670257,
+          "fixed_order_batch_concurrent_expansions": 1826802
+        },
+        "confined_domain": {
+          "confined_searches": 1240,
+          "confined_expansions": 32611433,
+          "max_cell_expansions": 7164891,
+          "oracle_search_span_8": 7164891,
+          "oracle_net_span_8": 7164891,
+          "unordered_span_8": 7921797,
+          "unordered_concurrent_expansions": 31298917,
+          "net_ordered_span_8": 8540703,
+          "net_ordered_concurrent_expansions": 31446298,
+          "fixed_order_dag_span_8": 23428877,
+          "fixed_order_dag_concurrent_expansions": 16038316,
+          "fixed_order_batch_span_8": 27959734,
+          "fixed_order_batch_concurrent_expansions": 8610948
+        },
+        "expanded_footprint": {
+          "confined_searches": 1240,
+          "confined_expansions": 32611433,
+          "max_cell_expansions": 6038117,
+          "oracle_search_span_8": 6038117,
+          "oracle_net_span_8": 6038117,
+          "unordered_span_8": 7076586,
+          "unordered_concurrent_expansions": 31103819,
+          "net_ordered_span_8": 8065870,
+          "net_ordered_concurrent_expansions": 30230317,
+          "fixed_order_dag_span_8": 22093674,
+          "fixed_order_dag_concurrent_expansions": 17459987,
+          "fixed_order_batch_span_8": 27192857,
+          "fixed_order_batch_concurrent_expansions": 9378226
+        },
+        "path_footprint": {
+          "confined_searches": 1240,
+          "confined_expansions": 32611433,
+          "max_cell_expansions": 2993328,
+          "oracle_search_span_8": 4076430,
+          "oracle_net_span_8": 4076430,
+          "unordered_span_8": 4861585,
+          "unordered_concurrent_expansions": 31950422,
+          "net_ordered_span_8": 5257071,
+          "net_ordered_concurrent_expansions": 32180802,
+          "fixed_order_dag_span_8": 18681219,
+          "fixed_order_dag_concurrent_expansions": 21865722,
+          "fixed_order_batch_span_8": 25063090,
+          "fixed_order_batch_concurrent_expansions": 12723394
+        }
+      }
+    },
+    {
+      "phase": "negotiate 10",
+      "expansions": 34371433,
+      "searches": 2043,
+      "coarse_expansions": 816980,
+      "batches": 161,
+      "batched_nets": 213,
+      "solo_reroutes": 0,
+      "parallel_expansions": 9900847,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 220,
+      "at_once_nets": 0,
+      "pool_tasks": 213,
+      "pool_stolen": 1,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1200,
+        "expansions": 34371433,
+        "corridor_searches": 843,
+        "corridor_expansions": 25264560,
+        "window_searches": 357,
+        "window_expansions": 9106873,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 566639,
+        "max_net_expansions": 1762124,
+        "strict_corridor": {
+          "confined_searches": 843,
+          "confined_expansions": 25264560,
+          "max_cell_expansions": 14289092,
+          "oracle_search_span_8": 14289092,
+          "oracle_net_span_8": 14289092,
+          "unordered_span_8": 14940014,
+          "unordered_concurrent_expansions": 25030473,
+          "net_ordered_span_8": 22519631,
+          "net_ordered_concurrent_expansions": 19277662,
+          "fixed_order_dag_span_8": 32975593,
+          "fixed_order_dag_concurrent_expansions": 2711189,
+          "fixed_order_batch_span_8": 33442112,
+          "fixed_order_batch_concurrent_expansions": 1787899
+        },
+        "confined_domain": {
+          "confined_searches": 1200,
+          "confined_expansions": 34371433,
+          "max_cell_expansions": 8722906,
+          "oracle_search_span_8": 8722906,
+          "oracle_net_span_8": 8722906,
+          "unordered_span_8": 9377924,
+          "unordered_concurrent_expansions": 31867103,
+          "net_ordered_span_8": 10204916,
+          "net_ordered_concurrent_expansions": 32636746,
+          "fixed_order_dag_span_8": 23866243,
+          "fixed_order_dag_concurrent_expansions": 18518298,
+          "fixed_order_batch_span_8": 29555285,
+          "fixed_order_batch_concurrent_expansions": 8843730
+        },
+        "expanded_footprint": {
+          "confined_searches": 1200,
+          "confined_expansions": 34371433,
+          "max_cell_expansions": 7226172,
+          "oracle_search_span_8": 7226172,
+          "oracle_net_span_8": 7226172,
+          "unordered_span_8": 8138505,
+          "unordered_concurrent_expansions": 32785139,
+          "net_ordered_span_8": 8299137,
+          "net_ordered_concurrent_expansions": 32897739,
+          "fixed_order_dag_span_8": 23232254,
+          "fixed_order_dag_concurrent_expansions": 18870133,
+          "fixed_order_batch_span_8": 28619947,
+          "fixed_order_batch_concurrent_expansions": 10082225
+        },
+        "path_footprint": {
+          "confined_searches": 1200,
+          "confined_expansions": 34371433,
+          "max_cell_expansions": 2982656,
+          "oracle_search_span_8": 4296430,
+          "oracle_net_span_8": 4296430,
+          "unordered_span_8": 5050099,
+          "unordered_concurrent_expansions": 33792597,
+          "net_ordered_span_8": 5896163,
+          "net_ordered_concurrent_expansions": 33405582,
+          "fixed_order_dag_span_8": 17710390,
+          "fixed_order_dag_concurrent_expansions": 26845937,
+          "fixed_order_batch_span_8": 26166436,
+          "fixed_order_batch_concurrent_expansions": 13988992
+        }
+      }
+    },
+    {
+      "phase": "negotiate 11",
+      "expansions": 33287721,
+      "searches": 2088,
+      "coarse_expansions": 833290,
+      "batches": 167,
+      "batched_nets": 220,
+      "solo_reroutes": 0,
+      "parallel_expansions": 8225659,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 218,
+      "at_once_nets": 0,
+      "pool_tasks": 220,
+      "pool_stolen": 2,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1230,
+        "expansions": 33287721,
+        "corridor_searches": 858,
+        "corridor_expansions": 25786672,
+        "window_searches": 372,
+        "window_expansions": 7501049,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 529828,
+        "max_net_expansions": 1713168,
+        "strict_corridor": {
+          "confined_searches": 858,
+          "confined_expansions": 25786672,
+          "max_cell_expansions": 13003955,
+          "oracle_search_span_8": 13003955,
+          "oracle_net_span_8": 13003955,
+          "unordered_span_8": 13806140,
+          "unordered_concurrent_expansions": 25485022,
+          "net_ordered_span_8": 20749783,
+          "net_ordered_concurrent_expansions": 20222768,
+          "fixed_order_dag_span_8": 31940236,
+          "fixed_order_dag_concurrent_expansions": 2642734,
+          "fixed_order_batch_span_8": 32283088,
+          "fixed_order_batch_concurrent_expansions": 1957030
+        },
+        "confined_domain": {
+          "confined_searches": 1230,
+          "confined_expansions": 33287721,
+          "max_cell_expansions": 7153067,
+          "oracle_search_span_8": 7153067,
+          "oracle_net_span_8": 7153067,
+          "unordered_span_8": 8092235,
+          "unordered_concurrent_expansions": 32494979,
+          "net_ordered_span_8": 8786792,
+          "net_ordered_concurrent_expansions": 32360504,
+          "fixed_order_dag_span_8": 23768535,
+          "fixed_order_dag_concurrent_expansions": 17076135,
+          "fixed_order_batch_span_8": 28219119,
+          "fixed_order_batch_concurrent_expansions": 9445581
+        },
+        "expanded_footprint": {
+          "confined_searches": 1230,
+          "confined_expansions": 33287721,
+          "max_cell_expansions": 5506294,
+          "oracle_search_span_8": 5506294,
+          "oracle_net_span_8": 5506294,
+          "unordered_span_8": 6755064,
+          "unordered_concurrent_expansions": 33280271,
+          "net_ordered_span_8": 8236523,
+          "net_ordered_concurrent_expansions": 31360218,
+          "fixed_order_dag_span_8": 22879446,
+          "fixed_order_dag_concurrent_expansions": 17725480,
+          "fixed_order_batch_span_8": 27878330,
+          "fixed_order_batch_concurrent_expansions": 9534156
+        },
+        "path_footprint": {
+          "confined_searches": 1230,
+          "confined_expansions": 33287721,
+          "max_cell_expansions": 3460291,
+          "oracle_search_span_8": 4160966,
+          "oracle_net_span_8": 4160966,
+          "unordered_span_8": 4798553,
+          "unordered_concurrent_expansions": 33155175,
+          "net_ordered_span_8": 5051780,
+          "net_ordered_concurrent_expansions": 33220621,
+          "fixed_order_dag_span_8": 18763240,
+          "fixed_order_dag_concurrent_expansions": 23524828,
+          "fixed_order_batch_span_8": 25434245,
+          "fixed_order_batch_concurrent_expansions": 13189793
+        }
+      }
+    },
+    {
+      "phase": "negotiate 12",
+      "expansions": 33460734,
+      "searches": 2053,
+      "coarse_expansions": 807597,
+      "batches": 167,
+      "batched_nets": 218,
+      "solo_reroutes": 0,
+      "parallel_expansions": 8227526,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 228,
+      "at_once_nets": 0,
+      "pool_tasks": 218,
+      "pool_stolen": 0,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1213,
+        "expansions": 33460734,
+        "corridor_searches": 840,
+        "corridor_expansions": 24860559,
+        "window_searches": 373,
+        "window_expansions": 8600175,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 663609,
+        "max_net_expansions": 2098571,
+        "strict_corridor": {
+          "confined_searches": 840,
+          "confined_expansions": 24860559,
+          "max_cell_expansions": 13790936,
+          "oracle_search_span_8": 13790936,
+          "oracle_net_span_8": 13790936,
+          "unordered_span_8": 14361128,
+          "unordered_concurrent_expansions": 24204451,
+          "net_ordered_span_8": 21723900,
+          "net_ordered_concurrent_expansions": 18811157,
+          "fixed_order_dag_span_8": 32049062,
+          "fixed_order_dag_concurrent_expansions": 2644176,
+          "fixed_order_batch_span_8": 32399496,
+          "fixed_order_batch_concurrent_expansions": 1944512
+        },
+        "confined_domain": {
+          "confined_searches": 1213,
+          "confined_expansions": 33460734,
+          "max_cell_expansions": 6762608,
+          "oracle_search_span_8": 6762608,
+          "oracle_net_span_8": 6762608,
+          "unordered_span_8": 7567716,
+          "unordered_concurrent_expansions": 32946142,
+          "net_ordered_span_8": 8684686,
+          "net_ordered_concurrent_expansions": 32639212,
+          "fixed_order_dag_span_8": 24263746,
+          "fixed_order_dag_concurrent_expansions": 16734597,
+          "fixed_order_batch_span_8": 28752337,
+          "fixed_order_batch_concurrent_expansions": 8666755
+        },
+        "expanded_footprint": {
+          "confined_searches": 1213,
+          "confined_expansions": 33460734,
+          "max_cell_expansions": 5159180,
+          "oracle_search_span_8": 5159180,
+          "oracle_net_span_8": 5159180,
+          "unordered_span_8": 6872347,
+          "unordered_concurrent_expansions": 33352089,
+          "net_ordered_span_8": 7087779,
+          "net_ordered_concurrent_expansions": 33325662,
+          "fixed_order_dag_span_8": 22985563,
+          "fixed_order_dag_concurrent_expansions": 17768343,
+          "fixed_order_batch_span_8": 27827458,
+          "fixed_order_batch_concurrent_expansions": 9694345
+        },
+        "path_footprint": {
+          "confined_searches": 1213,
+          "confined_expansions": 33460734,
+          "max_cell_expansions": 3435711,
+          "oracle_search_span_8": 4182592,
+          "oracle_net_span_8": 4182592,
+          "unordered_span_8": 4945288,
+          "unordered_concurrent_expansions": 32814494,
+          "net_ordered_span_8": 5797578,
+          "net_ordered_concurrent_expansions": 32877958,
+          "fixed_order_dag_span_8": 17984316,
+          "fixed_order_dag_concurrent_expansions": 25149354,
+          "fixed_order_batch_span_8": 25881033,
+          "fixed_order_batch_concurrent_expansions": 12657754
+        }
+      }
+    },
+    {
+      "phase": "negotiate 13",
+      "expansions": 33288825,
+      "searches": 2104,
+      "coarse_expansions": 824785,
+      "batches": 174,
+      "batched_nets": 228,
+      "solo_reroutes": 0,
+      "parallel_expansions": 8556071,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 230,
+      "at_once_nets": 0,
+      "pool_tasks": 228,
+      "pool_stolen": 2,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1242,
+        "expansions": 33288825,
+        "corridor_searches": 862,
+        "corridor_expansions": 24381692,
+        "window_searches": 380,
+        "window_expansions": 8907133,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 533571,
+        "max_net_expansions": 1918567,
+        "strict_corridor": {
+          "confined_searches": 862,
+          "confined_expansions": 24381692,
+          "max_cell_expansions": 14011237,
+          "oracle_search_span_8": 14011237,
+          "oracle_net_span_8": 14011237,
+          "unordered_span_8": 14827208,
+          "unordered_concurrent_expansions": 23804501,
+          "net_ordered_span_8": 21875035,
+          "net_ordered_concurrent_expansions": 17944651,
+          "fixed_order_dag_span_8": 31654752,
+          "fixed_order_dag_concurrent_expansions": 3184762,
+          "fixed_order_batch_span_8": 32280920,
+          "fixed_order_batch_concurrent_expansions": 1932426
+        },
+        "confined_domain": {
+          "confined_searches": 1242,
+          "confined_expansions": 33288825,
+          "max_cell_expansions": 7152592,
+          "oracle_search_span_8": 7152592,
+          "oracle_net_span_8": 7152592,
+          "unordered_span_8": 7810720,
+          "unordered_concurrent_expansions": 32055277,
+          "net_ordered_span_8": 8786742,
+          "net_ordered_concurrent_expansions": 31988778,
+          "fixed_order_dag_span_8": 23647463,
+          "fixed_order_dag_concurrent_expansions": 17429681,
+          "fixed_order_batch_span_8": 28806947,
+          "fixed_order_batch_concurrent_expansions": 8305271
+        },
+        "expanded_footprint": {
+          "confined_searches": 1242,
+          "confined_expansions": 33288825,
+          "max_cell_expansions": 5361711,
+          "oracle_search_span_8": 5361711,
+          "oracle_net_span_8": 5361711,
+          "unordered_span_8": 6630703,
+          "unordered_concurrent_expansions": 33151924,
+          "net_ordered_span_8": 7089315,
+          "net_ordered_concurrent_expansions": 32491390,
+          "fixed_order_dag_span_8": 22083611,
+          "fixed_order_dag_concurrent_expansions": 18730215,
+          "fixed_order_batch_span_8": 27234989,
+          "fixed_order_batch_concurrent_expansions": 10486826
+        },
+        "path_footprint": {
+          "confined_searches": 1242,
+          "confined_expansions": 33288825,
+          "max_cell_expansions": 3363287,
+          "oracle_search_span_8": 4161104,
+          "oracle_net_span_8": 4161104,
+          "unordered_span_8": 5093409,
+          "unordered_concurrent_expansions": 32564623,
+          "net_ordered_span_8": 5529742,
+          "net_ordered_concurrent_expansions": 32574075,
+          "fixed_order_dag_span_8": 17381844,
+          "fixed_order_dag_concurrent_expansions": 25035006,
+          "fixed_order_batch_span_8": 25165166,
+          "fixed_order_batch_concurrent_expansions": 13578876
+        }
+      }
+    },
+    {
+      "phase": "negotiate 14",
+      "expansions": 34923655,
+      "searches": 2076,
+      "coarse_expansions": 840836,
+      "batches": 170,
+      "batched_nets": 230,
+      "solo_reroutes": 0,
+      "parallel_expansions": 10058016,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 222,
+      "at_once_nets": 0,
+      "pool_tasks": 230,
+      "pool_stolen": 5,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1231,
+        "expansions": 34923655,
+        "corridor_searches": 845,
+        "corridor_expansions": 24709648,
+        "window_searches": 386,
+        "window_expansions": 10214007,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 613332,
+        "max_net_expansions": 2065597,
+        "strict_corridor": {
+          "confined_searches": 845,
+          "confined_expansions": 24709648,
+          "max_cell_expansions": 15340643,
+          "oracle_search_span_8": 15340643,
+          "oracle_net_span_8": 15340643,
+          "unordered_span_8": 16117212,
+          "unordered_concurrent_expansions": 23866473,
+          "net_ordered_span_8": 22913313,
+          "net_ordered_concurrent_expansions": 19117955,
+          "fixed_order_dag_span_8": 33353706,
+          "fixed_order_dag_concurrent_expansions": 3100173,
+          "fixed_order_batch_span_8": 33956915,
+          "fixed_order_batch_concurrent_expansions": 1893755
+        },
+        "confined_domain": {
+          "confined_searches": 1231,
+          "confined_expansions": 34923655,
+          "max_cell_expansions": 8718053,
+          "oracle_search_span_8": 8718053,
+          "oracle_net_span_8": 8718053,
+          "unordered_span_8": 9246812,
+          "unordered_concurrent_expansions": 32513007,
+          "net_ordered_span_8": 9874971,
+          "net_ordered_concurrent_expansions": 32540134,
+          "fixed_order_dag_span_8": 23227528,
+          "fixed_order_dag_concurrent_expansions": 20856820,
+          "fixed_order_batch_span_8": 29743634,
+          "fixed_order_batch_concurrent_expansions": 9441106
+        },
+        "expanded_footprint": {
+          "confined_searches": 1231,
+          "confined_expansions": 34923655,
+          "max_cell_expansions": 6485134,
+          "oracle_search_span_8": 6485134,
+          "oracle_net_span_8": 6485134,
+          "unordered_span_8": 7900952,
+          "unordered_concurrent_expansions": 33220380,
+          "net_ordered_span_8": 8139791,
+          "net_ordered_concurrent_expansions": 33239681,
+          "fixed_order_dag_span_8": 22508279,
+          "fixed_order_dag_concurrent_expansions": 20765688,
+          "fixed_order_batch_span_8": 28705120,
+          "fixed_order_batch_concurrent_expansions": 10736393
+        },
+        "path_footprint": {
+          "confined_searches": 1231,
+          "confined_expansions": 34923655,
+          "max_cell_expansions": 3171301,
+          "oracle_search_span_8": 4365457,
+          "oracle_net_span_8": 4365457,
+          "unordered_span_8": 5206684,
+          "unordered_concurrent_expansions": 33995573,
+          "net_ordered_span_8": 5748120,
+          "net_ordered_concurrent_expansions": 34389387,
+          "fixed_order_dag_span_8": 17993995,
+          "fixed_order_dag_concurrent_expansions": 26713952,
+          "fixed_order_batch_span_8": 26260227,
+          "fixed_order_batch_concurrent_expansions": 14269286
+        }
+      }
+    },
+    {
+      "phase": "negotiate 15",
+      "expansions": 34618249,
+      "searches": 2049,
+      "coarse_expansions": 840345,
+      "batches": 169,
+      "batched_nets": 222,
+      "solo_reroutes": 0,
+      "parallel_expansions": 9166813,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": 227,
+      "at_once_nets": 0,
+      "pool_tasks": 222,
+      "pool_stolen": 4,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      },
+      "corridors": {
+        "searches": 1206,
+        "expansions": 34618249,
+        "corridor_searches": 843,
+        "corridor_expansions": 24892171,
+        "window_searches": 363,
+        "window_expansions": 9726078,
+        "full_board_searches": 0,
+        "full_board_expansions": 0,
+        "max_search_expansions": 712076,
+        "max_net_expansions": 2442023,
+        "strict_corridor": {
+          "confined_searches": 843,
+          "confined_expansions": 24892171,
+          "max_cell_expansions": 14928714,
+          "oracle_search_span_8": 14928714,
+          "oracle_net_span_8": 14928714,
+          "unordered_span_8": 15729232,
+          "unordered_concurrent_expansions": 24040459,
+          "net_ordered_span_8": 23195194,
+          "net_ordered_concurrent_expansions": 18174467,
+          "fixed_order_dag_span_8": 32931854,
+          "fixed_order_dag_concurrent_expansions": 3258430,
+          "fixed_order_batch_span_8": 33562480,
+          "fixed_order_batch_concurrent_expansions": 2012888
+        },
+        "confined_domain": {
+          "confined_searches": 1206,
+          "confined_expansions": 34618249,
+          "max_cell_expansions": 8751866,
+          "oracle_search_span_8": 8751866,
+          "oracle_net_span_8": 8751866,
+          "unordered_span_8": 9118339,
+          "unordered_concurrent_expansions": 32315975,
+          "net_ordered_span_8": 9563428,
+          "net_ordered_concurrent_expansions": 32534237,
+          "fixed_order_dag_span_8": 23595257,
+          "fixed_order_dag_concurrent_expansions": 19749475,
+          "fixed_order_batch_span_8": 29930390,
+          "fixed_order_batch_concurrent_expansions": 8539021
+        },
+        "expanded_footprint": {
+          "confined_searches": 1206,
+          "confined_expansions": 34618249,
+          "max_cell_expansions": 7808323,
+          "oracle_search_span_8": 7808323,
+          "oracle_net_span_8": 7808323,
+          "unordered_span_8": 8293740,
+          "unordered_concurrent_expansions": 32928025,
+          "net_ordered_span_8": 8297981,
+          "net_ordered_concurrent_expansions": 33489729,
+          "fixed_order_dag_span_8": 22478152,
+          "fixed_order_dag_concurrent_expansions": 20293097,
+          "fixed_order_batch_span_8": 29003895,
+          "fixed_order_batch_concurrent_expansions": 9865708
+        },
+        "path_footprint": {
+          "confined_searches": 1206,
+          "confined_expansions": 34618249,
+          "max_cell_expansions": 2831795,
+          "oracle_search_span_8": 4327282,
+          "oracle_net_span_8": 4327282,
+          "unordered_span_8": 5294051,
+          "unordered_concurrent_expansions": 33780301,
+          "net_ordered_span_8": 6246145,
+          "net_ordered_concurrent_expansions": 33180481,
+          "fixed_order_dag_span_8": 17489415,
+          "fixed_order_dag_concurrent_expansions": 27096689,
+          "fixed_order_batch_span_8": 26197213,
+          "fixed_order_batch_concurrent_expansions": 13747739
+        }
+      }
+    },
+    {
+      "phase": "endgame",
+      "expansions": 58963135,
+      "searches": 1033,
+      "coarse_expansions": 14093552,
+      "batches": 0,
+      "batched_nets": 0,
+      "solo_reroutes": 0,
+      "parallel_expansions": 0,
+      "repeats": {
+        "failed": 412,
+        "failed_expansions": 8183701,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 253,
+        "corridor_failed_expansions": 1061968,
+        "window_failed": 149,
+        "window_failed_expansions": 3943237,
+        "fallback_failed": 10,
+        "fallback_failed_expansions": 3178496,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 14,
+        "skipped_interior": 121,
+        "skipped_backward": 0
+      },
+      "conflict_nets": -1,
+      "at_once_nets": 0,
+      "pool_tasks": 0,
+      "pool_stolen": 0,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      }
+    },
+    {
+      "phase": "second chance",
+      "expansions": 93834759,
+      "searches": 1721,
+      "coarse_expansions": 30866000,
+      "batches": 0,
+      "batched_nets": 0,
+      "solo_reroutes": 0,
+      "parallel_expansions": 0,
+      "repeats": {
+        "failed": 498,
+        "failed_expansions": 3536565,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 8,
+        "content_repeat_failed_expansions": 19941,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 263,
+        "corridor_failed_expansions": 576272,
+        "window_failed": 211,
+        "window_failed_expansions": 1729969,
+        "fallback_failed": 24,
+        "fallback_failed_expansions": 1230324,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 20,
+        "skipped_interior": 160,
+        "skipped_backward": 0
+      },
+      "conflict_nets": -1,
+      "at_once_nets": 0,
+      "pool_tasks": 0,
+      "pool_stolen": 0,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      }
+    },
+    {
+      "phase": "repair",
+      "expansions": 0,
+      "searches": 0,
+      "coarse_expansions": 0,
+      "batches": 0,
+      "batched_nets": 0,
+      "solo_reroutes": 0,
+      "parallel_expansions": 0,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": -1,
+      "at_once_nets": 0,
+      "pool_tasks": 0,
+      "pool_stolen": 0,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      }
+    },
+    {
+      "phase": "cleanup",
+      "expansions": 51528215,
+      "searches": 2136,
+      "coarse_expansions": 15126807,
+      "batches": 0,
+      "batched_nets": 0,
+      "solo_reroutes": 0,
+      "parallel_expansions": 0,
+      "repeats": {
+        "failed": 330,
+        "failed_expansions": 5416812,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 4,
+        "content_repeat_failed_expansions": 1893,
+        "content_repeat_found": 1,
+        "content_repeat_found_expansions": 180,
+        "corridor_failed": 220,
+        "corridor_failed_expansions": 866705,
+        "window_failed": 96,
+        "window_failed_expansions": 2370273,
+        "fallback_failed": 14,
+        "fallback_failed_expansions": 2179834,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 8,
+        "skipped_interior": 67,
+        "skipped_backward": 0
+      },
+      "conflict_nets": -1,
+      "at_once_nets": 0,
+      "pool_tasks": 0,
+      "pool_stolen": 0,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      }
+    },
+    {
+      "phase": "cleanup second chance",
+      "expansions": 0,
+      "searches": 0,
+      "coarse_expansions": 0,
+      "batches": 0,
+      "batched_nets": 0,
+      "solo_reroutes": 0,
+      "parallel_expansions": 0,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": -1,
+      "at_once_nets": 0,
+      "pool_tasks": 0,
+      "pool_stolen": 0,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      }
+    },
+    {
+      "phase": "export",
+      "expansions": 0,
+      "searches": 0,
+      "coarse_expansions": 0,
+      "batches": 0,
+      "batched_nets": 0,
+      "solo_reroutes": 0,
+      "parallel_expansions": 0,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": -1,
+      "at_once_nets": 0,
+      "pool_tasks": 0,
+      "pool_stolen": 0,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      }
+    },
+    {
+      "phase": "smoothing",
+      "expansions": 0,
+      "searches": 0,
+      "coarse_expansions": 0,
+      "batches": 0,
+      "batched_nets": 0,
+      "solo_reroutes": 0,
+      "parallel_expansions": 0,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": -1,
+      "at_once_nets": 0,
+      "pool_tasks": 0,
+      "pool_stolen": 0,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      }
+    },
+    {
+      "phase": "verify",
+      "expansions": 0,
+      "searches": 0,
+      "coarse_expansions": 0,
+      "batches": 0,
+      "batched_nets": 0,
+      "solo_reroutes": 0,
+      "parallel_expansions": 0,
+      "repeats": {
+        "failed": 0,
+        "failed_expansions": 0,
+        "repeat_failed": 0,
+        "repeat_failed_expansions": 0,
+        "repeat_found": 0,
+        "repeat_found_expansions": 0,
+        "content_repeat_failed": 0,
+        "content_repeat_failed_expansions": 0,
+        "content_repeat_found": 0,
+        "content_repeat_found_expansions": 0,
+        "corridor_failed": 0,
+        "corridor_failed_expansions": 0,
+        "window_failed": 0,
+        "window_failed_expansions": 0,
+        "fallback_failed": 0,
+        "fallback_failed_expansions": 0,
+        "interior_failed": 0,
+        "interior_fallback_found": 0,
+        "interior_fallback_expansions": 0,
+        "skipped_same": 0,
+        "skipped_interior": 0,
+        "skipped_backward": 0
+      },
+      "conflict_nets": -1,
+      "at_once_nets": 0,
+      "pool_tasks": 0,
+      "pool_stolen": 0,
+      "speculation": {
+        "units": 0,
+        "used": 0,
+        "used_expansions": 0,
+        "wasted_expansions": 0,
+        "mismatches": 0
+      }
+    }
+  ],
+  "work": {
+    "stamps": 9120,
+    "conflict_checks": 21772,
+    "exact_edge_checks": 2972378,
+    "edge_cache_lookups": 31841874,
+    "edge_cache_misses": 1868071,
+    "class_edge_misses": 43815,
+    "class_disk_lookups": 4282931,
+    "class_disk_misses": 280476,
+    "class_occupancy_lookups": 4217092,
+    "class_occupancy_misses": 2093828,
+    "class_zone_skips": 0,
+    "class_free_skips": 55242,
+    "via_checks": 355589141,
+    "spec_replicas": 0,
+    "search_table_capacity": 262144,
+    "search_table_inserts": 22410,
+    "search_table_drops": 0,
+    "search_table_content_drops": 1,
+    "legality": {
+      "cell": 0,
+      "cell_skippable": 0,
+      "disk": 0,
+      "disk_skippable": 0,
+      "exact": 0,
+      "exact_skippable": 0,
+      "edge": 0,
+      "edge_skippable": 0,
+      "skippable_relaxed": 0
+    },
+    "target_failures": {
+      "failed_searches": 0,
+      "failed_expansions": 0,
+      "under_1k": 0,
+      "under_1k_expansions": 0,
+      "under_10k": 0,
+      "under_10k_expansions": 0,
+      "under_100k": 0,
+      "under_100k_expansions": 0,
+      "over_100k": 0,
+      "over_100k_expansions": 0
+    },
+    "global_nodes": 0,
+    "global_expansions": 0
+  },
+  "large_pages": {
+    "requested": false,
+    "status": "off",
+    "page_bytes": 0,
+    "bytes": 0,
+    "large_bytes": 0,
+    "arrays": []
+  },
+  "top_searches": [],
+  "unrouted_nets": [
+    "+5V",
+    "/buspci.sch/P_AD18",
+    "/buspci.sch/P_AD29",
+    "/buspci.sch/P_SERR#",
+    "/buspci.sch/P_AD3",
+    "/buspci.sch/EQ2",
+    "/IRQ_SRL",
+    "/buspci.sch/EA4",
+    "/buspci.sch/EA6",
+    "/buspci.sch/EA5",
+    "/X_IRQ",
+    "/PTADR-",
+    "/DQ21",
+    "/WRFIFDO-",
+    "/buspci.sch/EA7",
+    "/PTRDY-",
+    "/DQ1",
+    "/DQ2",
+    "/DQ4",
+    "/DQ6",
+    "/DQ12",
+    "/DQ10",
+    "/DQ8",
+    "/graphic/IA8",
+    "/TVRAM30",
+    "/TVRAM27",
+    "/TVRAM25",
+    "/ACCES_RAM-",
+    "/graphic/HDOUT",
+    "/graphic/HDREFOUT",
+    "/graphic/14MHZOUT",
+    "/TVB6",
+    "/TVB4",
+    "/TVB3",
+    "/TVB2",
+    "/TVB1",
+    "/TVG7",
+    "/TVG4",
+    "/TVG0",
+    "/TVR7",
+    "/TVR5",
+    "/TVR2",
+    "/TVR1",
+    "/BLANK-",
+    "/CLKCDA",
+    "/TVI1",
+    "/VD_PAL-",
+    "/HD_PAL-",
+    "/BT812_RD-",
+    "/SYSRST-",
+    "Net-(U10-CLEVEL)",
+    "/BE-3",
+    "/BE-1",
+    "/ADR2",
+    "/WRFULL",
+    "/RDEMPTY",
+    "/PTWR",
+    "/PTBURST",
+    "/PTBE-1",
+    "/PTBE-2",
+    "/PTBE-3",
+    "/ADR6",
+    "/TVRAM0",
+    "/TVRAM16",
+    "/TVRAM1",
+    "/TVRAM2",
+    "/TVRAM18",
+    "/TVRAM3",
+    "/TVRAM20",
+    "/TVRAM5",
+    "/TVRAM22",
+    "/TVRAM23",
+    "/TVRAM8",
+    "/TVRAM10",
+    "/TVRAM11",
+    "/TVRAM13",
+    "/TVRAM14",
+    "/TVRAM15",
+    "/RAS0-",
+    "/ACQ_ON",
+    "/X_PROG-",
+    "/X_DATA",
+    "/X_CLK",
+    "/graphic/RESERV1",
+    "/graphic/CSIO-"
+  ],
+  "unrouted_details": [
+    {
+      "net": "+5V",
+      "missing": 5,
+      "reasons": [
+        "no room left by other nets' routing: U10-57 U10-91 U11-71 U23-3 U24-20"
+      ]
+    },
+    {
+      "net": "/buspci.sch/P_AD18",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U11-8"
+      ]
+    },
+    {
+      "net": "/buspci.sch/P_AD29",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U11-148"
+      ]
+    },
+    {
+      "net": "/buspci.sch/P_SERR#",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U11-26"
+      ]
+    },
+    {
+      "net": "/buspci.sch/P_AD3",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U11-52"
+      ]
+    },
+    {
+      "net": "/buspci.sch/EQ2",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U11-17"
+      ]
+    },
+    {
+      "net": "/IRQ_SRL",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-134"
+      ]
+    },
+    {
+      "net": "/buspci.sch/EA4",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U11-81"
+      ]
+    },
+    {
+      "net": "/buspci.sch/EA6",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U11-97"
+      ]
+    },
+    {
+      "net": "/buspci.sch/EA5",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U11-89"
+      ]
+    },
+    {
+      "net": "/X_IRQ",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U11-109"
+      ]
+    },
+    {
+      "net": "/PTADR-",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U23-24"
+      ]
+    },
+    {
+      "net": "/DQ21",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U5-7"
+      ]
+    },
+    {
+      "net": "/WRFIFDO-",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-18"
+      ]
+    },
+    {
+      "net": "/buspci.sch/EA7",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U11-101"
+      ]
+    },
+    {
+      "net": "/PTRDY-",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U23-19"
+      ]
+    },
+    {
+      "net": "/DQ1",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U11-99"
+      ]
+    },
+    {
+      "net": "/DQ2",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U10-94"
+      ]
+    },
+    {
+      "net": "/DQ4",
+      "missing": 3,
+      "reasons": [
+        "no room left by other nets' routing: U10-96 U11-95 U24-25"
+      ]
+    },
+    {
+      "net": "/DQ6",
+      "missing": 3,
+      "reasons": [
+        "no room left by other nets' routing: U10-99 U11-92 U24-27"
+      ]
+    },
+    {
+      "net": "/DQ12",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U11-80"
+      ]
+    },
+    {
+      "net": "/DQ10",
+      "missing": 3,
+      "reasons": [
+        "no room left by other nets' routing: U11-83 U24-34 U4-4"
+      ]
+    },
+    {
+      "net": "/DQ8",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U23-97 U24-32"
+      ]
+    },
+    {
+      "net": "/graphic/IA8",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-93"
+      ]
+    },
+    {
+      "net": "/TVRAM30",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-61"
+      ]
+    },
+    {
+      "net": "/TVRAM27",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-58"
+      ]
+    },
+    {
+      "net": "/TVRAM25",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-56"
+      ]
+    },
+    {
+      "net": "/ACCES_RAM-",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-21"
+      ]
+    },
+    {
+      "net": "/graphic/HDOUT",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-7"
+      ]
+    },
+    {
+      "net": "/graphic/HDREFOUT",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-6"
+      ]
+    },
+    {
+      "net": "/graphic/14MHZOUT",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-95"
+      ]
+    },
+    {
+      "net": "/TVB6",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-98"
+      ]
+    },
+    {
+      "net": "/TVB4",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U8-28 U9-65"
+      ]
+    },
+    {
+      "net": "/TVB3",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U10-52 U22-95"
+      ]
+    },
+    {
+      "net": "/TVB2",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U8-30 U9-63"
+      ]
+    },
+    {
+      "net": "/TVB1",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U8-31 U9-62"
+      ]
+    },
+    {
+      "net": "/TVG7",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U10-67"
+      ]
+    },
+    {
+      "net": "/TVG4",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U10-70 U22-71"
+      ]
+    },
+    {
+      "net": "/TVG0",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U10-74"
+      ]
+    },
+    {
+      "net": "/TVR7",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-91"
+      ]
+    },
+    {
+      "net": "/TVR5",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U10-60 U22-87"
+      ]
+    },
+    {
+      "net": "/TVR2",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U10-63 U22-84"
+      ]
+    },
+    {
+      "net": "/TVR1",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U10-64"
+      ]
+    },
+    {
+      "net": "/BLANK-",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-53"
+      ]
+    },
+    {
+      "net": "/CLKCDA",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-79"
+      ]
+    },
+    {
+      "net": "/TVI1",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-107"
+      ]
+    },
+    {
+      "net": "/VD_PAL-",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-37"
+      ]
+    },
+    {
+      "net": "/HD_PAL-",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-52"
+      ]
+    },
+    {
+      "net": "/BT812_RD-",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U23-71"
+      ]
+    },
+    {
+      "net": "/SYSRST-",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U10-87"
+      ]
+    },
+    {
+      "net": "Net-(U10-CLEVEL)",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: C7-1 R27-2"
+      ]
+    },
+    {
+      "net": "/BE-3",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U23-35 U24-147"
+      ]
+    },
+    {
+      "net": "/BE-1",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U11-63"
+      ]
+    },
+    {
+      "net": "/ADR2",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U23-48 U24-137"
+      ]
+    },
+    {
+      "net": "/WRFULL",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-17"
+      ]
+    },
+    {
+      "net": "/RDEMPTY",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-15"
+      ]
+    },
+    {
+      "net": "/PTWR",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U23-16"
+      ]
+    },
+    {
+      "net": "/PTBURST",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U23-17"
+      ]
+    },
+    {
+      "net": "/PTBE-1",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U23-21"
+      ]
+    },
+    {
+      "net": "/PTBE-2",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U23-22 U24-156"
+      ]
+    },
+    {
+      "net": "/PTBE-3",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U23-23 U24-155"
+      ]
+    },
+    {
+      "net": "/ADR6",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U23-39 U24-143"
+      ]
+    },
+    {
+      "net": "/TVRAM0",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-17"
+      ]
+    },
+    {
+      "net": "/TVRAM16",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-43"
+      ]
+    },
+    {
+      "net": "/TVRAM1",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-19"
+      ]
+    },
+    {
+      "net": "/TVRAM2",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-20"
+      ]
+    },
+    {
+      "net": "/TVRAM18",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-45"
+      ]
+    },
+    {
+      "net": "/TVRAM3",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-18"
+      ]
+    },
+    {
+      "net": "/TVRAM20",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-47"
+      ]
+    },
+    {
+      "net": "/TVRAM5",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-29"
+      ]
+    },
+    {
+      "net": "/TVRAM22",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-53"
+      ]
+    },
+    {
+      "net": "/TVRAM23",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-54"
+      ]
+    },
+    {
+      "net": "/TVRAM8",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-33"
+      ]
+    },
+    {
+      "net": "/TVRAM10",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-35"
+      ]
+    },
+    {
+      "net": "/TVRAM11",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-36"
+      ]
+    },
+    {
+      "net": "/TVRAM13",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-40"
+      ]
+    },
+    {
+      "net": "/TVRAM14",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-41"
+      ]
+    },
+    {
+      "net": "/TVRAM15",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U22-42"
+      ]
+    },
+    {
+      "net": "/RAS0-",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-74"
+      ]
+    },
+    {
+      "net": "/ACQ_ON",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-48"
+      ]
+    },
+    {
+      "net": "/X_PROG-",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U23-84 U24-82"
+      ]
+    },
+    {
+      "net": "/X_DATA",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-118"
+      ]
+    },
+    {
+      "net": "/X_CLK",
+      "missing": 2,
+      "reasons": [
+        "no room left by other nets' routing: U23-86 U24-119"
+      ]
+    },
+    {
+      "net": "/graphic/RESERV1",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-44"
+      ]
+    },
+    {
+      "net": "/graphic/CSIO-",
+      "missing": 1,
+      "reasons": [
+        "no room left by other nets' routing: U24-159"
+      ]
+    }
+  ],
+  "connections_not_attempted": 0,
+  "pins_not_found": [],
+  "notes": [
+    "negotiation stopped after 15 passes without progress",
+    "rip-up repair stopped at its work budget",
+    "clean-up rerouted 120 nets, removing 73 vias",
+    "8 incomplete nets gained connections from a whole-board detour after the endgame",
+    "whole-board detours: 55 re-searches after barring cells inside a wider net's clearance (3 still too close after 6)",
+    "coarse-grid corridors: 13865 of 14601 searches found a path inside their corridor",
+    "192 conflicting nets were rerouted without sharing after negotiation (95 kept their clean connections)",
+    "pull-tight straightened 843 wires"
+  ],
+  "ses_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+}

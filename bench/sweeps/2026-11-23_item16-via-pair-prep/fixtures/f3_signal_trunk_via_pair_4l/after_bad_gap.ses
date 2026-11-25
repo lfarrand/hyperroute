@@ -1,0 +1,31 @@
+(session f3_signal_trunk_via_pair_4l.ses
+  (base_design f3_signal_trunk_via_pair_4l.dsn)
+  (routes
+    (resolution um 10)
+    (parser
+      (host_cad "item16-prep")
+    )
+    (library_out
+      (padstack Via[0-3]_600:300_um
+        (shape (circle F.Cu 6000 0 0))
+        (shape (circle In1.Cu 6000 0 0))
+        (shape (circle In2.Cu 6000 0 0))
+        (shape (circle B.Cu 6000 0 0))
+        (attach off)
+      )
+    )
+    (network_out
+      (net N_BLK
+        (wire (path In1.Cu 2500  1100000 -960000  1100000 -1000000))
+      )
+      (net N_TOP_WALL
+        (wire (path F.Cu 2500  1065000 -911000  1065000 -1049000))
+      )
+      (net N_SIG
+        (wire (path F.Cu 2500  1035000 -980000  1050000 -980000))
+        (wire (path In1.Cu 2500  1050000 -980000  1080000 -930000  1120000 -930000  1154000 -980000))
+        (via Via[0-3]_600:300_um 1050000 -980000)
+      )
+    )
+  )
+)

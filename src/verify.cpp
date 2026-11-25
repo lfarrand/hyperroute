@@ -2,7 +2,9 @@
 // Copyright (C) 2026 Lee Farrand
 // Exact clearance verifier for routed copper. Independent of the grid model so it
 // can catch router bugs; KiCad's DRC remains the final authority.
+#include <algorithm>
 #include <cmath>
+#include <map>
 #include <sstream>
 
 #include "kr/router.hpp"
@@ -50,11 +52,14 @@ detail::StaticChecker::StaticChecker(const Board& b, const RouterOptions& opt)
     sidx_->build(boxes, 2000);
     max_c_ = opt.edge_clearance_um;
     for (std::size_t i = 0; i < b.nets.size(); ++i) max_c_ = std::max(max_c_, net_clearance(b, int(i), opt));
+    for (const auto& s : statics_) max_c_ = std::max({max_c_, s.clearance, s.mask_via_clearance});
     max_c_ = std::max(max_c_, b.default_clearance);
     // Hole rules can reach further than copper clearances.
     double max_drill = 0;
     for (const auto& v : b.vias) max_drill = std::max(max_drill, v.drill);
     max_c_ = std::max({max_c_, opt.hole_clearance_um + max_drill / 2, opt.hole_to_hole_um + max_drill});
+    for (const auto& s : statics_)
+        if (s.pad_floor > 0) max_c_ = std::max(max_c_, s.clearance + max_drill / 2);
 }
 
 detail::StaticChecker::~StaticChecker() { delete sidx_; }
@@ -91,11 +96,20 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
                 if (!via) return;
                 need = c;
                 break;
+            case StaticItem::Kind::MaskKeepout:
+                if (s.net == net && s.net >= 0) return;
+                need = via ? std::max(s.clearance, s.mask_via_clearance) : s.clearance;
+                break;
             case StaticItem::Kind::Pad:
             case StaticItem::Kind::FixedCopper:
                 // new via hole vs an existing via hole: hole-to-hole applies to any nets
                 if (via && drill > 0 && s.drill > 0 && norm(shape.a - s.shape.a) < (drill + s.drill) / 2 + opt.hole_to_hole_um - kTol) {
                     out.push_back({describe(b, "via holes too close", net, s.net), net, s.net, shape.a});
+                    return;
+                }
+                if (s.pad_hole && via && drill > 0 &&
+                    dist_point_shape(shape.a, s.shape) < drill / 2 + opt.hole_to_hole_um - kTol) {
+                    out.push_back({describe(b, "via hole too close to pad hole", net, s.net), net, s.net, shape.a});
                     return;
                 }
                 if (s.net == net && s.net >= 0) {
@@ -113,7 +127,8 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
             ss << "clearance " << d << " um < " << need << " um";
             out.push_back({describe(b, ss.str(), net, s.net), net, s.net, shape.a});
         } else if (via && drill > 0 && s.kind != StaticItem::Kind::Edge && s.kind != StaticItem::Kind::ViaKeepout &&
-                   s.kind != StaticItem::Kind::WireKeepout && dist_point_shape(shape.a, s.shape) < drill / 2 + opt.hole_clearance_um - kTol) {
+                   s.kind != StaticItem::Kind::WireKeepout && s.kind != StaticItem::Kind::MaskKeepout &&
+                   dist_point_shape(shape.a, s.shape) < drill / 2 + std::max(opt.hole_clearance_um, s.pad_floor) - kTol) {
             out.push_back({describe(b, "via hole too close to copper", net, s.net), net, s.net, shape.a});
         }
     });
@@ -188,7 +203,93 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
             }
         });
     }
+    check_mask_claims(b, r, opt, out);
     return out;
+}
+
+std::vector<detail::MaskClaim> detail::contested_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt) {
+    constexpr double kTol = 1e-3;  // 1 nm
+    std::vector<MaskClaim> claims;
+    for (std::size_t ki = 0; ki < b.keepouts.size(); ++ki) {
+        const Keepout& ko = b.keepouts[ki];
+        if (ko.kind != Keepout::Kind::Mask || !ko.claimable) continue;
+        // Copper on the aperture's face within the mask-to-copper reach touches it. A via has
+        // copper on every layer; an untented one also has its own opening, which reaches as
+        // far as the mask web (Keepout::via_clearance).
+        const double reach = std::max(0.0, ko.clearance) + opt.clearance_margin_um;
+        const double via_reach = std::max(reach, ko.via_clearance + opt.clearance_margin_um);
+        const Box box = ko.shape.bbox().inflated(via_reach + 1);
+        auto touches = [&](int layer, const Shape& s, bool via) {
+            if (!via && layer >= 0 && ko.layer >= 0 && layer != ko.layer) return false;
+            const Box sb = s.bbox();
+            if (sb.x1 < box.x0 || sb.x0 > box.x1 || sb.y1 < box.y0 || sb.y0 > box.y1) return false;
+            return too_close(dist_shape_shape(s, ko.shape), via ? via_reach : reach, kTol);
+        };
+        // DSN fixed wires and routed wires can both be a single copper dot.
+        auto wire_contact = [&](const auto& w, Vec2& at) {
+            for (std::size_t k = 0; k < w.pts.size(); ++k) {
+                if (k + 1 == w.pts.size() && k != 0) break;
+                const Vec2 a = w.pts[k], end = w.pts.size() == 1 ? a : w.pts[k + 1];
+                if (touches(w.layer, Shape::capsule(a, end, w.width / 2), false)) {
+                    at = a;
+                    return true;
+                }
+            }
+            return false;
+        };
+        auto via_radius = [&](int padstack) {
+            return padstack >= 0 && padstack < static_cast<int>(b.vias.size()) ? b.vias[padstack].diameter / 2 : 0.0;
+        };
+        // Existing copper claims first: it cannot be rolled back.
+        std::map<int, bool> existing;
+        for (const auto& w : b.fixed_wires) {
+            Vec2 at;
+            if (w.net >= 0 && wire_contact(w, at)) existing[w.net] = true;
+        }
+        for (const auto& v : b.fixed_vias)
+            if (v.net >= 0 && touches(-1, Shape::circle(v.pos, via_radius(v.padstack)), true)) existing[v.net] = true;
+        std::map<int, Vec2> routed;  // net -> where it first touches
+        for (std::size_t ni = 0; ni < r.nets.size() && ni < b.nets.size(); ++ni) {
+            const NetRoute& nr = r.nets[ni];
+            Vec2 at;
+            bool hit = std::any_of(nr.wires.begin(), nr.wires.end(), [&](const auto& w) { return wire_contact(w, at); });
+            for (std::size_t k = 0; !hit && k < nr.vias.size(); ++k)
+                if (touches(-1, Shape::circle(nr.vias[k].pos, via_radius(nr.vias[k].padstack)), true)) {
+                    hit = true;
+                    at = nr.vias[k].pos;
+                }
+            if (hit) routed.emplace(static_cast<int>(ni), at);
+        }
+        if (routed.size() + existing.size() < 2) continue;
+        // The claimant kept: existing copper's net, else the routed net with the most routed
+        // connections (ties: the lower index). Both orders are fixed, so the outcome is too.
+        int keep = -1;
+        if (!existing.empty()) {
+            keep = existing.begin()->first;
+        } else {
+            for (const auto& entry : routed) {
+                const int net = entry.first;
+                if (keep < 0 || r.nets[net].connections_routed > r.nets[keep].connections_routed) keep = net;
+            }
+        }
+        MaskClaim c{ki, keep, {}};
+        for (const auto& [net, at] : routed)
+            if (net != keep) c.extra.push_back({net, at});
+        if (!c.extra.empty()) claims.push_back(std::move(c));
+    }
+    return claims;
+}
+
+void detail::check_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt, std::vector<Violation>& out) {
+    for (const MaskClaim& c : contested_mask_claims(b, r, opt)) {
+        const Keepout& ko = b.keepouts[c.keepout];
+        for (const auto& [net, at] : c.extra) {
+            std::ostringstream ss;
+            ss << "solder-mask aperture " << (ko.name.empty() ? std::string("<unnamed>") : ko.name)
+               << " already claimed by net " << b.nets[c.keep].name;
+            out.push_back({describe(b, ss.str(), net, -1), net, -1, at});
+        }
+    }
 }
 
 }  // namespace kr
