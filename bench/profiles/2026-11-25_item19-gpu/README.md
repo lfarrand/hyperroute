@@ -1,6 +1,6 @@
 # A GPU wavefront for HyperRoute's backward distance field
 
-On 2026-11-25 an Apple M5 Max (Metal) and Lee's AMD Radeon RX 9070 XT (Vulkan) ran the same WGSL compute kernel. It computed the cost of reaching a goal from each cell of a small window. The comparison used the production `FineBackwardHeuristic` from `main` at `cf53e5e`. This is a correctness screen for plan item 19. End-to-end speed is still to be measured on Lee's PC.
+On 2026-11-25 an Apple M5 Max (Metal) and Lee's AMD Radeon RX 9070 XT (Vulkan) ran the same WGSL compute kernel. It computed the cost of reaching a goal from each cell of a small window. The comparison used the production `FineBackwardHeuristic` from `main` at `cf53e5e`. This is a correctness screen for plan item 19. The [native via-table experiment](native-via/README.md) includes whole-route timings on Lee's PC and [the forward-search trace](search-width/README.md) counts the expansions a different GPU batching scheme could group.
 
 | CPU reference on the same 40 synthetic windows | Different lookup values out of 1,371 |
 |---|---:|

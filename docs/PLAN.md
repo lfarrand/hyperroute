@@ -2680,7 +2680,8 @@ on 2026-11-25 compared a WGSL distance field with the CPU on 40 synthetic window
 Apple M5 Max (Metal) and Radeon RX 9070 XT (Vulkan), all 1,371 lookups matched when the CPU
 exhausted each window. With its production stopping policy, the same 22 lookups differed.
 A second kernel reproduced the CPU stopping key, settled order and lookup bits on both GPUs
-for the original 40 windows and four boundary cases. An [ordered replay of three real video windows](../bench/profiles/2026-11-25_item19-gpu/video/README.md) matched all CPU field bits and took longer on the PC in each case. The end-to-end decision remains open.
+for the original 40 windows and four boundary cases. An [ordered replay of three real video windows](../bench/profiles/2026-11-25_item19-gpu/video/README.md) matched all CPU field bits and took longer on the PC in each case. A parallel frontier reproduced two windows but overran the settled set on the budget-limited window.
+A [native Vulkan via-table screen](../bench/profiles/2026-11-25_item19-gpu/native-via/README.md) preserved three complete sessions and KiCad results. Its video process times overlapped the CPU's range. Early device setup improved the preparation stage on video, coldfire and flat_hierarchy in a [29-board stage test](../bench/profiles/2026-11-25_item19-gpu/native-via/stages.md). The end-to-end decision remains open.
 
 **Why.** It is in the project's name, and it is worth building only if it beats a CPU that items 8
 to 13 have made several times faster. The decision rule is fixed in advance.
