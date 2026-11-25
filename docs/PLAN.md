@@ -2661,6 +2661,22 @@ assumption and record it.
   needs a model of where current enters and leaves the net, which the input does not give today.
 
 **Do.**
+- [ ] **Evaluate a steady-state trace-heating estimate for the pre-route width preview.**
+  For a uniform track carrying a known continuous current, use its finished copper width `w`
+  and thickness `t` to report resistive loss per metre, `I²ρ/(w t)` (SI units). Trial the
+  supplied graphic's empirical fit `I = K sqrt(t) w^0.64 sqrt(ΔT)`, with `t` and `w` in mm,
+  `I` in A and rise above ambient in K. Invert it for a candidate width. As an arithmetic
+  test, `K = 3.3`, `t = 0.070 mm`, `w = 1 mm` and `ΔT = 60 K` should give about `6.8 A`;
+  the inverse should recover `1 mm` from the unrounded current. The 60 K rise is a fixture.
+  Require a design limit from the caller.
+  - Compare predicted widths with independent IPC-2152 conductor data at multiple widths,
+    copper thicknesses and layer positions. Record stackup, nearby planes, cooling conditions,
+    valid range and the worst width underestimate before proposing any routing default.
+    [IPC-2152 test conditions](https://www.electronics.org/system/files/technical_resource/E7%26S22_03.pdf)
+  - Show the assumptions beside the estimate. Leave unsupported cases unresolved and preserve
+    all hard width floors. For parallel tracks, vias, neck-downs and pours, use item 45 to
+    examine current sharing and local heating. The graphic's layer-count multipliers came
+    from one simulated board and cannot establish how much current each path carries.
 - Read a current per connection and, before routing, turn it into a width for that connection or
   a pour for its net. If the decision above settles on a figure per net instead, every connection
   of the net is sized for the net's figure: no branch is assumed to carry less. A board that gives
