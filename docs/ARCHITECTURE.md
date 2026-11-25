@@ -27,6 +27,12 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 
 ## DSN interpretation (observed from KiCad 10 exports)
 
+The KiCad export bridge uses standard DSN parser constants named `HR_PAD_V1_<pad UUID>` for
+positive local pad clearances. Each quoted value holds the floor, the DSN net name in UTF-8 hex
+(`-` for no net), and placed shapes in DSN units. Copper shapes use copper-stack indices. A
+`path hole` is a circular or slotted drill on all layers. The reader adds these as static
+obstacles owned by the pad's net. They add no terminals and do not depend on image or pin names.
+
 - Placement: `world = R(rot) · (mirror_x if back) · pin + (x, y)`. Mirroring is applied
   before rotation, rotation is counter-clockwise, and y points up. This was checked against
   `pcbnew` pad positions for every pad of four demo boards.
