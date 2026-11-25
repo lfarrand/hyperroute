@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Exercise the compact GPU result protocol on boundaries absent from successful captures."""
+import argparse
 from pathlib import Path
+import struct
+import subprocess
 from tempfile import TemporaryDirectory
 
-import numpy as np
+inf = 0x7f800000
 
-from wavefront import Solver, Window, bits, inf
+
+def bits(x):
+    return struct.unpack("<I", struct.pack("<f", x))[0]
 
 
 def capture(path, width, layers, flags, seeds, penalties=(), estimates=()):
@@ -22,11 +27,13 @@ def capture(path, width, layers, flags, seeds, penalties=(), estimates=()):
         words.extend((node, bits(cost)))
     words.extend(word for cell in graph for word in cell)
     words.extend((0, 0, 0, 0))
-    np.array(words, dtype="<u4").tofile(path)
+    path.write_bytes(struct.pack(f"<{len(words)}I", *words))
 
 
 def main():
-    solvers = [Solver(), Solver(dominance=True), Solver(dominance=True, parked=True)]
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--native", type=Path, help="check the HIP batch solver on all fixtures together")
+    args = parser.parse_args()
     cases = [
         ("charged seed on goal", 1, 1, [256], [(0, 3)], [0], bits(3)),
         ("unreachable", 2, 1, [0, 256], [(0, 0)], [], inf),
@@ -39,9 +46,16 @@ def main():
          [(0, 2), (2, 2)], [0, 4, 5], bits(4)),
     ]
     with TemporaryDirectory() as scratch:
+        paths = []
+        if not args.native:
+            from wavefront import Solver, Window
+            solvers = [Solver(), Solver(dominance=True), Solver(dominance=True, parked=True)]
         for name, width, layers, flags, seeds, expected, cost, *penalties in cases:
-            path = Path(scratch) / "window.bin"
+            path = Path(scratch) / (name + ".bin")
+            paths.append(path)
             capture(path, width, layers, flags, seeds, *penalties)
+            if args.native:
+                continue
             window = Window(path, 4)
             assert window.reference_minimum() == cost, name
             for gpu in solvers:
@@ -49,7 +63,18 @@ def main():
                     assert gpu.run(window, compact)[:2] == (expected, cost), name
             if expected:
                 assert window.audit(expected) == (cost, True), name
-    print(f"{len(cases)} dense and compact recovery cases passed")
+        if args.native:
+            for mode in ("grouped", "individual", "serial-grouped"):
+                run = subprocess.run([args.native.resolve(), *paths], input=mode + "\n", text=True,
+                                     capture_output=True, check=True, timeout=60)
+                ready, _, *rows = run.stdout.splitlines()
+                if not ready.startswith(f"ready {len(cases)} ") or len(rows) != len(cases):
+                    raise ValueError("incomplete fixture results")
+                for case, row in zip(cases, rows):
+                    cost, _, _, _, length, *path = map(int, row.split())
+                    if cost != case[6] or path != case[5] or length != len(path):
+                        raise ValueError(f"{case[0]} disagrees in {mode}")
+    print(f"{len(cases)} recovery cases passed")
 
 
 if __name__ == "__main__":
