@@ -389,7 +389,11 @@ void GridRouter::build_static() {
         }
     }
     double max_dv = 0;
-    for (const auto& v : b_.vias) max_dv = std::max(max_dv, v.diameter);
+    double max_drill = 0;
+    for (const auto& v : b_.vias) {
+        max_dv = std::max(max_dv, v.diameter);
+        max_drill = std::max(max_drill, v.drill);
+    }
     for (const auto& it : items_) {
         double r = 0;
         switch (it.kind) {
@@ -413,7 +417,11 @@ void GridRouter::build_static() {
                 r = std::max(it.clearance, c_def_ + sx_) + w_def_ / 2;
                 stamp_static_shape(it.shape, it.layer, r, it.net);
                 // Never drill a via through a multi-layer pad or existing via.
-                if (it.multilayer) stamp_no_via(it.shape, max_dv / 2 + m_);
+                if (it.pad_hole) {
+                    stamp_no_via(it.shape, std::max(max_dv / 2, max_drill / 2 + opt_.hole_to_hole_um) + m_);
+                } else if (it.multilayer) {
+                    stamp_no_via(it.shape, max_dv / 2 + m_);
+                }
                 break;
         }
     }

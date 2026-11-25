@@ -21,9 +21,11 @@ add_executable(kr_tests
   test_class_tests.cpp
   test_off_board.cpp
   test_convergence.cpp
+  test_region_fixtures.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(kr_tests PRIVATE KR_REJECTED_SEED_DSN="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/rejected-seed.dsn")
 include(Catch)
 catch_discover_tests(kr_tests)
 
@@ -31,6 +33,7 @@ find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
   add_test(NAME python_gap_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gap_report.py)
+  add_test(NAME python_tiled_video COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tiled_video.py)
   # Every option documented (usage text, README.md), and the version written only in CMakeLists.txt.
   add_test(NAME python_checks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_checks.py)
   # The agent briefs (AGENTS.md, CLAUDE.md) and docs/PLAN.md: links resolve, item statuses agree.
@@ -40,6 +43,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_micro_ab_summary COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_micro_ab_summary.py)
   # The analysis script of the video single-thread profile: its tables are quoted in docs/PERFORMANCE.md.
   add_test(NAME python_video_profile COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_video_profile.py)
+  # The analysis script of the plan item 12 disjoint-corridor upper-bound sweep.
+  add_test(NAME python_corridor_bound COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corridor_bound.py)
   # The workflows install KiCad from the package store, one pinned release, never from the PPA.
   add_test(NAME python_ci_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ci_kicad.py)
   # The boards copied from KiCad Routing Tools (bench/corpus/krt) are as they were copied, each with
@@ -47,6 +52,12 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_corpus_krt COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_krt.py)
   # KRT DRC reproduction and reduced cause fixtures (roadmap steps 08/13); live KiCad checks run when available.
   add_test(NAME python_krt_drc_reproduction COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_krt_drc_reproduction.py)
+  # Plan item 14 / roadmap step 24: recovered item-24 net-level evidence and license-safe fixture checks.
+  add_test(NAME python_item14_evidence COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item14_evidence.py)
+  # Step 09 (glasgow_revC terminal trace): analyzer, fixture and evidence consistency.
+  add_test(NAME python_glasgow_trace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_glasgow_trace.py)
+  # Plan item 16 / roadmap step 26 prerequisite-independent prep: candidate ledger, synthetic via-pair/TH fixtures, geometry + native KiCad oracle.
+  add_test(NAME python_item16_via_prep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item16_via_prep.py)
   # Plan item 36 (pads off the board): the benchmark's count, tables, history page and gate. Its
   # live cases (KiCad's geometry against the router's) run where pcbnew imports and KR_ROUTER is set.
   add_test(NAME python_off_board COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_off_board.py)
@@ -61,4 +72,11 @@ if(Python3_Interpreter_FOUND)
   # tools/incremental_check.py; its live round trip runs where KiCad is importable, as above.
   add_test(NAME python_incremental COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_incremental.py)
   set_tests_properties(python_incremental PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Steps 08/14 (ulx3s): matched DRC identities and clean-room reproductions (live KiCad checks when available).
+  add_test(NAME python_ulx3s_drc_repros COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ulx3s_drc_repros.py)
+  # Check the phase ledger and reserve experiment against malformed and rejected captures.
+  add_test(NAME python_budget_capture COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../bench/sweeps/2026-11-23_item39-budget-audit/test_capture.py)
+  add_test(NAME python_budget_reserve COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../bench/sweeps/2026-11-23_item39-budget-audit/test_reserve.py)
+  # Windows console-window suppression across tools/ and tools/hidden.py (skips off Windows).
+  add_test(NAME python_hidden_windows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hidden_windows.py)
 endif()

@@ -58,6 +58,25 @@ TEST_CASE("router: two-pin net routes cleanly", "[router]") {
     CHECK(w.width == 250);
 }
 
+TEST_CASE("a placed pad floor detours only foreign copper on its layer", "[router][pad-floor-route]") {
+    BoardSpec s;
+    s.comps = {{"SMD1", "A1", 2000, 5000}, {"SMD1", "A2", 18000, 5000}, {"SMD1", "J1", 10000, 6000}};
+    s.nets = {{"signal", {"A1-1", "A2-1"}}, {"owner", {"J1-1"}}};
+    s.with_via = false;
+    auto plain = make_dsn(s);
+    auto constrained = plain;
+    constrained.insert(constrained.find("(host_cad"), R"DSN((constant HR_PAD_V1_J1 "(900 6f776e6572 (polygon 0 0 9600 5500 10400 5500 10400 6500 9600 6500))"))DSN");
+    const auto original = read_dsn(plain), board = read_dsn(constrained);
+    const auto control = route_board(original, opts());
+    REQUIRE(copper_connected(original, control, 0));
+    REQUIRE(verify_routes(original, control, opts()).empty());
+    REQUIRE_FALSE(verify_routes(board, control, opts()).empty());
+    const auto routed = route_board(board, opts());
+    CHECK(routed.connections_routed == 1);
+    CHECK(copper_connected(board, routed, 0));
+    CHECK(verify_routes(board, routed, opts()).empty());
+}
+
 TEST_CASE("router: is deterministic", "[router]") {
     Board b = read_dsn(make_dsn(two_resistors()));
     RouteResult r1 = route_board(b, opts()), r2 = route_board(b, opts());
@@ -572,8 +591,80 @@ TEST_CASE("router: endgame keeps a net's clean connections", "[router]") {
         if (n.find("kept their clean connections") != std::string::npos) partial = true;
     for (const auto& n : r.notes) INFO(n);
     CHECK(partial);
+    for (const auto& phase : r.phases) CHECK_FALSE(phase.endgame_attempts.has_value());
+    std::ostringstream baseline;
+    write_ses(baseline, b, r, "s", "s.dsn");
+    for (int threads : {1, 2, 8}) {
+        o.threads = threads;
+        o.profile_endgame = true;
+        const RouteResult traced = route_board(b, o);
+        std::ostringstream session;
+        write_ses(session, b, traced, "s", "s.dsn");
+        CHECK(session.str() == baseline.str());
+        CHECK(traced.expansions == r.expansions);
+        CHECK(traced.searches == r.searches);
+        for (int n : {b.net_index("H"), b.net_index("V")}) CHECK(copper_connected(b, traced, n));
+        auto phase = std::find_if(traced.phases.begin(), traced.phases.end(),
+                                  [](const PhaseProfile& p) { return p.name == "endgame"; });
+        REQUIRE(phase != traced.phases.end());
+        REQUIRE(phase->endgame_attempts.has_value());
+        long long work = 0;
+        bool kept_seed = false;
+        for (const EndgameChoice& choice : *phase->endgame_attempts) {
+            if (choice.seeded) work += choice.seeded->expansions;
+            if (choice.whole) work += choice.whole->expansions;
+            if (choice.seeded && choice.whole) {
+                REQUIRE(choice.seed_to_fallback_ns.has_value());
+                CHECK(*choice.seed_to_fallback_ns >= choice.seeded->route_ns);
+            } else {
+                CHECK_FALSE(choice.seed_to_fallback_ns.has_value());
+            }
+            if (choice.kept == "seeded") {
+                CHECK(choice.has_seed);
+                REQUIRE(choice.seeded.has_value());
+                CHECK_FALSE(choice.whole.has_value());
+                kept_seed = true;
+            }
+        }
+        CHECK(kept_seed);
+        CHECK(work == phase->expansions);
+    }
     CHECK(r.connections_routed == 6);
     CHECK(verify_routes(b, r, opts()).empty());
+}
+
+TEST_CASE("router: a rejected seed launches the whole-net fallback", "[router][endgame]") {
+    // T's first connection runs alongside W. The third pad is across W. Keeping the
+    // first connection fails the post-stamp check, while rebuilding T from scratch succeeds.
+    const Board board = read_dsn(read_file(KR_REJECTED_SEED_DSN));
+    RouterOptions o = opts();
+    o.grid_um = 50;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    o.threads = 1;
+    o.profile_endgame = true;
+    const auto result = route_board(board, o);
+    REQUIRE_FALSE(result.stopped_early);
+    const auto phase = std::find_if(result.phases.begin(), result.phases.end(),
+                                    [](const PhaseProfile& p) { return p.name == "endgame"; });
+    REQUIRE(phase != result.phases.end());
+    REQUIRE(phase->endgame_attempts.has_value());
+    REQUIRE(phase->endgame_attempts->size() == 1);
+    const auto& pair = phase->endgame_attempts->front();
+    CHECK(pair.net == board.net_index("T"));
+    CHECK(pair.has_seed);
+    REQUIRE(pair.seeded.has_value());
+    REQUIRE(pair.whole.has_value());
+    REQUIRE(pair.seed_to_fallback_ns.has_value());
+    CHECK(*pair.seed_to_fallback_ns >= pair.seeded->route_ns);
+    CHECK(pair.kept == "whole");
+    CHECK(pair.seeded->expansions > 0);
+    CHECK(pair.whole->expansions > 0);
+    CHECK(pair.seeded->expansions + pair.whole->expansions == phase->expansions);
+    CHECK(result.connections_routed == result.connections);
+    CHECK(copper_connected(board, result, board.net_index("T")));
+    CHECK(copper_connected(board, result, board.net_index("W")));
+    CHECK(verify_routes(board, result, o).empty());
 }
 
 TEST_CASE("router: a cancel in the endgame keeps only clean connections", "[router][endgame]") {
@@ -599,7 +690,18 @@ TEST_CASE("router: a cancel in the endgame keeps only clean connections", "[rout
     o.progress = [&](const Progress& p) {
         if (p.phase == "endgame") stop.store(true);
     };
+    o.profile_endgame = true;
     RouteResult r = route_board(b, o);
+    auto phase = std::find_if(r.phases.begin(), r.phases.end(), [](const PhaseProfile& p) { return p.name == "endgame"; });
+    REQUIRE(phase != r.phases.end());
+    REQUIRE(phase->endgame_attempts.has_value());
+    REQUIRE_FALSE(phase->endgame_attempts->empty());
+    for (const EndgameChoice& choice : *phase->endgame_attempts) {
+        CHECK_FALSE(choice.seeded.has_value());
+        CHECK_FALSE(choice.whole.has_value());
+        CHECK_FALSE(choice.seed_to_fallback_ns.has_value());
+        CHECK((choice.kept == "trimmed" || choice.kept == "removed"));
+    }
     for (const auto& n : r.notes) UNSCOPED_INFO(n);
     CHECK(has_note(r, "cancelled"));
     CHECK(has_note(r, "lost only their conflicting connections"));
@@ -640,6 +742,36 @@ TEST_CASE("router: clean-up never makes the routing worse", "[router]") {
         for (const auto& n : on.notes) INFO(n);
         CHECK(on.connections_routed >= off.connections_routed);
         CHECK(vias(on) <= vias(off));
+        o.profile_residual = true;
+        const auto traced = route_board(b, o);
+        std::ostringstream baseline, measured;
+        write_ses(baseline, b, on, "s", "s.dsn");
+        write_ses(measured, b, traced, "s", "s.dsn");
+        CHECK(measured.str() == baseline.str());
+        CHECK(traced.expansions == on.expansions);
+        CHECK(traced.work.stamps == on.work.stamps);
+        CHECK(traced.work.conflict_checks == on.work.conflict_checks);
+        const auto phase = std::find_if(traced.phases.begin(), traced.phases.end(),
+                                        [](const auto& p) { return p.name == "cleanup"; });
+        REQUIRE(phase != traced.phases.end());
+        REQUIRE(phase->cleanup_choices.has_value());
+        CHECK(phase->cleanup_choices->size() == static_cast<std::size_t>(traced.nets_to_route));
+        int commits = 0;
+        long long work = 0;
+        for (const auto& c : *phase->cleanup_choices) {
+            CHECK(c.revision == commits);
+            if (c.outcome == "committed") {
+                ++commits;
+                CHECK(c.proposed_routed >= c.old_routed);
+                CHECK(c.proposed_vias <= c.old_vias);
+                CHECK(c.rollback_ns == 0);
+            }
+            work += c.expansions;
+        }
+        CHECK(work == phase->expansions);
+        if (iters == 1) CHECK(commits > 0);
+        for (std::size_t n = 0; n < traced.nets.size(); ++n)
+            if (traced.nets[n].complete()) CHECK(copper_connected(b, traced, static_cast<int>(n)));
         if (iters == 1) CHECK(vias(on) < vias(off));  // one unpriced pass leaves a via it doesn't need
         CHECK(verify_routes(b, on, opts()).empty());
         UNSCOPED_INFO("iters " << iters << ": vias " << vias(off) << " -> " << vias(on) << ", routed " << off.connections_routed
@@ -2525,5 +2657,426 @@ TEST_CASE("router: a wider class beside a default track agrees from both ends at
             CHECK(r.work.self_check.forward_reverse == 0);
             CHECK(r.work.self_check.failures() == 0);
         }
+    }
+}
+
+TEST_CASE("router: step 09 glasgow_revC terminal-admission fixture distinguishes keepout window, dup pins, and genuine blocks",
+          "[router][dsn][glasgow]") {
+    // Representative 4-layer fixture modelled on bench/corpus/krt/glasgow_revC.kicad_pcb +
+    // glasgow_revC.kicad_pro (width 200 um, clearance 200 um, edge 500 um, hole 250/250 um,
+    // 100 um grid). Distinguishes:
+    //   1. Import/mapping defect: (keepout "" (polygon L ...) (window (polygon L ...))) loses its
+    //      interior window in read_keepout_shapes(), blocking all F.Cu/B.Cu SMD pads and all vias
+    //      while allowing through-hole pads to route on In1.Cu/In2.Cu with 0 vias.
+    //   2. Explicit @N duplicate-pin tokens (U_DUP-EP U_DUP-EP@1 U_DUP-EP@2, as KiCad 10.0.8
+    //      writes them): at baseline 9557422, pads_of() expanded the bare token and re-added the
+    //      explicit @N tokens (6 memberships / 2 U_DUP-EP@1 diagnostics for 4 physical pads);
+    //      PR #98 fixes explicit @N binding to 4 unique memberships / 1 diagnostic per blocked SMD
+    //      pad. Assertions below check the membership-to-diagnostic invariant across the #98
+    //      transition while #98's own reader tests lock exact single-membership binding.
+    //   3. Genuinely illegal access points: U_RIM-1 inside the border keepout rim (outside the
+    //      window), and U_TIGHT-2 flanked by foreign-net GuardRect pads 400 um apart (200 um < 310 um).
+    auto make_glasgow_fixture = [](const std::string& keepout_structure) {
+        BoardSpec s;
+        s.w = 30000;
+        s.h = 20000;
+        s.layers = 4;
+        s.width = 200;
+        s.clearance = 200;
+        s.extra_structure = keepout_structure;
+        s.extra_library =
+            "    (image G_SMD1 (pin SmdRect 1 0 0))\n"
+            "    (image G_TH1 (pin ThRound 1 0 0))\n"
+            "    (image TIGHT3 (pin GuardRect 1 -500 0) (pin FineRect 2 0 0) (pin GuardRect 3 500 0))\n"
+            "    (image DUP_EP (pin SmdRect EP 0 0) (pin SmdRect EP@1 1000 0) (pin ThRound EP@2 2000 0))\n"
+            "    (padstack SmdRect (shape (rect F.Cu -300 -300 300 300)) (attach off))\n"
+            "    (padstack GuardRect (shape (rect F.Cu -300 -250 300 250)) (attach off))\n"
+            "    (padstack FineRect (shape (rect F.Cu -125 -250 125 250)) (attach off))\n"
+            "    (padstack ThRound (shape (circle F.Cu 1200)) (shape (circle In1.Cu 1200))"
+            " (shape (circle In2.Cu 1200)) (shape (circle B.Cu 1200)) (attach off))\n";
+        s.comps = {
+            {"G_SMD1", "U_F1", 8000, 10000, "front", 0},    {"G_SMD1", "U_F2", 12000, 10000, "front", 0},
+            {"G_SMD1", "U_B1", 8000, 14000, "back", 0},     {"G_SMD1", "U_B2", 12000, 14000, "back", 0},
+            {"G_SMD1", "U_RIM", 1000, 10000, "front", 0},   {"G_SMD1", "U_RIM2", 6000, 10000, "front", 0},
+            {"G_SMD1", "U_PFAR", 25000, 10000, "front", 0}, {"G_TH1", "J_TH1", 8000, 6000, "front", 0},
+            {"G_TH1", "J_TH2", 14000, 6000, "front", 0},    {"G_TH1", "J_DUP", 24000, 6000, "front", 0},
+            {"TIGHT3", "U_TIGHT", 22000, 10000, "front", 0}, {"DUP_EP", "U_DUP", 18000, 6000, "front", 0},
+        };
+        s.nets = {
+            {"N_SMD_FRONT", {"U_F1-1", "U_F2-1"}},
+            {"N_SMD_BACK", {"U_B1-1", "U_B2-1"}},
+            {"N_TH_INNER", {"J_TH1-1", "J_TH2-1"}},
+            {"N_RIM_BLOCKED", {"U_RIM-1", "U_RIM2-1"}},
+            {"N_PITCH_BLOCKED", {"U_TIGHT-2", "U_PFAR-1"}},
+            {"N_PITCH_GUARD", {"U_TIGHT-1", "U_TIGHT-3"}},
+            {"N_DUP_EXPLICIT", {"U_DUP-EP", "U_DUP-EP@1", "U_DUP-EP@2", "J_DUP-1"}},
+        };
+        return make_dsn(s);
+    };
+    auto glasgow_opts = []() {
+        RouterOptions o = opts();
+        o.edge_clearance_um = 500;
+        o.hole_clearance_um = 250;
+        o.hole_to_hole_um = 250;
+        return o;
+    };
+    auto count_notes = [](const RouteResult& r, const std::string& sub) {
+        int n = 0;
+        for (const auto& s : r.notes)
+            if (s.find(sub) != std::string::npos) ++n;
+        return n;
+    };
+
+    SECTION("hollow keepout with (window ...) as exported by KiCad 10.0.8 restores interior access and preserves genuine blocks") {
+        const std::string hollow_ko =
+            "    (keepout \"\" (polygon F.Cu 0  0 0  30000 0  30000 20000  0 20000  0 0)"
+            " (window (polygon F.Cu 0  2000 2000  28000 2000  28000 18000  2000 18000  2000 2000)))\n"
+            "    (keepout \"\" (polygon B.Cu 0  0 0  30000 0  30000 20000  0 20000  0 0)"
+            " (window (polygon B.Cu 0  2000 2000  28000 2000  28000 18000  2000 18000  2000 2000)))\n";
+        const Board b = read_dsn(make_glasgow_fixture(hollow_ko));
+        const RouterOptions o = glasgow_opts();
+        const RouteResult r = route_board(b, o);
+
+        CHECK(r.grid_um == Catch::Approx(100.0));
+        // Step 16: keepout (window ...) is respected so all interior F.Cu/B.Cu SMD pads and TH pads
+        // get legal terminals and route cleanly.
+        for (const char* pad : {"U_F1-1", "U_F2-1", "U_B1-1", "U_B2-1", "U_DUP-EP", "U_DUP-EP@1"})
+            CHECK(count_notes(r, std::string("pad ") + pad + " ") == 0);
+        for (const char* name : {"N_SMD_FRONT", "N_SMD_BACK", "N_TH_INNER", "N_PITCH_GUARD", "N_DUP_EXPLICIT"}) {
+            const int ni = b.net_index(name);
+            REQUIRE(r.nets[ni].complete());
+            CHECK(copper_connected(b, r, ni));
+        }
+
+        // Genuinely illegal pad inside the border keepout rim stays rejected; interior mate is legal.
+        CHECK(count_notes(r, "pad U_RIM-1 (net N_RIM_BLOCKED) has no legal grid terminal") == 1);
+        CHECK(count_notes(r, "pad U_RIM2-1 (net N_RIM_BLOCKED) has no legal grid terminal") == 0);
+        CHECK(r.nets[b.net_index("N_RIM_BLOCKED")].connections_routed == 0);
+
+        // Genuinely illegal fine-pitch pad (flanked 400 um apart, <= 200 um < 310 um) stays rejected.
+        CHECK(count_notes(r, "pad U_TIGHT-2 (net N_PITCH_BLOCKED) has no legal grid terminal") == 1);
+        CHECK(count_notes(r, "pad U_PFAR-1 (net N_PITCH_BLOCKED) has no legal grid terminal") == 0);
+        CHECK(r.nets[b.net_index("N_PITCH_BLOCKED")].connections_routed == 0);
+
+        // Explicit @N tokens: preserve #95's per-physical-pin binding invariant across the #98
+        // transition (4 unique pads; 6 entries at 9557422 or 4 entries with #98) while asserting
+        // zero interior no-terminal diagnostics and full routing under the repaired keepout window.
+        const int dup_i = b.net_index("N_DUP_EXPLICIT");
+        const auto& dup_pads = b.nets[dup_i].pads;
+        std::vector<int> unique_dup = dup_pads;
+        std::sort(unique_dup.begin(), unique_dup.end());
+        unique_dup.erase(std::unique(unique_dup.begin(), unique_dup.end()), unique_dup.end());
+        CHECK(unique_dup.size() == 4);
+        auto pin_bindings = [&](const char* ref, const char* pin) {
+            int n = 0;
+            for (int pi : dup_pads)
+                if (b.pads[static_cast<std::size_t>(pi)].ref == ref && b.pads[static_cast<std::size_t>(pi)].pin == pin) ++n;
+            return n;
+        };
+        const int ep_n = pin_bindings("U_DUP", "EP");
+        const int ep1_n = pin_bindings("U_DUP", "EP@1");
+        const int ep2_n = pin_bindings("U_DUP", "EP@2");
+        const int jdup_n = pin_bindings("J_DUP", "1");
+        CHECK(ep_n == 1);
+        CHECK((ep1_n == 1 || ep1_n == 2));
+        CHECK(ep2_n == ep1_n);
+        CHECK(jdup_n == 1);
+        CHECK(count_notes(r, "(net N_DUP_EXPLICIT) has no legal grid terminal") == 0);
+        CHECK(count_notes(r, "pad U_DUP-EP (net N_DUP_EXPLICIT) has no legal grid terminal") == 0);
+        CHECK(count_notes(r, "pad U_DUP-EP@1 (net N_DUP_EXPLICIT) has no legal grid terminal") == 0);
+        CHECK(count_notes(r, "pad U_DUP-EP@2 (net N_DUP_EXPLICIT) has no legal grid terminal") == 0);
+        CHECK(count_notes(r, "pad J_DUP-1 (net N_DUP_EXPLICIT) has no legal grid terminal") == 0);
+        CHECK(r.nets[dup_i].connections == static_cast<int>(dup_pads.size()) - 1);
+        CHECK(r.nets[dup_i].connections_routed == r.nets[dup_i].connections);
+        CHECK(verify_routes(b, r, o).empty());
+
+        // Determinism across thread counts on the hollow keepout board.
+        RouterOptions o2 = o;
+        o2.threads = 2;
+        const RouteResult r2 = route_board(b, o2);
+        std::ostringstream s1, s2;
+        write_ses(s1, b, r, "g.ses", "g.dsn");
+        write_ses(s2, b, r2, "g.ses", "g.dsn");
+        CHECK(s1.str() == s2.str());
+        CHECK(r2.expansions == r.expansions);
+    }
+
+    SECTION("same border-frame keepout decomposed into 4 rim bars separates legal interior pads from genuine blocks") {
+        // Geometrically equivalent border frame [0,30]x[0,20] \ [2,28]x[2,18] on F.Cu and B.Cu.
+        auto frame_bars = [](const char* layer) {
+            std::ostringstream ss;
+            ss << "    (keepout \"\" (polygon " << layer << " 0  0 0  30000 0  30000 2000  0 2000  0 0))\n";
+            ss << "    (keepout \"\" (polygon " << layer << " 0  0 18000  30000 18000  30000 20000  0 20000  0 18000))\n";
+            ss << "    (keepout \"\" (polygon " << layer << " 0  0 2000  2000 2000  2000 18000  0 18000  0 2000))\n";
+            ss << "    (keepout \"\" (polygon " << layer << " 0  28000 2000  30000 2000  30000 18000  28000 18000  28000 2000))\n";
+            return ss.str();
+        };
+        const Board b = read_dsn(make_glasgow_fixture(frame_bars("F.Cu") + frame_bars("B.Cu")));
+        const RouterOptions o = glasgow_opts();
+        const RouteResult r = route_board(b, o);
+
+        // Interior-window SMD nets, TH net, guard net, and explicit @N net all route cleanly once
+        // the window is respected.
+        for (const char* name : {"N_SMD_FRONT", "N_SMD_BACK", "N_TH_INNER", "N_PITCH_GUARD", "N_DUP_EXPLICIT"}) {
+            const int ni = b.net_index(name);
+            REQUIRE(r.nets[ni].complete());
+            CHECK(copper_connected(b, r, ni));
+        }
+        CHECK(count_notes(r, "(net N_DUP_EXPLICIT) has no legal grid terminal") == 0);
+        // Genuinely illegal pad inside the border keepout rim stays rejected.
+        CHECK(count_notes(r, "pad U_RIM-1 (net N_RIM_BLOCKED) has no legal grid terminal") == 1);
+        CHECK(count_notes(r, "pad U_RIM2-1 (net N_RIM_BLOCKED) has no legal grid terminal") == 0);
+        CHECK(r.nets[b.net_index("N_RIM_BLOCKED")].connections_routed == 0);
+
+        // Genuinely illegal fine-pitch pad (flanked 400 um apart, <= 200 um < 310 um) stays rejected.
+        CHECK(count_notes(r, "pad U_TIGHT-2 (net N_PITCH_BLOCKED) has no legal grid terminal") == 1);
+        CHECK(count_notes(r, "pad U_PFAR-1 (net N_PITCH_BLOCKED) has no legal grid terminal") == 0);
+        CHECK(r.nets[b.net_index("N_PITCH_BLOCKED")].connections_routed == 0);
+
+        CHECK(verify_routes(b, r, o).empty());
+    }
+}
+
+TEST_CASE("router and verifier: keepout (window ...) preserves rim clearances, vias, notches and wide classes",
+          "[router][verify][keepout][window]") {
+    SECTION("vias route inside hollow keepout window and respect rim clearance margin") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 200;
+        // Perimeter keepout on both layers with an interior window [2000,22000]x[2000,14000],
+        // plus an F.Cu barrier across x=11500..12500 forcing net N to drop vias inside the window.
+        s.extra_structure =
+            "    (keepout \"\" (polygon F.Cu 0  0 0  24000 0  24000 16000  0 16000  0 0)"
+            " (window (polygon F.Cu 0  2000 2000  22000 2000  22000 14000  2000 14000  2000 2000)))\n"
+            "    (keepout \"\" (polygon B.Cu 0  0 0  24000 0  24000 16000  0 16000  0 0)"
+            " (window (polygon B.Cu 0  2000 2000  22000 2000  22000 14000  2000 14000  2000 2000)))\n"
+            "    (keepout \"\" (rect F.Cu 11500 0 12500 16000))\n";
+        s.comps = {{"SMD1", "U1", 6000, 8000}, {"SMD1", "U2", 18000, 8000}};
+        s.nets = {{"N", {"U1-1", "U2-1"}}};
+        const Board b = read_dsn(make_dsn(s));
+        const RouterOptions o = opts();
+        const RouteResult r = route_board(b, o);
+        REQUIRE(r.nets[0].complete());
+        CHECK(copper_connected(b, r, 0));
+        CHECK(r.nets[0].vias.size() >= 2);
+        CHECK(verify_routes(b, r, o).empty());
+
+        // Exact verifier enforces the 10 um safety margin at the hole rim (y = 2000):
+        // track half-width 100 + clearance 200 + margin 10 = 310 um -> y = 2315 ok, y = 2305 fails.
+        RouteResult probe;
+        probe.nets.resize(b.nets.size());
+        probe.nets[0].wires.push_back({0, 200, {{5000, 2315}, {9000, 2315}}});
+        CHECK(verify_routes(b, probe, o).empty());
+        probe.nets[0].wires.back().pts = {{5000, 2305}, {9000, 2305}};
+        CHECK_FALSE(verify_routes(b, probe, o).empty());
+
+        // Via (diameter 600 -> r=300) + clearance 200 + margin 10 = 510 um from hole rim (y=2000):
+        // y = 2515 ok, y = 2505 fails, y = 1000 (on solid rim) fails.
+        probe.nets[0].wires.clear();
+        const int via = b.nets[0].via;
+        probe.nets[0].vias.push_back({via, {7000, 2515}});
+        CHECK(verify_routes(b, probe, o).empty());
+        probe.nets[0].vias.back().pos = {7000, 2505};
+        CHECK_FALSE(verify_routes(b, probe, o).empty());
+        probe.nets[0].vias.back().pos = {7000, 1000};
+        CHECK_FALSE(verify_routes(b, probe, o).empty());
+    }
+
+    SECTION("via_keepout and wire_keepout honor (window ...) independently") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 200;
+        // Full-board via_keepout with one opening at [7000,11000]x[6000,10000]; F.Cu wall forces a via
+        // from F.Cu to B.Cu strictly inside the via_keepout window.
+        s.extra_structure =
+            "    (via_keepout \"\" (rect signal 0 0 24000 16000) (window (rect signal 7000 6000 11000 10000)))\n"
+            "    (wire_keepout \"\" (rect B.Cu 0 0 24000 16000) (window (rect B.Cu 6000 5000 20000 11000)))\n"
+            "    (keepout \"\" (rect F.Cu 13000 0 14000 16000))\n";
+        s.comps = {{"SMD1", "U1", 4000, 8000, "front", 0}, {"SMD1", "U2", 18000, 8000, "back", 0}};
+        s.nets = {{"N", {"U1-1", "U2-1"}}};
+        const Board b = read_dsn(make_dsn(s));
+        const RouterOptions o = opts();
+        const RouteResult r = route_board(b, o);
+        REQUIRE(r.nets[0].complete());
+        CHECK(copper_connected(b, r, 0));
+        REQUIRE_FALSE(r.nets[0].vias.empty());
+        for (const auto& v : r.nets[0].vias) {
+            CHECK(v.pos.x > 7000);
+            CHECK(v.pos.x < 11000);
+            CHECK(v.pos.y > 6000);
+            CHECK(v.pos.y < 10000);
+        }
+        CHECK(verify_routes(b, r, o).empty());
+    }
+
+    SECTION("non-convex notched window and wide net class with self_check route around notch cleanly") {
+        BoardSpec s;
+        s.w = 24000;
+        s.h = 16000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 200;
+        // Notched window on F.Cu: solid peninsula sticks up at x=[10000,14000], y=[0,10000];
+        // corridor stays open above it at y=[10000,14500].
+        s.extra_structure =
+            "    (keepout \"\" (polygon F.Cu 0  0 0  24000 0  24000 16000  0 16000  0 0)"
+            " (window (polygon F.Cu 0  1500 1500  10000 1500  10000 10000  14000 10000"
+            "  14000 1500  22500 1500  22500 14500  1500 14500  1500 1500)))\n"
+            "    (keepout \"\" (rect B.Cu 0 0 24000 16000))\n";
+        s.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "U2", 19000, 5000},
+                   {"SMD1", "W1", 5000, 7500}, {"SMD1", "W2", 19000, 7500}};
+        s.nets = {{"SIG", {"U1-1", "U2-1"}}, {"PWR", {"W1-1", "W2-1"}}};
+        s.classes = "    (class power PWR (rule (width 500) (clearance 300)))\n";
+        const Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        o.self_check = true;
+        const RouteResult r = route_board(b, o);
+        for (int ni : {0, 1}) {
+            REQUIRE(r.nets[ni].complete());
+            CHECK(copper_connected(b, r, ni));
+        }
+        CHECK(r.work.self_check.failures() == 0);
+        CHECK(r.work.self_check.class_compared > 0);
+        CHECK(verify_routes(b, r, o).empty());
+
+        // Verifier rejects a straight track cutting across the solid notch.
+        RouteResult cut;
+        cut.nets.resize(b.nets.size());
+        cut.nets[0].wires.push_back({0, 200, {{5000, 5000}, {19000, 5000}}});
+        CHECK_FALSE(verify_routes(b, cut, o).empty());
+    }
+
+    SECTION("signal/power reserved window layers enforce layer-specific access and through-via legality") {
+        auto make_mixed_3l = [](const std::string& keepout_block) {
+            return std::string(
+                "(pcb mixed_ko\n"
+                "  (resolution um 10) (unit um)\n"
+                "  (structure\n"
+                "    (layer F.Cu (type signal))\n"
+                "    (layer In1.Cu (type power))\n"
+                "    (layer B.Cu (type signal))\n"
+                "    (boundary (path pcb 0  0 0  20000 0  20000 12000  0 12000  0 0))\n") +
+                keepout_block +
+                "    (via \"Via[0-2]_600:300_um\")\n"
+                "    (rule (width 200) (clearance 200))\n"
+                "  )\n"
+                "  (placement\n"
+                "    (component SMD1 (place U1 5000 6000 front 0) (place U2 15000 6000 front 0)\n"
+                "                    (place UV 5000 8000 front 0) (place UB 15000 8000 back 0))\n"
+                "  )\n"
+                "  (library\n"
+                "    (image SMD1 (pin Smd 1 0 0))\n"
+                "    (padstack Smd (shape (rect F.Cu -300 -300 300 300)) (attach off))\n"
+                "    (padstack \"Via[0-2]_600:300_um\" (shape (circle F.Cu 600)) (shape (circle In1.Cu 600)) (shape (circle B.Cu 600)) (attach off))\n"
+                "  )\n"
+                "  (network\n"
+                "    (net NF (pins U1-1 U2-1))\n"
+                "    (net NV (pins UV-1 UB-1))\n"
+                "    (class kicad_default NF NV (circuit (use_via \"Via[0-2]_600:300_um\")) (rule (width 200) (clearance 200)))\n"
+                "  )\n"
+                "  (wiring)\n"
+                ")\n";
+        };
+        const RouterOptions o = opts();
+
+        // F.Cu (signal) keepout with (window (rect power ...)): F.Cu stays solid -> blocks track and through-via.
+        {
+            const Board b = read_dsn(make_mixed_3l(
+                "    (keepout \"\" (rect F.Cu 0 0 20000 12000) (window (rect power 2000 2000 18000 10000)))\n"));
+            const RouteResult r = route_board(b, o);
+            CHECK(r.connections_routed == 0);
+            RouteResult probe;
+            probe.nets.resize(b.nets.size());
+            probe.nets[0].wires.push_back({0, 200, {{5000, 6000}, {15000, 6000}}});
+            CHECK_FALSE(verify_routes(b, probe, o).empty());
+            probe.nets[0].wires.clear();
+            probe.nets[0].vias.push_back({b.nets[0].via, {10000, 6000}});
+            CHECK_FALSE(verify_routes(b, probe, o).empty());
+        }
+
+        // pcb outer + signal window: F.Cu and B.Cu have the window, In1.Cu (power) stays solid ->
+        // F.Cu track is legal inside the window, but In1.Cu track and through-via are rejected.
+        {
+            const Board b = read_dsn(make_mixed_3l(
+                "    (keepout \"\" (rect pcb 0 0 20000 12000) (window (rect signal 2000 2000 18000 10000)))\n"));
+            RouteResult probe;
+            probe.nets.resize(b.nets.size());
+            probe.nets[0].wires.push_back({0, 200, {{6000, 4000}, {14000, 4000}}});
+            CHECK(verify_routes(b, probe, o).empty());  // legal on F.Cu
+            probe.nets[0].wires[0].layer = 1;
+            CHECK_FALSE(verify_routes(b, probe, o).empty());  // blocked on In1.Cu (power)
+            probe.nets[0].wires.clear();
+            probe.nets[0].vias.push_back({b.nets[0].via, {10000, 4000}});
+            CHECK_FALSE(verify_routes(b, probe, o).empty());  // through-via blocked by solid In1.Cu
+        }
+
+        // signal outer + signal window: only F.Cu/B.Cu get the punctured keepout (In1.Cu unaffected) ->
+        // front-to-back net routes cleanly with a through-via inside the window.
+        {
+            const std::string dsn =
+                "(pcb mixed_ok (resolution um 10) (unit um)\n"
+                "  (structure\n"
+                "    (layer F.Cu (type signal)) (layer In1.Cu (type power)) (layer B.Cu (type signal))\n"
+                "    (boundary (path pcb 0  0 0  20000 0  20000 12000  0 12000  0 0))\n"
+                "    (keepout \"\" (rect signal 0 0 20000 12000) (window (rect signal 2000 2000 18000 10000)))\n"
+                "    (via \"Via[0-2]_600:300_um\") (rule (width 200) (clearance 200)))\n"
+                "  (placement (component SMD1 (place U1 5000 6000 front 0) (place UB 15000 6000 back 0)))\n"
+                "  (library (image SMD1 (pin Smd 1 0 0))\n"
+                "    (padstack Smd (shape (rect F.Cu -300 -300 300 300)) (attach off))\n"
+                "    (padstack \"Via[0-2]_600:300_um\" (shape (circle F.Cu 600)) (shape (circle In1.Cu 600)) (shape (circle B.Cu 600)) (attach off)))\n"
+                "  (network (net NV (pins U1-1 UB-1))\n"
+                "    (class kicad_default NV (circuit (use_via \"Via[0-2]_600:300_um\")) (rule (width 200) (clearance 200))))\n"
+                "  (wiring))\n";
+            const Board b = read_dsn(dsn);
+            const RouteResult r = route_board(b, o);
+            REQUIRE(r.nets[0].complete());
+            CHECK(copper_connected(b, r, 0));
+            CHECK(r.nets[0].vias.size() >= 1);
+            CHECK(verify_routes(b, r, o).empty());
+        }
+    }
+
+    SECTION("overlapping rectangular windows and multi-segment path windows admit legal vias and tracks across seams") {
+        // Overlapping windows [6000,10100]x[5000,7000] and [9900,14000]x[5000,7000] centered at (10000,6000):
+        // union rim distance at (10000,6000) is 1000 um; a 600 um via clears by 700 um >= 210 um.
+        BoardSpec s;
+        s.w = 20000;
+        s.h = 12000;
+        s.layers = 2;
+        s.width = 200;
+        s.clearance = 200;
+        s.extra_structure =
+            "    (via_keepout \"\" (rect signal 0 0 20000 12000)"
+            " (window (rect signal 8000 5000 10100 7000))"
+            " (window (rect signal 9900 5000 12000 7000)))\n"
+            "    (keepout \"\" (rect F.Cu 0 0 20000 12000)"
+            " (window (path F.Cu 2000  3000 6000  10000 6000  17000 6000)))\n";
+        s.comps = {{"SMD1", "U1", 4500, 6000, "front", 0}, {"SMD1", "U2", 15500, 6000, "back", 0}};
+        s.nets = {{"N", {"U1-1", "U2-1"}}};
+        const Board b = read_dsn(make_dsn(s));
+        const RouterOptions o = opts();
+        const RouteResult r = route_board(b, o);
+        REQUIRE(r.nets[0].complete());
+        CHECK(copper_connected(b, r, 0));
+        CHECK(r.nets[0].vias.size() >= 1);
+        CHECK(verify_routes(b, r, o).empty());
+
+        // Exact verifier accepts a via centered on the overlapping-rect seam (10000,6000) and a
+        // track spanning the multi-segment path seam (5000,6000)-(15000,6000), while rejecting
+        // copper violating the exposed rim clearance.
+        RouteResult probe;
+        probe.nets.resize(b.nets.size());
+        probe.nets[0].vias.push_back({b.nets[0].via, {10000, 6000}});
+        probe.nets[0].wires.push_back({0, 200, {{5000, 6000}, {15000, 6000}}});
+        CHECK(verify_routes(b, probe, o).empty());
+        // Too close to exposed top rim (y = 7000): 600 um via needs 300 + 210 = 510 um -> y = 6500 fails.
+        probe.nets[0].vias[0].pos = {10000, 6500};
+        CHECK_FALSE(verify_routes(b, probe, o).empty());
     }
 }

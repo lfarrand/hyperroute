@@ -77,6 +77,7 @@
 #include "search_memo.hpp"
 #include "page_alloc.hpp"
 #include "scheduler.hpp"
+#include "corridor_profile.hpp"
 
 namespace kr::grid_router {
 
@@ -237,7 +238,8 @@ public:
     GridRouter& operator=(const GridRouter&) = delete;
     ~GridRouter();  // router_speculate.cpp: stops the crew of plan item 13
 
-    RouteResult run();
+    // The internal override exercises real admission boundaries on small test boards.
+    RouteResult run(long long test_budget = -1);
 
 private:
     const Board* input_;  // the board as given: a replica is built from it (plan item 13)
@@ -617,6 +619,13 @@ private:
         HCacheKey hcache_key;
         uint64_t hcache_source_hash = 0;
         bool hcache_valid = false;
+        // Plan item 12 (RouterOptions::profile_corridors): worker-local search corridor footprints.
+        int corr_pass_order = -1;
+        int corr_attempt_phase = 0;
+        int corr_seq = 0;
+        long long corr_pending_coarse = 0;
+        std::vector<detail::RowSpan> corr_expanded_raw;
+        std::vector<detail::CorridorSearchRec> corr_recs;
     };
     static constexpr int kRoleOther = 0, kRoleCorridor = 1, kRoleWindow = 2, kRoleFallback = 3, kRoleDetour = 4;
     std::vector<Ctx> ctx_;
@@ -636,6 +645,8 @@ private:
     // A penalised search is running (sharing allowed, priced above any detour). Set
     // explicitly: negotiation's own present-congestion factor can grow past kPenalisedPres.
     bool penalised_ = false;
+    bool pass_corr_prof_ = false;
+    std::vector<std::vector<int>> corr_pad_hw_;
     int reach_cells_ = 0;  // farthest any net's stamp reaches from its copper, in cells (+ margin)
     int exact_reach_cells_ = 0;  // max cell reach for exact routed-vs-routed clearance queries
     int threads_ = 1;
@@ -830,6 +841,13 @@ private:
     bool edge_ok_ro(detail::QueryScratch& qs, int net, int n, int d) const;
     bool via_ok_ro(const Ctx& cx, int net, int x, int y) const;
     void record_target_failure(Ctx& cx, int net, int rx0, int ry0, int rx1, int ry1, long long search_exp) const;
+    void build_corridor_pad_disks();
+    detail::Footprint2D marked_corridor_footprint(const Ctx& cx, int rx0, int ry0, int rx1, int ry1,
+                                                  const std::vector<int>& hw) const;
+    void record_failed_coarse_corridor(Ctx& cx, int net, long long coarse_exp) const;
+    void record_corridor_search(Ctx& cx, int net, const std::vector<int>& sources, const std::vector<int>& path, bool found,
+                                int rx0, int ry0, int rx1, int ry1, long long total_exp) const;
+    void finish_corridor_pass();
 
     // ------------------------------------------------------------ escape planner
     // Fine-pitch parts (pins too close for a track to pass between them) lose pins in the
@@ -1103,16 +1121,24 @@ private:
     long long extra_budget_ = 0, extra_used_ = 0;
     long long extra_open_ = -1;  // expansion count when the current budgeted step began, -1 = none
     long long extra_spent() const { return extra_used_ + (extra_open_ >= 0 ? total_expansions() - extra_open_ : 0); }
-    bool extra_left() const {
+    void budget_unit(int net, int pass, PhaseProfile::BudgetUnit::State state) {
+        if (phase_open_.budget_limit >= 0)
+            phase_open_.budget_units.push_back({net, pass, state, extra_used_});
+    }
+    bool extra_left() {
         const bool left = extra_spent() < extra_budget_;
         if (!left) spec_starved_ = true;  // a replica's unit met the end of the budget (plan item 13)
+        if (!left && extra_open_ >= 0 && phase_open_.budget_limit >= 0)
+            ++phase_open_.budget_units.back().inner_denials;
         return left;
     }
     // Bracket a budgeted step: its work counts against the budget while it runs (so a long
     // repair chain stops placing nets once the budget is spent) and after.
     void extra_begin() { extra_open_ = total_expansions(); }
     void extra_end() {
-        extra_used_ = extra_spent();
+        const long long total = extra_spent();
+        if (phase_open_.budget_limit >= 0) phase_open_.budget_units.back().spent = total - extra_used_;
+        extra_used_ = total;
         extra_open_ = -1;
     }
     long long total_expansions() const {
@@ -1303,7 +1329,7 @@ private:
     // flags the nets that need rerouting alone. Clipping depends only on the batch, never on
     // the thread count, so the output is the same for any number of threads.
     // clip: confine each net of a batch of several to its own window (disjoint batches).
-    std::vector<char> run_batch(const std::vector<int>& batch, bool clip = true);
+    std::vector<char> run_batch(const std::vector<int>& batch, bool clip = true, const std::vector<int>* orders = nullptr);
 
     // One net's entry in the pass's conflict record (PhaseProfile::conflicts).
     NetConflict conflict_record(int net, std::vector<int> cells) const;
@@ -1311,7 +1337,7 @@ private:
     // the footprint a track of each net claims round its conflicting vertices, the vertices
     // themselves left out, each cell once.
     void spread_history(const std::vector<std::pair<int, std::vector<int>>>& found, float step);
-    void negotiate(RouteResult& res);
+    void negotiate(RouteResult& res, long long test_budget);
 
     // ------------------------------------------------------------- endgame
     // What the endgame and the second chance did, for negotiate()'s notes.
@@ -1462,6 +1488,8 @@ private:
         SpecKey key;
         SpecLog log;
         std::atomic<bool> cancel{false};
+        bool active = false;  // under crew mutex
+        std::optional<std::chrono::steady_clock::time_point> cancelled_active_at;
         bool done = false;
     };
     struct SpecCrew;  // router_speculate.cpp

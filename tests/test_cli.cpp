@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <regex>
 #include <sstream>
 
 #include "fixtures.hpp"
@@ -586,6 +587,50 @@ TEST_CASE("cli: --converge takes a list of plan item 28's experiments", "[cli][c
     CHECK_THAT(read_file(d.at("h.json")), !ContainsSubstring("\"phase\": \"negotiate 2\""));
 }
 
+TEST_CASE("cli: the optional endgame trace distinguishes no choices from profiling off", "[cli][profile]") {
+    TempDir d;
+    const std::string input = d.file("simple.dsn", good_dsn());
+    auto run = [&](bool profile) {
+        std::vector<std::string> args{"--input", input, "--output", d.at("out.ses"), "--report", d.at("out.json")};
+        if (profile) args.push_back("--profile-endgame");
+        REQUIRE(cli(args).code == kExitOk);
+        return read_file(d.at("out.json"));
+    };
+    const auto plain = run(false);
+    CHECK_THAT(plain, !ContainsSubstring("endgame_attempts"));
+    CHECK_THAT(plain, !ContainsSubstring("cleanup_choices"));
+    CHECK_THAT(plain, !ContainsSubstring("crew_profile"));
+    REQUIRE(cli({"--input", input, "--output", d.at("out.ses"), "--report", d.at("out.json"), "--profile-residual"}).code == kExitOk);
+    const auto residual = read_file(d.at("out.json"));
+    CHECK_THAT(residual, ContainsSubstring("\"endgame_attempts\": []"));
+    CHECK_THAT(residual, ContainsSubstring("\"cleanup_choices\": ["));
+    CHECK_THAT(residual, ContainsSubstring("\"outcome\": \"no_vias\""));
+    CHECK_THAT(residual, ContainsSubstring("\"crew_profile\": {\"final_wait_ns\": 0"));
+    CHECK_THAT(residual, ContainsSubstring("\"replicas\": []"));
+    CHECK_THAT(run(true), ContainsSubstring("\"endgame_attempts\": []"));
+}
+
+TEST_CASE("cli: a rejected seed emits both calls and its numeric launch interval", "[cli][profile]") {
+    TempDir d;
+    std::vector<std::string> args{"--input", KR_REJECTED_SEED_DSN, "--output", d.at("out.ses"), "--report", d.at("out.json"),
+                                  "--edge-clearance-um", "300", "--grid-um", "50", "--max-iterations", "1",
+                                  "--repair-rounds", "0", "--threads", "1"};
+    REQUIRE(cli(args).code == kExitOk);
+    const auto session = read_file(d.at("out.ses"));
+    CHECK_THAT(read_file(d.at("out.json")), !ContainsSubstring("endgame_attempts"));
+    args.push_back("--profile-endgame");
+    REQUIRE(cli(args).code == kExitOk);
+    CHECK(read_file(d.at("out.ses")) == session);
+    // Both calls and the interval must come from the same serialized choice.
+    const auto report = read_file(d.at("out.json"));
+    const std::regex pair(R"("net": 0, "has_seed": true, "seeded": \{"route_ns": ([0-9]+), "expansions": [0-9]+\}, )"
+                          R"("whole": \{"route_ns": [0-9]+, "expansions": [0-9]+\}, )"
+                          R"("kept": "whole", "seed_to_fallback_ns": ([0-9]+)\})");
+    std::smatch fields;
+    REQUIRE(std::regex_search(report, fields, pair));
+    CHECK(std::stoll(fields[2].str()) >= std::stoll(fields[1].str()));
+}
+
 TEST_CASE("cli: --profile-nets adds the nets each pass left in conflict", "[cli][profile][convergence]") {
     TempDir d;
     // Two nets that must cross on one layer: the first pass leaves both in conflict.
@@ -608,6 +653,13 @@ TEST_CASE("cli: --profile-nets adds the nets each pass left in conflict", "[cli]
     CHECK_THAT(on, ContainsSubstring(", \"NS\", "));
     CHECK_THAT(on, ContainsSubstring("\"], ["));
     CHECK(plain.code == prof.code);
+    Run trace = cli({"--input", dsn, "--output", d.at("e.ses"), "--report", d.at("e.json"), "--edge-clearance-um", "300",
+                     "--max-iterations", "1", "--profile-endgame"});
+    REQUIRE((trace.code == kExitOk || trace.code == kExitPartial));
+    const auto endgame = read_file(d.at("e.json"));
+    CHECK_THAT(endgame, ContainsSubstring("\"endgame_attempts\": [{\"net\": "));
+    CHECK_THAT(endgame, ContainsSubstring("\"has_seed\": false, \"seeded\": null, \"whole\": {\"route_ns\": "));
+    CHECK_THAT(endgame, ContainsSubstring("\"seed_to_fallback_ns\": null"));
 }
 
 TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every net of every pass", "[cli][profile][pool]") {
@@ -623,6 +675,11 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     CHECK_THAT(report0, ContainsSubstring("\"worker_busy_seconds\": []"));  // a phase that routed no batch
     CHECK_THAT(report0, !ContainsSubstring("\"nets\": ["));
     CHECK_THAT(report0, !ContainsSubstring("net_columns"));
+    CHECK_THAT(report0, !ContainsSubstring("\"budget\":"));
+    const auto budget = d.at("budget.json");
+    CHECK(cli({"--input", dsn, "--output", d.at("budget.ses"), "--report", budget, "--edge-clearance-um", "300",
+               "--profile-budget"}).code == kExitOk);
+    CHECK_THAT(read_file(budget), ContainsSubstring("\"budget\": {\"limit\": 65000000, \"used_before\": 0, \"used_after\": 0, \"units\": []}"));
     Run r = cli({"--input", dsn, "--output", d.at("nets.ses"), "--report", nets, "--edge-clearance-um", "300",
                  "--profile-nets"});
     REQUIRE(r.code == kExitOk);
@@ -781,11 +838,13 @@ TEST_CASE("cli: the search list says when a search found no path", "[cli][profil
     s.extra_structure = "    (keepout \"\" (polygon signal 0  9500 -100 10500 -100 10500 10100 9500 10100))\n";
     std::string dsn = d.file("wall.dsn", krtest::make_dsn(s));
     Run r = cli({"--input", dsn, "--output", d.at("w.ses"), "--edge-clearance-um", "300", "--profile-searches", "3",
-                 "--report", d.at("w.json")});
+                 "--profile-budget", "--report", d.at("w.json")});
     INFO(r.err);
     CHECK(r.code == kExitPartial);
     CHECK_THAT(r.err, ContainsSubstring("no path"));
-    CHECK_THAT(read_file(d.at("w.json")), ContainsSubstring("\"path_cells\": 0, \"found\": false"));
+    const std::string report = read_file(d.at("w.json"));
+    CHECK_THAT(report, ContainsSubstring("\"path_cells\": 0, \"found\": false"));
+    CHECK_THAT(report, ContainsSubstring("\"net\": \"AB\", \"pass\": 3, \"state\": \"admitted\""));
 }
 
 TEST_CASE("cli: --count-target-failures and --pin-order", "[cli][profile]") {
@@ -845,6 +904,20 @@ TEST_CASE("cli: --count-target-failures and --pin-order", "[cli][profile]") {
     CHECK(cli({"--input", good, "--output", d.at("ngr.ses"), "--edge-clearance-um", "300", "--global-route",
                "--no-global-route"})
               .code == kExitOk);
+    CHECK_THAT(gr_rep, !ContainsSubstring("\"corridors\": "));  // off by default: default report unchanged
+    Run cp = cli({"--input", good, "--output", d.at("cp.ses"), "--report", d.at("cp.json"), "--edge-clearance-um", "300",
+                  "--profile-corridors"});
+    CHECK(cp.code == kExitOk);
+    const std::string scp = read_file(d.at("cp.ses")), sgr = read_file(d.at("gr.ses"));
+    REQUIRE(scp.find('\n') != std::string::npos);
+    REQUIRE(sgr.find('\n') != std::string::npos);
+    CHECK(scp.substr(scp.find('\n')) == sgr.substr(sgr.find('\n')));
+    const std::string cp_rep = read_file(d.at("cp.json"));
+    CHECK_THAT(cp_rep, ContainsSubstring("\"corridors\": {\"searches\": "));
+    CHECK_THAT(cp_rep, ContainsSubstring("\"strict_corridor\": "));
+    CHECK_THAT(cp_rep, ContainsSubstring("\"confined_domain\": "));
+    CHECK_THAT(cp_rep, ContainsSubstring("\"expanded_footprint\": "));
+    CHECK_THAT(cp_rep, ContainsSubstring("\"path_footprint\": "));
 }
 
 TEST_CASE("cli: incremental options, name lists and the report's existing copper", "[cli][incremental]") {

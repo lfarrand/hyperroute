@@ -9,8 +9,10 @@
 // is re-checked by an exact verifier; any net that still violates is removed and
 // reported as unrouted rather than emitted.
 
+#include <array>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -170,6 +172,11 @@ struct RouterOptions {
     // batch and its expansions. tools/ready_set.py reads them to say how many nets could run at
     // once under another rule of scheduling. Changes no route.
     bool profile_nets = false;
+    // Plan item 12: record each negotiation pass's search corridors (padded by the net's
+    // clearance margin) and compute the 8-worker disjoint-corridor expansion and speed-up
+    // bounds (PhaseProfile::corridors). Changes no route; off by default.
+    bool profile_corridors = false;
+    bool profile_budget = false;  // record shared post-negotiation budget decisions by net
     // Experiment of plan item 12 (snapshot batches). When above 0, a negotiation pass takes
     // its nets this many at a time in their fixed order, whatever their windows, rips the
     // group up, routes its nets side by side and unclipped against the maps as they then
@@ -253,6 +260,8 @@ struct RouterOptions {
     // The least time between two calls of cancel, in milliseconds. 0 or less asks it at every
     // check, which is what a test that must not depend on the clock sets.
     int cancel_poll_ms = 100;
+    bool profile_endgame = false;  // time the serial route calls for each selected conflicting net
+    bool profile_residual = false;  // endgame, clean-up and the existing speculation crew
 };
 
 struct RoutedWire {
@@ -387,6 +396,70 @@ struct NetConflict {
     unsigned long long cells_hash = 0;
 };
 
+// Plan item 12 (RouterOptions::profile_corridors): one corridor footprint definition's
+// disjoint-corridor expansion and 8-worker span bounds for a negotiation pass. All counts are in
+// A* expansions (fine + coarse) and do not depend on the thread count.
+struct CorridorDomainProfile {
+    long long confined_searches = 0;
+    long long confined_expansions = 0;
+    long long max_cell_expansions = 0;
+    long long oracle_search_span_8 = 0;
+    long long oracle_net_span_8 = 0;
+    long long unordered_span_8 = 0;
+    long long unordered_concurrent_expansions = 0;
+    long long net_ordered_span_8 = 0;
+    long long net_ordered_concurrent_expansions = 0;
+    long long fixed_order_dag_span_8 = 0;
+    long long fixed_order_dag_concurrent_expansions = 0;
+    long long fixed_order_batch_span_8 = 0;
+    long long fixed_order_batch_concurrent_expansions = 0;
+
+    bool operator==(const CorridorDomainProfile&) const = default;
+};
+
+struct CorridorPassProfile {
+    bool active = false;
+    long long searches = 0;
+    long long expansions = 0;
+    long long corridor_searches = 0;
+    long long corridor_expansions = 0;
+    long long window_searches = 0;
+    long long window_expansions = 0;
+    long long full_board_searches = 0;
+    long long full_board_expansions = 0;
+    long long max_search_expansions = 0;
+    long long max_net_expansions = 0;
+    CorridorDomainProfile strict_corridor;
+    CorridorDomainProfile confined_domain;
+    CorridorDomainProfile expanded_footprint;
+    CorridorDomainProfile path_footprint;
+
+    bool operator==(const CorridorPassProfile&) const = default;
+};
+
+struct EndgameWork {
+    long long route_ns = 0;  // route call only, before stamping and testing the candidate
+    long long expansions = 0;  // fine and coarse, as in the phase total
+};
+
+struct EndgameChoice {
+    int net = -1;
+    bool has_seed = false;
+    std::optional<EndgameWork> seeded, whole;  // disengaged if that branch was skipped
+    std::string kept = "removed";  // seeded, whole, trimmed, or removed
+    std::optional<long long> seed_to_fallback_ns;  // launch to launch, only if both calls ran
+};
+
+struct CleanupChoice {
+    int net = -1, revision = 0;  // prior accepted clean-up changes
+    int refreshed_conflicts = 0;  // neighbour counts changed at rip-up; restored if this attempt rolls back
+    std::string outcome;
+    int old_vias = 0, proposed_vias = 0, old_routed = 0, proposed_routed = 0;
+    double old_length = 0, proposed_length = 0;  // grid cells
+    std::array<int, 4> old_box{0, 0, -1, -1}, proposed_box{0, 0, -1, -1}, search_window{0, 0, -1, -1};
+    long long expansions = 0, route_ns = 0, rollback_ns = 0;
+};
+
 struct PhaseProfile {
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
     // "second chance", "repair", "cleanup", "cleanup second chance", "export", "smoothing",
@@ -439,6 +512,25 @@ struct PhaseProfile {
     // Calls a unit made that its log did not hold, or held and were not made. 0 unless the run
     // was stopped early.
     long long spec_mismatches = 0;
+    // Plan item 12 (RouterOptions::profile_corridors): negotiation passes only; active is false
+    // when the option is off or in non-negotiation phases.
+    CorridorPassProfile corridors;
+
+    // --profile-budget, routing thread only. Passes 2 and 3 draw on the shared pool;
+    // for repair, pass is the zero-based round. A unit requests permission to start,
+    // without reserving a number of expansions, and can overrun the available balance.
+    struct BudgetUnit {
+        int net, pass;
+        enum State { admitted, denied, unvisited } state;
+        long long used_before, spent = 0;
+        int inner_denials = 0;  // failed budget checks inside this repair attempt
+        bool operator==(const BudgetUnit&) const = default;
+    };
+    long long budget_limit = -1, budget_used_before = 0, budget_used_after = 0;
+    std::vector<BudgetUnit> budget_units;
+    // In serial selection order. Engaged (even if empty) only for a profiled endgame.
+    std::optional<std::vector<EndgameChoice>> endgame_attempts;
+    std::optional<std::vector<CleanupChoice>> cleanup_choices;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).
@@ -540,6 +632,22 @@ struct SelfCheck {
 // `runs` is 0 when the board has no routable net or its grid is under 24 cells a side.
 SelfCheck self_check_long_steps(const Board& board, const RouterOptions& opt);
 
+struct ReplicaMemory {
+    bool prepared = false;
+    long long prepare_ns = 0, sync_ns = 0, sync_calls = 0;  // completed prepare and synchronizations
+    long long peak_page_bytes = 0;
+    std::vector<std::pair<std::string, long long>> peak_by_array;
+};
+
+struct CrewProfile {
+    bool pages_tracked = false;
+    int preparing_at_final_wait = 0;
+    long long final_wait_ns = 0, phase_drain_ns = 0;
+    long long cancelled_queued = 0, cancelled_active = 0, discarded_done = 0, cancel_to_done_ns = 0;
+    std::vector<ReplicaMemory> replicas;
+    std::optional<std::size_t> process_peak_private_bytes;
+};
+
 struct WorkProfile {
     long long stamps = 0;             // net stamp / unstamp operations on the shared maps
     double stamp_seconds = 0;
@@ -590,6 +698,7 @@ struct WorkProfile {
     long long global_nodes = 0;
     long long global_expansions = 0;
     double global_seconds = 0.0;
+    std::optional<CrewProfile> crew_profile;
 };
 
 // What RouterOptions::large_pages obtained, per array of the grid (plan item 34). Arrays kept
