@@ -4,10 +4,10 @@ import sys
 from itertools import combinations
 from pathlib import Path
 
-import pcbnew
-
 
 def check(board_path, reference):
+    import pcbnew
+
     groups = [line.split() for line in reference.splitlines()
               if line.strip() and not line.startswith("#")]
     expected = {uid for group in groups for uid in group}
