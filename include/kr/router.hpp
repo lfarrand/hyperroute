@@ -754,6 +754,10 @@ struct RouteResult {
     // Existing copper that breaks a clearance rule (against pads, other nets' copper, the
     // edge or keepouts). It is kept, and reported here.
     std::vector<Violation> existing_violations;
+    // Claimable solder-mask apertures (Keepout::claimable) that more than one net reached before
+    // the verifier's rollback: (index in Board::keepouts, the net kept). route_board() routes
+    // once more with each given to that net, and keeps the pass that routes more connections.
+    std::vector<std::pair<int, int>> contested_mask_apertures;
     // Work done, in A* node expansions and searches, over the whole run (every phase, every
     // thread, the coarse corridor searches included). Unlike `seconds`, these are the same on any machine and for any thread
     // count, so they are what the regression gate measures speed by.
