@@ -7,24 +7,8 @@ import sys
 here=Path(__file__).resolve().parent
 root=Path(sys.argv[1]);src=root/"src"
 sys.path.insert(0,str(here.parent/"native-via"))
-from word_kernel import adapter
-vk = adapter().replace("class Kernel {", "class Kernel {\nprotected:", 1)
-vk = vk.replace("        check(vkCreateInstance", """#ifdef __APPLE__
-        const char* portability = VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME;
-        ici.flags = VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
-        ici.enabledExtensionCount = 1;
-        ici.ppEnabledExtensionNames = &portability;
-#endif
-        check(vkCreateInstance""").replace("            if(properties.deviceType", """#ifdef __APPLE__
-            if(properties.deviceType==VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU) { physical=adapter; break; }
-#endif
-            if(properties.deviceType""").replace("        check(vkCreateDevice", """#ifdef __APPLE__
-        const char* subset = "VK_KHR_portability_subset";
-        dci.enabledExtensionCount = 1;
-        dci.ppEnabledExtensionNames = &subset;
-#endif
-        check(vkCreateDevice""")
-(src/"dynamic_vk.hpp").write_text(vk)
+from word_kernel import portable_adapter
+(src/"dynamic_vk.hpp").write_text(portable_adapter())
 shutil.copy(here/"resident.hpp",src/"resident.hpp")
 shutil.copy(here/"persistent.hpp",src/"persistent.hpp")
 shutil.copy(here/"cache.hpp",src/"dynamic_cache.hpp")
